@@ -37,8 +37,8 @@ Drizzle or Node modules: it reads and writes through the server. It may import a
 Use Effect in the browser where it replaces hand-written code (state machines, retries, validating
 with the contract's schemas). It costs about 15 KB gzipped, 28 KB with Schema and Stream.
 
-Enforced by: `oxlint.config.ts` (`apps/web/src/**` and `apps/desktop/src/preload.ts`; `apps/landing`
-is not covered)
+Enforced by: `oxlint.config.ts` (`apps/web/src/**`, `apps/landing/src/**` and
+`apps/desktop/src/preload.ts`)
 
 ## A book is one SQLite file, read through Drizzle
 

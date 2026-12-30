@@ -1630,7 +1630,7 @@ const unkeyedHtmlRow = (node: ESTree.Expression): boolean => {
 };
 
 const isEffectUiView = (filename: string) =>
-  /^(?:apps\/web-next|packages\/ui-next)\/src\//u.test(filename);
+  /^(?:apps\/web-next|apps\/landing|packages\/ui-next)\/src\//u.test(filename);
 
 const effectUiViewBoundaries = defineRule({
   create(context) {

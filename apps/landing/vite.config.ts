@@ -1,10 +1,10 @@
 import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
-import { fileURLToPath, URL } from "node:url";
+import { plugin as prerendered } from "effect/ui/html/HtmlServerVite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@landing": fileURLToPath(new URL("src", import.meta.url)) } },
+  plugins: [prerendered({ entry: "/src/entry.server.ts" }), tailwindcss()],
+  build: { target: "es2024" },
+  ssr: { noExternal: ["effect", "@reeve/ui-next", "lucide", "cn"] },
   server: { port: 5630, strictPort: true },
 });

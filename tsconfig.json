@@ -108,6 +108,7 @@
   },
   "exclude": [
     "apps/landing/src",
+    "apps/landing/vite.config.ts",
     "apps/web",
     "apps/web-next",
     "packages/ui",

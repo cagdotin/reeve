@@ -46,7 +46,7 @@ const packageLayers = new Map<string, readonly string[]>([
   ["packages/e2e", ["packages/contract", "packages/engine", "packages/server"]],
   ["apps/web", ["packages/contract", "packages/ui"]],
   ["apps/web-next", ["packages/contract", "packages/ui-next"]],
-  ["apps/landing", ["packages/contract", "packages/e2e", "packages/server", "packages/ui"]],
+  ["apps/landing", ["packages/contract", "packages/e2e", "packages/server", "packages/ui-next"]],
   ["apps/desktop", ["packages/cli", "packages/client", "packages/engine", "packages/server"]],
 ]);
 

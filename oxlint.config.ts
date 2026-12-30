@@ -1,7 +1,7 @@
 import { defineConfig } from "oxlint";
 import core from "ultracite/oxlint/core";
 
-const reactFolders = ["apps/web/**", "packages/ui/**", "apps/landing/src/**", "apps/landing/*.ts"];
+const reactFolders = ["apps/web/**", "packages/ui/**"];
 
 export default defineConfig({
   extends: [core],
@@ -55,22 +55,6 @@ export default defineConfig({
       rules: {
         "unicorn/prefer-dom-node-dataset": "off",
         "unicorn/prefer-dom-node-text-content": "off",
-      },
-    },
-    {
-      files: [
-        "apps/landing/src/components/**",
-        "apps/landing/src/lib/**",
-        "apps/landing/src/hooks/**",
-      ],
-      rules: {
-        "react/purity": "off",
-        "react/refs": "off",
-        "react/set-state-in-effect": "off",
-        "react/immutability": "off",
-        "no-unused-vars": "off",
-        "jsx-a11y/prefer-tag-over-role": "off",
-        "jsx-a11y/control-has-associated-label": "off",
       },
     },
     {
@@ -176,7 +160,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web-next/src/**", "packages/ui-next/**"],
+      files: ["apps/web-next/src/**", "apps/landing/src/**", "packages/ui-next/**"],
       rules: {
         "rat-stack-patterns/effect-ui-view-boundaries": "error",
         "unicorn/filename-case": ["error", { cases: { kebabCase: true, pascalCase: true } }],
@@ -358,6 +342,17 @@ export default defineConfig({
                 ],
                 message:
                   "The browser bundle may not hold engine code: talk to the server through @reeve/contract/client.",
+              },
+              {
+                group: [
+                  "react",
+                  "react-dom",
+                  "react/*",
+                  "lucide-react",
+                  "@reeve/ui",
+                  "@reeve/ui/*",
+                ],
+                message: "The landing page has no React: use @reeve/ui-next.",
               },
             ],
           },

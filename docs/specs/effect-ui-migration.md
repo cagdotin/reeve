@@ -5,13 +5,13 @@ from the ledger to the screen. This page says how, while it lasts. Delete it wit
 
 ## Where things are
 
-| Path                                          | What                                                                |
-| --------------------------------------------- | ------------------------------------------------------------------- |
-| `apps/web-next`, `packages/ui-next`           | The Effect UI app and its styled kit, under the whole fence         |
-| `apps/web`, `packages/ui`, `apps/landing/src` | The React code. It ships until the new app matches it               |
-| `oxlint.react.config.ts`                      | The rules reeve had before the fence, for the React folders only    |
-| `reactFolders` in `oxlint.config.ts`          | The folders the fence skips                                         |
-| `exemptUntilReactIsGone` in the canary test   | The three React `tsconfig.json` files that turn Effect's checks off |
+| Path                                        | What                                                              |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| `apps/web-next`, `packages/ui-next`         | The Effect UI app and its styled kit, under the whole fence       |
+| `apps/web`, `packages/ui`                   | The React code. It ships until the new app matches it             |
+| `oxlint.react.config.ts`                    | The rules reeve had before the fence, for the React folders only  |
+| `reactFolders` in `oxlint.config.ts`        | The folders the fence skips                                       |
+| `exemptUntilReactIsGone` in the canary test | The two React `tsconfig.json` files that turn Effect's checks off |
 
 The React code only gets fixes a person needs now. New work goes into the new app.
 
@@ -30,7 +30,6 @@ The React code only gets fixes a person needs now. New work goes into the new ap
 - Purchases (receipts, products, item spending) is ported like any other page and stays hidden behind
   `FEATURES.purchases`. Its browser tests run against a build with the flag on, since they are skipped
   while it is off.
-- The landing page is ported too.
 - Libraries that need React go with it: TanStack Router and Query, recharts, motion, dnd-kit,
   react-markdown, Base UI, lucide-react and `@xstate/react`. So do React Doctor and the `devl` skill, a
   catalogue of React components.

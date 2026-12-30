@@ -12,15 +12,25 @@
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/styles.css" />
     <script>
       try {
         if (matchMedia("(prefers-color-scheme: dark)").matches)
           document.documentElement.classList.add("dark");
       } catch {}
     </script>
+    <noscript>
+      <style>
+        [hidden="until-found"] {
+          height: auto !important;
+          content-visibility: visible;
+          opacity: 1 !important;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <!--app-html-->
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

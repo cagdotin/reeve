@@ -22,29 +22,8 @@ export default defineConfig({
     "typescript/no-floating-promises": "error",
     "vitest/no-standalone-expect": "off",
   },
-  ignorePatterns: [
-    "dist/**",
-    "**/dist/**",
-    "apps/web/src/routeTree.gen.ts",
-    "apps/landing/scripts/**",
-  ],
+  ignorePatterns: ["dist/**", "**/dist/**", "apps/web/src/routeTree.gen.ts"],
   overrides: [
-    {
-      files: [
-        "apps/landing/src/components/**",
-        "apps/landing/src/lib/**",
-        "apps/landing/src/hooks/**",
-      ],
-      rules: {
-        "react/purity": "off",
-        "react/refs": "off",
-        "react/set-state-in-effect": "off",
-        "react/immutability": "off",
-        "no-unused-vars": "off",
-        "jsx-a11y/prefer-tag-over-role": "off",
-        "jsx-a11y/control-has-associated-label": "off",
-      },
-    },
     {
       files: ["packages/ui/src/components/**"],
       rules: {
@@ -140,29 +119,6 @@ export default defineConfig({
             patterns: [
               {
                 group: ["@reeve/engine", "@reeve/engine/*"],
-                message:
-                  "The browser bundle may not hold engine code: talk to the server through @reeve/contract/client.",
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      files: ["apps/landing/src/**"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: [
-                  "@reeve/engine",
-                  "@reeve/engine/*",
-                  "drizzle-orm",
-                  "drizzle-orm/*",
-                  "node:*",
-                ],
                 message:
                   "The browser bundle may not hold engine code: talk to the server through @reeve/contract/client.",
               },

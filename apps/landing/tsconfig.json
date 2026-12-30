@@ -1,10 +1,14 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "plugins": [],
-    "paths": {
-      "@landing/*": ["./src/*"]
-    }
+    "types": ["vite/client", "effect/ui/html/HtmlServerViteDocument"],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedExperimentalApis": ["effect/ui"],
+        "allowedUnstableApis": ["@effect/vitest", "effect/http"]
+      }
+    ]
   },
   "include": ["src", "vite.config.ts"],
   "exclude": []
