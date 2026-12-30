@@ -99,6 +99,7 @@ One `Pane` provider owns what is open, unsaved changes, saving, and the question
 
 1. Name what the pane can show in the slice's `request.ts`: `definePane(RequestSchema)` over a `UiSchema.TaggedEnum`.
 2. Open it from `update`: `$.send(Pane, payeePane.open(request))`. A second request is where closing goes back to, as from a payee's rule to the payee: `payeePane.open(rule, payee)`. A dialog that belongs to the page uses `openDialog`, so nothing takes the pane's place on screen.
+   To come back to another request, pass it: with `open(request, back)` every way out returns to it, as a rule opened from a transaction does; with `openOver(request, beneath)` only finishing does (save, cancel, delete), and the cross and Escape close the pane.
 3. Draw it: `payeePane.shown(h.reads.pane)` is the request or `null`. Put `opened` in the child's key, so opening again starts a new draft.
 4. The editor draws `PaneFrame(h, { props: { title }, slots: { actions, body, footer } })`, with `PaneSection` and `PaneActions` from `#pane/form`.
 5. The editor talks to the pane:

@@ -4,6 +4,7 @@ import type { Component, View } from "effect/ui";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Menu as KitMenu } from "effect/ui/kit";
+import { ChevronRight } from "lucide";
 import { cn } from "./cn.ts";
 import { Icon, IconSchema, Tick } from "./icon.ts";
 import { layerClass, PANEL } from "./layer.ts";
@@ -25,7 +26,10 @@ const MenuStateEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } }
 const MenuState = Html.component({
   name: "MenuState",
   props: Schema.Struct({
-    align: MenuAlignSchema,
+    align: Schema.optional(MenuAlignSchema),
+    alignOffset: Schema.optional(Schema.Finite),
+    parentItem: Schema.optional(Schema.String),
+    sideOffset: Schema.optional(Schema.Finite),
     disabled: Schema.Boolean,
     modal: Schema.Boolean,
     items: Schema.Array(
@@ -50,7 +54,7 @@ const MenuState = Html.component({
   },
   parts: (p, model) =>
     p.child(KitMenu, {
-      props: { ...p.props, sideOffset: 4, open: model.open },
+      props: { ...p.props, sideOffset: p.props.sideOffset ?? 4, open: model.open },
       onEmit: {
         RequestedOpen: () => MenuStateMessage.RequestedOpen(),
         RequestedClose: () => MenuStateMessage.RequestedClose(),
@@ -73,7 +77,8 @@ export const MenuEntrySchema = Schema.Struct({
   icon: Schema.optional(IconSchema),
   title: Schema.optional(Schema.String),
   hint: Schema.optional(Schema.String),
-  hintTone: Schema.optional(Schema.Literals(["plain", "negative", "shortcut"])),
+  hintTone: Schema.optional(Schema.Literals(["plain", "negative", "shortcut", "muted"])),
+  iconHidden: Schema.optional(Schema.Boolean),
   warning: Schema.optional(Schema.String),
   href: Schema.optional(Schema.String),
   danger: Schema.optional(Schema.Boolean),
@@ -81,7 +86,11 @@ export const MenuEntrySchema = Schema.Struct({
   keepsOpen: Schema.optional(Schema.Boolean),
 });
 
-export type MenuEntry = typeof MenuEntrySchema.Type;
+export type MenuAction = typeof MenuEntrySchema.Type;
+
+export interface MenuEntry extends MenuAction {
+  readonly submenu?: readonly MenuAction[];
+}
 
 export interface MenuGroup {
   readonly id: string;
@@ -97,17 +106,18 @@ const CHECKED =
   "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-default grid-cols-[.75rem_1fr] items-center gap-2 rounded-sm py-1 ps-2 pe-4 text-base text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 sm:grid-cols-[.75rem_1fr]";
 
 const HINT_TONES = {
-  plain: "text-xs tabular-nums",
-  negative: "text-xs tabular-nums text-destructive-foreground",
-  shortcut: "font-medium text-muted-foreground/72 text-xs tracking-widest",
+  plain: "ps-4 text-xs tabular-nums",
+  negative: "ps-4 text-xs tabular-nums text-destructive-foreground",
+  muted: "text-xs text-muted-foreground",
+  shortcut: "ps-4 font-medium text-muted-foreground/72 text-xs tracking-widest",
 };
 
 const hint = <M>(h: Html.H<M>, item: MenuEntry) =>
   item.hint === undefined
     ? null
-    : h.span.class(cn("ms-auto ps-4", HINT_TONES[item.hintTone ?? "plain"])).children(item.hint);
+    : h.span.class(cn("ms-auto", HINT_TONES[item.hintTone ?? "plain"])).children(item.hint);
 
-const row = <M>(h: Html.H<M>, menu: MenuParts, item: MenuEntry) => {
+const row = <M>(h: Html.H<M>, menu: MenuParts, item: MenuAction) => {
   if (item.kind === "radio" || item.kind === "check") {
     const element = h.div.class(CHECKED).attr("data-slot", `menu-${item.kind}-item`);
 
@@ -135,7 +145,9 @@ const row = <M>(h: Html.H<M>, menu: MenuParts, item: MenuEntry) => {
   }
 
   const content = [
-    item.icon === undefined ? null : Icon(h, item.icon),
+    item.icon === undefined
+      ? null
+      : Icon(h, item.icon, item.iconHidden === true ? "invisible" : undefined),
     h.span.class("min-w-0 truncate").children(item.label),
     hint(h, item),
   ];
@@ -163,6 +175,62 @@ const row = <M>(h: Html.H<M>, menu: MenuParts, item: MenuEntry) => {
         .children(content);
 };
 
+const SUBMENU =
+  "flex min-h-8 items-center gap-2 rounded-sm px-2 py-1 text-base text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-popup-open:bg-accent data-highlighted:text-accent-foreground data-popup-open:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&>svg:not(:last-child)]:-mx-0.5 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none";
+
+const itemsOf = (entries: readonly MenuAction[]) =>
+  entries.map(({ checked, disabled, label, value }) => ({ value, label, checked, disabled }));
+
+const popup = <M, C extends View.Children<M>>(
+  h: Html.H<M>,
+  menu: MenuParts,
+  { children, class: className }: { readonly class?: string | undefined; readonly children: C },
+) =>
+  menu
+    .positioner(h.div.class(layerClass()))
+    .attr("data-slot", "menu-positioner")
+    .children(
+      menu
+        .popup(h.div.class(cn(PANEL, "min-w-32", className)))
+        .attr("data-slot", "menu-popup")
+        .children(
+          ScrollArea(h, { class: "h-auto max-h-(--available-height) w-full" }).children(
+            h.div.class("p-1").children(children),
+          ),
+        ),
+    );
+
+const submenu = <M>(
+  h: Html.H<M>,
+  parent: MenuParts,
+  { label, submenu: entries = [], value }: MenuEntry,
+  onPick: (value: string) => M | undefined,
+) =>
+  MenuState(h, {
+    key: `submenu-${value}`,
+    props: {
+      parentItem: value,
+      alignOffset: -5,
+      sideOffset: 0,
+      disabled: false,
+      modal: false,
+      items: itemsOf(entries),
+    },
+    onEmit: { Picked: ({ value: picked }) => onPick(picked) },
+    view: (menu) =>
+      h.div.class("contents").children(
+        parent
+          .item({
+            element: menu.submenuTrigger(h.div.class(SUBMENU)),
+            value,
+            closeOnClick: false,
+          })
+          .attr("data-slot", "menu-sub-trigger")
+          .children(label, Icon(h, ChevronRight, "ms-auto -me-0.5 opacity-80")),
+        popup(h, menu, { children: entries.map((entry) => row(h, menu, entry)) }),
+      ),
+  });
+
 export interface MenuOptions<M, R> {
   readonly key: string;
   readonly groups: readonly MenuGroup[];
@@ -174,21 +242,14 @@ export interface MenuOptions<M, R> {
   readonly trigger: (trigger: MenuParts["trigger"]) => View.Content<M, R>;
 }
 
-export const Menu = <M, R>(h: Html.H<M>, options: MenuOptions<M, R>) => {
-  const items = options.groups.flatMap((group) => group.items);
-
-  return MenuState(h, {
+export const Menu = <M, R>(h: Html.H<M>, options: MenuOptions<M, R>) =>
+  MenuState(h, {
     key: options.key,
     props: {
       align: options.align ?? "center",
       disabled: options.disabled === true,
       modal: options.modal !== false,
-      items: items.map(({ checked, disabled, label, value }) => ({
-        value,
-        label,
-        checked,
-        disabled,
-      })),
+      items: itemsOf(options.groups.flatMap((group) => group.items)),
     },
     onEmit: { Picked: ({ value }) => options.onPick(value) },
     view: (menu) =>
@@ -198,42 +259,32 @@ export const Menu = <M, R>(h: Html.H<M>, options: MenuOptions<M, R>) => {
         .children(
           options.trigger(menu.trigger),
           menu.mounted
-            ? menu
-                .positioner(h.div.class(layerClass()))
-                .attr("data-slot", "menu-positioner")
-                .children(
-                  menu
-                    .popup(h.div.class(cn(PANEL, "min-w-32", options.class)))
-                    .attr("data-slot", "menu-popup")
-                    .children(
-                      ScrollArea(h, { class: "h-auto max-h-(--available-height) w-full" }).children(
-                        h.div.class("p-1").children(
-                          options.groups.map((group) =>
-                            h.div.key(group.id).children(
-                              group.separated === true
-                                ? menu.separator(h.div.class("mx-2 my-1 h-px bg-border"))
-                                : null,
-                              (group.items.some(({ kind }) => kind === "radio")
-                                ? menu.radioGroup(h.div)
-                                : h.div
-                              ).children(
-                                group.label === undefined
-                                  ? null
-                                  : h.div
-                                      .class(
-                                        "px-2 py-1.5 font-medium text-muted-foreground text-xs",
-                                      )
-                                      .attr("data-slot", "menu-label")
-                                      .children(group.label),
-                                group.items.map((item) => row(h, menu, item)),
-                              ),
-                            ),
-                          ),
-                        ),
+            ? popup(h, menu, {
+                class: options.class,
+                children: options.groups.map((group) =>
+                  h.div.key(group.id).children(
+                    group.separated === true
+                      ? menu.separator(h.div.class("mx-2 my-1 h-px bg-border"))
+                      : null,
+                    (group.items.some(({ kind }) => kind === "radio")
+                      ? menu.radioGroup(h.div)
+                      : h.div
+                    ).children(
+                      group.label === undefined
+                        ? null
+                        : h.div
+                            .class("px-2 py-1.5 font-medium text-muted-foreground text-xs")
+                            .attr("data-slot", "menu-label")
+                            .children(group.label),
+                      group.items.map((item) =>
+                        item.submenu === undefined
+                          ? row(h, menu, item)
+                          : submenu(h, menu, item, options.onPick),
                       ),
                     ),
-                )
+                  ),
+                ),
+              })
             : null,
         ),
   });
-};

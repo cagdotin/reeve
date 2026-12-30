@@ -58,7 +58,7 @@ for (const viewport of ["desktop", "phone"] as const) {
         () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         true,
       );
-      await card(page, "Net Worth").getByRole("link", { name: "Net Worth" }).click();
+      await card(page, "Net Worth").getByRole("link", { name: "Net Worth", exact: true }).click();
       await page.waitForURL(`${app.url}/reports/net-worth?report=${netWorth.reportId}`);
     });
   }

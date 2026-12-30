@@ -1,6 +1,6 @@
 import type { SavedReport, SavedReportDefinition, SavedReportUsage } from "@reeve/contract/catalog";
 
-type Placements = (typeof SavedReportUsage.Type)["placements"];
+export type Placements = (typeof SavedReportUsage.Type)["placements"];
 
 export const updatePayload = (definition: SavedReportDefinition, name: string) => ({
   name,

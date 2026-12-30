@@ -237,3 +237,38 @@ describe("a pane that is saving", () => {
     }),
   );
 });
+
+describe("a record opened over a list", () => {
+  const over = Effect.gen(function* over() {
+    const story = yield* editing;
+
+    return story.send(notes.openOver({ note: "record" }, { note: "list" }));
+  });
+
+  it.effect("returns to the list when it is finished with", () =>
+    Effect.gen(function* finishes() {
+      const saved = yield* over;
+      const cancelled = yield* over;
+
+      saved.send(PaneMessage.StartedSave()).send(PaneMessage.SucceededSave());
+      cancelled.send(PaneMessage.CancelledEditor());
+      assert.deepStrictEqual([shownIn(saved), shownIn(cancelled)], ["list", "list"]);
+    }),
+  );
+
+  it.effect("closes with the list under it on the cross, asked or not", () =>
+    Effect.gen(function* closes() {
+      const clean = yield* over;
+      const edited = yield* over;
+
+      clean.send(PaneMessage.RequestedClose());
+      edited
+        .send(PaneMessage.ChangedReports({ dirty: true }))
+        .send(PaneMessage.RequestedClose())
+        .send(PaneMessage.AskedToSave())
+        .send(PaneMessage.StartedSave())
+        .send(PaneMessage.SucceededSave());
+      assert.deepStrictEqual([shownIn(clean), shownIn(edited)], [null, null]);
+    }),
+  );
+});

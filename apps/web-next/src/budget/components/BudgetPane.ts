@@ -53,7 +53,7 @@ export const BudgetPane = Html.component({
       Pane,
       BudgetPaneMessage.match(message, {
         OpenedRecord: ({ row }) =>
-          budgetPane.open(BudgetRequestSchema.Showing({ figure, row }), listing),
+          budgetPane.openOver(BudgetRequestSchema.Showing({ figure, row }), listing),
         ClickedBack: () => budgetPane.open(listing),
       }),
     );

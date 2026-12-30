@@ -1,6 +1,5 @@
 import { AccountScope, SavedReport, SavedReportDefinition } from "@reeve/contract/catalog";
 import { Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import type { View } from "effect/ui";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -14,11 +13,10 @@ import { NameDialog } from "#components/NameDialog";
 import type { AppRouteValue } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
 import type { Loaded } from "#shell/components/Page";
-import { PageAlert } from "#shell/components/PageAlert";
 import { ReportRoute } from "../exploration.ts";
 import { changeSearch } from "../explore.ts";
-import { exploredScopeTitle } from "../scope.ts";
 import { ReportSelector } from "./ReportSelector.ts";
+import { ScopeAlert } from "./scope-alert.ts";
 import { SaveReportActions } from "./SaveReportActions.ts";
 
 const ReportShellMessage = UiSchema.TaggedEnum({
@@ -40,6 +38,7 @@ export const ReportShell = Html.component({
     dirty: Schema.Boolean,
     explored: Schema.NullOr(AccountScope),
     definition: SavedReportDefinition,
+    bare: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({ renaming: Schema.Boolean }),
   message: ReportShellMessage,
@@ -63,7 +62,7 @@ export const ReportShell = Html.component({
     ClickedSavedAccounts: ($) => $.run(changeSearch($.props.route, { scope: undefined })),
   },
   view: (h, model) => {
-    const { definition, dirty, explored, missing, name, route, saved } = h.props;
+    const { bare = false, definition, dirty, explored, missing, name, route, saved } = h.props;
 
     return Page(h, {
       title: name,
@@ -90,23 +89,19 @@ export const ReportShell = Html.component({
       children: [
         explored === null
           ? null
-          : PageAlert(h, {
-              key: "explored-scope",
-              variant: "info",
-              title: exploredScopeTitle(
-                explored,
-                AsyncResult.getOrElse(h.queries.accounts, () => []),
-              ),
-              action: Button(h, { variant: "ghost" })
-                .on("click", ReportShellMessage.ClickedSavedAccounts())
-                .children("Use saved accounts"),
+          : ScopeAlert(h, {
+              explored,
+              accounts: h.queries.accounts,
+              onReset: ReportShellMessage.ClickedSavedAccounts(),
             }),
-        h.div
-          .class("grid gap-2 pt-1 pb-4")
-          .children(
-            h.div.class("flex flex-wrap items-center gap-2").children(h.slots.controls),
-            h.slots.filters,
-          ),
+        bare
+          ? null
+          : h.div
+              .class("grid gap-2 pt-1 pb-4")
+              .children(
+                h.div.class("flex flex-wrap items-center gap-2").children(h.slots.controls),
+                h.slots.filters,
+              ),
         h.div.class("grid grid-cols-[minmax(0,1fr)] gap-5").children(h.slots.body),
       ],
     });
