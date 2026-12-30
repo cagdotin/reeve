@@ -1,5 +1,8 @@
 # Moving the web app to Effect UI
 
+Every page a person can open is ported, and the whole browser suite passes against `apps/web-next`. The
+hidden Purchases pages are being merged; then comes [the end](#the-end).
+
 The web app is being rewritten from React to Effect UI (`effect/ui`), so reeve is one Effect program
 from the ledger to the screen. This page says how, while it lasts. Delete it with the last React code.
 
