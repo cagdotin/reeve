@@ -10,7 +10,11 @@ const scratchHomeInsteadOfTheRealBudget = await Effect.runPromise(
 
 export default defineConfig({
   test: {
-    include: ["packages/*/test/**/*.test.ts", "apps/*/src/**/*.test.{ts,tsx}"],
+    include: [
+      "packages/*/test/**/*.test.ts",
+      "packages/ui-next/src/charts/**/*.test.ts",
+      "apps/*/src/**/*.test.{ts,tsx}",
+    ],
     env: {
       REEVE_HOME: scratchHomeInsteadOfTheRealBudget,
       XDG_CONFIG_HOME: scratchHomeInsteadOfTheRealBudget,
