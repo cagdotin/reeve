@@ -170,7 +170,10 @@ const dismissed = (book: Book, account: string) =>
     .where(
       and(
         eq(t.seenImports.accountId, account),
-        sql`NOT EXISTS (SELECT 1 FROM ${t.postings} WHERE ${t.postings.accountId} = ${t.seenImports.accountId} AND ${t.postings.importedId} = ${t.seenImports.importedId})`,
+        sql`NOT EXISTS (SELECT 1 FROM ${t.postings} WHERE ${t.postings.importedId} = ${t.seenImports.importedId}
+          AND (${t.postings.accountId} = ${t.seenImports.accountId} OR NOT EXISTS (
+            SELECT 1 FROM ${t.seenImports} own
+            WHERE own.account_id = ${t.postings.accountId} AND own.imported_id = ${t.postings.importedId})))`,
       ),
     )
     .orderBy(desc(t.seenImports.date))

@@ -130,6 +130,7 @@ const counterPosting = (
     readonly memo?: string | null | undefined;
   },
   held: ReadonlySet<string>,
+  uncategorized: () => string,
 ): PostingInput => {
   const amount = -line.amount;
   const memo = line.memo === undefined ? {} : { memo: line.memo };
@@ -167,13 +168,14 @@ const counterPosting = (
     return { account: category.id, amount, ...memo };
   }
 
-  return { account: systemAccount(db, "uncategorized"), amount, ...memo };
+  return { account: uncategorized(), amount, ...memo };
 };
 
 export const entryPostings = (
   db: Db,
   draft: EntryDraft,
   held: ReadonlySet<string> = new Set(),
+  uncategorized: () => string = () => systemAccount(db, "uncategorized"),
 ): PostingInput[] => {
   const own = account(db, draft.account);
 
@@ -200,7 +202,7 @@ export const entryPostings = (
 
   return [
     { account: own.id, amount: draft.amount, cleared: draft.cleared },
-    ...lines.map((line) => counterPosting(db, own, line, held)),
+    ...lines.map((line) => counterPosting(db, own, line, held, uncategorized)),
   ];
 };
 
@@ -243,6 +245,8 @@ export const getTransaction = (db: Db, id: string): Transaction => {
 
 const nullable = <A>(value: A | null | undefined): A | null => value ?? null;
 
+const CHECKED_ONLY = "uncategorized";
+
 export const moneyLeftUndone = (
   db: Db,
   entry: EntryDraft,
@@ -251,7 +255,7 @@ export const moneyLeftUndone = (
 ): EntryDraft => {
   try {
     if (existing === undefined) {
-      entryPostings(db, ruled);
+      entryPostings(db, ruled, undefined, () => CHECKED_ONLY);
     } else {
       continuedPostings(
         postingsOf(db, existing),
@@ -275,6 +279,14 @@ export const moneyLeftUndone = (
     };
   }
 };
+
+const isIdHeld = (db: Db, { account: id, importedId }: EntryDraft) =>
+  importedId !== null &&
+  db
+    .select({ id: t.postings.id })
+    .from(t.postings)
+    .where(and(eq(t.postings.accountId, id), eq(t.postings.importedId, importedId)))
+    .get() !== undefined;
 
 export const addEntry = (
   db: Db,
@@ -309,7 +321,10 @@ export const addEntry = (
     date: ruled.date,
     payee: ruled.payee,
     notes: ruled.notes,
-    postings: [{ ...defined(own), importedId: ruled.importedId }, ...lines],
+    postings: [
+      { ...defined(own), importedId: isIdHeld(db, ruled) ? null : ruled.importedId },
+      ...lines,
+    ],
     scheduleId: ruled.scheduleId,
     importedPayee: ruled.importedPayee,
   });

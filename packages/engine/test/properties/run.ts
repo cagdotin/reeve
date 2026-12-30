@@ -159,7 +159,6 @@ const afterWrite = Effect.fnUntraced(function* afterWrite(
   }
 
   yield* rolloverAsSaid(world, after.rollover);
-  timeline.states.length = timeline.at + 1;
   const recorded = world.latestUndoStep() !== stepBefore;
 
   if (!recorded) {
@@ -168,6 +167,7 @@ const afterWrite = Effect.fnUntraced(function* afterWrite(
     return;
   }
 
+  timeline.states.length = timeline.at + 1;
   yield* reverse(world, "undo", before.dump, `of ${op}`);
   yield* reverse(world, "redo", after.dump, `of ${op}`);
   timeline.states.push(after);
