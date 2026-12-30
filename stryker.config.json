@@ -7,7 +7,7 @@
     "packages/contract/src/rules.ts",
     "packages/contract/src/receipts.ts"
   ],
-  "ignorePatterns": ["/docs", "/.agents", "/.claude", "/.octodo"],
+  "ignorePatterns": ["/docs", "/.agents", "/.claude"],
   "tsconfigFile": "tsconfig.not-rewritten.json",
   "timeoutMS": 60000,
   "reporters": ["clear-text", "progress-append-only", "html", "json"],

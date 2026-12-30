@@ -8,7 +8,7 @@ one computer.
 about to do. Rules a machine can check are enforced by lint, `pnpm check:rules` and the tests: when
 one fails, its message says what to do.
 
-Tasks live in octodo (`.octodo/`, key `REE`): `octo ls` for the board, `octo show REE-n` for a task.
+Tasks live in octodo (workspace `REE`): `octo ls` for the board, `octo show REE-n` for a task.
 Move a task to `done` when its work lands. Agents: `/based` (`.agents/skills/based/`) routes a task
 to a playbook and the other skills in `.agents/skills/`.
 

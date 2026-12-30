@@ -20,7 +20,7 @@ Decisions not to re-litigate: the Decisions and Security sections of `AGENTS.md`
 **Scope before you scan.** Deepening a module pays off by making future changes to it cheaper, so weight the parts of the codebase that change often. Decide where to look before you look:
 
 - If the user named a direction (a package, a subsystem, a pain point), take it and skip the inference below.
-- Otherwise, walk back a good stretch of history to find the hot spots: `git log --oneline -n 200`, and `git log --format= --name-only -n 200 | sort | uniq -c | sort -rn | head -30` for the files that keep changing. Open `.octodo/` tasks in those areas count too. If the changes are scattered with no hot spot, widen the net.
+- Otherwise, walk back a good stretch of history to find the hot spots: `git log --oneline -n 200`, and `git log --format= --name-only -n 200 | sort | uniq -c | sort -rn | head -30` for the files that keep changing. Open octodo tasks in those areas count too. If the changes are scattered with no hot spot, widen the net.
 
 Read the domain records for the area first. Then walk the code yourself, the way the **how** skill does: follow real call paths, and note where you feel friction rather than running a checklist. Spawn a subagent only for a broad sweep whose file dumps you don't need, and give it the vocabulary file and the questions below.
 

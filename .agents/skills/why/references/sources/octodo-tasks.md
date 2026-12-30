@@ -2,69 +2,51 @@
 
 ## What this source contains
 
-This repo tracks its own work in `.octodo/`, one folder per task with a `task.md` inside, committed to git. `octo ls` lists them and `octo show PU-n` shows one.
+This repo tracks its own work in octodo, workspace `REE`, on the octodo server.
 
 - The task body: the problem, the plan, decisions, and notes, often written before the code.
-- Frontmatter: `id` (such as `PU-12`), `title`, `status`, `priority`, `tags`, `due`, `created`.
-- The list folder (`.octodo/tasks/receipts/`) says what area it belongs to.
-- The git history of the file: when the task was written, when its plan changed, and when it moved to done. A move between lists is a rename in git.
+- Fields: `id` (such as `REE-12`), `title`, `status`, `list`, `priority`, `tags`, `due`, `created`, `updated`. The list says what area the task belongs to.
+- Links: `blockedBy`, `blocks`, `mentions` and `mentionedIn` place the task in a larger effort.
+- Git history up to December 2026 holds the same tasks as markdown files in `.octodo/`. It shows when an older task's plan changed, and tasks that were deleted.
 
 ## How to search it
 
-Use `octo show` to read tasks by id. Use git and `rg` for history and full-text search.
+Read tasks with `octo`, or the octodo MCP tools. Use git for the commits that mention a task, and for how older tasks read over time.
 
 ```bash
-# Tasks that mention a term, in any status or list
-rg -l -i '<term>' .octodo
-
-# A task's file wherever it lives now (file names start with the id)
-find .octodo -name 'PU-12-*'
-
-# The task's full history through status moves and renames
-git log --follow -p -- "$(find .octodo -name 'PU-12-*')"
+# Every task, closed ones too, and one task in full
+octo list --all
+octo show REE-12
 
 # Commits that mention the task id
-git log --all --oneline --grep 'PU-12'
+git log --all --oneline --grep 'REE-12'
 
-# When text first appeared in any task (the plan, a decision)
-git log -S '<exact phrase>' --oneline -- .octodo
-```
+# When text first appeared in an older task (the plan, a decision)
+git log --all -S '<exact phrase>' --format='%h %cs %s' -- .octodo
 
-Read the whole task body and its diff history, not just the title. A task's plan often changed after the code started, and the diff shows that.
+# An older task's history by id, through moves and renames
+git log --all -p --format='%h %cs %s' -- ':(glob).octodo/**/REE-12-*'
 
-### Deleted tasks
-
-A task deleted from `.octodo/` is still in git, and a deleted task is often the most useful evidence: work that was dropped, merged into another task, or abandoned. Search history, not just the working tree.
-
-```bash
-# Every task file ever deleted, with the commit that deleted it
-git log --diff-filter=D --name-only --format='%h %cs %s' -- .octodo
-
-# Deleted tasks that mentioned a term (the commit that removed the text)
-git log --all -S '<term>' --format='%h %cs %s' -- .octodo
-
-# A task's history by id, even when no file matches it today
-git log --all --format='%h %cs %s' -- ':(glob).octodo/**/PU-12-*'
-
-# Read a deleted task as it was just before the commit that deleted it
+# A task file as it was just before the commit that deleted it
 git show <deleting-commit>^:<path>
 ```
 
-Say why a task disappeared when the history shows it: the deleting commit's message, a task that took over its content, or the code that made it moot.
+Read the whole task body, not just the title. For an older task, read its diffs too: a plan often changed after the code started.
 
 ## What good evidence looks like here
 
 - A task body that states the problem the target code solves, or the approach it chose and why.
-- A plan in the body that changed between commits, showing a decision that was revised.
-- A commit that moves the task to done in the same change as the target code.
-- Tags or a list that place the work in a larger effort.
+- A plan that changed between commits in the older history, showing a decision that was revised.
+- A commit that names the task it finishes.
+- Tags, a list or links that place the work in a larger effort.
 
 ## Common pitfalls
 
-- **Ids, not paths.** File names and folders change when a task moves, or the title changes. Search by id.
-- **The working tree is not the whole record.** No match in `.octodo/` today is not a null result until you have searched the deleted tasks too.
+- **Ids, not titles or paths.** Titles, lists and old file paths change. Search by id.
+- **The board is not the whole record.** A task deleted before the move to the server is only in git. No match on the board is not a null result until you have searched the history too.
+- **One commit removed every file.** The commit that took `.octodo/` out of the repo deleted no task. Look for the deletion before it.
 - **Stale plans.** A task written before the code may describe a plan that changed. Cross-check against the commits.
 
 ## What to return
 
-For each relevant task: the id and title, the quoted motivation or decision from the body with the commit where it appeared, its status and list (or the commit that deleted it), and the commits that link it to the target code.
+For each relevant task: the id and title, the quoted motivation or decision from the body (with the commit where it appeared, if it came from git), its status and list, and the commits that link it to the target code.

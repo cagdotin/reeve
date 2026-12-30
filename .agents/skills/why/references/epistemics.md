@@ -34,7 +34,7 @@ Phrasing: "One possibility is X, but we have no direct evidence." Usually lives 
 
 You looked and couldn't find out. A valid, important outcome. Document it.
 
-Phrasing: "We searched X, Y, and Z and found no evidence of why." Be specific about _what_ you searched. "We couldn't find out" is less useful than "We searched `.octodo/` and its history for A and B, scanned the 6 PRs that touched this file since 2023, and grep'd the repo for string literals matching the threshold. None surfaced a rationale."
+Phrasing: "We searched X, Y, and Z and found no evidence of why." Be specific about _what_ you searched. "We couldn't find out" is less useful than "We searched the octodo tasks and their git history for A and B, scanned the 6 PRs that touched this file since 2023, and grep'd the repo for string literals matching the threshold. None surfaced a rationale."
 
 ## Phrasing Guide
 

@@ -10,7 +10,7 @@ Invoked at the end of every playbook that changes code, when the task asks for c
 
 **Messages.** Follow the repo's history, not Conventional Commits. The title is one plain sentence saying what is now true, with no trailing period and the task id at the end when there is one: `Reject unknown input fields on every surface (PU-49)`. The body says what changed for the person using it, why, and any fixes it carries, in short lines. Write it with **technical-writing** and **unslop**. Name a measured number when there is one.
 
-**The task.** Move the octodo task to `done` (`octo move PU-n done`) and stage its file in the same commit as the work. Findings you did not act on become tasks with `octo create`.
+**The task.** Name the octodo task in the commit message, and move it to `done` once the commit is in (`octo move REE-n done`). Findings you did not act on become tasks with `octo create`.
 
 **Push.** Only when asked. `pnpm check` must pass on the head you push. Never force-push `master`.
 

@@ -1,6 +1,6 @@
 ---
 name: why
-description: "Use for 'why does X work this way', 'why we picked Y', design rationale, regressions, or where a number came from. Searches the evidence octodo actually has (git history, GitHub PRs and issues, the octodo tasks in .octodo/ and their history, docs/ and AGENTS.md, past agent sessions) and returns a cited, confidence-weighted read on decisions and tradeoffs. Use how for runtime behavior."
+description: "Use for 'why does X work this way', 'why we picked Y', design rationale, regressions, or where a number came from. Searches the evidence octodo actually has (git history, GitHub PRs and issues, the octodo tasks and their older git history, docs/ and AGENTS.md, past agent sessions) and returns a cited, confidence-weighted read on decisions and tradeoffs. Use how for runtime behavior."
 disable-model-invocation: true
 ---
 
@@ -29,7 +29,7 @@ Default to a full sweep. The goal is a complete coverage map, not a minimal one.
 The sources reeve has, each with its playbook in `references/sources/` (index: `references/source-playbook.md`):
 
 1. **Source control** (git, `gh` for PRs). Always available. Best at _implementation-time rationale captured in commits and review_.
-2. **Task tracker** (`.octodo/` task files and their git history, including tasks that were deleted). Best at _the product reason and the plan before the code_. The task body often records the decision, and its history shows when the plan changed.
+2. **Task tracker** (octodo tasks on the server, and the git history of the older ones, including tasks that were deleted). Best at _the product reason and the plan before the code_. The task body often records the decision, and its history shows when the plan changed.
 3. **Long-form docs** (`docs/`, `AGENTS.md`, `README.md`, a skill's `SKILL.md`). Best at _design direction and rules written down on purpose_.
 4. **Past agent sessions** (this workspace's transcripts). Best at _deliberation that never reached a commit message_: the user's correction, the rejected approach, the reason given in chat.
 

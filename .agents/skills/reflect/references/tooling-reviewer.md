@@ -14,7 +14,7 @@ Flag every moment the user manually supplied context the agent could have fetche
 
 Examples of the pattern:
 
-- The user pastes a task's description because the agent didn't read `.octodo/`. Routing: the skill in use should read the task first.
+- The user pastes a task's description because the agent didn't read it in octodo. Routing: the skill in use should read the task first.
 - The user explains how to start the app because no skill says how. Routing: `verify-reeve`, or `based` until it exists.
 
 Read the session: the conversation in context, or the transcript at <ABSOLUTE_PATH> when a subagent runs this lens.

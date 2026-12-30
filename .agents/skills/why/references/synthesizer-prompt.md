@@ -87,7 +87,7 @@ Skip this section if there's a single clear answer.
 
 ### What We Don't Know
 
-Specific gaps: "We searched `.octodo/` and its history for [query1] and [query2] and found no task discussing the debounce interval", not "We don't know why." Include:
+Specific gaps: "We searched the octodo tasks and their git history for [query1] and [query2] and found no task discussing the debounce interval", not "We don't know why." Include:
 
 - Questions that went unanswered
 - Searches that returned nothing

@@ -86,7 +86,7 @@ Items that disagree with each other, with both citations.
 
 ### Gaps
 
-What you searched for and didn't find, specifically: "Searched `.octodo/` and its history for [query]. No matching task."
+What you searched for and didn't find, specifically: "Searched the octodo tasks and their git history for [query]. No matching task."
 
 ### Additional Leads
 
