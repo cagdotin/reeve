@@ -1,8 +1,10 @@
 import type {
   BankLink,
+  DashboardPage,
   DiscoveredSchedule,
   RuleActivity,
   ScheduleActivity,
+  Widget,
 } from "@reeve/contract/catalog";
 import type {
   Account,
@@ -292,4 +294,27 @@ export const budgetView = (
   groups,
   months,
   uncategorized: { count: 0, amount: 0 },
+});
+
+export const widget = (type: string, fields: Partial<Widget> = {}): Widget => ({
+  id: "w",
+  pageId: "p",
+  type,
+  x: 0,
+  y: 0,
+  width: 4,
+  height: 2,
+  reportId: null,
+  config: null,
+  availability: "available",
+  ...fields,
+});
+
+export const dashboard = (id: string, fields: Partial<DashboardPage> = {}): DashboardPage => ({
+  id,
+  name: id,
+  sortOrder: 0,
+  isDefault: false,
+  widgets: [],
+  ...fields,
 });

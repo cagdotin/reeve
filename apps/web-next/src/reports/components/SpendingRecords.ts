@@ -60,7 +60,7 @@ export const SpendingRecords = Html.component({
       Pane,
       SpendingRecordsMessage.match(message, {
         OpenedRecord: ({ row }) =>
-          spendingPane.open(SpendingRequestSchema.Showing({ figure, row }), listing),
+          spendingPane.openOver(SpendingRequestSchema.Showing({ figure, row }), listing),
         ClickedBack: () => spendingPane.open(listing),
       }),
     );

@@ -1,3 +1,4 @@
+import type { AccountScope } from "@reeve/contract/catalog";
 import { isPageEnabled } from "@reeve/contract/features";
 import type { IconData } from "@reeve/ui-next/icon";
 import {
@@ -142,7 +143,12 @@ export const REPORT_LIBRARY = library.map((group) => ({
   reports: group.reports.filter(({ to }) => isPageEnabled(to)),
 }));
 
-export const savedReportHref = (type: string, id: string): string =>
-  type === "custom"
-    ? AppRoute.ReportCustom.href({ search: { id } })
-    : `/reports/${type}?${new URLSearchParams({ report: id }).toString()}`;
+export const savedReportHref = (type: string, id: string, scope?: AccountScope): string => {
+  if (type === "custom") {
+    return AppRoute.ReportCustom.href({ search: { id, scope } });
+  }
+
+  const search = scope === undefined ? {} : { scope: JSON.stringify(scope) };
+
+  return `/reports/${type}?${new URLSearchParams({ report: id, ...search }).toString()}`;
+};

@@ -4,7 +4,6 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui-next/button";
-import { AlertDialog } from "@reeve/ui-next/dialog";
 import { Icon } from "@reeve/ui-next/icon";
 import { ChevronDown, Save } from "@reeve/ui-next/icons";
 import { Menu } from "@reeve/ui-next/menu";
@@ -16,10 +15,11 @@ import { notifyFailure } from "#toasts/services/Notify";
 import { ReportRoute } from "../exploration.ts";
 import { changeSearch } from "../explore.ts";
 import { SavedReportUsage } from "../queries/SavedReportUsage.ts";
-import { newReportName, saveConsequence, updatePayload } from "../saving.ts";
+import { newReportName, updatePayload } from "../saving.ts";
 import { CreateSavedReport } from "../services/CreateSavedReport.ts";
 import { UpdateSavedReport } from "../services/UpdateSavedReport.ts";
 import { MissingReportAlert } from "./MissingReportAlert.ts";
+import { SavePrompt } from "./save-prompt.ts";
 
 const SAVE_AS = "save-as";
 
@@ -179,30 +179,13 @@ export const SaveReportActions = SaveReportDefinition.make({
           Closed: () => SaveReportMessage.ClosedName(),
         },
       }),
-      AlertDialog(h, {
-        key: "confirm-save",
+      SavePrompt(h, {
         open: model.asking,
-        title: `Save “${saved?.name ?? ""}”?`,
-        description: saveConsequence(placements),
+        name: saved?.name ?? "",
+        placements,
         onClose: SaveReportMessage.ClosedConfirm(),
-        children: [
-          h.ul
-            .class("space-y-1 px-6 text-sm")
-            .children(
-              (placements ?? []).map((placement) =>
-                h.li.key(placement.id).children(`${placement.pageName}: ${placement.title}`),
-              ),
-            ),
-        ],
-        footer: [
-          Button(h, { variant: "ghost" })
-            .on("click", SaveReportMessage.ClosedConfirm())
-            .children("Cancel"),
-          Button(h, { variant: "outline" })
-            .on("click", SaveReportMessage.RequestedSaveAs())
-            .children("Save as new report"),
-          Button(h).on("click", SaveReportMessage.ConfirmedSave()).children("Save report"),
-        ],
+        onSaveAs: SaveReportMessage.RequestedSaveAs(),
+        onSave: SaveReportMessage.ConfirmedSave(),
       }),
     );
   },

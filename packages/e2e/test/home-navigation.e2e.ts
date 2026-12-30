@@ -159,7 +159,7 @@ test("opening a widget's report makes Reports the current tab, and Back returns 
   await page.goto(`${app.url}/`);
   await page
     .getByRole("region", { name: "Net Worth", exact: true })
-    .getByRole("link", { name: "Net Worth" })
+    .getByRole("link", { name: "Net Worth", exact: true })
     .click();
   await page.waitForURL(`${app.url}/reports/net-worth?report=${widget.reportId}`);
   await expectText(currentTab(page), "Reports");

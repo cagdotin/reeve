@@ -69,6 +69,7 @@ export const HEADLINE = "text-2xl";
 interface ColumnHead {
   readonly key: string;
   readonly label: string;
+  readonly class?: string;
 }
 
 export interface TextColumn<M, Row> extends ColumnHead {
@@ -88,6 +89,7 @@ export interface DataTableOptions<M, Row> {
   readonly columns: readonly Column<M, Row>[];
   readonly rows: readonly Row[];
   readonly rowKey: (row: Row) => string;
+  readonly footer?: Row;
 }
 
 const CELL = "h-8 px-3 whitespace-nowrap";
@@ -98,9 +100,21 @@ const isEnd = <M, Row>(column: Column<M, Row>) => "money" in column || column.en
 
 export const DataTable = <M, Row>(
   h: Html.H<M>,
-  { book, columns, rowKey, rows }: DataTableOptions<M, Row>,
-) =>
-  ScrollArea(h, { class: "h-auto rounded-lg border" }).children(
+  { book, columns, footer, rowKey, rows }: DataTableOptions<M, Row>,
+) => {
+  const cells = (row: Row) =>
+    columns.map((column) =>
+      h.td
+        .key(column.key)
+        .class(cn(CELL, isEnd(column) && END, column.class))
+        .children(
+          "money" in column
+            ? Amount(h, book, column.money(row), { tone: column.tone ?? "sign" })
+            : column.value(row),
+        ),
+    );
+
+  return ScrollArea(h, { class: "h-auto rounded-lg border" }).children(
     h.table.class("w-full text-[13px]").children(
       h.thead.class("bg-muted/60 text-xs text-muted-foreground").children(
         h.tr.children(
@@ -119,26 +133,15 @@ export const DataTable = <M, Row>(
       ),
       h.tbody.children(
         rows.map((row) =>
-          h.tr
-            .key(rowKey(row))
-            .class("border-t hover:bg-row-hover")
-            .children(
-              columns.map((column) =>
-                "money" in column
-                  ? h.td
-                      .key(column.key)
-                      .class(cn(CELL, END))
-                      .children(Amount(h, book, column.money(row), { tone: column.tone ?? "sign" }))
-                  : h.td
-                      .key(column.key)
-                      .class(cn(CELL, isEnd(column) && END))
-                      .children(column.value(row)),
-              ),
-            ),
+          h.tr.key(rowKey(row)).class("border-t hover:bg-row-hover").children(cells(row)),
         ),
       ),
+      footer === undefined
+        ? null
+        : h.tfoot.children(h.tr.class("border-t bg-muted/40 font-medium").children(cells(footer))),
     ),
   );
+};
 
 const HEADLINE_SIZE = 28;
 
