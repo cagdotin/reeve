@@ -1,18 +1,13 @@
 import { allocate, isUnit, nearestInTree, pricePerBase } from "@reeve/contract/receipts";
 import type { ProductMeasure, Unit } from "@reeve/contract/receipts";
 import { addDays, daysBetween, dayToInt, intToDay } from "@reeve/contract/rules";
-import type { SQLInputValue } from "node:sqlite";
+import { sql } from "drizzle-orm";
 import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
-import {
-  effectiveItemCategory,
-  inList,
-  itemSubtree,
-  loadContext,
-  productSubtree,
-} from "./context.ts";
+import { inList } from "../ledger/sql.ts";
+import { effectiveItemCategory, itemSubtree, loadContext, productSubtree } from "./context.ts";
 import type { Context, ProductRow } from "./context.ts";
-import type { PricePoint, ReceiptUnit } from "./types.ts";
+import type { PricePoint } from "./types.ts";
 import { defined } from "../defined.ts";
 
 interface PurchaseRow {
@@ -39,34 +34,28 @@ const purchases = (
   productIds: readonly string[] | null,
   range: { readonly from?: string; readonly to?: string },
 ): PurchaseRow[] => {
-  const where = ["l.product_id IS NOT NULL"];
-  const params: SQLInputValue[] = [];
+  const where = [sql`l.product_id IS NOT NULL`];
 
   if (productIds !== null) {
-    where.push(`l.product_id IN (${inList(productIds)})`);
-    params.push(...productIds);
+    where.push(sql`l.product_id IN (${inList(productIds)})`);
   }
 
   if (range.from !== undefined) {
-    where.push("r.date >= ?");
-    params.push(dayToInt(range.from));
+    where.push(sql`r.date >= ${dayToInt(range.from)}`);
   }
 
   if (range.to !== undefined) {
-    where.push("r.date <= ?");
-    params.push(dayToInt(range.to));
+    where.push(sql`r.date <= ${dayToInt(range.to)}`);
   }
 
-  return book.client
-    .prepare(
-      `SELECT l.id AS line_id, r.id AS receipt_id, l.product_id, r.date, r.payee_id, p.name AS payee,
+  return book.db.all<PurchaseRow>(
+    sql`SELECT l.id AS line_id, r.id AS receipt_id, l.product_id, r.date, r.payee_id, p.name AS payee,
          l.quantity, l.unit, l.unit_price, l.line_total, l.pack_size, r.created_at, l.position
        FROM receipt_lines l JOIN receipts r ON r.id = l.receipt_id
        LEFT JOIN payees p ON p.id = r.payee_id
-       WHERE ${where.join(" AND ")}
+       WHERE ${sql.join(where, sql` AND `)}
        ORDER BY r.date, r.created_at, l.position`,
-    )
-    .all(...params) as unknown as PurchaseRow[];
+  );
 };
 
 const measure = (context: Context, product: ProductRow, lineProductId: string): ProductMeasure => {
@@ -270,61 +259,90 @@ interface SpendingLine {
   readonly budget_category_id: string | null;
 }
 
-export const itemSpending = (
-  book: Book,
-  input: {
-    readonly from?: string;
-    readonly to?: string;
-    readonly groupBy: "item_category" | "product" | "store";
-    readonly allocate?: boolean;
-    readonly payeeId?: string;
-    readonly itemCategoryId?: string;
-  },
-) => {
-  const context = loadContext(book);
-  const where = ["1 = 1"];
-  const params: SQLInputValue[] = [];
+interface SpendingInput {
+  readonly from?: string;
+  readonly to?: string;
+  readonly groupBy: "item_category" | "product" | "store";
+  readonly allocate?: boolean;
+  readonly payeeId?: string;
+  readonly itemCategoryId?: string;
+}
+
+const spendingLines = (book: Book, input: SpendingInput): SpendingLine[] => {
+  const where = [sql`1 = 1`];
 
   if (input.from !== undefined) {
-    where.push("r.date >= ?");
-    params.push(dayToInt(input.from));
+    where.push(sql`r.date >= ${dayToInt(input.from)}`);
   }
 
   if (input.to !== undefined) {
-    where.push("r.date <= ?");
-    params.push(dayToInt(input.to));
+    where.push(sql`r.date <= ${dayToInt(input.to)}`);
   }
 
   if (input.payeeId !== undefined) {
-    where.push("r.payee_id = ?");
-    params.push(input.payeeId);
+    where.push(sql`r.payee_id = ${input.payeeId}`);
   }
 
-  const rows = book.client
-    .prepare(
-      `SELECT r.id AS receipt_id, r.total, r.payee_id, p.name AS payee, l.id AS line_id,
+  return book.db.all<SpendingLine>(
+    sql`SELECT r.id AS receipt_id, r.total, r.payee_id, p.name AS payee, l.id AS line_id,
          l.line_total, l.product_id, l.item_category_id, l.budget_category_id
        FROM receipts r JOIN receipt_lines l ON l.receipt_id = r.id
        LEFT JOIN payees p ON p.id = r.payee_id
-       WHERE ${where.join(" AND ")} ORDER BY r.date, r.id, l.position`,
-    )
-    .all(...params) as unknown as SpendingLine[];
+       WHERE ${sql.join(where, sql` AND `)} ORDER BY r.date, r.id, l.position`,
+  );
+};
 
+const amountsOf = (rows: readonly SpendingLine[], allocated: boolean) => {
   const amounts = new Map<string, number>();
 
   for (const lines of Map.groupBy(rows, (row) => row.receipt_id).values()) {
-    const shares =
-      input.allocate === false
-        ? lines.map((line) => line.line_total)
-        : allocate(
-            defined(lines[0]).total,
-            lines.map((line) => line.line_total),
-          );
+    const totals = lines.map((line) => line.line_total);
+    const shares = allocated ? allocate(defined(lines[0]).total, totals) : totals;
 
     for (const [index, line] of lines.entries()) {
       amounts.set(line.line_id, defined(shares[index]));
     }
   }
+
+  return amounts;
+};
+
+interface SpendingGroup {
+  readonly id: string | null;
+  readonly name: string;
+}
+
+const spendingGroup = (
+  context: Context,
+  groupBy: SpendingInput["groupBy"],
+  row: SpendingLine,
+  itemCategory: string | null,
+): SpendingGroup => {
+  if (groupBy === "store") {
+    return { id: row.payee_id, name: row.payee ?? "No store" };
+  }
+
+  if (groupBy === "product") {
+    return {
+      id: row.product_id,
+      name:
+        row.product_id === null ? "No product" : (context.products.get(row.product_id)?.name ?? ""),
+    };
+  }
+
+  return {
+    id: itemCategory,
+    name:
+      itemCategory === null
+        ? "No item category"
+        : (context.itemCategories.get(itemCategory)?.name ?? ""),
+  };
+};
+
+export const itemSpending = (book: Book, input: SpendingInput) => {
+  const context = loadContext(book);
+  const rows = spendingLines(book, input);
+  const amounts = amountsOf(rows, input.allocate !== false);
 
   const subtree =
     input.itemCategoryId === undefined ? null : itemSubtree(context, input.itemCategoryId);
@@ -347,23 +365,7 @@ export const itemSpending = (
       continue;
     }
 
-    const [id, name] =
-      input.groupBy === "store"
-        ? [row.payee_id, row.payee ?? "No store"]
-        : input.groupBy === "product"
-          ? [
-              row.product_id,
-              row.product_id === null
-                ? "No product"
-                : (context.products.get(row.product_id)?.name ?? ""),
-            ]
-          : [
-              itemCategory,
-              itemCategory === null
-                ? "No item category"
-                : (context.itemCategories.get(itemCategory)?.name ?? ""),
-            ];
-
+    const { id, name } = spendingGroup(context, input.groupBy, row, itemCategory);
     const amount = amounts.get(row.line_id) ?? 0;
     const group = groups.get(id ?? "") ?? { id, name, amount: 0, lines: 0 };
     group.amount += amount;

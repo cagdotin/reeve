@@ -13,11 +13,13 @@ import {
   today,
 } from "@reeve/contract/rules";
 import type { AccountScope } from "@reeve/contract/catalog";
+import { Match, Schema } from "effect";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import { listRegister } from "../ledger/register.ts";
 import { budgetedRows, categoryRows, filterCategoriesByConditions } from "./context.ts";
 import { dayRange } from "./dates.ts";
-import { allOf, queryLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
+import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
 import type { Condition, ConditionsOp, Where } from "./lines.ts";
 import { defined } from "../defined.ts";
 
@@ -27,6 +29,18 @@ export type AverageRange =
   | "last-12-months"
   | "year-to-date"
   | "all-time";
+
+const AccountLine = rowReader(
+  Schema.Struct({ tid: Schema.String, account_id: Schema.String, amount: Schema.Finite }),
+);
+
+const DayTotals = rowReader(
+  Schema.Struct({ date: Schema.Finite, assets: Schema.Finite, debts: Schema.Finite }),
+);
+
+const CategoryMonth = rowReader(
+  Schema.Struct({ category_id: Schema.String, month: Schema.Finite, amount: Schema.Finite }),
+);
 
 export interface SpendingInput {
   readonly compare?: string;
@@ -44,16 +58,14 @@ export const resolveAverageRange = (
 ): SpendingReport["averageRange"] => {
   const endMonth = addMonths(compare, -1);
 
-  const startMonth =
-    range === "last-6-months"
-      ? addMonths(compare, -6)
-      : range === "last-12-months"
-        ? addMonths(compare, -12)
-        : range === "year-to-date"
-          ? `${compare.slice(0, 4)}-01`
-          : range === "all-time"
-            ? earliestMonth
-            : addMonths(compare, -3);
+  const startMonth = Match.value(range ?? "last-3-months").pipe(
+    Match.when("last-3-months", () => addMonths(compare, -3)),
+    Match.when("last-6-months", () => addMonths(compare, -6)),
+    Match.when("last-12-months", () => addMonths(compare, -12)),
+    Match.when("year-to-date", () => `${compare.slice(0, 4)}-01`),
+    Match.when("all-time", () => earliestMonth),
+    Match.exhaustive,
+  );
 
   if (startMonth === null || startMonth > endMonth) {
     return { startMonth: null, endMonth: null, months: [] };
@@ -74,8 +86,9 @@ export const spendingTransactions = (
     readonly month: string;
   },
 ): FigureRecords => {
-  const counted = queryLines<{ tid: string; account_id: string; amount: number }>(
+  const counted = readLines(
     book,
+    AccountLine,
     "l.tid, l.account_id, sum(l.amount) AS amount",
     allOf(
       spendingLines(book, input),
@@ -109,6 +122,9 @@ export const spendingTransactions = (
   return { total: rows.reduce((sum, each) => sum + each.counted, 0), rows };
 };
 
+const inRange = (from: string, to: string): Where =>
+  sqlOf("l.date >= ? AND l.date <= ?", dayToInt(from), dayToInt(to));
+
 const DAYS = Array.from({ length: 28 }, (_, i) => String(i + 1).padStart(2, "0"));
 
 export const spendingReport = (book: Book, input: SpendingInput): SpendingReport => {
@@ -131,12 +147,10 @@ export const spendingReport = (book: Book, input: SpendingInput): SpendingReport
 
   const spending = spendingLines(book, input);
 
-  const inRange = (from: string, to: string): Where =>
-    sqlOf("l.date >= ? AND l.date <= ?", dayToInt(from), dayToInt(to));
-
   const byDay = (where: Where) =>
-    queryLines<{ date: number; assets: number; debts: number }>(
+    readLines(
       book,
+      DayTotals,
       `l.date, sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS assets,
        sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS debts`,
       where,
@@ -200,7 +214,11 @@ export const spendingReport = (book: Book, input: SpendingInput): SpendingReport
       {};
 
     for (const month of months) {
-      const data = (byMonthDay.get(`${month.month}:${day}`) ?? []).map((date) => {
+      const dates = byMonthDay.get(`${month.month}:${day}`) ?? [];
+      let cumulative: number | null = null;
+      let daily = 0;
+
+      for (const date of dates) {
         const totals = totalsByDate.get(date) ?? { assets: 0, debts: 0 };
         totalAssets += totals.assets;
         totalDebts += totals.debts;
@@ -211,26 +229,20 @@ export const spendingReport = (book: Book, input: SpendingInput): SpendingReport
 
         month.assets += totals.assets;
         month.debts += totals.debts;
-        const cumulative = month.assets + month.debts;
+        daily += totals.assets + totals.debts;
+        const running = month.assets + month.debts;
 
         if (averageMonths.has(month.month) && (day !== "28" || date === lastDay(month.month))) {
-          averageSum += cumulative;
+          averageSum += running;
           monthCount += 1;
         }
 
-        return {
-          date,
-          total: totals.assets + totals.debts,
-          cumulative: date <= now ? cumulative : null,
-        };
-      });
+        if (date <= now) {
+          cumulative = running;
+        }
+      }
 
-      const last = data.reduce((a, b) => (b.cumulative === null ? a : b));
-      monthData[month.month] = {
-        date: defined(data[0]).date,
-        cumulative: last.cumulative,
-        daily: data.reduce((sum, each) => sum + each.total, 0),
-      };
+      monthData[month.month] = { date: defined(dates[0]), cumulative, daily };
     }
 
     return {
@@ -278,8 +290,9 @@ const categorySpending = (
   const { categories, compare, compareTo, averageMonths } = options;
   const months = [compare, compareTo, ...averageMonths];
 
-  const rows = queryLines<{ category_id: string; month: number; amount: number }>(
+  const rows = readLines(
     book,
+    CategoryMonth,
     "l.category_id, l.date / 100 AS month, sum(l.amount) AS amount",
     allOf(
       options.filters,

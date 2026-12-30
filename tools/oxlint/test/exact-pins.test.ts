@@ -31,10 +31,12 @@ const rangedPins = (manifestPath: string) => {
 
   return sections
     .flatMap((section) => Object.entries(section ?? {}))
-    .filter(([, version]) => !localProtocol.test(version) && !exactVersion.test(version))
-    .map(
-      ([name, version]) =>
-        `\`${name}@${version}\` in \`${manifestPath}\` is a range, not an exact pin. A range lets an install pick a version nobody reviewed. Fix: pin \`${name}\` to the version \`pnpm-lock.yaml\` resolves.`,
+    .flatMap(([name, version]) =>
+      localProtocol.test(version) || exactVersion.test(version)
+        ? []
+        : [
+            `\`${name}@${version}\` in \`${manifestPath}\` is a range, not an exact pin. A range lets an install pick a version nobody reviewed. Fix: pin \`${name}\` to the version \`pnpm-lock.yaml\` resolves.`,
+          ],
     );
 };
 

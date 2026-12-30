@@ -1,11 +1,14 @@
+import { Schema } from "effect";
 import { intToDay } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
+import { RawLine } from "../bank/client.ts";
 import { counterpartyAccount } from "../bank/rows.ts";
 import type { Db } from "../db/open.ts";
-import type { KeptLine } from "../db/schema.ts";
+import { patternFits } from "./condition.ts";
 import type { Condition } from "./condition.ts";
 import { extractTagsForFilter } from "./fields.ts";
-import type { RuleTransaction } from "./rule.ts";
+import { isList } from "./value.ts";
+import type { RuleTransaction } from "./value.ts";
 import { defined } from "../defined.ts";
 
 export interface RegisterMatch {
@@ -38,8 +41,10 @@ interface PostingRow {
   readonly kept_line: string | null;
 }
 
+const decodeKept = Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ line: RawLine })));
+
 const counterpartyOfKept = (json: string | null): string | null =>
-  json === null ? null : counterpartyAccount((JSON.parse(json) as KeptLine).line);
+  json === null ? null : counterpartyAccount(decodeKept(json).line);
 
 export const keptCounterparty = (db: Db, account: string, importedId: string | null) =>
   importedId === null
@@ -164,44 +169,51 @@ export const registerTransactions = (
   return result;
 };
 
+const NAME_OPS = new Set(["contains", "doesNotContain", "matches"]);
+
+const nameMatches = ({ field, op, value }: Condition, row: RuleTransaction): boolean => {
+  const name = row._names?.[field] ?? null;
+
+  if (name === null) {
+    return false;
+  }
+
+  if (op === "matches") {
+    return patternFits(value, name);
+  }
+
+  const found = name.toLowerCase().includes(String(value).toLowerCase());
+
+  return op === "contains" ? found : !found;
+};
+
+const namesNothing = ({ op, value }: Condition): boolean => {
+  if (op === "oneOf" || op === "notOneOf") {
+    return isList(value) && value.length === 0;
+  }
+
+  return (
+    (op === "hasTags" || op === "hasAnyTag") && extractTagsForFilter(String(value)).length === 0
+  );
+};
+
 const matchesInQuery = (condition: Condition, row: RuleTransaction): boolean => {
   const { field, op, type, value } = condition;
 
-  if (type === "id" && (op === "contains" || op === "doesNotContain" || op === "matches")) {
-    const name: string | null = row._names?.[field] ?? null;
-
-    if (name === null) {
-      return false;
-    }
-
-    if (op === "matches") {
-      try {
-        // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
-        return new RegExp(value).test(name);
-      } catch {
-        return false;
-      }
-    }
-
-    const found = name.toLowerCase().includes(String(value).toLowerCase());
-
-    return op === "contains" ? found : !found;
+  if (type === "id" && NAME_OPS.has(op)) {
+    return nameMatches(condition, row);
   }
 
-  if ((op === "oneOf" || op === "notOneOf") && value.length === 0) {
+  if (namesNothing(condition)) {
     return false;
   }
 
-  if ((op === "hasTags" || op === "hasAnyTag") && extractTagsForFilter(value).length === 0) {
+  if (field === "category" && value === null && row.parent !== false) {
+    return op !== "is" && op !== "isNot" && condition.eval(row);
+  }
+
+  if (field === "category" && value === null && op === "is" && row.transfer !== false) {
     return false;
-  }
-
-  if (field === "category" && op === "is" && value === null) {
-    return condition.eval(row) && row.transfer === false && row.parent === false;
-  }
-
-  if (field === "category" && op === "isNot" && value === null) {
-    return condition.eval(row) && row.parent === false;
   }
 
   return condition.eval(row);

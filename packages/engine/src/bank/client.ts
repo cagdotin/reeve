@@ -15,7 +15,8 @@ const TOKEN_SECONDS = 3600;
 
 const MAX_PAGES = 100;
 
-const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const base64url = (value: Schema.JsonObject) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
 
 export const signToken = (credentials: BankCredentials, now: number = nowMillis()): string => {
   const issued = Math.floor(now / 1000);
@@ -40,11 +41,12 @@ const Failure = Schema.Struct({
   message: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
-const refusal = (status: number, body: unknown): BankError => {
-  const parsed = Schema.decodeUnknownOption(Failure)(body);
-  const fields = parsed._tag === "Some" ? parsed.value : {};
-  const code = fields.error ?? String(status);
-  const message = (fields.message ?? `The bank provider answered ${status}`).slice(0, 200);
+const decodeFailure = Schema.decodeUnknownOption(Failure);
+
+const refusal = (status: number, body: Schema.Json): BankError => {
+  const fields = Option.getOrUndefined(decodeFailure(body));
+  const code = fields?.error ?? String(status);
+  const message = (fields?.message ?? `The bank provider answered ${status}`).slice(0, 200);
 
   return new BankError({ message, code });
 };
@@ -77,7 +79,7 @@ const Party = Schema.optional(
   Schema.NullOr(Schema.Struct({ name: Schema.optional(Schema.NullOr(Schema.String)) })),
 );
 
-export const ProviderTransaction = Schema.Struct({
+const ProviderTransactionSchema = Schema.Struct({
   entry_reference: Schema.optional(Schema.NullOr(Schema.String)),
   transaction_amount: Schema.Struct({ amount: Schema.String, currency: Schema.String }),
   credit_debit_indicator: Schema.optional(Schema.NullOr(Schema.String)),
@@ -90,9 +92,11 @@ export const ProviderTransaction = Schema.Struct({
   remittance_information: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
 });
 
-export type ProviderTransaction = typeof ProviderTransaction.Type;
+export type ProviderTransaction = typeof ProviderTransactionSchema.Type;
 
-const RawLine = Schema.Record(Schema.String, Schema.Unknown);
+export { ProviderTransactionSchema as ProviderTransaction };
+
+export const RawLine = Schema.Record(Schema.String, Schema.Json);
 
 export interface FetchedLine {
   readonly decoded: ProviderTransaction;
@@ -121,18 +125,22 @@ export interface OpenedSession {
   readonly accounts: readonly BankAccountOffer[];
 }
 
-const decodeJsonBody = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+const decodeJsonBody = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
 
-const decode = <A>(schema: Schema.Codec<A, unknown>, value: unknown): Effect.Effect<A, BankError> =>
-  Schema.decodeUnknownEffect(schema)(value).pipe(
-    Effect.mapError(
-      () =>
-        new BankError({
-          message: "The bank provider sent an answer reeve cannot read",
-          code: null,
-        }),
-    ),
-  );
+const unreadable = () =>
+  new BankError({ message: "The bank provider sent an answer reeve cannot read", code: null });
+
+const decoder = <A>(schema: Schema.Codec<A, unknown>) => {
+  const read = Schema.decodeUnknownOption(schema);
+
+  return (answer: Schema.Json): Effect.Effect<A, BankError> =>
+    Option.match(read(answer), {
+      onNone: () => Effect.fail(unreadable()),
+      onSome: (value) => Effect.succeed(value),
+    });
+};
+
+const decodeLine = decoder(ProviderTransactionSchema);
 
 export const bankClient = (credentials: BankCredentials) => {
   const base = process.env.REEVE_ENABLE_BANKING_URL ?? DEFAULT_URL;
@@ -141,9 +149,9 @@ export const bankClient = (credentials: BankCredentials) => {
     schema: Schema.Codec<A, unknown>,
     method: "GET" | "POST" | "DELETE",
     path: string,
-    body?: unknown,
+    body?: Schema.JsonObject,
   ): Effect.Effect<A, BankError> =>
-    Effect.gen(function* request() {
+    Effect.gen(function* exchange() {
       const headers = {
         Authorization: `Bearer ${signToken(credentials)}`,
         "Content-Type": "application/json",
@@ -160,11 +168,13 @@ export const bankClient = (credentials: BankCredentials) => {
           ),
         ),
         Effect.flatMap((response) =>
-          Effect.map(response.text, (text) => ({
-            status: response.status,
-            ok: response.status >= 200 && response.status < 300,
-            body: text === "" ? null : Option.getOrNull(decodeJsonBody(text)),
-          })),
+          response.text.pipe(
+            Effect.map((text) => ({
+              status: response.status,
+              ok: response.status >= 200 && response.status < 300,
+              body: text === "" ? null : Option.getOrNull(decodeJsonBody(text)),
+            })),
+          ),
         ),
         Effect.timeout(Duration.millis(TIMEOUT_MS)),
         Effect.provide(FetchHttpClient.layer),
@@ -184,7 +194,7 @@ export const bankClient = (credentials: BankCredentials) => {
         return yield* refusal(answer.status, answer.body);
       }
 
-      return yield* decode(schema, answer.body);
+      return yield* decoder(schema)(answer.body);
     });
 
   return {
@@ -261,9 +271,15 @@ export const bankClient = (credentials: BankCredentials) => {
             date_from: input.from,
             date_to: input.to,
             transaction_status: "BOOK",
-            ...(input.longest ? { strategy: "longest" } : {}),
-            ...(key === null ? {} : { continuation_key: key }),
           });
+
+          if (input.longest) {
+            query.set("strategy", "longest");
+          }
+
+          if (key !== null) {
+            query.set("continuation_key", key);
+          }
 
           const answer: typeof TransactionPage.Type = yield* request(
             TransactionPage,
@@ -272,7 +288,7 @@ export const bankClient = (credentials: BankCredentials) => {
           );
 
           for (const raw of answer.transactions) {
-            lines.push({ decoded: yield* decode(ProviderTransaction, raw), raw });
+            lines.push({ decoded: yield* decodeLine(raw), raw });
           }
 
           const next: string | null = answer.continuation_key ?? null;

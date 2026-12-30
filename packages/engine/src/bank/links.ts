@@ -1,11 +1,8 @@
-import type {
-  BankAccountOffer,
-  BankConnection,
-  BankLink,
-  BankStatus,
-} from "@reeve/contract/catalog";
+import { BankAccountOffer } from "@reeve/contract/catalog";
+import type { BankConnection, BankLink, BankStatus } from "@reeve/contract/catalog";
 import { intToDay } from "@reeve/contract/rules";
 import { and, eq, sql } from "drizzle-orm";
+import { Schema } from "effect";
 import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
@@ -21,8 +18,10 @@ export type LinkRow = typeof bankLinks.$inferSelect;
 
 const iso = (time: number | null) => (time === null ? null : isoOfMillis(time));
 
+const decodeOffers = Schema.decodeSync(Schema.fromJsonString(Schema.Array(BankAccountOffer)));
+
 export const offersOf = (row: ConnectionRow): readonly BankAccountOffer[] =>
-  JSON.parse(row.accounts) as readonly BankAccountOffer[];
+  decodeOffers(row.accounts);
 
 const connectionValue = (row: ConnectionRow): BankConnection => ({
   id: row.id,

@@ -81,10 +81,7 @@ const withCell = <A>(
       return row;
     }
 
-    const next = new Map(row);
-    next.set(id, change(present(row.get(id))));
-
-    return next;
+    return new Map([...row, [id, change(present(row.get(id)))]]);
   });
 
 const summaryOf = (result: MonthResult) => {
@@ -112,7 +109,7 @@ describe("the envelope budget", () => {
   it("every cent has a place: what came in and went out is To Budget, held or in an envelope", () => {
     fc.assert(
       fc.property(plan, (drawn) => {
-        budget("envelope", drawn).forEach((result, at) => {
+        for (const [at, result] of budget("envelope", drawn).entries()) {
           const summary = summaryOf(result);
 
           const moved =
@@ -122,7 +119,7 @@ describe("the envelope budget", () => {
             result.month,
             moved,
           ]);
-        });
+        }
       }),
       settings,
     );
@@ -235,7 +232,8 @@ describe("the envelope budget", () => {
     fc.assert(
       fc.property(plan, (drawn) => {
         const results = budget("envelope", drawn);
-        results.slice(1).forEach((result, previousAt) => {
+
+        for (const [previousAt, result] of results.slice(1).entries()) {
           const at = previousAt + 1;
 
           for (const id of EXPENSES) {
@@ -250,7 +248,7 @@ describe("the envelope budget", () => {
                 carried,
             );
           }
-        });
+        }
       }),
       settings,
     );
@@ -393,7 +391,7 @@ describe("the tracking budget", () => {
   it("saved is income plus spending, budgeted saved is budgeted income minus expenses", () => {
     fc.assert(
       fc.property(plan, (drawn) => {
-        budget("tracking", drawn).forEach((result, at) => {
+        for (const [at, result] of budget("tracking", drawn).entries()) {
           const summary = trackingOf(result);
 
           const of = (table: readonly Map<string, number>[], ids: string[]) =>
@@ -408,7 +406,7 @@ describe("the tracking budget", () => {
           expect(summary.budgetedSaved).toBe(
             of(drawn.budgeted, INCOMES) - of(drawn.budgeted, EXPENSES),
           );
-        });
+        }
       }),
       settings,
     );
@@ -443,7 +441,8 @@ describe("the tracking budget", () => {
     fc.assert(
       fc.property(plan, (drawn) => {
         const rolling = allOnly(drawn, true);
-        budget("tracking", rolling).forEach((result, at) => {
+
+        for (const [at, result] of budget("tracking", rolling).entries()) {
           for (const id of EXPENSES) {
             expect(rowOf(result, id).balance).toBe(
               sumThrough(rolling.budgeted, at, [id]) + sumThrough(rolling.activity, at, [id]),
@@ -455,7 +454,7 @@ describe("the tracking budget", () => {
               sumThrough(rolling.budgeted, at, [id]) - sumThrough(rolling.activity, at, [id]),
             );
           }
-        });
+        }
       }),
       settings,
     );

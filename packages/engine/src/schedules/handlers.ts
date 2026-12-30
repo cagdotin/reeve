@@ -45,11 +45,16 @@ export const scheduleHandlers = {
       return invalid("The count cannot be negative");
     }
 
-    return getScheduleDates(schedule.date, {
-      start: from ?? today(),
-      ...(to === undefined ? {} : { end: to }),
-      ...(count === undefined ? (to === undefined ? { count: 10 } : {}) : { count }),
-    });
+    const start = from ?? today();
+
+    if (to === undefined) {
+      return getScheduleDates(schedule.date, { start, count: count ?? 10 });
+    }
+
+    return getScheduleDates(
+      schedule.date,
+      count === undefined ? { start, end: to } : { start, end: to, count },
+    );
   },
   preview_recurrence: (book, { count, ...config }) => {
     if (count !== undefined && count < 1) {

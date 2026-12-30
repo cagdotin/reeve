@@ -1,5 +1,13 @@
 import { parseCleanup, parseTemplate } from "./grammar.ts";
-import type { CleanupTemplate, Limit, RefillTemplate, Template } from "./types.ts";
+import type { CleanupLine } from "./grammar.ts";
+import type {
+  ByTemplate,
+  CleanupTemplate,
+  Limit,
+  RefillTemplate,
+  SpendTemplate,
+  Template,
+} from "./types.ts";
 
 export const TEMPLATE_PREFIX = "#template";
 
@@ -29,7 +37,7 @@ export const templatesOfNote = (note: string | null): Template[] => {
   let descriptionLines: string[] = [];
 
   for (const line of note.split("\n")) {
-    const trimmed = line.substring(line.indexOf("#")).trim();
+    const trimmed = line.slice(Math.max(0, line.indexOf("#"))).trim();
 
     if (!trimmed.startsWith(TEMPLATE_PREFIX) && !trimmed.startsWith(GOAL_PREFIX)) {
       if (line.trim() === "" || trimmed.startsWith(CLEANUP_PREFIX)) {
@@ -92,27 +100,24 @@ const prefixFromPriority = (priority: number | null | undefined) =>
     ? TEMPLATE_PREFIX
     : `${TEMPLATE_PREFIX}-${priority}`;
 
-const limitToString = (limit: Pick<Limit, "amount" | "hold" | "period" | "start">) => {
-  const base =
-    limit.period === "weekly"
-      ? `up to ${limit.amount} per week starting ${limit.start}`
-      : limit.period === "daily"
-        ? `up to ${limit.amount} per day`
-        : `up to ${limit.amount}`;
+const limitPeriod = ({ period, start }: Pick<Limit, "period" | "start">) => {
+  if (period === "weekly") {
+    return ` per week starting ${start}`;
+  }
 
-  return limit.hold === true ? `${base} hold` : base;
+  return period === "daily" ? " per day" : "";
 };
 
-const repeatToString = (annual: boolean | undefined, repeat: number | undefined) => {
-  if (annual === undefined) {
-    return null;
-  }
+const limitToString = (limit: Pick<Limit, "amount" | "hold" | "period" | "start">) =>
+  `up to ${limit.amount}${limitPeriod(limit)}${limit.hold === true ? " hold" : ""}`;
 
-  if (annual) {
-    return !repeat || repeat === 1 ? "year" : `${repeat} years`;
-  }
+const limited = (line: string, limit: Limit | null | undefined) =>
+  limit === null || limit === undefined ? line : `${line} ${limitToString(limit)}`;
 
-  return !repeat || repeat === 1 ? "month" : `${repeat} months`;
+const repeatToString = (annual: boolean, repeat = 0) => {
+  const unit = annual ? "year" : "month";
+
+  return repeat === 0 || repeat === 1 ? unit : `${repeat} ${unit}s`;
 };
 
 const trimTrailingZeros = (n: number) => {
@@ -135,8 +140,19 @@ const adjustmentToString = (adjustment: number | undefined, type: string | undef
   return ` [${op} ${Math.abs(adjustment)}${type === "percent" ? "%" : ""}]`;
 };
 
+const datedLine = (prefix: string, template: ByTemplate | SpendTemplate) => {
+  const { amount, month, annual, repeat } = template;
+
+  const spend =
+    template.type === "spend" && template.from !== "" ? ` spend from ${template.from}` : "";
+
+  const every = annual === undefined ? "" : ` repeat every ${repeatToString(annual, repeat)}`;
+
+  return `${prefix} ${amount} by ${month}${spend}${every}`;
+};
+
 const templateToLine = (template: Template, refill: RefillTemplate | undefined): string | null => {
-  if (template.type === "error") {
+  if (template.type === "error" || template.type === "refill") {
     return null;
   }
 
@@ -148,17 +164,9 @@ const templateToLine = (template: Template, refill: RefillTemplate | undefined):
 
   switch (template.type) {
     case "simple": {
-      let result = prefix;
+      const monthly = template.monthly ?? null;
 
-      if (template.monthly !== undefined && template.monthly !== null) {
-        result += ` ${template.monthly}`;
-      }
-
-      if (template.limit) {
-        result += ` ${limitToString(template.limit)}`;
-      }
-
-      return result.trim();
+      return limited(monthly === null ? prefix : `${prefix} ${monthly}`, template.limit).trim();
     }
 
     case "schedule": {
@@ -170,44 +178,23 @@ const templateToLine = (template: Template, refill: RefillTemplate | undefined):
     }
 
     case "periodic": {
-      let result = `${prefix} ${template.amount} repeat every ${template.period.amount} ${template.period.period}s starting ${template.starting}`;
+      const { amount, period, starting, limit } = template;
 
-      if (template.limit) {
-        result += ` ${limitToString(template.limit)}`;
-      }
-
-      return result;
+      return limited(
+        `${prefix} ${amount} repeat every ${period.amount} ${period.period}s starting ${starting}`,
+        limit,
+      );
     }
 
     case "by":
     case "spend": {
-      let result = `${prefix} ${template.amount} by ${template.month}`;
-
-      if (template.type === "spend" && template.from) {
-        result += ` spend from ${template.from}`;
-      }
-
-      const repeat = repeatToString(template.annual, template.repeat);
-
-      if (repeat !== null && repeat !== "") {
-        result += ` repeat every ${repeat}`;
-      }
-
-      return result;
+      return datedLine(prefix, template);
     }
 
     case "remainder": {
-      let result = `${prefix} remainder`;
+      const weight = template.weight === 1 ? "" : ` ${template.weight}`;
 
-      if (template.weight !== 1) {
-        result += ` ${template.weight}`;
-      }
-
-      if (template.limit) {
-        result += ` ${limitToString(template.limit)}`;
-      }
-
-      return result;
+      return limited(`${prefix} remainder${weight}`, template.limit);
     }
 
     case "average": {
@@ -219,13 +206,13 @@ const templateToLine = (template: Template, refill: RefillTemplate | undefined):
     }
 
     case "limit": {
-      return refill
-        ? `${prefixFromPriority(refill.priority)} ${limitToString(template)}`
-        : `${prefix} 0 ${limitToString(template)}`;
+      return refill === undefined
+        ? `${prefix} 0 ${limitToString(template)}`
+        : `${prefixFromPriority(refill.priority)} ${limitToString(template)}`;
     }
 
     default: {
-      return null;
+      return template satisfies never;
     }
   }
 };
@@ -254,6 +241,14 @@ export const unparse = (templates: readonly Template[]): string => {
     .join("\n");
 };
 
+export const cleanupOfLine = (line: string): CleanupLine | null => {
+  try {
+    return parseCleanup(line.trim());
+  } catch {
+    return null;
+  }
+};
+
 export const cleanupOfNote = (
   note: string | null,
   names?: Map<string, string>,
@@ -271,22 +266,25 @@ export const cleanupOfNote = (
       continue;
     }
 
-    try {
-      const raw = parseCleanup(trimmed);
-      const groupId = raw.group === null ? null : groupKey(raw.group);
+    const raw = cleanupOfLine(trimmed);
 
-      if (raw.group !== null && groupId !== null && names?.has(groupId) !== true) {
-        names?.set(groupId, raw.group.trim());
-      }
+    if (raw === null) {
+      continue;
+    }
 
-      if (raw.type === "source") {
-        rows.push({ role: "source", groupId });
-      } else if (raw.type === "sink") {
-        rows.push({ role: "sink", groupId, weight: raw.weight ?? 1 });
-      } else if (groupId !== null && groupId !== "") {
-        rows.push({ role: "overspend", groupId });
-      }
-    } catch {}
+    const groupId = raw.group === null ? null : groupKey(raw.group);
+
+    if (raw.group !== null && groupId !== null && names?.has(groupId) !== true) {
+      names?.set(groupId, raw.group.trim());
+    }
+
+    if (raw.type === "source") {
+      rows.push({ role: "source", groupId });
+    } else if (raw.type === "sink") {
+      rows.push({ role: "sink", groupId, weight: raw.weight ?? 1 });
+    } else if (groupId !== null && groupId !== "") {
+      rows.push({ role: "overspend", groupId });
+    }
   }
 
   return rows;

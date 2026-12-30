@@ -28,21 +28,28 @@ import type { Graph, NodeData } from "../src/reports/sankey-graph.ts";
 import { filterCategoryGroups } from "../src/reports/sankey.ts";
 import { scratch, present } from "./helpers.ts";
 import type { Output, Overrides, Scratch } from "./helpers.ts";
+
 const link = (report: Output<"sankey_report">, from: string, to: string) =>
   report.links.find(
     (l) =>
       present(report.nodes[l.source]).name === from && present(report.nodes[l.target]).name === to,
   )?.value;
+
 const visible = (report: Output<"sankey_report">) =>
   report.nodes.filter((node) => !node.hidden).map((node) => [node.name, node.value]);
+
 const group = (id: string, categories: [string, string][]) => ({
   id,
   name: `Group ${id}`,
   isIncome: false,
   categories: categories.map(([catId, name]) => ({ id: catId, name })),
 });
+
 const entries = (): [string, NodeData][] =>
   ["node1", "node2", "node3"].map((key) => [key, { to: new Map(), type: "category" }]);
+
+const nodeIds = (groups: readonly ReturnType<typeof group>[]) =>
+  groups.flatMap((g) => g.categories.map((c) => c.id));
 
 describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph functions, and the report through `sankey_report`.", () => {
   const aggregated = {
@@ -155,9 +162,6 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
   });
 
   describe("filterCategoryGroups", () => {
-    const ids = (groups: readonly ReturnType<typeof group>[]) =>
-      groups.flatMap((g) => g.categories.map((c) => c.id));
-
     it("keeps everything without category conditions", () => {
       const groups = [group("g1", [["c1", "Cat 1"]]), group("g2", [["c2", "Cat 2"]])];
       expect(filterCategoryGroups(groups, [], "and")).toHaveLength(2);
@@ -177,7 +181,7 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
       ];
 
       const run = (conditions: { field: string; op: string; value: unknown }[]) =>
-        ids(filterCategoryGroups(groups, conditions, "and"));
+        nodeIds(filterCategoryGroups(groups, conditions, "and"));
 
       expect(run([{ field: "category", op: "is", value: "c1" }])).toEqual(["c1"]);
       expect(run([{ field: "category", op: "isNot", value: "c1" }])).toEqual(["c2", "c3", "c4"]);
@@ -493,6 +497,7 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
         income: category("Income"),
       };
     });
+
     it.effect(
       "flows spending from payees and income categories through accounts to categories",
       () =>

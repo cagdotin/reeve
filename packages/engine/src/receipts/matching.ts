@@ -1,7 +1,6 @@
 import { addDays, daysBetween, dayToInt, intToDay } from "@reeve/contract/rules";
 import { isSureMatch, MATCH_WINDOW, scoreMatch } from "@reeve/contract/receipts";
-import { and, eq } from "drizzle-orm";
-import type { SQLInputValue } from "node:sqlite";
+import { and, eq, sql } from "drizzle-orm";
 import { invalid, newId } from "../book.ts";
 import type { Book } from "../book.ts";
 import { getTransaction } from "../ledger/transactions.ts";
@@ -22,25 +21,18 @@ const paidByReceipt = (book: Book, receiptId: string) =>
 const payeeName = (book: Book, id: string | null) =>
   id === null
     ? null
-    : ((
-        book.client.prepare("SELECT name FROM payees WHERE id = ?").get(id) as
-          | { name: string }
-          | undefined
-      )?.name ?? null);
+    : (book.db.get<{ name: string }>(sql`SELECT name FROM payees WHERE id = ${id}`)?.name ?? null);
 
 const windowTransactions = (book: Book, date: string): LedgerTransaction[] => {
-  const ids = (
-    book.client
-      .prepare(
-        `SELECT DISTINCT t.id FROM transactions t
+  const ids = book.db
+    .all<{ id: string }>(
+      sql`SELECT DISTINCT t.id FROM transactions t
          JOIN postings p ON p.transaction_id = t.id JOIN accounts a ON a.id = p.account_id
-         WHERE a.type IN ('asset', 'liability') AND t.date BETWEEN ? AND ?`,
-      )
-      .all(
-        dayToInt(addDays(date, -MATCH_WINDOW.before)),
-        dayToInt(addDays(date, MATCH_WINDOW.after)),
-      ) as { id: string }[]
-  ).map((row) => row.id);
+         WHERE a.type IN ('asset', 'liability') AND t.date
+           BETWEEN ${dayToInt(addDays(date, -MATCH_WINDOW.before))}
+           AND ${dayToInt(addDays(date, MATCH_WINDOW.after))}`,
+    )
+    .map((row) => row.id);
 
   return [...ledgerTransactions(book, ids).values()].filter((each) => each.side !== null);
 };
@@ -293,33 +285,27 @@ export const transactionsWithReceipts = (
   book: Book,
   input: { readonly account?: string; readonly from?: string; readonly to?: string },
 ) => {
-  const where = ["1 = 1"];
-  const params: SQLInputValue[] = [];
+  const where = [sql`1 = 1`];
 
   if (input.account !== undefined) {
     where.push(
-      "EXISTS (SELECT 1 FROM postings p WHERE p.transaction_id = t.id AND p.account_id = ?)",
+      sql`EXISTS (SELECT 1 FROM postings p WHERE p.transaction_id = t.id AND p.account_id = ${input.account})`,
     );
-    params.push(input.account);
   }
 
   if (input.from !== undefined) {
-    where.push("t.date >= ?");
-    params.push(dayToInt(input.from));
+    where.push(sql`t.date >= ${dayToInt(input.from)}`);
   }
 
   if (input.to !== undefined) {
-    where.push("t.date <= ?");
-    params.push(dayToInt(input.to));
+    where.push(sql`t.date <= ${dayToInt(input.to)}`);
   }
 
-  const rows = book.client
-    .prepare(
-      `SELECT rp.transaction_id, rp.receipt_id FROM receipt_payments rp
+  const rows = book.db.all<{ transaction_id: string; receipt_id: string }>(
+    sql`SELECT rp.transaction_id, rp.receipt_id FROM receipt_payments rp
        JOIN transactions t ON t.id = rp.transaction_id
-       WHERE ${where.join(" AND ")} ORDER BY t.date DESC, rp.created_at`,
-    )
-    .all(...params) as { transaction_id: string; receipt_id: string }[];
+       WHERE ${sql.join(where, sql` AND `)} ORDER BY t.date DESC, rp.created_at`,
+  );
 
   const ids = [...new Set(rows.map((row) => row.transaction_id))];
   const transactions = ledgerTransactions(book, ids);

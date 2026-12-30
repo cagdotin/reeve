@@ -8,12 +8,20 @@ import {
   monthRange,
 } from "@reeve/contract/rules";
 import { differenceInMonths, parseISO } from "date-fns";
+import { Match, Schema } from "effect";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import { categoryRows } from "./context.ts";
 import { resolveTimeFrame } from "./dates.ts";
-import { queryLines, sqlOf, transactionBounds } from "./lines.ts";
+import { readLines, sqlOf, transactionBounds } from "./lines.ts";
 import { defined } from "../defined.ts";
 import { nowDate } from "../clock.ts";
+
+const AccountId = rowReader(Schema.Struct({ id: Schema.String }));
+
+const MonthAmount = rowReader(Schema.Struct({ month: Schema.Finite, amount: Schema.Finite }));
+
+const Total = rowReader(Schema.Struct({ amount: Schema.Finite }));
 
 export interface CrossoverInput {
   readonly start?: string;
@@ -56,6 +64,153 @@ export const hampelMedian = (values: readonly number[]): number => {
   return median(values.filter((value) => value >= center - spread && value <= center + spread));
 };
 
+type CrossoverPoint = CrossoverReport["points"][number];
+
+const monthKey = (month: number) => `${String(month).slice(0, 4)}-${String(month).slice(4)}`;
+
+const monthlyExpenses = (
+  book: Book,
+  categories: readonly string[],
+  start: string,
+  end: string,
+): ReadonlyMap<string, number> => {
+  if (categories.length === 0) {
+    return new Map();
+  }
+
+  const rows = readLines(
+    book,
+    MonthAmount,
+    "l.date / 100 AS month, sum(l.amount) AS amount",
+    sqlOf(
+      `l.category_id IN (${categories.map(() => "?").join(", ")}) AND l.date >= ? AND l.date <= ?`,
+      ...categories,
+      dayToInt(firstDay(start)),
+      dayToInt(lastDay(end)),
+    ),
+    "GROUP BY 1",
+  );
+
+  return new Map(rows.map((row) => [monthKey(row.month), -row.amount]));
+};
+
+const monthlyBalances = (
+  book: Book,
+  accounts: readonly string[],
+  months: readonly string[],
+  start: string,
+  end: string,
+): number[] => {
+  const placeholders = accounts.map(() => "?").join(", ");
+
+  const starting = Total.one(
+    book.client.prepare(
+      `SELECT coalesce(sum(p.amount), 0) AS amount FROM postings p
+           JOIN transactions t ON t.id = p.transaction_id
+           WHERE p.account_id IN (${placeholders}) AND t.date <= ?`,
+    ),
+    ...accounts,
+    dayToInt(lastDay(start)),
+  ).amount;
+
+  const deltas = new Map(
+    MonthAmount.all(
+      book.client.prepare(
+        `SELECT t.date / 100 AS month, sum(p.amount) AS amount FROM postings p
+           JOIN transactions t ON t.id = p.transaction_id
+           WHERE p.account_id IN (${placeholders}) AND t.date > ? AND t.date <= ?
+           GROUP BY 1`,
+      ),
+      ...accounts,
+      dayToInt(lastDay(start)),
+      dayToInt(lastDay(end)),
+    ).map((row) => [monthKey(row.month), row.amount]),
+  );
+
+  let running = starting;
+
+  return months.map((month) => (running += deltas.get(month) ?? 0));
+};
+
+const historicalReturnOf = (balances: readonly number[]): number | null => {
+  if (balances.length < 2) {
+    return null;
+  }
+
+  const first = balances.find((balance) => balance !== 0) ?? 0;
+  const final = defined(balances.at(-1));
+
+  if (first <= 0 || final <= 0) {
+    return 0;
+  }
+
+  const cagr = (final / first) ** (1 / (balances.length - 1)) - 1;
+
+  return Number.isFinite(cagr) ? cagr : 0;
+};
+
+const projectCrossover = (from: {
+  readonly lastMonth: string;
+  readonly lastBalance: number;
+  readonly contribution: number;
+  readonly monthlyReturn: number | null;
+  readonly monthlySwr: number;
+  readonly expense: number;
+  readonly factor: number;
+}) => {
+  const { contribution, monthlyReturn, expense } = from;
+  const adjusted = Math.round(expense * from.factor);
+  const points: CrossoverPoint[] = [];
+  let projected = from.lastBalance;
+  let month = from.lastMonth;
+
+  for (let i = 1; i <= 600; i += 1) {
+    month = addMonths(month, 1);
+    projected += contribution;
+
+    if (monthlyReturn !== null) {
+      projected *= 1 + monthlyReturn;
+    }
+
+    const point = {
+      month,
+      investmentIncome: Math.round(projected * from.monthlySwr),
+      expenses: Math.round(expense),
+      nestEgg: Math.round(projected),
+      adjustedExpenses: adjusted,
+      isProjection: true,
+    };
+
+    points.push(point);
+
+    if (point.investmentIncome >= adjusted) {
+      return { points, crossover: point };
+    }
+  }
+
+  return { points, crossover: undefined };
+};
+
+const yearsUntil = (month: string): number => {
+  const months = differenceInMonths(parseISO(`${month}-01T00:00:00`), nowDate());
+
+  return months > 0 ? months / 12 : 0;
+};
+
+const ownAccounts = (book: Book): string[] =>
+  AccountId.all(
+    book.client.prepare("SELECT id FROM accounts WHERE type IN ('asset', 'liability')"),
+  ).map((row) => row.id);
+
+const expenseCategories = (book: Book): string[] =>
+  categoryRows(book).flatMap((category) => (category.is_income === 0 ? [category.id] : []));
+
+const monthlyReturnOf = (yearly: number | null | undefined, historical: number | null) =>
+  yearly === undefined || yearly === null ? historical : (1 + yearly) ** (1 / 12) - 1;
+
+const nestEggFor = (monthlyIncome: number | null, monthlySwr: number) =>
+  monthlyIncome === null ? null : Math.round(monthlyIncome / monthlySwr);
+
 export const crossoverReport = (book: Book, input: CrossoverInput): CrossoverReport => {
   const { latest } = transactionBounds(book);
 
@@ -68,19 +223,8 @@ export const crossoverReport = (book: Book, input: CrossoverInput): CrossoverRep
 
   const swr = input.safeWithdrawalRate ?? 0.04;
 
-  const accounts =
-    input.accounts ??
-    (
-      book.client.prepare("SELECT id FROM accounts WHERE type IN ('asset', 'liability')").all() as {
-        id: string;
-      }[]
-    ).map((row) => row.id);
-
-  const categories =
-    input.expenseCategories ??
-    categoryRows(book)
-      .filter((category) => category.is_income === 0)
-      .map((category) => category.id);
+  const accounts = input.accounts ?? ownAccounts(book);
+  const categories = input.expenseCategories ?? expenseCategories(book);
 
   const empty: CrossoverReport = {
     start,
@@ -101,58 +245,12 @@ export const crossoverReport = (book: Book, input: CrossoverInput): CrossoverRep
   }
 
   const months = monthRange(start, end);
-  const expenses = new Map<string, number>();
-
-  if (categories.length > 0) {
-    for (const row of queryLines<{ month: number; amount: number }>(
-      book,
-      "l.date / 100 AS month, sum(l.amount) AS amount",
-      sqlOf(
-        `l.category_id IN (${categories.map(() => "?").join(", ")}) AND l.date >= ? AND l.date <= ?`,
-        ...categories,
-        dayToInt(firstDay(start)),
-        dayToInt(lastDay(end)),
-      ),
-      "GROUP BY 1",
-    )) {
-      expenses.set(`${String(row.month).slice(0, 4)}-${String(row.month).slice(4)}`, -row.amount);
-    }
-  }
-
-  const placeholders = accounts.map(() => "?").join(", ");
-
-  const starting = (
-    book.client
-      .prepare(
-        `SELECT coalesce(sum(p.amount), 0) AS amount FROM postings p
-           JOIN transactions t ON t.id = p.transaction_id
-           WHERE p.account_id IN (${placeholders}) AND t.date <= ?`,
-      )
-      .get(...accounts, dayToInt(lastDay(start))) as { amount: number }
-  ).amount;
-
-  const deltas = new Map(
-    (
-      book.client
-        .prepare(
-          `SELECT t.date / 100 AS month, sum(p.amount) AS amount FROM postings p
-           JOIN transactions t ON t.id = p.transaction_id
-           WHERE p.account_id IN (${placeholders}) AND t.date > ? AND t.date <= ?
-           GROUP BY 1`,
-        )
-        .all(...accounts, dayToInt(lastDay(start)), dayToInt(lastDay(end))) as {
-        month: number;
-        amount: number;
-      }[]
-    ).map((row) => [`${String(row.month).slice(0, 4)}-${String(row.month).slice(4)}`, row.amount]),
-  );
-
-  let running = starting;
-  const balances = months.map((month) => (running += deltas.get(month) ?? 0));
+  const expenses = monthlyExpenses(book, categories, start, end);
+  const balances = monthlyBalances(book, accounts, months, start, end);
 
   const monthlySwr = swr / 12;
 
-  const points: CrossoverReport["points"][number][] = months.map((month, i) => ({
+  const points = months.map((month, i): CrossoverPoint => ({
     month,
     investmentIncome: Math.round(defined(balances[i]) * monthlySwr),
     expenses: expenses.get(month) ?? 0,
@@ -163,89 +261,50 @@ export const crossoverReport = (book: Book, input: CrossoverInput): CrossoverRep
   const lastBalance = balances.at(-1) ?? 0;
   const lastExpense = expenses.get(months.at(-1) ?? "") ?? 0;
 
-  let historicalMonthly: number | null = null;
+  const historicalMonthly = historicalReturnOf(balances);
 
-  if (balances.length >= 2) {
-    let first = defined(balances[0]);
-    const final = defined(balances.at(-1));
-
-    if (first === 0) {
-      first = balances.find((balance) => balance !== 0) ?? 0;
-    }
-
-    const cagr = (final / first) ** (1 / (balances.length - 1)) - 1;
-    historicalMonthly = first > 0 && final > 0 ? (Number.isFinite(cagr) ? cagr : 0) : 0;
-  }
-
-  const monthlyReturn =
-    input.estimatedReturn !== undefined && input.estimatedReturn !== null
-      ? (1 + input.estimatedReturn) ** (1 / 12) - 1
-      : historicalMonthly;
+  const monthlyReturn = monthlyReturnOf(input.estimatedReturn, historicalMonthly);
 
   const contribution = input.expectedContribution ?? 0;
   const factor = input.expenseAdjustmentFactor ?? 1;
   const history = months.map((month) => expenses.get(month) ?? 0);
 
-  const flatExpense =
-    input.projectionType === "median"
-      ? median(history)
-      : input.projectionType === "mean"
-        ? mean(history)
-        : hampelMedian(history);
+  const flatExpense = Match.value(input.projectionType ?? "hampel").pipe(
+    Match.when("median", () => median(history)),
+    Match.when("mean", () => mean(history)),
+    Match.when("hampel", () => hampelMedian(history)),
+    Match.exhaustive,
+  );
 
-  let crossover: number | null = null;
+  const lastMonth = months.at(-1);
 
-  if (months.length > 0) {
-    let projected = lastBalance;
-    let cursor = defined(months.at(-1));
+  const projection =
+    lastMonth === undefined
+      ? { points: [], crossover: undefined }
+      : projectCrossover({
+          lastMonth,
+          lastBalance,
+          contribution,
+          monthlyReturn,
+          monthlySwr,
+          expense: Math.max(0, flatExpense),
+          factor,
+        });
 
-    for (let i = 1; i <= 600; i += 1) {
-      cursor = addMonths(cursor, 1);
-      projected += contribution;
-
-      if (monthlyReturn !== null) {
-        projected *= 1 + monthlyReturn;
-      }
-
-      const income = projected * monthlySwr;
-      const expense = Math.max(0, flatExpense);
-      const adjusted = expense * factor;
-      points.push({
-        month: cursor,
-        investmentIncome: Math.round(income),
-        expenses: Math.round(expense),
-        nestEgg: Math.round(projected),
-        adjustedExpenses: Math.round(adjusted),
-        isProjection: true,
-      });
-
-      if (Math.round(income) >= Math.round(adjusted)) {
-        crossover = points.length - 1;
-        break;
-      }
-    }
-  }
-
-  const point = crossover === null ? undefined : points[crossover];
+  const point = projection.crossover;
   const targetMonthlyIncome = point?.adjustedExpenses ?? null;
-
-  const monthsToGo =
-    point === undefined
-      ? null
-      : differenceInMonths(parseISO(`${point.month}-01T00:00:00`), nowDate());
 
   return {
     start,
     end,
-    points,
+    points: [...points, ...projection.points],
     crossoverMonth: point?.month ?? null,
     lastKnownBalance: lastBalance,
     lastKnownMonthlyIncome: Math.round(lastBalance * monthlySwr),
     lastKnownMonthlyExpenses: lastExpense,
     historicalReturn: historicalMonthly === null ? null : (1 + historicalMonthly) ** 12 - 1,
-    yearsToRetire: monthsToGo === null ? null : monthsToGo > 0 ? monthsToGo / 12 : 0,
+    yearsToRetire: point === undefined ? null : yearsUntil(point.month),
     targetMonthlyIncome,
-    targetNestEgg:
-      targetMonthlyIncome === null ? null : Math.round(targetMonthlyIncome / monthlySwr),
+    targetNestEgg: nestEggFor(targetMonthlyIncome, monthlySwr),
   };
 };

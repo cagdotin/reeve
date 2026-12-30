@@ -124,14 +124,13 @@ export const remoteBackend = (url: string): Backend => {
   const client = createClient(url);
 
   return {
-    run: (_name, operation, input) =>
-      Effect.gen(function* run() {
-        const encoded = yield* encodeInput(operation)(input);
-        const key = `${operation.http.method} /api${operation.http.path}`;
+    run: Effect.fnUntraced(function* run(_name, operation, input) {
+      const encoded = yield* encodeInput(operation)(input);
+      const key = `${operation.http.method} /api${operation.http.path}`;
 
-        return yield* send(url, operation.error, () =>
-          client.send(key, requestOf(operation, encoded)),
-        ).pipe(decodeSuccess(url, operation));
-      }),
+      return yield* send(url, operation.error, () =>
+        client.send(key, requestOf(operation, encoded)),
+      ).pipe(decodeSuccess(url, operation));
+    }),
   };
 };

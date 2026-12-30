@@ -36,6 +36,35 @@ export interface TemplateEnv {
   readonly schedules: ScheduleStore;
 }
 
+export interface TemplateValues {
+  readonly budgeted: number;
+  readonly goal: number | null;
+  readonly longGoal: boolean | null;
+  readonly perTemplateContribution: Map<Template, number>;
+}
+
+interface ByNeeds {
+  readonly toBudget: number;
+  readonly perTemplateNeed: Map<ByTemplate, number>;
+}
+
+interface Batch {
+  readonly templates: readonly Prioritized[];
+  readonly availStart: number;
+  readonly toBudget: number;
+}
+
+const wholeAmount = (amount: number): number =>
+  amountToInteger(Math.round(integerToAmount(amount)));
+
+const repeatMonths = ({ annual, repeat = 0 }: ByTemplate | SpendTemplate): number => {
+  if (annual === true) {
+    return (repeat === 0 ? 1 : repeat) * 12;
+  }
+
+  return repeat;
+};
+
 type Prioritized = Exclude<Template, RemainderTemplate | GoalTemplate | LimitTemplate>;
 
 export class CategoryTemplateContext {
@@ -112,103 +141,26 @@ export class CategoryTemplateContext {
     let available = budgetAvail || 0;
     let toBudget = 0;
     const perTemplateLocal = new Map<Template, number>();
-    let byFlag = false;
-    let scheduleFlag = false;
-    let schedulePerTemplate: Map<ScheduleTemplate, number> | null = null;
-    let byPerTemplate: Map<ByTemplate, number> | null = null;
+    this.byNeeds = null;
+    this.scheduleNeeds = null;
 
     for (const template of templates) {
-      let newBudget = 0;
-
-      switch (template.type) {
-        case "simple": {
-          newBudget = CategoryTemplateContext.runSimple(template, this);
-          break;
-        }
-
-        case "refill": {
-          newBudget = CategoryTemplateContext.runRefill(template, this);
-          break;
-        }
-
-        case "copy": {
-          newBudget = CategoryTemplateContext.runCopy(template, this);
-          break;
-        }
-
-        case "periodic": {
-          newBudget = CategoryTemplateContext.runPeriodic(template, this);
-          break;
-        }
-
-        case "spend": {
-          newBudget = CategoryTemplateContext.runSpend(template, this);
-          break;
-        }
-
-        case "percentage": {
-          newBudget = CategoryTemplateContext.runPercentage(template, availStart, this);
-          break;
-        }
-
-        case "by": {
-          if (!byFlag) {
-            const result = CategoryTemplateContext.runBy(this);
-            newBudget = result.toBudget;
-            byPerTemplate = result.perTemplateNeed;
-          }
-
-          byFlag = true;
-          break;
-        }
-
-        case "schedule": {
-          if (!scheduleFlag) {
-            const result = runScheduleForecast(
-              templates,
-              this.month,
-              this.fromLastMonth + toBudget,
-              toBudget,
-              this.category,
-              this.env,
-            );
-
-            newBudget = result.toBudget - toBudget;
-            schedulePerTemplate = result.perScheduleMonthly;
-            scheduleFlag = true;
-          }
-
-          break;
-        }
-
-        case "average": {
-          newBudget = CategoryTemplateContext.runAverage(template, this);
-          break;
-        }
-
-        default: {
-          break;
-        }
-      }
-
+      const newBudget = this.budgetFor(template, { templates, availStart, toBudget });
       available -= newBudget;
       toBudget += newBudget;
       perTemplateLocal.set(template, (perTemplateLocal.get(template) ?? 0) + newBudget);
     }
 
     redistributeBatch(perTemplateLocal, templates, "by", (template) =>
-      template.type === "by" ? Math.max(0, byPerTemplate?.get(template) ?? 0) : 0,
+      template.type === "by" ? Math.max(0, this.byNeeds?.get(template) ?? 0) : 0,
     );
     redistributeBatch(perTemplateLocal, templates, "schedule", (template) =>
-      template.type === "schedule" ? Math.max(0, schedulePerTemplate?.get(template) ?? 0) : 0,
+      template.type === "schedule" ? Math.max(0, this.scheduleNeeds?.get(template) ?? 0) : 0,
     );
 
     let scale = 1;
 
-    if (
-      this.limitCheck &&
-      toBudget + this.toBudgetAmount + this.fromLastMonth >= this.limitAmount
-    ) {
+    if (this.reachesLimit(toBudget)) {
       const orig = toBudget;
       toBudget = this.limitAmount - this.toBudgetAmount - this.fromLastMonth;
       this.limitMet = true;
@@ -221,15 +173,16 @@ export class CategoryTemplateContext {
 
     if (this.hideDecimal) {
       const preRound = toBudget;
-      toBudget = this.removeFraction(toBudget);
+      toBudget = wholeAmount(toBudget);
 
       if (preRound !== 0) {
         scale *= toBudget / preRound;
       }
     }
 
+    this.fullAmount = (this.fullAmount ?? 0) + toBudget;
+
     if (priority > 0 && available < 0 && !this.category.isIncome && !this.skipAvailableClamp) {
-      this.fullAmount = (this.fullAmount ?? 0) + toBudget;
       const adjusted = Math.max(0, toBudget + available);
 
       if (toBudget > 0) {
@@ -237,14 +190,101 @@ export class CategoryTemplateContext {
       }
 
       toBudget = adjusted;
-      this.toBudgetAmount += toBudget;
-    } else {
-      this.fullAmount = (this.fullAmount ?? 0) + toBudget;
-      this.toBudgetAmount += toBudget;
     }
 
+    this.toBudgetAmount += toBudget;
+    this.recordShares(perTemplateLocal, toBudget, scale);
+
+    return this.category.isIncome ? -toBudget : toBudget;
+  }
+
+  private reachesLimit(toBudget: number): boolean {
+    return (
+      this.limitCheck && toBudget + this.toBudgetAmount + this.fromLastMonth >= this.limitAmount
+    );
+  }
+
+  private budgetFor(template: Prioritized, batch: Batch): number {
+    switch (template.type) {
+      case "simple": {
+        return CategoryTemplateContext.runSimple(template, this);
+      }
+
+      case "refill": {
+        return CategoryTemplateContext.runRefill(template, this);
+      }
+
+      case "copy": {
+        return CategoryTemplateContext.runCopy(template, this);
+      }
+
+      case "periodic": {
+        return CategoryTemplateContext.runPeriodic(template, this);
+      }
+
+      case "spend": {
+        return CategoryTemplateContext.runSpend(template, this);
+      }
+
+      case "percentage": {
+        return CategoryTemplateContext.runPercentage(template, batch.availStart, this);
+      }
+
+      case "by": {
+        return this.byBudget();
+      }
+
+      case "schedule": {
+        return this.scheduleBudget(batch);
+      }
+
+      case "average": {
+        return CategoryTemplateContext.runAverage(template, this);
+      }
+
+      case "error": {
+        return 0;
+      }
+
+      default: {
+        return template satisfies never;
+      }
+    }
+  }
+
+  private byBudget(): number {
+    if (this.byNeeds !== null) {
+      return 0;
+    }
+
+    const { toBudget, perTemplateNeed } = CategoryTemplateContext.runBy(this);
+    this.byNeeds = perTemplateNeed;
+
+    return toBudget;
+  }
+
+  private scheduleBudget({ templates, toBudget }: Batch): number {
+    if (this.scheduleNeeds !== null) {
+      return 0;
+    }
+
+    const result = runScheduleForecast(
+      templates,
+      this.month,
+      this.fromLastMonth + toBudget,
+      toBudget,
+      this.category,
+      this.env,
+    );
+
+    this.scheduleNeeds = result.perScheduleMonthly;
+
+    return result.toBudget - toBudget;
+  }
+
+  private recordShares(perTemplate: Map<Template, number>, toBudget: number, scale: number) {
     const perRowScale = Math.max(0, scale);
-    const items = [...perTemplateLocal];
+    const items = [...perTemplate];
     let remaining = Math.max(0, toBudget);
 
     for (const [i, [template, value]] of items.entries()) {
@@ -259,8 +299,6 @@ export class CategoryTemplateContext {
       );
       remaining -= share;
     }
-
-    return this.category.isIncome ? -toBudget : toBudget;
   }
 
   runRemainder(budgetAvail: number, perWeight: number): number {
@@ -272,7 +310,7 @@ export class CategoryTemplateContext {
     let smallest = 1;
 
     if (this.hideDecimal) {
-      toBudget = this.removeFraction(toBudget);
+      toBudget = wholeAmount(toBudget);
       smallest = 100;
     }
 
@@ -280,10 +318,7 @@ export class CategoryTemplateContext {
       toBudget = budgetAvail;
     }
 
-    if (
-      this.limitCheck &&
-      toBudget + this.toBudgetAmount + this.fromLastMonth >= this.limitAmount
-    ) {
+    if (this.reachesLimit(toBudget)) {
       toBudget = this.limitAmount - this.toBudgetAmount - this.fromLastMonth;
       this.limitMet = true;
     }
@@ -311,12 +346,7 @@ export class CategoryTemplateContext {
     return toBudget;
   }
 
-  getValues(): {
-    budgeted: number;
-    goal: number | null;
-    longGoal: boolean | null;
-    perTemplateContribution: Map<Template, number>;
-  } {
+  getValues(): TemplateValues {
     this.runGoal();
 
     return {
@@ -344,6 +374,8 @@ export class CategoryTemplateContext {
   private isLongGoal: boolean | null = null;
   private goalAmount: number | null = null;
   readonly fromLastMonth: number;
+  private byNeeds: ByNeeds["perTemplateNeed"] | null = null;
+  private scheduleNeeds: Map<ScheduleTemplate, number> | null = null;
   private limitMet = false;
   private limitExcess = 0;
   limitAmount = 0;
@@ -388,7 +420,7 @@ export class CategoryTemplateContext {
   }
 
   private runGoal() {
-    const goal = this.goals[0];
+    const [goal] = this.goals;
 
     if (goal !== undefined) {
       if (this.isGoalOnly()) {
@@ -471,7 +503,7 @@ export class CategoryTemplateContext {
 
       const range = months.differenceInCalendarMonths(template.month, month);
 
-      if (range < 0 && !(template.repeat || template.annual === true)) {
+      if (range < 0 && repeatMonths(template) === 0) {
         throw new Error("Target month has passed, remove or update the target month");
       }
     }
@@ -587,10 +619,6 @@ export class CategoryTemplateContext {
     }
   }
 
-  private removeFraction(amount: number): number {
-    return amountToInteger(Math.round(integerToAmount(amount)));
-  }
-
   static runSimple(template: SimpleTemplate, context: CategoryTemplateContext): number {
     if (template.monthly !== undefined && template.monthly !== null) {
       return amountToInteger(template.monthly);
@@ -681,10 +709,10 @@ export class CategoryTemplateContext {
     let toMonth = template.month;
     let alreadyBudgeted = context.fromLastMonth;
     let firstMonth = true;
-    const repeat = template.annual === true ? (template.repeat || 1) * 12 : template.repeat;
+    const repeat = repeatMonths(template);
     let m = months.differenceInCalendarMonths(toMonth, context.month);
 
-    if (repeat && m < 0) {
+    if (repeat !== 0) {
       while (m < 0) {
         toMonth = months.addMonths(toMonth, repeat);
         fromMonth = months.addMonths(fromMonth, repeat);
@@ -771,32 +799,25 @@ export class CategoryTemplateContext {
     return Math.round(average);
   }
 
-  static runBy(context: CategoryTemplateContext): {
-    toBudget: number;
-    perTemplateNeed: Map<ByTemplate, number>;
-  } {
+  static runBy(context: CategoryTemplateContext): ByNeeds {
     const byTemplates = context.templates.filter(
       (template): template is ByTemplate => template.type === "by",
     );
 
-    const savedInfo: { numMonths: number; period: number | null }[] = [];
+    const savedInfo: { numMonths: number; period: number }[] = [];
     let shortest: number | undefined;
 
     for (const template of byTemplates) {
       let targetMonth = template.month;
 
-      const period =
-        template.annual === true
-          ? (template.repeat || 1) * 12
-          : template.repeat === undefined
-            ? null
-            : template.repeat;
-
+      const period = repeatMonths(template);
       let numMonths = months.differenceInCalendarMonths(targetMonth, context.month);
 
-      while (numMonths < 0 && period) {
-        targetMonth = months.addMonths(targetMonth, period);
-        numMonths = months.differenceInCalendarMonths(targetMonth, context.month);
+      if (period !== 0) {
+        while (numMonths < 0) {
+          targetMonth = months.addMonths(targetMonth, period);
+          numMonths = months.differenceInCalendarMonths(targetMonth, context.month);
+        }
       }
 
       savedInfo.push({ numMonths, period });
@@ -806,7 +827,7 @@ export class CategoryTemplateContext {
       }
     }
 
-    const shortNumMonths = shortest || 0;
+    const shortNumMonths = shortest ?? 0;
     const perTemplateNeed = new Map<ByTemplate, number>();
     let totalNeeded = 0;
 
@@ -814,7 +835,7 @@ export class CategoryTemplateContext {
       const { numMonths, period } = defined(savedInfo[i]);
       let amount: number;
 
-      if (numMonths > shortNumMonths && period) {
+      if (numMonths > shortNumMonths && period !== 0) {
         amount = Math.round(
           (amountToInteger(template.amount) / period) * (period - numMonths + shortNumMonths),
         );
@@ -859,17 +880,21 @@ const redistributeBatch = (
     return;
   }
 
-  const totalWeight = siblings.reduce((sum, sibling) => sum + weightOf(sibling), 0);
+  let totalWeight = 0;
+
+  for (const sibling of siblings) {
+    totalWeight += weightOf(sibling);
+  }
+
+  const portionOf = (sibling: Template) =>
+    totalWeight <= 0
+      ? Math.round(total / siblings.length)
+      : Math.round((total * weightOf(sibling)) / totalWeight);
+
   let remaining = total;
 
   for (const [i, sibling] of siblings.entries()) {
-    const share =
-      i === siblings.length - 1
-        ? remaining
-        : totalWeight <= 0
-          ? Math.round(total / siblings.length)
-          : Math.round((total * weightOf(sibling)) / totalWeight);
-
+    const share = i === siblings.length - 1 ? remaining : portionOf(sibling);
     const allocated = Math.max(0, Math.min(share, remaining));
     perTemplateLocal.set(sibling, (perTemplateLocal.get(sibling) ?? 0) + allocated);
     remaining -= allocated;

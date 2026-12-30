@@ -1,4 +1,5 @@
 import type { CustomReport, CustomReportResult } from "./types.ts";
+import { Match, Schema } from "effect";
 import type { AccountScope } from "@reeve/contract/catalog";
 import {
   ALL_ACCOUNTS,
@@ -12,6 +13,7 @@ import {
 } from "@reeve/contract/rules";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import {
   budgetedRows,
   categoryRows,
@@ -19,34 +21,37 @@ import {
   firstDayOfWeek,
   groupRows,
 } from "./context.ts";
+import type { CategoryRow } from "./context.ts";
 import { intervalKey, intervalRange, keyStart, liveRange, quarterOf } from "./dates.ts";
-import { allOf, queryLines, reportFilters, sqlOf, transactionBounds } from "./lines.ts";
+import type { DateSpan } from "./dates.ts";
+import { allOf, readLines, reportFilters, sqlOf, transactionBounds } from "./lines.ts";
 import { extractTags } from "./tags.ts";
 import { defined } from "../defined.ts";
 
 export type Definition = Omit<CustomReport, "id" | "name">;
 
-export const DEFAULT_DEFINITION = (): Definition => ({
-  startDate: `${addMonths(monthOf(today()), -5)}-01`,
-  endDate: today(),
-  isDateStatic: false,
-  dateRange: "Last 6 months",
-  includeCurrentInterval: true,
-  mode: "total",
-  groupBy: "Category",
-  interval: "Monthly",
-  balanceType: "Payment",
-  sortBy: "desc",
-  showEmpty: false,
-  showOffBudget: false,
-  showHiddenCategories: true,
-  showUncategorized: true,
-  trimIntervals: false,
-  showTrendLines: false,
-  graphType: "BarGraph",
-  conditions: [],
-  conditionsOp: "and",
-});
+export const DEFAULT_DEFINITION = () =>
+  ({
+    startDate: `${addMonths(monthOf(today()), -5)}-01`,
+    endDate: today(),
+    isDateStatic: false,
+    dateRange: "Last 6 months",
+    includeCurrentInterval: true,
+    mode: "total",
+    groupBy: "Category",
+    interval: "Monthly",
+    balanceType: "Payment",
+    sortBy: "desc",
+    showEmpty: false,
+    showOffBudget: false,
+    showHiddenCategories: true,
+    showUncategorized: true,
+    trimIntervals: false,
+    showTrendLines: false,
+    graphType: "BarGraph",
+    conditions: [],
+    conditionsOp: "and",
+  }) satisfies Definition;
 
 type BalanceKey = "totalAssets" | "totalDebts" | "totalTotals" | "netAssets" | "netDebts";
 
@@ -100,54 +105,24 @@ const visible = (rows: readonly Row[], definition: Definition) =>
       (definition.showUncategorized || row.category !== null || row.accountOffBudget),
   );
 
+const IN_BUCKET: Record<Uncategorized, (row: Row) => boolean> = {
+  off_budget: (row) => row.accountOffBudget,
+  transfer: (row) => row.transferAccount !== null && !row.accountOffBudget,
+  other: (row) => row.transferAccount === null && !row.accountOffBudget,
+  all: () => true,
+};
+
 const rowsOf = (item: Item, rows: readonly Row[], label: Label, byCategory: boolean): Row[] =>
   rows.filter((row) => {
     if (byCategory) {
-      const offBudget = row.accountOffBudget;
-      const transfer = row.transferAccount !== null;
-
-      if (row.category !== null && !offBudget) {
-        if (item.uncategorized !== undefined) {
-          return false;
-        }
-      } else {
-        switch (item.uncategorized) {
-          case "off_budget": {
-            if (!offBudget) {
-              return false;
-            }
-
-            break;
-          }
-
-          case "transfer": {
-            if (!(transfer && !offBudget)) {
-              return false;
-            }
-
-            break;
-          }
-
-          case "other": {
-            if (offBudget || transfer) {
-              return false;
-            }
-
-            break;
-          }
-
-          case "all": {
-            break;
-          }
-
-          default: {
-            return false;
-          }
-        }
-      }
+      const categorized = row.category !== null && !row.accountOffBudget;
 
       if (item.uncategorized !== undefined) {
-        return true;
+        return !categorized && IN_BUCKET[item.uncategorized](row);
+      }
+
+      if (!categorized) {
+        return false;
       }
     }
 
@@ -167,8 +142,8 @@ type Group = CustomReportResult["groups"][number];
 type GroupInterval = Group["intervals"][number];
 
 const net = (total: number) => ({
-  netAssets: total > 0 ? total : 0,
-  netDebts: total < 0 ? total : 0,
+  netAssets: Math.max(total, 0),
+  netDebts: Math.min(total, 0),
 });
 
 const recalculate = (
@@ -216,17 +191,18 @@ const recalculate = (
 
   const totalTotals = totalAssets + totalDebts;
 
-  return {
+  const group = {
     id: item.id,
     name: item.name,
     uncategorizedId: item.uncategorized ?? null,
-    ...(item.tagNames === undefined ? {} : { tagNames: [...item.tagNames] }),
     totalAssets,
     totalDebts,
     ...net(totalTotals),
     totalTotals,
     intervals: perInterval,
   };
+
+  return item.tagNames === undefined ? group : { ...group, tagNames: [...item.tagNames] };
 };
 
 const shows = (group: Totals, definition: Definition) => {
@@ -241,13 +217,18 @@ const shows = (group: Totals, definition: Definition) => {
     : group[key] !== 0;
 };
 
+const flipped = (sort: Definition["sortBy"]): Definition["sortBy"] => {
+  if (sort === "asc") {
+    return "desc";
+  }
+
+  return sort === "desc" ? "asc" : sort;
+};
+
 const comparator = (definition: Definition) => {
   const key = BALANCE[definition.balanceType];
-  let sort = definition.sortBy;
-
-  if (key === "totalDebts" || key === "netDebts") {
-    sort = sort === "asc" ? "desc" : sort === "desc" ? "asc" : sort;
-  }
+  const { sortBy } = definition;
+  const sort = key === "totalDebts" || key === "netDebts" ? flipped(sortBy) : sortBy;
 
   return (a: Group, b: Group) => {
     if (sort === "asc") {
@@ -266,11 +247,16 @@ const comparator = (definition: Definition) => {
   };
 };
 
+interface Trim {
+  readonly start: number;
+  readonly end: number;
+}
+
 const intervalBounds = (
   series: readonly (readonly Totals[])[],
   length: number,
   definition: Definition,
-): { start: number; end: number } => {
+): Trim => {
   if (!definition.trimIntervals || length === 0) {
     return { start: 0, end: length - 1 };
   }
@@ -299,31 +285,52 @@ const intervalBounds = (
   return start === length || end === -1 ? { start: 0, end: -1 } : { start, end };
 };
 
+const Named = rowReader(Schema.Struct({ id: Schema.String, name: Schema.String }));
+
+const TagRowSchema = Schema.Struct({ id: Schema.String, tag: Schema.String });
+
+type TagRow = typeof TagRowSchema.Type;
+
+const Tags = rowReader(TagRowSchema);
+
+const DayLine = rowReader(
+  Schema.Struct({
+    date: Schema.Finite,
+    category_id: Schema.NullOr(Schema.String),
+    category_hidden: Schema.Finite,
+    group_id: Schema.NullOr(Schema.String),
+    group_hidden: Schema.Finite,
+    account_id: Schema.String,
+    on_budget: Schema.Finite,
+    payee_id: Schema.NullOr(Schema.String),
+    transfer_account: Schema.NullOr(Schema.String),
+    notes: Schema.NullOr(Schema.String),
+    assets: Schema.Finite,
+    debts: Schema.Finite,
+  }),
+);
+
 const tagCollator = new Intl.Collator("en", { numeric: true, sensitivity: "variant" });
 
-const bucketByTags = (
-  rows: Row[],
-  tags: readonly { id: string; tag: string }[],
-  showEmpty: boolean,
-): Item[] => {
+const bucketOf = (matching: readonly TagRow[]): Item => {
+  if (matching.length === 0) {
+    return { id: "tag-group:untagged", name: "Untagged", tagNames: [] };
+  }
+
+  const sorted = [...matching].toSorted(
+    (a, b) => tagCollator.compare(a.tag, b.tag) || a.id.localeCompare(b.id),
+  );
+
+  return {
+    id: `tag-group:${sorted.map((tag) => tag.id).join(":")}`,
+    name: sorted.map((tag) => `#${tag.tag}`).join(" + "),
+    tagNames: sorted.map((tag) => tag.tag),
+  };
+};
+
+const bucketByTags = (rows: Row[], tags: readonly TagRow[], showEmpty: boolean): Item[] => {
   const byName = new Map(tags.map((tag) => [tag.tag, tag]));
   const buckets = new Map<string, Item>();
-
-  const bucketOf = (matching: readonly { id: string; tag: string }[]): Item => {
-    if (matching.length === 0) {
-      return { id: "tag-group:untagged", name: "Untagged", tagNames: [] };
-    }
-
-    const sorted = [...matching].toSorted(
-      (a, b) => tagCollator.compare(a.tag, b.tag) || a.id.localeCompare(b.id),
-    );
-
-    return {
-      id: `tag-group:${sorted.map((tag) => tag.id).join(":")}`,
-      name: sorted.map((tag) => `#${tag.tag}`).join(" + "),
-      tagNames: sorted.map((tag) => tag.tag),
-    };
-  };
 
   if (showEmpty) {
     for (const tag of tags) {
@@ -367,6 +374,198 @@ export const reportRange = (book: Book, definition: Definition) => {
   );
 };
 
+const budgetKey = (month: string, interval: Definition["interval"]): string => {
+  if (interval === "Yearly") {
+    return month.slice(0, 4);
+  }
+
+  return interval === "Quarterly" ? quarterOf(month) : month;
+};
+
+const budgetedReportRows = (
+  book: Book,
+  definition: Definition,
+  { start, end }: DateSpan,
+  categories: readonly CategoryRow[],
+): Row[] => {
+  const kept = filterCategoriesByConditions(
+    categories,
+    definition.conditions,
+    definition.conditionsOp,
+  ).filter((category) => category.is_income === 0);
+
+  const byId = new Map(kept.map((category) => [category.id, category]));
+
+  return budgetedRows(book, monthToInt(monthOf(start)), monthToInt(monthOf(end))).flatMap((row) => {
+    const category = byId.get(row.category_id);
+
+    if (category === undefined) {
+      return [];
+    }
+
+    const month = `${String(row.month).slice(0, 4)}-${String(row.month).slice(4)}`;
+
+    return [
+      {
+        date: budgetKey(month, definition.interval),
+        category: category.id,
+        categoryHidden: category.hidden === 1,
+        categoryGroup: category.group_id,
+        categoryGroupHidden: category.group_hidden === 1,
+        account: "",
+        accountOffBudget: false,
+        payee: null,
+        transferAccount: null,
+        notes: null,
+        amount: row.amount,
+      },
+    ];
+  });
+};
+
+const dayBounds = (interval: Definition["interval"], { start, end }: DateSpan) => {
+  if (interval === "Yearly") {
+    return [`${start.slice(0, 4)}0000`, `${end.slice(0, 4)}9999`];
+  }
+
+  if (interval === "Monthly" || interval === "Quarterly") {
+    return [`${monthOf(start).replace("-", "")}00`, `${monthOf(end).replace("-", "")}99`];
+  }
+
+  return [String(dayToInt(start)), String(dayToInt(end))];
+};
+
+const transactionReportRows = (
+  book: Book,
+  definition: Definition,
+  span: DateSpan,
+  scope: AccountScope,
+): Row[] => {
+  const { interval } = definition;
+  const weekStart = firstDayOfWeek(book);
+
+  const lines = readLines(
+    book,
+    DayLine,
+    `l.date, l.category_id, l.category_hidden, l.group_id, l.group_hidden, l.account_id,
+       l.on_budget, l.payee_id, l.transfer_account, l.notes,
+       sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS assets,
+       sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS debts`,
+    allOf(
+      sqlOf("l.date >= ? AND l.date <= ?", ...dayBounds(interval, span).map(Number)),
+      reportFilters(book, { ...definition, scope }),
+    ),
+    `GROUP BY l.date, l.account_id, l.payee_id, l.category_id, l.transfer_account${
+      definition.groupBy === "Tag" ? ", l.notes" : ""
+    }`,
+  );
+
+  return lines.flatMap((line) => {
+    const base = {
+      date: intervalKey(intToDay(line.date), interval, weekStart),
+      category: line.category_id,
+      categoryHidden: line.category_hidden === 1,
+      categoryGroup: line.group_id,
+      categoryGroupHidden: line.group_hidden === 1,
+      account: line.account_id,
+      accountOffBudget: line.on_budget === 0,
+      payee: line.transfer_account === null ? line.payee_id : `transfer:${line.transfer_account}`,
+      transferAccount: line.transfer_account,
+      notes: line.notes,
+    };
+
+    return [
+      ...(line.assets === 0 ? [] : [{ ...base, amount: line.assets }]),
+      ...(line.debts === 0 ? [] : [{ ...base, amount: line.debts }]),
+    ];
+  });
+};
+
+const itemOf = ({ id, name }: CategoryRow): Item => ({ id, name });
+
+const categoryItems = (categories: readonly CategoryRow[]): Item[] => [
+  ...categories.map(itemOf),
+  UNCATEGORIZED,
+  OFF_BUDGET,
+  TRANSFERS,
+];
+
+const groupItems = (book: Book, categories: readonly CategoryRow[]): Item[] => {
+  const byGroup = Map.groupBy(categories, (category) => category.group_id);
+
+  return [
+    ...groupRows(book).map((group) => ({
+      id: group.id,
+      name: group.name,
+      categories: (byGroup.get(group.id) ?? []).map(itemOf),
+    })),
+    {
+      id: "uncategorized",
+      name: "Uncategorized & Off budget",
+      uncategorized: "all",
+      categories: [UNCATEGORIZED, TRANSFERS, OFF_BUDGET],
+    },
+  ];
+};
+
+const accountItems = (book: Book) =>
+  Named.all(
+    book.client.prepare(
+      "SELECT id, name FROM accounts WHERE type IN ('asset', 'liability') ORDER BY sort_order, name",
+    ),
+  );
+
+const payeeItems = (book: Book): Item[] => [
+  ...Named.all(book.client.prepare("SELECT id, name FROM payees ORDER BY name COLLATE NOCASE")),
+  ...accountItems(book).map((account) => ({ id: `transfer:${account.id}`, name: account.name })),
+];
+
+const scopedTags = (book: Book, scope: Definition["tagScope"]): readonly TagRow[] => {
+  const tags = Tags.all(book.client.prepare("SELECT id, tag FROM tags"));
+
+  return scope === undefined || scope.mode === "all" || scope.tagIds.length === 0
+    ? tags
+    : scope.tagIds.flatMap((id) => tags.filter((tag) => tag.id === id));
+};
+
+interface Grouping {
+  readonly label: Label;
+  readonly items: readonly Item[];
+}
+
+const groupingOf = (
+  book: Book,
+  definition: Definition,
+  shown: Row[],
+  categories: readonly CategoryRow[],
+  groups: readonly Item[],
+): Grouping =>
+  Match.value(definition.groupBy).pipe(
+    Match.withReturnType<Grouping>(),
+    Match.whenOr("Category", "Interval", () => ({
+      label: "category",
+      items: categoryItems(categories),
+    })),
+    Match.whenOr("Group", "CategoryGroup", () => ({ label: "categoryGroup", items: groups })),
+    Match.when("Payee", () => ({ label: "payee", items: payeeItems(book) })),
+    Match.when("Account", () => ({ label: "account", items: accountItems(book) })),
+    Match.when("Tag", () => ({
+      label: "tagBucket",
+      items: bucketByTags(shown, scopedTags(book, definition.tagScope), definition.showEmpty),
+    })),
+    Match.exhaustive,
+  );
+
+const stackedAmount = (key: BalanceKey, entry: Totals): number =>
+  Match.value(key).pipe(
+    Match.when("totalAssets", () => entry.totalAssets),
+    Match.when("totalDebts", () => Math.abs(entry.totalDebts)),
+    Match.when("netAssets", () => Math.max(entry.totalTotals, 0)),
+    Match.when("netDebts", () => Math.abs(Math.min(entry.totalTotals, 0))),
+    Match.when("totalTotals", () => entry.totalTotals),
+    Match.exhaustive,
+  );
+
 export const runCustomReport = (
   book: Book,
   definition: Definition,
@@ -380,199 +579,20 @@ export const runCustomReport = (
     return invalid("A budgeted report is budget-wide and cannot follow an account scope.");
   }
 
-  const { start, end } = reportRange(book, definition);
+  const span = reportRange(book, definition);
+  const { start, end } = span;
   const { interval } = definition;
   const weekStart = firstDayOfWeek(book);
   const categories = categoryRows(book);
-  const groups = groupRows(book);
+  const groupList = groupItems(book, categories);
 
-  let rows: Row[];
+  const rows =
+    definition.balanceType === "Budgeted"
+      ? budgetedReportRows(book, definition, span, categories)
+      : transactionReportRows(book, definition, span, scope);
 
-  if (definition.balanceType === "Budgeted") {
-    const kept = filterCategoriesByConditions(
-      categories,
-      definition.conditions,
-      definition.conditionsOp,
-    ).filter((category) => category.is_income === 0);
-
-    const byId = new Map(kept.map((category) => [category.id, category]));
-    rows = budgetedRows(book, monthToInt(monthOf(start)), monthToInt(monthOf(end))).flatMap(
-      (row) => {
-        const category = byId.get(row.category_id);
-
-        if (category === undefined) {
-          return [];
-        }
-
-        const month = `${String(row.month).slice(0, 4)}-${String(row.month).slice(4)}`;
-
-        return [
-          {
-            date:
-              interval === "Yearly"
-                ? month.slice(0, 4)
-                : interval === "Quarterly"
-                  ? quarterOf(month)
-                  : month,
-            category: category.id,
-            categoryHidden: category.hidden === 1,
-            categoryGroup: category.group_id,
-            categoryGroupHidden: category.group_hidden === 1,
-            account: "",
-            accountOffBudget: false,
-            payee: null,
-            transferAccount: null,
-            notes: null,
-            amount: row.amount,
-          },
-        ];
-      },
-    );
-  } else {
-    const [from, to] =
-      interval === "Yearly"
-        ? [`${start.slice(0, 4)}0000`, `${end.slice(0, 4)}9999`]
-        : interval === "Monthly" || interval === "Quarterly"
-          ? [`${monthOf(start).replace("-", "")}00`, `${monthOf(end).replace("-", "")}99`]
-          : [String(dayToInt(start)), String(dayToInt(end))];
-
-    const lines = queryLines<{
-      date: number;
-      category_id: string | null;
-      category_hidden: number;
-      group_id: string | null;
-      group_hidden: number;
-      account_id: string;
-      on_budget: number;
-      payee_id: string | null;
-      transfer_account: string | null;
-      notes: string | null;
-      assets: number;
-      debts: number;
-    }>(
-      book,
-      `l.date, l.category_id, l.category_hidden, l.group_id, l.group_hidden, l.account_id,
-       l.on_budget, l.payee_id, l.transfer_account, l.notes,
-       sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS assets,
-       sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS debts`,
-      allOf(
-        sqlOf("l.date >= ? AND l.date <= ?", Number(from), Number(to)),
-        reportFilters(book, { ...definition, scope }),
-      ),
-      `GROUP BY l.date, l.account_id, l.payee_id, l.category_id, l.transfer_account${
-        definition.groupBy === "Tag" ? ", l.notes" : ""
-      }`,
-    );
-
-    rows = lines.flatMap((line) => {
-      const base = {
-        date: intervalKey(intToDay(line.date), interval, weekStart),
-        category: line.category_id,
-        categoryHidden: line.category_hidden === 1,
-        categoryGroup: line.group_id,
-        categoryGroupHidden: line.group_hidden === 1,
-        account: line.account_id,
-        accountOffBudget: line.on_budget === 0,
-        payee: line.transfer_account === null ? line.payee_id : `transfer:${line.transfer_account}`,
-        transferAccount: line.transfer_account,
-        notes: line.notes,
-      };
-
-      return [
-        ...(line.assets === 0 ? [] : [{ ...base, amount: line.assets }]),
-        ...(line.debts === 0 ? [] : [{ ...base, amount: line.debts }]),
-      ];
-    });
-  }
-
-  const categoryList: Item[] = [
-    ...categories.map((category) => ({ id: category.id, name: category.name })),
-    UNCATEGORIZED,
-    OFF_BUDGET,
-    TRANSFERS,
-  ];
-
-  const groupList: Item[] = [
-    ...groups.map((group) => ({
-      id: group.id,
-      name: group.name,
-      categories: categories
-        .filter((category) => category.group_id === group.id)
-        .map((category) => ({ id: category.id, name: category.name })),
-    })),
-    {
-      id: "uncategorized",
-      name: "Uncategorized & Off budget",
-      uncategorized: "all",
-      categories: [UNCATEGORIZED, TRANSFERS, OFF_BUDGET],
-    },
-  ];
-
-  let items: Item[];
-  let label: Label;
-
-  switch (definition.groupBy) {
-    case "Category":
-    case "Interval": {
-      [items, label] = [categoryList, "category"];
-      break;
-    }
-
-    case "Group":
-    case "CategoryGroup": {
-      [items, label] = [groupList, "categoryGroup"];
-      break;
-    }
-
-    case "Payee": {
-      const payees = book.client
-        .prepare("SELECT id, name FROM payees ORDER BY name COLLATE NOCASE")
-        .all() as { id: string; name: string }[];
-
-      const accounts = book.client
-        .prepare(
-          "SELECT id, name FROM accounts WHERE type IN ('asset', 'liability') ORDER BY sort_order, name",
-        )
-        .all() as { id: string; name: string }[];
-
-      items = [
-        ...payees,
-        ...accounts.map((account) => ({ id: `transfer:${account.id}`, name: account.name })),
-      ];
-      label = "payee";
-      break;
-    }
-
-    case "Account": {
-      items = book.client
-        .prepare(
-          "SELECT id, name FROM accounts WHERE type IN ('asset', 'liability') ORDER BY sort_order, name",
-        )
-        .all() as { id: string; name: string }[];
-      label = "account";
-      break;
-    }
-
-    case "Tag": {
-      const tags = book.client.prepare("SELECT id, tag FROM tags").all() as {
-        id: string;
-        tag: string;
-      }[];
-
-      const scope = definition.tagScope;
-
-      const inScope =
-        scope === undefined || scope.mode === "all" || scope.tagIds.length === 0
-          ? tags
-          : scope.tagIds.flatMap((id) => tags.filter((tag) => tag.id === id));
-
-      rows = visible(rows, definition);
-      items = bucketByTags(rows, inScope, definition.showEmpty);
-      label = "tagBucket";
-      break;
-    }
-  }
-
+  const shown = visible(rows, definition);
+  const { items, label } = groupingOf(book, definition, shown, categories, groupList);
   const intervals = intervalRange(start, end, interval, weekStart);
 
   const bounds = (index: number) => ({
@@ -582,7 +602,6 @@ export const runCustomReport = (
   });
 
   const byCategory = label === "category" || label === "categoryGroup";
-  const shown = visible(rows, definition);
   const key = BALANCE[definition.balanceType];
 
   const calculated = items.map((item) =>
@@ -601,17 +620,7 @@ export const runCustomReport = (
       totalDebts += entry.totalDebts;
       totalTotals += entry.totalTotals;
 
-      const amount =
-        key === "totalAssets"
-          ? entry.totalAssets
-          : key === "totalDebts"
-            ? Math.abs(entry.totalDebts)
-            : key === "netAssets"
-              ? Math.max(entry.totalTotals, 0)
-              : key === "netDebts"
-                ? Math.abs(Math.min(entry.totalTotals, 0))
-                : entry.totalTotals;
-
+      const amount = stackedAmount(key, entry);
       stacked[defined(items[i]).id || defined(items[i]).name] = amount;
     }
 
@@ -639,15 +648,18 @@ export const runCustomReport = (
 
   const sort = comparator(definition);
 
+  const shownGroups = (list: readonly Item[], level: Label) =>
+    list.flatMap((item) => {
+      const group = recalculate(item, shown, level, true, intervals, bounds);
+
+      return shows(group, definition) ? [{ item, group }] : [];
+    });
+
   const groupedData: Group[] = byCategory
-    ? groupList
-        .map((item) => ({
-          ...recalculate(item, shown, "categoryGroup", true, intervals, bounds),
-          categories: (item.categories ?? [])
-            .map((category) => recalculate(category, shown, "category", true, intervals, bounds))
-            .filter((group) => shows(group, definition)),
-        }))
-        .filter((group) => shows(group, definition))
+    ? shownGroups(groupList, "categoryGroup").map(({ item, group }) => ({
+        ...group,
+        categories: shownGroups(item.categories ?? [], "category").map((each) => each.group),
+      }))
     : [];
 
   const groupedRange = intervalBounds(

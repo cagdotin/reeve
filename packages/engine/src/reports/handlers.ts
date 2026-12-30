@@ -48,11 +48,6 @@ import { spendingReport, spendingTransactions } from "./spending.ts";
 import { summaryReport } from "./summary.ts";
 import { createTag, deleteTags, discoverTags, listTags, updateTag } from "./tags.ts";
 
-const defined = <T extends object>(fields: T): Partial<T> =>
-  Object.fromEntries(
-    Object.entries(fields).filter(([, value]) => value !== undefined),
-  ) as Partial<T>;
-
 export const reportHandlers = {
   list_saved_reports: (book) => listSavedReports(book),
   get_saved_report: (book, input) => savedReportInfo(book, input.id),
@@ -79,7 +74,7 @@ export const reportHandlers = {
 
     const saved = id === undefined ? undefined : savedReportOf(book, id).definition.scope.accounts;
 
-    return runCustomReport(book, { ...base, ...defined(fields) }, scope ?? saved);
+    return runCustomReport(book, { ...base, ...fields }, scope ?? saved);
   },
   crossover_report: (book, input) => crossoverReport(book, input),
   budget_analysis_report: (book, input) => budgetAnalysisReport(book, input),

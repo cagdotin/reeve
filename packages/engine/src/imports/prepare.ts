@@ -4,7 +4,7 @@ import { and, isNull, or, eq } from "drizzle-orm";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
 import { readFileSync } from "node:fs";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
-import { resolve } from "node:path";
+import nodePath from "node:path";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
@@ -16,11 +16,11 @@ import {
   parseAmountFields,
   parseDate,
 } from "./fields.ts";
-import type { RawRow } from "./fields.ts";
+import type { AmountOptions, RawCell, RawRow } from "./fields.ts";
 import { fileTypeOf, parseFile } from "./parse/file.ts";
-import type { FileContent } from "./parse/file.ts";
+import type { FileContent, ParseOptions } from "./parse/file.ts";
+import { filled } from "./filled.ts";
 import { payeeFromText } from "./payee-text.ts";
-import { defined } from "../defined.ts";
 
 export interface FileInput {
   readonly path?: string;
@@ -79,9 +79,14 @@ export interface Prepared {
 export const hasFile = (input: FileInput) =>
   input.path !== undefined || input.content !== undefined;
 
-const readContent = (input: FileInput): { content: FileContent; name: string } => {
+interface NamedContent {
+  readonly content: FileContent;
+  readonly name: string;
+}
+
+const readContent = (input: FileInput): NamedContent => {
   if (input.path !== undefined) {
-    const file = resolve(input.path);
+    const file = nodePath.resolve(input.path);
     let bytes: Uint8Array;
 
     try {
@@ -100,7 +105,7 @@ const readContent = (input: FileInput): { content: FileContent; name: string } =
   return invalid("Give the file's path or its content");
 };
 
-const text = (value: unknown): string | null => {
+const text = (value: RawCell): string | null => {
   if (Predicate.isString(value)) {
     return value;
   }
@@ -112,11 +117,7 @@ const text = (value: unknown): string | null => {
   return null;
 };
 
-const nonEmpty = (value: unknown): string | null => {
-  const found = text(value);
-
-  return found === null || found === "" ? null : found;
-};
+const nonEmpty = (value: RawCell): string | null => filled(text(value));
 
 const categoryNamed = (book: Book) => {
   const categories = book.db
@@ -163,98 +164,101 @@ const mappingOf = (input: FileInput, rows: readonly RawRow[]): ImportMapping => 
   };
 };
 
-export const prepareFile = (book: Book, input: FileInput): Prepared => {
-  const { content, name } = readContent(input);
-  const fileType = input.fileType ?? fileTypeOf(name) ?? invalid("Invalid file type");
+const parseOptionsOf = (input: FileInput, name: string): ParseOptions => ({
+  hasHeaderRow: input.hasHeaderRow ?? true,
+  delimiter: input.delimiter ?? (name.toLowerCase().endsWith(".tsv") ? "\t" : ","),
+  ...(input.encoding !== undefined && { encoding: input.encoding }),
+  ...(input.skipStartLines !== undefined && { skipStartLines: input.skipStartLines }),
+  ...(input.skipEndLines !== undefined && { skipEndLines: input.skipEndLines }),
+  fallbackMissingPayeeToMemo: input.fallbackMissingPayeeToMemo ?? true,
+  swapPayeeAndMemo: input.swapPayeeAndMemo ?? false,
+  importNotes: input.importNotes ?? true,
+});
 
-  const raw = parseFile(fileType, content, {
-    hasHeaderRow: input.hasHeaderRow ?? true,
-    delimiter: input.delimiter ?? (name.toLowerCase().endsWith(".tsv") ? "\t" : ","),
-    ...(input.encoding !== undefined && { encoding: input.encoding }),
-    ...(input.skipStartLines !== undefined && { skipStartLines: input.skipStartLines }),
-    ...(input.skipEndLines !== undefined && { skipEndLines: input.skipEndLines }),
-    fallbackMissingPayeeToMemo: input.fallbackMissingPayeeToMemo ?? true,
-    swapPayeeAndMemo: input.swapPayeeAndMemo ?? false,
-    importNotes: input.importNotes ?? true,
-  });
+const dateFieldOf = (fileType: ImportFileType, mapping: ImportMapping | null) => {
+  if (mapping !== null) {
+    return { column: mapping.date };
+  }
 
-  const isCsv = fileType === "csv";
-  const preParsed = fileType === "ofx" || fileType === "camt";
-  const mapping = isCsv ? mappingOf(input, raw) : null;
+  return fileType === "qif" ? { column: "date" } : null;
+};
 
-  const dateFormat = isCsv
-    ? (input.dateFormat ?? initialDateFormat(raw, defined(mapping).date))
-    : fileType === "qif"
-      ? (input.dateFormat ?? initialDateFormat(raw, "date"))
-      : null;
+const amountOptionsOf = (input: FileInput, mapping: ImportMapping | null): AmountOptions => ({
+  splitMode: mapping !== null && (mapping.inflow !== null || mapping.outflow !== null),
+  inOutMode: mapping !== null && input.outValue !== undefined,
+  outValue: input.outValue ?? "",
+  flipAmount: input.flipAmount ?? false,
+  multiplier: input.multiplier ?? 1,
+});
 
-  const splitMode = mapping !== null && (mapping.inflow !== null || mapping.outflow !== null);
-
-  const amountOptions = {
-    splitMode,
-    inOutMode: isCsv && input.outValue !== undefined,
-    outValue: input.outValue ?? "",
-    flipAmount: input.flipAmount ?? false,
-    multiplier: input.multiplier ?? 1,
-  };
-
+const rowPreparer = (book: Book, input: FileInput, mapping: ImportMapping | null) => {
+  const amountOptions = amountOptionsOf(input, mapping);
   const findCategory = categoryNamed(book);
   const importNotes = input.importNotes ?? true;
   const derivePayees = input.derivePayees ?? true;
 
+  return (cells: RawRow, index: number, date: string): PreparedRow => {
+    const categoryName = nonEmpty(cells.category);
+    const filed = text(cells.payee_name);
+    const derived = derivePayees ? derivedPayee(filed) : null;
+
+    return {
+      index,
+      date,
+      amount: amountToInteger(parseAmountFields(cells, amountOptions)),
+      payee: derived ?? filed,
+      importedPayee: derived ?? text(cells.imported_payee),
+      notes: importNotes ? (nonEmpty(cells.notes) ?? (derived === null ? null : filed)) : null,
+      category: findCategory(categoryName),
+      categoryName,
+      importedId: nonEmpty(cells.imported_id),
+      cleared: input.cleared ?? true,
+    };
+  };
+};
+
+const latestFirst = (a: PreparedRow, b: PreparedRow) => {
+  if (a.date < b.date) {
+    return 1;
+  }
+
+  return a.date === b.date ? 0 : -1;
+};
+
+export const prepareFile = (book: Book, input: FileInput): Prepared => {
+  const { content, name } = readContent(input);
+  const fileType = input.fileType ?? fileTypeOf(name) ?? invalid("Invalid file type");
+  const raw = parseFile(fileType, content, parseOptionsOf(input, name));
+  const mapping = fileType === "csv" ? mappingOf(input, raw) : null;
+  const dateField = dateFieldOf(fileType, mapping);
+
+  const dateFormat =
+    dateField === null ? null : (input.dateFormat ?? initialDateFormat(raw, dateField.column));
+
+  const preparedRow = rowPreparer(book, input, mapping);
   const rows: PreparedRow[] = [];
   const errors: { index: number; message: string }[] = [];
-  raw.forEach((row, index) => {
-    const mapped = mapping === null ? row : applyFieldMappings(row, mapping);
-    const date = preParsed ? text(mapped.date) : parseDate(mapped.date, defined(dateFormat));
+
+  for (const [index, row] of raw.entries()) {
+    const cells = mapping === null ? row : applyFieldMappings(row, mapping);
+    const date = dateFormat === null ? text(cells.date) : parseDate(cells.date, dateFormat);
 
     if (date === null) {
       errors.push({
         index,
-        message: `Unable to parse date ${text(mapped.date) || "(empty)"} with given date format`,
+        message: `Unable to parse date ${nonEmpty(cells.date) ?? "(empty)"} with given date format`,
       });
-
-      return;
+    } else if (input.startDate === undefined || date >= input.startDate) {
+      rows.push(preparedRow(cells, index, date));
     }
-
-    if (input.startDate !== undefined && date < input.startDate) {
-      return;
-    }
-
-    const categoryName = nonEmpty(mapped.category);
-    const filed = text(mapped.payee_name);
-    const derived = derivePayees ? derivedPayee(filed) : null;
-    rows.push({
-      index,
-      date,
-      amount: amountToInteger(parseAmountFields(mapped, amountOptions)),
-      payee: derived ?? filed,
-      importedPayee: derived ?? text(mapped.imported_payee),
-      notes: importNotes ? (nonEmpty(mapped.notes) ?? (derived === null ? null : filed)) : null,
-      category: findCategory(categoryName),
-      categoryName,
-      importedId: nonEmpty(mapped.imported_id),
-      cleared: input.cleared ?? true,
-    });
-  });
-  rows.sort((a, b) => {
-    if (a.date < b.date) {
-      return 1;
-    }
-
-    if (a.date === b.date) {
-      return 0;
-    }
-
-    return -1;
-  });
+  }
 
   return {
     fileType,
-    columns: isCsv && raw[0] !== undefined ? Object.keys(raw[0]) : [],
+    columns: mapping !== null && raw[0] !== undefined ? Object.keys(raw[0]) : [],
     mapping,
     dateFormat,
-    rows,
+    rows: rows.toSorted(latestFirst),
     errors,
   };
 };

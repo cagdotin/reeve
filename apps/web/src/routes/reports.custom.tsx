@@ -351,24 +351,27 @@ const Builder = ({ saved, missing }: { saved: CustomReport | undefined; missing:
         title={dialog === "rename" ? "Rename report" : "Save report"}
         name={dialog === "rename" ? (saved?.name ?? "") : ""}
         onSave={(name) => {
-          dialog === "rename" && saved
-            ? update.mutate({ id: saved.id, name })
-            : create.mutate(
-                {
-                  name,
-                  definition: {
-                    version: 1,
-                    type: "custom",
-                    settings: definition,
-                    scope: { accounts: scope },
-                  } as never,
-                },
-                {
-                  onSuccess: (created) => {
-                    inBackground(navigate({ replace: true, search: { id: created.id } }));
-                  },
-                },
-              );
+          if (dialog === "rename" && saved) {
+            update.mutate({ id: saved.id, name });
+            return;
+          }
+
+          create.mutate(
+            {
+              name,
+              definition: {
+                version: 1,
+                type: "custom",
+                settings: definition,
+                scope: { accounts: scope },
+              } as never,
+            },
+            {
+              onSuccess: (created) => {
+                inBackground(navigate({ replace: true, search: { id: created.id } }));
+              },
+            },
+          );
         }}
       />
       {missing && <MissingReportAlert />}

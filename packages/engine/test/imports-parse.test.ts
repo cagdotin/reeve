@@ -4,7 +4,7 @@ import { looselyParseAmount, parseDate } from "../src/imports/fields.ts";
 import { html2Plain } from "../src/imports/parse/ofx.ts";
 import { titleCase } from "../src/imports/title.ts";
 import { scratch, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
+import type { BookInput, Scratch } from "./helpers.ts";
 import actualSnapshots from "./fixtures/actual-snapshots.json" with { type: "json" };
 
 const fixture = (name: string) => `${import.meta.dirname}/fixtures/${name}`;
@@ -23,11 +23,12 @@ beforeEach(() =>
   }),
 );
 
-const preview = (input: Record<string, unknown>) => s.call("preview_import", { book, ...input });
+const preview = (input: Partial<BookInput<"preview_import">>) =>
+  s.call("preview_import", { book, ...input });
 
 const importFile = Effect.fnUntraced(function* importFile(
   name: string,
-  options: Record<string, unknown> = {},
+  options: Partial<BookInput<"import_transactions">> = {},
 ) {
   yield* s.call("import_transactions", {
     book,
@@ -40,7 +41,7 @@ const importFile = Effect.fnUntraced(function* importFile(
 
   return yield* Effect.forEach(
     page.rows,
-    Effect.fnUntraced(function* importFile(row) {
+    Effect.fnUntraced(function* importedRow(row) {
       const tx = yield* s.call("get_transaction", { book, id: row.transactionId });
 
       return {
@@ -56,17 +57,24 @@ const importFile = Effect.fnUntraced(function* importFile(
   );
 });
 
-// SAFETY: the snapshot file maps each case to the rows Actual imported for it.
-const snapshots = actualSnapshots as Record<string, Record<string, unknown>[]>;
+interface ImportedRow {
+  readonly date: string;
+  readonly amount: number;
+  readonly importedId: string | null;
+  readonly importedPayee: string | null;
+  readonly notes: string | null;
+}
 
-const byKey = (rows: readonly Record<string, unknown>[]) =>
+const snapshots = new Map<string, readonly ImportedRow[]>(Object.entries(actualSnapshots));
+
+const byKey = (rows: readonly ImportedRow[]) =>
   rows.toSorted((a, b) =>
     JSON.stringify([a.date, a.amount, a.importedId, a.importedPayee]).localeCompare(
       JSON.stringify([b.date, b.amount, b.importedId, b.importedPayee]),
     ),
   );
 
-const actual = (name: string) => byKey(present(snapshots[name]));
+const actual = (name: string) => byKey(present(snapshots.get(name)));
 
 describe("html2Plain", () => {
   it("leaves regular text", () => {
@@ -392,7 +400,7 @@ describe("file import", () => {
   it.effect("reads CAMT in ISO-8859-1", () =>
     Effect.gen(function* readsCamtInIso88591() {
       const result = yield* preview({ path: fixture("camt/camt.latin1.xml") });
-      expect(result.rows.map((row) => row.notes).toSorted()).toEqual([
+      expect(result.rows.map((row) => present(row.notes)).toSorted()).toEqual([
         "M-Überschusssparen",
         "Restaurant Schrödingers Katze und Café Ünique",
       ]);
@@ -411,7 +419,7 @@ describe("file import", () => {
       const result = yield* preview({ path: fixture(name), dateField: "Könyvelés dátuma" });
       expect(result.rows).toHaveLength(2);
       expect(result.columns).toEqual(expect.arrayContaining(Object.keys(hungarian)));
-      expect(result.rows[0]).toMatchObject({ amount: expect.any(Number) });
+      expect(present(result.rows[0]).amount).toBeTypeOf("number");
       expect(result.dateFormat).toBe("yyyy mm dd");
     }),
   );
@@ -505,7 +513,9 @@ describe("file import", () => {
   it.effect("reads OFX amounts with several decimals", () =>
     Effect.gen(function* readsOfxAmountsWithSeveralDecimals() {
       const result = yield* preview({ path: fixture("data-multi-decimal.ofx") });
-      expect(result.rows.map((row) => row.amount).toSorted()).toEqual([-3000, -377]);
+      expect(result.rows.map((row) => present(row.amount)).toSorted((a, b) => a - b)).toEqual([
+        -3000, -377,
+      ]);
     }),
   );
 });
@@ -661,14 +671,14 @@ describe("payees from card text", () => {
   const imported = Effect.fnUntraced(function* imported(
     into: string,
     name: string,
-    options: Record<string, unknown> = {},
+    options: Partial<BookInput<"import_transactions">> = {},
   ) {
     yield* s.call("import_transactions", { book, account: into, path: fixture(name), ...options });
     const page = yield* s.call("list_transactions", { book, account: into });
 
     return yield* Effect.forEach(
       page.rows,
-      Effect.fnUntraced(function* imported(row) {
+      Effect.fnUntraced(function* importedRow(row) {
         const tx = yield* s.call("get_transaction", { book, id: row.transactionId });
 
         return { payee: row.payee, importedPayee: tx.importedPayee, notes: tx.notes };

@@ -132,45 +132,28 @@ const addTransaction = Effect.fnUntraced(function* addTransaction(
 
   const pick = (index: number) => present(categories[index % categories.length]);
 
-  switch (each.kind) {
-    case "plain": {
-      return yield* world.call("create_transaction", base);
-    }
-
-    case "category": {
-      return yield* world.call("create_transaction", { ...base, category: pick(category) });
-    }
-
-    case "transfer": {
-      return yield* world.call("create_transaction", { ...base, transferAccount: card });
-    }
-
-    case "offBudgetTransfer": {
-      return yield* world.call("create_transaction", {
-        ...base,
-        transferAccount: savings,
-        category: pick(category),
-      });
-    }
-
-    case "split": {
-      return yield* world.call("create_transaction", {
-        ...base,
-        splits: [
-          { amount: each.amount - 1, category: pick(category) },
-          { amount: 1, category: pick(category + 1), memo: "the rest" },
-        ],
-      });
-    }
-
-    case "opening": {
-      return yield* world.call("create_account", {
-        name: `Opened ${each.amount}`,
-        balance: each.amount,
-        date: DAY,
-      });
-    }
+  if (each.kind === "opening") {
+    return yield* world.call("create_account", {
+      name: `Opened ${each.amount}`,
+      balance: each.amount,
+      date: DAY,
+    });
   }
+
+  const entry = {
+    plain: {},
+    category: { category: pick(category) },
+    transfer: { transferAccount: card },
+    offBudgetTransfer: { transferAccount: savings, category: pick(category) },
+    split: {
+      splits: [
+        { amount: each.amount - 1, category: pick(category) },
+        { amount: 1, category: pick(category + 1), memo: "the rest" },
+      ],
+    },
+  }[each.kind];
+
+  return yield* world.call("create_transaction", { ...base, ...entry });
 });
 
 const writeRule = (
@@ -180,31 +163,29 @@ const writeRule = (
     readonly stage: RuleStage;
     readonly actions: readonly RuleAction[];
   },
-) =>
-  book.world.call("create_rule", {
+) => {
+  const named = new Map<string, readonly string[]>([
+    ["category", book.categories],
+    ["payee", book.payees],
+    ["account", [book.checking, book.savings, book.card]],
+  ]);
+
+  return book.world.call("create_rule", {
     stage: drawn.stage,
     conditions: drawn.conditions,
     recategorize: false,
     actions: drawn.actions.map((action) => {
-      const named: Record<string, readonly string[]> = {
-        category: book.categories,
-        payee: book.payees,
-        account: [book.checking, book.savings, book.card],
-      };
-
-      const from = action.op === "set" ? named[action.field] : undefined;
+      const from = action.op === "set" ? named.get(action.field) : undefined;
 
       return from === undefined || action.op !== "set"
         ? action
         : { ...action, value: from[Number(action.value) % from.length] };
     }),
   });
+};
 
-const allIds = Effect.fnUntraced(function* allIds(world: World) {
-  const rows = world.all<{ id: string }>("SELECT id FROM transactions ORDER BY rowid");
-
-  return rows.map((row) => row.id);
-});
+const allIds = (world: World) =>
+  world.db.all<{ id: string }>("SELECT id FROM transactions ORDER BY rowid").map((row) => row.id);
 
 beforeAll(freezeOnlyDate);
 
@@ -232,7 +213,7 @@ describe("apply_rules", () => {
               yield* writeRule(book, each);
             }
 
-            const ids = yield* allIds(world);
+            const ids = allIds(world);
             yield* world.call("apply_rules", { ids });
             const once = world.dump();
             const again = yield* world.call("apply_rules", { ids });
@@ -290,7 +271,7 @@ describe("apply_rules", () => {
               yield* writeRule(book, each);
             }
 
-            const ids = yield* allIds(world);
+            const ids = allIds(world);
             const { updated, deleted } = yield* world.call("apply_rules", { ids });
             expect(updated.length + deleted.length).toBeLessThanOrEqual(ids.length);
           }),

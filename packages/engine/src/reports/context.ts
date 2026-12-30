@@ -1,19 +1,41 @@
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 import { readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 
 export const firstDayOfWeek = (book: Book): number => readSettings(book.db).firstDayOfWeek;
 
-export interface CategoryRow {
-  readonly id: string;
-  readonly name: string;
-  readonly hidden: number;
-  readonly group_id: string;
-  readonly group_name: string;
-  readonly group_hidden: number;
-  readonly is_income: number;
-  readonly parent_id: string | null;
-}
+const CategoryRowSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  hidden: Schema.Finite,
+  group_id: Schema.String,
+  group_name: Schema.String,
+  group_hidden: Schema.Finite,
+  is_income: Schema.Finite,
+  parent_id: Schema.NullOr(Schema.String),
+});
+
+export type CategoryRow = typeof CategoryRowSchema.Type;
+
+const CategoryRows = rowReader(CategoryRowSchema);
+
+const GroupRows = rowReader(
+  Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    hidden: Schema.Finite,
+    is_income: Schema.Finite,
+  }),
+);
+
+const BudgetedRows = rowReader(
+  Schema.Struct({
+    month: Schema.Finite,
+    category_id: Schema.String,
+    amount: Schema.Finite,
+  }),
+);
 
 const inTreeOrder = (rows: readonly CategoryRow[]): CategoryRow[] => {
   const ids = new Set(rows.map((row) => row.id));
@@ -30,23 +52,23 @@ const inTreeOrder = (rows: readonly CategoryRow[]): CategoryRow[] => {
 
 export const categoryRows = (book: Book): CategoryRow[] =>
   inTreeOrder(
-    book.client
-      .prepare(
+    CategoryRows.all(
+      book.client.prepare(
         `SELECT c.id, c.name, c.hidden, g.id AS group_id, g.name AS group_name, g.hidden AS group_hidden,
            g.is_income, c.parent_id
          FROM accounts c JOIN category_groups g ON g.id = c.group_id
          WHERE c.type IN ('expense', 'income') AND c.system IS NULL
          ORDER BY g.is_income, g.sort_order, g.name, c.sort_order, c.name`,
-      )
-      .all() as unknown as CategoryRow[],
+      ),
+    ),
   );
 
 export const groupRows = (book: Book) =>
-  book.client
-    .prepare(
+  GroupRows.all(
+    book.client.prepare(
       "SELECT id, name, hidden, is_income FROM category_groups ORDER BY is_income, sort_order, name",
-    )
-    .all() as unknown as { id: string; name: string; hidden: number; is_income: number }[];
+    ),
+  );
 
 interface CategoryCondition {
   readonly field: string;
@@ -99,11 +121,11 @@ export const filterCategoriesByConditions = <C extends CategoryRow>(
       }
 
       case "oneOf": {
-        return (value as string[]).includes(key);
+        return Array.isArray(value) && value.includes(key);
       }
 
       case "notOneOf": {
-        return !(value as string[]).includes(key);
+        return !(Array.isArray(value) && value.includes(key));
       }
 
       case "contains": {
@@ -137,13 +159,12 @@ export const filterCategoriesByConditions = <C extends CategoryRow>(
 };
 
 export const budgetedRows = (book: Book, from: number, to: number) =>
-  book.client
-    .prepare(
+  BudgetedRows.all(
+    book.client.prepare(
       `SELECT month, category_id, amount FROM budgets
        WHERE budget_type = ? AND month >= ? AND month <= ? AND amount != 0`,
-    )
-    .all(readSettings(book.db).budgetType, from, to) as unknown as {
-    month: number;
-    category_id: string;
-    amount: number;
-  }[];
+    ),
+    readSettings(book.db).budgetType,
+    from,
+    to,
+  );

@@ -5,13 +5,17 @@ import {
   runMonteCarloSimulation,
 } from "@reeve/contract/monte-carlo";
 import type { MonteCarloConfig, MonteCarloMeta } from "@reeve/contract/monte-carlo";
+import { Schema } from "effect";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 
 export interface MonteCarloInput extends MonteCarloMeta {
   readonly seed?: number | undefined;
   readonly captureRunDetail?: number | undefined;
   readonly todaysMoney?: boolean | undefined;
 }
+
+const AccountBalance = rowReader(Schema.Struct({ id: Schema.String, balance: Schema.Finite }));
 
 const DEFAULT_SEED = 1234;
 
@@ -23,14 +27,13 @@ const resolveLinkedPots = (book: Book, config: MonteCarloConfig): MonteCarloConf
   }
 
   const balances = new Map(
-    (
-      book.client
-        .prepare(
-          `SELECT a.id, coalesce(sum(p.amount), 0) AS balance FROM accounts a
+    AccountBalance.all(
+      book.client.prepare(
+        `SELECT a.id, coalesce(sum(p.amount), 0) AS balance FROM accounts a
            LEFT JOIN postings p ON p.account_id = a.id
            WHERE a.id IN (${linked.map(() => "?").join(", ")}) GROUP BY a.id`,
-        )
-        .all(...linked) as { id: string; balance: number }[]
+      ),
+      ...linked,
     ).map((row) => [row.id, row.balance]),
   );
 
@@ -48,15 +51,18 @@ export const monteCarloReport = (book: Book, input: MonteCarloInput) => {
   const { seed, captureRunDetail, todaysMoney, ...meta } = input;
   const config = resolveLinkedPots(book, monteCarloConfigFromMeta(meta));
 
-  const result = runMonteCarloSimulation({
+  const simulation = {
     ...config,
     horizonYears: getMonteCarloHorizonYears(config),
     seed: seed ?? DEFAULT_SEED,
     deflateToTodaysMoney: todaysMoney ?? true,
-    ...(captureRunDetail === undefined ? {} : { captureRunDetail }),
-  });
+  };
 
-  return {
+  const result = runMonteCarloSimulation(
+    captureRunDetail === undefined ? simulation : { ...simulation, captureRunDetail },
+  );
+
+  const report = {
     config,
     successRate: result.successRate,
     percentileBands: result.percentileBands,
@@ -72,8 +78,9 @@ export const monteCarloReport = (book: Book, input: MonteCarloInput) => {
     depletionYearBySimulation: [...result.depletionYearBySimulation],
     totalWithdrawnBySimulation: [...result.totalWithdrawnBySimulation],
     rankedRuns: rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation),
-    ...(result.runDetail === undefined ? {} : { runDetail: result.runDetail }),
     simulationCount: result.simulationCount,
     horizonYears: result.horizonYears,
   };
+
+  return result.runDetail === undefined ? report : { ...report, runDetail: result.runDetail };
 };

@@ -73,14 +73,14 @@ export const suggestPayeeMerges = (book: Book, scope: AccountScope): Payee[][] =
   }
 
   return [...groups.values()]
-    .filter(
-      (group) =>
-        group.length > 1 && (scoped === null || group.some((payee) => scoped.has(payee.id))),
-    )
-    .map((group) =>
-      group.toSorted(
-        (a, b) => b.transactionCount - a.transactionCount || a.name.localeCompare(b.name),
-      ),
+    .flatMap((group) =>
+      group.length > 1 && (scoped === null || group.some((payee) => scoped.has(payee.id)))
+        ? [
+            group.toSorted(
+              (a, b) => b.transactionCount - a.transactionCount || a.name.localeCompare(b.name),
+            ),
+          ]
+        : [],
     )
     .toSorted(
       (a, b) =>

@@ -1,11 +1,11 @@
-import { ReceiptInput } from "@reeve/contract/catalog";
+import { AdjustmentKind, ReceiptInput } from "@reeve/contract/catalog";
 import { isUnit, lineAmount } from "@reeve/contract/receipts";
 import { dayToInt } from "@reeve/contract/rules";
 import { Schema } from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
 import { existsSync, readFileSync } from "node:fs";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
-import { resolve } from "node:path";
+import nodePath from "node:path";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -17,22 +17,13 @@ import { checkBudgetCategory, itemCategoryRow } from "./categories.ts";
 import { linkPayment, suggestMatches } from "./matching.ts";
 import { trashReceiptFolder } from "./photos.ts";
 import * as r from "./schema.ts";
-import type { ReceiptLineInput, ReceiptUnit } from "./types.ts";
+import type { ReceiptLineInput } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
 import { nowMillis } from "../clock.ts";
 
 type LineRow = typeof r.receiptLines.$inferSelect;
 
-const ADJUSTMENT_KINDS = new Set([
-  "tax",
-  "discount",
-  "coupon",
-  "tip",
-  "deposit",
-  "fee",
-  "rounding",
-  "other",
-]);
+const ADJUSTMENT_KINDS = new Set(AdjustmentKind.literals);
 
 const blankToNull = (value: string | null | undefined) =>
   value === undefined || value === null || value.trim() === "" ? null : value;
@@ -76,12 +67,7 @@ const storeOf = (
   return input.payeeId === null ? null : undefined;
 };
 
-const lineValues = (
-  db: Db,
-  payeeId: string | null,
-  input: ReceiptLineInput,
-  label: string,
-): Omit<LineRow, "id" | "receiptId" | "position"> => {
+const lineAmounts = (input: ReceiptLineInput, label: string) => {
   if (input.text.trim() === "") {
     invalid(`${label} needs its text`);
   }
@@ -111,20 +97,43 @@ const lineValues = (
       : lineAmount(quantity, unitPrice));
 
   checkAmount(lineTotal, `${label}'s total`);
-  const code = blankToNull(input.code);
-  let productId = input.productId ?? null;
-  let packSize = input.packSize ?? null;
 
-  if (productId !== null) {
-    checkProduct(db, productId);
-  } else if (input.productId === undefined) {
+  return { quantity, unit, unitPrice, lineTotal };
+};
+
+const lineProduct = (
+  db: Db,
+  payeeId: string | null,
+  input: ReceiptLineInput,
+  code: string | null,
+) => {
+  const packSize = input.packSize ?? null;
+
+  if (input.productId === undefined) {
     const match = aliasMatch(db, payeeId, input.text, code);
 
-    if (match !== null) {
-      productId = match.productId;
-      packSize ??= match.packSize;
-    }
+    return {
+      productId: match?.productId ?? null,
+      packSize: packSize ?? match?.packSize ?? null,
+    };
   }
+
+  if (input.productId !== null) {
+    checkProduct(db, input.productId);
+  }
+
+  return { productId: input.productId, packSize };
+};
+
+const lineValues = (
+  db: Db,
+  payeeId: string | null,
+  input: ReceiptLineInput,
+  label: string,
+): Omit<LineRow, "id" | "receiptId" | "position"> => {
+  const amounts = lineAmounts(input, label);
+  const code = blankToNull(input.code);
+  const { productId, packSize } = lineProduct(db, payeeId, input, code);
 
   if (packSize !== null && !(packSize > 0)) {
     invalid(`${label}: packSize is more than zero`);
@@ -139,10 +148,7 @@ const lineValues = (
   return {
     text: input.text,
     code,
-    quantity,
-    unit,
-    unitPrice,
-    lineTotal,
+    ...amounts,
     packSize,
     productId,
     itemCategoryId: input.itemCategoryId ?? null,
@@ -206,7 +212,11 @@ const insertLines = (
 const insertAdjustment = (
   db: Db,
   receiptId: string,
-  input: { readonly kind: string; readonly amount: number; readonly description?: string | null },
+  input: {
+    readonly kind: AdjustmentKind;
+    readonly amount: number;
+    readonly description?: string | null;
+  },
 ) => {
   if (!ADJUSTMENT_KINDS.has(input.kind)) {
     invalid(`Unknown adjustment kind ${input.kind}`);
@@ -280,11 +290,8 @@ export const createReceipt = (book: Book, input: ReceiptInput) => {
   }
 
   for (const payment of input.payments ?? []) {
-    linkPayment(book, {
-      receipt: id,
-      transaction: payment.transactionId,
-      ...(payment.amount === undefined ? {} : { amount: payment.amount }),
-    });
+    const link = { receipt: id, transaction: payment.transactionId };
+    linkPayment(book, payment.amount === undefined ? link : { ...link, amount: payment.amount });
   }
 
   return createResult(book, id, true);
@@ -305,7 +312,7 @@ export const importReceipts = (
       invalid("Give a path or content, not both");
     }
 
-    const path = resolve(input.path);
+    const path = nodePath.resolve(input.path);
 
     if (!existsSync(path)) {
       invalid(`${path} does not exist`);
@@ -334,9 +341,7 @@ export const importReceipts = (
     return invalid(`Not a receipt: ${error instanceof Error ? error.message : String(error)}`);
   }
 
-  const list: readonly ReceiptInput[] = Array.isArray(decoded)
-    ? decoded
-    : [decoded as ReceiptInput];
+  const list = "total" in decoded ? [decoded] : decoded;
 
   return list.map((receipt) => createReceipt(book, receipt));
 };
@@ -442,15 +447,14 @@ export const updateLine = (
     input.lineTotal === undefined &&
     (input.quantity !== undefined || input.unitPrice !== undefined);
 
-  const merged: ReceiptLineInput = {
+  const unitPrice = input.unitPrice === undefined ? row.unitPrice : input.unitPrice;
+
+  const kept: ReceiptLineInput = {
     text: input.text ?? row.text,
     code: input.code === undefined ? row.code : input.code,
     quantity: input.quantity ?? row.quantity,
-    unit: (input.unit === undefined ? row.unit : input.unit) as ReceiptUnit | null,
-    unitPrice: input.unitPrice === undefined ? row.unitPrice : input.unitPrice,
-    ...(repriced && (input.unitPrice === undefined ? row.unitPrice : input.unitPrice) !== null
-      ? {}
-      : { lineTotal: input.lineTotal ?? row.lineTotal }),
+    unit: input.unit === undefined ? row.unit : input.unit,
+    unitPrice,
     productId: input.productId === undefined ? row.productId : input.productId,
     itemCategoryId: input.itemCategoryId === undefined ? row.itemCategoryId : input.itemCategoryId,
     budgetCategoryId:
@@ -458,6 +462,11 @@ export const updateLine = (
     packSize: input.packSize === undefined ? row.packSize : input.packSize,
     notes: input.notes === undefined ? row.notes : input.notes,
   };
+
+  const merged =
+    repriced && unitPrice !== null
+      ? kept
+      : { ...kept, lineTotal: input.lineTotal ?? row.lineTotal };
 
   db.update(r.receiptLines)
     .set(lineValues(db, receipt.payeeId, merged, `Line ${row.position}`))
@@ -514,7 +523,7 @@ export const addAdjustment = (
   book: Book,
   input: {
     readonly receipt: string;
-    readonly kind: string;
+    readonly kind: AdjustmentKind;
     readonly amount: number;
     readonly description?: string | null;
   },
@@ -533,7 +542,7 @@ export const updateAdjustment = (
   book: Book,
   input: {
     readonly id: string;
-    readonly kind?: string;
+    readonly kind?: AdjustmentKind;
     readonly amount?: number;
     readonly description?: string | null;
   },

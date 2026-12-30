@@ -10,9 +10,10 @@ import { draftFrom, getTransaction } from "../ledger/transactions.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
 import { keptCounterparty, registerTransactions, rowMatches } from "./query.ts";
 import { rankRules } from "./rule.ts";
-import type { Rule, RuleTransaction } from "./rule.ts";
+import type { Rule } from "./rule.ts";
+import type { EntryTransaction, RuleTransaction, RuleValue } from "./value.ts";
 import { runRulesOn } from "./run.ts";
-import { loadRules } from "./store.ts";
+import { loadRules, entityOf } from "./store.ts";
 import { toRuleTransaction, useBookFormulaPreferences } from "./transaction.ts";
 import { defined } from "../defined.ts";
 
@@ -20,13 +21,18 @@ type Value = RuleChange["from"];
 
 interface Field {
   readonly field: RuleChange["field"];
-  readonly read: (trans: RuleTransaction) => Value;
+  readonly read: (trans: EntryTransaction) => Value;
   readonly now: (entry: EntryDraft) => Value;
   readonly name?: (value: Value) => Value;
   readonly same?: (a: Value, b: Value) => boolean;
 }
 
 const NEW_PAYEE = "new:";
+
+const scalarOf = (value: RuleValue): Value =>
+  Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)
+    ? value
+    : null;
 
 const isSplit = (trans: RuleTransaction) =>
   trans.is_parent === true && Array.isArray(trans.subtransactions);
@@ -47,7 +53,7 @@ const fieldsOf = (db: Db): readonly Field[] => {
           .get()?.name ?? "a schedule")
       : value;
 
-  const payeeName = (id: unknown): string | null => {
+  const payeeName = (id: string | null | undefined): string | null => {
     if (Predicate.isString(id)) {
       if (id.startsWith(NEW_PAYEE)) {
         return id.slice(NEW_PAYEE.length);
@@ -83,7 +89,7 @@ const fieldsOf = (db: Db): readonly Field[] => {
     },
     {
       field: "transfer_account",
-      read: (trans) => trans.transfer_account ?? null,
+      read: (trans) => scalarOf(trans.transfer_account),
       now: (entry) => entry.transferAccount,
       name: accountName,
     },
@@ -110,8 +116,8 @@ const fieldsOf = (db: Db): readonly Field[] => {
 
 const changesOf = (
   fields: readonly Field[],
-  before: RuleTransaction,
-  after: RuleTransaction,
+  before: EntryTransaction,
+  after: EntryTransaction,
   current: EntryDraft,
 ): RuleChange[] =>
   fields.flatMap(({ field, read, now, name = (value) => value, same = (a, b) => a === b }) => {
@@ -201,7 +207,7 @@ export const transactionRules = (
       const changes = changesOf(fields, before, after, current);
 
       if (changes.length > 0) {
-        applied.push({ rule: defined(entities.get(rule)), changes });
+        applied.push({ rule: entityOf(defined(entities.get(rule))), changes });
       }
     },
   );
@@ -214,6 +220,6 @@ export const transactionRules = (
         (rule) =>
           rule.conditions.length > 0 && rowMatches(side.rows, rule.conditions, rule.conditionsOp),
       )
-      .map((rule) => defined(entities.get(rule))),
+      .map((rule) => entityOf(defined(entities.get(rule)))),
   };
 };

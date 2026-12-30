@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { Widget } from "@reeve/contract/catalog";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { BookInput, RuleCondition, Scratch } from "./helpers.ts";
+import type { BookInput, LooseInput, RuleCondition, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -12,7 +12,7 @@ beforeEach(() =>
   }),
 );
 
-const setup = Effect.fnUntraced(function* setup(name = "Scope") {
+const setup = Effect.fnUntraced(function* setup(name: BookInput<"create_book">["name"] = "Scope") {
   const book = (yield* s.call("create_book", { name })).id;
   const groups = yield* s.call("list_categories", { book });
 
@@ -70,13 +70,10 @@ describe("account scope on reports", () => {
       const total = Effect.fnUntraced(function* total(
         scope?: NonNullable<BookInput<"summary_report">["scope"]>,
       ) {
-        return (yield* s.call("summary_report", {
-          book,
-          ...february,
-          conditions,
-          conditionsOp: "or",
-          ...(scope === undefined ? {} : { scope }),
-        })).total;
+        const input = { book, ...february, conditions, conditionsOp: "or" } as const;
+
+        return (yield* s.call("summary_report", scope === undefined ? input : { ...input, scope }))
+          .total;
       });
 
       expect(
@@ -267,16 +264,21 @@ describe("account scope on reports", () => {
 
 type WidgetConfig = NonNullable<BookInput<"add_page_widget">["config"]>;
 
-const config = (
-  scope: NonNullable<WidgetConfig["scope"]>["accounts"] = { mode: "inherit" },
-): WidgetConfig => ({
+type AccountsScope = NonNullable<WidgetConfig["scope"]>["accounts"];
+
+const FOLLOWS_THE_PAGE: AccountsScope = { mode: "inherit" };
+
+const config = (scope: AccountsScope = FOLLOWS_THE_PAGE): WidgetConfig => ({
   version: 1,
   title: null,
   presentation: {},
   scope: { accounts: scope },
 });
 
-const netWorth = Effect.fnUntraced(function* netWorth(book: string, name = "Worth") {
+const netWorth = Effect.fnUntraced(function* netWorth(
+  book: string,
+  name: BookInput<"create_saved_report">["name"] = "Worth",
+) {
   return yield* s.call("create_saved_report", {
     book,
     name,
@@ -293,7 +295,7 @@ const embed = (
   book: string,
   reportId: string,
   host: "payees" | "transactions" = "transactions",
-  scope?: NonNullable<WidgetConfig["scope"]>["accounts"],
+  scope?: AccountsScope,
 ) =>
   s.call("add_page_widget", {
     book,
@@ -307,7 +309,7 @@ const stack = Effect.fnUntraced(function* stack(
   book: string,
   host: "payees" | "transactions" = "transactions",
 ) {
-  return (yield* s.call("list_page_widgets", { book, host })).widgets as Widget[];
+  return (yield* s.call("list_page_widgets", { book, host })).widgets;
 });
 
 describe("page widgets", () => {
@@ -368,7 +370,7 @@ describe("page widgets", () => {
 
       const before = yield* names();
 
-      const refused = Effect.fnUntraced(function* refused(input: Record<string, unknown>) {
+      const refused = Effect.fnUntraced(function* refused(input: LooseInput) {
         return (yield* s.fails("add_page_widget", { book, host: "transactions", ...input }))._tag;
       });
 
@@ -528,17 +530,18 @@ describe("page widgets", () => {
         },
       });
 
-      const refused = Effect.fnUntraced(function* refused(
-        type: string,
-        extra: Record<string, unknown>,
-      ) {
-        return (yield* s.fails("add_widget", {
+      const refused = Effect.fnUntraced(function* refused(type: string, extra: LooseInput) {
+        const widget = {
           book,
           pageId: present(page).id,
           type,
           config: { ...config({ mode: "fixed", value: { mode: "budgeted" } }), ...extra },
-          ...(extra.settings === undefined ? { reportId: budget.id } : {}),
-        }))._tag;
+        };
+
+        return (yield* s.fails(
+          "add_widget",
+          extra.settings === undefined ? { ...widget, reportId: budget.id } : widget,
+        ))._tag;
       });
 
       expect(yield* refused("budget-analysis-card", {})).toBe("InvalidRequest");

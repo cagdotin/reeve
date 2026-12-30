@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { beforeEach, expect, it } from "@effect/vitest";
 import { scratch, writeOlderRule, present } from "../helpers.ts";
-import type { RuleCondition, RuleAction, Scratch } from "../helpers.ts";
+import type { LooseInput, RuleAction, RuleCondition, Scratch } from "../helpers.ts";
 
 let s: Scratch;
 
@@ -21,7 +21,7 @@ const setsNotes: RuleAction[] = [{ op: "set", field: "notes", value: "seen" }];
 
 const namesPayee = (value: string): RuleCondition[] => [{ op: "is", field: "payee", value }];
 
-it.effect.each<[string, Record<string, unknown>]>([
+it.effect.each<[string, LooseInput]>([
   ["payee", { conditions: namesPayee("gone"), actions: setsNotes }],
   [
     "category",

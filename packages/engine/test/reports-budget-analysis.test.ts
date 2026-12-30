@@ -6,7 +6,8 @@ import {
   summarizeMonthCategories,
 } from "../src/reports/budget-analysis.ts";
 import { scratch, present } from "./helpers.ts";
-import type { Overrides, Scratch } from "./helpers.ts";
+import type { BookInput, Overrides, Scratch } from "./helpers.ts";
+
 const row = (id: string, budgeted: number, spent: number, balance: number, carryover = false) => ({
   id,
   budgeted,
@@ -267,7 +268,7 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
           yield* budget("2026-01", bills, 20_000);
           yield* budget("2026-01", savings, 40_000);
 
-          const run = (input: Record<string, unknown>) =>
+          const run = (input: Partial<BookInput<"budget_analysis_report">>) =>
             s.call("budget_analysis_report", { book, start: "2026-01", end: "2026-01", ...input });
 
           expect((yield* run({})).totalBudgeted).toBe(70_000);

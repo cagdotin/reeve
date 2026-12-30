@@ -32,7 +32,7 @@ const transactions = Effect.fnUntraced(function* transactions() {
 
   return yield* Effect.forEach(
     page.rows,
-    Effect.fnUntraced(function* transactions(row) {
+    Effect.fnUntraced(function* reconciledRow(row) {
       const tx = yield* s.call("get_transaction", { book, id: row.transactionId });
 
       return {
@@ -437,11 +437,11 @@ describe("compareFuzzyMatchCandidates", () => {
     const compare = (a: typeof alreadyImported | typeof notYetImported, b: typeof a) =>
       compareFuzzyMatchCandidates(date, a, b);
 
-    expect([alreadyImported, notYetImported].sort(compare)).toEqual([
+    expect([alreadyImported, notYetImported].toSorted(compare)).toEqual([
       notYetImported,
       alreadyImported,
     ]);
-    expect([notYetImported, alreadyImported].sort(compare)).toEqual([
+    expect([notYetImported, alreadyImported].toSorted(compare)).toEqual([
       notYetImported,
       alreadyImported,
     ]);
@@ -450,7 +450,9 @@ describe("compareFuzzyMatchCandidates", () => {
   it("prefers the closer date over imported id status", () => {
     const fartherButUnlinked = { date: 20_240_408, importedId: null };
     expect(
-      [fartherButUnlinked, alreadyImported].sort((a, b) => compareFuzzyMatchCandidates(date, a, b)),
+      [fartherButUnlinked, alreadyImported].toSorted((a, b) =>
+        compareFuzzyMatchCandidates(date, a, b),
+      ),
     ).toEqual([alreadyImported, fartherButUnlinked]);
   });
 });

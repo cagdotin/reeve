@@ -1,160 +1,146 @@
+import { describe, expect, it, layer } from "@effect/vitest";
 import { connect } from "@reeve/client";
-import { startServer } from "@reeve/server";
-import type { RunningServer } from "@reeve/server";
-import { Effect } from "effect";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { vi, afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { OperationInput } from "@reeve/contract/catalog";
+import { Effect, FileSystem, Schema } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { FailureBody, Served, mcpSession } from "./served.ts";
 
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
+const transaction = { date: "2026-10-10", account: "checking", amount: -100 };
 
-const receipt = { date: "2026-10-10", total: 100 };
+const misspelled = { ...transaction, store: "Grocer" };
 
-const nested = { ...receipt, lines: [{ text: "MILK", lineTotal: 100, price: 100 }] };
+const nested = { ...transaction, splits: [{ amount: -100, price: 100 }] };
 
-const homes: string[] = [];
+const failureOf = Effect.fnUntraced(function* failureOf(
+  method: "GET" | "POST",
+  path: string,
+  body?: Schema.JsonObject,
+) {
+  const { send } = yield* Served;
+  const response = yield* send(method, path, body === undefined ? {} : { body });
+  const failure = yield* Schema.decodeUnknownEffect(FailureBody)(yield* response.json);
 
-const scratchHome = () => {
-  const home = mkdtempSync(join(tmpdir(), "reeve-test-"));
-  homes.push(home);
-
-  return home;
-};
-
-let server: RunningServer;
-
-beforeAll(async () => {
-  server = await startServer({ home: scratchHome(), port: 0 });
+  return { status: response.status, ...failure };
 });
-
-afterAll(async () => {
-  await server.close();
-
-  for (const home of homes) {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-const post = async (path: string, body: unknown, headers: Record<string, string> = {}) => {
-  const response = await fetch(`${server.url}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
-
-  return { status: response.status, headers: response.headers, body: await response.json() };
-};
 
 describe("HTTP", () => {
-  it("answers an unknown body field with a 400 naming it", async () => {
-    const { status, body } = await post("/api/books/~/receipts", { ...receipt, store: "Grocer" });
-    expect(status).toBe(400);
-    expect(body._tag).toBe("InvalidRequest");
-    expect(body.message).toContain(`["store"]`);
-  });
+  layer(Served.layer)((served) => {
+    served.effect("answers an unknown body field with a 400 naming it", () =>
+      Effect.gen(function* unknownBodyField() {
+        const failure = yield* failureOf("POST", "/api/books/~/transactions", misspelled);
+        expect(failure.status).toBe(400);
+        expect(failure._tag).toBe("InvalidRequest");
+        expect(failure.message).toContain(`["store"]`);
+      }),
+    );
 
-  it("names an unknown field in a nested struct by its path", async () => {
-    const { status, body } = await post("/api/books/~/receipts", nested);
-    expect(status).toBe(400);
-    expect(body.message).toContain(`["lines"][0]["price"]`);
-  });
+    served.effect("names an unknown field in a nested struct by its path", () =>
+      Effect.gen(function* unknownNestedField() {
+        const failure = yield* failureOf("POST", "/api/books/~/transactions", nested);
+        expect(failure.status).toBe(400);
+        expect(failure.message).toContain(`["splits"][0]["price"]`);
+      }),
+    );
 
-  it("refuses an unknown field deep in a saved report and saves nothing", async () => {
-    const list = async () =>
-      await ((await fetch(`${server.url}/api/books/~/saved-reports`)).json() as Promise<unknown>);
+    served.effect("refuses an unknown field deep in a saved report and saves nothing", () =>
+      Effect.gen(function* unknownReportField() {
+        const { send } = yield* Served;
 
-    const before = await list();
+        const list = send("GET", "/api/books/~/saved-reports").pipe(
+          Effect.flatMap((response) => response.json),
+        );
 
-    const { status, body } = await post("/api/books/~/saved-reports", {
-      name: "Invalid",
-      definition: {
-        version: 1,
-        type: "net-worth",
-        settings: { timeFrame: { start: "2026-01", extra: true } },
-        scope: { accounts: { mode: "all" } },
-      },
-    });
+        const before = yield* list;
 
-    expect(status).toBe(400);
-    expect(body.message).toContain(`["extra"]`);
-    expect(await list()).toEqual(before);
-  });
+        const failure = yield* failureOf("POST", "/api/books/~/saved-reports", {
+          name: "Invalid",
+          definition: {
+            version: 1,
+            type: "net-worth",
+            settings: { timeFrame: { start: "2026-01", extra: true } },
+            scope: { accounts: { mode: "all" } },
+          },
+        });
 
-  it("answers an unknown query parameter with a 400 naming it", async () => {
-    const response = await fetch(`${server.url}/api/books/~/accounts?colour=red`);
-    expect(response.status).toBe(400);
-    expect((await response.json()).message).toContain(`["colour"]`);
+        expect(failure.status).toBe(400);
+        expect(failure.message).toContain(`["extra"]`);
+        expect(yield* list).toEqual(before);
+      }),
+    );
+
+    served.effect("answers an unknown query parameter with a 400 naming it", () =>
+      Effect.gen(function* unknownQueryParameter() {
+        const failure = yield* failureOf("GET", "/api/books/~/accounts?colour=red");
+        expect(failure.status).toBe(400);
+        expect(failure.message).toContain(`["colour"]`);
+      }),
+    );
   });
 });
 
 describe("MCP", () => {
-  const session = async () => {
-    const headers: Record<string, string> = { accept: "application/json, text/event-stream" };
+  layer(Served.layer)((served) => {
+    served.effect("refuses an unknown argument, naming it", () =>
+      Effect.gen(function* unknownArgument() {
+        const { call } = yield* mcpSession;
 
-    const init = await post(
-      "/mcp",
-      {
-        jsonrpc: "2.0",
-        id: 0,
-        method: "initialize",
-        params: {
-          protocolVersion: "2025-06-18",
-          capabilities: {},
-          clientInfo: { name: "test", version: "1" },
-        },
-      },
-      headers,
+        const answer = yield* call("tools/call", {
+          name: "create_transaction",
+          arguments: misspelled,
+        });
+
+        expect(answer.error?.code).toBe(-32_602);
+        expect(answer.error?.message).toContain(`["store"]`);
+
+        const nestedAnswer = yield* call("tools/call", {
+          name: "create_transaction",
+          arguments: nested,
+        });
+
+        expect(nestedAnswer.error?.message).toContain(`["splits"][0]["price"]`);
+      }),
     );
 
-    headers["mcp-session-id"] = init.headers.get("mcp-session-id")!;
-    headers["mcp-protocol-version"] = "2025-06-18";
-    let id = 0;
-
-    return (method: string, params: object) =>
-      post("/mcp", { jsonrpc: "2.0", id: ++id, method, params }, headers).then((each) => each.body);
-  };
-
-  it("refuses an unknown argument, naming it", async () => {
-    const send = await session();
-
-    const answer = await send("tools/call", {
-      name: "create_receipt",
-      arguments: { ...receipt, store: "Grocer" },
-    });
-
-    expect(answer.error.code).toBe(-32_602);
-    expect(answer.error.message).toContain(`["store"]`);
-    const nestedAnswer = await send("tools/call", { name: "create_receipt", arguments: nested });
-    expect(nestedAnswer.error.message).toContain(`["lines"][0]["price"]`);
-  });
-
-  it("tells agents in each tool's schema that no other argument is allowed", async () => {
-    const send = await session();
-    const { result } = await send("tools/list", {});
-    const tool = result.tools.find((each: { name: string }) => each.name === "create_receipt");
-    expect(tool.inputSchema.additionalProperties).toBe(false);
+    served.effect("tells agents in each tool's schema that no other argument is allowed", () =>
+      Effect.gen(function* closedToolSchemas() {
+        const { call } = yield* mcpSession;
+        const { result } = yield* call("tools/list", {});
+        const tool = result?.tools?.find((each) => each.name === "create_transaction");
+        expect(tool?.inputSchema.additionalProperties).toBe(false);
+      }),
+    );
   });
 });
 
+const refusalOf = Effect.fnUntraced(function* refusalOf(
+  home: string,
+  name: string,
+  input: OperationInput,
+) {
+  const connection = yield* connect({ home });
+
+  return yield* connection.run(name, input).pipe(Effect.asVoid, Effect.flip);
+});
+
 describe("connect()", () => {
-  const run = (home: string, name: string, input: object) =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.flatMap(connect({ home }), (connection) => Effect.flip(connection.run(name, input))),
-      ),
+  it.effect("refuses an unknown field on the engine in this process", () =>
+    Effect.gen(function* refusedByTheEngine() {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-test-" });
+      const error = yield* refusalOf(home, "create_transaction", misspelled);
+      expect(error._tag).toBe("InvalidRequest");
+      expect(error.message).toContain(`["store"]`);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  layer(Served.layer)((served) => {
+    served.effect("refuses an unknown field before sending it to a server", () =>
+      Effect.gen(function* refusedBeforeSending() {
+        const { home } = yield* Served;
+        const error = yield* refusalOf(home, "create_transaction", nested);
+        expect(error._tag).toBe("InvalidRequest");
+        expect(error.message).toContain(`["splits"][0]["price"]`);
+      }),
     );
-
-  it("refuses an unknown field on the engine in this process", async () => {
-    const error = await run(scratchHome(), "create_receipt", { ...receipt, store: "Grocer" });
-    expect(error._tag).toBe("InvalidRequest");
-    expect(error.message).toContain(`["store"]`);
-  });
-
-  it("refuses an unknown field before sending it to a server", async () => {
-    const homeOfServer = homes[0]!;
-    const error = await run(homeOfServer, "create_receipt", nested);
-    expect(error._tag).toBe("InvalidRequest");
-    expect(error.message).toContain(`["lines"][0]["price"]`);
   });
 });

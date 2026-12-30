@@ -114,7 +114,7 @@ test("payees under one account say a payee is shared, and editing counts the who
   );
   await panel(page).getByRole("textbox", { name: "Name" }).fill("grocer inc");
   await expectVisible(
-    panel(page).getByText(/Merging moves Grocer's 2 transactions on every account/u),
+    panel(page).getByText("Merging moves Grocer's 2 transactions on every account"),
   );
   await panel(page).getByRole("button", { name: "Cancel" }).click();
   await expectHidden(panel(page));

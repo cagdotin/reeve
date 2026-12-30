@@ -1,11 +1,9 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
 import { addDays, today } from "@reeve/contract/rules";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
 import type { BookInput, Output, Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
 
 const A_RECEIPT_TOTAL_IS_NEVER_ZERO_SO_A_FREE_LINE_SITS_ON_100 = 100;
 
@@ -36,7 +34,7 @@ beforeEach(() =>
 
 const dayBefore = (days: number, from = today()) => addDays(from, -days);
 
-const product = (name: string, input: Record<string, unknown> = {}) =>
+const product = (name: string, input: Partial<BookInput<"create_product">> = {}) =>
   s.call("create_product", { book, name, ...input });
 
 const buy = (
@@ -52,7 +50,7 @@ const buy = (
       date,
       payee,
       total: lineTotal === 0 ? A_RECEIPT_TOTAL_IS_NEVER_ZERO_SO_A_FREE_LINE_SITS_ON_100 : lineTotal,
-      lines: [{ text, lineTotal, ...(productId === null ? {} : { productId }) }],
+      lines: [productId === null ? { text, lineTotal } : { text, lineTotal, productId }],
     })
     .pipe(Effect.map((result) => result.receipt));
 
@@ -61,6 +59,7 @@ const activity = (input: BookInput<"product_activity"> = {}) =>
 
 const rowOf = (overview: Output<"product_activity">, id: string) =>
   present(overview.products.find((row) => row.id === id));
+
 const get = (id: string) => s.call("get_receipt", { book, id });
 
 describe("what deleting a product does to its kinds' lines, as the dialog says it", () => {
@@ -73,6 +72,7 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
       present(present(view.months[0]).categories.find((c) => c.id === category)).spent,
     );
   });
+
   const applied = Effect.fnUntraced(function* applied(options: {
     grand: boolean;
     on: "kind" | "mid";
@@ -98,10 +98,12 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
       ? yield* product("Grand", { itemCategoryId: generalItems.id })
       : null;
 
-    const mid = yield* product("Mid", {
-      itemCategoryId: foodItems.id,
-      ...(grand === null ? {} : { parentId: grand.id }),
-    });
+    const mid = yield* product(
+      "Mid",
+      grand === null
+        ? { itemCategoryId: foodItems.id }
+        : { itemCategoryId: foodItems.id, parentId: grand.id },
+    );
 
     const kind = yield* product("Kind", { parentId: mid.id });
 

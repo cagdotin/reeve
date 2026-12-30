@@ -13,10 +13,9 @@ import type { Book } from "../book.ts";
 import { listCategories } from "../ledger/categories.ts";
 import { computeTemplates } from "./apply.ts";
 import { bookEnv } from "./env.ts";
-import { parseCleanup } from "./grammar.ts";
 import { amountToInteger, integerToAmount } from "./months.ts";
-import { cleanupOfNote, groupKey, templatesOfNote, unparse } from "./notes.ts";
-import type { Limit, Template } from "./types.ts";
+import { cleanupOfLine, cleanupOfNote, groupKey, templatesOfNote, unparse } from "./notes.ts";
+import type { ByTemplate, Limit, SpendTemplate, Template } from "./types.ts";
 import { defined } from "../defined.ts";
 
 const limitOf = (cap: TargetCap | null): Limit | null =>
@@ -30,14 +29,14 @@ const limitOf = (cap: TargetCap | null): Limit | null =>
       };
 
 const capOf = (limit: Limit | null | undefined): TargetCap | null =>
-  limit
-    ? {
+  limit === null || limit === undefined
+    ? null
+    : {
         amount: amountToInteger(limit.amount),
         period: limit.period,
         start: limit.period === "weekly" ? (limit.start ?? null) : null,
         hold: Boolean(limit.hold),
-      }
-    : null;
+      };
 
 const adjustmentFields = (adjustment: TargetAdjustment | null) =>
   adjustment === null || adjustment.by === 0
@@ -56,11 +55,11 @@ const adjustmentOf = (
     : { by: type === "percent" ? adjustment : amountToInteger(adjustment), unit: type };
 
 const isSpecialSource = (of: string) =>
-  (SPECIAL_INCOME_SOURCES as readonly string[]).includes(of.toLowerCase());
+  SPECIAL_INCOME_SOURCES.some((source) => source === of.toLowerCase());
 
 export const toTemplate = (
   target: Target,
-  categoryName: (id: string) => string | undefined = () => {},
+  categoryName?: (id: string) => string | undefined,
 ): Template => {
   const directive = "template" as const;
 
@@ -115,7 +114,7 @@ export const toTemplate = (
         previous: target.previous,
         category: isSpecialSource(target.of)
           ? target.of.toLowerCase()
-          : (categoryName(target.of) ?? target.of),
+          : (categoryName?.(target.of) ?? target.of),
       };
     }
 
@@ -157,22 +156,32 @@ export const toTemplate = (
     case "goal": {
       return { type: "goal", directive: "goal", amount: integerToAmount(target.amount) };
     }
+
+    default: {
+      return target satisfies never;
+    }
   }
 };
 
+const centsOf = (amount: number | null | undefined) =>
+  amount === undefined || amount === null ? null : amountToInteger(amount);
+
+const repeatOf = ({
+  annual,
+  repeat = 1,
+}: ByTemplate | SpendTemplate): Extract<Target, { type: "by" }>["repeat"] =>
+  annual === undefined ? null : { unit: annual ? "year" : "month", every: repeat };
+
 export const fromTemplate = (
   template: Template,
-  incomeId: (name: string) => string | undefined = () => {},
+  incomeId?: (name: string) => string | undefined,
 ): Target | null => {
   switch (template.type) {
     case "simple": {
       return {
         type: "simple",
         priority: template.priority,
-        monthly:
-          template.monthly === undefined || template.monthly === null
-            ? null
-            : amountToInteger(template.monthly),
+        monthly: centsOf(template.monthly),
         cap: capOf(template.limit),
       };
     }
@@ -196,10 +205,7 @@ export const fromTemplate = (
         priority: template.priority,
         amount: amountToInteger(template.amount),
         month: template.month,
-        repeat:
-          template.annual === undefined
-            ? null
-            : { unit: template.annual ? "year" : "month", every: template.repeat ?? 1 },
+        repeat: repeatOf(template),
         spendFrom: template.type === "spend" ? template.from : null,
       };
     }
@@ -211,7 +217,7 @@ export const fromTemplate = (
         percent: template.percent,
         of: isSpecialSource(template.category)
           ? template.category.toLowerCase()
-          : (incomeId(template.category) ?? template.category),
+          : (incomeId?.(template.category) ?? template.category),
         previous: template.previous,
       };
     }
@@ -247,8 +253,14 @@ export const fromTemplate = (
       return { type: "goal", amount: amountToInteger(template.amount) };
     }
 
-    default: {
+    case "refill":
+    case "limit":
+    case "error": {
       return null;
+    }
+
+    default: {
+      return template satisfies never;
     }
   }
 };
@@ -266,15 +278,7 @@ const isTemplateLine = (line: string) => {
 
 const isCleanupLine = (line: string) => line.trim().toLowerCase().startsWith("#cleanup ");
 
-const parsesAsCleanup = (line: string) => {
-  try {
-    parseCleanup(line.trim());
-
-    return true;
-  } catch {
-    return false;
-  }
-};
+const parsesAsCleanup = (line: string) => cleanupOfLine(line) !== null;
 
 const isDirectiveLine = (line: string) => lineTemplate(line) !== undefined || isCleanupLine(line);
 
@@ -426,6 +430,10 @@ const cleanupLine = (rule: LeftoverRule, nameOf: (id: string) => string): string
     case "pool-cover": {
       return `#cleanup ${rule.pool.trim()}`;
     }
+
+    default: {
+      return rule satisfies never;
+    }
   }
 };
 
@@ -441,13 +449,7 @@ const checkPoolName = (pool: string) => {
   }
 
   for (const line of [`#cleanup ${name} source`, `#cleanup ${name} sink`, `#cleanup ${name}`]) {
-    let group: string | null = null;
-
-    try {
-      group = parseCleanup(line).group;
-    } catch {
-      group = null;
-    }
+    const group = cleanupOfLine(line)?.group ?? null;
 
     if (group === null || groupKey(group) !== groupKey(name)) {
       invalid(`"${name}" cannot be a pool's name; pick another.`);
@@ -589,6 +591,105 @@ const decodeContent = (content: string) => {
 const sendTargets = (leftovers: readonly LeftoverRule[]) =>
   leftovers.flatMap((rule) => (rule.kind === "send" ? [rule.to] : []));
 
+const targetLines = (
+  book: Book,
+  targets: readonly Target[],
+  categories: readonly CategoryInfo[],
+): string[] => {
+  const problems = validate(book, targets, categories);
+
+  if (problems.length > 0) {
+    invalid(problems.join("\n"));
+  }
+
+  const { nameOf } = lookups(categories);
+
+  return targets.map((target) => {
+    const line = targetLine(target, nameOf);
+    const parsed = lineTemplate(line);
+
+    if (parsed === undefined || parsed.type === "error") {
+      invalid(`reeve cannot write this target as a note line: ${line}`);
+    }
+
+    return line;
+  });
+};
+
+const checkLeftover = (
+  rule: LeftoverRule,
+  category: CategoryInfo,
+  categories: readonly CategoryInfo[],
+) => {
+  if (rule.kind === "send") {
+    const to = findCategory(categories, rule.to);
+
+    if (to.id === category.id) {
+      invalid("A category cannot send leftover money to itself.");
+    }
+
+    if (to.isIncome) {
+      invalid("Leftover money can only go to an expense category.");
+    }
+
+    checkPoolName(to.name);
+  } else if ("pool" in rule) {
+    checkPoolName(rule.pool);
+  }
+
+  if ("weight" in rule && (!Number.isInteger(rule.weight) || rule.weight < 1)) {
+    invalid("A share must be a whole number of at least 1.");
+  }
+};
+
+const addPoolSinks = (book: Book, ids: readonly string[]) => {
+  const categories = bookCategories(book);
+
+  for (const id of ids) {
+    const to = findCategory(categories, id);
+    const key = groupKey(to.name);
+    const takes = cleanupOfNote(to.note).some((row) => row.role === "sink" && row.groupId === key);
+
+    if (!takes) {
+      setNote(
+        book.db,
+        to.id,
+        rewrite(to.note, () => false, [`#cleanup ${to.name.trim()} sink`]),
+      );
+    }
+  }
+};
+
+const dropPoolSinks = (book: Book, ids: readonly string[]) => {
+  const categories = bookCategories(book);
+
+  for (const id of ids) {
+    const to = categories.find((each) => each.id === id);
+
+    if (to === undefined) {
+      continue;
+    }
+
+    const key = groupKey(to.name);
+
+    const stillSent = categories.some((each) =>
+      cleanupOfNote(each.note).some((row) => row.role === "source" && row.groupId === key),
+    );
+
+    if (stillSent) {
+      continue;
+    }
+
+    const isPoolSink = (line: string) => {
+      const row = isCleanupLine(line) ? cleanupOfLine(line) : null;
+
+      return row?.type === "sink" && row.group !== null && groupKey(row.group) === key;
+    };
+
+    setNote(book.db, to.id, rewrite(to.note, isPoolSink, []));
+  }
+};
+
 export const setCategoryTargets = (
   book: Book,
   input: {
@@ -601,55 +702,20 @@ export const setCategoryTargets = (
   const fromContent = input.content === undefined ? {} : decodeContent(input.content);
   const targets = input.targets ?? fromContent.targets;
   const leftovers = input.leftovers ?? fromContent.leftovers;
-  let categories = bookCategories(book);
+  const categories = bookCategories(book);
   const category = findCategory(categories, input.category);
   const { nameOf } = lookups(categories);
   let { note } = category;
 
   if (targets !== undefined) {
-    const problems = validate(book, targets, categories);
-
-    if (problems.length > 0) {
-      invalid(problems.join("\n"));
-    }
-
-    const lines = targets.map((target) => {
-      const line = targetLine(target, nameOf);
-      const parsed = lineTemplate(line);
-
-      if (parsed === undefined || parsed.type === "error") {
-        invalid(`reeve cannot write this target as a note line: ${line}`);
-      }
-
-      return line;
-    });
-
-    note = rewrite(note, isTemplateLine, lines);
+    note = rewrite(note, isTemplateLine, targetLines(book, targets, categories));
   }
 
   const before = leftoversOf(category, categories);
 
   if (leftovers !== undefined) {
     for (const rule of leftovers) {
-      if (rule.kind === "send") {
-        const to = categories.find((each) => each.id === rule.to) ?? notFound("category", rule.to);
-
-        if (to.id === category.id) {
-          invalid("A category cannot send leftover money to itself.");
-        }
-
-        if (to.isIncome) {
-          invalid("Leftover money can only go to an expense category.");
-        }
-
-        checkPoolName(to.name);
-      } else if ("pool" in rule) {
-        checkPoolName(rule.pool);
-      }
-
-      if ("weight" in rule && (!Number.isInteger(rule.weight) || rule.weight < 1)) {
-        invalid("A share must be a whole number of at least 1.");
-      }
+      checkLeftover(rule, category, categories);
     }
 
     const lines = leftovers.map((rule) => cleanupLine(rule, (id) => nameOf(id) ?? id));
@@ -659,60 +725,12 @@ export const setCategoryTargets = (
   setNote(book.db, category.id, note);
 
   if (leftovers !== undefined) {
-    categories = bookCategories(book);
-
-    for (const id of sendTargets(leftovers)) {
-      const to = findCategory(categories, id);
-      const key = groupKey(to.name);
-
-      const takes = cleanupOfNote(to.note).some(
-        (row) => row.role === "sink" && row.groupId === key,
-      );
-
-      if (!takes) {
-        setNote(
-          book.db,
-          to.id,
-          rewrite(to.note, () => false, [`#cleanup ${to.name.trim()} sink`]),
-        );
-      }
-    }
-
-    categories = bookCategories(book);
-
-    for (const id of sendTargets(before)) {
-      if (sendTargets(leftovers).includes(id)) {
-        continue;
-      }
-
-      const to = categories.find((each) => each.id === id);
-
-      if (to === undefined) {
-        continue;
-      }
-
-      const key = groupKey(to.name);
-
-      const stillSent = categories.some((each) =>
-        cleanupOfNote(each.note).some((row) => row.role === "source" && row.groupId === key),
-      );
-
-      if (stillSent) {
-        continue;
-      }
-
-      const isPoolSink = (line: string) => {
-        if (!isCleanupLine(line) || !parsesAsCleanup(line)) {
-          return false;
-        }
-
-        const row = parseCleanup(line.trim());
-
-        return row.type === "sink" && row.group !== null && groupKey(row.group) === key;
-      };
-
-      setNote(book.db, to.id, rewrite(to.note, isPoolSink, []));
-    }
+    const sent = sendTargets(leftovers);
+    addPoolSinks(book, sent);
+    dropPoolSinks(
+      book,
+      sendTargets(before).filter((id) => !sent.includes(id)),
+    );
   }
 
   return getCategoryTargets(book, category.id);
@@ -774,7 +792,7 @@ export const previewCategoryTargets = (
     [category],
   );
 
-  const context = contexts[0];
+  const [context] = contexts;
 
   if (errors.length > 0 || context === undefined) {
     return none(errors.map((error) => error.replace(`${info.name}: `, "")));

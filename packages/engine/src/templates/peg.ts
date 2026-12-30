@@ -39,7 +39,7 @@ const fail = (state: State, expectation: Expectation): Fail => {
 export const lit =
   (text: string, ignoreCase = false): Parser<string> =>
   (state) => {
-    const slice = state.input.substr(state.pos, text.length);
+    const slice = state.input.slice(state.pos, state.pos + text.length);
 
     if (ignoreCase ? slice.toLowerCase() === text.toLowerCase() : slice === text) {
       state.pos += text.length;
@@ -79,9 +79,11 @@ type Values<T extends readonly Parser<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends Parser<infer V> ? V : never;
 };
 
-export const seq =
-  <T extends readonly Parser<unknown>[]>(...parsers: T): Parser<Values<T>> =>
-  (state) => {
+export const seq = <T extends readonly Parser<unknown>[]>(...parsers: T): Parser<Values<T>> => {
+  const isComplete = (values: readonly unknown[]): values is Values<T> =>
+    values.length === parsers.length;
+
+  return (state) => {
     const start = state.pos;
     const values: unknown[] = [];
 
@@ -97,8 +99,9 @@ export const seq =
       values.push(value);
     }
 
-    return values as Values<T>;
+    return isComplete(values) ? values : FAIL;
   };
+};
 
 export const alt =
   <T>(...parsers: readonly Parser<T>[]): Parser<T> =>
@@ -203,25 +206,28 @@ export const lazy =
   (state) =>
     get()(state);
 
-const hex = (char: string) => char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0");
+const codeOf = (char: string) => char.codePointAt(0) ?? 0;
 
-const special: Record<string, string> = {
-  "\\": "\\\\",
-  '"': '\\"',
-  "\0": "\\0",
-  "\t": "\\t",
-  "\n": "\\n",
-  "\r": "\\r",
-};
+const hex = (char: string) => codeOf(char).toString(16).toUpperCase().padStart(2, "0");
+
+const special = new Map([
+  ["\\", "\\\\"],
+  ['"', '\\"'],
+  ["\0", "\\0"],
+  ["\t", "\\t"],
+  ["\n", "\\n"],
+  ["\r", "\\r"],
+]);
 
 const escape = (value: string) =>
   value
     .split("")
     .map((char) => {
-      const code = char.charCodeAt(0);
+      const code = codeOf(char);
 
       return (
-        special[char] ?? (code < 0x20 || (code >= 0x7f && code <= 0x9f) ? `\\x${hex(char)}` : char)
+        special.get(char) ??
+        (code < 0x20 || (code >= 0x7f && code <= 0x9f) ? `\\x${hex(char)}` : char)
       );
     })
     .join("");
@@ -243,6 +249,10 @@ const describe = (expectation: Expectation) => {
 
     case "end": {
       return "end of input";
+    }
+
+    default: {
+      return expectation satisfies never;
     }
   }
 };

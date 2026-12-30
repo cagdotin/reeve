@@ -35,7 +35,21 @@ const line = fc.record({
 
 type Line = typeof line extends fc.Arbitrary<infer A> ? A : never;
 
-const shape = fc.oneof(
+const journalLeg = fc.record({
+  on: fc.oneof(
+    fc.record({ kind: fc.constant("account" as const), index: pick }),
+    fc.record({ kind: fc.constant("category" as const), index: pick }),
+    fc.constant({ kind: "opening" as const }),
+    fc.constant({ kind: "uncategorized" as const }),
+  ),
+  amount,
+  memo,
+  category: fc.option(pick, { nil: null, freq: 4 }),
+});
+
+type Leg = typeof journalLeg extends fc.Arbitrary<infer A> ? A : never;
+
+const drawings = fc.oneof(
   fc.record({ kind: fc.constant("single" as const), line }),
   fc.record({
     kind: fc.constant("split" as const),
@@ -43,27 +57,14 @@ const shape = fc.oneof(
   }),
   fc.record({
     kind: fc.constant("journal" as const),
-    legs: fc.array(
-      fc.record({
-        on: fc.oneof(
-          fc.record({ kind: fc.constant("account" as const), index: pick }),
-          fc.record({ kind: fc.constant("category" as const), index: pick }),
-          fc.constant({ kind: "opening" as const }),
-          fc.constant({ kind: "uncategorized" as const }),
-        ),
-        amount,
-        memo,
-        category: fc.option(pick, { nil: null, freq: 4 }),
-      }),
-      { minLength: 1, maxLength: 3 },
-    ),
+    legs: fc.array(journalLeg, { minLength: 1, maxLength: 3 }),
     closingAccount: pick,
   }),
   fc.record({ kind: fc.constant("opening" as const), amount }),
 );
 
 const entry = fc.record({
-  shape,
+  drawing: drawings,
   account: pick,
   transferCategory: fc.option(pick, { nil: null }),
   cleared: fc.boolean(),
@@ -124,143 +125,137 @@ const openBook = Effect.fnUntraced(function* openBook() {
 
 const of = <A>(items: readonly A[], index: number) => present(items[index % items.length]);
 
-const target = (book: Book, own: string, each: Line, transferCategory: number | null) => {
-  switch (each.to.kind) {
-    case "category": {
-      return { category: of(book.categories, each.to.index) };
-    }
+interface Target {
+  readonly category?: string;
+  readonly transferAccount?: string;
+}
 
-    case "uncategorized": {
-      return {};
-    }
-
-    case "transfer": {
-      const others = book.accounts.filter((account) => account.id !== own);
-      const to = of(others, each.to.index);
-
-      const crosses =
-        present(book.accounts.find((account) => account.id === own)).onBudget && !to.onBudget;
-
-      return {
-        transferAccount: to.id,
-        ...(crosses && transferCategory !== null
-          ? { category: of(book.categories, transferCategory) }
-          : {}),
-      };
-    }
+const target = (book: Book, own: string, { to }: Line, transferCategory: number | null): Target => {
+  if (to.kind === "category") {
+    return { category: of(book.categories, to.index) };
   }
+
+  if (to.kind === "uncategorized") {
+    return {};
+  }
+
+  const others = book.accounts.filter((account) => account.id !== own);
+  const other = of(others, to.index);
+
+  const crosses =
+    present(book.accounts.find((account) => account.id === own)).onBudget && !other.onBudget;
+
+  return crosses && transferCategory !== null
+    ? { transferAccount: other.id, category: of(book.categories, transferCategory) }
+    : { transferAccount: other.id };
 };
 
-const splitLine = (book: Book, own: string, each: Line, transferCategory: number | null) => ({
-  amount: each.amount,
-  ...(each.memo === null ? {} : { memo: each.memo }),
-  ...target(book, own, each, transferCategory),
-});
+const splitLine = (book: Book, own: string, each: Line, transferCategory: number | null) => {
+  const placed = { amount: each.amount, ...target(book, own, each, transferCategory) };
+
+  return each.memo === null ? placed : { ...placed, memo: each.memo };
+};
+
+const legAccount = (book: Book, { on }: Leg) => {
+  if (on.kind === "account") {
+    return of(book.accounts, on.index).id;
+  }
+
+  return on.kind === "category" ? of(book.categories, on.index) : book[on.kind];
+};
+
+const legPosting = (book: Book, leg: Leg) => {
+  const plain = { amount: leg.amount, account: legAccount(book, leg) };
+  const noted = leg.memo === null ? plain : { ...plain, memo: leg.memo };
+
+  return leg.category === null ? noted : { ...noted, category: of(book.categories, leg.category) };
+};
 
 const make = Effect.fnUntraced(function* make(book: Book, drawn: Entry) {
   const { world } = book;
   const own = of(book.accounts, drawn.account).id;
-  const { shape: drawnShape, cleared, transferCategory } = drawn;
+  const { drawing, cleared, transferCategory } = drawn;
   const common = { date: DAY, account: own, cleared };
 
-  switch (drawnShape.kind) {
-    case "single": {
-      const made = yield* world.call("create_transaction", {
-        ...common,
-        amount: drawnShape.line.amount,
-        ...target(book, own, drawnShape.line, transferCategory),
-      });
+  if (drawing.kind === "single") {
+    const made = yield* world.call("create_transaction", {
+      ...common,
+      amount: drawing.line.amount,
+      ...target(book, own, drawing.line, transferCategory),
+    });
 
-      return made.id;
-    }
-
-    case "split": {
-      const made = yield* world.call("create_transaction", {
-        ...common,
-        amount: drawnShape.lines.reduce((sum, each) => sum + each.amount, 0),
-        splits: drawnShape.lines.map((each) => splitLine(book, own, each, transferCategory)),
-      });
-
-      return made.id;
-    }
-
-    case "journal": {
-      const legs = drawnShape.legs.map((leg) => ({
-        amount: leg.amount,
-        ...(leg.memo === null ? {} : { memo: leg.memo }),
-        ...(leg.category === null ? {} : { category: of(book.categories, leg.category) }),
-        account:
-          leg.on.kind === "account"
-            ? of(book.accounts, leg.on.index).id
-            : leg.on.kind === "category"
-              ? of(book.categories, leg.on.index)
-              : leg.on.kind === "opening"
-                ? book.opening
-                : book.uncategorized,
-      }));
-
-      const made = yield* world.call("create_journal_entry", {
-        date: DAY,
-        postings: [
-          ...legs,
-          {
-            account: of(book.accounts, drawnShape.closingAccount).id,
-            amount: -legs.reduce((sum, leg) => sum + leg.amount, 0),
-            cleared,
-          },
-        ],
-      });
-
-      return made.id;
-    }
-
-    case "opening": {
-      const account = yield* world.call("create_account", {
-        name: "Opened",
-        balance: drawnShape.amount,
-        date: DAY,
-      });
-
-      const { rows } = yield* world.call("list_transactions", { account: account.id });
-
-      return present(rows[0]).transactionId;
-    }
+    return made.id;
   }
+
+  if (drawing.kind === "split") {
+    const made = yield* world.call("create_transaction", {
+      ...common,
+      amount: drawing.lines.reduce((sum, each) => sum + each.amount, 0),
+      splits: drawing.lines.map((each) => splitLine(book, own, each, transferCategory)),
+    });
+
+    return made.id;
+  }
+
+  if (drawing.kind === "journal") {
+    const legs = drawing.legs.map((each) => legPosting(book, each));
+
+    const made = yield* world.call("create_journal_entry", {
+      date: DAY,
+      postings: [
+        ...legs,
+        {
+          account: of(book.accounts, drawing.closingAccount).id,
+          amount: -legs.reduce((sum, each) => sum + each.amount, 0),
+          cleared,
+        },
+      ],
+    });
+
+    return made.id;
+  }
+
+  const account = yield* world.call("create_account", {
+    name: "Opened",
+    balance: drawing.amount,
+    date: DAY,
+  });
+
+  const { rows } = yield* world.call("list_transactions", { account: account.id });
+
+  return present(rows[0]).transactionId;
 });
 
-const restated = (row: Row, tx: Transaction) => {
-  switch (row.counterpart.kind) {
-    case "category":
-    case "other": {
-      return { category: row.counterpart.id };
-    }
+const restatedLine = (each: Row["splits"][number], tx: Transaction) => {
+  const said = { amount: each.amount, memo: each.memo };
 
-    case "uncategorized": {
-      return { category: null };
-    }
+  if (each.kind === "transfer") {
+    const { categoryId } = present(tx.postings.find((p) => p.id === each.postingId));
 
-    case "transfer": {
-      return {
-        transferAccount: row.counterpart.id,
-        ...(row.splits.length === 1 ? { category: present(row.splits[0]).accountId } : {}),
-      };
-    }
-
-    case "split": {
-      return {
-        splits: row.splits.map((each) => ({
-          amount: each.amount,
-          memo: each.memo,
-          ...(each.kind === "transfer"
-            ? {
-                transferAccount: each.accountId,
-                category: present(tx.postings.find((p) => p.id === each.postingId)).categoryId,
-              }
-            : { category: each.kind === "uncategorized" ? null : each.accountId }),
-        })),
-      };
-    }
+    return { ...said, transferAccount: each.accountId, category: categoryId };
   }
+
+  return { ...said, category: each.kind === "uncategorized" ? null : each.accountId };
+};
+
+const restated = (row: Row, tx: Transaction) => {
+  if (row.counterpart.kind === "category" || row.counterpart.kind === "other") {
+    return { category: row.counterpart.id };
+  }
+
+  if (row.counterpart.kind === "uncategorized") {
+    return { category: null };
+  }
+
+  if (row.counterpart.kind === "transfer") {
+    const transfer = { transferAccount: row.counterpart.id };
+
+    return row.splits.length === 1
+      ? { ...transfer, category: present(row.splits[0]).accountId }
+      : transfer;
+  }
+
+  return { splits: row.splits.map((each) => restatedLine(each, tx)) };
 };
 
 const sidesOf = Effect.fnUntraced(function* sidesOf(book: Book, tx: Transaction) {
@@ -303,6 +298,17 @@ const withTransaction = Effect.fnUntraced(function* withTransaction<E>(
 beforeAll(freezeOnlyDate);
 
 afterAll(thawClock);
+
+const shown = (input: Target) =>
+  input.transferAccount === undefined ? { category: input.category ?? null } : input;
+
+const shownLine = (input: Target & { readonly amount: number }, memoed: string | null) => {
+  const said = { amount: input.amount, memo: memoed, category: input.category ?? null };
+
+  return input.transferAccount === undefined
+    ? said
+    : { ...said, transferAccount: input.transferAccount };
+};
 
 describe("the register shape", () => {
   it.effect(
@@ -432,7 +438,7 @@ describe("the register shape", () => {
             expect(made.postings[0]).toMatchObject({ accountId: account, amount: total });
             expect(made.postings.slice(1)).toMatchObject(
               lines.map((each, index) => {
-                const input = inputs[index] as { category?: string; transferAccount?: string };
+                const input = present(inputs[index]);
 
                 return {
                   accountId: input.transferAccount ?? input.category ?? book.uncategorized,
@@ -446,21 +452,13 @@ describe("the register shape", () => {
             const row = rows.find((each) => each.transactionId === made.id);
             expect(present(row).amount).toBe(total);
 
-            const shown = (input: { category?: string; transferAccount?: string }) =>
-              input.transferAccount === undefined ? { category: input.category ?? null } : input;
-
             expect(restated(present(row), made)).toEqual(
               lines.length === 1
                 ? shown(target(book, account, single, transferCategory))
                 : {
-                    splits: inputs.map((input, index) => ({
-                      amount: input.amount,
-                      memo: present(lines[index]).memo,
-                      ...("transferAccount" in input
-                        ? { transferAccount: input.transferAccount }
-                        : {}),
-                      category: ("category" in input ? input.category : null) ?? null,
-                    })),
+                    splits: inputs.map((input, index) =>
+                      shownLine(input, present(lines[index]).memo),
+                    ),
                   },
             );
           }),

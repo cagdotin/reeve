@@ -91,7 +91,7 @@ describe("Ported from Actual's template-notes.test.ts and cleanup-template-notes
     ];
 
     it.each(cases)("$description", ({ note, expected }) => {
-      expect(JSON.parse(JSON.stringify(templatesOfNote(note)))).toEqual(expected);
+      expect(templatesOfNote(note)).toEqual(expected);
     });
   });
 

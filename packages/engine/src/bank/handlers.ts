@@ -51,7 +51,12 @@ const DAY_MS = 86_400_000;
 
 const CONSENT_MARGIN_MS = 60_000;
 
-const parseRedirect = (text: string): { code: string | null; state: string | null } => {
+interface Redirect {
+  readonly code: string | null;
+  readonly state: string | null;
+}
+
+const parseRedirect = (text: string): Redirect => {
   const trimmed = text.trim();
 
   try {
@@ -149,6 +154,9 @@ const defaultHistoryStart = (book: Book, account: string | null): number => {
 
   return dayToInt(latest === undefined ? addDays(today(), -89) : addDays(intToDay(latest.date), 1));
 };
+
+const accountNamed = (book: Book, name: string, onBudget: boolean | undefined) =>
+  createAccount(book, onBudget === undefined ? { name } : { name, onBudget }).id;
 
 const dismissed = (book: Book, account: string) =>
   book.db
@@ -342,12 +350,7 @@ export const bankHandlers = {
       return invalid("That bank account already feeds another account: unlink it first");
     }
 
-    const account =
-      input.account ??
-      createAccount(book, {
-        name: defined(input.name),
-        ...(input.onBudget === undefined ? {} : { onBudget: input.onBudget }),
-      }).id;
+    const account = input.account ?? accountNamed(book, defined(input.name), input.onBudget);
 
     const row = book.db.select().from(t.accounts).where(eq(t.accounts.id, account)).get();
 

@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { parse as csvParse } from "csv-parse/sync";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
+import type { BookInput, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -10,9 +10,9 @@ let book: string;
 
 let account: string;
 
-let food: any;
+let food: { readonly id: string };
 
-let bills: any;
+let bills: { readonly id: string };
 
 let folder: string;
 
@@ -23,19 +23,27 @@ beforeEach(() =>
     book = (yield* s.call("create_book", { name: "Test" })).id;
     account = (yield* s.call("create_account", { book, name: "Checking" })).id;
     const groups = yield* s.call("list_categories", { book });
-    food = present(groups[0]).categories.find((c) => c.name === "Food");
-    bills = present(groups[0]).categories.find((c) => c.name === "Bills");
+    food = present(present(groups[0]).categories.find((c) => c.name === "Food"));
+    bills = present(present(groups[0]).categories.find((c) => c.name === "Bills"));
   }),
 );
 
-const exported = Effect.fnUntraced(function* exported(input: Record<string, unknown> = {}) {
-  return csvParse(yield* s.call("export_transactions", { book, ...input }), {
-    columns: true,
-  }) as Record<string, string>[];
+const exported = Effect.fnUntraced(function* exported(
+  input: Partial<BookInput<"export_transactions">> = {},
+) {
+  return csvParse<Record<string, string>>(
+    yield* s.call("export_transactions", { book, ...input }),
+    {
+      columns: true,
+    },
+  );
 });
 
 describe("CSV export", () => {
-  const payeeCell = Effect.fnUntraced(function* payeeCell(payee: string, amount = 10_000) {
+  const payeeCell = Effect.fnUntraced(function* payeeCell(
+    payee: string,
+    amount: BookInput<"create_transaction">["amount"] = 10_000,
+  ) {
     yield* s.call("create_transaction", { book, account, date: "2026-01-01", amount, payee });
 
     return present((yield* exported())[0]);

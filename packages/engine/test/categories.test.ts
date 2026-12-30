@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { currentMonth, firstDay } from "@reeve/contract/rules";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { OperationFailure, Scratch } from "./helpers.ts";
+import type { BookInput, OperationFailure, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -25,10 +25,10 @@ const setup = Effect.fnUntraced(function* setup(budgetType: "envelope" | "tracki
 
   const groups = yield* s.call("list_categories", { book });
   const income = groups.find((g) => g.isIncome);
-  const usual = groups[0];
+  const [usual] = groups;
   const health = yield* s.call("create_category_group", { book, name: "Health" });
 
-  const create = (name: string, more: Record<string, unknown>) =>
+  const create = (name: string, more: Partial<BookInput<"create_category">>) =>
     s.call("create_category", { book, name, ...more });
 
   const medical = yield* create("Medical", { groupId: health.id });
@@ -164,7 +164,7 @@ describe("nested categories", () => {
   it.effect("rejects a parent of the other kind or a system account", () =>
     Effect.gen(function* rejectsAParentOfTheOther() {
       const { book, income, medical } = yield* setup();
-      const salary = present(income).categories[0];
+      const [salary] = present(income).categories;
       expect(
         message(
           yield* s.fails("move_category", { book, id: present(salary).id, parent: medical.id }),
@@ -265,8 +265,9 @@ describe("nested categories", () => {
     }),
   );
 
-  for (const budgetType of ["envelope", "tracking"] as const) {
-    it.effect(`rolls up totals in get_budget (${budgetType})`, () =>
+  it.effect.each(["envelope", "tracking"] as const)(
+    "rolls up totals in get_budget (%s)",
+    (budgetType) =>
       Effect.gen(function* rollsUpTotalsInGetBudget() {
         const { book, health, medical, dentist, ortho, fitness, checking } =
           yield* setup(budgetType);
@@ -310,8 +311,7 @@ describe("nested categories", () => {
           budgetType === "envelope" ? 100_000 - 15_000 : 15_000,
         );
       }),
-    );
-  }
+  );
 });
 
 describe("move_category_group", () => {
@@ -341,7 +341,7 @@ describe("a category's description", () => {
     Effect.gen(function* startsEmptyIsSetOnCreate() {
       const { id: book } = yield* s.call("create_book", { name: "Descriptions" });
       const groups = yield* s.call("list_categories", { book });
-      const group = groups[0];
+      const [group] = groups;
       expect(present(present(group).categories[0]).description).toBeNull();
 
       const bike = yield* s.call("create_category", {

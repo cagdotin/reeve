@@ -1,10 +1,11 @@
 import { Schema, Predicate } from "effect";
 import { InvalidRequest, NotFound } from "@reeve/contract";
 import { SavedReportDefinition, reportSettings } from "@reeve/contract/catalog";
-import type { WidgetConfig } from "@reeve/contract/catalog";
+import type { ReportType, WidgetConfig } from "@reeve/contract/catalog";
 import { eq } from "drizzle-orm";
 import { writeSettings } from "../book.ts";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { inTransaction } from "../db/open.ts";
 import { DEFAULT_DEFINITION } from "./custom.ts";
@@ -14,13 +15,165 @@ import {
   defaultConfig,
   frozenContent,
   legacySettings,
+  parseJson,
   recordOf,
   reportTypeOf,
   reportLabels,
   validateConfig,
 } from "./widget-config.ts";
 
-const originalJson = (value: string | null): unknown => (value === null ? null : JSON.parse(value));
+const StoredReports = rowReader(Schema.Struct({ id: Schema.String, definition: Schema.String }));
+
+const StoredWidgetSchema = Schema.Struct({
+  id: Schema.String,
+  type: Schema.String,
+  meta: Schema.NullOr(Schema.String),
+});
+
+type StoredWidget = typeof StoredWidgetSchema.Type;
+
+const StoredWidgets = rowReader(StoredWidgetSchema);
+
+const decodeCustomSettings = Schema.decodeUnknownSync(reportSettings.custom);
+
+const decodeDefinition = Schema.decodeUnknownSync(SavedReportDefinition);
+
+const leavingUnreadable = (migrate: () => void) => {
+  try {
+    migrate();
+  } catch (error) {
+    if (
+      !(
+        error instanceof SyntaxError ||
+        Schema.isSchemaError(error) ||
+        Schema.is(InvalidRequest)(error) ||
+        Schema.is(NotFound)(error)
+      )
+    ) {
+      throw error;
+    }
+  }
+};
+
+const migrateReport = (
+  book: Book,
+  report: { readonly id: string; readonly definition: string },
+) => {
+  const old = parseJson(report.definition);
+
+  if (frozenContent("", old) || recordOf(old).version !== undefined) {
+    return;
+  }
+
+  const definition = {
+    version: 1,
+    type: "custom",
+    settings: { ...DEFAULT_DEFINITION(), ...decodeCustomSettings(old) },
+    scope: { accounts: { mode: "all" } },
+  };
+
+  book.client
+    .prepare("UPDATE custom_reports SET definition = ?, legacy_definition = ? WHERE id = ?")
+    .run(JSON.stringify(definition), report.definition, report.id);
+};
+
+interface MigratedWidget {
+  readonly config: WidgetConfig;
+  readonly reportId: string | null;
+}
+
+const customReportOfWidget = (book: Book, meta: Schema.JsonObject): string | null => {
+  const report = Predicate.isString(meta.id)
+    ? book.db.select().from(t.customReports).where(eq(t.customReports.id, meta.id)).get()
+    : undefined;
+
+  return report !== undefined && readableDefinition(report.definition)?.type === "custom"
+    ? report.id
+    : null;
+};
+
+const fontSizeOf = (type: ReportType, meta: Schema.JsonObject) =>
+  type === "summary" && Predicate.isString(meta.content)
+    ? recordOf(parseJson(meta.content)).fontSize
+    : meta.fontSize;
+
+const migrateReportWidget = (
+  book: Book,
+  widget: StoredWidget,
+  type: ReportType,
+  meta: Schema.JsonObject,
+  base: WidgetConfig,
+): MigratedWidget => {
+  const definition = decodeDefinition({
+    version: 1,
+    type,
+    settings: legacySettings(type, meta),
+    scope: { accounts: { mode: "all" } },
+  });
+
+  const fontSize = fontSizeOf(type, meta);
+
+  const config = validateConfig(
+    book,
+    widget.type,
+    Predicate.isNumber(fontSize) ? { ...base, presentation: { fontSize } } : base,
+  );
+
+  const name = Predicate.isString(meta.name) ? meta.name : reportLabels[type];
+  const report = createSavedReport(book, { name: uniqueReportName(book, name), definition });
+
+  return { config, reportId: report.id };
+};
+
+const migrateMarkdown = (
+  book: Book,
+  widget: StoredWidget,
+  meta: Schema.JsonObject,
+  { version, title, presentation }: WidgetConfig,
+): MigratedWidget => ({
+  config: validateConfig(book, widget.type, {
+    version,
+    title,
+    presentation,
+    settings: Object.fromEntries(
+      Object.entries(meta).filter(([key]) => key === "content" || key === "text_align"),
+    ),
+  }),
+  reportId: null,
+});
+
+const migratedWidget = (
+  book: Book,
+  widget: StoredWidget,
+  meta: Schema.JsonObject,
+): MigratedWidget | undefined => {
+  const base = { ...defaultConfig(), title: Predicate.isString(meta.name) ? meta.name : null };
+  const type = reportTypeOf(widget.type);
+
+  if (type === "custom") {
+    return { config: base, reportId: customReportOfWidget(book, meta) };
+  }
+
+  if (type !== undefined) {
+    return migrateReportWidget(book, widget, type, meta, base);
+  }
+
+  return widget.type === "markdown-card" ? migrateMarkdown(book, widget, meta, base) : undefined;
+};
+
+const migrateWidget = (book: Book, widget: StoredWidget) => {
+  const raw = widget.meta === null ? null : parseJson(widget.meta);
+
+  if (frozenContent(widget.type, raw) || (raw !== null && !Predicate.isObject(raw))) {
+    return;
+  }
+
+  const migrated = migratedWidget(book, widget, recordOf(raw));
+
+  if (migrated !== undefined) {
+    book.db.update(t.widgets).set(migrated).where(eq(t.widgets.id, widget.id)).run();
+  }
+};
 
 export const initializeDashboards = (book: Book) => {
   inTransaction(
@@ -36,136 +189,20 @@ export const initializeDashboards = (book: Book) => {
         return;
       }
 
-      const reports = book.client
-        .prepare("SELECT id, definition FROM custom_reports ORDER BY id")
-        .all() as { id: string; definition: string }[];
-
-      for (const report of reports) {
-        try {
-          const old = originalJson(report.definition);
-
-          if (frozenContent("", old) || recordOf(old).version !== undefined) {
-            continue;
-          }
-
-          const settings = Schema.decodeUnknownSync(reportSettings.custom);
-
-          const definition = {
-            version: 1,
-            type: "custom",
-            settings: { ...DEFAULT_DEFINITION(), ...settings(old) },
-            scope: { accounts: { mode: "all" } },
-          };
-
-          book.client
-            .prepare("UPDATE custom_reports SET definition = ?, legacy_definition = ? WHERE id = ?")
-            .run(JSON.stringify(definition), report.definition, report.id);
-        } catch (error) {
-          if (
-            !(
-              error instanceof SyntaxError ||
-              Schema.isSchemaError(error) ||
-              Schema.is(InvalidRequest)(error) ||
-              Schema.is(NotFound)(error)
-            )
-          ) {
-            throw error;
-          }
-        }
+      for (const report of StoredReports.all(
+        book.client.prepare("SELECT id, definition FROM custom_reports ORDER BY id"),
+      )) {
+        leavingUnreadable(() => {
+          migrateReport(book, report);
+        });
       }
 
-      const widgets = book.client
-        .prepare("SELECT id, type, meta FROM widgets ORDER BY id")
-        .all() as { id: string; type: string; meta: string | null }[];
-
-      for (const widget of widgets) {
-        try {
-          const raw = originalJson(widget.meta);
-
-          if (frozenContent(widget.type, raw)) {
-            continue;
-          }
-
-          const meta = recordOf(raw);
-
-          if (raw !== null && (typeof raw !== "object" || Array.isArray(raw))) {
-            continue;
-          }
-
-          let config: WidgetConfig = {
-            ...defaultConfig(),
-            title: Predicate.isString(meta.name) ? meta.name : null,
-          };
-
-          const type = reportTypeOf(widget.type);
-          let reportId: string | null = null;
-
-          if (type === "custom") {
-            const report = Predicate.isString(meta.id)
-              ? book.db.select().from(t.customReports).where(eq(t.customReports.id, meta.id)).get()
-              : undefined;
-
-            if (report !== undefined && readableDefinition(report.definition)?.type === "custom") {
-              reportId = report.id;
-            }
-          } else if (type !== undefined) {
-            const settings = legacySettings(type, meta, false);
-
-            const definition = Schema.decodeUnknownSync(SavedReportDefinition)({
-              version: 1,
-              type,
-              settings,
-              scope: { accounts: { mode: "all" } },
-            });
-
-            let { fontSize } = meta;
-
-            if (type === "summary" && Predicate.isString(meta.content)) {
-              fontSize = recordOf(JSON.parse(meta.content)).fontSize;
-            }
-
-            if (Predicate.isNumber(fontSize)) {
-              config = { ...config, presentation: { fontSize } };
-            }
-
-            config = validateConfig(book, widget.type, config);
-            reportId = createSavedReport(book, {
-              name: uniqueReportName(
-                book,
-                Predicate.isString(meta.name) ? meta.name : reportLabels[type],
-              ),
-              definition,
-            }).id;
-          } else if (widget.type === "markdown-card") {
-            const { scope: _scope, ...base } = config;
-            config = validateConfig(book, widget.type, {
-              ...base,
-              settings: {
-                ...(meta.content === undefined ? {} : { content: meta.content }),
-                ...(meta.text_align === undefined ? {} : { text_align: meta.text_align }),
-              },
-            });
-          } else {
-            continue;
-          }
-
-          book.db
-            .update(t.widgets)
-            .set({ config, reportId })
-            .where(eq(t.widgets.id, widget.id))
-            .run();
-        } catch (error) {
-          if (
-            !(
-              error instanceof SyntaxError ||
-              Schema.isSchemaError(error) ||
-              Schema.is(InvalidRequest)(error) ||
-              Schema.is(NotFound)(error)
-            )
-          ) {
-            throw error;
-          }
-        }
+      for (const widget of StoredWidgets.all(
+        book.client.prepare("SELECT id, type, meta FROM widgets ORDER BY id"),
+      )) {
+        leavingUnreadable(() => {
+          migrateWidget(book, widget);
+        });
       }
 
       const today = createDashboardPage(book, "Today");

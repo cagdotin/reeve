@@ -1,5 +1,7 @@
 import { Predicate } from "effect";
-import { parseXml } from "./xml.ts";
+import { leadingNumber } from "../fields.ts";
+import { child, childrenOf, parseXml } from "./xml.ts";
+import type { XmlValue } from "./xml.ts";
 
 export interface OfxTransaction {
   readonly amount: string | undefined;
@@ -29,40 +31,55 @@ export const html2Plain = (value: string | undefined): string | undefined =>
     .replaceAll("&quot;", '"')
     .replaceAll(/&amp;|&#038;/gu, "&");
 
-const asArray = (value: unknown): any[] => {
-  if (Array.isArray(value)) {
-    return value;
+const inside = (value: XmlValue | null | undefined, ...names: readonly string[]) => {
+  let found: XmlValue | null | undefined = value;
+
+  for (const name of names) {
+    found = child(found, name);
   }
 
-  if (value === undefined) {
-    return [];
-  }
-
-  return [value];
+  return found ?? undefined;
 };
 
-const statementTransactions = (data: any): any[] => {
-  const ofx = data?.OFX;
+const statementTransactions = (data: XmlValue | null): readonly (XmlValue | undefined)[] => {
+  const creditCard = inside(data, "OFX", "CREDITCARDMSGSRSV1");
 
-  if (ofx?.CREDITCARDMSGSRSV1 !== undefined && ofx?.CREDITCARDMSGSRSV1 !== null) {
-    return asArray(ofx.CREDITCARDMSGSRSV1?.CCSTMTTRNRS).flatMap((s) =>
-      asArray(s?.CCSTMTRS?.BANKTRANLIST?.STMTTRN),
+  if (creditCard !== undefined) {
+    return childrenOf(child(creditCard, "CCSTMTTRNRS")).flatMap((statement) =>
+      childrenOf(inside(statement, "CCSTMTRS", "BANKTRANLIST", "STMTTRN")),
     );
   }
 
-  if (ofx?.INVSTMTMSGSRSV1 !== undefined && ofx?.INVSTMTMSGSRSV1 !== null) {
-    return asArray(ofx.INVSTMTMSGSRSV1?.INVSTMTTRNRS).flatMap((s) =>
-      asArray(asArray(s?.INVSTMTRS?.INVTRANLIST?.INVBANKTRAN).flatMap((t) => t?.STMTTRN)),
+  const investment = inside(data, "OFX", "INVSTMTMSGSRSV1");
+
+  if (investment !== undefined) {
+    return childrenOf(child(investment, "INVSTMTTRNRS")).flatMap((statement) =>
+      childrenOf(inside(statement, "INVSTMTRS", "INVTRANLIST", "INVBANKTRAN")).flatMap((line) =>
+        child(line, "STMTTRN"),
+      ),
     );
   }
 
-  return asArray(ofx?.BANKMSGSRSV1?.STMTTRNRS).flatMap((s) =>
-    asArray(s?.STMTRS?.BANKTRANLIST?.STMTTRN),
+  return childrenOf(inside(data, "OFX", "BANKMSGSRSV1", "STMTTRNRS")).flatMap((statement) =>
+    childrenOf(inside(statement, "STMTRS", "BANKTRANLIST", "STMTTRN")),
   );
 };
 
-const mapTransaction = (stmtTrn: any): OfxTransaction => {
-  const posted: string | undefined = stmtTrn.DTPOSTED;
+const textIn = (line: XmlValue | undefined, name: string): string | undefined => {
+  const value = child(line, name);
+
+  if (value === undefined || Predicate.isString(value)) {
+    return value;
+  }
+
+  throw new Error(`${name} holds more than text`);
+};
+
+const plainText = (value: XmlValue | undefined): string | undefined =>
+  Predicate.isString(value) ? value : undefined;
+
+const mapTransaction = (line: XmlValue | undefined): OfxTransaction => {
+  const posted = textIn(line, "DTPOSTED");
 
   const date =
     posted !== undefined && /^\d{8}/u.test(posted)
@@ -70,12 +87,12 @@ const mapTransaction = (stmtTrn: any): OfxTransaction => {
       : null;
 
   return {
-    amount: stmtTrn.TRNAMT,
-    type: stmtTrn.TRNTYPE,
-    fitId: stmtTrn.FITID,
+    amount: textIn(line, "TRNAMT"),
+    type: plainText(child(line, "TRNTYPE")),
+    fitId: plainText(child(line, "FITID")),
     date,
-    name: html2Plain(stmtTrn.NAME),
-    memo: html2Plain(stmtTrn.MEMO),
+    name: html2Plain(textIn(line, "NAME")),
+    memo: html2Plain(textIn(line, "MEMO")),
   };
 };
 
@@ -104,6 +121,14 @@ export const decodeOfxBytes = (bytes: Uint8Array): string => {
   return new TextDecoder("utf-8").decode(bytes);
 };
 
+const parseBody = (content: string): XmlValue | null => {
+  try {
+    return parseXml(content, { explicitArray: false, trim: true });
+  } catch {
+    return parseXml(sgml2Xml(content), { explicitArray: false, trim: true });
+  }
+};
+
 export const ofx2json = (ofx: string) => {
   const [head = "", body = ""] = ofx.split(/<OFX\s?>/u, 2);
   const headers: Record<string, string | undefined> = {};
@@ -117,20 +142,14 @@ export const ofx2json = (ofx: string) => {
     headers[key] = value;
   }
 
-  const content = `<OFX>${body}`;
-  let parsed: unknown;
-
-  try {
-    parsed = parseXml(content, { explicitArray: false, trim: true });
-  } catch {
-    parsed = parseXml(sgml2Xml(content), { explicitArray: false, trim: true });
-  }
-
-  return { headers, transactions: statementTransactions(parsed).map(mapTransaction) };
+  return {
+    headers,
+    transactions: statementTransactions(parseBody(`<OFX>${body}`)).map(mapTransaction),
+  };
 };
 
 export const parseOfxAmount = (amount: string | undefined): number | null => {
-  if (amount === undefined || !Predicate.isString(amount)) {
+  if (amount === undefined) {
     return null;
   }
 
@@ -151,7 +170,7 @@ export const parseOfxAmount = (amount: string | undefined): number | null => {
     return null;
   }
 
-  const parsed = Number.parseFloat(cleaned);
+  const parsed = leadingNumber(cleaned);
 
   return Number.isNaN(parsed) ? null : parsed;
 };

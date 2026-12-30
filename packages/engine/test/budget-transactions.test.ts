@@ -159,7 +159,9 @@ describe("budget_transactions", () => {
         ],
       });
 
-      const view = (yield* s.call("get_budget", { book, month: "2026-06" })).months[0];
+      const {
+        months: [view],
+      } = yield* s.call("get_budget", { book, month: "2026-06" });
 
       const parent = yield* s.call("budget_transactions", {
         book,
@@ -199,9 +201,9 @@ describe("budget_transactions", () => {
         present(group.rows.find((r) => r.row.transactionId === split.id)).counted,
         "both split lines are in the group",
       ).toBe(-900);
-      expect(yield* s.fails("budget_transactions", { book, month: "2026-06" })).toMatchObject({
-        _tag: "InvalidRequest",
-      });
+      expect((yield* s.fails("budget_transactions", { book, month: "2026-06" }))._tag).toBe(
+        "InvalidRequest",
+      );
     }),
   );
 

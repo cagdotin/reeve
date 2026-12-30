@@ -1,10 +1,8 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
+import type { BookInput, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -40,7 +38,7 @@ beforeEach(() =>
 const spend = (amount: number, date: string, payee: string | null = "Grocer", account = checking) =>
   s.call("create_transaction", { book, account, date, amount: -amount, payee });
 
-const receipt = (total: number, input: Record<string, unknown> = {}) =>
+const receipt = (total: number, input: Partial<BookInput<"create_receipt">> = {}) =>
   s.call("create_receipt", {
     book,
     date: "2026-10-10",
@@ -257,9 +255,7 @@ describe("applying a receipt", () => {
           remainder: null,
           applied: false,
         });
-        expect(preview.splits.reduce((sum: number, split: any) => sum + split.amount, 0)).toBe(
-          -2345,
-        );
+        expect(preview.splits.reduce((sum, split) => sum + split.amount, 0)).toBe(-2345);
         expect(preview.splits.map((split) => [split.category, split.amount])).toEqual([
           ["Food", -1465],
           ["General", -770],
@@ -274,8 +270,9 @@ describe("applying a receipt", () => {
           true,
         );
         const again = yield* s.call("apply_receipt_to_transaction", { book, id: r.id });
+        const anyId: unknown = expect.any(String);
         expect(present(again.transactions[0]).postings).toEqual(
-          present(result.transactions[0]).postings.map((p) => ({ ...p, id: expect.any(String) })),
+          present(result.transactions[0]).postings.map((p) => ({ ...p, id: anyId })),
         );
         yield* s.call("undo", { book });
         yield* s.call("undo", { book });

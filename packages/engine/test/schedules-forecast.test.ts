@@ -5,6 +5,11 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { localNoon, scratch, present } from "./helpers.ts";
 import type { BookInput, Output, Overrides, Scratch } from "./helpers.ts";
 
+const combinedBalance = (result: Output<"forecast_balances">, date: string) =>
+  result.dataPoints
+    .filter((point) => point.date === date)
+    .reduce((sum, point) => sum + point.balance, 0);
+
 describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, on 2024-03-10.", () => {
   let s: Scratch;
 
@@ -276,11 +281,6 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
           frequency: "monthly",
         });
 
-        const combined = (result: Output<"forecast_balances">, date: string) =>
-          result.dataPoints
-            .filter((point) => point.date === date)
-            .reduce((sum, point) => sum + point.balance, 0);
-
         const included = yield* forecast({
           accounts: [checking],
           from: "2024-03-01",
@@ -288,7 +288,7 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
           includeAccountless: true,
         });
 
-        expect(combined(included, "2024-03-15")).toBe(-75);
+        expect(combinedBalance(included, "2024-03-15")).toBe(-75);
         expect(included.lowestBalance).toMatchObject({ date: "2024-03-15", balance: -75 });
         expect(
           included.dataPoints.some((point) => point.accountId === "__unassigned_schedule__"),
@@ -301,7 +301,7 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
           includeAccountless: false,
         });
 
-        expect(combined(excluded, "2024-03-15")).toBe(0);
+        expect(combinedBalance(excluded, "2024-03-15")).toBe(0);
         expect(
           excluded.dataPoints.every((point) => point.accountId !== "__unassigned_schedule__"),
         ).toBe(true);

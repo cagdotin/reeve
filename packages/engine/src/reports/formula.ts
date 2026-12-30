@@ -1,8 +1,9 @@
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 import { currentMonth, dayToInt } from "@reeve/contract/rules";
 import {
   ArraySize,
   CellError,
+  DetailedCellError,
   EmptyValue,
   ErrorType,
   FunctionArgumentType,
@@ -10,25 +11,22 @@ import {
   HyperFormula,
   SimpleRangeValue,
 } from "hyperformula";
+import type { FunctionArgument } from "hyperformula";
 import type { Book } from "../book.ts";
 import { computeMonths } from "../budget/view.ts";
+import { rowReader } from "../db/rows.ts";
 import { categoryRows, filterCategoriesByConditions } from "./context.ts";
 import { endDay, resolveTimeFrame, startDay } from "./dates.ts";
-import type { TimeFrameMode } from "./dates.ts";
-import { allOf, queryLines, sqlOf, whereOf } from "./lines.ts";
-import type { Condition, ConditionsOp } from "./lines.ts";
+import { allOf, readLines, sqlOf, whereOf } from "./lines.ts";
+import { FormulaContext } from "./formula-context.ts";
+import type { FormulaQueries, FormulaQuery } from "./formula-context.ts";
 import { defined } from "../defined.ts";
 
-export interface FormulaQuery {
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-  readonly timeFrame?: { start?: string; end?: string; mode?: TimeFrameMode };
-}
+const NullableTotal = rowReader(Schema.Struct({ amount: Schema.NullOr(Schema.Finite) }));
 
-interface Context {
-  readonly book: Book;
-  readonly queries: Readonly<Record<string, FormulaQuery>>;
-}
+const Total = rowReader(Schema.Struct({ amount: Schema.Finite }));
+
+const Count = rowReader(Schema.Struct({ count: Schema.Finite }));
 
 const toAmount = (cents: number, places = 2) => cents / 10 ** places;
 
@@ -109,11 +107,17 @@ const budgetValue = (
   const cell = (month: string, id: string) =>
     computed.months.get(month)?.categories.find((category) => category.id === id);
 
-  const sum = (value: (month: string, id: string) => number) =>
-    months.reduce(
-      (total, month) => total + categories.reduce((s, id) => s + value(month, id), 0),
-      0,
-    );
+  const sum = (value: (month: string, id: string) => number) => {
+    let total = 0;
+
+    for (const month of months) {
+      for (const id of categories) {
+        total += value(month, id);
+      }
+    }
+
+    return total;
+  };
 
   if (dim === "budgeted") {
     return toAmount(sum((month, id) => cell(month, id)?.budgeted ?? 0));
@@ -127,13 +131,15 @@ const budgetValue = (
     return toAmount(sum((month, id) => computed.goals(month, id).goal ?? 0));
   }
 
-  const carried = (month: string) =>
-    categories.reduce((total, id) => {
-      const found = cell(month, id);
-      const balance = found?.balance ?? 0;
+  const carriedBy = (month: string, id: string) => {
+    const found = cell(month, id);
+    const balance = found?.balance ?? 0;
 
-      return total + (balance > 0 || (balance < 0 && found?.carryover === true) ? balance : 0);
-    }, 0);
+    return balance > 0 || (balance < 0 && found?.carryover === true) ? balance : 0;
+  };
+
+  const carried = (month: string) =>
+    categories.reduce((total, id) => total + carriedBy(month, id), 0);
 
   const previous = (() => {
     const [year, index] = [Number(startMonth.slice(0, 4)), Number(startMonth.slice(5, 7))];
@@ -176,24 +182,35 @@ const formatNumber = (value: number, decimals: number, thousands: string, decima
   return `${value < 0 ? "-" : ""}${decimals > 0 && fraction !== undefined && fraction !== "" ? `${grouped}${decimal}${fraction}` : grouped}`;
 };
 
-interface Ast {
-  readonly args: { readonly type: string; readonly value?: unknown }[];
-}
+type Interpreter = ConstructorParameters<typeof FunctionPlugin>[0];
+
+type InterpreterState = Parameters<Interpreter["evaluateAst"]>[1];
+
+type Ast = Parameters<Interpreter["evaluateAst"]>[0];
+
+type FunctionCall = Extract<Ast, { readonly procedureName: string }>;
 
 class BookFunctions extends FunctionPlugin {
-  private get context(): Context {
-    return this.config.context as Context;
+  private get context(): FormulaContext {
+    const { context } = this.config;
+
+    return defined(context instanceof FormulaContext ? context : null);
   }
 
-  private run(ast: Ast, state: unknown, name: string, fn: (...args: any[]) => unknown) {
-    return this.runFunction(ast.args as never, state as never, this.metadata(name), fn as never);
+  private run(
+    ast: FunctionCall,
+    state: InterpreterState,
+    name: string,
+    fn: Parameters<typeof this.runFunction>[3],
+  ) {
+    return this.runFunction(ast.args, state, this.metadata(name), fn);
   }
 
   private query(name: string): FormulaQuery | undefined {
     return this.context.queries[name];
   }
 
-  querySum(ast: Ast, state: unknown) {
+  querySum(ast: FunctionCall, state: InterpreterState) {
     return this.run(ast, state, "QUERY", (name: string) => {
       const query = this.query(name);
 
@@ -201,8 +218,9 @@ class BookFunctions extends FunctionPlugin {
         return 0;
       }
 
-      const [row] = queryLines<{ amount: number | null }>(
+      const [row] = readLines(
         this.context.book,
+        NullableTotal,
         "sum(l.amount) AS amount",
         queryWhere(query),
       );
@@ -211,7 +229,7 @@ class BookFunctions extends FunctionPlugin {
     });
   }
 
-  queryCount(ast: Ast, state: unknown) {
+  queryCount(ast: FunctionCall, state: InterpreterState) {
     return this.run(ast, state, "QUERY_COUNT", (name: string) => {
       const query = this.query(name);
 
@@ -219,32 +237,31 @@ class BookFunctions extends FunctionPlugin {
         return 0;
       }
 
-      const [row] = queryLines<{ count: number }>(
-        this.context.book,
-        "count(*) AS count",
-        queryWhere(query),
-      );
+      const [row] = readLines(this.context.book, Count, "count(*) AS count", queryWhere(query));
 
       return row?.count ?? 0;
     });
   }
 
-  balanceOf(ast: Ast, state: unknown) {
+  balanceOf(ast: FunctionCall, state: InterpreterState) {
     return this.run(ast, state, "BALANCE_OF", (key: string) => {
-      const row = this.context.book.client
-        .prepare(
+      const row = Total.one(
+        this.context.book.client.prepare(
           `SELECT coalesce(sum(p.amount), 0) AS amount FROM postings p
            WHERE p.account_id = (
              SELECT id FROM accounts WHERE type IN ('asset', 'liability') AND (id = ? OR name = ?)
              ORDER BY id = ? DESC LIMIT 1)`,
-        )
-        .get(key, key, key) as { amount: number };
+        ),
+        key,
+        key,
+        key,
+      );
 
       return toAmount(row.amount);
     });
   }
 
-  queryExtractCategories(ast: Ast, state: unknown) {
+  queryExtractCategories(ast: FunctionCall, state: InterpreterState) {
     return this.run(ast, state, "QUERY_EXTRACT_CATEGORIES", (name: string) => {
       const ids = queryCategories(this.context.book, this.query(name));
 
@@ -252,19 +269,24 @@ class BookFunctions extends FunctionPlugin {
     });
   }
 
-  queryExtractCategoriesSize(ast: Ast): ArraySize {
+  queryExtractCategoriesSize(ast: FunctionCall): ArraySize {
     const [arg] = ast.args;
 
-    if (ast.args.length !== 1 || arg?.type !== "STRING") {
+    if (
+      ast.args.length !== 1 ||
+      arg === undefined ||
+      !("value" in arg) ||
+      !Predicate.isString(arg.value)
+    ) {
       return ArraySize.error();
     }
 
-    const count = queryCategories(this.context.book, this.query(String(arg.value))).length;
+    const count = queryCategories(this.context.book, this.query(arg.value)).length;
 
     return new ArraySize(1, Math.max(count, 1));
   }
 
-  queryExtractTimeframeStart(ast: Ast, state: unknown) {
+  queryExtractTimeframeStart(ast: FunctionCall, state: InterpreterState) {
     return this.run(ast, state, "QUERY_EXTRACT_TIMEFRAME_START", (name: string) => {
       const query = this.query(name);
 
@@ -272,7 +294,7 @@ class BookFunctions extends FunctionPlugin {
     });
   }
 
-  queryExtractTimeframeEnd(ast: Ast, state: unknown) {
+  queryExtractTimeframeEnd(ast: FunctionCall, state: InterpreterState) {
     return this.run(ast, state, "QUERY_EXTRACT_TIMEFRAME_END", (name: string) => {
       const query = this.query(name);
 
@@ -280,7 +302,7 @@ class BookFunctions extends FunctionPlugin {
     });
   }
 
-  budgetQuery(ast: Ast, state: unknown) {
+  budgetQuery(ast: FunctionCall, state: InterpreterState) {
     return this.run(
       ast,
       state,
@@ -290,29 +312,29 @@ class BookFunctions extends FunctionPlugin {
     );
   }
 
-  integerToAmount(ast: Ast, state: unknown) {
+  integerToAmount(ast: FunctionCall, state: InterpreterState) {
     return this.run(ast, state, "INTEGER_TO_AMOUNT", (value: number, places: number) =>
       toAmount(value, places),
     );
   }
 
-  fixed(ast: Ast, state: unknown) {
+  fixed(ast: FunctionCall, state: InterpreterState) {
     return this.run(ast, state, "FIXED", (value: number, decimals: number) =>
-      Number(value).toFixed(decimals),
+      value.toFixed(decimals),
     );
   }
 
-  formatNumberFn(ast: Ast, state: unknown) {
+  formatNumberFn(ast: FunctionCall, state: InterpreterState) {
     return this.run(
       ast,
       state,
       "FORMATNUMBER",
       (value: number, decimals: number, thousands: string, decimal: string) =>
-        formatNumber(Number(value), decimals, thousands, decimal),
+        formatNumber(value, decimals, thousands, decimal),
     );
   }
 
-  formatCurrency(ast: Ast, state: unknown) {
+  formatCurrency(ast: FunctionCall, state: InterpreterState) {
     return this.run(
       ast,
       state,
@@ -326,11 +348,11 @@ class BookFunctions extends FunctionPlugin {
         position: string,
         space: boolean,
       ) => {
-        const amount = formatNumber(Math.abs(Number(value)), decimals, thousands, decimal);
+        const amount = formatNumber(Math.abs(value), decimals, thousands, decimal);
         const gap = space ? " " : "";
         const text = position === "after" ? `${amount}${gap}${symbol}` : `${symbol}${gap}${amount}`;
 
-        return Number(value) < 0 ? `-${text}` : text;
+        return value < 0 ? `-${text}` : text;
       },
     );
   }
@@ -340,7 +362,7 @@ const text = { argumentType: FunctionArgumentType.STRING };
 
 const number = { argumentType: FunctionArgumentType.NUMBER };
 
-const optional = <T>(argument: T, defaultValue: unknown) => ({
+const optional = (argument: FunctionArgument, defaultValue: string | number | boolean) => ({
   ...argument,
   optionalArg: true,
   defaultValue,
@@ -383,26 +405,26 @@ BookFunctions.implementedFunctions = {
 
 const LANGUAGE = "enGB";
 
-let translated = false;
+export interface FormulaResult {
+  readonly result: number | string | boolean | null;
+  readonly error: string | null;
+}
 
 export const evaluateFormula = (
   book: Book,
   input: {
     readonly formula: string;
-    readonly queries?: Readonly<Record<string, FormulaQuery>>;
+    readonly queries?: FormulaQueries;
     readonly namedExpressions?: Readonly<Record<string, number | string>>;
   },
-): { result: number | string | boolean | null; error: string | null } => {
+): FormulaResult => {
   if (!input.formula.startsWith("=")) {
     return { result: null, error: "Formula must start with =" };
   }
 
-  if (!translated) {
-    HyperFormula.getLanguage(LANGUAGE).extendFunctions(
-      Object.fromEntries(Object.keys(BookFunctions.implementedFunctions).map((id) => [id, id])),
-    );
-    translated = true;
-  }
+  HyperFormula.getLanguage(LANGUAGE).extendFunctions(
+    Object.fromEntries(Object.keys(BookFunctions.implementedFunctions).map((id) => [id, id])),
+  );
 
   const engine = HyperFormula.buildEmpty({
     licenseKey: "gpl-v3",
@@ -412,20 +434,20 @@ export const evaluateFormula = (
       ...HyperFormula.getAllFunctionPlugins().filter((plugin) => plugin !== BookFunctions),
       BookFunctions,
     ],
-    context: { book, queries: input.queries ?? {} } satisfies Context,
+    context: new FormulaContext(book, input.queries ?? {}),
   });
 
   try {
     const sheet = defined(engine.getSheetId(engine.addSheet("Sheet1")));
 
     for (const [name, value] of Object.entries(input.namedExpressions ?? {})) {
-      engine.addNamedExpression(name, Predicate.isNumber(value) ? value : String(value));
+      engine.addNamedExpression(name, value);
     }
 
     engine.setCellContents({ sheet, col: 0, row: 0 }, [[input.formula]]);
     const value = engine.getCellValue({ sheet, col: 0, row: 0 });
 
-    if (value !== null && typeof value === "object") {
+    if (value instanceof DetailedCellError) {
       return { result: null, error: `Formula error: ${value.type}` };
     }
 

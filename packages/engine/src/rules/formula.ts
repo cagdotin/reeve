@@ -1,21 +1,18 @@
 import { Predicate } from "effect";
 import {
   CellError,
+  DetailedCellError,
   ErrorType,
   FunctionArgumentType,
   FunctionPlugin,
   HyperFormula,
 } from "hyperformula";
+import type { NoErrorCellValue } from "hyperformula";
 import enUS from "hyperformula/i18n/languages/enUS";
-
-interface ProcedureAst {
-  readonly args: any[];
-}
-
-type InterpreterState = any;
-
 import { currentDay } from "./dates.ts";
 import { defined } from "../defined.ts";
+import { PrefetchedBalances } from "./prefetched-balances.ts";
+import type { RuleField, RuleTransaction } from "./value.ts";
 
 export interface FormulaPreferences {
   readonly currencySymbol: string;
@@ -35,19 +32,20 @@ export const DEFAULT_FORMULA_PREFERENCES: FormulaPreferences = {
   currencySpaceBetweenAmountAndSymbol: false,
 };
 
+// oxlint-disable-next-line rat-stack-patterns/no-module-level-mutable-state -- HyperFormula functions registered once per process read these, and each run sets them for its own book first, synchronously.
 let preferences: FormulaPreferences = DEFAULT_FORMULA_PREFERENCES;
 
 export const setFormulaPreferences = (next: FormulaPreferences) => {
   preferences = next;
 };
 
-const SEPARATORS: Record<string, readonly [string, string]> = {
-  "comma-dot": [",", "."],
-  "dot-comma": [".", ","],
-  "space-comma": [" ", ","],
-  "apostrophe-dot": ["’", "."],
-  "comma-dot-in": [",", "."],
-};
+const SEPARATORS = new Map<string, readonly [string, string]>([
+  ["comma-dot", [",", "."]],
+  ["dot-comma", [".", ","]],
+  ["space-comma", ["\u00A0", ","]],
+  ["apostrophe-dot", ["\u2019", "."]],
+  ["comma-dot-in", [",", "."]],
+]);
 
 const symbolOf = (currency: string): string => {
   if (currency === "") {
@@ -73,7 +71,7 @@ export const formulaPreferencesFor = (
   currency: string,
   numberFormat: string,
 ): FormulaPreferences => {
-  const [thousandsSeparator, decimalSeparator] = SEPARATORS[numberFormat] ?? [",", "."];
+  const [thousandsSeparator, decimalSeparator] = SEPARATORS.get(numberFormat) ?? [",", "."];
 
   return {
     ...DEFAULT_FORMULA_PREFERENCES,
@@ -99,9 +97,14 @@ export const integerToAmount = (value: number, decimals = 2): number =>
 export const amountToInteger = (value: number, decimals = 2): number =>
   Math.round(value * 10 ** decimals);
 
-interface FormulaContext {
-  readonly balanceOfPrefetch?: Map<string, number>;
+type EvaluationState = Parameters<FunctionPlugin["runFunction"]>[1];
+
+interface Procedure {
+  readonly args: Parameters<FunctionPlugin["runFunction"]>[0];
 }
+
+const sided = (text: string, currency: string, gap: string, after: boolean) =>
+  after ? `${text}${gap}${currency}` : `${currency}${gap}${text}`;
 
 class CustomFunctionsPlugin extends FunctionPlugin {
   static override implementedFunctions = {
@@ -146,42 +149,40 @@ class CustomFunctionsPlugin extends FunctionPlugin {
     },
   };
 
-  balanceOf(ast: ProcedureAst, state: InterpreterState) {
+  balanceOf(ast: Procedure, state: EvaluationState) {
     return this.runFunction(ast.args, state, this.metadata("BALANCE_OF"), (key: string) => {
-      const context = this.config.context as FormulaContext | undefined;
+      const { context } = this.config;
 
-      return context?.balanceOfPrefetch?.get(key) ?? 0;
+      return context instanceof PrefetchedBalances ? context.of(key) : 0;
     });
   }
 
-  fixed(ast: ProcedureAst, state: InterpreterState) {
+  fixed(ast: Procedure, state: EvaluationState) {
     return this.runFunction(
       ast.args,
       state,
       this.metadata("FIXED"),
-      (number: number, decimals: number = 0) => Number(number).toFixed(decimals),
+      (number: number, decimals?: number) => number.toFixed(decimals),
     );
   }
 
-  integerToAmount(ast: ProcedureAst, state: InterpreterState) {
+  integerToAmount(ast: Procedure, state: EvaluationState) {
     return this.runFunction(
       ast.args,
       state,
       this.metadata("INTEGER_TO_AMOUNT"),
-      (value: number, decimals: number = 2) => integerToAmount(value, decimals),
+      (value: number, decimals?: number) => integerToAmount(value, decimals),
     );
   }
 
-  formatNumber(ast: ProcedureAst, state: InterpreterState) {
+  formatNumber(ast: Procedure, state: EvaluationState) {
     const count = ast.args.length;
 
     return this.runFunction(
       ast.args,
       state,
       this.metadata("FORMATNUMBER"),
-      (value: number, decimals?: number, thousands?: string, decimal?: string) => {
-        const number = Number(value);
-
+      (number: number, decimals?: number, thousands?: string, decimal?: string) => {
         if (Number.isNaN(number)) {
           return new CellError(ErrorType.VALUE);
         }
@@ -200,7 +201,7 @@ class CustomFunctionsPlugin extends FunctionPlugin {
     );
   }
 
-  formatCurrency(ast: ProcedureAst, state: InterpreterState) {
+  formatCurrency(ast: Procedure, state: EvaluationState) {
     const count = ast.args.length;
 
     return this.runFunction(
@@ -208,7 +209,7 @@ class CustomFunctionsPlugin extends FunctionPlugin {
       state,
       this.metadata("FORMATCURRENCY"),
       (
-        value: number,
+        number: number,
         symbol?: string,
         decimals?: number,
         thousands?: string,
@@ -216,8 +217,6 @@ class CustomFunctionsPlugin extends FunctionPlugin {
         position?: string,
         space?: boolean,
       ) => {
-        const number = Number(value);
-
         if (Number.isNaN(number)) {
           return new CellError(ErrorType.VALUE);
         }
@@ -242,7 +241,7 @@ class CustomFunctionsPlugin extends FunctionPlugin {
           ? " "
           : "";
 
-        const text = after ? `${amount}${gap}${currency}` : `${currency}${gap}${amount}`;
+        const text = sided(amount, currency, gap, after);
 
         return number < 0 ? `-${text}` : text;
       },
@@ -266,22 +265,42 @@ HyperFormula.registerFunctionPlugin(CustomFunctionsPlugin, {
 
 const MONETARY = new Set(["amount", "balance", "parent_amount"]);
 
-export const executeFormula = (formula: string, transaction: Record<string, any>): unknown => {
-  if (!formula || !formula.startsWith("=")) {
-    throw new Error("Formula must start with =");
+export type FormulaResult = NoErrorCellValue;
+
+type Cell = string | number | boolean;
+
+const cellOf = (key: string, raw: RuleField): Cell => {
+  if (Predicate.isNumber(raw)) {
+    return MONETARY.has(key) ? integerToAmount(raw) : raw;
   }
 
-  const balanceOfPrefetch = new Map<string, number>();
+  if (Predicate.isBoolean(raw)) {
+    return raw;
+  }
 
-  for (const [key, value] of (transaction._balanceOfPrefetched as Map<string, number>) ?? []) {
-    balanceOfPrefetch.set(key, integerToAmount(value));
+  const text = Predicate.isString(raw) ? raw : "";
+
+  return key.startsWith("parent_") ? `'${text}` : text;
+};
+
+const balancesOf = (transaction: RuleTransaction) =>
+  new PrefetchedBalances(
+    [...(transaction._balanceOfPrefetched ?? [])].map(([key, value]) => [
+      key,
+      integerToAmount(value),
+    ]),
+  );
+
+export const executeFormula = (formula: string, transaction: RuleTransaction): FormulaResult => {
+  if (!formula.startsWith("=")) {
+    throw new Error("Formula must start with =");
   }
 
   const hf = HyperFormula.buildEmpty({
     licenseKey: "gpl-v3",
     language: "enUS",
     dateFormats: ["DD/MM/YYYY", "YYYY-MM-DD", "YYYY/MM/DD"],
-    context: { balanceOfPrefetch } satisfies FormulaContext,
+    context: balancesOf(transaction),
   });
 
   try {
@@ -291,37 +310,24 @@ export const executeFormula = (formula: string, transaction: Record<string, any>
       throw new Error("Failed to create sheet");
     }
 
-    const values: Record<string, unknown> = {
+    const values: RuleTransaction = {
       ...transaction,
       today: currentDay(),
-      account_name: transaction._account_name || "",
-      category_name: transaction._category_name || "",
+      account_name: transaction._account_name ?? "",
+      category_name: transaction._category_name ?? "",
     };
 
     for (const [key, raw] of Object.entries(values)) {
-      if (key.startsWith("_")) {
-        continue;
+      if (!key.startsWith("_")) {
+        hf.addNamedExpression(key, cellOf(key, raw));
       }
-
-      let cell: string | number | boolean =
-        raw === undefined || raw === null || typeof raw === "object"
-          ? ""
-          : MONETARY.has(key) && Predicate.isNumber(raw)
-            ? integerToAmount(raw)
-            : (raw as string | number | boolean);
-
-      if (key.startsWith("parent_") && Predicate.isString(cell)) {
-        cell = `'${cell}`;
-      }
-
-      hf.addNamedExpression(key, cell);
     }
 
     hf.setCellContents({ sheet, col: 0, row: 0 }, [[formula]]);
     const value = hf.getCellValue({ sheet, col: 0, row: 0 });
 
-    if (value instanceof CellError || (value && typeof value === "object" && "type" in value)) {
-      throw new Error(`Formula error: ${(value as CellError).message}`);
+    if (value instanceof DetailedCellError) {
+      throw new TypeError(`Formula error: ${value.message}`);
     }
 
     return value;

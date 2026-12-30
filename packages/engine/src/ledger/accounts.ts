@@ -32,8 +32,13 @@ const totalsByAccount = (db: Db): Map<string, Totals> =>
 
 type AccountRow = typeof t.accounts.$inferSelect;
 
+type BalanceAccountRow = AccountRow & Pick<Account, "type">;
+
+const isBalanceAccount = (row: AccountRow): row is BalanceAccountRow =>
+  row.type === "asset" || row.type === "liability";
+
 const toAccount = (
-  row: AccountRow,
+  row: BalanceAccountRow,
   totals: Map<string, Totals>,
   notes: Map<string, string>,
 ): Account => {
@@ -42,7 +47,7 @@ const toAccount = (
   return {
     id: row.id,
     name: row.name,
-    type: row.type as Account["type"],
+    type: row.type,
     onBudget: row.onBudget,
     closed: row.closed,
     sortOrder: row.sortOrder,
@@ -63,6 +68,7 @@ export const listAccounts = (
     .where(inArray(t.accounts.type, [...BALANCE_ACCOUNTS]))
     .orderBy(asc(t.accounts.closed), asc(t.accounts.onBudget), asc(t.accounts.sortOrder))
     .all()
+    .filter(isBalanceAccount)
     .filter((row) => options.closed === true || !row.closed)
     .toSorted((a, b) => Number(b.onBudget) - Number(a.onBudget) || a.sortOrder - b.sortOrder);
 
@@ -75,14 +81,10 @@ export const listAccounts = (
 export const accountRow = (db: Db, id: string): AccountRow =>
   db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ?? notFound("account", id);
 
-export const balanceAccount = (db: Db, id: string): AccountRow => {
+export const balanceAccount = (db: Db, id: string): BalanceAccountRow => {
   const row = accountRow(db, id);
 
-  if (row.type !== "asset" && row.type !== "liability") {
-    invalid(`${row.name} is not an asset or liability account`);
-  }
-
-  return row;
+  return isBalanceAccount(row) ? row : invalid(`${row.name} is not an asset or liability account`);
 };
 
 export const getAccount = (book: Book, id: string): Account =>
@@ -217,10 +219,25 @@ const namedBySchedule = (db: Db, accountId: string) =>
     .all()
     .some(({ rule }) => namedInRule(rule, "account").has(accountId));
 
-export const closeAccount = (
-  book: Book,
-  input: { readonly id: string; readonly transferAccount?: string; readonly category?: string },
-) => {
+interface Closing {
+  readonly id: string;
+  readonly transferAccount?: string;
+  readonly category?: string;
+}
+
+const closingTarget = (db: Db, name: string, input: Closing): string => {
+  if (input.transferAccount !== undefined) {
+    return balanceAccount(db, input.transferAccount).id;
+  }
+
+  if (input.category !== undefined) {
+    return accountRow(db, input.category).id;
+  }
+
+  return invalid(`${name} still holds a balance: name transferAccount or category to move it to`);
+};
+
+export const closeAccount = (book: Book, input: Closing) => {
   const row = balanceAccount(book.db, input.id);
 
   if (!hasPostings(book.db, input.id) && !namedBySchedule(book.db, input.id)) {
@@ -234,14 +251,7 @@ export const closeAccount = (
   const { balance } = getAccount(book, input.id);
 
   if (balance !== 0) {
-    const target =
-      input.transferAccount === undefined
-        ? input.category === undefined
-          ? invalid(
-              `${row.name} still holds a balance: name transferAccount or category to move it to`,
-            )
-          : accountRow(book.db, input.category).id
-        : balanceAccount(book.db, input.transferAccount).id;
+    const target = closingTarget(book.db, row.name, input);
 
     if (target === input.id) {
       invalid("An account cannot close into itself");

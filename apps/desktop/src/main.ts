@@ -1,15 +1,20 @@
+import { NodeServices } from "@effect/platform-node";
 import { defaultHome } from "@reeve/engine";
 import { DEFAULT_PORT } from "@reeve/server";
+import { Console, Duration, Effect, Fiber, Option, Path, Schedule, Schema } from "effect";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import { BrowserWindow, app, dialog, ipcMain, session, shell } from "electron";
+import type { BrowserWindowConstructorOptions, OpenDialogOptions } from "electron";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startBackend } from "./backend.ts";
+import { runBackend } from "./backend.ts";
 import type { Problem } from "./backend.ts";
 import { ANSWERS, problemPage } from "./problem.ts";
 import { isInstalled, linkCli } from "./cli-link.ts";
 
 const devUrl = process.env.REEVE_DEV_URL;
+
+const port = Number(process.env.REEVE_PORT ?? DEFAULT_PORT);
 
 const home = defaultHome(process.env, homedir());
 
@@ -22,28 +27,19 @@ type View =
       readonly answer: (retry: boolean) => void;
     };
 
-let view: View = { kind: "waiting" };
-
-const webDir = () =>
-  app.isPackaged
-    ? join(process.resourcesPath, "web")
-    : fileURLToPath(new URL("../../web/dist", import.meta.url));
+const inBackground = <A, E>(effect: Effect.Effect<A, E>) =>
+  Effect.runFork(effect.pipe(Effect.tapCause((cause) => Console.error(cause))));
 
 const devIcon = app.isPackaged
   ? undefined
   : fileURLToPath(new URL("../build/icon.png", import.meta.url));
 
-const waitFor = async (url: string) => {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try {
-      await fetch(url);
-
-      return;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-  }
-};
+const waitFor = (url: string) =>
+  HttpClient.get(url).pipe(
+    Effect.retry({ times: 99, schedule: Schedule.spaced(Duration.millis(200)) }),
+    Effect.ignore,
+    Effect.provide(FetchHttpClient.layer),
+  );
 
 const trafficLightPosition = { x: 16, y: 13 };
 
@@ -51,38 +47,54 @@ ipcMain.handle("reeve:is-full-screen", (event) =>
   Boolean(BrowserWindow.fromWebContents(event.sender)?.isFullScreen()),
 );
 
-ipcMain.handle("reeve:pick-folder", async (event, defaultPath: unknown) => {
-  const window = BrowserWindow.fromWebContents(event.sender);
+const decodeText = Schema.decodeUnknownOption(Schema.String);
 
-  const options = {
+const pickFolder = Effect.fn("Desktop.pickFolder")(function* pickFolder(
+  window: Electron.BrowserWindow | null,
+  defaultPath: Option.Option<string>,
+) {
+  const options: OpenDialogOptions = {
     title: "Choose a folder",
     buttonLabel: "Choose",
-    properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[],
-    ...(typeof defaultPath === "string" ? { defaultPath } : {}),
+    properties: ["openDirectory", "createDirectory"],
   };
 
-  const result = window
-    ? await dialog.showOpenDialog(window, options)
-    : await dialog.showOpenDialog(options);
+  if (Option.isSome(defaultPath)) {
+    options.defaultPath = defaultPath.value;
+  }
+
+  const result = yield* Effect.promise(() =>
+    window === null ? dialog.showOpenDialog(options) : dialog.showOpenDialog(window, options),
+  );
 
   return result.canceled ? null : (result.filePaths[0] ?? null);
 });
 
-ipcMain.handle("reeve:show-folder", async (_event, folder: unknown) => {
-  if (typeof folder !== "string" || !folder.startsWith("/")) {
-    return;
-  }
+ipcMain.handle("reeve:pick-folder", (event, defaultPath) =>
+  Effect.runPromise(
+    pickFolder(BrowserWindow.fromWebContents(event.sender), decodeText(defaultPath)),
+  ),
+);
 
-  await shell.openPath(folder);
-});
+const showFolder = (folder: Option.Option<string>) =>
+  Option.isSome(folder) && folder.value.startsWith("/")
+    ? Effect.promise(() => shell.openPath(folder.value)).pipe(Effect.asVoid)
+    : Effect.void;
 
-const render = async (window: BrowserWindow) => {
+ipcMain.handle("reeve:show-folder", (_event, folder) =>
+  Effect.runPromise(showFolder(decodeText(folder))),
+);
+
+const render = Effect.fn("Desktop.render")(function* render(
+  window: Electron.BrowserWindow,
+  view: View,
+) {
   if (view.kind === "waiting") {
     return;
   }
 
   if (view.kind === "problem") {
-    await window.loadURL(problemPage(view.problem));
+    yield* Effect.promise(() => window.loadURL(problemPage(view.problem)));
 
     return;
   }
@@ -95,33 +107,21 @@ const render = async (window: BrowserWindow) => {
   }
 
   if (devUrl !== undefined) {
-    await waitFor(devUrl);
+    yield* waitFor(devUrl);
   }
 
   const route = shown?.protocol === "http:" ? shown.pathname + shown.search + shown.hash : "/";
 
-  await window.loadURL(new URL(route, target).href);
-};
+  yield* Effect.promise(() => window.loadURL(new URL(route, target).href));
+});
 
-const show = (next: View) => {
-  view = next;
-
-  for (const window of BrowserWindow.getAllWindows()) {
-    void render(window);
-  }
-};
-
-const createWindow = () => {
-  const mac = process.platform === "darwin";
-
-  const window = new BrowserWindow({
+const windowOptions = (): BrowserWindowConstructorOptions => {
+  const options: BrowserWindowConstructorOptions = {
     width: 1280,
     height: 820,
     minWidth: 380,
     minHeight: 500,
     title: "reeve",
-    ...(devIcon !== undefined && !mac ? { icon: devIcon } : {}),
-    ...(mac ? { titleBarStyle: "hidden" as const, trafficLightPosition } : {}),
     show: false,
     webPreferences: {
       contextIsolation: true,
@@ -129,77 +129,182 @@ const createWindow = () => {
       nodeIntegration: false,
       preload: fileURLToPath(new URL("preload.cjs", import.meta.url)),
     },
-  });
+  };
 
-  window.once("ready-to-show", () => {
-    window.show();
-  });
+  if (process.platform === "darwin") {
+    return { ...options, titleBarStyle: "hidden", trafficLightPosition };
+  }
 
-  window.on("enter-full-screen", () => {
-    window.webContents.send("reeve:full-screen", true);
-  });
-  window.on("leave-full-screen", () => {
-    window.webContents.send("reeve:full-screen", false);
-  });
+  return devIcon === undefined ? options : { ...options, icon: devIcon };
+};
 
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+const makeWindows = () => {
+  let view: View = { kind: "waiting" };
 
-    return { action: "deny" };
-  });
-  window.webContents.on("will-prevent-unload", (event) => {
-    const leave = dialog.showMessageBoxSync(window, {
-      type: "question",
-      message: "Leave without saving your changes?",
-      detail: "An editor in reeve has changes that are not saved yet.",
-      buttons: ["Keep editing", "Discard changes"],
-      defaultId: 0,
-      cancelId: 0,
+  const show = (next: View) => {
+    view = next;
+
+    for (const window of BrowserWindow.getAllWindows()) {
+      inBackground(render(window, view));
+    }
+  };
+
+  const create = () => {
+    const window = new BrowserWindow(windowOptions());
+
+    window.once("ready-to-show", () => {
+      window.show();
     });
 
-    if (leave === 1) {
-      event.preventDefault();
-    }
-  });
-  window.webContents.on("will-navigate", (event, url) => {
-    if (view.kind === "problem" && (url === ANSWERS.retry || url === ANSWERS.quit)) {
-      event.preventDefault();
-      view.answer(url === ANSWERS.retry);
+    window.on("enter-full-screen", () => {
+      window.webContents.send("reeve:full-screen", true);
+    });
+    window.on("leave-full-screen", () => {
+      window.webContents.send("reeve:full-screen", false);
+    });
 
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      inBackground(Effect.promise(() => shell.openExternal(url)));
+
+      return { action: "deny" };
+    });
+    window.webContents.on("will-prevent-unload", (event) => {
+      const leave = dialog.showMessageBoxSync(window, {
+        type: "question",
+        message: "Leave without saving your changes?",
+        detail: "An editor in reeve has changes that are not saved yet.",
+        buttons: ["Keep editing", "Discard changes"],
+        defaultId: 0,
+        cancelId: 0,
+      });
+
+      if (leave === 1) {
+        event.preventDefault();
+      }
+    });
+    window.webContents.on("will-navigate", (event, url) => {
+      if (view.kind === "problem" && (url === ANSWERS.retry || url === ANSWERS.quit)) {
+        event.preventDefault();
+        view.answer(url === ANSWERS.retry);
+
+        return;
+      }
+
+      if (view.kind === "app" && new URL(url).origin !== new URL(devUrl ?? view.url).origin) {
+        event.preventDefault();
+        inBackground(Effect.promise(() => shell.openExternal(url)));
+      }
+    });
+
+    inBackground(render(window, view));
+  };
+
+  return { show, create };
+};
+
+type Windows = ReturnType<typeof makeWindows>;
+
+const focusFirstWindow = () => {
+  const [window] = BrowserWindow.getAllWindows();
+
+  if (window === undefined) {
+    return;
+  }
+
+  if (window.isMinimized()) {
+    window.restore();
+  }
+
+  window.focus();
+};
+
+const linkShippedCli = Effect.gen(function* linkShippedCli() {
+  const path = yield* Path.Path;
+  const bundle = path.resolve(process.execPath, "../../..");
+
+  if (app.isPackaged && (yield* isInstalled(bundle, homedir()))) {
+    yield* linkCli(bundle, homedir()).pipe(
+      Effect.catchTag("PlatformError", (error) =>
+        Console.error(`Linking reeve failed: ${String(error)}`),
+      ),
+    );
+  }
+});
+
+const serve = Effect.fnUntraced(function* serve(windows: Windows) {
+  const path = yield* Path.Path;
+
+  yield* runBackend({
+    home,
+    port,
+    webDir: app.isPackaged
+      ? path.join(process.resourcesPath, "web")
+      : fileURLToPath(new URL("../../web/dist", import.meta.url)),
+    script: fileURLToPath(new URL("server.mjs", import.meta.url)),
+    onServer: (url) =>
+      Console.log(`reeve server on ${url}`).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            windows.show({ kind: "app", url });
+          }),
+        ),
+      ),
+    onProblem: (problem) =>
+      Console.error(`${problem.title}: ${problem.detail}`).pipe(
+        Effect.andThen(
+          Effect.callback<boolean>((resume) => {
+            windows.show({
+              kind: "problem",
+              problem,
+              answer: (retry) => {
+                resume(Effect.succeed(retry));
+              },
+            });
+          }),
+        ),
+      ),
+  });
+
+  app.quit();
+});
+
+const openFirstWindow = Effect.fnUntraced(function* openFirstWindow(windows: Windows) {
+  yield* Effect.promise(() => app.whenReady());
+
+  if (devIcon !== undefined) {
+    app.dock?.setIcon(devIcon);
+  }
+
+  yield* Effect.promise(() => session.defaultSession.clearCache());
+  windows.create();
+});
+
+const quitAfterStopping = (backend: Fiber.Fiber<void>) => {
+  let stopped = false;
+
+  app.on("before-quit", (event) => {
+    if (stopped) {
       return;
     }
 
-    if (view.kind === "app" && new URL(url).origin !== new URL(devUrl ?? view.url).origin) {
-      event.preventDefault();
-      void shell.openExternal(url);
-    }
+    event.preventDefault();
+    inBackground(
+      Fiber.interrupt(backend).pipe(
+        Effect.andThen(Effect.sleep(Duration.millis(1))),
+        Effect.andThen(
+          Effect.sync(() => {
+            stopped = true;
+            app.quit();
+          }),
+        ),
+      ),
+    );
   });
-
-  void render(window);
 };
 
 if (app.requestSingleInstanceLock()) {
-  app.on("second-instance", () => {
-    const [window] = BrowserWindow.getAllWindows();
-
-    if (window === undefined) {
-      return;
-    }
-
-    if (window.isMinimized()) {
-      window.restore();
-    }
-
-    window.focus();
-  });
-
-  const bundle = resolve(process.execPath, "../../..");
-
-  if (app.isPackaged && isInstalled(bundle, homedir())) {
-    void linkCli(bundle, homedir()).catch((error: unknown) => {
-      console.error(`Linking reeve failed: ${String(error)}`);
-    });
-  }
+  const windows = makeWindows();
+  app.on("second-instance", focusFirstWindow);
 
   process.on("SIGTERM", () => {
     app.quit();
@@ -213,57 +318,13 @@ if (app.requestSingleInstanceLock()) {
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      windows.create();
     }
   });
 
-  const backend = startBackend({
-    home,
-    port: Number(process.env.REEVE_PORT ?? DEFAULT_PORT),
-    webDir: webDir(),
-    script: fileURLToPath(new URL("server.mjs", import.meta.url)),
-    onServer: (url) => {
-      console.log(`reeve server on ${url}`);
-      show({ kind: "app", url });
-    },
-    onProblem: (problem) => {
-      console.error(`${problem.title}: ${problem.detail}`);
-
-      return new Promise((answer) => {
-        show({ kind: "problem", problem, answer });
-      });
-    },
-  });
-
-  void backend.running.then((keepGoing) => {
-    if (!keepGoing) {
-      app.quit();
-    }
-  });
-
-  let stopped = false;
-  app.on("before-quit", (event) => {
-    if (stopped) {
-      return;
-    }
-
-    event.preventDefault();
-    void backend.stop().finally(() => {
-      stopped = true;
-      setTimeout(() => {
-        app.quit();
-      }, 0);
-    });
-  });
-
-  void app.whenReady().then(async () => {
-    if (devIcon !== undefined) {
-      app.dock?.setIcon(devIcon);
-    }
-
-    await session.defaultSession.clearCache();
-    createWindow();
-  });
+  inBackground(linkShippedCli.pipe(Effect.provide(NodeServices.layer)));
+  quitAfterStopping(inBackground(serve(windows).pipe(Effect.provide(NodeServices.layer))));
+  inBackground(openFirstWindow(windows));
 } else {
   app.quit();
 }

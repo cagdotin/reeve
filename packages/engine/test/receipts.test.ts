@@ -1,10 +1,8 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { Overrides, Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
+import type { BookInput, Overrides, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -239,7 +237,7 @@ describe("listing receipts", () => {
         lines: [{ text: "Bread", lineTotal: 250 }],
       });
 
-      const list = (input: Record<string, unknown>) =>
+      const list = (input: Partial<BookInput<"list_receipts">>) =>
         s
           .call("list_receipts", { book, ...input })
           .pipe(Effect.map((page) => page.receipts.map((each) => each.payee)));

@@ -3,9 +3,41 @@ import { Action } from "../src/rules/action.ts";
 import { Condition, parseDateString } from "../src/rules/condition.ts";
 import { iterateIds, rankRules, Rule } from "../src/rules/rule.ts";
 import type { ActionData, ConditionData } from "../src/rules/rule.ts";
+
 const expectOrder = (rules: Rule[], ids: string[]) => {
   expect(rules.map((r) => r.getId())).toEqual(ids);
 };
+
+const testsNotesTemplate =
+  (notes: string) =>
+  (template: string, expected: string, why = "") => {
+    test(why === "" ? template : `${template}: ${why}`, () => {
+      const action = new Action("set", "notes", "", { template });
+      const item = { notes };
+      action.exec(item);
+      expect(item.notes).toBe(expected);
+    });
+  };
+
+const testMathTemplate = (template: string, expected: number | string, field = "amount") => {
+  test(template, () => {
+    const action = new Action("set", field, "", { template });
+    const item = { [field]: 10 };
+    action.exec(item);
+    expect(item[field]).toBe(expected);
+  });
+};
+
+const noteRule = (id: string, conditions: ConditionData[], actions: ActionData[] = []) =>
+  new Rule({ id, conditionsOp: "and", conditions, actions });
+
+const conditionRule = (id: string, conditions: ConditionData[]) =>
+  new Rule({
+    id,
+    conditionsOp: "and",
+    conditions,
+    actions: [],
+  });
 
 describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleIndexer is left out: reeve checks every rule, which needs no index).", () => {
   describe("Condition", () => {
@@ -29,7 +61,7 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
     });
 
     test("ops handles null fields", () => {
-      let cond = new Condition("contains", "notes", "foo", null);
+      let cond: Condition = new Condition("contains", "notes", "foo", null);
       expect(cond.eval({ notes: null })).toBe(false);
 
       cond = new Condition("matches", "notes", "^fo*$", null);
@@ -38,10 +70,10 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       cond = new Condition("oneOf", "imported_payee", ["foo"], null);
       expect(cond.eval({ imported_payee: null })).toBe(false);
 
-      ["gt", "gte", "lt", "lte", "isapprox"].forEach((op) => {
-        const cond = new Condition(op, "date", "2020-01-01", null);
+      for (const op of ["gt", "gte", "lt", "lte", "isapprox"]) {
+        cond = new Condition(op, "date", "2020-01-01", null);
         expect(cond.eval({ date: null })).toBe(false);
-      });
+      }
 
       cond = new Condition("is", "payee", null, null);
       expect(cond.eval({ payee: null })).toBe(true);
@@ -51,8 +83,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
     });
 
     test("ops handles undefined fields", () => {
-      const spy = vi.spyOn(console, "warn").mockImplementation(() => null);
-
       let cond = new Condition("is", "payee", null, null);
       expect(cond.eval({ notes: "James" }), "null is strict and won't match undefined").toBe(false);
 
@@ -61,26 +91,16 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
 
       cond = new Condition("matches", "notes", "^fo*$", null);
       expect(cond.eval({ date: "2020-01-01" })).toBe(false);
-
-      spy.mockRestore();
     });
 
     test("date restricts operators for each type", () => {
-      expect(() => {
-        new Condition("isapprox", "date", "2020-08", null);
-      }).toThrow("Invalid date value for");
-      expect(() => {
-        new Condition("gt", "date", "2020-08", null);
-      }).toThrow("Invalid date value for");
-      expect(() => {
-        new Condition("gte", "date", "2020-08", null);
-      }).toThrow("Invalid date value for");
-      expect(() => {
-        new Condition("lt", "date", "2020-08", null);
-      }).toThrow("Invalid date value for");
-      expect(() => {
-        new Condition("lte", "date", "2020-08", null);
-      }).toThrow("Invalid date value for");
+      expect(() => new Condition("isapprox", "date", "2020-08", null)).toThrow(
+        "Invalid date value for",
+      );
+      expect(() => new Condition("gt", "date", "2020-08", null)).toThrow("Invalid date value for");
+      expect(() => new Condition("gte", "date", "2020-08", null)).toThrow("Invalid date value for");
+      expect(() => new Condition("lt", "date", "2020-08", null)).toThrow("Invalid date value for");
+      expect(() => new Condition("lte", "date", "2020-08", null)).toThrow("Invalid date value for");
     });
 
     test("date conditions work with `is` operator", () => {
@@ -230,24 +250,24 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
     });
 
     test("number validates value", () => {
-      new Condition("isapprox", "amount", 34, null);
+      expect(() => new Condition("isapprox", "amount", 34, null)).not.toThrow();
 
-      expect(() => {
-        new Condition("isapprox", "amount", "hello", null);
-      }).toThrow("Value must be a number or between amount");
+      expect(() => new Condition("isapprox", "amount", "hello", null)).toThrow(
+        "Value must be a number or between amount",
+      );
 
-      expect(() => {
-        new Condition("is", "amount", { num1: 0, num2: 10 }, null);
-      }).toThrow("Invalid number value for");
+      expect(() => new Condition("is", "amount", { num1: 0, num2: 10 }, null)).toThrow(
+        "Invalid number value for",
+      );
 
-      new Condition("isbetween", "amount", { num1: 0, num2: 10 }, null);
+      expect(() => new Condition("isbetween", "amount", { num1: 0, num2: 10 }, null)).not.toThrow();
 
-      expect(() => {
-        new Condition("isbetween", "amount", 34.22, null);
-      }).toThrow("Invalid between value for");
-      expect(() => {
-        new Condition("isbetween", "amount", { num1: 0 }, null);
-      }).toThrow("Value must be a number or between amount");
+      expect(() => new Condition("isbetween", "amount", 34.22, null)).toThrow(
+        "Invalid between value for",
+      );
+      expect(() => new Condition("isbetween", "amount", { num1: 0 }, null)).toThrow(
+        "Value must be a number or between amount",
+      );
     });
 
     test("number works with all operators", () => {
@@ -294,15 +314,11 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
     });
 
     test("boolean validates value", () => {
-      new Condition("is", "cleared", true, null);
+      expect(() => new Condition("is", "cleared", true, null)).not.toThrow();
 
-      expect(() => {
-        new Condition("is", "cleared", "true", null);
-      }).toThrow("Value must be a boolean");
+      expect(() => new Condition("is", "cleared", "true", null)).toThrow("Value must be a boolean");
 
-      expect(() => {
-        new Condition("is", "cleared", null, null);
-      }).toThrow("Field cannot be empty");
+      expect(() => new Condition("is", "cleared", null, null)).toThrow("Field cannot be empty");
     });
 
     test("boolean works with `is` operator", () => {
@@ -324,19 +340,14 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       action.exec(item);
       expect(item.notes).toBe("James");
 
-      expect(() => {
-        new Action("set", "foo", "James", null);
-      }).toThrow(/invalid field/i);
+      expect(() => new Action("set", "foo", "James", null)).toThrow(/invalid field/iu);
 
-      expect(() => {
-        new Action(null as never, "notes", "James", null);
-      }).toThrow(/invalid action operation/i);
+      // @ts-expect-error -- A stored rule can lack its operation, which the type forbids.
+      expect(() => new Action(null, "notes", "James", null)).toThrow(/invalid action operation/iu);
     });
 
     test("empty account values result in error", () => {
-      expect(() => {
-        new Action("set", "account", "", null);
-      }).toThrow(/Field cannot be empty/i);
+      expect(() => new Action("set", "account", "", null)).toThrow(/Field cannot be empty/iu);
     });
 
     describe("templating", () => {
@@ -351,11 +362,13 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       });
 
       test("should create actions with balance math operations", () => {
-        expect(() => {
-          new Action("set", "notes", "", {
-            template: "{{ floor (div (mul balance (div 7.99 100)) 12) }}",
-          });
-        }, "This test ensures the template validation doesn't fail when using balance").not.toThrow();
+        expect(
+          () =>
+            new Action("set", "notes", "", {
+              template: "{{ floor (div (mul balance (div 7.99 100)) 12) }}",
+            }),
+          "This test ensures the template validation doesn't fail when using balance",
+        ).not.toThrow();
       });
 
       test("should not escape text", () => {
@@ -370,14 +383,7 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       });
 
       describe("regex helper", () => {
-        const testHelper = (template: string, expected: unknown, why = "") => {
-          test(why === "" ? template : `${template}: ${why}`, () => {
-            const action = new Action("set", "notes", "", { template });
-            const item = { notes: "Sarah Condition" };
-            action.exec(item);
-            expect(item.notes).toBe(expected);
-          });
-        };
+        const testHelper = testsNotesTemplate("Sarah Condition");
 
         testHelper('{{regex notes "/[aeuio]/g" "a"}}', "Sarah Candataan");
         testHelper('{{regex notes "/[aeuio]/" ""}}', "Srah Condition");
@@ -421,45 +427,29 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       });
 
       describe("math helpers", () => {
-        const testHelper = (template: string, expected: unknown, field = "amount") => {
-          test(template, () => {
-            const action = new Action("set", field, "", { template });
-            const item = { [field]: 10 };
-            action.exec(item);
-            expect(item[field]).toBe(expected);
-          });
-        };
-
-        testHelper("{{add amount 5}}", 15);
-        testHelper("{{add amount 5 10}}", 25);
-        testHelper("{{sub amount 5}}", 5);
-        testHelper("{{sub amount 5 10}}", -5);
-        testHelper("{{mul amount 5}}", 50);
-        testHelper("{{mul amount 5 10}}", 500);
-        testHelper("{{div amount 5}}", 2);
-        testHelper("{{div amount 5 10}}", 0.2);
-        testHelper("{{mod amount 3}}", 1);
-        testHelper("{{mod amount 6 5}}", 4);
-        testHelper("{{floor (div amount 3)}}", 3);
-        testHelper("{{ceil (div amount 3)}}", 4);
-        testHelper("{{round (div amount 3)}}", 3);
-        testHelper("{{round (div amount 4)}}", 3);
-        testHelper("{{abs -5}}", 5);
-        testHelper("{{abs 5}}", 5);
-        testHelper("{{min amount 5 500}}", 5);
-        testHelper("{{max amount 5 500}}", 500);
-        testHelper("{{fixed (div 10 4) 2}}", "2.50", "notes");
+        testMathTemplate("{{add amount 5}}", 15);
+        testMathTemplate("{{add amount 5 10}}", 25);
+        testMathTemplate("{{sub amount 5}}", 5);
+        testMathTemplate("{{sub amount 5 10}}", -5);
+        testMathTemplate("{{mul amount 5}}", 50);
+        testMathTemplate("{{mul amount 5 10}}", 500);
+        testMathTemplate("{{div amount 5}}", 2);
+        testMathTemplate("{{div amount 5 10}}", 0.2);
+        testMathTemplate("{{mod amount 3}}", 1);
+        testMathTemplate("{{mod amount 6 5}}", 4);
+        testMathTemplate("{{floor (div amount 3)}}", 3);
+        testMathTemplate("{{ceil (div amount 3)}}", 4);
+        testMathTemplate("{{round (div amount 3)}}", 3);
+        testMathTemplate("{{round (div amount 4)}}", 3);
+        testMathTemplate("{{abs -5}}", 5);
+        testMathTemplate("{{abs 5}}", 5);
+        testMathTemplate("{{min amount 5 500}}", 5);
+        testMathTemplate("{{max amount 5 500}}", 500);
+        testMathTemplate("{{fixed (div 10 4) 2}}", "2.50", "notes");
       });
 
       describe("date helpers", () => {
-        const testHelper = (template: string, expected: unknown, why = "") => {
-          test(why === "" ? template : `${template}: ${why}`, () => {
-            const action = new Action("set", "notes", "", { template });
-            const item = { notes: "" };
-            action.exec(item);
-            expect(item.notes).toBe(expected);
-          });
-        };
+        const testHelper = testsNotesTemplate("");
 
         testHelper('{{day "2002-07-25"}}', "25");
         testHelper('{{month "2002-07-25"}}', "7");
@@ -496,14 +486,7 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       });
 
       describe("other helpers", () => {
-        const testHelper = (template: string, expected: unknown, why = "") => {
-          test(why === "" ? template : `${template}: ${why}`, () => {
-            const action = new Action("set", "notes", "", { template });
-            const item = { notes: "" };
-            action.exec(item);
-            expect(item.notes).toBe(expected);
-          });
-        };
+        const testHelper = testsNotesTemplate("");
 
         testHelper('{{concat "Sarah" "Trops"}}', "SarahTrops");
         testHelper('{{concat "Sarah" "Trops" 12 "Wow"}}', "SarahTrops12Wow");
@@ -558,7 +541,7 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         });
 
         const item = { notes: "Sarah" };
-        const spy = vi.spyOn(console, "log").mockImplementation(() => null);
+        const spy = vi.spyOn(console, "log");
         action.exec(item);
         expect(spy).toHaveBeenCalledWith("Sarah");
         spy.mockRestore();
@@ -995,30 +978,23 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
     });
 
     test("rules are deterministically ranked", () => {
-      const rule = (id: string, conditions: ConditionData[]) =>
-        new Rule({
-          id,
-          conditionsOp: "and",
-          conditions,
-          actions: [],
-        });
       let rules = [
-        rule("id1", [{ op: "contains", field: "notes", value: "sar" }]),
-        rule("id2", [{ op: "contains", field: "notes", value: "jim" }]),
-        rule("id3", [{ op: "is", field: "notes", value: "James" }]),
+        conditionRule("id1", [{ op: "contains", field: "notes", value: "sar" }]),
+        conditionRule("id2", [{ op: "contains", field: "notes", value: "jim" }]),
+        conditionRule("id3", [{ op: "is", field: "notes", value: "James" }]),
       ];
 
       expectOrder(rankRules(rules), ["id1", "id2", "id3"]);
 
       rules = [
-        rule("id1", [{ op: "contains", field: "notes", value: "sar" }]),
-        rule("id2", [{ op: "oneOf", field: "imported_payee", value: ["jim", "sar"] }]),
-        rule("id3", [{ op: "is", field: "notes", value: "James" }]),
-        rule("id4", [
+        conditionRule("id1", [{ op: "contains", field: "notes", value: "sar" }]),
+        conditionRule("id2", [{ op: "oneOf", field: "imported_payee", value: ["jim", "sar"] }]),
+        conditionRule("id3", [{ op: "is", field: "notes", value: "James" }]),
+        conditionRule("id4", [
           { op: "is", field: "notes", value: "James" },
           { op: "gt", field: "amount", value: 5 },
         ]),
-        rule("id5", [
+        conditionRule("id5", [
           { op: "is", field: "notes", value: "James" },
           { op: "gt", field: "amount", value: 5 },
           { op: "lt", field: "amount", value: 10 },
@@ -1028,26 +1004,23 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
     });
 
     test("iterateIds finds all the ids", () => {
-      const rule = (id: string, conditions: ConditionData[], actions: ActionData[] = []) =>
-        new Rule({ id, conditionsOp: "and", conditions, actions });
-
       const rules = [
-        rule(
+        noteRule(
           "first",
           [{ op: "is", field: "payee", value: "id1" }],
           [{ op: "set", field: "notes", value: "sar" }],
         ),
-        rule("second", [{ op: "oneOf", field: "payee", value: ["id2", "id3"] }]),
-        rule(
+        noteRule("second", [{ op: "oneOf", field: "payee", value: ["id2", "id3"] }]),
+        noteRule(
           "third",
           [{ op: "is", field: "notes", value: "James" }],
           [{ op: "set", field: "payee", value: "id3" }],
         ),
-        rule("fourth", [
+        noteRule("fourth", [
           { op: "is", field: "notes", value: "James" },
           { op: "gt", field: "amount", value: 5 },
         ]),
-        rule("fifth", [
+        noteRule("fifth", [
           { op: "is", field: "category", value: "id5" },
           { op: "gt", field: "amount", value: 5 },
           { op: "lt", field: "amount", value: 10 },
@@ -1055,8 +1028,8 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       ];
 
       const foundRules: (string | undefined)[] = [];
-      iterateIds(rules, "payee", (rule) => {
-        foundRules.push(rule.getId());
+      iterateIds(rules, "payee", (found) => {
+        foundRules.push(found.getId());
       });
       expect(foundRules).toEqual(["first", "second", "second", "third"]);
     });

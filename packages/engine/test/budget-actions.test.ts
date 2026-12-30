@@ -67,7 +67,7 @@ describe("an income category in an envelope budget", () => {
     ).id;
   });
 
-  const REFUSED = /envelope budget/;
+  const REFUSED = /envelope budget/u;
 
   it.effect("refuses an amount, on every operation that assigns one", () =>
     Effect.gen(function* refusesAnAmountOnEveryOperation() {
@@ -111,7 +111,7 @@ describe("an income category in an envelope budget", () => {
 
       const result = yield* s.call("cleanup_templates", { book, month });
 
-      expect(result.warnings.join(",")).toMatch(/income category/);
+      expect(result.warnings.join(",")).toMatch(/income category/u);
       const budget = yield* s.call("get_budget", { book, month, count: 1 });
 
       const budgeted = (id: string) =>
@@ -167,7 +167,7 @@ describe("budget actions", () => {
 
       for (const action of ["set-zero", "average-6", "copy-last", "set-to-spent"] as const) {
         yield* s.call("apply_budget_action", { book, month, action, category: present(food).id });
-        expect(yield* budgeted(present(other).id)).toEqual(Array(7).fill(10_000));
+        expect(yield* budgeted(present(other).id)).toEqual(Array.from({ length: 7 }, () => 10_000));
       }
 
       yield* s.call("apply_budget_action", {
@@ -195,7 +195,7 @@ describe("budget actions", () => {
       const expected = Array.from({ length: 7 }, (_, i) => {
         const at = addMonths(month, i - 4);
 
-        return at < month ? 10_000 : at.slice(0, 4) === year ? 5000 : 10_000;
+        return at >= month && at.slice(0, 4) === year ? 5000 : 10_000;
       });
 
       expect(yield* budgeted(present(food).id)).toEqual(expected);

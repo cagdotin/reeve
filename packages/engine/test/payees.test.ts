@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { addDays, today } from "@reeve/contract/rules";
 import { scratch, inBook, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
+import type { BookInput, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -90,7 +90,7 @@ describe("renaming a payee", () => {
       yield* payee("Billa");
       const id = yield* payee("Bila");
       expect((yield* Effect.flip(call("update_payee", { id, name: "BILLA" }))).message).toMatch(
-        /already a payee/,
+        /already a payee/u,
       );
       expect((yield* call("list_payees")).map((each) => each.name)).toEqual(["Bila", "Billa"]);
     }),
@@ -177,7 +177,7 @@ describe("deleting a payee", () => {
       });
       yield* spend("Rent", "2026-10-01");
       expect((yield* Effect.flip(call("delete_payees", { ids: [id] }))).message).toMatch(
-        /schedule Rent/,
+        /schedule Rent/u,
       );
       expect(present(yield* row("Rent")).transactionCount).toBe(1);
     }),
@@ -280,10 +280,11 @@ describe("payee_activity", () => {
   );
 });
 
+const daysAgo = (days: number) => addDays(today(), -days);
+
 describe("payee_activity's patterns", () => {
   it.effect("counts as many days before the range as the range has, both ends included", () =>
     Effect.gen(function* countsAsManyDaysBeforeThe() {
-      const daysAgo = (days: number) => addDays(today(), -days);
       yield* spend("First day before", daysAgo(11), -1000);
       yield* spend("Last day before", daysAgo(21), -1000);
       yield* spend("Too early", daysAgo(22), -1000);
@@ -294,7 +295,6 @@ describe("payee_activity's patterns", () => {
 
   it.effect("compares the range with as many days before it", () =>
     Effect.gen(function* comparesTheRangeWithAsMany() {
-      const daysAgo = (days: number) => addDays(today(), -days);
       yield* spend("Steady", daysAgo(50), -1000);
       yield* spend("Steady", daysAgo(5), -3000);
       yield* spend("Fresh", today(), -500);
@@ -390,8 +390,10 @@ describe("payee_activity's patterns", () => {
 });
 
 describe("payees that look like one", () => {
-  const names = Effect.fnUntraced(function* names(scope: Record<string, unknown> = {}) {
-    return ((yield* call("suggest_payee_merges", scope)).groups as any[][]).map((group) =>
+  const names = Effect.fnUntraced(function* names(
+    scope: Partial<BookInput<"suggest_payee_merges">> = {},
+  ) {
+    return (yield* call("suggest_payee_merges", scope)).groups.map((group) =>
       group.map((each) => each.name),
     );
   });
@@ -464,7 +466,7 @@ describe("payees that look like one", () => {
       expect(yield* names({ account: checking })).toEqual([["Billa 1234", "Billa"]]);
       expect(yield* names({ account: savings })).toEqual([["Hofer 77", "Hofer", "Hofer Wien"]]);
       expect(yield* names({ onBudget: true })).toHaveLength(2);
-      expect((yield* Effect.flip(names({ account: "nope" }))).message).toMatch(/not found|nope/i);
+      expect((yield* Effect.flip(names({ account: "nope" }))).message).toMatch(/not found|nope/iu);
     }),
   );
 
@@ -473,7 +475,7 @@ describe("payees that look like one", () => {
       const only = yield* payee("Solo");
       expect(
         (yield* Effect.flip(call("keep_payees_apart", { payees: [only, only] }))).message,
-      ).toMatch(/two or more/);
+      ).toMatch(/two or more/u);
     }),
   );
 });

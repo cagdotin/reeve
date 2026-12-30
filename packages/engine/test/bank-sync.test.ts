@@ -1,13 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { addDays, today } from "@reeve/contract/rules";
-import { Clock, DateTime, Effect } from "effect";
-import { beforeEach, describe, expect, it } from "@effect/vitest";
+import { Clock, DateTime, Effect, Schema } from "effect";
+import { assert, beforeEach, describe, expect, it } from "@effect/vitest";
 import { line, startFakeBank, TEST_APP, TEST_KEY } from "./fake-enable-banking.ts";
-import type { FakeAccount, FakeBank } from "./fake-enable-banking.ts";
+import type { FakeAccount, FakeBank, FakeLine } from "./fake-enable-banking.ts";
 import { syncDueBankAccounts } from "../src/bank/auto-sync.ts";
 import { Books } from "../src/books.ts";
 import { scratch, inBook, present } from "./helpers.ts";
-import type { RuleAction, Scratch } from "./helpers.ts";
+import type { BookInput, OperationFailure, RuleAction, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -42,44 +42,58 @@ const revolut: FakeAccount = {
 const setUp = () =>
   s.call("set_bank_credentials", { applicationId: TEST_APP, key: TEST_KEY, redirectUrl: REDIRECT });
 
-const connect = Effect.fnUntraced(function* connect<const Names extends readonly string[]>(
+type OnePerName<Names extends readonly string[]> = readonly string[] & {
+  readonly [Index in keyof Names]: string;
+};
+
+const isOnePerName = <Names extends readonly string[]>(
+  ids: readonly string[],
+  names: Names,
+): ids is OnePerName<Names> => ids.length === names.length;
+
+const connect: <const Names extends readonly string[]>(
   bank: string,
   accounts: readonly FakeAccount[],
   names: Names,
-) {
-  fake.sessionAccounts = [...accounts];
-  const begun = yield* call("begin_bank_link", { bank, country: "AT" });
-  const state = new URL(begun.url).searchParams.get("state");
+) => Effect.Effect<OnePerName<Names>, OperationFailure> = Effect.fnUntraced(
+  function* connect(bank, accounts, names) {
+    fake.sessionAccounts = [...accounts];
+    const begun = yield* call("begin_bank_link", { bank, country: "AT" });
+    const state = new URL(begun.url).searchParams.get("state");
 
-  const connection = yield* call("complete_bank_link", {
-    redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
-  });
-
-  const ids: string[] = [];
-
-  for (const [index, account] of accounts.entries()) {
-    const link = yield* call("link_bank_account", {
-      connection: connection.id,
-      providerAccount: account.uid,
-      name: present(names[index]),
-      historyStart: day(60),
+    const connection = yield* call("complete_bank_link", {
+      redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
     });
 
-    ids.push(link.account);
-  }
+    const ids: string[] = [];
 
-  // SAFETY: one linked account per given name, in order.
-  return ids as { readonly [Index in keyof Names]: string };
-});
+    for (const [index, account] of accounts.entries()) {
+      const link = yield* call("link_bank_account", {
+        connection: connection.id,
+        providerAccount: account.uid,
+        name: present(names[index]),
+        historyStart: day(60),
+      });
+
+      ids.push(link.account);
+    }
+
+    assert(isOnePerName(ids, names), "one linked account per given name");
+
+    return ids;
+  },
+);
 
 const sync = Effect.fnUntraced(function* sync(
   account?: string,
-  extra: Record<string, unknown> = {},
+  extra: Partial<BookInput<"sync_bank_accounts">> = {},
 ) {
-  return (yield* call("sync_bank_accounts", {
-    ...(account === undefined ? {} : { account }),
-    ...extra,
-  }))[0];
+  const [result] = yield* call(
+    "sync_bank_accounts",
+    account === undefined ? extra : { account, ...extra },
+  );
+
+  return result;
 });
 
 const balance = Effect.fnUntraced(function* balance(id: string) {
@@ -91,7 +105,7 @@ const rows = Effect.fnUntraced(function* rows(id: string) {
 });
 
 beforeEach(() =>
-  Effect.gen(function* setUp() {
+  Effect.gen(function* freshBank() {
     s = yield* scratch;
     fake = yield* startFakeBank;
     book = (yield* s.call("create_book", { name: "Probe" })).id;
@@ -116,8 +130,8 @@ describe("credentials", () => {
       expect(JSON.stringify(status)).not.toContain("PRIVATE KEY");
       const file = s.path.join(s.home, "bank", "enable-banking.pem");
       expect(yield* Effect.orDie(s.files.readFileString(file))).toBe(TEST_KEY);
-      expect((yield* Effect.orDie(s.files.stat(file))).mode & 0o077).toBe(0);
-      expect((yield* Effect.orDie(s.files.stat(s.path.join(s.home, "bank")))).mode & 0o077).toBe(0);
+      expect((yield* Effect.orDie(s.files.stat(file))).mode % 0o100).toBe(0);
+      expect((yield* Effect.orDie(s.files.stat(s.path.join(s.home, "bank")))).mode % 0o100).toBe(0);
     }),
   );
 
@@ -173,7 +187,8 @@ describe("credentials", () => {
         redirectUrl: REDIRECT,
       });
 
-      expect(error).toMatchObject({ _tag: "BankError", code: "UNAUTHORIZED" });
+      expect(error._tag).toBe("BankError");
+      expect(error).toHaveProperty("code", "UNAUTHORIZED");
       expect((yield* call("bank_status")).configured).toBe(false);
     }),
   );
@@ -192,7 +207,7 @@ describe("credentials", () => {
         call("begin_bank_link", { bank: "Erste Bank", country: "AT" }),
       );
 
-      expect(error).toMatchObject({ _tag: "BankError" });
+      expect(error._tag).toBe("BankError");
     }),
   );
 });
@@ -336,6 +351,12 @@ describe("linking", () => {
   );
 });
 
+const cardPayment = (id: string, back: number, cents: number, text: string) => ({
+  ...line(id, day(back), cents, "x"),
+  creditor: null,
+  remittance_information: [text],
+});
+
 describe("syncing", () => {
   beforeEach(setUp);
 
@@ -356,7 +377,7 @@ describe("syncing", () => {
       expect(first).toMatchObject({ status: "ok", added: 2, updated: 0, unchanged: 0 });
       expect(yield* balance(present(giro))).toBe(-1999 + 435);
       const listed = yield* rows(present(giro));
-      expect(listed.map((row) => row.amount).sort((a, b) => a - b)).toEqual([-1999, 435]);
+      expect(listed.map((row) => row.amount).toSorted((a, b) => a - b)).toEqual([-1999, 435]);
       expect(listed.every((row) => row.cleared)).toBe(true);
       const billa = present(listed.find((row) => row.amount === -1999));
       expect(billa.counterpart).toHaveProperty("id");
@@ -446,18 +467,12 @@ describe("syncing", () => {
     }),
   );
 
-  const card = (id: string, back: number, cents: number, text: string) => ({
-    ...line(id, day(back), cents, "x"),
-    creditor: null,
-    remittance_information: [text],
-  });
-
   it.effect("names a card payment's shop without the day and the minute", () =>
     Effect.gen(function* namesACardPaymentSShop() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [
-        card("C1", 3, -670, "TABAK TRAFIK 3219  K2   01.11. 22:26"),
-        card("C2", 2, -1150, "TABAK TRAFIK 2362  K2   03.11. 09:45"),
+        cardPayment("C1", 3, -670, "TABAK TRAFIK 3219  K2   01.11. 22:26"),
+        cardPayment("C2", 2, -1150, "TABAK TRAFIK 2362  K2   03.11. 09:45"),
       ];
       yield* sync(giro);
       const found = yield* rows(present(giro));
@@ -484,10 +499,10 @@ describe("syncing", () => {
       Effect.gen(function* takesEveryLineOfABooking() {
         const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
         erste.lines = [
-          card("AB1", 3, -2124, "Kontoführung"),
-          card("AB1", 3, -2, "Kest"),
-          card("AB1", 3, 6, "Habenzinsen"),
-          card(
+          cardPayment("AB1", 3, -2124, "Kontoführung"),
+          cardPayment("AB1", 3, -2, "Kest"),
+          cardPayment("AB1", 3, 6, "Habenzinsen"),
+          cardPayment(
             "AB1",
             3,
             0,
@@ -508,7 +523,7 @@ describe("syncing", () => {
   it.effect("keeps a renamed payee's name for the shop's later lines", () =>
     Effect.gen(function* keepsARenamedPayeeSName() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
-      erste.lines = [card("C1", 5, -670, "TABAK TRAFIK 3219  K2   01.11. 22:26")];
+      erste.lines = [cardPayment("C1", 5, -670, "TABAK TRAFIK 3219  K2   01.11. 22:26")];
       yield* sync(giro);
       const payee = (yield* call("list_payees")).find((each) => each.name === "Tabak Trafik");
       yield* call("update_payee", {
@@ -516,7 +531,7 @@ describe("syncing", () => {
         name: "Tabak Trafik Mila",
         renameImports: true,
       });
-      erste.lines.push(card("C2", 1, -650, "TABAK TRAFIK 3219  K2   07.11. 19:16"));
+      erste.lines.push(cardPayment("C2", 1, -650, "TABAK TRAFIK 3219  K2   07.11. 19:16"));
       expect(yield* sync(giro, { force: true })).toMatchObject({ added: 1 });
       const names = (yield* call("list_payees")).map((each) => each.name);
       expect(names, "no payee comes back under the old name").not.toContain("Tabak Trafik");
@@ -528,8 +543,8 @@ describe("syncing", () => {
     Effect.gen(function* sendsAMergedPayeeSLater() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [
-        card("C1", 5, -300, "SPAR         2361  K2   24.09. 19:24"),
-        card(
+        cardPayment("C1", 5, -300, "SPAR         2361  K2   24.09. 19:24"),
+        cardPayment(
           "C2",
           4,
           -400,
@@ -546,7 +561,7 @@ describe("syncing", () => {
         renameImports: true,
       });
       erste.lines.push(
-        card(
+        cardPayment(
           "C3",
           1,
           -500,
@@ -564,8 +579,8 @@ describe("syncing", () => {
     Effect.gen(function* namesAMergedPayeeAnewAnd() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [
-        card("C1", 5, -300, "SPAR         2361  K2   24.09. 19:24"),
-        card(
+        cardPayment("C1", 5, -300, "SPAR         2361  K2   24.09. 19:24"),
+        cardPayment(
           "C2",
           4,
           -400,
@@ -601,8 +616,8 @@ describe("syncing", () => {
       ]);
       yield* call("redo");
       erste.lines.push(
-        card("C3", 1, -500, "SPAR         2361  K2   07.11. 10:02"),
-        card(
+        cardPayment("C3", 1, -500, "SPAR         2361  K2   07.11. 10:02"),
+        cardPayment(
           "C4",
           1,
           -600,
@@ -618,8 +633,8 @@ describe("syncing", () => {
     Effect.gen(function* refusesAMergedPayeeSNew() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [
-        card("C1", 5, -300, "SPAR         2361  K2   24.09. 19:24"),
-        card("C2", 4, -400, "INTERSPAR    2361  K2   27.08. 15:49"),
+        cardPayment("C1", 5, -300, "SPAR         2361  K2   24.09. 19:24"),
+        cardPayment("C2", 4, -400, "INTERSPAR    2361  K2   27.08. 15:49"),
       ];
       yield* sync(giro);
       yield* call("create_payee", { name: "Hofer" });
@@ -650,8 +665,8 @@ describe("syncing", () => {
     Effect.gen(function* mergesWithoutTouchingTheRulesUnless() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [
-        card("C1", 5, -300, "SPAR         2361  K2   24.09. 19:24"),
-        card("C2", 4, -400, "INTERSPAR    2361  K2   27.08. 15:49"),
+        cardPayment("C1", 5, -300, "SPAR         2361  K2   24.09. 19:24"),
+        cardPayment("C2", 4, -400, "INTERSPAR    2361  K2   27.08. 15:49"),
       ];
       yield* sync(giro);
       const payees = yield* call("list_payees");
@@ -973,7 +988,7 @@ describe("what a review of the fetch found", () => {
             name: "Giro again",
           }),
         )).message,
-      ).toMatch(/already feeds/);
+      ).toMatch(/already feeds/u);
       expect((yield* call("list_accounts")).map((each) => each.name)).toEqual(["Giro"]);
     }),
   );
@@ -1117,7 +1132,10 @@ describe("transfers between two linked accounts", () => {
         expect(row.counterpart).toMatchObject({ kind: "transfer" });
         expect(yield* rows(main)).toHaveLength(1);
         const tx = yield* call("get_transaction", { id: row.transactionId });
-        expect(tx.postings.map((each) => each.importedId).sort()).toEqual(["E1", "R1"]);
+        expect(tx.postings.map((each) => present(each.importedId)).toSorted()).toEqual([
+          "E1",
+          "R1",
+        ]);
       }),
     );
   }
@@ -1131,7 +1149,10 @@ describe("transfers between two linked accounts", () => {
       const from = present((yield* rows(giro))[0]);
       const to = present((yield* rows(main))[0]);
       const made = yield* call("make_transfer", { from: from.transactionId, to: to.transactionId });
-      expect(made.postings.map((each) => each.importedId).sort()).toEqual(["E1", "R1"]);
+      expect(made.postings.map((each) => present(each.importedId)).toSorted()).toEqual([
+        "E1",
+        "R1",
+      ]);
       expect(yield* sync(giro)).toMatchObject({ added: 0, unchanged: 1 });
       expect(yield* sync(main)).toMatchObject({ added: 0, unchanged: 1 });
       expect(yield* balance(giro)).toBe(-10_000);
@@ -1261,13 +1282,14 @@ describe("what a bank refuses", () => {
     }),
   );
 });
+
 const pass = (at: number) =>
   syncDueBankAccounts(at).pipe(Effect.provide(Books.layer({ home: s.home })));
 
+const fetches = () => fake.requests.filter((each) => each.path.includes("/transactions")).length;
+
 describe("fetching by itself", () => {
   beforeEach(setUp);
-  const fetches = () => fake.requests.filter((each) => each.path.includes("/transactions")).length;
-
   it.live("rests after a failure, so an outage does not use up the day's fetches", () =>
     Effect.gen(function* restsAfterAFailureSoAn() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
@@ -1327,17 +1349,30 @@ describe("fetching by itself", () => {
   );
 });
 
+const KeptLine = Schema.StructWithRest(Schema.Struct({ line: Schema.Json }), [
+  Schema.Record(Schema.String, Schema.Json),
+]);
+
+const decodeSeenImports = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      imported_id: Schema.String,
+      line: Schema.NullOr(Schema.fromJsonString(KeptLine)),
+    }),
+  ),
+);
+
+const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
+
 const keptLines = (account: string, id: string = book) => {
   const file = new DatabaseSync(s.path.join(s.home, "books", `${id}.sqlite`));
 
   try {
-    const found = file
-      .prepare("SELECT imported_id, line FROM seen_imports WHERE account_id = ?")
-      .all(account) as { imported_id: string; line: string | null }[];
-
-    return Object.fromEntries(
-      found.map((row) => [row.imported_id, row.line === null ? null : JSON.parse(row.line)]),
+    const found = decodeSeenImports(
+      file.prepare("SELECT imported_id, line FROM seen_imports WHERE account_id = ?").all(account),
     );
+
+    return Object.fromEntries(found.map((row) => [row.imported_id, row.line]));
   } finally {
     file.close();
   }
@@ -1349,7 +1384,7 @@ const forgetLines = () => {
   file.close();
 };
 
-const asSent = (sent: unknown) => JSON.parse(JSON.stringify(sent));
+const asSent = (sent: FakeLine | undefined) => decodeJson(JSON.stringify(present(sent)));
 
 describe("the line the bank sent", () => {
   beforeEach(setUp);
@@ -1393,7 +1428,7 @@ describe("the line the bank sent", () => {
       yield* sync(giro);
       erste.lines = [line("E1", day(3), -9999, "Tabak Trafik")];
       expect(yield* sync(giro)).toMatchObject({ conflicts: 1 });
-      expect(keptLines(present(giro)).E1.line).toEqual(asSent(sent));
+      expect(keptLines(present(giro)).E1?.line).toEqual(asSent(sent));
     }),
   );
 
@@ -1411,8 +1446,8 @@ describe("the line the bank sent", () => {
         dismissed: 1,
       });
       const kept = keptLines(present(giro));
-      expect(kept.E1.line).toEqual(asSent(sent));
-      expect(kept.E2.line).toEqual(asSent(erste.lines[1]));
+      expect(kept.E1?.line).toEqual(asSent(sent));
+      expect(kept.E2?.line).toEqual(asSent(erste.lines[1]));
     }),
   );
 
@@ -1423,9 +1458,9 @@ describe("the line the bank sent", () => {
       yield* sync(giro);
       yield* call("undo");
       expect(yield* rows(present(giro))).toHaveLength(0);
-      expect(keptLines(present(giro)).E1.line).toEqual(asSent(sent));
+      expect(keptLines(present(giro)).E1?.line).toEqual(asSent(sent));
       yield* call("redo");
-      expect(keptLines(present(giro)).E1.line).toEqual(asSent(sent));
+      expect(keptLines(present(giro)).E1?.line).toEqual(asSent(sent));
     }),
   );
 
@@ -1452,7 +1487,7 @@ describe("the line the bank sent", () => {
         "E1",
       );
       expect(yield* call("list_dismissed_imports", { account: giro })).toEqual([]);
-      expect(keptLines(present(giro)).E1.line).toEqual(asSent(sent));
+      expect(keptLines(present(giro)).E1?.line).toEqual(asSent(sent));
     }),
   );
 
@@ -1497,13 +1532,13 @@ describe("the line the bank sent", () => {
       yield* call("restore_dismissed_imports", { account: giro, importedIds: ["E1"] });
       const back = present((yield* rows(present(giro)))[0]);
       expect(back).toMatchObject({ amount: -1150, date: day(3), payee: "Tabak Trafik" });
-      expect(keptLines(present(giro)).E1.line).toEqual(asSent(sent));
+      expect(keptLines(present(giro)).E1?.line).toEqual(asSent(sent));
       expect(yield* call("list_dismissed_imports", { account: giro })).toEqual([]);
 
       yield* call("undo");
       expect(yield* rows(present(giro))).toHaveLength(0);
       expect(yield* call("list_dismissed_imports", { account: giro })).toHaveLength(1);
-      expect(keptLines(present(giro)).E1.line).toEqual(asSent(sent));
+      expect(keptLines(present(giro)).E1?.line).toEqual(asSent(sent));
     }),
   );
 
@@ -1520,7 +1555,7 @@ describe("the line the bank sent", () => {
       ).toEqual({ restored: 1 });
       expect(yield* rows(present(giro))).toHaveLength(0);
       expect(yield* sync(giro)).toMatchObject({ added: 1 });
-      expect(keptLines(present(giro)).E1.line).toEqual(asSent(sent));
+      expect(keptLines(present(giro)).E1?.line).toEqual(asSent(sent));
     }),
   );
 
@@ -1531,8 +1566,9 @@ describe("the line the bank sent", () => {
         sent,
         {
           ...line("E2", day(2), -500, "SECRET SHOP"),
+          // @ts-expect-error -- A bank can send a line that breaks its own contract.
           transaction_amount: "not an amount",
-        } as never,
+        },
       ];
       const result = yield* sync(giro);
       expect(result).toMatchObject({ status: "failed", added: 0 });
@@ -1570,10 +1606,11 @@ describe("backups", () => {
       });
 
       expect(present(tx.postings.find((each) => each.accountId === giro)).importedId).toBe("E1");
-      expect(keptLines(present(giro), id).E1.line).toEqual(asSent(erste.lines[0]));
+      expect(keptLines(present(giro), id).E1?.line).toEqual(asSent(erste.lines[0]));
     }),
   );
 });
+
 const rent = (id: string, back: number) =>
   line(id, day(back), -90_000, "Hausverwaltung", {
     creditor_account: { iban: "AT61 1904 3002 3457 3201" },
@@ -1582,6 +1619,7 @@ const rent = (id: string, back: number) =>
 
 describe("rules on the counterparty's account", () => {
   beforeEach(setUp);
+
   const landlordRule = Effect.fnUntraced(function* landlordRule(actions: readonly RuleAction[]) {
     return yield* call("create_rule", {
       conditions: [{ field: "counterparty_account", op: "is", value: "at61 1904 3002 3457 3201" }],
@@ -1656,7 +1694,7 @@ describe("rules on the counterparty's account", () => {
       const notes = yield* Effect.forEach(
         listed,
         Effect.fnUntraced(function* notes(row) {
-          return (yield* call("get_transaction", { id: row.transactionId })).notes as string;
+          return (yield* call("get_transaction", { id: row.transactionId })).notes;
         }),
         { concurrency: "unbounded" },
       );
@@ -1724,10 +1762,10 @@ describe("rules on the counterparty's account", () => {
   );
 });
 
+const creditorAt = (iban: string) => ({ creditor_account: { iban } });
+
 describe("rules suggested from account numbers", () => {
   beforeEach(setUp);
-
-  const to = (iban: string) => ({ creditor_account: { iban } });
 
   const suggestions = Effect.fnUntraced(function* suggestions() {
     return (yield* call("suggest_account_rules")).suggestions;
@@ -1737,17 +1775,17 @@ describe("rules suggested from account numbers", () => {
     Effect.gen(function* offersAPayeeRuleForAn() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [
-        line("E1", day(40), -90_000, "Hausverwaltung", to("AT61 1904")),
-        line("E2", day(10), -90_000, "Hausverwaltung", to("AT611904")),
+        line("E1", day(40), -90_000, "Hausverwaltung", creditorAt("AT61 1904")),
+        line("E2", day(10), -90_000, "Hausverwaltung", creditorAt("AT611904")),
         line("C1", day(9), -1150, "Tabak Trafik", {
           creditor_account: { other: { identification: "2099000000000000" } },
         }),
         line("C2", day(8), -2000, "Billa", {
           creditor_account: { other: { identification: "2099000000000000" } },
         }),
-        line("K1", day(7), -3000, "Klarna Zalando", to("DE00KLARNA")),
-        line("K2", day(6), -4000, "Klarna Ikea", to("DE00KLARNA")),
-        line("O1", day(5), -500, "Once", to("AT00ONCE")),
+        line("K1", day(7), -3000, "Klarna Zalando", creditorAt("DE00KLARNA")),
+        line("K2", day(6), -4000, "Klarna Ikea", creditorAt("DE00KLARNA")),
+        line("O1", day(5), -500, "Once", creditorAt("AT00ONCE")),
       ];
       yield* sync(giro);
       const [only, ...rest] = yield* suggestions();
@@ -1766,7 +1804,7 @@ describe("rules suggested from account numbers", () => {
       });
       expect(yield* suggestions(), "a rule now covers it").toEqual([]);
 
-      erste.lines.push(line("E3", day(1), -90_000, "HV Immobilien GmbH", to("AT611904")));
+      erste.lines.push(line("E3", day(1), -90_000, "HV Immobilien GmbH", creditorAt("AT611904")));
       yield* sync(giro, { force: true });
 
       const latest = present(
@@ -1785,7 +1823,7 @@ describe("rules suggested from account numbers", () => {
         const ownRevolut: FakeAccount = { ...revolut, iban: "LT12 3456", lines: [] };
         const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
         const [main] = yield* connect("Revolut", [ownRevolut], ["Main"]);
-        erste.lines = [line("E1", day(3), -10_000, "Revolut", to("LT123456"))];
+        erste.lines = [line("E1", day(3), -10_000, "Revolut", creditorAt("LT123456"))];
         ownRevolut.lines = [
           line("R1", day(2), 10_000, "Top-up", { debtor_account: { iban: "AT001" } }),
         ];
@@ -1824,8 +1862,8 @@ describe("rules suggested from account numbers", () => {
     Effect.gen(function* dismissingAnAccountNumberKeepsIt() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [
-        line("E1", day(40), -90_000, "Hausverwaltung", to("AT611904")),
-        line("E2", day(10), -90_000, "Hausverwaltung", to("AT611904")),
+        line("E1", day(40), -90_000, "Hausverwaltung", creditorAt("AT611904")),
+        line("E2", day(10), -90_000, "Hausverwaltung", creditorAt("AT611904")),
       ];
       yield* sync(giro);
       expect(yield* suggestions()).toHaveLength(1);

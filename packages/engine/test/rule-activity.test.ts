@@ -41,14 +41,16 @@ const payee = Effect.fnUntraced(function* payee(name: string) {
   return (yield* call("create_payee", { name })).id;
 });
 
-const spend = (name: string | null, date: string, category: string | null = food, amount = -1000) =>
-  call("create_transaction", {
-    account: checking,
-    date,
-    amount,
-    payee: name,
-    ...(category === null ? {} : { category }),
-  });
+const spend = (
+  name: string | null,
+  date: string,
+  category: string | null = food,
+  amount = -1000,
+) => {
+  const spent = { account: checking, date, amount, payee: name };
+
+  return call("create_transaction", category === null ? spent : { ...spent, category });
+};
 
 const rule = (
   conditions: readonly RuleCondition[],
@@ -106,9 +108,9 @@ describe("rule_activity matches", () => {
         amount: -500,
         transferAccount: savings,
       });
-      const preview: any = yield* call("preview_rule", { rule: id, limit: 1 });
+      const preview = yield* call("preview_rule", { rule: id, limit: 1 });
       expect(preview.rows).toHaveLength(1);
-      expect(preview.rows[0].accountId).toBe(savings);
+      expect(present(preview.rows[0]).accountId).toBe(savings);
     }),
   );
 
@@ -127,13 +129,10 @@ describe("rule_activity matches", () => {
 
   it.effect("counts a split once, and matches conditions together on one line", () =>
     Effect.gen(function* countsASplitOnceAndMatches() {
-      const both = yield* rule(
-        [
-          { field: "category", op: "is", value: food },
-          { field: "amount", op: "is", value: -300 },
-        ],
-        undefined,
-      );
+      const both = yield* rule([
+        { field: "category", op: "is", value: food },
+        { field: "amount", op: "is", value: -300 },
+      ]);
 
       const never = yield* rule([
         { field: "category", op: "is", value: bills },
@@ -178,64 +177,67 @@ describe("rule_activity matches", () => {
         transferAccount: savings,
       });
 
-      const shapes: readonly { conditions: RuleCondition[]; conditionsOp?: "and" | "or" }[] = [
-        { conditions: [{ field: "payee", op: "is", value: grocer }] },
-        { conditions: [{ field: "payee", op: "is", value: null }] },
-        { conditions: [{ field: "payee", op: "isNot", value: grocer }] },
-        { conditions: [{ field: "payee", op: "oneOf", value: [grocer, landlord] }] },
-        { conditions: [{ field: "payee", op: "notOneOf", value: [grocer] }] },
-        { conditions: [{ field: "payee", op: "contains", value: "grocer" }] },
-        { conditions: [{ field: "payee", op: "matches", value: "^land" }] },
-        { conditions: [{ field: "account", op: "is", value: savings }] },
-        { conditions: [{ field: "account", op: "offBudget", value: null }] },
-        { conditions: [{ field: "category", op: "is", value: food }] },
-        { conditions: [{ field: "category", op: "is", value: null }] },
-        { conditions: [{ field: "category", op: "isNot", value: null }] },
-        { conditions: [{ field: "amount", op: "lt", value: -5000 }] },
-        { conditions: [{ field: "amount_inflow", op: "gt", value: 1000 }] },
-        { conditions: [{ field: "notes", op: "hasTags", value: "#tax" }] },
-        { conditions: [{ field: "date", op: "is", value: addMonths(thisMonth, -1) }] },
-        {
-          conditions: [
-            { field: "payee", op: "is", value: landlord },
-            { field: "account", op: "is", value: savings },
-          ],
-        },
-        {
-          conditionsOp: "or",
-          conditions: [
-            { field: "payee", op: "is", value: grocer },
-            { field: "payee", op: "is", value: landlord },
-          ],
-        },
-        {
-          conditionsOp: "or",
-          conditions: [
-            { field: "payee", op: "is", value: grocer },
-            { field: "amount", op: "gt", value: 0 },
-          ],
-        },
-        { conditions: [] },
-      ];
+      const conditionSets: readonly { conditions: RuleCondition[]; conditionsOp?: "and" | "or" }[] =
+        [
+          { conditions: [{ field: "payee", op: "is", value: grocer }] },
+          { conditions: [{ field: "payee", op: "is", value: null }] },
+          { conditions: [{ field: "payee", op: "isNot", value: grocer }] },
+          { conditions: [{ field: "payee", op: "oneOf", value: [grocer, landlord] }] },
+          { conditions: [{ field: "payee", op: "notOneOf", value: [grocer] }] },
+          { conditions: [{ field: "payee", op: "contains", value: "grocer" }] },
+          { conditions: [{ field: "payee", op: "matches", value: "^land" }] },
+          { conditions: [{ field: "account", op: "is", value: savings }] },
+          { conditions: [{ field: "account", op: "offBudget", value: null }] },
+          { conditions: [{ field: "category", op: "is", value: food }] },
+          { conditions: [{ field: "category", op: "is", value: null }] },
+          { conditions: [{ field: "category", op: "isNot", value: null }] },
+          { conditions: [{ field: "amount", op: "lt", value: -5000 }] },
+          { conditions: [{ field: "amount_inflow", op: "gt", value: 1000 }] },
+          { conditions: [{ field: "notes", op: "hasTags", value: "#tax" }] },
+          { conditions: [{ field: "date", op: "is", value: addMonths(thisMonth, -1) }] },
+          {
+            conditions: [
+              { field: "payee", op: "is", value: landlord },
+              { field: "account", op: "is", value: savings },
+            ],
+          },
+          {
+            conditionsOp: "or",
+            conditions: [
+              { field: "payee", op: "is", value: grocer },
+              { field: "payee", op: "is", value: landlord },
+            ],
+          },
+          {
+            conditionsOp: "or",
+            conditions: [
+              { field: "payee", op: "is", value: grocer },
+              { field: "amount", op: "gt", value: 0 },
+            ],
+          },
+          { conditions: [] },
+        ];
 
-      for (const shape of shapes) {
-        const { id } = yield* rule(shape.conditions, undefined, {
-          conditionsOp: shape.conditionsOp ?? "and",
+      for (const given of conditionSets) {
+        const { id } = yield* rule(given.conditions, undefined, {
+          conditionsOp: given.conditionsOp ?? "and",
         });
 
         const preview = yield* call("preview_rule", { rule: id });
         const expected = new Set(preview.rows.map((each) => each.transactionId));
         expect(
-          { shape, count: present(yield* row(id)).totalMatches },
+          { given, count: present(yield* row(id)).totalMatches },
           "The index is only an optimization: every kind of condition must count what preview_rule does.",
         ).toEqual({
-          shape,
+          given,
           count: expected.size,
         });
       }
     }),
   );
 });
+
+const daysAgo = (days: number) => addDays(today(), -days);
 
 describe("rule_activity totals", () => {
   it.effect("covers transactions that can carry a category, and counts as the register does", () =>
@@ -257,7 +259,7 @@ describe("rule_activity totals", () => {
       expect(summary.uncategorized).toBe(1);
       expect(summary.active).toBe(1);
       expect(summary.previous).toBeNull();
-      const register: any = yield* call("list_transactions", { uncategorized: true });
+      const register = yield* call("list_transactions", { uncategorized: true });
       expect(register.total).toBe(1);
     }),
   );
@@ -266,8 +268,6 @@ describe("rule_activity totals", () => {
     Effect.gen(function* countsAsManyDaysBeforeThe() {
       const id = yield* payee("Grocer");
       yield* setter(id);
-
-      const daysAgo = (days: number) => addDays(today(), -days);
 
       yield* spend("Grocer", daysAgo(11));
       yield* spend("Grocer", daysAgo(21));
@@ -419,7 +419,7 @@ describe("rule_activity problems", () => {
     Effect.gen(function* doesNotCallAScheduleS() {
       yield* spend("Other", dayIn(1));
 
-      const schedule: any = yield* call("create_schedule", {
+      const schedule = yield* call("create_schedule", {
         name: "Rent",
         payee: "Landlord",
         account: checking,
@@ -438,8 +438,13 @@ describe("rule_activity problems", () => {
 
   it.effect("names hidden categories, hidden groups, closed accounts and what is gone", () =>
     Effect.gen(function* namesHiddenCategoriesHiddenGroupsClosed() {
-      const groups: any = yield* call("list_categories", {});
-      const hidden = yield* call("create_category", { name: "Hidden", groupId: groups[0].id });
+      const groups = yield* call("list_categories", {});
+
+      const hidden = yield* call("create_category", {
+        name: "Hidden",
+        groupId: present(groups[0]).id,
+      });
+
       yield* call("update_category", { id: hidden.id, hidden: true });
       const closed = (yield* call("create_account", { name: "Old" })).id;
       yield* call("create_transaction", { account: closed, date: dayIn(9), amount: -100 });
@@ -578,7 +583,7 @@ describe("a preview's count of transactions", () => {
         [{ op: "delete-transaction" }],
       );
 
-      const preview: any = yield* call("preview_rule", { rule: id });
+      const preview = yield* call("preview_rule", { rule: id });
       expect(preview.total).toBe(3);
       expect(preview.transactions).toBe(2);
       expect(present(yield* row(id)).totalMatches).toBe(2);
@@ -619,7 +624,7 @@ describe("duplicates compare actions exactly", () => {
 
 describe("update_rule on a schedule's rule", () => {
   const schedule = Effect.fnUntraced(function* schedule() {
-    const made: any = yield* call("create_schedule", {
+    const made = yield* call("create_schedule", {
       name: "Rent",
       payee: "Landlord",
       account: checking,
@@ -681,7 +686,7 @@ describe("update_rule on a schedule's rule", () => {
     Effect.gen(function* letsItsOtherConditionsActionsAnd() {
       const { own } = yield* schedule();
 
-      const updated: any = yield* call("update_rule", {
+      const updated = yield* call("update_rule", {
         id: own.id,
         stage: "post",
         conditions: [...own.conditions, { field: "notes", op: "contains", value: "rent" }],
@@ -697,7 +702,7 @@ describe("update_rule on a schedule's rule", () => {
     Effect.gen(function* leavesTheScheduleSOwnUpdates() {
       const { made } = yield* schedule();
 
-      const moved: any = yield* call("update_schedule", {
+      const moved = yield* call("update_schedule", {
         id: made.id,
         payee: "New landlord",
         amount: -80_000,
@@ -706,7 +711,7 @@ describe("update_rule on a schedule's rule", () => {
 
       expect(moved.payee).toBe("New landlord");
       const plain = yield* rule([{ field: "notes", op: "contains", value: "x" }]);
-      const changed: any = yield* call("update_rule", { id: plain.id, conditions: [] });
+      const changed = yield* call("update_rule", { id: plain.id, conditions: [] });
       expect(changed.conditions).toEqual([]);
     }),
   );

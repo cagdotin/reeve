@@ -5,7 +5,7 @@ import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { dropFromRules, moveInRules, namedInRule } from "./rule-references.ts";
-import type { RuleItem } from "./rule-references.ts";
+import { blankToNull } from "./text.ts";
 
 const payeeRows = (db: Db, where?: ReturnType<typeof eq>) =>
   db
@@ -50,8 +50,6 @@ export const payeeIdFor = (db: Db, name: string | null | undefined): string | nu
   return id;
 };
 
-const cleanDescription = (description: string | null) => description?.trim() || null;
-
 export const createPayee = (
   book: Book,
   input: { readonly name: string; readonly description?: string | null },
@@ -61,7 +59,7 @@ export const createPayee = (
   if (input.description !== undefined) {
     book.db
       .update(t.payees)
-      .set({ description: cleanDescription(input.description) })
+      .set({ description: blankToNull(input.description) })
       .where(eq(t.payees.id, id))
       .run();
   }
@@ -106,7 +104,7 @@ export const updatePayee = (
   }
 
   if (input.description !== undefined) {
-    change.description = cleanDescription(input.description);
+    change.description = blankToNull(input.description);
   }
 
   if (input.favorite !== undefined) {
@@ -123,8 +121,6 @@ export const updatePayee = (
 
   return getPayee(book.db, input.id);
 };
-
-export type { RuleItem };
 
 export const payeesNamedBy = (rule: typeof t.rules.$inferSelect): ReadonlySet<string> =>
   namedInRule(rule, "payee");
@@ -147,9 +143,12 @@ export const mergePayees = (
     .where(inArray(t.transactions.payeeId, others))
     .run();
   moveInRules(book.db, "payee", new Set(others), input.target);
-  const description = target.description ?? merged.find((each) => each.description)?.description;
 
-  if (description !== target.description && description !== undefined) {
+  const description = merged.find(
+    (each) => each.description !== null && each.description !== "",
+  )?.description;
+
+  if (target.description === null && description !== undefined) {
     book.db.update(t.payees).set({ description }).where(eq(t.payees.id, input.target)).run();
   }
 

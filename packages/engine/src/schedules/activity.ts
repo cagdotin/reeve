@@ -9,7 +9,9 @@ import {
 } from "@reeve/contract/rules";
 import { addMonths } from "date-fns";
 import { asc } from "drizzle-orm";
+import { Predicate, Schema } from "effect";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
 import type { AccountScope } from "../ledger/account-scope.ts";
@@ -72,29 +74,38 @@ export const perYear = (config: RecurConfig): number => {
   return new Set(dates).size / years;
 };
 
-interface Line {
-  readonly id: string;
-  readonly date: string;
-  readonly amount: number;
-  readonly schedule: string | null;
-  readonly payee: string | null;
-  readonly account: string;
-}
+const Lines = rowReader(
+  Schema.Struct({
+    id: Schema.String,
+    date: Schema.Finite,
+    amount: Schema.Finite,
+    schedule: Schema.NullOr(Schema.String),
+    payee: Schema.NullOr(Schema.String),
+    account: Schema.String,
+  }),
+);
 
-const linesSince = (book: Book, since: string): Line[] =>
-  (
-    book.client
-      .prepare(
-        `SELECT t.id, t.date, p.amount, t.schedule_id AS schedule, t.payee_id AS payee,
+const Ids = rowReader(Schema.Struct({ id: Schema.String }));
+
+const Totals = rowReader(Schema.Struct({ id: Schema.String, total: Schema.Finite }));
+
+const Names = rowReader(Schema.Struct({ id: Schema.String, name: Schema.String }));
+
+const linesSince = (book: Book, since: string) =>
+  Lines.all(
+    book.client.prepare(
+      `SELECT t.id, t.date, p.amount, t.schedule_id AS schedule, t.payee_id AS payee,
            p.account_id AS account
          FROM transactions t
          JOIN postings p ON p.transaction_id = t.id
          JOIN accounts a ON a.id = p.account_id AND a.type IN ('asset', 'liability')
          WHERE t.date >= ? AND (t.schedule_id IS NOT NULL OR t.payee_id IS NOT NULL)
          ORDER BY t.date, t.created_at`,
-      )
-      .all(dayToInt(since)) as (Omit<Line, "date"> & { date: number })[]
+    ),
+    dayToInt(since),
   ).map((row) => ({ ...row, date: intToDay(row.date) }));
+
+type Line = ReturnType<typeof linesSince>[number];
 
 const stretchedBack = (date: RecurConfig, since: string): RecurConfig => {
   const { endMode: _mode, endOccurrences: _count, endDate: _end, ...open } = date;
@@ -130,6 +141,29 @@ const pastDates = (date: DateValue, since: string, today: string) => {
   return [];
 };
 
+const chargesOf = (
+  schedule: LoadedSchedule,
+  linked: readonly Line[],
+  matched: readonly Line[],
+): ScheduleActivity["charges"] => {
+  const inAccount = linked.filter(
+    (line) => schedule.accountId === null || line.account === schedule.accountId,
+  );
+
+  return [
+    ...inAccount.map((line) => ({ line, linked: true })),
+    ...matched.map((line) => ({ line, linked: false })),
+  ]
+    .toSorted((a, b) => a.line.date.localeCompare(b.line.date))
+    .slice(-CHARGES_KEPT)
+    .map(({ line, linked: isLinked }) => ({
+      id: line.id,
+      date: line.date,
+      amount: line.amount,
+      linked: isLinked,
+    }));
+};
+
 const plausible = (amount: number, expected: number) =>
   Math.sign(amount) === Math.sign(expected) &&
   Math.abs(amount - expected) <= Math.abs(expected) * PLAUSIBLE;
@@ -139,6 +173,10 @@ const matchedLines = (
   dates: readonly string[],
   expected: number,
 ): Line[] => {
+  if (expected === 0) {
+    return [];
+  }
+
   const taken = new Set<string>();
 
   for (const date of dates) {
@@ -173,19 +211,19 @@ const asExpected = (schedule: LoadedSchedule, amount: number) => {
     return true;
   }
 
-  if (schedule.amount.op === "isbetween") {
-    const [low, high] = sortNumbers(schedule.amount.value.num1, schedule.amount.value.num2);
+  const { op, value } = schedule.amount;
 
-    return amount >= low && amount <= high;
+  if (!Predicate.isNumber(value)) {
+    const [low, high] = sortNumbers(value.num1, value.num2);
+
+    return op === "isbetween" && amount >= low && amount <= high;
   }
 
-  if (schedule.amount.op === "is") {
-    return amount === schedule.amount.value;
+  if (op === "isapprox") {
+    return Math.abs(amount - value) <= getApproxNumberThreshold(value);
   }
 
-  const { value } = schedule.amount;
-
-  return Math.abs(amount - value) <= getApproxNumberThreshold(value);
+  return op === "is" && amount === value;
 };
 
 const driftOf = (
@@ -318,9 +356,7 @@ export const scheduleActivity = (
   const upcoming = input.upcomingLength ?? DEFAULT_UPCOMING_SCHEDULE_DAYS;
 
   const closed = new Set(
-    (book.client.prepare("SELECT id FROM accounts WHERE closed = 1").all() as { id: string }[]).map(
-      (row) => row.id,
-    ),
+    Ids.all(book.client.prepare("SELECT id FROM accounts WHERE closed = 1")).map((row) => row.id),
   );
 
   const everySchedule = book.db
@@ -351,21 +387,17 @@ export const scheduleActivity = (
   );
 
   const linkedTotals = new Map(
-    (
-      book.client
-        .prepare(
-          `SELECT schedule_id AS id, count(*) AS total FROM transactions
+    Totals.all(
+      book.client.prepare(
+        `SELECT schedule_id AS id, count(*) AS total FROM transactions
            WHERE schedule_id IS NOT NULL GROUP BY schedule_id`,
-        )
-        .all() as { id: string; total: number }[]
+      ),
     ).map((row) => [row.id, row.total]),
   );
 
   const names = new Map(
-    (
-      book.client
-        .prepare("SELECT id, name FROM accounts WHERE type IN ('expense', 'income')")
-        .all() as { id: string; name: string }[]
+    Names.all(
+      book.client.prepare("SELECT id, name FROM accounts WHERE type IN ('expense', 'income')"),
     ).map((row) => [row.id, row.name]),
   );
 
@@ -382,29 +414,13 @@ export const scheduleActivity = (
     const schedule = toSchedule(book.db, each, upcoming, today);
     const expected = getScheduledAmount(each.amount?.value);
 
-    const linked = (linkedOf.get(each.row.id) ?? []).filter(
-      (line) => each.accountId === null || line.account === each.accountId,
-    );
-
     const dates = each.date === null ? [] : pastDates(each.date, since, today);
 
-    const unlinked =
-      each.payeeId === null || each.accountId === null || expected === 0
-        ? []
-        : matchedLines(unlinkedOf.get(`${each.payeeId}:${each.accountId}`) ?? [], dates, expected);
-
-    const charges = [
-      ...linked.map((line) => ({ line, linked: true })),
-      ...unlinked.map((line) => ({ line, linked: false })),
-    ]
-      .toSorted((a, b) => a.line.date.localeCompare(b.line.date))
-      .slice(-CHARGES_KEPT)
-      .map(({ line, linked: isLinked }) => ({
-        id: line.id,
-        date: line.date,
-        amount: line.amount,
-        linked: isLinked,
-      }));
+    const charges = chargesOf(
+      each,
+      linkedOf.get(each.row.id) ?? [],
+      matchedLines(unlinkedOf.get(`${each.payeeId}:${each.accountId}`) ?? [], dates, expected),
+    );
 
     const posts = each.accountId === null || !closed.has(each.accountId);
     const coming = posts ? openDates(each, schedule.status, yearEnd) : [];

@@ -18,8 +18,10 @@ export const GRAPH_LAYER_ORDER: readonly GraphLayer[] = [
   "category",
 ];
 
+const GRAPH_LAYERS: ReadonlySet<string> = new Set(GRAPH_LAYER_ORDER);
+
 export const isGraphLayer = (value: unknown): value is GraphLayer =>
-  Predicate.isString(value) && (GRAPH_LAYER_ORDER as readonly string[]).includes(value);
+  Predicate.isString(value) && GRAPH_LAYERS.has(value);
 
 export const SpecialNodeKeys = {
   ToBudget: "to_budget",
@@ -51,7 +53,12 @@ export interface NodeData {
 
 export type Graph = Map<NodeKey, NodeData>;
 
-type TooltipInfoMap = Map<NodeKey, Map<NodeKey, { name: string; value: number }[]>>;
+interface TooltipInfo {
+  readonly name: string;
+  readonly value: number;
+}
+
+type TooltipInfoMap = Map<NodeKey, Map<NodeKey, TooltipInfo[]>>;
 
 export interface CategoryEntry {
   readonly categoryGroup: string;
@@ -163,7 +170,7 @@ export const hasParent = (graph: Graph, key: NodeKey): boolean => {
 export const hasChild = (node: NodeData): boolean => node.to.size > 0;
 
 export const nodesInLayer = (graph: Graph, layer: GraphLayer): NodeKey[] =>
-  [...graph].filter(([, data]) => data.type === layer).map(([key]) => key);
+  [...graph].flatMap(([key, data]) => (data.type === layer ? [key] : []));
 
 export const getCategoryGroup = (graph: Graph, key: NodeKey) =>
   [...graph].find(([, data]) => data.to.has(key) && data.type === "category_group");
@@ -200,7 +207,8 @@ const layersOf = (graph: Graph): Map<NodeKey, number> => {
     }
 
     if (lowlink.get(key) === visited.get(key)) {
-      const component = components++;
+      const component = components;
+      components += 1;
       let popped: NodeKey | undefined;
 
       do {
@@ -347,6 +355,9 @@ export const createBudgetGraph = (
   return graph;
 };
 
+const counterpartyOf = ({ payeeName, category }: CategoryEntry) =>
+  payeeName === undefined || payeeName === "" ? category : payeeName;
+
 export const createTransactionsGraph = (
   categoryData: readonly CategoryEntry[],
   transferData?: readonly TransferPair[],
@@ -379,13 +390,7 @@ export const createTransactionsGraph = (
     if (entry.isIncome) {
       if (entry.isNegative) {
         addAccount(entry.accountId, entry.accountName);
-        addNodeWithLabel(
-          graph,
-          negativeKey,
-          "category_group",
-          entry.payeeName || entry.category,
-          true,
-        );
+        addNodeWithLabel(graph, negativeKey, "category_group", counterpartyOf(entry), true);
         addValueToLink(graph, entry.accountId, negativeKey, entry.value);
       } else {
         addNode(graph, entry.categoryId, "income_category", entry.category);
@@ -404,7 +409,7 @@ export const createTransactionsGraph = (
       addValueToLink(graph, entry.accountId, entry.categoryGroupId, entry.value);
       addValueToLink(graph, entry.categoryGroupId, entry.categoryId, entry.value);
     } else {
-      addNode(graph, negativeKey, "income_category", entry.payeeName || entry.category);
+      addNode(graph, negativeKey, "income_category", counterpartyOf(entry));
       addAccount(entry.accountId, entry.accountName);
       addValueToLink(graph, negativeKey, entry.accountId, entry.value);
     }
@@ -424,7 +429,7 @@ export const createTransactionsGraph = (
 export const aggregateTransferPairs = (rows: readonly TransferEntry[]): TransferPair[] => {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const names = new Map(rows.map((row) => [row.accountId, row.accountName]));
-  const pairs = new Map<string, number>();
+  const pairs = new Map<string, { first: string; second: string; value: number }>();
 
   for (const from of rows) {
     const to = byId.get(from.transferId);
@@ -433,27 +438,32 @@ export const aggregateTransferPairs = (rows: readonly TransferEntry[]): Transfer
       continue;
     }
 
-    const [first, second] = [from.accountId, to.accountId].toSorted();
+    const [first, second] = [from.accountId, to.accountId];
     const key = `${first}|${second}`;
-    const source = from.amount < 0 ? from.accountId : to.accountId;
-    pairs.set(key, (pairs.get(key) ?? 0) + (source === first ? 1 : -1) * Math.abs(from.amount));
+    const pair = pairs.get(key) ?? { first, second, value: 0 };
+    const source = from.amount < 0 ? first : second;
+    pair.value += (source === first ? 1 : -1) * Math.abs(from.amount);
+    pairs.set(key, pair);
   }
 
-  return [...pairs]
-    .filter(([, value]) => value !== 0)
-    .map(([key, value]) => {
-      const [first, second] = key.split("|") as [string, string];
-      const fromAccountId = value > 0 ? first : second;
-      const toAccountId = value > 0 ? second : first;
+  return [...pairs.values()].flatMap(({ first, second, value }) => {
+    if (value === 0) {
+      return [];
+    }
 
-      return {
+    const fromAccountId = value > 0 ? first : second;
+    const toAccountId = value > 0 ? second : first;
+
+    return [
+      {
         fromAccountId,
         fromAccountName: names.get(fromAccountId) ?? "",
         toAccountId,
         toAccountName: names.get(toAccountId) ?? "",
         amount: Math.abs(value),
-      };
-    });
+      },
+    ];
+  });
 };
 
 const cloneGraph = (graph: Graph): Graph =>
@@ -466,11 +476,11 @@ const addTooltipInfo = (
   name: string,
   value: number,
 ) => {
-  const inner = map.get(from) ?? new Map();
+  const inner = map.get(from) ?? new Map<NodeKey, TooltipInfo[]>();
   map.set(from, inner);
   const existing = inner.get(to) ?? [];
 
-  if (!existing.some((info: { name: string }) => info.name === name)) {
+  if (!existing.some((info) => info.name === name)) {
     inner.set(to, [...existing, { name, value }]);
   }
 };
@@ -626,9 +636,9 @@ export const sortGraph = (
       const related =
         placement === "after"
           ? [...anchor.to.keys()].filter((key) => graph.get(key)?.type === relatedLayer)
-          : [...graph]
-              .filter(([, data]) => data.type === relatedLayer && data.to.has(anchorKey))
-              .map(([key]) => key);
+          : [...graph].flatMap(([key, data]) =>
+              data.type === relatedLayer && data.to.has(anchorKey) ? [key] : [],
+            );
 
       const otherKey = `${anchorKey}${SpecialNodeKeys.OtherSuffix}`;
       const relatedOther = graph.get(otherKey)?.type === relatedLayer ? otherKey : undefined;
@@ -707,7 +717,7 @@ export const sortGraph = (
     }
   }
 
-  for (const [key] of sorted.filter(([, node]) => node.isNegative)) {
+  for (const [key] of sorted.filter(([, node]) => node.isNegative === true)) {
     moveNodeToStart(sorted, key);
   }
 
@@ -745,7 +755,7 @@ export const cleanUpNodes = (graph: Graph) => {
     }
   }
 
-  for (const [key, node] of [...graph]) {
+  for (const [key, node] of graph) {
     if (node.to.size === 0 && !incoming.has(key)) {
       graph.delete(key);
     }
@@ -786,9 +796,9 @@ const pushCategoryGroupsPastAccounts = (graph: Graph) => {
     return;
   }
 
-  const groups = [...graph]
-    .filter(([key, node]) => node.type === "category_group" && (layers.get(key) ?? 0) <= maxAccount)
-    .map(([key]) => key);
+  const groups = [...graph].flatMap(([key, node]) =>
+    node.type === "category_group" && (layers.get(key) ?? 0) <= maxAccount ? [key] : [],
+  );
 
   for (const key of groups) {
     let current = layers.get(key);
@@ -883,27 +893,27 @@ export const addHiddenNodes = (graph: Graph) => {
 export const addPercentageLabels = (graph: Graph) => {
   const layers = layersOf(graph);
   const sums = new Map<number, number>();
-  graph.forEach((_, key) => {
+
+  for (const key of graph.keys()) {
     const layer = layers.get(key);
 
-    if (isHidden(key) || layer === undefined) {
-      return;
+    if (!isHidden(key) && layer !== undefined) {
+      sums.set(layer, (sums.get(layer) ?? 0) + getNodeValue(graph, key, layers));
     }
+  }
 
-    sums.set(layer, (sums.get(layer) ?? 0) + getNodeValue(graph, key, layers));
-  });
-  graph.forEach((node, key) => {
+  for (const [key, node] of graph) {
     const layer = layers.get(key);
 
     if (isHidden(key) || layer === undefined) {
       node.percentage = undefined;
-
-      return;
+      continue;
     }
 
     const total = sums.get(layer) ?? 1;
-    node.percentage = total ? (getNodeValue(graph, key, layers) / total) * 100 : 0;
-  });
+    node.percentage =
+      total === 0 || Number.isNaN(total) ? 0 : (getNodeValue(graph, key, layers) / total) * 100;
+  }
 };
 
 const addTones = (graph: Graph) => {
@@ -941,7 +951,7 @@ export const filterGraphByLayers = (graph: Graph, from: GraphLayer, to: GraphLay
   const fromIndex = GRAPH_LAYER_ORDER.indexOf(from);
   const toIndex = GRAPH_LAYER_ORDER.indexOf(to);
 
-  for (const [key, node] of [...graph]) {
+  for (const [key, node] of graph) {
     const index = GRAPH_LAYER_ORDER.indexOf(node.type);
 
     if (index < fromIndex || index > toIndex) {

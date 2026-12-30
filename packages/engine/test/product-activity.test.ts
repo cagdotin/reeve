@@ -1,11 +1,9 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
 import { addDays, today } from "@reeve/contract/rules";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
 import type { BookInput, Output, Overrides, Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
 
 let s: Scratch;
 
@@ -20,7 +18,7 @@ beforeEach(() =>
 
 const dayBefore = (days: number) => addDays(today(), -days);
 
-const product = (name: string, input: Record<string, unknown> = {}) =>
+const product = (name: string, input: Partial<BookInput<"create_product">> = {}) =>
   s.call("create_product", { book, name, ...input });
 
 const archivedProduct = Effect.fnUntraced(function* archivedProduct(name: string) {
@@ -130,8 +128,8 @@ describe("product_activity", () => {
       expect(overview.summary.spent).toBe(800);
       expect(overview.summary.products).toBe(3);
       const roots = overview.products.filter((row) => row.parentId === null);
-      expect(roots.reduce((sum: number, row: any) => sum + row.rollup.spent, 0)).toBe(800);
-      expect(overview.products.reduce((sum: number, row: any) => sum + row.spent, 0)).toBe(800);
+      expect(roots.reduce((sum, row) => sum + row.rollup.spent, 0)).toBe(800);
+      expect(overview.products.reduce((sum, row) => sum + row.spent, 0)).toBe(800);
       expect(parent.prices.map((each) => each.price)).toEqual([100, 200, 250]);
       expect(rowOf(overview, oat.id).prices.map((each) => each.price)).toEqual([250]);
     }),

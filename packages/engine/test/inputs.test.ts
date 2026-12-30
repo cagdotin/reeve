@@ -1,10 +1,8 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch } from "./helpers.ts";
 import type { Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
 
 let s: Scratch;
 

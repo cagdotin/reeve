@@ -1,9 +1,10 @@
-import { Predicate } from "effect";
+import { Schema } from "effect";
 import type { DiscoveredSchedule } from "./types.ts";
 import { addDays, daysBetween, intToDay } from "@reeve/contract/rules";
 import * as d from "date-fns";
 import { readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import { accountsInScope } from "../ledger/account-scope.ts";
 import type { AccountScope } from "../ledger/account-scope.ts";
 import {
@@ -37,24 +38,29 @@ interface Candidate {
 
 const approxThreshold = (amount: number) => Math.round(Math.abs(amount) * 0.075);
 
+const Lines = rowReader(
+  Schema.Struct({
+    date: Schema.Finite,
+    amount: Schema.Finite,
+    payee: Schema.NullOr(Schema.String),
+    schedule: Schema.NullOr(Schema.String),
+    transfer: Schema.Finite,
+  }),
+);
+
+const Names = rowReader(Schema.Struct({ id: Schema.String, name: Schema.String }));
+
 const linesOf = (book: Book, account: string): Line[] =>
-  (
-    book.client
-      .prepare(
-        `SELECT t.date, p.amount, t.payee_id AS payee, t.schedule_id AS schedule,
+  Lines.all(
+    book.client.prepare(
+      `SELECT t.date, p.amount, t.payee_id AS payee, t.schedule_id AS schedule,
            EXISTS (SELECT 1 FROM postings o JOIN accounts a ON a.id = o.account_id
                    WHERE o.transaction_id = t.id AND o.id != p.id
                      AND a.type IN ('asset', 'liability')) AS transfer
          FROM postings p JOIN transactions t ON t.id = p.transaction_id
          WHERE p.account_id = ?`,
-      )
-      .all(account) as {
-      date: number;
-      amount: number;
-      payee: string | null;
-      schedule: string | null;
-      transfer: number;
-    }[]
+    ),
+    account,
   ).map((row) => ({
     date: intToDay(row.date),
     amount: row.amount,
@@ -91,22 +97,20 @@ const matchSchedules = (
   for (const trans of baseOccur.transactions) {
     const threshold = approxThreshold(trans.amount);
 
-    const found = occurs.map((occur) => {
+    const matches = occurs.flatMap((occur) => {
       const matched = occur.transactions.find(
         (each) =>
           each.amount >= trans.amount - threshold && each.amount <= trans.amount + threshold,
       );
 
-      return matched !== undefined && matched.payee === trans.payee
-        ? { trans: matched, rank: getRank(occur.date, matched.date) }
-        : null;
+      return matched?.payee === trans.payee
+        ? [{ trans: matched, rank: getRank(occur.date, matched.date) }]
+        : [];
     });
 
-    if (found.includes(null)) {
+    if (matches.length < occurs.length) {
       continue;
     }
-
-    const matches = found as { trans: Line; rank: number }[];
 
     const rank = matches.reduce(
       (total, match) => total + match.rank,
@@ -131,19 +135,15 @@ const schedulesForPattern = (
   lines: readonly Line[],
   baseStart: Date,
   numDays: number,
-  baseConfig: Omit<RecurConfig, "start"> | ((start: Date) => RecurConfig | false),
+  configFrom: (start: Date) => RecurConfig | null,
 ): Candidate[] => {
   const unscheduled = lines.filter((line) => !line.scheduled && !line.transfer);
   const candidates: Candidate[] = [];
 
   for (let i = 0; i < numDays; i += 1) {
-    const start = d.addDays(baseStart, i);
+    const config = configFrom(d.addDays(baseStart, i));
 
-    const config = Predicate.isFunction(baseConfig)
-      ? baseConfig(start)
-      : ({ ...baseConfig, start: dayOf(start) } as RecurConfig);
-
-    if (config === false) {
+    if (config === null) {
       continue;
     }
 
@@ -154,68 +154,70 @@ const schedulesForPattern = (
   return candidates;
 };
 
-const weekdayCode = (date: Date) => d.format(date, "iiii").slice(0, 2).toUpperCase() as "MO";
+const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
+
+const everyWeek = (start: Date): RecurConfig => ({ frequency: "weekly", start: dayOf(start) });
+
+const everyOtherWeek = (start: Date): RecurConfig => ({
+  frequency: "weekly",
+  interval: 2,
+  start: dayOf(start),
+});
+
+const lastDayOfMonth = (start: Date): RecurConfig => ({
+  frequency: "monthly",
+  patterns: [{ type: "day", value: -1 }],
+  start: dayOf(start),
+});
+
+const sameDayOfMonth = (start: Date): RecurConfig | null =>
+  d.getDate(start) > 28 ? null : { start: dayOf(start), frequency: "monthly" };
+
+const weekdaysOfMonth =
+  (places: readonly number[]) =>
+  (start: Date): RecurConfig => {
+    const type = defined(WEEKDAYS[d.getDay(start)]);
+
+    return {
+      start: dayOf(start),
+      frequency: "monthly",
+      patterns: places.map((value) => ({ type, value })),
+    };
+  };
 
 const patternsFor = (lines: readonly Line[], latest: string): Candidate[] => {
   const latestDate = parseDay(latest);
 
   return [
-    ...schedulesForPattern(lines, d.subWeeks(latestDate, 4), 14, { frequency: "weekly" }),
-    ...schedulesForPattern(lines, d.subWeeks(latestDate, 7), 14, {
-      frequency: "weekly",
-      interval: 2,
-    }),
-    ...schedulesForPattern(lines, d.subMonths(latestDate, 4), 62, (start) =>
-      d.getDate(start) > 28 ? false : { start: dayOf(start), frequency: "monthly" },
-    ),
-    ...schedulesForPattern(lines, d.subMonths(latestDate, 3), 1, {
-      frequency: "monthly",
-      patterns: [{ type: "day", value: -1 }],
-    }),
-    ...schedulesForPattern(lines, d.subMonths(latestDate, 4), 1, {
-      frequency: "monthly",
-      patterns: [{ type: "day", value: -1 }],
-    }),
-    ...schedulesForPattern(lines, d.subWeeks(latestDate, 8), 14, (start) => ({
-      start: dayOf(start),
-      frequency: "monthly",
-      patterns: [
-        { type: weekdayCode(start), value: 1 },
-        { type: weekdayCode(start), value: 3 },
-      ],
-    })),
-    ...schedulesForPattern(lines, d.subWeeks(latestDate, 8), 14, (start) => ({
-      start: dayOf(start),
-      frequency: "monthly",
-      patterns: [
-        { type: weekdayCode(start), value: 2 },
-        { type: weekdayCode(start), value: 4 },
-      ],
-    })),
+    ...schedulesForPattern(lines, d.subWeeks(latestDate, 4), 14, everyWeek),
+    ...schedulesForPattern(lines, d.subWeeks(latestDate, 7), 14, everyOtherWeek),
+    ...schedulesForPattern(lines, d.subMonths(latestDate, 4), 62, sameDayOfMonth),
+    ...schedulesForPattern(lines, d.subMonths(latestDate, 3), 1, lastDayOfMonth),
+    ...schedulesForPattern(lines, d.subMonths(latestDate, 4), 1, lastDayOfMonth),
+    ...schedulesForPattern(lines, d.subWeeks(latestDate, 8), 14, weekdaysOfMonth([1, 3])),
+    ...schedulesForPattern(lines, d.subWeeks(latestDate, 8), 14, weekdaysOfMonth([2, 4])),
   ];
 };
 
 const MAX_START_STEPS = 600;
+
+const previousStart = ({ start, frequency, interval }: RecurConfig): Date => {
+  const day = parseDay(start);
+  const periods = interval === undefined || interval === 0 ? 1 : interval;
+
+  if (frequency === "weekly") {
+    return d.subWeeks(day, periods);
+  }
+
+  return frequency === "monthly" ? d.subMonths(day, periods) : d.subYears(day, periods);
+};
 
 const findStartDate = (lines: readonly Line[], candidate: Candidate): RecurConfig => {
   let current = candidate.date;
   const threshold = approxThreshold(candidate.amount);
 
   for (let step = 0; step < MAX_START_STEPS; step += 1) {
-    const interval = current.interval || 1;
-    const start = parseDay(current.start);
-
-    const previous: RecurConfig = {
-      ...current,
-      start: dayOf(
-        current.frequency === "weekly"
-          ? d.subWeeks(start, interval)
-          : current.frequency === "monthly"
-            ? d.subMonths(start, interval)
-            : d.subYears(start, interval),
-      ),
-    };
-
+    const previous: RecurConfig = { ...current, start: dayOf(previousStart(current)) };
     const [first] = getScheduleDates(previous, { start: previous.start, count: 1 });
 
     if (first === undefined) {
@@ -246,22 +248,15 @@ const findStartDate = (lines: readonly Line[], candidate: Candidate): RecurConfi
 export const findSchedules = (book: Book, scope: AccountScope = {}): DiscoveredSchedule[] => {
   const inScope = new Set(accountsInScope(book, scope));
 
-  const accounts = (
-    book.client
-      .prepare(
-        `SELECT id, name FROM accounts WHERE type IN ('asset', 'liability') AND closed = 0
+  const accounts = Names.all(
+    book.client.prepare(
+      `SELECT id, name FROM accounts WHERE type IN ('asset', 'liability') AND closed = 0
          ORDER BY sort_order`,
-      )
-      .all() as { id: string; name: string }[]
+    ),
   ).filter((row) => inScope.has(row.id));
 
   const payeeNames = new Map(
-    (
-      book.client.prepare("SELECT id, name FROM payees").all() as {
-        id: string;
-        name: string;
-      }[]
-    ).map((row) => [row.id, row.name]),
+    Names.all(book.client.prepare("SELECT id, name FROM payees")).map((row) => [row.id, row.name]),
   );
 
   const accountNames = new Map(accounts.map((row) => [row.id, row.name]));
@@ -272,12 +267,12 @@ export const findSchedules = (book: Book, scope: AccountScope = {}): DiscoveredS
     const lines = linesOf(book, account.id);
     linesByAccount.set(account.id, lines);
 
-    const latest = lines.reduce<string | null>(
-      (max, line) => (max === null || line.date > max ? line.date : max),
-      null,
-    );
+    const latest = lines
+      .map((line) => line.date)
+      .toSorted()
+      .at(-1);
 
-    if (latest !== null) {
+    if (latest !== undefined) {
       all.push(...patternsFor(lines, latest));
     }
   }

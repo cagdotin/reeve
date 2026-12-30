@@ -4,10 +4,10 @@ import {
   inOneBook,
   isOperationEnabled,
 } from "@reeve/contract/catalog";
-import type { Operation, OperationName } from "@reeve/contract/catalog";
-import { Effect } from "effect";
+import type { OperationName } from "@reeve/contract/catalog";
+import { Effect, Predicate } from "effect";
 import { InvalidRequest } from "@reeve/contract";
-import type { Handler, OperationError } from "./handler.ts";
+import type { Handler, OperationError, OperationSuccess } from "./handler.ts";
 import { importHandlers } from "./imports/handlers.ts";
 import { bankHandlers } from "./bank/handlers.ts";
 import { receiptHandlers } from "./receipts/handlers.ts";
@@ -26,6 +26,7 @@ import { ruleHandlers } from "./rules/handlers.ts";
 import { scheduleHandlers } from "./schedules/handlers.ts";
 import { templateHandlers } from "./templates/handlers.ts";
 import { refuseNoteOnNothing, setNote, writeSettings, readSettings } from "./book.ts";
+import type { Book } from "./book.ts";
 import { Books } from "./books.ts";
 import { reverseLatest } from "./db/open.ts";
 import {
@@ -77,17 +78,7 @@ import { keepPayeesApart, suggestPayeeMerges } from "./ledger/payee-likeness.ts"
 import { accountActivity } from "./ledger/account-activity.ts";
 import { payeeActivity } from "./ledger/payee-activity.ts";
 import { listRegister } from "./ledger/register.ts";
-import {
-  createJournalEntry,
-  createTransaction,
-  deleteConfirmed,
-  duplicateTransactions,
-  getTransaction,
-  makeTransfer,
-  mergeTransactions,
-  updateTransaction,
-  updateTransactions,
-} from "./ledger/transactions.ts";
+import * as transactions from "./ledger/transactions.ts";
 
 export const handlers = {
   list_books: (books) => books.list,
@@ -199,28 +190,28 @@ export const handlers = {
   keep_payees_apart: (book, input) => ({ pairs: keepPayeesApart(book, input.payees) }),
 
   list_transactions: (book, input) => listRegister(book, input),
-  get_transaction: (book, input) => getTransaction(book.db, input.id),
-  create_transaction: (book, input) => createTransaction(book, input),
-  create_journal_entry: (book, input) => createJournalEntry(book, input),
-  update_transaction: (book, input) => updateTransaction(book, input),
-  update_transactions: (book, input) => updateTransactions(book, input),
-  delete_transactions: (book, input) => deleteConfirmed(book, input),
-  duplicate_transactions: (book, input) => duplicateTransactions(book, input.ids),
+  get_transaction: (book, input) => transactions.getTransaction(book.db, input.id),
+  create_transaction: (book, input) => transactions.createTransaction(book, input),
+  create_journal_entry: (book, input) => transactions.createJournalEntry(book, input),
+  update_transaction: (book, input) => transactions.updateTransaction(book, input),
+  update_transactions: (book, input) => transactions.updateTransactions(book, input),
+  delete_transactions: (book, input) => transactions.deleteConfirmed(book, input),
+  duplicate_transactions: (book, input) => transactions.duplicateTransactions(book, input.ids),
   merge_transactions: (book, input) => {
     if (input.keep !== input.drop) {
-      getTransaction(book.db, input.keep);
+      transactions.getTransaction(book.db, input.keep);
       moveTransactionReceipts(book, input.drop, input.keep);
     }
 
-    return mergeTransactions(book, input);
+    return transactions.mergeTransactions(book, input);
   },
   make_transfer: (book, input) => {
     if (input.from !== input.to) {
-      getTransaction(book.db, input.from);
+      transactions.getTransaction(book.db, input.from);
       moveTransactionReceipts(book, input.to, input.from);
     }
 
-    return makeTransfer(book, input);
+    return transactions.makeTransfer(book, input);
   },
 
   get_budget: (book, input) => getBudget(book, input),
@@ -248,43 +239,68 @@ export const handlers = {
 
 type AnyOperationError = OperationError<OperationName>;
 
+type AnyOperationSuccess = OperationSuccess<OperationName>;
+
+type AnyHandler = (
+  owner: Book | Books["Service"],
+  input: CheckedInput,
+  books?: Books["Service"],
+) => AnyOperationSuccess | Effect.Effect<AnyOperationSuccess, AnyOperationError>;
+
+type CheckedInput = Effect.Success<ReturnType<typeof checkInput>>;
+
+const handlerOf = (name: OperationName): AnyHandler =>
+  // SAFETY: `handlers` satisfies Handler<K> for every name, and runOperation gives the handler that name's own checked input and owner.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TypeScript cannot relate a name chosen at runtime to its own handler's input.
+  handlers[name] as AnyHandler;
+
+const isOperationName = (name: string): name is OperationName => Object.hasOwn(handlers, name);
+
+const answered = (
+  answer: ReturnType<AnyHandler>,
+): Effect.Effect<AnyOperationSuccess, AnyOperationError> =>
+  Effect.isEffect(answer) ? answer : Effect.succeed(answer);
+
 export const DEFAULT_BOOK = "~";
 
-export const runOperation = (
+export const runOperation: (
   name: string,
-  given: Record<string, unknown>,
-): Effect.Effect<unknown, AnyOperationError | DomainError, Books> =>
-  Effect.gen(function* runOperation() {
+  given: Parameters<typeof checkInput>[1],
+) => Effect.Effect<AnyOperationSuccess, AnyOperationError | DomainError, Books> = Effect.fnUntraced(
+  function* runOperation(name, given) {
     if (!isOperationEnabled(name)) {
       return yield* new InvalidRequest({ message: "Purchases is frozen and unavailable." });
     }
 
     const books = yield* Books;
     const operation = availableCatalog()[name];
-    const handler = (handlers as Record<string, (...args: unknown[]) => unknown>)[name];
 
-    if (operation === undefined || handler === undefined) {
+    if (operation === undefined || !isOperationName(name)) {
       return yield* Effect.die(`No operation ${name}`);
     }
 
+    const handler = handlerOf(name);
     const input = yield* checkInput(operation, given);
 
     if (!inOneBook(operation)) {
-      // SAFETY: `handlers` satisfies Handler<K> for every operation name, so this handler returns its operation's Effect.
-      return yield* handler(books, input) as Effect.Effect<unknown, AnyOperationError>;
+      return yield* answered(handler(books, input));
     }
 
-    const { book: bookId, ...rest } = input as { readonly book?: string };
-    const book = yield* books.open(bookId === DEFAULT_BOOK ? undefined : bookId);
+    const { book: named, ...rest } = input;
+    const bookId = Predicate.isString(named) && named !== DEFAULT_BOOK ? named : undefined;
+    const book = yield* books.open(bookId);
 
     if (operation.network === true) {
-      // SAFETY: `handlers` satisfies Handler<K> for every operation name, so this handler returns its operation's Effect.
-      return yield* handler(book, rest, books) as Effect.Effect<unknown, AnyOperationError>;
+      return yield* answered(handler(book, rest, books));
     }
 
     const ownTransaction = name === "undo" || name === "redo";
 
     return yield* runInBook(books, book, operation.readonly || ownTransaction, () =>
       handler(book, rest),
-    ).pipe(Effect.tap(() => (ownTransaction ? books.changed(book.id) : Effect.void)));
-  });
+    ).pipe(
+      Effect.flatMap(answered),
+      Effect.tap(() => (ownTransaction ? books.changed(book.id) : Effect.void)),
+    );
+  },
+);

@@ -9,11 +9,17 @@ import {
   monthRange,
 } from "@reeve/contract/rules";
 import type { AccountScope } from "@reeve/contract/catalog";
+import { Schema } from "effect";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import { firstDayOfWeek } from "./context.ts";
 import { resolveTimeFrame, weekOf } from "./dates.ts";
-import { allOf, queryLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
+import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
 import type { Condition, ConditionsOp } from "./lines.ts";
+
+const DayFlow = rowReader(
+  Schema.Struct({ date: Schema.Finite, income: Schema.Finite, expense: Schema.Finite }),
+);
 
 export interface CalendarInput {
   readonly start?: string;
@@ -43,8 +49,9 @@ export const calendarReport = (book: Book, input: CalendarInput): CalendarReport
   const start = firstDay(monthOf(range.start));
   const end = lastDay(monthOf(range.end));
 
-  const rows = queryLines<{ date: number; income: number; expense: number }>(
+  const rows = readLines(
     book,
+    DayFlow,
     `l.date, sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS income,
      sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS expense`,
     allOf(

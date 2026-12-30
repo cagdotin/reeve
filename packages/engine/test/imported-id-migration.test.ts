@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { inTransaction, openDatabase, reverseLatest } from "../src/db/open.ts";
@@ -49,14 +49,15 @@ const tx = (id: string, importedId: string | null, ...postings: [string, number,
   ${postings.map(([account, amount, cleared], index) => `INSERT INTO postings (id, transaction_id, account_id, amount, cleared, sort_order) VALUES ('${id}-${index}', '${id}', '${account}', ${amount}, ${cleared}, ${index});`).join("\n")}
 `;
 
+const decodePostings = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ id: Schema.String, imported_id: Schema.NullOr(Schema.String) })),
+);
+
 const importedIds = (client: DatabaseSync) =>
   Object.fromEntries(
-    (
-      client.prepare("SELECT id, imported_id FROM postings ORDER BY id").all() as {
-        id: string;
-        imported_id: string | null;
-      }[]
-    ).map((row) => [row.id, row.imported_id]),
+    decodePostings(client.prepare("SELECT id, imported_id FROM postings ORDER BY id").all()).map(
+      (row) => [row.id, row.imported_id],
+    ),
   );
 
 beforeEach(() =>

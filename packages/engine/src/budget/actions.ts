@@ -1,4 +1,4 @@
-import { DateTime } from "effect";
+import { DateTime, Match } from "effect";
 import type { BudgetType } from "@reeve/contract";
 import {
   addMonths,
@@ -289,11 +289,12 @@ export const holdForNextMonth = (
 
   const result = computedMonth(book, input.month);
 
-  if (result.summary.type !== "envelope" || result.summary.toBudget + result.summary.hold <= 0) {
-    invalid("There is nothing in To Budget to hold");
+  const { summary } = result;
+
+  if (summary.type !== "envelope" || summary.toBudget + summary.hold <= 0) {
+    return invalid("There is nothing in To Budget to hold");
   }
 
-  const summary = result.summary as { toBudget: number; hold: number };
   setHold(book, input.month, heldAmount(summary.toBudget, summary.hold, input.amount));
 
   return { month: input.month };
@@ -322,18 +323,29 @@ const expenseIds = (book: Book) =>
     })
     .map((row) => row.id);
 
+export type BudgetAction =
+  | "copy-last"
+  | "set-zero"
+  | "average-3"
+  | "average-6"
+  | "average-12"
+  | "copy-until-year-end"
+  | "set-to-spent";
+
+const copyUntilYearEnd = (book: Book, type: BudgetType, month: string, category: string) => {
+  const amount = budgetedOf(book, type, month, category);
+  const yearEnd = `${month.slice(0, 4)}-12`;
+
+  for (const later of monthRange(month, yearEnd).slice(1)) {
+    upsert(book, type, later, category, { amount });
+  }
+};
+
 export const applyBudgetAction = (
   book: Book,
   input: {
     readonly month: string;
-    readonly action:
-      | "copy-last"
-      | "set-zero"
-      | "average-3"
-      | "average-6"
-      | "average-12"
-      | "copy-until-year-end"
-      | "set-to-spent";
+    readonly action: BudgetAction;
     readonly category?: string;
   },
 ) => {
@@ -342,52 +354,36 @@ export const applyBudgetAction = (
   const categories =
     input.category === undefined ? expenseIds(book) : [assignableCategory(book, input.category).id];
 
-  const { month } = input;
+  const { month, action } = input;
   const computed = computeMonths(book, month);
 
   const spentIn = (at: string, category: string) =>
     computed.months.get(at)?.categories.find((row) => row.id === category)?.spent ?? 0;
 
+  const averageOver = (count: number, category: string) => {
+    const months = monthRange(addMonths(month, -count), prevMonth(month));
+    const total = months.reduce((sum, at) => sum + spentIn(at, category), 0);
+
+    return -Math.round(total / count);
+  };
+
   for (const category of categories) {
-    switch (input.action) {
-      case "copy-last": {
-        upsert(book, type, month, category, {
-          amount: budgetedOf(book, type, prevMonth(month), category),
-        });
-        break;
-      }
-
-      case "set-zero": {
-        upsert(book, type, month, category, { amount: 0 });
-        break;
-      }
-
-      case "average-3":
-      case "average-6":
-      case "average-12": {
-        const count = Number(input.action.split("-")[1]);
-        const months = monthRange(addMonths(month, -count), prevMonth(month));
-        const total = months.reduce((sum, at) => sum + spentIn(at, category), 0);
-        upsert(book, type, month, category, { amount: -Math.round(total / count) });
-        break;
-      }
-
-      case "copy-until-year-end": {
-        const amount = budgetedOf(book, type, month, category);
-        const yearEnd = `${month.slice(0, 4)}-12`;
-
-        for (const later of monthRange(month, yearEnd).slice(1)) {
-          upsert(book, type, later, category, { amount });
-        }
-
-        break;
-      }
-
-      case "set-to-spent": {
-        upsert(book, type, month, category, { amount: -spentIn(month, category) });
-        break;
-      }
+    if (action === "copy-until-year-end") {
+      copyUntilYearEnd(book, type, month, category);
+      continue;
     }
+
+    const amount = Match.value(action).pipe(
+      Match.when("copy-last", () => budgetedOf(book, type, prevMonth(month), category)),
+      Match.when("set-zero", () => 0),
+      Match.when("average-3", () => averageOver(3, category)),
+      Match.when("average-6", () => averageOver(6, category)),
+      Match.when("average-12", () => averageOver(12, category)),
+      Match.when("set-to-spent", () => -spentIn(month, category)),
+      Match.exhaustive,
+    );
+
+    upsert(book, type, month, category, { amount });
   }
 
   return { month };

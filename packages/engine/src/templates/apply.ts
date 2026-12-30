@@ -12,7 +12,6 @@ import { bookEnv } from "./env.ts";
 import type { BookEnv } from "./env.ts";
 import { cleanupOfNote, templateErrors, templatesOfNote } from "./notes.ts";
 import type { CleanupTemplate, Template } from "./types.ts";
-import { defined } from "../defined.ts";
 
 interface TemplateGoal {
   readonly category: string;
@@ -165,7 +164,7 @@ export const applyTemplates = (
   const templates =
     input.categories === undefined
       ? all
-      : new Map([...all].filter(([id]) => input.categories?.includes(id)));
+      : new Map([...all].filter(([id]) => input.categories?.includes(id) === true));
 
   const categories =
     input.categories === undefined
@@ -242,6 +241,162 @@ interface CleanupCategory {
   readonly def: readonly CleanupTemplate[];
 }
 
+interface PoolMember {
+  readonly category: string;
+  readonly groupId: string;
+  readonly weight: number;
+}
+
+const poolMembers = (
+  categories: readonly CleanupCategory[],
+  role: CleanupTemplate["role"],
+): PoolMember[] =>
+  categories.flatMap((category) =>
+    category.def.flatMap((row) =>
+      row.role === role && row.groupId !== null
+        ? [
+            {
+              category: category.id,
+              groupId: row.groupId,
+              weight: row.role === "sink" ? row.weight : 0,
+            },
+          ]
+        : [],
+    ),
+  );
+
+interface CleanupRun {
+  readonly categories: readonly CleanupCategory[];
+  readonly warnings: string[];
+  readonly value: (key: string) => number;
+  readonly rolls: (category: string) => boolean;
+  readonly write: (category: string, amount: number) => void;
+}
+
+const collect = (run: CleanupRun, sources: readonly PoolMember[]): number => {
+  let available = 0;
+
+  for (const { category } of sources) {
+    const balance = run.value(`leftover-${category}`);
+
+    if (balance < 0) {
+      const name = run.categories.find((each) => each.id === category)?.name ?? category;
+      run.warnings.push(`${name} does not have available funds.`);
+      continue;
+    }
+
+    run.write(category, run.value(`budget-${category}`) - balance);
+    available += balance;
+  }
+
+  return available;
+};
+
+const cover = (run: CleanupRun, overspent: readonly PoolMember[], collected: number): number => {
+  let available = collected;
+
+  for (const { category } of overspent) {
+    if (available <= 0) {
+      break;
+    }
+
+    const balance = run.value(`leftover-${category}`);
+    const budgeted = run.value(`budget-${category}`);
+
+    if (balance < 0 && !run.rolls(category)) {
+      const covered = Math.min(Math.abs(balance), available);
+      run.write(category, budgeted + covered);
+      available -= covered;
+    }
+  }
+
+  return available;
+};
+
+const share = (run: CleanupRun, sinks: readonly PoolMember[], available: number) => {
+  if (available <= 0) {
+    return;
+  }
+
+  let totalWeight = 0;
+
+  for (const { weight } of sinks) {
+    totalWeight += weight;
+  }
+
+  for (const { category, weight } of sinks) {
+    run.write(
+      category,
+      run.value(`budget-${category}`) + Math.round((weight / totalWeight) * available),
+    );
+  }
+};
+
+const runPools = (run: CleanupRun, groupNames: ReadonlyMap<string, string>) => {
+  const sinks = Map.groupBy(poolMembers(run.categories, "sink"), (member) => member.groupId);
+
+  const overspends = Map.groupBy(
+    poolMembers(run.categories, "overspend"),
+    (member) => member.groupId,
+  );
+
+  const sources = Map.groupBy(poolMembers(run.categories, "source"), (member) => member.groupId);
+
+  for (const [groupId, members] of sources) {
+    const takers = sinks.get(groupId) ?? [];
+    const overspent = overspends.get(groupId) ?? [];
+
+    if (takers.length === 0 && overspent.length === 0) {
+      run.warnings.push(
+        `Cleanup group "${groupNames.get(groupId) ?? groupId}" has no matching sink categories.`,
+      );
+      continue;
+    }
+
+    share(run, takers, cover(run, overspent, collect(run, members)));
+  }
+};
+
+const coverOverspending = (run: CleanupRun) => {
+  for (const category of run.categories) {
+    const available = run.value("to-budget");
+    const balance = run.value(`leftover-${category.id}`);
+    const budgeted = run.value(`budget-${category.id}`);
+
+    if (balance < 0 && !category.isIncome && !run.rolls(category.id)) {
+      run.write(category.id, budgeted + Math.min(Math.abs(balance), available));
+    }
+  }
+};
+
+interface GlobalSink {
+  readonly category: string;
+  readonly weight: number;
+}
+
+const fillSinks = (run: CleanupRun, sinks: readonly GlobalSink[], budgetAvailable: number) => {
+  let totalWeight = 0;
+
+  for (const { weight } of sinks) {
+    totalWeight += weight;
+  }
+
+  for (const [i, { category, weight }] of sinks.entries()) {
+    const budgeted = run.value(`budget-${category}`);
+    let toBudget = budgeted + Math.round((weight / totalWeight) * budgetAvailable);
+
+    if (i === sinks.length - 1) {
+      const current = run.value("to-budget");
+
+      if (toBudget > current) {
+        toBudget = budgeted + current;
+      }
+    }
+
+    run.write(category, toBudget);
+  }
+};
+
 export const cleanupTemplates = (book: Book, input: { readonly month: string }): CleanupResult => {
   const { month } = input;
   const env = bookEnv(book, month);
@@ -280,88 +435,11 @@ export const cleanupTemplates = (book: Book, input: { readonly month: string }):
     }),
   );
 
-  interface Member {
-    category: string;
-    groupId: string;
-    weight: number;
-  }
-
-  let sourceGroups: Member[] = [];
-  const sinkGroups: Member[] = [];
-  const overspendGroups: Member[] = [];
-
-  for (const category of categories) {
-    for (const row of category.def) {
-      if (row.role === "source" && row.groupId !== null) {
-        sourceGroups.push({ category: category.id, groupId: row.groupId, weight: 0 });
-      } else if (row.role === "sink" && row.groupId !== null) {
-        sinkGroups.push({ category: category.id, groupId: row.groupId, weight: row.weight });
-      } else if (row.role === "overspend") {
-        overspendGroups.push({ category: category.id, groupId: row.groupId, weight: 0 });
-      }
-    }
-  }
-
-  const nameOf = (id: string) => categories.find((category) => category.id === id)?.name ?? id;
-
-  while (sourceGroups.length > 0) {
-    const { groupId } = defined(sourceGroups[0]);
-    const sources = sourceGroups.filter((member) => member.groupId === groupId);
-    const sinks = sinkGroups.filter((member) => member.groupId === groupId);
-    const overspent = overspendGroups.filter((member) => member.groupId === groupId);
-
-    if (sinks.length > 0 || overspent.length > 0) {
-      let available = 0;
-
-      for (const { category } of sources) {
-        const balance = value(`leftover-${category}`);
-
-        if (balance < 0) {
-          warnings.push(`${nameOf(category)} does not have available funds.`);
-          continue;
-        }
-
-        write(category, value(`budget-${category}`) - balance);
-        available += balance;
-      }
-
-      const totalWeight = sinks.reduce((sum, member) => sum + member.weight, 0);
-
-      for (let i = 0; i < overspent.length && available > 0; i += 1) {
-        const { category } = defined(overspent[i]);
-        const balance = value(`leftover-${category}`);
-        const budgeted = value(`budget-${category}`);
-
-        if (balance < 0 && !rolls(category)) {
-          if (Math.abs(balance) <= available) {
-            write(category, budgeted + Math.abs(balance));
-            available -= Math.abs(balance);
-          } else {
-            write(category, budgeted + available);
-            available = 0;
-          }
-        }
-      }
-
-      for (let i = 0; i < sinks.length && available > 0; i += 1) {
-        const { category, weight } = defined(sinks[i]);
-        write(
-          category,
-          value(`budget-${category}`) + Math.round((weight / totalWeight) * available),
-        );
-      }
-    } else {
-      warnings.push(
-        `Cleanup group "${groupNames.get(groupId) ?? groupId}" has no matching sink categories.`,
-      );
-    }
-
-    sourceGroups = sourceGroups.filter((member) => member.groupId !== groupId);
-  }
+  const run: CleanupRun = { categories, warnings, value, rolls, write };
+  runPools(run, groupNames);
 
   let sources = 0;
-  let totalWeight = 0;
-  const sinkCategories: { category: CleanupCategory; weight: number }[] = [];
+  const sinkCategories: GlobalSink[] = [];
 
   for (const category of categories) {
     if (category.def.some((row) => row.role === "source" && row.groupId === null)) {
@@ -383,27 +461,12 @@ export const cleanupTemplates = (book: Book, input: { readonly month: string }):
 
     const sink = category.def.find((row) => row.role === "sink" && row.groupId === null);
 
-    if (sink !== undefined && sink.role === "sink") {
-      sinkCategories.push({ category, weight: sink.weight });
-      totalWeight += sink.weight;
+    if (sink?.role === "sink") {
+      sinkCategories.push({ category: category.id, weight: sink.weight });
     }
   }
 
-  for (const category of categories) {
-    const available = value("to-budget");
-    const balance = value(`leftover-${category.id}`);
-    const budgeted = value(`budget-${category.id}`);
-
-    if (balance >= 0 || category.isIncome || rolls(category.id)) {
-      continue;
-    }
-
-    if (Math.abs(balance) <= available) {
-      write(category.id, budgeted + Math.abs(balance));
-    } else {
-      write(category.id, budgeted + available);
-    }
-  }
+  coverOverspending(run);
 
   const budgetAvailable = value("to-budget");
 
@@ -411,20 +474,7 @@ export const cleanupTemplates = (book: Book, input: { readonly month: string }):
     warnings.push("Global: No funds are available to reallocate.");
   }
 
-  for (const [i, { category, weight }] of sinkCategories.entries()) {
-    const budgeted = value(`budget-${category.id}`);
-    let toBudget = budgeted + Math.round((weight / totalWeight) * budgetAvailable);
-
-    if (i === sinkCategories.length - 1) {
-      const current = value("to-budget");
-
-      if (toBudget > current) {
-        toBudget = budgeted + current;
-      }
-    }
-
-    write(category.id, toBudget);
-  }
+  fillSinks(run, sinkCategories, budgetAvailable);
 
   const sinks = sinkCategories.length;
 

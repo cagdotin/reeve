@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, inBook, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
+import type { BookInput, Scratch } from "./helpers.ts";
 
 describe("After a rename, merge or rename rule, today's category rules fill in uncategorized transactions; pending_rule_categories and apply_rule_categories do the same on request (docs/rules/rules-and-payees.md).", () => {
   let s: Scratch;
@@ -53,7 +53,10 @@ describe("After a rename, merge or rename rule, today's category rules fill in u
     return known ? present(other).accountId : null;
   });
 
-  const imported = Effect.fnUntraced(function* imported(importedId: string, amount = -970) {
+  const imported = Effect.fnUntraced(function* imported(
+    importedId: string,
+    amount: BookInput<"create_transaction">["amount"] = -970,
+  ) {
     yield* call("import_transactions", {
       account: checking,
       rows: [{ date: "2026-11-10", amount, payee: "Spar Dankt 4802", importedId }],

@@ -43,25 +43,26 @@ const STDIO_ERRORS = Schema.Union([InvalidRequest, ServerMismatch, ServerUnavail
 const failureOf = (operation: Operation) =>
   Schema.Union([...wireErrorsOf(operation.error), ...wireErrorsOf(STDIO_ERRORS)]);
 
-const toolOf = (name: string, operation: Operation, success: Schema.Top) => {
-  const config = {
+const parametersOf = (operation: Operation) =>
+  // SAFETY: every catalog input is a struct of plain data (jsonCodecOf relies on the same), so it decodes and encodes without services.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Operation types its input as a struct of Schema.Top fields, whose services are unknown to the compiler.
+  operation.input as Operation["input"] & Schema.Codec<OperationInput, unknown>;
+
+const toolOf = (name: string, operation: Operation, success: Schema.Top) =>
+  Tool.make(name, {
     description: operation.description,
-    success,
+    // SAFETY: every catalog success schema is plain data (jsonCodecOf relies on the same), so it decodes and encodes without services.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Operation types its success as Schema.Top, whose services are unknown to the compiler.
+    success: success as Schema.Codec<unknown, unknown>,
     failure: failureOf(operation),
     failureMode: "return",
-  } as const;
-
-  const tool =
-    Object.keys(operation.input.fields).length === 0
-      ? Tool.make(name, config)
-      : Tool.make(name, { ...config, parameters: operation.input });
-
-  return tool
+    parameters:
+      Object.keys(operation.input.fields).length === 0 ? undefined : parametersOf(operation),
+  })
     .annotate(Tool.Strict, true)
     .annotate(Tool.Readonly, operation.readonly)
     .annotate(Tool.Destructive, operation.destructive ?? false)
     .annotate(Tool.Idempotent, operation.idempotent ?? false);
-};
 
 const valueTools = (operations: Readonly<Record<string, Operation>>) =>
   Object.entries(operations).flatMap(([name, operation]) => {
@@ -70,16 +71,17 @@ const valueTools = (operations: Readonly<Record<string, Operation>>) =>
     return success === null ? [] : [toolOf(name, operation, success)];
   });
 
-const toolkitTools = (operations: Readonly<Record<string, Operation>>, run: RunOperation) => {
-  const tools = valueTools(operations);
-  const toolkit = Toolkit.make(...tools);
+const tools = (
+  operations: Readonly<Record<string, Operation>>,
+  run: RunOperation,
+): Layer.Layer<never, never, McpServer.McpServer> => {
+  const catalogTools = valueTools(operations);
+  const toolkit = Toolkit.make(...catalogTools);
 
   const handlers = toolkit.of(
-    // SAFETY: each handler runs the operation its tool is named after, on the parameters the tool's schema decoded.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the tools are built at runtime from the catalog, so the handler record cannot be typed per tool.
     Object.fromEntries(
-      tools.map((tool) => [tool.name, (input: OperationInput) => run(tool.name, input)]),
-    ) as never,
+      catalogTools.map((tool) => [tool.name, (input: OperationInput) => run(tool.name, input)]),
+    ),
   );
 
   return McpServer.toolkit(toolkit).pipe(Layer.provide(toolkit.toLayer(handlers)));
@@ -91,14 +93,6 @@ const serverOptions = {
   instructions: INSTRUCTIONS,
   protocols: [McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26] as const,
 };
-
-const tools = (
-  operations: Readonly<Record<string, Operation>>,
-  run: RunOperation,
-): Layer.Layer<never, never, McpServer.McpServer> =>
-  // SAFETY: the handlers need no services and fail only with the tools' failure schemas, so the layer needs only McpServer.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- tools built at runtime leave the layer's services unknown to the compiler.
-  toolkitTools(operations, run) as never;
 
 export interface StdioOptions {
   readonly operations: Readonly<Record<string, Operation>>;

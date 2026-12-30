@@ -263,31 +263,30 @@ export const schemaFlags = <Fields extends Schema.Struct.Fields>(
     schema as Schema.Struct<Fields> & Schema.Decoder<Schema.Struct<Fields>["Type"]>,
   );
 
-  const decode = (parsed: Readonly<Record<string, Slot>>) =>
-    Effect.gen(function* decodeParsed() {
-      const input: [string, unknown][] = [];
+  const decode = Effect.fnUntraced(function* decodeParsed(parsed: Readonly<Record<string, Slot>>) {
+    const input: [string, unknown][] = [];
 
-      for (const spec of fields) {
-        const value = parsed[spec.key] ?? Option.none();
-        const clear = parsed[clearKey(spec.key)] ?? Option.none();
+    for (const spec of fields) {
+      const value = parsed[spec.key] ?? Option.none();
+      const clear = parsed[clearKey(spec.key)] ?? Option.none();
 
-        if (Option.isSome(value) && Option.isSome(clear)) {
-          return yield* new CliError.ValidationError({
-            message: `Give --${spec.name} or --no-${spec.name}, not both`,
-          });
-        }
-
-        const given = Option.orElse(value, () => clear);
-
-        if (Option.isSome(given)) {
-          input.push([spec.key, given.value]);
-        }
+      if (Option.isSome(value) && Option.isSome(clear)) {
+        return yield* new CliError.ValidationError({
+          message: `Give --${spec.name} or --no-${spec.name}, not both`,
+        });
       }
 
-      return yield* decodeInput(Object.fromEntries(input), INPUT_PARSE_OPTIONS).pipe(
-        Effect.mapError((error) => new CliError.ValidationError({ message: error.message })),
-      );
-    });
+      const given = Option.orElse(value, () => clear);
+
+      if (Option.isSome(given)) {
+        input.push([spec.key, given.value]);
+      }
+    }
+
+    return yield* decodeInput(Object.fromEntries(input), INPUT_PARSE_OPTIONS).pipe(
+      Effect.mapError((error) => new CliError.ValidationError({ message: error.message })),
+    );
+  });
 
   return { params, decode };
 };

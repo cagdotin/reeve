@@ -1,3 +1,5 @@
+import { AdjustmentKind } from "@reeve/contract/catalog";
+import { UNITS } from "@reeve/contract/receipts";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { accounts, payees, transactions } from "../db/schema.ts";
@@ -31,9 +33,9 @@ export const products = sqliteTable(
     itemCategoryId: text("item_category_id").references(() => itemCategories.id, {
       onDelete: "set null",
     }),
-    unit: text("unit").notNull().default("piece"),
+    unit: text("unit", { enum: UNITS }).notNull().default("piece"),
     size: real("size"),
-    sizeUnit: text("size_unit"),
+    sizeUnit: text("size_unit", { enum: UNITS }),
     notes: text("notes"),
     archived: flag("archived"),
     createdAt: integer("created_at").notNull(),
@@ -94,7 +96,7 @@ export const receiptLines = sqliteTable(
     text: text("text").notNull(),
     code: text("code"),
     quantity: real("quantity").notNull().default(1),
-    unit: text("unit"),
+    unit: text("unit", { enum: UNITS }),
     unitPrice: real("unit_price"),
     lineTotal: integer("line_total").notNull(),
     packSize: real("pack_size"),
@@ -121,7 +123,7 @@ export const receiptAdjustments = sqliteTable(
       .notNull()
       .references(() => receipts.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
-    kind: text("kind").notNull(),
+    kind: text("kind", { enum: AdjustmentKind.literals }).notNull(),
     amount: integer("amount").notNull(),
     description: text("description"),
   },

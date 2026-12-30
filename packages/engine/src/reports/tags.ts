@@ -1,9 +1,13 @@
 import { tagsIn } from "@reeve/contract/rules";
 import type { Tag } from "./types.ts";
 import { eq, inArray } from "drizzle-orm";
+import { Schema } from "effect";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
+
+const TaggedNote = rowReader(Schema.Struct({ id: Schema.String, notes: Schema.String }));
 
 export const extractTags = (text: string): string[] => [...new Set(tagsIn(text))];
 
@@ -16,10 +20,7 @@ export const renameTagInNotes = (notes: string, from: string, to: string): strin
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 const taggedNotes = (book: Book) =>
-  book.client.prepare("SELECT id, notes FROM transactions WHERE notes LIKE '%#%'").all() as {
-    id: string;
-    notes: string;
-  }[];
+  TaggedNote.all(book.client.prepare("SELECT id, notes FROM transactions WHERE notes LIKE '%#%'"));
 
 const usage = (book: Book): Map<string, number> => {
   const counts = new Map<string, number>();
@@ -118,14 +119,10 @@ export const updateTag = (
     }
   }
 
-  const change = {
-    ...(input.color === undefined ? {} : { color: input.color }),
-    ...(input.description === undefined ? {} : { description: input.description }),
-    ...(input.hidden === undefined ? {} : { hidden: input.hidden }),
-  };
+  const { color, description, hidden } = input;
 
-  if (Object.keys(change).length > 0) {
-    book.db.update(t.tags).set(change).where(eq(t.tags.id, input.id)).run();
+  if (color !== undefined || description !== undefined || hidden !== undefined) {
+    book.db.update(t.tags).set({ color, description, hidden }).where(eq(t.tags.id, input.id)).run();
   }
 
   return tagOf(book, input.id);

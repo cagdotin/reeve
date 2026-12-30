@@ -2,9 +2,9 @@
 import type { Recurrence } from "./types.ts";
 import { addDays, today as currentDay } from "@reeve/contract/rules";
 import * as d from "date-fns";
+import { Predicate } from "effect";
 import { invalid } from "../book.ts";
 import { Schedule as RSchedule } from "../rschedule.ts";
-import { defined } from "../defined.ts";
 
 export type RecurConfig = Omit<Recurrence, "interval"> & { readonly interval?: number | undefined };
 
@@ -16,7 +16,10 @@ export interface DateCondition {
 }
 
 export const isRecurrence = (value: unknown): value is RecurConfig =>
-  typeof value === "object" && value !== null && "frequency" in value;
+  Predicate.hasProperty(value, "frequency");
+
+export const isDateValue = (value: unknown): value is DateValue =>
+  Predicate.isString(value) || isRecurrence(value);
 
 const pad = (value: number, width = 2) => String(value).padStart(width, "0");
 
@@ -28,24 +31,48 @@ export const dayOf = (date: Date): string =>
 
 const midnight = (day: string) => d.startOfDay(parseDay(day));
 
-type RuleOptions = NonNullable<
-  NonNullable<ConstructorParameters<typeof RSchedule>[0]>["rrules"]
->[number];
+const FREQUENCIES = {
+  daily: "DAILY",
+  weekly: "WEEKLY",
+  monthly: "MONTHLY",
+  yearly: "YEARLY",
+} as const;
 
-const abbrevDay = (name: string) => name.slice(0, 2).toUpperCase();
+type Pattern = NonNullable<RecurConfig["patterns"]>[number];
 
-export const recurrenceRules = (config: RecurConfig): RuleOptions[] => {
-  const base: Record<string, unknown> = {
+type Weekday = Exclude<Pattern["type"], "day">;
+
+interface RecurrenceRule {
+  start: Date;
+  frequency: (typeof FREQUENCIES)[RecurConfig["frequency"]];
+  byHourOfDay: readonly number[];
+  interval?: number;
+  count?: number;
+  end?: Date;
+  byDayOfMonth?: readonly number[];
+  byDayOfWeek?: readonly (readonly [Weekday, number])[];
+}
+
+type DayPattern = Pattern & { readonly type: "day" };
+
+type WeekdayPattern = Pattern & { readonly type: Weekday };
+
+const isDayPattern = (pattern: Pattern): pattern is DayPattern => pattern.type === "day";
+
+const isWeekdayPattern = (pattern: Pattern): pattern is WeekdayPattern => pattern.type !== "day";
+
+const baseRule = (config: RecurConfig): RecurrenceRule => {
+  const base: RecurrenceRule = {
     start: parseDay(config.start),
-    frequency: config.frequency.toUpperCase(),
+    frequency: FREQUENCIES[config.frequency],
     byHourOfDay: [12],
   };
 
-  if (config.interval) {
+  if (config.interval !== undefined && config.interval !== 0) {
     base.interval = config.interval;
   }
 
-  if (config.endMode === "after_n_occurrences") {
+  if (config.endMode === "after_n_occurrences" && config.endOccurrences !== undefined) {
     base.count = config.endOccurrences;
   }
 
@@ -53,30 +80,47 @@ export const recurrenceRules = (config: RecurConfig): RuleOptions[] => {
     base.end = parseDay(config.endDate);
   }
 
-  const patterns = config.patterns ?? [];
-
-  if (config.frequency === "monthly" && patterns.length > 0) {
-    const days = patterns.filter((pattern) => pattern.type === "day");
-    const dayNames = patterns.filter((pattern) => pattern.type !== "day");
-
-    return [
-      ...(days.length > 0 ? [{ ...base, byDayOfMonth: days.map((pattern) => pattern.value) }] : []),
-      ...(dayNames.length > 0
-        ? [
-            {
-              ...base,
-              byDayOfWeek: dayNames.map((pattern) => [abbrevDay(pattern.type), pattern.value]),
-            },
-          ]
-        : []),
-    ] as unknown as RuleOptions[];
-  }
-
-  return [base as unknown as RuleOptions];
+  return base;
 };
 
+export const recurrenceRules = (config: RecurConfig): RecurrenceRule[] => {
+  const base = baseRule(config);
+  const patterns = config.patterns ?? [];
+
+  if (config.frequency !== "monthly" || patterns.length === 0) {
+    return [base];
+  }
+
+  const rules: RecurrenceRule[] = [];
+  const days = patterns.filter(isDayPattern);
+  const weekdays = patterns.filter(isWeekdayPattern);
+
+  if (days.length > 0) {
+    rules.push({ ...base, byDayOfMonth: days.map((pattern) => pattern.value) });
+  }
+
+  if (weekdays.length > 0) {
+    rules.push({ ...base, byDayOfWeek: weekdays.map(({ type, value }) => [type, value] as const) });
+  }
+
+  return rules;
+};
+
+type RecurrenceSchedule = InstanceType<typeof RSchedule>;
+
+const datesOf = (
+  schedule: RecurrenceSchedule,
+  range: NonNullable<Parameters<RecurrenceSchedule["occurrences"]>[0]>,
+): Date[] =>
+  schedule
+    .occurrences(range)
+    .toArray()
+    .map(({ date }: { readonly date: object }) =>
+      Predicate.isDate(date) ? date : invalid("Invalid recurrence: an occurrence has no date"),
+    );
+
 interface Recurring {
-  readonly schedule: InstanceType<typeof RSchedule>;
+  readonly schedule: RecurrenceSchedule;
   readonly skipWeekend: boolean;
   readonly weekendSolve: "before" | "after";
 }
@@ -118,15 +162,10 @@ export const getNextDate = (
   }
 
   const rec = recurring(cond.value);
-  let dates = rec.schedule.occurrences({ start: midnight(start), take: 1 }).toArray();
+  const [upcoming] = datesOf(rec.schedule, { start: midnight(start), take: 1 });
+  const first = upcoming ?? datesOf(rec.schedule, { reverse: true, take: 1 })[0];
 
-  if (dates.length === 0) {
-    dates = rec.schedule.occurrences({ reverse: true, take: 1 }).toArray();
-  }
-
-  const first = dates[0];
-
-  return first === undefined ? null : dayOf(moved(rec, first.date, noSkipWeekend));
+  return first === undefined ? null : dayOf(moved(rec, first, noSkipWeekend));
 };
 
 const MAX_ADVANCE_ATTEMPTS = 7;
@@ -175,13 +214,10 @@ export const getOccurrencesBetween = (
 
   const rec = recurring(cond.value);
 
-  const raw = rec.schedule
-    .occurrences({
-      start: midnight(addDays(startDay, -WEEKEND_SHIFT_PAD_DAYS)),
-      end: midnight(addDays(endDay, WEEKEND_SHIFT_PAD_DAYS)),
-    })
-    .toArray()
-    .map((occurrence) => dayOf(moved(rec, occurrence.date)));
+  const raw = datesOf(rec.schedule, {
+    start: midnight(addDays(startDay, -WEEKEND_SHIFT_PAD_DAYS)),
+    end: midnight(addDays(endDay, WEEKEND_SHIFT_PAD_DAYS)),
+  }).map((date) => dayOf(moved(rec, date)));
 
   return raw.filter((day) => day >= startDay && day < endDay);
 };
@@ -205,7 +241,7 @@ export const getScheduleDates = (
     return [];
   }
 
-  if (!isRecurrence(date)) {
+  if (Predicate.isString(date)) {
     return date >= start && (end === undefined || date <= end) ? [date] : [];
   }
 
@@ -223,7 +259,11 @@ export const getScheduleDates = (
   const dates: string[] = [];
   let next = getNextDateAfter(cond, addDays(start, -1));
 
-  while (next !== null && (end === undefined || next <= end)) {
+  while (next !== null) {
+    if (end !== undefined && next > end) {
+      break;
+    }
+
     dates.push(next);
 
     if (count !== undefined && dates.length >= count) {
@@ -243,19 +283,12 @@ export const getUpcomingDates = (
 ): string[] => {
   const rec = recurring(config);
 
-  return rec.schedule
-    .occurrences({ start: midnight(today), take: count })
-    .toArray()
-    .map((occurrence) =>
-      dayOf(
-        config.skipWeekend === true
-          ? getDateWithSkippedWeekend(occurrence.date, config.weekendSolveMode ?? "after")
-          : occurrence.date,
-      ),
-    );
+  return datesOf(rec.schedule, { start: midnight(today), take: count }).map((date) =>
+    dayOf(moved(rec, date)),
+  );
 };
 
-const DAY_NAMES: Record<string, string> = {
+const DAY_NAMES = {
   SU: "Sunday",
   MO: "Monday",
   TU: "Tuesday",
@@ -263,107 +296,102 @@ const DAY_NAMES: Record<string, string> = {
   TH: "Thursday",
   FR: "Friday",
   SA: "Saturday",
-};
+} as const;
 
 const ordinal = (value: number) => d.format(new Date(2020, 0, value, 12), "do");
 
-export const getRecurringDescription = (config: RecurConfig, dateFormat: string): string => {
-  const interval = config.interval || 1;
-
-  const endModeSuffix =
-    config.endMode === "after_n_occurrences"
-      ? config.endOccurrences === 1
-        ? "once"
-        : `${config.endOccurrences} times`
-      : config.endMode === "on_date" && config.endDate !== undefined
-        ? `until ${d.format(parseDay(config.endDate), dateFormat)}`
-        : "";
-
-  const weekendSuffix =
-    config.skipWeekend === true && config.weekendSolveMode !== undefined
-      ? config.weekendSolveMode === "after"
-        ? "(after weekend)"
-        : "(before weekend)"
-      : "";
-
-  let suffix = endModeSuffix === "" ? "" : `, ${endModeSuffix}`;
-
-  if (weekendSuffix !== "") {
-    suffix += ` ${weekendSuffix}`;
+const endModeSuffix = (config: RecurConfig, dateFormat: string) => {
+  if (config.endMode === "after_n_occurrences") {
+    return config.endOccurrences === 1 ? ", once" : `, ${config.endOccurrences} times`;
   }
 
+  return config.endMode === "on_date" && config.endDate !== undefined
+    ? `, until ${d.format(parseDay(config.endDate), dateFormat)}`
+    : "";
+};
+
+const weekendSuffix = ({ skipWeekend, weekendSolveMode }: RecurConfig) => {
+  if (skipWeekend !== true || weekendSolveMode === undefined) {
+    return "";
+  }
+
+  return weekendSolveMode === "after" ? " (after weekend)" : " (before weekend)";
+};
+
+const weekdaysBeforeDays = (a: Pattern, b: Pattern) =>
+  Number(a.type === "day") - Number(b.type === "day");
+
+const placeOf = (value: number) => (value === -1 ? "last" : ordinal(value));
+
+const patternText = (pattern: Pattern) => {
+  if (isWeekdayPattern(pattern)) {
+    return `${placeOf(pattern.value)} ${DAY_NAMES[pattern.type]}`;
+  }
+
+  return pattern.value === -1 ? "last day" : ordinal(pattern.value);
+};
+
+const listText = (parts: readonly string[]) =>
+  parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts.join(" and ");
+
+const patternsText = (patterns: readonly Pattern[]) => {
+  const lasts = patterns.filter((pattern) => pattern.value === -1);
+
+  const others = patterns
+    .filter((pattern) => pattern.value !== -1)
+    .toSorted((a, b) => weekdaysBeforeDays(a, b) || a.value - b.value);
+
+  const sorted = [...others, ...lasts];
+  const [first] = sorted;
+
+  if (
+    first !== undefined &&
+    isWeekdayPattern(first) &&
+    sorted.every((pattern) => pattern.type === first.type)
+  ) {
+    return `${listText(sorted.map((pattern) => placeOf(pattern.value)))} ${DAY_NAMES[first.type]}`;
+  }
+
+  return listText(sorted.map(patternText));
+};
+
+const everyText = (config: RecurConfig) => {
+  const interval = config.interval === undefined || config.interval === 0 ? 1 : config.interval;
   const start = parseDay(config.start);
 
-  const every = (unit: string, plural: string) =>
-    interval === 1 ? `Every ${unit}` : `Every ${interval} ${plural}`;
-
-  let desc: string;
+  const every = (unit: string) => (interval === 1 ? `Every ${unit}` : `Every ${interval} ${unit}s`);
 
   switch (config.frequency) {
     case "daily": {
-      desc = interval === 1 ? "Every day" : `Every ${interval} days`;
-      break;
+      return every("day");
     }
 
     case "weekly": {
-      desc = `${every("week", "weeks")} on ${d.format(start, "EEEE")}`;
-      break;
+      return `${every("week")} on ${d.format(start, "EEEE")}`;
     }
 
     case "monthly": {
       const patterns = config.patterns ?? [];
 
-      if (patterns.length === 0) {
-        desc = `${every("month", "months")} on the ${d.format(start, "do")}`;
-        break;
-      }
-
-      const sorted = [
-        ...patterns
-          .toSorted((p1, p2) => {
-            const typeOrder = (p1.type === "day" ? 1 : 0) - (p2.type === "day" ? 1 : 0);
-
-            return typeOrder === 0 ? p1.value - p2.value : typeOrder;
-          })
-          .filter((pattern) => pattern.value !== -1),
-        ...patterns.filter((pattern) => pattern.value === -1),
-      ];
-
-      const uniqueDays = new Set(sorted.map((pattern) => pattern.type));
-      const isSameDay = uniqueDays.size === 1 && !uniqueDays.has("day");
-
-      const strs = sorted.map((pattern) => {
-        if (pattern.type === "day") {
-          return pattern.value === -1 ? "last day" : ordinal(pattern.value);
-        }
-
-        const dayName = isSameDay ? "" : ` ${DAY_NAMES[pattern.type]}`;
-
-        return (pattern.value === -1 ? "last" : ordinal(pattern.value)) + dayName;
-      });
-
-      let range =
-        strs.length > 2
-          ? `${strs.slice(0, -1).join(", ")}, and ${strs.at(-1)}`
-          : strs.join(" and ");
-
-      if (isSameDay) {
-        range += ` ${DAY_NAMES[defined(sorted[0]).type]}`;
-      }
-
-      desc = `${every("month", "months")} on the ${range}`;
-      break;
+      return `${every("month")} on the ${
+        patterns.length === 0 ? d.format(start, "do") : patternsText(patterns)
+      }`;
     }
 
     case "yearly": {
-      desc = `${every("year", "years")} on ${d.format(start, "LLL do")}`;
-      break;
+      return `${every("year")} on ${d.format(start, "LLL do")}`;
     }
 
     default: {
-      return "Recurring error";
+      return null;
     }
   }
+};
 
-  return `${desc}${suffix}`.trim();
+export const getRecurringDescription = (config: RecurConfig, dateFormat: string): string => {
+  const every = everyText(config);
+
+  return every === null
+    ? "Recurring error"
+    : `${every}${endModeSuffix(config, dateFormat)}${weekendSuffix(config)}`.trim();
 };

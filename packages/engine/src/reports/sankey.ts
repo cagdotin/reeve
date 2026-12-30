@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 import type { SankeyReport, TimeFrameMode } from "./types.ts";
 import type { MonthResult } from "@reeve/contract/rules";
 import {
@@ -13,11 +13,12 @@ import {
   today,
 } from "@reeve/contract/rules";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import { computeMonths } from "../budget/view.ts";
 import { categoryRows } from "./context.ts";
 import type { CategoryRow } from "./context.ts";
 import { resolveTimeFrame } from "./dates.ts";
-import { allOf, queryLines, sqlOf, transactionBounds, whereOf } from "./lines.ts";
+import { allOf, readLines, sqlOf, transactionBounds, whereOf } from "./lines.ts";
 import type { Condition, ConditionsOp } from "./lines.ts";
 import {
   aggregateTransferPairs,
@@ -28,6 +29,27 @@ import {
 } from "./sankey-graph.ts";
 import type { CategoryEntry, CategoryGroupOrder, GraphLayer, SortMode } from "./sankey-graph.ts";
 import { defined } from "../defined.ts";
+
+const CategoryTotal = rowReader(
+  Schema.Struct({
+    category_id: Schema.NullOr(Schema.String),
+    account_id: Schema.String,
+    account_name: Schema.String,
+    payee_id: Schema.NullOr(Schema.String),
+    payee_name: Schema.NullOr(Schema.String),
+    amount: Schema.Finite,
+  }),
+);
+
+const TransferLine = rowReader(
+  Schema.Struct({
+    tid: Schema.String,
+    account_id: Schema.String,
+    account_name: Schema.String,
+    transfer_account: Schema.String,
+    amount: Schema.Finite,
+  }),
+);
 
 export type SankeyView = "spent" | "budgeted";
 
@@ -69,7 +91,12 @@ export const availableLayers = (view: SankeyView): GraphLayer[] =>
     (layer) => (view === "budgeted" ? layer !== "payee" : layer !== "budget"),
   );
 
-export const defaultLayerRange = (view: SankeyView): { from: GraphLayer; to: GraphLayer } => ({
+interface LayerRange {
+  readonly from: GraphLayer;
+  readonly to: GraphLayer;
+}
+
+export const defaultLayerRange = (view: SankeyView): LayerRange => ({
   from: view === "budgeted" ? "income_category" : "payee",
   to: "category",
 });
@@ -162,12 +189,11 @@ export const filterCategoryGroups = <G extends BudgetGroup>(
     return byCategory.every(cat) && byGroup.every(grp);
   };
 
-  return groups
-    .map((group) => ({
-      ...group,
-      categories: group.categories.filter((category) => keeps(category, group)),
-    }))
-    .filter((group) => group.categories.length > 0);
+  return groups.flatMap((group) => {
+    const categories = group.categories.filter((category) => keeps(category, group));
+
+    return categories.length === 0 ? [] : [{ ...group, categories }];
+  });
 };
 
 const groupsOf = (rows: readonly CategoryRow[]): BudgetGroup[] =>
@@ -177,6 +203,9 @@ const groupsOf = (rows: readonly CategoryRow[]): BudgetGroup[] =>
     isIncome: defined(own[0]).is_income === 1,
     categories: own.map((row) => ({ id: row.id, name: row.name })),
   }));
+
+const envelope = (result: MonthResult | undefined) =>
+  result?.summary.type === "envelope" ? result.summary : undefined;
 
 const budgetedEntries = (
   book: Book,
@@ -189,12 +218,9 @@ const budgetedEntries = (
   const computed = computeMonths(book, nextMonth(end));
   const months = monthRange(start, end).map((month) => computed.months.get(month));
 
-  const envelope = (result: MonthResult | undefined) =>
-    result?.summary.type === "envelope" ? result.summary : undefined;
-
   const totals = new Map<string, { budgeted: number; spent: number }>();
   let otherIncome = 0;
-  const incomeIds = new Set(rows.filter((row) => row.is_income === 1).map((row) => row.id));
+  const incomeIds = new Set(rows.flatMap((row) => (row.is_income === 1 ? [row.id] : [])));
 
   for (const result of months) {
     if (result === undefined) {
@@ -220,13 +246,17 @@ const budgetedEntries = (
 
   const filtered = filterCategoryGroups(groupsOf(rows), conditions, op);
 
-  const data: CategoryEntry[] = filtered
-    .flatMap((group) =>
-      group.categories.map((category) => {
-        const total = totals.get(category.id) ?? { budgeted: 0, spent: 0 };
-        const value = group.isIncome ? total.spent : total.budgeted;
+  const data: CategoryEntry[] = filtered.flatMap((group) =>
+    group.categories.flatMap((category) => {
+      const total = totals.get(category.id) ?? { budgeted: 0, spent: 0 };
+      const value = group.isIncome ? total.spent : total.budgeted;
 
-        return {
+      if (value === 0) {
+        return [];
+      }
+
+      return [
+        {
           categoryGroup: group.name,
           categoryGroupId: group.id,
           category: category.name,
@@ -234,10 +264,10 @@ const budgetedEntries = (
           isIncome: group.isIncome,
           isNegative: value < 0,
           value,
-        };
-      }),
-    )
-    .filter((entry) => entry.value !== 0);
+        },
+      ];
+    }),
+  );
 
   const categoryFilters = conditions.some(
     (condition) => condition.field === "category" || condition.field === "category_group",
@@ -291,15 +321,9 @@ const spentEntries = (
     dayToInt(lastDay(end)),
   );
 
-  const amounts = queryLines<{
-    category_id: string | null;
-    account_id: string;
-    account_name: string;
-    payee_id: string | null;
-    payee_name: string | null;
-    amount: number;
-  }>(
+  const amounts = readLines(
     book,
+    CategoryTotal,
     `CASE WHEN l.category_id IS NULL THEN '${STARTING_BALANCES}' ELSE l.category_id END AS category_id,
      l.account_id, l.account_name, l.payee_id, l.payee_name, sum(l.amount) AS amount`,
     allOf(
@@ -370,14 +394,9 @@ const transfers = (
   op: ConditionsOp,
 ) =>
   aggregateTransferPairs(
-    queryLines<{
-      tid: string;
-      account_id: string;
-      account_name: string;
-      transfer_account: string;
-      amount: number;
-    }>(
+    readLines(
       book,
+      TransferLine,
       "l.tid, l.account_id, l.account_name, l.transfer_account, l.amount",
       allOf(
         whereOf(conditions, op),

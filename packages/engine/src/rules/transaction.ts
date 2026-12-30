@@ -12,7 +12,7 @@ import {
   formulaPreferencesFor,
   setFormulaPreferences,
 } from "./formula.ts";
-import type { RuleTransaction } from "./rule.ts";
+import type { EntryTransaction, RuleTransaction, RuleValue } from "./value.ts";
 import type { EntryContext } from "./run.ts";
 
 const NEW_PAYEE = "new:";
@@ -96,7 +96,7 @@ export const actionsReferenceBalance = (
 
 export const prefetchBalanceOf = (
   db: Db,
-  trans: RuleTransaction,
+  trans: EntryTransaction,
   actions: readonly Action[],
 ): Map<string, number> => {
   const map = new Map<string, number>();
@@ -131,7 +131,7 @@ const categoryInfo = (db: Db, id: string | null) => {
   return row === undefined ? undefined : { name: row.name, group: row.groupId };
 };
 
-const enrich = (db: Db, trans: RuleTransaction) => {
+const enrich = (db: Db, trans: EntryTransaction) => {
   const account = accountRow(db, trans.account);
 
   if (account !== undefined) {
@@ -139,7 +139,7 @@ const enrich = (db: Db, trans: RuleTransaction) => {
     trans._account_name = account.name;
   }
 
-  const category = categoryInfo(db, trans.category);
+  const category = categoryInfo(db, trans.category ?? null);
 
   if (category !== undefined) {
     trans._category_name = category.name;
@@ -151,13 +151,13 @@ export const toRuleTransaction = (
   db: Db,
   entry: EntryDraft,
   extra: EntryContext = {},
-): RuleTransaction => {
-  const name = entry.payee?.trim() || null;
+): EntryTransaction => {
+  const trimmed = entry.payee?.trim() ?? "";
+  const name = trimmed === "" ? null : trimmed;
   const found = payeeByName(db, name);
   const payee = found ?? (name === null ? null : `${NEW_PAYEE}${name}`);
 
-  const trans: RuleTransaction = {
-    ...(extra.id === undefined ? {} : { id: extra.id }),
+  const trans: EntryTransaction = {
     date: entry.date,
     account: entry.account,
     amount: entry.amount,
@@ -174,6 +174,10 @@ export const toRuleTransaction = (
     schedule: entry.scheduleId,
     balance: 0,
   };
+
+  if (extra.id !== undefined) {
+    trans.id = extra.id;
+  }
 
   enrich(db, trans);
 
@@ -205,7 +209,7 @@ const transferTakesNoCategory = (db: Db, entry: EntryDraft): boolean => {
   return from !== undefined && to !== undefined && !(from.onBudget && !to.onBudget);
 };
 
-const ruledTransfer = (db: Db, entry: EntryDraft, id: unknown): string | null => {
+const ruledTransfer = (db: Db, entry: EntryDraft, id: RuleValue): string | null => {
   const to = accountRow(db, Predicate.isString(id) ? id : null);
 
   return to !== undefined &&
@@ -215,8 +219,12 @@ const ruledTransfer = (db: Db, entry: EntryDraft, id: unknown): string | null =>
     : null;
 };
 
-const splitsOf = (db: Db, trans: RuleTransaction): SplitInput[] => {
-  const lines: SplitInput[] = (trans.subtransactions as RuleTransaction[]).map((child) => ({
+const splitsOf = (
+  db: Db,
+  trans: RuleTransaction,
+  children: readonly RuleTransaction[],
+): SplitInput[] => {
+  const lines: SplitInput[] = children.map((child) => ({
     category: existingCategory(db, child.category ?? null),
     amount: child.amount ?? 0,
     memo: child.notes ?? null,
@@ -227,55 +235,83 @@ const splitsOf = (db: Db, trans: RuleTransaction): SplitInput[] => {
   return difference === 0 ? lines : [...lines, { category: null, amount: difference }];
 };
 
-export const fromRuleTransaction = (
+const childrenOf = (trans: RuleTransaction): readonly RuleTransaction[] | null =>
+  trans.is_parent === true ? (trans.subtransactions ?? null) : null;
+
+const ruledPayee = (
+  db: Db,
+  entry: EntryDraft,
+  payeeId: string | null | undefined,
+  unchanged: boolean,
+): string | null => {
+  if (Predicate.isString(payeeId) && payeeId.startsWith(NEW_PAYEE)) {
+    return payeeId.slice(NEW_PAYEE.length);
+  }
+
+  return unchanged ? entry.payee : payeeName(db, payeeId ?? null);
+};
+
+const ruledCategory = (
   db: Db,
   entry: EntryDraft,
   trans: RuleTransaction,
+  transferTo: string | null,
+): string | null => {
+  if (entry.splits !== null) {
+    return entry.category;
+  }
+
+  if (transferTo !== null) {
+    return null;
+  }
+
+  const category = trans.category ?? null;
+  const ruled = existingCategory(db, category);
+  const namesNone = ruled === null && category !== null;
+
+  return namesNone || transferTakesNoCategory(db, entry) ? entry.category : ruled;
+};
+
+export const fromRuleTransaction = (
+  db: Db,
+  entry: EntryDraft,
+  trans: EntryTransaction,
   original: RuleTransaction,
 ): EntryDraft | null => {
   if (trans.tombstone === 1) {
     return null;
   }
 
-  const ruleSplit = trans.is_parent === true && Array.isArray(trans.subtransactions);
-  const split = ruleSplit && entry.splits === null;
-  const payeeId: unknown = ruleSplit ? trans.subtransactions[0]?.payee : trans.payee;
+  const children = childrenOf(trans);
 
-  const payee =
-    Predicate.isString(payeeId) && payeeId.startsWith(NEW_PAYEE)
-      ? payeeId.slice(NEW_PAYEE.length)
-      : payeeId === original.payee && !split
-        ? entry.payee
-        : payeeName(db, (payeeId as string | null) ?? null);
-
-  const ruled = existingCategory(db, trans.category ?? null);
-
-  const transferTo =
-    split || trans.transfer_account === undefined
-      ? null
-      : ruledTransfer(db, entry, trans.transfer_account);
-
-  const category = split
-    ? null
-    : transferTo === null
-      ? transferTakesNoCategory(db, entry) ||
-        (ruled === null && trans.category !== undefined && trans.category !== null)
-        ? entry.category
-        : ruled
-      : null;
-
-  return {
+  const ruled = {
     ...entry,
     date: trans.date,
     account: trans.account,
     amount: trans.amount,
-    payee,
-    category: entry.splits !== null && !split ? entry.category : category,
-    transferAccount: split ? null : (transferTo ?? entry.transferAccount),
-    splits: split ? splitsOf(db, trans) : entry.splits,
     notes: trans.notes ?? null,
     cleared: Boolean(trans.cleared),
     importedPayee: trans.imported_payee ?? null,
     scheduleId: trans.schedule ?? null,
+  };
+
+  if (children !== null && entry.splits === null) {
+    return {
+      ...ruled,
+      payee: ruledPayee(db, entry, children[0]?.payee, false),
+      category: null,
+      transferAccount: null,
+      splits: splitsOf(db, trans, children),
+    };
+  }
+
+  const payeeId = children === null ? trans.payee : children[0]?.payee;
+  const transferTo = ruledTransfer(db, entry, trans.transfer_account);
+
+  return {
+    ...ruled,
+    payee: ruledPayee(db, entry, payeeId, payeeId === original.payee),
+    category: ruledCategory(db, entry, trans, transferTo),
+    transferAccount: transferTo ?? entry.transferAccount,
   };
 };

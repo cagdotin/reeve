@@ -10,7 +10,7 @@ import { accountsInScope, hasScope } from "./account-scope.ts";
 import type { AccountScope } from "./account-scope.ts";
 import { daysBetween, latestPriceChange, quietFor, ruleDisagrees } from "./payee-insights.ts";
 import { listPayees, payeesNamedBy } from "./payees.ts";
-import type { RuleItem } from "./payees.ts";
+import { ruleItems } from "./rule-references.ts";
 import { defined } from "../defined.ts";
 
 const TREND_MONTHS = 12;
@@ -41,8 +41,8 @@ const payeeRuleFacts = (db: Db) => {
       }
     }
 
-    const [condition, ...moreConditions] = rule.conditions as RuleItem[];
-    const [action, ...moreActions] = rule.actions as RuleItem[];
+    const [condition, ...moreConditions] = ruleItems(rule.conditions);
+    const [action, ...moreActions] = ruleItems(rule.actions);
 
     if (
       rule.stage === "default" &&
@@ -154,13 +154,16 @@ const moversOf = (
   named: ReadonlyMap<string, string>,
 ) =>
   [...new Set([...spent.keys(), ...before.keys()])]
-    .map((id) => ({
-      id,
-      name: defined(named.get(id)),
-      spent: spent.get(id) ?? 0,
-      previousSpent: before.get(id) ?? 0,
-    }))
-    .filter((mover) => mover.spent !== mover.previousSpent)
+    .flatMap((id) => {
+      const mover = {
+        id,
+        name: defined(named.get(id)),
+        spent: spent.get(id) ?? 0,
+        previousSpent: before.get(id) ?? 0,
+      };
+
+      return mover.spent === mover.previousSpent ? [] : [mover];
+    })
     .toSorted(
       (a, b) =>
         Math.abs(b.spent - b.previousSpent) - Math.abs(a.spent - a.previousSpent) ||

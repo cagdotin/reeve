@@ -71,7 +71,7 @@ describe("the harness", () => {
 
       yield* world.call("create_account", { name: "Checking", balance: 100 });
 
-      const [row] = world.all<{ date: number; created_at: number }>(
+      const [row] = world.db.all<{ date: number; created_at: number }>(
         "SELECT date, created_at FROM transactions",
       );
 
@@ -102,7 +102,7 @@ describe("the harness", () => {
     Effect.gen(function* recordsUndoForEveryTableBut() {
       const world = yield* openWorld;
 
-      const unrecorded = world.all<{ name: string }>(
+      const unrecorded = world.db.all<{ name: string }>(
         `SELECT name FROM sqlite_master WHERE type = 'table'
          AND name NOT LIKE 'sqlite_%'
          AND name NOT IN ('__migrations', 'undo_log', 'undo_state', ${BEYOND_UNDO.map((table) => `'${table}'`).join(", ")})

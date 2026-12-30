@@ -27,15 +27,15 @@ export const parseDate = (value: string | number | Date): Date => {
   return new Date(Number(year), 0, 1, 12);
 };
 
-export const formatDate = (value: string | Date, pattern: string): string =>
+export const formatDate = (value: string | number | Date, pattern: string): string =>
   d.format(parseDate(value), pattern);
 
 export const dayFromDate = (value: string | Date): string => formatDate(value, "yyyy-MM-dd");
 
-export const addDays = (day: string | Date, n: number): string =>
+export const addDays = (day: string | number | Date, n: number): string =>
   dayFromDate(d.addDays(parseDate(day), n));
 
-export const subDays = (day: string | Date, n: number): string =>
+export const subDays = (day: string | number | Date, n: number): string =>
   dayFromDate(d.subDays(parseDate(day), n));
 
 export const isAfter = (a: string, b: string): boolean => d.isAfter(parseDate(a), parseDate(b));
@@ -58,20 +58,43 @@ export interface Recurrence {
   readonly endDate?: string;
 }
 
-const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
+export const isRecurrence = (value: unknown): value is Recurrence =>
+  Predicate.hasProperty(value, "frequency") && Predicate.isNotNullish(value.frequency);
 
-export const recurrenceRules = (config: Recurrence): Record<string, unknown>[] => {
-  const base: Record<string, unknown> = {
+export const errorMessage = (cause: unknown): string =>
+  cause instanceof Error ? cause.message : String(cause);
+
+type RecurrenceRule = Extract<
+  NonNullable<NonNullable<ConstructorParameters<typeof Schedule>[0]>["rrules"]>[number],
+  { start: unknown }
+>;
+
+interface RecurrenceRuleOptions {
+  start: Date;
+  frequency: string;
+  byHourOfDay: readonly number[];
+  interval?: number;
+  count?: number;
+  end?: Date;
+}
+
+export const recurrenceRules = (
+  config: Recurrence,
+  weekdayOf: (type: string) => string,
+): RecurrenceRule[] => {
+  const base: RecurrenceRuleOptions = {
     start: parseDate(config.start),
     frequency: config.frequency.toUpperCase(),
     byHourOfDay: [12],
   };
 
-  if (config.interval) {
-    base.interval = config.interval;
+  const interval = config.interval ?? 0;
+
+  if (interval !== 0) {
+    base.interval = interval;
   }
 
-  if (config.endMode === "after_n_occurrences") {
+  if (config.endMode === "after_n_occurrences" && config.endOccurrences !== undefined) {
     base.count = config.endOccurrences;
   }
 
@@ -79,35 +102,42 @@ export const recurrenceRules = (config: Recurrence): Record<string, unknown>[] =
     base.end = parseDate(config.endDate);
   }
 
-  if (config.frequency !== "monthly" || config.patterns === undefined) {
+  const patterns = config.patterns ?? [];
+
+  if (config.frequency !== "monthly" || patterns.length === 0) {
     return [base];
   }
 
-  if (config.patterns.length === 0) {
-    return [base];
+  const byDayOfMonth: number[] = [];
+  const byDayOfWeek: (readonly [string, number])[] = [];
+
+  for (const { type, value } of patterns) {
+    if (type === "day") {
+      byDayOfMonth.push(value);
+    } else {
+      byDayOfWeek.push([weekdayOf(type), value]);
+    }
   }
 
-  const days = config.patterns.filter((pattern) => pattern.type === "day");
-  const weekdays = config.patterns.filter((pattern) => pattern.type !== "day");
+  const byDay = { ...base, byDayOfMonth };
+  const byWeekday = { ...base, byDayOfWeek };
 
-  return [
-    ...(days.length > 0 ? [{ ...base, byDayOfMonth: days.map((pattern) => pattern.value) }] : []),
-    ...(weekdays.length > 0
-      ? [
-          {
-            ...base,
-            byDayOfWeek: weekdays.map((pattern) => {
-              if (!WEEKDAYS.includes(pattern.type as (typeof WEEKDAYS)[number])) {
-                throw new Error("Invalid recurring date config");
-              }
+  if (byDayOfWeek.length === 0) {
+    return [byDay];
+  }
 
-              return [pattern.type, pattern.value];
-            }),
-          },
-        ]
-      : []),
-  ];
+  return byDayOfMonth.length === 0 ? [byWeekday] : [byDay, byWeekday];
+};
+
+const WEEKDAYS = new Set(["SU", "MO", "TU", "WE", "TH", "FR", "SA"]);
+
+const knownWeekday = (type: string): string => {
+  if (!WEEKDAYS.has(type)) {
+    throw new Error("Invalid recurring date config");
+  }
+
+  return type;
 };
 
 export const recurSchedule = (config: Recurrence): RecurSchedule =>
-  new Schedule({ rrules: recurrenceRules(config) as never });
+  new Schedule({ rrules: recurrenceRules(config, knownWeekday) });

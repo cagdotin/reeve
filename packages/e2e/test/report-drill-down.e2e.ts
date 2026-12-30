@@ -147,7 +147,7 @@ test("a filtered report offers no register handoff, since the register cannot ex
   await expectText(foodCell(page), "-18.00");
   await foodCell(page).click();
   await expectCount(records(page), 1);
-  await expectVisible(page.getByText(/under the report's filters/u));
+  await expectVisible(page.getByText("under the report's filters"));
   await expectHidden(page.getByRole("link", { name: "Open in register" }));
 });
 

@@ -7,6 +7,7 @@ import { templatesOfNote } from "../src/templates/notes.ts";
 import { fromTemplate, targetLine } from "../src/templates/targets.ts";
 import { scratch, present } from "./helpers.ts";
 import type { Scratch } from "./helpers.ts";
+
 const parsed = (line: string, incomeId?: (name: string) => string | undefined) => {
   const [template] = templatesOfNote(line);
   expect(template?.type).not.toBe("error");
@@ -361,9 +362,9 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
 
     it.effect("names a percentage's income category in the note", () =>
       Effect.gen(function* namesAPercentageSIncomeCategory() {
-        const income = (yield* s.call("list_categories", { book }))
+        const [income] = (yield* s.call("list_categories", { book }))
           .filter((group) => group.isIncome)
-          .flatMap((group) => group.categories)[0];
+          .flatMap((group) => group.categories);
 
         const result = yield* s.call("set_category_targets", {
           book,
@@ -401,7 +402,7 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
           });
           expect(yield* note("Savings")).toBe("#cleanup sink 2");
           const list = yield* s.call("list_targets", { book });
-          expect(list.map((each) => each.name).sort()).toEqual(["Food", "Savings"]);
+          expect(list.map((each) => each.name).toSorted()).toEqual(["Food", "Savings"]);
         }),
       );
 

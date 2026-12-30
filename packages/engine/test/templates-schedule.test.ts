@@ -15,6 +15,61 @@ import type {
 import type { ScheduleTemplate } from "../src/templates/types.ts";
 import { present } from "./helpers.ts";
 
+const outflowFrom = (month: number) =>
+  Array.from({ length: 60 }, (_, i) => (month + i >= 2 ? 19_000 : 0));
+
+const yearlyBillsOutflow = (startMonth: number) =>
+  Array.from({ length: 60 }, (_, i) => {
+    const monthOfYear = (startMonth + i) % 12;
+
+    if (monthOfYear === 2) {
+      return 120_000;
+    }
+
+    if (monthOfYear === 8) {
+      return 60_000;
+    }
+
+    return 0;
+  });
+
+const minimumBalance = (start: number, contribution: number, outflow: readonly number[]) => {
+  let running = start;
+  let min = Infinity;
+
+  for (const amount of outflow) {
+    running += contribution - amount;
+    min = Math.min(min, running);
+  }
+
+  return min;
+};
+
+const scheduleTemplate = (
+  name: string,
+  extra: Partial<ScheduleTemplate> = {},
+): ScheduleTemplate => ({
+  type: "schedule",
+  name,
+  priority: 0,
+  directive: "template",
+  ...extra,
+});
+
+const envOf = (
+  schedules: ScheduleStore,
+  options: { today?: string; isTracking?: boolean } = {},
+): TemplateEnv => ({
+  isTracking: options.isTracking ?? false,
+  hideFraction: false,
+  today: options.today ?? "2017-01-01",
+  value: () => 0,
+  carryover: () => false,
+  categories: () => [],
+  categoryAverage: () => 0,
+  schedules,
+});
+
 describe("Ported from Actual's schedule-template.test.ts. Actual mocks its database and AQL; here a fake schedule store answers the same queries, filtering a list of transactions as the database would. Today is 2017-01-01 unless a test says otherwise, as Actual pins it.", () => {
   const defaultCategory: TemplateCategory = { id: "1", name: "Test Category", isIncome: false };
 
@@ -93,7 +148,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
             (query.category === undefined || row.category === query.category) &&
             (query.schedules === undefined ||
               (row.schedule !== null && query.schedules.includes(row.schedule))) &&
-            (!query.unlinked || row.schedule === null) &&
+            (query.unlinked !== true || row.schedule === null) &&
             (query.after === undefined || row.date > query.after) &&
             (query.from === undefined || row.date >= query.from) &&
             (query.before === undefined || row.date < query.before),
@@ -120,50 +175,17 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     });
   };
 
-  const envOf = (
-    schedules: ScheduleStore,
-    options: { today?: string; isTracking?: boolean } = {},
-  ): TemplateEnv => ({
-    isTracking: options.isTracking ?? false,
-    hideFraction: false,
-    today: options.today ?? "2017-01-01",
-    value: () => 0,
-    carryover: () => false,
-    categories: () => [],
-    categoryAverage: () => 0,
-    schedules,
-  });
-
-  const template = (name: string, extra: Partial<ScheduleTemplate> = {}): ScheduleTemplate => ({
-    type: "schedule",
-    name,
-    priority: 0,
-    directive: "template",
-    ...extra,
-  });
-
-  const rangeOf = (store: Store, kind: "posted" | "unlinked" | "linked") => {
-    const query = store.queries.find((q) =>
-      kind === "unlinked"
-        ? q.unlinked
-        : kind === "linked"
-          ? q.schedules !== undefined && q.category === undefined
-          : !q.unlinked && q.schedules === undefined,
-    );
-
-    return { $gte: query?.from, $lt: query?.before };
+  const readsRange = {
+    posted: (query: TransactionQuery) => query.unlinked !== true && query.schedules === undefined,
+    unlinked: (query: TransactionQuery) => query.unlinked === true,
+    linked: (query: TransactionQuery) =>
+      query.schedules !== undefined && query.category === undefined,
   };
 
-  const minimumBalance = (start: number, contribution: number, outflow: readonly number[]) => {
-    let running = start;
-    let min = Infinity;
+  const rangeOf = (store: Store, kind: keyof typeof readsRange) => {
+    const query = store.queries.find(readsRange[kind]);
 
-    for (const amount of outflow) {
-      running += contribution - amount;
-      min = Math.min(min, running);
-    }
-
-    return min;
+    return { $gte: query?.from, $lt: query?.before };
   };
 
   describe("createScheduleList", () => {
@@ -171,7 +193,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
       const env = envOf(single({ start: "2024-08-01", amount: -10_000, frequency: "monthly" }));
 
       const { t } = createScheduleList(
-        [template("Test Schedule")],
+        [scheduleTemplate("Test Schedule")],
         "2024-08-01",
         defaultCategory,
         env,
@@ -181,16 +203,21 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
         present(t[0]).dateConditions,
         "The date range of the first query of a kind, as Actual's tests read it off AQL.",
       ).toBeDefined();
-      expect((present(t[0]).dateConditions.value as { frequency: string }).frequency).toBe(
-        "monthly",
-      );
+      expect(present(t[0]).dateConditions.value).toHaveProperty("frequency", "monthly");
     });
   });
 
   describe("buildMonthlyOutflow", () => {
     it("buckets each monthly schedule occurrence into its own month index", () => {
       const env = envOf(single({ start: "2024-01-15", amount: -10_000, frequency: "monthly" }));
-      const { t } = createScheduleList([template("Rent")], "2024-01-01", defaultCategory, env);
+
+      const { t } = createScheduleList(
+        [scheduleTemplate("Rent")],
+        "2024-01-01",
+        defaultCategory,
+        env,
+      );
+
       const outflow = buildMonthlyOutflow(t, "2024-01-01", defaultCategory, env);
       expect(outflow).toHaveLength(60);
       expect(outflow[0]).toBe(10_000);
@@ -205,7 +232,13 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
         ]),
       );
 
-      const { t } = createScheduleList([template("Rent")], "2024-01-01", defaultCategory, env);
+      const { t } = createScheduleList(
+        [scheduleTemplate("Rent")],
+        "2024-01-01",
+        defaultCategory,
+        env,
+      );
+
       const outflow = buildMonthlyOutflow(t, "2024-01-01", defaultCategory, env);
       expect(outflow[0]).toBe(10_000);
       expect(outflow[2], "March: 10000 schedule + 5000 unlinked").toBe(15_000);
@@ -216,7 +249,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
       const env = envOf(single({ start: "2024-01-01", amount: -1000, frequency: "weekly" }));
 
       const { t } = createScheduleList(
-        [template("Weekly Bill")],
+        [scheduleTemplate("Weekly Bill")],
         "2024-01-01",
         defaultCategory,
         env,
@@ -233,15 +266,15 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     });
   });
 
-  describe("buildMonthlyOutflow relative to today", () => {
-    const rentTemplate = template("Rent");
+  const rent = (nextDate: string | null, transactions: readonly MockTransaction[] = []) =>
+    single(
+      { start: "2024-01-25", amount: -10_000, frequency: "monthly" },
+      { nextDate },
+      transactions,
+    );
 
-    const rent = (nextDate: string | null, transactions: readonly MockTransaction[] = []) =>
-      single(
-        { start: "2024-01-25", amount: -10_000, frequency: "monthly" },
-        { nextDate },
-        transactions,
-      );
+  describe("buildMonthlyOutflow relative to today", () => {
+    const rentTemplate = scheduleTemplate("Rent");
 
     const outflowOf = (store: Store, month: string, today: string) => {
       const env = envOf(store, { today });
@@ -415,12 +448,13 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     it("contributes the exact monthly amount for a single monthly schedule", () => {
       const env = envOf(single({ start: "2024-01-15", amount: -10_000, frequency: "monthly" }));
       expect(
-        runScheduleForecast([template("Rent")], "2024-01-01", 0, 0, defaultCategory, env).toBudget,
+        runScheduleForecast([scheduleTemplate("Rent")], "2024-01-01", 0, 0, defaultCategory, env)
+          .toBudget,
       ).toBe(10_000);
     });
 
     it("never projects a negative month-end balance across two schedules sharing a category", () => {
-      const lines = [template("Monthly"), template("Yearly")];
+      const lines = [scheduleTemplate("Monthly"), scheduleTemplate("Yearly")];
 
       const env = envOf(
         byName({
@@ -442,13 +476,13 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     it("covers a same-month-due schedule in full immediately rather than smoothing it away", () => {
       const env = envOf(single({ start: "2024-01-15", amount: -60_000, frequency: "yearly" }));
       expect(
-        runScheduleForecast([template("DueNow")], "2024-01-01", 0, 0, defaultCategory, env)
+        runScheduleForecast([scheduleTemplate("DueNow")], "2024-01-01", 0, 0, defaultCategory, env)
           .toBudget,
       ).toBe(60_000);
     });
 
     it("budgets full-flag schedules on top of, and separate from, the forecast", () => {
-      const lines = [template("Full", { full: true }), template("Smooth")];
+      const lines = [scheduleTemplate("Full", { full: true }), scheduleTemplate("Smooth")];
 
       const env = envOf(
         byName({
@@ -463,7 +497,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     });
 
     it("does not fund a full-flag bill due this month twice", () => {
-      const lines = [template("Full", { full: true }), template("Smooth")];
+      const lines = [scheduleTemplate("Full", { full: true }), scheduleTemplate("Smooth")];
 
       const env = envOf(
         byName({
@@ -478,7 +512,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     });
 
     it("splits perScheduleMonthly by monthly-equivalent contribution, not raw target, for a monthly + yearly mix", () => {
-      const lines = [template("Monthly"), template("Yearly")];
+      const lines = [scheduleTemplate("Monthly"), scheduleTemplate("Yearly")];
 
       const env = envOf(
         byName({
@@ -496,7 +530,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     });
 
     it("never produces a non-finite perScheduleMonthly share when smooth schedules in one category offset to a zero net weight", () => {
-      const lines = [template("Expense"), template("Refund")];
+      const lines = [scheduleTemplate("Expense"), scheduleTemplate("Refund")];
 
       const env = envOf(
         byName({
@@ -514,7 +548,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     });
 
     it("never underfunds two annual schedules with different due dates, sharing a category (regression: actualbudget/actual#6513)", () => {
-      const lines = [template("Bill A"), template("Bill B")];
+      const lines = [scheduleTemplate("Bill A"), scheduleTemplate("Bill B")];
 
       const env = envOf(
         byName({
@@ -531,7 +565,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
   });
 
   describe("runScheduleForecast budgeting rules", () => {
-    const bill = template("Bill");
+    const bill = scheduleTemplate("Bill");
 
     const forecast = (
       spec: RuleSpec,
@@ -553,7 +587,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     it("applies a percent adjustment to the schedule amount", () => {
       expect(
         forecast({ start: "2024-08-15", amount: -10_000, frequency: "monthly" }, "2024-08-01", 0, {
-          line: template("Bill", { adjustment: 10, adjustmentType: "percent" }),
+          line: scheduleTemplate("Bill", { adjustment: 10, adjustmentType: "percent" }),
         }),
       ).toBe(11_000);
     });
@@ -561,7 +595,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     it("applies a fixed adjustment to the schedule amount", () => {
       expect(
         forecast({ start: "2024-08-15", amount: -10_000, frequency: "monthly" }, "2024-08-01", 0, {
-          line: template("Bill", { adjustment: 5, adjustmentType: "fixed" }),
+          line: scheduleTemplate("Bill", { adjustment: 5, adjustmentType: "fixed" }),
         }),
       ).toBe(10_500);
     });
@@ -625,7 +659,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
 
   describe("runScheduleForecast with a month-shaped month", () => {
     it("folds a weekly schedule and an unlinked transaction into the forecast", () => {
-      const lines = [template("Weekly Bill")];
+      const lines = [scheduleTemplate("Weekly Bill")];
 
       const env = envOf(
         single({ start: "2024-01-01", amount: -1000, frequency: "weekly" }, {}, [
@@ -659,21 +693,6 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
       expect(candidate).toBe(149);
       expect(minimumBalance(0, candidate, outflow)).toBeGreaterThanOrEqual(0);
     });
-
-    const yearlyBillsOutflow = (startMonth: number) =>
-      Array.from({ length: 60 }, (_, i) => {
-        const monthOfYear = (startMonth + i) % 12;
-
-        if (monthOfYear === 2) {
-          return 120_000;
-        }
-
-        if (monthOfYear === 8) {
-          return 60_000;
-        }
-
-        return 0;
-      });
 
     it("budgets the steady rate once a category holds exactly what its bills need", () => {
       expect(
@@ -717,9 +736,6 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     });
 
     it("spreads the catch-up evenly up to the first bill when bills start a few months out", () => {
-      const outflowFrom = (month: number) =>
-        Array.from({ length: 60 }, (_, i) => (month + i >= 2 ? 19_000 : 0));
-
       let balance = 0;
       const contributions: number[] = [];
 
@@ -746,7 +762,7 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
 
       expect(
         runScheduleForecast(
-          [template("Bill A"), template("Bill B")],
+          [scheduleTemplate("Bill A"), scheduleTemplate("Bill B")],
           "2026-08",
           0,
           0,
@@ -757,7 +773,11 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
     });
 
     it("gives the catch-up to the schedules that are behind, not a monthly bill that is on pace", () => {
-      const lines = [template("Monthly"), template("Yearly 1"), template("Yearly 2")];
+      const lines = [
+        scheduleTemplate("Monthly"),
+        scheduleTemplate("Yearly 1"),
+        scheduleTemplate("Yearly 2"),
+      ];
 
       const env = envOf(
         byName({
@@ -800,8 +820,14 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
       );
 
       expect(
-        runScheduleForecast([template("Test Schedule")], "2024-08-01", 0, 0, defaultCategory, env)
-          .toBudget,
+        runScheduleForecast(
+          [scheduleTemplate("Test Schedule")],
+          "2024-08-01",
+          0,
+          0,
+          defaultCategory,
+          env,
+        ).toBudget,
       ).toBe(3000);
     });
 
@@ -820,8 +846,14 @@ describe("Ported from Actual's schedule-template.test.ts. Actual mocks its datab
       );
 
       expect(
-        runScheduleForecast([template("Test Schedule")], "2024-08-01", 0, 0, defaultCategory, env)
-          .toBudget,
+        runScheduleForecast(
+          [scheduleTemplate("Test Schedule")],
+          "2024-08-01",
+          0,
+          0,
+          defaultCategory,
+          env,
+        ).toBudget,
       ).toBe(2500);
     });
   });

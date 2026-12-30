@@ -1,10 +1,8 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { Overrides, BookInput, Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
+import type { BookInput, Overrides, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -24,7 +22,7 @@ beforeEach(() =>
   }),
 );
 
-const product = (name: string, input: Record<string, unknown> = {}) =>
+const product = (name: string, input: Partial<BookInput<"create_product">> = {}) =>
   s.call("create_product", { book, name, ...input });
 
 const buy = (

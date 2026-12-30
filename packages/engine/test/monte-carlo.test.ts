@@ -1,5 +1,6 @@
 // oxlint-disable vitest/no-conditional-expect -- ported as Actual wrote it: some checks depend on how a run ended.
 
+import { Predicate } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   ALLOCATION_PRESETS,
@@ -27,6 +28,7 @@ import type {
   MonteCarloPot,
 } from "@reeve/contract/monte-carlo";
 import { present } from "./helpers.ts";
+
 const mixPot = (stocks: number, bonds: number, cash: number) =>
   makePot({
     allocationPreset: "custom-mix",
@@ -34,8 +36,10 @@ const mixPot = (stocks: number, bonds: number, cash: number) =>
     allocationBonds: bonds,
     allocationCash: cash,
   });
-const translate = (key: string, options?: Record<string, unknown>) =>
+
+const translate = (key: string, options?: { readonly number?: number }) =>
   key.replace("{{number}}", String(options?.number));
+
 const deterministicDepletionYear = (
   startingBalance: number,
   withdrawal: number,
@@ -55,13 +59,14 @@ const deterministicDepletionYear = (
 
     balance *= 1 + annualReturn;
 
-    if (inflationRate != null) {
+    if (inflationRate !== null) {
       currentWithdrawal *= 1 + inflationRate;
     }
   }
 
   return null;
 };
+
 const makePot = (overrides: Partial<MonteCarloPot> = {}): MonteCarloPot => ({
   id: "pot-1",
   name: "Test pot",
@@ -83,6 +88,7 @@ const makePot = (overrides: Partial<MonteCarloPot> = {}): MonteCarloPot => ({
   investmentPhases: [],
   ...overrides,
 });
+
 const makeIncomeStream = (
   overrides: Partial<MonteCarloIncomeStream> = {},
 ): MonteCarloIncomeStream => ({
@@ -96,6 +102,7 @@ const makeIncomeStream = (
   taxableFraction: 1,
   ...overrides,
 });
+
 const makeContribution = (
   overrides: Partial<MonteCarloContribution> = {},
 ): MonteCarloContribution => ({
@@ -111,34 +118,35 @@ const makeContribution = (
   ...overrides,
 });
 
-describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contract/monte-carlo`.", () => {
-  const makeParams = (
-    overrides: Partial<MonteCarloParams> & { annualWithdrawal?: number } = {},
-    potOverrides: Partial<MonteCarloPot> = {},
-  ): MonteCarloParams => {
-    const { annualWithdrawal = 2_000_000, ...rest } = overrides;
+const makeParams = (
+  overrides: Partial<MonteCarloParams> & { annualWithdrawal?: number } = {},
+  potOverrides: Partial<MonteCarloPot> = {},
+): MonteCarloParams => {
+  const { annualWithdrawal = 2_000_000, ...rest } = overrides;
 
-    return {
-      pots: [makePot(potOverrides)],
-      withdrawalStrategy: "proportional",
-      returnModel: "normal",
-      withdrawalRule: WITHDRAWAL_RULE_DEFAULTS,
-      minimumSpending: 0,
-      currentAge: 60,
-      spendingPhases: [{ id: "phase-1", name: "", fromAge: null, annualWithdrawal }],
-      contributions: [],
-      incomeStreams: [],
-      inflationMean: null,
-      inflationStdDev: 0,
-      taxModel: "flat",
-      taxBands: [],
-      horizonYears: 30,
-      simulationCount: 1000,
-      historicalBlockLength: 10,
-      seed: 42,
-      ...rest,
-    };
+  return {
+    pots: [makePot(potOverrides)],
+    withdrawalStrategy: "proportional",
+    returnModel: "normal",
+    withdrawalRule: WITHDRAWAL_RULE_DEFAULTS,
+    minimumSpending: 0,
+    currentAge: 60,
+    spendingPhases: [{ id: "phase-1", name: "", fromAge: null, annualWithdrawal }],
+    contributions: [],
+    incomeStreams: [],
+    inflationMean: null,
+    inflationStdDev: 0,
+    taxModel: "flat",
+    taxBands: [],
+    horizonYears: 30,
+    simulationCount: 1000,
+    historicalBlockLength: 10,
+    seed: 42,
+    ...rest,
   };
+};
+
+describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contract/monte-carlo`.", () => {
   describe("surplus pot defaults", () => {
     it("starts new plans with a surplus cash pot ahead of an ordinary pot", () => {
       expect(
@@ -367,7 +375,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       expect(result.worstRunPath).toHaveLength(result.horizonYears + 1);
       expect(result.worstRunPath[0]).toBe(30_000_000);
 
-      const firstZeroYear = result.worstRunPath.findIndex((balance) => balance === 0);
+      const firstZeroYear = result.worstRunPath.indexOf(0);
       expect(
         firstZeroYear,
         "The worst run is the one that depletes earliest: its path hits zero exactly at the earliest depletion year and stays there",
@@ -428,7 +436,10 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       expect(rows.length).toBeGreaterThan(0);
 
       for (const row of rows) {
-        if (row.potReturns[0] != null && row.potReturns[1] != null) {
+        if (
+          Predicate.isNotNullish(row.potReturns[0]) &&
+          Predicate.isNotNullish(row.potReturns[1])
+        ) {
           expect(row.potReturns[0]).toBe(row.potReturns[1]);
         }
       }
@@ -675,7 +686,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           captured.endingBalances,
           "Variable draws per year must not desynchronise the capture re-run",
         ).toEqual(first.endingBalances);
-        const fundedRows = present(captured.runDetail).filter((row) => !row.afterDepletion);
+        const fundedRows = present(captured.runDetail).filter((row) => row.afterDepletion !== true);
         expect(present(fundedRows.at(-1)).endBalance).toBe(
           Math.round(present(first.endingBalances[7])),
         );
@@ -920,12 +931,11 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         ),
       );
 
-      const shortfallYear = present(result.runDetail)[0];
+      const [shortfallYear, unfundedYear] = present(result.runDetail);
       expect(present(shortfallYear).plannedSpending).toBe(10_000);
       expect(present(shortfallYear).withdrawal).toBe(5000);
       expect(present(shortfallYear).endBalance).toBe(0);
 
-      const unfundedYear = present(result.runDetail)[1];
       expect(
         present(unfundedYear).afterDepletion,
         "The year after the failure is still captured - as a synthetic unfunded row for the cashflow chart",
@@ -983,9 +993,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       );
 
       const rows = present(result.runDetail);
-      const fundedRows = rows.filter((row) => !row.afterDepletion);
+      const fundedRows = rows.filter((row) => row.afterDepletion !== true);
       const failureRow = fundedRows.at(-1);
-      const unfundedRows = rows.filter((row) => row.afterDepletion);
+      const unfundedRows = rows.filter((row) => row.afterDepletion === true);
       expect(
         unfundedRows.length,
         "Guardrails keeps cutting spending as the crash drives the withdrawal rate up, until the pot can't fund even the cut amount. The tail must carry that running cut forward, not jump back to the full schedule",
@@ -1184,7 +1194,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       expect(
         rows.map((row) => row.withdrawal),
         "On-track plan stepping from a 1% to a 2% planned rate at year 11: guardrails measures drift against the planned phase path, so the deliberate jump must not trigger a preservation cut by itself",
-      ).toEqual([...new Array(10).fill(10_000), ...new Array(3).fill(20_000)]);
+      ).toEqual(Array.from({ length: 13 }, (_, year) => (year < 10 ? 10_000 : 20_000)));
     });
 
     it("boundaries cut withdrawals and extend survival", () => {
@@ -1457,7 +1467,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       );
 
       const rows = present(result.runDetail);
-      const tailRows = rows.filter((row) => row.afterDepletion);
+      const tailRows = rows.filter((row) => row.afterDepletion === true);
       expect(
         tailRows.length,
         "A small pot under guardrails: repeated cuts would take the rule's plan below the 1,800 floor, so the post-failure rows must still chart the floor rather than the cut-down figure",
@@ -1965,7 +1975,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         expect(row.growth).toBe(Math.round(balance - afterWithdrawal));
       }
 
-      const fundedRows = present(rows).filter((row) => !row.afterDepletion);
+      const fundedRows = present(rows).filter((row) => row.afterDepletion !== true);
       const lastFundedRow = fundedRows.at(-1);
       expect(
         present(lastFundedRow).year,
@@ -1990,14 +2000,14 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
 
       const depletionYear = original.depletionYearBySimulation[simulationIndex];
 
+      expect(rows).toHaveLength(original.horizonYears);
+
       if (depletionYear === -1) {
-        expect(rows).toHaveLength(original.horizonYears);
         expect(present(rows.at(-1)).endBalance).toBe(
           Math.round(present(original.endingBalances[simulationIndex])),
         );
       } else {
-        expect(rows).toHaveLength(original.horizonYears);
-        const fundedRows = rows.filter((row) => !row.afterDepletion);
+        const fundedRows = rows.filter((row) => row.afterDepletion !== true);
         expect(fundedRows).toHaveLength(present(depletionYear));
         expect(present(fundedRows.at(-1)).endBalance).toBe(0);
       }
@@ -2028,7 +2038,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       );
 
       const rows = present(result.runDetail);
-      const fundedRows = rows.filter((row) => !row.afterDepletion);
+      const fundedRows = rows.filter((row) => row.afterDepletion !== true);
       const failureRow = fundedRows.at(-1);
       expect(
         present(failureRow).year,
@@ -2124,12 +2134,8 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
 
       expect(
         present(result.runDetail).map((row) => row.withdrawal),
-        "Boundaries rule cuts 10% in year 2 (rate 1000/9000 > 10%); the cut factor must still discount the smaller phase-2 amount in year 3",
-      ).toEqual([
-        1000,
-        900, // 10% cut
-        450, // phase-2 amount 500 x the persisted 0.9 factor
-      ]);
+        "Boundaries rule cuts 10% in year 2 (rate 1000/9000 > 10%); the cut factor of 0.9 must still discount the smaller phase-2 amount of 500 in year 3",
+      ).toEqual([1000, 900, 450]);
     });
 
     it("ignores the minimum spending floor when no rule is active", () => {
@@ -2172,6 +2178,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
     });
 
     it("deflated results match an equivalent real-return simulation", () => {
+      const nominalReturn = 1.1;
+      const realReturn = (1 + nominalReturn) / 2 - 1;
+
       const deflated = runMonteCarloSimulation(
         makeParams(
           {
@@ -2182,7 +2191,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
           {
             startingBalance: 200_000,
-            expectedReturnMean: 1.1, // 110% nominal
+            expectedReturnMean: nominalReturn,
             returnStdDev: 0,
           },
         ),
@@ -2193,7 +2202,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { annualWithdrawal: 10_000, inflationMean: null, horizonYears: 10 },
           {
             startingBalance: 200_000,
-            expectedReturnMean: 2.1 / 2 - 1, // 5% real
+            expectedReturnMean: realReturn,
             returnStdDev: 0,
           },
         ),
@@ -2294,7 +2303,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       expect(rows, "10 funded years plus 2 synthetic unfunded years to the horizon").toHaveLength(
         12,
       );
-      expect(rows.filter((row) => !row.afterDepletion)).toHaveLength(10);
+      expect(rows.filter((row) => row.afterDepletion !== true)).toHaveLength(10);
 
       for (const row of rows.slice(0, 9)) {
         expect(row.withdrawal).toBe(10_000);
@@ -2402,7 +2411,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         }),
       );
 
-      const row = present(result.runDetail)[0];
+      const [row] = present(result.runDetail);
       expect(
         present(row).withdrawal,
         "Proportional split takes half the gross from each pot; only the pension half is 75% taxable, so taxable income is 0.375x the gross. Solving 0.925g = 38,000 gives g = 41,081 for 40,000 net",
@@ -2604,7 +2613,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         }),
       );
 
-      const row = present(result.runDetail)[0];
+      const [row] = present(result.runDetail);
       expect(
         present(row).feesPaid,
         "Each pot's raw fee is 10.5: rounded independently both would show 11, summing to 22 against a fees-paid total of 21. The largest- remainder split keeps the parts reconciled with the total instead.",
@@ -3462,9 +3471,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         ).toBe(1);
         const rows = present(result.runDetail);
         expect(rows).toHaveLength(5);
-        expect(rows.map((row) => row.withdrawal)).toEqual(new Array(5).fill(40_000));
-        expect(rows.map((row) => row.spent)).toEqual(new Array(5).fill(40_000));
-        expect(rows.map((row) => row.endBalance)).toEqual(new Array(5).fill(0));
+        expect(rows.map((row) => row.withdrawal)).toEqual(Array.from({ length: 5 }, () => 40_000));
+        expect(rows.map((row) => row.spent)).toEqual(Array.from({ length: 5 }, () => 40_000));
+        expect(rows.map((row) => row.endBalance)).toEqual(Array.from({ length: 5 }, () => 0));
       });
 
       it("reconciles each stream to the row total in the run detail", () => {
@@ -3901,7 +3910,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       const weights = getPotAssetWeights(mixPot(0.7, 0.3, 0));
       expect(weights, "0.7 + 0.3 = 0.9999999999999999 in floating point").not.toBeNull();
 
-      if (weights == null) {
+      if (weights === null) {
         throw new Error("expected weights");
       }
 

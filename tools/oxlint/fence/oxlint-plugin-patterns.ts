@@ -1629,9 +1629,12 @@ const unkeyedHtmlRow = (node: ESTree.Expression): boolean => {
   return staticPropertyName(value) !== "key" && unkeyedHtmlRow(value.object);
 };
 
+const isEffectUiView = (filename: string) =>
+  /^(?:apps\/web-next|packages\/ui-next)\/src\//u.test(filename);
+
 const effectUiViewBoundaries = defineRule({
   create(context) {
-    if (!/^apps\/web\/src\/(?:client|features)\//u.test(workspacePath(context.filename))) {
+    if (!isEffectUiView(workspacePath(context.filename))) {
       return {};
     }
 

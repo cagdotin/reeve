@@ -1,5 +1,4 @@
-import { Predicate } from "effect";
-import type { RuleAction, RuleCondition, RuleEntity } from "./types.ts";
+import type { RuleEntity, StoredAction, StoredCondition, StoredRule } from "./types.ts";
 import { dayToInt, intToDay } from "@reeve/contract/rules";
 import { and, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../db/open.ts";
@@ -7,6 +6,7 @@ import * as t from "../db/schema.ts";
 import { addDays, currentDay, subDays } from "./dates.ts";
 import { insertRule, loadRules, updateRule } from "./store.ts";
 import type { LoadedRule } from "./store.ts";
+import { idsIn, ruleValueOf } from "./value.ts";
 import { defined } from "../defined.ts";
 
 export const getProbableCategory = (
@@ -60,30 +60,30 @@ const learningLines = (db: Db, from: string, to: string): RegisterLine[] =>
        ORDER BY t.date DESC, t.created_at DESC, q.sort_order`,
   );
 
-const isSetter = (
-  { entity }: LoadedRule,
-  op: "is" | "oneOf",
-  payee: string,
-  category?: string,
-): boolean => {
-  const [condition] = entity.conditions;
-  const [action] = entity.actions;
+interface SingleSetter {
+  readonly id: string;
+  readonly condition: StoredCondition;
+  readonly action: StoredAction;
+}
 
-  return (
-    entity.stage === "default" &&
-    entity.conditions.length === 1 &&
-    entity.actions.length === 1 &&
-    action?.op === "set" &&
-    action.field === "category" &&
-    (category === undefined || action.value === category) &&
-    condition?.field === "payee" &&
-    (op === "is"
-      ? condition.op === "is" && condition.value === payee
-      : condition.op === "oneOf" &&
-        Array.isArray(condition.value) &&
-        condition.value.includes(payee))
-  );
-};
+const singleSetters = (
+  rules: readonly LoadedRule[],
+  stage: RuleEntity["stage"],
+  field: "category" | "payee",
+): SingleSetter[] =>
+  rules.flatMap(({ entity }) => {
+    const [condition, ...moreConditions] = entity.conditions;
+    const [action, ...moreActions] = entity.actions;
+
+    return entity.stage === stage &&
+      condition !== undefined &&
+      moreConditions.length === 0 &&
+      action?.op === "set" &&
+      action.field === field &&
+      moreActions.length === 0
+      ? [{ id: entity.id, condition, action }]
+      : [];
+  });
 
 export const updateCategoryRules = (
   db: Db,
@@ -99,10 +99,13 @@ export const updateCategoryRules = (
 
   const ids = new Set(changed.map((trans) => trans.id));
 
-  const oldest = changed.reduce(
-    (min, trans) => (trans.date < min ? trans.date : min),
-    defined(changed[0]).date,
-  );
+  let oldest = defined(changed[0]).date;
+
+  for (const { date } of changed) {
+    if (date < oldest) {
+      oldest = date;
+    }
+  }
 
   const lines = learningLines(db, subDays(oldest, 180), addDays(currentDay(), 180));
   const byPayee = Map.groupBy(lines, (line) => line.payee_id);
@@ -130,20 +133,29 @@ export const updateCategoryRules = (
     return;
   }
 
-  const rules = loadRules(db);
+  const payeeSetters = singleSetters(loadRules(db), "default", "category").filter(
+    ({ condition }) => condition.field === "payee",
+  );
 
   for (const [payee, category] of categories) {
-    const setters = rules.filter((rule) => isSetter(rule, "is", payee));
+    const setters = payeeSetters.filter(
+      ({ condition }) => condition.op === "is" && condition.value === payee,
+    );
+
+    const isCovered = payeeSetters.some(
+      ({ condition, action }) =>
+        action.value === category &&
+        condition.op === "oneOf" &&
+        idsIn(ruleValueOf(condition)).includes(payee),
+    );
 
     if (setters.length > 0) {
-      for (const { entity } of setters) {
-        const action = entity.actions[0] as Extract<RuleAction, { op: "set" }>;
-
+      for (const { id, action } of setters) {
         if (action.value !== category) {
-          updateRule(db, entity.id, { actions: [{ ...action, value: category }] });
+          updateRule(db, id, { actions: [{ ...action, value: category }] });
         }
       }
-    } else if (!rules.some((rule) => isSetter(rule, "oneOf", payee, category))) {
+    } else if (!isCovered) {
       insertRule(db, {
         stage: "default",
         conditionsOp: "and",
@@ -181,21 +193,10 @@ export const updatePayeeRenameRule = (
   fromNames: readonly string[],
   to: string,
 ): RuleEntity => {
-  const existing = loadRules(db).find(({ entity }) => {
-    const [condition] = entity.conditions;
-    const [action] = entity.actions;
-
-    return (
-      entity.stage === "pre" &&
-      entity.conditions.length === 1 &&
-      entity.actions.length === 1 &&
-      action?.op === "set" &&
-      action.field === "payee" &&
-      action.value === to &&
-      condition?.op === "oneOf" &&
-      condition.field === "imported_payee"
-    );
-  });
+  const existing = singleSetters(loadRules(db), "pre", "payee").find(
+    ({ condition, action }) =>
+      action.value === to && condition.op === "oneOf" && condition.field === "imported_payee",
+  );
 
   if (existing === undefined) {
     return insertRule(db, {
@@ -206,13 +207,13 @@ export const updatePayeeRenameRule = (
     });
   }
 
-  const condition = existing.entity.conditions[0] as RuleCondition;
+  const { id, condition } = existing;
 
   const names = [
-    ...new Set([...(condition.value as string[]), ...fromNames.filter((name) => name !== "")]),
+    ...new Set([...idsIn(ruleValueOf(condition)), ...fromNames.filter((name) => name !== "")]),
   ];
 
-  return updateRule(db, existing.entity.id, { conditions: [{ ...condition, value: names }] });
+  return updateRule(db, id, { conditions: [{ ...condition, value: names }] });
 };
 
 export const renameFutureImports = (
@@ -241,15 +242,14 @@ export const renameFutureImports = (
   return names.size === 0 ? null : updatePayeeRenameRule(db, [...names.values()], to.id);
 };
 
-export const stopLearning = (db: Db, rule: Pick<RuleEntity, "conditions" | "actions">) => {
+export const stopLearning = (db: Db, rule: Pick<StoredRule, "conditions" | "actions">) => {
   if (!rule.actions.some((action) => action.op === "set" && action.field === "category")) {
     return;
   }
 
   const payees = rule.conditions
     .filter(({ field, op }) => field === "payee" && (op === "is" || op === "oneOf"))
-    .flatMap(({ value }) => (Array.isArray(value) ? value : [value]))
-    .filter((value): value is string => Predicate.isString(value));
+    .flatMap((condition) => idsIn(ruleValueOf(condition)));
 
   if (payees.length > 0) {
     db.update(t.payees).set({ learnCategories: false }).where(inArray(t.payees.id, payees)).run();

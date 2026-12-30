@@ -1,5 +1,5 @@
 import { normalizeText, wordOverlap } from "@reeve/contract/receipts";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { intToDay } from "@reeve/contract/rules";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
@@ -163,6 +163,15 @@ export const assignLineProduct = (
   return { receipt: getReceipt(book, receipt.id), alias, updatedLines };
 };
 
+interface UnassignedRow {
+  readonly id: string;
+  readonly text: string;
+  readonly code: string | null;
+  readonly date: number;
+  readonly payee_id: string | null;
+  readonly payee: string | null;
+}
+
 export const unassignedLines = (
   book: Book,
   input: {
@@ -172,24 +181,14 @@ export const unassignedLines = (
     readonly offset?: number;
   },
 ) => {
-  const where = input.payeeId === undefined ? "" : "AND r.payee_id = ?";
-  const params = input.payeeId === undefined ? [] : [input.payeeId];
+  const where = input.payeeId === undefined ? sql`` : sql`AND r.payee_id = ${input.payeeId}`;
 
-  const all = book.client
-    .prepare(
-      `SELECT l.id, l.text, l.code, r.date, r.payee_id, p.name AS payee FROM receipt_lines l
+  const all = book.db.all<UnassignedRow>(
+    sql`SELECT l.id, l.text, l.code, r.date, r.payee_id, p.name AS payee FROM receipt_lines l
        JOIN receipts r ON r.id = l.receipt_id LEFT JOIN payees p ON p.id = r.payee_id
        WHERE l.product_id IS NULL ${where}
        ORDER BY r.date DESC, r.created_at DESC, l.position`,
-    )
-    .all(...params) as {
-    id: string;
-    text: string;
-    code: string | null;
-    date: number;
-    payee_id: string | null;
-    payee: string | null;
-  }[];
+  );
 
   const context = loadContext(book);
 

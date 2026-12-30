@@ -42,7 +42,14 @@ const decodeSettings = Schema.decodeUnknownSync(BookSettings);
 
 export const readSettings = (db: Db): Settings => {
   const rows = db.select().from(t.settings).all();
-  const stored = Object.fromEntries(rows.map((row) => [row.key, JSON.parse(row.value) as unknown]));
+
+  const stored = Object.fromEntries(
+    rows.map((row) => {
+      const value: unknown = JSON.parse(row.value);
+
+      return [row.key, value];
+    }),
+  );
 
   return decodeSettings({ ...DEFAULT_SETTINGS, ...stored });
 };

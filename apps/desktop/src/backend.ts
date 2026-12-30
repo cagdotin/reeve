@@ -1,13 +1,32 @@
-import { NodeServices } from "@effect/platform-node";
 import { findServer } from "@reeve/client";
 import { readServerInfo } from "@reeve/engine";
-import { Effect, Option } from "effect";
+import {
+  Clock,
+  Duration,
+  Effect,
+  Fiber,
+  Option,
+  Predicate,
+  Result,
+  Schedule,
+  Schema,
+} from "effect";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- the server child reports that it listens over Node IPC, which effect/process does not carry.
 import { spawn } from "node:child_process";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- the type of the child spawned above.
 import type { ChildProcess } from "node:child_process";
+import { NoServer, isNoServer } from "./no-server.ts";
 
-export type ChildMessage =
-  | { readonly listening: string }
-  | { readonly failed: string; readonly message: string };
+const Listening = Schema.Struct({ listening: Schema.String });
+
+const ChildMessageSchema = Schema.Union([
+  Listening,
+  Schema.Struct({ failed: Schema.String, message: Schema.String }),
+]).annotate({ description: "What the server child in `server.ts` tells the app once." });
+
+export type ChildMessage = typeof ChildMessageSchema.Type;
+
+const decodeChildMessage = Schema.decodeUnknownOption(ChildMessageSchema);
 
 export interface Problem {
   readonly title: string;
@@ -18,11 +37,12 @@ type Server =
   | { readonly kind: "attached"; readonly url: string; readonly pid: number }
   | { readonly kind: "child"; readonly url: string; readonly child: ChildProcess };
 
-class SpawnFailed extends Error {
-  readonly inUse: boolean;
-  constructor(message: string, inUse: boolean) {
-    super(message);
-    this.inUse = inUse;
+class SpawnFailed extends Schema.TaggedError<SpawnFailed, { readonly brand: unique symbol }>()(
+  "SpawnFailed",
+  { reason: Schema.String, inUse: Schema.Boolean },
+) {
+  override get message(): string {
+    return this.reason;
   }
 }
 
@@ -31,15 +51,15 @@ export interface BackendOptions {
   readonly port: number;
   readonly webDir: string;
   readonly script: string;
-  readonly onServer: (url: string) => void;
-  readonly onProblem: (problem: Problem) => Promise<boolean>;
+  readonly onServer: (url: string) => Effect.Effect<void>;
+  readonly onProblem: (problem: Problem) => Effect.Effect<boolean>;
 }
 
-const READY_TIMEOUT_MS = 20_000;
+const READY_TIMEOUT = Duration.seconds(20);
 
-const STOP_TIMEOUT_MS = 5000;
+const STOP_TIMEOUT = Duration.seconds(5);
 
-const ATTACHED_POLL_MS = 1000;
+const ATTACHED_POLL = Duration.seconds(1);
 
 const HEALTHY_MS = 30_000;
 
@@ -49,63 +69,132 @@ const FIRST_DELAY_MS = 500;
 
 const LOG_LINES = 20;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 const isRunning = (pid: number) => {
   try {
     process.kill(pid, 0);
 
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return Predicate.hasProperty(error, "code") && error.code === "EPERM";
   }
 };
 
-const locate = (home: string): Promise<{ url: string; pid: number } | null | Problem> =>
-  Effect.runPromise(
-    findServer(home).pipe(
-      Effect.map(Option.getOrNull),
-      Effect.catchTags({
-        ServerMismatch: (error) =>
-          Effect.succeed<Problem>({
+const locate = (home: string) =>
+  findServer(home).pipe(
+    Effect.catchTags({
+      ServerMismatch: (error) =>
+        Effect.fail(
+          new NoServer({
             title: "Another version of reeve is running",
             detail: `The reeve server at ${error.url} is version ${error.version}, and this app is ${error.expected}. Stop that server, or start it again from this version, then try again.`,
           }),
-        ServerUnavailable: (error) =>
-          Effect.succeed<Problem>({
-            title: "The reeve server does not respond",
-            detail: error.message,
-          }),
-        StorageError: (error) =>
-          Effect.succeed<Problem>({
+        ),
+      ServerUnavailable: (error) =>
+        Effect.fail(
+          new NoServer({ title: "The reeve server does not respond", detail: error.message }),
+        ),
+      StorageError: (error) =>
+        Effect.fail(
+          new NoServer({
             title: "reeve cannot read server.json",
             detail: `${error.message}: ${String(error.cause)}`,
           }),
-      }),
-      Effect.provide(NodeServices.layer),
-    ),
+        ),
+    }),
+    Effect.map(Option.map(({ url, pid }): Server => ({ kind: "attached", url, pid }))),
   );
 
-const names = (home: string, server: { readonly url: string; readonly pid: number }) =>
-  Effect.runPromise(
-    readServerInfo(home).pipe(
-      Effect.map(
-        Option.match({
-          onNone: () => false,
-          onSome: (info) => info.url === server.url && info.pid === server.pid,
+const stillNames = (home: string, server: { readonly url: string; readonly pid: number }) =>
+  readServerInfo(home).pipe(
+    Effect.map(Option.exists((info) => info.url === server.url && info.pid === server.pid)),
+    Effect.orElseSucceed(() => true),
+  );
+
+const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null;
+
+const exitOf = (child: ChildProcess) =>
+  Effect.callback((resume: (exited: Effect.Effect<void>) => void) => {
+    if (hasExited(child)) {
+      resume(Effect.void);
+
+      return Effect.void;
+    }
+
+    const exited = () => {
+      resume(Effect.void);
+    };
+
+    child.once("exit", exited);
+
+    return Effect.sync(() => {
+      child.off("exit", exited);
+    });
+  });
+
+const terminate = Effect.fnUntraced(function* terminate(child: ChildProcess) {
+  if (hasExited(child)) {
+    return;
+  }
+
+  child.kill("SIGTERM");
+
+  const forceful = yield* Effect.sleep(STOP_TIMEOUT).pipe(
+    Effect.andThen(Effect.sync(() => child.kill("SIGKILL"))),
+    Effect.forkDetach,
+  );
+
+  yield* exitOf(child);
+  yield* Fiber.interrupt(forceful);
+});
+
+const listeningUrl = (child: ChildProcess) =>
+  Effect.callback<string, SpawnFailed>((resume) => {
+    const exited = (code: number | null, signal: string | null) => {
+      resume(
+        new SpawnFailed({
+          reason: `stopped before it listened (${signal ?? `exit ${code}`})`,
+          inUse: false,
         }),
-      ),
-      Effect.orElseSucceed(() => true),
-      Effect.provide(NodeServices.layer),
-    ),
+      );
+    };
+
+    const told = (sent: Parameters<typeof decodeChildMessage>[0]) => {
+      const message = Option.getOrElse(decodeChildMessage(sent), () => ({
+        failed: "",
+        message: `sent a message this app cannot read (${JSON.stringify(sent)})`,
+      }));
+
+      resume(
+        "listening" in message
+          ? Effect.succeed(message.listening)
+          : new SpawnFailed({ reason: message.message, inUse: message.failed === "EADDRINUSE" }),
+      );
+    };
+
+    child.once("exit", exited);
+    child.once("message", told);
+
+    return Effect.sync(() => {
+      child.off("exit", exited);
+      child.off("message", told);
+    });
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: READY_TIMEOUT,
+      orElse: () =>
+        new SpawnFailed({
+          reason: `did not listen within ${Duration.toSeconds(READY_TIMEOUT)} s`,
+          inUse: false,
+        }),
+    }),
+    Effect.tapError(() => Effect.sync(() => child.kill("SIGKILL"))),
   );
 
-const isProblem = (value: unknown): value is Problem =>
-  typeof value === "object" && value !== null && "title" in value;
+const NO_FAILURES = 0;
 
-export const startBackend = (options: BackendOptions) => {
-  let stopping = false;
-  let owned: ChildProcess | undefined;
+export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
+  options: BackendOptions,
+) {
   let { port } = options;
   const log: string[] = [];
 
@@ -114,194 +203,126 @@ export const startBackend = (options: BackendOptions) => {
     log.splice(0, Math.max(0, log.length - LOG_LINES));
   };
 
-  const spawnChild = (listenOn: number): Promise<Server> =>
-    new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, [options.script], {
-        env: {
-          ...process.env,
-          ELECTRON_RUN_AS_NODE: "1",
-          REEVE_HOME: options.home,
-          REEVE_PORT: String(listenOn),
-          REEVE_WEB_DIR: options.webDir,
-        },
-        stdio: ["ignore", "pipe", "pipe", "ipc"],
-      });
-
-      owned = child;
-      child.once("exit", () => {
-        if (owned === child) {
-          owned = undefined;
-        }
-      });
-      child.stdout?.on("data", (chunk: Buffer) => process.stdout.write(chunk));
-      child.stderr?.on("data", (chunk: Buffer) => {
-        process.stderr.write(chunk);
-        remember(chunk);
-      });
-
-      const timeout = setTimeout(() => {
-        child.kill("SIGKILL");
-        reject(new SpawnFailed(`did not listen within ${READY_TIMEOUT_MS / 1000} s`, false));
-      }, READY_TIMEOUT_MS);
-
-      const exited = (code: number | null, signal: string | null) => {
-        clearTimeout(timeout);
-        reject(new SpawnFailed(`stopped before it listened (${signal ?? `exit ${code}`})`, false));
-      };
-
-      child.once("exit", exited);
-      child.once("message", (message: ChildMessage) => {
-        clearTimeout(timeout);
-        child.off("exit", exited);
-
-        if ("listening" in message) {
-          port = Number(new URL(message.listening).port);
-          resolve({ kind: "child", url: message.listening, child });
-        } else {
-          child.kill("SIGKILL");
-          reject(new SpawnFailed(message.message, message.failed === "EADDRINUSE"));
-        }
-      });
+  const start = (listenOn: number) => {
+    const child = spawn(process.execPath, [options.script], {
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+        REEVE_HOME: options.home,
+        REEVE_PORT: String(listenOn),
+        REEVE_WEB_DIR: options.webDir,
+      },
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
 
-  const connect = async (): Promise<Server | Problem | undefined> => {
-    const found = await locate(options.home);
+    child.stdout?.on("data", (chunk: Buffer) => {
+      process.stdout.write(chunk);
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      process.stderr.write(chunk);
+      remember(chunk);
+    });
 
-    if (stopping) {
-      return undefined;
-    }
-
-    if (isProblem(found)) {
-      return found;
-    }
-
-    if (found !== null) {
-      return { kind: "attached", ...found };
-    }
-
-    try {
-      return await spawnChild(port);
-    } catch (error) {
-      if (!(error instanceof SpawnFailed && error.inUse)) {
-        throw error;
-      }
-
-      const again = await locate(options.home);
-
-      if (stopping) {
-        return undefined;
-      }
-
-      if (isProblem(again)) {
-        return again;
-      }
-
-      if (again !== null) {
-        return { kind: "attached", ...again };
-      }
-
-      return await spawnChild(0);
-    }
+    return child;
   };
 
-  const lost = async (server: Server) => {
-    if (server.kind === "child") {
-      const { child } = server;
+  const spawnChild = Effect.fnUntraced(function* spawnChild(listenOn: number) {
+    const child = yield* Effect.acquireRelease(
+      Effect.sync(() => start(listenOn)),
+      terminate,
+    );
 
-      if (child.exitCode === null && child.signalCode === null) {
-        await new Promise((resolve) => child.once("exit", resolve));
-      }
+    const url = yield* listeningUrl(child);
+    port = Number(new URL(url).port);
 
-      return;
+    return { kind: "child", url, child } satisfies Server;
+  });
+
+  const connect = Effect.gen(function* connect() {
+    const found = yield* locate(options.home);
+
+    if (Option.isSome(found)) {
+      return found.value;
     }
 
-    while (!stopping && isRunning(server.pid) && (await names(options.home, server))) {
-      await sleep(ATTACHED_POLL_MS);
-    }
-  };
+    return yield* spawnChild(port).pipe(
+      Effect.catchIf(
+        (error) => error.inUse,
+        () =>
+          locate(options.home).pipe(
+            Effect.flatMap(
+              Option.match({
+                onNone: (): ReturnType<typeof spawnChild> => spawnChild(0),
+                onSome: Effect.succeed,
+              }),
+            ),
+          ),
+      ),
+    );
+  }).pipe(
+    Effect.catchDefect((defect) =>
+      Effect.fail(new SpawnFailed({ reason: String(defect), inUse: false })),
+    ),
+  );
+
+  const lost = (server: Server) =>
+    server.kind === "child"
+      ? exitOf(server.child)
+      : Effect.suspend(() =>
+          isRunning(server.pid) ? stillNames(options.home, server) : Effect.succeed(false),
+        ).pipe(
+          Effect.repeat({ schedule: Schedule.spaced(ATTACHED_POLL), while: (alive) => alive }),
+          Effect.asVoid,
+        );
 
   const keepsStopping = (reason: string): Problem => ({
     title: "The reeve server keeps stopping",
     detail: [`It ${reason}.`, ...log.slice(-8)].join("\n"),
   });
 
-  const run = async (): Promise<boolean> => {
-    let failures = 0;
+  const askToRetry = (problem: Problem) =>
+    options
+      .onProblem(problem)
+      .pipe(Effect.map((retry) => (retry ? Option.some(NO_FAILURES) : Option.none<number>())));
 
-    while (!stopping) {
-      let found: Server | Problem | undefined;
-      const started = Date.now();
+  const retryLater = (failures: number, reason: string) =>
+    failures < RESTARTS
+      ? Effect.sleep(Duration.millis(FIRST_DELAY_MS * 2 ** (failures - 1))).pipe(
+          Effect.as(Option.some(failures)),
+        )
+      : askToRetry(keepsStopping(reason));
 
-      try {
-        found = await connect();
-      } catch (error) {
-        found = keepsStopping(error instanceof SpawnFailed ? error.message : String(error));
-        failures++;
+  const serveOnce = Effect.fnUntraced(function* serveOnce(failures: number) {
+    const started = yield* Clock.currentTimeMillis;
+    const connected = yield* Effect.result(connect);
 
-        if (failures < RESTARTS && !stopping) {
-          await sleep(FIRST_DELAY_MS * 2 ** (failures - 1));
-          continue;
-        }
-      }
+    if (Result.isFailure(connected)) {
+      const { failure } = connected;
 
-      if (found === undefined || stopping) {
-        break;
-      }
-
-      if (isProblem(found)) {
-        failures = 0;
-
-        if (!(await options.onProblem(found))) {
-          return false;
-        }
-
-        continue;
-      }
-
-      options.onServer(found.url);
-      await lost(found);
-
-      if (stopping) {
-        break;
-      }
-
-      if (found.kind === "attached") {
-        continue;
-      }
-
-      failures = Date.now() - started >= HEALTHY_MS ? 1 : failures + 1;
-
-      if (failures >= RESTARTS) {
-        failures = 0;
-
-        if (!(await options.onProblem(keepsStopping(`stopped ${RESTARTS} times in a row`)))) {
-          return false;
-        }
-
-        continue;
-      }
-
-      await sleep(FIRST_DELAY_MS * 2 ** (failures - 1));
+      return yield* isNoServer(failure)
+        ? askToRetry({ title: failure.title, detail: failure.detail })
+        : retryLater(failures + 1, failure.message);
     }
 
-    return true;
-  };
+    const server = connected.success;
+    yield* options.onServer(server.url);
+    yield* lost(server);
 
-  return {
-    running: run(),
-    stop: async () => {
-      stopping = true;
-      const child = owned;
+    if (server.kind === "attached") {
+      return Option.some(failures);
+    }
 
-      if (child === undefined) {
-        return;
-      }
+    const finished = yield* Clock.currentTimeMillis;
 
-      const exited = new Promise((resolve) => child.once("exit", resolve));
-      child.kill("SIGTERM");
-      const timeout = setTimeout(() => child.kill("SIGKILL"), STOP_TIMEOUT_MS);
-      await exited;
-      clearTimeout(timeout);
-    },
-  };
-};
+    return yield* retryLater(
+      finished - started >= HEALTHY_MS ? 1 : failures + 1,
+      `stopped ${RESTARTS} times in a row`,
+    );
+  }, Effect.scoped);
+
+  let failures: Option.Option<number> = Option.some(NO_FAILURES);
+
+  while (Option.isSome(failures)) {
+    failures = yield* serveOnce(failures.value);
+  }
+});

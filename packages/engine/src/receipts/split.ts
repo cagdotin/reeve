@@ -54,13 +54,17 @@ export const planFor = (
 
   return planSplit({
     amount: -transaction.side.amount,
-    receipts: claims
-      .filter((claim) => claim.transactionId === transaction.id)
-      .map((claim) => ({
-        id: claim.receiptId,
-        amount: claim.amount,
-        lines: lines.get(claim.receiptId) ?? [],
-      })),
+    receipts: claims.flatMap((claim) =>
+      claim.transactionId === transaction.id
+        ? [
+            {
+              id: claim.receiptId,
+              amount: claim.amount,
+              lines: lines.get(claim.receiptId) ?? [],
+            },
+          ]
+        : [],
+    ),
     remainderCategory,
     currentCategory: transaction.currentCategory,
   });

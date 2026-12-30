@@ -1,7 +1,9 @@
-import { Effect, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 import { addMonths, monthRange } from "@reeve/contract/rules";
+import type { Transaction } from "@reeve/contract";
+import { sql } from "drizzle-orm";
 import { BEYOND_UNDO, dumpDifference } from "./world.ts";
-import type { Dump, World } from "./world.ts";
+import type { Dump, JsonRecord, World } from "./world.ts";
 import { present, envelopeOf } from "../helpers.ts";
 
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>()(
@@ -13,10 +15,47 @@ export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand:
   }
 }
 
-const show = (rows: readonly unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n");
+const Change = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
+  ids: Schema.optionalKey(Schema.Array(Schema.String)),
+  account: Schema.optionalKey(Schema.String),
+  transferAccount: Schema.optionalKey(Schema.String),
+  category: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  cleared: Schema.optionalKey(Schema.Boolean),
+  splits: Schema.optionalKey(Schema.Array(Schema.Json)),
+  postings: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ account: Schema.String, cleared: Schema.optionalKey(Schema.Boolean) }),
+    ),
+  ),
+  actions: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ op: Schema.String, field: Schema.optionalKey(Schema.String) })),
+  ),
+  confirmReconciled: Schema.optionalKey(Schema.Boolean),
+  keep: Schema.optionalKey(Schema.String),
+  drop: Schema.optionalKey(Schema.String),
+  month: Schema.optionalKey(Schema.String),
+  carryover: Schema.optionalKey(Schema.Boolean),
+});
+
+const decodeChange = Schema.decodeUnknownSync(Change);
+
+export interface Write {
+  readonly op: string;
+  readonly input: typeof Change.Type;
+  readonly said: string;
+}
+
+export const writeOf = (op: string, input: JsonRecord): Write => ({
+  op,
+  input: decodeChange(input),
+  said: JSON.stringify(input),
+});
+
+const show = (rows: readonly object[]) => rows.map((row) => JSON.stringify(row)).join("\n");
 
 export const transactionsBalance = (world: World) => {
-  const broken = world.all(
+  const broken = world.db.all<{ id: string; postings: number; total: number }>(
     `SELECT t.id, count(p.id) AS postings, coalesce(sum(p.amount), 0) AS total
      FROM transactions t LEFT JOIN postings p ON p.transaction_id = t.id
      GROUP BY t.id HAVING postings < 2 OR total != 0`,
@@ -34,10 +73,15 @@ const IN_BUDGET = `EXISTS (
   SELECT 1 FROM postings q JOIN accounts b ON b.id = q.account_id
   WHERE q.transaction_id = p.transaction_id AND b.on_budget = 1)`;
 
-const throughMonth = (rows: { month: number; amount: number }[]) => (month: string) => {
+interface MonthAmount {
+  readonly month: number;
+  readonly amount: number;
+}
+
+const throughMonth = (rows: readonly MonthAmount[]) => (month: string) => {
   const at = Number(month.replace("-", ""));
 
-  return rows.reduce((sum, row) => (row.month <= at ? sum + row.amount : sum), 0);
+  return rows.filter((row) => row.month <= at).reduce((sum, row) => sum + row.amount, 0);
 };
 
 export const everyCentHasAPlace = Effect.fnUntraced(function* everyCentHasAPlace(world: World) {
@@ -48,7 +92,7 @@ export const everyCentHasAPlace = Effect.fnUntraced(function* everyCentHasAPlace
   }
 
   const money = throughMonth(
-    world.all(
+    world.db.all<{ month: number; amount: number }>(
       `SELECT t.date / 100 AS month, sum(p.amount) AS amount
        FROM postings p JOIN transactions t ON t.id = p.transaction_id
        JOIN accounts a ON a.id = p.account_id WHERE a.on_budget = 1 GROUP BY month`,
@@ -56,7 +100,7 @@ export const everyCentHasAPlace = Effect.fnUntraced(function* everyCentHasAPlace
   );
 
   const uncategorized = throughMonth(
-    world.all(
+    world.db.all<{ month: number; amount: number }>(
       `SELECT t.date / 100 AS month, -sum(p.amount) AS amount
        FROM postings p JOIN transactions t ON t.id = p.transaction_id
        JOIN accounts a ON a.id = p.account_id
@@ -93,8 +137,8 @@ export type Reconciled = ReadonlyMap<
 
 export const reconciledPostings = (world: World): Reconciled =>
   new Map(
-    world
-      .all(
+    world.db
+      .all<{ id: string; transaction: string; account: string; amount: number }>(
         `SELECT id, transaction_id AS "transaction", account_id AS account, amount
          FROM postings WHERE reconciled = 1`,
       )
@@ -104,8 +148,7 @@ export const reconciledPostings = (world: World): Reconciled =>
 export const reconciledPostingsStay = (
   before: Reconciled,
   now: Reconciled,
-  op: string,
-  input: Record<string, any>,
+  { op, input }: Write,
 ) => {
   const unchanged = (id: string) => {
     const [was, is] = [before.get(id), now.get(id)];
@@ -123,7 +166,7 @@ export const reconciledPostingsStay = (
     if (
       op === "delete_transactions" &&
       input.confirmReconciled === true &&
-      input.ids.includes(posting.transaction)
+      input.ids?.includes(posting.transaction) === true
     ) {
       continue;
     }
@@ -149,19 +192,52 @@ export const reconciledPostingsStay = (
   }
 };
 
-const RULE_TARGETS: Readonly<Record<string, string>> = {
-  account: "SELECT id FROM accounts WHERE type IN ('asset', 'liability')",
-  category: "SELECT id FROM accounts WHERE type IN ('expense', 'income')",
-  category_group: "SELECT id FROM category_groups",
-  payee: "SELECT id FROM payees",
-};
+const RULE_TARGETS = new Map([
+  ["account", "SELECT id FROM accounts WHERE type IN ('asset', 'liability')"],
+  ["category", "SELECT id FROM accounts WHERE type IN ('expense', 'income')"],
+  ["category_group", "SELECT id FROM category_groups"],
+  ["payee", "SELECT id FROM payees"],
+]);
 
 const ID_OPS = new Set(["is", "isNot", "oneOf", "notOneOf", "set"]);
 
+const RuleItems = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({
+      op: Schema.optionalKey(Schema.String),
+      field: Schema.optionalKey(Schema.String),
+      value: Schema.optionalKey(Schema.Json),
+    }),
+  ),
+);
+
+const decodeRuleItems = Schema.decodeUnknownSync(RuleItems);
+
+type RuleItem = (typeof RuleItems.Type)[number];
+
+const isList = Schema.is(Schema.Array(Schema.Json));
+
+const danglingIn = (
+  item: RuleItem,
+  known: ReadonlyMap<string, ReadonlySet<string>>,
+  schedules: ReadonlySet<string>,
+) => {
+  const { op = "", field = "", value } = item;
+  const named = (isList(value) ? value : [value]).filter(Predicate.isString);
+  const targets = ID_OPS.has(op) ? known.get(field) : undefined;
+
+  const missing =
+    targets === undefined ? [] : named.flatMap((id) => (targets.has(id) ? [] : [{ field, id }]));
+
+  return op === "link-schedule" && !named.some((id) => schedules.has(id))
+    ? [...missing, { field: "schedule", id: JSON.stringify(value) }]
+    : missing;
+};
+
 export const referencesExist = (world: World) => {
-  const dangling: unknown[] = [
-    ...world.all("PRAGMA foreign_key_check"),
-    ...world.all(
+  const dangling: object[] = [
+    ...world.db.all("PRAGMA foreign_key_check"),
+    ...world.db.all(
       `SELECT 'budget' AS row, category_id AS id FROM budgets
        WHERE category_id NOT IN (SELECT id FROM accounts WHERE type IN ('expense', 'income'))
        UNION ALL
@@ -179,25 +255,18 @@ export const referencesExist = (world: World) => {
     ),
   ];
 
-  const idsOf = (sql: string) => new Set(world.all<{ id: string }>(sql).map((row) => row.id));
-  const known = new Map(Object.entries(RULE_TARGETS).map(([field, sql]) => [field, idsOf(sql)]));
+  const idsOf = (query: string) =>
+    new Set(world.db.all<{ id: string }>(query).map((row) => row.id));
+
+  const known = new Map([...RULE_TARGETS].map(([field, query]) => [field, idsOf(query)]));
   const schedules = idsOf("SELECT id FROM schedules");
 
-  for (const rule of world.all<{ id: string; conditions: string; actions: string }>(
+  for (const rule of world.db.all<{ id: string; conditions: string; actions: string }>(
     "SELECT id, conditions, actions FROM rules",
   )) {
-    for (const item of [...JSON.parse(rule.conditions), ...JSON.parse(rule.actions)]) {
-      const targets = ID_OPS.has(item.op) ? known.get(item.field) : undefined;
-      const named: unknown[] = Array.isArray(item.value) ? item.value : [item.value];
-
-      for (const value of named) {
-        if (typeof value === "string" && targets?.has(value) === false) {
-          dangling.push({ rule: rule.id, field: item.field, id: value });
-        }
-      }
-
-      if (item.op === "link-schedule" && !schedules.has(item.value)) {
-        dangling.push({ rule: rule.id, field: "schedule", id: item.value });
+    for (const item of [...decodeRuleItems(rule.conditions), ...decodeRuleItems(rule.actions)]) {
+      for (const missing of danglingIn(item, known, schedules)) {
+        dangling.push({ rule: rule.id, ...missing });
       }
     }
   }
@@ -221,10 +290,10 @@ export const refusalChangedNothing = (before: Dump, after: Dump, op: string, why
   }
 };
 
-export const restored = (expected: Dump, actual: Dump, what: string) => {
-  const undone = (dump: Dump): Dump =>
-    Object.fromEntries(Object.entries(dump).filter(([table]) => !BEYOND_UNDO.includes(table)));
+const undone = (dump: Dump): Dump =>
+  Object.fromEntries(Object.entries(dump).filter(([table]) => !BEYOND_UNDO.includes(table)));
 
+export const restored = (expected: Dump, actual: Dump, what: string) => {
   const difference = dumpDifference(undone(expected), undone(actual));
 
   if (difference !== null) {
@@ -250,7 +319,7 @@ export interface Posting {
 export type Postings = readonly Posting[];
 
 export const postingsOf = (world: World): Postings =>
-  world.all(
+  world.db.all<{ [K in keyof Posting]: Posting[K] }>(
     `SELECT p.id, p.transaction_id AS "transaction", p.account_id AS account, p.amount, p.cleared,
        p.category_id AS category, a.type, a.system, a.on_budget AS onBudget
      FROM postings p JOIN accounts a ON a.id = p.account_id ORDER BY p.sort_order`,
@@ -260,42 +329,35 @@ export type RuleBodies = ReadonlyMap<string, string>;
 
 export const ruleBodies = (world: World): RuleBodies =>
   new Map(
-    world
+    world.db
       .all<{ id: string; stage: string; conditions: string; actions: string }>(
         "SELECT id, stage, conditions, actions FROM rules",
       )
       .map(({ id, ...rule }) => [id, JSON.stringify(rule)]),
   );
 
-const bodyOf = (body: string) => {
-  const { stage, conditions, actions } = JSON.parse(body);
+const RuleBody = Schema.fromJsonString(
+  Schema.Struct({ stage: Schema.String, conditions: RuleItems, actions: RuleItems }),
+);
 
-  return {
-    stage,
-    conditions: JSON.parse(conditions) as any[],
-    actions: JSON.parse(actions) as any[],
-  };
-};
+const bodyOf = Schema.decodeUnknownSync(RuleBody);
 
-const applySets = (op: string, input: Record<string, any>, rules: RuleBodies, field: string) =>
+const applySets = ({ op, input }: Write, rules: RuleBodies, field: string) =>
   op === "apply_rules" &&
   [...[...rules.values()].flatMap((body) => bodyOf(body).actions), ...(input.actions ?? [])].some(
     (action) => action.op === "set" && action.field === field,
   );
 
-const nameCleared = (
-  op: string,
-  input: Record<string, any>,
-  transaction: string,
-  account: string,
-) => {
+const nameCleared = ({ op, input }: Write, transaction: string, account: string) => {
   if (op === "import_transactions") {
     return input.account === account;
   }
 
   if (op === "update_transactions") {
     return (
-      input.ids.includes(transaction) && input.account === account && input.cleared !== undefined
+      input.ids?.includes(transaction) === true &&
+      input.account === account &&
+      input.cleared !== undefined
     );
   }
 
@@ -305,20 +367,16 @@ const nameCleared = (
 
   return input.postings === undefined
     ? input.account === account && input.cleared !== undefined
-    : input.postings.some(
-        (each: { readonly account: string; readonly cleared?: boolean }) =>
-          each.account === account && each.cleared !== undefined,
-      );
+    : input.postings.some((each) => each.account === account && each.cleared !== undefined);
 };
 
 export const clearedMarksStay = (
   before: Postings,
   after: Postings,
   rules: RuleBodies,
-  op: string,
-  input: Record<string, any>,
+  write: Write,
 ) => {
-  if (applySets(op, input, rules, "cleared")) {
+  if (applySets(write, rules, "cleared")) {
     return;
   }
 
@@ -333,17 +391,17 @@ export const clearedMarksStay = (
 
     const aLineWentWithItsMark = later?.length !== postings.length;
 
-    if (aLineWentWithItsMark || nameCleared(op, input, transaction, account)) {
+    if (aLineWentWithItsMark || nameCleared(write, transaction, account)) {
       continue;
     }
 
-    const marked = postings.filter((posting) => posting.cleared).length;
-    const stillMarked = later.filter((posting) => posting.cleared).length;
+    const marked = postings.filter((posting) => posting.cleared !== 0).length;
+    const stillMarked = later.filter((posting) => posting.cleared !== 0).length;
 
     if (stillMarked < marked) {
       throw new RuleBroken({
         rule: "Rule 7: a cleared mark stays until a write names it",
-        detail: `${op} ${JSON.stringify(input)} took it off ${JSON.stringify(postings)}: ${JSON.stringify(later)}`,
+        detail: `${write.op} ${write.said} took it off ${JSON.stringify(postings)}: ${JSON.stringify(later)}`,
       });
     }
   }
@@ -353,14 +411,15 @@ export const transferCategoriesStay = (
   before: Postings,
   after: Postings,
   rules: RuleBodies,
-  op: string,
-  input: Record<string, any>,
+  write: Write,
 ) => {
+  const { op, input, said } = write;
+
   if (op === "delete_category" || op === "delete_category_group") {
     return;
   }
 
-  if (applySets(op, input, rules, "category")) {
+  if (applySets(write, rules, "category")) {
     return;
   }
 
@@ -390,7 +449,7 @@ export const transferCategoriesStay = (
         input.splits !== undefined ||
         (input.category !== undefined && fromBudgetSide(transaction)))) ||
     (op === "update_transactions" &&
-      input.ids.includes(transaction) &&
+      input.ids?.includes(transaction) === true &&
       input.category !== undefined &&
       fromBudgetSide(transaction));
 
@@ -416,7 +475,7 @@ export const transferCategoriesStay = (
     if (!later.some((each) => each.category === posting.category)) {
       throw new RuleBroken({
         rule: "Rule 8: a transfer's category stays while the transfer does",
-        detail: `${op} ${JSON.stringify(input)} took ${posting.category} off ${posting.id}`,
+        detail: `${op} ${said} took ${posting.category} off ${posting.id}`,
       });
     }
   }
@@ -424,9 +483,8 @@ export const transferCategoriesStay = (
 
 export const pickedCategoryStays = (
   world: World,
-  op: string,
-  input: Record<string, any>,
-  result: any,
+  { op, input, said }: Write,
+  created: Transaction,
 ) => {
   const picked = input.category;
 
@@ -434,13 +492,14 @@ export const pickedCategoryStays = (
     return;
   }
 
-  const [own, other]: any[] = result.postings;
+  const { postings } = created;
 
   if (input.transferAccount !== undefined) {
-    const budgets = world.all(
-      "SELECT DISTINCT on_budget FROM accounts WHERE id IN (?, ?)",
-      own.accountId,
-      other.accountId,
+    const [own, other] = postings;
+
+    const budgets = world.db.all(
+      sql`SELECT DISTINCT on_budget FROM accounts
+          WHERE id IN (${present(own).accountId}, ${present(other).accountId})`,
     );
 
     const nowhereToCarryACategory = budgets.length === 1;
@@ -450,15 +509,14 @@ export const pickedCategoryStays = (
     }
   }
 
-  const kept = result.postings.some(
-    (posting: { readonly accountId: string; readonly categoryId: string | null }) =>
-      posting.accountId === picked || posting.categoryId === picked,
+  const kept = postings.some(
+    (posting) => posting.accountId === picked || posting.categoryId === picked,
   );
 
   if (!kept) {
     throw new RuleBroken({
       rule: "Rule 9: a category named in create_transaction stays",
-      detail: `${JSON.stringify(input)} became ${JSON.stringify(result.postings)}`,
+      detail: `${said} became ${JSON.stringify(postings)}`,
     });
   }
 };
@@ -468,7 +526,7 @@ const RULE_MAY_REFUSE = /A rule deleted the transaction/u;
 export const noRuleRefuses = Effect.fnUntraced(function* noRuleRefuses(
   world: World,
   op: string,
-  input: Record<string, unknown>,
+  input: JsonRecord,
   why: string,
 ) {
   if (op !== "create_transaction" && op !== "import_transactions") {
@@ -489,18 +547,15 @@ export const noRuleRefuses = Effect.fnUntraced(function* noRuleRefuses(
 
 export type Rollover = ReadonlyMap<string, readonly { month: string; carryover: boolean }[]>;
 
-export const rolloverAfter = (
-  rollover: Rollover,
-  op: string,
-  input: Record<string, any>,
-): Rollover => {
+export const rolloverAfter = (rollover: Rollover, { op, input }: Write): Rollover => {
   if (op !== "set_carryover") {
     return rollover;
   }
 
-  const { category, month, carryover } = input;
+  const category = present(input.category);
+  const said = { month: present(input.month), carryover: present(input.carryover) };
 
-  return new Map(rollover).set(category, [...(rollover.get(category) ?? []), { month, carryover }]);
+  return new Map(rollover).set(category, [...(rollover.get(category) ?? []), said]);
 };
 
 export const rolloverAsSaid = Effect.fnUntraced(function* rolloverAsSaid(
@@ -541,11 +596,7 @@ export const rolloverAsSaid = Effect.fnUntraced(function* rolloverAsSaid(
   }
 });
 
-export const mergeKeepsBothCopies = (
-  before: Postings,
-  after: Postings,
-  input: Record<string, any>,
-) => {
+export const mergeKeepsBothCopies = (before: Postings, after: Postings, { input }: Write) => {
   const broken = (detail: string) =>
     new RuleBroken({
       rule: "Rule 12: a merge keeps what both copies had",
@@ -556,7 +607,7 @@ export const mergeKeepsBothCopies = (
     postings.map((each) => `${each.account} ${each.amount} ${each.category}`).toSorted();
 
   const copy = (id: string) => before.filter((posting) => posting.transaction === id);
-  const [keep, drop] = [copy(input.keep), copy(input.drop)];
+  const [keep, drop] = [copy(present(input.keep)), copy(present(input.drop))];
 
   const shared = keep.find(
     (posting) =>
@@ -586,9 +637,10 @@ export const mergeKeepsBothCopies = (
   }
 
   if (
-    (shared.cleared || twin.cleared) &&
+    (shared.cleared !== 0 || twin.cleared !== 0) &&
     !merged.some(
-      (each) => each.account === shared.account && each.amount === shared.amount && each.cleared,
+      (each) =>
+        each.account === shared.account && each.amount === shared.amount && each.cleared !== 0,
     )
   ) {
     throw broken("the shared posting lost its cleared mark");
@@ -599,15 +651,17 @@ const LEARNS = new Set(["create_transaction", "update_transaction", "update_tran
 
 const learnable = (body: string) => {
   const { stage, conditions, actions } = bodyOf(body);
+  const [condition] = conditions;
+  const [action] = actions;
 
   return (
     stage === "default" &&
     conditions.length === 1 &&
-    conditions[0].field === "payee" &&
-    conditions[0].op === "is" &&
+    condition?.field === "payee" &&
+    condition?.op === "is" &&
     actions.length === 1 &&
-    actions[0].op === "set" &&
-    actions[0].field === "category"
+    action?.op === "set" &&
+    action?.field === "category"
   );
 };
 

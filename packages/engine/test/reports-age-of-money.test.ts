@@ -10,7 +10,9 @@ import {
 import type { Flow } from "../src/reports/age-of-money.ts";
 import { scratch, present } from "./helpers.ts";
 import type { Overrides, Scratch } from "./helpers.ts";
+
 const points = (values: number[]) => values.map((ageOfMoney) => ({ ageOfMoney }));
+
 const ages = (values: number[]) =>
   values.map((age, i) => ({ date: `2024-01-${String(i + 1).padStart(2, "0")}`, age }));
 

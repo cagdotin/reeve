@@ -6,16 +6,13 @@ import { inTransaction } from "./db/open.ts";
 
 export type DomainError = InvalidRequest | NotFound | BookNotFound | BankError | StorageError;
 
-export const failure = (error: unknown): DomainError =>
-  Schema.is(InvalidRequest)(error) ||
-  Schema.is(NotFound)(error) ||
-  Schema.is(BookNotFound)(error) ||
-  Schema.is(BankError)(error)
-    ? error
-    : new StorageError({
-        message: error instanceof Error ? error.message : String(error),
-        cause: error,
-      });
+export const failure = (cause: unknown): DomainError =>
+  Schema.is(InvalidRequest)(cause) ||
+  Schema.is(NotFound)(cause) ||
+  Schema.is(BookNotFound)(cause) ||
+  Schema.is(BankError)(cause)
+    ? cause
+    : new StorageError({ message: cause instanceof Error ? cause.message : String(cause), cause });
 
 export const runInBook = <A>(
   books: Books["Service"],

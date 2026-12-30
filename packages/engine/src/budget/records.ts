@@ -1,10 +1,16 @@
 import type { FigureRecords } from "@reeve/contract";
+import { Schema } from "effect";
 import { monthToInt } from "@reeve/contract/rules";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { listRegister } from "../ledger/register.ts";
 import { IN_BUDGET } from "./view.ts";
 import { defined } from "../defined.ts";
+import { rowReader } from "../db/rows.ts";
+
+const CountedLine = rowReader(Schema.Struct({ tid: Schema.String, amount: Schema.Finite }));
+
+const AccountId = rowReader(Schema.Struct({ id: Schema.String }));
 
 const SCOPE = {
   category: `WITH RECURSIVE scope(id) AS (
@@ -29,8 +35,8 @@ export const budgetTransactions = (
 
   const month = monthToInt(input.month);
 
-  const counted = book.client
-    .prepare(
+  const counted = CountedLine.all(
+    book.client.prepare(
       `SELECT tid, sum(amount) AS amount FROM (
          SELECT p.transaction_id AS tid, -p.amount AS amount
          FROM postings p JOIN transactions t ON t.id = p.transaction_id
@@ -43,17 +49,19 @@ export const budgetTransactions = (
          JOIN accounts a ON a.id = p.account_id
          WHERE p.category_id IN (${scope}) AND a.on_budget = 0 AND t.date / 100 = ? AND ${IN_BUDGET}
        ) GROUP BY tid`,
-    )
-    .all(id, month, id, month) as { tid: string; amount: number }[];
+    ),
+    id,
+    month,
+    id,
+    month,
+  );
 
   const amounts = new Map(counted.map((line) => [line.tid, line.amount]));
 
   const onBudget = new Set(
-    (
-      book.client.prepare("SELECT id FROM accounts WHERE on_budget = 1").all() as {
-        id: string;
-      }[]
-    ).map((account) => account.id),
+    AccountId.all(book.client.prepare("SELECT id FROM accounts WHERE on_budget = 1")).map(
+      (account) => account.id,
+    ),
   );
 
   const register = listRegister(book, { ids: [...amounts.keys()], limit: Number.MAX_SAFE_INTEGER });

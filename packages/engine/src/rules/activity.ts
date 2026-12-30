@@ -1,6 +1,6 @@
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 import type { RuleOverview } from "@reeve/contract/catalog";
-import { accountLimits, addMonths, intToDay, monthOf, ruleCategory } from "@reeve/contract/rules";
+import { accountLimits, addMonths, intToDay, monthOf } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
@@ -12,9 +12,10 @@ import type { Condition } from "./condition.ts";
 import { currentDay, subDays } from "./dates.ts";
 import { registerTransactions, rowMatches } from "./query.ts";
 import { rankRules } from "./rule.ts";
-import type { RuleTransaction } from "./rule.ts";
-import { loadRules } from "./store.ts";
-import type { RuleEntity } from "./types.ts";
+import { categorySetBy, loadRules, namedValues, entityOf } from "./store.ts";
+import type { StoredAction, StoredCondition, StoredRule } from "./types.ts";
+import { idsIn, isList, ruleValueOf } from "./value.ts";
+import type { RuleTransaction, RuleValue } from "./value.ts";
 import { defined } from "../defined.ts";
 
 const TREND_MONTHS = 12;
@@ -29,18 +30,15 @@ type Entry = ReturnType<typeof registerTransactions>[number];
 
 const INDEXED = ["payee", "account", "category", "category_group"] as const;
 
-type IndexedField = (typeof INDEXED)[number];
+type EntryIndex = ReadonlyMap<string, Map<string, number[]>>;
 
-const isIndexed = (field: string): field is IndexedField =>
-  (INDEXED as readonly string[]).includes(field);
-
-const indexEntries = (entries: readonly Entry[]) => {
-  const index = new Map(INDEXED.map((field) => [field, new Map<string, number[]>()] as const));
+const indexEntries = (entries: readonly Entry[]): EntryIndex => {
+  const index = new Map(INDEXED.map((field) => [field, new Map<string, number[]>()]));
 
   for (const [order, entry] of entries.entries()) {
     for (const row of entry.rows) {
       for (const field of INDEXED) {
-        const value: unknown = row[field];
+        const value = row[field];
 
         if (!Predicate.isString(value)) {
           continue;
@@ -61,46 +59,52 @@ const indexEntries = (entries: readonly Entry[]) => {
   return index;
 };
 
-const rowsNamedBy = (condition: Condition, index: ReturnType<typeof indexEntries>) => {
-  if (!isIndexed(condition.field)) {
-    return;
+const ascending = (orders: Iterable<number>) => [...new Set(orders)].toSorted((a, b) => a - b);
+
+const valuesNamedBy = ({ op, value }: Condition): readonly string[] | undefined => {
+  if (op !== "is" && op !== "oneOf") {
+    return undefined;
   }
 
-  const values: readonly unknown[] | null =
-    condition.op === "is" ? [condition.value] : condition.op === "oneOf" ? condition.value : null;
+  const values = op === "oneOf" && isList(value) ? value : [value];
 
-  if (values === null || values.some((value) => !Predicate.isString(value))) {
-    return;
+  return values.every((each) => Predicate.isString(each)) ? values : undefined;
+};
+
+const rowsNamedBy = (condition: Condition, index: EntryIndex): readonly number[] | undefined => {
+  const byValue = index.get(condition.field);
+  const values = valuesNamedBy(condition);
+
+  if (byValue === undefined || values === undefined) {
+    return undefined;
   }
 
-  const byValue = defined(index.get(condition.field));
-  const lists = values.map((value) => byValue.get(value as string) ?? []);
+  const lists = values.map((value) => byValue.get(value) ?? []);
 
-  return lists.length === 1
-    ? defined(lists[0])
-    : [...new Set(lists.flat())].toSorted((a, b) => a - b);
+  return lists.length === 1 ? lists[0] : ascending(lists.flat());
 };
 
 const candidatesOf = (
   conditions: readonly Condition[],
   conditionsOp: "and" | "or",
-  index: ReturnType<typeof indexEntries>,
+  index: EntryIndex,
 ): readonly number[] | undefined => {
   const lists = conditions.map((condition) => rowsNamedBy(condition, index));
+  const known = lists.filter((list) => list !== undefined);
 
-  if (conditionsOp === "and") {
-    const known = lists.filter((list) => list !== undefined);
-
-    return known.length === 0
-      ? undefined
-      : known.reduce((least, list) => (list.length < least.length ? list : least));
+  if (conditionsOp === "or") {
+    return known.length === lists.length ? ascending(known.flat()) : undefined;
   }
 
-  if (lists.some((list) => list === undefined)) {
-    return undefined;
+  let [least] = known;
+
+  for (const list of known) {
+    if (least === undefined || list.length < least.length) {
+      least = list;
+    }
   }
 
-  return [...new Set(lists.flat() as number[])].toSorted((a, b) => a - b);
+  return least;
 };
 
 const cheapestFirst = (conditions: readonly Condition[]) =>
@@ -108,28 +112,26 @@ const cheapestFirst = (conditions: readonly Condition[]) =>
 
 const TEXT_FIELDS = new Set(["imported_payee", "counterparty_account", "payee_name", "notes"]);
 
-const canonical = (item: object) =>
+const canonical = (item: StoredAction | StoredCondition) =>
   JSON.stringify(Object.entries(item).toSorted(([a], [b]) => a.localeCompare(b)));
 
-const sortedJson = (items: readonly object[]) => items.map(canonical).toSorted().join(",");
-
-const normalValue = (field: string, value: unknown): unknown => {
-  const each = (one: unknown) =>
+const normalValue = (field: string, value: RuleValue): RuleValue => {
+  const each = (one: RuleValue) =>
     TEXT_FIELDS.has(field) && Predicate.isString(one) ? one.toLowerCase() : one;
 
-  return Array.isArray(value) ? value.map(each).map(String).toSorted() : each(value);
+  return isList(value) ? value.map((one) => String(each(one))).toSorted() : each(value);
 };
 
-const conditionsKey = (rule: RuleEntity) => {
+const conditionsKey = (rule: StoredRule) => {
   const normal = rule.conditions.map((each) => ({
     ...each,
-    value: normalValue(each.field, each.value),
+    value: normalValue(each.field, ruleValueOf(each)),
   }));
 
-  return `${rule.conditions.length < 2 ? "" : rule.conditionsOp}:${sortedJson(normal)}`;
+  return `${rule.conditions.length < 2 ? "" : rule.conditionsOp}:${normal.map(canonical).toSorted().join(",")}`;
 };
 
-const duplicatedRules = (rules: readonly RuleEntity[]) => {
+const duplicatedRules = (rules: readonly StoredRule[]) => {
   const groups = Map.groupBy(
     rules,
     (rule) => `${rule.stage}|${conditionsKey(rule)}|${rule.actions.map(canonical).join(",")}`,
@@ -138,24 +140,24 @@ const duplicatedRules = (rules: readonly RuleEntity[]) => {
   return new Set([...groups.values()].filter((same) => same.length > 1).flat());
 };
 
-const conflictingRules = (rules: readonly RuleEntity[]) => {
-  const setters = rules.filter((rule) => ruleCategory(rule.actions) !== null);
+const conflictingRules = (rules: readonly StoredRule[]) => {
+  const setters = rules.filter((rule) => categorySetBy(rule.actions) !== null);
   const groups = Map.groupBy(setters, conditionsKey);
 
   return new Set(
     [...groups.values()]
-      .filter((same) => new Set(same.map((rule) => ruleCategory(rule.actions))).size > 1)
+      .filter((same) => new Set(same.map((rule) => categorySetBy(rule.actions))).size > 1)
       .flat(),
   );
 };
 
-const FIELDS_READ: Readonly<Record<string, readonly string[]>> = {
-  category: ["category", "category_group"],
-  payee: ["payee", "payee_name"],
-  payee_name: ["payee", "payee_name"],
-};
+const FIELDS_READ = new Map<string, readonly string[]>([
+  ["category", ["category", "category_group"]],
+  ["payee", ["payee", "payee_name"]],
+  ["payee_name", ["payee", "payee_name"]],
+]);
 
-const erasesItsMatches = (rule: RuleEntity) =>
+const erasesItsMatches = (rule: StoredRule) =>
   rule.actions.some((action) => {
     if (action.op === "delete-transaction") {
       return true;
@@ -165,16 +167,15 @@ const erasesItsMatches = (rule: RuleEntity) =>
       return false;
     }
 
-    const read = FIELDS_READ[action.field] ?? [action.field];
+    const field = String(action.field);
+    const read = FIELDS_READ.get(field) ?? [field];
 
     return rule.conditions.some((condition) => read.includes(condition.field));
   });
 
 type Stale = RuleOverview["rules"][number]["problems"]["stale"][number];
 
-const STALE_FIELDS = new Set(["account", "category", "category_group", "payee"]);
-
-const NAMING_OPS = new Set(["is", "isNot", "oneOf", "notOneOf"]);
+const staleField = Schema.is(Schema.Literals(["account", "category", "category_group", "payee"]));
 
 const staleLookup = (db: Db) => {
   const groups = new Map(
@@ -233,31 +234,18 @@ const staleLookup = (db: Db) => {
   };
 };
 
-const staleNames = (rule: RuleEntity, lookup: ReturnType<typeof staleLookup>) => {
-  const named = [
-    ...rule.conditions
-      .filter((condition) => NAMING_OPS.has(condition.op))
-      .map(({ field, value }) => ({ field: field as string, value })),
-    ...rule.actions.flatMap((action) =>
-      action.op === "set" && action.template === undefined && action.formula === undefined
-        ? [{ field: action.field, value: action.value }]
-        : [],
-    ),
-  ];
-
+const staleNames = (rule: StoredRule, lookup: ReturnType<typeof staleLookup>) => {
   const seen = new Map<string, Stale>();
 
-  for (const { field, value } of named) {
-    if (!STALE_FIELDS.has(field)) {
+  for (const each of namedValues(rule)) {
+    const { field } = each;
+
+    if (!staleField(field)) {
       continue;
     }
 
-    for (const id of Array.isArray(value) ? value : [value]) {
-      if (!Predicate.isString(id)) {
-        continue;
-      }
-
-      const stale = lookup(field as Stale["field"], id);
+    for (const id of idsIn(ruleValueOf(each))) {
+      const stale = lookup(field, id);
 
       if (stale !== null) {
         seen.set(`${field}:${id}`, stale);
@@ -373,19 +361,24 @@ const suggestionsFrom = (
   );
 
   return [...tally]
-    .filter(([, own]) => own.unmatched >= REPEAT || own.uncategorized >= UNCATEGORIZED_REPEAT)
-    .map(([id, own]) => {
+    .flatMap(([id, own]) => {
+      if (own.unmatched < REPEAT && own.uncategorized < UNCATEGORIZED_REPEAT) {
+        return [];
+      }
+
       const category = majorityCategory(own.categories);
 
-      return {
-        id,
-        name: payees.get(id) ?? "",
-        unmatched: own.unmatched,
-        uncategorized: own.uncategorized,
-        lastTransaction: own.last,
-        category,
-        categoryName: category === null ? null : (categories.get(category) ?? null),
-      };
+      return [
+        {
+          id,
+          name: payees.get(id) ?? "",
+          unmatched: own.unmatched,
+          uncategorized: own.uncategorized,
+          lastTransaction: own.last,
+          category,
+          categoryName: category === null ? null : (categories.get(category) ?? null),
+        },
+      ];
     })
     .toSorted(
       (a, b) =>
@@ -396,6 +389,8 @@ const suggestionsFrom = (
 };
 
 type Ranked = ReturnType<typeof rankRules>[number];
+
+const noMonths = () => Array.from({ length: TREND_MONTHS }, () => 0);
 
 const scopeRows = (db: Db, ids: readonly string[]): RuleTransaction[] => {
   const wanted = new Set(ids);
@@ -473,16 +468,16 @@ export const ruleActivity = (
   );
 
   const loaded = loadRules(db);
-  const entityOf = new Map(loaded.map(({ entity, rule }) => [rule, entity]));
+  const storedOf = new Map(loaded.map(({ entity, rule }) => [rule, entity]));
   const ranked = rankRules(loaded.map(({ rule }) => rule));
-  const entities = ranked.map((rule) => defined(entityOf.get(rule)));
+  const entities = ranked.map((rule) => defined(storedOf.get(rule)));
   const duplicates = duplicatedRules(entities);
   const conflicts = conflictingRules(entities);
   const lookup = staleLookup(db);
 
   const covered = new Set<string>();
   const coveredByCategoryRule = new Set<string>();
-  const activeMonths = new Array<number>(TREND_MONTHS).fill(0);
+  const activeMonths = noMonths();
   let active = 0;
   let activeBefore = 0;
 
@@ -496,35 +491,22 @@ export const ruleActivity = (
     );
   };
 
-  const rules = ranked.flatMap((rule, position) => {
-    if (!canAct(rule)) {
+  const poolOf = (rule: Ranked, conditions: readonly Condition[]): readonly Entry[] => {
+    if (conditions.length === 0) {
       return [];
     }
 
-    const entity = defined(entityOf.get(rule));
+    const candidates = candidatesOf(conditions, rule.conditionsOp, index);
+
+    return candidates?.map((order) => defined(entries[order])) ?? entries;
+  };
+
+  const matchesOf = (rule: Ranked) => {
     const conditions = cheapestFirst(rule.conditions);
-
-    const candidates =
-      conditions.length === 0 ? [] : candidatesOf(conditions, rule.conditionsOp, index);
-
-    const setsCategory = entity.actions.some(
-      (action) => action.op === "set" && action.field === "category",
-    );
-
-    const category = ruleCategory(entity.actions);
-    const seen = new Set<string>();
-    const months = new Array<number>(TREND_MONTHS).fill(0);
-    const categorizedNewestFirst: (readonly string[])[] = [];
-    let matches = 0;
-    let matchesBefore = 0;
-    let lastMatch = null as string | null;
-    let carrying = 0;
+    const dayOf = new Map<string, string>();
     let recent = false;
 
-    const pool =
-      candidates === undefined ? entries : candidates.map((order) => defined(entries[order]));
-
-    for (const entry of pool) {
+    for (const entry of poolOf(rule, conditions)) {
       if (!rowMatches(entry.rows, conditions, rule.conditionsOp)) {
         continue;
       }
@@ -533,69 +515,96 @@ export const ruleActivity = (
       const { day } = defined(factOf.get(id));
       recent ||= monthIndex.has(monthOf(day));
 
-      if (!onScope(entry) || seen.has(id)) {
-        continue;
+      if (onScope(entry) && !dayOf.has(id)) {
+        dayOf.set(id, day);
       }
+    }
 
-      seen.add(id);
-      lastMatch ??= day;
+    return { dayOf, recent };
+  };
 
-      if (inRange(day)) {
-        matches += 1;
-      } else if (inPrevious(day)) {
-        matchesBefore += 1;
-      }
+  const monthCounts = (days: readonly string[]) => {
+    const counts = noMonths();
 
+    for (const day of days) {
       const month = monthIndex.get(monthOf(day));
 
       if (month !== undefined) {
-        months[month] = defined(months[month]) + 1;
+        counts[month] = defined(counts[month]) + 1;
       }
+    }
 
+    return counts;
+  };
+
+  const markActive = (counts: readonly number[]) => {
+    for (const [month, count] of counts.entries()) {
+      if (count > 0) {
+        activeMonths[month] = defined(activeMonths[month]) + 1;
+      }
+    }
+  };
+
+  const rules = ranked.flatMap((rule, position) => {
+    if (!canAct(rule)) {
+      return [];
+    }
+
+    const entity = defined(storedOf.get(rule));
+
+    const setsCategory = entity.actions.some(
+      (action) => action.op === "set" && action.field === "category",
+    );
+
+    const category = categorySetBy(entity.actions);
+    const { dayOf, recent } = matchesOf(rule);
+    const days = [...dayOf.values()];
+    const months = monthCounts(days);
+    const matches = days.filter(inRange).length;
+
+    for (const id of dayOf.keys()) {
       covered.add(id);
 
       if (setsCategory) {
         coveredByCategoryRule.add(id);
       }
-
-      const carried = categoriesOf.get(id);
-
-      if (category !== null && carried !== undefined) {
-        categorizedNewestFirst.push(carried);
-
-        if (carried.includes(category)) {
-          carrying += 1;
-        }
-      }
     }
+
+    const categorizedNewestFirst =
+      category === null
+        ? []
+        : [...dayOf.keys()].flatMap((id) => {
+            const carried = categoriesOf.get(id);
+
+            return carried === undefined ? [] : [carried];
+          });
 
     if (matches > 0) {
       active += 1;
     }
 
-    if (matchesBefore > 0) {
+    if (days.some(inPrevious)) {
       activeBefore += 1;
     }
 
-    for (const [month, count] of months.entries()) {
-      if (count > 0) {
-        activeMonths[month] = defined(activeMonths[month]) + 1;
-      }
-    }
+    markActive(months);
 
     const schedule = schedules.get(entity.id) ?? null;
 
     return {
-      ...entity,
+      ...entityOf(entity),
       position: position + 1,
       schedule,
       everyAccount: accountLimits(rule).length === 0,
       matches,
-      totalMatches: seen.size,
-      lastMatch,
+      totalMatches: days.length,
+      lastMatch: days[0] ?? null,
       months,
       categorized: categorizedNewestFirst.length,
-      carryingCategory: carrying,
+      carryingCategory:
+        category === null
+          ? 0
+          : categorizedNewestFirst.filter((carried) => carried.includes(category)).length,
       problems: {
         conflict: conflicts.has(entity),
         duplicate: duplicates.has(entity),

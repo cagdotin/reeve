@@ -1,9 +1,11 @@
 import { Predicate } from "effect";
+import type { Schema } from "effect";
 import { dayToInt } from "@reeve/contract/rules";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Line ids are digested synchronously while a statement maps to rows; Effect's Crypto digest is effectful.
 import { createHash } from "node:crypto";
 import type { RowToImport } from "../imports/reconcile.ts";
 import type { ProviderBalance, ProviderTransaction } from "./client.ts";
+import { filled } from "../imports/filled.ts";
 import { payeeFromText } from "../imports/payee-text.ts";
 import type { BankOfLine } from "../imports/payee-text.ts";
 import { defined } from "../defined.ts";
@@ -38,9 +40,12 @@ const signed = (line: ProviderTransaction, cents: number) => {
   return cents;
 };
 
+const firstDay = (...days: readonly (string | null | undefined)[]) =>
+  days.map((day) => filled(day)).find((day) => day !== null) ?? "";
+
 const counterparty = (line: ProviderTransaction) => {
-  const creditor = line.creditor?.name?.trim() || null;
-  const debtor = line.debtor?.name?.trim() || null;
+  const creditor = filled(line.creditor?.name?.trim());
+  const debtor = filled(line.debtor?.name?.trim());
 
   if (line.credit_debit_indicator === "CRDT") {
     return debtor;
@@ -53,8 +58,11 @@ const counterparty = (line: ProviderTransaction) => {
   return creditor ?? debtor;
 };
 
-const fieldsOf = (value: unknown): Readonly<Record<string, unknown>> | null =>
-  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+const isJsonObject = (value: Schema.Json | undefined): value is Schema.JsonObject =>
+  Predicate.isObject(value);
+
+const fieldOf = (value: Schema.Json | undefined, name: string): Schema.Json | undefined =>
+  isJsonObject(value) ? value[name] : undefined;
 
 export const normalAccountNumber = (text: string | null | undefined): string | null => {
   const normal = text?.replaceAll(/\s+/gu, "").toUpperCase() ?? "";
@@ -62,14 +70,13 @@ export const normalAccountNumber = (text: string | null | undefined): string | n
   return normal === "" ? null : normal;
 };
 
-const accountNumberOf = (account: unknown): string | null => {
-  const fields = fieldsOf(account);
-  const number = fields?.iban ?? fieldsOf(fields?.other)?.identification;
+const accountNumberOf = (account: Schema.Json | undefined): string | null => {
+  const number = fieldOf(account, "iban") ?? fieldOf(fieldOf(account, "other"), "identification");
 
   return Predicate.isString(number) ? normalAccountNumber(number) : null;
 };
 
-export const counterpartyAccount = (line: Readonly<Record<string, unknown>>): string | null => {
+export const counterpartyAccount = (line: Schema.JsonObject): string | null => {
   const creditor = accountNumberOf(line.creditor_account);
   const debtor = accountNumberOf(line.debtor_account);
 
@@ -97,7 +104,7 @@ export interface LineContext {
 }
 
 export const mapLine = (line: ProviderTransaction, context: LineContext): MappedLine => {
-  const date = line.booking_date || line.value_date || line.transaction_date || "";
+  const date = firstDay(line.booking_date, line.value_date, line.transaction_date);
   const cents = parseCents(line.transaction_amount.amount);
 
   if (!DAY.test(date) || cents === null) {
@@ -153,7 +160,7 @@ const bookingContent = (line: ProviderTransaction) =>
   contentOf(line, line.booking_date ?? line.value_date ?? line.transaction_date ?? "");
 
 const derivedBase = (line: ProviderTransaction) => {
-  const date = line.transaction_date || line.value_date || line.booking_date || "";
+  const date = firstDay(line.transaction_date, line.value_date, line.booking_date);
 
   return `derived-${digest(contentOf(line, date), 32)}`;
 };
@@ -177,7 +184,7 @@ export const lineIds = (lines: readonly ProviderTransaction[]): string[] => {
   const repeats = new Map<string, number>();
 
   return lines.map((line) => {
-    const reference = line.entry_reference || null;
+    const reference = filled(line.entry_reference);
 
     if (reference === null) {
       const base = derivedBase(line);

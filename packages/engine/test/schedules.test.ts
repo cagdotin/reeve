@@ -7,14 +7,14 @@ import type { BookInput, Scratch } from "./helpers.ts";
 import { areConditionValuesEqual, updateConditions } from "../src/schedules/status.ts";
 import type { Condition } from "../src/schedules/status.ts";
 
+const setToday = (day: string) => vi.setSystemTime(localNoon(day));
+
 describe("Actual's `server/schedules/app.test.ts`, through the schedule operations. Actual's tests run on 2017-01-01; the clock is set to that day unless a test moves it.", () => {
   let s: Scratch;
 
   let book: string;
 
   let checking: string;
-
-  const at = (day: string) => vi.setSystemTime(localNoon(day));
 
   const sql = (statement: string, ...params: (string | number | null)[]) => {
     const db = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
@@ -60,7 +60,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
   beforeEach(() =>
     Effect.gen(function* setUp() {
       vi.useFakeTimers({ toFake: ["Date"] });
-      at("2017-01-01");
+      setToday("2017-01-01");
       s = yield* scratch;
       book = (yield* s.call("create_book", { name: "Test" })).id;
       checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
@@ -124,8 +124,12 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           [{ field: "account" }, { field: "date" }],
         ),
       ).toBe(false);
-      expect(areConditionValuesEqual(null, undefined)).toBe(false);
-      expect(areConditionValuesEqual(undefined, undefined)).toBe(true);
+      expect(
+        [
+          [null, undefined],
+          [undefined, undefined],
+        ].map(([left, right]) => areConditionValuesEqual(left, right)),
+      ).toEqual([false, true]);
     });
   });
 
@@ -192,7 +196,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           date: "2020-12-20",
         });
 
-        expect(error.message).toMatch(/same name/);
+        expect(error.message).toMatch(/same name/u);
       }),
     );
 
@@ -207,7 +211,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
 
         expect(created.nextDate).toBe("2020-12-30");
         expect(created.postsTransaction).toBe(false);
-        at("2021-05-17");
+        setToday("2021-05-17");
 
         const updated = yield* s.call("update_schedule", {
           book,
@@ -233,7 +237,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           ...twiceAMonth,
         });
 
-        at("2021-05-17");
+        setToday("2021-05-17");
         const updated = yield* s.call("update_schedule", { book, id: created.id, payee: "bar" });
         expect(updated.nextDate).toBe("2020-12-30");
         expect(updated.payee).toBe("bar");
@@ -243,7 +247,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
     it.effect("does not update the next date when the date is given unchanged", () =>
       Effect.gen(function* doesNotUpdateTheNextDate() {
         const created = yield* s.call("create_schedule", { book, amount: -1, ...twiceAMonth });
-        at("2021-05-17");
+        setToday("2021-05-17");
         const updated = yield* s.call("update_schedule", { book, id: created.id, ...twiceAMonth });
         expect(updated.nextDate).toBe("2020-12-30");
       }),
@@ -251,7 +255,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
 
     it.effect("preserves skipped dates on rename but resets them when the account changes", () =>
       Effect.gen(function* preservesSkippedDatesOnRenameBut() {
-        at("2021-05-17");
+        setToday("2021-05-17");
         const savings = (yield* s.call("create_account", { book, name: "Savings" })).id;
 
         const created = yield* s.call("create_schedule", {
@@ -292,7 +296,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
     it.effect("computes the next date again from today when asked", () =>
       Effect.gen(function* computesTheNextDateAgainFrom() {
         const created = yield* s.call("create_schedule", { book, amount: -1, ...twiceAMonth });
-        at("2021-05-17");
+        setToday("2021-05-17");
 
         const reset = yield* s.call("update_schedule", {
           book,
@@ -369,7 +373,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
     it.effect("keeps an occurrence moved `after` the weekend onto a later day when updated", () =>
       Effect.gen(function* keepsAnOccurrenceMovedAfterThe() {
         const created = yield* s.call("create_schedule", { book, amount: -1, date: "2020-12-20" });
-        at("2021-05-23");
+        setToday("2021-05-23");
 
         const updated = yield* s.call("update_schedule", {
           book,
@@ -413,7 +417,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
         expect(created.nextDate).toBe("2017-01-02");
         const completed = yield* s.call("complete_schedule", { book, id: created.id });
         expect(completed.status).toBe("completed");
-        at("2017-02-01");
+        setToday("2017-02-01");
         const restored = yield* s.call("restore_schedule", { book, id: created.id });
         expect(restored.completed).toBe(false);
         expect(restored.nextDate).toBe("2017-02-06");
@@ -612,21 +616,20 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
     );
   });
 
-  describe("the schedule service", () => {
-    const autoPost = (
-      recurrence: Pick<BookInput<"create_schedule">, "date"> &
-        Partial<BookInput<"create_schedule">>,
-    ) =>
-      s.call("create_schedule", {
-        book,
-        postsTransaction: true,
-        account: checking,
-        amount: -10_000,
-        amountOp: "is",
-        dateOp: "is",
-        ...recurrence,
-      });
+  const autoPost = (
+    recurrence: Pick<BookInput<"create_schedule">, "date"> & Partial<BookInput<"create_schedule">>,
+  ) =>
+    s.call("create_schedule", {
+      book,
+      postsTransaction: true,
+      account: checking,
+      amount: -10_000,
+      amountOp: "is",
+      dateOp: "is",
+      ...recurrence,
+    });
 
+  describe("the schedule service", () => {
     it.effect("auto-posts every missed recurring occurrence while catching up", () =>
       Effect.gen(function* autoPostsEveryMissedRecurringOccurrence() {
         const created = yield* autoPost({ date: "2016-12-05", frequency: "weekly", interval: 2 });
@@ -874,7 +877,7 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
   describe("finding schedules", () => {
     it.effect("finds a monthly payment and a weekly one in the history", () =>
       Effect.gen(function* findsAMonthlyPaymentAndA() {
-        at("2017-06-20");
+        setToday("2017-06-20");
 
         const add = (date: string, amount: number, payee: string) =>
           s.call("create_transaction", { book, date, account: checking, amount, payee });

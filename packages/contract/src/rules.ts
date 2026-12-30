@@ -1,5 +1,4 @@
 import type { AccountScope, PlacementScope, ReportType } from "./catalog/reports.ts";
-import type { RuleAction } from "./catalog/rules.ts";
 
 import { DateTime, Predicate } from "effect";
 
@@ -720,7 +719,16 @@ export const tagsIn = (notes: string | null): string[] =>
     ? []
     : [...notes.matchAll(/(?<!#)#(?<tag>[^#\s]+)/gu)].flatMap((match) => match.groups?.tag ?? []);
 
-export const ruleCategory = (actions: readonly RuleAction[]): string | null => {
+export const ruleCategory = (
+  actions: readonly {
+    readonly op: string;
+    readonly field?: string;
+    readonly value?: unknown;
+    readonly template?: string;
+    readonly formula?: string;
+    readonly splitIndex?: number;
+  }[],
+): string | null => {
   if (actions.some((action) => "splitIndex" in action && (action.splitIndex ?? 0) > 0)) {
     return null;
   }

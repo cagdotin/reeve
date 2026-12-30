@@ -1,11 +1,11 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, inBook, present } from "./helpers.ts";
 import type { BookInput, RuleAction, RuleCondition, Scratch } from "./helpers.ts";
 
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
 const setCategory = (value: string): RuleAction => ({ op: "set", field: "category", value });
+
 const payeeIs = (payee: string): RuleCondition[] => [{ field: "payee", op: "is", value: payee }];
 
 describe("A rule's category goes on the existing transactions it matches when the rule is created with one or its category changes (docs/rules/rules-and-payees.md).", () => {
@@ -72,6 +72,7 @@ describe("A rule's category goes on the existing transactions it matches when th
 
     return tx;
   });
+
   describe("recategorizing on create_rule", () => {
     it.effect("sets a new rule's category on the transactions it matches", () =>
       Effect.gen(function* setsANewRuleSCategory() {
@@ -287,7 +288,7 @@ describe("A rule's category goes on the existing transactions it matches when th
   });
 
   describe("recategorizing on update_rule", () => {
-    const lidlRule = Effect.fnUntraced(function* lidlRule(category = general) {
+    const lidlRule = Effect.fnUntraced(function* lidlRule(category: string = general) {
       return (yield* call("create_rule", {
         conditions: payeeIs(lidl),
         actions: [setCategory(category)],

@@ -1,14 +1,15 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- the bundled server child reports that it listens over Node IPC, which effect/process does not carry.
 import { spawn } from "node:child_process";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- the list of Node builtins a bundle may load comes from Node itself.
 import { builtinModules } from "node:module";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import {
+  Array as Arr,
   Clock,
   Console,
   Duration,
   Effect,
   FileSystem,
+  Option,
   Path,
   Predicate,
   Schema,
@@ -76,7 +77,11 @@ const literal = (node: AstNode | undefined): string | null =>
   node?.type === "Literal" ? stringField(node, "value") : null;
 
 const isRequire = (callee: AstNode | undefined): boolean => {
-  switch (callee?.type) {
+  if (callee === undefined) {
+    return false;
+  }
+
+  switch (callee.type) {
     case "Identifier": {
       return /require/iu.test(stringField(callee, "name") ?? "");
     }
@@ -232,7 +237,7 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
   }
 
   if (strays.length > 0) {
-    yield* failed(
+    return yield* failed(
       `the desktop bundle loads modules it does not include, which fail when Electron starts:\n  ${strays.join("\n  ")}\nImport them statically so tsdown bundles them (see packages/engine/src/rschedule.ts).`,
     );
   }
@@ -306,7 +311,7 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
     const page = yield* index.text;
 
     if (index.status !== 200 || !page.includes('<div id="root">')) {
-      yield* failed(`GET / did not serve the web app (${index.status})\n${stderr}`);
+      return yield* failed(`GET / did not serve the web app (${index.status})\n${stderr}`);
     }
 
     const preview = yield* HttpClientRequest.post(
@@ -316,16 +321,16 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
     const body = yield* preview.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Preview)));
 
     if (preview.status !== 200 || body.description !== MONTHLY || body.dates?.length !== 3) {
-      yield* failed(
+      return yield* failed(
         `the bundled server failed: preview_recurrence answered ${preview.status} ${JSON.stringify(body)}\n${stderr}`,
       );
     }
 
     server.kill("SIGTERM");
 
-    if ((yield* exited) !== 0) {
-      yield* failed(`the bundled server did not close cleanly\n${stderr}`);
-    }
+    return yield* (yield* exited) === 0
+      ? Effect.void
+      : failed(`the bundled server did not close cleanly\n${stderr}`);
   });
 
   yield* Effect.scoped(smokeServer);
@@ -346,12 +351,12 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
   );
 
   if (cli.status !== 0 || !cli.stdout.includes(MONTHLY)) {
-    yield* failed(`the bundled CLI failed: printed ${cli.stdout}${cli.stderr}`);
+    return yield* failed(`the bundled CLI failed: printed ${cli.stdout}${cli.stderr}`);
   }
 
   const finished = yield* Clock.currentTimeMillis;
 
-  yield* Console.log(
+  return yield* Console.log(
     `check-desktop: bundles load only builtins; server and CLI start (${finished - started} ms)`,
   );
 });
@@ -359,8 +364,8 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
 NodeRuntime.runMain(
   checkDesktop.pipe(
     Effect.scoped,
-    Effect.catchTag("CheckDesktopFailed", (error) =>
-      Console.error(error.message).pipe(
+    Effect.catchTag("CheckDesktopFailed", (failure) =>
+      Console.error(failure.message).pipe(
         Effect.andThen(
           Effect.sync(() => {
             process.exitCode = 1;

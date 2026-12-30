@@ -68,7 +68,7 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
     );
 
     it.effect("keeps a day-shaped range exact by day, and the chart crosses zero", () =>
-      Effect.gen(function* keepsADayShapedRangeExact() {
+      Effect.gen(function* keepsARangeOfDaysExact() {
         yield* schedule({ amount: -150_000, date: "2024-03-20" });
 
         const report = yield* s.call("balance_forecast_report", {
@@ -172,10 +172,10 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
         expect(first.percentileBands).toHaveLength(31);
         expect(first.successRate).toBeGreaterThan(0);
         expect(first.successRate).toBeLessThanOrEqual(1);
-        expect([...first.rankedRuns].sort((a: number, b: number) => a - b)).toEqual(
+        expect(first.rankedRuns.toSorted((a, b) => a - b)).toEqual(
           Array.from({ length: 1000 }, (_, index) => index),
         );
-        const worst = first.rankedRuns[0];
+        const [worst] = first.rankedRuns;
         expect(first.endingBalances[present(worst)]).toBe(Math.min(...first.endingBalances));
       }),
     );
@@ -215,7 +215,7 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
         });
 
         expect(detail.endingBalances).toEqual(report.endingBalances);
-        const funded = present(detail.runDetail).filter((row) => !row.afterDepletion);
+        const funded = present(detail.runDetail).filter((row) => row.afterDepletion !== true);
         expect(present(funded.at(-1)).endBalance).toBe(
           Math.round(present(report.endingBalances[index])),
         );

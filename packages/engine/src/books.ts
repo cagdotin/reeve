@@ -26,6 +26,35 @@ const slugify = (name: string) =>
     .replaceAll(/[^a-z0-9]+/gu, "-")
     .replaceAll(/^-|-$/gu, "") || "book";
 
+const storage = (message: string) => (cause: unknown) => new StorageError({ message, cause });
+
+const advance = (book: Book): boolean => {
+  const result = inTransaction(book.client, () => advanceSchedules(book));
+
+  return result.posted.length + result.advanced.length + result.completed.length > 0;
+};
+
+const describe = (book: Book): BookValue => ({
+  id: book.id,
+  file: book.file,
+  settings: readSettings(book.db),
+});
+
+const info = (book: Book): BookInfo => ({
+  id: book.id,
+  name: readSettings(book.db).name,
+  file: book.file,
+});
+
+const tryStorage = <A>(message: string, run: () => A) =>
+  Effect.try({ try: run, catch: storage(message) });
+
+const tryRefusable = <A>(message: string, run: () => A) =>
+  Effect.try({
+    try: run,
+    catch: (error) => (Schema.is(InvalidRequest)(error) ? error : storage(message)(error)),
+  });
+
 export interface NewBook {
   readonly name: string;
   readonly currency?: string;
@@ -64,15 +93,6 @@ export class Books extends Context.Service<
             open.clear();
           }),
         );
-
-        const storage = (message: string) => (cause: unknown) =>
-          new StorageError({ message, cause });
-
-        const advance = (book: Book): boolean => {
-          const result = inTransaction(book.client, () => advanceSchedules(book));
-
-          return result.posted.length + result.advanced.length + result.completed.length > 0;
-        };
 
         const handle = (id: string): Book => {
           const known = open.get(id);
@@ -122,18 +142,6 @@ export class Books extends Context.Service<
           ),
         );
 
-        const describe = (book: Book): BookValue => ({
-          id: book.id,
-          file: book.file,
-          settings: readSettings(book.db),
-        });
-
-        const info = (book: Book): BookInfo => ({
-          id: book.id,
-          name: readSettings(book.db).name,
-          file: book.file,
-        });
-
         const createSync = (input: NewBook): BookValue => {
           const name = input.name.trim();
 
@@ -174,19 +182,10 @@ export class Books extends Context.Service<
           return describe(book);
         };
 
-        const tryStorage = <A>(message: string, run: () => A) =>
-          Effect.try({ try: run, catch: storage(message) });
-
-        const tryRefusable = <A>(message: string, run: () => A) =>
-          Effect.try({
-            try: run,
-            catch: (error) => (Schema.is(InvalidRequest)(error) ? error : storage(message)(error)),
-          });
-
-        const resolve = (
+        const resolve: (
           id: string | undefined,
-        ): Effect.Effect<string, BookNotFound | StorageError> =>
-          Effect.gen(function* resolve() {
+        ) => Effect.Effect<string, BookNotFound | StorageError> = Effect.fnUntraced(
+          function* resolveBook(id) {
             if (id !== undefined) {
               if (!existsSync(bookFile(home, id))) {
                 return yield* new BookNotFound({ book: id });
@@ -201,7 +200,7 @@ export class Books extends Context.Service<
               return configured;
             }
 
-            const first = bookIds(home)[0];
+            const [first] = bookIds(home);
 
             if (first !== undefined) {
               return first;
@@ -212,7 +211,8 @@ export class Books extends Context.Service<
             );
 
             return created.id;
-          });
+          },
+        );
 
         return Books.of({
           home,

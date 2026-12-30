@@ -90,7 +90,7 @@ export interface MonteCarloPotMeta {
   feeAdjustsWithInflation?: boolean;
   annualFeeRate?: number;
   isSurplus?: boolean;
-  investmentPhases?: MonteCarloInvestmentPhaseMeta[];
+  investmentPhases?: readonly MonteCarloInvestmentPhaseMeta[];
 }
 
 export interface MonteCarloContributionMeta {
@@ -126,18 +126,18 @@ export interface MonteCarloTaxBandMeta {
 
 export interface MonteCarloMeta {
   name?: string;
-  pots?: MonteCarloPotMeta[];
+  pots?: readonly MonteCarloPotMeta[];
   withdrawalStrategy?: MonteCarloWithdrawalStrategy;
   returnModel?: MonteCarloReturnModel;
   withdrawalRule?: MonteCarloWithdrawalRuleMeta;
   minimumSpending?: number;
-  spendingPhases?: MonteCarloSpendingPhaseMeta[];
-  contributions?: MonteCarloContributionMeta[];
-  incomeStreams?: MonteCarloIncomeStreamMeta[];
+  spendingPhases?: readonly MonteCarloSpendingPhaseMeta[];
+  contributions?: readonly MonteCarloContributionMeta[];
+  incomeStreams?: readonly MonteCarloIncomeStreamMeta[];
   inflationMean?: number | null;
   inflationStdDev?: number;
   taxModel?: MonteCarloTaxModel;
-  taxBands?: MonteCarloTaxBandMeta[];
+  taxBands?: readonly MonteCarloTaxBandMeta[];
   currentAge?: number;
   targetAge?: number;
   simulationCount?: number;

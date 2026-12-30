@@ -2,6 +2,7 @@
 import { stringify as csvStringify } from "csv-stringify/sync";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-sqlite";
+import { Schema } from "effect";
 import {
   copyFileSync,
   cpSync,
@@ -12,26 +13,60 @@ import {
   statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 import { invalid, readSettings, writeSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import { openDatabase } from "../db/open.ts";
+import { rowReader } from "../db/rows.ts";
 import { homeOfBook, receiptsDir } from "../home.ts";
 import { restoreLegacyPhotos } from "../receipts/compatibility.ts";
 import * as t from "../db/schema.ts";
 import { listRegister } from "../ledger/register.ts";
 import type { RegisterQuery } from "../ledger/register.ts";
-import { defined } from "../defined.ts";
 
 const FORMULA_TRIGGERS = /^[=+\-@\t\r]/u;
 
-const toCsv = (rows: readonly Record<string, unknown>[]) =>
-  csvStringify(rows as Record<string, unknown>[], {
+interface TransactionCsvRow {
+  readonly Account: string;
+  readonly Date: string;
+  readonly Payee: string;
+  readonly Notes: string;
+  readonly Category_Group: string;
+  readonly Category: string;
+  readonly Amount: number;
+  readonly Split_Amount: number;
+  readonly Cleared: string;
+}
+
+const toCsv = (rows: TransactionCsvRow[]) =>
+  csvStringify(rows, {
     header: true,
     cast: { string: (value: string) => (FORMULA_TRIGGERS.test(value) ? `'${value}` : value) },
   });
 
 export const integerToAmount = (amount: number): number => amount / 100;
+
+type RegisterRow = ReturnType<typeof listRegister>["rows"][number];
+
+const statusOf = (row: RegisterRow) => {
+  if (row.reconciled) {
+    return "Reconciled";
+  }
+
+  return row.cleared ? "Cleared" : "Not cleared";
+};
+
+const categoryOf = (row: RegisterRow) => {
+  if (row.counterpart.kind === "category") {
+    return { id: row.counterpart.id, name: row.counterpart.name };
+  }
+
+  const [line, ...others] = row.splits;
+
+  return line?.kind === "category" && others.length === 0
+    ? { id: line.accountId, name: line.name }
+    : null;
+};
 
 export const exportTransactionsCsv = (book: Book, query: Omit<RegisterQuery, "limit">): string => {
   const groups = new Map(
@@ -45,26 +80,9 @@ export const exportTransactionsCsv = (book: Book, query: Omit<RegisterQuery, "li
 
   const { rows } = listRegister(book, { ...query, limit: Number.MAX_SAFE_INTEGER });
 
-  const status = (row: { readonly cleared: boolean; readonly reconciled: boolean }) => {
-    if (row.reconciled) {
-      return "Reconciled";
-    }
-
-    if (row.cleared) {
-      return "Cleared";
-    }
-
-    return "Not cleared";
-  };
-
   return toCsv(
     rows.flatMap((row) => {
-      const category =
-        row.counterpart.kind === "category"
-          ? row.counterpart
-          : row.splits.length === 1 && defined(row.splits[0]).kind === "category"
-            ? { id: defined(row.splits[0]).accountId, name: defined(row.splits[0]).name }
-            : null;
+      const category = categoryOf(row);
 
       if (row.counterpart.kind !== "split") {
         return [
@@ -77,7 +95,7 @@ export const exportTransactionsCsv = (book: Book, query: Omit<RegisterQuery, "li
             Category: category?.name ?? "",
             Amount: integerToAmount(row.amount),
             Split_Amount: 0,
-            Cleared: status(row),
+            Cleared: statusOf(row),
           },
         ];
       }
@@ -94,7 +112,7 @@ export const exportTransactionsCsv = (book: Book, query: Omit<RegisterQuery, "li
           Category: "",
           Amount: 0,
           Split_Amount: integerToAmount(row.amount),
-          Cleared: status(row),
+          Cleared: statusOf(row),
         },
         ...row.splits.map((line, index) => ({
           Account: row.accountName,
@@ -105,17 +123,17 @@ export const exportTransactionsCsv = (book: Book, query: Omit<RegisterQuery, "li
           Category: line.kind === "category" ? line.name : "",
           Amount: integerToAmount(line.amount),
           Split_Amount: 0,
-          Cleared: status(row),
+          Cleared: statusOf(row),
         })),
       ];
     }),
   );
 };
 
-export const backupPhotosDir = (path: string) => `${resolve(path)}.receipts`;
+export const backupPhotosDir = (path: string) => `${nodePath.resolve(path)}.receipts`;
 
 const copyPhotos = (from: string, to: string) => {
-  cpSync(from, to, { recursive: true, filter: (source) => basename(source) !== ".trash" });
+  cpSync(from, to, { recursive: true, filter: (source) => nodePath.basename(source) !== ".trash" });
 };
 
 const hasPhotos = (folder: string) =>
@@ -125,7 +143,7 @@ export const exportBook = (
   book: Book,
   input: { readonly path: string; readonly overwrite?: boolean },
 ) => {
-  const path = resolve(input.path);
+  const path = nodePath.resolve(input.path);
   const photos = backupPhotosDir(path);
 
   if (existsSync(path) || existsSync(photos)) {
@@ -137,8 +155,8 @@ export const exportBook = (
     rmSync(photos, { recursive: true, force: true });
   }
 
-  if (!existsSync(dirname(path))) {
-    invalid(`The folder ${dirname(path)} does not exist`);
+  if (!existsSync(nodePath.dirname(path))) {
+    invalid(`The folder ${nodePath.dirname(path)} does not exist`);
   }
 
   restoreLegacyPhotos(book);
@@ -170,14 +188,14 @@ const SKIPPED_TABLES = new Set([
 ]);
 
 export const openBackup = (path: string) => {
-  const file = resolve(path);
+  const file = nodePath.resolve(path);
 
   if (!existsSync(file)) {
     invalid(`${file} does not exist`);
   }
 
-  const folder = mkdtempSync(join(tmpdir(), "reeve-restore-"));
-  const copy = join(folder, "backup.sqlite");
+  const folder = mkdtempSync(nodePath.join(tmpdir(), "reeve-restore-"));
+  const copy = nodePath.join(folder, "backup.sqlite");
   copyFileSync(file, copy);
 
   const cleanup = () => {
@@ -202,20 +220,18 @@ export const openBackup = (path: string) => {
 
 const quoteId = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
+const Named = rowReader(Schema.Struct({ name: Schema.String }));
+
 export const restoreInto = (book: Book, backupFile: string, name: string | undefined) => {
   const { client } = book;
   client.prepare("ATTACH DATABASE ? AS backup").run(backupFile);
 
   try {
-    const tables = (
-      client
-        .prepare(
-          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-        )
-        .all() as { name: string }[]
-    )
-      .map((row) => row.name)
-      .filter((table) => !SKIPPED_TABLES.has(table));
+    const tables = Named.all(
+      client.prepare(
+        "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      ),
+    ).flatMap(({ name: table }) => (SKIPPED_TABLES.has(table) ? [] : [table]));
 
     client.exec("BEGIN IMMEDIATE");
 
@@ -223,11 +239,7 @@ export const restoreInto = (book: Book, backupFile: string, name: string | undef
       client.exec("PRAGMA defer_foreign_keys = ON");
 
       for (const table of tables) {
-        const columns = (
-          client.prepare(`PRAGMA main.table_info(${quoteId(table)})`).all() as {
-            name: string;
-          }[]
-        )
+        const columns = Named.all(client.prepare(`PRAGMA main.table_info(${quoteId(table)})`))
           .map((column) => quoteId(column.name))
           .join(", ");
 

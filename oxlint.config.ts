@@ -1,6 +1,8 @@
 import { defineConfig } from "oxlint";
 import core from "ultracite/oxlint/core";
 
+const reactFolders = ["apps/web/**", "packages/ui/**", "apps/landing/src/**", "apps/landing/*.ts"];
+
 export default defineConfig({
   extends: [core],
   categories: {
@@ -24,6 +26,7 @@ export default defineConfig({
     "scripts/hooks/**",
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/landmines/**",
+    ...reactFolders,
   ],
   jsPlugins: [
     "./tools/oxlint/fence/oxlint-plugin-effect-tests.ts",
@@ -110,6 +113,73 @@ export default defineConfig({
             ],
           },
         ],
+      },
+    },
+    {
+      files: ["packages/ui-next/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: ["**/apps/**", "@reeve/*", "@reeve/*/**", "!@reeve/ui-next/**", "node:*"],
+                message:
+                  "@reeve/ui-next is the UI kit: it imports `effect` and icon data, no reeve package and no app.",
+              },
+              {
+                group: ["react", "react-dom", "react/*", "lucide-react", "@base-ui/*"],
+                message: "The Effect UI kit has no React: wrap a part of `effect/ui/kit` instead.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ["apps/web-next/src/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: [
+                  "@reeve/engine",
+                  "@reeve/engine/*",
+                  "drizzle-orm",
+                  "drizzle-orm/*",
+                  "node:*",
+                ],
+                message:
+                  "The browser bundle may not hold engine code: talk to the server through ReeveClient.",
+              },
+              {
+                group: [
+                  "react",
+                  "react-dom",
+                  "react/*",
+                  "lucide-react",
+                  "@reeve/ui",
+                  "@reeve/ui/*",
+                ],
+                message: "The Effect UI app has no React: use @reeve/ui-next.",
+              },
+              {
+                group: ["effect/ui/kit", "effect/ui/kit/*"],
+                message:
+                  "The app draws the kit through @reeve/ui-next, so every control looks the same: add or extend a wrapper there.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ["apps/web-next/src/**", "packages/ui-next/**"],
+      rules: {
+        "rat-stack-patterns/effect-ui-view-boundaries": "error",
+        "unicorn/filename-case": ["error", { cases: { kebabCase: true, pascalCase: true } }],
       },
     },
     {
@@ -316,8 +386,10 @@ export default defineConfig({
     {
       files: [
         "apps/web/src/**",
+        "apps/web-next/src/**",
         "apps/landing/src/**",
         "packages/ui/src/**",
+        "packages/ui-next/src/**",
         "apps/desktop/src/preload.ts",
       ],
       rules: {
@@ -325,7 +397,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/components/**", "apps/web/src/routes/**"],
+      files: [
+        "apps/web/src/components/**",
+        "apps/web/src/routes/**",
+        "apps/web-next/src/**/components/**",
+      ],
       rules: {
         "rat-stack-boundaries/no-feature-transport": "error",
       },

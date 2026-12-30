@@ -1,3 +1,4 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
 import {
   allocate,
@@ -13,12 +14,10 @@ import {
   scoreMatch,
   wordOverlap,
 } from "@reeve/contract/receipts";
-import { vi } from "vitest";
+import type { PricedLine } from "@reeve/contract/receipts";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
 import type { Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
 
 const RECEIPTS_PROJECT_ARITHMETIC_IN_DOLLARS_TAX_AS_ADJUSTMENT = [
   {
@@ -161,12 +160,12 @@ describe("the receipt arithmetic fixture", () => {
     }));
 
     expect(lines.map((line) => line.lineTotal)).toEqual(
-      fixture.lines.map(([, , total]) => cents(total)),
+      fixture.lines.map((each) => cents(each[2])),
     );
 
-    const adjustments = [fixture.tax, ...fixture.adjustments]
-      .filter((amount) => amount !== 0)
-      .map((amount) => ({ amount: cents(amount) }));
+    const adjustments = [fixture.tax, ...fixture.adjustments].flatMap((amount) =>
+      amount === 0 ? [] : [{ amount: cents(amount) }],
+    );
 
     const total = fixture.payments.map(cents).reduce((a, b) => a + b, 0);
     const totals = receiptTotals({ lines, adjustments, payments: [{ amount: total }], total });
@@ -247,7 +246,13 @@ describe("allocation", () => {
     expect(allocate(5, [100, -100]).reduce((a, b) => a + b, 0)).toBe(5);
   });
 });
-const line = (quantity: number, unit: any, lineTotal: number, packSize: number | null = null) => ({
+
+const line = (
+  quantity: number,
+  unit: PricedLine["unit"],
+  lineTotal: number,
+  packSize: number | null = null,
+) => ({
   quantity,
   unit,
   lineTotal,
@@ -320,15 +325,15 @@ describe("match scores", () => {
   });
 });
 
-describe("split plans", () => {
-  const lines = (...pairs: [string | null, number][]) =>
-    pairs.map(([budgetCategoryId, lineTotal]) => ({ budgetCategoryId, lineTotal }));
+const receiptLines = (...pairs: [string | null, number][]) =>
+  pairs.map(([budgetCategoryId, lineTotal]) => ({ budgetCategoryId, lineTotal }));
 
+describe("split plans", () => {
   it("spreads adjustments and a tip over categories, exact to the bank's amount", () => {
     const plan = planSplit({
       amount: 1200,
       receipts: [
-        { id: "r", amount: 1000, lines: lines(["food", 600], ["home", 300], ["food", 33]) },
+        { id: "r", amount: 1000, lines: receiptLines(["food", 600], ["home", 300], ["food", 33]) },
       ],
       remainderCategory: null,
       currentCategory: undefined,
@@ -347,7 +352,7 @@ describe("split plans", () => {
   });
 
   it("keeps money beyond a tip on the current category, else asks", () => {
-    const receipts = [{ id: "r", amount: 500, lines: lines(["food", 500]) }];
+    const receipts = [{ id: "r", amount: 500, lines: receiptLines(["food", 500]) }];
     expect(
       planSplit({ amount: 1000, receipts, remainderCategory: null, currentCategory: "misc" }),
     ).toMatchObject({
@@ -367,7 +372,7 @@ describe("split plans", () => {
   it("refuses lines without a budget category", () => {
     const plan = planSplit({
       amount: 100,
-      receipts: [{ id: "r", amount: 100, lines: lines([null, 100]) }],
+      receipts: [{ id: "r", amount: 100, lines: receiptLines([null, 100]) }],
       remainderCategory: null,
       currentCategory: null,
     });

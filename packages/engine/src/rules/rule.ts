@@ -1,52 +1,73 @@
 import { Predicate } from "effect";
 import { Action } from "./action.ts";
-import type { ActionOp, ActionOptions } from "./action.ts";
+import type { ActionOptions } from "./action.ts";
 import { Condition } from "./condition.ts";
 import type { ConditionOptions } from "./condition.ts";
+import { isList, ruleValueOf, setField } from "./value.ts";
+import type { RuleField, RuleTransaction, RuleValue, SplitError } from "./value.ts";
 import { defined } from "../defined.ts";
 
-export type RuleTransaction = Record<string, any>;
+export type { RuleTransaction } from "./value.ts";
 
-type Grouped = RuleTransaction & { subtransactions?: RuleTransaction[] };
+const num = (field: RuleField): number => (Predicate.isNumber(field) ? field : 0);
 
-const num = (n: unknown): number => (Predicate.isNumber(n) ? n : 0);
-
-const splitError = (total: number, parent: RuleTransaction) => ({
-  type: "SplitTransactionError" as const,
-  version: 1 as const,
+const splitError = (total: number, parent: RuleTransaction): SplitError => ({
+  type: "SplitTransactionError",
+  version: 1,
   difference: num(parent.amount) - total,
 });
 
-const recalculateSplit = (trans: Grouped): Grouped => {
-  const total = (trans.subtransactions ?? []).reduce((sum, sub) => sum + num(sub.amount), 0);
-  const { error: _error, ...rest } = trans;
+const recalculateSplit = (
+  parent: RuleTransaction,
+  subtransactions: RuleTransaction[],
+): RuleTransaction & { error: SplitError | null } => {
+  let total = 0;
 
-  return { ...rest, error: total === num(trans.amount) ? null : splitError(total, trans) };
+  for (const sub of subtransactions) {
+    total += num(sub.amount);
+  }
+
+  const { error: _error, subtransactions: _subs, ...rest } = parent;
+
+  return {
+    ...rest,
+    subtransactions,
+    error: total === num(parent.amount) ? null : splitError(total, parent),
+  };
 };
 
-const makeChild = (parent: RuleTransaction): RuleTransaction => ({
-  amount: 0,
-  category: parent.category ?? null,
-  payee: parent.payee ?? null,
-  account: parent.account,
-  date: parent.date,
-  cleared: parent.cleared ?? null,
-  reconciled: parent.reconciled ?? null,
-  is_child: true,
-  parent_id: parent.id,
-  error: null,
-});
+const makeChild = (parent: RuleTransaction): RuleTransaction => {
+  const child: RuleTransaction = {
+    amount: 0,
+    category: parent.category ?? null,
+    payee: parent.payee ?? null,
+    cleared: parent.cleared ?? null,
+    reconciled: parent.reconciled ?? null,
+    is_child: true,
+    parent_id: parent.id,
+    error: null,
+  };
 
-const remainder = (list: RuleTransaction[]): number => {
-  const { error } = recalculateSplit({ ...list[0], subtransactions: list.slice(1) });
+  setField(child, "account", parent.account);
+  setField(child, "date", parent.date);
 
-  return error ? error.difference : 0;
+  return child;
 };
 
-const splitIndexOf = (action: Action) => (action.options?.splitIndex ?? 0) + 1;
+const remainder = ([parent = {}, ...children]: RuleTransaction[]): number =>
+  recalculateSplit(parent, children).error?.difference ?? 0;
 
-const execSplitActions = (actions: Action[], transaction: RuleTransaction): Grouped => {
-  const amountActions = actions.filter((action) => action.op === "set-split-amount");
+const splitIndexOf = (action: Action) => action.options?.splitIndex ?? 0;
+
+const lineIndexOf = (action: Action) => splitIndexOf(action) + 1;
+
+const splitAmountActions = (actions: readonly Action[], method: ActionOptions["method"]) =>
+  actions.filter((action) => action.op === "set-split-amount" && action.options?.method === method);
+
+const execSplitActions = (
+  actions: readonly Action[],
+  transaction: RuleTransaction,
+): RuleTransaction => {
   const { error: _error, subtransactions: _subs, ...parent } = transaction;
 
   const list: RuleTransaction[] = [
@@ -60,7 +81,7 @@ const execSplitActions = (actions: Action[], transaction: RuleTransaction): Grou
   ];
 
   for (const action of actions) {
-    const index = splitIndexOf(action);
+    const index = lineIndexOf(action);
 
     while (index >= list.length) {
       const previous = defined(list.at(-1));
@@ -80,11 +101,13 @@ const execSplitActions = (actions: Action[], transaction: RuleTransaction): Grou
 
   const afterFixed = remainder(list);
 
-  for (const action of amountActions.filter((each) => each.options?.method === "fixed-percent")) {
-    defined(list[splitIndexOf(action)]).amount = Math.round((afterFixed * action.value) / 100);
+  for (const action of splitAmountActions(actions, "fixed-percent")) {
+    defined(list[lineIndexOf(action)]).amount = Math.round(
+      (afterFixed * Number(action.value)) / 100,
+    );
   }
 
-  const remainderActions = amountActions.filter((each) => each.options?.method === "remainder");
+  const remainderActions = splitAmountActions(actions, "remainder");
   const afterPercents = remainder(list);
 
   if (remainderActions.length > 0) {
@@ -92,30 +115,29 @@ const execSplitActions = (actions: Action[], transaction: RuleTransaction): Grou
     let last = -1;
 
     for (const action of remainderActions) {
-      defined(list[splitIndexOf(action)]).amount = each;
-      last = Math.max(last, splitIndexOf(action));
+      defined(list[lineIndexOf(action)]).amount = each;
+      last = Math.max(last, lineIndexOf(action));
     }
 
-    defined(list[last]).amount += remainder(list);
+    defined(list[last]).amount = each + remainder(list);
   }
 
-  list.splice(1, 1);
-
-  return recalculateSplit({ ...list[0], subtransactions: list.slice(1) });
+  return recalculateSplit(defined(list[0]), list.slice(2));
 };
 
-export const execActions = (actions: Action[], transaction: RuleTransaction): Grouped => {
-  const parentActions = actions.filter((action) => !action.options?.splitIndex);
-  const childActions = actions.filter((action) => action.options?.splitIndex);
+export const execActions = (
+  actions: readonly Action[],
+  transaction: RuleTransaction,
+): RuleTransaction => {
+  const childActions = actions.filter((action) => splitIndexOf(action) !== 0);
 
-  const splitCount =
-    actions.reduce((max, action) => Math.max(max, action.options?.splitIndex ?? 0), 0) + 1;
-
-  for (const action of parentActions) {
-    action.exec(transaction);
+  for (const action of actions) {
+    if (splitIndexOf(action) === 0) {
+      action.exec(transaction);
+    }
   }
 
-  if (splitCount === 1 || transaction.is_child) {
+  if (!childActions.some((action) => splitIndexOf(action) > 0) || transaction.is_child === true) {
     return transaction;
   }
 
@@ -130,7 +152,7 @@ export interface ConditionData {
 }
 
 export interface ActionData {
-  readonly op: ActionOp;
+  readonly op: string;
   readonly field?: string | null;
   readonly value?: unknown;
   readonly options?: ActionOptions | null;
@@ -156,10 +178,10 @@ export class Rule {
     this.stage = data.stage ?? null;
     this.conditionsOp = data.conditionsOp;
     this.conditions = data.conditions.map(
-      (each) => new Condition(each.op, each.field, each.value, each.options),
+      (each) => new Condition(each.op, each.field, ruleValueOf(each), each.options),
     );
     this.actions = data.actions.map(
-      (each) => new Action(each.op, each.field ?? null, each.value, each.options),
+      (each) => new Action(each.op, each.field ?? null, ruleValueOf(each), each.options),
     );
   }
 
@@ -199,30 +221,27 @@ export class Rule {
   }
 }
 
-const OP_SCORES: Record<string, number> = {
-  is: 10,
-  isNot: 10,
-  oneOf: 9,
-  notOneOf: 9,
-  isapprox: 5,
-  isbetween: 5,
-  gt: 1,
-  gte: 1,
-  lt: 1,
-  lte: 1,
-  contains: 0,
-  doesNotContain: 0,
-  matches: 0,
-  hasTags: 0,
-  hasAnyTag: 0,
-  onBudget: 0,
-  offBudget: 0,
-};
+const OP_SCORES = new Map([
+  ["is", 10],
+  ["isNot", 10],
+  ["oneOf", 9],
+  ["notOneOf", 9],
+  ["isapprox", 5],
+  ["isbetween", 5],
+  ["gt", 1],
+  ["gte", 1],
+  ["lt", 1],
+  ["lte", 1],
+]);
 
 const EXACT = new Set(["is", "isNot", "isapprox", "oneOf", "notOneOf"]);
 
 const score = (rule: Rule): number => {
-  const total = rule.conditions.reduce((sum, condition) => sum + (OP_SCORES[condition.op] ?? 0), 0);
+  let total = 0;
+
+  for (const { op } of rule.conditions) {
+    total += OP_SCORES.get(op) ?? 0;
+  }
 
   return rule.conditions.every((condition) => EXACT.has(condition.op)) ? total * 2 : total;
 };
@@ -243,35 +262,38 @@ export const rankRules = (rules: Iterable<Rule>): Rule[] => {
   ];
 };
 
+const namedIds = function* namedIds(rule: Rule, field: string): Generator<RuleValue> {
+  for (const condition of rule.conditions) {
+    if (condition.type !== "id" || condition.field !== field) {
+      continue;
+    }
+
+    if (condition.op === "is" || condition.op === "isNot") {
+      yield condition.value;
+    } else if (
+      (condition.op === "oneOf" || condition.op === "notOneOf") &&
+      isList(condition.value)
+    ) {
+      yield* condition.value;
+    }
+  }
+
+  for (const action of rule.actions) {
+    if (action.type === "id" && action.field === field && action.op === "set") {
+      yield action.value;
+    }
+  }
+};
+
 export const iterateIds = (
   rules: readonly Rule[],
   fieldName: string,
-  func: (rule: Rule, id: any) => void | boolean,
+  func: (rule: Rule, id: RuleValue) => boolean | undefined,
 ) => {
-  ruleLoop: for (const rule of rules) {
-    for (const condition of rule.conditions) {
-      if (condition.type !== "id" || condition.field !== fieldName) {
-        continue;
-      }
-
-      if (condition.op === "is" || condition.op === "isNot") {
-        if (func(rule, condition.value) === true) {
-          continue ruleLoop;
-        }
-      } else if (condition.op === "oneOf" || condition.op === "notOneOf") {
-        for (const value of condition.value) {
-          if (func(rule, value) === true) {
-            continue ruleLoop;
-          }
-        }
-      }
-    }
-
-    for (const action of rule.actions) {
-      if (action.type === "id" && action.field === fieldName && action.op === "set") {
-        if (func(rule, action.value) === true) {
-          break;
-        }
+  for (const rule of rules) {
+    for (const id of namedIds(rule, fieldName)) {
+      if (func(rule, id) === true) {
+        break;
       }
     }
   }

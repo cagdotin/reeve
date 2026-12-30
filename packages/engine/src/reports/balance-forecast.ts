@@ -142,7 +142,7 @@ export const countForecastScheduledOccurrences = ({
   end: string;
   granularity: Granularity;
 }): number => {
-  if (!forecastData?.dataPoints.length) {
+  if (forecastData === null || forecastData === undefined || forecastData.dataPoints.length === 0) {
     return 0;
   }
 
@@ -182,11 +182,17 @@ export const getZeroCrossingGradientOffset = (
 
 export const getLowestChartDataPoint = (
   chartData: readonly ChartDataPoint[],
-): ChartDataPoint | undefined =>
-  chartData.reduce<ChartDataPoint | undefined>(
-    (lowest, point) => (lowest === undefined || point.balance < lowest.balance ? point : lowest),
-    undefined,
-  );
+): ChartDataPoint | undefined => {
+  let [lowest] = chartData;
+
+  for (const point of chartData) {
+    if (lowest === undefined || point.balance < lowest.balance) {
+      lowest = point;
+    }
+  }
+
+  return lowest;
+};
 
 export interface ForecastChartLine {
   readonly id: string;
@@ -266,6 +272,110 @@ export interface ForecastContributors {
   readonly internalTransferCount: number;
 }
 
+type ContributorParts = Omit<ForecastContributor, "count">;
+
+const contributed = (parts: ContributorParts): ForecastContributor => ({
+  scheduleId: parts.scheduleId,
+  scheduleName: parts.scheduleName,
+  amount: parts.amount,
+  count: 1,
+  isTransfer: parts.isTransfer,
+  isAccountless: parts.isAccountless,
+});
+
+const join = (into: ForecastContributor, parts: ContributorParts) => {
+  into.amount += parts.amount;
+  into.isTransfer ||= parts.isTransfer;
+  into.isAccountless ||= parts.isAccountless;
+};
+
+const occurrencesOf = (points: readonly ForecastDataPointLike[]) => {
+  const occurrences = new Map<string, ForecastContributor>();
+
+  for (const point of points) {
+    for (const transaction of point.transactions) {
+      const key = JSON.stringify([
+        transaction.scheduleId,
+        transaction.occurrenceDate ?? point.date,
+      ]);
+
+      const parts = {
+        scheduleId: transaction.scheduleId,
+        scheduleName: transaction.scheduleName,
+        amount: transaction.amount,
+        isTransfer: transaction.isTransfer ?? false,
+        isAccountless: transaction.isAccountless ?? false,
+      };
+
+      const occurrence = occurrences.get(key);
+
+      if (occurrence === undefined) {
+        occurrences.set(key, contributed(parts));
+      } else {
+        join(occurrence, parts);
+      }
+    }
+  }
+
+  return [...occurrences.values()];
+};
+
+const bySchedule = (occurrences: readonly ForecastContributor[]) => {
+  const groups = new Map<string, ForecastContributor>();
+
+  for (const occurrence of occurrences) {
+    if (occurrence.amount === 0) {
+      continue;
+    }
+
+    const key = JSON.stringify([occurrence.scheduleId, occurrence.amount > 0]);
+    const group = groups.get(key);
+
+    if (group === undefined) {
+      groups.set(key, contributed(occurrence));
+    } else {
+      join(group, occurrence);
+      group.count += 1;
+    }
+  }
+
+  return [...groups.values()].toSorted(
+    (a, b) =>
+      Math.abs(b.amount) - Math.abs(a.amount) ||
+      a.scheduleName.localeCompare(b.scheduleName) ||
+      a.scheduleId.localeCompare(b.scheduleId),
+  );
+};
+
+const balanceBefore = (point: ForecastDataPointLike) =>
+  point.balance -
+  (point.recordedAmount ?? 0) -
+  point.transactions.reduce((sum, transaction) => sum + transaction.amount, 0);
+
+const edgeBalances = (points: readonly ForecastDataPointLike[]) => {
+  const opening = new Map<string, ForecastDataPointLike>();
+  const ending = new Map<string, ForecastDataPointLike>();
+
+  for (const point of points) {
+    const first = opening.get(point.accountId);
+
+    if (first === undefined || point.date < first.date) {
+      opening.set(point.accountId, point);
+    }
+
+    const last = ending.get(point.accountId);
+
+    if (last === undefined || point.date > last.date) {
+      ending.set(point.accountId, point);
+    }
+  }
+
+  return {
+    openingBalance: [...opening.values()].reduce((sum, point) => sum + balanceBefore(point), 0),
+    endingBalance: [...ending.values()].reduce((sum, point) => sum + point.balance, 0),
+  };
+};
+
 export const summarizeForecastContributors = (
   dataPoints: readonly ForecastDataPointLike[],
   startDate: string,
@@ -277,99 +387,24 @@ export const summarizeForecastContributors = (
     return null;
   }
 
-  const opening = new Map<string, { date: string; balance: number }>();
-  const ending = new Map<string, ForecastDataPointLike>();
-  const occurrences = new Map<string, ForecastContributor>();
-  let recordedNet = 0;
-
-  for (const point of points) {
-    const recorded = point.recordedAmount ?? 0;
-    recordedNet += recorded;
-    const first = opening.get(point.accountId);
-
-    if (first === undefined || point.date < first.date) {
-      opening.set(point.accountId, {
-        date: point.date,
-        balance:
-          point.balance -
-          recorded -
-          point.transactions.reduce((sum, transaction) => sum + transaction.amount, 0),
-      });
-    }
-
-    const last = ending.get(point.accountId);
-
-    if (last === undefined || point.date > last.date) {
-      ending.set(point.accountId, point);
-    }
-
-    for (const transaction of point.transactions) {
-      const key = JSON.stringify([
-        transaction.scheduleId,
-        transaction.occurrenceDate ?? point.date,
-      ]);
-
-      const occurrence = occurrences.get(key);
-
-      if (occurrence === undefined) {
-        occurrences.set(key, {
-          scheduleId: transaction.scheduleId,
-          scheduleName: transaction.scheduleName,
-          amount: transaction.amount,
-          count: 1,
-          isTransfer: transaction.isTransfer ?? false,
-          isAccountless: transaction.isAccountless ?? false,
-        });
-      } else {
-        occurrence.amount += transaction.amount;
-        occurrence.isTransfer ||= transaction.isTransfer ?? false;
-        occurrence.isAccountless ||= transaction.isAccountless ?? false;
-      }
-    }
-  }
-
-  const groups = new Map<string, ForecastContributor>();
-  let internalTransferCount = 0;
-
-  for (const occurrence of occurrences.values()) {
-    if (occurrence.amount === 0) {
-      if (occurrence.isTransfer) {
-        internalTransferCount += 1;
-      }
-
-      continue;
-    }
-
-    const key = JSON.stringify([occurrence.scheduleId, occurrence.amount > 0]);
-    const group = groups.get(key);
-
-    if (group === undefined) {
-      groups.set(key, { ...occurrence });
-    } else {
-      group.amount += occurrence.amount;
-      group.count += 1;
-      group.isTransfer ||= occurrence.isTransfer;
-      group.isAccountless ||= occurrence.isAccountless;
-    }
-  }
-
-  const contributors = [...groups.values()].toSorted(
-    (a, b) =>
-      Math.abs(b.amount) - Math.abs(a.amount) ||
-      a.scheduleName.localeCompare(b.scheduleName) ||
-      a.scheduleId.localeCompare(b.scheduleId),
-  );
+  const occurrences = occurrencesOf(points);
+  const contributors = bySchedule(occurrences);
+  const { openingBalance, endingBalance } = edgeBalances(points);
 
   return {
-    openingBalance: [...opening.values()].reduce((sum, point) => sum + point.balance, 0),
-    endingBalance: [...ending.values()].reduce((sum, point) => sum + point.balance, 0),
-    recordedNet,
+    openingBalance,
+    endingBalance,
+    recordedNet: points.reduce((sum, point) => sum + (point.recordedAmount ?? 0), 0),
     scheduledNet: contributors.reduce((sum, contributor) => sum + contributor.amount, 0),
     inflows: contributors.filter((contributor) => contributor.amount > 0),
     outflows: contributors.filter((contributor) => contributor.amount < 0),
-    internalTransferCount,
+    internalTransferCount: occurrences.filter(
+      (occurrence) => occurrence.amount === 0 && occurrence.isTransfer,
+    ).length,
   };
 };
+
+type ForecastSource = "schedules" | "tracking-budget";
 
 export interface BalanceForecastInput extends ForecastFilters {
   readonly start?: string | undefined;
@@ -377,10 +412,48 @@ export interface BalanceForecastInput extends ForecastFilters {
   readonly mode?: TimeFrameMode | undefined;
   readonly granularity?: Granularity | undefined;
   readonly accounts?: readonly string[] | undefined;
-  readonly source?: "schedules" | "tracking-budget" | undefined;
+  readonly source?: ForecastSource | undefined;
   readonly series?: readonly ForecastSeries[] | undefined;
   readonly scope?: AccountScope | undefined;
 }
+
+interface ForecastRequest {
+  readonly id: string;
+  readonly name: string;
+  readonly accounts: readonly string[] | undefined;
+  readonly conditions: readonly Condition[] | undefined;
+  readonly conditionsOp: "and" | "or" | undefined;
+  readonly includeAccountless: boolean;
+}
+
+const trackingRequest: ForecastRequest = {
+  id: "balance",
+  name: "",
+  accounts: undefined,
+  conditions: undefined,
+  conditionsOp: undefined,
+  includeAccountless: false,
+};
+
+const scheduleRequests = (
+  input: BalanceForecastInput,
+  series: readonly ForecastSeries[],
+  scoped: readonly string[] | undefined,
+): ForecastRequest[] => {
+  const within = (accounts: readonly string[] | undefined) =>
+    scoped === undefined ? accounts : (accounts ?? scoped).filter((id) => scoped.includes(id));
+
+  const lines = series.length === 0 ? [{ ...input, id: "balance", name: "" }] : series;
+
+  return lines.map((line) => ({
+    id: line.id,
+    name: line.name,
+    accounts: within(line.accounts),
+    conditions: line.conditions,
+    conditionsOp: line.conditionsOp,
+    includeAccountless: line.accounts === undefined && scoped === undefined,
+  }));
+};
 
 export const balanceForecastReport = (book: Book, input: BalanceForecastInput) => {
   const now = currentMonth();
@@ -405,44 +478,18 @@ export const balanceForecastReport = (book: Book, input: BalanceForecastInput) =
     );
   }
 
-  const within = (accounts: readonly string[] | undefined) =>
-    scoped === undefined ? accounts : (accounts ?? scoped).filter((id) => scoped.includes(id));
-
   const series = tracking ? [] : (input.series ?? []).slice(0, MAX_FORECAST_SERIES);
+  const requests = tracking ? [trackingRequest] : scheduleRequests(input, series, scoped);
+  const source: ForecastSource = tracking ? "tracking-budget" : "schedules";
 
-  const requests =
-    series.length === 0
-      ? [
-          {
-            id: "balance",
-            name: "",
-            accounts: tracking ? undefined : within(input.accounts),
-            conditions: tracking ? undefined : input.conditions,
-            conditionsOp: tracking ? undefined : input.conditionsOp,
-            includeAccountless: !tracking && input.accounts === undefined && scoped === undefined,
-          },
-        ]
-      : series.map((line) => ({
-          id: line.id,
-          name: line.name,
-          accounts: within(line.accounts),
-          conditions: line.conditions,
-          conditionsOp: line.conditionsOp,
-          includeAccountless: line.accounts === undefined && scoped === undefined,
-        }));
+  const forecasts = requests.map(({ id, name: _name, accounts, ...filters }) => {
+    const asked = { ...filters, from, to, source };
 
-  const forecasts = requests.map((request) => ({
-    id: request.id,
-    forecast: forecastBalances(book, {
-      from,
-      to,
-      source: tracking ? "tracking-budget" : "schedules",
-      ...(request.accounts === undefined ? {} : { accounts: request.accounts }),
-      ...(request.conditions === undefined ? {} : { conditions: request.conditions }),
-      ...(request.conditionsOp === undefined ? {} : { conditionsOp: request.conditionsOp }),
-      includeAccountless: request.includeAccountless,
-    }),
-  }));
+    return {
+      id,
+      forecast: forecastBalances(book, accounts === undefined ? asked : { ...asked, accounts }),
+    };
+  });
 
   const chart = buildForecastSeriesChart({
     forecasts,
@@ -463,7 +510,7 @@ export const balanceForecastReport = (book: Book, input: BalanceForecastInput) =
     start,
     end,
     granularity,
-    source: tracking ? ("tracking-budget" as const) : ("schedules" as const),
+    source,
     lines: chart.lines.map((line) => ({
       id: line.id,
       name: series.length === 0 ? "" : line.name,

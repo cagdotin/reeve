@@ -1,7 +1,7 @@
 import { Predicate } from "effect";
 import type {
   Recurrence,
-  RuleAction,
+  RuleCondition,
   Schedule,
   ScheduleAmount,
   ScheduledTransaction,
@@ -16,10 +16,14 @@ import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { addEntry, getTransaction } from "../ledger/transactions.ts";
 import { payeeIdFor } from "../ledger/payees.ts";
+import { readableItems, readRule } from "../rules/store.ts";
+import type { StoredAction, StoredCondition, StoredRule } from "../rules/types.ts";
+import { ruleValueOf } from "../rules/value.ts";
 import {
   getNextDateAfter,
   getNextDateFrom,
   getRecurringDescription,
+  isDateValue,
   isRecurrence,
 } from "./recurrence.ts";
 import type { DateCondition, DateValue, RecurConfig } from "./recurrence.ts";
@@ -32,11 +36,12 @@ import {
   getScheduledAmount,
   getScheduleOccurrenceMatchStartDate,
   getStatus,
+  storedAmountOf,
   isUpcomingLength,
   updateActions,
   updateConditions,
 } from "./status.ts";
-import type { Condition } from "./status.ts";
+import type { StoredAmount, TypedCondition } from "./status.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 
@@ -45,31 +50,64 @@ type ScheduleRow = typeof t.schedules.$inferSelect;
 export interface LoadedSchedule {
   readonly row: ScheduleRow;
   readonly nextDate: string | null;
-  readonly conditions: readonly Condition[];
-  readonly actions: readonly RuleAction[];
+  readonly conditions: readonly StoredCondition[];
+  readonly actions: readonly StoredAction[];
   readonly payeeId: string | null;
   readonly accountId: string | null;
-  readonly amount: ScheduleAmount | null;
+  readonly amount: StoredAmount | null;
   readonly date: DateValue | null;
   readonly dateOp: "is" | "isapprox";
+  readonly entryKnown: boolean;
 }
 
-const ruleOf = (db: Db, id: string) => db.select().from(t.rules).where(eq(t.rules.id, id)).get();
+const ruleRow = (db: Db, id: string) => db.select().from(t.rules).where(eq(t.rules.id, id)).get();
 
-const amountOf = (cond: Condition | null): ScheduleAmount | null => {
-  if (cond === null || cond.value === null || cond.value === undefined) {
-    return null;
+type RuleRow = NonNullable<ReturnType<typeof ruleRow>>;
+
+const titleOf = (row: ScheduleRow) => (row.name === null ? row.id : `"${row.name}"`);
+
+const editableRule = (schedule: ScheduleRow, rule: RuleRow): StoredRule =>
+  readRule(rule) ??
+  invalid(
+    `The schedule ${titleOf(schedule)} is stored in a form reeve cannot read, so it cannot be changed: delete it and create it again`,
+  );
+
+const idIn = (cond: StoredCondition | null) =>
+  Predicate.isString(cond?.value) ? cond.value : null;
+
+const isPlainSet = (action: StoredAction, field: string) =>
+  action.op === "set" &&
+  action.field === field &&
+  action.splitIndex === undefined &&
+  action.template === undefined &&
+  action.formula === undefined;
+
+export const setAction = (actions: readonly StoredAction[], field: string) =>
+  actions.find((action) => isPlainSet(action, field));
+
+const NO_RULE = { conditions: [], actions: [] };
+
+const entryIsKnown = (
+  rule: RuleRow,
+  cond: StoredCondition | null,
+  actions: readonly StoredAction[],
+) => {
+  if (!Array.isArray(rule.actions)) {
+    return false;
   }
 
-  return cond.op === "isbetween"
-    ? { op: "isbetween", value: cond.value as { num1: number; num2: number } }
-    : { op: cond.op as "is" | "isapprox", value: cond.value as number };
+  if (Predicate.isNumber(setAction(actions, "amount")?.value)) {
+    return true;
+  }
+
+  return Predicate.isNotNullish(cond?.value)
+    ? storedAmountOf(cond) !== null
+    : readRule(rule) !== null;
 };
 
 export const loadSchedule = (db: Db, row: ScheduleRow): LoadedSchedule => {
-  const rule = ruleOf(db, row.ruleId);
-  const conditions = (rule?.conditions ?? []) as readonly Condition[];
-  const actions = (rule?.actions ?? []) as readonly RuleAction[];
+  const rule = ruleRow(db, row.ruleId);
+  const { conditions, actions } = rule === undefined ? NO_RULE : readableItems(rule);
   const conds = extractScheduleConds(conditions);
 
   return {
@@ -77,11 +115,12 @@ export const loadSchedule = (db: Db, row: ScheduleRow): LoadedSchedule => {
     nextDate: row.nextDate === null ? null : intToDay(row.nextDate),
     conditions,
     actions,
-    payeeId: (conds.payee?.value as string | null | undefined) ?? null,
-    accountId: (conds.account?.value as string | null | undefined) ?? null,
-    amount: amountOf(conds.amount),
-    date: (conds.date?.value as DateValue | null | undefined) ?? null,
+    payeeId: idIn(conds.payee),
+    accountId: idIn(conds.account),
+    amount: conds.amount === null ? null : storedAmountOf(conds.amount),
+    date: isDateValue(conds.date?.value) ? conds.date.value : null,
     dateOp: conds.date?.op === "is" ? "is" : "isapprox",
+    entryKnown: rule !== undefined && entryIsKnown(rule, conds.amount, actions),
   };
 };
 
@@ -99,15 +138,6 @@ const loadAll = (db: Db): LoadedSchedule[] =>
     .all()
     .map((row) => loadSchedule(db, row));
 
-type SetAction = Extract<RuleAction, { op: "set" }>;
-
-const isPlainSet = (action: RuleAction, field: string): action is SetAction =>
-  action.op === "set" &&
-  action.field === field &&
-  action.splitIndex === undefined &&
-  action.template === undefined &&
-  action.formula === undefined;
-
 const withDefaults = (config: RecurConfig) => {
   const skipWeekend = config.skipWeekend === true;
   const endMode = config.endMode ?? "never";
@@ -124,9 +154,6 @@ const withDefaults = (config: RecurConfig) => {
     endDate: endMode === "on_date" ? config.endDate : null,
   };
 };
-
-export const setAction = (actions: readonly RuleAction[], field: string) =>
-  actions.find((action) => isPlainSet(action, field)) as SetAction | undefined;
 
 export const hasTransaction = (db: Db, schedule: LoadedSchedule): boolean => {
   if (schedule.nextDate === null) {
@@ -175,6 +202,11 @@ const nameOf = (db: Db, table: typeof t.payees | typeof t.accounts, id: string |
     ? null
     : (db.select({ name: table.name }).from(table).where(eq(table.id, id)).get()?.name ?? null);
 
+const answeredAmount = (amount: StoredAmount): ScheduleAmount =>
+  // SAFETY: op and value are both readable, but not checked to fit each other: a rule can hold a range under `is`, and the answer shows it as it is stored.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The contract has no form for an op and value that do not fit, and hiding the stored amount would misreport what the schedule posts.
+  amount as ScheduleAmount;
+
 export const toSchedule = (
   db: Db,
   schedule: LoadedSchedule,
@@ -196,7 +228,7 @@ export const toSchedule = (
     payee: nameOf(db, t.payees, schedule.payeeId),
     accountId: schedule.accountId,
     account: nameOf(db, t.accounts, schedule.accountId),
-    amount: schedule.amount,
+    amount: schedule.amount === null ? null : answeredAmount(schedule.amount),
     date: normalized(date),
     dateOp: schedule.dateOp,
     categoryId: Predicate.isString(category) ? category : null,
@@ -249,8 +281,8 @@ const nameTaken = (db: Db, name: string, scheduleId: string | null) => {
 
 const insertRule = (
   db: Db,
-  conditions: readonly Condition[],
-  actions: readonly RuleAction[],
+  conditions: readonly StoredCondition[],
+  actions: readonly StoredAction[],
 ): string => {
   const id = newId();
   db.insert(t.rules)
@@ -280,8 +312,8 @@ export const createScheduleRow = (
     readonly id?: string;
     readonly name?: string | null;
     readonly postsTransaction?: boolean;
-    readonly conditions: readonly Condition[];
-    readonly actions?: readonly RuleAction[];
+    readonly conditions: readonly StoredCondition[];
+    readonly actions?: readonly StoredAction[];
   },
   today: string = currentDay(),
 ): string => {
@@ -292,9 +324,11 @@ export const createScheduleRow = (
     return invalid("A date condition is required to create a schedule");
   }
 
-  if (dateCond.value === null || dateCond.value === undefined) {
+  if (!isDateValue(dateCond.value)) {
     return invalid("Date is required");
   }
+
+  const dateValue = { op: dateCond.op, value: dateCond.value };
 
   const name = normalizeName(input.name);
 
@@ -302,7 +336,7 @@ export const createScheduleRow = (
     invalid("Cannot create schedules with the same name");
   }
 
-  const nextDate = getNextDateFrom(dateCond as DateCondition, today);
+  const nextDate = getNextDateFrom(dateValue, today);
 
   const ruleId = insertRule(db, input.conditions, [
     ...(input.actions ?? []),
@@ -342,11 +376,14 @@ const fixRuleForSchedule = (db: Db, id: string, today: string): string => {
   return ruleId;
 };
 
+const dateAfter = (date: DateCondition, nextDate: string | null) =>
+  nextDate === null ? null : getNextDateAfter(date, nextDate);
+
 export const setNextDate = (
   db: Db,
   input: {
     readonly id: string;
-    readonly conditions?: readonly Condition[];
+    readonly conditions?: readonly StoredCondition[];
     readonly advance?: boolean;
   },
   today: string = currentDay(),
@@ -355,35 +392,88 @@ export const setNextDate = (
   const conditions = input.conditions ?? schedule.conditions;
   const { date: dateCond } = extractScheduleConds(conditions);
 
-  if (dateCond === null) {
+  if (!isDateValue(dateCond?.value)) {
     return;
   }
 
+  const date = { op: dateCond.op, value: dateCond.value };
+
   const next =
-    input.advance === true
-      ? schedule.nextDate === null
-        ? null
-        : getNextDateAfter(dateCond as DateCondition, schedule.nextDate)
-      : getNextDateFrom(dateCond as DateCondition, today);
+    input.advance === true ? dateAfter(date, schedule.nextDate) : getNextDateFrom(date, today);
 
   if (next !== null && next !== schedule.nextDate) {
     writeNextDate(db, input.id, next);
   }
 };
 
-export const updateScheduleRow = (
+const comparableDate = (conditions: readonly StoredCondition[]) => {
+  const found = conditions.find((cond) => cond.field === "date");
+
+  if (found === undefined) {
+    return ruleValueOf({ value: {} });
+  }
+
+  const { type: _type, ...fields }: TypedCondition = found;
+  const value = isRecurrence(fields.value) ? withDefaults(fields.value) : fields.value;
+
+  return ruleValueOf({ value: { ...fields, value } });
+};
+
+const movesNextDate = (before: readonly StoredCondition[], after: readonly StoredCondition[]) =>
+  !areScheduleConditionsEqual(
+    extractScheduleConds(before).account,
+    extractScheduleConds(after).account,
+  ) || !areConditionValuesEqual(comparableDate(before), comparableDate(after));
+
+interface ScheduleChange {
+  readonly id: string;
+  readonly name?: string | null | undefined;
+  readonly postsTransaction?: boolean | undefined;
+  readonly completed?: boolean | undefined;
+  readonly conditions?: readonly StoredCondition[] | undefined;
+  readonly actions?: readonly StoredAction[] | undefined;
+  readonly resetNextDate?: boolean | undefined;
+}
+
+const updateScheduleRule = (
   db: Db,
-  input: {
-    readonly id: string;
-    readonly name?: string | null;
-    readonly postsTransaction?: boolean;
-    readonly completed?: boolean;
-    readonly conditions?: readonly Condition[];
-    readonly actions?: readonly RuleAction[];
-    readonly resetNextDate?: boolean;
-  },
-  today: string = currentDay(),
+  schedule: ScheduleRow,
+  input: ScheduleChange,
+  today: string,
 ) => {
+  const rule = editableRule(
+    schedule,
+    ruleRow(db, schedule.ruleId) ?? defined(ruleRow(db, fixRuleForSchedule(db, input.id, today))),
+  );
+
+  const conditions =
+    input.conditions === undefined
+      ? rule.conditions
+      : updateConditions(rule.conditions, input.conditions);
+
+  const { date: dateCond } = extractScheduleConds(conditions);
+
+  if (dateCond !== null && (dateCond.value === null || dateCond.value === undefined)) {
+    invalid("Date is required");
+  }
+
+  const baseActions =
+    input.actions === undefined
+      ? rule.actions
+      : [...input.actions, { op: "link-schedule" as const, value: input.id }];
+
+  const actions = updateActions(conditions, baseActions) ?? baseActions;
+  db.update(t.rules)
+    .set({ conditions: [...conditions], actions: [...actions] })
+    .where(eq(t.rules.id, rule.id))
+    .run();
+
+  if (input.resetNextDate === true || movesNextDate(rule.conditions, conditions)) {
+    setNextDate(db, { id: input.id, conditions }, today);
+  }
+};
+
+export const updateScheduleRow = (db: Db, input: ScheduleChange, today: string = currentDay()) => {
   const row = scheduleRow(db, input.id);
   const change: Partial<typeof t.schedules.$inferInsert> = {};
 
@@ -404,58 +494,7 @@ export const updateScheduleRow = (
   }
 
   if (input.conditions !== undefined || input.actions !== undefined) {
-    let rule = ruleOf(db, row.ruleId);
-
-    if (rule === undefined) {
-      rule = defined(ruleOf(db, fixRuleForSchedule(db, input.id, today)));
-    }
-
-    const oldConditions = rule.conditions as readonly Condition[];
-
-    const conditions =
-      input.conditions === undefined
-        ? oldConditions
-        : updateConditions(oldConditions, input.conditions);
-
-    const { date: dateCond } = extractScheduleConds(conditions);
-
-    if (dateCond !== null && (dateCond.value === null || dateCond.value === undefined)) {
-      invalid("Date is required");
-    }
-
-    const baseActions =
-      input.actions === undefined
-        ? (rule.actions as readonly RuleAction[])
-        : [...input.actions, { op: "link-schedule" as const, value: input.id }];
-
-    const actions = updateActions(conditions, baseActions) ?? baseActions;
-    db.update(t.rules)
-      .set({ conditions: [...conditions], actions: [...actions] })
-      .where(eq(t.rules.id, rule.id))
-      .run();
-
-    const dateOf = (conds: readonly Condition[]) => {
-      const found = conds.find((cond) => cond.field === "date");
-
-      if (found === undefined) {
-        return {};
-      }
-
-      const { type: _type, ...fields } = found as Condition & { type?: unknown };
-
-      return isRecurrence(fields.value) ? { ...fields, value: withDefaults(fields.value) } : fields;
-    };
-
-    if (
-      input.resetNextDate === true ||
-      !areScheduleConditionsEqual(
-        extractScheduleConds(oldConditions).account,
-        extractScheduleConds(conditions).account,
-      ) ||
-      !areConditionValuesEqual(dateOf(oldConditions), dateOf(conditions))
-    ) {
-      setNextDate(db, { id: input.id, conditions }, today);
-    }
+    updateScheduleRule(db, row, input, today);
   } else if (input.resetNextDate === true) {
     setNextDate(db, { id: input.id }, today);
   }
@@ -485,6 +524,12 @@ export const postTransactionForSchedule = (db: Db, id: string, date?: string): s
 
   if (schedule.accountId === null) {
     return invalid("The schedule has no account to post to");
+  }
+
+  if (!schedule.entryKnown) {
+    return invalid(
+      `The schedule ${titleOf(schedule.row)} is stored in a form reeve cannot read, so it cannot be posted`,
+    );
   }
 
   const day = date ?? schedule.nextDate;
@@ -567,6 +612,72 @@ const accountClosed = (db: Db, id: string | null) =>
     ?.closed ??
     true);
 
+const postsAndOpen = (schedule: LoadedSchedule, status: ScheduleStatus) =>
+  schedule.row.postsTransaction &&
+  schedule.accountId !== null &&
+  (status === "paid" || status === "due" || status === "missed");
+
+interface AdvanceContext {
+  readonly db: Db;
+  readonly today: string;
+  readonly upcomingLength: string;
+  readonly result: AdvanceResult;
+}
+
+const postDue = (context: AdvanceContext, schedule: LoadedSchedule, first: ScheduleStatus) => {
+  const { db, today, upcomingLength, result } = context;
+  let current = schedule;
+  let status = first;
+
+  while (postsAndOpen(current, status)) {
+    if (status !== "paid") {
+      if (!current.entryKnown) {
+        break;
+      }
+
+      const txId = postTransactionForSchedule(db, current.row.id);
+
+      if (txId !== null) {
+        result.posted.push(txId);
+      }
+
+      if (status === "due" || !isRecurringSchedule(current)) {
+        break;
+      }
+    } else if (current.nextDate === today) {
+      break;
+    }
+
+    const updated = advanceRecurring(db, current, today);
+
+    if (updated === null) {
+      break;
+    }
+
+    if (!result.advanced.includes(current.row.id)) {
+      result.advanced.push(current.row.id);
+    }
+
+    current = updated;
+    status = statusOf(db, current, upcomingLength, today);
+  }
+};
+
+const settlePaid = ({ db, today, result }: AdvanceContext, schedule: LoadedSchedule) => {
+  const { id } = schedule.row;
+
+  if (isRecurringSchedule(schedule)) {
+    setNextDate(db, { id }, today);
+
+    if (loadById(db, id).nextDate !== schedule.nextDate) {
+      result.advanced.push(id);
+    }
+  } else if (Predicate.isString(schedule.date) && schedule.date < today) {
+    updateScheduleRow(db, { id, completed: true }, today);
+    result.completed.push(id);
+  }
+};
+
 export const advanceSchedules = (
   book: Book,
   today: string = currentDay(),
@@ -574,66 +685,19 @@ export const advanceSchedules = (
 ): AdvanceResult => {
   const { db } = book;
   const result: AdvanceResult = { posted: [], advanced: [], completed: [] };
+  const context: AdvanceContext = { db, today, upcomingLength, result };
 
   const schedules = loadAll(db).filter(
     (each) => !each.row.completed && !accountClosed(db, each.accountId),
   );
 
-  const status = (schedule: LoadedSchedule): ScheduleStatus =>
-    statusOf(db, schedule, upcomingLength, today);
-
-  const postsAndOpen = (schedule: LoadedSchedule, s: ScheduleStatus) =>
-    schedule.row.postsTransaction &&
-    schedule.accountId !== null &&
-    (s === "paid" || s === "due" || s === "missed");
-
   for (const schedule of schedules) {
-    const first = status(schedule);
+    const status = statusOf(db, schedule, upcomingLength, today);
 
-    if (postsAndOpen(schedule, first) && (first !== "paid" || isRecurringSchedule(schedule))) {
-      let current = schedule;
-      let currentStatus = first;
-
-      while (postsAndOpen(current, currentStatus)) {
-        if (currentStatus !== "paid") {
-          const txId = postTransactionForSchedule(db, current.row.id);
-
-          if (txId !== null) {
-            result.posted.push(txId);
-          }
-
-          if (currentStatus === "due" || !isRecurringSchedule(current)) {
-            break;
-          }
-        } else if (current.nextDate === today) {
-          break;
-        }
-
-        const updated = advanceRecurring(db, current, today);
-
-        if (updated === null) {
-          break;
-        }
-
-        if (!result.advanced.includes(current.row.id)) {
-          result.advanced.push(current.row.id);
-        }
-
-        current = updated;
-        currentStatus = status(current);
-      }
-    } else if (first === "paid" && schedule.date !== null) {
-      if (isRecurringSchedule(schedule)) {
-        const before = schedule.nextDate;
-        setNextDate(db, { id: schedule.row.id }, today);
-
-        if (loadById(db, schedule.row.id).nextDate !== before) {
-          result.advanced.push(schedule.row.id);
-        }
-      } else if ((schedule.date as string) < today) {
-        updateScheduleRow(db, { id: schedule.row.id, completed: true }, today);
-        result.completed.push(schedule.row.id);
-      }
+    if (postsAndOpen(schedule, status) && (status !== "paid" || isRecurringSchedule(schedule))) {
+      postDue(context, schedule, status);
+    } else if (status === "paid") {
+      settlePaid(context, schedule);
     }
   }
 
@@ -734,10 +798,52 @@ const touchesDate = (input: ScheduleFieldsInput) =>
   input.dateOp !== undefined ||
   RECURRENCE_KEYS.some((key) => input[key] !== undefined);
 
-const dateValueOf = (input: ScheduleFieldsInput, current: DateValue | null): DateValue => {
-  const base: Partial<RecurConfig> =
-    current === null ? {} : isRecurrence(current) ? { ...current } : { start: current };
+type Mutable<T> = { -readonly [Key in keyof T]: T[Key] };
 
+const recurrenceGiven = (input: ScheduleFieldsInput) => {
+  const given: Mutable<Partial<Omit<RecurConfig, "start" | "frequency">>> = {};
+
+  if (input.interval !== undefined) {
+    given.interval = input.interval;
+  }
+
+  if (input.patterns !== undefined) {
+    given.patterns = input.patterns;
+  }
+
+  if (input.skipWeekend !== undefined) {
+    given.skipWeekend = input.skipWeekend;
+  }
+
+  if (input.weekendSolveMode !== undefined) {
+    given.weekendSolveMode = input.weekendSolveMode;
+  }
+
+  if (input.endMode !== undefined) {
+    given.endMode = input.endMode;
+  }
+
+  if (input.endOccurrences !== undefined) {
+    given.endOccurrences = input.endOccurrences;
+  }
+
+  if (input.endDate !== undefined) {
+    given.endDate = input.endDate;
+  }
+
+  return given;
+};
+
+const recurrencePartsOf = (current: DateValue | null): Partial<RecurConfig> => {
+  if (current === null) {
+    return {};
+  }
+
+  return Predicate.isString(current) ? { start: current } : current;
+};
+
+const dateValueOf = (input: ScheduleFieldsInput, current: DateValue | null): DateValue => {
+  const base = recurrencePartsOf(current);
   const start = input.date ?? base.start;
 
   if (start === undefined) {
@@ -750,14 +856,7 @@ const dateValueOf = (input: ScheduleFieldsInput, current: DateValue | null): Dat
     return start;
   }
 
-  const config: Record<string, unknown> = { ...base, start, frequency };
-
-  for (const key of RECURRENCE_KEYS.slice(1)) {
-    if (input[key] !== undefined) {
-      config[key] = input[key];
-    }
-  }
-
+  const config: Mutable<RecurConfig> = { ...base, start, frequency, ...recurrenceGiven(input) };
   config.interval ??= 1;
 
   if (config.skipWeekend === true) {
@@ -776,20 +875,26 @@ const dateValueOf = (input: ScheduleFieldsInput, current: DateValue | null): Dat
     invalid("The interval is a whole number from 1");
   }
 
-  return config as unknown as RecurConfig;
+  return config;
+};
+
+const boundsOf = (amount: StoredAmount | null) => {
+  if (amount?.op !== "isbetween") {
+    return { low: amount?.value, high: undefined };
+  }
+
+  return Predicate.isNumber(amount.value)
+    ? { low: undefined, high: undefined }
+    : { low: amount.value.num1, high: amount.value.num2 };
 };
 
 const amountCondition = (
   input: ScheduleFieldsInput,
-  current: ScheduleAmount | null,
-): Condition | null => {
+  current: StoredAmount | null,
+): RuleCondition | null => {
   const op = input.amountOp ?? current?.op ?? "isapprox";
-
-  const currentLow =
-    current === null ? undefined : current.op === "isbetween" ? current.value.num1 : current.value;
-
-  const currentHigh = current?.op === "isbetween" ? current.value.num2 : undefined;
-  const value = input.amount ?? currentLow;
+  const { low, high } = boundsOf(current);
+  const value = input.amount ?? low;
 
   if (value === undefined) {
     return null;
@@ -799,13 +904,15 @@ const amountCondition = (
     return { op, field: "amount", value };
   }
 
-  const to = input.amountTo ?? currentHigh;
+  const to = input.amountTo ?? high;
 
   if (to === undefined) {
     return invalid("Give amountTo with amountOp isbetween");
   }
 
-  return { op, field: "amount", value: { num1: value, num2: to } };
+  const num1 = Predicate.isNumber(value) ? value : value.num1;
+
+  return { op, field: "amount", value: { num1, num2: to } };
 };
 
 const checkAccount = (db: Db, id: string) => {
@@ -829,8 +936,8 @@ const checkCategory = (db: Db, id: string) => {
 const actionsOf = (
   db: Db,
   input: ScheduleFieldsInput,
-  current: readonly RuleAction[],
-): RuleAction[] | undefined => {
+  current: readonly StoredAction[],
+): StoredAction[] | undefined => {
   if (input.category === undefined && input.notes === undefined) {
     return undefined;
   }
@@ -860,7 +967,7 @@ const actionsOf = (
 };
 
 const conditionsOf = (db: Db, input: ScheduleFieldsInput, current: LoadedSchedule | null) => {
-  const conditions: Condition[] = [];
+  const conditions: RuleCondition[] = [];
 
   if (input.payee !== undefined) {
     const payee = payeeIdFor(db, input.payee);
@@ -920,29 +1027,28 @@ export const updateSchedule = (
   const current = loadById(db, input.id);
   const conditions = conditionsOf(db, input, current);
 
-  const removed = (field: string, cleared: boolean) => (cond: Condition) =>
-    !(cleared && cond.field === field && cond.op === "is");
-
-  const cleared = current.conditions
-    .filter(removed("payee", input.payee === null))
-    .filter(removed("account", input.account === null));
+  const cleared = current.conditions.filter(
+    (cond) =>
+      cond.op !== "is" ||
+      !(
+        (input.payee === null && cond.field === "payee") ||
+        (input.account === null && cond.field === "account")
+      ),
+  );
 
   if (cleared.length !== current.conditions.length) {
+    editableRule(current.row, defined(ruleRow(db, current.row.ruleId)));
     db.update(t.rules).set({ conditions: cleared }).where(eq(t.rules.id, current.row.ruleId)).run();
   }
 
   updateScheduleRow(db, {
     id: input.id,
-    ...(input.name === undefined ? {} : { name: input.name }),
-    ...(input.postsTransaction === undefined ? {} : { postsTransaction: input.postsTransaction }),
-    ...(input.completed === undefined ? {} : { completed: input.completed }),
-    ...(conditions.length > 0 ? { conditions } : {}),
-    ...(() => {
-      const actions = actionsOf(db, input, current.actions);
-
-      return actions === undefined ? {} : { actions };
-    })(),
-    ...(input.resetNextDate === undefined ? {} : { resetNextDate: input.resetNextDate }),
+    name: input.name,
+    postsTransaction: input.postsTransaction,
+    completed: input.completed,
+    conditions: conditions.length > 0 ? conditions : undefined,
+    actions: actionsOf(db, input, current.actions),
+    resetNextDate: input.resetNextDate,
   });
 
   return toSchedule(db, loadById(db, input.id));

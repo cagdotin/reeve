@@ -10,10 +10,10 @@
     "dev": "node --watch-path=src --watch-path=../contract/src --watch-path=../engine/src --watch-path=../mcp/src src/main.ts"
   },
   "dependencies": {
-    "@effect/platform-node": "4.0.6",
+    "@effect/platform-node": "4.2.2",
     "@reeve/contract": "workspace:*",
     "@reeve/engine": "workspace:*",
     "@reeve/mcp": "workspace:*",
-    "effect": "4.0.6"
+    "effect": "4.2.2"
   }
 }

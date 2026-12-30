@@ -3,7 +3,8 @@ import * as t from "../db/schema.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
 import type { Action } from "./action.ts";
 import { execActions, rankRules } from "./rule.ts";
-import type { Rule, RuleTransaction } from "./rule.ts";
+import type { Rule } from "./rule.ts";
+import type { EntryTransaction } from "./value.ts";
 import { loadRules } from "./store.ts";
 import {
   actionsReferenceBalance,
@@ -21,15 +22,20 @@ export interface EntryContext {
   readonly counterpartyAccount?: string | null;
 }
 
+const ruled = (rule: Rule, trans: EntryTransaction): EntryTransaction => ({
+  ...trans,
+  ...rule.execActions(trans),
+});
+
 const scheduleRuleIds = (db: Db) =>
   db.select({ id: t.schedules.id, ruleId: t.schedules.ruleId }).from(t.schedules).all();
 
 export const runRulesOn = (
   db: Db,
-  trans: RuleTransaction,
+  trans: EntryTransaction,
   rules: readonly Rule[] = loadRules(db).map((each) => each.rule),
-  onRan?: (rule: Rule, before: RuleTransaction, after: RuleTransaction) => void,
-): RuleTransaction => {
+  onRan?: (rule: Rule, before: EntryTransaction, after: EntryTransaction) => void,
+): EntryTransaction => {
   const ranked = rankRules(rules);
   const schedules = scheduleRuleIds(db);
 
@@ -42,7 +48,7 @@ export const runRulesOn = (
     schedules.map((schedule) => schedule.ruleId).filter((id) => id !== ownRule),
   );
 
-  let current: RuleTransaction = {
+  let current: EntryTransaction = {
     ...trans,
     _balanceOfPrefetched: prefetchBalanceOf(
       db,
@@ -51,10 +57,26 @@ export const runRulesOn = (
     ),
   };
 
+  const runsOn = (rule: Rule, on: EntryTransaction): boolean => {
+    const id = rule.getId();
+
+    if (id !== undefined && ownRule !== undefined) {
+      if (id === ownRule) {
+        return true;
+      }
+
+      if (otherScheduleRules.has(id)) {
+        return false;
+      }
+    }
+
+    return rule.evalConditions(on);
+  };
+
   let hasBalance = false;
 
   const ensureBalance = (actions: readonly Action[]) => {
-    if (hasBalance || !current.account || !actionsReferenceBalance(actions)) {
+    if (hasBalance || current.account === "" || !actionsReferenceBalance(actions)) {
       return;
     }
 
@@ -63,19 +85,10 @@ export const runRulesOn = (
   };
 
   for (const rule of ranked) {
-    const id = rule.getId();
-
-    const runs =
-      id !== undefined && id === ownRule
-        ? true
-        : id !== undefined && otherScheduleRules.has(id) && ownRule !== undefined
-          ? false
-          : rule.evalConditions(current);
-
-    if (runs) {
+    if (runsOn(rule, current)) {
       const before = current;
       ensureBalance(rule.actions);
-      current = { ...current, ...rule.execActions(current) };
+      current = ruled(rule, current);
       settle(db, current);
       onRan?.(rule, before, current);
     } else {
@@ -112,7 +125,7 @@ export const applyActions = (
   useBookFormulaPreferences(db);
   const original = toRuleTransaction(db, entry, context);
 
-  const trans: RuleTransaction = {
+  const trans: EntryTransaction = {
     ...original,
     _balanceOfPrefetched: prefetchBalanceOf(db, original, actions),
   };
@@ -121,7 +134,7 @@ export const applyActions = (
     trans.balance = runningBalance(db, entry.account, entry.date, context.id ?? null);
   }
 
-  const result = execActions([...actions], trans);
+  const result: EntryTransaction = { ...trans, ...execActions(actions, trans) };
   settle(db, result);
 
   return fromRuleTransaction(db, entry, result, original);

@@ -1,5 +1,6 @@
 import { isUnit, normalizeText } from "@reeve/contract/receipts";
-import { eq, inArray } from "drizzle-orm";
+import type { Unit } from "@reeve/contract/receipts";
+import { eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import { listAliases, moveAliases } from "./aliases.ts";
@@ -8,7 +9,7 @@ import { itemSubtree, loadContext, productItemCategory, productSubtree } from ".
 import type { Context, ProductRow } from "./context.ts";
 import { lastPurchases } from "./prices.ts";
 import * as r from "./schema.ts";
-import type { Product, ReceiptUnit } from "./types.ts";
+import type { Product } from "./types.ts";
 import { nowMillis } from "../clock.ts";
 
 type Purchases = ReturnType<typeof lastPurchases>;
@@ -22,9 +23,9 @@ const toProduct = (context: Context, purchases: Purchases, row: ProductRow): Pro
     parentId: row.parentId,
     itemCategoryId: row.itemCategoryId,
     effectiveItemCategoryId: productItemCategory(context, row.id),
-    unit: row.unit as ReceiptUnit,
+    unit: row.unit,
     size: row.size,
-    sizeUnit: row.sizeUnit as ReceiptUnit | null,
+    sizeUnit: row.sizeUnit,
     notes: row.notes,
     archived: row.archived,
     purchaseCount: purchases.counts.get(row.id) ?? 0,
@@ -94,13 +95,11 @@ export const listProducts = (
 
   if (input.payeeId !== undefined) {
     const bought = new Set(
-      (
-        book.client
-          .prepare(
-            "SELECT DISTINCT l.product_id FROM receipt_lines l JOIN receipts r ON r.id = l.receipt_id WHERE r.payee_id = ? AND l.product_id IS NOT NULL",
-          )
-          .all(input.payeeId) as { product_id: string }[]
-      ).map((row) => row.product_id),
+      book.db
+        .all<{ product_id: string }>(
+          sql`SELECT DISTINCT l.product_id FROM receipt_lines l JOIN receipts r ON r.id = l.receipt_id WHERE r.payee_id = ${input.payeeId} AND l.product_id IS NOT NULL`,
+        )
+        .map((row) => row.product_id),
     );
 
     rows = rows.filter((row) => bought.has(row.id));
@@ -136,9 +135,9 @@ interface ProductFields {
   readonly name?: string;
   readonly parentId?: string | null;
   readonly itemCategoryId?: string | null;
-  readonly unit?: string;
+  readonly unit?: Unit;
   readonly size?: number | null;
-  readonly sizeUnit?: string | null;
+  readonly sizeUnit?: Unit | null;
   readonly notes?: string | null;
   readonly archived?: boolean;
 }

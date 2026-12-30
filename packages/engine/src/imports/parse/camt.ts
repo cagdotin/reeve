@@ -1,164 +1,114 @@
-import { parseXml } from "./xml.ts";
+import { Predicate } from "effect";
+import { filled } from "../filled.ts";
+import { child, childrenOf, descendants, parseXml } from "./xml.ts";
+import type { XmlValue } from "./xml.ts";
+
+type Field = XmlValue | null;
 
 export interface CamtTransaction {
-  amount: number;
-  date: string;
-  payee_name: string | null;
-  imported_payee: string | null;
-  notes: string | null;
-  imported_id?: string;
+  readonly amount: number;
+  readonly date: XmlValue;
+  readonly payee_name: Field;
+  readonly imported_payee: Field;
+  readonly notes: Field;
+  readonly imported_id?: XmlValue;
 }
 
-const findKeys = (object: any, key: string): any[] => {
-  let result: any[] = [];
+const payeeOf = (details: XmlValue | undefined, isDebit: boolean): Field =>
+  descendants(child(child(details, "RltdPties"), isDebit ? "Cdtr" : "Dbtr"), "Nm")[0] ?? null;
 
-  for (const name in object) {
-    if (!Object.hasOwn(object, name)) {
-      continue;
-    }
-
-    if (name === key) {
-      result = result.concat(object[name]);
-    }
-
-    if (typeof object[name] === "object") {
-      result = result.concat(findKeys(object[name], key));
-    }
-  }
-
-  return result;
-};
-
-const payeeOf = (details: any, isDebit: boolean): string | null => {
-  if (details?.RltdPties === undefined) {
-    return null;
-  }
-
-  const party = isDebit ? details.RltdPties.Cdtr : details.RltdPties.Dbtr;
-  const names = findKeys(party, "Nm");
-
-  return names.length > 0 ? (names[0] as string) : null;
-};
-
-const notesOf = (details: any): string | null => {
-  if (details?.RmtInf === undefined) {
-    return null;
-  }
-
-  const unstructured = details.RmtInf.Ustrd;
+const notesOf = (details: XmlValue | undefined): Field => {
+  const unstructured = child(child(details, "RmtInf"), "Ustrd");
 
   return Array.isArray(unstructured) ? unstructured.join(" ") : (unstructured ?? null);
 };
 
-const numberOrNull = (value: unknown): number | null => {
+const numberOrNull = (value: XmlValue | undefined): number | null => {
   const number = Number(value);
 
   return Number.isNaN(number) ? null : number;
 };
 
-const dayOf = (date: any): string | null => {
-  if (date === undefined || date === null) {
+const dayOf = (date: XmlValue | undefined): Field => {
+  if (Predicate.isString(date)) {
+    throw new TypeError(`Cannot use 'in' operator to search for 'DtTm' in ${date}`);
+  }
+
+  const time = child(date, "DtTm");
+
+  return time === undefined ? (child(date, "Dt") ?? null) : String(time).slice(0, 10);
+};
+
+const decodeAs = (encoding: string, content: Uint8Array): string | null => {
+  try {
+    return new TextDecoder(encoding).decode(content);
+  } catch {
     return null;
   }
-
-  if ("DtTm" in date) {
-    return String(date.DtTm).slice(0, 10);
-  }
-
-  return date.Dt ?? null;
 };
 
 export const decodeXmlBytes = (content: Uint8Array): string => {
   const header = new TextDecoder("latin1").decode(content.subarray(0, 500));
   const declared = /encoding\s*=\s*["'](?<encoding>[^"']+)["']/iu.exec(header)?.groups?.encoding;
 
-  if (declared !== undefined && !/^utf-?8$/iu.test(declared)) {
-    try {
-      return new TextDecoder(declared).decode(content);
-    } catch {}
-  }
+  const decoded =
+    declared === undefined || /^utf-?8$/iu.test(declared) ? null : decodeAs(declared, content);
 
-  return new TextDecoder("utf-8").decode(content);
+  return decoded ?? new TextDecoder("utf-8").decode(content);
 };
 
-export const xmlCamt2json = (content: string): CamtTransaction[] => {
-  const data = parseXml(content, { explicitArray: false });
+const includesText = (payee: Field, notes: Field) =>
+  Predicate.isString(payee) && Predicate.isString(notes) && payee.includes(notes);
 
-  const transactions: {
-    amount: number | null;
-    date: string | null;
-    payee_name: string | null;
-    imported_payee: string | null;
-    notes: string | null;
-    imported_id?: string;
-  }[] = [];
+const textsOf = (entry: XmlValue, details: XmlValue | undefined, isDebit: boolean) => {
+  const information = filled(child(entry, "AddtlNtryInf"));
+  const payee = payeeOf(details, isDebit) ?? information;
+  const described = filled(notesOf(details)) ?? (information === payee ? null : information);
+  const notes = described ?? (filled(payee) === null ? filled(child(entry, "NtryRef")) : null);
 
-  for (const entry of findKeys(data, "Ntry")) {
-    const id: string | undefined = entry.AcctSvcrRef;
-    const amount = numberOrNull(entry.Amt?._);
-    const isDebit = entry.CdtDbtInd === "DBIT";
-    const date = dayOf(entry.ValDt) ?? dayOf(entry.BookgDt);
+  return { payee, notes: includesText(payee, notes) ? null : notes };
+};
 
-    const signed = (value: number | null) => {
-      if (isDebit) {
-        if (value === null) {
-          return 0;
-        }
+const signed = (value: number | null, isDebit: boolean) => {
+  if (!isDebit) {
+    return value;
+  }
 
-        return -value;
-      }
+  return value === null ? 0 : -value;
+};
 
-      return value;
-    };
+const transactionsOf = (entry: XmlValue): CamtTransaction[] => {
+  const isDebit = child(entry, "CdtDbtInd") === "DBIT";
+  const date = dayOf(child(entry, "ValDt")) ?? dayOf(child(entry, "BookgDt"));
+  const details = child(child(entry, "NtryDtls"), "TxDtls");
 
-    if (Array.isArray(entry.NtryDtls?.TxDtls)) {
-      for (const details of entry.NtryDtls.TxDtls) {
-        const payee = payeeOf(details, isDebit);
-        const amounts = findKeys(details, "Amt");
-        transactions.push({
-          amount: signed(amounts.length > 0 ? numberOrNull(amounts[0]._) : null),
-          date,
-          payee_name: payee,
-          imported_payee: payee,
-          notes: notesOf(details),
-        });
-      }
+  if (date === null) {
+    return [];
+  }
 
-      continue;
-    }
+  if (Array.isArray(details)) {
+    return childrenOf(details).flatMap((each) => {
+      const amount = signed(numberOrNull(child(descendants(each, "Amt")[0], "_")), isDebit);
+      const payee = payeeOf(each, isDebit);
 
-    const details = entry.NtryDtls?.TxDtls;
-    let payee = payeeOf(details, isDebit);
-
-    if (payee === null && entry.AddtlNtryInf) {
-      payee = entry.AddtlNtryInf;
-    }
-
-    let notes = notesOf(details);
-
-    if ((notes === null || notes === "") && entry.AddtlNtryInf && entry.AddtlNtryInf !== payee) {
-      notes = entry.AddtlNtryInf;
-    }
-
-    if ((payee === null || payee === "") && (notes === null || notes === "") && entry.NtryRef) {
-      notes = entry.NtryRef;
-    }
-
-    if (payee !== null && payee !== "" && notes !== null && notes !== "" && payee.includes(notes)) {
-      notes = null;
-    }
-
-    transactions.push({
-      amount: signed(amount),
-      date,
-      payee_name: payee,
-      imported_payee: payee,
-      notes,
-      ...(id !== undefined && id !== "" ? { imported_id: id } : {}),
+      return amount === null
+        ? []
+        : [{ amount, date, payee_name: payee, imported_payee: payee, notes: notesOf(each) }];
     });
   }
 
-  return transactions.filter(
-    (trans): trans is CamtTransaction => trans.date !== null && trans.amount !== null,
-  );
+  const amount = signed(numberOrNull(child(child(entry, "Amt"), "_")), isDebit);
+
+  if (amount === null) {
+    return [];
+  }
+
+  const { payee, notes } = textsOf(entry, details, isDebit);
+  const transaction = { amount, date, payee_name: payee, imported_payee: payee, notes };
+  const id = filled(child(entry, "AcctSvcrRef"));
+
+  return [id === null ? transaction : { ...transaction, imported_id: id }];
 };
+
+export const xmlCamt2json = (content: string): CamtTransaction[] =>
+  descendants(parseXml(content, { explicitArray: false }), "Ntry").flatMap(transactionsOf);

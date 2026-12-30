@@ -6,7 +6,7 @@ import {
   getRecurringDescription,
   getScheduleDates,
 } from "../src/schedules/recurrence.ts";
-import type { RecurConfig } from "../src/schedules/recurrence.ts";
+import type { DateCondition, RecurConfig } from "../src/schedules/recurrence.ts";
 import {
   computeSchedulePreviewTransactions,
   getScheduleOccurrenceMatchStartDate,
@@ -22,6 +22,7 @@ import type { PreviewSchedule } from "../src/schedules/status.ts";
 import type { ScheduleStatus } from "../src/schedules/types.ts";
 import { addDays } from "@reeve/contract/rules";
 import { present } from "./helpers.ts";
+
 const until = (frequency: RecurConfig["frequency"], format: string) =>
   describeIt(
     {
@@ -33,6 +34,7 @@ const until = (frequency: RecurConfig["frequency"], format: string) =>
     },
     format,
   );
+
 const limited = (frequency: RecurConfig["frequency"], endOccurrences: number) =>
   describeIt({
     start: "2021-05-17",
@@ -41,11 +43,14 @@ const limited = (frequency: RecurConfig["frequency"], endOccurrences: number) =>
     endMode: "after_n_occurrences",
     endOccurrences,
   });
+
 const describeIt = (config: RecurConfig, format = "MM/dd/yyyy") =>
   getRecurringDescription(config, format);
+
 const dates = (date: RecurConfig | string, options: Parameters<typeof getScheduleDates>[1]) =>
   getScheduleDates(date, options);
-const saturdays = (weekendSolveMode: "before" | "after") => ({
+
+const saturdays = (weekendSolveMode: "before" | "after"): DateCondition => ({
   op: "isapprox",
   value: {
     start: "2020-12-05",
@@ -55,16 +60,25 @@ const saturdays = (weekendSolveMode: "before" | "after") => ({
     skipWeekend: true,
     weekendSolveMode,
     endMode: "never",
-  } as RecurConfig,
+  },
 });
-const weeklyOnSaturday = (extra: Partial<RecurConfig> = {}) => ({
+
+const weeklyOnSaturday = (extra: Partial<RecurConfig> = {}): DateCondition => ({
   op: "isapprox",
-  value: { start: "2020-12-05", frequency: "weekly", patterns: [], ...extra } as RecurConfig,
+  value: { start: "2020-12-05", frequency: "weekly", patterns: [], ...extra },
 });
+
 const statuses = (status: ScheduleStatus) => new Map([["sched-1", status]]);
+
 const makeSchedule = (
   overrides: Partial<PreviewSchedule> & Pick<PreviewSchedule, "id" | "nextDate" | "conditions">,
 ): PreviewSchedule => ({ completed: false, amount: -10_000, ...overrides });
+
+const describeMonthlyPatterns = (patterns: NonNullable<RecurConfig["patterns"]>) =>
+  describeIt({ start: "2021-04-25", frequency: "monthly", patterns });
+
+const describeMonthly = (extra: Partial<RecurConfig>) =>
+  describeIt({ start: "2021-04-25", frequency: "monthly", ...extra });
 
 describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.test.ts` and `desktop-client/src/util/schedule.test.ts`, on the engine's schedule date functions. Actual's tests run on 2017-01-01; here that day is passed as `today`.", () => {
   const today = "2017-01-01";
@@ -131,6 +145,7 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     const weekly = [
       { field: "date", op: "isapprox", value: { start: "2016-12-01", frequency: "weekly" } },
     ];
+
     it("sets forceUpcoming=false for past dates of a missed recurring schedule", () => {
       const result = computeSchedulePreviewTransactions(
         [makeSchedule({ id: "sched-1", nextDate: "2016-12-19", conditions: weekly })],
@@ -299,28 +314,28 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
 
   describe("getNextDate", () => {
     it("returns last occurrence for a recurring schedule with an end date in the past", () => {
-      const cond = {
+      const cond: DateCondition = {
         op: "isapprox",
         value: {
           start: "2016-01-25",
           frequency: "monthly",
           endMode: "on_date",
           endDate: "2016-08-25",
-        } as RecurConfig,
+        },
       };
 
       expect(getNextDate(cond, today)).toBe("2016-08-25");
     });
 
     it("returns null when the end date is before the start date", () => {
-      const cond = {
+      const cond: DateCondition = {
         op: "isapprox",
         value: {
           start: "2016-03-25",
           frequency: "monthly",
           endMode: "on_date",
           endDate: "2016-01-25",
-        } as RecurConfig,
+        },
       };
 
       expect(getNextDate(cond, today)).toBeNull();
@@ -412,7 +427,7 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
   describe("upcoming length presets", () => {
     it("every preset has a label entry", () => {
       for (const value of UPCOMING_LENGTH_PRESET_VALUES) {
-        expect(typeof UPCOMING_LENGTH_PRESET_LABELS[value]).toBe("string");
+        expect(UPCOMING_LENGTH_PRESET_LABELS[value]).toBeTypeOf("string");
       }
     });
 
@@ -423,13 +438,15 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
 
       expect(isCustomUpcomingLength("1-day")).toBe(true);
       expect(isCustomUpcomingLength("2-week")).toBe(true);
-      expect(isCustomUpcomingLength(null)).toBe(false);
-      expect(isCustomUpcomingLength(undefined)).toBe(false);
+      expect([null, undefined].map((absent) => isCustomUpcomingLength(absent))).toEqual([
+        false,
+        false,
+      ]);
     });
   });
 
   describe("getOccurrencesBetween", () => {
-    const monthly15 = {
+    const monthly15: DateCondition = {
       op: "is",
       value: {
         start: "2024-01-15",
@@ -441,8 +458,9 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         endMode: "never",
         endOccurrences: 1,
         endDate: "2099-01-01",
-      } as RecurConfig,
+      },
     };
+
     it("returns every monthly occurrence within the range", () => {
       expect(getOccurrencesBetween(monthly15, "2024-01-01", "2024-04-01")).toEqual([
         "2024-01-15",
@@ -468,14 +486,14 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     });
 
     it("returns an empty array when a recurring schedule ended before the range", () => {
-      const ended = {
+      const ended: DateCondition = {
         op: "isapprox",
         value: {
           start: "2016-01-25",
           frequency: "monthly",
           endMode: "on_date",
           endDate: "2016-08-25",
-        } as RecurConfig,
+        },
       };
 
       expect(getOccurrencesBetween(ended, "2016-08-26", "2026-01-01")).toEqual([]);
@@ -718,54 +736,52 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     });
 
     it("describes monthly interval", () => {
-      const monthly = (extra: Partial<RecurConfig>) =>
-        describeIt({ start: "2021-04-25", frequency: "monthly", ...extra });
-
-      expect(monthly({})).toBe("Every month on the 25th");
-      expect(monthly({ interval: 2 })).toBe("Every 2 months on the 25th");
-      expect(monthly({ patterns: [{ type: "day", value: 25 }] })).toBe("Every month on the 25th");
-      expect(monthly({ interval: 2, patterns: [{ type: "day", value: 25 }] })).toBe(
+      expect(describeMonthly({})).toBe("Every month on the 25th");
+      expect(describeMonthly({ interval: 2 })).toBe("Every 2 months on the 25th");
+      expect(describeMonthly({ patterns: [{ type: "day", value: 25 }] })).toBe(
+        "Every month on the 25th",
+      );
+      expect(describeMonthly({ interval: 2, patterns: [{ type: "day", value: 25 }] })).toBe(
         "Every 2 months on the 25th",
       );
-      expect(monthly({ patterns: [{ type: "day", value: 31 }] })).toBe("Every month on the 31st");
-      expect(monthly({ patterns: [{ type: "day", value: -1 }] })).toBe(
+      expect(describeMonthly({ patterns: [{ type: "day", value: 31 }] })).toBe(
+        "Every month on the 31st",
+      );
+      expect(describeMonthly({ patterns: [{ type: "day", value: -1 }] })).toBe(
         "Every month on the last day",
       );
-      expect(monthly({ patterns: [{ type: "FR", value: 2 }] })).toBe(
+      expect(describeMonthly({ patterns: [{ type: "FR", value: 2 }] })).toBe(
         "Every month on the 2nd Friday",
       );
-      expect(monthly({ patterns: [{ type: "FR", value: -1 }] })).toBe(
+      expect(describeMonthly({ patterns: [{ type: "FR", value: -1 }] })).toBe(
         "Every month on the last Friday",
       );
     });
 
     it("describes monthly interval with multiple days", () => {
-      const monthly = (patterns: NonNullable<RecurConfig["patterns"]>) =>
-        describeIt({ start: "2021-04-25", frequency: "monthly", patterns });
-
       expect(
-        monthly([
+        describeMonthlyPatterns([
           { type: "day", value: 15 },
           { type: "day", value: 3 },
           { type: "day", value: 20 },
         ]),
       ).toBe("Every month on the 3rd, 15th, and 20th");
       expect(
-        monthly([
+        describeMonthlyPatterns([
           { type: "day", value: 3 },
           { type: "day", value: -1 },
           { type: "day", value: 20 },
         ]),
       ).toBe("Every month on the 3rd, 20th, and last day");
       expect(
-        monthly([
+        describeMonthlyPatterns([
           { type: "day", value: 3 },
           { type: "day", value: -1 },
           { type: "FR", value: 2 },
         ]),
       ).toBe("Every month on the 2nd Friday, 3rd, and last day");
       expect(
-        monthly([
+        describeMonthlyPatterns([
           { type: "SA", value: 1 },
           { type: "day", value: 2 },
           { type: "FR", value: 3 },

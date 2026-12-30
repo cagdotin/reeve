@@ -11,14 +11,26 @@ import {
 } from "@reeve/contract/rules";
 import type { MonthResult } from "@reeve/contract/rules";
 import { and, eq } from "drizzle-orm";
+import { Schema } from "effect";
 import { notesOf, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { listCategories } from "../ledger/categories.ts";
 
 export const IN_BUDGET = `EXISTS (
   SELECT 1 FROM postings q JOIN accounts b ON b.id = q.account_id
   WHERE q.transaction_id = p.transaction_id AND b.on_budget = 1)`;
+
+const Activity = rowReader(
+  Schema.Struct({ month: Schema.Finite, id: Schema.String, amount: Schema.Finite }),
+);
+
+const MonthAmount = rowReader(Schema.Struct({ month: Schema.Finite, amount: Schema.Finite }));
+
+const EdgeMonth = rowReader(Schema.Struct({ month: Schema.NullOr(Schema.Finite) }));
+
+const Uncategorized = rowReader(Schema.Struct({ count: Schema.Finite, amount: Schema.Finite }));
 
 interface Amounts {
   readonly get: (month: string, id: string) => number;
@@ -32,8 +44,8 @@ const keyed = (rows: readonly { month: number; id: string; amount: number }[]): 
 
 const activityOf = (book: Book): Amounts =>
   keyed(
-    book.client
-      .prepare(
+    Activity.all(
+      book.client.prepare(
         `SELECT month, id, sum(amount) AS amount FROM (
            SELECT t.date / 100 AS month, p.account_id AS id, -p.amount AS amount
            FROM postings p JOIN transactions t ON t.id = p.transaction_id
@@ -45,21 +57,21 @@ const activityOf = (book: Book): Amounts =>
            JOIN accounts a ON a.id = p.account_id
            WHERE p.category_id IS NOT NULL AND a.on_budget = 0 AND ${IN_BUDGET}
          ) GROUP BY month, id`,
-      )
-      .all() as { month: number; id: string; amount: number }[],
+      ),
+    ),
   );
 
 const otherIncomeOf = (book: Book): ((month: string) => number) => {
-  const rows = book.client
-    .prepare(
+  const rows = MonthAmount.all(
+    book.client.prepare(
       `SELECT t.date / 100 AS month, -sum(p.amount) AS amount
        FROM postings p JOIN transactions t ON t.id = p.transaction_id
        JOIN accounts a ON a.id = p.account_id
        WHERE ((a.type IN ('asset', 'liability') AND a.on_budget = 0 AND p.category_id IS NULL)
               OR a.type = 'equity') AND ${IN_BUDGET}
        GROUP BY month`,
-    )
-    .all() as { month: number; amount: number }[];
+    ),
+  );
 
   const map = new Map(rows.map((row) => [row.month, row.amount]));
 
@@ -89,16 +101,17 @@ const budgetRows = (book: Book, type: BudgetType) =>
   book.db.select().from(t.budgets).where(eq(t.budgets.budgetType, type)).all();
 
 export const rangeOf = (book: Book, type: BudgetType) => {
-  const first = book.client.prepare("SELECT min(date) / 100 AS month FROM transactions").get() as {
-    month: number | null;
-  };
+  const first = EdgeMonth.one(
+    book.client.prepare("SELECT min(date) / 100 AS month FROM transactions"),
+  );
 
-  const allocated = book.client
-    .prepare(
+  const allocated = EdgeMonth.one(
+    book.client.prepare(
       `SELECT max(b.month) AS month FROM budgets b JOIN accounts c ON c.id = b.category_id
        WHERE b.budget_type = ? AND b.amount != 0`,
-    )
-    .get(type) as { month: number | null };
+    ),
+    type,
+  );
 
   const now = currentMonth();
 
@@ -189,13 +202,13 @@ export const getBudget = (
   const groups = listCategories(book);
   const tree = groups.flatMap((group) => group.categories);
 
-  const uncategorized = book.client
-    .prepare(
+  const uncategorized = Uncategorized.one(
+    book.client.prepare(
       `SELECT count(DISTINCT p.transaction_id) AS count, coalesce(sum(p.amount), 0) AS amount
        FROM postings p JOIN accounts a ON a.id = p.account_id
        WHERE a.system = 'uncategorized' AND ${IN_BUDGET}`,
-    )
-    .get() as { count: number; amount: number };
+    ),
+  );
 
   return {
     budgetType: computed.type,

@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { isPlanApplied } from "@reeve/contract/receipts";
 import type { SplitPlan } from "@reeve/contract/receipts";
 import { InvalidRequest } from "@reeve/contract";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { categoryRow } from "../ledger/categories.ts";
@@ -71,11 +71,9 @@ interface Planned {
 }
 
 const earlierRemainder = (book: Book, transactionId: string): string | null | undefined => {
-  const row = book.client
-    .prepare(
-      "SELECT a.id, a.system FROM postings q JOIN accounts a ON a.id = q.account_id WHERE q.transaction_id = ? AND q.memo = ?",
-    )
-    .get(transactionId, REMAINDER_MEMO) as { id: string; system: string | null } | undefined;
+  const row = book.db.get<{ id: string; system: string | null }>(
+    sql`SELECT a.id, a.system FROM postings q JOIN accounts a ON a.id = q.account_id WHERE q.transaction_id = ${transactionId} AND q.memo = ${REMAINDER_MEMO}`,
+  );
 
   if (row === undefined) {
     return undefined;
@@ -88,7 +86,7 @@ const earlierRemainder = (book: Book, transactionId: string): string | null | un
   return row.id;
 };
 
-const plan = (
+const planTransaction = (
   book: Book,
   context: Context,
   transactionId: string,
@@ -180,7 +178,12 @@ export const splitPreview = (
 
   return preview(
     context,
-    plan(book, context, defined(linked[0]), checkRemainder(book, input.remainderCategory)),
+    planTransaction(
+      book,
+      context,
+      defined(linked[0]),
+      checkRemainder(book, input.remainderCategory),
+    ),
   );
 };
 
@@ -210,7 +213,7 @@ export const applyReceipt = (
   const context = loadContext(book);
 
   const transactions = linkedTransactions(book, input.id, input.transaction).map((id) =>
-    write(book, plan(book, context, id, remainderCategory)),
+    write(book, planTransaction(book, context, id, remainderCategory)),
   );
 
   markApplied(book, input.id, false);
@@ -247,7 +250,7 @@ export const autoApply = (book: Book, id: string, transactionId: string): boolea
   let planned: Planned;
 
   try {
-    planned = plan(book, loadContext(book), transactionId, null);
+    planned = planTransaction(book, loadContext(book), transactionId, null);
   } catch (error) {
     if (Schema.is(InvalidRequest)(error)) {
       return false;

@@ -1,8 +1,10 @@
 import { drizzle } from "drizzle-orm/node-sqlite";
 import type { NodeSQLiteDatabase } from "drizzle-orm/node-sqlite";
+import { Schema } from "effect";
 import { DatabaseSync } from "node:sqlite";
 import { migrations } from "./migrations.gen.ts";
 import { nowMillis } from "../clock.ts";
+import { rowReader } from "./rows.ts";
 
 export type Db = NodeSQLiteDatabase;
 
@@ -42,15 +44,19 @@ const UNDONE_TABLES = [
 
 export const UNDO_DEPTH = 100;
 
+const Named = rowReader(Schema.Struct({ name: Schema.String }));
+
+const LatestUndo = rowReader(Schema.Struct({ id: Schema.NullOr(Schema.Finite) }));
+
+const UndoStatement = rowReader(Schema.Struct({ statement: Schema.String }));
+
 const migrate = (client: DatabaseSync) => {
   client.exec(
     "CREATE TABLE IF NOT EXISTS __migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)",
   );
 
   const applied = new Set(
-    (client.prepare("SELECT name FROM __migrations").all() as { name: string }[]).map(
-      (row) => row.name,
-    ),
+    Named.all(client.prepare("SELECT name FROM __migrations")).map((row) => row.name),
   );
 
   for (const migration of migrations) {
@@ -80,18 +86,18 @@ const migrate = (client: DatabaseSync) => {
 
 const quoteId = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
+const recordUndo = (statement: string) =>
+  `INSERT INTO undo_log (group_id, stack, statement) SELECT group_id, stack, ${statement} FROM undo_state WHERE id = 1;`;
+
 const installUndoTriggers = (client: DatabaseSync) => {
   client.exec(
     "INSERT OR IGNORE INTO undo_state (id, group_id, stack, active) VALUES (1, 0, 'undo', 0)",
   );
 
   for (const table of UNDONE_TABLES) {
-    const columns = (
-      client.prepare(`PRAGMA table_info(${quoteId(table)})`).all() as { name: string }[]
-    ).map((column) => column.name);
-
-    const record = (statement: string) =>
-      `INSERT INTO undo_log (group_id, stack, statement) SELECT group_id, stack, ${statement} FROM undo_state WHERE id = 1;`;
+    const columns = Named.all(client.prepare(`PRAGMA table_info(${quoteId(table)})`)).map(
+      (column) => column.name,
+    );
 
     const when = "WHEN (SELECT active FROM undo_state WHERE id = 1)";
     const t = quoteId(table);
@@ -114,13 +120,13 @@ const installUndoTriggers = (client: DatabaseSync) => {
       DROP TRIGGER IF EXISTS undo_${table}_update;
       DROP TRIGGER IF EXISTS undo_${table}_delete;
       CREATE TRIGGER undo_${table}_insert AFTER INSERT ON ${t} ${when} BEGIN
-        ${record(`'DELETE FROM ${t.replaceAll("'", "''")} WHERE rowid = ' || new.rowid`)}
+        ${recordUndo(`'DELETE FROM ${t.replaceAll("'", "''")} WHERE rowid = ' || new.rowid`)}
       END;
       CREATE TRIGGER undo_${table}_update AFTER UPDATE ON ${t} ${when} BEGIN
-        ${record(`'UPDATE ${t.replaceAll("'", "''")} SET ' || ${assignments} || ' WHERE rowid = ' || old.rowid`)}
+        ${recordUndo(`'UPDATE ${t.replaceAll("'", "''")} SET ' || ${assignments} || ' WHERE rowid = ' || old.rowid`)}
       END;
       CREATE TRIGGER undo_${table}_delete BEFORE DELETE ON ${t} ${when} BEGIN
-        ${record(`'INSERT INTO ${t.replaceAll("'", "''")} (${names}) VALUES (' || ${values} || ')'`)}
+        ${recordUndo(`'INSERT INTO ${t.replaceAll("'", "''")} (${names}) VALUES (' || ${values} || ')'`)}
       END;
     `);
   }
@@ -191,17 +197,19 @@ export const inTransaction = <A>(
 };
 
 export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): boolean => {
-  const latest = client
-    .prepare("SELECT max(group_id) AS id FROM undo_log WHERE stack = ?")
-    .get(from) as { id: number | null };
+  const latest = LatestUndo.one(
+    client.prepare("SELECT max(group_id) AS id FROM undo_log WHERE stack = ?"),
+    from,
+  );
 
   if (latest.id === null) {
     return false;
   }
 
-  const statements = client
-    .prepare("SELECT seq, statement FROM undo_log WHERE group_id = ? ORDER BY seq DESC")
-    .all(latest.id) as { seq: number; statement: string }[];
+  const statements = UndoStatement.all(
+    client.prepare("SELECT seq, statement FROM undo_log WHERE group_id = ? ORDER BY seq DESC"),
+    latest.id,
+  );
 
   inTransaction(
     client,

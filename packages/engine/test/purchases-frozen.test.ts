@@ -1,14 +1,10 @@
 import { Effect } from "effect";
 import { receipts } from "@reeve/contract/catalog";
 import { DatabaseSync } from "node:sqlite";
-import { vi } from "vitest";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
 import type { Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: features }));
-
-const features = vi.hoisted(() => ({ purchases: false }));
+import { setPurchases } from "./purchases.ts";
 
 let s: Scratch;
 
@@ -19,11 +15,11 @@ beforeEach(() =>
 );
 
 afterEach(() => {
-  features.purchases = false;
+  setPurchases(false);
 });
 
 const legacy = Effect.fnUntraced(function* legacy() {
-  features.purchases = true;
+  setPurchases(true);
 
   try {
     const book = (yield* s.call("create_book", { name: "Before the freeze" })).id;
@@ -71,7 +67,7 @@ const legacy = Effect.fnUntraced(function* legacy() {
       file,
     };
   } finally {
-    features.purchases = false;
+    setPurchases(false);
   }
 });
 
@@ -166,7 +162,7 @@ describe("existing purchase data while the feature is frozen", () => {
         const folder = yield* s.files.makeTempDirectoryScoped({ prefix: "reeve-frozen-backup-" });
         const image = s.path.join(folder, "photo.png");
         yield* s.files.writeFile(image, Buffer.from("89504e470d0a1a0a", "hex"));
-        features.purchases = true;
+        setPurchases(true);
 
         const photo = yield* s.call("attach_receipt_photo", {
           book: old.book,
@@ -175,7 +171,7 @@ describe("existing purchase data while the feature is frozen", () => {
         });
 
         yield* s.call("delete_receipt_photo", { book: old.book, id: photo.id });
-        features.purchases = false;
+        setPurchases(false);
         expect(yield* s.files.exists(photo.path)).toBe(false);
         yield* s.call("undo", { book: old.book });
         expect(Buffer.from(yield* s.files.readFile(photo.path))).toEqual(

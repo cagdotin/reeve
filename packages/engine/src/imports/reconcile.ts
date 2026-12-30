@@ -18,6 +18,7 @@ import type { EntryContext } from "../rules/run.ts";
 import { titleCase } from "./title.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
+import { filled } from "./filled.ts";
 
 export interface RowToImport {
   readonly index: number;
@@ -121,7 +122,7 @@ const normalizedPayee = (name: string | null | undefined, title: boolean): strin
 
 const draftOf = (account: string, row: RowToImport, title: boolean): EntryDraft => {
   const payee = normalizedPayee(row.payee, title);
-  const importedPayee = (row.importedPayee || payee)?.trim() || null;
+  const importedPayee = filled((filled(row.importedPayee) ?? payee)?.trim());
 
   return {
     date: row.date,
@@ -131,10 +132,10 @@ const draftOf = (account: string, row: RowToImport, title: boolean): EntryDraft 
     category: row.category ?? null,
     transferAccount: null,
     splits: null,
-    notes: row.notes || null,
+    notes: filled(row.notes),
     cleared: row.cleared ?? true,
     importedPayee,
-    importedId: row.importedId || null,
+    importedId: filled(row.importedId),
     scheduleId: null,
   };
 };
@@ -231,7 +232,7 @@ const matchRows = (
     );
 
     const notesDiffer = ({ step, row }: (typeof pairs)[number]) =>
-      Number((defined(step.ruled).notes || null) !== (row.notes || null));
+      Number(filled(defined(step.ruled).notes) !== filled(row.notes));
 
     pairs.sort(
       (a, b) =>
@@ -259,6 +260,34 @@ const matchRows = (
   return matchedSteps;
 };
 
+const idTakenByOther = (db: Db, account: string, existing: Candidate, importedId: string) =>
+  db
+    .select({ id: t.postings.id })
+    .from(t.postings)
+    .where(and(eq(t.postings.accountId, account), eq(t.postings.importedId, importedId)))
+    .all()
+    .some((posting) => posting.id !== existing.postingId);
+
+const mergedFields = (
+  db: Db,
+  account: string,
+  existing: Candidate,
+  current: EntryDraft,
+  ruled: EntryDraft,
+) => {
+  const newId = filled(ruled.importedId);
+
+  const keepsImportedPayee = current.transferAccount !== null && existing.importedPayee !== null;
+
+  return {
+    importedId:
+      newId === null || idTakenByOther(db, account, existing, newId) ? existing.importedId : newId,
+    importedPayee: keepsImportedPayee ? existing.importedPayee : filled(ruled.importedPayee),
+    notes: filled(existing.notes) ?? filled(ruled.notes),
+    cleared: existing.cleared || ruled.cleared,
+  };
+};
+
 const mergeInto = (
   book: Book,
   account: string,
@@ -272,27 +301,10 @@ const mergeInto = (
   const uncategorized =
     current.category === null && current.transferAccount === null && current.splits === null;
 
-  const idTaken =
-    ruled.importedId !== null &&
-    ruled.importedId !== undefined &&
-    db
-      .select({ id: t.postings.id })
-      .from(t.postings)
-      .where(and(eq(t.postings.accountId, account), eq(t.postings.importedId, ruled.importedId)))
-      .all()
-      .some((posting) => posting.id !== existing.postingId);
-
-  const importedId = (!idTaken && ruled.importedId) || existing.importedId;
-
-  const importedPayee =
-    current.transferAccount !== null && existing.importedPayee !== null
-      ? existing.importedPayee
-      : ruled.importedPayee || null;
-
-  const notes = existing.notes || ruled.notes || null;
-  const cleared = existing.cleared || ruled.cleared;
+  const merged = mergedFields(db, account, existing, current, ruled);
+  const { importedId, importedPayee, notes, cleared } = merged;
   const takesPayee = existing.payeeId === null && ruled.payee !== null;
-  const category = uncategorized && ruled.category !== null ? ruled.category : null;
+  const category = uncategorized ? ruled.category : null;
   const transferAccount = uncategorized ? ruled.transferAccount : null;
 
   const changed =

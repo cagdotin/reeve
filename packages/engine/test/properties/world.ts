@@ -1,8 +1,10 @@
-import { DateTime, Effect } from "effect";
+import { DateTime, Effect, Schema } from "effect";
+import { drizzle } from "drizzle-orm/node-sqlite";
 import { DatabaseSync } from "node:sqlite";
 import { vi } from "vitest";
 
 import { scratch, present } from "../helpers.ts";
+import type { OperationFailure } from "../helpers.ts";
 
 export const NOW = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-06-15T12:00:00Z"));
 
@@ -18,11 +20,9 @@ export const BEYOND_UNDO = ["seen_imports", "bank_connections", "bank_links"];
 
 const REFUSALS = new Set(["InvalidRequest", "NotFound", "BookNotFound"]);
 
-export const isRefusal = (error: unknown) => {
-  const tag = (error as { _tag?: string })._tag;
+export const isRefusal = (error: OperationFailure) => REFUSALS.has(error._tag);
 
-  return tag !== undefined && REFUSALS.has(tag);
-};
+export type JsonRecord = Readonly<Record<string, Schema.Json>>;
 
 export type Dump = Readonly<Record<string, string>>;
 
@@ -33,6 +33,7 @@ export const openWorld = Effect.gen(function* openWorld() {
 
   yield* Effect.acquireRelease(
     Effect.sync(() =>
+      // oxlint-disable-next-line landmines/no-test-doubles -- newId draws from the global crypto inside a node:sqlite transaction, and a seed replays to the same database only when ids count up
       vi.spyOn(crypto, "randomUUID").mockImplementation(() => {
         nextId += 1;
 
@@ -56,24 +57,23 @@ export const openWorld = Effect.gen(function* openWorld() {
       }),
   );
 
-  const tables = (
-    client
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-      .all() as { name: string }[]
-  ).map((row) => row.name);
+  const db = drizzle({ client });
+
+  const tables = db
+    .all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )
+    .map((row) => row.name);
 
   const rowsOf = (table: string) =>
     JSON.stringify(
       client.prepare(`SELECT rowid AS _rowid, * FROM "${table}" ORDER BY rowid`).all(),
     );
 
-  const all = <A = any>(sql: string, ...values: (string | number)[]) =>
-    client.prepare(sql).all(...values) as A[];
-
   return {
     call: home.call,
     run: home.run,
-    all,
+    db,
     dump: (): Dump =>
       Object.fromEntries(
         tables
@@ -85,13 +85,13 @@ export const openWorld = Effect.gen(function* openWorld() {
     fullDump: (): Dump => Object.fromEntries(tables.map((table) => [table, rowsOf(table)])),
     latestUndoStep: () =>
       present(
-        all<{ id: number | null }>(
+        db.all<{ id: number | null }>(
           "SELECT max(group_id) AS id FROM undo_log WHERE stack = 'undo'",
         )[0],
       ).id,
     succeedsWithoutRules: Effect.fnUntraced(function* succeedsWithoutRules(
       op: string,
-      input: Record<string, unknown>,
+      input: JsonRecord,
     ) {
       const other = yield* scratch;
       yield* Effect.orDie(other.files.makeDirectory(other.path.join(other.home, "books")));
@@ -115,9 +115,13 @@ const onlyIn = (rows: string[], other: string[]) => {
   return rows.filter((row) => !seen.has(row));
 };
 
+const DumpedRows = Schema.fromJsonString(Schema.Array(Schema.Record(Schema.String, Schema.Json)));
+
+export const dumpedRows = Schema.decodeUnknownSync(DumpedRows);
+
 export const dumpDifference = (a: Dump, b: Dump): string | null => {
   const rows = (dump: Dump, table: string) =>
-    (JSON.parse(dump[table] ?? "[]") as unknown[]).map((row) => JSON.stringify(row));
+    dumpedRows(dump[table] ?? "[]").map((row) => JSON.stringify(row));
 
   const differences = Object.keys({ ...a, ...b })
     .filter((table) => a[table] !== b[table])

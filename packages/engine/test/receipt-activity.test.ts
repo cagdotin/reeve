@@ -1,12 +1,10 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
 import { today } from "@reeve/contract/rules";
 import { addDays, format, parseISO } from "date-fns";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { Overrides, Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
+import type { BookInput, Overrides, Scratch } from "./helpers.ts";
 
 const daysAgo = (days: number) => format(addDays(parseISO(today()), -days), "yyyy-MM-dd");
 
@@ -342,7 +340,7 @@ describe("linking a payment by default", () => {
         (yield* Effect.flip(
           s.call("link_receipt_payment", { book, receipt: paid.id, transaction: b.id }),
         )).message,
-      ).toMatch(/nothing/i);
+      ).toMatch(/nothing/iu);
       const read = yield* s.call("get_receipt", { book, id: paid.id });
       expect(read.status.paidAmount).toBe(100);
     }),
@@ -416,7 +414,7 @@ describe("list_receipts paging and sorting", () => {
       yield* receipt({ total: 100, payee: "Alpha", date: daysAgo(1) });
       yield* receipt({ total: 200, payee: "Gamma", date: daysAgo(2) });
 
-      const names = Effect.fnUntraced(function* names(input: Record<string, unknown>) {
+      const names = Effect.fnUntraced(function* names(input: Partial<BookInput<"list_receipts">>) {
         return (yield* s.call("list_receipts", { book, ...input })).receipts.map(
           (each) => each.payee,
         );
@@ -453,11 +451,11 @@ describe("list_receipts paging and sorting", () => {
 describe("a receipt's total", () => {
   it.effect("can't be zero when created, imported or changed", () =>
     Effect.gen(function* canTBeZeroWhenCreated() {
-      expect((yield* Effect.flip(receipt({ total: 0 }))).message).toMatch(/can't be zero/);
+      expect((yield* Effect.flip(receipt({ total: 0 }))).message).toMatch(/can't be zero/u);
       const kept = yield* receipt({ total: 500 });
       expect(
         (yield* Effect.flip(s.call("update_receipt", { book, id: kept.id, total: 0 }))).message,
-      ).toMatch(/can't be zero/);
+      ).toMatch(/can't be zero/u);
       const read = yield* s.call("get_receipt", { book, id: kept.id });
       expect(read.total).toBe(500);
       expect((yield* s.call("list_receipts", { book })).total).toBe(1);

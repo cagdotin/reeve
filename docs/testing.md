@@ -15,7 +15,7 @@ What reeve's tests cover, how property testing works here, and what is left to d
 ## Frozen purchases
 
 Purchases is disabled in the normal product ([purchases rules](rules/purchases.md)). Existing receipt engine suites and
-the receipt-based input/recategorization suites explicitly mock the capability on to preserve
+the receipt-based input/recategorization suites switch the capability on (`test/purchases-on.ts`) to preserve
 historical behavior. Financial tests otherwise use the normal disabled capability. The receipt
 and product browser suites are conditional on the source capability; source-enable and regenerate
 the catalog before running those workflows. They are not evidence for a working enabled browser

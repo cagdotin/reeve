@@ -1,3 +1,4 @@
+import "../purchases-on.ts";
 import { Effect } from "effect";
 import {
   allocate,
@@ -8,13 +9,10 @@ import {
 } from "@reeve/contract/receipts";
 import type { SplitPlanInput } from "@reeve/contract/receipts";
 import * as fc from "fast-check";
-import { vi } from "vitest";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { runsOr, SEED } from "./budget.ts";
 import { freezeOnlyDate, isRefusal, openWorld, thawClock } from "./world.ts";
 import { checkProperty, present } from "../helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
 
 const NEVER = 3_600_000;
 
@@ -78,10 +76,11 @@ describe("receipt arithmetic", () => {
         fc.array(fc.integer({ min: 1, max: 1_000_000 }), { minLength: 1, maxLength: 12 }),
         (total, each) => {
           const whole = BigInt(sum(each));
-          allocate(total, each).forEach((share, index) => {
+
+          for (const [index, share] of allocate(total, each).entries()) {
             const off = BigInt(share) * whole - BigInt(total) * BigInt(present(each[index]));
             expect((off < 0n ? -off : off) <= whole).toBe(true);
-          });
+          }
         },
       ),
       pure,
@@ -282,15 +281,13 @@ describe("a receipt applied to its transaction", () => {
                 ? {}
                 : { remainderCategory: categoryOf(drawn.remainderCategory) };
 
-            const receipt = made.receipt.id;
-
             const planned = yield* world.call("receipt_split_preview", {
-              id: receipt,
+              id: made.receipt.id,
               ...remainder,
             });
 
             const applied = yield* world.call("apply_receipt_to_transaction", {
-              id: receipt,
+              id: made.receipt.id,
               ...remainder,
             });
 
@@ -314,11 +311,14 @@ describe("a receipt applied to its transaction", () => {
                 amount: split.amount,
               })),
             );
-            yield* world.call("apply_receipt_to_transaction", { id: receipt, ...remainder });
+            yield* world.call("apply_receipt_to_transaction", {
+              id: made.receipt.id,
+              ...remainder,
+            });
             expect(yield* world.call("get_transaction", { id }), "applying it again").toEqual(tx);
           }).pipe(
-            Effect.catchIf(isRefusal, (error) =>
-              Effect.die(new Error(`refused: ${error.message}`, { cause: error })),
+            Effect.catchIf(isRefusal, (refusal) =>
+              Effect.die(new Error(`refused: ${refusal.message}`, { cause: refusal })),
             ),
           ),
         throughOperations,

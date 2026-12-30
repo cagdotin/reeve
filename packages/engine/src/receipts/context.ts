@@ -107,5 +107,3 @@ export const productSubtree = (context: Context, id: string): Set<string> => {
 
   return ids;
 };
-
-export const inList = (values: readonly unknown[]) => values.map(() => "?").join(", ") || "NULL";

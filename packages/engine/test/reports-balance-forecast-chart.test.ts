@@ -14,6 +14,7 @@ import type {
   ForecastSeries,
   ForecastTransactionLike as ForecastTransaction,
 } from "../src/reports/balance-forecast.ts";
+
 const point = (
   date: string,
   balance: number,
@@ -28,6 +29,7 @@ const point = (
   transactions,
   recordedAmount,
 });
+
 const scheduled = (
   scheduleId: string,
   amount: number,
@@ -39,6 +41,7 @@ const scheduled = (
   amount,
   ...extra,
 });
+
 const forecast = (points: [string, number, string?][]): ForecastResult => ({
   dataPoints: points.map(([date, balance, accountId = "account"]) => ({
     date,
@@ -492,6 +495,7 @@ describe("Actual's `balanceForecastChartData.test.ts`, `balanceForecastSeries.te
       expect(getLowestChartDataPoint([])).toBeUndefined();
     });
   });
+
   const series: ForecastSeries[] = [
     { id: "checking", name: "Cash", conditions: [], conditionsOp: "and" },
     { id: "card", name: "Card", conditions: [], conditionsOp: "and" },

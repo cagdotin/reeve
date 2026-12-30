@@ -34,6 +34,7 @@ const surfaceConstructorNames = new Set([
 const packageLayers = new Map<string, readonly string[]>([
   ["packages/contract", []],
   ["packages/ui", []],
+  ["packages/ui-next", ["packages/ui"]],
   ["packages/engine", ["packages/contract"]],
   ["packages/mcp", ["packages/contract", "packages/engine"]],
   ["packages/server", ["packages/contract", "packages/engine", "packages/mcp"]],
@@ -44,6 +45,7 @@ const packageLayers = new Map<string, readonly string[]>([
   ],
   ["packages/e2e", ["packages/contract", "packages/engine", "packages/server"]],
   ["apps/web", ["packages/contract", "packages/ui"]],
+  ["apps/web-next", ["packages/contract", "packages/ui-next"]],
   ["apps/landing", ["packages/contract", "packages/e2e", "packages/server", "packages/ui"]],
   ["apps/desktop", ["packages/cli", "packages/client", "packages/engine", "packages/server"]],
 ]);
@@ -65,13 +67,17 @@ const isTestFile = (filename: string) =>
   /(?:^|\/)test\//u.test(filename) || /\.test\.tsx?$/u.test(filename);
 
 const isFeatureComponent = (filename: string) =>
-  isWithin(filename, "apps/web/src/components") || isWithin(filename, "apps/web/src/routes");
+  isWithin(filename, "apps/web/src/components") ||
+  isWithin(filename, "apps/web/src/routes") ||
+  /^apps\/web-next\/src\/(?:.+\/)?components\//u.test(filename);
 
 const isPreload = (filename: string) => filename === "apps/desktop/src/preload.ts";
 
 const isBrowserZone = (filename: string) =>
   isWithin(filename, "apps/web/src") ||
   isWithin(filename, "packages/ui/src") ||
+  isWithin(filename, "apps/web-next/src") ||
+  isWithin(filename, "packages/ui-next/src") ||
   isWithin(filename, "apps/landing/src") ||
   isPreload(filename);
 
@@ -1050,11 +1056,11 @@ const noFeatureTransport = defineRule({
   meta: {
     docs: {
       description:
-        "Keep web app components and routes off fetch and transport clients; requests live in apps/web/src/lib.",
+        "Keep web app components and routes off fetch and transport clients; requests live in the slice's queries and services.",
     },
     messages: {
       featureTransport:
-        "A component or route cannot call fetch or build a transport client. Requests, retries and failures belong in `apps/web/src/lib`, behind the operations client. Fix: call an operation through `apps/web/src/lib/api.ts`, which wraps `@reeve/contract/client`.",
+        "A component or route cannot call fetch or build a transport client. Requests, retries and failures belong behind the operations client. Fix: in `apps/web-next`, add a `UiHttpApi` query under the slice's `queries/` or a command under its `services/`; in `apps/web`, call `apps/web/src/lib/api.ts`.",
     },
     type: "problem",
   },

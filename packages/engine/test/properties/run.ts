@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect";
+import { Transaction } from "@reeve/contract";
 import {
   clearedMarksStay,
   everyCentHasAPlace,
@@ -18,18 +19,13 @@ import {
   RuleBroken,
   transactionsBalance,
   transferCategoriesStay,
+  writeOf,
 } from "./rules.ts";
-import type { Postings, Reconciled, Rollover, RuleBodies } from "./rules.ts";
-import {
-  allTransactions,
-  emptyPools,
-  refreshTransactionsAfter,
-  SETUP,
-  STEP_KINDS,
-} from "./steps.ts";
+import type { Postings, Reconciled, Rollover, RuleBodies, Write } from "./rules.ts";
+import { allTransactions, emptyPools, madeRows, refreshTransactionsAfter, SETUP } from "./steps.ts";
 import type { Context, Step } from "./steps.ts";
 import { isRefusal, openWorld } from "./world.ts";
-import type { Dump, World } from "./world.ts";
+import type { Dump, JsonRecord, World } from "./world.ts";
 import { present, sha256 } from "../helpers.ts";
 import type { OperationFailure } from "../helpers.ts";
 
@@ -43,19 +39,20 @@ const count = (tally: Tally, op: string) => {
 };
 
 type Outcome =
-  | { readonly ok: true; readonly value: any }
+  | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly why: string };
+
+const refused = ({ _tag, message }: OperationFailure) =>
+  Effect.succeed<Outcome>({ ok: false, why: `${_tag}: ${message}` });
 
 const attempt = (
   world: World,
   op: string,
-  input: Record<string, unknown>,
+  input: JsonRecord,
 ): Effect.Effect<Outcome, OperationFailure> =>
   world.run(op, input).pipe(
-    Effect.map((value): Outcome => ({ ok: true, value })),
-    Effect.catchIf(isRefusal, (error) =>
-      Effect.succeed<Outcome>({ ok: false, why: `${error._tag}: ${error.message}` }),
-    ),
+    Effect.map((answer): Outcome => ({ ok: true, value: answer })),
+    Effect.catchIf(isRefusal, refused),
   );
 
 interface State {
@@ -140,21 +137,25 @@ const walk = Effect.fnUntraced(function* walk(
 const afterWrite = Effect.fnUntraced(function* afterWrite(
   world: World,
   timeline: Timeline,
-  op: string,
-  input: Record<string, any>,
-  result: any,
+  write: Write,
+  created: Transaction | null,
   before: State,
   stepBefore: number | null,
 ) {
-  const after = stateOf(world, rolloverAfter(before.rollover, op, input));
-  reconciledPostingsStay(before.reconciled, after.reconciled, op, input);
-  clearedMarksStay(before.postings, after.postings, before.rules, op, input);
-  transferCategoriesStay(before.postings, after.postings, before.rules, op, input);
-  pickedCategoryStays(world, op, input, result);
+  const { op } = write;
+  const after = stateOf(world, rolloverAfter(before.rollover, write));
+  reconciledPostingsStay(before.reconciled, after.reconciled, write);
+  clearedMarksStay(before.postings, after.postings, before.rules, write);
+  transferCategoriesStay(before.postings, after.postings, before.rules, write);
+
+  if (created !== null) {
+    pickedCategoryStays(world, write, created);
+  }
+
   onlyLearningRewritesRules(before.rules, after.rules, op);
 
   if (op === "merge_transactions") {
-    mergeKeepsBothCopies(before.postings, after.postings, input);
+    mergeKeepsBothCopies(before.postings, after.postings, write);
   }
 
   yield* rolloverAsSaid(world, after.rollover);
@@ -173,6 +174,10 @@ const afterWrite = Effect.fnUntraced(function* afterWrite(
   timeline.at += 1;
 });
 
+const decodeTransaction = Schema.decodeUnknownSync(Transaction);
+
+const decodeDone = Schema.decodeUnknownSync(Schema.Struct({ done: Schema.Boolean }));
+
 const runStep = Effect.fnUntraced(function* runStep(
   context: Context,
   timeline: Timeline,
@@ -180,8 +185,7 @@ const runStep = Effect.fnUntraced(function* runStep(
   step: Step,
 ) {
   const { world, pools } = context;
-  const kind = STEP_KINDS[step.op];
-  const drawnInput = kind.input(step.args, context);
+  const drawnInput = step.input(context);
   const input = Effect.isEffect(drawnInput) ? yield* drawnInput : drawnInput;
   const before = present(timeline.states[timeline.at]);
   const whole = { ...world.dump(), ...world.bookkeeping() };
@@ -191,7 +195,7 @@ const runStep = Effect.fnUntraced(function* runStep(
 
   if (!outcome.ok) {
     counts.refused += 1;
-    const reason = outcome.why.replaceAll(/[0-9a-f-]{36}|-?\d+/g, "#");
+    const reason = outcome.why.replaceAll(/[0-9a-f-]{36}|-?\d+/gu, "#");
     counts.reasons.set(reason, (counts.reasons.get(reason) ?? 0) + 1);
     refusalChangedNothing(whole, world.fullDump(), step.op, outcome.why);
     yield* noRuleRefuses(world, step.op, input, outcome.why);
@@ -200,21 +204,30 @@ const runStep = Effect.fnUntraced(function* runStep(
   }
 
   counts.ok += 1;
-  kind.made?.(outcome.value, pools, step.args);
+
+  if (step.made !== undefined) {
+    const { value } = outcome;
+
+    for (const made of madeRows(Array.isArray(value) ? value : [value])) {
+      step.made(made, pools);
+    }
+  }
 
   if (refreshTransactionsAfter.has(step.op)) {
     yield* allTransactions(context);
   }
 
   if (step.op === "undo" || step.op === "redo") {
-    yield* walk(world, timeline, step.op, outcome.value.done);
+    const { done } = decodeDone(outcome.value);
+    yield* walk(world, timeline, step.op, done);
     yield* checkInvariants(world);
 
-    return `${step.op} ${outcome.value.done}`;
+    return `${step.op} ${done}`;
   }
 
   yield* checkInvariants(world);
-  yield* afterWrite(world, timeline, step.op, input, outcome.value, before, stepBefore);
+  const created = step.op === "create_transaction" ? decodeTransaction(outcome.value) : null;
+  yield* afterWrite(world, timeline, writeOf(step.op, input), created, before, stepBefore);
 
   return `${step.op} ok`;
 });

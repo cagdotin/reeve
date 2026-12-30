@@ -2,7 +2,8 @@ import { InvalidRequest, StorageError } from "@reeve/contract";
 import type { imports } from "@reeve/contract/catalog";
 import { Effect, Schema } from "effect";
 import { invalid } from "../book.ts";
-import type { DomainHandlers } from "../handler.ts";
+import type { Book } from "../book.ts";
+import type { DomainHandlers, OperationInput } from "../handler.ts";
 import {
   exportBook,
   exportTransactionsCsv,
@@ -14,8 +15,26 @@ import { hasFile, prepareFile } from "./prepare.ts";
 import { importRows } from "./reconcile.ts";
 import type { RowToImport } from "./reconcile.ts";
 
-const storage = (message: string) => (error: unknown) =>
-  Schema.is(InvalidRequest)(error) ? error : new StorageError({ message, cause: error });
+const storage = (message: string) => (cause: unknown) =>
+  Schema.is(InvalidRequest)(cause) ? cause : new StorageError({ message, cause });
+
+const rowsToImport = (
+  book: Book,
+  input: Omit<OperationInput<"import_transactions">, "book">,
+): readonly RowToImport[] => {
+  if (input.rows !== undefined) {
+    if (hasFile(input)) {
+      invalid("Give rows or a file, not both");
+    }
+
+    return input.rows.map((row, index) => ({ ...row, index }));
+  }
+
+  const { rows, errors } = prepareFile(book, input);
+  const [error] = errors;
+
+  return error === undefined ? rows : invalid(error.message);
+};
 
 export const importHandlers = {
   preview_import: (book, input) => {
@@ -45,32 +64,12 @@ export const importHandlers = {
       }),
     };
   },
-  import_transactions: (book, input) => {
-    let rows: readonly RowToImport[];
-
-    if (input.rows === undefined) {
-      const prepared = prepareFile(book, input);
-      const [error] = prepared.errors;
-
-      if (error !== undefined) {
-        invalid(error.message);
-      }
-
-      rows = prepared.rows;
-    } else {
-      if (hasFile(input)) {
-        invalid("Give rows or a file, not both");
-      }
-
-      rows = input.rows.map((row, index) => ({ ...row, index }));
-    }
-
-    return importRows(book, input.account, rows, {
+  import_transactions: (book, input) =>
+    importRows(book, input.account, rowsToImport(book, input), {
       reconcile: input.reconcile ?? true,
       dryRun: input.dryRun ?? false,
       titleCase: input.titleCasePayees ?? true,
-    });
-  },
+    }),
   export_transactions: (book, input) => exportTransactionsCsv(book, input),
   export_book: (book, input) => exportBook(book, input),
   restore_book: Effect.fnUntraced(function* restore_book(books, input) {
@@ -79,7 +78,7 @@ export const importHandlers = {
       catch: storage("Could not read the backup"),
     });
 
-    return yield* Effect.gen(function* restore_book() {
+    return yield* Effect.gen(function* fillNewBook() {
       const created = yield* books.create({
         name: input.name ?? backup.settings.name,
         empty: true,

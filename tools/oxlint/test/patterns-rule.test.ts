@@ -30,7 +30,6 @@ const rules = [
 ];
 
 const notApplicable = {
-  "rat-stack-patterns/effect-ui-view-boundaries": "reeve's web app is React, not Effect UI.",
   "rat-stack-patterns/flag-removal-date": "reeve declares no feature flags.",
   "rat-stack-patterns/learn-snippet-idiom": "reeve has no learn deck.",
   "rat-stack-patterns/retain-needs-stage-policy": "reeve deploys no Alchemy stages.",
@@ -191,16 +190,20 @@ describe("rat-stack pattern rules", () => {
   );
 
   lintTest("requires stable Effect UI row keys and typed event dispatch", (fixture) => {
-    const views = "apps/web/src/features";
-    fixture(views, "rows.map((row, position) => h.li.key(position).children(row.label));").rejects(
-      "array position as a key",
-    );
-    fixture(views, "rows.map((row) => h.li(row.label));").rejects("mapped row has no stable key");
-    fixture(views, 'h.button.attr("onclick", "return false")').rejects("raw DOM event attribute");
-    fixture(
-      views,
-      'rows.map((row) => h.li.key(row.id).children(h.button.on("click", selected(row.id))));',
-    ).passes();
+    for (const views of ["apps/web-next/src/payees/components", "packages/ui-next/src"]) {
+      fixture(
+        views,
+        "rows.map((row, position) => h.li.key(position).children(row.label));",
+      ).rejects("array position as a key");
+      fixture(views, "rows.map((row) => h.li(row.label));").rejects("mapped row has no stable key");
+      fixture(views, 'h.button.attr("onclick", "return false")').rejects("raw DOM event attribute");
+      fixture(
+        views,
+        'rows.map((row) => h.li.key(row.id).children(h.button.on("click", selected(row.id))));',
+      ).passes();
+    }
+
+    fixture("apps/web/src/components", "rows.map((row) => h.li(row.label));").passes();
   });
 
   lintTest(

@@ -1,42 +1,50 @@
+import { describe, expect, it, layer } from "@effect/vitest";
+import { NodeServices } from "@effect/platform-node";
 import { connect } from "@reeve/client";
 import { availableCatalog, receipts } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
-import { startServer } from "@reeve/server";
-import { Effect } from "effect";
-import { execFile } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { promisify } from "node:util";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Effect, FileSystem, Path, Schema, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { SKILL } from "../src/skill.ts";
+import { FailureBody, Served, mcpSession } from "./served.ts";
 
-const home = mkdtempSync(join(tmpdir(), "reeve-frozen-"));
+// oxlint-disable-next-line landmines/no-flake-masking-timeout -- Each of these tests starts the real CLI in its own process, about 2.4 s of CPU, which outlasts the 5 s default on a loaded machine.
+const CLI_START = { timeout: 20_000 };
 
-let server: Awaited<ReturnType<typeof startServer>>;
+const receiptInput = { date: "2026-01-01", total: 100 };
 
-beforeAll(async () => {
-  server = await startServer({ home, port: 0 });
+const tagOf = Effect.fnUntraced(function* tagOf(
+  answer: Effect.Success<ReturnType<Served["Service"]["send"]>>,
+) {
+  const { _tag } = yield* Schema.decodeUnknownEffect(FailureBody)(yield* answer.json);
+
+  return _tag;
 });
 
-afterAll(async () => {
-  await server.close();
-  rmSync(home, { recursive: true, force: true });
-});
+const runCli = Effect.fnUntraced(function* runCli(args: readonly string[]) {
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const { home } = yield* Served;
 
-const rpc = async (body: object, headers: Record<string, string> = {}) => {
-  const response = await fetch(`${server.url}/mcp`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      ...headers,
-    },
-    body: JSON.stringify(body),
-  });
+  const handle = yield* spawner.spawn(
+    ChildProcess.make(
+      process.execPath,
+      [path.resolve(import.meta.dirname, "../src/main.ts"), ...args],
+      { env: { REEVE_HOME: home }, extendEnv: true },
+    ),
+  );
 
-  return { response, body: await response.json() };
-};
+  const [stdout, stderr, status] = yield* Effect.all(
+    [
+      Stream.mkString(Stream.decodeText(handle.stdout)),
+      Stream.mkString(Stream.decodeText(handle.stderr)),
+      handle.exitCode,
+    ],
+    { concurrency: "unbounded" },
+  );
+
+  return { stdout, stderr, status };
+}, Effect.scoped);
 
 describe("purchases is frozen in the normal build", () => {
   it("is source-controlled off, with no public operations or automation setting", () => {
@@ -47,138 +55,143 @@ describe("purchases is frozen in the normal build", () => {
       expect(operations).not.toHaveProperty(name);
     }
 
-    expect(operations.update_book!.input.fields).not.toHaveProperty("autoApplyReceipts");
-    expect(SKILL).not.toMatch(/create_receipt|create_product|item_spending|autoApplyReceipts/);
+    expect(operations).toHaveProperty("update_book");
+    expect(operations.update_book?.input.fields).not.toHaveProperty("autoApplyReceipts");
+    expect(SKILL).not.toMatch(/create_receipt|create_product|item_spending|autoApplyReceipts/u);
   });
 
-  it("does not publish purchase paths or the setting in OpenAPI", async () => {
-    const document = await (await fetch(`${server.url}/api/openapi.json`)).json();
-    const text = JSON.stringify(document);
-    expect(text).not.toMatch(/receipt-photos/);
+  it.effect(
+    "filters the connection used by stdio MCP and rejects unavailable calls before opening a book",
+    () =>
+      Effect.gen(function* filteredConnection() {
+        const fs = yield* FileSystem.FileSystem;
+        const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-no-purchases-" });
+        const connection = yield* connect({ home: scratch });
+        expect(connection.operations).not.toHaveProperty("create_receipt");
 
-    for (const operation of Object.values(receipts)) {
-      expect(document.paths).not.toHaveProperty(
-        `/api${operation.http.path.replaceAll(/:(\w+)/g, "{$1}")}`,
-      );
-    }
-  });
+        const failure = yield* connection
+          .run("create_receipt", receiptInput)
+          .pipe(Effect.asVoid, Effect.flip);
 
-  it("answers every frozen HTTP operation and the binary photo route with a JSON 404", async () => {
-    for (const operation of Object.values(receipts)) {
-      const path = operation.http.path.replaceAll(/:(\w+)/g, (_, key: string) =>
-        key === "book" ? "~" : "missing",
-      );
+        expect(failure._tag).toBe("InvalidRequest");
+        expect(yield* fs.readDirectory(scratch)).toEqual([]);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-      const response = await fetch(`${server.url}/api${path}`, {
-        method: operation.http.method,
-        ...(operation.http.method === "GET"
-          ? {}
-          : {
-              headers: { "content-type": "application/json" },
-              body: "{}",
-            }),
-      });
+  layer(Served.layer)((served) => {
+    served.effect("does not publish purchase paths or the setting in OpenAPI", () =>
+      Effect.gen(function* openApiWithoutPurchases() {
+        const { send } = yield* Served;
+        const response = yield* send("GET", "/api/openapi.json");
 
-      expect({ path, status: response.status }).toEqual({ path, status: 404 });
-      expect((await response.json())._tag).toBe("RouteNotFound");
-    }
+        const document = yield* Schema.decodeUnknownEffect(
+          Schema.Struct({ paths: Schema.Record(Schema.String, Schema.Json) }),
+        )(yield* response.json);
 
-    const response = await fetch(`${server.url}/api/books/~/receipt-photos/missing/file`);
-    expect(response.status).toBe(404);
-    expect((await response.json())._tag).toBe("RouteNotFound");
-  });
+        expect(yield* response.text).not.toMatch(/receipt-photos/u);
 
-  it("rejects the old automation input rather than silently dropping it", async () => {
-    const response = await fetch(`${server.url}/api/books/~`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ autoApplyReceipts: true }),
-    });
-
-    expect(response.status).toBe(400);
-    expect((await response.json())._tag).toBe("InvalidRequest");
-  });
-
-  it("does not advertise purchase tools or workflows in MCP", async () => {
-    const init = await rpc({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2025-06-18",
-        capabilities: {},
-        clientInfo: { name: "freeze-test", version: "1" },
-      },
-    });
-
-    expect(init.body.result.instructions).not.toContain("create_receipt");
-
-    const headers = {
-      "mcp-session-id": init.response.headers.get("mcp-session-id")!,
-      "mcp-protocol-version": "2025-06-18",
-    };
-
-    const listed = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }, headers);
-    const names = listed.body.result.tools.map((tool: { name: string }) => tool.name);
-    expect(names).toContain("create_transaction");
-
-    for (const name of Object.keys(receipts)) {
-      expect(names).not.toContain(name);
-    }
-
-    const called = await rpc(
-      {
-        jsonrpc: "2.0",
-        id: 3,
-        method: "tools/call",
-        params: {
-          name: "create_receipt",
-          arguments: { date: "2026-01-01", total: 100 },
-        },
-      },
-      headers,
+        for (const operation of Object.values(receipts)) {
+          expect(document.paths).not.toHaveProperty([
+            `/api${operation.http.path.replaceAll(/:(?<key>\w+)/gu, "{$<key>}")}`,
+          ]);
+        }
+      }),
     );
 
-    expect(called.body.error).toBeDefined();
-  });
+    served.effect(
+      "answers every frozen HTTP operation and the binary photo route with a JSON 404",
+      () =>
+        Effect.gen(function* frozenRoutes() {
+          const { send } = yield* Served;
 
-  it("filters the connection used by stdio MCP and rejects unavailable calls before opening a book", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "reeve-no-purchases-"));
-
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const connection = yield* connect({ home: scratch });
-            expect(connection.operations).not.toHaveProperty("create_receipt");
-
-            const failure = yield* Effect.flip(
-              connection.run("create_receipt", { date: "2026-01-01", total: 100 }),
+          for (const { http } of Object.values(receipts)) {
+            const path = http.path.replaceAll(/:(?<key>\w+)/gu, (_, key: string) =>
+              key === "book" ? "~" : "missing",
             );
 
-            expect(failure._tag).toBe("InvalidRequest");
-          }),
-        ),
-      );
-      expect(readdirSync(scratch)).toEqual([]);
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
+            const response = yield* send(
+              http.method,
+              `/api${path}`,
+              http.method === "GET" ? {} : { body: {} },
+            );
+
+            expect({ path, status: response.status }).toEqual({ path, status: 404 });
+            expect(yield* tagOf(response)).toBe("RouteNotFound");
+          }
+
+          const response = yield* send("GET", "/api/books/~/receipt-photos/missing/file");
+          expect(response.status).toBe(404);
+          expect(yield* tagOf(response)).toBe("RouteNotFound");
+        }),
+    );
+
+    served.effect("rejects the old automation input rather than silently dropping it", () =>
+      Effect.gen(function* oldAutomationInput() {
+        const { send } = yield* Served;
+
+        const response = yield* send("PATCH", "/api/books/~", {
+          body: { autoApplyReceipts: true },
+        });
+
+        expect(response.status).toBe(400);
+        expect(yield* tagOf(response)).toBe("InvalidRequest");
+      }),
+    );
+
+    served.effect("does not advertise purchase tools or workflows in MCP", () =>
+      Effect.gen(function* mcpWithoutPurchases() {
+        const { initialized, call } = yield* mcpSession;
+        expect(initialized.result?.instructions).toContain("create_transaction");
+        expect(initialized.result?.instructions).not.toContain("create_receipt");
+
+        const listed = yield* call("tools/list", {});
+        const names = listed.result?.tools?.map((tool) => tool.name);
+        expect(names).toContain("create_transaction");
+
+        for (const name of Object.keys(receipts)) {
+          expect(names).not.toContain(name);
+        }
+
+        const called = yield* call("tools/call", {
+          name: "create_receipt",
+          arguments: receiptInput,
+        });
+
+        expect(called.error).toBeDefined();
+      }),
+    );
+
+    served.effect(
+      "omits purchase commands from the real CLI",
+      () =>
+        Effect.gen(function* helpWithoutPurchases() {
+          const help = yield* runCli(["--help"]);
+          expect(help.stdout).toContain("transactions");
+          expect(help.stdout).not.toMatch(/receipts|products|items/u);
+        }),
+      CLI_START,
+    );
+
+    served.effect(
+      "omits purchase flags from the real CLI",
+      () =>
+        Effect.gen(function* flagsWithoutPurchases() {
+          const help = yield* runCli(["books", "update", "--help"]);
+          expect(help.status).toBe(0);
+          expect(help.stdout).not.toContain("auto-apply-receipts");
+        }),
+      CLI_START,
+    );
+
+    served.effect(
+      "refuses a purchase command in the real CLI",
+      () =>
+        Effect.gen(function* refusedCommand() {
+          const refused = yield* runCli(["receipts", "list"]);
+          expect(refused.status).not.toBe(0);
+          expect(refused.stderr).toMatch(/receipts/u);
+        }),
+      CLI_START,
+    );
   });
-
-  it("omits purchase commands and flags from the real CLI", async () => {
-    const cli = resolve("packages/cli/src/main.ts");
-
-    const run = (args: string[]) =>
-      promisify(execFile)(process.execPath, [cli, ...args], {
-        env: { ...process.env, REEVE_HOME: home },
-        timeout: 10_000,
-      });
-
-    const help = await run(["--help"]);
-    expect(help.stdout).toContain("transactions");
-    expect(help.stdout).not.toMatch(/receipts|products|items/);
-    expect((await run(["books", "update", "--help"])).stdout).not.toContain("auto-apply-receipts");
-    await expect(run(["receipts", "list"])).rejects.toThrow(/receipts/);
-  }, 20_000);
 });

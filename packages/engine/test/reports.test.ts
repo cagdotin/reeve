@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { Overrides, RuleCondition, BookInput, Scratch } from "./helpers.ts";
+import type { BookInput, Overrides, RuleCondition, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -14,7 +14,7 @@ beforeEach(() =>
 const setup = Effect.fnUntraced(function* setup() {
   const book = (yield* s.call("create_book", { name: "Reports" })).id;
   const groups = yield* s.call("list_categories", { book });
-  const usual = groups[0];
+  const [usual] = groups;
 
   const category = (name: string) =>
     groups.flatMap((g) => g.categories).find((c) => c.name === name);
@@ -547,14 +547,16 @@ describe("calendar", () => {
       });
       expect(present(month).days[19]).toMatchObject({ income: 8000, incomeSize: 100 });
 
-      const march = (yield* s.call("calendar_report", { book, start: "2026-03", end: "2026-03" }))
-        .months[0];
+      const {
+        months: [march],
+      } = yield* s.call("calendar_report", { book, start: "2026-03", end: "2026-03" });
 
       expect(present(march).days).toHaveLength(35);
     }),
   );
 });
-const custom = (book: string, input: Record<string, unknown>) =>
+
+const custom = (book: string, input: Partial<BookInput<"run_custom_report">>) =>
   s.call("run_custom_report", {
     book,
     isDateStatic: true,
@@ -616,7 +618,10 @@ describe("custom reports", () => {
       yield* tx({ date: "2026-02-05", amount: 5000, category: present(bills).id });
       yield* tx({ date: "2026-02-06", amount: 90_000, category: present(income).id });
 
-      const totals = Effect.fnUntraced(function* totals(balanceType: string, sortBy = "desc") {
+      const totals = Effect.fnUntraced(function* totals(
+        balanceType: NonNullable<BookInput<"run_custom_report">["balanceType"]>,
+        sortBy: BookInput<"run_custom_report">["sortBy"] = "desc",
+      ) {
         return (yield* custom(book, { balanceType, sortBy })).groups.map((g) => [
           g.name,
           g.totalTotals,
@@ -838,7 +843,10 @@ describe("custom reports", () => {
       });
       yield* tx({ date: "2026-03-04", amount: -1000, payee: "Grocer", category: present(food).id });
 
-      const total = Effect.fnUntraced(function* total(conditions: unknown[], conditionsOp = "and") {
+      const total = Effect.fnUntraced(function* total(
+        conditions: readonly RuleCondition[],
+        conditionsOp: "and" | "or" = "and",
+      ) {
         return (yield* custom(book, { conditions, conditionsOp })).totalDebts;
       });
 
@@ -1177,7 +1185,7 @@ describe("tags", () => {
       yield* tx({ date: "2026-01-01", amount: -100, notes: "#red#circle #red ##ignored" });
       yield* tx({ date: "2026-01-01", amount: -100, notes: "#circle #Red #$splurge" });
       const tags = yield* s.call("discover_tags", { book });
-      expect(tags.map((t) => t.tag).sort()).toEqual(["$splurge", "Red", "circle", "red"]);
+      expect(tags.map((t) => t.tag).toSorted()).toEqual(["$splurge", "Red", "circle", "red"]);
       expect(tags.find((t) => t.tag === "red")).toMatchObject({ id: red.id, count: 1 });
       expect(present(tags.find((t) => t.tag === "circle")).count).toBe(2);
     }),

@@ -1,4 +1,5 @@
-import { Predicate } from "effect";
+import { Schema } from "effect";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import type { BudgetType } from "@reeve/contract";
 import {
   currentMonth,
@@ -18,10 +19,12 @@ import type { TemplateEnv } from "./context.ts";
 import type {
   ScheduledTransaction,
   ScheduleStore,
-  StoredCondition,
   StoredSchedule,
   TransactionQuery,
 } from "./schedule.ts";
+import { rowReader } from "../db/rows.ts";
+import * as t from "../db/schema.ts";
+import { readableItems } from "../rules/store.ts";
 
 const IN_BUDGET = `EXISTS (
   SELECT 1 FROM postings q JOIN accounts b ON b.id = q.account_id
@@ -36,6 +39,15 @@ const CATEGORY_LINES = `
   SELECT p.transaction_id, p.category_id, -p.amount
   FROM postings p JOIN accounts a ON a.id = p.account_id
   WHERE p.category_id IS NOT NULL AND a.on_budget = 0 AND ${IN_BUDGET}`;
+
+const ScheduledRows = rowReader(
+  Schema.Struct({
+    date: Schema.Int,
+    amount: Schema.Int,
+    schedule: Schema.NullOr(Schema.String),
+    category: Schema.NullOr(Schema.String),
+  }),
+);
 
 const transactionsOf = (book: Book, query: TransactionQuery): ScheduledTransaction[] => {
   const where: string[] = [];
@@ -74,72 +86,71 @@ const transactionsOf = (book: Book, query: TransactionQuery): ScheduledTransacti
     params.push(dayToInt(query.before));
   }
 
-  const rows = book.client
-    .prepare(
-      `SELECT t.date AS date, x.amount AS amount, t.schedule_id AS schedule, x.category AS category
+  const statement = book.client.prepare(
+    `SELECT t.date AS date, x.amount AS amount, t.schedule_id AS schedule, x.category AS category
        FROM (${CATEGORY_LINES}) x JOIN transactions t ON t.id = x.tid
        ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
        ORDER BY t.date`,
-    )
-    .all(...params) as {
-    date: number;
-    amount: number;
-    schedule: string | null;
-    category: string | null;
-  }[];
+  );
 
-  return rows.map((row) => ({ ...row, date: intToDay(row.date) }));
+  return ScheduledRows.all(statement, ...params).map((row) => ({
+    ...row,
+    date: intToDay(row.date),
+  }));
 };
 
-const parseJson = (value: unknown): unknown =>
-  Predicate.isString(value) ? JSON.parse(value) : value;
+interface ScheduleRows {
+  readonly schedule: typeof t.schedules.$inferSelect;
+  readonly rule: typeof t.rules.$inferSelect;
+}
+
+const storedScheduleOf = ({ schedule, rule }: ScheduleRows): StoredSchedule => {
+  const { id, name, completed, nextDate } = schedule;
+  const { conditions, actions } = readableItems(rule);
+
+  return {
+    id,
+    name,
+    completed,
+    nextDate: nextDate === null ? null : intToDay(nextDate),
+    conditions,
+    actions,
+  };
+};
 
 export const bookSchedules = (book: Book): ScheduleStore => ({
   active: () =>
-    book.client
-      .prepare("SELECT id, name FROM schedules WHERE name IS NOT NULL ORDER BY created_at")
-      .all() as { id: string; name: string | null }[],
+    book.db
+      .select({ id: t.schedules.id, name: t.schedules.name })
+      .from(t.schedules)
+      .where(isNotNull(t.schedules.name))
+      .orderBy(t.schedules.createdAt)
+      .all(),
   find: (ref) => {
-    const by =
-      ref.scheduleId !== undefined && ref.scheduleId !== "" ? "s.id = ?" : "TRIM(s.name) = ?";
-
     const key = ref.scheduleId ?? ref.name;
 
-    if (key === undefined) {
-      return;
-    }
+    const named =
+      ref.scheduleId === undefined || ref.scheduleId === ""
+        ? sql`TRIM(${t.schedules.name}) = ${key}`
+        : eq(t.schedules.id, ref.scheduleId);
 
-    const row = book.client
-      .prepare(
-        `SELECT s.id, s.name, s.completed, s.next_date AS nextDate, r.conditions, r.actions
-         FROM schedules s JOIN rules r ON r.id = s.rule_id WHERE ${by} LIMIT 1`,
-      )
-      .get(key) as
-      | {
-          id: string;
-          name: string | null;
-          completed: number;
-          nextDate: number | null;
-          conditions: string;
-          actions: string;
-        }
-      | undefined;
+    const row =
+      key === undefined
+        ? undefined
+        : book.db
+            .select({ schedule: t.schedules, rule: t.rules })
+            .from(t.schedules)
+            .innerJoin(t.rules, eq(t.rules.id, t.schedules.ruleId))
+            .where(named)
+            .limit(1)
+            .get();
 
-    if (row === undefined) {
-      return;
-    }
-
-    return {
-      id: row.id,
-      name: row.name,
-      completed: Boolean(row.completed),
-      nextDate: row.nextDate === null ? null : intToDay(row.nextDate),
-      conditions: (parseJson(row.conditions) ?? []) as readonly StoredCondition[],
-      actions: (parseJson(row.actions) ?? []) as readonly unknown[],
-    } satisfies StoredSchedule;
+    return row === undefined ? undefined : storedScheduleOf(row);
   },
   transactions: (query) => transactionsOf(book, query),
 });
+
+const FirstMonth = rowReader(Schema.Struct({ month: Schema.NullOr(Schema.Int) }));
 
 const CELLS = [
   ["budget-", "budgeted"],
@@ -219,17 +230,22 @@ export const bookEnv = (book: Book, month: string): BookEnv => {
   const firstActivityMonth = (category: string, endMonth: string): string | null => {
     const end = monthToInt(endMonth);
 
-    const row = book.client
-      .prepare(
+    const { month: first } = FirstMonth.one(
+      book.client.prepare(
         `SELECT min(month) AS month FROM (
            SELECT month FROM budgets WHERE budget_type = ? AND category_id = ? AND month <= ?
            UNION ALL
            SELECT t.date / 100 FROM (${CATEGORY_LINES}) x JOIN transactions t ON t.id = x.tid
            WHERE x.category = ? AND t.date / 100 <= ?)`,
-      )
-      .get(type, category, end, category, end) as { month: number | null };
+      ),
+      type,
+      category,
+      end,
+      category,
+      end,
+    );
 
-    return row.month === null ? null : intToMonth(row.month);
+    return first === null ? null : intToMonth(first);
   };
 
   const now = today();

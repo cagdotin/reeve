@@ -22,9 +22,13 @@ const NOISE: readonly RegExp[] = [
 const HAS_LETTER = /\p{L}/u;
 
 export const withoutNoise = (text: string): string => {
-  const cleaned = NOISE.reduce((rest, pattern) => rest.replace(pattern, " "), text)
-    .replaceAll(/\s+/gu, " ")
-    .replaceAll(/^[\s.,:;/*-]+|[\s.,:;/-]+$/gu, "");
+  let rest = text;
+
+  for (const pattern of NOISE) {
+    rest = rest.replace(pattern, " ");
+  }
+
+  const cleaned = rest.replaceAll(/\s+/gu, " ").replaceAll(/^[\s.,:;/*-]+|[\s.,:;/-]+$/gu, "");
 
   return HAS_LETTER.test(cleaned) ? cleaned : text.trim();
 };

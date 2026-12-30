@@ -14,7 +14,7 @@
     "csv-stringify": "6.9.0",
     "date-fns": "4.4.0",
     "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.0.6",
+    "effect": "4.2.2",
     "handlebars": "4.7.10",
     "hyperformula": "3.5.0",
     "xml2js": "0.6.2"

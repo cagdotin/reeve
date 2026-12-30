@@ -1,0 +1,55 @@
+# Moving the web app to Effect UI
+
+The web app is being rewritten from React to Effect UI (`effect/ui`), so reeve is one Effect program
+from the ledger to the screen. This page says how, while it lasts. Delete it with the last React code.
+
+## Where things are
+
+| Path                                          | What                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------- |
+| `apps/web-next`, `packages/ui-next`           | The Effect UI app and its styled kit, under the whole fence         |
+| `apps/web`, `packages/ui`, `apps/landing/src` | The React code. It ships until the new app matches it               |
+| `oxlint.react.config.ts`                      | The rules reeve had before the fence, for the React folders only    |
+| `reactFolders` in `oxlint.config.ts`          | The folders the fence skips                                         |
+| `exemptUntilReactIsGone` in the canary test   | The three React `tsconfig.json` files that turn Effect's checks off |
+
+The React code only gets fixes a person needs now. New work goes into the new app.
+
+## What the new app keeps
+
+- **What people see and do.** Same pages, addresses, words, roles, accessible names, keys and saved
+  browser preferences. The rules in `docs/rules/` hold for both apps, `shell.md`,
+  `panes-and-alerts.md` and `look.md` above all.
+- **The look.** Tailwind and the tokens in `packages/ui/src/styles.css` stay, so class lists carry over.
+- **The proof.** The browser tests are the measure of parity. The same suite runs against either build:
+  `REEVE_E2E_WEB_DIR=<repo>/apps/web-next/dist pnpm test:e2e <files>`. A test changes only where it
+  leans on React or a React library's own markup, never on what a person sees.
+
+Purchases (receipts and products) is frozen and hidden, so its pages are not ported. The engine keeps
+it, and `docs/specs/purchases-reference.md` says how to bring it back.
+
+## How the new app is built
+
+octodo (`~/code/octodo/apps/web`) is the reference for structure, and the guides in
+`node_modules/effect/ai-docs/src/90_ui/` for the framework.
+
+- **Components** are Model, Messages, `update` and `view`. All state lives in Models or a provider;
+  effects run only as Commands, Queries, Subscriptions and mounts. No React, no state store, no `async`.
+- **Slices.** `src/<slice>/` has `services/`, `queries/` and `components/`; plain rules sit beside
+  them with their tests. Import across slices with `#`. Shared pieces without data are in
+  `src/components/`; styled wrappers around `effect/ui/kit` are in `packages/ui-next`.
+- **Data.** One `HttpApiClient` over the contract's `Api`. A read is a `UiHttpApi.QueryService`, a
+  write a `UiHttpApi.CommandService`. The change feed is a Subscription that refreshes a book's
+  queries, so a change from the CLI or an agent shows by itself. Components never fetch.
+- **Rules** both sides run come from `@reeve/contract/rules`. Money, dates and budget arithmetic are
+  never rewritten in the app.
+- **Tests.** Story for `update`, Scene for a view, Play where the kit or data is involved, properties
+  for rules. The browser suite keeps what needs a real browser: layout, scrolling, focus, dragging.
+
+## The end
+
+1. Every browser test passes against `apps/web-next`.
+2. `apps/web-next` and `packages/ui-next` take the names `apps/web` and `packages/ui`.
+3. The React folders, their dependencies, React Doctor, `oxlint.react.config.ts`, `lint:react`,
+   `typecheck:react`, `reactFolders`, `exemptUntilReactIsGone` and this page are deleted together.
+4. `docs/architecture.md`, `docs/rules/` and `AGENTS.md` describe the new app.

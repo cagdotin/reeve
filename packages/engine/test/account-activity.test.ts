@@ -11,7 +11,7 @@ let call: Scratch["call"];
 beforeEach(() =>
   Effect.gen(function* setUp() {
     env = yield* scratch;
-    call = env.call;
+    ({ call } = env);
   }),
 );
 
@@ -20,7 +20,8 @@ const month = currentMonth();
 const day = (monthsAgo: number, dayOfMonth = 10) =>
   `${addMonths(month, -monthsAgo)}-${String(dayOfMonth).padStart(2, "0")}`;
 
-const category = Effect.fnUntraced(function* category(index = 0, income = false) {
+const category = Effect.fnUntraced(function* category(given?: number, income = false) {
+  const index = given ?? 0;
   const groups = yield* call("list_categories", {});
 
   return present(
@@ -471,7 +472,7 @@ describe("account_activity", () => {
         payee: "Next",
       });
       const queue = yield* call("account_activity", { uncategorized: true });
-      expect(queue.months.reduce((sum: number, row: any) => sum + row.count, 0)).toBe(2);
+      expect(queue.months.reduce((sum, row) => sum + row.count, 0)).toBe(2);
       expect(queue.period).toMatchObject({ out: 3000, count: 2 });
       expect(queue.payees.map((row) => row.name).toSorted()).toEqual(["Next", "Now"]);
       expect(present(queue.accounts[0]).count).toBe(2);
@@ -500,7 +501,7 @@ describe("account_activity", () => {
 
       expect(queue.id).toBeTruthy();
       const waiting = yield* call("account_activity", { uncategorized: true });
-      expect(waiting.months.reduce((sum: number, row: any) => sum + row.count, 0)).toBe(1);
+      expect(waiting.months.reduce((sum, row) => sum + row.count, 0)).toBe(1);
       expect(waiting.period).toMatchObject({ out: 100, count: 1 });
     }),
   );
@@ -512,7 +513,7 @@ describe("account_activity", () => {
       expect(empty.earliest).toBeNull();
       expect(empty.period).toMatchObject({ from: null, to: null, in: 0 });
       const error = yield* env.fails("account_activity", { account: "nope" });
-      expect(String(error._tag ?? error)).toMatch(/NotFound/);
+      expect(error._tag).toMatch(/NotFound/u);
     }),
   );
 });

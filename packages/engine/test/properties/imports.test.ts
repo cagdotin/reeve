@@ -5,10 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { runsOr, SEED } from "./budget.ts";
 import { runSequence } from "./run.ts";
 import { stepArbitrary } from "./steps.ts";
-import { dumpDifference, freezeOnlyDate, openWorld, thawClock } from "./world.ts";
+import { dumpDifference, dumpedRows, freezeOnlyDate, openWorld, thawClock } from "./world.ts";
 import type { World } from "./world.ts";
 import { checkProperty, platform, present } from "../helpers.ts";
-import type { RuleAction, RuleCondition } from "../helpers.ts";
+import type { Output, RuleAction, RuleCondition } from "../helpers.ts";
 
 const NEVER = 3_600_000;
 
@@ -97,16 +97,17 @@ const FILES: Record<Exclude<Format, "rows">, (rows: readonly Row[]) => object> =
   }),
 };
 
+const bankRow = (each: Row) => {
+  const plain = { date: dayOf(each), amount: each.amount, payee: each.payee };
+  const noted = each.notes === null ? plain : { ...plain, notes: each.notes };
+
+  return each.id === null ? noted : { ...noted, importedId: each.id };
+};
+
 const importInput = (format: Format, rows: readonly Row[]) =>
   format === "rows"
     ? {
-        rows: rows.map((each) => ({
-          date: dayOf(each),
-          amount: each.amount,
-          payee: each.payee,
-          ...(each.notes === null ? {} : { notes: each.notes }),
-          ...(each.id === null ? {} : { importedId: each.id }),
-        })),
+        rows: rows.map(bankRow),
       }
     : FILES[format](rows);
 
@@ -120,14 +121,12 @@ const addRule = Effect.fnUntraced(function* addRule(
   const conditions: RuleCondition[] = [{ op: "contains", field: "imported_payee", value: "e" }];
   const payee = kind === "rename" ? (yield* world.call("create_payee", { name: "Shop" })).id : null;
 
-  const actionsByKind: Partial<Record<string, RuleAction[]>> = {
-    rename: [{ op: "set", field: "payee", value: payee }],
-    category: [{ op: "set", field: "category", value: categories[0] }],
-    notes: [{ op: "append-notes", value: " ruled" }],
-    delete: [{ op: "delete-transaction" }],
-  };
-
-  const actions = actionsByKind[kind];
+  const actions = new Map<string, RuleAction[]>([
+    ["rename", [{ op: "set", field: "payee", value: payee }]],
+    ["category", [{ op: "set", field: "category", value: categories[0] }]],
+    ["notes", [{ op: "append-notes", value: " ruled" }]],
+    ["delete", [{ op: "delete-transaction" }]],
+  ]).get(kind);
 
   if (actions !== undefined) {
     yield* world.call("create_rule", { conditions, actions, recategorize: false });
@@ -161,12 +160,9 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
   const account = (yield* world.call("create_account", { name: "Checking" })).id;
 
   for (const [each, named] of already) {
-    yield* world.call("create_transaction", {
-      date: dayOf(each),
-      account,
-      amount: each.amount,
-      ...(named ? { payee: each.payee } : {}),
-    });
+    const unnamed = { date: dayOf(each), account, amount: each.amount };
+
+    yield* world.call("create_transaction", named ? { ...unnamed, payee: each.payee } : unnamed);
   }
 
   yield* addRule(world, rule, yield* withCategories(world));
@@ -251,7 +247,7 @@ const money = fc.integer({ min: -100_000_000, max: 100_000_000 });
 const exported = fc.record({
   day: fc.integer({ min: 1, max: 28 }),
   amount: money,
-  shape: fc.constantFrom("uncategorized", "category", "transfer", "split"),
+  kind: fc.constantFrom("uncategorized", "category", "transfer", "split"),
   payee: fc.option(fc.constantFrom("Rewe", "=SUM(A1)", "-minus", "Aldi, Süd"), { nil: null }),
   notes: fc.option(fc.constantFrom("lunch", "+1 more", 'say "hi"'), { nil: null }),
   cleared: fc.boolean(),
@@ -268,19 +264,17 @@ const addExported = Effect.fnUntraced(function* addExported(
 ) {
   const third = Math.trunc(each.amount / 3);
 
-  const lines =
-    each.shape === "split"
-      ? {
-          splits: [
-            { amount: third, category: present(categories[0]) },
-            { amount: each.amount - third, category: present(categories[1]), memo: "rest" },
-          ],
-        }
-      : each.shape === "category"
-        ? { category: present(categories[2]) }
-        : each.shape === "transfer"
-          ? { transferAccount: other }
-          : {};
+  const lines = {
+    uncategorized: {},
+    category: { category: present(categories[2]) },
+    transfer: { transferAccount: other },
+    split: {
+      splits: [
+        { amount: third, category: present(categories[0]) },
+        { amount: each.amount - third, category: present(categories[1]), memo: "rest" },
+      ],
+    },
+  }[each.kind];
 
   yield* world.call("create_transaction", {
     date: `2026-06-${String(each.day).padStart(2, "0")}`,
@@ -293,7 +287,7 @@ const addExported = Effect.fnUntraced(function* addExported(
   });
 });
 
-const daily = (rows: readonly any[]) => {
+const daily = (rows: Output<"list_transactions">["rows"]) => {
   const days = new Map<string, number>();
 
   for (const each of rows) {
@@ -360,7 +354,7 @@ describe("exporting and importing back", () => {
             const categories = yield* withCategories(world);
 
             for (const each of drawn) {
-              if (each.shape !== "split") {
+              if (each.kind !== "split") {
                 yield* addExported(world, account, other, categories, each);
               }
             }
@@ -401,7 +395,7 @@ describe("exporting and importing back", () => {
             const folder = yield* files.makeTempDirectoryScoped({ prefix: "reeve-backup-" });
 
             yield* runSequence(drawn, new Map(), (world) =>
-              Effect.gen(function* aBookSBackupRestoresEvery() {
+              Effect.gen(function* restoresWhatItBacksUp() {
                 const backup = path.join(folder, "backup.sqlite");
                 yield* world.call("export_book", { path: backup });
 
@@ -423,7 +417,7 @@ describe("exporting and importing back", () => {
                     continue;
                   }
 
-                  const source = (JSON.parse(present(original[table])) as any[]).map(
+                  const source = dumpedRows(present(original[table])).map(
                     ({ _rowid, ...each }) => each,
                   );
 

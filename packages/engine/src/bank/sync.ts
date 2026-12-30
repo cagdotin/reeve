@@ -2,7 +2,7 @@ import type { BankError } from "@reeve/contract";
 import type { BankLinkStatus, BankSyncResult } from "@reeve/contract/catalog";
 import { addDays, dayToInt, intToDay, today } from "@reeve/contract/rules";
 import { and, eq, inArray, isNull, notInArray, sum } from "drizzle-orm";
-import { DateTime, Effect, Schema } from "effect";
+import { DateTime, Effect, Option, pipe, Result, Schema } from "effect";
 import { systemAccount } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Books } from "../books.ts";
@@ -182,20 +182,24 @@ const planLines = (
 
   const ids = lineIds(readable.map(({ decoded }) => decoded));
 
-  const rows: BankRow[] = readable
-    .map(({ row, raw }, index) => ({
-      ...row,
-      importedId: defined(ids[index]),
-      counterpartyAccount: counterpartyAccount(raw),
-      kept: {
-        source: "bank" as const,
-        bank: { name: context.bank.name, country: context.bank.country },
-        currency: context.currency,
-        line: raw,
-      },
-    }))
-    .filter((row) => lineDay(row) >= context.start)
-    .map((row, index) => ({ ...row, index }));
+  const rows: BankRow[] = [];
+
+  for (const [position, { row, raw }] of readable.entries()) {
+    if (lineDay(row) >= context.start) {
+      rows.push({
+        ...row,
+        index: rows.length,
+        importedId: defined(ids[position]),
+        counterpartyAccount: counterpartyAccount(raw),
+        kept: {
+          source: "bank",
+          bank: { name: context.bank.name, country: context.bank.country },
+          currency: context.currency,
+          line: raw,
+        },
+      });
+    }
+  }
 
   return { rows, refused: lines.length - readable.length };
 };
@@ -221,6 +225,8 @@ const keepLines = (book: Book, account: string, rows: readonly BankRow[], result
   }
 };
 
+const decodeTransaction = Schema.decodeUnknownOption(ProviderTransaction);
+
 export const restoreLines = (book: Book, account: string, importedIds: readonly string[]) => {
   const seen = and(
     eq(t.seenImports.accountId, account),
@@ -237,9 +243,9 @@ export const restoreLines = (book: Book, account: string, importedIds: readonly 
         return [];
       }
 
-      const decoded = Schema.decodeUnknownOption(ProviderTransaction)(kept.line);
+      const decoded = decodeTransaction(kept.line);
 
-      if (decoded._tag === "None") {
+      if (Option.isNone(decoded)) {
         return [];
       }
 
@@ -266,170 +272,25 @@ export const restoreLines = (book: Book, account: string, importedIds: readonly 
   importRows(book, account, rows, { reconcile: true, titleCase: true, dryRun: false });
 };
 
-const syncOne = (
+const syncOne = Effect.fnUntraced(function* syncOne(
   book: Book,
   books: Books["Service"],
   account: string,
   force: boolean,
-): Effect.Effect<BankSyncResult, DomainError> =>
-  Effect.gen(function* syncOne() {
-    const now = nowMillis();
-    const claimed = yield* runQuietly(books, book, () => claim(book, account, force, now));
+): Effect.fn.Return<BankSyncResult, DomainError> {
+  const now = nowMillis();
+  const claimed = yield* runQuietly(books, book, () => claim(book, account, force, now));
 
-    if (claimed.kind === "refused") {
-      return claimed.result;
-    }
+  if (claimed.kind === "refused") {
+    return claimed.result;
+  }
 
-    const { link, bank, first } = claimed;
+  const { link, bank, first } = claimed;
 
-    const credentials = readCredentials(homeOfBook(book.file));
+  const credentials = readCredentials(homeOfBook(book.file));
 
-    if (credentials === null) {
-      const message = "No Enable Banking key is set up on this computer";
-      yield* runQuietly(books, book, () =>
-        setLink(book, account, {
-          syncStartedAt: null,
-          status: "failed",
-          statusMessage: message,
-          retryAfter: nowMillis() + RETRY_WAIT_MS,
-        }),
-      );
-
-      return untouched(link, "failed", message);
-    }
-
-    const client = bankClient(credentials);
-    const latest = today();
-    const window = dayToInt(addDays(latest, -WINDOW_DAYS));
-    const from = first ? link.historyStart : Math.max(link.historyStart, window);
-
-    const fetched = yield* Effect.result(
-      Effect.all({
-        lines: client.transactions({
-          account: link.providerAccountId,
-          from: intToDay(from),
-          to: latest,
-          longest: first,
-        }),
-        balances: client
-          .balances(link.providerAccountId)
-          .pipe(Effect.orElseSucceed((): readonly ProviderBalance[] => [])),
-      }),
-    );
-
-    if (fetched._tag === "Failure") {
-      const error = fetched.failure;
-      const status = statusOfError(error);
-      yield* runQuietly(books, book, () => {
-        setLink(book, account, {
-          syncStartedAt: null,
-          status,
-          statusMessage: error.message,
-          retryAfter: nowMillis() + RETRY_WAIT_MS,
-        });
-
-        if (status === "reauth_required") {
-          book.db
-            .update(bankConnections)
-            .set({ status: "expired" })
-            .where(eq(bankConnections.id, link.connectionId))
-            .run();
-        }
-      });
-
-      return untouched(link, status, error.message);
-    }
-
-    const applying = Effect.gen(function* applying() {
-      const { lines, balances } = fetched.success;
-
-      const { rows, refused } = planLines(lines, {
-        bank,
-        currency: link.currency,
-        start: link.historyStart,
-      });
-
-      const balance = pickBalance(balances, link.currency);
-      const options = { reconcile: true, titleCase: true, linked: true };
-
-      const preview = yield* runInBook(books, book, true, () =>
-        importRows(book, account, rows, { ...options, dryRun: true }),
-      );
-
-      const previewOf = (status: string) => countOf(preview.rows, status);
-
-      const startingFrom =
-        first && balance !== null && isBookedBalance(balance.type) ? balance : null;
-
-      const writes = previewOf("new") + previewOf("update") > 0 || startingFrom !== null;
-
-      const finish = (result: { readonly rows: readonly { readonly status: string }[] }) => {
-        const conflicts = countOf(result.rows, "conflict") + refused;
-        const status: BankLinkStatus = conflicts > 0 ? "attention" : "ok";
-
-        const message =
-          conflicts > 0
-            ? `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`
-            : null;
-
-        setLink(book, account, {
-          syncStartedAt: null,
-          retryAfter: null,
-          status,
-          statusMessage: message,
-          lastSyncedAt: nowMillis(),
-          ...(balance === null
-            ? {}
-            : {
-                bankBalance: balance.amount,
-                bankBalanceType: balance.type,
-                bankBalanceAt: nowMillis(),
-              }),
-        });
-
-        return { status, message, conflicts };
-      };
-
-      const applied = yield* writes
-        ? runInBook(books, book, false, () => {
-            const empty = noPosting(book, account);
-            const result = importRows(book, account, rows, { ...options, dryRun: false });
-            keepLines(book, account, rows, result);
-
-            if (empty && startingFrom !== null) {
-              addStartingBalance(book, account, rows, startingFrom.amount);
-            }
-
-            return { result, ...finish(result) };
-          })
-        : runQuietly(books, book, () => {
-            keepLines(book, account, rows, preview);
-
-            return { result: preview, ...finish(preview) };
-          });
-
-      const { result, status, message, conflicts } = applied;
-
-      return {
-        account,
-        status,
-        message,
-        added: countOf(result.rows, "new"),
-        updated: countOf(result.rows, "update"),
-        unchanged: countOf(result.rows, "duplicate"),
-        dismissed: countOf(result.rows, "dismissed"),
-        conflicts,
-        bankBalance: balance?.amount ?? link.bankBalance,
-      };
-    });
-
-    const outcome = yield* Effect.result(applying);
-
-    if (outcome._tag === "Success") {
-      return outcome.success;
-    }
-
-    const message = `The lines could not be saved: ${outcome.failure.message}`;
+  if (credentials === null) {
+    const message = "No Enable Banking key is set up on this computer";
     yield* runQuietly(books, book, () =>
       setLink(book, account, {
         syncStartedAt: null,
@@ -440,7 +301,157 @@ const syncOne = (
     );
 
     return untouched(link, "failed", message);
+  }
+
+  const client = bankClient(credentials);
+  const latest = today();
+  const window = dayToInt(addDays(latest, -WINDOW_DAYS));
+  const from = first ? link.historyStart : Math.max(link.historyStart, window);
+
+  const fetched = yield* Effect.result(
+    Effect.all({
+      lines: client.transactions({
+        account: link.providerAccountId,
+        from: intToDay(from),
+        to: latest,
+        longest: first,
+      }),
+      balances: client
+        .balances(link.providerAccountId)
+        .pipe(Effect.orElseSucceed((): readonly ProviderBalance[] => [])),
+    }),
+  );
+
+  if (Result.isFailure(fetched)) {
+    const error = fetched.failure;
+    const status = statusOfError(error);
+    yield* runQuietly(books, book, () => {
+      setLink(book, account, {
+        syncStartedAt: null,
+        status,
+        statusMessage: error.message,
+        retryAfter: nowMillis() + RETRY_WAIT_MS,
+      });
+
+      if (status === "reauth_required") {
+        book.db
+          .update(bankConnections)
+          .set({ status: "expired" })
+          .where(eq(bankConnections.id, link.connectionId))
+          .run();
+      }
+    });
+
+    return untouched(link, status, error.message);
+  }
+
+  const applying = Effect.gen(function* applying() {
+    const { lines, balances } = fetched.success;
+
+    const { rows, refused } = planLines(lines, {
+      bank,
+      currency: link.currency,
+      start: link.historyStart,
+    });
+
+    const balance = pickBalance(balances, link.currency);
+    const options = { reconcile: true, titleCase: true, linked: true };
+
+    const preview = yield* runInBook(books, book, true, () =>
+      importRows(book, account, rows, { ...options, dryRun: true }),
+    );
+
+    const previewOf = (status: string) => countOf(preview.rows, status);
+
+    const startingFrom =
+      first && balance !== null && isBookedBalance(balance.type) ? balance : null;
+
+    const writes = previewOf("new") + previewOf("update") > 0 || startingFrom !== null;
+
+    const finish = (result: { readonly rows: readonly { readonly status: string }[] }) => {
+      const conflicts = countOf(result.rows, "conflict") + refused;
+      const status: BankLinkStatus = conflicts > 0 ? "attention" : "ok";
+
+      const message =
+        conflicts > 0
+          ? `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`
+          : null;
+
+      const synced = {
+        syncStartedAt: null,
+        retryAfter: null,
+        status,
+        statusMessage: message,
+        lastSyncedAt: nowMillis(),
+      };
+
+      setLink(
+        book,
+        account,
+        balance === null
+          ? synced
+          : {
+              ...synced,
+              bankBalance: balance.amount,
+              bankBalanceType: balance.type,
+              bankBalanceAt: nowMillis(),
+            },
+      );
+
+      return { status, message, conflicts };
+    };
+
+    const applied = yield* writes
+      ? runInBook(books, book, false, () => {
+          const empty = noPosting(book, account);
+          const result = importRows(book, account, rows, { ...options, dryRun: false });
+          keepLines(book, account, rows, result);
+
+          if (empty && startingFrom !== null) {
+            addStartingBalance(book, account, rows, startingFrom.amount);
+          }
+
+          return { result, ...finish(result) };
+        })
+      : runQuietly(books, book, () => {
+          keepLines(book, account, rows, preview);
+
+          return { result: preview, ...finish(preview) };
+        });
+
+    const { result, status, message, conflicts } = applied;
+
+    return {
+      account,
+      status,
+      message,
+      added: countOf(result.rows, "new"),
+      updated: countOf(result.rows, "update"),
+      unchanged: countOf(result.rows, "duplicate"),
+      dismissed: countOf(result.rows, "dismissed"),
+      conflicts,
+      bankBalance: balance?.amount ?? link.bankBalance,
+    };
   });
+
+  const outcome = yield* Effect.result(applying);
+
+  if (Result.isSuccess(outcome)) {
+    return outcome.success;
+  }
+
+  const message = `The lines could not be saved: ${outcome.failure.message}`;
+  yield* runQuietly(books, book, () =>
+    setLink(book, account, {
+      syncStartedAt: null,
+      status: "failed",
+      statusMessage: message,
+      retryAfter: nowMillis() + RETRY_WAIT_MS,
+    }),
+  );
+
+  return untouched(link, "failed", message);
+});
 
 const addStartingBalance = (
   book: Book,
@@ -460,7 +471,14 @@ const addStartingBalance = (
     return;
   }
 
-  const oldest = rows.reduce((day, row) => (row.date < day ? row.date : day), today());
+  let oldest = today();
+
+  for (const row of rows) {
+    if (row.date < oldest) {
+      oldest = row.date;
+    }
+  }
+
   insertTransaction(book.db, {
     date: addDays(oldest, -1),
     payee: "Starting Balance",
@@ -488,7 +506,8 @@ export const syncAccounts = Effect.fnUntraced(function* syncAccounts(
         )
       : [input.account];
 
-  return yield* Effect.forEach(accounts, (account) =>
-    syncOne(book, books, account, input.force ?? false),
+  return yield* pipe(
+    accounts,
+    Effect.forEach((account) => syncOne(book, books, account, input.force ?? false)),
   );
 });

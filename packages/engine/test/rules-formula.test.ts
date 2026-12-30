@@ -1,9 +1,9 @@
-import { Effect } from "effect";
 import { beforeEach, describe, expect, it, test } from "@effect/vitest";
 import { Action } from "../src/rules/action.ts";
 import { getValidOps, isValidOp } from "../src/rules/fields.ts";
 import { executeFormula, setFormulaPreferences } from "../src/rules/formula.ts";
 import { Rule } from "../src/rules/rule.ts";
+
 const splitRule = (formula: string) =>
   new Rule({
     conditionsOp: "and",
@@ -44,7 +44,7 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
     });
 
     it("should execute a simple math formula", () => {
-      const transaction: Record<string, any> = { amount: 500 };
+      const transaction = { amount: 500 };
       const result = executeFormula("=100 + 200", transaction);
 
       expect(result).toBe(300);
@@ -58,7 +58,7 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
     });
 
     it("should provide amount and parent_amount as amounts, not integers", () => {
-      const transaction: Record<string, any> = {
+      const transaction = {
         amount: -4567,
         parent_amount: 20_000,
       };
@@ -68,7 +68,7 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
     });
 
     it("should leave non-monetary numeric fields alone", () => {
-      const transaction: Record<string, any> = {
+      const transaction = {
         amount: 100,
         sort_order: 1234,
       };
@@ -115,8 +115,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const transaction = { date: "2024-01-01" };
       const result = executeFormula('=TEXT(today,"YYYY-MM-DD")', transaction);
 
-      expect(typeof result, "Should be a date string in YYYY-MM-DD format").toBe("string");
-      expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(result, "Should be a date string in YYYY-MM-DD format").toBeTypeOf("string");
+      expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
     });
 
     it("should throw error for invalid formula", () => {
@@ -136,7 +136,7 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
     });
 
     it("should support balance field variable", () => {
-      const transaction: Record<string, any> = {
+      const transaction = {
         balance: 1500,
         notes: "original",
       };
@@ -147,7 +147,7 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
     });
 
     it("should support BALANCE_OF with prefetched map", () => {
-      const transaction: Record<string, any> = {
+      const transaction = {
         notes: "original",
         _balanceOfPrefetched: new Map([
           ["Savings", 50_000],
@@ -167,7 +167,7 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
     });
 
     it("should return 0 for BALANCE_OF when literal missing from prefetch map", () => {
-      const transaction: Record<string, any> = {
+      const transaction = {
         amount: 100,
         _balanceOfPrefetched: new Map(),
       };
@@ -499,6 +499,7 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       expect(transaction.notes).toBe("fallback");
     });
   });
+
   const parent = {
     id: "parent",
     account: "source-account",
@@ -525,20 +526,18 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       });
     });
 
-    it.effect("parses a decimal amount from parent notes using native functions", () =>
-      Effect.gen(function* parsesADecimalAmountFromParent() {
-        const result = splitRule(
-          '=-VALUE(MID(parent_notes, SEARCH("ITEM: ", parent_notes)+6, SEARCH("USD", parent_notes, SEARCH("ITEM: ", parent_notes))-SEARCH("ITEM: ", parent_notes)-6))',
-        ).apply(parent);
+    it("parses a decimal amount from parent notes using native functions", () => {
+      const result = splitRule(
+        '=-VALUE(MID(parent_notes, SEARCH("ITEM: ", parent_notes)+6, SEARCH("USD", parent_notes, SEARCH("ITEM: ", parent_notes))-SEARCH("ITEM: ", parent_notes)-6))',
+      ).apply(parent);
 
-        expect(result).toMatchObject({
-          ...parent,
-          payee: null,
-          is_parent: true,
-          subtransactions: [{ amount: -2550 }, { amount: -450 }],
-        });
-      }),
-    );
+      expect(result).toMatchObject({
+        ...parent,
+        payee: null,
+        is_parent: true,
+        subtransactions: [{ amount: -2550 }, { amount: -450 }],
+      });
+    });
 
     test.each(["parent_imported_payee", "parent_payee", "parent_account"] as const)(
       "exposes %s without overwriting child fields",

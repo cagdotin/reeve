@@ -9,6 +9,6 @@
   "dependencies": {
     "@reeve/contract": "workspace:*",
     "@reeve/engine": "workspace:*",
-    "effect": "4.0.6"
+    "effect": "4.2.2"
   }
 }

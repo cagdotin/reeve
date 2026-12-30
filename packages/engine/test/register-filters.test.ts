@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { currentMonth, firstDay } from "@reeve/contract/rules";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
+import type { BookInput, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -41,8 +41,12 @@ const setup = Effect.fnUntraced(function* setup() {
     (yield* s.call("list_payees", { book })).map((p) => [p.name, p.id] as const),
   );
 
-  const payeesOf = Effect.fnUntraced(function* payeesOf(input: object) {
-    return (yield* s.call("list_transactions", { book, ...input })).rows.map((r) => r.payee).sort();
+  const payeesOf = Effect.fnUntraced(function* payeesOf(
+    input: Partial<BookInput<"list_transactions">>,
+  ) {
+    return (yield* s.call("list_transactions", { book, ...input })).rows
+      .map((r) => r.payee)
+      .toSorted((a, b) => String(a).localeCompare(String(b)));
   });
 
   return { book, food, bills, checking, card, payees, payeesOf };
@@ -65,9 +69,11 @@ describe("register filters", () => {
           "Grocer",
           "Power Co",
         ]);
-        expect(yield* payeesOf({ payees: [payees.get("Grocer"), payees.get("Power Co")] })).toEqual(
-          ["Grocer", "Power Co"],
-        );
+        expect(
+          yield* payeesOf({
+            payees: [present(payees.get("Grocer")), present(payees.get("Power Co"))],
+          }),
+        ).toEqual(["Grocer", "Power Co"]);
         expect(yield* payeesOf({ categories: [food], accounts: [card] })).toEqual(["Bakery"]);
         expect(yield* payeesOf({ categories: [] })).toEqual([]);
       }),

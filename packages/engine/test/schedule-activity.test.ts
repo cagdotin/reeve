@@ -21,7 +21,9 @@ describe("`schedule_activity` on 2024-06-10: what is coming, what it costs, and 
   const spend = (date: string, amount: number, payee = "Landlord", account = checking) =>
     s.call("create_transaction", { book, account, date, amount, payee });
 
-  const activity = Effect.fnUntraced(function* activity(input: Record<string, unknown> = {}) {
+  const activity = Effect.fnUntraced(function* activity(
+    input: Partial<BookInput<"schedule_activity">> = {},
+  ) {
     return yield* s.call("schedule_activity", { book, ...input });
   });
 
@@ -515,23 +517,23 @@ describe("`schedule_activity` on 2024-06-10: what is coming, what it costs, and 
     );
   });
 
+  const charge = (date: string, amount: number) => spend(date, amount, "Netflix");
+
+  const netflix = (
+    amountOp: NonNullable<ScheduleDraft["amountOp"]>,
+    amount: number,
+    extra: Partial<ScheduleDraft> = {},
+  ) =>
+    schedule({
+      payee: "Netflix",
+      amount,
+      amountOp,
+      date: "2024-01-15",
+      frequency: "monthly",
+      ...extra,
+    });
+
   describe("charged differently", () => {
-    const netflix = (
-      amountOp: NonNullable<ScheduleDraft["amountOp"]>,
-      amount: number,
-      extra: Partial<ScheduleDraft> = {},
-    ) =>
-      schedule({
-        payee: "Netflix",
-        amount,
-        amountOp,
-        date: "2024-01-15",
-        frequency: "monthly",
-        ...extra,
-      });
-
-    const charge = (date: string, amount: number) => spend(date, amount, "Netflix");
-
     it.effect("flags charges that settled away from an exact amount", () =>
       Effect.gen(function* flagsChargesThatSettledAwayFrom() {
         const { id } = yield* netflix("is", -1000);

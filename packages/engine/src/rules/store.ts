@@ -1,68 +1,173 @@
 import { Schema, Predicate } from "effect";
-import type { RuleAction, RuleCondition, RuleEntity, RuleStage } from "./types.ts";
+import { ruleCategory } from "@reeve/contract/rules";
+import type {
+  RuleAction,
+  RuleCondition,
+  RuleEntity,
+  RuleStage,
+  StoredAction,
+  StoredCondition,
+  StoredRule,
+} from "./types.ts";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
-import { RuleError } from "./condition.ts";
+import { assert, RuleError } from "./rule-error.ts";
 import { Rule } from "./rule.ts";
 import type { ActionData, ConditionData, Stage } from "./rule.ts";
+import type { ConditionOptions } from "./condition.ts";
+import { idsIn, ruleValueOf } from "./value.ts";
 import { nowMillis } from "../clock.ts";
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 type RuleRow = typeof t.rules.$inferSelect;
 
-export const conditionData = (condition: RuleCondition | ConditionData): ConditionData => {
-  if (condition.field === "amount_inflow") {
-    return { op: condition.op, field: "amount", value: condition.value, options: { inflow: true } };
-  }
+const isStoredAction = (item: unknown): item is StoredAction =>
+  Predicate.hasProperty(item, "op") && Predicate.isString(item.op);
 
-  if (condition.field === "amount_outflow") {
-    return {
-      op: condition.op,
-      field: "amount",
-      value: condition.value,
-      options: { outflow: true },
-    };
-  }
+const isStoredCondition = (item: unknown): item is StoredCondition =>
+  isStoredAction(item) && Predicate.isString(item.field);
 
-  return condition;
+export interface RuleColumns extends Pick<StoredRule, "stage" | "conditionsOp"> {
+  readonly id?: string;
+  readonly conditions: unknown;
+  readonly actions: unknown;
+}
+
+const storedConditions = ({ conditions }: RuleColumns): readonly StoredCondition[] => {
+  assert(Array.isArray(conditions), "internal", "The rule's stored conditions are not a list");
+
+  const items: readonly unknown[] = conditions;
+
+  return items.map((item) => {
+    const field = Predicate.hasProperty(item, "field") ? item.field : undefined;
+    assert(isStoredCondition(item), "internal", `Invalid condition field: ${String(field)}`);
+
+    return item;
+  });
 };
 
-export const actionData = (action: RuleAction): ActionData => {
-  switch (action.op) {
-    case "set": {
-      return {
-        op: "set",
-        field: action.field,
-        value: action.value,
-        options: {
-          ...(action.template === undefined ? {} : { template: action.template }),
-          ...(action.formula === undefined ? {} : { formula: action.formula }),
-          ...(action.splitIndex === undefined ? {} : { splitIndex: action.splitIndex }),
-        },
-      };
+const storedActions = ({ actions }: RuleColumns): readonly StoredAction[] => {
+  assert(Array.isArray(actions), "internal", "The rule's stored actions are not a list");
+
+  const items: readonly unknown[] = actions;
+
+  return items.map((item) => {
+    const op = Predicate.hasProperty(item, "op") ? item.op : undefined;
+    assert(isStoredAction(item), "internal", `Invalid action operation: ${String(op)}`);
+
+    return item;
+  });
+};
+
+const orNull = <A>(read: () => A): A | null => {
+  try {
+    return read();
+  } catch (error) {
+    if (Schema.is(RuleError)(error)) {
+      return null;
     }
 
-    case "set-split-amount": {
-      return {
-        op: "set-split-amount",
-        value: action.value,
-        options: {
-          splitIndex: action.splitIndex,
-          method: action.method,
-          ...(action.formula === undefined ? {} : { formula: action.formula }),
-        },
-      };
-    }
-
-    case "delete-transaction": {
-      return { op: action.op };
-    }
-
-    default: {
-      return { op: action.op, value: action.value };
-    }
+    throw error;
   }
+};
+
+export const readRule = (row: RuleRow): StoredRule | null =>
+  orNull(() => ({
+    id: row.id,
+    stage: row.stage,
+    conditionsOp: row.conditionsOp,
+    conditions: storedConditions(row),
+    actions: storedActions(row),
+  }));
+
+export const readableItems = (row: RuleRow): StoredRule => ({
+  id: row.id,
+  stage: row.stage,
+  conditionsOp: row.conditionsOp,
+  conditions: Array.isArray(row.conditions) ? row.conditions.filter(isStoredCondition) : [],
+  actions: Array.isArray(row.actions) ? row.actions.filter(isStoredAction) : [],
+});
+
+const conditionOptions = ({ options }: StoredCondition): ConditionOptions => ({
+  inflow: Predicate.hasProperty(options, "inflow") && options.inflow === true,
+  outflow: Predicate.hasProperty(options, "outflow") && options.outflow === true,
+});
+
+export const conditionData = (condition: StoredCondition): ConditionData => {
+  const { op, field, value } = condition;
+
+  if (field === "amount_inflow") {
+    return { op, field: "amount", value, options: { inflow: true } };
+  }
+
+  if (field === "amount_outflow") {
+    return { op, field: "amount", value, options: { outflow: true } };
+  }
+
+  return { op, field, value, options: conditionOptions(condition) };
+};
+
+interface ActionParts {
+  readonly op: string;
+  readonly field?: string;
+  readonly value: unknown;
+  readonly template?: string;
+  readonly formula?: string;
+  readonly splitIndex?: number;
+}
+
+const actionParts = (action: StoredAction): ActionParts => {
+  const parts: Mutable<ActionParts> = { op: action.op, value: action.value };
+
+  if (Predicate.isString(action.field)) {
+    parts.field = action.field;
+  }
+
+  if (action.template !== undefined) {
+    parts.template = String(action.template);
+  }
+
+  if (action.formula !== undefined) {
+    parts.formula = String(action.formula);
+  }
+
+  if (Predicate.isNumber(action.splitIndex)) {
+    parts.splitIndex = action.splitIndex;
+  }
+
+  return parts;
+};
+
+export const categorySetBy = (actions: readonly StoredAction[]): string | null =>
+  ruleCategory(actions.map(actionParts));
+
+export const actionData = (action: StoredAction): ActionData => {
+  const { op, field, value, ...options } = actionParts(action);
+
+  if (op === "set") {
+    assert(
+      action.template === undefined || Predicate.isString(action.template),
+      "invalid-template",
+      "Invalid Handlebars template",
+    );
+
+    assert(field !== undefined, "internal", `Invalid field for action: ${String(action.field)}`);
+
+    return { op, field, value, options };
+  }
+
+  if (op === "set-split-amount") {
+    const { template: _template, ...split } = options;
+
+    return Predicate.isString(action.method)
+      ? { op, value, options: { ...split, method: action.method } }
+      : { op, value, options: split };
+  }
+
+  return { op, value };
 };
 
 export const toStage = (stage: string): Stage => {
@@ -77,7 +182,7 @@ export const toStage = (stage: string): Stage => {
   return null;
 };
 
-export interface RuleShape {
+export interface RuleDefinition {
   readonly id?: string;
   readonly stage: RuleStage;
   readonly conditionsOp: "and" | "or";
@@ -85,18 +190,20 @@ export interface RuleShape {
   readonly actions: readonly RuleAction[];
 }
 
-export const makeRule = (shape: RuleShape): Rule =>
-  new Rule({
-    ...(shape.id === undefined ? {} : { id: shape.id }),
-    stage: toStage(shape.stage),
-    conditionsOp: shape.conditionsOp,
-    conditions: shape.conditions.map(conditionData),
-    actions: shape.actions.map(actionData),
-  });
+export const makeRule = (rule: RuleColumns): Rule => {
+  const data = {
+    stage: toStage(rule.stage),
+    conditionsOp: rule.conditionsOp,
+    conditions: storedConditions(rule).map(conditionData),
+    actions: storedActions(rule).map(actionData),
+  };
 
-export const validRule = (shape: RuleShape): Rule => {
+  return new Rule(rule.id === undefined ? data : { ...data, id: rule.id });
+};
+
+export const validRule = (rule: RuleColumns): Rule => {
   try {
-    return makeRule(shape);
+    return makeRule(rule);
   } catch (error) {
     if (Schema.is(RuleError)(error)) {
       return invalid(error.message);
@@ -106,18 +213,28 @@ export const validRule = (shape: RuleShape): Rule => {
   }
 };
 
-export const entityOf = (row: RuleRow): RuleEntity => ({
-  id: row.id,
-  stage: row.stage,
-  conditionsOp: row.conditionsOp,
-  conditions: row.conditions as readonly RuleCondition[],
-  actions: row.actions as readonly RuleAction[],
-});
+export const entityOf = ({
+  id,
+  stage,
+  conditionsOp,
+  conditions,
+  actions,
+}: Required<RuleColumns>): RuleEntity =>
+  // SAFETY: not checked here. A restored or older rule can hold a field or value the contract does not name, and a person must still see it; whoever encodes the answer refuses it.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The answer shows a rule as it is stored, and a stored rule is not always one the contract knows.
+  ({ id, stage, conditionsOp, conditions, actions }) as RuleEntity;
 
 export interface LoadedRule {
-  readonly entity: RuleEntity;
+  readonly entity: StoredRule;
   readonly rule: Rule;
 }
+
+const loadRule = (row: RuleRow): LoadedRule | null =>
+  orNull(() => {
+    const entity = readRule(row);
+
+    return entity === null ? null : { entity, rule: makeRule(entity) };
+  });
 
 export const loadRules = (db: Db): LoadedRule[] =>
   db
@@ -125,65 +242,53 @@ export const loadRules = (db: Db): LoadedRule[] =>
     .from(t.rules)
     .orderBy(asc(t.rules.createdAt), sql`rowid`)
     .all()
-    .flatMap((row) => {
-      const entity = entityOf(row);
-
-      if (!Array.isArray(entity.conditions) || !Array.isArray(entity.actions)) {
-        return [];
-      }
-
-      try {
-        return [{ entity, rule: makeRule(entity) }];
-      } catch (error) {
-        if (Schema.is(RuleError)(error)) {
-          return [];
-        }
-
-        throw error;
-      }
-    });
+    .flatMap((row) => loadRule(row) ?? []);
 
 export const getRuleRow = (db: Db, id: string): RuleRow =>
   db.select().from(t.rules).where(eq(t.rules.id, id)).get() ?? notFound("rule", id);
 
 const ID_OPS = new Set(["is", "isNot", "oneOf", "notOneOf"]);
 
-const TARGETS: Readonly<Record<string, (db: Db) => readonly { readonly id: string }[]>> = {
-  account: (db) =>
-    db
-      .select({ id: t.accounts.id })
-      .from(t.accounts)
-      .where(inArray(t.accounts.type, ["asset", "liability"]))
-      .all(),
-  category: (db) =>
-    db
-      .select({ id: t.accounts.id })
-      .from(t.accounts)
-      .where(inArray(t.accounts.type, ["expense", "income"]))
-      .all(),
-  category_group: (db) => db.select({ id: t.categoryGroups.id }).from(t.categoryGroups).all(),
-  payee: (db) => db.select({ id: t.payees.id }).from(t.payees).all(),
-};
+const TARGETS = new Map<string, (db: Db) => readonly { readonly id: string }[]>(
+  Object.entries({
+    account: (db) =>
+      db
+        .select({ id: t.accounts.id })
+        .from(t.accounts)
+        .where(inArray(t.accounts.type, ["asset", "liability"]))
+        .all(),
+    category: (db) =>
+      db
+        .select({ id: t.accounts.id })
+        .from(t.accounts)
+        .where(inArray(t.accounts.type, ["expense", "income"]))
+        .all(),
+    category_group: (db) => db.select({ id: t.categoryGroups.id }).from(t.categoryGroups).all(),
+    payee: (db) => db.select({ id: t.payees.id }).from(t.payees).all(),
+  }),
+);
 
-type RuleItems = Pick<RuleShape, "conditions" | "actions">;
+type RuleItems = Pick<StoredRule, "conditions" | "actions">;
 
-const namedIds = (shape: RuleItems) =>
-  [
-    ...shape.conditions.filter((each) => ID_OPS.has(each.op)),
-    ...shape.actions.flatMap((each) =>
-      each.op === "set" && each.template === undefined && each.formula === undefined ? [each] : [],
-    ),
-  ].flatMap((each) =>
-    (Array.isArray(each.value) ? (each.value as unknown[]) : [each.value])
-      .filter((value): value is string => Predicate.isString(value) && value !== "")
-      .map((id) => ({ field: each.field as string, id })),
+export const namedValues = (rule: RuleItems) => [
+  ...rule.conditions.filter((each) => ID_OPS.has(each.op)),
+  ...rule.actions.flatMap(({ op, field, value, template, formula }) =>
+    op === "set" && Predicate.isString(field) && template === undefined && formula === undefined
+      ? [{ field, value }]
+      : [],
+  ),
+];
+
+const namedIds = (rule: RuleItems) =>
+  namedValues(rule).flatMap((each) =>
+    idsIn(ruleValueOf(each)).flatMap((id) => (id === "" ? [] : [{ field: each.field, id }])),
   );
 
-export const refuseMissingNames = (db: Db, shape: RuleItems, kept?: RuleItems) => {
+export const refuseMissingNames = (db: Db, rule: RuleItems, kept?: RuleItems) => {
   const known = new Set(kept === undefined ? [] : namedIds(kept).map((each) => each.id));
 
-  for (const { field, id } of namedIds(shape)) {
-    const targets = TARGETS[field];
+  for (const { field, id } of namedIds(rule)) {
+    const targets = TARGETS.get(field);
 
     if (targets === undefined || known.has(id)) {
       continue;
@@ -195,16 +300,18 @@ export const refuseMissingNames = (db: Db, shape: RuleItems, kept?: RuleItems) =
   }
 };
 
-export const insertRule = (db: Db, shape: RuleShape): RuleEntity => {
-  validRule(shape);
-  const id = shape.id ?? newId();
+export const storedRule = (db: Db, id: string): StoredRule => readableItems(getRuleRow(db, id));
+
+export const insertRule = (db: Db, rule: RuleDefinition): RuleEntity => {
+  validRule(rule);
+  const id = rule.id ?? newId();
   db.insert(t.rules)
     .values({
       id,
-      stage: shape.stage,
-      conditionsOp: shape.conditionsOp,
-      conditions: [...shape.conditions],
-      actions: [...shape.actions],
+      stage: rule.stage,
+      conditionsOp: rule.conditionsOp,
+      conditions: [...rule.conditions],
+      actions: [...rule.actions],
       createdAt: nowMillis(),
     })
     .run();
@@ -212,15 +319,15 @@ export const insertRule = (db: Db, shape: RuleShape): RuleEntity => {
   return entityOf(getRuleRow(db, id));
 };
 
-export const updateRule = (db: Db, id: string, change: Partial<RuleShape>): RuleEntity => {
-  const next = { ...entityOf(getRuleRow(db, id)), ...change, id };
+export const updateRule = (db: Db, id: string, change: Partial<RuleColumns>): RuleEntity => {
+  const next = { ...getRuleRow(db, id), ...change, id };
   validRule(next);
   db.update(t.rules)
     .set({
       stage: next.stage,
       conditionsOp: next.conditionsOp,
-      conditions: [...next.conditions],
-      actions: [...next.actions],
+      conditions: next.conditions,
+      actions: next.actions,
     })
     .where(eq(t.rules.id, id))
     .run();

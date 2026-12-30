@@ -4,26 +4,26 @@ import type { SavedReport, SavedReportInfo } from "@reeve/contract/catalog";
 import { asc, eq, inArray } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { DEFAULT_DEFINITION } from "./custom.ts";
 import {
   frozenContent,
+  parseJson,
   recordOf,
   reportLabels,
   same,
   validateDefinition,
 } from "./widget-config.ts";
+import type { DraftSettings } from "./widget-config.ts";
 import { nowMillis } from "../clock.ts";
 
-export const readableDefinition = (value: unknown): SavedReportDefinition | undefined => {
-  try {
-    if (Predicate.isString(value)) {
-      value = JSON.parse(value);
-    }
+const decodeDefinition = Schema.decodeUnknownSync(SavedReportDefinition);
 
-    const parsed = Schema.decodeUnknownSync(SavedReportDefinition)(value, {
-      onExcessProperty: "error",
-    });
+export const readableDefinition = (stored: Schema.Json): SavedReportDefinition | undefined => {
+  try {
+    const value = Predicate.isString(stored) ? parseJson(stored) : stored;
+    const parsed = decodeDefinition(value, { onExcessProperty: "error" });
 
     return frozenContent(parsed.type, value) ? undefined : parsed;
   } catch {
@@ -31,12 +31,28 @@ export const readableDefinition = (value: unknown): SavedReportDefinition | unde
   }
 };
 
-// oxlint-disable-next-line typescript/consistent-type-definitions -- node:sqlite rows are Records, which only a type alias overlaps.
-type StoredReport = {
-  id: string;
-  name: string;
-  createdAt: number;
-  definition: string;
+const StoredReportSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  createdAt: Schema.Finite,
+  definition: Schema.String,
+});
+
+type StoredReport = typeof StoredReportSchema.Type;
+
+const StoredReports = rowReader(StoredReportSchema);
+
+const isUnsupported = (definition: string): boolean => {
+  try {
+    const { version, type } = recordOf(parseJson(definition));
+
+    return (
+      (version !== undefined && version !== 1) ||
+      (Predicate.isString(type) && !Object.hasOwn(reportLabels, type))
+    );
+  } catch {
+    return false;
+  }
 };
 
 const descriptor = (row: StoredReport): SavedReportInfo | undefined => {
@@ -51,25 +67,16 @@ const descriptor = (row: StoredReport): SavedReportInfo | undefined => {
     return { ...identity, definition };
   }
 
-  let value: Record<string, unknown> = {};
-
-  try {
-    value = recordOf(JSON.parse(raw));
-  } catch {}
-
-  const unsupported =
-    (value.version !== undefined && value.version !== 1) ||
-    (Predicate.isString(value.type) && !Object.hasOwn(reportLabels, value.type));
-
-  return { ...identity, availability: unsupported ? "unsupported" : "invalid-config" };
+  return { ...identity, availability: isUnsupported(raw) ? "unsupported" : "invalid-config" };
 };
 
 export const savedReportInfo = (book: Book, id: string): SavedReportInfo => {
-  const row = book.client
-    .prepare(
+  const row = StoredReports.get(
+    book.client.prepare(
       "SELECT id, name, created_at AS createdAt, definition FROM custom_reports WHERE id = ?",
-    )
-    .get(id) as StoredReport | undefined;
+    ),
+    id,
+  );
 
   const info = row === undefined ? undefined : descriptor(row);
 
@@ -83,10 +90,8 @@ export const savedReportOf = (book: Book, id: string): SavedReport => {
 };
 
 export const listSavedReports = (book: Book): SavedReportInfo[] =>
-  (
-    book.client
-      .prepare("SELECT id, name, created_at AS createdAt, definition FROM custom_reports")
-      .all() as StoredReport[]
+  StoredReports.all(
+    book.client.prepare("SELECT id, name, created_at AS createdAt, definition FROM custom_reports"),
   )
     .flatMap((row) => {
       const info = descriptor(row);
@@ -141,7 +146,7 @@ export const updateSavedReport = (
   input: {
     id: string;
     name?: string;
-    settings?: unknown;
+    settings?: DraftSettings;
     scope?: SavedReportDefinition["scope"];
   },
 ): SavedReport => {
@@ -174,6 +179,12 @@ export const duplicateSavedReport = (
     definition: savedReportOf(book, input.id).definition,
   });
 
+const titleOf = (config: Schema.Json, fallback: string) => {
+  const { title } = recordOf(config);
+
+  return Predicate.isString(title) ? title : fallback;
+};
+
 export const savedReportUsage = (book: Book, id: string) => {
   const report = savedReportInfo(book, id);
 
@@ -197,14 +208,7 @@ export const savedReportUsage = (book: Book, id: string) => {
     reportId: id,
     placements: placements.map(({ config, type, meta, ...placement }) => ({
       ...placement,
-      title: frozenContent(type, meta)
-        ? "Unavailable widget"
-        : config !== null &&
-            typeof config === "object" &&
-            "title" in config &&
-            Predicate.isString(config.title)
-          ? config.title
-          : report.name,
+      title: frozenContent(type, meta) ? "Unavailable widget" : titleOf(config, report.name),
     })),
   };
 };

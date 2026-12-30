@@ -50,7 +50,7 @@ files left pending by older versions before copying photos. `export_book` and `r
 
 Financial-core tasks may maintain the compatibility boundary and fix regressions caused by the freeze. Leave purchase behavior, UX, data modeling, and feature requests deferred. A source move is justified by a proven boundary problem, not by a desire to build a plugin abstraction in advance.
 
-Existing receipt engine tests explicitly mock the capability on; they preserve historical behavior. The dedicated frozen tests exercise the normal disabled state and older populated books. The receipt/product browser suites remain conditional on the capability, while the normal browser suite proves absence and continues financial workflows. A skipped enabled browser suite is not evidence that the future enabled product works.
+Existing receipt engine tests switch the capability on through `test/purchases-on.ts`; they preserve historical behavior. The dedicated frozen tests exercise the normal disabled state and older populated books. The receipt/product browser suites remain conditional on the capability, while the normal browser suite proves absence and continues financial workflows. A skipped enabled browser suite is not evidence that the future enabled product works.
 
 ## Acceptance gates
 

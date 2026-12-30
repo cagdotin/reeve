@@ -6,6 +6,8 @@ import type { FakeAccount, FakeBank } from "./fake-enable-banking.ts";
 import { scratch, inBook, present } from "./helpers.ts";
 import type { Scratch } from "./helpers.ts";
 
+const pick = (below: number) => Random.nextIntBetween(0, below, { halfOpen: true });
+
 describe("The promise of a fetch: whatever a person does between fetches, fetching again adds nothing and each account's cleared balance stays what the book's own postings say.", () => {
   let s: Scratch;
 
@@ -68,14 +70,13 @@ describe("The promise of a fetch: whatever a person does between fetches, fetchi
 
     return rows
       .map((row) => `${row.date} ${row.amount} ${row.cleared}`)
-      .sort()
+      .toSorted()
       .join("|");
   });
 
   describe("fetching converges", () => {
     it.effect.each([1, 2, 3, 4, 5, 6, 7, 8])("under random activity, seed %i", (seed) =>
       Effect.gen(function* underRandomActivitySeed() {
-        const pick = (below: number) => Random.nextIntBetween(0, below, { halfOpen: true });
         const { accounts, ids } = yield* linkTwoAccounts();
         let serial = 0;
         let undoableFetchesNotTheAccountsBeneath = 0;
@@ -130,7 +131,7 @@ describe("The promise of a fetch: whatever a person does between fetches, fetchi
 
         for (const id of ids) {
           const { rows } = yield* call("list_transactions", { account: id });
-          const sum = rows.reduce((total: number, row: any) => total + row.amount, 0);
+          const sum = rows.reduce((total, row) => total + row.amount, 0);
           expect(
             present(listed.find((each) => each.id === id)).balance,
             "balance is its lines",

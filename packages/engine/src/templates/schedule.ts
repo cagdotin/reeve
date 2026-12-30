@@ -7,7 +7,9 @@ import {
   getOccurrencesBetween,
   isRecurrence,
 } from "./recur.ts";
-import type { DateCondition } from "./recur.ts";
+import type { DateCondition, Recurrence } from "./recur.ts";
+import { parseBetweenAmount } from "../rules/condition.ts";
+import { isRuleValue } from "../rules/value.ts";
 import type { ScheduleTemplate, Template } from "./types.ts";
 import { defined } from "../defined.ts";
 
@@ -66,103 +68,128 @@ export const extractScheduleConds = (conditions: readonly StoredCondition[]) => 
     ) ?? null,
 });
 
-interface LooseAction {
-  readonly op?: string;
-  readonly field?: string;
+interface ScheduleAction {
+  readonly op?: unknown;
+  readonly field?: unknown;
   readonly value?: unknown;
-  readonly splitIndex?: number;
-  readonly method?: string;
-  readonly options?: { readonly splitIndex?: number; readonly method?: string };
+  readonly splitIndex?: unknown;
+  readonly method?: unknown;
+  readonly options?: unknown;
 }
 
-const splitIndexOf = (action: LooseAction) => action.splitIndex ?? action.options?.splitIndex ?? 0;
+const isScheduleAction = (item: unknown): item is ScheduleAction => Predicate.isObject(item);
 
-const methodOf = (action: LooseAction) => action.method ?? action.options?.method;
+const splitIndexOf = ({ splitIndex, options }: ScheduleAction): number => {
+  const index =
+    splitIndex ?? (Predicate.hasProperty(options, "splitIndex") ? options.splitIndex : 0);
 
-export const execScheduleActions = (
-  amount: number,
-  actions: readonly unknown[],
-): { amount: number; subtransactions?: { amount: number; category: string | null }[] } => {
-  const all = actions as readonly LooseAction[];
-  let parentAmount = amount;
+  return Predicate.isNumber(index) ? index : 0;
+};
 
-  for (const action of all.filter((action) => !splitIndexOf(action))) {
-    if (action.op === "set" && action.field === "amount" && Predicate.isNumber(action.value)) {
-      parentAmount = action.value;
-    }
+const splitMethodOf = ({ op, method, options }: ScheduleAction) =>
+  op === "set-split-amount"
+    ? (method ?? (Predicate.hasProperty(options, "method") ? options.method : undefined))
+    : undefined;
+
+const setAmountOf = ({ op, field, value }: ScheduleAction): number | undefined =>
+  op === "set" && field === "amount" && Predicate.isNumber(value) ? value : undefined;
+
+interface SplitChild {
+  amount: number;
+  category: string | null;
+}
+
+interface ExecutedSchedule {
+  readonly amount: number;
+  readonly subtransactions?: readonly SplitChild[];
+}
+
+const sumOf = (amounts: Iterable<number>): number => {
+  let sum = 0;
+
+  for (const amount of amounts) {
+    sum += amount;
   }
 
-  const childActions = all.filter((action) => splitIndexOf(action) > 0);
+  return sum;
+};
 
-  if (childActions.length === 0) {
-    return { amount: parentAmount };
+const setOnChild = (child: SplitChild, action: ScheduleAction) => {
+  if (action.op === "set" && action.field === "category") {
+    child.category = Predicate.isString(action.value) ? action.value : null;
+
+    return;
   }
 
-  const children = new Map<number, { amount: number; category: string | null }>();
+  const fixed =
+    splitMethodOf(action) === "fixed-amount" && Predicate.isNumber(action.value)
+      ? action.value
+      : undefined;
+
+  child.amount = setAmountOf(action) ?? fixed ?? child.amount;
+};
+
+const splitChildren = (parentAmount: number, childActions: readonly ScheduleAction[]) => {
+  const children = new Map<number, SplitChild>();
 
   const childAt = (index: number) => {
-    let child = children.get(index);
-
-    if (child === undefined) {
-      child = { amount: 0, category: null };
-      children.set(index, child);
-    }
+    const child = children.get(index) ?? { amount: 0, category: null };
+    children.set(index, child);
 
     return child;
   };
 
   for (const action of childActions) {
-    const child = childAt(splitIndexOf(action));
+    setOnChild(childAt(splitIndexOf(action)), action);
+  }
 
-    if (action.op === "set" && action.field === "category") {
-      child.category = Predicate.isString(action.value) ? action.value : null;
-    } else if (
-      action.op === "set" &&
-      action.field === "amount" &&
-      Predicate.isNumber(action.value)
-    ) {
-      child.amount = action.value;
-    } else if (
-      action.op === "set-split-amount" &&
-      methodOf(action) === "fixed-amount" &&
-      Predicate.isNumber(action.value)
-    ) {
-      child.amount = action.value;
+  const remainder = () => parentAmount - sumOf([...children.values()].map((child) => child.amount));
+
+  const afterFixed = remainder();
+
+  for (const action of childActions) {
+    if (splitMethodOf(action) === "fixed-percent") {
+      childAt(splitIndexOf(action)).amount = Math.round(
+        afterFixed * (Number(action.value ?? 0) / 100),
+      );
     }
   }
 
-  const remainder = () =>
-    parentAmount - [...children.values()].reduce((sum, child) => sum + child.amount, 0);
-
-  const splitAmounts = childActions.filter((action) => action.op === "set-split-amount");
-  const afterFixed = remainder();
-
-  for (const action of splitAmounts.filter((action) => methodOf(action) === "fixed-percent")) {
-    childAt(splitIndexOf(action)).amount = Math.round(
-      afterFixed * (Number(action.value ?? 0) / 100),
-    );
-  }
-
-  const remainders = splitAmounts.filter((action) => methodOf(action) === "remainder");
+  const remainders = childActions.flatMap((action) =>
+    splitMethodOf(action) === "remainder" ? [splitIndexOf(action)] : [],
+  );
 
   if (remainders.length > 0) {
     const each = Math.round(remainder() / remainders.length);
-    let last = -1;
 
-    for (const action of remainders) {
-      childAt(splitIndexOf(action)).amount = each;
-      last = Math.max(last, splitIndexOf(action));
+    for (const index of remainders) {
+      childAt(index).amount = each;
     }
 
-    childAt(last).amount += remainder();
+    childAt(Math.max(...remainders)).amount += remainder();
   }
 
-  return {
-    amount: parentAmount,
-    subtransactions: [...children.entries()]
-      .toSorted(([a], [b]) => a - b)
-      .map(([, child]) => child),
-  };
+  return [...children].toSorted(([a], [b]) => a - b).map(([, child]) => child);
+};
+
+export const execScheduleActions = (
+  amount: number,
+  stored: readonly unknown[],
+): ExecutedSchedule => {
+  const actions = stored.filter(isScheduleAction);
+  let parentAmount = amount;
+
+  for (const action of actions) {
+    if (splitIndexOf(action) === 0) {
+      parentAmount = setAmountOf(action) ?? parentAmount;
+    }
+  }
+
+  const childActions = actions.filter((action) => splitIndexOf(action) > 0);
+
+  return childActions.length === 0
+    ? { amount: parentAmount }
+    : { amount: parentAmount, subtransactions: splitChildren(parentAmount, childActions) };
 };
 
 export interface ScheduleTemplateTarget {
@@ -186,118 +213,141 @@ export interface ScheduleTemplateTarget {
 const nextDateOf = (date: DateCondition, from: string, noSkipWeekend = false) =>
   getNextDate(date, parse(from), noSkipWeekend) ?? from;
 
+const scheduledAmount = (condition: StoredCondition | null): number => {
+  const value = condition?.value;
+
+  if (condition?.op === "isbetween" && isRuleValue(value)) {
+    const range = parseBetweenAmount(value);
+
+    return range?.type === "between" ? Math.round(range.num1 + range.num2) / 2 : 0;
+  }
+
+  return Predicate.isNumber(value) ? value : 0;
+};
+
+const adjusted = (amount: number, { adjustment, adjustmentType }: ScheduleTemplate): number => {
+  if (adjustment === undefined || adjustmentType === undefined) {
+    return amount;
+  }
+
+  return adjustmentType === "percent"
+    ? amount * (1 + adjustment / 100)
+    : amount + (amount < 0 ? -1 : 1) * amountToInteger(adjustment);
+};
+
+const dateConditionOf = (condition: StoredCondition | null): DateCondition | null => {
+  const value = condition?.value;
+
+  return condition !== null && (Predicate.isString(value) || isRecurrence(value))
+    ? { op: condition.op, value }
+    : null;
+};
+
+const amountInCategory = (
+  { amount, subtransactions }: ExecutedSchedule,
+  category: string,
+): number => {
+  const splits = subtransactions?.filter((split) => split.category === category) ?? [];
+
+  return splits.length === 0 ? amount : sumOf(splits.map((split) => split.amount));
+};
+
+const targetInMonth = (
+  { dateConditions, target, numMonths }: ScheduleTemplateTarget,
+  recurrence: Recurrence,
+  currentMonth: string,
+): number => {
+  let monthlyTarget = 0;
+  const nextMonth = months.addMonths(currentMonth, numMonths + 1);
+
+  const adjust = (base: string) =>
+    recurrence.skipWeekend === true
+      ? months.dayFromDate(getDateWithSkippedWeekend(parse(base), recurrence.weekendSolveMode))
+      : base;
+
+  let nextBaseDate = nextDateOf(dateConditions, currentMonth, true);
+
+  while (adjust(nextBaseDate) < nextMonth) {
+    monthlyTarget += -target;
+    const currentDate = nextBaseDate;
+    nextBaseDate = nextDateOf(dateConditions, months.addDays(nextBaseDate, 1), true);
+
+    if (months.differenceInCalendarDays(nextBaseDate, currentDate) === 0) {
+      break;
+    }
+  }
+
+  return -monthlyTarget;
+};
+
+export interface ScheduleList {
+  readonly t: ScheduleTemplateTarget[];
+}
+
+const scheduleTarget = (
+  template: ScheduleTemplate,
+  currentMonth: string,
+  category: TemplateCategory,
+  env: TemplateEnv,
+): ScheduleTemplateTarget => {
+  const stored = env.schedules.find({ scheduleId: template.scheduleId, name: template.name });
+
+  if (stored === undefined) {
+    throw new Error(`Schedule ${template.name ?? template.scheduleId} does not exist`);
+  }
+
+  const { date, amount } = extractScheduleConds(stored.conditions);
+  const dateConditions = dateConditionOf(date);
+
+  if (dateConditions === null) {
+    throw new Error(`Schedule ${stored.name ?? stored.id} has no date`);
+  }
+
+  const nextDateString = nextDateOf(dateConditions, currentMonth);
+
+  const executed = execScheduleActions(
+    Math.round(adjusted(scheduledAmount(amount), template)),
+    stored.actions,
+  );
+
+  const target = (category.isIncome ? 1 : -1) * amountInCategory(executed, category.id);
+  const recurrence = isRecurrence(dateConditions.value) ? dateConditions.value : null;
+  const interval = recurrence?.interval ?? 0;
+  const numMonths = months.differenceInCalendarMonths(nextDateString, currentMonth);
+
+  const entry: ScheduleTemplateTarget = {
+    template,
+    target,
+    perOccurrenceAmount: target,
+    nextDateString,
+    storedNextDate: stored.nextDate,
+    scheduleId: stored.id,
+    targetInterval: interval === 0 ? 1 : interval,
+    targetFrequency: recurrence?.frequency,
+    numMonths,
+    completed: stored.completed,
+    full: template.full ?? false,
+    repeat: recurrence !== null,
+    name: stored.name ?? template.name ?? "",
+    dateConditions,
+    isPastDue: numMonths < 0,
+  };
+
+  if (!entry.completed && recurrence !== null && !entry.isPastDue) {
+    entry.target = targetInMonth(entry, recurrence, currentMonth);
+  }
+
+  return entry;
+};
+
 export const createScheduleList = (
   templates: readonly ScheduleTemplate[],
   currentMonth: string,
   category: TemplateCategory,
   env: TemplateEnv,
-): { t: ScheduleTemplateTarget[] } => {
-  const t: ScheduleTemplateTarget[] = [];
-
-  for (const template of templates) {
-    const stored = env.schedules.find({ scheduleId: template.scheduleId, name: template.name });
-
-    if (stored === undefined) {
-      throw new Error(`Schedule ${template.name ?? template.scheduleId} does not exist`);
-    }
-
-    const { date, amount: amountCondition } = extractScheduleConds(stored.conditions);
-
-    if (date === null) {
-      throw new Error(`Schedule ${stored.name ?? stored.id} has no date`);
-    }
-
-    const dateConditions = date as DateCondition;
-    const raw = amountCondition?.value;
-
-    let scheduleAmount =
-      amountCondition?.op === "isbetween" && typeof raw === "object" && raw !== null
-        ? Math.round(
-            (raw as { num1: number; num2: number }).num1 +
-              (raw as { num1: number; num2: number }).num2,
-          ) / 2
-        : Predicate.isNumber(raw)
-          ? raw
-          : 0;
-
-    if (template.adjustment !== undefined && template.adjustmentType) {
-      if (template.adjustmentType === "percent") {
-        scheduleAmount *= 1 + template.adjustment / 100;
-      } else {
-        scheduleAmount += (scheduleAmount < 0 ? -1 : 1) * amountToInteger(template.adjustment);
-      }
-    }
-
-    scheduleAmount = Math.round(scheduleAmount);
-
-    const nextDateString = nextDateOf(dateConditions, currentMonth);
-
-    const { amount: postRuleAmount, subtransactions } = execScheduleActions(
-      scheduleAmount,
-      stored.actions,
-    );
-
-    const categorySplits = subtransactions?.filter((split) => split.category === category.id);
-    const sign = category.isIncome ? 1 : -1;
-
-    const target =
-      sign *
-      (categorySplits?.length
-        ? categorySplits.reduce((sum, split) => sum + split.amount, 0)
-        : postRuleAmount);
-
-    const recurrence = isRecurrence(dateConditions.value) ? dateConditions.value : null;
-    const numMonths = months.differenceInCalendarMonths(nextDateString, currentMonth);
-
-    const entry: ScheduleTemplateTarget = {
-      template,
-      target,
-      perOccurrenceAmount: target,
-      nextDateString,
-      storedNextDate: stored.nextDate,
-      scheduleId: stored.id,
-      targetInterval: recurrence?.interval ? recurrence.interval : 1,
-      targetFrequency: recurrence?.frequency,
-      numMonths,
-      completed: stored.completed,
-      full: template.full ?? false,
-      repeat: recurrence !== null,
-      name: stored.name ?? template.name ?? "",
-      dateConditions,
-      isPastDue: numMonths < 0,
-    };
-
-    t.push(entry);
-
-    if (!entry.completed && recurrence !== null && !entry.isPastDue) {
-      let monthlyTarget = 0;
-      const nextMonth = months.addMonths(currentMonth, numMonths + 1);
-
-      const adjust = (base: string) =>
-        recurrence.skipWeekend === true
-          ? months.dayFromDate(getDateWithSkippedWeekend(parse(base), recurrence.weekendSolveMode))
-          : base;
-
-      let nextBaseDate = nextDateOf(dateConditions, currentMonth, true);
-      let nextDate = adjust(nextBaseDate);
-
-      while (nextDate < nextMonth) {
-        monthlyTarget += -target;
-        const currentDate = nextBaseDate;
-        nextBaseDate = nextDateOf(dateConditions, months.addDays(nextBaseDate, 1), true);
-        nextDate = adjust(nextBaseDate);
-
-        if (!months.differenceInCalendarDays(nextBaseDate, currentDate)) {
-          break;
-        }
-      }
-
-      entry.target = -monthlyTarget;
-    }
-  }
-
-  return { t };
-};
+): ScheduleList => ({
+  t: templates.map((template) => scheduleTarget(template, currentMonth, category, env)),
+});
 
 const FORECAST_MONTHS = 60;
 
@@ -314,7 +364,7 @@ const firstIndexFrom = (dates: readonly string[], day: string) => {
   let high = dates.length;
 
   while (low < high) {
-    const mid = (low + high) >> 1;
+    const mid = Math.floor((low + high) / 2);
 
     if (defined(dates[mid]) < day) {
       low = mid + 1;
@@ -396,6 +446,224 @@ const settledOccurrences = (
   return settled;
 };
 
+const earliestDate = (dates: readonly (string | null)[]): string | null => {
+  let earliest: string | null = null;
+
+  for (const date of dates) {
+    if (date === null) {
+      return null;
+    }
+
+    if (earliest === null || date < earliest) {
+      earliest = date;
+    }
+  }
+
+  return earliest === "" ? null : earliest;
+};
+
+const completedCutoffs = (
+  completed: readonly ScheduleTemplateTarget[],
+  category: string,
+  store: ScheduleStore,
+): ReadonlyMap<string, string> => {
+  const cutoffs = new Map<string, string>();
+
+  if (completed.length === 0) {
+    return cutoffs;
+  }
+
+  const query = { category, schedules: completed.map((entry) => entry.scheduleId) };
+  const after = earliestDate(completed.map((entry) => entry.storedNextDate));
+
+  for (const entry of completed) {
+    cutoffs.set(entry.scheduleId, entry.storedNextDate ?? "");
+  }
+
+  for (const { schedule, date } of store.transactions(
+    after === null ? query : { ...query, after },
+  )) {
+    const cutoff = schedule === null ? undefined : cutoffs.get(schedule);
+
+    if (schedule !== null && cutoff !== undefined && date > cutoff) {
+      cutoffs.set(schedule, date);
+    }
+  }
+
+  return cutoffs;
+};
+
+const addToMonth = (monthlyOutflow: number[], monthIndex: number, amount: number) => {
+  if (monthIndex >= 0 && monthIndex < FORECAST_MONTHS) {
+    monthlyOutflow[monthIndex] = defined(monthlyOutflow[monthIndex]) + amount;
+  }
+};
+
+interface OutflowWindow {
+  readonly currentMonth: string;
+  readonly currentMonthStart: string;
+  readonly start: string;
+  readonly end: string;
+  readonly budgetMonthEnd: string;
+  readonly postedEnd: string;
+  readonly isBudgetingAhead: boolean;
+}
+
+interface OutflowPayments {
+  readonly linkedAnywhereBefore: readonly ScheduledTransaction[];
+  readonly linkedBefore: readonly ScheduledTransaction[];
+  readonly posted: readonly ScheduledTransaction[];
+}
+
+type OccurrencesOf = (
+  entry: ScheduleTemplateTarget,
+  startDay: string,
+  endDay: string,
+) => readonly string[];
+
+const occurrenceSearch = (
+  entries: readonly ScheduleTemplateTarget[],
+  window: OutflowWindow,
+  payments: OutflowPayments,
+  cutoffs: ReadonlyMap<string, string>,
+) => {
+  const linkedSchedules = new Set(
+    [...payments.linkedAnywhereBefore, ...payments.posted].map(({ schedule }) => schedule),
+  );
+
+  const lookups = new Map<ScheduleTemplateTarget, OccurrencesBetween>();
+
+  for (const entry of entries) {
+    const ranges: (readonly [string, string])[] = [[window.start, window.end]];
+
+    if (window.isBudgetingAhead) {
+      ranges.push([window.currentMonthStart, window.start]);
+    }
+
+    if (linkedSchedules.has(entry.scheduleId)) {
+      ranges.push([linkedSearchStart(window.start), linkedSearchEnd(window.budgetMonthEnd)]);
+
+      if (window.isBudgetingAhead) {
+        ranges.push([linkedSearchStart(window.currentMonthStart), linkedSearchEnd(window.start)]);
+      }
+    }
+
+    lookups.set(entry, occurrenceLookup(entry, ranges));
+  }
+
+  const occurrencesOf: OccurrencesOf = (entry, startDay, endDay) => {
+    const dates = defined(lookups.get(entry))(startDay, endDay);
+    const cutoff = cutoffs.get(entry.scheduleId);
+
+    return cutoff === undefined ? dates : dates.filter((date) => date <= cutoff);
+  };
+
+  const settledIn = (
+    entry: ScheduleTemplateTarget,
+    transactions: readonly ScheduledTransaction[],
+    startDay: string,
+    endDay: string,
+  ) => settledOccurrences(entry, transactions, startDay, endDay, defined(lookups.get(entry)));
+
+  return { occurrencesOf, settledIn };
+};
+
+type OccurrenceSearch = ReturnType<typeof occurrenceSearch>;
+
+const pendingBeforeWindow = (
+  entry: ScheduleTemplateTarget,
+  { currentMonthStart, start }: OutflowWindow,
+  { linkedAnywhereBefore, linkedBefore }: OutflowPayments,
+  { occurrencesOf, settledIn }: OccurrenceSearch,
+): number => {
+  const paidAnywhere = settledIn(entry, linkedAnywhereBefore, currentMonthStart, start);
+  const settledHere = settledIn(entry, linkedBefore, currentMonthStart, start);
+
+  const pending = occurrencesOf(entry, currentMonthStart, start).filter(
+    (date) =>
+      !settledHere.has(date) &&
+      ((entry.storedNextDate !== null && date >= entry.storedNextDate) || paidAnywhere.has(date)),
+  );
+
+  return pending.length * entry.perOccurrenceAmount;
+};
+
+const spreadOccurrences = (
+  entry: ScheduleTemplateTarget,
+  window: OutflowWindow,
+  payments: OutflowPayments,
+  { occurrencesOf, settledIn }: OccurrenceSearch,
+  monthlyOutflow: number[],
+): number => {
+  const { currentMonth, start, end, budgetMonthEnd, postedEnd, isBudgetingAhead } = window;
+  const settledEarly = settledIn(entry, payments.linkedBefore, start, budgetMonthEnd);
+
+  const paidThisMonth = isBudgetingAhead
+    ? 0
+    : [...settledIn(entry, payments.posted, start, budgetMonthEnd)].filter(
+        (date) => !settledEarly.has(date),
+      ).length;
+
+  let indexInBudgetMonth = 0;
+  let dueByToday = 0;
+
+  for (const occurrenceDate of occurrencesOf(entry, start, end)) {
+    if (settledEarly.has(occurrenceDate)) {
+      continue;
+    }
+
+    const monthIndex = monthsBetween(currentMonth, occurrenceDate);
+
+    const isElapsed =
+      !isBudgetingAhead &&
+      monthIndex === 0 &&
+      (occurrenceDate < postedEnd || indexInBudgetMonth < paidThisMonth);
+
+    if (monthIndex === 0) {
+      indexInBudgetMonth += 1;
+    }
+
+    if (isElapsed) {
+      dueByToday += entry.perOccurrenceAmount;
+    } else {
+      addToMonth(monthlyOutflow, monthIndex, entry.perOccurrenceAmount);
+    }
+  }
+
+  return dueByToday;
+};
+
+const spentByToday = (
+  posted: readonly ScheduledTransaction[],
+  fullEntries: readonly ScheduleTemplateTarget[],
+  sign: number,
+): number => {
+  const fullSchedules = new Set(fullEntries.map((entry) => entry.scheduleId));
+
+  return sumOf(
+    posted.map(({ schedule, amount }) =>
+      schedule !== null && fullSchedules.has(schedule) ? 0 : sign * amount,
+    ),
+  );
+};
+
+const outflowWindow = (currentMonth: string, today: string): OutflowWindow => {
+  const start = months.firstDayOfMonth(currentMonth);
+  const currentMonthStart = months.firstDayOfMonth(today);
+  const tomorrow = months.addDays(today, 1);
+  const budgetMonthEnd = months.firstDayOfMonth(months.addMonths(currentMonth, 1));
+
+  return {
+    currentMonth,
+    currentMonthStart,
+    start,
+    end: `${months.addMonths(currentMonth, FORECAST_MONTHS)}-01`,
+    budgetMonthEnd,
+    postedEnd: tomorrow < budgetMonthEnd ? tomorrow : budgetMonthEnd,
+    isBudgetingAhead: start > currentMonthStart,
+  };
+};
+
 export const buildMonthlyOutflow = (
   smoothEntries: readonly ScheduleTemplateTarget[],
   currentMonth: string,
@@ -404,212 +672,64 @@ export const buildMonthlyOutflow = (
   fullEntries: readonly ScheduleTemplateTarget[] = [],
 ): number[] => {
   const store = env.schedules;
-  const fullScheduleIds = new Set(fullEntries.map((entry) => entry.scheduleId));
   const reservedEntries = [...smoothEntries, ...fullEntries];
   const monthlyOutflow = Array.from({ length: FORECAST_MONTHS }, () => 0);
-  const windowStart = months.firstDayOfMonth(currentMonth);
-  const windowEnd = `${months.addMonths(currentMonth, FORECAST_MONTHS)}-01`;
-  const { today } = env;
-  const currentMonthStart = months.firstDayOfMonth(today);
-  const isBudgetingAhead = windowStart > currentMonthStart;
-
-  const occurrenceCutoff = new Map<string, string>();
-  const completedEntries = smoothEntries.filter((entry) => entry.completed);
-
-  if (completedEntries.length > 0) {
-    const nextDates = completedEntries.map((entry) => entry.storedNextDate);
-
-    const earliestNextDate = nextDates.includes(null)
-      ? null
-      : (nextDates as string[]).reduce((earliest, date) => (date < earliest ? date : earliest));
-
-    const completedPayments = store.transactions({
-      category: category.id,
-      schedules: completedEntries.map((entry) => entry.scheduleId),
-      ...(earliestNextDate !== null && earliestNextDate !== "" ? { after: earliestNextDate } : {}),
-    });
-
-    const lastPayment = new Map<string, string>();
-
-    for (const transaction of completedPayments) {
-      if (transaction.schedule === null) {
-        continue;
-      }
-
-      if (transaction.date > (lastPayment.get(transaction.schedule) ?? "")) {
-        lastPayment.set(transaction.schedule, transaction.date);
-      }
-    }
-
-    for (const entry of completedEntries) {
-      const nextDate = entry.storedNextDate ?? "";
-      const paid = lastPayment.get(entry.scheduleId) ?? "";
-      occurrenceCutoff.set(entry.scheduleId, paid > nextDate ? paid : nextDate);
-    }
-  }
-
-  const withinCutoff = (entry: ScheduleTemplateTarget, dates: string[]) => {
-    const cutoff = occurrenceCutoff.get(entry.scheduleId);
-
-    return cutoff === undefined ? dates : dates.filter((date) => date <= cutoff);
-  };
-
-  const linkedAnywhereBeforeWindow = store.transactions({
-    schedules: reservedEntries.map((entry) => entry.scheduleId),
-    from: `${months.subMonths(windowStart, LINKED_PAYMENT_SEARCH_MONTHS)}-01`,
-    before: windowStart,
-  });
-
-  const linkedBeforeWindow = linkedAnywhereBeforeWindow.filter(
-    (transaction) => transaction.category === category.id,
-  );
-
-  const tomorrow = months.addDays(today, 1);
-  const budgetMonthEnd = months.firstDayOfMonth(months.addMonths(currentMonth, 1));
-  const postedEnd = tomorrow < budgetMonthEnd ? tomorrow : budgetMonthEnd;
+  const window = outflowWindow(currentMonth, env.today);
+  const { start, end, postedEnd, isBudgetingAhead } = window;
   const sign = category.isIncome ? 1 : -1;
 
-  const postedTransactions = isBudgetingAhead
-    ? []
-    : store.transactions({ category: category.id, from: windowStart, before: postedEnd });
-
-  const linkedSchedules = new Set(
-    [...linkedAnywhereBeforeWindow, ...postedTransactions].map(
-      (transaction) => transaction.schedule,
-    ),
+  const cutoffs = completedCutoffs(
+    smoothEntries.filter((entry) => entry.completed),
+    category.id,
+    store,
   );
 
-  const lookups = new Map<ScheduleTemplateTarget, OccurrencesBetween>();
+  const linkedAnywhereBefore = store.transactions({
+    schedules: reservedEntries.map((entry) => entry.scheduleId),
+    from: linkedSearchStart(start),
+    before: start,
+  });
 
-  for (const entry of reservedEntries) {
-    const ranges: (readonly [string, string])[] = [[windowStart, windowEnd]];
+  const payments: OutflowPayments = {
+    linkedAnywhereBefore,
+    linkedBefore: linkedAnywhereBefore.filter(
+      (transaction) => transaction.category === category.id,
+    ),
+    posted: isBudgetingAhead
+      ? []
+      : store.transactions({ category: category.id, from: start, before: postedEnd }),
+  };
 
-    if (isBudgetingAhead) {
-      ranges.push([currentMonthStart, windowStart]);
-    }
-
-    if (linkedSchedules.has(entry.scheduleId)) {
-      ranges.push([linkedSearchStart(windowStart), linkedSearchEnd(budgetMonthEnd)]);
-
-      if (isBudgetingAhead) {
-        ranges.push([linkedSearchStart(currentMonthStart), linkedSearchEnd(windowStart)]);
-      }
-    }
-
-    lookups.set(entry, occurrenceLookup(entry, ranges));
-  }
+  const search = occurrenceSearch(reservedEntries, window, payments, cutoffs);
 
   if (isBudgetingAhead) {
     for (const entry of reservedEntries) {
-      const occurrencesBetween = defined(lookups.get(entry));
-
-      const paidAnywhere = settledOccurrences(
-        entry,
-        linkedAnywhereBeforeWindow,
-        currentMonthStart,
-        windowStart,
-        occurrencesBetween,
-      );
-
-      const settledHere = settledOccurrences(
-        entry,
-        linkedBeforeWindow,
-        currentMonthStart,
-        windowStart,
-        occurrencesBetween,
-      );
-
-      const pending = withinCutoff(
-        entry,
-        occurrencesBetween(currentMonthStart, windowStart),
-      ).filter(
-        (date) =>
-          !settledHere.has(date) &&
-          ((entry.storedNextDate !== null && date >= entry.storedNextDate) ||
-            paidAnywhere.has(date)),
-      );
-
-      monthlyOutflow[0] = defined(monthlyOutflow[0]) + pending.length * entry.perOccurrenceAmount;
+      addToMonth(monthlyOutflow, 0, pendingBeforeWindow(entry, window, payments, search));
     }
   }
 
   let dueByToday = 0;
 
   for (const entry of smoothEntries) {
-    const occurrencesBetween = defined(lookups.get(entry));
-    const occurrences = withinCutoff(entry, occurrencesBetween(windowStart, windowEnd));
-
-    const settledEarly = settledOccurrences(
-      entry,
-      linkedBeforeWindow,
-      windowStart,
-      budgetMonthEnd,
-      occurrencesBetween,
-    );
-
-    const paidThisMonth = isBudgetingAhead
-      ? 0
-      : [
-          ...settledOccurrences(
-            entry,
-            postedTransactions,
-            windowStart,
-            budgetMonthEnd,
-            occurrencesBetween,
-          ),
-        ].filter((date) => !settledEarly.has(date)).length;
-
-    let indexInBudgetMonth = 0;
-
-    for (const occurrenceDate of occurrences) {
-      if (settledEarly.has(occurrenceDate)) {
-        continue;
-      }
-
-      const monthIndex = monthsBetween(currentMonth, occurrenceDate);
-
-      const isElapsed =
-        !isBudgetingAhead &&
-        monthIndex === 0 &&
-        (occurrenceDate < postedEnd || indexInBudgetMonth < paidThisMonth);
-
-      if (monthIndex === 0) {
-        indexInBudgetMonth += 1;
-      }
-
-      if (isElapsed) {
-        dueByToday += entry.perOccurrenceAmount;
-      } else if (monthIndex >= 0 && monthIndex < FORECAST_MONTHS) {
-        monthlyOutflow[monthIndex] =
-          defined(monthlyOutflow[monthIndex]) + entry.perOccurrenceAmount;
-      }
-    }
+    dueByToday += spreadOccurrences(entry, window, payments, search, monthlyOutflow);
   }
 
   if (!isBudgetingAhead) {
-    const spentByToday = postedTransactions
-      .filter(
-        (transaction) =>
-          transaction.schedule === null || !fullScheduleIds.has(transaction.schedule),
-      )
-      .reduce((sum, transaction) => sum + sign * transaction.amount, 0);
-
-    monthlyOutflow[0] = defined(monthlyOutflow[0]) + Math.max(dueByToday, spentByToday);
+    const spent = spentByToday(payments.posted, fullEntries, sign);
+    addToMonth(monthlyOutflow, 0, Math.max(dueByToday, spent));
   }
-
-  const unlinkedStart = isBudgetingAhead ? windowStart : tomorrow;
 
   for (const transaction of store.transactions({
     category: category.id,
     unlinked: true,
-    from: unlinkedStart,
-    before: windowEnd,
+    from: isBudgetingAhead ? start : months.addDays(env.today, 1),
+    before: end,
   })) {
-    const monthIndex = monthsBetween(currentMonth, transaction.date);
-
-    if (monthIndex >= 0 && monthIndex < FORECAST_MONTHS) {
-      monthlyOutflow[monthIndex] = defined(monthlyOutflow[monthIndex]) + sign * transaction.amount;
-    }
+    addToMonth(
+      monthlyOutflow,
+      monthsBetween(currentMonth, transaction.date),
+      sign * transaction.amount,
+    );
   }
 
   return monthlyOutflow;
@@ -624,28 +744,24 @@ const getMonthlyRate = (entry: ScheduleTemplateTarget) => {
 
   const interval = entry.targetInterval;
 
-  switch (entry.targetFrequency) {
-    case "daily": {
-      return (entry.perOccurrenceAmount * DAYS_PER_YEAR) / 12 / interval;
-    }
-
-    case "weekly": {
-      return (entry.perOccurrenceAmount * DAYS_PER_YEAR) / 7 / 12 / interval;
-    }
-
-    default: {
-      const span = 12 * interval;
-      const from = months.addMonths(entry.nextDateString, 1);
-
-      const occurrences = getOccurrencesBetween(
-        entry.dateConditions,
-        `${from}-01`,
-        `${months.addMonths(from, span)}-01`,
-      ).length;
-
-      return (entry.perOccurrenceAmount * occurrences) / span;
-    }
+  if (entry.targetFrequency === "daily") {
+    return (entry.perOccurrenceAmount * DAYS_PER_YEAR) / 12 / interval;
   }
+
+  if (entry.targetFrequency === "weekly") {
+    return (entry.perOccurrenceAmount * DAYS_PER_YEAR) / 7 / 12 / interval;
+  }
+
+  const span = 12 * interval;
+  const from = months.addMonths(entry.nextDateString, 1);
+
+  const occurrences = getOccurrencesBetween(
+    entry.dateConditions,
+    `${from}-01`,
+    `${months.addMonths(from, span)}-01`,
+  ).length;
+
+  return (entry.perOccurrenceAmount * occurrences) / span;
 };
 
 const solveForecast = (
@@ -710,6 +826,11 @@ export const solveMonthlyContribution = (
   steadyRate: number,
 ): number => solveForecast(startingBalance, monthlyOutflow, steadyRate).contribution;
 
+export interface ScheduleForecast {
+  readonly toBudget: number;
+  readonly perScheduleMonthly: Map<ScheduleTemplate, number>;
+}
+
 export const runScheduleForecast = (
   templateLines: readonly Template[],
   currentMonth: string,
@@ -717,7 +838,7 @@ export const runScheduleForecast = (
   toBudget: number,
   category: TemplateCategory,
   env: TemplateEnv,
-): { toBudget: number; perScheduleMonthly: Map<ScheduleTemplate, number> } => {
+): ScheduleForecast => {
   const scheduleTemplates = templateLines.filter(
     (template): template is ScheduleTemplate => template.type === "schedule",
   );
@@ -725,24 +846,24 @@ export const runScheduleForecast = (
   const { t } = createScheduleList(scheduleTemplates, currentMonth, category, env);
 
   const fullEntries = t.filter(
-    (entry) => (env.isTracking || entry.template.full) && !entry.isPastDue && !entry.completed,
+    (entry) => (env.isTracking || entry.full) && !entry.isPastDue && !entry.completed,
   );
 
-  const smoothEntries = env.isTracking
-    ? []
-    : t.filter((entry) => entry.template.full !== true || entry.completed);
+  const smoothEntries = env.isTracking ? [] : t.filter((entry) => !entry.full || entry.completed);
 
   const perScheduleMonthly = new Map<ScheduleTemplate, number>();
 
-  const fullContribution = fullEntries.reduce((sum, entry) => {
-    const contribution = entry.numMonths === 0 ? entry.target : 0;
-    perScheduleMonthly.set(
-      entry.template,
-      (perScheduleMonthly.get(entry.template) ?? 0) + contribution,
-    );
+  const addMonthly = (template: ScheduleTemplate, amount: number) => {
+    perScheduleMonthly.set(template, (perScheduleMonthly.get(template) ?? 0) + amount);
+  };
 
-    return sum + contribution;
-  }, 0);
+  let fullContribution = 0;
+
+  for (const entry of fullEntries) {
+    const contribution = entry.numMonths === 0 ? entry.target : 0;
+    addMonthly(entry.template, contribution);
+    fullContribution += contribution;
+  }
 
   if (smoothEntries.length === 0) {
     return { toBudget: toBudget + fullContribution, perScheduleMonthly };
@@ -756,10 +877,7 @@ export const runScheduleForecast = (
     fullEntries,
   );
 
-  const steadyRate = Math.max(
-    0,
-    Math.ceil(smoothEntries.reduce((sum, entry) => sum + getMonthlyRate(entry), 0)),
-  );
+  const steadyRate = Math.max(0, Math.ceil(sumOf(smoothEntries.map(getMonthlyRate))));
 
   const { contribution: candidate, catchUpEnd } = solveForecast(
     balance,
@@ -770,7 +888,7 @@ export const runScheduleForecast = (
   const upcoming = smoothEntries.filter((entry) => !entry.isPastDue && !entry.completed);
   const splitEntries = upcoming.length > 0 ? upcoming : smoothEntries;
   const weights = splitEntries.map(getMonthlyRate);
-  const totalMonthlyWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const totalMonthlyWeight = sumOf(weights);
   const catchUp = candidate - totalMonthlyWeight;
   const catchUpMonths = catchUpEnd + 1;
   const catchUpEndDay = months.firstDayOfMonth(months.addMonths(currentMonth, catchUpMonths));
@@ -790,17 +908,22 @@ export const runScheduleForecast = (
       : 0,
   );
 
-  const totalShortfall = shortfalls.reduce((sum, shortfall) => sum + shortfall, 0);
+  const totalShortfall = sumOf(shortfalls);
+
+  const shareOf = (i: number) => {
+    const weight = defined(weights[i]);
+
+    if (totalShortfall > 0) {
+      return Math.round(weight + (catchUp * defined(shortfalls[i])) / totalShortfall);
+    }
+
+    return totalMonthlyWeight === 0
+      ? Math.round(candidate / splitEntries.length)
+      : Math.round((weight / totalMonthlyWeight) * candidate) || 0;
+  };
 
   for (const [i, entry] of splitEntries.entries()) {
-    const share =
-      totalShortfall > 0
-        ? Math.round(defined(weights[i]) + (catchUp * defined(shortfalls[i])) / totalShortfall)
-        : totalMonthlyWeight === 0
-          ? Math.round(candidate / splitEntries.length)
-          : Math.round((defined(weights[i]) / totalMonthlyWeight) * candidate) || 0;
-
-    perScheduleMonthly.set(entry.template, (perScheduleMonthly.get(entry.template) ?? 0) + share);
+    addMonthly(entry.template, shareOf(i));
   }
 
   return { toBudget: toBudget + fullContribution + candidate, perScheduleMonthly };

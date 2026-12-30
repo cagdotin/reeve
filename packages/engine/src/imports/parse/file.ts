@@ -6,6 +6,8 @@ import type { RawRow } from "../fields.ts";
 import { decodeXmlBytes, xmlCamt2json } from "./camt.ts";
 import { decodeOfxBytes, ofx2json, parseOfxAmount } from "./ofx.ts";
 import { qif2json } from "./qif.ts";
+import { filled } from "../filled.ts";
+import type { XmlValue } from "./xml.ts";
 
 export interface ParseOptions {
   readonly hasHeaderRow?: boolean;
@@ -20,37 +22,24 @@ export interface ParseOptions {
 
 export type FileContent = { readonly text: string } | { readonly bytes: Uint8Array };
 
+const TYPE_OF_EXTENSION = new Map<string, ImportFileType>([
+  ["csv", "csv"],
+  ["tsv", "csv"],
+  ["ofx", "ofx"],
+  ["qfx", "ofx"],
+  ["qif", "qif"],
+  ["xml", "camt"],
+]);
+
 export const fileTypeOf = (name: string): ImportFileType | undefined => {
   const extension = /\.(?<extension>[^.]*)$/u.exec(name)?.groups?.extension?.toLowerCase();
 
-  switch (extension) {
-    case "csv":
-    case "tsv": {
-      return "csv";
-    }
-
-    case "ofx":
-    case "qfx": {
-      return "ofx";
-    }
-
-    case "qif": {
-      return "qif";
-    }
-
-    case "xml": {
-      return "camt";
-    }
-
-    default: {
-      return undefined;
-    }
-  }
+  return extension === undefined ? undefined : TYPE_OF_EXTENSION.get(extension);
 };
 
 const failed = (message: string): never => invalid(`Failed parsing: ${message}`);
 
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 export const decodeCsvBytes = (bytes: Uint8Array, encoding = "auto"): string => {
   if (encoding !== "auto") {
@@ -93,42 +82,42 @@ const parseCsv = (content: FileContent, options: ParseOptions): RawRow[] => {
     text = lines.slice(skipStart, skipEnd > 0 ? lines.length - skipEnd : lines.length).join("\r\n");
   }
 
-  try {
-    const rows = csv2json(text, {
-      columns: options.hasHeaderRow ?? true,
-      bom: true,
-      delimiter: options.delimiter || ",",
-      quote: '"',
-      trim: true,
-      relax_column_count: true,
-      skip_empty_lines: true,
-    }) as (Record<string, string> | string[])[];
+  const layout = {
+    bom: true,
+    delimiter: filled(options.delimiter) ?? ",",
+    quote: '"',
+    trim: true,
+    relax_column_count: true,
+    skip_empty_lines: true,
+  };
 
-    return rows.map((row) => (Array.isArray(row) ? Object.fromEntries(row.entries()) : row));
+  try {
+    return (options.hasHeaderRow ?? true)
+      ? csv2json<Record<string, string>>(text, { ...layout, columns: true })
+      : csv2json(text, layout).map((cells) => Object.fromEntries(cells.entries()));
   } catch (error) {
     return failed(errorMessage(error));
   }
 };
 
+type Text = XmlValue | null | undefined;
+
 const payeeAndNotes = (
-  payee: string | null | undefined,
-  memo: string | null | undefined,
+  payee: Text,
+  memo: Text,
   swap: boolean,
   fallback: boolean,
   importNotes: boolean,
 ) => {
-  const payeeSource = swap ? memo : payee;
-  const memoSource = swap ? payee : memo;
-
-  const fallbackUsed =
-    (payeeSource === undefined || payeeSource === null || payeeSource === "") && fallback;
-
-  const name = payeeSource || (fallbackUsed ? memoSource : null) || null;
+  const payeeSource = filled(swap ? memo : payee);
+  const memoSource = filled(swap ? payee : memo);
+  const fallbackUsed = payeeSource === null && fallback;
+  const name = fallbackUsed ? memoSource : payeeSource;
 
   return {
     payee_name: name,
     imported_payee: name,
-    notes: importNotes && !fallbackUsed ? memoSource || null : null,
+    notes: importNotes && !fallbackUsed ? memoSource : null,
   };
 };
 
@@ -148,7 +137,7 @@ const parseQif = (content: FileContent, options: ParseOptions): RawRow[] => {
       amount: trans.amount === undefined ? null : looselyParseAmount(trans.amount),
       date: trans.date,
       ...payeeAndNotes(trans.payee, trans.memo, swap, swap, options.importNotes ?? true),
-      category: trans.subcategory || trans.category || null,
+      category: filled(trans.subcategory) ?? filled(trans.category),
     }))
     .filter((trans) => trans.date !== undefined && trans.amount !== null);
 };
@@ -162,26 +151,18 @@ const parseOfx = (content: FileContent, options: ParseOptions): RawRow[] => {
     return invalid(`Failed importing file: ${errorMessage(error)}`);
   }
 
-  return data.transactions.map((trans) => {
-    const amount = parseOfxAmount(trans.amount);
-
-    if (amount === null) {
-      invalid(`Invalid amount format: ${trans.amount}`);
-    }
-
-    return {
-      amount: amount || 0,
-      imported_id: trans.fitId ?? null,
-      date: trans.date,
-      ...payeeAndNotes(
-        trans.name,
-        trans.memo,
-        options.swapPayeeAndMemo === true,
-        options.fallbackMissingPayeeToMemo ?? true,
-        options.importNotes ?? true,
-      ),
-    };
-  });
+  return data.transactions.map((trans) => ({
+    amount: parseOfxAmount(trans.amount) ?? invalid(`Invalid amount format: ${trans.amount}`),
+    imported_id: trans.fitId ?? null,
+    date: trans.date,
+    ...payeeAndNotes(
+      trans.name,
+      trans.memo,
+      options.swapPayeeAndMemo === true,
+      options.fallbackMissingPayeeToMemo ?? true,
+      options.importNotes ?? true,
+    ),
+  }));
 };
 
 const parseCamt = (content: FileContent, options: ParseOptions): RawRow[] => {
@@ -201,26 +182,12 @@ const parseCamt = (content: FileContent, options: ParseOptions): RawRow[] => {
   }));
 };
 
+const PARSERS: Readonly<
+  Record<ImportFileType, (content: FileContent, options: ParseOptions) => RawRow[]>
+> = { csv: parseCsv, qif: parseQif, ofx: parseOfx, camt: parseCamt };
+
 export const parseFile = (
   type: ImportFileType,
   content: FileContent,
   options: ParseOptions = {},
-): RawRow[] => {
-  switch (type) {
-    case "csv": {
-      return parseCsv(content, options);
-    }
-
-    case "qif": {
-      return parseQif(content, options);
-    }
-
-    case "ofx": {
-      return parseOfx(content, options);
-    }
-
-    case "camt": {
-      return parseCamt(content, options);
-    }
-  }
-};
+): RawRow[] => PARSERS[type](content, options);

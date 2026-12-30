@@ -144,7 +144,7 @@ test("the pipeline, checks and cards narrow the list, on the server", async ({ a
   await toMatch.click();
   await expectVisible(filters.getByText("3 of 3"));
 
-  await page.getByRole("button", { name: /1 don't add up/u }).click();
+  await page.getByRole("button", { name: "1 don't add up" }).click();
   await expectVisible(filters.getByText("1 of 1"));
   await expectVisible(page.getByRole("button", { name: "Stop showing doesn't add up" }));
   await page.getByRole("button", { name: "Stop showing doesn't add up" }).click();

@@ -12,12 +12,12 @@
     "package": "electron-builder --mac"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.0.6",
+    "@effect/platform-node": "4.2.2",
     "@reeve/cli": "workspace:*",
     "@reeve/client": "workspace:*",
     "@reeve/engine": "workspace:*",
     "@reeve/server": "workspace:*",
-    "effect": "4.0.6",
+    "effect": "4.2.2",
     "electron": "45.0.0",
     "electron-builder": "26.18.0",
     "tsdown": "0.23.2"

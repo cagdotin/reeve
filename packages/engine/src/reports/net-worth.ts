@@ -9,23 +9,48 @@ import {
   today,
 } from "@reeve/contract/rules";
 import type { AccountScope } from "@reeve/contract/catalog";
+import { Schema } from "effect";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import { firstDayOfWeek } from "./context.ts";
 import { intervalKey, intervalRange, resolveTimeFrame, weekOf } from "./dates.ts";
-import { allOf, inIds, queryLines, sqlOf, transactionBounds, whereOf, scopeIds } from "./lines.ts";
+import { allOf, inIds, readLines, sqlOf, transactionBounds, whereOf, scopeIds } from "./lines.ts";
 import type { Condition, ConditionsOp } from "./lines.ts";
 import { defined } from "../defined.ts";
+
+const Account = rowReader(Schema.Struct({ id: Schema.String, name: Schema.String }));
+
+const AccountTotal = rowReader(Schema.Struct({ account_id: Schema.String, amount: Schema.Finite }));
+
+const AccountDay = rowReader(
+  Schema.Struct({ account_id: Schema.String, date: Schema.Finite, amount: Schema.Finite }),
+);
+
+type NetWorthInterval = "Daily" | "Weekly" | "Monthly" | "Yearly";
 
 export interface NetWorthInput {
   readonly start?: string;
   readonly end?: string;
   readonly mode?: TimeFrameMode;
-  readonly interval?: "Daily" | "Weekly" | "Monthly" | "Yearly";
+  readonly interval?: NetWorthInterval;
   readonly accounts?: readonly string[];
   readonly conditions?: readonly Condition[];
   readonly conditionsOp?: ConditionsOp;
   readonly scope?: AccountScope;
 }
+
+const startOf = (
+  interval: NetWorthInterval,
+  day: string,
+  month: string,
+  weekStart: number,
+): string => {
+  if (interval === "Daily") {
+    return day;
+  }
+
+  return interval === "Weekly" ? weekOf(day, weekStart) : firstDay(month);
+};
 
 export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport => {
   const interval = input.interval ?? "Monthly";
@@ -41,22 +66,10 @@ export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport
 
   const rangeStart = firstDay(range.start);
 
-  let startDate =
-    interval === "Daily"
-      ? addDays(rangeStart, -1)
-      : interval === "Weekly"
-        ? weekOf(addDays(rangeStart, -1), weekStart)
-        : firstDay(prevMonth(range.start));
-
-  if (earliest !== null && intToDay(earliest) >= rangeStart) {
-    const first = intToDay(earliest);
-    startDate =
-      interval === "Daily"
-        ? first
-        : interval === "Weekly"
-          ? weekOf(first, weekStart)
-          : firstDay(range.start);
-  }
+  const startDate =
+    earliest !== null && intToDay(earliest) >= rangeStart
+      ? startOf(interval, intToDay(earliest), range.start, weekStart)
+      : startOf(interval, addDays(rangeStart, -1), prevMonth(range.start), weekStart);
 
   let endDate = lastDay(range.end);
 
@@ -64,11 +77,11 @@ export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport
     endDate = today();
   }
 
-  const accounts = book.client
-    .prepare(
+  const accounts = Account.all(
+    book.client.prepare(
       `SELECT id, name FROM accounts WHERE type IN ('asset', 'liability') ORDER BY sort_order, name`,
-    )
-    .all() as { id: string; name: string }[];
+    ),
+  );
 
   const scoped = scopeIds(book, input.scope);
 
@@ -86,8 +99,9 @@ export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport
   const filters = whereOf(input.conditions, input.conditionsOp);
 
   const starting = new Map(
-    queryLines<{ account_id: string; amount: number }>(
+    readLines(
       book,
+      AccountTotal,
       "l.account_id, sum(l.amount) AS amount",
       allOf(inAccounts, filters, sqlOf("l.date < ?", dayToInt(startDate))),
       "GROUP BY l.account_id",
@@ -96,8 +110,9 @@ export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport
 
   const changes = new Map<string, Map<string, number>>();
 
-  for (const row of queryLines<{ account_id: string; date: number; amount: number }>(
+  for (const row of readLines(
     book,
+    AccountDay,
     "l.account_id, l.date, sum(l.amount) AS amount",
     allOf(
       inAccounts,

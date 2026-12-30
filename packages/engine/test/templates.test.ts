@@ -1,9 +1,9 @@
-import { Effect } from "effect";
+import { Context, Effect, Schema } from "effect";
 import { DatabaseSync } from "node:sqlite";
 import { vi } from "vitest";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { dayToInt } from "@reeve/contract/rules";
-import type { Book } from "../src/book.ts";
+import { Books } from "../src/books.ts";
 import type { TemplateCategory } from "../src/templates/context.ts";
 import { bookSchedules } from "../src/templates/env.ts";
 import { parse, months } from "../src/templates/months.ts";
@@ -12,7 +12,54 @@ import type { DateCondition } from "../src/templates/recur.ts";
 import { runScheduleForecast } from "../src/templates/schedule.ts";
 import type { ScheduleTemplate } from "../src/templates/types.ts";
 import { localNoon, scratch, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
+import type { BookInput, Scratch } from "./helpers.ts";
+
+const decodeNextDate = Schema.decodeUnknownSync(Schema.Struct({ next_date: Schema.Finite }));
+
+type ScheduleStart = BookInput<"create_schedule">["date"];
+
+const recurrence = (start: string, frequency: "monthly" | "yearly" = "monthly") => ({
+  start,
+  frequency,
+  interval: 1,
+  patterns: [],
+  skipWeekend: false,
+  weekendSolveMode: "after" as const,
+  endMode: "never" as const,
+});
+
+const insertSchedule = (
+  db: DatabaseSync,
+  input: {
+    id: string;
+    name: string;
+    account: string;
+    amount: number;
+    date: DateCondition["value"];
+    today: string;
+  },
+) => {
+  const conditions = [
+    { op: "is", field: "account", value: input.account },
+    { op: "is", field: "amount", value: input.amount },
+    { op: "is", field: "date", value: input.date },
+  ];
+
+  const next = getNextDate({ op: "is", value: input.date }, parse(input.today));
+  db.prepare(
+    "INSERT INTO rules (id, stage, conditions_op, conditions, actions, created_at) VALUES (?, 'pre', 'and', ?, ?, 0)",
+  ).run(
+    `rule-${input.id}`,
+    JSON.stringify(conditions),
+    JSON.stringify([{ op: "link-schedule", value: input.id }]),
+  );
+  db.prepare(
+    "INSERT INTO schedules (id, name, rule_id, next_date, completed, posts_transaction, created_at) VALUES (?, ?, ?, ?, 0, 0, 0)",
+  ).run(input.id, input.name, `rule-${input.id}`, next === null ? null : dayToInt(next));
+};
+
+const monthlyTemplate = (amount: number, priority = 1) =>
+  `#template-${priority} ${amount} repeat every 1 months starting 2024-01-01`;
 
 describe("Templates through the operations, on real books: ported from Actual's goal-template.test.ts, cleanup-template.test.ts and schedule-template.db.test.ts.", () => {
   let s: Scratch;
@@ -27,7 +74,10 @@ describe("Templates through the operations, on real books: ported from Actual's 
     vi.useRealTimers();
   });
 
-  const setup = Effect.fnUntraced(function* setup(opening = 100_000, month = "2024-01") {
+  const setup = Effect.fnUntraced(function* setup(
+    opening: BookInput<"create_transaction">["amount"] = 100_000,
+    month: BookInput<"get_budget">["month"] = "2024-01",
+  ) {
     const book: string = (yield* s.call("create_book", { name: "Templates" })).id;
     const groups = yield* s.call("list_categories", { book });
     const all = groups.flatMap((group) => group.categories);
@@ -43,7 +93,7 @@ describe("Templates through the operations, on real books: ported from Actual's 
     const note = (category: string, text: string | null) =>
       s.call("set_note", { book, id: present(cat(category)).id, note: text });
 
-    const row = Effect.fnUntraced(function* row(category: string, at = month) {
+    const row = Effect.fnUntraced(function* row(category: string, at: string = month) {
       const view = yield* s.call("get_budget", { book, month: at });
 
       return present(view.months[0]).categories.find((c) => c.id === present(cat(category)).id);
@@ -54,57 +104,14 @@ describe("Templates through the operations, on real books: ported from Actual's 
     return { book, cat, checking, note, row, usual, groups };
   });
 
-  const monthly = (amount: number, priority = 1) =>
-    `#template-${priority} ${amount} repeat every 1 months starting 2024-01-01`;
-
   const fileOf = (book: string) => new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
-
-  const insertSchedule = (
-    db: DatabaseSync,
-    input: {
-      id: string;
-      name: string;
-      account: string;
-      amount: number;
-      date: DateCondition["value"];
-      today: string;
-    },
-  ) => {
-    const conditions = [
-      { op: "is", field: "account", value: input.account },
-      { op: "is", field: "amount", value: input.amount },
-      { op: "is", field: "date", value: input.date },
-    ];
-
-    const next = getNextDate({ op: "is", value: input.date }, parse(input.today));
-    db.prepare(
-      "INSERT INTO rules (id, stage, conditions_op, conditions, actions, created_at) VALUES (?, 'pre', 'and', ?, ?, 0)",
-    ).run(
-      `rule-${input.id}`,
-      JSON.stringify(conditions),
-      JSON.stringify([{ op: "link-schedule", value: input.id }]),
-    );
-    db.prepare(
-      "INSERT INTO schedules (id, name, rule_id, next_date, completed, posts_transaction, created_at) VALUES (?, ?, ?, ?, 0, 0, 0)",
-    ).run(input.id, input.name, `rule-${input.id}`, next === null ? null : dayToInt(next));
-  };
-
-  const recurrence = (start: string, frequency: "monthly" | "yearly" = "monthly") => ({
-    start,
-    frequency,
-    interval: 1,
-    patterns: [],
-    skipWeekend: false,
-    weekendSolveMode: "after" as const,
-    endMode: "never" as const,
-  });
 
   describe("apply templates to a group (applyMultipleCategoryTemplates)", () => {
     it.effect("writes per-category budgets and returns a success notification", () =>
       Effect.gen(function* writesPerCategoryBudgetsAndReturns() {
         const { book, note, row, usual } = yield* setup(100_000);
-        yield* note("Food", monthly(100));
-        yield* note("Bills", monthly(200));
+        yield* note("Food", monthlyTemplate(100));
+        yield* note("Bills", monthlyTemplate(200));
 
         const result = yield* s.call("apply_group_templates", {
           book,
@@ -129,8 +136,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
     it.effect("clamps lower-priority categories when funds run out", () =>
       Effect.gen(function* clampsLowerPriorityCategoriesWhenFunds() {
         const { book, note, row, usual } = yield* setup(15_000);
-        yield* note("Food", monthly(100, 1));
-        yield* note("Bills", monthly(100, 2));
+        yield* note("Food", monthlyTemplate(100, 1));
+        yield* note("Bills", monthlyTemplate(100, 2));
         yield* s.call("apply_group_templates", {
           book,
           month: "2024-01",
@@ -221,7 +228,7 @@ describe("Templates through the operations, on real books: ported from Actual's 
     it.effect("funds a priority>0 template from the budgeted savings", () =>
       Effect.gen(function* fundsAPriority0TemplateFrom() {
         const { book, note, row, usual } = yield* tracking(100_000);
-        yield* note("Food", monthly(100));
+        yield* note("Food", monthlyTemplate(100));
 
         const result = yield* s.call("apply_group_templates", {
           book,
@@ -237,8 +244,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
     it.effect("clamps lower-priority categories once the budgeted savings run out", () =>
       Effect.gen(function* clampsLowerPriorityCategoriesOnceThe() {
         const { book, note, row, usual } = yield* tracking(15_000);
-        yield* note("Food", monthly(100, 1));
-        yield* note("Bills", monthly(100, 2));
+        yield* note("Food", monthlyTemplate(100, 1));
+        yield* note("Bills", monthlyTemplate(100, 2));
         yield* s.call("apply_group_templates", {
           book,
           month: "2024-01",
@@ -260,8 +267,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
           category: present(cat("Bills")).id,
           amount: 5000,
         });
-        yield* note("Food", monthly(100));
-        yield* note("Bills", monthly(200));
+        yield* note("Food", monthlyTemplate(100));
+        yield* note("Bills", monthlyTemplate(200));
         const result = yield* s.call("apply_templates", { book, month: "2024-01" });
         expect(result.applied).toBe(1);
         expect(present(yield* row("Food")).budgeted).toBe(10_000);
@@ -278,8 +285,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
           category: present(cat("Bills")).id,
           amount: 5000,
         });
-        yield* note("Food", monthly(100));
-        yield* note("Bills", monthly(200));
+        yield* note("Food", monthlyTemplate(100));
+        yield* note("Bills", monthlyTemplate(200));
         const result = yield* s.call("overwrite_templates", { book, month: "2024-01" });
         expect(result.applied).toBe(2);
         expect(present(yield* row("Bills")).budgeted).toBe(20_000);
@@ -295,8 +302,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
           category: present(cat("Bills")).id,
           amount: 5000,
         });
-        yield* note("Food", monthly(300));
-        yield* note("Bills", monthly(100));
+        yield* note("Food", monthlyTemplate(300));
+        yield* note("Bills", monthlyTemplate(100));
         yield* s.call("overwrite_templates", { book, month: "2024-01" });
         expect(
           present(yield* row("Food")).budgeted,
@@ -309,8 +316,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
     it.effect("applies one category's templates", () =>
       Effect.gen(function* appliesOneCategorySTemplates() {
         const { book, cat, note, row } = yield* setup(100_000);
-        yield* note("Food", monthly(100));
-        yield* note("Bills", monthly(200));
+        yield* note("Food", monthlyTemplate(100));
+        yield* note("Bills", monthlyTemplate(200));
         yield* s.call("apply_category_templates", {
           book,
           month: "2024-01",
@@ -325,8 +332,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
       Effect.gen(function* leavesHiddenCategoriesAndIncomeCategories() {
         const { book, cat, note, row } = yield* setup(100_000);
         yield* s.call("update_category", { book, id: present(cat("General")).id, hidden: true });
-        yield* note("General", monthly(100));
-        yield* note("Income", monthly(100));
+        yield* note("General", monthlyTemplate(100));
+        yield* note("Income", monthlyTemplate(100));
         const result = yield* s.call("apply_templates", { book, month: "2024-01" });
         expect(result.message).toBe("templates-up-to-date");
         expect(present(yield* row("General")).budgeted).toBe(0);
@@ -410,8 +417,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
     it.effect("is one undo step", () =>
       Effect.gen(function* isOneUndoStep() {
         const { book, note, row } = yield* setup(100_000);
-        yield* note("Food", monthly(100));
-        yield* note("Bills", monthly(200));
+        yield* note("Food", monthlyTemplate(100));
+        yield* note("Bills", monthlyTemplate(200));
         yield* s.call("apply_templates", { book, month: "2024-01" });
         yield* s.call("undo", { book });
         expect(present(yield* row("Food")).budgeted).toBe(0);
@@ -622,33 +629,29 @@ describe("Templates through the operations, on real books: ported from Actual's 
     );
   });
 
+  const forecast = Effect.fnUntraced(function* forecast(
+    book: string,
+    templates: readonly ScheduleTemplate[],
+    month: string,
+    balance: number,
+    category: TemplateCategory,
+    today: string,
+  ) {
+    const opened = yield* Context.get(s.books, Books).open(book);
+
+    return runScheduleForecast(templates, month, balance, 0, category, {
+      isTracking: false,
+      hideFraction: false,
+      today,
+      value: () => 0,
+      carryover: () => false,
+      categories: () => [],
+      categoryAverage: () => 0,
+      schedules: bookSchedules(opened),
+    });
+  });
+
   describe("schedule forecast against a real book", () => {
-    const forecast = (
-      book: string,
-      templates: readonly ScheduleTemplate[],
-      month: string,
-      balance: number,
-      category: TemplateCategory,
-      today: string,
-    ) => {
-      const client = fileOf(book);
-
-      try {
-        return runScheduleForecast(templates, month, balance, 0, category, {
-          isTracking: false,
-          hideFraction: false,
-          today,
-          value: () => 0,
-          carryover: () => false,
-          categories: () => [],
-          categoryAverage: () => 0,
-          schedules: bookSchedules({ client } as unknown as Book),
-        });
-      } finally {
-        client.close();
-      }
-    };
-
     const base = Effect.fnUntraced(function* base() {
       const book: string = (yield* s.call("create_book", { name: "Forecast" })).id;
       const groups = yield* s.call("list_categories", { book });
@@ -670,13 +673,12 @@ describe("Templates through the operations, on real books: ported from Actual's 
         amount: number,
         category: string | null,
       ) {
-        const tx = yield* s.call("create_transaction", {
-          book,
-          date,
-          account: account.id,
-          amount,
-          ...(category === null ? {} : { category }),
-        });
+        const payment = { book, date, account: account.id, amount };
+
+        const tx = yield* s.call(
+          "create_transaction",
+          category === null ? payment : { ...payment, category },
+        );
 
         const db = fileOf(book);
         db.prepare("UPDATE transactions SET schedule_id = ? WHERE id = ?").run(schedule, tx.id);
@@ -692,7 +694,10 @@ describe("Templates through the operations, on real books: ported from Actual's 
       return { book, account, create, pay, complete };
     });
 
-    const setUpRent = Effect.fnUntraced(function* setUpRent(today: string, start = "2024-01-25") {
+    const setUpRent = Effect.fnUntraced(function* setUpRent(
+      today: string,
+      start: ScheduleStart = "2024-01-25",
+    ) {
       const context = yield* base();
       const category = yield* context.create("Rent");
       const date = recurrence(start);
@@ -721,11 +726,15 @@ describe("Templates through the operations, on real books: ported from Actual's 
       const advance = () => {
         const file = fileOf(context.book);
 
-        const row = file.prepare("SELECT next_date FROM schedules WHERE id = 'rent'").get() as {
-          next_date: number;
-        };
+        const row = decodeNextDate(
+          file.prepare("SELECT next_date FROM schedules WHERE id = 'rent'").get(),
+        );
 
-        const current = String(row.next_date).replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3");
+        const current = String(row.next_date).replace(
+          /(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})/u,
+          "$<year>-$<month>-$<day>",
+        );
+
         const next = getNextDate({ op: "is", value: date }, parse(months.addDays(current, 1)));
         file
           .prepare("UPDATE schedules SET next_date = ? WHERE id = 'rent'")
@@ -787,7 +796,7 @@ describe("Templates through the operations, on real books: ported from Actual's 
         yield* payRent("2024-09-25");
         yield* payRent("2024-10-25");
         expect(
-          forecast(book, [template], "2024-06", 0, category, today).toBudget,
+          (yield* forecast(book, [template], "2024-06", 0, category, today)).toBudget,
           "Ported from schedule-template.db.test.ts: the forecast's transaction queries run on SQLite.",
         ).toBe(10_000);
       }),
@@ -799,7 +808,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
         const { book, category, payRent, template } = yield* setUpRent(today);
         yield* payRent("2024-09-25");
         yield* payRent("2024-10-25");
-        expect(forecast(book, [template], "2024-09", 0, category, today).toBudget).toBe(10_000);
+        expect((yield* forecast(book, [template], "2024-09", 0, category, today)).toBudget).toBe(
+          10_000,
+        );
       }),
     );
 
@@ -809,7 +820,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
         const { book, category, payRent, template } = yield* setUpRent(today, "2024-01-01");
         yield* payRent("2024-10-01");
         yield* payRent("2024-10-25");
-        expect(forecast(book, [template], "2024-11", 0, category, today).toBudget).toBe(5000);
+        expect((yield* forecast(book, [template], "2024-11", 0, category, today)).toBudget).toBe(
+          5000,
+        );
       }),
     );
 
@@ -820,7 +833,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
           const today = "2024-10-15";
           const { book, category, payRent, template } = yield* setUpRent(today, "2024-01-01");
           yield* payRent("2024-09-29");
-          expect(forecast(book, [template], "2024-10", 0, category, today).toBudget).toBe(5000);
+          expect((yield* forecast(book, [template], "2024-10", 0, category, today)).toBudget).toBe(
+            5000,
+          );
         }),
     );
 
@@ -828,7 +843,7 @@ describe("Templates through the operations, on real books: ported from Actual's 
       Effect.gen(function* reservesAnUnpostedOneTimeBill() {
         const today = "2026-09-22";
         const { book, category, templates } = yield* setUpOneTimeBills(today);
-        const result = forecast(book, templates, "2026-11", 15_334, category, today);
+        const result = yield* forecast(book, templates, "2026-11", 15_334, category, today);
         expect(result.toBudget).toBe(3666);
         expect([...result.perScheduleMonthly.values()].every(Number.isFinite)).toBe(true);
       }),
@@ -839,7 +854,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
         const today = "2026-09-22";
         const { book, category, payBill, templates } = yield* setUpOneTimeBills(today);
         yield* payBill("bill-a", "2026-10-01", -10_000);
-        expect(forecast(book, templates, "2026-11", 5334, category, today).toBudget).toBe(3666);
+        expect((yield* forecast(book, templates, "2026-11", 5334, category, today)).toBudget).toBe(
+          3666,
+        );
       }),
     );
 
@@ -851,7 +868,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
           yield* setUpOneTimeBills(today);
 
         yield* payBill("bill-a", "2026-10-01", -10_000, otherCategoryId);
-        expect(forecast(book, templates, "2026-11", 15_334, category, today).toBudget).toBe(3666);
+        expect(
+          (yield* forecast(book, templates, "2026-11", 15_334, category, today)).toBudget,
+        ).toBe(3666);
       }),
     );
 
@@ -862,7 +881,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
         yield* payBill("bill-a", "2026-10-01", -10_000);
         complete("bill-a");
         expect(
-          forecast(book, [present(templates[0])], "2026-10", 7500, category, today).toBudget,
+          (yield* forecast(book, [present(templates[0])], "2026-10", 7500, category, today))
+            .toBudget,
         ).toBe(2500);
       }),
     );
@@ -874,14 +894,14 @@ describe("Templates through the operations, on real books: ported from Actual's 
         yield* payBill("bill-a", "2026-10-01", -10_000);
         complete("bill-a");
         expect(
-          forecast(
+          (yield* forecast(
             book,
             [{ ...present(templates[0]), full: true }],
             "2026-10",
             7500,
             category,
             today,
-          ).toBudget,
+          )).toBudget,
         ).toBe(2500);
       }),
     );
@@ -892,7 +912,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
         const { book, category, payBill, templates, complete } = yield* setUpOneTimeBills(today);
         yield* payBill("bill-a", "2026-10-01", -10_000);
         complete("bill-a");
-        expect(forecast(book, templates, "2026-08", 0, category, today).toBudget).toBe(4750);
+        expect((yield* forecast(book, templates, "2026-08", 0, category, today)).toBudget).toBe(
+          4750,
+        );
       }),
     );
 
@@ -903,7 +925,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
         yield* payBill("bill-a", "2026-10-20", -10_000);
         complete("bill-a");
         expect(
-          forecast(book, [present(templates[0])], "2026-10", 7500, category, today).toBudget,
+          (yield* forecast(book, [present(templates[0])], "2026-10", 7500, category, today))
+            .toBudget,
         ).toBe(2500);
       }),
     );
@@ -916,7 +939,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
           const { book, category, payBill, templates, complete } = yield* setUpOneTimeBills(today);
           yield* payBill("bill-a", "2026-10-01", -10_000, null);
           complete("bill-a");
-          expect(forecast(book, templates, "2026-11", 15_334, category, today).toBudget).toBe(3666);
+          expect(
+            (yield* forecast(book, templates, "2026-11", 15_334, category, today)).toBudget,
+          ).toBe(3666);
         }),
     );
 
@@ -927,7 +952,8 @@ describe("Templates through the operations, on real books: ported from Actual's 
         yield* payBill("bill-b", "2026-11-01", -9000);
         complete("bill-b");
         expect(
-          forecast(book, [present(templates[1])], "2026-11", 5334, category, today).toBudget,
+          (yield* forecast(book, [present(templates[1])], "2026-11", 5334, category, today))
+            .toBudget,
         ).toBe(3666);
       }),
     );
@@ -936,7 +962,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
       Effect.gen(function* ignoresAScheduleCompletedLongAgo() {
         const { book, category, template, complete } = yield* setUpRent("2024-06-01");
         complete("rent");
-        expect(forecast(book, [template], "2026-10", 0, category, "2026-10-27").toBudget).toBe(0);
+        expect(
+          (yield* forecast(book, [template], "2026-10", 0, category, "2026-10-27")).toBudget,
+        ).toBe(0);
       }),
     );
 
@@ -946,14 +974,14 @@ describe("Templates through the operations, on real books: ported from Actual's 
         const { book, category, payBill, templates } = yield* setUpOneTimeBills(today);
         yield* payBill("bill-a", "2026-10-01", -10_000);
         expect(
-          forecast(
+          (yield* forecast(
             book,
             [{ ...present(templates[0]), full: true }, present(templates[1])],
             "2026-10",
             0,
             category,
             today,
-          ).toBudget,
+          )).toBudget,
         ).toBe(10_000 + 4500);
       }),
     );
@@ -967,9 +995,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
         }
 
         complete("rent");
-        expect(forecast(book, [template], "2024-08", 0, category, "2024-08-01").toBudget).toBe(
-          10_000,
-        );
+        expect(
+          (yield* forecast(book, [template], "2024-08", 0, category, "2024-08-01")).toBudget,
+        ).toBe(10_000);
       }),
     );
 
@@ -979,7 +1007,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
         const { book, category, payBill, templates, complete } = yield* setUpOneTimeBills(today);
         yield* payBill("bill-a", "2026-10-01", -10_000);
         complete("bill-a");
-        expect(forecast(book, templates, "2026-11", 5334, category, today).toBudget).toBe(3666);
+        expect((yield* forecast(book, templates, "2026-11", 5334, category, today)).toBudget).toBe(
+          3666,
+        );
       }),
     );
 
@@ -987,7 +1017,16 @@ describe("Templates through the operations, on real books: ported from Actual's 
       Effect.gen(function* splitsAmongPastOneTimeBills() {
         const today = "2026-09-22";
         const { book, category, templates } = yield* setUpOneTimeBills(today);
-        const result = forecast(book, [present(templates[0])], "2026-11", 5000, category, today);
+
+        const result = yield* forecast(
+          book,
+          [present(templates[0])],
+          "2026-11",
+          5000,
+          category,
+          today,
+        );
+
         expect(result.toBudget).toBe(5000);
         expect(result.perScheduleMonthly.get(present(templates[0]))).toBe(5000);
       }),
@@ -1006,9 +1045,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
 
           yield* payRent("2026-10-22", null);
           advance();
-          expect(forecast(book, [template], "2026-11", 10_000, category, today).toBudget).toBe(
-            10_000,
-          );
+          expect(
+            (yield* forecast(book, [template], "2026-11", 10_000, category, today)).toBudget,
+          ).toBe(10_000);
         }),
     );
 
@@ -1017,7 +1056,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
         const today = "2026-10-26";
         const { book, category, template, advance } = yield* setUpRent(today, "2026-10-22");
         advance();
-        expect(forecast(book, [template], "2026-11", 10_000, category, today).toBudget).toBe(0);
+        expect(
+          (yield* forecast(book, [template], "2026-11", 10_000, category, today)).toBudget,
+        ).toBe(0);
       }),
     );
 
@@ -1025,9 +1066,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
       Effect.gen(function* reservesABillThatHasNot() {
         const today = "2026-10-20";
         const { book, category, template } = yield* setUpRent(today, "2026-10-22");
-        expect(forecast(book, [template], "2026-11", 10_000, category, today).toBudget).toBe(
-          10_000,
-        );
+        expect(
+          (yield* forecast(book, [template], "2026-11", 10_000, category, today)).toBudget,
+        ).toBe(10_000);
       }),
     );
 
@@ -1065,7 +1106,7 @@ describe("Templates through the operations, on real books: ported from Actual's 
         Effect.gen(function* doesNotTreatTheFullFlag() {
           const { book, category, templates } = yield* setUp();
           expect(
-            forecast(book, templates, "2026-11", 10_000, category, today).toBudget,
+            (yield* forecast(book, templates, "2026-11", 10_000, category, today)).toBudget,
             "Rent ($100 on the 25th) is budgeted in full; Insurance ($1,200 a year from Oct 2027) is smoothed and has nothing saved yet, so it needs $100 a month.",
           ).toBe(20_000);
         }),
@@ -1075,7 +1116,9 @@ describe("Templates through the operations, on real books: ported from Actual's 
         Effect.gen(function* asksTheSameOnceTheFull() {
           const { book, category, payRent, templates } = yield* setUp();
           yield* payRent("2026-10-20");
-          expect(forecast(book, templates, "2026-11", 0, category, today).toBudget).toBe(20_000);
+          expect((yield* forecast(book, templates, "2026-11", 0, category, today)).toBudget).toBe(
+            20_000,
+          );
         }),
       );
     });

@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CategoryTemplateContext, distributeRemainder } from "../src/templates/context.ts";
 import type { TemplateCategory, TemplateEnv } from "../src/templates/context.ts";
@@ -8,76 +9,146 @@ import type {
   ScheduleStore,
   StoredSchedule,
 } from "../src/templates/schedule.ts";
-import type { ByTemplate, Template } from "../src/templates/types.ts";
+import type { ByTemplate, Limit, LimitTemplate, Template } from "../src/templates/types.ts";
 import { present } from "./helpers.ts";
 
-describe("Ported from Actual's category-template-context.test.ts. Actual mocks its budget sheet; here a fake TemplateEnv answers the same cells.", () => {
-  const storeOf = (
-    schedules: readonly StoredSchedule[] = [],
-    transactions: readonly ScheduledTransaction[] = [],
-  ): ScheduleStore => ({
-    active: () => schedules.map(({ id, name }) => ({ id, name })),
-    find: (ref) =>
-      schedules.find((schedule) =>
-        ref.scheduleId ? schedule.id === ref.scheduleId : schedule.name?.trim() === ref.name,
-      ),
-    transactions: (query) =>
-      transactions.filter(
-        (row) =>
-          (query.category === undefined || row.category === query.category) &&
-          (query.schedules === undefined ||
-            (row.schedule !== null && query.schedules.includes(row.schedule))) &&
-          (!query.unlinked || row.schedule === null) &&
-          (query.after === undefined || row.date > query.after) &&
-          (query.from === undefined || row.date >= query.from) &&
-          (query.before === undefined || row.date < query.before),
-      ),
-  });
+const capped = (monthlyAmount: number, limit: Limit): Template => ({
+  type: "simple",
+  monthly: monthlyAmount,
+  limit,
+  directive: "template",
+  priority: 1,
+});
 
-  interface Fake extends TemplateEnv {
-    readonly reads: [string, string][];
-    readonly averages: [string, number, string][];
-  }
+const simpleMonthly = (amount: number, priority: number): Template => ({
+  type: "periodic",
+  amount,
+  period: { period: "month", amount: 1 },
+  starting: "2024-01-01",
+  directive: "template",
+  priority,
+});
 
-  const fakeEnv = (
-    options: {
-      values?: Record<string, number> | ((month: string, key: string) => number);
-      hideFraction?: boolean;
-      isTracking?: boolean;
-      categories?: readonly TemplateCategory[];
-      average?: number;
-      schedules?: ScheduleStore;
-      today?: string;
-    } = {},
-  ): Fake => {
-    const reads: [string, string][] = [];
-    const averages: [string, number, string][] = [];
-    const { values = {} } = options;
+const limitTemplate = (amount: number, period: LimitTemplate["period"]): Template => ({
+  type: "limit",
+  amount,
+  hold: false,
+  period,
+  directive: "template",
+  priority: null,
+});
 
-    return {
-      reads,
-      averages,
-      isTracking: options.isTracking ?? false,
-      hideFraction: options.hideFraction ?? false,
-      today: options.today ?? "2017-01-01",
-      value: (month, key) => {
-        reads.push([month, key]);
+const periodicMonthly = (amount: number): Template => ({
+  type: "periodic",
+  amount,
+  period: { period: "month", amount: 1 },
+  starting: "2024-01-01",
+  directive: "template",
+  priority: 1,
+});
 
-        return typeof values === "function"
-          ? values(month, key)
-          : (values[`${month}:${key}`] ?? values[key] ?? 0);
+const yearly = (id: string, name: string, start: string, amount: number): StoredSchedule => ({
+  id,
+  name,
+  completed: false,
+  nextDate: null,
+  conditions: [
+    {
+      op: "is",
+      field: "date",
+      value: {
+        start,
+        interval: 1,
+        frequency: "yearly",
+        patterns: [],
+        skipWeekend: false,
+        weekendSolveMode: "before",
+        endMode: "never",
+        endOccurrences: 1,
+        endDate: "2099-01-01",
       },
-      carryover: () => false,
-      categories: () => options.categories ?? [],
-      categoryAverage: (month, maxMonths, category) => {
-        averages.push([month, maxMonths, category]);
+    },
+    { op: "is", field: "amount", value: amount },
+  ],
+  actions: [],
+});
 
-        return options.average ?? 0;
-      },
-      schedules: options.schedules ?? storeOf(),
-    };
+const remainder = (weight: number): Template => ({
+  type: "remainder",
+  weight,
+  directive: "template",
+  priority: null,
+});
+
+const storeOf = (
+  schedules: readonly StoredSchedule[] = [],
+  transactions: readonly ScheduledTransaction[] = [],
+): ScheduleStore => ({
+  active: () => schedules.map(({ id, name }) => ({ id, name })),
+  find: (ref) =>
+    schedules.find((schedule) =>
+      (ref.scheduleId ?? "") === ""
+        ? schedule.name?.trim() === ref.name
+        : schedule.id === ref.scheduleId,
+    ),
+  transactions: (query) =>
+    transactions.filter(
+      (row) =>
+        (query.category === undefined || row.category === query.category) &&
+        (query.schedules === undefined ||
+          (row.schedule !== null && query.schedules.includes(row.schedule))) &&
+        (query.unlinked !== true || row.schedule === null) &&
+        (query.after === undefined || row.date > query.after) &&
+        (query.from === undefined || row.date >= query.from) &&
+        (query.before === undefined || row.date < query.before),
+    ),
+});
+
+interface Fake extends TemplateEnv {
+  readonly reads: [string, string][];
+  readonly averages: [string, number, string][];
+}
+
+const fakeEnv = (
+  options: {
+    values?: Record<string, number> | ((month: string, key: string) => number);
+    hideFraction?: boolean;
+    isTracking?: boolean;
+    categories?: readonly TemplateCategory[];
+    average?: number;
+    schedules?: ScheduleStore;
+    today?: string;
+  } = {},
+): Fake => {
+  const reads: [string, string][] = [];
+  const averages: [string, number, string][] = [];
+  const { values = {} } = options;
+
+  return {
+    reads,
+    averages,
+    isTracking: options.isTracking ?? false,
+    hideFraction: options.hideFraction ?? false,
+    today: options.today ?? "2017-01-01",
+    value: (month, key) => {
+      reads.push([month, key]);
+
+      return Predicate.isFunction(values)
+        ? values(month, key)
+        : (values[`${month}:${key}`] ?? values[key] ?? 0);
+    },
+    carryover: () => false,
+    categories: () => options.categories ?? [],
+    categoryAverage: (month, maxMonths, category) => {
+      averages.push([month, maxMonths, category]);
+
+      return options.average ?? 0;
+    },
+    schedules: options.schedules ?? storeOf(),
   };
+};
 
+describe("Ported from Actual's category-template-context.test.ts. Actual mocks its budget sheet; here a fake TemplateEnv answers the same cells.", () => {
   const category: TemplateCategory = { id: "test", name: "Test Category", isIncome: false };
 
   const make = (
@@ -88,6 +159,54 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
     env: TemplateEnv = fakeEnv(),
     cat: TemplateCategory = category,
   ) => new CategoryTemplateContext(templates, cat, month, fromLastMonth, budgeted, env);
+
+  const average = (
+    value: number,
+    adjustment?: { adjustment: number; adjustmentType: "percent" | "fixed" },
+    month = "2024-01",
+  ) => {
+    const env = fakeEnv({ average: value });
+
+    const result = CategoryTemplateContext.runAverage(
+      { type: "average", numMonths: 3, directive: "template", priority: 1, ...adjustment },
+      make([], month, 0, 0, env),
+    );
+
+    return { result, env };
+  };
+
+  const percentage = (
+    percent: number,
+    source: string,
+    previous: boolean,
+    available: number,
+    env: TemplateEnv,
+  ) =>
+    CategoryTemplateContext.runPercentage(
+      {
+        type: "percentage",
+        percent,
+        category: source,
+        previous,
+        directive: "template",
+        priority: 1,
+      },
+      available,
+      make([], "2024-01", 0, 0, env),
+    );
+
+  const periodic = (period: "day" | "week" | "month" | "year", amount: number, starting: string) =>
+    CategoryTemplateContext.runPeriodic(
+      {
+        type: "periodic",
+        amount: 100,
+        period: { period, amount },
+        starting,
+        directive: "template",
+        priority: 1,
+      },
+      make([]),
+    );
 
   describe("CategoryTemplateContext", () => {
     describe("runSimple", () => {
@@ -229,13 +348,13 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
       it.each(["2023-12-01", "2024-01-01"])(
         "rejects a stalled date shift in either loop (starting %s)",
         (starting) => {
-          const shift = vi.spyOn(months, "addDays").mockReturnValue(starting);
+          const shift = vi.spyOn(months, "addDays");
           expect(() =>
             CategoryTemplateContext.runPeriodic(
               {
                 type: "periodic",
                 amount: 100,
-                period: { period: "day", amount: 1 },
+                period: { period: "day", amount: 0 },
                 starting,
                 directive: "template",
                 priority: 0,
@@ -246,23 +365,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           expect(shift).toHaveBeenCalledOnce();
         },
       );
-
-      const periodic = (
-        period: "day" | "week" | "month" | "year",
-        amount: number,
-        starting: string,
-      ) =>
-        CategoryTemplateContext.runPeriodic(
-          {
-            type: "periodic",
-            amount: 100,
-            period: { period, amount },
-            starting,
-            directive: "template",
-            priority: 1,
-          },
-          make([]),
-        );
 
       it("should calculate weekly amount for single week", () => {
         expect(periodic("week", 1, "2024-01-01"), "5 Mondays in January 2024").toBe(
@@ -290,11 +392,15 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
 
     describe("runSpend", () => {
       it("should calculate monthly amount needed to reach target", () => {
+        const spentInNovember = -10_000;
+        const leftoverInNovember = 20_000;
+        const budgetedInDecember = 10_000;
+
         const env = fakeEnv({
           values: {
-            "2023-11:sum-amount-test": -10_000, // spent in Nov
-            "2023-11:leftover-test": 20_000, // leftover in Nov
-            "2023-12:budget-test": 10_000, // budgeted in Dec
+            "2023-11:sum-amount-test": spentInNovember,
+            "2023-11:leftover-test": leftoverInNovember,
+            "2023-12:budget-test": budgetedInDecember,
           },
         });
 
@@ -348,26 +454,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
     });
 
     describe("runPercentage", () => {
-      const percentage = (
-        percent: number,
-        source: string,
-        previous: boolean,
-        available: number,
-        env: TemplateEnv,
-      ) =>
-        CategoryTemplateContext.runPercentage(
-          {
-            type: "percentage",
-            percent,
-            category: source,
-            previous,
-            directive: "template",
-            priority: 1,
-          },
-          available,
-          make([], "2024-01", 0, 0, env),
-        );
-
       it("should calculate percentage of all income", () => {
         expect(percentage(10, "all income", false, 0, fakeEnv({ values: () => 10_000 }))).toBe(
           1000,
@@ -396,21 +482,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
     });
 
     describe("runAverage", () => {
-      const average = (
-        value: number,
-        adjustment?: { adjustment: number; adjustmentType: "percent" | "fixed" },
-        month = "2024-01",
-      ) => {
-        const env = fakeEnv({ average: value });
-
-        const result = CategoryTemplateContext.runAverage(
-          { type: "average", numMonths: 3, directive: "template", priority: 1, ...adjustment },
-          make([], month, 0, 0, env),
-        );
-
-        return { result, env };
-      };
-
       it("should calculate average of 3 months", () => {
         const { result, env } = average(-200);
         expect(result).toBe(200);
@@ -558,13 +629,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
     });
 
     describe("remainder templates", () => {
-      const remainder = (weight: number): Template => ({
-        type: "remainder",
-        weight,
-        directive: "template",
-        priority: null,
-      });
-
       it("should distribute available funds based on weight", () => {
         expect(make([remainder(2)]).runRemainder(100, 50)).toBe(100);
       });
@@ -587,32 +651,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
         { type: "schedule", name: "Internet", directive: "template", priority: 1 },
         { type: "schedule", name: "Insurance", directive: "template", priority: 1 },
       ];
-
-      const yearly = (id: string, name: string, start: string, amount: number): StoredSchedule => ({
-        id,
-        name,
-        completed: false,
-        nextDate: null,
-        conditions: [
-          {
-            op: "is",
-            field: "date",
-            value: {
-              start,
-              interval: 1,
-              frequency: "yearly",
-              patterns: [],
-              skipWeekend: false,
-              weekendSolveMode: "before",
-              endMode: "never",
-              endOccurrences: 1,
-              endDate: "2099-01-01",
-            },
-          },
-          { op: "is", field: "amount", value: amount },
-        ],
-        actions: [],
-      });
 
       const schedules = storeOf([
         yearly("s1", "Internet", "2024-03-15", -10_000),
@@ -783,17 +821,8 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
         return instance.getValues();
       };
 
-      const monthly = (amount: number): Template => ({
-        type: "periodic",
-        amount,
-        period: { period: "month", amount: 1 },
-        starting: "2024-01-01",
-        directive: "template",
-        priority: 1,
-      });
-
       it("sums per-template contributions to the engine total for sibling periodic templates", () => {
-        const templates = [monthly(100), monthly(50)];
+        const templates = [periodicMonthly(100), periodicMonthly(50)];
         const values = run(templates);
         const contributions = templates.map((t) => values.perTemplateContribution.get(t) ?? 0);
         expect(contributions).toEqual([10_000, 5000]);
@@ -830,8 +859,8 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
 
       it("scales per-template contributions when a balance cap clamps the total", () => {
         const templates: Template[] = [
-          monthly(100),
-          monthly(50),
+          periodicMonthly(100),
+          periodicMonthly(50),
           {
             type: "limit",
             amount: 120,
@@ -931,7 +960,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             "2024-01",
             fakeEnv({ schedules: rent }),
           ),
-        ).toThrow(/Schedule Internet does not exist/);
+        ).toThrow(/Schedule Internet does not exist/u);
       });
 
       it("throws when schedule and by templates have mismatched priorities", () => {
@@ -951,7 +980,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             "2024-01",
             fakeEnv({ schedules: rent }),
           ),
-        ).toThrow(/Schedule and By templates must be the same priority level/);
+        ).toThrow(/Schedule and By templates must be the same priority level/u);
       });
 
       it("throws when a non-recurring `by` target month is in the past", () => {
@@ -969,7 +998,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             ],
             "2024-06",
           ),
-        ).toThrow(/Target month has passed, remove or update the target month/);
+        ).toThrow(/Target month has passed, remove or update the target month/u);
       });
 
       it("accepts a past `by` target when annual or repeat is set (engine rolls it forward)", () => {
@@ -1008,7 +1037,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             "2024-01",
             fakeEnv({ categories: salary }),
           ),
-        ).toThrow(/is not found in available income categories/i);
+        ).toThrow(/is not found in available income categories/iu);
       });
 
       it("rolls a past `by` target forward by its annual period", () => {
@@ -1071,29 +1100,21 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
         ).toBeDefined();
       });
 
-      const limit = (amount: number, period: string, start?: string): Template =>
-        ({
-          type: "limit",
-          amount,
-          hold: false,
-          period,
-          ...(start ? { start } : {}),
-          directive: "template",
-          priority: null,
-        }) as Template;
-
       it("throws when more than one limit template is defined", () => {
-        expect(() => make([limit(100, "monthly"), limit(200, "monthly")])).toThrow(
-          /Only one .up to. allowed per category/,
+        expect(() => make([limitTemplate(100, "monthly"), limitTemplate(200, "monthly")])).toThrow(
+          /Only one .up to. allowed per category/u,
         );
       });
 
       it("throws when a weekly limit has no start date", () => {
-        expect(() => make([limit(50, "weekly")])).toThrow(/Weekly limit requires a start date/);
+        expect(() => make([limitTemplate(50, "weekly")])).toThrow(
+          /Weekly limit requires a start date/u,
+        );
       });
 
       it("throws when a limit period is not daily/weekly/monthly", () => {
-        expect(() => make([limit(50, "fortnightly")])).toThrow(/Invalid limit period/);
+        // @ts-expect-error -- A note can spell a period the template type does not have.
+        expect(() => make([limitTemplate(50, "fortnightly")])).toThrow(/Invalid limit period/u);
       });
 
       it("throws when more than one spend template is defined", () => {
@@ -1116,7 +1137,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
               priority: 1,
             },
           ]),
-        ).toThrow(/Only one spend template is allowed per category/);
+        ).toThrow(/Only one spend template is allowed per category/u);
       });
 
       it("throws when more than one #goal directive is defined", () => {
@@ -1125,7 +1146,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             { type: "goal", amount: 1000, directive: "goal" },
             { type: "goal", amount: 2000, directive: "goal" },
           ]),
-        ).toThrow(/Only one #goal is allowed per category/);
+        ).toThrow(/Only one #goal is allowed per category/u);
       });
 
       it("throws when a periodic template uses an unknown period unit", () => {
@@ -1133,7 +1154,8 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           {
             type: "periodic",
             amount: 100,
-            period: { period: "fortnight" as "day", amount: 1 },
+            // @ts-expect-error -- A note can spell a period the template type does not have.
+            period: { period: "fortnight", amount: 1 },
             starting: "2024-01-01",
             directive: "template",
             priority: 1,
@@ -1141,7 +1163,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
         ]);
 
         expect(() => ctx.runTemplatesForPriority(1, 1_000_000, 1_000_000)).toThrow(
-          /Unrecognized periodic period/,
+          /Unrecognized periodic period/u,
         );
       });
     });
@@ -1169,24 +1191,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           fakeEnv({ hideFraction: options.hideFraction ?? false }),
           options.cat ?? engine,
         );
-
-      const monthly = (amount: number, priority: number): Template => ({
-        type: "periodic",
-        amount,
-        period: { period: "month", amount: 1 },
-        starting: "2024-01-01",
-        directive: "template",
-        priority,
-      });
-
-      const capped = (monthlyAmount: number, limit: object) =>
-        ({
-          type: "simple",
-          monthly: monthlyAmount,
-          limit,
-          directive: "template",
-          priority: 1,
-        }) as Template;
 
       it("clamps remainder allocation when the per-category cap is reached", () => {
         const instance = at(
@@ -1220,7 +1224,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
       });
 
       it("negates the budget for income categories at non-zero priority", () => {
-        const instance = at([monthly(100, 1)], "2024-01", 0, { cat: income });
+        const instance = at([simpleMonthly(100, 1)], "2024-01", 0, { cat: income });
         expect(instance.runTemplatesForPriority(1, 1_000_000, 1_000_000)).toBe(-10_000);
       });
 
@@ -1245,7 +1249,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
       });
 
       it("runAll iterates priorities in order and budgets the high-priority template first", () => {
-        const instance = at([monthly(100, 1), monthly(50, 2)], "2024-01");
+        const instance = at([simpleMonthly(100, 1), simpleMonthly(50, 2)], "2024-01");
         expect(instance.runAll(1_000_000)).toBe(15_000);
         expect(instance.getValues().budgeted).toBe(15_000);
       });

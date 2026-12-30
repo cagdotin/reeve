@@ -1,8 +1,8 @@
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import { addMonths, currentMonth, today } from "@reeve/contract/rules";
 import { assert, beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, writeOlderRule, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
+import type { BookInput, Scratch } from "./helpers.ts";
 
 const month = currentMonth();
 
@@ -33,7 +33,7 @@ beforeEach(() =>
   }),
 );
 
-const transfer = (extra: Record<string, unknown> = {}) =>
+const transfer = (extra: Partial<BookInput<"create_transaction">> = {}) =>
   s.call("create_transaction", {
     date: day,
     account: checking,
@@ -51,7 +51,7 @@ const clearAndReconcileSavings = Effect.fnUntraced(function* clearAndReconcileSa
   yield* s.call("reconcile_account", { id: savings, balance: 1000 });
 });
 
-const categoryIn = Effect.fnUntraced(function* categoryIn(category: string, at = month) {
+const categoryIn = Effect.fnUntraced(function* categoryIn(category: string, at: string = month) {
   return present((yield* s.call("get_budget", { month: at })).months[0]).categories.find(
     (each) => each.id === category,
   );
@@ -420,7 +420,7 @@ describe("a rule and the category a person names", () => {
     Effect.gen(function* learnsFromPicksOnceLearningIs() {
       const rule = yield* ruleFor("Rewe", food);
       const { value: payee } = present(rule.conditions[0]);
-      assert(typeof payee === "string", "the rule names a payee by id");
+      assert(Predicate.isString(payee), "the rule names a payee by id");
       yield* s.call("update_payee", { id: payee, learnCategories: true });
 
       for (let index = 0; index < 3; index += 1) {
@@ -468,10 +468,10 @@ describe("learning categories", () => {
   );
 });
 
-describe("merging transactions", () => {
-  const entry = (amount: number, extra: Record<string, unknown> = {}) =>
-    s.call("create_transaction", { date: day, account: checking, amount, ...extra });
+const entry = (amount: number, extra: Partial<BookInput<"create_transaction">> = {}) =>
+  s.call("create_transaction", { date: day, account: checking, amount, ...extra });
 
+describe("merging transactions", () => {
   it.effect("refuses different amounts or accounts, as Actual", () =>
     Effect.gen(function* refusesDifferentAmountsOrAccountsAs() {
       const [a, b] = [yield* entry(-100), yield* entry(-999)];
@@ -503,7 +503,7 @@ describe("merging transactions", () => {
       const [a, b] = [yield* entry(-1000), yield* transfer({ category: food })];
       const merged = yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
       expect(present(merged.postings.find((p) => p.accountId === savings)).categoryId).toBe(food);
-      expect(merged.postings.reduce((sum: number, p: any) => sum + p.amount, 0)).toBe(0);
+      expect(merged.postings.reduce((sum, p) => sum + p.amount, 0)).toBe(0);
     }),
   );
 

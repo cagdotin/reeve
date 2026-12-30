@@ -21,7 +21,7 @@ const setup = Effect.fnUntraced(function* setup() {
   const groups = yield* s.call("list_categories", { book: book.id });
   const food = present(groups[0]).categories.find((c) => c.name === "Food");
   const bills = present(groups[0]).categories.find((c) => c.name === "Bills");
-  const income = present(groups.find((g) => g.isIncome)).categories[0];
+  const [income] = present(groups.find((g) => g.isIncome)).categories;
 
   const checking = yield* s.call("create_account", {
     book: book.id,

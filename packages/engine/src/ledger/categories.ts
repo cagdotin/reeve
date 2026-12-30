@@ -8,6 +8,7 @@ import { reorder } from "./accounts.ts";
 import { dropFromRules, moveInRules } from "./rule-references.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
+import { blankToNull } from "./text.ts";
 
 type GroupRow = typeof t.categoryGroups.$inferSelect;
 
@@ -32,8 +33,6 @@ const toCategory = (row: AccountRow, notes: Map<string, string>): Category => ({
   notes: notes.get(row.id) ?? null,
   description: row.description,
 });
-
-const cleanDescription = (description: string | null) => description?.trim() || null;
 
 const treeOrder = (rows: readonly AccountRow[]): AccountRow[] => {
   const ids = new Set(rows.map((row) => row.id));
@@ -119,7 +118,7 @@ export const createCategoryGroup = (
       name: input.name.trim(),
       isIncome: input.isIncome ?? false,
       sortOrder: max + 1,
-      description: cleanDescription(input.description ?? null),
+      description: blankToNull(input.description ?? null),
     })
     .run();
 
@@ -147,7 +146,7 @@ export const updateCategoryGroup = (
   }
 
   if (input.description !== undefined) {
-    change.description = cleanDescription(input.description);
+    change.description = blankToNull(input.description);
   }
 
   if (Object.keys(change).length > 0) {
@@ -368,7 +367,7 @@ export const createCategory = (
       type: group.isIncome ? "income" : "expense",
       groupId: group.id,
       parentId: parent?.id ?? null,
-      description: cleanDescription(input.description ?? null),
+      description: blankToNull(input.description ?? null),
       createdAt: nowMillis(),
     })
     .run();
@@ -398,7 +397,7 @@ export const updateCategory = (
   }
 
   if (input.description !== undefined) {
-    change.description = cleanDescription(input.description);
+    change.description = blankToNull(input.description);
   }
 
   if (Object.keys(change).length > 0) {

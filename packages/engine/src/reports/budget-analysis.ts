@@ -16,7 +16,8 @@ import type { Condition, ConditionsOp } from "./lines.ts";
 export const isBaseCategory = (
   category: { readonly is_income: number | boolean; readonly hidden: number | boolean },
   showHiddenCategories: boolean,
-): boolean => !category.is_income && (showHiddenCategories || !category.hidden);
+): boolean =>
+  Number(category.is_income) === 0 && (showHiddenCategories || Number(category.hidden) === 0);
 
 export interface MonthCategoryTotals {
   readonly budgeted: number;

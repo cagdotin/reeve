@@ -10,7 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import nodePath from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -27,32 +27,33 @@ const MAX_BYTES = 50 * 1024 * 1024;
 
 export const INLINE_BYTES = 5 * 1024 * 1024;
 
-const MIME_TYPES: Readonly<Record<string, string>> = {
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".heic": "image/heic",
-  ".heif": "image/heif",
-  ".tif": "image/tiff",
-  ".tiff": "image/tiff",
-  ".pdf": "application/pdf",
-};
+const MIME_TYPES: ReadonlyMap<string, string> = new Map([
+  [".jpg", "image/jpeg"],
+  [".jpeg", "image/jpeg"],
+  [".png", "image/png"],
+  [".webp", "image/webp"],
+  [".gif", "image/gif"],
+  [".heic", "image/heic"],
+  [".heif", "image/heif"],
+  [".tif", "image/tiff"],
+  [".tiff", "image/tiff"],
+  [".pdf", "application/pdf"],
+]);
 
-const EXTENSIONS: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(MIME_TYPES).map(([extension, mime]) => [mime, extension]),
+const EXTENSIONS: ReadonlyMap<string, string> = new Map(
+  [...MIME_TYPES].map(([extension, mime]) => [mime, extension]),
 );
 
 export const bookPhotosDir = (book: Book) => receiptsDir(homeOfBook(book.file), book.id);
 
-const receiptDir = (book: Book, receiptId: string) => join(bookPhotosDir(book), receiptId);
+const receiptDir = (book: Book, receiptId: string) => nodePath.join(bookPhotosDir(book), receiptId);
 
-const trashDir = (book: Book, receiptId: string) => join(bookPhotosDir(book), TRASH, receiptId);
+const trashDir = (book: Book, receiptId: string) =>
+  nodePath.join(bookPhotosDir(book), TRASH, receiptId);
 
 const photoFile = (book: Book, row: PhotoRow): string => {
-  const file = join(receiptDir(book, row.receiptId), row.fileName);
-  const trashed = join(trashDir(book, row.receiptId), row.fileName);
+  const file = nodePath.join(receiptDir(book, row.receiptId), row.fileName);
+  const trashed = nodePath.join(trashDir(book, row.receiptId), row.fileName);
 
   if (!existsSync(file) && existsSync(trashed)) {
     mkdirSync(receiptDir(book, row.receiptId), { recursive: true });
@@ -63,7 +64,7 @@ const photoFile = (book: Book, row: PhotoRow): string => {
 };
 
 export const restorePhotoFiles = (book: Book): void => {
-  if (!existsSync(join(bookPhotosDir(book), TRASH))) {
+  if (!existsSync(nodePath.join(bookPhotosDir(book), TRASH))) {
     return;
   }
 
@@ -110,46 +111,55 @@ const slug = (name: string) =>
     .replaceAll(/^-|-$/gu, "")
     .slice(0, 40) || "photo";
 
-export const attachPhoto = (
-  book: Book,
-  input: {
-    readonly receipt: string;
-    readonly path?: string;
-    readonly content?: string;
-    readonly fileName?: string;
-    readonly mimeType?: string;
-  },
-): ReceiptPhoto => {
-  let bytes: Buffer;
-  let name: string;
+interface PhotoSource {
+  readonly path?: string;
+  readonly content?: string;
+  readonly fileName?: string;
+  readonly mimeType?: string;
+}
 
-  if (input.path !== undefined) {
-    if (input.content !== undefined) {
+interface PhotoBytes {
+  readonly bytes: Buffer;
+  readonly name: string;
+}
+
+const photoFromPath = (path: string, fileName: string | undefined): PhotoBytes => {
+  if (!existsSync(path) || !statSync(path).isFile()) {
+    invalid(`${path} is not a file`);
+  }
+
+  if (statSync(path).size > MAX_BYTES) {
+    invalid("A photo may be at most 50 MB");
+  }
+
+  return { bytes: readFileSync(path), name: fileName ?? nodePath.basename(path) };
+};
+
+const readPhoto = (source: PhotoSource): PhotoBytes => {
+  if (source.path !== undefined) {
+    if (source.content !== undefined) {
       invalid("Give a path or content, not both");
     }
 
-    const path = resolve(input.path);
-
-    if (!existsSync(path) || !statSync(path).isFile()) {
-      invalid(`${path} is not a file`);
-    }
-
-    if (statSync(path).size > MAX_BYTES) {
-      invalid("A photo may be at most 50 MB");
-    }
-
-    bytes = readFileSync(path);
-    name = input.fileName ?? basename(path);
-  } else if (input.content === undefined) {
-    return invalid("Give a path or base64 content");
-  } else {
-    if (input.fileName === undefined && input.mimeType === undefined) {
-      invalid("Name the content with fileName or mimeType");
-    }
-
-    bytes = Buffer.from(input.content, "base64");
-    name = input.fileName ?? "photo";
+    return photoFromPath(nodePath.resolve(source.path), source.fileName);
   }
+
+  if (source.content === undefined) {
+    return invalid("Give a path or base64 content");
+  }
+
+  if (source.fileName === undefined && source.mimeType === undefined) {
+    invalid("Name the content with fileName or mimeType");
+  }
+
+  return { bytes: Buffer.from(source.content, "base64"), name: source.fileName ?? "photo" };
+};
+
+export const attachPhoto = (
+  book: Book,
+  input: PhotoSource & { readonly receipt: string },
+): ReceiptPhoto => {
+  const { bytes, name } = readPhoto(input);
 
   if (bytes.length === 0) {
     invalid("The photo is empty");
@@ -159,8 +169,8 @@ export const attachPhoto = (
     invalid("A photo may be at most 50 MB");
   }
 
-  const extension = extname(name).toLowerCase();
-  const mimeType = input.mimeType ?? MIME_TYPES[extension];
+  const extension = nodePath.extname(name).toLowerCase();
+  const mimeType = input.mimeType ?? MIME_TYPES.get(extension);
 
   if (mimeType === undefined) {
     return invalid(`Unknown kind of file ${name}: give mimeType (an image or a PDF)`);
@@ -179,11 +189,11 @@ export const attachPhoto = (
 
   const folder = receiptDir(book, input.receipt);
   mkdirSync(folder, { recursive: true });
-  const stem = `${position}-${slug(basename(name, extname(name)))}`;
-  const suffix = MIME_TYPES[extension] === undefined ? (EXTENSIONS[mimeType] ?? "") : extension;
+  const stem = `${position}-${slug(nodePath.basename(name, nodePath.extname(name)))}`;
+  const suffix = MIME_TYPES.has(extension) ? extension : (EXTENSIONS.get(mimeType) ?? "");
   let fileName = `${stem}${suffix}`;
 
-  for (let n = 2; existsSync(join(folder, fileName)); n += 1) {
+  for (let n = 2; existsSync(nodePath.join(folder, fileName)); n += 1) {
     fileName = `${stem}-${n}${suffix}`;
   }
 
@@ -201,13 +211,13 @@ export const attachPhoto = (
       createdAt: nowMillis(),
     })
     .run();
-  writeFileSync(join(folder, fileName), bytes);
+  writeFileSync(nodePath.join(folder, fileName), bytes);
 
   return photoView(book, photoRow(book, id));
 };
 
 const pruneTrash = (book: Book) => {
-  const trash = join(bookPhotosDir(book), TRASH);
+  const trash = nodePath.join(bookPhotosDir(book), TRASH);
 
   if (!existsSync(trash)) {
     return;
@@ -227,20 +237,20 @@ const pruneTrash = (book: Book) => {
     }
 
     if (mentions.get(receiptId) === undefined) {
-      rmSync(join(trash, receiptId), { recursive: true, force: true });
+      rmSync(nodePath.join(trash, receiptId), { recursive: true, force: true });
     }
   }
 };
 
 const moveToTrash = (book: Book, receiptId: string, fileName: string) => {
-  const file = join(receiptDir(book, receiptId), fileName);
+  const file = nodePath.join(receiptDir(book, receiptId), fileName);
 
   if (!existsSync(file)) {
     return;
   }
 
   mkdirSync(trashDir(book, receiptId), { recursive: true });
-  renameSync(file, join(trashDir(book, receiptId), fileName));
+  renameSync(file, nodePath.join(trashDir(book, receiptId), fileName));
 };
 
 export const deletePhoto = (book: Book, id: string) => {

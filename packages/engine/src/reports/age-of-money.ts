@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 import type { AgeOfMoneyReport, TimeFrameMode } from "./types.ts";
 import {
   addDays,
@@ -13,11 +13,12 @@ import {
 } from "@reeve/contract/rules";
 import type { AccountScope } from "@reeve/contract/catalog";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
 import { resolveTimeFrame, weekOf } from "./dates.ts";
 import {
   allOf,
   inIds,
-  queryLines,
+  readLines,
   reportFilters,
   scopeIds,
   sqlOf,
@@ -38,17 +39,14 @@ export interface Age {
   readonly age: number;
 }
 
-export const classifyFlows = <F extends Flow>(
-  flows: readonly F[],
-): { income: F[]; expenses: F[] } => ({
+const DatedAmount = rowReader(Schema.Struct({ date: Schema.Finite, amount: Schema.Finite }));
+
+export const classifyFlows = <F extends Flow>(flows: readonly F[]) => ({
   income: flows.filter((flow) => flow.amount > 0),
   expenses: flows.filter((flow) => flow.amount <= 0),
 });
 
-export const calculateAgeOfMoney = (
-  income: readonly Flow[],
-  expenses: readonly Flow[],
-): { ages: Age[]; insufficientData: boolean } => {
+export const calculateAgeOfMoney = (income: readonly Flow[], expenses: readonly Flow[]) => {
   const byDate = (a: Flow, b: Flow) => a.date.localeCompare(b.date);
   const lots = income.toSorted(byDate).map((flow) => ({ date: flow.date, left: flow.amount }));
   const ages: Age[] = [];
@@ -139,16 +137,16 @@ export const calculateGraphData = (
 
   const byPeriod = Map.groupBy(ages, (each) => periodKey(each.date, granularity));
   const points: { date: string; ageOfMoney: number }[] = [];
-  let upTo: number[] = [];
+  let latest: number[] = [];
 
   for (const period of generatePeriods(firstDay(startMonth), end, granularity)) {
-    upTo = upTo.concat((byPeriod.get(period) ?? []).map((each) => each.age));
+    const ended = (byPeriod.get(period) ?? []).map((each) => each.age);
+    latest = [...latest, ...ended].slice(-10);
 
-    if (upTo.length > 0) {
-      const last = upTo.slice(-10);
+    if (latest.length > 0) {
       points.push({
         date: period,
-        ageOfMoney: Math.round(last.reduce((sum, age) => sum + age, 0) / last.length),
+        ageOfMoney: Math.round(latest.reduce((sum, age) => sum + age, 0) / latest.length),
       });
     }
   }
@@ -176,20 +174,20 @@ export const calculateTrend = (
   return "stable";
 };
 
-const INVERSE: Record<string, string | undefined> = {
-  is: "isNot",
-  isNot: "is",
-  oneOf: "notOneOf",
-  notOneOf: "oneOf",
-  onBudget: "offBudget",
-  offBudget: "onBudget",
-  contains: "doesNotContain",
-  doesNotContain: "contains",
-};
+const INVERSE = new Map([
+  ["is", "isNot"],
+  ["isNot", "is"],
+  ["oneOf", "notOneOf"],
+  ["notOneOf", "oneOf"],
+  ["onBudget", "offBudget"],
+  ["offBudget", "onBudget"],
+  ["contains", "doesNotContain"],
+  ["doesNotContain", "contains"],
+]);
 
 const TRANSFER_ON_BUDGET = "(SELECT on_budget FROM accounts WHERE id = l.transfer_account)";
 
-const transferAccountSql = (op: string, value: unknown): Where | null => {
+const transferAccountSql = ({ op, value }: Omit<Condition, "field">): Where | null => {
   const id = "l.transfer_account";
 
   switch (op) {
@@ -265,8 +263,10 @@ export const transferInclusion = (
   const negations: Where[] = [];
 
   for (const condition of accounts) {
-    const inverse = INVERSE[condition.op];
-    const clause = inverse === undefined ? null : transferAccountSql(inverse, condition.value);
+    const inverse = INVERSE.get(condition.op);
+
+    const clause =
+      inverse === undefined ? null : transferAccountSql({ op: inverse, value: condition.value });
 
     if (clause === null) {
       return sqlOf(base);
@@ -325,8 +325,9 @@ export const ageOfMoneyReport = (book: Book, input: AgeOfMoneyInput): AgeOfMoney
   const day = todayOf();
   const fixedEnd = lastDay(end) > day ? day : lastDay(end);
 
-  const flows = queryLines<{ date: number; amount: number }>(
+  const flows = readLines(
     book,
+    DatedAmount,
     "l.date, l.amount",
     allOf(
       reportFilters(book, input),

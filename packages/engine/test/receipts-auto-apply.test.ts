@@ -1,10 +1,8 @@
+import "./purchases-on.ts";
 import { Effect } from "effect";
-import { vi } from "vitest";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { Scratch } from "./helpers.ts";
-
-vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
+import type { BookInput, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -39,7 +37,7 @@ const turnOn = () => s.call("update_book", { book, autoApplyReceipts: true });
 const spend = (amount: number, date = "2026-10-10", payee = "Grocer") =>
   s.call("create_transaction", { book, account: checking, date, amount: -amount, payee });
 
-const receipt = (total: number, input: Record<string, unknown> = {}) =>
+const receipt = (total: number, input: Partial<BookInput<"create_receipt">> = {}) =>
   s.call("create_receipt", {
     book,
     date: "2026-10-10",

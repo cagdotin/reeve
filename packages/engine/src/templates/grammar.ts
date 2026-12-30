@@ -16,7 +16,7 @@ import {
   where,
 } from "./peg.ts";
 import type { Parser } from "./peg.ts";
-import type { Limit, Template } from "./types.ts";
+import type { ByTemplate, Limit, SpendTemplate, Template } from "./types.ts";
 
 const _ = named("whitespace", text(star(cls(/[ \t]/u, "[ \\t]"))));
 
@@ -39,7 +39,7 @@ const amount = named(
       opt(_),
       text(seq(opt(lit("-")), plus(d), opt(seq(lit("."), opt(seq(d, opt(d))))))),
     ),
-    ([, , value]) => +value,
+    ({ 2: value }) => +value,
   ),
 );
 
@@ -79,7 +79,7 @@ const priority = map(seq(lit("-", true), number), ([, value]) => value);
 
 const remainder = map(
   seq(lit("remainder", true), opt(_), opt(positive)),
-  ([, , weight]) => +(weight ?? 0) || 1,
+  ({ 2: weight }) => +(weight ?? 0) || 1,
 );
 
 const template = map(seq(lit("#template"), opt(priority)), ([, value]) => ({
@@ -98,12 +98,12 @@ const percentOrNumber = alt<{ value: string; type: "percent" | "fixed" }>(
   map(decimal, (value) => ({ value, type: "fixed" })),
 );
 
-const modifier = map(seq(increaseOrDecrease, _, percentOrNumber), ([op, , value]) => ({
+const modifier = map(seq(increaseOrDecrease, _, percentOrNumber), ({ 0: op, 2: value }) => ({
   adjustment: (op.toLowerCase() === "increase" ? 1 : -1) * +value.value,
   adjustmentType: value.type,
 }));
 
-const modifiers = map(seq(_, lit("["), modifier, lit("]")), ([, , value]) => value);
+const modifiers = map(seq(_, lit("["), modifier, lit("]")), ({ 2: value }) => value);
 
 const repeat = named(
   "repeat interval",
@@ -118,7 +118,7 @@ const repeat = named(
 const limit: Parser<Limit> = alt<Limit>(
   map(
     seq(opt(_), upTo, _, amount, _, lit("per week starting", true), _, date, opt(_), opt(hold)),
-    ([, , , value, , , , start, , held]) => ({
+    ({ 3: value, 7: start, 9: held }) => ({
       amount: value,
       hold: held,
       period: "weekly",
@@ -164,7 +164,7 @@ const periodCount = alt<Period>(
 
 const spendFrom = map(
   seq(_, lit("spend", true), _, lit("from", true), _, month),
-  ([, , , , , value]) => value,
+  ({ 5: value }) => value,
 );
 
 const startsModifier = seq(lit("["), increaseOrDecrease);
@@ -183,7 +183,7 @@ const rawScheduleName = map(
 const name = named("Name", text(plus(cls(/[^\r\n\t]/u, "[^\\r\\n\\t]"))));
 
 const expr: Parser<Template> = alt<Template>(
-  map(seq(template, _, percentOf, name), ([t, , p, category]) => ({
+  map(seq(template, _, percentOf, name), ({ 0: t, 2: p, 3: category }) => ({
     type: "percentage",
     percent: +p.percent,
     previous: p.prev,
@@ -193,7 +193,7 @@ const expr: Parser<Template> = alt<Template>(
   })),
   map(
     seq(template, _, amount, _, repeatEvery, _, periodCount, _, starting, _, date, opt(limit)),
-    ([t, , value, , , , period, , , , start, lim]) => ({
+    ({ 0: t, 2: value, 6: period, 10: start, 11: lim }) => ({
       type: "periodic",
       amount: value,
       period,
@@ -205,25 +205,26 @@ const expr: Parser<Template> = alt<Template>(
   ),
   map(
     seq(template, _, amount, _, by, _, month, opt(spendFrom), opt(seq(_, repeatEvery, _, repeat))),
-    ([t, , value, , , , target, from, rep]) =>
-      ({
-        type: from !== null && from !== "" ? "spend" : "by",
+    ({ 0: t, 2: value, 6: target, 7: from, 8: rep }): ByTemplate | SpendTemplate => {
+      const dated = {
         amount: value,
         month: target,
-        ...(rep ? rep[3] : {}),
-        from,
+        ...rep?.[3],
         priority: t.priority,
         directive: t.directive,
-      }) as Template,
+      };
+
+      return from === null ? { type: "by", ...dated, from } : { type: "spend", ...dated, from };
+    },
   ),
-  map(seq(template, _, amount, opt(limit)), ([t, , monthly, lim]) => ({
+  map(seq(template, _, amount, opt(limit)), ({ 0: t, 2: monthly, 3: lim }) => ({
     type: "simple",
     monthly,
     limit: lim,
     priority: t.priority,
     directive: t.directive,
   })),
-  map(seq(template, _, limit), ([t, , lim]) => ({
+  map(seq(template, _, limit), ({ 0: t, 2: lim }) => ({
     type: "simple",
     monthly: null,
     limit: lim,
@@ -232,7 +233,7 @@ const expr: Parser<Template> = alt<Template>(
   })),
   map(
     seq(template, _, schedule, _, opt(full), rawScheduleName, opt(modifiers)),
-    ([t, , , , isFull, scheduleName, mods]) => ({
+    ({ 0: t, 4: isFull, 5: scheduleName, 6: mods }) => ({
       type: "schedule",
       name: scheduleName.trim(),
       priority: t.priority,
@@ -242,7 +243,7 @@ const expr: Parser<Template> = alt<Template>(
       adjustmentType: mods?.adjustmentType,
     }),
   ),
-  map(seq(template, _, remainder, opt(limit)), ([t, , weight, lim]) => ({
+  map(seq(template, _, remainder, opt(limit)), ({ 0: t, 2: weight, 3: lim }) => ({
     type: "remainder",
     priority: null,
     directive: t.directive,
@@ -260,7 +261,7 @@ const expr: Parser<Template> = alt<Template>(
       opt(lit("months", true)),
       opt(modifiers),
     ),
-    ([t, , , , count, , , mods]) => ({
+    ({ 0: t, 4: count, 7: mods }) => ({
       type: "average",
       numMonths: +count,
       priority: t.priority,
@@ -271,7 +272,7 @@ const expr: Parser<Template> = alt<Template>(
   ),
   map(
     seq(template, _, lit("copy from", true), _, positive, _, lit("months ago", true), opt(limit)),
-    ([t, , , , lookBack, , , lim]) => ({
+    ({ 0: t, 4: lookBack, 7: lim }) => ({
       type: "copy",
       priority: t.priority,
       directive: t.directive,
@@ -304,6 +305,8 @@ const weight = named(
   map(text(plus(digit)), (value) => +value),
 );
 
+const shareOf = (value: number | null) => (value === null || value === 0 ? 1 : value);
+
 const source = lit("source");
 
 const sink = lit("sink");
@@ -314,19 +317,19 @@ const sinkGroup = named("Name", text(star(seq(not(lit(" sink")), any))));
 
 const inner = alt<CleanupLine>(
   map(source, () => ({ group: null, type: "source" })),
-  map(seq(sink, opt(space), opt(weight)), ([, , w]) => ({
+  map(seq(sink, opt(space), opt(weight)), ({ 2: w }) => ({
     type: "sink",
-    weight: +(w ?? 0) || 1,
+    weight: shareOf(w),
     group: null,
   })),
   map(seq(sourceGroup, opt(space), source), ([group]) => ({
-    group: group || null,
+    group: group === "" ? null : group,
     type: "source",
   })),
-  map(seq(opt(sinkGroup), opt(space), sink, opt(space), opt(weight)), ([group, , , , w]) => ({
+  map(seq(opt(sinkGroup), opt(space), sink, opt(space), opt(weight)), ({ 0: group, 4: w }) => ({
     type: "sink",
-    weight: +(w ?? 0) || 1,
-    group: group || null,
+    weight: shareOf(w),
+    group: group === "" ? null : group,
   })),
   map(sourceGroup, (group) => ({ group, type: null })),
 );
@@ -337,7 +340,7 @@ const cleanup = map(
     space,
     lazy(() => inner),
   ),
-  ([, , value]) => value,
+  ({ 2: value }) => value,
 );
 
 export const parseCleanup = (line: string): CleanupLine => run(cleanup, line);

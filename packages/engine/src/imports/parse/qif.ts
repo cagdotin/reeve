@@ -1,3 +1,5 @@
+import { leadingNumber } from "../fields.ts";
+
 interface Division {
   category?: string;
   subcategory?: string;
@@ -18,103 +20,94 @@ export interface QifTransaction {
   division?: Division[];
 }
 
+type TextDetail = "date" | "amount" | "number" | "memo" | "clearedStatus";
+
+const TEXT_DETAILS = new Map<string, TextDetail>([
+  ["D", "date"],
+  ["T", "amount"],
+  ["N", "number"],
+  ["M", "memo"],
+  ["C", "clearedStatus"],
+]);
+
+const categoryOf = (value: string) => {
+  const [category = "", subcategory] = value.split(":");
+
+  return subcategory === undefined ? { category } : { category, subcategory };
+};
+
+const readDetail = (transaction: QifTransaction, division: Division, line: string): Division => {
+  const code = line.charAt(0);
+  const value = line.slice(1);
+
+  switch (code) {
+    case "A": {
+      transaction.address = [...(transaction.address ?? []), value];
+
+      return division;
+    }
+
+    case "P": {
+      transaction.payee = value.replaceAll("&amp;", "&");
+
+      return division;
+    }
+
+    case "L": {
+      Object.assign(transaction, categoryOf(value));
+
+      return division;
+    }
+
+    case "S": {
+      return { ...division, ...categoryOf(value) };
+    }
+
+    case "E": {
+      return { ...division, description: value };
+    }
+
+    case "$": {
+      const amount = leadingNumber(value);
+      transaction.division = [...(transaction.division ?? []), { ...division, amount }];
+
+      return {};
+    }
+
+    default: {
+      const field = TEXT_DETAILS.get(code);
+
+      if (field === undefined) {
+        throw new Error(`Unknown Detail Code: ${line[0]}`);
+      }
+
+      transaction[field] = value;
+
+      return division;
+    }
+  }
+};
+
 export const qif2json = (qif: string) => {
-  const lines = qif.split("\n").filter(Boolean);
-  let line = lines.shift() ?? "";
-  const type = /!Type:(?<type>[^$]*)$/u.exec(line.trim());
+  const [first = "", ...lines] = qif.split("\n").filter(Boolean);
+  const type = /!Type:(?<type>[^$]*)$/u.exec(first.trim());
 
   if (type === null) {
-    throw new Error(`File does not appear to be a valid qif file: ${line}`);
+    throw new Error(`File does not appear to be a valid qif file: ${first}`);
   }
 
   const transactions: QifTransaction[] = [];
   let transaction: QifTransaction = {};
   let division: Division = {};
 
-  while ((line = lines.shift() ?? "")) {
-    line = line.trim();
+  for (const raw of lines) {
+    const line = raw.trim();
 
     if (line === "^") {
       transactions.push(transaction);
       transaction = {};
-      continue;
-    }
-
-    const value = line.slice(1);
-
-    switch (line[0]) {
-      case "D": {
-        transaction.date = value;
-        break;
-      }
-
-      case "T": {
-        transaction.amount = value;
-        break;
-      }
-
-      case "N": {
-        transaction.number = value;
-        break;
-      }
-
-      case "M": {
-        transaction.memo = value;
-        break;
-      }
-
-      case "A": {
-        transaction.address = [...(transaction.address ?? []), value];
-        break;
-      }
-
-      case "P": {
-        transaction.payee = value.replaceAll("&amp;", "&");
-        break;
-      }
-
-      case "L": {
-        const [category, subcategory] = value.split(":");
-        transaction.category = category ?? "";
-
-        if (subcategory !== undefined) {
-          transaction.subcategory = subcategory;
-        }
-
-        break;
-      }
-
-      case "C": {
-        transaction.clearedStatus = value;
-        break;
-      }
-
-      case "S": {
-        const [category, subcategory] = value.split(":");
-        division.category = category ?? "";
-
-        if (subcategory !== undefined) {
-          division.subcategory = subcategory;
-        }
-
-        break;
-      }
-
-      case "E": {
-        division.description = value;
-        break;
-      }
-
-      case "$": {
-        division.amount = Number.parseFloat(value);
-        transaction.division = [...(transaction.division ?? []), division];
-        division = {};
-        break;
-      }
-
-      default: {
-        throw new Error(`Unknown Detail Code: ${line[0]}`);
-      }
+    } else {
+      division = readDetail(transaction, division, line);
     }
   }
 

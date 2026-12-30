@@ -1,7 +1,16 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, inBook, present } from "./helpers.ts";
-import type { BookInput, Output, Overrides, RuleCondition, Scratch } from "./helpers.ts";
+import type {
+  BookInput,
+  LooseInput,
+  Output,
+  Overrides,
+  RuleAction,
+  RuleCondition,
+  Scratch,
+} from "./helpers.ts";
+
 const expectCategoryRule = (
   rule: Output<"list_rules">[number] | undefined,
   category: string,
@@ -10,10 +19,17 @@ const expectCategoryRule = (
   expect(present(rule).conditions).toEqual([{ op: "is", field: "payee", value: payee }]);
   expect(present(rule).actions).toEqual([{ op: "set", field: "category", value: category }]);
 };
-const valueOf = <T extends object>(item: T | undefined) =>
+
+const valueOf = (item: RuleCondition | RuleAction | undefined) =>
   item !== undefined && "value" in item ? item.value : undefined;
-const fieldOf = <T extends object>(item: T | undefined) =>
+
+const fieldOf = (item: RuleCondition | RuleAction | undefined) =>
   item !== undefined && "field" in item ? item.field : undefined;
+
+const byId = (a: string, b: string) => a.localeCompare(b);
+
+const categoryOf = (tx: Output<"get_transaction">) =>
+  tx.postings.length === 2 ? present(tx.postings[1]).accountId : undefined;
 
 describe("Actual's transaction-rules.test.ts and formula-action-integration.test.ts, adapted to reeve's operations: rules run on register entries (create_transaction, run_rules, apply_rules).", () => {
   let s: Scratch;
@@ -27,7 +43,7 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
   const setup = Effect.fnUntraced(function* setup() {
     const book = (yield* s.call("create_book", { name: "Test" })).id;
     const groups = yield* s.call("list_categories", { book });
-    const usual = groups[0];
+    const [usual] = groups;
     const food = present(present(usual).categories.find((c) => c.name === "Food")).id;
     const bills = present(present(usual).categories.find((c) => c.name === "Bills")).id;
     const checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
@@ -37,8 +53,7 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       () => book,
     );
 
-    const fails = (name: string, input: Record<string, unknown> = {}) =>
-      s.fails(name, { book, ...input });
+    const fails = (name: string, input: LooseInput = {}) => s.fails(name, { book, ...input });
 
     const payee = Effect.fnUntraced(function* payee(name: string) {
       return (yield* call("create_payee", { name })).id;
@@ -52,9 +67,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     const run = (input: Overrides<"run_rules", "account" | "date" | "amount">) =>
       call("run_rules", { account: checking, date: "2020-08-11", amount: 50, ...input });
 
-    const categoryOf = (tx: Output<"get_transaction">) =>
-      tx.postings.length === 2 ? present(tx.postings[1]).accountId : undefined;
-
     return {
       book,
       food,
@@ -67,7 +79,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       rule,
       add,
       run,
-      categoryOf,
     };
   });
 
@@ -109,7 +120,7 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
 
     it.effect("inserts a rule that runs on new transactions", () =>
       Effect.gen(function* insertsARuleThatRunsOn() {
-        const { rule, add, call, food, categoryOf } = yield* setup();
+        const { rule, add, call, food } = yield* setup();
 
         const {
           recategorized,
@@ -637,8 +648,8 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
         const page = yield* call("preview_rule", { conditions });
 
         return page.rows
-          .map((row) => names[row.transactionId] as string)
-          .sort((a: string, b: string) => a.localeCompare(b));
+          .map((row) => present(names[row.transactionId]))
+          .toSorted((a: string, b: string) => a.localeCompare(b));
       });
 
       return { ...env, ids, kroger, lowes, matching };
@@ -727,7 +738,7 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
 
     it.effect("applies a rule's actions to what it matches, or to transactions by id", () =>
       Effect.gen(function* appliesARuleSActionsTo() {
-        const { rule, call, kroger, ids, bills, categoryOf } = yield* seed();
+        const { rule, call, kroger, ids, bills } = yield* seed();
 
         const { id } = yield* rule({
           conditions: [{ field: "payee", op: "is", value: kroger }],
@@ -738,9 +749,8 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
         });
 
         const result = yield* call("apply_rules", { rule: id });
-        const byId = (a: string, b: string) => a.localeCompare(b);
-        expect(result.updated.map((tx) => tx.id).sort(byId)).toEqual(
-          [ids["1"], ids["2"]].sort(byId),
+        expect(result.updated.map((tx) => tx.id).toSorted(byId)).toEqual(
+          [ids["1"], ids["2"]].toSorted(byId),
         );
 
         for (const tx of result.updated) {
@@ -833,7 +843,7 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       const enter = Effect.fnUntraced(function* enter(
         payee: string | null,
         category: string,
-        date = "2016-12-01",
+        date: BookInput<"create_transaction">["date"] = "2016-12-01",
       ) {
         const tx = yield* call("create_transaction", {
           account: checking,
@@ -856,6 +866,7 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
 
       return { ...env, beer, enter, categoryRules, relearn };
     });
+
     it.effect("creates a rule once a payee gets the same category three times", () =>
       Effect.gen(function* createsARuleOnceAPayee() {
         const { enter, categoryRules, food, call } = yield* learn();
@@ -1026,7 +1037,7 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
             [null, beer],
           ]),
         );
-        expect(values.filter(([payee]) => payee === foo)).toHaveLength(2);
+        expect(values.filter(([value]) => value === foo)).toHaveLength(2);
       }),
     );
 

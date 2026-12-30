@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { today } from "@reeve/contract/rules";
 import { beforeEach, expect, it } from "@effect/vitest";
 import { scratch, present } from "../helpers.ts";
-import type { Scratch } from "../helpers.ts";
+import type { BookInput, Scratch } from "../helpers.ts";
 
 let s: Scratch;
 
@@ -24,7 +24,7 @@ beforeEach(() =>
   }),
 );
 
-const entry = (amount: number, extra: Record<string, unknown> = {}) =>
+const entry = (amount: number, extra: Partial<BookInput<"create_transaction">> = {}) =>
   s.call("create_transaction", { date: today(), account: checking, amount, ...extra });
 
 const reconcile = Effect.fnUntraced(function* reconcile(account: string) {
@@ -35,7 +35,7 @@ const reconcile = Effect.fnUntraced(function* reconcile(account: string) {
 const reconciledTotal = Effect.fnUntraced(function* reconciledTotal(account: string) {
   const { rows } = yield* s.call("list_transactions", { account, status: ["reconciled"] });
 
-  return rows.reduce((sum: number, row: any) => sum + row.amount, 0);
+  return rows.reduce((sum, row) => sum + row.amount, 0);
 });
 
 it.effect("refuses when both copies are reconciled, since one would leave the agreed balance", () =>

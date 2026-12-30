@@ -1,6 +1,7 @@
 import type { CustomReport, DashboardPage, PageHost, PageWidgets, Widget } from "./types.ts";
-import { SavedReportDefinition, localWidgetSettings } from "@reeve/contract/catalog";
-import type { WidgetConfig } from "@reeve/contract/catalog";
+import type { Schema } from "effect";
+import { localWidgetSettings } from "@reeve/contract/catalog";
+import type { ReportType, WidgetConfig } from "@reeve/contract/catalog";
 import { followsScope, SCOPED_REPORTS } from "@reeve/contract/rules";
 import { asc, eq, isNull } from "drizzle-orm";
 import { invalid, newId, notFound, readSettings, writeSettings } from "../book.ts";
@@ -20,12 +21,13 @@ import {
 import {
   defaultConfig,
   frozenContent,
-  parse,
+  parseDefinition,
   reportTypeOf,
   reportLabels,
   same,
   validateConfig,
 } from "./widget-config.ts";
+import type { DraftDefinition, DraftSettings } from "./widget-config.ts";
 import { defined } from "../defined.ts";
 
 type WidgetRow = typeof t.widgets.$inferSelect;
@@ -332,6 +334,18 @@ const checkLayout = (layout: Pick<Widget, "x" | "y" | "width" | "height">) => {
   }
 };
 
+const freePlace = (rows: readonly WidgetRow[], width: number) => {
+  const last = rows.at(-1);
+
+  if (last === undefined) {
+    return { x: 0, y: 0 };
+  }
+
+  return last.x + last.width + width > 12
+    ? { x: 0, y: Math.max(0, ...rows.map((row) => row.y + row.height)) }
+    : { x: last.x + last.width, y: last.y };
+};
+
 const nextLayout = (
   book: Book,
   pageId: string,
@@ -347,12 +361,8 @@ const nextLayout = (
     .orderBy(asc(t.widgets.y), asc(t.widgets.x), asc(t.widgets.id))
     .all();
 
-  const last = rows.at(-1);
-  const wraps = last !== undefined && last.x + last.width + width > 12;
-  const bottom = Math.max(0, ...rows.map((row) => row.y + row.height));
-  const x = input.x ?? (last === undefined || wraps ? 0 : last.x + last.width);
-  const y = input.y ?? (last === undefined ? 0 : wraps ? bottom : last.y);
-  const layout = { x, y, width, height };
+  const free = freePlace(rows, width);
+  const layout = { x: input.x ?? free.x, y: input.y ?? free.y, width, height };
   checkLayout(layout);
 
   return layout;
@@ -362,7 +372,7 @@ const checkedLink = (
   book: Book,
   type: string,
   reportId: string | undefined,
-  config: unknown,
+  config: Schema.Json,
   host: PageHost | null,
 ) => {
   const parsed = validateConfig(book, type, config);
@@ -395,7 +405,19 @@ const checkedLink = (
   return { reportId: reportId ?? null, config: parsed };
 };
 
-const newReport = (book: Book, type: WidgetType, report: { name?: string; settings?: unknown }) => {
+interface ReportDraft {
+  readonly name?: string;
+  readonly settings?: DraftSettings;
+}
+
+const draftOf = (type: ReportType, settings: DraftSettings): DraftDefinition => ({
+  version: 1,
+  type,
+  settings,
+  scope: { accounts: { mode: "all" } },
+});
+
+const newReport = (book: Book, type: WidgetType, report: ReportDraft) => {
   const reportType = reportTypeOf(type);
 
   if (reportType === undefined) {
@@ -404,22 +426,14 @@ const newReport = (book: Book, type: WidgetType, report: { name?: string; settin
 
   return createSavedReport(book, {
     name: uniqueReportName(book, report.name ?? reportLabels[reportType]),
-    definition: parseDefinition(reportType, report.settings ?? {}),
+    definition: parseDefinition(draftOf(reportType, report.settings ?? {})),
   });
 };
-
-const parseDefinition = (type: string, settings: unknown) =>
-  parse(SavedReportDefinition, {
-    version: 1,
-    type,
-    settings,
-    scope: { accounts: { mode: "all" } },
-  });
 
 interface NewWidget {
   readonly type: WidgetType;
   readonly reportId?: string;
-  readonly report?: { name?: string; settings?: unknown };
+  readonly report?: ReportDraft;
   readonly config?: WidgetConfig;
 }
 
@@ -714,7 +728,7 @@ export const createCustomReport = (
 
   const report = createSavedReport(book, {
     name,
-    definition: parseDefinition("custom", settings),
+    definition: parseDefinition(draftOf("custom", settings)),
   });
 
   return customReportOf(book, report.id);
@@ -726,14 +740,8 @@ export const updateCustomReport = (
 ): CustomReport => {
   const { id, name, ...fields } = input;
   const { id: _id, name: _name, ...settings } = customReportOf(book, id);
-  updateSavedReport(book, {
-    id,
-    ...(name === undefined ? {} : { name }),
-    settings: {
-      ...settings,
-      ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)),
-    },
-  });
+  const change = { id, settings: { ...settings, ...fields } };
+  updateSavedReport(book, name === undefined ? change : { ...change, name });
 
   return customReportOf(book, id);
 };

@@ -5,6 +5,7 @@ import type { Db } from "../db/open.ts";
 import { categoryRow } from "../ledger/categories.ts";
 import { reorder } from "../ledger/accounts.ts";
 import { itemBudgetCategory, itemSubtree, loadContext } from "./context.ts";
+import type { ItemCategoryRow } from "./context.ts";
 import * as r from "./schema.ts";
 import type { ItemCategory } from "./types.ts";
 import { nowMillis } from "../clock.ts";
@@ -148,6 +149,20 @@ export const updateItemCategory = (
   return findItemCategory(book, input.id);
 };
 
+const parentAfterMove = (
+  db: Db,
+  row: ItemCategoryRow,
+  input: { readonly parentId?: string | null; readonly before?: string | null },
+): string | null => {
+  if (input.parentId !== undefined) {
+    return input.parentId;
+  }
+
+  return input.before === undefined || input.before === null
+    ? row.parentId
+    : itemCategoryRow(db, input.before).parentId;
+};
+
 export const moveItemCategory = (
   book: Book,
   input: {
@@ -157,13 +172,7 @@ export const moveItemCategory = (
   },
 ): ItemCategory[] => {
   const row = itemCategoryRow(book.db, input.id);
-
-  const parentId =
-    input.parentId === undefined
-      ? input.before !== undefined && input.before !== null
-        ? itemCategoryRow(book.db, input.before).parentId
-        : row.parentId
-      : input.parentId;
+  const parentId = parentAfterMove(book.db, row, input);
 
   if (parentId !== null) {
     itemCategoryRow(book.db, parentId);

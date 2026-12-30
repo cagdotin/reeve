@@ -1,11 +1,24 @@
 import type { CashFlowReport, TimeFrameMode } from "./types.ts";
 import { daysBetween, dayToInt, firstDay, intToDay, lastDay, today } from "@reeve/contract/rules";
 import type { AccountScope } from "@reeve/contract/catalog";
+import { Schema } from "effect";
 import type { Book } from "../book.ts";
-import { dayRange, intervalRange, resolveTimeFrame } from "./dates.ts";
-import { allOf, queryLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
+import { rowReader } from "../db/rows.ts";
+import { intervalRange, resolveTimeFrame } from "./dates.ts";
+import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
 import type { Condition, ConditionsOp } from "./lines.ts";
 import { defined } from "../defined.ts";
+
+const Total = rowReader(Schema.Struct({ amount: Schema.NullOr(Schema.Finite) }));
+
+const Flow = rowReader(
+  Schema.Struct({
+    key: Schema.Finite,
+    transfer: Schema.Finite,
+    income: Schema.Finite,
+    expense: Schema.Finite,
+  }),
+);
 
 export interface CashFlowInput {
   readonly start?: string;
@@ -39,21 +52,18 @@ export const cashFlowReport = (book: Book, input: CashFlowInput): CashFlowReport
   const onBudget = sqlOf("l.on_budget = 1");
 
   const startingBalance =
-    queryLines<{ amount: number | null }>(
+    readLines(
       book,
+      Total,
       "sum(l.amount) AS amount",
       allOf(filters, onBudget, sqlOf("l.date < ?", dayToInt(start))),
     )[0]?.amount ?? 0;
 
   const key = interval === "Monthly" ? "l.date / 100" : "l.date";
 
-  const rows = queryLines<{
-    key: number;
-    transfer: number;
-    income: number;
-    expense: number;
-  }>(
+  const rows = readLines(
     book,
+    Flow,
     `${key} AS key, l.transfer_account IS NOT NULL AS transfer,
      sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS income,
      sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS expense`,
@@ -85,12 +95,7 @@ export const cashFlowReport = (book: Book, input: CashFlowInput): CashFlowReport
     flows.set(date, flow);
   }
 
-  const dates =
-    fixedEnd < start
-      ? []
-      : interval === "Monthly"
-        ? intervalRange(start, fixedEnd, "Monthly", 0)
-        : dayRange(start, fixedEnd);
+  const dates = fixedEnd < start ? [] : intervalRange(start, fixedEnd, interval, 0);
 
   let balance = startingBalance;
   let totalIncome = 0;

@@ -1,30 +1,26 @@
-import { access, lstat, mkdir, rm, symlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { Effect, FileSystem, Path } from "effect";
 
 export const isInstalled = (bundle: string, home: string) =>
-  [join(home, "Applications"), "/Applications"].includes(dirname(bundle));
-
-export const linkCli = async (bundle: string, home: string) => {
-  const link = join(home, ".local/bin/reeve");
-
-  const present = await lstat(link).then(
-    () => true,
-    () => false,
+  Path.Path.use((path) =>
+    Effect.succeed(
+      [path.join(home, "Applications"), "/Applications"].includes(path.dirname(bundle)),
+    ),
   );
 
-  const works = await access(link).then(
-    () => true,
-    () => false,
-  );
+export const linkCli = Effect.fn("Desktop.linkCli")(function* linkCli(
+  bundle: string,
+  home: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const link = path.join(home, ".local/bin/reeve");
+  const works = yield* fs.exists(link);
 
   if (works) {
     return;
   }
 
-  if (present) {
-    await rm(link);
-  }
-
-  await mkdir(dirname(link), { recursive: true });
-  await symlink(join(bundle, "Contents/Resources/bin/reeve"), link);
-};
+  yield* fs.remove(link, { force: true });
+  yield* fs.makeDirectory(path.dirname(link), { recursive: true });
+  yield* fs.symlink(path.join(bundle, "Contents/Resources/bin/reeve"), link);
+});

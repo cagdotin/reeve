@@ -265,9 +265,14 @@ export const moneyLeftUndone = (
       throw error;
     }
 
-    const { account, amount, category, transferAccount, splits } = entry;
-
-    return { ...ruled, account, amount, category, transferAccount, splits };
+    return {
+      ...ruled,
+      account: entry.account,
+      amount: entry.amount,
+      category: entry.category,
+      transferAccount: entry.transferAccount,
+      splits: entry.splits,
+    };
   }
 };
 
@@ -532,9 +537,7 @@ const linesKey = (draft: EntryDraft) =>
 
 const sameLines = (a: EntryDraft, b: EntryDraft) => linesKey(a) === linesKey(b);
 
-const changeTransaction = (book: Book, change: TransactionChange): Transaction => {
-  const { db } = book;
-  const current = getTransaction(db, change.id);
+const updateHeader = (db: Db, change: TransactionChange) => {
   const header: Partial<typeof t.transactions.$inferInsert> = {};
 
   if (change.date !== undefined) {
@@ -552,6 +555,43 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
   if (Object.keys(header).length > 0) {
     db.update(t.transactions).set(header).where(eq(t.transactions.id, change.id)).run();
   }
+};
+
+const nextCategory = (draft: EntryDraft, change: TransactionChange): string | null => {
+  if (change.category !== undefined) {
+    return change.category;
+  }
+
+  const movesToAnotherAccount =
+    change.transferAccount !== undefined && change.transferAccount !== draft.transferAccount;
+
+  return movesToAnotherAccount ? null : draft.category;
+};
+
+const nextSplits = (draft: EntryDraft, change: TransactionChange): readonly SplitInput[] | null => {
+  if (change.splits !== undefined) {
+    return change.splits;
+  }
+
+  const switchesToSingle = change.category !== undefined || change.transferAccount !== undefined;
+
+  return switchesToSingle ? null : draft.splits;
+};
+
+const nextDraft = (draft: EntryDraft, change: TransactionChange): EntryDraft => ({
+  ...draft,
+  amount: change.amount ?? draft.amount,
+  category: nextCategory(draft, change),
+  transferAccount:
+    change.transferAccount === undefined ? draft.transferAccount : change.transferAccount,
+  splits: nextSplits(draft, change),
+  cleared: change.cleared ?? draft.cleared,
+});
+
+const changeTransaction = (book: Book, change: TransactionChange): Transaction => {
+  const { db } = book;
+  const current = getTransaction(db, change.id);
+  updateHeader(db, change);
 
   if (change.postings !== undefined) {
     for (const posting of change.postings) {
@@ -574,22 +614,7 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
   }
 
   const draft = draftFrom(db, change.id, change.account);
-  const switchesToSingle = change.category !== undefined || change.transferAccount !== undefined;
-
-  const next: EntryDraft = {
-    ...draft,
-    amount: change.amount ?? draft.amount,
-    category:
-      change.category === undefined
-        ? change.transferAccount !== undefined && change.transferAccount !== draft.transferAccount
-          ? null
-          : draft.category
-        : change.category,
-    transferAccount:
-      change.transferAccount === undefined ? draft.transferAccount : change.transferAccount,
-    splits: change.splits === undefined ? (switchesToSingle ? null : draft.splits) : change.splits,
-    cleared: change.cleared ?? draft.cleared,
-  };
+  const next = nextDraft(draft, change);
 
   if (sameLines(next, draft)) {
     if (next.cleared !== draft.cleared) {
@@ -645,13 +670,12 @@ export const updateTransactions = (
   const seenFrom = new Map(accountOf.map((each) => [each.id, each.account]));
 
   return ids.map((id) => {
-    const account = seenFrom.get(id) ?? change.account;
+    const register = seenFrom.get(id);
 
-    return updateTransaction(book, {
-      ...change,
-      id,
-      ...(account === undefined ? {} : { account }),
-    });
+    return updateTransaction(
+      book,
+      register === undefined ? { ...change, id } : { ...change, id, account: register },
+    );
   });
 };
 
@@ -872,7 +896,9 @@ export const makeTransfer = (
   const named = ({ counter }: typeof from) =>
     account(db, counter.accountId).system === null ? counter.accountId : null;
 
-  const offBudgetSide = fromRow.onBudget === toRow.onBudget ? null : fromRow.onBudget ? to : from;
+  const crossesBudget = fromRow.onBudget !== toRow.onBudget;
+  const unbudgeted = fromRow.onBudget ? to : from;
+  const offBudgetSide = crossesBudget ? unbudgeted : null;
   const budgetSide = offBudgetSide === to ? from : to;
   const category = offBudgetSide === null ? null : named(budgetSide);
 

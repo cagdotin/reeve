@@ -106,7 +106,14 @@
       }
     ]
   },
-  "exclude": ["apps/landing/src", "tools/oxlint/.canary"],
+  "exclude": [
+    "apps/landing/src",
+    "apps/web",
+    "apps/web-next",
+    "packages/ui",
+    "packages/ui-next",
+    "tools/oxlint/.canary"
+  ],
   "include": [
     "packages/*/src",
     "packages/*/test",

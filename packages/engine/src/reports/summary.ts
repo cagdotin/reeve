@@ -12,12 +12,14 @@ import {
   today,
 } from "@reeve/contract/rules";
 import type { AccountScope } from "@reeve/contract/catalog";
+import { Match, Schema } from "effect";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { resolveTimeFrame } from "./dates.ts";
+import { rowReader } from "../db/rows.ts";
 import {
   allOf,
-  queryLines,
+  readLines,
   sqlOf,
   transactionBounds,
   reportFilters,
@@ -26,6 +28,12 @@ import {
 } from "./lines.ts";
 import type { Condition, ConditionsOp } from "./lines.ts";
 import { defined } from "../defined.ts";
+
+const Total = rowReader(Schema.Struct({ amount: Schema.NullOr(Schema.Finite) }));
+
+const TotalAndCount = rowReader(
+  Schema.Struct({ amount: Schema.NullOr(Schema.Finite), count: Schema.Finite }),
+);
 
 export type SummaryContent = "sum" | "avgPerMonth" | "avgPerYear" | "avgPerTransact" | "percentage";
 
@@ -62,8 +70,9 @@ export const summaryReport = (book: Book, input: SummaryInput): SummaryReport =>
   const dates = sqlOf("l.date >= ? AND l.date <= ?", dayToInt(start), dayToInt(end));
 
   const { amount, count } = defined(
-    queryLines<{ amount: number | null; count: number }>(
+    readLines(
       book,
+      TotalAndCount,
       "sum(l.amount) AS amount, count(*) AS count",
       allOf(dates, reportFilters(book, input)),
     )[0],
@@ -79,51 +88,51 @@ export const summaryReport = (book: Book, input: SummaryInput): SummaryReport =>
     divisor,
   });
 
-  switch (input.content ?? "sum") {
-    case "sum": {
-      return result(sum, sum, 0);
+  const perMonth = () => {
+    if (count === 0) {
+      return result(0, 0, 0);
     }
 
-    case "avgPerTransact": {
-      return result(count === 0 ? 0 : sum / count, sum, count);
+    const months = monthRange(monthOf(start), monthOf(end)).length;
+    const divisor = months - 1 + Number(end.slice(8)) / daysInMonth(monthOf(end));
+
+    return result(sum / divisor, sum, divisor);
+  };
+
+  const perYear = () => {
+    if (count === 0) {
+      return result(0, 0, 0);
     }
 
-    case "avgPerMonth": {
-      if (count === 0) {
-        return result(0, 0, 0);
-      }
+    const divisor = (daysBetween(start, end) + 1) / 365.25;
 
-      const months = monthRange(monthOf(start), monthOf(end)).length;
-      const divisor = months - 1 + Number(end.slice(8)) / daysInMonth(monthOf(end));
+    return result(sum / divisor, sum, divisor);
+  };
 
-      return result(sum / divisor, sum, divisor);
-    }
+  const percentage = () => {
+    const divisor =
+      defined(
+        readLines(
+          book,
+          Total,
+          "sum(l.amount) AS amount",
+          allOf(
+            whereOf(input.divisorConditions, input.divisorConditionsOp),
+            scopeWhere(book, input.scope),
+            input.divisorAllTimeDateRange === true ? sqlOf("1") : dates,
+          ),
+        )[0],
+      ).amount ?? 0;
 
-    case "avgPerYear": {
-      if (count === 0) {
-        return result(0, 0, 0);
-      }
+    return result(divisor === 0 ? 0 : Math.round((sum / divisor) * 10_000) / 100, sum, divisor);
+  };
 
-      const divisor = (daysBetween(start, end) + 1) / 365.25;
-
-      return result(sum / divisor, sum, divisor);
-    }
-
-    case "percentage": {
-      const divisor =
-        defined(
-          queryLines<{ amount: number | null }>(
-            book,
-            "sum(l.amount) AS amount",
-            allOf(
-              whereOf(input.divisorConditions, input.divisorConditionsOp),
-              scopeWhere(book, input.scope),
-              input.divisorAllTimeDateRange === true ? sqlOf("1") : dates,
-            ),
-          )[0],
-        ).amount ?? 0;
-
-      return result(divisor === 0 ? 0 : Math.round((sum / divisor) * 10_000) / 100, sum, divisor);
-    }
-  }
+  return Match.value(input.content ?? "sum").pipe(
+    Match.when("sum", () => result(sum, sum, 0)),
+    Match.when("avgPerTransact", () => result(count === 0 ? 0 : sum / count, sum, count)),
+    Match.when("avgPerMonth", perMonth),
+    Match.when("avgPerYear", perYear),
+    Match.when("percentage", percentage),
+    Match.exhaustive,
+  );
 };

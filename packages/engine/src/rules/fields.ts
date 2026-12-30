@@ -35,43 +35,35 @@ interface FieldInfo {
   readonly accountNumber?: true;
 }
 
-const FIELD_INFO: Record<string, FieldInfo> = {
-  imported_payee: { type: "string", disallowedOps: new Set(["hasTags", "hasAnyTag"]) },
-  counterparty_account: {
-    type: "string",
-    disallowedOps: new Set(["hasTags", "hasAnyTag"]),
-    accountNumber: true,
-  },
-  payee: { type: "id", disallowedOps: new Set(["onBudget", "offBudget"]) },
-  payee_name: { type: "string" },
-  date: { type: "date" },
-  notes: { type: "string", disallowedOps: new Set(["oneOf", "notOneOf"]) },
-  amount: { type: "number" },
-  category: {
-    type: "id",
-    disallowedOps: new Set(["onBudget", "offBudget"]),
-    internalOps: new Set(["and"]),
-  },
-  category_group: {
-    type: "id",
-    disallowedOps: new Set(["onBudget", "offBudget"]),
-    internalOps: new Set(["and"]),
-  },
-  account: { type: "id" },
-  transfer_account: { type: "id" },
-  cleared: { type: "boolean" },
-  reconciled: { type: "boolean" },
-  transfer: { type: "boolean" },
-  parent: { type: "boolean" },
-};
+const BUDGET_OPS = new Set(["onBudget", "offBudget"]);
 
-export const fieldType = (field: string): FieldType | undefined => FIELD_INFO[field]?.type;
+const TAG_OPS = new Set(["hasTags", "hasAnyTag"]);
+
+const FIELD_INFO = new Map<string, FieldInfo>([
+  ["imported_payee", { type: "string", disallowedOps: TAG_OPS }],
+  ["counterparty_account", { type: "string", disallowedOps: TAG_OPS, accountNumber: true }],
+  ["payee", { type: "id", disallowedOps: BUDGET_OPS }],
+  ["payee_name", { type: "string" }],
+  ["date", { type: "date" }],
+  ["notes", { type: "string", disallowedOps: new Set(["oneOf", "notOneOf"]) }],
+  ["amount", { type: "number" }],
+  ["category", { type: "id", disallowedOps: BUDGET_OPS, internalOps: new Set(["and"]) }],
+  ["category_group", { type: "id", disallowedOps: BUDGET_OPS, internalOps: new Set(["and"]) }],
+  ["account", { type: "id" }],
+  ["transfer_account", { type: "id" }],
+  ["cleared", { type: "boolean" }],
+  ["reconciled", { type: "boolean" }],
+  ["transfer", { type: "boolean" }],
+  ["parent", { type: "boolean" }],
+]);
+
+export const fieldType = (field: string): FieldType | undefined => FIELD_INFO.get(field)?.type;
 
 export const isAccountNumber = (field: string): boolean =>
-  FIELD_INFO[field]?.accountNumber === true;
+  FIELD_INFO.get(field)?.accountNumber === true;
 
 export const isValidOp = (field: string, op: string): boolean => {
-  const info = FIELD_INFO[field];
+  const info = FIELD_INFO.get(field);
 
   if (info === undefined) {
     return false;
@@ -85,7 +77,7 @@ export const isValidOp = (field: string, op: string): boolean => {
 };
 
 export const getValidOps = (field: string): string[] => {
-  const info = FIELD_INFO[field];
+  const info = FIELD_INFO.get(field);
 
   if (info === undefined) {
     return [];

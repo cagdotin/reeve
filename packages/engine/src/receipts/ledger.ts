@@ -1,6 +1,7 @@
 import { intToDay } from "@reeve/contract/rules";
+import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
-import { inList } from "./context.ts";
+import { inList } from "../ledger/sql.ts";
 import { defined } from "../defined.ts";
 
 export interface LedgerTransaction {
@@ -65,22 +66,18 @@ export const ledgerTransactions = (
     return new Map();
   }
 
-  const headers = book.client
-    .prepare(
-      `SELECT t.id, t.date, t.payee_id, p.name AS payee, t.imported_payee
+  const headers = book.db.all<HeaderRow>(
+    sql`SELECT t.id, t.date, t.payee_id, p.name AS payee, t.imported_payee
        FROM transactions t LEFT JOIN payees p ON p.id = t.payee_id
        WHERE t.id IN (${inList(unique)})`,
-    )
-    .all(...unique) as unknown as HeaderRow[];
+  );
 
   const postings = Map.groupBy(
-    book.client
-      .prepare(
-        `SELECT q.transaction_id, q.id AS posting_id, q.account_id, a.name, a.type, a.system, q.amount
+    book.db.all<PostingRow>(
+      sql`SELECT q.transaction_id, q.id AS posting_id, q.account_id, a.name, a.type, a.system, q.amount
          FROM postings q JOIN accounts a ON a.id = q.account_id
          WHERE q.transaction_id IN (${inList(unique)}) ORDER BY q.sort_order`,
-      )
-      .all(...unique) as unknown as PostingRow[],
+    ),
     (row) => row.transaction_id,
   );
 
@@ -138,20 +135,14 @@ export const claimsOn = (book: Book, transactionIds: readonly string[]): Claim[]
     return [];
   }
 
-  return (
-    book.client
-      .prepare(
-        `SELECT receipt_id, transaction_id, amount FROM receipt_payments
+  return book.db
+    .all<{ receipt_id: string; transaction_id: string; amount: number }>(
+      sql`SELECT receipt_id, transaction_id, amount FROM receipt_payments
          WHERE transaction_id IN (${inList(unique)}) ORDER BY created_at, rowid`,
-      )
-      .all(...unique) as unknown as {
-      receipt_id: string;
-      transaction_id: string;
-      amount: number;
-    }[]
-  ).map((row) => ({
-    receiptId: row.receipt_id,
-    transactionId: row.transaction_id,
-    amount: row.amount,
-  }));
+    )
+    .map((row) => ({
+      receiptId: row.receipt_id,
+      transactionId: row.transaction_id,
+      amount: row.amount,
+    }));
 };

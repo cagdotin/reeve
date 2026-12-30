@@ -1,3 +1,4 @@
+import type { Schema } from "effect";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -128,7 +129,7 @@ export interface KeptLine {
   readonly source: "bank";
   readonly bank: { readonly name: string; readonly country: string };
   readonly currency: string | null;
-  readonly line: Readonly<Record<string, unknown>>;
+  readonly line: Schema.JsonObject;
 }
 
 export const seenImports = sqliteTable(
@@ -240,7 +241,7 @@ export const widgets = sqliteTable(
     height: integer("height").notNull(),
     meta: text("meta"),
     reportId: text("report_id").references(() => customReports.id, { onDelete: "restrict" }),
-    config: text("config", { mode: "json" }),
+    config: text("config", { mode: "json" }).$type<Schema.Json>(),
   },
   (table) => [index("widgets_report").on(table.reportId)],
 );
@@ -248,7 +249,7 @@ export const widgets = sqliteTable(
 export const customReports = sqliteTable("custom_reports", {
   id: id(),
   name: text("name").notNull(),
-  definition: text("definition", { mode: "json" }).notNull(),
+  definition: text("definition", { mode: "json" }).$type<Schema.Json>().notNull(),
   legacyDefinition: text("legacy_definition"),
   createdAt: integer("created_at").notNull(),
 });

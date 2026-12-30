@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { addDays, today } from "@reeve/contract/rules";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, inBook, present } from "./helpers.ts";
-import type { RuleCondition, Scratch } from "./helpers.ts";
+import type { BookInput, RuleCondition, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -31,7 +31,7 @@ beforeEach(() =>
 
     const account = Effect.fnUntraced(function* account(
       name: string,
-      more: Record<string, unknown> = {},
+      more: Partial<BookInput<"create_account">> = {},
     ) {
       return (yield* s.call("create_account", { book, name, ...more })).id;
     });
@@ -69,9 +69,7 @@ describe("every overview takes a scope", () => {
         yield* spend(checking, "Shop", -1000);
 
         for (const name of ["schedule_activity", "payee_activity", "rule_activity"]) {
-          expect(yield* s.fails(name, { book, account: "nope" })).toMatchObject({
-            _tag: "NotFound",
-          });
+          expect((yield* s.fails(name, { book, account: "nope" }))._tag).toBe("NotFound");
         }
 
         const whole = yield* call("payee_activity");
@@ -155,14 +153,12 @@ describe("payee_activity", () => {
     }),
   );
 });
-const schedule = (name: string, account: string | undefined, amount = -1000) =>
-  call("create_schedule", {
-    name,
-    amountOp: "is",
-    amount,
-    date: soon,
-    ...(account === undefined ? {} : { account }),
-  });
+
+const schedule = (name: string, account?: string, amount = -1000) => {
+  const floating = { name, amountOp: "is", amount, date: soon } as const;
+
+  return call("create_schedule", account === undefined ? floating : { ...floating, account });
+};
 
 describe("schedule_activity", () => {
   beforeEach(() =>
@@ -170,7 +166,7 @@ describe("schedule_activity", () => {
       yield* schedule("Rent", checking, -50_000);
       yield* schedule("Fee", card, -500);
       yield* schedule("Interest", savings, 700);
-      yield* schedule("Floating", undefined);
+      yield* schedule("Floating");
     }),
   );
 
@@ -234,7 +230,14 @@ describe("schedule_activity", () => {
     }),
   );
 });
+
 const textOf = (value: string): RuleCondition => ({ field: "imported_payee", op: "is", value });
+
+const accountCondition = (op: RuleCondition["op"], value: string | null): RuleCondition => ({
+  field: "account",
+  op,
+  value,
+});
 
 describe("rule_activity", () => {
   const rule = Effect.fnUntraced(function* rule(
@@ -249,20 +252,15 @@ describe("rule_activity", () => {
     })).id;
   });
 
-  const account = (op: RuleCondition["op"], value: unknown): RuleCondition => ({
-    field: "account",
-    op,
-    value,
-  });
   it.effect("keeps rules that can act on the scope, and counts matches there alone", () =>
     Effect.gen(function* keepsRulesThatCanActOn() {
       const shop = (yield* call("create_payee", { name: "Shop" })).id;
-      const named = yield* rule([account("is", checking)]);
-      const elsewhere = yield* rule([account("is", card)]);
-      const not = yield* rule([account("isNot", checking)]);
+      const named = yield* rule([accountCondition("is", checking)]);
+      const elsewhere = yield* rule([accountCondition("is", card)]);
+      const not = yield* rule([accountCondition("isNot", checking)]);
       const everywhere = yield* rule([{ field: "payee", op: "is", value: shop }]);
-      const either = yield* rule([account("is", card), textOf("x")], "or");
-      const budget = yield* rule([account("onBudget", null)]);
+      const either = yield* rule([accountCondition("is", card), textOf("x")], "or");
+      const budget = yield* rule([accountCondition("onBudget", null)]);
       yield* spend(checking, "Shop", -1000);
       yield* spend(card, "Shop", -400);
       yield* spend(card, "Shop", -300);

@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 export interface BankCredentials {
   readonly applicationId: string;
@@ -21,11 +21,13 @@ export interface BankCredentials {
 
 const Stored = Schema.Struct({ applicationId: Schema.String, redirectUrl: Schema.String });
 
-const folder = (home: string) => join(home, "bank");
+const decodeStored = Schema.decodeSync(Schema.fromJsonString(Stored));
 
-const keyFile = (home: string) => join(folder(home), "enable-banking.pem");
+const folder = (home: string) => nodePath.join(home, "bank");
 
-const appFile = (home: string) => join(folder(home), "enable-banking.json");
+const keyFile = (home: string) => nodePath.join(folder(home), "enable-banking.pem");
+
+const appFile = (home: string) => nodePath.join(folder(home), "enable-banking.json");
 
 const writePrivate = (file: string, content: string) => {
   // @effect-diagnostics-next-line cryptoRandomUUID:off -- Ids and temp names are drawn synchronously inside a node:sqlite transaction, outside any Effect.
@@ -40,9 +42,7 @@ export const readCredentials = (home: string): BankCredentials | null => {
   }
 
   try {
-    const app = Schema.decodeSync(Schema.fromJsonString(Stored))(
-      readFileSync(appFile(home), "utf-8"),
-    );
+    const app = decodeStored(readFileSync(appFile(home), "utf-8"));
 
     return { ...app, key: readFileSync(keyFile(home), "utf-8") };
   } catch {
@@ -50,14 +50,18 @@ export const readCredentials = (home: string): BankCredentials | null => {
   }
 };
 
-export const checkKey = (key: string): void => {
+const isRsaKey = (key: string): boolean => {
   try {
-    if (createPrivateKey(key).asymmetricKeyType === "rsa") {
-      return;
-    }
-  } catch {}
+    return createPrivateKey(key).asymmetricKeyType === "rsa";
+  } catch {
+    return false;
+  }
+};
 
-  throw new InvalidRequest({ message: "That is not an RSA private key in PEM form" });
+export const checkKey = (key: string): void => {
+  if (!isRsaKey(key)) {
+    throw new InvalidRequest({ message: "That is not an RSA private key in PEM form" });
+  }
 };
 
 export const saveCredentials = (home: string, credentials: BankCredentials): void => {

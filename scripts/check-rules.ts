@@ -12,6 +12,8 @@ class RuleCheckFailed extends Schema.TaggedError<RuleCheckFailed>()("RuleCheckFa
   }
 }
 
+type FileFailure = Effect.Error<ReturnType<FileSystem.FileSystem["readDirectory"]>>;
+
 interface CommandOutput {
   readonly status: number;
   readonly stdout: string;
@@ -94,7 +96,10 @@ const checks = Effect.gen(function* checks() {
 
   const exists = (file: string) => fs.exists(path.join(root, file));
 
-  const walk = (dir: string, keep: (file: string) => boolean): Effect.Effect<string[], unknown> =>
+  const walk = (
+    dir: string,
+    keep: (file: string) => boolean,
+  ): Effect.Effect<string[], FileFailure> =>
     Effect.gen(function* walkDirectory() {
       const names = yield* fs.readDirectory(path.join(root, dir));
       const found: string[] = [];
@@ -290,7 +295,10 @@ const checks = Effect.gen(function* checks() {
       .map((file) => `${file} has no row in RULES.md (docs/rules/README.md)`);
   });
 
-  return new Map<string, Effect.Effect<string[], unknown>>([
+  return new Map<
+    string,
+    Effect.Effect<string[], FileFailure | RuleCheckFailed | Schema.SchemaError>
+  >([
     ["generated files match their sources", generatedInSync],
     ["committed migrations never change", committedMigrationsUnchanged],
     ["Effect is pinned to one version", effectPinnedExactly],

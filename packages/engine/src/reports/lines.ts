@@ -1,9 +1,11 @@
-import { Predicate } from "effect";
+import { Match, Predicate, Schema } from "effect";
 import type { SQLInputValue } from "node:sqlite";
 import type { AccountScope } from "@reeve/contract/catalog";
 import { addDays, dayToInt, isCalendarDay } from "@reeve/contract/rules";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
+import { rowReader } from "../db/rows.ts";
+import type { RowReader } from "../db/rows.ts";
 import { defined } from "../defined.ts";
 
 export interface Condition {
@@ -82,6 +84,15 @@ export interface Where {
   readonly params: SQLInputValue[];
 }
 
+const AccountId = rowReader(Schema.Struct({ id: Schema.String }));
+
+const Bounds = rowReader(
+  Schema.Struct({
+    earliest: Schema.NullOr(Schema.Finite),
+    latest: Schema.NullOr(Schema.Finite),
+  }),
+);
+
 const registered = new WeakSet<object>();
 
 const tagPattern = (tag: string) =>
@@ -122,38 +133,41 @@ interface Column {
   readonly name?: string;
 }
 
-const COLUMNS: Record<string, Column> = {
-  account: { type: "id", sql: "l.account_id", name: "l.account_name" },
-  category: { type: "id", sql: "l.category_id", name: "l.category_name" },
-  category_group: { type: "id", sql: "l.group_id", name: "l.group_name" },
-  payee: { type: "id", sql: "l.payee_id", name: "l.payee_name" },
-  payee_name: { type: "string", sql: "l.payee_name" },
-  imported_payee: { type: "string", sql: "l.imported_payee" },
-  notes: { type: "string", sql: "l.notes" },
-  date: { type: "date", sql: "l.date" },
-  amount: { type: "number", sql: "l.amount" },
-  amount_inflow: { type: "number", sql: "l.amount" },
-  amount_outflow: { type: "number", sql: "l.amount" },
-  cleared: { type: "boolean", sql: "l.cleared" },
-  reconciled: { type: "boolean", sql: "l.reconciled" },
-  transfer: { type: "boolean", sql: "(l.transfer_account IS NOT NULL)" },
-};
+const COLUMNS = new Map<string, Column>([
+  ["account", { type: "id", sql: "l.account_id", name: "l.account_name" }],
+  ["category", { type: "id", sql: "l.category_id", name: "l.category_name" }],
+  ["category_group", { type: "id", sql: "l.group_id", name: "l.group_name" }],
+  ["payee", { type: "id", sql: "l.payee_id", name: "l.payee_name" }],
+  ["payee_name", { type: "string", sql: "l.payee_name" }],
+  ["imported_payee", { type: "string", sql: "l.imported_payee" }],
+  ["notes", { type: "string", sql: "l.notes" }],
+  ["date", { type: "date", sql: "l.date" }],
+  ["amount", { type: "number", sql: "l.amount" }],
+  ["amount_inflow", { type: "number", sql: "l.amount" }],
+  ["amount_outflow", { type: "number", sql: "l.amount" }],
+  ["cleared", { type: "boolean", sql: "l.cleared" }],
+  ["reconciled", { type: "boolean", sql: "l.reconciled" }],
+  ["transfer", { type: "boolean", sql: "(l.transfer_account IS NOT NULL)" }],
+]);
 
 const NOTHING: Where = { sql: "0", params: [] };
 
-const list = (value: unknown): unknown[] => {
+type Operand = Pick<Condition, "value">;
+
+const bindable = ({ value }: Operand): SQLInputValue =>
+  // SAFETY: node:sqlite checks every value it binds and refuses, with its own error, one that is not an SQLInputValue.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- A filter's operand is whatever the client sent; checking it here would replace node:sqlite's error with ours.
+  value as SQLInputValue;
+
+const listed = ({ value }: Condition) => {
   if (Array.isArray(value)) {
-    return value;
+    return value.map((each: Condition["value"]) => bindable({ value: each }));
   }
 
-  if (value === undefined || value === null) {
-    return [];
-  }
-
-  return [value];
+  return value === undefined || value === null ? [] : [bindable({ value })];
 };
 
-const dateBound = (value: unknown): { low: number; high: number } => {
+const dateBound = ({ value }: Condition) => {
   const text = Predicate.isString(value) ? value : "";
 
   if (/^\d{4}$/u.test(text)) {
@@ -174,25 +188,220 @@ const dateBound = (value: unknown): { low: number; high: number } => {
   return invalid(`A date filter takes a day, month or year, not ${JSON.stringify(value)}`);
 };
 
-const numberOf = (value: unknown): number => {
+const numberOf = ({ value }: Operand): number => {
   const number = Predicate.isNumber(value) ? value : Number(value);
 
   return Number.isFinite(number) ? number : invalid(`Not an amount: ${JSON.stringify(value)}`);
 };
 
+const boundOf = ({ value }: Operand, key: "num1" | "num2"): Operand => ({
+  value: Predicate.hasProperty(value, key) ? value[key] : undefined,
+});
+
 const approxThreshold = (number: number) => Math.round(Math.abs(number) * 0.075);
 
-const COMPARE: Record<string, string> = { gt: ">", gte: ">=", lt: "<", lte: "<=" };
+const COMPARE = new Map([
+  ["gt", ">"],
+  ["gte", ">="],
+  ["lt", "<"],
+  ["lte", "<="],
+]);
+
+const signedAmount = (field: string, column: string) => {
+  if (field === "amount_outflow") {
+    return { amount: "-l.amount", sign: "l.amount < 0 AND " };
+  }
+
+  if (field === "amount_inflow") {
+    return { amount: "l.amount", sign: "l.amount > 0 AND " };
+  }
+
+  return { amount: column, sign: "" };
+};
+
+const numberSql = (column: Column, condition: Condition): Where | null => {
+  const { field, op } = condition;
+  const c = column.sql;
+
+  if (op === "isbetween") {
+    const [low, high] = [
+      numberOf(boundOf(condition, "num1")),
+      numberOf(boundOf(condition, "num2")),
+    ].toSorted((a, b) => a - b);
+
+    return { sql: `(${c} >= ? AND ${c} <= ?)`, params: [defined(low), defined(high)] };
+  }
+
+  const { amount, sign } = signedAmount(field, c);
+  const number = numberOf(condition);
+
+  if (op === "is") {
+    return { sql: `(${sign}${amount} = ?)`, params: [number] };
+  }
+
+  if (op === "isNot") {
+    return { sql: `(${sign}${amount} != ?)`, params: [number] };
+  }
+
+  if (op === "isapprox") {
+    const threshold = approxThreshold(number);
+
+    return {
+      sql: `(${sign}${amount} >= ? AND ${sign}${amount} <= ?)`,
+      params: [number - threshold, number + threshold],
+    };
+  }
+
+  const comparison = COMPARE.get(op);
+
+  return comparison === undefined
+    ? null
+    : { sql: `(${sign}${amount} ${comparison} ?)`, params: [number] };
+};
+
+const dateSql = (column: Column, condition: Condition): Where | null => {
+  const { op, value } = condition;
+  const c = column.sql;
+
+  if (op === "isapprox") {
+    if (!Predicate.isString(value) || !isCalendarDay(value)) {
+      return invalid("isapprox on a date takes a day");
+    }
+
+    return {
+      sql: `(${c} >= ? AND ${c} <= ?)`,
+      params: [dayToInt(addDays(value, -2)), dayToInt(addDays(value, 2))],
+    };
+  }
+
+  const { low, high } = dateBound(condition);
+
+  if (op === "is") {
+    return { sql: `(${c} >= ? AND ${c} <= ?)`, params: [low, high] };
+  }
+
+  if (op === "isNot") {
+    return { sql: `(${c} < ? OR ${c} > ?)`, params: [low, high] };
+  }
+
+  const comparison = COMPARE.get(op);
+
+  return comparison === undefined ? null : { sql: `(${c} ${comparison} ?)`, params: [low] };
+};
+
+const booleanSql = (column: Column, { op, value }: Condition): Where | null => {
+  const flag = Number(Boolean(value));
+
+  if (op === "is") {
+    return { sql: `(${column.sql} = ?)`, params: [flag] };
+  }
+
+  return op === "isNot" ? { sql: `(${column.sql} != ?)`, params: [flag] } : null;
+};
+
+const isBlank = ({ value }: Operand) => value === null || value === undefined || value === "";
+
+const blankSql = (column: Column, field: string): Where => {
+  const c = column.sql;
+  const orEmpty = column.type === "string" ? ` OR ${c} = ''` : "";
+  const notTransfer = field === "category" ? " AND l.transfer_account IS NULL" : "";
+
+  return { sql: `((${c} IS NULL${orEmpty})${notTransfer})`, params: [] };
+};
+
+const tagsSql = (column: Column, value: string): Where => {
+  const tags = tagsForFilter(value);
+
+  return tags.length === 0
+    ? NOTHING
+    : {
+        sql: `(${tags.map(() => `reeve_has_tag(${column.sql}, ?) = 1`).join(" AND ")})`,
+        params: tags,
+      };
+};
+
+const textSql = (column: Column, condition: Condition): Where | null => {
+  const { field, op, value } = condition;
+  const c = column.sql;
+  const compared = column.type === "id" ? c : `lower(${c})`;
+  const searched = column.name ?? c;
+
+  const param = (operand: SQLInputValue) =>
+    column.type === "string" && Predicate.isString(operand) ? operand.toLowerCase() : operand;
+
+  switch (op) {
+    case "is": {
+      return isBlank(condition)
+        ? blankSql(column, field)
+        : { sql: `(${compared} = ?)`, params: [param(bindable(condition))] };
+    }
+
+    case "isNot": {
+      return {
+        sql: `(${compared} IS NOT ?)`,
+        params: [param(bindable({ value: value ?? null }))],
+      };
+    }
+
+    case "oneOf": {
+      const values = listed(condition);
+
+      return values.length === 0
+        ? NOTHING
+        : {
+            sql: `(${compared} IN (${values.map(() => "?").join(", ")}))`,
+            params: values.map(param),
+          };
+    }
+
+    case "notOneOf": {
+      const values = listed(condition);
+
+      return values.length === 0
+        ? NOTHING
+        : {
+            sql: `(${values.map(() => `${compared} IS NOT ?`).join(" AND ")})`,
+            params: values.map(param),
+          };
+    }
+
+    case "contains": {
+      return {
+        sql: `(lower(${searched}) LIKE ?)`,
+        params: [`%${String(value ?? "").toLowerCase()}%`],
+      };
+    }
+
+    case "doesNotContain": {
+      return {
+        sql: `(lower(coalesce(${searched}, '')) NOT LIKE ?)`,
+        params: [`%${String(value ?? "").toLowerCase()}%`],
+      };
+    }
+
+    case "matches": {
+      const text = column.type === "id" ? searched : compared;
+
+      return { sql: `(reeve_regexp(?, ${text}) = 1)`, params: [String(value ?? "")] };
+    }
+
+    case "hasTags": {
+      return tagsSql(column, String(value ?? ""));
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
 
 const conditionSql = (condition: Condition): Where => {
-  const { field, op, value } = condition;
-  const column = COLUMNS[field];
+  const { field, op } = condition;
+  const column = COLUMNS.get(field);
 
   if (column === undefined) {
     return invalid(`Reports cannot filter on ${field}`);
   }
-
-  const c = column.sql;
 
   if (op === "onBudget") {
     return { sql: "l.on_budget = 1", params: [] };
@@ -202,187 +411,15 @@ const conditionSql = (condition: Condition): Where => {
     return { sql: "l.on_budget = 0", params: [] };
   }
 
-  switch (column.type) {
-    case "number": {
-      const amount =
-        field === "amount_outflow" ? "-l.amount" : field === "amount_inflow" ? "l.amount" : c;
+  const where = Match.value(column.type).pipe(
+    Match.when("number", () => numberSql(column, condition)),
+    Match.when("date", () => dateSql(column, condition)),
+    Match.when("boolean", () => booleanSql(column, condition)),
+    Match.whenOr("id", "string", () => textSql(column, condition)),
+    Match.exhaustive,
+  );
 
-      const sign =
-        field === "amount_outflow"
-          ? "l.amount < 0 AND "
-          : field === "amount_inflow"
-            ? "l.amount > 0 AND "
-            : "";
-
-      if (op === "isbetween") {
-        const range = (value ?? {}) as { num1?: unknown; num2?: unknown };
-        const [low, high] = [numberOf(range.num1), numberOf(range.num2)].toSorted((a, b) => a - b);
-
-        return { sql: `(${c} >= ? AND ${c} <= ?)`, params: [defined(low), defined(high)] };
-      }
-
-      const number = numberOf(value);
-
-      if (op === "is") {
-        return { sql: `(${sign}${amount} = ?)`, params: [number] };
-      }
-
-      if (op === "isNot") {
-        return { sql: `(${sign}${amount} != ?)`, params: [number] };
-      }
-
-      if (op === "isapprox") {
-        const threshold = approxThreshold(number);
-
-        return {
-          sql: `(${sign}${amount} >= ? AND ${sign}${amount} <= ?)`,
-          params: [number - threshold, number + threshold],
-        };
-      }
-
-      if (op in COMPARE) {
-        return { sql: `(${sign}${amount} ${COMPARE[op]} ?)`, params: [number] };
-      }
-
-      break;
-    }
-
-    case "date": {
-      if (op === "isapprox") {
-        const day = Predicate.isString(value) && isCalendarDay(value) ? value : null;
-
-        if (day === null) {
-          return invalid("isapprox on a date takes a day");
-        }
-
-        return {
-          sql: `(${c} >= ? AND ${c} <= ?)`,
-          params: [dayToInt(addDays(day, -2)), dayToInt(addDays(day, 2))],
-        };
-      }
-
-      const { low, high } = dateBound(value);
-
-      if (op === "is") {
-        return { sql: `(${c} >= ? AND ${c} <= ?)`, params: [low, high] };
-      }
-
-      if (op === "isNot") {
-        return { sql: `(${c} < ? OR ${c} > ?)`, params: [low, high] };
-      }
-
-      if (op in COMPARE) {
-        return { sql: `(${c} ${COMPARE[op]} ?)`, params: [low] };
-      }
-
-      break;
-    }
-
-    case "boolean": {
-      if (op === "is") {
-        return { sql: `(${c} = ?)`, params: [value ? 1 : 0] };
-      }
-
-      if (op === "isNot") {
-        return { sql: `(${c} != ?)`, params: [value ? 1 : 0] };
-      }
-
-      break;
-    }
-
-    case "id":
-    case "string": {
-      const text = column.type === "id" ? (column.name ?? c) : `lower(${c})`;
-
-      const lower = (each: unknown) =>
-        column.type === "string" && Predicate.isString(each) ? each.toLowerCase() : each;
-
-      const param = (each: unknown) => lower(each) as SQLInputValue;
-
-      switch (op) {
-        case "is": {
-          if (value === null || value === undefined || value === "") {
-            const notTransfer = field === "category" ? " AND l.transfer_account IS NULL" : "";
-
-            return {
-              sql: `((${c} IS NULL${column.type === "string" ? ` OR ${c} = ''` : ""})${notTransfer})`,
-              params: [],
-            };
-          }
-
-          return { sql: `(${column.type === "id" ? c : text} = ?)`, params: [param(value)] };
-        }
-
-        case "isNot": {
-          return {
-            sql: `(${column.type === "id" ? c : text} IS NOT ?)`,
-            params: [param(value ?? null)],
-          };
-        }
-
-        case "oneOf": {
-          const values = list(value);
-
-          if (values.length === 0) {
-            return NOTHING;
-          }
-
-          return {
-            sql: `(${column.type === "id" ? c : text} IN (${values.map(() => "?").join(", ")}))`,
-            params: values.map(param),
-          };
-        }
-
-        case "notOneOf": {
-          const values = list(value);
-
-          if (values.length === 0) {
-            return NOTHING;
-          }
-
-          return {
-            sql: `(${values.map(() => `${column.type === "id" ? c : text} IS NOT ?`).join(" AND ")})`,
-            params: values.map(param),
-          };
-        }
-
-        case "contains": {
-          return {
-            sql: `(lower(${column.name ?? c}) LIKE ?)`,
-            params: [`%${String(value ?? "").toLowerCase()}%`],
-          };
-        }
-
-        case "doesNotContain": {
-          return {
-            sql: `(lower(coalesce(${column.name ?? c}, '')) NOT LIKE ?)`,
-            params: [`%${String(value ?? "").toLowerCase()}%`],
-          };
-        }
-
-        case "matches": {
-          return { sql: `(reeve_regexp(?, ${text}) = 1)`, params: [String(value ?? "")] };
-        }
-
-        case "hasTags": {
-          const tags = tagsForFilter(String(value ?? ""));
-
-          if (tags.length === 0) {
-            return NOTHING;
-          }
-
-          return {
-            sql: `(${tags.map(() => `reeve_has_tag(${c}, ?) = 1`).join(" AND ")})`,
-            params: tags,
-          };
-        }
-      }
-
-      break;
-    }
-  }
-
-  return invalid(`Reports cannot filter ${field} with ${op}`);
+  return where ?? invalid(`Reports cannot filter ${field} with ${op}`);
 };
 
 export const whereOf = (
@@ -420,10 +457,11 @@ export const scopeIds = (
     return scope.ids;
   }
 
-  return (
-    book.client
-      .prepare("SELECT id FROM accounts WHERE type IN ('asset', 'liability') AND on_budget = ?")
-      .all(scope.mode === "budgeted" ? 1 : 0) as { id: string }[]
+  return AccountId.all(
+    book.client.prepare(
+      "SELECT id FROM accounts WHERE type IN ('asset', 'liability') AND on_budget = ?",
+    ),
+    scope.mode === "budgeted" ? 1 : 0,
   ).map((row) => row.id);
 };
 
@@ -445,18 +483,22 @@ export const reportFilters = (
 export const inIds = (column: string, ids: readonly string[]): Where =>
   sqlOf(`${column} IN (${ids.map(() => "?").join(", ") || "NULL"})`, ...ids);
 
-export const queryLines = <Row>(book: Book, select: string, where: Where, rest = ""): Row[] => {
+export const readLines = <Row>(
+  book: Book,
+  reader: RowReader<Row>,
+  select: string,
+  where: Where,
+  rest = "",
+): Row[] => {
   prepare(book);
 
-  return book.client
-    .prepare(`WITH ${LINES} SELECT ${select} FROM lines l WHERE ${where.sql} ${rest}`)
-    .all(...where.params) as unknown as Row[];
+  return reader.all(
+    book.client.prepare(`WITH ${LINES} SELECT ${select} FROM lines l WHERE ${where.sql} ${rest}`),
+    ...where.params,
+  );
 };
 
-export const transactionBounds = (book: Book): { earliest: number | null; latest: number | null } =>
-  book.client
-    .prepare("SELECT min(date) AS earliest, max(date) AS latest FROM transactions")
-    .get() as {
-    earliest: number | null;
-    latest: number | null;
-  };
+export const transactionBounds = (book: Book) =>
+  Bounds.one(
+    book.client.prepare("SELECT min(date) AS earliest, max(date) AS latest FROM transactions"),
+  );

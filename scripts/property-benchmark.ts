@@ -1,33 +1,24 @@
-//
-//   node scripts/property-benchmark.ts [--runs 300] [--seeds 20261102,1,2] [--only K1,K2] [--jobs 4]
-//     puts each known bug back on a temporary copy of this tree, one at a time, proves it is back with
-//     its own test, and reports which rule of the suite catches it, after how many runs.
-//
-//   node scripts/property-benchmark.ts --commit b6f6571 [--runs 300] [--seeds 10]
-//     runs today's suite as a whole on that commit, in a temporary git worktree, seed after seed, and
-//     reports which rule fails first on each.
-//
-// Nothing here writes to the source tree. It exits 1 when a patch stops applying, when a proof does not
-// fail, when the suite fails on the unpatched copy, or when a reachable bug is missed.
-import { spawn, spawnSync } from "node:child_process";
-import { availableParallelism, tmpdir } from "node:os";
-import {
-  cpSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- the tree is copied with cpSync's filter and verbatimSymlinks, which FileSystem.copy does not have.
+import { cpSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { parseArgs } from "node:util";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { Clock, Console, Effect, FileSystem, Path, Queue, Schema, Stream, pipe } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { DEFAULT_RUNS, DEFAULT_SEED } from "../packages/engine/test/properties/budget.ts";
 import { KNOWN_BUGS } from "../packages/engine/test/properties/known-bugs/bugs.ts";
 import type { KnownBug } from "../packages/engine/test/properties/known-bugs/bugs.ts";
 
-const REPO = join(import.meta.dirname, "..");
+class BenchmarkFailed extends Schema.TaggedError<
+  BenchmarkFailed,
+  { readonly brand: unique symbol }
+>()("BenchmarkFailed", { reason: Schema.String }) {
+  override get message(): string {
+    return this.reason;
+  }
+}
+
+const failed = (reason: string) => new BenchmarkFailed({ reason });
 
 const PROPERTIES = "packages/engine/test/properties";
 
@@ -47,371 +38,489 @@ const runs = Number(options.runs);
 
 const jobs = Number(options.jobs);
 
-const log = (line: string) => process.stdout.write(`${line}\n`);
+const Report = Schema.Struct({
+  testResults: Schema.Array(
+    Schema.Struct({
+      message: Schema.optionalKey(Schema.String),
+      assertionResults: Schema.Array(
+        Schema.Struct({
+          fullName: Schema.String,
+          status: Schema.String,
+          failureMessages: Schema.Array(Schema.String),
+        }),
+      ),
+    }),
+  ),
+}).annotate({ description: "The part of Vitest's JSON report the benchmark reads." });
 
-class Loud extends Error {}
-
-const temporaryFolder = () => realpathSync(mkdtempSync(join(tmpdir(), "reeve-benchmark-")));
-
-interface TestResult {
-  readonly fullName: string;
-  readonly status: string;
-  readonly failureMessages: readonly string[];
-}
-
-const vitest = (
-  root: string,
-  files: readonly string[],
-  env: Readonly<Record<string, string>> = {},
-) =>
-  new Promise<readonly TestResult[]>((resolve, reject) => {
-    const report = join(mkdtempSync(join(tmpdir(), "reeve-report-")), "report.json");
-
-    const child = spawn(
-      process.execPath,
-      [
-        join(root, "node_modules/vitest/vitest.mjs"),
-        "run",
-        ...files,
-        "--reporter=json",
-        `--outputFile=${report}`,
-      ],
-      { cwd: root, env: { ...process.env, TZ: "UTC", ...env }, stdio: "ignore" },
-    );
-
-    child.on("error", reject);
-    child.on("close", () => {
-      if (!existsSync(report)) {
-        reject(new Loud(`Vitest wrote no report in ${root}`));
-
-        return;
-      }
-
-      const { testResults } = JSON.parse(readFileSync(report, "utf-8")) as {
-        testResults: readonly {
-          message?: string;
-          assertionResults: readonly TestResult[];
-        }[];
-      };
-
-      rmSync(join(report, ".."), { recursive: true, force: true });
-      const broken = testResults.find((file) => file.assertionResults.length === 0 && file.message);
-
-      if (broken !== undefined) {
-        reject(new Loud(`A test file did not load:\n${broken.message}`));
-
-        return;
-      }
-
-      resolve(testResults.flatMap((file) => file.assertionResults));
-    });
-  });
+const decodeReport = Schema.decodeEffect(Schema.fromJsonString(Report));
 
 type Verdict =
   | { readonly caught: false }
   | { readonly caught: true; readonly by: string; readonly after: number };
 
-const whatFailed = (message: string) => {
-  const got = /\nShrunk \d+ time\(s\)\nGot (.*)/.exec(message)?.[1];
+type Caught = Extract<Verdict, { readonly caught: true }>;
 
-  if (got === undefined) {
-    throw new Loud(`No error in the report:\n${message.slice(0, 2000)}`);
-  }
-
-  return /Rule \d+.*/.exec(got)?.[0] ?? `operation failed: ${got.slice(0, 90)}`;
-};
-
-const runSuite = async (root: string, seed: number, budget: number): Promise<Verdict> => {
-  const results = await vitest(root, [`${PROPERTIES}/properties.test.ts`], {
-    REEVE_PROPERTY_RUNS: String(budget),
-    REEVE_PROPERTY_SEED: String(seed),
-    REEVE_PROPERTY_SHRINK: "0",
-  });
-
-  const suite = results.find((each) => each.fullName.includes(SUITE_TEST));
-
-  if (suite === undefined) {
-    throw new Loud(`The suite did not run in ${root}`);
-  }
-
-  if (suite.status === "passed") {
-    return { caught: false };
-  }
-
-  const message = suite.failureMessages.join("\n");
-  const after = /Property failed after (\d+) tests/.exec(message)?.[1];
-
-  if (after === undefined) {
-    throw new Loud(`The suite failed by itself:\n${message.slice(0, 2000)}`);
-  }
-
-  return { caught: true, by: whatFailed(message), after: Number(after) };
-};
-
-const proofFails = async (root: string, { proof }: KnownBug) => {
-  const results = await vitest(root, [proof.file]);
-  const named = results.filter((each) => each.fullName.includes(proof.test));
-
-  if (named.length === 0) {
-    throw new Loud(`No test named "${proof.test}" in ${proof.file}`);
-  }
-
-  return named.some((each) => each.status === "failed");
-};
-
-const copyTree = (root: string) => {
-  const skipped = new Set(["dist", "release", ".vite", ".turbo"]);
-  cpSync(join(REPO, "packages"), join(root, "packages"), {
-    recursive: true,
-    verbatimSymlinks: true,
-    filter: (source) => !skipped.has(source.split("/").at(-1)!),
-  });
-
-  for (const file of ["package.json", "pnpm-workspace.yaml", "tsconfig.json", "vitest.config.ts"]) {
-    cpSync(join(REPO, file), join(root, file));
-  }
-
-  // the tests load, and to the store through this one link.
-  symlinkSync(join(REPO, "node_modules"), join(root, "node_modules"));
-};
-
-const gitApply = (root: string, patch: string, ...flags: readonly string[]) =>
-  spawnSync("git", ["apply", ...flags, join(root, PROPERTIES, "known-bugs", patch)], {
-    cwd: root,
-    encoding: "utf-8",
-  });
+const caughtOnly = (verdicts: readonly Verdict[]): Caught[] =>
+  verdicts.flatMap((verdict) => (verdict.caught ? [verdict] : []));
 
 interface BugResult {
   readonly bug: KnownBug;
   readonly verdicts: readonly Verdict[];
 }
 
-const measure = async (root: string, bug: KnownBug, seeds: readonly number[]) => {
-  const applied = gitApply(root, bug.patch);
+const whatFailed = (message: string) => {
+  const got = /\nShrunk \d+ time\(s\)\nGot (?<error>.*)/u.exec(message)?.groups?.error;
 
-  if (applied.status !== 0) {
-    throw new Loud(`${bug.id}: ${bug.patch} no longer applies:\n${applied.stderr}`);
-  }
-
-  if (!(await proofFails(root, bug))) {
-    throw new Loud(`${bug.id}: ${bug.patch} applied, but "${bug.proof.test}" still passes`);
-  }
-
-  const verdicts: Verdict[] = [];
-
-  for (const seed of seeds) {
-    verdicts.push(await runSuite(root, seed, runs));
-  }
-
-  const reverted = gitApply(root, bug.patch, "-R");
-
-  if (reverted.status !== 0) {
-    throw new Loud(`${bug.id}: could not take it out of the copy`);
-  }
-
-  return { bug, verdicts };
+  return got === undefined
+    ? undefined
+    : (/Rule \d+.*/u.exec(got)?.[0] ?? `operation failed: ${got.slice(0, 90)}`);
 };
 
+const verdictOf = Effect.fnUntraced(function* verdictOf(message: string) {
+  const after = /Property failed after (?<runs>\d+) tests/u.exec(message)?.groups?.runs;
+
+  if (after === undefined) {
+    return yield* failed(`The suite failed by itself:\n${message.slice(0, 2000)}`);
+  }
+
+  const by = whatFailed(message);
+
+  if (by === undefined) {
+    return yield* failed(`No error in the report:\n${message.slice(0, 2000)}`);
+  }
+
+  return { caught: true, by, after: Number(after) } satisfies Verdict;
+});
+
 const table = (rows: readonly (readonly string[])[]) => {
-  const widths = rows[0]!.map((_, column) => Math.max(...rows.map((row) => row[column]!.length)));
+  const [header = []] = rows;
+
+  const widths = header.map((_, column) =>
+    Math.max(...rows.map((row) => row[column]?.length ?? 0)),
+  );
 
   return rows
     .map((row) =>
       row
-        .map((cell, column) => cell.padEnd(widths[column]!))
+        .map((cell, column) => cell.padEnd(widths[column] ?? 0))
         .join("  ")
         .trimEnd(),
     )
     .join("\n");
 };
 
-const benchmarkKnownBugs = async () => {
-  const seeds = (options.seeds ?? String(DEFAULT_SEED)).split(",").map(Number);
-  const wanted = options.only?.split(",");
-  const bugs = KNOWN_BUGS.filter((bug) => wanted === undefined || wanted.includes(bug.id));
-  const roots = Array.from({ length: Math.min(jobs, bugs.length) }, temporaryFolder);
+const outcomeOf = ({ bug, verdicts }: BugResult) => {
+  const caught = caughtOnly(verdicts).length;
 
-  try {
-    for (const root of roots) {
-      copyTree(root);
-    }
-
-    log(`Clean copy: the suite at ${runs} runs on seed(s) ${seeds.join(", ")}, and every proof.`);
-    const clean = await Promise.all(seeds.map((seed) => runSuite(roots[0]!, seed, runs)));
-    const failing = clean.find((verdict) => verdict.caught);
-
-    if (failing !== undefined) {
-      throw new Loud(`The suite fails with no bug put back: ${JSON.stringify(failing)}`);
-    }
-
-    for (const file of new Set(bugs.map((bug) => bug.proof.file))) {
-      const results = await vitest(roots[0]!, [file]);
-      const bad = results.find((each) => each.status === "failed");
-
-      if (bad !== undefined) {
-        throw new Loud(`A proof fails with no bug: ${bad.fullName}`);
-      }
-    }
-
-    log(`Clean. Now ${bugs.length} bugs, ${jobs} at a time.\n`);
-
-    const queue = [...bugs];
-    const results: BugResult[] = [];
-    await Promise.all(
-      roots.map(async (root) => {
-        for (let bug = queue.shift(); bug !== undefined; bug = queue.shift()) {
-          const result = await measure(root, bug, seeds);
-          results.push(result);
-          log(`  ${bug.id}: done`);
-        }
-      }),
-    );
-    results.sort((a, b) => bugs.indexOf(a.bug) - bugs.indexOf(b.bug));
-
-    const rows = results.map(({ bug, verdicts }) => {
-      const caught = verdicts.flatMap((each) => (each.caught ? [each] : []));
-      const first = verdicts[0]!;
-
-      return [
-        bug.id,
-        caught.length === 0
-          ? bug.unreachable === undefined
-            ? "MISSED"
-            : "unreachable"
-          : caught.length === verdicts.length
-            ? "caught"
-            : `caught on ${caught.length}/${verdicts.length}`,
-        verdicts.map((each) => (each.caught ? String(each.after) : "-")).join(" "),
-        first.caught && first.after <= DEFAULT_RUNS ? "yes" : "no",
-        caught[0]?.by.slice(0, 80) ?? "",
-      ];
-    });
-
-    log(
-      `\n${table([["bug", "result", `runs to catch, per seed (budget ${runs})`, `first seed within ${DEFAULT_RUNS}`, "first caught by"], ...rows])}\n`,
-    );
-
-    for (const bug of bugs) {
-      log(`${bug.id}: ${bug.bug}`);
-    }
-
-    const missed = results.filter(
-      ({ bug, verdicts }) => bug.unreachable === undefined && verdicts.some((each) => !each.caught),
-    );
-
-    const unreachable = results.filter(({ bug }) => bug.unreachable !== undefined);
-
-    for (const { bug } of unreachable) {
-      log(`\n${bug.id} is unreachable: ${bug.unreachable}.`);
-    }
-
-    const caught = results.filter(({ verdicts }) => verdicts.some((each) => each.caught));
-    log(`\nCaught ${caught.length} of ${results.length}. Every patch applied and its test failed.`);
-
-    return missed.length === 0;
-  } finally {
-    for (const root of roots) {
-      rmSync(root, { recursive: true, force: true });
-    }
+  if (caught === 0) {
+    return bug.unreachable === undefined ? "MISSED" : "unreachable";
   }
+
+  return caught === verdicts.length ? "caught" : `caught on ${caught}/${verdicts.length}`;
+};
+
+const rowOf = (result: BugResult) => {
+  const { bug, verdicts } = result;
+  const [first] = verdicts;
+  const [firstCaught] = caughtOnly(verdicts);
+
+  return [
+    bug.id,
+    outcomeOf(result),
+    verdicts.map((each) => (each.caught ? String(each.after) : "-")).join(" "),
+    first?.caught === true && first.after <= DEFAULT_RUNS ? "yes" : "no",
+    firstCaught?.by.slice(0, 80) ?? "",
+  ];
 };
 
 const INPUTS_IT_DOES_NOT_KNOW = ["confirmReconciled"];
 
-const adaptSuite = (root: string) => {
-  const world = join(root, PROPERTIES, "world.ts");
-  const text = readFileSync(world, "utf-8");
-  const door = "    call: home.call,\n";
+const SKIPPED_IN_A_COPY = new Set(["dist", "release", ".vite", ".turbo"]);
 
-  if (!text.includes(door)) {
-    throw new Loud(`${door.trim()} is no longer in world.ts`);
-  }
+const makeBenchmark = Effect.gen(function* makeBenchmark() {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const repo = path.join(import.meta.dirname, "..");
 
-  writeFileSync(
-    world,
-    text.replace(
-      door,
-      `    call: (name: string, input: Record<string, unknown> = {}) =>
+  const removeTree = (folder: string) => fs.remove(folder, { recursive: true, force: true });
+
+  const temporaryFolder = Effect.acquireRelease(
+    fs
+      .makeTempDirectory({ prefix: "reeve-benchmark-" })
+      .pipe(Effect.flatMap((folder) => fs.realPath(folder))),
+    (folder) => Effect.orDie(removeTree(folder)),
+  );
+
+  const run = Effect.fnUntraced(function* run(
+    program: string,
+    args: readonly string[],
+    cwd: string,
+  ) {
+    const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd, stdin: "ignore" }));
+
+    const [stdout, stderr, status] = yield* Effect.all(
+      [
+        Stream.mkString(Stream.decodeText(handle.stdout)),
+        Stream.mkString(Stream.decodeText(handle.stderr)),
+        handle.exitCode,
+      ],
+      { concurrency: "unbounded" },
+    );
+
+    return { status, stdout, stderr };
+  }, Effect.scoped);
+
+  const vitest = Effect.fnUntraced(function* vitest(
+    root: string,
+    files: readonly string[],
+    env: Readonly<Record<string, string>> = {},
+  ) {
+    const folder = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-report-" });
+    const report = path.join(folder, "report.json");
+
+    yield* spawner.exitCode(
+      ChildProcess.make(
+        process.execPath,
+        [
+          path.join(root, "node_modules/vitest/vitest.mjs"),
+          "run",
+          ...files,
+          "--reporter=json",
+          `--outputFile=${report}`,
+        ],
+        {
+          cwd: root,
+          env: { TZ: "UTC", ...env },
+          extendEnv: true,
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        },
+      ),
+    );
+
+    if (!(yield* fs.exists(report))) {
+      return yield* failed(`Vitest wrote no report in ${root}`);
+    }
+
+    const { testResults } = yield* decodeReport(yield* fs.readFileString(report));
+
+    const broken = testResults.find(
+      ({ assertionResults, message = "" }) => assertionResults.length === 0 && message !== "",
+    );
+
+    if (broken !== undefined) {
+      return yield* failed(`A test file did not load:\n${broken.message}`);
+    }
+
+    return testResults.flatMap((file) => file.assertionResults);
+  }, Effect.scoped);
+
+  const runSuite = Effect.fnUntraced(function* runSuite(root: string, seed: number) {
+    const results = yield* vitest(root, [`${PROPERTIES}/properties.test.ts`], {
+      REEVE_PROPERTY_RUNS: String(runs),
+      REEVE_PROPERTY_SEED: String(seed),
+      REEVE_PROPERTY_SHRINK: "0",
+    });
+
+    const suite = results.find((each) => each.fullName.includes(SUITE_TEST));
+
+    if (suite === undefined) {
+      return yield* failed(`The suite did not run in ${root}`);
+    }
+
+    const verdict: Verdict =
+      suite.status === "passed"
+        ? { caught: false }
+        : yield* verdictOf(suite.failureMessages.join("\n"));
+
+    return verdict;
+  });
+
+  const proofFails = Effect.fnUntraced(function* proofFails(root: string, { proof }: KnownBug) {
+    const results = yield* vitest(root, [proof.file]);
+    const named = results.filter((each) => each.fullName.includes(proof.test));
+
+    if (named.length === 0) {
+      return yield* failed(`No test named "${proof.test}" in ${proof.file}`);
+    }
+
+    return named.some((each) => each.status === "failed");
+  });
+
+  const copyTree = Effect.fnUntraced(function* copyTree(root: string) {
+    yield* Effect.sync(() => {
+      cpSync(path.join(repo, "packages"), path.join(root, "packages"), {
+        recursive: true,
+        verbatimSymlinks: true,
+        filter: (source) => !SKIPPED_IN_A_COPY.has(path.basename(source)),
+      });
+    });
+
+    for (const file of [
+      "package.json",
+      "pnpm-workspace.yaml",
+      "tsconfig.json",
+      "vitest.config.ts",
+    ]) {
+      yield* fs.copyFile(path.join(repo, file), path.join(root, file));
+    }
+
+    yield* fs.symlink(path.join(repo, "node_modules"), path.join(root, "node_modules"));
+  });
+
+  const gitApply = (root: string, patch: string, ...flags: readonly string[]) =>
+    run("git", ["apply", ...flags, path.join(root, PROPERTIES, "known-bugs", patch)], root);
+
+  const measure = Effect.fnUntraced(function* measure(
+    root: string,
+    bug: KnownBug,
+    seeds: readonly number[],
+  ) {
+    const applied = yield* gitApply(root, bug.patch);
+
+    if (applied.status !== 0) {
+      return yield* failed(`${bug.id}: ${bug.patch} no longer applies:\n${applied.stderr}`);
+    }
+
+    if (!(yield* proofFails(root, bug))) {
+      return yield* failed(`${bug.id}: ${bug.patch} applied, but "${bug.proof.test}" still passes`);
+    }
+
+    const verdicts = yield* pipe(
+      seeds,
+      Effect.forEach((seed) => runSuite(root, seed)),
+    );
+
+    const reverted = yield* gitApply(root, bug.patch, "-R");
+
+    if (reverted.status !== 0) {
+      return yield* failed(`${bug.id}: could not take it out of the copy`);
+    }
+
+    yield* Console.log(`  ${bug.id}: done`);
+
+    return { bug, verdicts } satisfies BugResult;
+  });
+
+  const checkCleanCopy = Effect.fnUntraced(function* checkCleanCopy(
+    root: string,
+    bugs: readonly KnownBug[],
+    seeds: readonly number[],
+  ) {
+    const clean = yield* Effect.all(
+      seeds.map((seed) => runSuite(root, seed)),
+      { concurrency: "unbounded" },
+    );
+
+    const failing = clean.find((verdict) => verdict.caught);
+
+    if (failing !== undefined) {
+      return yield* failed(`The suite fails with no bug put back: ${JSON.stringify(failing)}`);
+    }
+
+    for (const file of new Set(bugs.map((bug) => bug.proof.file))) {
+      const results = yield* vitest(root, [file]);
+      const bad = results.find((each) => each.status === "failed");
+
+      if (bad !== undefined) {
+        return yield* failed(`A proof fails with no bug: ${bad.fullName}`);
+      }
+    }
+
+    return yield* Effect.void;
+  });
+
+  const benchmarkKnownBugs = Effect.gen(function* benchmarkKnownBugs() {
+    const seeds = (options.seeds ?? String(DEFAULT_SEED)).split(",").map(Number);
+    const wanted = options.only?.split(",");
+    const bugs = KNOWN_BUGS.filter((bug) => wanted === undefined || wanted.includes(bug.id));
+    const roots = yield* Effect.replicateEffect(temporaryFolder, Math.min(jobs, bugs.length));
+    const [firstRoot] = roots;
+
+    if (firstRoot === undefined) {
+      return yield* failed(`No known bug to measure: --only ${options.only}, --jobs ${jobs}`);
+    }
+
+    yield* Effect.forEach(roots, copyTree, { discard: true });
+
+    yield* Console.log(
+      `Clean copy: the suite at ${runs} runs on seed(s) ${seeds.join(", ")}, and every proof.`,
+    );
+    yield* checkCleanCopy(firstRoot, bugs, seeds);
+    yield* Console.log(`Clean. Now ${bugs.length} bugs, ${jobs} at a time.\n`);
+
+    const freeRoots = yield* Queue.unbounded<string>();
+    yield* Queue.offerAll(freeRoots, roots);
+
+    const results = yield* Effect.all(
+      bugs.map((bug) =>
+        Effect.acquireUseRelease(
+          Queue.take(freeRoots),
+          (root) => measure(root, bug, seeds),
+          (root) => Queue.offer(freeRoots, root),
+        ),
+      ),
+      { concurrency: roots.length },
+    );
+
+    yield* Console.log(
+      `\n${table([["bug", "result", `runs to catch, per seed (budget ${runs})`, `first seed within ${DEFAULT_RUNS}`, "first caught by"], ...results.map(rowOf)])}\n`,
+    );
+
+    for (const bug of bugs) {
+      yield* Console.log(`${bug.id}: ${bug.bug}`);
+    }
+
+    for (const { bug } of results) {
+      if (bug.unreachable !== undefined) {
+        yield* Console.log(`\n${bug.id} is unreachable: ${bug.unreachable}.`);
+      }
+    }
+
+    const caught = results.filter(({ verdicts }) => caughtOnly(verdicts).length > 0);
+    yield* Console.log(
+      `\nCaught ${caught.length} of ${results.length}. Every patch applied and its test failed.`,
+    );
+
+    return !results.some(
+      ({ bug, verdicts }) =>
+        bug.unreachable === undefined && verdicts.some((verdict) => !verdict.caught),
+    );
+  });
+
+  const adaptSuite = Effect.fnUntraced(function* adaptSuite(root: string) {
+    const world = path.join(root, PROPERTIES, "world.ts");
+    const text = yield* fs.readFileString(world);
+    const door = "    call: home.call,\n";
+
+    if (!text.includes(door)) {
+      return yield* failed(`${door.trim()} is no longer in world.ts`);
+    }
+
+    return yield* fs.writeFileString(
+      world,
+      text.replace(
+        door,
+        `    call: (name: string, input: Record<string, unknown> = {}) =>
       home.call(name, Object.fromEntries(Object.entries(input).filter(
         ([key]) => !${JSON.stringify(INPUTS_IT_DOES_NOT_KNOW)}.includes(key),
       ))),\n`,
-    ),
-  );
-};
-
-const benchmarkCommit = async (commit: string) => {
-  const seedCount = Number(options.seeds ?? 10);
-  const seeds = Array.from({ length: seedCount }, (_, index) => DEFAULT_SEED + index);
-  const root = temporaryFolder();
-
-  const shell = (command: string, args: readonly string[], cwd: string) => {
-    const done = spawnSync(command, args, { cwd, encoding: "utf-8" });
-
-    if (done.status !== 0) {
-      throw new Loud(`${command} ${args.join(" ")} failed:\n${done.stdout}\n${done.stderr}`);
-    }
-  };
-
-  try {
-    log(`A worktree of ${commit} at ${root}.`);
-    rmSync(root, { recursive: true, force: true });
-    shell("git", ["worktree", "add", "--detach", root, commit], REPO);
-    shell("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], root);
-    rmSync(join(root, PROPERTIES), { recursive: true, force: true });
-    cpSync(join(REPO, PROPERTIES), join(root, PROPERTIES), {
-      recursive: true,
-      filter: (source) => !source.endsWith("known-bugs"),
-    });
-    adaptSuite(root);
-    const fastCheck = join(root, "node_modules/fast-check");
-
-    if (!existsSync(fastCheck)) {
-      symlinkSync(realpathSync(join(REPO, "node_modules/fast-check")), fastCheck);
-    }
-
-    log(`Today's suite, ${runs} runs at most, ${seeds.length} seeds:\n`);
-    const queue = [...seeds];
-    const rows: string[][] = [];
-    const firsts = new Map<string, number>();
-    await Promise.all(
-      Array.from({ length: Math.min(jobs, seeds.length) }, async () => {
-        for (let seed = queue.shift(); seed !== undefined; seed = queue.shift()) {
-          const verdict = await runSuite(root, seed, runs);
-          const by = verdict.caught ? verdict.by.replace(/^(Rule \d+).*/, "$1") : "nothing";
-          firsts.set(by, (firsts.get(by) ?? 0) + 1);
-          rows.push([
-            String(seed),
-            verdict.caught ? String(verdict.after) : "-",
-            verdict.caught ? verdict.by.slice(0, 90) : "passed",
-          ]);
-        }
-      }),
+      ),
     );
-    rows.sort((a, b) => Number(a[0]) - Number(b[0]));
-    log(table([["seed", "after runs", "first failure"], ...rows]));
-    log(`\nFirst failures: ${[...firsts].map(([by, n]) => `${by} x${n}`).join(", ")}`);
+  });
+
+  const runOrFail = Effect.fnUntraced(function* runOrFail(
+    command: string,
+    args: readonly string[],
+    cwd: string,
+  ) {
+    const done = yield* run(command, args, cwd);
+
+    return yield* done.status === 0
+      ? Effect.void
+      : failed(`${command} ${args.join(" ")} failed:\n${done.stdout}\n${done.stderr}`);
+  });
+
+  const worktreeOf = Effect.fnUntraced(function* worktreeOf(commit: string) {
+    const root = yield* temporaryFolder;
+    yield* Console.log(`A worktree of ${commit} at ${root}.`);
+
+    yield* Effect.acquireRelease(
+      removeTree(root).pipe(
+        Effect.andThen(runOrFail("git", ["worktree", "add", "--detach", root, commit], repo)),
+      ),
+      () =>
+        run("git", ["worktree", "remove", "--force", root], repo).pipe(
+          Effect.andThen(run("git", ["worktree", "prune"], repo)),
+          Effect.orDie,
+        ),
+    );
+
+    return root;
+  });
+
+  const benchmarkCommit = Effect.fnUntraced(function* benchmarkCommit(commit: string) {
+    const seedCount = Number(options.seeds ?? 10);
+    const seeds = Array.from({ length: seedCount }, (_, index) => DEFAULT_SEED + index);
+    const root = yield* worktreeOf(commit);
+    yield* runOrFail("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], root);
+    yield* removeTree(path.join(root, PROPERTIES));
+    yield* Effect.sync(() => {
+      cpSync(path.join(repo, PROPERTIES), path.join(root, PROPERTIES), {
+        recursive: true,
+        filter: (source) => !source.endsWith("known-bugs"),
+      });
+    });
+    yield* adaptSuite(root);
+    const fastCheck = path.join(root, "node_modules/fast-check");
+
+    if (!(yield* fs.exists(fastCheck))) {
+      yield* fs.symlink(yield* fs.realPath(path.join(repo, "node_modules/fast-check")), fastCheck);
+    }
+
+    yield* Console.log(`Today's suite, ${runs} runs at most, ${seeds.length} seeds:\n`);
+
+    const verdicts = yield* Effect.all(
+      seeds.map((seed) => runSuite(root, seed)),
+      { concurrency: Math.max(1, Math.min(jobs, seeds.length)) },
+    );
+
+    const firsts = new Map<string, number>();
+
+    for (const verdict of verdicts) {
+      const by = verdict.caught
+        ? verdict.by.replace(/^(?<rule>Rule \d+).*/u, "$<rule>")
+        : "nothing";
+
+      firsts.set(by, (firsts.get(by) ?? 0) + 1);
+    }
+
+    const rows = verdicts.map((verdict, index) => [
+      String(seeds[index]),
+      verdict.caught ? String(verdict.after) : "-",
+      verdict.caught ? verdict.by.slice(0, 90) : "passed",
+    ]);
+
+    yield* Console.log(table([["seed", "after runs", "first failure"], ...rows]));
+    yield* Console.log(
+      `\nFirst failures: ${[...firsts].map(([by, n]) => `${by} x${n}`).join(", ")}`,
+    );
 
     return true;
-  } finally {
-    spawnSync("git", ["worktree", "remove", "--force", root], { cwd: REPO });
-    spawnSync("git", ["worktree", "prune"], { cwd: REPO });
-    rmSync(root, { recursive: true, force: true });
-  }
-};
+  });
 
-const main = async () => {
-  const started = Date.now();
-
-  const fine =
-    options.commit === undefined
-      ? await benchmarkKnownBugs()
-      : await benchmarkCommit(options.commit);
-
-  log(`\n${Math.round((Date.now() - started) / 1000)} s.`);
-  process.exitCode = fine ? 0 : 1;
-};
-
-main().catch((error: unknown) => {
-  process.stderr.write(`${error instanceof Loud ? error.message : String(error)}\n`);
-  process.exitCode = 1;
+  return { benchmarkKnownBugs, benchmarkCommit };
 });
+
+const main = Effect.gen(function* main() {
+  const started = yield* Clock.currentTimeMillis;
+  const { benchmarkKnownBugs, benchmarkCommit } = yield* makeBenchmark;
+
+  const fine = yield* options.commit === undefined
+    ? benchmarkKnownBugs
+    : benchmarkCommit(options.commit);
+
+  const finished = yield* Clock.currentTimeMillis;
+  yield* Console.log(`\n${Math.round((finished - started) / 1000)} s.`);
+
+  return fine;
+});
+
+const exitWith = (code: number) =>
+  Effect.sync(() => {
+    process.exitCode = code;
+  });
+
+NodeRuntime.runMain(
+  main.pipe(
+    Effect.scoped,
+    Effect.matchEffect({
+      onFailure: (failure) => Console.error(failure.message).pipe(Effect.andThen(exitWith(1))),
+      onSuccess: (fine) => exitWith(fine ? 0 : 1),
+    }),
+    Effect.provide(NodeServices.layer),
+  ),
+);

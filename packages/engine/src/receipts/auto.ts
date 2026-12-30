@@ -1,11 +1,11 @@
-import { Predicate } from "effect";
 import { FEATURES } from "@reeve/contract/features";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
+import { inList } from "../ledger/sql.ts";
 import { autoApply } from "./apply.ts";
-import { inList } from "./context.ts";
 import * as r from "./schema.ts";
+import type { Receipt } from "./types.ts";
 import { getReceipt, summaries } from "./view.ts";
 import { defined } from "../defined.ts";
 
@@ -24,14 +24,12 @@ const soleClaims = (book: Book, touched: Touched): Map<string, string> => {
 
   const ids = touched === "all" ? [] : [...new Set(touched)];
 
-  const rows = book.client
-    .prepare(
-      `SELECT rp.receipt_id, rp.transaction_id FROM receipt_payments rp
+  const rows = book.db.all<{ receipt_id: string; transaction_id: string }>(
+    sql`SELECT rp.receipt_id, rp.transaction_id FROM receipt_payments rp
        WHERE (SELECT count(*) FROM receipt_payments o WHERE o.receipt_id = rp.receipt_id) = 1
          AND (SELECT count(*) FROM receipt_payments o WHERE o.transaction_id = rp.transaction_id) = 1
-         ${touched === "all" ? "" : `AND rp.receipt_id IN (${inList(ids)})`}`,
-    )
-    .all(...ids) as { receipt_id: string; transaction_id: string }[];
+         ${touched === "all" ? sql`` : sql`AND rp.receipt_id IN (${inList(ids)})`}`,
+  );
 
   return new Map(rows.map((row) => [row.receipt_id, row.transaction_id]));
 };
@@ -61,32 +59,29 @@ const states = (book: Book, touched: Touched): Map<string, State> => {
   );
 };
 
-const refreshed = (book: Book, value: unknown, applied: ReadonlySet<string>): unknown => {
-  if (Array.isArray(value)) {
-    return value.map((each) => refreshed(book, each, applied));
-  }
+type CurrentReceipt = (receipt: Receipt) => Receipt;
 
-  if (typeof value !== "object" || value === null) {
-    return value;
-  }
+type Refresh<A> = (result: A, current: CurrentReceipt) => A;
 
-  const record = value as Record<string, unknown>;
+export const holdsNoReceipt = <A>(result: A): A => result;
 
-  if ("lines" in record && "status" in record && Predicate.isString(record.id)) {
-    return applied.has(record.id) ? getReceipt(book, record.id) : value;
-  }
+export const isReceipt: Refresh<Receipt> = (receipt, current) => current(receipt);
 
-  if ("receipt" in record) {
-    return { ...record, receipt: refreshed(book, record.receipt, applied) };
-  }
+export const holdsReceipt = <A extends { readonly receipt: Receipt }>(
+  result: A,
+  current: CurrentReceipt,
+): A => ({ ...result, receipt: current(result.receipt) });
 
-  return value;
-};
+export const eachHoldsReceipt = <A extends { readonly receipt: Receipt }>(
+  results: A[],
+  current: CurrentReceipt,
+): A[] => results.map((result) => holdsReceipt(result, current));
 
 export const autoApplying =
   <I, A>(
     touched: (book: Book, input: I) => Touched,
     handler: (book: Book, input: I) => A,
+    refresh: Refresh<A>,
     created: (result: A) => readonly string[] = () => [],
   ) =>
   (book: Book, input: I): A => {
@@ -116,7 +111,11 @@ export const autoApplying =
       }
     }
 
-    return applied.size === 0 ? result : (refreshed(book, result, applied) as A);
+    return applied.size === 0
+      ? result
+      : refresh(result, (receipt) =>
+          applied.has(receipt.id) ? getReceipt(book, receipt.id) : receipt,
+        );
   };
 
 export const lineReceipt = (book: Book, id: string): Touched =>

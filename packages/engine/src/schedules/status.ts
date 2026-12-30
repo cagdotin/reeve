@@ -1,9 +1,12 @@
-import { Predicate } from "effect";
-import type { RuleAction, RuleCondition, ScheduleStatus } from "./types.ts";
+import { Predicate, Schema } from "effect";
+import { isList, ruleValueOf } from "../rules/value.ts";
+import type { RuleValue, RuleValueRecord } from "../rules/value.ts";
+import type { StoredAction, StoredCondition } from "../rules/types.ts";
+import type { ScheduleAmount, ScheduleStatus } from "./types.ts";
 import { addDays, daysBetween, lastDay, monthOf, today as currentDay } from "@reeve/contract/rules";
 import { addMonths } from "date-fns";
 import { dayOf, getOccurrencesBetween, isRecurrence, parseDay } from "./recurrence.ts";
-import type { DateCondition, DateValue } from "./recurrence.ts";
+import type { DateCondition } from "./recurrence.ts";
 import { defined } from "../defined.ts";
 
 export const DEFAULT_UPCOMING_SCHEDULE_DAYS = "7";
@@ -24,7 +27,7 @@ export const UPCOMING_LENGTH_PRESET_LABELS: Record<
 export const isCustomUpcomingLength = (value: string | null | undefined): boolean =>
   value !== null &&
   value !== undefined &&
-  !(UPCOMING_LENGTH_PRESET_VALUES as readonly string[]).includes(value);
+  !UPCOMING_LENGTH_PRESET_VALUES.some((preset) => preset === value);
 
 export const isUpcomingLength = (value: string): boolean =>
   value === "oneMonth" ||
@@ -34,52 +37,53 @@ export const isUpcomingLength = (value: string): boolean =>
 const firstOfMonthPlus = (day: string, months: number) =>
   `${dayOf(addMonths(parseDay(`${monthOf(day)}-01`), months)).slice(0, 7)}-01`;
 
+const wholeNumber = (text: string) => Number(/^\s*[+-]?\d+/u.exec(text)?.[0] ?? Number.NaN);
+
+const daysInUnits = (length: string, today: string): number => {
+  const [count = "", unit = ""] = length.split("-");
+  const value = Math.max(1, wholeNumber(count));
+
+  const daysToMonth = (months: number) =>
+    daysBetween(`${monthOf(today)}-01`, firstOfMonthPlus(today, months)) + 1;
+
+  switch (unit) {
+    case "day": {
+      return value;
+    }
+
+    case "week": {
+      return value * 7;
+    }
+
+    case "month": {
+      return daysToMonth(value);
+    }
+
+    case "year": {
+      return daysToMonth(value * 12);
+    }
+
+    default: {
+      return 7;
+    }
+  }
+};
+
 export const getUpcomingDays = (
   upcomingLength: string = DEFAULT_UPCOMING_SCHEDULE_DAYS,
   today: string = currentDay(),
 ): number => {
-  const monthStart = `${monthOf(today)}-01`;
-
-  switch (upcomingLength) {
-    case "currentMonth": {
-      return Number(lastDay(monthOf(today)).slice(8)) - Number(today.slice(8));
-    }
-
-    case "oneMonth": {
-      return daysBetween(monthStart, firstOfMonthPlus(today, 1));
-    }
-
-    default: {
-      if (!upcomingLength.includes("-")) {
-        return Number.parseInt(upcomingLength, 10);
-      }
-
-      const [num, unit] = upcomingLength.split("-");
-      const value = Math.max(1, Number.parseInt(defined(num), 10));
-
-      switch (unit) {
-        case "day": {
-          return value;
-        }
-
-        case "week": {
-          return value * 7;
-        }
-
-        case "month": {
-          return daysBetween(monthStart, firstOfMonthPlus(today, value)) + 1;
-        }
-
-        case "year": {
-          return daysBetween(monthStart, firstOfMonthPlus(today, value * 12)) + 1;
-        }
-
-        default: {
-          return 7;
-        }
-      }
-    }
+  if (upcomingLength === "currentMonth") {
+    return Number(lastDay(monthOf(today)).slice(8)) - Number(today.slice(8));
   }
+
+  if (upcomingLength === "oneMonth") {
+    return daysBetween(`${monthOf(today)}-01`, firstOfMonthPlus(today, 1));
+  }
+
+  return upcomingLength.includes("-")
+    ? daysInUnits(upcomingLength, today)
+    : wholeNumber(upcomingLength);
 };
 
 export const getStatus = (
@@ -195,18 +199,20 @@ export const getScheduledAmount = (
   return inverse ? -avg : avg;
 };
 
-export type Condition =
-  | RuleCondition
-  | { readonly field: string; readonly op: string; readonly value: unknown };
+export type Condition = StoredCondition;
 
-export interface ScheduleConditions {
-  readonly payee: Condition | null;
-  readonly account: Condition | null;
-  readonly amount: Condition | null;
-  readonly date: Condition | null;
+export interface ScheduleConditions<Cond extends Condition = Condition> {
+  readonly payee: Cond | null;
+  readonly account: Cond | null;
+  readonly amount: Cond | null;
+  readonly date: Cond | null;
 }
 
-export const extractScheduleConds = (conditions: readonly Condition[]): ScheduleConditions => ({
+const SCHEDULE_PARTS = ["payee", "account", "amount", "date"] as const;
+
+export const extractScheduleConds = <Cond extends Condition>(
+  conditions: readonly Cond[],
+): ScheduleConditions<Cond> => ({
   payee:
     conditions.find((cond) => cond.op === "is" && cond.field === "payee") ??
     conditions.find((cond) => cond.op === "is" && cond.field === "description") ??
@@ -227,40 +233,36 @@ export const extractScheduleConds = (conditions: readonly Condition[]): Schedule
     ) ?? null,
 });
 
-export const areConditionValuesEqual = (left: unknown, right: unknown): boolean => {
+const isRecord = (value: RuleValue): value is RuleValueRecord => Predicate.isObject(value);
+
+export const areConditionValuesEqual = (left: RuleValue, right: RuleValue): boolean => {
   if (left === right) {
     return true;
   }
 
-  if (left === null || left === undefined || right === null || right === undefined) {
-    return false;
-  }
-
-  if (Array.isArray(left) || Array.isArray(right)) {
+  if (isList(left) && isList(right)) {
     return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
       left.length === right.length &&
       left.every((value, index) => areConditionValuesEqual(value, right[index]))
     );
   }
 
-  if (typeof left === "object" && typeof right === "object") {
-    const l = left as Record<string, unknown>;
-    const r = right as Record<string, unknown>;
-    const leftKeys = Object.keys(l).toSorted();
-    const rightKeys = Object.keys(r).toSorted();
-
-    return (
-      leftKeys.length === rightKeys.length &&
-      leftKeys.every(
-        (key, index) => key === rightKeys[index] && areConditionValuesEqual(l[key], r[key]),
-      )
-    );
+  if (!isRecord(left) || !isRecord(right)) {
+    return false;
   }
 
-  return false;
+  const leftKeys = Object.keys(left).toSorted();
+  const rightKeys = Object.keys(right).toSorted();
+
+  return (
+    leftKeys.length === rightKeys.length &&
+    leftKeys.every(
+      (key, index) => key === rightKeys[index] && areConditionValuesEqual(left[key], right[key]),
+    )
+  );
 };
+
+export type TypedCondition = Condition & { readonly type?: unknown };
 
 export const areScheduleConditionsEqual = (
   left: Condition | null | undefined,
@@ -270,19 +272,19 @@ export const areScheduleConditionsEqual = (
     return left === right;
   }
 
-  const { type: _lt, field: _lf, ...l } = left as Condition & { type?: unknown };
-  const { type: _rt, field: _rf, ...r } = right as Condition & { type?: unknown };
+  const { type: _lt, field: _lf, ...l }: TypedCondition = left;
+  const { type: _rt, field: _rf, ...r }: TypedCondition = right;
 
-  return areConditionValuesEqual(l, r);
+  return areConditionValuesEqual(ruleValueOf({ value: l }), ruleValueOf({ value: r }));
 };
 
-export const updateConditions = (
-  conditions: readonly Condition[],
-  newConditions: readonly Condition[],
-): Condition[] => {
-  const old = Object.values(extractScheduleConds(conditions));
-  const next = Object.values(extractScheduleConds(newConditions));
-  const replacements = old.map((cond, index) => [cond, next[index] ?? null] as const);
+export const updateConditions = <Cond extends Condition>(
+  conditions: readonly Cond[],
+  newConditions: readonly Cond[],
+): Cond[] => {
+  const old = extractScheduleConds(conditions);
+  const next = extractScheduleConds(newConditions);
+  const replacements = SCHEDULE_PARTS.map((part) => [old[part], next[part]] as const);
 
   const updated = conditions.map((cond) => {
     const replacement = replacements.find(([from]) => from === cond);
@@ -295,17 +297,32 @@ export const updateConditions = (
   return [...updated, ...added];
 };
 
+const AmountRange = Schema.Struct({ num1: Schema.Finite, num2: Schema.Finite });
+
+const isAmountRange = Schema.is(AmountRange);
+
+export interface StoredAmount {
+  readonly op: ScheduleAmount["op"];
+  readonly value: number | typeof AmountRange.Type;
+}
+
+const amountOpOf = (op: string): StoredAmount["op"] =>
+  op === "is" || op === "isbetween" ? op : "isapprox";
+
+export const storedAmountOf = ({ op, value }: Condition): StoredAmount | null =>
+  Predicate.isNumber(value) || isAmountRange(value) ? { op: amountOpOf(op), value } : null;
+
 export const updateActions = (
   conditions: readonly Condition[],
-  actions: readonly RuleAction[],
-): RuleAction[] | null => {
+  actions: readonly StoredAction[],
+): StoredAction[] | null => {
   const { amount: amountCond } = extractScheduleConds(conditions);
 
   if (amountCond === null) {
     return null;
   }
 
-  const amount = getScheduledAmount(amountCond.value as number | { num1: number; num2: number });
+  const amount = getScheduledAmount(storedAmountOf(amountCond)?.value);
   let changed = false;
 
   const updated = actions.map((action) => {
@@ -327,8 +344,8 @@ export const updateActions = (
   return changed ? updated : null;
 };
 
-export const scheduleIsRecurring = (dateCond: Condition | null): boolean =>
-  dateCond !== null && isRecurrence(dateCond.value);
+const isRecurringCondition = (cond: Condition): cond is Condition & DateCondition =>
+  isRecurrence(cond.value);
 
 export interface PreviewSchedule {
   readonly id: string;
@@ -374,12 +391,8 @@ export const computeSchedulePreviewTransactions = (
       const status = statuses.get(schedule.id);
       const dates = [nextDate];
 
-      if (dateCond !== null && scheduleIsRecurring(dateCond)) {
-        const occurrences = getOccurrencesBetween(
-          dateCond as DateCondition,
-          nextDate,
-          addDays(periodEnd, 1),
-        );
+      if (dateCond !== null && isRecurringCondition(dateCond)) {
+        const occurrences = getOccurrencesBetween(dateCond, nextDate, addDays(periodEnd, 1));
 
         for (const occurrence of occurrences) {
           if (!dates.includes(occurrence)) {
@@ -401,5 +414,3 @@ export const computeSchedulePreviewTransactions = (
       }));
     })
     .toSorted((a, b) => b.date.localeCompare(a.date) || a.amount - b.amount);
-
-export type { DateValue };

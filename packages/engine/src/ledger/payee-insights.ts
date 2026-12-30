@@ -23,7 +23,7 @@ export const daysBetween = (from: string, to: string) =>
 
 const median = (values: readonly number[]) => {
   const sorted = values.toSorted((a, b) => a - b);
-  const middle = sorted.length >> 1;
+  const middle = Math.floor(sorted.length / 2);
 
   return sorted.length % 2 === 1
     ? defined(sorted[middle])

@@ -109,11 +109,11 @@ const olderBook = Effect.fnUntraced(function* olderBook() {
   return file;
 });
 
-const inspect = <A>(file: string, sql: string): A => {
+const inspect = (file: string, sql: string) => {
   const db = new DatabaseSync(file, { readOnly: true });
 
   try {
-    return db.prepare(sql).all() as A;
+    return db.prepare(sql).all();
   } finally {
     db.close();
   }

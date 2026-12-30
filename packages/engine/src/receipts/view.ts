@@ -1,11 +1,11 @@
 import { computedLineTotal, lineMismatch, receiptTotals } from "@reeve/contract/receipts";
 import { dayToInt, intToDay, formatAmount } from "@reeve/contract/rules";
-import { asc, eq, inArray } from "drizzle-orm";
-import type { SQLInputValue } from "node:sqlite";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
-import { effectiveBudgetCategory, effectiveItemCategory, inList, loadContext } from "./context.ts";
+import { inList } from "../ledger/sql.ts";
+import { effectiveBudgetCategory, effectiveItemCategory, loadContext } from "./context.ts";
 import type { Context, LineRow } from "./context.ts";
 import { claimsOn, ledgerTransactions } from "./ledger.ts";
 import type { Claim, LedgerTransaction } from "./ledger.ts";
@@ -18,7 +18,6 @@ import type {
   ReceiptLine,
   ReceiptStatus,
   ReceiptSummary,
-  ReceiptUnit,
   ReceiptWarning,
 } from "./types.ts";
 import { defined } from "../defined.ts";
@@ -42,7 +41,7 @@ export const lineView = (context: Context, row: LineRow): ReceiptLine => {
     text: row.text,
     code: row.code,
     quantity: row.quantity,
-    unit: row.unit as ReceiptUnit | null,
+    unit: row.unit,
     unitPrice: row.unitPrice,
     lineTotal: row.lineTotal,
     computedTotal: computedLineTotal(row),
@@ -76,19 +75,13 @@ const byReceipt = <A extends { readonly receiptId: string }>(rows: readonly A[])
 const load = (book: Book, rows: readonly ReceiptRow[], context = loadContext(book)): Loaded => {
   const ids = rows.map((row) => row.id);
 
-  const where = <
-    T extends typeof r.receiptLines | typeof r.receiptAdjustments | typeof r.receiptPayments,
-  >(
-    table: T,
-  ) => inArray(table.receiptId, ids);
-
   const lines =
     ids.length === 0
       ? []
       : book.db
           .select()
           .from(r.receiptLines)
-          .where(where(r.receiptLines))
+          .where(inArray(r.receiptLines.receiptId, ids))
           .orderBy(asc(r.receiptLines.position))
           .all();
 
@@ -98,7 +91,7 @@ const load = (book: Book, rows: readonly ReceiptRow[], context = loadContext(boo
       : book.db
           .select()
           .from(r.receiptAdjustments)
-          .where(where(r.receiptAdjustments))
+          .where(inArray(r.receiptAdjustments.receiptId, ids))
           .orderBy(asc(r.receiptAdjustments.position))
           .all();
 
@@ -108,7 +101,7 @@ const load = (book: Book, rows: readonly ReceiptRow[], context = loadContext(boo
       : book.db
           .select()
           .from(r.receiptPayments)
-          .where(where(r.receiptPayments))
+          .where(inArray(r.receiptPayments.receiptId, ids))
           .orderBy(asc(r.receiptPayments.createdAt))
           .all();
 
@@ -241,7 +234,7 @@ export const getReceipt = (book: Book, id: string): Receipt => {
     adjustments: (loaded.adjustments.get(id) ?? []).map((adjustment) => ({
       id: adjustment.id,
       position: adjustment.position,
-      kind: adjustment.kind as Receipt["adjustments"][number]["kind"],
+      kind: adjustment.kind,
       amount: adjustment.amount,
       description: adjustment.description,
     })),
@@ -278,13 +271,11 @@ export const summaries = (book: Book, rows: readonly ReceiptRow[]): ReceiptSumma
   const photoCounts = new Map(
     rows.length === 0
       ? []
-      : (
-          book.client
-            .prepare(
-              `SELECT receipt_id, count(*) AS n FROM receipt_photos WHERE receipt_id IN (${inList(rows)}) GROUP BY receipt_id`,
-            )
-            .all(...rows.map((row) => row.id)) as { receipt_id: string; n: number }[]
-        ).map((each) => [each.receipt_id, each.n]),
+      : book.db
+          .all<{ receipt_id: string; n: number }>(
+            sql`SELECT receipt_id, count(*) AS n FROM receipt_photos WHERE receipt_id IN (${inList(rows.map((row) => row.id))}) GROUP BY receipt_id`,
+          )
+          .map((each) => [each.receipt_id, each.n]),
   );
 
   return rows.map((row) => ({
@@ -309,40 +300,33 @@ export interface ReceiptQuery {
 }
 
 export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
-  const where: string[] = ["1 = 1"];
-  const params: SQLInputValue[] = [];
+  const where = [sql`1 = 1`];
 
   if (query.from !== undefined) {
-    where.push("r.date >= ?");
-    params.push(dayToInt(query.from));
+    where.push(sql`r.date >= ${dayToInt(query.from)}`);
   }
 
   if (query.to !== undefined) {
-    where.push("r.date <= ?");
-    params.push(dayToInt(query.to));
+    where.push(sql`r.date <= ${dayToInt(query.to)}`);
   }
 
   if (query.payeeIds !== undefined) {
-    where.push(`r.payee_id IN (${inList(query.payeeIds)})`);
-    params.push(...query.payeeIds);
+    where.push(sql`r.payee_id IN (${inList(query.payeeIds)})`);
   }
 
   if (query.query !== undefined && query.query.trim() !== "") {
     const like = `%${query.query.trim().toLowerCase()}%`;
-    where.push(`(lower(coalesce(r.notes, '')) LIKE ? OR lower(coalesce(p.name, '')) LIKE ? OR EXISTS (
+    where.push(sql`(lower(coalesce(r.notes, '')) LIKE ${like} OR lower(coalesce(p.name, '')) LIKE ${like} OR EXISTS (
       SELECT 1 FROM receipt_lines l WHERE l.receipt_id = r.id
-        AND (lower(l.text) LIKE ? OR lower(coalesce(l.code, '')) LIKE ? OR lower(coalesce(l.notes, '')) LIKE ?)))`);
-    params.push(like, like, like, like, like);
+        AND (lower(l.text) LIKE ${like} OR lower(coalesce(l.code, '')) LIKE ${like} OR lower(coalesce(l.notes, '')) LIKE ${like})))`);
   }
 
-  const ids = (
-    book.client
-      .prepare(
-        `SELECT r.id FROM receipts r LEFT JOIN payees p ON p.id = r.payee_id
-         WHERE ${where.join(" AND ")} ORDER BY r.date DESC, r.created_at DESC, r.id`,
-      )
-      .all(...params) as { id: string }[]
-  ).map((row) => row.id);
+  const ids = book.db
+    .all<{ id: string }>(
+      sql`SELECT r.id FROM receipts r LEFT JOIN payees p ON p.id = r.payee_id
+         WHERE ${sql.join(where, sql` AND `)} ORDER BY r.date DESC, r.created_at DESC, r.id`,
+    )
+    .map((row) => row.id);
 
   if (ids.length === 0) {
     return [];

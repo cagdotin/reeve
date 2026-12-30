@@ -9,12 +9,13 @@ import {
 } from "@reeve/contract/receipts";
 import type { PricedLine, ProductMeasure, Unit } from "@reeve/contract/receipts";
 import { addDays, addMonths, daysBetween, intToDay, monthOf } from "@reeve/contract/rules";
+import { sql } from "drizzle-orm";
 import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
+import { inList } from "../ledger/sql.ts";
 import { currentDay } from "../rules/dates.ts";
 import {
   effectiveItemCategory,
-  inList,
   loadContext,
   productItemCategory,
   productSubtree,
@@ -22,7 +23,6 @@ import {
 import type { Context } from "./context.ts";
 import { priceChanges } from "./prices.ts";
 import * as r from "./schema.ts";
-import type { ReceiptUnit } from "./types.ts";
 import { defined } from "../defined.ts";
 
 const TREND_MONTHS = 12;
@@ -51,10 +51,10 @@ interface LineRow {
   readonly budget_category_id: string | null;
 }
 
-const LINE_COLUMNS = `l.id, l.receipt_id, r.total, r.date, r.payee_id, l.text, l.code, l.quantity,
+const LINE_COLUMNS = sql`l.id, l.receipt_id, r.total, r.date, r.payee_id, l.text, l.code, l.quantity,
   l.unit, l.line_total, l.pack_size, l.product_id, l.item_category_id, l.budget_category_id`;
 
-const LINE_ORDER = "ORDER BY r.date, r.created_at, r.id, l.position";
+const LINE_ORDER = sql`ORDER BY r.date, r.created_at, r.id, l.position`;
 
 const sharesOf = (lines: readonly LineRow[]) => {
   const shares = new Map<string, number>();
@@ -194,11 +194,11 @@ export const namedBy = (context: Context, aliases: readonly AliasRow[]) => {
       ...(line.code === null ? [] : (byCode.get(line.code) ?? [])),
     ].filter((alias) => alias.payeeId === null || alias.payeeId === line.payee_id);
 
-    const rejected = new Set(scoped.filter((a) => a.rejected).map((a) => a.productId));
+    const rejected = new Set(scoped.flatMap((a) => (a.rejected ? [a.productId] : [])));
 
     const named = [
       ...(names.get(key) ?? []),
-      ...scoped.filter((a) => !a.rejected).map((a) => a.productId),
+      ...scoped.flatMap((a) => (a.rejected ? [] : [a.productId])),
     ].some((id) => context.products.get(id)?.archived === false && !rejected.has(id));
 
     seen.set(scope, named);
@@ -229,11 +229,12 @@ interface ActivityInput {
 }
 
 const moversOf = (book: Book, context: Context, input: ActivityInput, today: string) => {
-  const changes = priceChanges(book, {
-    ...(input.since === undefined ? {} : { from: input.since }),
-    to: today,
-    compareTo: input.compareTo ?? "average",
-  }).map((change) => ({
+  const upToToday = { to: today, compareTo: input.compareTo ?? "average" };
+
+  const changes = priceChanges(
+    book,
+    input.since === undefined ? upToToday : { ...upToToday, from: input.since },
+  ).map((change) => ({
     id: change.productId,
     name: change.product,
     unit: change.unit,
@@ -259,26 +260,126 @@ const moversOf = (book: Book, context: Context, input: ActivityInput, today: str
   };
 };
 
-export const productActivity = (book: Book, input: ActivityInput) => {
-  const today = currentDay();
-  const { since } = input;
-  const context = loadContext(book);
+interface Purchase {
+  readonly line: LineRow;
+  readonly day: string;
+  readonly share: number;
+}
 
-  const lines = book.client
-    .prepare(
-      `SELECT ${LINE_COLUMNS} FROM receipts r JOIN receipt_lines l ON l.receipt_id = r.id ${LINE_ORDER}`,
-    )
-    .all() as unknown as LineRow[];
+const allPurchases = (book: Book): Purchase[] => {
+  const lines = book.db.all<LineRow>(
+    sql`SELECT ${LINE_COLUMNS} FROM receipts r JOIN receipt_lines l ON l.receipt_id = r.id ${LINE_ORDER}`,
+  );
 
   const shares = sharesOf(lines);
-  const inRange = (day: string) => since === undefined || day >= since;
 
-  const previousSince =
-    since === undefined ? null : addDays(since, -(daysBetween(since, today) + 1));
+  return lines.map((line) => ({
+    line,
+    day: intToDay(line.date),
+    share: defined(shares.get(line.id)),
+  }));
+};
 
-  const inPrevious = (day: string) =>
-    previousSince !== null && since !== undefined && day >= previousSince && day < since;
+interface Periods {
+  readonly isIn: (day: string) => boolean;
+  readonly wasIn: (day: string) => boolean;
+}
 
+const periodsOf = (since: string | undefined, today: string): Periods => {
+  if (since === undefined) {
+    return { isIn: () => true, wasIn: () => false };
+  }
+
+  const previousSince = addDays(since, -(daysBetween(since, today) + 1));
+
+  return {
+    isIn: (day) => day >= since,
+    wasIn: (day) => day >= previousSince && day < since,
+  };
+};
+
+const sumsOf = (purchases: readonly Purchase[]) => {
+  const products = new Set<string>();
+  let spent = 0;
+  let unassigned = 0;
+
+  for (const { line, share } of purchases) {
+    spent += share;
+
+    if (line.product_id === null) {
+      unassigned += 1;
+    } else {
+      products.add(line.product_id);
+    }
+  }
+
+  return { products: products.size, spent, purchases: purchases.length, unassigned };
+};
+
+const monthlySums = (purchases: readonly Purchase[], today: string) => {
+  const byMonth = Map.groupBy(purchases, ({ day }) => monthOf(day));
+
+  return trendMonths(today).map((month) => ({ month, ...sumsOf(byMonth.get(month) ?? []) }));
+};
+
+const categorySums = (
+  context: Context,
+  purchases: readonly Purchase[],
+  { isIn, wasIn }: Periods,
+) => {
+  const categories = new Map<
+    string,
+    { id: string | null; name: string; spent: number; previousSpent: number; lines: number }
+  >();
+
+  for (const { line, day, share } of purchases) {
+    if (!isIn(day) && !wasIn(day)) {
+      continue;
+    }
+
+    const category = effectiveItemCategory(context, {
+      itemCategoryId: line.item_category_id,
+      budgetCategoryId: line.budget_category_id,
+      productId: line.product_id,
+    });
+
+    const group = categories.get(category ?? "") ?? {
+      id: category,
+      name:
+        category === null ? "No item category" : (context.itemCategories.get(category)?.name ?? ""),
+      spent: 0,
+      previousSpent: 0,
+      lines: 0,
+    };
+
+    if (isIn(day)) {
+      group.spent += share;
+      group.lines += 1;
+    } else {
+      group.previousSpent += share;
+    }
+
+    categories.set(category ?? "", group);
+  }
+
+  return [...categories.values()]
+    .filter((group) => group.lines > 0)
+    .toSorted((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
+};
+
+const count = (tally: Tally, { day, share }: Purchase, { isIn, wasIn }: Periods) => {
+  tally.totalPurchases += 1;
+  tally.lastBought = day;
+
+  if (isIn(day)) {
+    tally.spent += share;
+    tally.purchases += 1;
+  } else if (wasIn(day)) {
+    tally.previousSpent += share;
+  }
+};
+
+const productTallies = (context: Context, purchases: readonly Purchase[], periods: Periods) => {
   const own = new Map([...context.products.keys()].map((id) => [id, newTally()]));
   const rolled = new Map([...context.products.keys()].map((id) => [id, newTally()]));
   const prices = new Map<string, { date: string; price: number }[]>();
@@ -286,114 +387,20 @@ export const productActivity = (book: Book, input: ActivityInput) => {
   const lineages = new Map<string, string[]>();
   const measures = new Map<string, ProductMeasure>();
 
-  const months = new Map(
-    trendMonths(today).map((month) => [
-      month,
-      { products: new Set<string>(), spent: 0, purchases: 0, unassigned: 0 },
-    ]),
-  );
-
-  const totals = { products: new Set<string>(), spent: 0, purchases: 0 };
-  const previous = { products: new Set<string>(), spent: 0, purchases: 0 };
-  const archived = { products: new Set<string>(), spent: 0 };
-
-  const categories = new Map<
-    string,
-    { id: string | null; name: string; spent: number; previousSpent: number; lines: number }
-  >();
-
-  const unassigned: LineRow[] = [];
-  let unassignedSpent = 0;
-
-  const count = (tally: Tally, share: number, day: string) => {
-    tally.totalPurchases += 1;
-    tally.lastBought = day;
-
-    if (inRange(day)) {
-      tally.spent += share;
-      tally.purchases += 1;
-    } else if (inPrevious(day)) {
-      tally.previousSpent += share;
-    }
-  };
-
-  for (const line of lines) {
-    const day = intToDay(line.date);
-    const share = defined(shares.get(line.id));
+  for (const purchase of purchases) {
+    const { line, day } = purchase;
     const productId = line.product_id;
-    const isIn = inRange(day);
-    const wasIn = inPrevious(day);
-    const month = months.get(monthOf(day));
-
-    if (month !== undefined) {
-      month.spent += share;
-      month.purchases += 1;
-
-      if (productId === null) {
-        month.unassigned += 1;
-      } else {
-        month.products.add(productId);
-      }
-    }
-
-    const period = isIn ? totals : wasIn ? previous : null;
-
-    if (period !== null) {
-      period.spent += share;
-      period.purchases += 1;
-
-      if (productId !== null) {
-        period.products.add(productId);
-      }
-
-      const category = effectiveItemCategory(context, {
-        itemCategoryId: line.item_category_id,
-        budgetCategoryId: line.budget_category_id,
-        productId,
-      });
-
-      const group = categories.get(category ?? "") ?? {
-        id: category,
-        name:
-          category === null
-            ? "No item category"
-            : (context.itemCategories.get(category)?.name ?? ""),
-        spent: 0,
-        previousSpent: 0,
-        lines: 0,
-      };
-
-      if (isIn) {
-        group.spent += share;
-        group.lines += 1;
-      } else {
-        group.previousSpent += share;
-      }
-
-      categories.set(category ?? "", group);
-    }
 
     if (productId === null) {
-      unassigned.push(line);
-
-      if (isIn) {
-        unassignedSpent += share;
-      }
-
       continue;
     }
 
-    if (isIn && context.products.get(productId)?.archived === true) {
-      archived.products.add(productId);
-      archived.spent += share;
-    }
-
-    count(defined(own.get(productId)), share, day);
+    count(defined(own.get(productId)), purchase, periods);
     const above = lineages.get(productId) ?? lineage(context, productId);
     lineages.set(productId, above);
 
     for (const id of above) {
-      count(defined(rolled.get(id)), share, day);
+      count(defined(rolled.get(id)), purchase, periods);
       const key = `${id}|${productId}`;
       const measure = measures.get(key) ?? measureIn(context, id, productId);
       measures.set(key, measure);
@@ -408,6 +415,30 @@ export const productActivity = (book: Book, input: ActivityInput) => {
       }
     }
   }
+
+  return { own, rolled, prices, unmeasured };
+};
+
+export const productActivity = (book: Book, input: ActivityInput) => {
+  const today = currentDay();
+  const { since } = input;
+  const context = loadContext(book);
+  const purchases = allPurchases(book);
+  const periods = periodsOf(since, today);
+  const { own, rolled, prices, unmeasured } = productTallies(context, purchases, periods);
+  const inRange = purchases.filter(({ day }) => periods.isIn(day));
+  const totals = sumsOf(inRange);
+  const previous = sumsOf(purchases.filter(({ day }) => periods.wasIn(day)));
+
+  const archived = sumsOf(
+    inRange.filter(
+      ({ line }) =>
+        line.product_id !== null && context.products.get(line.product_id)?.archived === true,
+    ),
+  );
+
+  const unassigned = purchases.flatMap(({ line }) => (line.product_id === null ? [line] : []));
+  const unassignedSpent = sumsOf(inRange.filter(({ line }) => line.product_id === null)).spent;
 
   const { changes, movers } = moversOf(book, context, input, today);
   const aliases = book.db.select().from(r.productAliases).all();
@@ -462,34 +493,26 @@ export const productActivity = (book: Book, input: ActivityInput) => {
 
   return {
     products,
-    earliest: lines[0] === undefined ? null : intToDay(lines[0].date),
+    earliest: purchases[0]?.day ?? null,
     summary: {
-      products: totals.products.size,
+      products: totals.products,
       spent: totals.spent,
       purchases: totals.purchases,
       unassignedSpent,
       archivedSpent: archived.spent,
-      archivedProducts: archived.products.size,
+      archivedProducts: archived.products,
       previous:
         since === undefined
           ? null
           : {
-              products: previous.products.size,
+              products: previous.products,
               spent: previous.spent,
               purchases: previous.purchases,
             },
     },
-    months: [...months].map(([month, sums]) => ({
-      month,
-      products: sums.products.size,
-      spent: sums.spent,
-      purchases: sums.purchases,
-      unassigned: sums.unassigned,
-    })),
+    months: monthlySums(purchases, today),
     movers,
-    categories: [...categories.values()]
-      .filter((group) => group.lines > 0)
-      .toSorted((a, b) => b.spent - a.spent || a.name.localeCompare(b.name)),
+    categories: categorySums(context, purchases, periods),
     attention: {
       unassigned: unassigned.length,
       named: unassigned.filter(isNamed).length,
@@ -506,13 +529,11 @@ export const productSummary = (book: Book, id: string) => {
   const product = context.products.get(id) ?? notFound("product", id);
   const ids = [...productSubtree(context, id)];
 
-  const lines = book.client
-    .prepare(
-      `SELECT ${LINE_COLUMNS} FROM receipts r JOIN receipt_lines l ON l.receipt_id = r.id
+  const lines = book.db.all<LineRow>(
+    sql`SELECT ${LINE_COLUMNS} FROM receipts r JOIN receipt_lines l ON l.receipt_id = r.id
        WHERE r.id IN (SELECT receipt_id FROM receipt_lines WHERE product_id IN (${inList(ids)}))
        ${LINE_ORDER}`,
-    )
-    .all(...ids) as unknown as LineRow[];
+  );
 
   const shares = sharesOf(lines);
   const subtree = new Set(ids);

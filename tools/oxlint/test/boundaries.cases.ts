@@ -181,8 +181,17 @@ tester.run("rat-stack-boundaries/no-feature-transport", rule("no-feature-transpo
       errors: transport,
       filename: at("apps/web/src/components/page.tsx"),
     },
+    {
+      code: 'import { HttpClient } from "effect/http";',
+      errors: transport,
+      filename: at("apps/web-next/src/payees/components/PayeesPage.ts"),
+    },
   ],
   valid: [
+    {
+      code: 'import { HttpClient } from "effect/http";',
+      filename: at("apps/web-next/src/api/services/ReeveClient.ts"),
+    },
     {
       code: 'const load = () => fetch("/api/health");',
       filename: at("apps/web/src/lib/api.ts"),

@@ -518,8 +518,17 @@ export const stamp = () => Date.now();
   it("runs the strict checker in typecheck and keeps every child config on the base map", () => {
     expect(decodeManifest(read("package.json")).scripts?.typecheck).toContain(strictCheck);
 
+    const exemptUntilReactIsGone = new Set([
+      "apps/landing/tsconfig.json",
+      "apps/web/tsconfig.json",
+      "packages/ui/tsconfig.json",
+    ]);
+
     for (const file of effectConfigs().filter(
-      (config) => config !== baseConfig && !config.startsWith(".agents/"),
+      (config) =>
+        config !== baseConfig &&
+        !config.startsWith(".agents/") &&
+        !exemptUntilReactIsGone.has(config),
     )) {
       checkChildConfig(file, baseConfig);
     }

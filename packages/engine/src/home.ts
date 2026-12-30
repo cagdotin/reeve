@@ -10,18 +10,18 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
 export const defaultHome = (env: NodeJS.ProcessEnv, homedir: string): string =>
   env.REEVE_HOME ?? `${env.XDG_CONFIG_HOME ?? `${homedir}/.config`}/reeve`;
 
-export const booksDir = (home: string) => join(home, "books");
+export const booksDir = (home: string) => nodePath.join(home, "books");
 
-export const bookFile = (home: string, id: string) => join(booksDir(home), `${id}.sqlite`);
+export const bookFile = (home: string, id: string) => nodePath.join(booksDir(home), `${id}.sqlite`);
 
-export const receiptsDir = (home: string, id: string) => join(home, "receipts", id);
+export const receiptsDir = (home: string, id: string) => nodePath.join(home, "receipts", id);
 
-export const homeOfBook = (file: string) => dirname(dirname(file));
+export const homeOfBook = (file: string) => nodePath.dirname(nodePath.dirname(file));
 
 export const writeFileAtomic = (file: string, content: string) => {
   // @effect-diagnostics-next-line cryptoRandomUUID:off -- Ids and temp names are drawn synchronously inside a node:sqlite transaction, outside any Effect.
@@ -30,15 +30,15 @@ export const writeFileAtomic = (file: string, content: string) => {
   renameSync(temp, file);
 };
 
-const HomeConfig = Schema.Struct({ defaultBook: Schema.optionalKey(Schema.String) });
+const HomeConfigSchema = Schema.Struct({ defaultBook: Schema.optionalKey(Schema.String) });
 
-type HomeConfig = typeof HomeConfig.Type;
+type HomeConfig = typeof HomeConfigSchema.Type;
+
+const decodeHomeConfig = Schema.decodeSync(Schema.fromJsonString(HomeConfigSchema));
 
 export const readHomeConfig = (home: string): HomeConfig => {
   try {
-    return Schema.decodeSync(Schema.fromJsonString(HomeConfig))(
-      readFileSync(join(home, "config.json"), "utf-8"),
-    );
+    return decodeHomeConfig(readFileSync(nodePath.join(home, "config.json"), "utf-8"));
   } catch {
     return {};
   }
@@ -46,7 +46,7 @@ export const readHomeConfig = (home: string): HomeConfig => {
 
 export const writeHomeConfig = (home: string, config: HomeConfig) => {
   mkdirSync(home, { recursive: true });
-  writeFileAtomic(join(home, "config.json"), `${JSON.stringify(config, null, 2)}\n`);
+  writeFileAtomic(nodePath.join(home, "config.json"), `${JSON.stringify(config, null, 2)}\n`);
 };
 
 export const bookIds = (home: string): string[] =>
@@ -67,7 +67,7 @@ export const removeBookFiles = (home: string, id: string) => {
   rmSync(receiptsDir(home, id), { recursive: true, force: true });
 };
 
-const serverFile = (home: string) => join(home, "server.json");
+const serverFile = (home: string) => nodePath.join(home, "server.json");
 
 const fail = (message: string) => (cause: unknown) => new StorageError({ message, cause });
 
@@ -104,11 +104,11 @@ export const writeServerInfo = (
     catch: fail(`Could not write ${serverFile(home)}`),
   });
 
-export const removeServerInfo = (
+export const removeServerInfo: (
   home: string,
   info: ServerInfo,
-): Effect.Effect<void, StorageError> =>
-  Effect.gen(function* removeServerInfo() {
+) => Effect.Effect<void, StorageError> = Effect.fn("Home.removeServerInfo")(
+  function* removeServerInfo(home, info) {
     const named = yield* readServerInfo(home).pipe(Effect.orElseSucceed(Option.none));
 
     if (Option.isNone(named) || named.value.url !== info.url || named.value.pid !== info.pid) {
@@ -121,4 +121,5 @@ export const removeServerInfo = (
       },
       catch: fail(`Could not remove ${serverFile(home)}`),
     });
-  });
+  },
+);

@@ -1,8 +1,6 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { FEATURES } from "@reeve/contract/features";
 import { today } from "@reeve/contract/rules";
-import { DESTINATIONS } from "../../../apps/web/src/lib/nav.ts";
-import { REPORT_LIBRARY } from "../../../apps/web/src/lib/report-library.ts";
 import {
   expectCount,
   expectEventually,
@@ -11,9 +9,13 @@ import {
   test,
 } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { DESTINATIONS, REPORTS, SEARCH_SHORTCUTS_INTO_A_PAGE, pagesOf } from "../src/pages.ts";
+import type { AppPage } from "../src/pages.ts";
 import { inOrder } from "../src/steps.ts";
 
 const pathOf = (url: string) => new URL(url).pathname;
+
+const labelsOf = (pages: readonly AppPage[]) => pages.map(({ label }) => label).toSorted();
 
 const PHONE = { width: 390, height: 844 };
 
@@ -63,23 +65,60 @@ for (const [name, viewport] of [
 
     await leaveLayer();
 
-    await inOrder(
-      REPORT_LIBRARY.flatMap((group) => group.reports),
-      async (report) => {
-        await rail.getByRole("link", { name: "Home", exact: true }).click();
-        await tabs.getByRole("link", { name: "Reports", exact: true }).click();
-        await page.getByRole("combobox", { name: /^Report: /u }).click();
-        await page.getByRole("option", { name: "All reports" }).click();
-        await expectEventually(() => pathOf(page.url()), "/reports");
-        await page
-          .getByRole("main")
-          .getByRole("link", { name: new RegExp(`^${report.label}`, "u") })
-          .click();
-        await expectEventually(() => pathOf(page.url()), report.to);
-      },
-    );
+    await inOrder(REPORTS, async (report) => {
+      await rail.getByRole("link", { name: "Home", exact: true }).click();
+      await tabs.getByRole("link", { name: "Reports", exact: true }).click();
+      await page.getByRole("combobox", { name: /^Report: /u }).click();
+      await page.getByRole("option", { name: "All reports" }).click();
+      await expectEventually(() => pathOf(page.url()), "/reports");
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: new RegExp(`^${report.label}`, "u") })
+        .click();
+      await expectEventually(() => pathOf(page.url()), report.to);
+    });
   });
 }
+
+test("these tests know every page and report the app's search offers", async ({ app }) => {
+  const { page, run } = app;
+  const saved = await run("list_saved_reports", {});
+  await page.goto(`${app.url}/`);
+  await page.getByRole("button", { name: "Search and commands" }).click();
+  const input = page.getByRole("combobox", { name: "Search", exact: true });
+
+  const offeredIn = (group: string) => async () => {
+    const texts = await page
+      .getByRole("group", { name: group, exact: true })
+      .getByRole("option")
+      .allInnerTexts();
+
+    return texts.map((text) => text.trim().replace(/\n.*$/su, "")).toSorted();
+  };
+
+  await expectEventually(
+    offeredIn("Go to"),
+    [
+      ...labelsOf(
+        DESTINATIONS.filter((destination) => destination.id !== "settings").flatMap(pagesOf),
+      ),
+      ...SEARCH_SHORTCUTS_INTO_A_PAGE,
+    ].toSorted(),
+  );
+
+  const browse = page.getByRole("group", { name: "Browse", exact: true });
+  await browse.getByRole("option", { name: "Reports", exact: true }).click();
+  await expectEventually(
+    offeredIn("Reports"),
+    [...labelsOf(REPORTS), ...saved.map(({ name }) => name)].toSorted(),
+  );
+  await input.press("Backspace");
+  await browse.getByRole("option", { name: "Settings", exact: true }).click();
+  await expectEventually(
+    offeredIn("Settings"),
+    labelsOf(DESTINATIONS.filter((destination) => destination.id === "settings").flatMap(pagesOf)),
+  );
+});
 
 test("every page and report is also a search away", async ({ app }) => {
   const { page, run } = app;
@@ -87,16 +126,7 @@ test("every page and report is also a search away", async ({ app }) => {
   await page.goto(`${app.url}/`);
   const input = page.getByPlaceholder(/Search pages, accounts/u);
 
-  const targets = [
-    ...DESTINATIONS.flatMap((destination) =>
-      destination.tabs.length > 0
-        ? destination.tabs.map((tab) => ({ label: tab.label, to: tab.to }))
-        : [{ label: destination.label, to: destination.to }],
-    ),
-    ...REPORT_LIBRARY.flatMap((group) =>
-      group.reports.map((report) => ({ label: report.label, to: report.to })),
-    ),
-  ];
+  const targets = [...DESTINATIONS.flatMap(pagesOf), ...REPORTS];
 
   await expectVisible(page.getByRole("button", { name: "Search and commands" }));
 
@@ -113,12 +143,7 @@ test("every page and report is also a search away", async ({ app }) => {
   });
 });
 
-const PAGES = [
-  ...DESTINATIONS.flatMap((destination) =>
-    destination.tabs.length > 0 ? destination.tabs.map((tab) => tab.to) : [destination.to],
-  ),
-  ...REPORT_LIBRARY.flatMap((group) => group.reports.map((report) => report.to)),
-];
+const PAGES = [...DESTINATIONS.flatMap(pagesOf), ...REPORTS].map((each) => each.to);
 
 const seedPages = async (run: App["run"]) => {
   const account = await run("create_account", { name: "Checking", balance: 100_000 });

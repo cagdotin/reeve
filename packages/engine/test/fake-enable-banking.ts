@@ -3,16 +3,24 @@ import { generateKeyPairSync, verify } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { DateTime, Effect, Schema } from "effect";
+import { DateTime, Effect, Predicate, Schema } from "effect";
 import type { Scope } from "effect";
-import { present } from "./helpers.ts";
+import { assert } from "vitest";
 
 const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 
-export const TEST_KEY = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+export const TEST_KEY = privateKey.export({ type: "pkcs8", format: "pem" });
 
 export const TEST_APP = "11111111-2222-3333-4444-555555555555";
+
+type Loose =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | readonly Loose[]
+  | { readonly [field: string]: Loose };
 
 export interface FakeLine {
   readonly entry_reference?: string | null;
@@ -24,7 +32,7 @@ export interface FakeLine {
   readonly booking_date?: string;
   readonly transaction_date?: string;
   readonly remittance_information?: readonly string[];
-  readonly [field: string]: unknown;
+  readonly [field: string]: Loose;
 }
 
 export interface FakeAccount {
@@ -37,16 +45,35 @@ export interface FakeAccount {
   balances?: readonly { readonly type: string; readonly amount: string }[];
 }
 
-const AuthRequest = Schema.Struct({
+const Authorization = Schema.Struct({
   psu_type: Schema.String,
   redirect_url: Schema.String,
   state: Schema.String,
   access: Schema.Struct({ valid_until: Schema.String }),
 });
 
-export type AuthRequest = typeof AuthRequest.Type;
+export type AuthRequest = typeof Authorization.Type;
 
-const decodeAuthRequest = Schema.decodeUnknownSync(AuthRequest);
+const decodeAuthRequest = Schema.decodeUnknownSync(Schema.fromJsonString(Authorization));
+
+const decodeSessionRequest = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ code: Schema.optionalKey(Schema.String) })),
+);
+
+const decodeTokenHeader = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ alg: Schema.String, kid: Schema.String })),
+);
+
+const decodeTokenClaims = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      iss: Schema.String,
+      aud: Schema.String,
+      exp: Schema.Finite,
+      iat: Schema.Finite,
+    }),
+  ),
+);
 
 export interface FakeBank {
   readonly url: string;
@@ -55,12 +82,12 @@ export interface FakeBank {
   sessionAccounts: FakeAccount[];
   validUntil: string;
   pageSize: number;
-  failure: { readonly status: number; readonly body: unknown } | null;
+  failure: { readonly status: number; readonly body: Loose } | null;
   auths: AuthRequest[];
 }
 
 const checkToken = (request: IncomingMessage, key: KeyObject): boolean => {
-  const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
+  const token = /^Bearer (?<token>.+)$/u.exec(request.headers.authorization ?? "")?.groups?.token;
 
   if (token === undefined) {
     return false;
@@ -72,28 +99,26 @@ const checkToken = (request: IncomingMessage, key: KeyObject): boolean => {
     return false;
   }
 
-  const header = JSON.parse(Buffer.from(head, "base64url").toString()) as Record<string, unknown>;
-  const payload = JSON.parse(Buffer.from(body, "base64url").toString()) as Record<string, number>;
+  const header = decodeTokenHeader(Buffer.from(head, "base64url").toString());
+  const payload = decodeTokenClaims(Buffer.from(body, "base64url").toString());
 
   return (
     header.alg === "RS256" &&
     header.kid === TEST_APP &&
-    payload.iss === ("enablebanking.com" as never) &&
-    payload.aud === ("api.enablebanking.com" as never) &&
-    present(payload.exp) - present(payload.iat) <= 86_400 &&
+    payload.iss === "enablebanking.com" &&
+    payload.aud === "api.enablebanking.com" &&
+    payload.exp - payload.iat <= 86_400 &&
     verify("RSA-SHA256", Buffer.from(`${head}.${body}`), key, Buffer.from(signature, "base64url"))
   );
 };
 
-const readBody = (request: IncomingMessage, then: (body: Record<string, unknown>) => void) => {
+const readBody = (request: IncomingMessage, then: (body: string) => void) => {
   const chunks: Buffer[] = [];
-  request.on("data", (chunk: Buffer) => chunks.push(chunk));
+  request.on("data", (chunk: Buffer) => {
+    chunks.push(chunk);
+  });
   request.on("end", () => {
-    then(
-      chunks.length === 0
-        ? {}
-        : (JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>),
-    );
+    then(chunks.length === 0 ? "{}" : Buffer.concat(chunks).toString());
   });
 };
 
@@ -105,7 +130,7 @@ const forgetBankClientUrl = () => {
   delete process.env.REEVE_ENABLE_BANKING_URL;
 };
 
-const answer = (response: ServerResponse, status: number, body: unknown) => {
+const answer = (response: ServerResponse, status: number, body: Loose) => {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
 };
@@ -124,12 +149,46 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
       auths: [],
     };
 
-    const route = (
-      request: IncomingMessage,
-      response: ServerResponse,
-      url: URL,
-      body: Record<string, unknown>,
-    ) => {
+    const answerAccount = (response: ServerResponse, url: URL) => {
+      const asked = /^\/accounts\/(?<uid>[^/]+)\/(?<resource>transactions|balances)$/u.exec(
+        url.pathname,
+      )?.groups;
+
+      if (asked === undefined) {
+        answer(response, 404, { error: "NOT_FOUND", message: url.pathname });
+
+        return;
+      }
+
+      const account = bank.accounts.get(asked.uid ?? "");
+
+      if (account === undefined) {
+        answer(response, 404, { error: "ACCOUNT_DOES_NOT_EXIST", message: "No account" });
+
+        return;
+      }
+
+      if (asked.resource === "balances") {
+        answer(response, 200, {
+          balances: (account.balances ?? []).map((each) => ({
+            balance_amount: { amount: each.amount, currency: account.currency ?? "EUR" },
+            balance_type: each.type,
+          })),
+        });
+
+        return;
+      }
+
+      const start = Number(url.searchParams.get("continuation_key") ?? "0");
+      const next = start + bank.pageSize;
+
+      answer(response, 200, {
+        transactions: account.lines.slice(start, next),
+        continuation_key: next < account.lines.length ? String(next) : null,
+      });
+    };
+
+    const route = (request: IncomingMessage, response: ServerResponse, url: URL, body: string) => {
       if (url.pathname === "/application") {
         answer(response, 200, { name: "test" });
 
@@ -160,7 +219,7 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
       }
 
       if (url.pathname === "/sessions" && request.method === "POST") {
-        if (body.code !== "good-code") {
+        if (decodeSessionRequest(body).code !== "good-code") {
           answer(response, 422, { error: "EXPIRED_AUTHORIZATION_CODE", message: "Used" });
 
           return;
@@ -191,40 +250,7 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
         return;
       }
 
-      const match = /^\/accounts\/([^/]+)\/(transactions|balances)$/.exec(url.pathname);
-      const account = match === null ? undefined : bank.accounts.get(present(match[1]));
-
-      if (match !== null && account === undefined) {
-        answer(response, 404, { error: "ACCOUNT_DOES_NOT_EXIST", message: "No account" });
-
-        return;
-      }
-
-      if (account !== undefined && match?.[2] === "balances") {
-        answer(response, 200, {
-          balances: (account.balances ?? []).map((each) => ({
-            balance_amount: { amount: each.amount, currency: account.currency ?? "EUR" },
-            balance_type: each.type,
-          })),
-        });
-
-        return;
-      }
-
-      if (account !== undefined && match?.[2] === "transactions") {
-        const start = Number(url.searchParams.get("continuation_key") ?? "0");
-        const page = account.lines.slice(start, start + bank.pageSize);
-        const next = start + bank.pageSize;
-
-        answer(response, 200, {
-          transactions: page,
-          continuation_key: next < account.lines.length ? String(next) : null,
-        });
-
-        return;
-      }
-
-      answer(response, 404, { error: "NOT_FOUND", message: url.pathname });
+      answerAccount(response, url);
     };
 
     const server: Server = createServer((request, response) => {
@@ -249,22 +275,22 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
     });
 
     yield* Effect.acquireRelease(
-      Effect.callback<void>((resume) => {
+      Effect.callback<undefined>((resume) => {
         server.listen(0, "127.0.0.1", () => {
-          resume(Effect.void);
+          resume(Effect.undefined);
         });
       }),
       () =>
-        Effect.callback<void>((resume) => {
+        Effect.callback<undefined>((resume) => {
           server.closeAllConnections();
           server.close(() => {
-            resume(Effect.void);
+            resume(Effect.undefined);
           });
         }),
     );
-    // SAFETY: a server listening on a TCP port has an AddressInfo address.
-    const { port } = server.address() as AddressInfo;
-    const url = `http://127.0.0.1:${port}`;
+    const address = server.address();
+    assert(address !== null && !Predicate.isString(address), "the fake bank listens on a TCP port");
+    const url = `http://127.0.0.1:${address.port}`;
 
     yield* Effect.acquireRelease(
       Effect.sync(() => {

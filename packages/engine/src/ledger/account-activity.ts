@@ -1,11 +1,13 @@
 import { addDays, addMonths, dayToInt, intToDay, lastDay, monthRange } from "@reeve/contract/rules";
 import type { catalog } from "@reeve/contract/catalog";
+import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import { accountsInScope } from "./account-scope.ts";
 import { currentDay } from "../rules/dates.ts";
 import { forecastBalances } from "../schedules/forecast.ts";
 import { listScheduledTransactions } from "../schedules/schedules.ts";
 import { defined } from "../defined.ts";
+import { inList } from "./sql.ts";
 
 type AccountActivity = (typeof catalog)["account_activity"]["success"]["Type"];
 
@@ -19,15 +21,13 @@ const MAX_MONTHS = 240;
 
 const MAX_FUTURE_MONTHS = 12;
 
-const UNCATEGORIZED_ROW = `t.id IN (
+const UNCATEGORIZED_ROW = sql`t.id IN (
   SELECT q.transaction_id FROM postings q JOIN accounts c ON c.id = q.account_id
   WHERE c.system = 'uncategorized')`;
 
-const OPENING_ROW = `t.id IN (
+const OPENING_ROW = sql`t.id IN (
   SELECT e.transaction_id FROM postings e JOIN accounts x ON x.id = e.account_id
   WHERE x.type = 'equity')`;
-
-const placeholders = (values: readonly unknown[]) => values.map(() => "?").join(", ");
 
 const monthOfInt = (value: number) => {
   const text = String(value);
@@ -54,18 +54,16 @@ interface Moved {
 
 const movedByMonth = (book: Book, scope: readonly string[], uncategorized: boolean) =>
   new Map(
-    (
-      book.client
-        .prepare(
-          `SELECT t.date / 100 AS month, sum(p.amount) AS change, count(*) AS count,
+    book.db
+      .all<Moved & { month: number }>(
+        sql`SELECT t.date / 100 AS month, sum(p.amount) AS change, count(*) AS count,
              sum(CASE WHEN ${OPENING_ROW} THEN p.amount ELSE 0 END) AS opening
            FROM postings p JOIN transactions t ON t.id = p.transaction_id
-           WHERE p.account_id IN (${placeholders(scope)})
-             ${uncategorized ? `AND ${UNCATEGORIZED_ROW}` : ""}
+           WHERE p.account_id IN (${inList(scope)})
+             ${uncategorized ? sql`AND ${UNCATEGORIZED_ROW}` : sql``}
            GROUP BY t.date / 100`,
-        )
-        .all(...scope) as unknown as (Moved & { month: number })[]
-    ).map((row): [string, Moved] => [monthOfInt(row.month), row]),
+      )
+      .map((row): [string, Moved] => [monthOfInt(row.month), row]),
   );
 
 interface Leg {
@@ -81,11 +79,10 @@ interface Leg {
 }
 
 const categoryLegs = (book: Book, scope: readonly string[], uncategorized: boolean): Leg[] => {
-  const list = placeholders(scope);
+  const list = inList(scope);
 
-  const rows = book.client
-    .prepare(
-      `WITH balances AS (
+  const rows = book.db.all<Omit<Leg, "month"> & { month: number }>(
+    sql`WITH balances AS (
          SELECT p.transaction_id AS tx,
            sum(CASE WHEN a.type IN ('expense', 'income') THEN p.amount ELSE 0 END) AS net,
            sum(CASE WHEN a.type IN ('asset', 'liability') THEN min(p.amount, 0) ELSE 0 END) AS credit,
@@ -113,10 +110,9 @@ const categoryLegs = (book: Book, scope: readonly string[], uncategorized: boole
        JOIN postings q ON q.transaction_id = b.tx
        JOIN accounts c ON c.id = q.account_id AND c.type IN ('expense', 'income')
        LEFT JOIN payees pe ON pe.id = t.payee_id
-       ${uncategorized ? "WHERE c.system = 'uncategorized'" : ""}
+       ${uncategorized ? sql`WHERE c.system = 'uncategorized'` : sql``}
        GROUP BY t.date / 100, q.account_id, t.payee_id`,
-    )
-    .all(...scope, ...scope) as unknown as (Omit<Leg, "month"> & { month: number })[];
+  );
 
   return rows.map((row) => ({ ...row, month: monthOfInt(row.month) }));
 };
@@ -170,24 +166,24 @@ const tidiness = (
 ) => {
   const staleBy = dayToInt(addDays(today, -(STALE_DAYS + 1)));
 
-  const row = book.client
-    .prepare(
-      `SELECT
-         coalesce(sum(p.cleared = 0 AND p.reconciled = 0 AND t.date <= ?), 0) AS oldUncleared,
+  const row = defined(
+    book.db.get<{
+      oldUncleared: number;
+      toReconcile: number;
+      lastReconciled: number | null;
+      uncategorized: number;
+    }>(
+      sql`SELECT
+         coalesce(sum(p.cleared = 0 AND p.reconciled = 0 AND t.date <= ${staleBy}), 0) AS oldUncleared,
          coalesce(sum(p.cleared = 1 AND p.reconciled = 0), 0) AS toReconcile,
          max(CASE WHEN p.reconciled = 1 THEN t.date END) AS lastReconciled,
          coalesce(sum(a.on_budget = 1 AND ${UNCATEGORIZED_ROW}), 0) AS uncategorized
        FROM postings p
        JOIN transactions t ON t.id = p.transaction_id
        JOIN accounts a ON a.id = p.account_id
-       WHERE p.account_id IN (${placeholders(scope)})`,
-    )
-    .get(staleBy, ...scope) as {
-    oldUncleared: number;
-    toReconcile: number;
-    lastReconciled: number | null;
-    uncategorized: number;
-  };
+       WHERE p.account_id IN (${inList(scope)})`,
+    ),
+  );
 
   const scheduled = listScheduledTransactions(book, {}).filter(
     (each) => each.accountId !== null && schedulable.includes(each.accountId),
@@ -253,26 +249,127 @@ const projectionOf = (
 const schedulableOf = (book: Book, scope: readonly string[], input: Input) =>
   input.account !== undefined || scope.length === 0
     ? scope
-    : (
-        book.client
-          .prepare(`SELECT id FROM accounts WHERE closed = 0 AND id IN (${placeholders(scope)})`)
-          .all(...scope) as { id: string }[]
-      ).map((row) => row.id);
+    : book.db
+        .all<{ id: string }>(
+          sql`SELECT id FROM accounts WHERE closed = 0 AND id IN (${inList(scope)})`,
+        )
+        .map((row) => row.id);
 
-const empty = { in: 0, out: 0, transfers: 0, opening: 0, count: 0 };
+type MonthTotals = Pick<
+  AccountActivity["months"][number],
+  "in" | "out" | "transfers" | "opening" | "count"
+>;
+
+const sumOf = (rows: readonly MonthTotals[]) => {
+  const sum = { in: 0, out: 0, transfers: 0, opening: 0, count: 0 };
+
+  for (const each of rows) {
+    sum.in += each.in;
+    sum.out += each.out;
+    sum.transfers += each.transfers;
+    sum.opening += each.opening;
+    sum.count += each.count;
+  }
+
+  return sum;
+};
+
+const inOutByMonth = (legs: readonly Leg[]) => {
+  const inOut = new Map<string, { in: number; out: number }>();
+
+  for (const leg of legs) {
+    const totals = inOut.get(leg.month) ?? { in: 0, out: 0 };
+    totals.in += leg.in;
+    totals.out += leg.out;
+    inOut.set(leg.month, totals);
+  }
+
+  return inOut;
+};
+
+const lastChartedMonth = (recorded: readonly string[], thisMonth: string) => {
+  const lastRecorded = recorded.at(-1) ?? thisMonth;
+
+  if (lastRecorded <= thisMonth) {
+    return thisMonth;
+  }
+
+  const lastChartable = addMonths(thisMonth, MAX_FUTURE_MONTHS);
+
+  return lastRecorded <= lastChartable ? lastRecorded : lastChartable;
+};
+
+const firstChartedMonth = (
+  earliest: string,
+  lastMonth: string,
+  thisMonth: string,
+  months: number | undefined,
+) => {
+  const wanted =
+    months === undefined ? addMonths(lastMonth, 1 - MAX_MONTHS) : addMonths(thisMonth, 1 - months);
+
+  const first = wanted >= earliest ? wanted : earliest;
+
+  return first > thisMonth ? thisMonth : first;
+};
+
+const monthsOf = (input: Input, recorded: readonly string[], thisMonth: string) => {
+  const [earliest] = recorded;
+
+  if (earliest === undefined) {
+    return { chart: [], period: input.month === undefined ? [] : [input.month] };
+  }
+
+  const lastMonth = lastChartedMonth(recorded, thisMonth);
+  const start = firstChartedMonth(earliest, lastMonth, thisMonth, input.months);
+
+  const chart = [...monthRange(start, lastMonth), ...recorded.filter((each) => each > lastMonth)];
+
+  if (input.month !== undefined) {
+    return { chart, period: [input.month] };
+  }
+
+  return { chart, period: input.uncategorized === true ? chart : monthRange(start, thisMonth) };
+};
+
+const previousMonthsOf = (
+  input: Input,
+  earliest: string | null,
+  period: readonly string[],
+): string[] | null => {
+  const [first] = period;
+
+  if (first === undefined || earliest === null) {
+    return null;
+  }
+
+  if (input.month === undefined && input.months === undefined) {
+    return null;
+  }
+
+  const months = period.map((_, index) => addMonths(first, index - period.length));
+
+  return earliest <= defined(months[0]) ? months : null;
+};
+
+const uncategorizedAccount = (book: Book) =>
+  book.db.get<{ id: string }>(sql`SELECT id FROM accounts WHERE system = 'uncategorized'`)?.id ??
+  null;
+
+const NO_ATTENTION: AccountActivity["attention"] = {
+  uncategorized: 0,
+  oldUncleared: 0,
+  toReconcile: 0,
+  lastReconciled: null,
+  missedSchedules: 0,
+};
 
 export const accountActivity = (book: Book, input: Input): AccountActivity => {
   const today = currentDay();
   const thisMonth = today.slice(0, 7);
   const uncategorized = input.uncategorized === true;
 
-  const uncategorizedId =
-    (
-      book.client.prepare("SELECT id FROM accounts WHERE system = 'uncategorized'").get() as
-        | { id: string }
-        | undefined
-    )?.id ?? null;
-
+  const uncategorizedId = uncategorizedAccount(book);
   const scope = scopeOf(book, input);
 
   const moved =
@@ -282,14 +379,7 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
   const recorded = [...moved.keys()].toSorted();
   const earliest = recorded[0] ?? null;
 
-  const inOut = new Map<string, { in: number; out: number }>();
-
-  for (const leg of legs) {
-    const totals = inOut.get(leg.month) ?? { in: 0, out: 0 };
-    totals.in += leg.in;
-    totals.out += leg.out;
-    inOut.set(leg.month, totals);
-  }
+  const inOut = inOutByMonth(legs);
 
   const totalsOf = (month: string) => {
     const { change = 0, opening = 0, count = 0 } = moved.get(month) ?? {};
@@ -304,68 +394,16 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
     };
   };
 
-  const sumOf = (months: readonly string[]) =>
-    months.map(totalsOf).reduce(
-      (sum, each) => ({
-        in: sum.in + each.in,
-        out: sum.out + each.out,
-        transfers: sum.transfers + each.transfers,
-        opening: sum.opening + each.opening,
-        count: sum.count + each.count,
-      }),
-      empty,
-    );
-
-  const lastRecorded = recorded.at(-1) ?? thisMonth;
-  const lastChartable = addMonths(thisMonth, MAX_FUTURE_MONTHS);
-
-  const lastMonth =
-    lastRecorded <= thisMonth
-      ? thisMonth
-      : lastRecorded <= lastChartable
-        ? lastRecorded
-        : lastChartable;
-
   const balanceAt = (month: string) =>
     recorded
       .filter((each) => each <= month)
       .reduce((total, each) => total + defined(moved.get(each)).change, 0);
 
-  const oldest = addMonths(lastMonth, 1 - MAX_MONTHS);
-  const wanted = input.months === undefined ? oldest : addMonths(thisMonth, 1 - input.months);
-  const firstWanted = earliest === null || wanted >= earliest ? wanted : earliest;
-  const chartStart = earliest === null ? null : firstWanted > thisMonth ? thisMonth : firstWanted;
-
-  const chart =
-    chartStart === null
-      ? []
-      : [...monthRange(chartStart, lastMonth), ...recorded.filter((each) => each > lastMonth)];
-
-  const periodMonths =
-    input.month === undefined
-      ? chartStart === null
-        ? []
-        : uncategorized
-          ? chart
-          : monthRange(chartStart, thisMonth)
-      : [input.month];
-
+  const { chart, period: periodMonths } = monthsOf(input, recorded, thisMonth);
   const period = new Set(periodMonths);
-  const firstOfPeriod = periodMonths[0];
-
-  const previousMonths =
-    firstOfPeriod === undefined
-      ? []
-      : periodMonths.map((_, index) => addMonths(firstOfPeriod, index - periodMonths.length));
-
-  const hasPrevious =
-    (input.month !== undefined || input.months !== undefined) &&
-    earliest !== null &&
-    previousMonths[0] !== undefined &&
-    earliest <= previousMonths[0];
-
-  const previous = new Set(hasPrevious ? previousMonths : []);
-
+  const [firstOfPeriod] = periodMonths;
+  const previousMonths = previousMonthsOf(input, earliest, periodMonths);
+  const previous = new Set(previousMonths);
   const inPeriod = (month: string) => period.has(month);
   const inPrevious = (month: string) => previous.has(month);
 
@@ -389,8 +427,8 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
     period: {
       from: firstOfPeriod ?? null,
       to: periodMonths.at(-1) ?? null,
-      ...sumOf(periodMonths),
-      previous: hasPrevious ? sumOf(previousMonths) : null,
+      ...sumOf(periodMonths.map(totalsOf)),
+      previous: previousMonths === null ? null : sumOf(previousMonths.map(totalsOf)),
     },
     categories: top(
       rankBy(
@@ -418,16 +456,7 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
       uncategorized || schedulable.length === 0
         ? []
         : projectionOf(book, schedulable, today, balanceAt),
-    attention:
-      scope.length === 0
-        ? {
-            uncategorized: 0,
-            oldUncleared: 0,
-            toReconcile: 0,
-            lastReconciled: null,
-            missedSchedules: 0,
-          }
-        : tidiness(book, scope, schedulable, today),
+    attention: scope.length === 0 ? NO_ATTENTION : tidiness(book, scope, schedulable, today),
   };
 };
 
@@ -436,26 +465,17 @@ const waitingByAccount = (
   scope: readonly string[],
   months: readonly string[],
 ): AccountActivity["accounts"] => {
-  const rows = book.client
-    .prepare(
-      `SELECT a.id, a.name, count(*) AS count, sum(-p.amount) AS amount
+  const rows = book.db.all<{ id: string; name: string; count: number; amount: number }>(
+    sql`SELECT a.id, a.name, count(*) AS count, sum(-p.amount) AS amount
        FROM postings p
        JOIN transactions t ON t.id = p.transaction_id
        JOIN accounts a ON a.id = p.account_id
-       WHERE p.account_id IN (${placeholders(scope)}) AND t.date >= ? AND t.date <= ?
+       WHERE p.account_id IN (${inList(scope)})
+         AND t.date >= ${dayToInt(`${defined(months[0])}-01`)}
+         AND t.date <= ${dayToInt(lastDay(defined(months.at(-1))))}
          AND ${UNCATEGORIZED_ROW}
        GROUP BY a.id ORDER BY count(*) DESC, a.name LIMIT ${LISTED}`,
-    )
-    .all(
-      ...scope,
-      dayToInt(`${defined(months[0])}-01`),
-      dayToInt(lastDay(defined(months.at(-1)))),
-    ) as unknown as {
-    id: string;
-    name: string;
-    count: number;
-    amount: number;
-  }[];
+  );
 
   return rows.map((row) => ({ ...row, previous: 0 }));
 };

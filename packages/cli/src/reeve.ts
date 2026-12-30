@@ -5,7 +5,17 @@ import type { OperationInput } from "@reeve/contract/catalog";
 import { defaultHome } from "@reeve/engine";
 import { stdioLayer } from "@reeve/mcp";
 import { DEFAULT_PORT, HomeTaken, startServer } from "@reeve/server";
-import { Config, Console, Effect, FileSystem, Layer, Option, Path, Predicate } from "effect";
+import {
+  Config,
+  Console,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Predicate,
+  Schema,
+} from "effect";
 import { Command, Flag } from "effect/cli";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -86,6 +96,8 @@ const groups = [
   ),
 );
 
+const isHomeTaken = Schema.is(HomeTaken);
+
 const startProblem = (port: number, cause: unknown): InvalidRequest | undefined => {
   if (Predicate.hasProperty(cause, "code") && cause.code === "EADDRINUSE") {
     return new InvalidRequest({
@@ -93,7 +105,7 @@ const startProblem = (port: number, cause: unknown): InvalidRequest | undefined 
     });
   }
 
-  return cause instanceof HomeTaken ? new InvalidRequest({ message: cause.message }) : undefined;
+  return isHomeTaken(cause) ? new InvalidRequest({ message: cause.message }) : undefined;
 };
 
 const serveCommand = Command.make(
