@@ -9,15 +9,18 @@ const MEDIA =
 
 const TILTED = "pointer-events-none absolute bottom-px scale-84 shadow-none";
 
-export interface EmptyOptions<C> {
+export interface EmptyOptions<M, C> {
   readonly icon?: IconData;
   readonly title: string;
-  readonly description?: string;
+  readonly description?: string | View.Content<M>;
   readonly class?: string;
   readonly children?: C;
 }
 
-export const Empty = <M, C extends View.Children<M> = []>(h: Html.H<M>, options: EmptyOptions<C>) =>
+export const Empty = <M, C extends View.Children<M> = []>(
+  h: Html.H<M>,
+  options: EmptyOptions<M, C>,
+) =>
   h.div
     .class(
       cn(
@@ -50,7 +53,9 @@ export const Empty = <M, C extends View.Children<M> = []>(h: Html.H<M>, options:
           options.description === undefined
             ? null
             : h.div
-                .class("text-muted-foreground text-sm [[data-slot=empty-title]+&]:mt-1")
+                .class(
+                  "text-muted-foreground text-sm [&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4 [[data-slot=empty-title]+&]:mt-1",
+                )
                 .children(options.description),
         ),
       options.children === undefined

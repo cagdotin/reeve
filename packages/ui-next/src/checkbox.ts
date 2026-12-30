@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Checkbox as KitCheckbox } from "effect/ui/kit";
 import { cn } from "./cn.ts";
-import { Tick } from "./icon.ts";
+import { Dash, Tick } from "./icon.ts";
 
 export interface CheckboxOptions<M> {
   readonly key: string;
@@ -10,6 +10,7 @@ export interface CheckboxOptions<M> {
   readonly label?: string;
   readonly id?: string;
   readonly disabled?: boolean;
+  readonly indeterminate?: boolean;
   readonly class?: string;
   readonly data?: Readonly<Record<`data-${string}`, string>>;
 }
@@ -17,7 +18,11 @@ export interface CheckboxOptions<M> {
 export const Checkbox = <M>(h: Html.H<M>, options: CheckboxOptions<M>) =>
   KitCheckbox(h, {
     key: options.key,
-    props: { checked: options.checked, disabled: options.disabled === true },
+    props: {
+      checked: options.checked,
+      disabled: options.disabled === true,
+      indeterminate: options.indeterminate === true,
+    },
     onEmit: { Toggled: ({ checked }) => options.onToggle(checked) },
     view: (checkbox) =>
       checkbox
@@ -43,6 +48,11 @@ export const Checkbox = <M>(h: Html.H<M>, options: CheckboxOptions<M>) =>
                 "absolute -inset-px flex items-center justify-center rounded-[.25rem] text-primary-foreground data-unchecked:hidden data-checked:bg-primary data-indeterminate:text-foreground",
               ),
             )
-            ?.children(Tick(h, { class: "size-3.5 sm:size-3", strokeWidth: "3" })),
+            ?.children(
+              (options.indeterminate === true ? Dash : Tick)(h, {
+                class: "size-3.5 sm:size-3",
+                strokeWidth: "3",
+              }),
+            ),
         ),
   });

@@ -7,6 +7,7 @@ import { Menu as KitMenu } from "effect/ui/kit";
 import { cn } from "./cn.ts";
 import { Icon, IconSchema, Tick } from "./icon.ts";
 import { layerClass, PANEL } from "./layer.ts";
+import { POPUP_ROOT } from "./return-focus.ts";
 import { ScrollArea } from "./scroll-area.ts";
 
 const MenuAlignSchema = Schema.Literals(["start", "center", "end"]);
@@ -26,6 +27,7 @@ const MenuState = Html.component({
   props: Schema.Struct({
     align: MenuAlignSchema,
     disabled: Schema.Boolean,
+    modal: Schema.Boolean,
     items: Schema.Array(
       Schema.Struct({
         value: Schema.String,
@@ -69,12 +71,14 @@ export const MenuEntrySchema = Schema.Struct({
   kind: Schema.optional(Schema.Literals(["action", "radio", "check", "link"])),
   checked: Schema.optional(Schema.Boolean),
   icon: Schema.optional(IconSchema),
+  title: Schema.optional(Schema.String),
   hint: Schema.optional(Schema.String),
   hintTone: Schema.optional(Schema.Literals(["plain", "negative", "shortcut"])),
   warning: Schema.optional(Schema.String),
   href: Schema.optional(Schema.String),
   danger: Schema.optional(Schema.Boolean),
   disabled: Schema.optional(Schema.Boolean),
+  keepsOpen: Schema.optional(Schema.Boolean),
 });
 
 export type MenuEntry = typeof MenuEntrySchema.Type;
@@ -124,7 +128,9 @@ const row = <M>(h: Html.H<M>, menu: MenuParts, item: MenuEntry) => {
     ];
 
     return item.kind === "radio"
-      ? menu.radioItem({ element, value: item.value, closeOnClick: true }).children(content)
+      ? menu
+          .radioItem({ element, value: item.value, closeOnClick: item.keepsOpen !== true })
+          .children(content)
       : menu.checkboxItem({ element, value: item.value }).children(content);
   }
 
@@ -136,10 +142,15 @@ const row = <M>(h: Html.H<M>, menu: MenuParts, item: MenuEntry) => {
 
   return item.href === undefined
     ? menu
-        .item({ element: h.div.class(ACTION), value: item.value })
+        .item({
+          element: h.div.class(ACTION),
+          value: item.value,
+          closeOnClick: item.keepsOpen !== true,
+        })
         .attrs({
           "data-slot": "menu-item",
           "data-variant": item.danger === true ? "destructive" : "default",
+          title: item.title,
         })
         .children(content)
     : menu
@@ -157,6 +168,7 @@ export interface MenuOptions<M, R> {
   readonly groups: readonly MenuGroup[];
   readonly align?: MenuAlign;
   readonly disabled?: boolean;
+  readonly modal?: boolean;
   readonly class?: string;
   readonly onPick: (value: string) => M | undefined;
   readonly trigger: (trigger: MenuParts["trigger"]) => View.Content<M, R>;
@@ -170,6 +182,7 @@ export const Menu = <M, R>(h: Html.H<M>, options: MenuOptions<M, R>) => {
     props: {
       align: options.align ?? "center",
       disabled: options.disabled === true,
+      modal: options.modal !== false,
       items: items.map(({ checked, disabled, label, value }) => ({
         value,
         label,
@@ -179,41 +192,48 @@ export const Menu = <M, R>(h: Html.H<M>, options: MenuOptions<M, R>) => {
     },
     onEmit: { Picked: ({ value }) => options.onPick(value) },
     view: (menu) =>
-      h.div.class("contents").children(
-        options.trigger(menu.trigger),
-        menu
-          .positioner(h.div.class(layerClass()))
-          .attr("data-slot", "menu-positioner")
-          .children(
-            menu
-              .popup(h.div.class(cn(PANEL, "min-w-32", options.class)))
-              .attr("data-slot", "menu-popup")
-              .children(
-                ScrollArea(h, { class: "h-auto max-h-(--available-height) w-full" }).children(
-                  h.div.class("p-1").children(
-                    options.groups.map((group) =>
-                      h.div.key(group.id).children(
-                        group.separated === true
-                          ? menu.separator(h.div.class("mx-2 my-1 h-px bg-border"))
-                          : null,
-                        (group.items.some(({ kind }) => kind === "radio")
-                          ? menu.radioGroup(h.div)
-                          : h.div
-                        ).children(
-                          group.label === undefined
-                            ? null
-                            : h.div
-                                .class("px-2 py-1.5 font-medium text-muted-foreground text-xs")
-                                .attr("data-slot", "menu-label")
-                                .children(group.label),
-                          group.items.map((item) => row(h, menu, item)),
+      h.div
+        .class("contents")
+        .attr("data-slot", POPUP_ROOT)
+        .children(
+          options.trigger(menu.trigger),
+          menu.mounted
+            ? menu
+                .positioner(h.div.class(layerClass()))
+                .attr("data-slot", "menu-positioner")
+                .children(
+                  menu
+                    .popup(h.div.class(cn(PANEL, "min-w-32", options.class)))
+                    .attr("data-slot", "menu-popup")
+                    .children(
+                      ScrollArea(h, { class: "h-auto max-h-(--available-height) w-full" }).children(
+                        h.div.class("p-1").children(
+                          options.groups.map((group) =>
+                            h.div.key(group.id).children(
+                              group.separated === true
+                                ? menu.separator(h.div.class("mx-2 my-1 h-px bg-border"))
+                                : null,
+                              (group.items.some(({ kind }) => kind === "radio")
+                                ? menu.radioGroup(h.div)
+                                : h.div
+                              ).children(
+                                group.label === undefined
+                                  ? null
+                                  : h.div
+                                      .class(
+                                        "px-2 py-1.5 font-medium text-muted-foreground text-xs",
+                                      )
+                                      .attr("data-slot", "menu-label")
+                                      .children(group.label),
+                                group.items.map((item) => row(h, menu, item)),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-          ),
-      ),
+                )
+            : null,
+        ),
   });
 };

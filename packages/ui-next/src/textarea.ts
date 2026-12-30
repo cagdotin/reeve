@@ -6,6 +6,8 @@ export interface TextAreaOptions<M> {
   readonly onUpdate: (value: string) => M;
   readonly label: string;
   readonly placeholder?: string;
+  readonly autofocus?: boolean;
+  readonly rows?: number;
   readonly class?: string;
 }
 
@@ -26,6 +28,8 @@ export const TextArea = <M>(h: Html.H<M>, options: TextAreaOptions<M>) =>
         .attrs({
           "aria-label": options.label,
           placeholder: options.placeholder,
+          autofocus: options.autofocus === true ? "" : undefined,
+          rows: options.rows === undefined ? undefined : String(options.rows),
           "data-slot": "textarea",
         })
         .value(options.value)

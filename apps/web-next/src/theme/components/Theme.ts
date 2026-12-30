@@ -1,8 +1,8 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Html, HtmlHead, HtmlSubscription } from "effect/ui/html";
+import { Html, HtmlSubscription } from "effect/ui/html";
 import { SavePreference } from "#preferences/services/SavePreference";
-import { PAGE_COLORS, shownTheme, ThemeChoiceSchema } from "../theme.ts";
+import { shownTheme, ThemeChoiceSchema } from "../theme.ts";
 
 export const ThemeMessage = UiSchema.TaggedEnum({
   ChoseTheme: { choice: ThemeChoiceSchema },
@@ -33,12 +33,4 @@ export const Theme = Html.component({
       ThemeMessage.ChangedSystemTheme({ dark }),
     ),
   ],
-  head: ({ model }) => {
-    const shown = shownTheme(model.choice, model.systemDark);
-
-    return [
-      HtmlHead.htmlClass(shown === "dark" ? "dark" : ""),
-      HtmlHead.meta({ name: "theme-color", content: PAGE_COLORS[shown] }),
-    ];
-  },
 });

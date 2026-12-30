@@ -1,3 +1,5 @@
+import { docPath, docSlug } from "./doc-paths.ts";
+
 const ROOT = "../../../../docs/";
 
 const titles = import.meta.glob<string>("../../../../docs/**/*.{md,mdx}", {
@@ -14,17 +16,13 @@ export interface DocEntry {
 
 const isReadme = (file: string) => /(?:^|\/)README\.mdx?$/u.test(file);
 
-const slugOf = (file: string) => file.replace(/\.mdx?$/u, "").replace(/(?:^|\/)README$/u, "");
-
-const pathOf = (slug: string) => (slug === "" ? "/docs" : `/docs/${slug}`);
-
 const sortKey = ({ file }: { readonly file: string }) => file.replace(/README\.mdx?$/u, "\0");
 
 export const DOCS: readonly DocEntry[] = Object.entries(titles)
   .map(([key, title]) => {
     const file = key.slice(ROOT.length);
 
-    return { file, path: pathOf(slugOf(file)), title };
+    return { file, path: docPath(docSlug(file)), title };
   })
   .toSorted((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
 
@@ -51,3 +49,8 @@ export const DOC_TREE = {
     return isSection(folder) ? [{ label: docs[0]?.title ?? name, docs }] : [];
   }),
 };
+
+export const DOC_GROUPS = [
+  { id: "top", label: undefined, docs: DOC_TREE.top, inSection: false },
+  ...DOC_TREE.sections.map(({ docs, label }) => ({ id: label, label, docs, inSection: true })),
+];

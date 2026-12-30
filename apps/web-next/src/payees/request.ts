@@ -7,7 +7,7 @@ import { RuleDraftSchema } from "#rules/draft";
 export const PayeeRequestSchema = UiSchema.TaggedEnum({
   Creating: {},
   Editing: { payee: PayeeActivity },
-  WritingRule: { rule: RuleDraftSchema, back: PayeeActivity },
+  WritingRule: { rule: RuleDraftSchema },
   Merging: { payees: Schema.Array(PayeeActivity) },
   Deleting: { payees: Schema.Array(PayeeActivity) },
 });

@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui-next/button";
 import { Dialog } from "@reeve/ui-next/dialog";
 import { writeTo } from "#api/book-data";
+import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { notifyFailure } from "#toasts/services/Notify";
@@ -14,7 +15,7 @@ import { DeletePayees } from "../services/DeletePayees.ts";
 const DeleteDialogMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
-  FailedDelete: { message: Schema.String },
+  FailedDelete: FailureSchema.fields,
 });
 
 export const DeleteDialog = Html.component({
@@ -34,7 +35,7 @@ export const DeleteDialog = Html.component({
         DeletePayees.make(writeTo($.reads.book, { ids: $.props.payees.map(({ id }) => id) })).pipe(
           Command.match({
             onSuccess: () => DeleteDialogMessage.Closed(),
-            onFailure: ({ message }) => DeleteDialogMessage.FailedDelete({ message }),
+            onFailure: (problem) => DeleteDialogMessage.FailedDelete(describeFailure(problem)),
           }),
         ),
       ),

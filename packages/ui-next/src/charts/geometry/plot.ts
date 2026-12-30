@@ -107,10 +107,13 @@ const domainOf = (
 
   const drawn = series.flatMap((each) => extent(reached(each, spans.get(each.key) ?? [])) ?? []);
 
-  const fits =
-    values.from === "data" && drawn.length > 0 && series.every((each) => each.kind !== "bar");
+  const hasBars = series.some((each) => each.kind === "bar");
 
-  return extent([...drawn, ...stretched, ...(fits ? [] : [0])]) ?? [0, 0];
+  const reachesUp = drawn.some((value) => value > 0);
+
+  const zero = hasBars || drawn.length === 0 || (values.from !== "data" && reachesUp) ? [0] : [];
+
+  return extent([...drawn, ...stretched, ...zero]) ?? [0, 0];
 };
 
 const barsOf = (series: readonly Series[], band: number): ReadonlyMap<string, BarSlot> => {

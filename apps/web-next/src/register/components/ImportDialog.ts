@@ -1,0 +1,304 @@
+import { Account } from "@reeve/contract";
+import type { Book } from "@reeve/contract";
+import { ImportPreview } from "@reeve/contract/catalog";
+import { Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Badge } from "@reeve/ui-next/badge";
+import { Button } from "@reeve/ui-next/button";
+import { Checkbox } from "@reeve/ui-next/checkbox";
+import { cn } from "@reeve/ui-next/cn";
+import { Dialog } from "@reeve/ui-next/dialog";
+import { Label } from "@reeve/ui-next/field";
+import { Icon } from "@reeve/ui-next/icon";
+import { FileUp } from "@reeve/ui-next/icons";
+import { ScrollArea } from "@reeve/ui-next/scroll-area";
+import { ChoiceSelect } from "@reeve/ui-next/select";
+import { Spinner } from "@reeve/ui-next/spinner";
+import { writeTo } from "#api/book-data";
+import { describeFailure, FailureSchema } from "#api/failure";
+import { OpenBook } from "#books/components/OpenBook";
+import { day } from "#books/format";
+import { Money } from "#books/components/Money";
+import { plural } from "#components/plural";
+import { Notify, notifyFailure } from "#toasts/services/Notify";
+import {
+  columnOf,
+  duplicatesIn,
+  errorWords,
+  IMPORT_FIELDS,
+  ImportOptionsSchema,
+  NO_COLUMN,
+  rowsToImport,
+  STATUS,
+  withColumn,
+} from "../import-file.ts";
+import type { ImportOptions } from "../import-file.ts";
+import { ImportTransactions } from "../services/ImportTransactions.ts";
+import { PreviewImport } from "../services/PreviewImport.ts";
+import { BankFileSchema, ReadBankFile } from "../services/ReadBankFile.ts";
+
+const ACCEPTED = ".csv,.tsv,.txt,.ofx,.qfx,.qif,.xml";
+
+const ImportDialogMessage = UiSchema.TaggedEnum({
+  ChoseFiles: { files: Schema.Array(Schema.instanceOf(File)) },
+  SucceededRead: { file: BankFileSchema },
+  ChangedOptions: { options: ImportOptionsSchema },
+  SucceededPreview: { preview: ImportPreview },
+  ToggledRow: { index: Schema.Finite, included: Schema.Boolean },
+  ClickedImport: {},
+  SucceededImport: { added: Schema.Finite, updated: Schema.Finite },
+  Failed: FailureSchema.fields,
+  Closed: {},
+});
+
+export const ImportDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
+
+const failed = (problem: { readonly message: string }) =>
+  ImportDialogMessage.Failed(describeFailure(problem));
+
+const ImportDialogDefinition = Html.component({
+  name: "ImportDialog",
+  props: Schema.Struct({ account: Account, open: Schema.Boolean }),
+  model: Schema.Struct({
+    file: Schema.NullOr(BankFileSchema),
+    options: ImportOptionsSchema,
+    preview: Schema.NullOr(ImportPreview),
+    skipped: Schema.Array(Schema.Finite),
+  }),
+  message: ImportDialogMessage,
+  events: ImportDialogEvents,
+  reads: { book: OpenBook },
+  restore: false,
+});
+
+const handles = ImportDialogDefinition.update(($) => $.model);
+
+const previewing = (
+  $: Parameters<typeof handles>[0],
+  file: typeof BankFileSchema.Type,
+  options: ImportOptions,
+) =>
+  $.evolve({ file, options }).run(
+    PreviewImport.make(
+      writeTo($.reads.book, {
+        ...options,
+        account: $.props.account.id,
+        content: file.content,
+        fileName: file.name,
+      }),
+    ).pipe(
+      Command.match({
+        onSuccess: (preview) => ImportDialogMessage.SucceededPreview({ preview }),
+        onFailure: failed,
+      }),
+    ),
+  );
+
+const HEADINGS = ["Date", "Payee", "Notes", "Category", "Amount", "Status"] as const;
+
+const previewRow = ImportDialogDefinition.fragment(
+  (h, book: Book, row: ImportPreview["rows"][number], included: boolean) => {
+    const status = row.status === null ? null : STATUS[row.status];
+
+    return h.tr
+      .key(String(row.index))
+      .class(cn("border-t", !included && "opacity-50"))
+      .children(
+        h.td.class("h-[39px] p-2").children(
+          Checkbox(h, {
+            key: "include",
+            label: "Import this row",
+            checked: included,
+            onToggle: (next) =>
+              ImportDialogMessage.ToggledRow({ index: row.index, included: next }),
+          }),
+        ),
+        h.td.class("p-2 whitespace-nowrap").children(day(book, row.date)),
+        h.td.class("max-w-48 truncate p-2").children(row.payee ?? ""),
+        h.td.class("max-w-48 truncate p-2 text-muted-foreground").children(row.notes ?? ""),
+        h.td.class("p-2").children(row.categoryName ?? ""),
+        h.td.class("p-2 text-right").children(Money(h, book, { amount: row.amount })),
+        h.td
+          .class("p-2")
+          .children(
+            status === null ? null : Badge(h, { variant: status.variant }).children(status.label),
+          ),
+      );
+  },
+);
+
+const mapping = ImportDialogDefinition.fragment(
+  (h, preview: ImportPreview, options: ImportOptions) => {
+    const columns = [
+      { value: NO_COLUMN, label: "—" },
+      ...preview.columns.map((column) => ({ value: column, label: column })),
+    ];
+
+    const flag = (key: "flipAmount" | "hasHeaderRow", label: string, fallback: boolean) =>
+      Label(h, cn("font-normal", key === "hasHeaderRow" && "self-end")).children(
+        Checkbox(h, {
+          key,
+          checked: options[key] ?? fallback,
+          onToggle: (on) =>
+            ImportDialogMessage.ChangedOptions({ options: { ...options, [key]: on } }),
+        }),
+        label,
+      );
+
+    return h.div
+      .class("grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border p-3 text-sm sm:grid-cols-4")
+      .children(
+        IMPORT_FIELDS.map((each) =>
+          h.div
+            .key(each.field)
+            .class("flex flex-col gap-1")
+            .children(
+              h.span.class("text-xs text-muted-foreground").children(each.label),
+              ChoiceSelect(h, {
+                props: {
+                  label: `${each.label} column`,
+                  items: columns,
+                  value: columnOf(options, preview, each),
+                },
+                onEmit: {
+                  Picked: ({ value }) =>
+                    ImportDialogMessage.ChangedOptions({
+                      options: withColumn(options, each.field, value),
+                    }),
+                },
+              }),
+            ),
+        ),
+        flag("hasHeaderRow", "Header row", true),
+        flag("flipAmount", "Flip amounts", false),
+      );
+  },
+);
+
+export const ImportDialog = ImportDialogDefinition.make({
+  init: () => ({ file: null, options: {}, preview: null, skipped: [] }),
+  update: ($, message) =>
+    ImportDialogMessage.match(message, {
+      ChoseFiles: ({ files: [file] }) =>
+        file === undefined
+          ? $.model
+          : $.run(
+              ReadBankFile.make({ file }).pipe(
+                Command.match({
+                  onSuccess: (read) => ImportDialogMessage.SucceededRead({ file: read }),
+                  onFailure: failed,
+                }),
+              ),
+            ),
+      SucceededRead: ({ file }) => previewing($, file, {}),
+      ChangedOptions: ({ options }) =>
+        $.model.file === null ? $.model : previewing($, $.model.file, options),
+      SucceededPreview: ({ preview }) => $.evolve({ preview, skipped: duplicatesIn(preview) }),
+      ToggledRow: ({ included, index }) =>
+        $.evolve({
+          skipped: (skipped) =>
+            included ? skipped.filter((each) => each !== index) : [...skipped, index],
+        }),
+      ClickedImport: () => {
+        const { preview, skipped } = $.model;
+
+        return preview === null
+          ? $.model
+          : $.run(
+              ImportTransactions.make(
+                writeTo($.reads.book, {
+                  account: $.props.account.id,
+                  rows: rowsToImport(preview, skipped),
+                }),
+              ).pipe(
+                Command.match({
+                  onSuccess: ({ added, updated }) =>
+                    ImportDialogMessage.SucceededImport({
+                      added: added.length,
+                      updated: updated.length,
+                    }),
+                  onFailure: failed,
+                }),
+              ),
+            );
+      },
+      SucceededImport: ({ added, updated }) =>
+        $.run(
+          Notify.make({ type: "success", title: `Imported ${added} new, updated ${updated}` }),
+        ).emit(ImportDialogEvents.Closed()),
+      Failed: (problem) => $.run(notifyFailure(problem)),
+      Closed: () => $.emit(ImportDialogEvents.Closed()),
+    }),
+  view: (h, { file, options, preview, skipped }) => {
+    const { account } = h.props;
+    const { book } = h.reads;
+    const count = (preview?.rows ?? []).filter(({ index }) => !skipped.includes(index)).length;
+    const unread = preview === null ? null : errorWords(preview);
+
+    return Dialog(h, {
+      key: "import",
+      open: h.props.open,
+      class: "max-w-5xl",
+      panelClass: "grid gap-4",
+      title: `Import into ${account.name}`,
+      description:
+        "CSV, OFX, QFX, QIF or CAMT.053. Rows that match a transaction already in the account update it instead of adding a duplicate; rules run on every row.",
+      onClose: ImportDialogMessage.Closed(),
+      children: [
+        h.label
+          .class(
+            "flex cursor-pointer items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm hover:bg-muted/40",
+          )
+          .children(
+            Icon(h, FileUp, "size-5 text-muted-foreground"),
+            h.span.class("flex-1").children(file?.name ?? "Choose a bank file…"),
+            h.isRunning(PreviewImport) || h.isRunning(ReadBankFile) ? Spinner(h) : null,
+            h.input
+              .class("sr-only")
+              .attrs({ type: "file", accept: ACCEPTED })
+              .value("")
+              .on("change", ({ files }) => ImportDialogMessage.ChoseFiles({ files })),
+          ),
+        preview?.fileType === "csv" ? mapping(h, preview, options) : null,
+        unread === null ? null : h.p.class("text-xs text-warning-foreground").children(unread),
+        preview === null
+          ? null
+          : ScrollArea(h, { class: "h-[45vh] rounded-lg border" }).children(
+              h.table.class("w-full text-[13px]").children(
+                h.thead
+                  .class("sticky top-0 bg-background text-left text-xs text-muted-foreground")
+                  .children(
+                    h.tr(
+                      h.th
+                        .key("Import")
+                        .class("w-8 p-2")
+                        .children(h.span.class("sr-only").children("Import")),
+                      ...HEADINGS.map((heading) =>
+                        h.th
+                          .key(heading)
+                          .class(cn("p-2", heading === "Amount" && "text-right"))
+                          .children(heading),
+                      ),
+                    ),
+                  ),
+                h.tbody(
+                  preview.rows.map((row) => previewRow(h, book, row, !skipped.includes(row.index))),
+                ),
+              ),
+            ),
+      ],
+      footer: [
+        Button(h, { variant: "ghost" })
+          .on("click", ImportDialogMessage.Closed())
+          .children("Cancel"),
+        Button(h, {
+          disabled: count === 0,
+          loading: h.isRunning(ImportTransactions),
+        })
+          .on("click", ImportDialogMessage.ClickedImport())
+          .children(`Import ${plural(count, "transaction")}`),
+      ],
+    });
+  },
+});

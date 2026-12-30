@@ -1,4 +1,11 @@
-import type { RuleField, RuleOp, RuleSetField } from "@reeve/contract/catalog";
+import type {
+  RuleAction,
+  RuleCondition,
+  RuleField,
+  RuleOp,
+  RuleSetField,
+  RuleStage,
+} from "@reeve/contract/catalog";
 import { Schema } from "effect";
 
 export type FieldKind = "id" | "text" | "amount" | "date" | "boolean";
@@ -87,6 +94,64 @@ export const valueArity = (op: RuleOp): "one" | "many" | "none" | "range" => {
   return "one";
 };
 
+const TEXT_OPS: readonly RuleOp[] = [
+  "is",
+  "isNot",
+  "contains",
+  "doesNotContain",
+  "matches",
+  "oneOf",
+  "notOneOf",
+];
+
+const KIND_OPS: Readonly<Record<FieldKind, readonly RuleOp[]>> = {
+  id: ["is", "isNot", "oneOf", "notOneOf"],
+  text: TEXT_OPS,
+  amount: ["is", "isapprox", "isbetween", "gt", "gte", "lt", "lte"],
+  date: ["is", "isapprox", "gt", "gte", "lt", "lte"],
+  boolean: ["is"],
+};
+
+const FIELD_OPS: ReadonlyMap<RuleField, readonly RuleOp[]> = new Map([
+  ["account", ["onBudget", "offBudget"]],
+  ["notes", ["hasTags", "hasAnyTag"]],
+]);
+
+export const opsFor = (field: RuleField): readonly RuleOp[] => [
+  ...KIND_OPS[kindOf(field)],
+  ...(FIELD_OPS.get(field) ?? []),
+];
+
+const EMPTY_SINGLE: Readonly<Record<FieldKind, Schema.Json>> = {
+  id: null,
+  text: "",
+  amount: 0,
+  date: "",
+  boolean: true,
+};
+
+export const emptyValue = (kind: FieldKind, op: RuleOp): Schema.Json =>
+  ({
+    none: null,
+    many: [],
+    range: { num1: 0, num2: 0 },
+    one: EMPTY_SINGLE[kind],
+  })[valueArity(op)];
+
+export const newCondition = (): RuleCondition => ({ field: "payee", op: "is", value: null });
+
+export const newAction = (): RuleAction => ({ op: "set", field: "category", value: null });
+
+export const STAGES: readonly {
+  readonly value: RuleStage;
+  readonly label: string;
+  readonly about: string;
+}[] = [
+  { value: "pre", label: "Pre", about: "Runs first, to clean up payees" },
+  { value: "default", label: "Default", about: "Runs next, where most rules belong" },
+  { value: "post", label: "Post", about: "Runs last, and has the last word" },
+];
+
 export interface Names {
   readonly accounts: ReadonlyMap<string, string>;
   readonly categories: ReadonlyMap<string, string>;
@@ -105,15 +170,15 @@ const namesFor = (field: string, names: Names): ReadonlyMap<string, string> | un
 
 export type RuleValue = Schema.Json | undefined;
 
-const isList = Schema.is(Schema.Array(Schema.Json));
+export const isList = Schema.is(Schema.Array(Schema.Json));
 
-const isRange = Schema.is(Schema.Struct({ num1: Schema.Finite, num2: Schema.Finite }));
+export const isRange = Schema.is(Schema.Struct({ num1: Schema.Finite, num2: Schema.Finite }));
 
-const isRecurring = Schema.is(Schema.Struct({ frequency: Schema.String }));
+export const isRecurring = Schema.is(Schema.Struct({ frequency: Schema.String }));
 
-const isAmount = Schema.is(Schema.Finite);
+export const isAmount = Schema.is(Schema.Finite);
 
-const isText = Schema.is(Schema.String);
+export const isText = Schema.is(Schema.String);
 
 const isRuleValue = Schema.is(Schema.Json);
 

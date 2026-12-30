@@ -42,6 +42,8 @@ export interface HelpCardOptions<C> {
   readonly body: readonly string[];
   readonly align?: "start" | "end";
   readonly class?: string;
+  readonly cardClass?: string;
+  readonly hintIcon?: boolean;
   readonly children?: C;
 }
 
@@ -65,7 +67,10 @@ export const HelpCard = <M, C extends View.Children<M> = []>(
               )
               .attrs({ role: "button", tabindex: "0", "aria-label": options.label }),
           })
-          .children(h.span(options.children ?? []), Icon(h, Info, "size-3.5")),
+          .children(
+            options.children === undefined ? null : h.span(options.children),
+            options.hintIcon === false ? null : Icon(h, Info, "size-3.5"),
+          ),
         card.portal(h.div)?.children(
           card.positioner(h.div.class(layerClass())).children(
             card
@@ -75,6 +80,7 @@ export const HelpCard = <M, C extends View.Children<M> = []>(
                     PANEL,
                     FADE,
                     "w-72 flex-col gap-2 text-balance p-4 text-[13px] text-popover-foreground",
+                    options.cardClass,
                   ),
                 ),
               )

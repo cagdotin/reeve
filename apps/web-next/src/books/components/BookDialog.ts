@@ -6,6 +6,7 @@ import { Dialog } from "@reeve/ui-next/dialog";
 import { TextInput } from "@reeve/ui-next/input";
 import { LabeledField } from "@reeve/ui-next/field";
 import { ChoiceSelect } from "@reeve/ui-next/select";
+import { describeFailure, FailureSchema } from "#api/failure";
 import { notifyFailure } from "#toasts/services/Notify";
 import { CreateBook } from "../services/CreateBook.ts";
 import { SwitchBook } from "../services/SwitchBook.ts";
@@ -26,14 +27,14 @@ const BookDialogMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Closed: {},
   SucceededCreateBook: { book: Schema.String },
-  FailedCreateBook: { message: Schema.String },
+  FailedCreateBook: FailureSchema.fields,
 });
 
 export const BookDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
 
 export const BookDialog = Html.component({
   name: "BookDialog",
-  props: Schema.Struct({ open: Schema.Boolean }),
+  props: Schema.Struct({ open: Schema.Boolean, to: Schema.optional(Schema.String) }),
   model: Schema.Struct({
     name: Schema.String,
     currency: Schema.String,
@@ -64,14 +65,15 @@ export const BookDialog = Html.component({
             }).pipe(
               Command.match({
                 onSuccess: ({ id }) => BookDialogMessage.SucceededCreateBook({ book: id }),
-                onFailure: ({ message }) => BookDialogMessage.FailedCreateBook({ message }),
+                onFailure: (problem) =>
+                  BookDialogMessage.FailedCreateBook(describeFailure(problem)),
               }),
             ),
           );
     },
     Closed: ($) => $.emit(BookDialogEvents.Closed()),
     SucceededCreateBook: ($, { book }) =>
-      $.emit(BookDialogEvents.Closed()).run(SwitchBook.make({ book })),
+      $.emit(BookDialogEvents.Closed()).run(SwitchBook.make({ book, to: $.props.to })),
     FailedCreateBook: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) =>

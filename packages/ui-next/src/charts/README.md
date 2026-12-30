@@ -29,9 +29,8 @@ Tables, headline figures and Monte Carlo's list of runs are HTML, not charts. Bu
 ## Colors
 
 `seriesColor(slot)` from `theme` is a series' color, slot 0 to 7, and `CHROME` holds `ink`, `out`,
-`tick`, `grid`, `axis` and `surface`. They are CSS variables, so a chart follows Day and Night by
-itself and never asks for the theme. Every piece here defines the variables for what it draws. Your
-own HTML outside a piece needs the `CHART_COLORS` class on an element around it.
+`tick`, `grid`, `axis` and `surface`. They are the `--chart-*` tokens and the theme's own,
+so a chart follows Day and Night by itself and never asks for the theme.
 
 A series keeps its slot whatever else is shown. `foldSeries` from `fold` folds more than eight series
 into seven and "Other".
@@ -99,8 +98,8 @@ refreshes.
 - `slots`: one label for each place along the bottom, and every series has one value for each.
   `gap` spreads labels further apart (Monte Carlo uses 30). `every: true` names every slot and
   shortens names that would touch. `places` puts slots at numbers, such as days, instead of evenly.
-- `values.format` writes the axis labels. `from: "data"` fits the axis to the values instead of
-  starting at zero, and a chart with bars starts at zero regardless. `ticks` fixes the axis, `whole`
+- `values.format` writes the axis labels. The axis starts at zero unless every
+  value is negative. `from: "data"` fits it to the values. A chart with bars always shows zero. `ticks` fixes the axis, `whole`
   keeps ticks to whole numbers, `width` is the room for labels (52).
 - `compact: true` is the widget's version: no axes, labels or grid.
 - `cursor: "band"` marks the pointed slot with a band instead of a line.
@@ -152,8 +151,8 @@ DonutChart(h, {
 
 ## SankeyChart
 
-`nodes` and `links` keep the report's order, and a link names its ends by position. `caption` is the
-second line under a name. `folded` rows show in the link's tooltip. `compact` is the widget's version,
+`nodes` and `links` keep the report's order, and a link names its ends by position. `caption`
+replaces the amount under a name. `folded` rows show in the link's tooltip. `compact` is the widget's version,
 which has no captions or tooltips.
 
 ```ts
@@ -168,7 +167,6 @@ SankeyChart(h, {
     name: node.name,
     color: colorOf(node),
     hidden: node.hidden,
-    caption: format(node.value),
   })),
   links: report.links.map((link) => ({
     source: link.source,

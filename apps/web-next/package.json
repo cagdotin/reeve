@@ -16,7 +16,8 @@
     "@reeve/contract": "workspace:*",
     "@reeve/ui-next": "workspace:*",
     "date-fns": "4.4.0",
-    "effect": "4.2.2"
+    "effect": "4.2.2",
+    "mermaid": "12.2.0"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.2",

@@ -11,6 +11,7 @@ import { RevealNearest } from "@reeve/ui-next/reveal";
 import { ScrollArea } from "@reeve/ui-next/scroll-area";
 import { ListAccounts } from "#accounts/queries/ListAccounts";
 import { inBook } from "#api/book-data";
+import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { ListBooks } from "#books/queries/ListBooks";
 import { SwitchBook } from "#books/services/SwitchBook";
@@ -57,7 +58,7 @@ const LauncherMessage = UiSchema.TaggedEnum({
   SteppedBack: {},
   RequestedClose: { byEscape: Schema.Boolean },
   PressedLauncherKey: {},
-  FailedStep: { message: Schema.String },
+  FailedStep: FailureSchema.fields,
 });
 
 const TOP = { page: null, query: "", active: 0, byKeyboard: false } as const;
@@ -156,8 +157,8 @@ export const Launcher = Html.component({
 
       const reported = {
         onSuccess: () => Component.noop,
-        onFailure: ({ message: problem }: { readonly message: string }) =>
-          LauncherMessage.FailedStep({ message: problem }),
+        onFailure: (problem: { readonly message: string }) =>
+          LauncherMessage.FailedStep(describeFailure(problem)),
       };
 
       return Match.value(deed).pipe(

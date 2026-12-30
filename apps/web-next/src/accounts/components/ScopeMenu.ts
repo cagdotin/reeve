@@ -59,6 +59,7 @@ export const ScopeMenu = Html.component({
       Menu(h, {
         key: "scope",
         align: "start",
+        modal: false,
         class: "min-w-64 [&_svg]:size-3.5!",
         groups: scopeMenu({ accounts, book: h.reads.book, links, shown }),
         onPick: (value) => ScopeMenuMessage.PickedItem({ value }),

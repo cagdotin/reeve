@@ -8,6 +8,7 @@ import { ChoiceSchema, indent } from "./choice.ts";
 import { cn } from "./cn.ts";
 import { Icon, Tick } from "./icon.ts";
 import { FADE, layerClass, PANEL } from "./layer.ts";
+import { PassEscapeOn } from "./pass-escape.ts";
 import { ScrollArea } from "./scroll-area.ts";
 
 const ChoicesComboboxMessage = UiSchema.TaggedEnum({
@@ -15,6 +16,7 @@ const ChoicesComboboxMessage = UiSchema.TaggedEnum({
   RequestedClose: {},
   UpdatedText: { text: Schema.String },
   PickedValues: { values: Schema.Array(Schema.String) },
+  PressedEscape: {},
 });
 
 export const ChoicesComboboxEvents = UiSchema.TaggedEnum({
@@ -43,10 +45,12 @@ export const ChoicesCombobox = Html.component({
     RequestedOpen: ($) => $.evolve({ open: true }),
     RequestedClose: ($) => $.evolve({ open: false, text: "" }),
     UpdatedText: ($, { text }) => $.evolve({ text }),
+    PressedEscape: ($) => $.run(PassEscapeOn.make()),
     PickedValues: ($, { values }) => $.emit(ChoicesComboboxEvents.Picked({ values })),
   },
   view: (h, model) => {
-    const { items, label, placeholder, value } = h.props;
+    const { items, label, placeholder } = h.props;
+    const value = items.flatMap((item) => (h.props.value.includes(item.value) ? [item.value] : []));
     const depths = new Map(items.map((item) => [item.value, item.depth]));
     const labels = new Map(items.map((item) => [item.value, item.label]));
 
@@ -72,6 +76,10 @@ export const ChoicesCombobox = Html.component({
         RequestedInputValue: ({ inputValue }) =>
           ChoicesComboboxMessage.UpdatedText({ text: inputValue }),
         Picked: (event) => {
+          if (event.reason === "escape-key") {
+            return ChoicesComboboxMessage.PressedEscape();
+          }
+
           if (isTexts(event.value)) {
             return ChoicesComboboxMessage.PickedValues({ values: event.value });
           }
@@ -90,7 +98,7 @@ export const ChoicesCombobox = Html.component({
               "relative inline-flex min-h-9 w-full flex-wrap gap-1 rounded-lg border border-input bg-background not-dark:bg-clip-padding p-[calc(--spacing(1)-1px)] text-base shadow-xs/5 outline-none ring-ring/24 transition-shadow *:min-h-7 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-has-disabled:not-focus-within:not-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] focus-within:border-ring focus-within:ring-[3px] has-disabled:pointer-events-none has-data-[size=lg]:min-h-10 has-data-[size=sm]:min-h-8 has-aria-invalid:border-destructive/36 has-disabled:opacity-64 has-[:disabled,:focus-within,[aria-invalid]]:shadow-none focus-within:has-aria-invalid:border-destructive/64 focus-within:has-aria-invalid:ring-destructive/16 has-data-[size=lg]:*:min-h-8 has-data-[size=sm]:*:min-h-6 sm:min-h-8 sm:text-sm sm:has-data-[size=lg]:min-h-9 sm:has-data-[size=sm]:min-h-7 sm:*:min-h-6 sm:has-data-[size=lg]:*:min-h-7 sm:has-data-[size=sm]:*:min-h-5 dark:not-has-disabled:bg-input/32 dark:has-aria-invalid:ring-destructive/24 dark:not-has-disabled:not-focus-within:not-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             ),
           )
-          .attr("data-slot", "combobox-chips")
+          .attrs({ "data-slot": "combobox-chips", "data-escape-from": "" })
           .children(
             value.map((picked) =>
               combobox
@@ -131,7 +139,7 @@ export const ChoicesCombobox = Html.component({
                     cn(
                       PANEL,
                       FADE,
-                      "max-h-[min(var(--available-height),23rem)] min-w-[max(var(--anchor-width),14rem)] max-w-(--available-width) flex-col",
+                      "max-h-[min(var(--available-height),calc(23rem+2px))] min-w-56 max-w-(--available-width) flex-col",
                     ),
                   ),
                 )

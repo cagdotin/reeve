@@ -115,7 +115,10 @@ export const PayeeEditor = PayeeEditorDefinition.make({
           ? $.model
           : $.send(
               Pane,
-              payeePane.open(PayeeRequestSchema.WritingRule({ rule, back: $.props.payee })),
+              payeePane.open(
+                PayeeRequestSchema.WritingRule({ rule }),
+                PayeeRequestSchema.Editing({ payee: $.props.payee }),
+              ),
             ),
       SucceededSave: ({ created }) => {
         const saved = $.send(Pane, PaneMessage.SucceededSave());
@@ -216,7 +219,7 @@ export const PayeeEditor = PayeeEditorDefinition.make({
                 props: { payee: payee.id, learns: payee.learnCategories },
                 onEmit: {
                   RequestedAdd: () =>
-                    PayeeEditorMessage.RequestedRule({ rule: draftForPayee(payee.id) }),
+                    PayeeEditorMessage.RequestedRule({ rule: draftForPayee(payee.id, null) }),
                   RequestedRule: ({ rule }) => PayeeEditorMessage.RequestedRule({ rule }),
                 },
               }),

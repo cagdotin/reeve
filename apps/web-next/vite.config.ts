@@ -4,8 +4,11 @@ import { homedir } from "node:os";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { Option, Schema } from "effect";
+import { markdown } from "effect/ui/html/MarkdownVite";
 import { defineConfig } from "vite";
 import type { Plugin, ProxyOptions } from "vite";
+import { BrandBlocks } from "./src/docs/brand/vocabulary.ts";
+import { asDirectives } from "./src/docs/directives.ts";
 
 const DEFAULT_SERVER = "http://127.0.0.1:4620";
 
@@ -69,8 +72,31 @@ const docTitles = (): Plugin => ({
   },
 });
 
+const DOCUMENT = "?doc";
+
+const compiler = markdown({ islands: BrandBlocks });
+
+const documents = (): Plugin => ({
+  name: "reeve-documents",
+  enforce: "pre",
+  load(id) {
+    if (!id.endsWith(DOCUMENT)) {
+      return null;
+    }
+
+    const file = id.slice(0, -DOCUMENT.length);
+
+    this.addWatchFile(file);
+
+    return compiler.transform(
+      asDirectives(readFileSync(file, "utf-8")),
+      file.replace(/\.mdx$/u, ".md"),
+    );
+  },
+});
+
 export default defineConfig({
-  plugins: [docTitles(), tailwindcss()],
+  plugins: [docTitles(), documents(), tailwindcss()],
   build: { target: "es2024" },
   server: {
     port: 5621,

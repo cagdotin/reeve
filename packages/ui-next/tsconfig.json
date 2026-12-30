@@ -6,7 +6,12 @@
       {
         "name": "@effect/language-service",
         "allowedExperimentalApis": ["effect/ui"],
-        "allowedUnstableApis": ["@effect/vitest"]
+        "allowedUnstableApis": [
+          "@effect/platform-node/NodeServices",
+          "@effect/vitest",
+          "effect/FileSystem",
+          "effect/Path"
+        ]
       }
     ]
   },

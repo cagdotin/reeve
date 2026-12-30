@@ -11,9 +11,9 @@ import { Merge, Plus, Trash2 } from "@reeve/ui-next/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { rescoped, scopeAt, scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
+import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { AttentionAlerts } from "#components/attention";
 import { facetCount, FacetValueSchema, sameFilters } from "#components/facet-values";
 import { Facets } from "#components/Facets";
@@ -23,7 +23,8 @@ import { FilterBar, TableEmpty } from "#components/table";
 import { goToRoute } from "#navigation";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
-import { ListRules } from "#rules/queries/ListRules";
+import { RuleEditor } from "#rules/components/RuleEditor";
+import { ruleEditorLayer } from "#rules/layers";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { notifyFailure } from "#toasts/services/Notify";
 import {
@@ -49,7 +50,6 @@ import { UpdatePayee } from "../services/UpdatePayee.ts";
 import { DeleteDialog } from "./DeleteDialog.ts";
 import { MergeDialog } from "./MergeDialog.ts";
 import { PayeeEditor } from "./PayeeEditor.ts";
-import { PayeeRulePane } from "./PayeeRulePane.ts";
 import { PayeeRow, PayeesHeader } from "./payees-table.ts";
 import { SuggestedMerges } from "./SuggestedMerges.ts";
 
@@ -83,7 +83,7 @@ export const PayeesPageMessage = UiSchema.TaggedEnum({
   ToggledPayee: { id: Schema.String },
   ClickedFavorite: { payee: PayeeActivity },
   ToggledLearn: { payee: Schema.String, learn: Schema.Boolean },
-  FailedUpdatePayee: { message: Schema.String },
+  FailedUpdatePayee: FailureSchema.fields,
   CreatedPayee: { name: Schema.String },
 });
 
@@ -92,8 +92,8 @@ const sinceOf = (months: number | null) =>
 
 const reported = {
   onSuccess: () => Component.noop,
-  onFailure: ({ message }: { readonly message: string }) =>
-    PayeesPageMessage.FailedUpdatePayee({ message }),
+  onFailure: (problem: { readonly message: string }) =>
+    PayeesPageMessage.FailedUpdatePayee(describeFailure(problem)),
 };
 
 const editing = (payee: PayeeActivity) =>
@@ -146,8 +146,11 @@ const paneContent = PayeesPageDefinition.fragment(
           onEmit,
         });
       },
-      WritingRule: ({ back, rule }) =>
-        PayeeRulePane(h, { key: `rule:${opened}`, props: { back, rule } }),
+      WritingRule: ({ rule }) =>
+        RuleEditor(h, {
+          key: `rule:${opened}`,
+          props: { rule, scope: scopeAt(h.props.route) },
+        }),
       Merging: ({ payees }) =>
         MergeDialog(h, { key: `merge:${opened}`, props: { payees, everyone } }),
       Deleting: ({ payees }) =>
@@ -347,11 +350,9 @@ const payeesLayer = Layer.mergeAll(
   CreatePayee.layer,
   DeletePayees.layer,
   KeepPayeesApart.layer,
-  ListCategories.layer,
-  ListPayees.layer,
-  ListRules.layer,
   MergePayees.layer,
   PayeeActivityQuery.layer,
+  ruleEditorLayer,
   SuggestedMergesQuery.layer,
   UpdatePayee.layer,
 );

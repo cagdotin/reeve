@@ -161,6 +161,58 @@ describe("a pane with unsaved changes", () => {
   );
 });
 
+describe("a pane opened over another record", () => {
+  const writing = Effect.gen(function* writing() {
+    const story = yield* editing;
+
+    story.send(notes.open({ note: "rule" }, { note: "a" }));
+
+    return story;
+  });
+
+  it.effect("goes back to it on Cancel, on closing, after a save and when discarding", () =>
+    Effect.gen(function* returns() {
+      const asked = [PaneMessage.RequestedClose(), PaneMessage.DiscardedChanges()];
+      const saved = [PaneMessage.StartedSave(), PaneMessage.SucceededSave()];
+
+      for (const [dirtied, exits] of [
+        [false, [PaneMessage.CancelledEditor()]],
+        [false, [PaneMessage.RequestedClose()]],
+        [true, asked],
+        [true, saved],
+      ] as const) {
+        const story = yield* writing;
+
+        story.send(PaneMessage.ChangedReports({ dirty: dirtied }));
+
+        for (const exit of exits) {
+          assert.strictEqual(shownIn(story), "rule");
+          story.send(exit);
+        }
+
+        assert.strictEqual(shownIn(story), "a");
+        assert.strictEqual(story.model.opened, 3);
+        story.send(PaneMessage.RequestedClose());
+        assert.isNull(shownIn(story));
+      }
+    }),
+  );
+
+  it.effect("forgets it when another record opens or the page is left", () =>
+    Effect.gen(function* forgets() {
+      const story = yield* writing;
+
+      story.send(open("b")).send(PaneMessage.RequestedClose());
+      assert.isNull(shownIn(story));
+
+      const left = yield* writing;
+
+      left.send(PaneMessage.LeftPage());
+      assert.isNull(shownIn(left));
+    }),
+  );
+});
+
 describe("a pane that is saving", () => {
   it.effect("lets nothing out until the write is done, then closes", () =>
     Effect.gen(function* waits() {

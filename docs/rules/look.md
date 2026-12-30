@@ -39,8 +39,9 @@ the app")
 
 ## Charts draw in the theme's colors
 
-`apps/web/src/components/reports/chart-colors.ts` holds the series slots, in a fixed order stepped
-separately for each theme, and the chart chrome. The lead series is ink (the text color), then
+The `--chart-1` to `--chart-8` tokens are the series slots, in a fixed order stepped separately for
+each theme, and `--chart-grid` and `--chart-axis` the chart's own lines. The React app's
+`apps/web/src/components/reports/chart-colors.ts` repeats them until it goes. The lead series is ink (the text color), then
 orange; a series keeps its slot whatever else is shown. Most charts draw only the first slot, so a
 brand green there would color the whole app. The chrome (surface, ink, ticks, money out) equals the
 theme's tokens.

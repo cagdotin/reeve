@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
+import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { goTo } from "#navigation";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
@@ -19,7 +20,7 @@ const AppKeysMessage = UiSchema.TaggedEnum({
   PressedUndo: {},
   PressedRedo: {},
   SucceededStep: { done: Schema.Boolean, name: Schema.String },
-  FailedStep: { message: Schema.String },
+  FailedStep: FailureSchema.fields,
 });
 
 export const AppKeysEvents = UiSchema.TaggedEnum({ ToggledSidebar: {} });
@@ -31,7 +32,8 @@ const PLACES = PLACE_KEYS.map(({ key, to }) => ({
 
 const stepped = (name: string) => ({
   onSuccess: ({ done }: { readonly done: boolean }) => AppKeysMessage.SucceededStep({ done, name }),
-  onFailure: ({ message }: { readonly message: string }) => AppKeysMessage.FailedStep({ message }),
+  onFailure: (problem: { readonly message: string }) =>
+    AppKeysMessage.FailedStep(describeFailure(problem)),
 });
 
 export const AppKeys = Html.component({

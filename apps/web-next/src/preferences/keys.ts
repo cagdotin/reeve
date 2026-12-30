@@ -19,3 +19,10 @@ const isPreferenceName = (name: string): name is PreferenceName =>
 export const PreferenceNameSchema = Schema.String.pipe(
   Schema.refine(isPreferenceName, { identifier: "PreferenceName" }),
 );
+
+export const BOOK_PREFERENCE_KEYS = { dismissedSchedules: "schedules:dismissed" } as const;
+
+export type BookPreferenceName = keyof typeof BOOK_PREFERENCE_KEYS;
+
+export const bookPreferenceKey = (name: BookPreferenceName, book: string) =>
+  `reeve:${book}:${BOOK_PREFERENCE_KEYS[name]}`;

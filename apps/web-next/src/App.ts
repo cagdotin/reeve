@@ -1,13 +1,15 @@
 import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Component, Router, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlHead } from "effect/ui/html";
 import { Button } from "@reeve/ui-next/button";
 import { Empty } from "@reeve/ui-next/empty";
 import { Icon } from "@reeve/ui-next/icon";
 import { RefreshCw, ServerOff } from "@reeve/ui-next/icons";
 import { Spinner } from "@reeve/ui-next/spinner";
 import { ToasterRelay, ToastProvider, Toasts } from "@reeve/ui-next/toasts";
+import { accountToRetry } from "#accounts/bank";
+import { FetchFromBank } from "#accounts/services/FetchFromBank";
 import { LastBook } from "#books/queries/LastBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { DesktopWindow } from "#desktop/components/DesktopWindow";
@@ -15,6 +17,7 @@ import { Screen } from "#shell/components/Screen";
 import { Shell } from "#shell/components/Shell";
 import { arrivalAt, ArrivalSchema } from "#shell/place";
 import { Theme } from "#theme/components/Theme";
+import { PAGE_COLORS } from "#theme/theme";
 import { appLayer } from "./app-layer.ts";
 import { BootSchema } from "./boot.ts";
 import type { Boot } from "./boot.ts";
@@ -24,6 +27,7 @@ import { AppRoute, movedTo } from "./routes.ts";
 const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute, arrival: ArrivalSchema },
   ClickedRetry: {},
+  ClickedToastAction: { toast: Schema.String },
 });
 
 const dragArea = <M>(h: Html.H<M>) =>
@@ -60,6 +64,7 @@ const AppInside = Html.component({
   props: Schema.Struct({ route: AppRoute, boot: BootSchema }),
   model: Schema.Struct({ route: AppRoute, arrival: ArrivalSchema }),
   message: AppMessage,
+  reads: { theme: Theme },
   queries: { book: { query: LastBook, args: () => ({}) } },
 }).make({
   init: ($) => {
@@ -76,12 +81,28 @@ const AppInside = Html.component({
   update: {
     ChangedRoute: ($, { arrival, route }) => $.evolve({ arrival, route }),
     ClickedRetry: ($) => $.run(RefreshBook.make()),
+    ClickedToastAction: ($, { toast }) => {
+      const account = accountToRetry(toast);
+      const book = Option.getOrNull(AsyncResult.value($.queries.book));
+
+      return account === null || book === null
+        ? $.model
+        : $.run(FetchFromBank.make({ book: book.id, account, force: true }));
+    },
   },
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route, location) =>
       AppMessage.ChangedRoute({ route, arrival: arrivalAt(route, location) }),
     ),
   ],
+  head: ({ reads }) => {
+    const { shown } = reads.theme;
+
+    return [
+      HtmlHead.htmlClass(shown === "dark" ? "dark" : ""),
+      HtmlHead.meta({ name: "theme-color", content: PAGE_COLORS[shown] }),
+    ];
+  },
   view: (h, model) =>
     ToastProvider(h, {
       props: { limit: 3, swipeDirections: ["right", "down"] },
@@ -112,7 +133,14 @@ const AppInside = Html.component({
               }),
           }),
           ToasterRelay(h, {}),
-          Toasts(h, toasts),
+          Toasts(h, toasts, (toast) =>
+            accountToRetry(toast) === null
+              ? null
+              : {
+                  label: "Fetch anyway",
+                  message: AppMessage.ClickedToastAction({ toast }),
+                },
+          ),
         ),
     }),
 });

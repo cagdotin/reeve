@@ -2,7 +2,6 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cn } from "../cn.ts";
 import type { Series } from "./series.ts";
-import { CHART_COLORS } from "./theme.ts";
 
 export type SwatchMark = "line" | "rect" | "dashed";
 
@@ -21,7 +20,7 @@ export const Swatch = <M>(
   }: { readonly color: string; readonly mark?: SwatchMark; readonly class?: string },
 ) =>
   h.span
-    .class(cn(CHART_COLORS, "shrink-0", SWATCHES[mark], className))
+    .class(cn("shrink-0", SWATCHES[mark], className))
     .attr("aria-hidden", "true")
     .style(mark === "dashed" ? { borderColor: color } : { backgroundColor: color });
 
@@ -30,7 +29,7 @@ export const LineKey = <M>(
   { color, dash }: { readonly color: string; readonly dash?: string | undefined },
 ) =>
   h.svg
-    .class(cn(CHART_COLORS, "shrink-0"))
+    .class("shrink-0")
     .attrs({ width: "24", height: "12", "aria-hidden": "true" })
     .children(
       h.line.attrs({

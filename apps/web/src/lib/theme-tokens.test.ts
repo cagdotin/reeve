@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { CHART_CHROME } from "../components/reports/chart-colors.ts";
+import { CHART_CHROME, CHART_SERIES } from "../components/reports/chart-colors.ts";
 import { contrast } from "./contrast.ts";
 import { present } from "./present.ts";
 
@@ -43,7 +43,7 @@ const tokensOf = (css: string, selector: string) => {
   const body = block.slice(0, block.indexOf("\n}"));
 
   const raw = new Map(
-    [...body.matchAll(/--(?<name>[a-z-]+): (?<value>[^;]+);/gu)].map((match) => [
+    [...body.matchAll(/--(?<name>[a-z\d-]+): (?<value>[^;]+);/gu)].map((match) => [
       present(match.groups?.name),
       present(match.groups?.value),
     ]),
@@ -59,8 +59,8 @@ const tokensOf = (css: string, selector: string) => {
 };
 
 const THEMES = [
-  ["Day", ":root", CHART_CHROME.light],
-  ["Night", ".dark", CHART_CHROME.dark],
+  ["Day", ":root", CHART_CHROME.light, CHART_SERIES.light],
+  ["Night", ".dark", CHART_CHROME.dark, CHART_SERIES.dark],
 ] as const;
 
 const themeTokens = (selector: string) =>
@@ -92,7 +92,7 @@ const lean = (hex: string) => {
   return Math.max(...channels) - Math.min(...channels);
 };
 
-describe.each(THEMES)("the %s theme", (_name, selector, chart) => {
+describe.each(THEMES)("the %s theme", (_name, selector, chart, series) => {
   it.effect.each(SURFACES)("keeps %s neutral, so no brand color tints the app", (surface) =>
     Effect.gen(function* surfaceStaysNeutral() {
       const token = yield* themeTokens(selector);
@@ -147,6 +147,9 @@ describe.each(THEMES)("the %s theme", (_name, selector, chart) => {
       expect(chart.ink).toBe(token("foreground"));
       expect(chart.tick).toBe(token("muted-foreground"));
       expect(chart.out).toBe(token("destructive"));
+      expect(chart.grid).toBe(token("chart-grid"));
+      expect(chart.axis).toBe(token("chart-axis"));
+      expect(series.map((_, slot) => token(`chart-${slot + 1}`))).toStrictEqual([...series]);
     }),
   );
 });

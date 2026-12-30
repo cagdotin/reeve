@@ -1,8 +1,7 @@
 import type { Html } from "effect/ui/html";
-import { cn } from "../cn.ts";
 import { px } from "./geometry/number.ts";
 import { sparkPoints, trendHeights } from "./geometry/spark.ts";
-import { CHART_COLORS, CHROME } from "./theme.ts";
+import { CHROME } from "./theme.ts";
 
 const WIDTH = 56;
 
@@ -58,7 +57,7 @@ export const TrendLine = <M>(
   const across = (index: number) => (index / (heights.length - 1)) * 100;
 
   return h.span
-    .class(cn(CHART_COLORS, "relative block h-5 w-full"))
+    .class("relative block h-5 w-full")
     .attr("title", title)
     .children(
       h.svg
