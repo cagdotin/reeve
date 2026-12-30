@@ -9,6 +9,7 @@ import { Label, LabeledField } from "@reeve/ui-next/field";
 import { TextInput } from "@reeve/ui-next/input";
 import { ChoiceSelect } from "@reeve/ui-next/select";
 import { writeTo } from "#api/book-data";
+import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
 import { Navigation } from "#navigation";
@@ -32,7 +33,7 @@ const AccountDialogMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Closed: {},
   SucceededCreateAccount: { account: Schema.String },
-  FailedCreateAccount: { message: Schema.String },
+  FailedCreateAccount: FailureSchema.fields,
 });
 
 export const AccountDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -76,7 +77,8 @@ export const AccountDialog = Html.component({
             ).pipe(
               Command.match({
                 onSuccess: ({ id }) => AccountDialogMessage.SucceededCreateAccount({ account: id }),
-                onFailure: ({ message }) => AccountDialogMessage.FailedCreateAccount({ message }),
+                onFailure: (problem) =>
+                  AccountDialogMessage.FailedCreateAccount(describeFailure(problem)),
               }),
             ),
           );

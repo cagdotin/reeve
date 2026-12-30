@@ -1,4 +1,5 @@
 import type { Rule, RuleAction, RuleCondition } from "@reeve/contract/catalog";
+import { accountLimits } from "@reeve/contract/rules";
 import { Match } from "effect";
 import { describeValue, fieldLabel, OP_LABELS, ruleValue, valueArity } from "./model.ts";
 import type { Names } from "./model.ts";
@@ -65,7 +66,7 @@ export const actionClause = (action: RuleAction, names: Names, format: Format): 
     }),
   );
 
-const clauseText = ({ lead, value }: Clause) => (value === "" ? lead : `${lead} ${value}`);
+export const clauseText = ({ lead, value }: Clause) => (value === "" ? lead : `${lead} ${value}`);
 
 export const ruleSentence = (rule: Rule, names: Names, format: Format): string => {
   const conditions = rule.conditions
@@ -77,4 +78,22 @@ export const ruleSentence = (rule: Rule, names: Names, format: Format): string =
     .join(" and ");
 
   return `If ${conditions === "" ? "nothing, which never matches" : conditions}, ${actions === "" ? "do nothing" : actions}`;
+};
+
+export const reachText = (
+  { conditions, conditionsOp }: Pick<Rule, "conditions" | "conditionsOp">,
+  names: Names,
+  format: Format,
+): string => {
+  const limits = accountLimits({ conditions, conditionsOp });
+
+  if (limits.length > 0) {
+    return `Applies only where ${limits
+      .map((each) => clauseText(conditionClause(each, names, format)))
+      .join(conditionsOp === "and" ? " and " : " or ")}.`;
+  }
+
+  return conditions.some(({ field }) => field === "account")
+    ? "Applies to every account: with Match any, its other conditions can match on any account."
+    : "Applies to every account.";
 };

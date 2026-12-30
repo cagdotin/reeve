@@ -1,7 +1,9 @@
+import { constNull } from "effect/Function";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { ToastProvider } from "effect/ui/kit";
 import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert } from "lucide";
+import { buttonClass } from "./button.ts";
 import { cn } from "./cn.ts";
 import { Icon } from "./icon.ts";
 
@@ -59,7 +61,16 @@ const icon = <M>(h: Html.H<M>, type: string | undefined) => {
         );
 };
 
-export const Toasts = <M>(h: Html.H<M>, toasts: ToastParts) =>
+export interface ToastAction<M> {
+  readonly label: string;
+  readonly message: M;
+}
+
+export const Toasts = <M>(
+  h: Html.H<M>,
+  toasts: ToastParts,
+  actionOf: (toast: string) => ToastAction<M> | null = constNull,
+) =>
   toasts
     .viewport(
       h.div.class(
@@ -68,33 +79,42 @@ export const Toasts = <M>(h: Html.H<M>, toasts: ToastParts) =>
     )
     .attr("data-slot", "toast-viewport")
     .children(
-      toasts.toasts.map((toast) =>
-        toasts
-          .root({ element: h.div.class(cn(TOAST)), toast })
-          .children(
-            h.div
-              .class(
-                "pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm",
-              )
-              .children(
-                h.div
-                  .class("flex gap-2")
-                  .children(
-                    icon(h, toast.type),
-                    h.div
-                      .class("flex flex-col gap-0.5")
-                      .children(
-                        toasts
-                          .title({ element: h.p.class("font-medium"), toast })
-                          .children(toast.title ?? ""),
-                        toast.description === undefined
-                          ? null
-                          : toasts
-                              .description({ element: h.p.class("text-muted-foreground"), toast })
-                              .children(toast.description),
-                      ),
-                  ),
-              ),
-          ),
-      ),
+      toasts.toasts.map((toast) => {
+        const action = actionOf(toast.id);
+
+        return toasts.root({ element: h.div.class(cn(TOAST)), toast }).children(
+          h.div
+            .class(
+              "pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm",
+            )
+            .children(
+              h.div
+                .class("flex gap-2")
+                .children(
+                  icon(h, toast.type),
+                  h.div
+                    .class("flex flex-col gap-0.5")
+                    .children(
+                      toasts
+                        .title({ element: h.p.class("font-medium"), toast })
+                        .children(toast.title ?? ""),
+                      toast.description === undefined
+                        ? null
+                        : toasts
+                            .description({ element: h.p.class("text-muted-foreground"), toast })
+                            .children(toast.description),
+                    ),
+                ),
+              action === null
+                ? null
+                : toasts
+                    .action({
+                      element: h.button.class(buttonClass()).attr("data-slot", "toast-action"),
+                      toast,
+                    })
+                    .on("click", action.message)
+                    .children(action.label),
+            ),
+        );
+      }),
     );

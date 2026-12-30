@@ -72,7 +72,7 @@ const Bands = <M>(h: Html.H<M>, { links, layout }: Scene, lit: number | null) =>
       }),
     );
 
-const Nodes = <M>(h: Html.H<M>, { nodes, layout, width, compact = false }: Scene) =>
+const Nodes = <M>(h: Html.H<M>, { nodes, layout, width, format, compact = false }: Scene) =>
   h.g.key("nodes").children(
     nodes.map(({ name, color, hidden, caption }, index) => {
       const box = layout.nodes[index];
@@ -106,12 +106,12 @@ const Nodes = <M>(h: Html.H<M>, { nodes, layout, width, compact = false }: Scene
             fill: CHROME.ink,
           })
           .children(name),
-        compact || caption === undefined
+        compact
           ? null
           : h.svgText
               .class("tabular-nums")
               .attrs({ ...place, y: px(middle + 14), "font-size": "11", fill: CHROME.tick })
-              .children(caption),
+              .children(caption ?? format(box.value)),
       );
     }),
   );

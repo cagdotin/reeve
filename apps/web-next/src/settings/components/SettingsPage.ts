@@ -1,14 +1,34 @@
-import { Schema } from "effect";
+import { Layer, Schema } from "effect";
+import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { BankSettings } from "#banks/components/BankSettings";
+import { DeleteBook } from "#books/services/DeleteBook";
+import { SetDefaultBook } from "#books/services/SetDefaultBook";
+import { UpdateBook } from "#books/services/UpdateBook";
+import { CopyText } from "#components/services/CopyText";
 import { AppRoute } from "#routes";
-import { DESTINATIONS, isTabAt } from "#shell/nav";
 import { Page } from "#shell/components/Page";
 import { SidebarLayer } from "#shell/components/SidebarLayer";
+import { DESTINATIONS, isTabAt } from "#shell/nav";
 import { pathOf } from "#shell/place";
+import { ServerAddress } from "../queries/ServerAddress.ts";
+import { AgentsSettings } from "./AgentsSettings.ts";
+import { AppearanceSettings } from "./AppearanceSettings.ts";
+import { BooksSettings } from "./BooksSettings.ts";
+import { GeneralSettings } from "./GeneralSettings.ts";
+import { SectionHead } from "./SectionHead.ts";
 
 const TABS = DESTINATIONS.find(({ id }) => id === "settings")?.tabs ?? [];
 
-export const SettingsPage = Html.component({
+const settingsLayer = Layer.mergeAll(
+  CopyText.layerBrowser,
+  DeleteBook.layer,
+  ServerAddress.layer,
+  SetDefaultBook.layer,
+  UpdateBook.layer,
+);
+
+const SettingsPageNoDeps = Html.component({
   name: "SettingsPage",
   props: Schema.Struct({ route: AppRoute.subset(["Settings"]) }),
   model: Schema.Null,
@@ -17,10 +37,21 @@ export const SettingsPage = Html.component({
   init: () => null,
   update: ($) => $.model,
   view: (h) => {
-    const path = pathOf(h.props.route);
+    const { route } = h.props;
+    const { section } = route.params;
+    const path = pathOf(route);
+    const title = TABS.find((tab) => isTabAt(tab, path))?.label ?? "Settings";
+
+    const sections = {
+      general: () => GeneralSettings(h, { key: section }),
+      books: () => BooksSettings(h, { key: section }),
+      banks: () => BankSettings(h, { key: section }),
+      appearance: () => AppearanceSettings(h, { key: section }),
+      agents: () => AgentsSettings(h, { key: section }),
+    };
 
     return Page(h, {
-      title: TABS.find((tab) => isTabAt(tab, path))?.label ?? "Settings",
+      title,
       width: "window",
       children: [
         SidebarLayer(h, {
@@ -41,10 +72,11 @@ export const SettingsPage = Html.component({
             ],
           },
         }),
-        h.p
-          .class("p-(--page-gutter) text-sm text-muted-foreground")
-          .children("This page is not ported yet."),
+        SectionHead(h, { props: { section, title } }),
+        sections[section](),
       ],
     });
   },
 });
+
+export const SettingsPage = SettingsPageNoDeps.pipe(Component.provide(settingsLayer));

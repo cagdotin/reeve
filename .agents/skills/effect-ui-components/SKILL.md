@@ -35,18 +35,32 @@ packages/ui-next/src/             the styled kit, one file per control, plus sty
 
 What already exists, so look before you build:
 
-| Need                                     | Use                                                                                  |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| The open book and its settings           | `reads: { book: OpenBook }`                                                          |
-| Header, rows, sorting, row menu, filters | `#components/table`, `#components/Facets`, `#components/facet-values`                |
-| A date range and its presets             | `#components/RangeChoice`, `#components/insights`                                    |
-| "Needs attention" strips                 | `#components/attention`                                                              |
-| The account scope                        | `#accounts/scope` (`scopeAt`, `scopeInput`, `scopeSearch`, `rescoped`), `ScopeNote`  |
-| A payee's rules inside a pane            | `#rules/components/PayeeRules`, `#rules/sentence`, `#rules/draft`                    |
-| Go to an address                         | `AppRoute.X.href(…)` in a link, `goToRoute(route)` or `replaceWith(route)` in update |
-| A toast                                  | `Notify.make({ title, type })`, `notifyFailure(problem)`                             |
-| A shortcut                               | a name in `KEYS` (`#keys/keys`), bound with `onKey(name, message)`                   |
-| A saved preference                       | a name in `PREFERENCE_KEYS`, `SavePreference`, `Preferences`                         |
+| Need                                     | Use                                                                                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| The open book and its settings           | `reads: { book: OpenBook }`                                                                                                            |
+| Header, rows, sorting, row menu, filters | `#components/table`, `#components/Facets`, `#components/facet-values`                                                                  |
+| A toolbar that is not a `FilterBar`      | `TableToolbar`, `TableSearch`, `TableFilterActions`, `FilterChip` (`#components/table`)                                                |
+| A phone's list of transactions           | `TransactionList` (`#register/components/transaction-list`)                                                                            |
+| A transaction opened from a figure       | `RecordEditor` (`#register/components/RecordEditor`) with `recordEditorLayer`; a schedule: `ScheduleRecord` with `scheduleRecordLayer` |
+| A pane's form                            | `PaneSection`, `PaneField`, `PaneFacts`, `Ident`, `PaneActions` (`#pane/form`)                                                         |
+| Fetch from a bank, with its toasts       | the `FetchFromBank` command (`#accounts/services/FetchFromBank`)                                                                       |
+| A date range and its presets             | `#components/RangeChoice`, `#components/insights`                                                                                      |
+| "Needs attention" strips                 | `#components/attention`                                                                                                                |
+| The account scope                        | `#accounts/scope` (`scopeAt`, `scopeInput`, `scopeSearch`, `rescoped`), `ScopeNote`                                                    |
+| A payee's rules inside a pane            | `#rules/components/PayeeRules`, `#rules/sentence`, `#rules/draft`                                                                      |
+| A transaction's rules inside a pane      | `#rules/components/TransactionRules`, with `transactionRulesLayer`                                                                     |
+| The rule editor, on any page             | `#rules/components/RuleEditor`, with `ruleEditorLayer` from `#rules/layers`                                                            |
+| Accounts, categories and payees by name  | `recordQueries`, `recordsOf` (`#rules/record-queries`), `namesOf`, `choicesOf`                                                         |
+| Rows a person adds and removes in a form | `#components/keyed-rows`                                                                                                               |
+| Money, or an amount edited in a cell     | `Money` and `AmountInput` in `#books/components`                                                                                       |
+| Pick a category                          | `#categories/components/CategorySelect`                                                                                                |
+| A note on a group, a month or an account | `#notes/components/NotesButton`                                                                                                        |
+| The records behind a figure              | `FigureRecordsList` in `#figures/components/figure-records`; Budget's `BudgetPane`                                                     |
+| Month names                              | `monthLabel` and `monthDays` (`#components/months`)                                                                                    |
+| Go to an address                         | `AppRoute.X.href(…)` in a link, `goToRoute(route)` or `replaceWith(route)` in update                                                   |
+| A toast                                  | `Notify.make({ title, type })`, `notifyFailure(problem)`                                                                               |
+| A shortcut                               | a name in `KEYS` (`#keys/keys`), bound with `onKey(name, message)`                                                                     |
+| A saved preference                       | a name in `PREFERENCE_KEYS`, `SavePreference`, `Preferences`                                                                           |
 
 ## 2. A page
 
@@ -84,7 +98,7 @@ The frame uses `FrameSlots` (`SlotOutlet` and `InSlot`) to move a page's own ele
 One `Pane` provider owns what is open, unsaved changes, saving, and the question asked before leaving. An editor reports to it and holds only its own draft.
 
 1. Name what the pane can show in the slice's `request.ts`: `definePane(RequestSchema)` over a `UiSchema.TaggedEnum`.
-2. Open it from `update`: `$.send(Pane, payeePane.open(request))`. A dialog that belongs to the page uses `openDialog`, so nothing takes the pane's place on screen.
+2. Open it from `update`: `$.send(Pane, payeePane.open(request))`. A second request is where closing goes back to, as from a payee's rule to the payee: `payeePane.open(rule, payee)`. A dialog that belongs to the page uses `openDialog`, so nothing takes the pane's place on screen.
 3. Draw it: `payeePane.shown(h.reads.pane)` is the request or `null`. Put `opened` in the child's key, so opening again starts a new draft.
 4. The editor draws `PaneFrame(h, { props: { title }, slots: { actions, body, footer } })`, with `PaneSection` and `PaneActions` from `#pane/form`.
 5. The editor talks to the pane:
@@ -121,7 +135,7 @@ A write has no `staleTime` or `tags`, and `invalidates: refreshesBook`.
 - Declare a read under `queries:` with its `args`. `inBook(book, query)` builds a read's input, `writeTo(book, payload)` a write's; an operation with an `id` in its address spells out `params`.
 - The `BookData` tag is what makes a change from the CLI, an agent or undo appear by itself. A read of a book without it goes stale.
 - Run a write with `$.run(X.make(input).pipe(Command.match({ onSuccess, onFailure })))`. Map both outcomes to Messages. A success that changes nothing here is `() => Component.noop`.
-- A failure's words come from `describeFailure(problem).message`. In a pane send it to `FailedSave`; elsewhere run `notifyFailure(problem)`.
+- A failure's Message holds `FailureSchema.fields` and is made with `describeFailure(problem)`, whose words are for a person; `notifyFailure` takes nothing else. In a pane send it to `FailedSave`; elsewhere run `notifyFailure(problem)`.
 - `h.isRunning(X)` says a write is running, for a button's `loading`.
 - Components never fetch. The contract and server are not edited to suit a page: say what is missing.
 
@@ -198,4 +212,9 @@ No library may need React, not even as a peer: `pnpm --filter @reeve/web-next wh
 - `Router.blocked` holds a navigation and `Router.Retry` lets it go on. Only `Pane` uses them.
 - A Scene test fails when anything it started is left unsettled. Read the list in its message: it names the step to add.
 - `h` has no SVG filter elements. The one filter, `#segments-goo`, is in `index.html`.
+- `AsyncResult.all(h.queries)` is an empty success, because `h.queries` has no keys of its own: name each query, `AsyncResult.all({ page: h.queries.page, … })`.
+- `init` has no `reads`: pass the book as a prop, or keep `null` in the Model and fall back in `view`.
+- A menu that must not hide the page behind it, because the page is still arriving, takes `modal: false`.
+- In a Story with queries, give `OpenBook` first, then `keepPending` or `loaded` each query, then the other providers.
+- A definition used by more than one file goes in its own (`register-page.ts`), with its view fragments beside it (`register-body.ts`) and `make` in the page.
 - `reads` with `onChange` runs when the shared value changes, not on the first value.

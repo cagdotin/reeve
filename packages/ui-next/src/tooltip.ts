@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import type { Component, View } from "effect/ui";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -43,14 +43,28 @@ type TooltipParts = Component.Headless.Parts<typeof TooltipState>;
 
 export interface TooltipOptions<M, R> {
   readonly key: string;
-  readonly text: string;
+  readonly text: string | readonly string[];
+  readonly list?: boolean;
   readonly hotkey?: string | undefined;
   readonly side?: TooltipSide;
   readonly align?: TooltipAlign;
   readonly sideOffset?: number;
   readonly disabled?: boolean;
+  readonly class?: string;
   readonly view: (trigger: TooltipParts["trigger"]) => View.Content<M, R>;
 }
+
+const lines = <M>(h: Html.H<M>, text: string | readonly string[], list: boolean) => {
+  if (Predicate.isString(text)) {
+    return text;
+  }
+
+  return list
+    ? h.ul
+        .class("grid gap-1 py-0.5 text-xs")
+        .children(text.map((line) => h.li.key(line).children(line)))
+    : h.div.children(text.map((line) => h.p.key(line).children(line)));
+};
 
 export const Tooltip = <M, R>(h: Html.H<M>, options: TooltipOptions<M, R>) =>
   TooltipState(h, {
@@ -74,16 +88,20 @@ export const Tooltip = <M, R>(h: Html.H<M>, options: TooltipOptions<M, R>) =>
                   cn(
                     "relative flex origin-(--transform-origin) text-balance rounded-md border bg-popover not-dark:bg-clip-padding px-2 py-1 text-popover-foreground text-xs shadow-md/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
                     FADE,
+                    options.class,
                   ),
                 ),
               )
               .attr("data-slot", "tooltip-popup")
               .children(
                 options.hotkey === undefined
-                  ? options.text
+                  ? lines(h, options.text, options.list === true)
                   : h.span
                       .class("flex items-center gap-2")
-                      .children(options.text, Kbd(h, "uppercase").children(options.hotkey)),
+                      .children(
+                        lines(h, options.text, options.list === true),
+                        Kbd(h, "uppercase").children(options.hotkey),
+                      ),
               ),
           ),
       ),

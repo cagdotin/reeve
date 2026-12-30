@@ -11,11 +11,43 @@ import { loadPart } from "./load-part.ts";
 import { AppRoute } from "./routes.ts";
 import type { AppRouteValue } from "./routes.ts";
 
+const BudgetPage = Component.lazy(
+  "BudgetPage",
+  loadPart(
+    () => import("#budget/components/BudgetPage"),
+    (module) => module.BudgetPage,
+  ),
+);
+
 const PayeesPage = Component.lazy(
   "PayeesPage",
   loadPart(
     () => import("#payees/components/PayeesPage"),
     (module) => module.PayeesPage,
+  ),
+);
+
+const RegisterPage = Component.lazy(
+  "RegisterPage",
+  loadPart(
+    () => import("#register/components/RegisterPage"),
+    (module) => module.RegisterPage,
+  ),
+);
+
+const RulesPage = Component.lazy(
+  "RulesPage",
+  loadPart(
+    () => import("#rules/components/RulesPage"),
+    (module) => module.RulesPage,
+  ),
+);
+
+const SchedulesPage = Component.lazy(
+  "SchedulesPage",
+  loadPart(
+    () => import("#schedules/components/SchedulesPage"),
+    (module) => module.SchedulesPage,
   ),
 );
 
@@ -32,6 +64,94 @@ const DocsPage = Component.lazy(
   loadPart(
     () => import("#docs/components/DocsPage"),
     (module) => module.DocsPage,
+  ),
+);
+
+const NetWorthPage = Component.lazy(
+  "NetWorthPage",
+  loadPart(
+    () => import("#reports/components/NetWorthPage"),
+    (module) => module.NetWorthPage,
+  ),
+);
+
+const AgeOfMoneyPage = Component.lazy(
+  "AgeOfMoneyPage",
+  loadPart(
+    () => import("#reports/components/AgeOfMoneyPage"),
+    (module) => module.AgeOfMoneyPage,
+  ),
+);
+
+const BalanceForecastPage = Component.lazy(
+  "BalanceForecastPage",
+  loadPart(
+    () => import("#reports/components/BalanceForecastPage"),
+    (module) => module.BalanceForecastPage,
+  ),
+);
+
+const BudgetAnalysisPage = Component.lazy(
+  "BudgetAnalysisPage",
+  loadPart(
+    () => import("#reports/components/BudgetAnalysisPage"),
+    (module) => module.BudgetAnalysisPage,
+  ),
+);
+
+const CalendarPage = Component.lazy(
+  "CalendarPage",
+  loadPart(
+    () => import("#reports/components/CalendarPage"),
+    (module) => module.CalendarPage,
+  ),
+);
+
+const CashFlowPage = Component.lazy(
+  "CashFlowPage",
+  loadPart(
+    () => import("#reports/components/CashFlowPage"),
+    (module) => module.CashFlowPage,
+  ),
+);
+
+const CrossoverPage = Component.lazy(
+  "CrossoverPage",
+  loadPart(
+    () => import("#reports/components/CrossoverPage"),
+    (module) => module.CrossoverPage,
+  ),
+);
+
+const SankeyPage = Component.lazy(
+  "SankeyPage",
+  loadPart(
+    () => import("#reports/components/SankeyPage"),
+    (module) => module.SankeyPage,
+  ),
+);
+
+const SpendingPage = Component.lazy(
+  "SpendingPage",
+  loadPart(
+    () => import("#reports/components/SpendingPage"),
+    (module) => module.SpendingPage,
+  ),
+);
+
+const SummaryPage = Component.lazy(
+  "SummaryPage",
+  loadPart(
+    () => import("#reports/components/SummaryPage"),
+    (module) => module.SummaryPage,
+  ),
+);
+
+const TagsPage = Component.lazy(
+  "TagsPage",
+  loadPart(
+    () => import("#reports/components/TagsPage"),
+    (module) => module.TagsPage,
   ),
 );
 
@@ -54,26 +174,26 @@ export const pageAt = <M>(h: Html.H<M>, shown: AppRouteValue) => {
 
   return AppRoute.match(shown, {
     Home: () => waiting("home", "Today"),
-    Budget: () => waiting("budget", "Budget"),
-    Register: () => waiting("register", "Transactions"),
+    Budget: (route) => BudgetPage(h, { props: { route }, fallback }),
+    Register: (route) => RegisterPage(h, { props: { route }, fallback }),
     Payees: (route) => PayeesPage(h, { props: { route }, fallback }),
-    Rules: () => waiting("rules", "Rules"),
-    Schedules: () => waiting("schedules", "Schedules"),
+    Rules: (route) => RulesPage(h, { props: { route }, fallback }),
+    Schedules: (route) => SchedulesPage(h, { props: { route }, fallback }),
     Reports: () => waiting("reports", "All reports"),
-    ReportAgeOfMoney: () => waiting("age-of-money", "Age of money"),
-    ReportBalanceForecast: () => waiting("balance-forecast", "Balance forecast"),
-    ReportBudgetAnalysis: () => waiting("budget-analysis", "Budget analysis"),
-    ReportCalendar: () => waiting("calendar", "Calendar"),
-    ReportCashFlow: () => waiting("cash-flow", "Cash flow"),
-    ReportCrossover: () => waiting("crossover", "Crossover"),
+    ReportAgeOfMoney: (route) => AgeOfMoneyPage(h, { props: { route }, fallback }),
+    ReportBalanceForecast: (route) => BalanceForecastPage(h, { props: { route }, fallback }),
+    ReportBudgetAnalysis: (route) => BudgetAnalysisPage(h, { props: { route }, fallback }),
+    ReportCalendar: (route) => CalendarPage(h, { props: { route }, fallback }),
+    ReportCashFlow: (route) => CashFlowPage(h, { props: { route }, fallback }),
+    ReportCrossover: (route) => CrossoverPage(h, { props: { route }, fallback }),
     ReportCustom: () => waiting("custom", "Custom report"),
     ReportFormula: () => waiting("formula", "Formula"),
     ReportMonteCarlo: () => waiting("monte-carlo", "Monte Carlo"),
-    ReportNetWorth: () => waiting("net-worth", "Net worth"),
-    ReportSankey: () => waiting("sankey", "Sankey"),
-    ReportSpending: () => waiting("spending", "Spending"),
-    ReportSummary: () => waiting("summary", "Summary"),
-    ReportTags: () => waiting("tags", "Tags"),
+    ReportNetWorth: (route) => NetWorthPage(h, { props: { route }, fallback }),
+    ReportSankey: (route) => SankeyPage(h, { props: { route }, fallback }),
+    ReportSpending: (route) => SpendingPage(h, { props: { route }, fallback }),
+    ReportSummary: (route) => SummaryPage(h, { props: { route }, fallback }),
+    ReportTags: (route) => TagsPage(h, { props: { route }, fallback }),
     ReportItems: () => waiting("items", "Item spending"),
     Receipts: () => waiting("receipts", "Receipts"),
     Receipt: () => waiting("receipt", "Receipt"),

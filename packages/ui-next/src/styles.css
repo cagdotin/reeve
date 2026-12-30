@@ -6,6 +6,14 @@
 @custom-variant desktop-mac (&:where([data-desktop="mac"] *));
 @custom-variant windowed-mac (&:where([data-desktop="mac"]:not([data-fullscreen]) *));
 
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
 @utility app-drag {
   -webkit-app-region: drag;
 
@@ -18,10 +26,28 @@
   -webkit-app-region: no-drag;
 }
 
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
 html:has(
     :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])[data-open],
     [data-slot="autocomplete-popup"][data-open]
   )
   .app-drag {
   -webkit-app-region: no-drag;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
 }

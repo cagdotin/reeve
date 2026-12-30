@@ -52,12 +52,21 @@ octodo (`~/code/octodo/apps/web`) is the reference for structure, and the guides
 - **Tests.** Story for `update`, Scene for a view, Play where the kit or data is involved, properties
   for rules. The browser suite keeps what needs a real browser: layout, scrolling, focus, dragging.
 
+- **Documents.** `vite.config.ts` compiles every file under `docs/` at build time with Effect UI's own
+  Markdown plugin, so no parser ships. The brand page's blocks (`<BrandHero />` on a line of its own)
+  are read as its `::BrandHero` islands: `src/docs/brand/vocabulary.ts` names them, and an unknown one
+  fails the build.
+- **The page's `<head>`** comes from `App.ts`. Effect UI skips the `head` of a component that is only
+  provided, such as `Theme`.
+
 ## The end
 
 1. Every browser test passes against `apps/web-next`, the Purchases ones on a build with the flag on.
 2. `apps/web-next` and `packages/ui-next` take the names `apps/web` and `packages/ui`.
-3. The React folders, their dependencies, React Doctor, `oxlint.react.config.ts`, `lint:react`,
+3. `docs/brand/README.mdx` becomes `README.md` with `::Name` blocks, and `pnpm brand:generate` writes
+   the kit's zip and the icons into the new app's `public/`, which holds copies until then.
+4. The React folders, their dependencies, React Doctor, `oxlint.react.config.ts`, `lint:react`,
    `typecheck:react`, `reactFolders`, `exemptUntilReactIsGone` and this page are deleted together.
-4. No manifest, lockfile entry, import or `.tsx` file names React, and a check in `pnpm check:rules`
+5. No manifest, lockfile entry, import or `.tsx` file names React, and a check in `pnpm check:rules`
    keeps it that way.
-5. `docs/architecture.md`, `docs/rules/` and `AGENTS.md` describe the new app.
+6. `docs/architecture.md`, `docs/rules/` and `AGENTS.md` describe the new app.

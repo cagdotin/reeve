@@ -27,7 +27,7 @@ const VARIANTS = {
 export interface PageAlertOptions<M, R> {
   readonly key: string;
   readonly variant: keyof typeof VARIANTS;
-  readonly title: string;
+  readonly title: string | View.Content<M>;
   readonly description?: string | undefined;
   readonly action?: View.Content<M, R>;
   readonly inPane?: boolean;

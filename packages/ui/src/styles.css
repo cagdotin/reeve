@@ -187,6 +187,16 @@
   /* Tinted fills behind a colored figure, and the short marker over the active tab. */
   --positive-pill: #dcefe6;
   --negative-pill: #f8e1e5;
+  --chart-1: #262626;
+  --chart-2: #c9603f;
+  --chart-3: #4a5bc0;
+  --chart-4: #2a8d6a;
+  --chart-5: #b9791a;
+  --chart-6: #b8527f;
+  --chart-7: #6f7a1a;
+  --chart-8: #6a55b5;
+  --chart-grid: #ebebeb;
+  --chart-axis: #e5e5e5;
   --mark: #4a5bc0;
   --glass: rgb(255 255 255 / 86%);
   --glass-edge: rgb(0 0 0 / 8%);
@@ -230,6 +240,16 @@
   --warning-foreground: #e7c07a;
   --positive-pill: #1a2623;
   --negative-pill: #28171d;
+  --chart-1: #f2f2f2;
+  --chart-2: #e8967b;
+  --chart-3: #7b84e0;
+  --chart-4: #6dbc98;
+  --chart-5: #e1b56b;
+  --chart-6: #d982a8;
+  --chart-7: #c3c77a;
+  --chart-8: #9a8ae0;
+  --chart-grid: #1f2025;
+  --chart-axis: #2a2b30;
   --mark: #7b9edd;
   --glass: rgb(38 38 43 / 78%);
   --glass-edge: rgb(255 255 255 / 9%);

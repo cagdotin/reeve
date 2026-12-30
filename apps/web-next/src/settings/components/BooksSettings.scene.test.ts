@@ -1,0 +1,51 @@
+import { describe, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { Component } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { ReturnFocus } from "@reeve/ui-next/return-focus";
+import { OpenBook } from "#books/components/OpenBook";
+import { DeleteBook } from "#books/services/DeleteBook";
+import { SwitchBook } from "#books/services/SwitchBook";
+import { book } from "#testing/fixtures";
+import { BooksSettings } from "./BooksSettings.ts";
+
+const button = (name: string) => HtmlLocator.role("button", { name });
+
+const second = HtmlScene.make(BooksSettings, {}).pipe(
+  Effect.map((scene) =>
+    scene
+      .shared(OpenBook, { ...book, id: "b9" })
+      .loaded("books", [{ id: "b2", name: "Second", file: "/tmp/b2.sqlite" }])
+      .expectMount(ReturnFocus({ open: false })),
+  ),
+);
+
+const confirm = HtmlLocator.role("alertdialog", { name: "Delete Second?" });
+
+describe("the books on this computer", () => {
+  it.effect("asks before deleting a book, and closes once it is gone", () =>
+    Effect.gen(function* deletes() {
+      const scene = yield* second;
+
+      scene
+        .click(button("Delete"))
+        .expectNone()
+        .expect(confirm)
+        .toExist()
+        .click(button("Delete book"))
+        .expectExact(DeleteBook.make({ params: { id: "b2" } }))
+        .resolve(DeleteBook, { deleted: "b2" });
+    }),
+  );
+
+  it.effect("opens another book on its budget", () =>
+    Effect.gen(function* opens() {
+      const scene = yield* second;
+
+      scene
+        .click(button("Open"))
+        .expectExact(SwitchBook.make({ book: "b2", to: "/budget" }))
+        .resolve(SwitchBook, Component.noop);
+    }),
+  );
+});

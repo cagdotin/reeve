@@ -1,25 +1,33 @@
 import { Effect, Random, Schema } from "effect";
 import { Command } from "effect/ui";
 import { Toaster } from "@reeve/ui-next/toasts";
-import { describeFailure } from "#api/failure";
+import type { Failure } from "#api/failure";
 
-const ToastKindSchema = Schema.Literals(["success", "error", "info"]);
+const ToastKindSchema = Schema.Literals(["success", "error", "info", "warning"]);
+
+export const ToastSchema = Schema.Struct({
+  title: Schema.String,
+  type: Schema.optional(ToastKindSchema),
+  description: Schema.optional(Schema.String),
+});
+
+export type Toast = typeof ToastSchema.Type;
 
 export class Notify extends Command.Service<Notify>()("toasts/Notify", {
-  args: { title: Schema.String, type: Schema.optional(ToastKindSchema) },
+  args: ToastSchema.fields,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* notifyLayer() {
       const toaster = yield* Toaster;
 
-      return Effect.fnUntraced(function* notify({ title, type }) {
+      return Effect.fnUntraced(function* notify({ description, title, type }) {
         const id = `toast-${yield* Random.nextInt}`;
 
-        yield* toaster.add({ id, title, type });
+        yield* toaster.add({ id, title, type, description });
       });
     }),
   );
 }
 
-export const notifyFailure = (problem: { readonly message: string }) =>
-  Notify.make({ title: describeFailure(problem).message, type: "error" });
+export const notifyFailure = ({ message }: Failure) =>
+  Notify.make({ title: message, type: "error" });

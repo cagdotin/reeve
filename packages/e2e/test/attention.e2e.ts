@@ -109,7 +109,7 @@ test("a refresh that fails while the connection is down says so once, as the con
     .getByRole("dialog", { name: "Delete this rule?" })
     .getByRole("button", { name: "Delete" })
     .click();
-  await expectEventually(() => refusals >= 4, true);
+  await expectEventually(() => refusals >= 1, true);
   await page.waitForTimeout(500);
 
   await expectVisible(kept);

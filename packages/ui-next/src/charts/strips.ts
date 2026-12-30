@@ -5,7 +5,7 @@ import { Tooltip } from "../tooltip.ts";
 import { flowPaths } from "./geometry/spark.ts";
 import type { FlowStep } from "./geometry/spark.ts";
 import { Swatch } from "./parts.ts";
-import { CHART_COLORS, CHROME, seriesColor } from "./theme.ts";
+import { CHROME, seriesColor } from "./theme.ts";
 
 const share = (value: number, most: number) => `${most <= 0 ? 0 : (value / most) * 100}%`;
 
@@ -55,7 +55,7 @@ export const mostOf = <M>(bars: readonly RankedBar<M>[]) =>
 export const RankedBars = <M>(h: Html.H<M>, bars: readonly RankedBar<M>[]) => {
   const most = mostOf(bars);
 
-  return h.ol.class(cn(CHART_COLORS, "grid gap-px")).children(
+  return h.ol.class("grid gap-px").children(
     bars.map((bar) => {
       const row = h.button
         .class(
@@ -121,7 +121,7 @@ const totalOf = (parts: readonly BarPart[]) => {
 export const MonthBars = <M>(h: Html.H<M>, bars: readonly MonthBar<M>[]) => {
   const most = Math.max(1, ...bars.map((bar) => totalOf(bar.parts)));
 
-  return h.div.class(cn(CHART_COLORS, "flex h-32 items-end gap-1")).children(
+  return h.div.class("flex h-32 items-end gap-1").children(
     bars.map((bar) =>
       Tooltip(h, {
         key: bar.key,
@@ -173,7 +173,7 @@ export const SplitBar = <M>(h: Html.H<M>, parts: readonly BarPart[]) =>
   parts.length < 2 || parts.some((part) => part.value <= 0)
     ? null
     : h.span
-        .class(cn(CHART_COLORS, "flex h-2 gap-px overflow-hidden rounded-full"))
+        .class("flex h-2 gap-px overflow-hidden rounded-full")
         .attr("aria-hidden", "true")
         .children(
           parts.map(({ key, value, slot }) =>
@@ -185,13 +185,7 @@ export const FlowStrip = <M>(h: Html.H<M>, steps: readonly FlowStep[], className
   const { width, passing, waiting } = flowPaths(steps);
 
   return h.svg
-    .class(
-      cn(
-        CHART_COLORS,
-        "pointer-events-none absolute inset-x-0 top-0 h-14 w-full @max-xl:hidden",
-        className,
-      ),
-    )
+    .class(cn("pointer-events-none absolute inset-x-0 top-0 h-14 w-full @max-xl:hidden", className))
     .attrs({ "aria-hidden": "true", viewBox: `0 0 ${width} 100`, preserveAspectRatio: "none" })
     .children(
       waiting.map((path) => h.path.key(path).class("fill-muted-foreground/25").attr("d", path)),
@@ -240,7 +234,7 @@ export const CalendarMonth = <M>(h: Html.H<M>, options: CalendarMonthOptions<M>)
       .children(strip(seriesColor(0), day.income), strip(CHROME.out, day.expense)),
   ];
 
-  return h.div.class(cn(CHART_COLORS, "grid min-w-0 content-start gap-1.5")).children(
+  return h.div.class("grid min-w-0 content-start gap-1.5").children(
     h.div
       .class("flex items-baseline justify-between gap-2")
       .children(

@@ -3,7 +3,7 @@ import type { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui-next/button";
 import { cn } from "@reeve/ui-next/cn";
 import { Icon } from "@reeve/ui-next/icon";
-import { ArrowDown, ArrowUp, Ellipsis, Search } from "@reeve/ui-next/icons";
+import { ArrowDown, ArrowUp, Ellipsis, Search, X } from "@reeve/ui-next/icons";
 import { TextInput } from "@reeve/ui-next/input";
 import { Menu } from "@reeve/ui-next/menu";
 import type { MenuGroup } from "@reeve/ui-next/menu";
@@ -41,6 +41,9 @@ export const TableRow = <M, C extends View.Children<M>>(
             .on("click", onOpen),
       ...children,
     );
+
+export const TableSection = <M>(h: Html.H<M>) =>
+  h.div.class("flex h-7 items-center border-b px-3 text-xs text-muted-foreground");
 
 export const TableEmpty = <M>(h: Html.H<M>, text: string) =>
   h.p.class("p-10 text-center text-sm text-muted-foreground").children(text);
@@ -104,6 +107,48 @@ export const SortHeader = <M, Key extends string>(
     .children(label, active ? Icon(h, sort.descending ? ArrowDown : ArrowUp, "size-3") : null);
 };
 
+export const TableToolbar = <M>(h: Html.H<M>) =>
+  h.div.class("flex min-h-11 flex-wrap items-center gap-1.5 border-b px-3 py-1.5");
+
+export interface TableSearchOptions<M> {
+  readonly label: string;
+  readonly query: string;
+  readonly onQuery: (query: string) => M;
+}
+
+export const TableSearch = <M>(h: Html.H<M>, options: TableSearchOptions<M>) =>
+  h.div.class("relative w-64 shrink-0 @max-md:w-40 max-md:w-full max-md:basis-full").children(
+    Icon(
+      h,
+      Search,
+      "pointer-events-none absolute start-2.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground",
+    ),
+    TextInput(h, {
+      type: "search",
+      label: options.label,
+      placeholder: "Search",
+      class: "*:data-[slot=input]:ps-8",
+      value: options.query,
+      onUpdate: options.onQuery,
+    }),
+  );
+
+export const TableFilterActions = <M>(h: Html.H<M>) =>
+  h.div.class("ms-auto flex flex-wrap items-center justify-end gap-1.5 max-md:ms-0");
+
+export interface FilterChipOptions<M> {
+  readonly label: string;
+  readonly clearLabel: string;
+  readonly onClear: M;
+}
+
+export const FilterChip = <M>(h: Html.H<M>, options: FilterChipOptions<M>) =>
+  Button(h, { variant: "outline" })
+    .key(options.clearLabel)
+    .attr("aria-label", options.clearLabel)
+    .on("click", options.onClear)
+    .children(options.label, Icon(h, X));
+
 export interface FilterBarOptions<M, C, R> {
   readonly testId: string;
   readonly search: string;
@@ -125,31 +170,19 @@ export const FilterBar = <M, C extends View.Children<M>, R = never>(
     .class("sticky top-(--sticky-top) z-20 bg-background")
     .attr("data-testid", options.testId)
     .children(
-      h.div.class("flex min-h-11 flex-wrap items-center gap-1.5 border-b px-3 py-1.5").children(
-        h.div.class("relative w-64 shrink-0 @max-md:w-40 max-md:w-full max-md:basis-full").children(
-          Icon(
-            h,
-            Search,
-            "pointer-events-none absolute start-2.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground",
-          ),
-          TextInput(h, {
-            type: "search",
-            label: options.search,
-            placeholder: "Search",
-            class: "*:data-[slot=input]:ps-8",
-            value: options.query,
-            onUpdate: options.onQuery,
-          }),
+      TableToolbar(h).children(
+        TableSearch(h, {
+          label: options.search,
+          query: options.query,
+          onQuery: options.onQuery,
+        }),
+        TableFilterActions(h).children(
+          ...options.filters,
+          h.span
+            .class("text-xs text-muted-foreground tabular-nums")
+            .children(`${options.shown} of ${options.total}`),
+          options.range ?? null,
         ),
-        h.div
-          .class("ms-auto flex flex-wrap items-center justify-end gap-1.5 max-md:ms-0")
-          .children(
-            ...options.filters,
-            h.span
-              .class("text-xs text-muted-foreground tabular-nums")
-              .children(`${options.shown} of ${options.total}`),
-            options.range ?? null,
-          ),
       ),
       options.head,
     );

@@ -7,7 +7,7 @@ import {
   expectVisible,
   test,
 } from "../src/fixtures.ts";
-import { present } from "../src/steps.ts";
+import { inOrder, present } from "../src/steps.ts";
 
 test("budgeting an amount to a category takes it from To Budget", async ({ app }) => {
   const { page, run } = app;
@@ -184,11 +184,98 @@ test("the budget fills the window beside the rail", async ({ app }) => {
     () =>
       page.evaluate(() => {
         const main = document.querySelector("main");
+        const room = main?.closest('[data-slot="page"]');
 
-        return main?.parentElement === null || main?.parentElement === undefined
+        return main === null || room === null || room === undefined
           ? null
-          : Math.round(main.parentElement.clientWidth - main.clientWidth);
+          : Math.round(room.clientWidth - main.clientWidth);
       }),
     0,
   );
+});
+
+test("a row moves with the keyboard, and Escape puts it back", async ({ app }) => {
+  const { page, run } = app;
+  await run("create_account", { name: "Checking", balance: 100_000 });
+  const groups = await run("list_categories", {});
+  const [first, second] = present(groups.find((group) => !group.isIncome)).categories;
+
+  const order = async () => {
+    const after = await run("list_categories", {});
+
+    return present(after.find((group) => !group.isIncome))
+      .categories.slice(0, 2)
+      .map(({ id }) => id);
+  };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${app.url}/budget`);
+  const handle = page.getByRole("button", { name: `Move ${present(first).name}`, exact: true });
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await expectVisible(page.locator('[data-slot="drag-label"]'));
+  await inOrder([1, 2, 3, 4], () => page.keyboard.press("ArrowDown"));
+  await expectVisible(page.locator('[data-slot="drop-line"]'));
+  await page.keyboard.press("Escape");
+  await expectVisible(page.getByText(`Cancelled moving ${present(first).name}.`));
+  await expectEventually(order, [present(first).id, present(second).id]);
+
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await expectVisible(page.locator('[data-slot="drag-label"]'));
+  await inOrder([1, 2, 3, 4], () => page.keyboard.press("ArrowDown"));
+  await page.keyboard.press("Space");
+  await expectEventually(order, [present(second).id, present(first).id]);
+});
+
+test("a group's note opens from its card, is saved on leaving, and marks the row", async ({
+  app,
+}) => {
+  const { page, run } = app;
+  await run("create_account", { name: "Checking", balance: 100_000 });
+  const groups = await run("list_categories", {});
+  const { id, name } = present(groups.find((group) => !group.isIncome));
+
+  await page.goto(`${app.url}/budget`);
+  await page.getByText(name, { exact: true }).first().hover();
+  await page.getByRole("button", { name: `${name} options`, exact: true }).click();
+  await page.getByRole("button", { name: "Add note…" }).click();
+  await page.getByPlaceholder("Notes").fill("Keep an eye on this");
+  await page.keyboard.press("Escape");
+  await expectVisible(page.getByRole("button", { name: "Edit note", exact: true }));
+  await expectEventually(async () => {
+    const after = await run("list_categories", {});
+
+    return after.find((group) => group.id === id)?.notes;
+  }, "Keep an eye on this");
+});
+
+test("an overspent category is covered from another", async ({ app }) => {
+  const { page, run } = app;
+  const checking = await run("create_account", { name: "Checking", balance: 100_000 });
+  const month = currentMonth();
+  const groups = await run("list_categories", {});
+  const [first, second] = present(groups.find((group) => !group.isIncome)).categories;
+  await run("set_budget", { month, category: present(second).id, amount: 9000 });
+  await run("create_transaction", {
+    account: checking.id,
+    date: today(),
+    amount: -2500,
+    category: present(first).id,
+  });
+
+  await page.goto(`${app.url}/budget`);
+
+  const balance = (name: string) =>
+    page.getByRole("button", { name: `${name} balance`, exact: true });
+
+  await expectText(balance(present(first).name), "-25.00");
+  await balance(present(first).name).click();
+  await page.getByRole("menuitem", { name: "Cover overspending" }).click();
+  const dialog = page.getByRole("dialog", { name: `Cover ${present(first).name}'s overspending` });
+  await dialog.getByRole("combobox", { name: "From" }).click();
+  await page.getByRole("option", { name: present(second).name, exact: true }).click();
+  await dialog.getByRole("button", { name: "Cover", exact: true }).click();
+  await expectText(balance(present(first).name), "0.00");
+  await expectText(balance(present(second).name), "65.00");
 });

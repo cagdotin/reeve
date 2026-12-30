@@ -6,7 +6,6 @@ import { cn } from "../cn.ts";
 import type { Box } from "./geometry/bars.ts";
 import { tooltipTransform } from "./geometry/hit.ts";
 import type { Point } from "./geometry/path.ts";
-import { CHART_COLORS } from "./theme.ts";
 
 export const ChartReport = UiSchema.TaggedEnum({
   Resized: { width: Schema.Finite, height: Schema.Finite },
@@ -250,7 +249,6 @@ export const ChartFrame = <M, R, S>(
         .attr("data-slot", "chart")
         .class(
           cn(
-            CHART_COLORS,
             "relative min-h-0 min-w-0 transition-opacity",
             options.busy === true && "opacity-60",
             options.class,

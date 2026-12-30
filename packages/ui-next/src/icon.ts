@@ -46,12 +46,12 @@ export const Icon = <M>(h: Html.H<M>, icon: IconData, className?: string) =>
       ),
     );
 
-const TICK = "M5.252 12.7 10.2 18.63 18.748 5.37";
+interface MarkLook {
+  readonly class?: string;
+  readonly strokeWidth?: string;
+}
 
-export const Tick = <M>(
-  h: Html.H<M>,
-  { class: className, strokeWidth = "2" }: { class?: string; strokeWidth?: string } = {},
-) =>
+const mark = <M>(h: Html.H<M>, path: string, { class: className, strokeWidth = "2" }: MarkLook) =>
   h.svg
     .class(className)
     .attrs({
@@ -65,4 +65,9 @@ export const Tick = <M>(
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
     })
-    .children(h.path.attr("d", TICK));
+    .children(h.path.attr("d", path));
+
+export const Tick = <M>(h: Html.H<M>, look: MarkLook = {}) =>
+  mark(h, "M5.252 12.7 10.2 18.63 18.748 5.37", look);
+
+export const Dash = <M>(h: Html.H<M>, look: MarkLook = {}) => mark(h, "M5.252 12h13.496", look);

@@ -128,7 +128,7 @@ const pull = (
       }),
     );
 
-    if (total > 0) {
+    if (total !== 0) {
       node.y += (weighted / total - middleOf(node)) * strength;
     }
   }

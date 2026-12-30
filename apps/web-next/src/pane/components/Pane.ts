@@ -3,7 +3,7 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 const ExitSchema = UiSchema.TaggedEnum({
-  Opening: { request: Schema.Unknown, inDialog: Schema.Boolean },
+  Opening: { request: Schema.Unknown, back: Schema.Unknown, inDialog: Schema.Boolean },
   Closing: {},
   Leaving: { attempt: Router.Attempt },
 });
@@ -11,7 +11,11 @@ const ExitSchema = UiSchema.TaggedEnum({
 type Exit = typeof ExitSchema.Type;
 
 export const PaneMessage = UiSchema.TaggedEnum({
-  RequestedOpen: { request: Schema.Unknown, inDialog: Schema.Boolean },
+  RequestedOpen: {
+    request: Schema.Unknown,
+    inDialog: Schema.Boolean,
+    back: Schema.optionalKey(Schema.Unknown),
+  },
   RequestedClose: {},
   AttemptedNavigation: { attempt: Router.Attempt },
   KeptEditing: {},
@@ -27,6 +31,7 @@ export const PaneMessage = UiSchema.TaggedEnum({
 
 const PaneModelSchema = Schema.Struct({
   request: Schema.Unknown,
+  back: Schema.Unknown,
   inDialog: Schema.Boolean,
   opened: Schema.Finite,
   dirty: Schema.Boolean,
@@ -39,6 +44,8 @@ const PaneModelSchema = Schema.Struct({
 type PaneModel = typeof PaneModelSchema.Type;
 
 const settled = { dirty: false, saving: false, saveAsked: false, asking: null, error: null };
+
+const shut = { request: null, back: null };
 
 const isOpen = ({ request }: Pick<PaneModel, "request">) => request !== null;
 
@@ -85,13 +92,19 @@ type Step = Parameters<typeof take>[0];
 
 const leaveBy = ($: Step, exit: Exit) =>
   ExitSchema.match(exit, {
-    Opening: ({ inDialog, request }) =>
-      $.evolve({ ...settled, request, inDialog, opened: (opened) => opened + 1 }),
-    Closing: () => $.evolve({ ...settled, request: null }),
+    Opening: ({ back, inDialog, request }) =>
+      $.evolve({ ...settled, request, back, inDialog, opened: (opened) => opened + 1 }),
+    Closing: () =>
+      $.model.back === null
+        ? $.evolve({ ...settled, request: null })
+        : $.evolve({
+            ...settled,
+            request: $.model.back,
+            back: null,
+            opened: (opened) => opened + 1,
+          }),
     Leaving: ({ attempt }) =>
-      $.evolve({ ...settled, request: null }).run(
-        Router.Retry.make({ attempt }).pipe(Command.asNoop),
-      ),
+      $.evolve({ ...settled, ...shut }).run(Router.Retry.make({ attempt }).pipe(Command.asNoop)),
   });
 
 const askFirst = ($: Step, exit: Exit) => {
@@ -103,11 +116,11 @@ const askFirst = ($: Step, exit: Exit) => {
 };
 
 export const Pane = PaneDefinition.make({
-  init: () => ({ ...settled, request: null, inDialog: false, opened: 0 }),
+  init: () => ({ ...settled, ...shut, inDialog: false, opened: 0 }),
   update: ($, message) =>
     PaneMessage.match(message, {
-      RequestedOpen: ({ inDialog, request }) =>
-        askFirst($, ExitSchema.Opening({ inDialog, request })),
+      RequestedOpen: ({ back = null, inDialog, request }) =>
+        askFirst($, ExitSchema.Opening({ back, inDialog, request })),
       RequestedClose: () => (isOpen($.model) ? askFirst($, ExitSchema.Closing()) : $.model),
       AttemptedNavigation: ({ attempt }) => askFirst($, ExitSchema.Leaving({ attempt })),
       KeptEditing: () => ($.model.saving ? $.model : $.evolve({ asking: null })),
@@ -120,7 +133,7 @@ export const Pane = PaneDefinition.make({
       FailedSave: ({ message: error }) =>
         $.evolve({ saving: false, saveAsked: false, asking: null, error }),
       ChangedReports: ({ dirty }) => $.evolve({ dirty }),
-      LeftPage: () => (isOpen($.model) ? $.evolve({ ...settled, request: null }) : $.model),
+      LeftPage: () => (isOpen($.model) ? $.evolve({ ...settled, ...shut }) : $.model),
     }),
   subscriptions: ({ model }) => [
     isGuarded(model)
@@ -133,7 +146,8 @@ export const definePane = <A>(schema: Schema.Codec<A, unknown>) => {
   const isRequest = Schema.is(schema);
 
   return {
-    open: (request: A) => PaneMessage.RequestedOpen({ request, inDialog: false }),
+    open: (request: A, back: A | null = null) =>
+      PaneMessage.RequestedOpen({ request, back, inDialog: false }),
     openDialog: (request: A) => PaneMessage.RequestedOpen({ request, inDialog: true }),
     shown: ({ request }: { readonly request: unknown }): A | null =>
       isRequest(request) ? request : null,

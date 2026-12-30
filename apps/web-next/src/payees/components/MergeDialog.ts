@@ -8,6 +8,7 @@ import { Label } from "@reeve/ui-next/field";
 import { Picker } from "@reeve/ui-next/picker";
 import { RadioGroup } from "@reeve/ui-next/radio-group";
 import { writeTo } from "#api/book-data";
+import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { Pane, PaneMessage } from "#pane/components/Pane";
@@ -21,7 +22,7 @@ const MergeDialogMessage = UiSchema.TaggedEnum({
   ToggledFollow: { follow: Schema.Boolean },
   ClickedMerge: { target: Schema.String },
   Closed: {},
-  FailedMerge: { message: Schema.String },
+  FailedMerge: FailureSchema.fields,
 });
 
 const countIn = (everyone: readonly Payee[]) => {
@@ -66,7 +67,7 @@ export const MergeDialog = Html.component({
         ).pipe(
           Command.match({
             onSuccess: () => MergeDialogMessage.Closed(),
-            onFailure: ({ message }) => MergeDialogMessage.FailedMerge({ message }),
+            onFailure: (problem) => MergeDialogMessage.FailedMerge(describeFailure(problem)),
           }),
         ),
       ),

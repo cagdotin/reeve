@@ -8,6 +8,7 @@ import { Label } from "@reeve/ui-next/field";
 import { Picker } from "@reeve/ui-next/picker";
 import { RadioGroup } from "@reeve/ui-next/radio-group";
 import { writeTo } from "#api/book-data";
+import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { notifyFailure } from "#toasts/services/Notify";
@@ -21,7 +22,7 @@ const SuggestedGroupMessage = UiSchema.TaggedEnum({
   UpdatedInto: { text: Schema.String },
   ClickedApart: {},
   ClickedMerge: {},
-  FailedChange: { message: Schema.String },
+  FailedChange: FailureSchema.fields,
 });
 
 const SuggestedGroupModel = Schema.Struct({
@@ -50,8 +51,8 @@ const choiceOf = (
 
 const reported = {
   onSuccess: () => Component.noop,
-  onFailure: ({ message }: { readonly message: string }) =>
-    SuggestedGroupMessage.FailedChange({ message }),
+  onFailure: (problem: { readonly message: string }) =>
+    SuggestedGroupMessage.FailedChange(describeFailure(problem)),
 };
 
 export const SuggestedGroup = Html.component({

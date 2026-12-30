@@ -5,6 +5,8 @@ import { IdsParam, JsonParam, MonthParam, TextParam } from "./search-params.ts";
 
 export const SETTINGS_IDS = ["general", "books", "banks", "appearance", "agents"] as const;
 
+export type SettingsId = (typeof SETTINGS_IDS)[number];
+
 const PRODUCT_TABS = ["unassigned", "changes"] as const;
 
 const explored = {

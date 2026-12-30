@@ -612,17 +612,7 @@ const Flow = (h: H, compact: boolean) => {
     class: compact ? "h-48" : "h-128",
     compact,
     format: money,
-    nodes: FLOW_NODES.map(({ name }, index) => {
-      const arriving = FLOW_LINKS.filter((link) => link.target === index);
-      const leaving = FLOW_LINKS.filter((link) => link.source === index);
-      const total = (links: typeof arriving) => links.reduce((all, link) => all + link.value, 0);
-
-      return {
-        name,
-        color: flowColor(index),
-        caption: money(Math.max(total(arriving), total(leaving))),
-      };
-    }),
+    nodes: FLOW_NODES.map(({ name }, index) => ({ name, color: flowColor(index) })),
     links: FLOW_LINKS.map(({ source, target, value, from }) => ({
       source,
       target,

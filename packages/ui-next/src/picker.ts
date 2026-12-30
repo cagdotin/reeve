@@ -7,12 +7,14 @@ import { ChoiceSchema, exactMatch, indent, labelOf } from "./choice.ts";
 import { cn } from "./cn.ts";
 import { Input, inputClass } from "./input.ts";
 import { FADE, layerClass, PANEL } from "./layer.ts";
+import { PassEscapeOn } from "./pass-escape.ts";
 import { ScrollArea } from "./scroll-area.ts";
 
 const PickerMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
   UpdatedText: { value: Schema.String },
+  PressedEscape: {},
 });
 
 export const PickerEvents = UiSchema.TaggedEnum({ Updated: { value: Schema.String } });
@@ -39,6 +41,7 @@ export const Picker = Html.component({
     RequestedOpen: ($) => $.evolve({ open: true }),
     RequestedClose: ($) => $.evolve({ open: false }),
     UpdatedText: ($, { value }) => $.emit(PickerEvents.Updated({ value })),
+    PressedEscape: ($) => $.run(PassEscapeOn.make()),
   },
   view: (h, model) => {
     const depths = new Map(h.props.items.map((item) => [item.value, item.depth]));
@@ -62,13 +65,19 @@ export const Picker = Html.component({
         RequestedOpen: () => PickerMessage.RequestedOpen(),
         RequestedClose: () => PickerMessage.RequestedClose(),
         Updated: ({ reason, value }) =>
-          reason === "escape-key" ? undefined : PickerMessage.UpdatedText({ value }),
+          reason === "escape-key"
+            ? PickerMessage.PressedEscape()
+            : PickerMessage.UpdatedText({ value }),
         Highlighted: constUndefined,
         Settled: constUndefined,
       },
       view: (autocomplete) =>
         autocomplete
-          .inputGroup(h.div.class("relative w-full text-foreground has-disabled:opacity-64"))
+          .inputGroup(
+            h.div
+              .class("relative w-full text-foreground has-disabled:opacity-64")
+              .attr("data-escape-from", ""),
+          )
           .children(
             Input(
               h,
@@ -87,7 +96,7 @@ export const Picker = Html.component({
                     cn(
                       PANEL,
                       FADE,
-                      "max-h-[min(var(--available-height),23rem)] min-w-[max(var(--anchor-width),14rem)] max-w-(--available-width) flex-col",
+                      "max-h-[min(var(--available-height),calc(23rem+2px))] min-w-56 max-w-(--available-width) flex-col",
                     ),
                   ),
                 )

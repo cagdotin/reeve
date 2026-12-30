@@ -43,17 +43,17 @@ export const QueryBody = <M, A, R>(
   );
 };
 
-export interface PageOptions<M, C, R> {
+export interface PageOptions<M, C, R, A> {
   readonly title: string;
   readonly width?: keyof typeof MAIN;
   readonly context?: View.Content<M, R>;
-  readonly actions?: View.Content<M, R>;
+  readonly actions?: View.Content<M, A>;
   readonly children: C;
 }
 
-export const Page = <M, C extends View.Children<M>, R = never>(
+export const Page = <M, C extends View.Children<M>, R = never, A = never>(
   h: Html.H<M>,
-  options: PageOptions<M, C, R>,
+  options: PageOptions<M, C, R, A>,
 ) =>
   h.div
     .class("contents")

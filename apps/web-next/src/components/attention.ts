@@ -6,6 +6,7 @@ export interface AttentionCheck {
   readonly id: string;
   readonly count: number;
   readonly open: string;
+  readonly title?: string;
 }
 
 export interface AttentionOptions<M, Item> {
@@ -30,7 +31,11 @@ export const AttentionAlerts = <M, Item extends AttentionCheck>(
             variant: "warning",
             title: name,
             action: Button(h, { variant: "ghost" })
-              .attrs({ "aria-pressed": active ? "true" : "false", "aria-label": name })
+              .attrs({
+                "aria-pressed": active ? "true" : "false",
+                "aria-label": name,
+                title: item.title,
+              })
               .on("click", onChoose(item))
               .children(active ? "Show all" : "Show"),
           }),
