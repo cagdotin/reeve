@@ -1,0 +1,84 @@
+import { AccountScope } from "@reeve/contract/catalog";
+import { Schema } from "effect";
+import { Route } from "effect/ui";
+import { IdsParam, JsonParam, MonthParam, TextParam } from "./search-params.ts";
+
+export const SETTINGS_IDS = ["general", "books", "banks", "appearance", "agents"] as const;
+
+const PRODUCT_TABS = ["unassigned", "changes"] as const;
+
+const explored = {
+  explore: JsonParam(Schema.Record(Schema.String, Schema.Unknown)),
+  scope: JsonParam(AccountScope),
+};
+
+const report = { report: TextParam, ...explored };
+
+const scoped = { account: TextParam };
+
+const landings = Route.union({
+  Register: Route.make("/accounts/:account", {
+    params: { account: Schema.String },
+    search: {
+      accounts: IdsParam,
+      categories: IdsParam,
+      payees: IdsParam,
+      status: IdsParam,
+      month: MonthParam,
+      check: Schema.optional(Schema.Literals(["uncategorized", "stale"])),
+    },
+  }),
+  Reports: Route.make("/reports", { search: { page: TextParam } }),
+  Settings: Route.make("/settings/:section", {
+    params: { section: Schema.Literals(SETTINGS_IDS) },
+  }),
+});
+
+export const AppRoute = Route.union(
+  {
+    Home: Route.make("/", { search: { dashboard: TextParam } }),
+    Budget: Route.make("/budget", { search: { month: MonthParam } }),
+    Register: landings.routes.Register,
+    Payees: Route.make("/payees", { search: scoped }),
+    Rules: Route.make("/rules", { search: { payee: IdsParam, ...scoped } }),
+    Schedules: Route.make("/schedules", { search: scoped }),
+    Reports: landings.routes.Reports,
+    ReportAgeOfMoney: Route.make("/reports/age-of-money", { search: report }),
+    ReportBalanceForecast: Route.make("/reports/balance-forecast", { search: report }),
+    ReportBudgetAnalysis: Route.make("/reports/budget-analysis", { search: report }),
+    ReportCalendar: Route.make("/reports/calendar", { search: report }),
+    ReportCashFlow: Route.make("/reports/cash-flow", { search: report }),
+    ReportCrossover: Route.make("/reports/crossover", { search: report }),
+    ReportCustom: Route.make("/reports/custom", { search: { id: TextParam, ...explored } }),
+    ReportFormula: Route.make("/reports/formula", { search: report }),
+    ReportMonteCarlo: Route.make("/reports/monte-carlo", { search: report }),
+    ReportNetWorth: Route.make("/reports/net-worth", { search: report }),
+    ReportSankey: Route.make("/reports/sankey", { search: report }),
+    ReportSpending: Route.make("/reports/spending", { search: report }),
+    ReportSummary: Route.make("/reports/summary", { search: report }),
+    ReportTags: Route.make("/reports/tags"),
+    ReportItems: Route.make("/reports/items"),
+    Receipts: Route.make("/receipts"),
+    Receipt: Route.make("/receipts/:receipt", { params: { receipt: Schema.String } }),
+    Products: Route.make("/products", {
+      search: { tab: Schema.optional(Schema.Literals(PRODUCT_TABS)) },
+    }),
+    Product: Route.make("/products/:product", { params: { product: Schema.String } }),
+    Docs: Route.make("/docs/*"),
+    Settings: landings.routes.Settings,
+    NotFound: Route.make("/*"),
+  },
+  Route.redirect("/accounts", () => landings.Register({ params: { account: "all" } })),
+  Route.redirect("/reports/library", () => landings.Reports()),
+  Route.redirect("/settings", () => landings.Settings({ params: { section: "general" } })),
+  Route.redirect("/settings/:other", () => landings.Settings({ params: { section: "general" } })),
+);
+
+export type AppRouteValue = typeof AppRoute.Type;
+
+const isReports = AppRoute.isAnyOf(["Reports"]);
+
+export const movedTo = (route: AppRouteValue): AppRouteValue | null =>
+  isReports(route) && route.search.page !== undefined
+    ? AppRoute.Home({ search: { dashboard: route.search.page } })
+    : null;

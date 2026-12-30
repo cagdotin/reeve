@@ -25,8 +25,15 @@ The React code only gets fixes a person needs now. New work goes into the new ap
   `REEVE_E2E_WEB_DIR=<repo>/apps/web-next/dist pnpm test:e2e <files>`. A test changes only where it
   leans on React or a React library's own markup, never on what a person sees.
 
-Purchases (receipts and products) is frozen and hidden, so its pages are not ported. The engine keeps
-it, and `docs/specs/purchases-reference.md` says how to bring it back.
+**React leaves completely.** Every screen is rewritten, whether people can reach it today or not:
+
+- Purchases (receipts, products, item spending) is ported like any other page and stays hidden behind
+  `FEATURES.purchases`. Its browser tests run against a build with the flag on, since they are skipped
+  while it is off.
+- The landing page is ported too.
+- Libraries that need React go with it: TanStack Router and Query, recharts, motion, dnd-kit,
+  react-markdown, Base UI, lucide-react and `@xstate/react`. So do React Doctor and the `devl` skill, a
+  catalogue of React components.
 
 ## How the new app is built
 
@@ -48,8 +55,10 @@ octodo (`~/code/octodo/apps/web`) is the reference for structure, and the guides
 
 ## The end
 
-1. Every browser test passes against `apps/web-next`.
+1. Every browser test passes against `apps/web-next`, the Purchases ones on a build with the flag on.
 2. `apps/web-next` and `packages/ui-next` take the names `apps/web` and `packages/ui`.
 3. The React folders, their dependencies, React Doctor, `oxlint.react.config.ts`, `lint:react`,
    `typecheck:react`, `reactFolders`, `exemptUntilReactIsGone` and this page are deleted together.
-4. `docs/architecture.md`, `docs/rules/` and `AGENTS.md` describe the new app.
+4. No manifest, lockfile entry, import or `.tsx` file names React, and a check in `pnpm check:rules`
+   keeps it that way.
+5. `docs/architecture.md`, `docs/rules/` and `AGENTS.md` describe the new app.

@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedExperimentalApis": ["effect/ui"],
+        "allowedUnstableApis": ["@effect/vitest"]
+      }
+    ]
+  },
+  "include": ["src", "test"],
+  "exclude": []
+}

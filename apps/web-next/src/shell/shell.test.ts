@@ -1,0 +1,105 @@
+import { assert, describe, it } from "@effect/vitest";
+import { Option } from "effect";
+import { AppRoute } from "#routes";
+import { DESTINATIONS, destinationOf, leadOf } from "./nav.ts";
+import { pathOf } from "./place.ts";
+import {
+  canGoBack,
+  canGoForward,
+  destinationHref,
+  startingTrail,
+  tabHref,
+  visited,
+} from "./trail.ts";
+import type { Trail, Visit } from "./trail.ts";
+
+const visit = (href: string, index: number, pushed = true): Visit => ({
+  href,
+  path: href.split("?")[0] ?? href,
+  index,
+  pushed,
+});
+
+const walk = (start: string, ...next: readonly string[]): Trail => {
+  let trail = startingTrail(visit(start, 0));
+
+  for (const [index, href] of next.entries()) {
+    trail = visited(trail, visit(href, index + 1));
+  }
+
+  return trail;
+};
+
+const home = DESTINATIONS.find(({ id }) => id === "home");
+
+const [dashboards, reports] = home?.tabs ?? [];
+
+describe("the one registry of pages", () => {
+  it("leads to an address that is a page, from every destination and tab", () => {
+    for (const { tabs, to } of DESTINATIONS) {
+      for (const address of [to, ...tabs.map((tab) => tab.to)]) {
+        const route = Option.getOrThrow(AppRoute.parse(address));
+
+        assert.notStrictEqual(route._tag, "NotFound", address);
+        assert.strictEqual(pathOf(route), address);
+      }
+    }
+  });
+
+  it("leaves Purchases out while it is hidden", () => {
+    assert.deepStrictEqual(
+      DESTINATIONS.map(({ id }) => id),
+      ["home", "budget", "accounts", "docs", "settings"],
+    );
+    assert.isUndefined(destinationOf("/receipts"));
+  });
+
+  it("gives a page its destination's tabs, or nothing", () => {
+    for (const [path, id] of [
+      ["/", "home"],
+      ["/reports/cash-flow", "home"],
+      ["/accounts/abc", "accounts"],
+      ["/rules", "accounts"],
+      ["/settings/banks", "settings"],
+    ] as const) {
+      const lead = leadOf(path);
+
+      assert.strictEqual(lead.kind === "tabs" ? lead.destination.id : lead.kind, id, path);
+    }
+
+    for (const path of ["/budget", "/docs/rules/shell", "/nowhere"]) {
+      assert.strictEqual(leadOf(path).kind, "none", path);
+    }
+  });
+});
+
+describe("the trail of visits", () => {
+  it("returns Home and its tabs to what they last showed", () => {
+    const trail = walk("/", "/reports/net-worth?report=r1", "/?dashboard=d2", "/budget");
+
+    assert.isDefined(home);
+    assert.isDefined(dashboards);
+    assert.isDefined(reports);
+
+    if (home !== undefined && dashboards !== undefined && reports !== undefined) {
+      assert.strictEqual(destinationHref(trail, home), "/?dashboard=d2");
+      assert.strictEqual(tabHref(trail, dashboards), "/?dashboard=d2");
+      assert.strictEqual(tabHref(trail, reports), "/reports/net-worth?report=r1");
+    }
+  });
+
+  it("leads back from Settings and Docs to the page before them", () => {
+    const trail = walk("/budget", "/payees?account=a1", "/settings/general", "/settings/banks");
+
+    assert.strictEqual(trail.returnTo, "/payees?account=a1");
+  });
+
+  it("goes forward only to pages already seen, until a new one is opened", () => {
+    const there = visited(startingTrail(visit("/budget", 0)), visit("/", 1));
+    const back = visited(there, visit("/budget", 0, false));
+
+    assert.deepStrictEqual([canGoBack(there), canGoForward(there)], [true, false]);
+    assert.deepStrictEqual([canGoBack(back), canGoForward(back)], [false, true]);
+    assert.isFalse(canGoForward(visited(back, visit("/rules", 1))));
+  });
+});

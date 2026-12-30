@@ -34,7 +34,7 @@ const surfaceConstructorNames = new Set([
 const packageLayers = new Map<string, readonly string[]>([
   ["packages/contract", []],
   ["packages/ui", []],
-  ["packages/ui-next", ["packages/ui"]],
+  ["packages/ui-next", []],
   ["packages/engine", ["packages/contract"]],
   ["packages/mcp", ["packages/contract", "packages/engine"]],
   ["packages/server", ["packages/contract", "packages/engine", "packages/mcp"]],

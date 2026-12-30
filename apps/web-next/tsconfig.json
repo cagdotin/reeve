@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedExperimentalApis": ["effect/ui"],
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/http",
+          "effect/http-api",
+          "effect/reactivity/AsyncResult"
+        ]
+      }
+    ]
+  },
+  "include": ["src", "vite.config.ts"],
+  "exclude": []
+}

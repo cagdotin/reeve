@@ -1,0 +1,68 @@
+import { Schema } from "effect";
+import type { Html } from "effect/ui/html";
+import type { IconNode } from "lucide";
+import { cn } from "./cn.ts";
+
+export type IconData = IconNode;
+
+const isIconData = (value: unknown): value is IconData => Array.isArray(value);
+
+export const IconSchema = Schema.declare(isIconData, { identifier: "IconData" });
+
+const DRAWN = ["path", "circle", "rect", "line", "polyline", "polygon", "ellipse"] as const;
+
+type DrawnTag = (typeof DRAWN)[number];
+
+const isDrawn = (tag: string): tag is DrawnTag => DRAWN.some((drawn) => drawn === tag);
+
+const tagOf = (tag: string): DrawnTag => (isDrawn(tag) ? tag : "path");
+
+export const Icon = <M>(h: Html.H<M>, icon: IconData, className?: string) =>
+  h.svg
+    .class(cn("lucide", className))
+    .attrs({
+      "aria-hidden": "true",
+      width: "24",
+      height: "24",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+    })
+    .children(
+      icon.map(([tag, attributes]) =>
+        h[tagOf(tag)]
+          .key(JSON.stringify(attributes))
+          .attrs(
+            Object.fromEntries(
+              Object.entries(attributes).map(([name, value]) => [
+                name,
+                value === undefined ? undefined : String(value),
+              ]),
+            ),
+          ),
+      ),
+    );
+
+const TICK = "M5.252 12.7 10.2 18.63 18.748 5.37";
+
+export const Tick = <M>(
+  h: Html.H<M>,
+  { class: className, strokeWidth = "2" }: { class?: string; strokeWidth?: string } = {},
+) =>
+  h.svg
+    .class(className)
+    .attrs({
+      "aria-hidden": "true",
+      width: "24",
+      height: "24",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": strokeWidth,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+    })
+    .children(h.path.attr("d", TICK));

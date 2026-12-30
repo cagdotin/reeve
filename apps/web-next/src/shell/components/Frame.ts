@@ -1,0 +1,115 @@
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { ScopeMenu } from "#accounts/components/ScopeMenu";
+import { ConnectionAlert } from "#connection/components/ConnectionAlert";
+import { AppKeys } from "#keys/components/AppKeys";
+import { PaneDock } from "#pane/components/PaneDock";
+import { SavePreference } from "#preferences/services/SavePreference";
+import { AppRoute } from "#routes";
+import { destinationOf } from "../nav.ts";
+import { ArrivalSchema, pathOf, scrollPlace } from "../place.ts";
+import { SlotOutlet } from "../services/FrameSlots.ts";
+import { RememberScroll } from "../services/RememberScroll.ts";
+import { FootBar } from "./FootBar.ts";
+import { Lead } from "./Lead.ts";
+import { PageBar } from "./PageBar.ts";
+import { Screen } from "./Screen.ts";
+import { Sidebar } from "./Sidebar.ts";
+import { TopBar } from "./TopBar.ts";
+
+const FrameMessage = UiSchema.TaggedEnum({ ToggledSidebar: {} });
+
+export const Frame = Html.component({
+  name: "Frame",
+  props: Schema.Struct({
+    route: AppRoute,
+    arrival: ArrivalSchema,
+    initialFolded: Schema.Boolean,
+    initialPaneWidth: Schema.NullOr(Schema.String),
+    initialWindowWidth: Schema.Finite,
+  }),
+  model: Schema.Struct({ folded: Schema.Boolean }),
+  message: FrameMessage,
+  reads: { screen: Screen },
+  slots: ["page"],
+}).make({
+  init: ($) => ({ folded: $.props.initialFolded }),
+  update: ($) =>
+    $.evolve({ folded: (folded) => !folded }).run(
+      SavePreference.make({ name: "sidebarCollapsed", value: $.model.folded ? "0" : "1" }),
+    ),
+  view: (h, model) => {
+    const { arrival, route } = h.props;
+    const { phone } = h.reads.screen;
+    const destination = destinationOf(pathOf(route));
+    const layered = destination?.sidebar === true;
+    const collapsed = model.folded && !layered;
+    const onEmit = { ToggledSidebar: () => FrameMessage.ToggledSidebar() };
+
+    const phoneHeader = [
+      Lead(h, { props: { route } }),
+      h.div
+        .key("phone-header")
+        .class("flex flex-wrap items-center gap-1.5 px-(--page-gutter) has-[>:not(:empty)]:pt-3")
+        .children(
+          SlotOutlet(h, "context").class("contents"),
+          SlotOutlet(h, "actions").class("contents"),
+          destination?.scoped === true ? ScopeMenu(h, { props: { route } }) : null,
+        ),
+    ];
+
+    const page = h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
+      h.div
+        .class(
+          "flex min-h-0 flex-1 flex-col overflow-hidden bg-background md:rounded-2xl md:border md:shadow-xs/5",
+        )
+        .children(
+          SlotOutlet(h, "alerts")
+            .class("flex shrink-0 flex-col empty:hidden")
+            .attr("data-slot", "page-alerts"),
+          h.div
+            .class(
+              "isolate min-h-0 flex-1 overflow-auto no-scrollbar outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            )
+            .attr("data-slot", "scroll-area-viewport")
+            .onMount(
+              RememberScroll({
+                entry: arrival.visit.index,
+                place: scrollPlace(route),
+                popped: arrival.popped,
+              }),
+            )
+            .children(
+              h.div
+                .class(
+                  "flex min-h-full w-full flex-col [--page-gutter:--spacing(8)] has-data-[slot=section-tabs]:[--sticky-top:2.8125rem] [--sticky-top:0px] max-md:[--page-gutter:--spacing(4)]",
+                )
+                .attr("data-slot", "page")
+                .children(...(phone ? phoneHeader : []), ConnectionAlert(h, {}), h.slots.page),
+            ),
+        ),
+    );
+
+    return h.div
+      .class(
+        "relative flex h-svh flex-col overflow-hidden bg-sidebar max-md:bg-background max-md:pt-[env(safe-area-inset-top)]",
+      )
+      .children(
+        phone ? null : TopBar(h, { props: { route, collapsed, layered }, onEmit }),
+        h.div.class("flex min-h-0 flex-1 max-md:flex-col").children(
+          phone ? null : Sidebar(h, { props: { route, collapsed, layered } }),
+          PaneDock(h, {
+            props: {
+              initialHostWidth: h.props.initialWindowWidth,
+              initialWidth: h.props.initialPaneWidth,
+            },
+            slots: { page },
+          }),
+          phone ? PageBar(h, { props: { route } }) : null,
+        ),
+        phone ? null : FootBar(h, {}),
+        AppKeys(h, { props: { folds: !phone && !layered }, onEmit }),
+      );
+  },
+});

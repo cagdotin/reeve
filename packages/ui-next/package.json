@@ -1,0 +1,24 @@
+{
+  "name": "@reeve/ui-next",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "exports": {
+    "./styles.css": "./src/styles.css",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict --severity error,warning"
+  },
+  "dependencies": {
+    "cn": "0.5.0",
+    "effect": "4.2.2",
+    "lucide": "1.61.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.2"
+  }
+}
