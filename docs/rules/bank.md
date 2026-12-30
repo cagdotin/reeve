@@ -79,6 +79,25 @@ one transaction, so the id sits on the posting. Actual takes one id per referenc
 
 Enforced by: `packages/engine/test/bank-sync.test.ts`, `packages/engine/test/imports-reconcile.test.ts`
 
+## A line is matched in the account it lands in
+
+A rule may set `account`, so a row of one account's file or fetch lands in another. `importRows` looks
+for the row there, not in the file's account: by id, then by amount within 7 days. So importing the file
+again, or a line the other account already has, adds nothing.
+
+- An id counts across accounts only with the same amount, as two banks may use one id. A row whose id the
+  other account holds under another amount is another line: it comes in, without its id.
+- `seen_imports` remembers the line under the account that was fetched. Deleted where it landed, it stays
+  left out; arriving with another amount than it first had, it is a `conflict`. While it stands in the
+  other account, it is not listed as left out.
+- `addEntry` leaves an id out when the account it writes to already holds it, so an id never fails an
+  import. Every other write keeps an id on its account: `apply_rules` moving a transaction drops it.
+
+Departure from Actual: Actual looks in the file's account, so a moved row comes in again each time.
+
+Enforced by: `packages/engine/test/found-by-properties/importing-what-a-rule-moves.test.ts`,
+`packages/engine/test/bank-sync.test.ts`, `packages/engine/test/properties/imports.test.ts`
+
 ## What an account took is remembered outside undo
 
 `seen_imports` lists every line an account has taken. It stays out of `UNDONE_TABLES` (what undo

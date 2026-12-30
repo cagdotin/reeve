@@ -10,6 +10,7 @@ import {
   addEntry,
   draftFrom,
   mergeTransactions,
+  moneyLeftUndone,
   updateTransaction,
 } from "../ledger/transactions.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
@@ -153,12 +154,45 @@ interface Step {
   readonly refused: "dismissed" | "conflict" | "repeat" | null;
 }
 
-const wasSeen = (db: Db, account: string, importedId: string) =>
+const seenLine = (db: Db, account: string, importedId: string) =>
   db
-    .select({ id: t.seenImports.importedId })
+    .select({ amount: t.seenImports.amount })
     .from(t.seenImports)
     .where(and(eq(t.seenImports.accountId, account), eq(t.seenImports.importedId, importedId)))
-    .get() !== undefined;
+    .get();
+
+type ById = Pick<Step, "match" | "refused">;
+
+const matchById = (
+  db: Db,
+  account: string,
+  ruled: EntryDraft,
+  importedId: string,
+  linked: boolean,
+): ById | null => {
+  const held =
+    inAccount(db, ruled.account).where(eq(t.postings.importedId, importedId)).get() ?? null;
+
+  const isOfThisAccount = ruled.account === account;
+
+  if (held !== null && (held.amount === ruled.amount || (isOfThisAccount && !linked))) {
+    return { match: held, refused: null };
+  }
+
+  if (held !== null && isOfThisAccount) {
+    return { match: null, refused: "conflict" };
+  }
+
+  const seen = linked ? seenLine(db, account, importedId) : undefined;
+
+  if (seen === undefined) {
+    return null;
+  }
+
+  const hasAnotherAmount = held !== null && seen.amount !== ruled.amount;
+
+  return { match: null, refused: hasAnotherAmount ? "conflict" : "dismissed" };
+};
 
 const matchRows = (
   db: Db,
@@ -189,28 +223,21 @@ const matchRows = (
         inBatch.set(ruled.importedId, ruled);
       }
 
-      const match =
-        inAccount(db, account).where(eq(t.postings.importedId, ruled.importedId)).get() ?? null;
+      const known = matchById(db, account, ruled, ruled.importedId, linked);
 
-      if (match !== null) {
-        if (linked && match.amount !== ruled.amount) {
-          return { ...step, ...none, refused: "conflict" };
+      if (known !== null) {
+        if (known.match !== null) {
+          matched.add(known.match.id);
         }
 
-        matched.add(match.id);
-
-        return { ...step, match, fuzzy: [], refused: null };
-      }
-
-      if (linked && wasSeen(db, account, ruled.importedId)) {
-        return { ...step, ...none, refused: "dismissed" };
+        return { ...step, ...known, fuzzy: [] };
       }
     }
 
     const from = dayToInt(addDays(ruled.date, -FUZZY_DAYS));
     const to = dayToInt(addDays(ruled.date, FUZZY_DAYS));
 
-    const fuzzy = inAccount(db, account)
+    const fuzzy = inAccount(db, ruled.account)
       .where(
         and(
           sql`${t.transactions.date} BETWEEN ${from} AND ${to}`,
@@ -268,40 +295,31 @@ const idTakenByOther = (db: Db, account: string, existing: Candidate, importedId
     .all()
     .some((posting) => posting.id !== existing.postingId);
 
-const mergedFields = (
-  db: Db,
-  account: string,
-  existing: Candidate,
-  current: EntryDraft,
-  ruled: EntryDraft,
-) => {
+const mergedFields = (db: Db, existing: Candidate, current: EntryDraft, ruled: EntryDraft) => {
   const newId = filled(ruled.importedId);
 
   const keepsImportedPayee = current.transferAccount !== null && existing.importedPayee !== null;
 
   return {
     importedId:
-      newId === null || idTakenByOther(db, account, existing, newId) ? existing.importedId : newId,
+      newId === null || idTakenByOther(db, ruled.account, existing, newId)
+        ? existing.importedId
+        : newId,
     importedPayee: keepsImportedPayee ? existing.importedPayee : filled(ruled.importedPayee),
     notes: filled(existing.notes) ?? filled(ruled.notes),
     cleared: existing.cleared || ruled.cleared,
   };
 };
 
-const mergeInto = (
-  book: Book,
-  account: string,
-  existing: Candidate,
-  ruled: EntryDraft,
-  write: boolean,
-): boolean => {
+const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: boolean): boolean => {
   const { db } = book;
+  const { account } = ruled;
   const current = draftFrom(db, existing.id, account);
 
   const uncategorized =
     current.category === null && current.transferAccount === null && current.splits === null;
 
-  const merged = mergedFields(db, account, existing, current, ruled);
+  const merged = mergedFields(db, existing, current, ruled);
   const { importedId, importedPayee, notes, cleared } = merged;
   const takesPayee = existing.payeeId === null && ruled.payee !== null;
   const category = uncategorized ? ruled.category : null;
@@ -425,13 +443,7 @@ export const importRows = (
       return;
     }
 
-    const taken =
-      draft.importedId !== null &&
-      inAccount(db, account).where(eq(t.postings.importedId, draft.importedId)).get() !== undefined;
-
-    const id = addEntry(db, taken ? { ...draft, importedId: null } : draft, {
-      context: lineContext(row),
-    });
+    const id = addEntry(db, draft, { context: lineContext(row) });
 
     if (id === null) {
       outcomes.push({ index: row.index, status: "skipped", transactionId: null });
@@ -465,7 +477,9 @@ export const importRows = (
     rows.map((row) => {
       const draft = draftOf(account, row, options.titleCase);
 
-      return { row, draft, ruled: runRules(db, draft, lineContext(row)) };
+      const ruled = runRules(db, draft, lineContext(row));
+
+      return { row, draft, ruled: ruled === null ? null : moneyLeftUndone(db, draft, ruled) };
     }),
     options.strictIdChecking ?? true,
     options.linked ?? false,
@@ -487,7 +501,7 @@ export const importRows = (
     }
 
     if (match !== null && row.forceAdd !== true) {
-      const changed = !match.reconciled && mergeInto(book, account, match, ruled, write);
+      const changed = !match.reconciled && mergeInto(book, match, ruled, write);
 
       if (write) {
         rememberLine(db, account, ruled);

@@ -111,12 +111,13 @@ const importInput = (format: Format, rows: readonly Row[]) =>
       }
     : FILES[format](rows);
 
-const ruleDraw = fc.constantFrom("none", "rename", "category", "notes", "delete");
+const ruleDraw = fc.constantFrom("none", "rename", "category", "notes", "delete", "move");
 
 const addRule = Effect.fnUntraced(function* addRule(
   world: World,
   kind: string,
   categories: readonly string[],
+  other: string,
 ) {
   const conditions: RuleCondition[] = [{ op: "contains", field: "imported_payee", value: "e" }];
   const payee = kind === "rename" ? (yield* world.call("create_payee", { name: "Shop" })).id : null;
@@ -126,6 +127,7 @@ const addRule = Effect.fnUntraced(function* addRule(
     ["category", [{ op: "set", field: "category", value: categories[0] }]],
     ["notes", [{ op: "append-notes", value: " ruled" }]],
     ["delete", [{ op: "delete-transaction" }]],
+    ["move", [{ op: "set", field: "account", value: other }]],
   ]).get(kind);
 
   if (actions !== undefined) {
@@ -133,10 +135,15 @@ const addRule = Effect.fnUntraced(function* addRule(
   }
 });
 
-const balanceOf = Effect.fnUntraced(function* balanceOf(world: World, account: string) {
-  const { rows } = yield* world.call("list_transactions", { account });
+const balanceOf = Effect.fnUntraced(function* balanceOf(
+  world: World,
+  ...accounts: readonly string[]
+) {
+  const { rows } = yield* world.call("list_transactions", {});
 
-  return rows.reduce((total, each) => total + each.amount, 0);
+  return rows
+    .filter((each) => accounts.includes(each.accountId))
+    .reduce((total, each) => total + each.amount, 0);
 });
 
 const withCategories = Effect.fnUntraced(function* withCategories(world: World) {
@@ -158,6 +165,7 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
   const world = yield* openWorld;
 
   const account = (yield* world.call("create_account", { name: "Checking" })).id;
+  const other = (yield* world.call("create_account", { name: "Card" })).id;
 
   for (const [each, named] of already) {
     const unnamed = { date: dayOf(each), account, amount: each.amount };
@@ -165,16 +173,16 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
     yield* world.call("create_transaction", named ? { ...unnamed, payee: each.payee } : unnamed);
   }
 
-  yield* addRule(world, rule, yield* withCategories(world));
+  yield* addRule(world, rule, yield* withCategories(world), other);
   const input = { account, ...importInput(format, rows) };
-  const before = yield* balanceOf(world, account);
+  const before = yield* balanceOf(world, account, other);
   const first = yield* world.call("import_transactions", input);
 
   const added = first.added.map(
     Effect.fnUntraced(function* added(id: string) {
       const tx = yield* world.call("get_transaction", { id });
 
-      return present(tx.postings.find((each) => each.accountId === account)).amount;
+      return present(tx.postings.find((each) => [account, other].includes(each.accountId))).amount;
     }),
   );
 
@@ -183,7 +191,7 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
     0,
   );
 
-  expect(yield* balanceOf(world, account), "the first import's money").toBe(before + taken);
+  expect(yield* balanceOf(world, account, other), "the first import's money").toBe(before + taken);
   const dump = world.dump();
   const second = yield* world.call("import_transactions", input);
   expect(second.added, "the second import adds").toEqual([]);

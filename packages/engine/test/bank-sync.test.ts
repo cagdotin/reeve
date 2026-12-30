@@ -1182,6 +1182,65 @@ describe("transfers between two linked accounts", () => {
   );
 });
 
+describe("a line a rule puts in another account", () => {
+  const moved = Effect.fnUntraced(function* moved() {
+    yield* setUp();
+    const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+    const { id: card } = yield* call("create_account", { name: "Card" });
+    yield* call("create_rule", {
+      conditions: [{ field: "imported_payee", op: "contains", value: "Card" }],
+      actions: [{ op: "set", field: "account", value: card }],
+    });
+    erste.lines = [line("E1", day(3), -10_000, "Card payment")];
+
+    return { giro: present(giro), card };
+  });
+
+  it.effect("comes in once, and is not listed as left out", () =>
+    Effect.gen(function* comesInOnceAndIsNot() {
+      const { giro, card } = yield* moved();
+      expect(yield* sync(giro)).toMatchObject({ added: 1 });
+      expect(yield* sync(giro)).toMatchObject({ added: 0, unchanged: 1, dismissed: 0 });
+      expect(yield* balance(card)).toBe(-10_000);
+      expect(yield* call("list_dismissed_imports", { account: giro })).toEqual([]);
+    }),
+  );
+
+  it.effect("stays left out once it is deleted there", () =>
+    Effect.gen(function* staysLeftOutOnceItIs() {
+      const { giro, card } = yield* moved();
+      yield* sync(giro);
+      const row = present((yield* rows(card))[0]);
+      yield* call("delete_transactions", { ids: [row.transactionId] });
+      expect(yield* sync(giro)).toMatchObject({ added: 0, dismissed: 1 });
+      expect(yield* call("list_dismissed_imports", { account: giro })).toHaveLength(1);
+    }),
+  );
+
+  it.effect("is a conflict when the bank sends it with another amount", () =>
+    Effect.gen(function* isAConflictWhenTheBank() {
+      const { giro, card } = yield* moved();
+      yield* sync(giro);
+      erste.lines = [line("E1", day(3), -9000, "Card payment")];
+      expect(yield* sync(giro)).toMatchObject({ added: 0, conflicts: 1 });
+      expect(yield* balance(card)).toBe(-10_000);
+    }),
+  );
+
+  it.effect("comes in beside a line of the other account's own with the same id", () =>
+    Effect.gen(function* comesInBesideALineOf() {
+      const { giro, card } = yield* moved();
+      yield* call("import_transactions", {
+        account: card,
+        rows: [{ date: day(20), amount: -500, payee: "Shop", importedId: "E1" }],
+      });
+      expect(yield* sync(giro)).toMatchObject({ added: 1, conflicts: 0 });
+      expect(yield* sync(giro)).toMatchObject({ added: 0, conflicts: 0 });
+      expect(yield* balance(card)).toBe(-10_500);
+    }),
+  );
+});
+
 describe("what a bank refuses", () => {
   beforeEach(setUp);
 

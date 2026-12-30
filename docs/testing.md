@@ -82,7 +82,7 @@ fresh scratch book. [Ledger rules](rules/ledger.md) say what they changed.
 | ------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `receipts.test.ts`       | 600; 25 | `allocate` hands out exactly the total in whole cents, each share within a cent of its exact part. `lineAmount` is the product of two decimals, rounded half away from zero, midpoints included. A receipt's difference is what an adjustment needs. A split plan places every cent and reads back as applied, through `apply_receipt_to_transaction` as well. |
 | `register.test.ts`       | 20      | An entry reads back as entered, in its postings and its row. Restating what a transaction says changes no posting from any side, starting balances, splits and transfers included. A new amount on one line moves its two postings and nothing else.                                                                                                           |
-| `imports.test.ts`        | 20      | A second import of the same file adds nothing and changes nothing, for CSV, OFX, QIF, CAMT and rows, with or without bank ids, with rules that rename, categorize, add notes or delete, and with rows that compete for one transaction. A file that reuses a bank id merges into its first row, so for it only "adds nothing" holds.                           |
+| `imports.test.ts`        | 20      | A second import of the same file adds nothing and changes nothing, for CSV, OFX, QIF, CAMT and rows, with or without bank ids, with rules that rename, categorize, add notes, delete or move to another account, and with rows that compete for one transaction. A file that reuses a bank id merges into its first row, so for it only "adds nothing" holds.  |
 | `imports.test.ts`        | 12; 3   | An account's CSV imported into an empty account gives the same money on the same days. Imported back into its own account, a CSV without splits adds nothing. A book's backup restores every row and reads the same through operations.                                                                                                                        |
 | `compute-budget.test.ts` | 300     | Envelope: every cent has a place; assigning, moving, spending, income, rollover, an overspent rollover and a hold each move what they should and nothing else; a group is the sum of its categories. Tracking: saved is income plus spending; without rollover a month stands alone; with it a balance is all that was given and spent; a hold means nothing.  |
 | `tracking.test.ts`       | 15      | In a tracking book, through operations, saved in a month plus Uncategorized is what the budget accounts gained.                                                                                                                                                                                                                                                |
@@ -130,9 +130,8 @@ The benchmark puts each bug the [ledger rules](rules/ledger.md) guard against ba
 code, one at a time. Each patch
 is a file in `packages/engine/test/properties/known-bugs/`, and `bugs.ts` there names the test that must
 fail with it applied. The third column is the first six rules alone, at 300 runs on the default seed, before
-the rules and setup below it existed. The last two are today's suite on seeds 20261102, 1, 2, 3 and 4, with a
-budget of 300 runs, or 90 on seed 3, whose clean suite fails after 91 ([why](#rerun-the-benchmark)). "-" means
-not caught.
+the rules and setup below it existed. The last two are today's suite with a budget of 300 runs on seeds
+20261102, 1, 2, 3 and 4. "-" means not caught.
 
 | Bug | What it does                                                                 | Six rules (rule, runs) | Caught by rule   | Runs, default seed | Most runs, 5 seeds |
 | --- | ---------------------------------------------------------------------------- | ---------------------- | ---------------- | ------------------ | ------------------ |
@@ -190,14 +189,7 @@ commit, into the temporary worktree.
 ## Rerun the benchmark
 
 - To measure the known bugs, run `pnpm benchmark:properties`. It takes about 2.5 minutes at one seed and a
-  budget of 300 runs. Add `--only K3,K12` for some bugs. For the table above, run it with
-  `--seeds 20261102,1,2,4`, then with `--seeds 3 --runs 90` (15 minutes in all at `--jobs 3` on a shared machine).
-- Seed 3 fails after 91 runs with no bug put back, and did on `9493803` too: undo, a `reconcile_account` that
-  changes nothing, redo. The engine keeps what can be redone when a write changes nothing. `afterWrite` in
-  `properties/run.ts` forgets it before it looks whether the write recorded a step, so rule 6 calls the redo
-  wrong. The engine is right and the check is not. It is not fixed yet.
-  Behind it, at run 206, seed 3 finds a bug in the engine: an import fails in storage when a rule moves a row to an
-  account that already has its bank id.
+  budget of 300 runs. Add `--seeds 20261102,1,2,3,4` for the table above, or `--only K3,K12` for some bugs.
 - `pnpm benchmark:properties --commit <commit> --seeds 30` runs the suite on an old commit. It cannot repeat the
   numbers above: `b6f6571` is not in this repository's history. Nor does it run on `9493803`, where today's suite
   does not load for want of `@effect/vitest`.
