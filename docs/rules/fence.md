@@ -21,9 +21,18 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
   planted bugs (`tools/oxlint/test/`), including the canary.
 - `pnpm debt`: the debt ledger, a count of `oxlint-disable*`, `@effect-diagnostics*` and `@ts-*`
   directives by kind, naming any without a reason.
-- `lefthook.yml` pre-commit: after the staged-file jobs, `scripts/precommit.ts` checks out the Git
-  index into a disposable directory and runs `pnpm check:push` there, so unstaged files cannot fix
-  or break the result.
+- `lefthook.yml` pre-commit: `scripts/precommit.ts` checks out the Git index into a directory of its
+  own under `~/.cache/reeve/precommit` and runs `pnpm check:affected` there, so unstaged files
+  cannot fix or break the result. The directory is kept with its `node_modules`, and is installed
+  again when a manifest or the lockfile changes. Deleting it is always safe.
+- `pnpm check:affected` (`scripts/check-affected.ts`): format, then lint, types, React Doctor and
+  tests of the changed packages and of every package that uses them. `scripts/affected.ts` reads
+  that from the manifests and from relative paths into another package. A file it does not know, a
+  manifest, a tsconfig or a lint rule checks everything.
+- `pnpm check:push`, the pre-push hook, checks everything. It adds the property suite when the
+  engine, the contract or the suite differs from `origin/master`.
+- `scripts/heavy.ts` lets two heavy commands run at once on the machine, across worktrees. The rest
+  wait. A command that dies frees its slot.
 - `scripts/vcs-command-policy.js` blocks every hook bypass (`--no-verify`, `git commit -n`,
   `LEFTHOOK=0`, `core.hooksPath`, writes under `.git/hooks`, ...). Claude Code
   (`.claude/settings.json`) and Cursor (`.cursor/hooks.json`) call it through
@@ -51,5 +60,6 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
 - Loosening `oxlint.config.ts`, the diagnostics map in `tsconfig.json`, `lefthook.yml` or
   `scripts/vcs-command-policy.js` needs the owner's sign-off. Tightening needs none.
 
-Enforced by: `pnpm check:push` (`lockfile:check`, `format:check`, `lint`, `typecheck`,
-`check:rules`, `check:landmines`, `test:fence`, `test`) and the hooks above.
+Enforced by: `pnpm check:push` (`lockfile:check`, `format:check`, `lint`, `react-doctor`,
+`typecheck`, `check:rules`, `check:landmines`, `test:fence`, `test`, the property suite) and the
+hooks above.

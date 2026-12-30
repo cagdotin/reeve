@@ -34,11 +34,14 @@ Vitest run already gets a scratch `REEVE_HOME`.
   (`REEVE_HOME=<tmp> REEVE_PORT=<port> pnpm --filter @reeve/server dev`, then
   `REEVE_API_PORT=<port> npx vite --port <web-port> --strictPort` in `apps/web`).
 - `pnpm check`: format check, lint, React Doctor, typecheck (tsc, then Effect's diagnostics through
-  `@effect/tsgo`), `pnpm check:rules`, tests (together `pnpm check:push`, the pre-push hook),
+  `@effect/tsgo`), `pnpm check:rules`, tests, and the property suite when the engine or the
+  contract changed (together `pnpm check:push`, the pre-push hook),
   end-to-end tests, then `pnpm check:desktop`, which builds the web app and `apps/desktop`, fails
   when a bundle loads anything but a Node builtin, `electron` or ws's optional native modules, and
   starts the bundled server and CLI outside the repo.
-- `pnpm test` runs Vitest; `npx vitest run packages/engine` runs the engine's tests. Engine tests
+- `pnpm check:affected` checks what your uncommitted changes can break. Run it while working; the
+  pre-commit hook runs it on the staged tree.
+- `pnpm test` runs Vitest without the property suite; `npx vitest run packages/engine` runs the engine's tests. Engine tests
   use `scratch()` and `call(name, input)` from `packages/engine/test/helpers.ts`.
 - `pnpm test:e2e` runs `packages/e2e/test/*.e2e.ts`: it builds the web app, starts the real server
   per test on a scratch home and a free port, seeds it through operations (`app.run`) and drives

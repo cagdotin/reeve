@@ -36,6 +36,8 @@ const GENERATED = [
   "packages/engine/src/db/migrations.gen.ts",
 ];
 
+const GENERATED_IN_SYNC = "generated files match their sources";
+
 const MIGRATIONS = "packages/engine/drizzle";
 
 const ACCOUNTS_TAB_DIALOGS = new Set([
@@ -299,7 +301,7 @@ const checks = Effect.gen(function* checks() {
     string,
     Effect.Effect<string[], FileFailure | RuleCheckFailed | Schema.SchemaError>
   >([
-    ["generated files match their sources", generatedInSync],
+    [GENERATED_IN_SYNC, generatedInSync],
     ["committed migrations never change", committedMigrationsUnchanged],
     ["Effect is pinned to one version", effectPinnedExactly],
     ["Accounts tabs edit in the pane", accountsTabsEditInThePane],
@@ -311,11 +313,16 @@ const checks = Effect.gen(function* checks() {
 });
 
 const checkRules = Effect.gen(function* checkRules() {
-  const only = process.argv.slice(2);
+  const words = process.argv.slice(2);
+  const skipGenerated = words.includes("--skip-generated");
+  const only = words.filter((word) => word !== "--skip-generated");
   let failed = 0;
 
   for (const [name, check] of yield* checks) {
-    if (only.length > 0 && !only.some((word) => name.includes(word))) {
+    if (
+      (skipGenerated && name === GENERATED_IN_SYNC) ||
+      (only.length > 0 && !only.some((word) => name.includes(word)))
+    ) {
       continue;
     }
 

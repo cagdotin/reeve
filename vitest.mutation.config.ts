@@ -1,7 +1,7 @@
-import { defineConfig, mergeConfig } from "vitest/config";
+import { defineConfig } from "vitest/config";
 import { BaseSequencer } from "vitest/node";
 import type { TestSpecification } from "vitest/node";
-import base from "./vitest.config.ts";
+import { env, include } from "./vitest.config.ts";
 
 const packages = `${import.meta.dirname}/packages`;
 
@@ -25,14 +25,13 @@ const mutatedSourcesNotTheRealTreeStrykerLinks = [
   { find: /^@reeve\/engine$/u, replacement: `${packages}/engine/src/index.ts` },
 ];
 
-export default mergeConfig(
-  base,
-  defineConfig({
-    resolve: { alias: mutatedSourcesNotTheRealTreeStrykerLinks },
-    test: {
-      exclude:
-        process.env.REEVE_MUTATION_PROPERTIES === "0" ? ["packages/engine/test/properties/**"] : [],
-      sequence: { sequencer: SlowPropertySuitesLastSoMutantsFailEarly },
-    },
-  }),
-);
+export default defineConfig({
+  resolve: { alias: mutatedSourcesNotTheRealTreeStrykerLinks },
+  test: {
+    env,
+    include,
+    exclude:
+      process.env.REEVE_MUTATION_PROPERTIES === "0" ? ["packages/engine/test/properties/**"] : [],
+    sequence: { sequencer: SlowPropertySuitesLastSoMutantsFailEarly },
+  },
+});

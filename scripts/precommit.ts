@@ -202,10 +202,14 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
 
   yield* fs.makeDirectory(hookHome, { recursive: true });
 
-  const staged = yield* fs.makeTempDirectoryScoped({
-    directory: hookHome,
-    prefix: "tree-",
-  });
+  const slot = yield* Config.String("REEVE_SLOT").pipe(Config.withDefault(""));
+
+  const staged =
+    slot === ""
+      ? yield* fs.makeTempDirectoryScoped({ directory: hookHome, prefix: "tree-" })
+      : path.join(hookHome, `kept-${slot}`);
+
+  yield* fs.makeDirectory(staged, { recursive: true });
 
   const isolated = { cwd: staged, env };
 
@@ -234,21 +238,45 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
       );
     }
 
-    yield* fs.writeFile(path.join(gitDir, "index"), sourceIndex);
-    const tree = yield* git(["write-tree"], isolated);
-    yield* git(["read-tree", tree], isolated);
-    yield* git(["checkout-index", "--all", "--force"], isolated);
-    yield* pnpm([
-      "install",
-      "--frozen-lockfile",
-      "--prefer-offline",
-      "--config.package-import-method=clone-or-copy",
-    ]);
+    const incoming = path.join(gitDir, "incoming-index");
+    yield* fs.writeFile(incoming, sourceIndex);
+
+    const tree = yield* git(["write-tree"], {
+      ...isolated,
+      env: { ...env, GIT_INDEX_FILE: incoming },
+    });
+
+    yield* fs.remove(path.join(gitDir, "index.lock"), { force: true });
+    yield* git(["read-tree", "--reset", "-u", tree], isolated);
+    yield* git(["clean", "-ffdxq", "--exclude=node_modules"], isolated);
+
+    const manifests = yield* git(
+      ["ls-files", "-s", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "*/package.json"],
+      isolated,
+    );
+
+    const installed = path.join(gitDir, "installed-manifests");
+
+    const isInstalled =
+      (yield* fs.exists(installed)) && (yield* fs.readFileString(installed)) === manifests;
+
+    if (isInstalled) {
+      yield* pnpm(["--silent", "--filter", "@reeve/web", "run", "postinstall"]);
+    } else {
+      yield* fs.remove(installed, { force: true });
+      yield* pnpm([
+        "install",
+        "--frozen-lockfile",
+        "--prefer-offline",
+        "--config.package-import-method=clone-or-copy",
+      ]);
+      yield* fs.writeFileString(installed, manifests);
+    }
 
     process.stdout.write(`pre-commit: check of staged tree ${tree}\n`);
 
     yield* Effect.gen(function* runGate() {
-      yield* pnpm(["check:push"], "forward");
+      yield* pnpm(["check:affected"], "forward");
 
       const currentIndex = yield* fs.readFile(indexPath);
 

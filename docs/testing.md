@@ -5,12 +5,12 @@ What reeve's tests cover, how property testing works here, and what is left to d
 
 ## Suites today
 
-| Suite      | Where                              | Run with                                    | Size (2026-11-03)                         |
-| ---------- | ---------------------------------- | ------------------------------------------- | ----------------------------------------- |
-| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                 | 1,824 tests, 31 s with the property suite |
-| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time          | 37 files, about 3 min                     |
-| Property   | `packages/engine/test/properties/` | `pnpm test`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s        |
-| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand               | 3,280 mutants, 71.89%, 92 min             |
+| Suite      | Where                              | Run with                                          | Size (2026-11-03)                         |
+| ---------- | ---------------------------------- | ------------------------------------------------- | ----------------------------------------- |
+| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 1,824 tests, 31 s with the property suite |
+| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 37 files, about 3 min                     |
+| Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s        |
+| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 3,280 mutants, 71.89%, 92 min             |
 
 ## Frozen purchases
 
@@ -214,7 +214,9 @@ Not covered (56):
 
 ## Run and replay
 
-- `pnpm test` runs 75 runs at a fixed seed, so it never fails by chance.
+- `npx vitest run --project properties` runs 75 runs at a fixed seed, so it never fails by chance.
+  `pnpm check:push` runs it when the engine, the contract or the suite differs from `origin/master`.
+  `pnpm test` leaves it out.
 - `pnpm test:properties` runs 2,000 at a random seed, and the files of [round trips and pure functions](#round-trips-and-pure-functions) at that count too. `REEVE_PROPERTY_RUNS` and `REEVE_PROPERTY_SEED`
   set either one, and `random` is a seed.
 - A failure prints the seed, the rule, the step and the shortened sequence. To replay it, pass that
@@ -339,7 +341,7 @@ the repeats above do.
 ## Nightly
 
 `.github/workflows/nightly.yml` runs `pnpm test:properties` every night at a random seed, and prints the seed first. It
-does not run mutation. The workflow has not run on GitHub yet.
+also runs `pnpm benchmark:properties` and `pnpm test:e2e`. It does not run mutation. The workflow has not run on GitHub yet.
 
 Long runs find what the 75 runs of `pnpm test` do not. `REEVE_PROPERTY_SEED=734219 pnpm test:properties` broke rule 7 at
 run 1440 on `6d9675b`: a merge took a cleared mark off the line it replaced. The same seed then passed after the REE-58
