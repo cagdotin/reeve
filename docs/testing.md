@@ -130,8 +130,9 @@ The benchmark puts each bug the [ledger rules](rules/ledger.md) guard against ba
 code, one at a time. Each patch
 is a file in `packages/engine/test/properties/known-bugs/`, and `bugs.ts` there names the test that must
 fail with it applied. The third column is the first six rules alone, at 300 runs on the default seed, before
-the rules and setup below it existed. The last two are today's suite with a budget of 300 runs on seeds
-20261102, 1, 2, 3 and 4. "-" means not caught.
+the rules and setup below it existed. The last two are today's suite on seeds 20261102, 1, 2, 3 and 4, with a
+budget of 300 runs, or 90 on seed 3, whose clean suite fails after 91 ([why](#rerun-the-benchmark)). "-" means
+not caught.
 
 | Bug | What it does                                                                 | Six rules (rule, runs) | Caught by rule   | Runs, default seed | Most runs, 5 seeds |
 | --- | ---------------------------------------------------------------------------- | ---------------------- | ---------------- | ------------------ | ------------------ |
@@ -189,9 +190,17 @@ commit, into the temporary worktree.
 ## Rerun the benchmark
 
 - To measure the known bugs, run `pnpm benchmark:properties`. It takes about 2.5 minutes at one seed and a
-  budget of 300 runs. Add `--seeds 20261102,1,2,3,4` for the table above (8 minutes), or `--only K3,K12` for
-  some bugs.
-- To run the suite on the old commit, run `pnpm benchmark:properties --commit b6f6571 --seeds 30`.
+  budget of 300 runs. Add `--only K3,K12` for some bugs. For the table above, run it with
+  `--seeds 20261102,1,2,4`, then with `--seeds 3 --runs 90` (15 minutes in all at `--jobs 3` on a shared machine).
+- Seed 3 fails after 91 runs with no bug put back, and did on `9493803` too: undo, a `reconcile_account` that
+  changes nothing, redo. The engine keeps what can be redone when a write changes nothing. `afterWrite` in
+  `properties/run.ts` forgets it before it looks whether the write recorded a step, so rule 6 calls the redo
+  wrong. The engine is right and the check is not. It is not fixed yet.
+  Behind it, at run 206, seed 3 finds a bug in the engine: an import fails in storage when a rule moves a row to an
+  account that already has its bank id.
+- `pnpm benchmark:properties --commit <commit> --seeds 30` runs the suite on an old commit. It cannot repeat the
+  numbers above: `b6f6571` is not in this repository's history. Nor does it run on `9493803`, where today's suite
+  does not load for want of `@effect/vitest`.
 
 The script works on temporary copies and a temporary worktree, never on the source tree. It exits 1 if a patch
 stops applying, if a patch applies and its test still passes, if the suite fails with no bug put back, or if a

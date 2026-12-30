@@ -1,6 +1,6 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -370,7 +370,7 @@
+@@ -424,7 +424,7 @@
          amount: posting.amount,
          memo: posting.memo === undefined ? (before?.memo ?? null) : posting.memo,
          categoryId: posting.category ?? null,
@@ -8,4 +8,4 @@
 +        cleared: posting.cleared ?? (index === 0 ? before?.cleared : undefined) ?? false,
          reconciled: before?.reconciled ?? false,
          sortOrder: index,
-       })
+         importedId: before?.importedId ?? null,
