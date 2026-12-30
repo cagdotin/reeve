@@ -19,11 +19,7 @@ import { shiftDay } from "@/lib/receipts";
 import type { ReceiptSource } from "./new-receipt-dialog";
 import { StatusBadges } from "./status-badges";
 
-/**
- * Links a register transaction to a receipt that is not fully paid yet, dated near it (the
- * matching window, seen from the transaction), closest amount first; or starts a new one from it.
- */
-export function AttachReceiptDialog({
+export const AttachReceiptDialog = ({
   source,
   onOpenChange,
   onCreate,
@@ -31,23 +27,25 @@ export function AttachReceiptDialog({
   source: ReceiptSource | null;
   onOpenChange: (open: boolean) => void;
   onCreate: (source: ReceiptSource) => void;
-}) {
-  return (
-    <Dialog open={source !== null} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-w-lg">
-        {source !== null && (
-          <Candidates
-            source={source}
-            onDone={() => onOpenChange(false)}
-            onCreate={() => onCreate(source)}
-          />
-        )}
-      </DialogPopup>
-    </Dialog>
-  );
-}
+}) => (
+  <Dialog open={source !== null} onOpenChange={onOpenChange}>
+    <DialogPopup className="max-w-lg">
+      {source !== null && (
+        <Candidates
+          source={source}
+          onDone={() => {
+            onOpenChange(false);
+          }}
+          onCreate={() => {
+            onCreate(source);
+          }}
+        />
+      )}
+    </DialogPopup>
+  </Dialog>
+);
 
-function Candidates({
+const Candidates = ({
   source,
   onDone,
   onCreate,
@@ -55,9 +53,10 @@ function Candidates({
   source: ReceiptSource;
   onDone: () => void;
   onCreate: () => void;
-}) {
+}) => {
   const { id: book, formatDay, format } = useBook();
   const link = useBookMutation(book, "link_receipt_payment");
+
   const receipts = useQuery(
     bookQuery(book, "list_receipts", {
       unmatched: true,
@@ -66,7 +65,9 @@ function Candidates({
       limit: 50,
     }),
   );
+
   const paid = -source.amount;
+
   const near = (receipts.data?.receipts ?? []).toSorted(
     (a, b) =>
       Math.abs(a.total - a.status.paidAmount - paid) -
@@ -104,12 +105,12 @@ function Candidates({
             <Button
               variant={receipt.total === paid ? "default" : "outline"}
               loading={link.isPending && link.variables?.receipt === receipt.id}
-              onClick={() =>
+              onClick={() => {
                 link.mutate(
                   { receipt: receipt.id, transaction: source.transactionId },
                   { onSuccess: onDone },
-                )
-              }
+                );
+              }}
             >
               <LinkIcon />
               Link
@@ -131,4 +132,4 @@ function Candidates({
       </DialogFooter>
     </>
   );
-}
+};

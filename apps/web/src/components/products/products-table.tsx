@@ -15,42 +15,44 @@ import { MenuItem, MenuSeparator } from "@reeve/ui/components/menu";
 import { cn } from "@reeve/ui/lib/utils";
 import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import {
-  latestPrice,
-  priceText,
-  type ProductSort,
-  type ProductSortKey,
-  type TableRow,
-} from "@/lib/products";
+import { latestPrice, priceText } from "@/lib/products";
+import type { ProductSort, ProductSortKey, TableRow } from "@/lib/products";
 import { UNIT_LABELS } from "@/lib/receipts";
 import { PriceChange } from "./price-change";
 import { PriceSparkline } from "./price-sparkline";
 import type { ProductRequest } from "./product-dialogs";
 import { UnitPrice } from "./unit-price";
+import { inBackground } from "@/lib/background";
 
-/**
- * The columns, shared by the header and every row. They fold on the width the page has:
- * down to the product, its latest price and how that moved.
- */
 const SELECT = "flex w-4 shrink-0";
+
 const NAME = "flex min-w-0 flex-1 items-center gap-1";
+
 const CATEGORY = "w-28 shrink-0 truncate @max-3xl:hidden";
+
 const SPARK = "flex w-14 shrink-0 justify-end @max-xl:hidden";
+
 const PRICE = "flex w-24 shrink-0 justify-end truncate";
+
 const CHANGE = "flex w-12 shrink-0 justify-end";
+
 const COUNT = "flex w-10 shrink-0 justify-end tabular-nums @max-3xl:hidden";
+
 const SPENT = "flex w-20 shrink-0 justify-end tabular-nums @max-lg:hidden";
+
 const LAST = "flex w-22 shrink-0 justify-end tabular-nums @max-3xl:hidden";
+
 const OPTIONS = "flex w-6 shrink-0 justify-center";
 
-export function ProductsHeader({
+export const ProductsHeader = ({
   sort,
   onSort,
 }: {
   sort: ProductSort;
   onSort: (key: ProductSortKey) => void;
-}) {
+}) => {
   const shared = { sort, onSort };
+
   return (
     <div className={TABLE_HEAD}>
       <span className={SELECT} />
@@ -99,7 +101,7 @@ export function ProductsHeader({
       <span className={OPTIONS} />
     </div>
   );
-}
+};
 
 const spentTitle = (row: ProductActivity, format: (amount: number) => string) =>
   row.kinds === 0
@@ -112,15 +114,19 @@ const changeTitle = (
   formatDay: (day: string) => string,
 ) => {
   const { change } = row;
-  if (change !== null)
+
+  if (change !== null) {
     return `${priceText(change.before, row.unit, format)} before, ${priceText(change.latest, row.unit, format)} at ${change.payee ?? "no store"} on ${formatDay(change.date)}`;
+  }
+
   return row.kinds > 0
     ? "A product with kinds shows only its own purchases moving: a mix of kinds is not a price change"
     : undefined;
 };
 
-function RowName({ entry, onFold }: { entry: TableRow; onFold: () => void }) {
+const RowName = ({ entry, onFold }: { entry: TableRow; onFold: () => void }) => {
   const { row, depth, folds, open } = entry;
+
   return (
     <span
       className={NAME}
@@ -158,51 +164,68 @@ function RowName({ entry, onFold }: { entry: TableRow; onFold: () => void }) {
       {row.archived && <span className="shrink-0 text-xs text-muted-foreground">Archived</span>}
     </span>
   );
-}
+};
 
-function ProductRowMenu({
+const ProductRowMenu = ({
   row,
   onRequest,
 }: {
   row: ProductActivity;
   onRequest: (request: ProductRequest) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const navigate = useNavigate();
   const update = useBookMutation(book, "update_product");
+
   return (
     <RowMenu label={`${row.name} options`}>
       <MenuItem
-        onClick={() => void navigate({ to: "/products/$product", params: { product: row.id } })}
+        onClick={() => {
+          inBackground(navigate({ to: "/products/$product", params: { product: row.id } }));
+        }}
       >
         <PackageOpenIcon />
         Open
       </MenuItem>
-      <MenuItem onClick={() => onRequest({ kind: "category", products: [row] })}>
+      <MenuItem
+        onClick={() => {
+          onRequest({ kind: "category", products: [row] });
+        }}
+      >
         <FolderTreeIcon />
         Set item category…
       </MenuItem>
-      <MenuItem onClick={() => onRequest({ kind: "merge", products: [row] })}>
+      <MenuItem
+        onClick={() => {
+          onRequest({ kind: "merge", products: [row] });
+        }}
+      >
         <MergeIcon />
         Merge into…
       </MenuItem>
-      <MenuItem onClick={() => update.mutate({ id: row.id, archived: !row.archived })}>
+      <MenuItem
+        onClick={() => {
+          update.mutate({ id: row.id, archived: !row.archived });
+        }}
+      >
         <ArchiveIcon />
         {row.archived ? "Unarchive" : "Archive"}
       </MenuItem>
       <MenuSeparator />
       <MenuItem
         variant="destructive"
-        onClick={() => onRequest({ kind: "delete", products: [row] })}
+        onClick={() => {
+          onRequest({ kind: "delete", products: [row] });
+        }}
       >
         <Trash2Icon />
         Delete…
       </MenuItem>
     </RowMenu>
   );
-}
+};
 
-export function ProductRow({
+export const ProductRow = ({
   entry,
   categoryName,
   selected,
@@ -216,11 +239,12 @@ export function ProductRow({
   onSelect: () => void;
   onFold: () => void;
   onRequest: (request: ProductRequest) => void;
-}) {
+}) => {
   const { format, formatDay } = useBook();
   const { row, context } = entry;
   const price = latestPrice(row);
   const { change } = row;
+
   return (
     <div
       className={cn(
@@ -265,4 +289,4 @@ export function ProductRow({
       </span>
     </div>
   );
-}
+};

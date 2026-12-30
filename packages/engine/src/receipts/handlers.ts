@@ -2,7 +2,8 @@ import type { receipts } from "@reeve/contract/catalog";
 import type { DomainHandlers } from "../handler.ts";
 import { deleteAlias, listAliases, upsertAlias } from "./aliases.ts";
 import { applyReceipt, splitPreview } from "./apply.ts";
-import { adjustmentReceipt, autoApplying, lineReceipt, type Touched } from "./auto.ts";
+import { adjustmentReceipt, autoApplying, lineReceipt } from "./auto.ts";
+import type { Touched } from "./auto.ts";
 import { assignLineProduct, suggestProducts, unassignedLines } from "./assign.ts";
 import {
   createItemCategory,
@@ -46,10 +47,8 @@ import {
 import { receiptActivity, receiptPage } from "./receipt-activity.ts";
 import { getReceipt, receiptRow } from "./view.ts";
 
-/** Writes that may change a line's budget category through products or item categories. */
 const all = (): Touched => "all";
 
-/** Receipts: itemized purchases reconciled with the ledger, products and prices (docs/rules/purchases.md). */
 export const receiptHandlers = {
   create_receipt: autoApplying(
     () => [],
@@ -96,10 +95,12 @@ export const receiptHandlers = {
 
   attach_receipt_photo: (book, input) => {
     receiptRow(book, input.receipt);
+
     return attachPhoto(book, input);
   },
   list_receipt_photos: (book, input) => {
     receiptRow(book, input.receipt);
+
     return listPhotos(book, input.receipt);
   },
   get_receipt_photo: (book, input) => photoContent(book, input.id, input.content ?? false),

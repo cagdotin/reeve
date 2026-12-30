@@ -1,27 +1,26 @@
 import type { Output } from "@/lib/api";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { valueAxis } from "./axes";
 import { ChartBox } from "./chart-parts";
 import { slot, useChartTheme } from "./chart-theme";
 import { seriesTooltip } from "./series-tooltip";
 
-/** How many groups the chart draws; the table lists them all. */
 const SHOWN = 12;
 
-/** What each group (item category, product or store) took, as horizontal bars, largest first. */
-export function ItemSpendingGraph({
+export const ItemSpendingGraph = ({
   report,
   fetching,
 }: {
   report: Output<"item_spending">;
   fetching?: boolean | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
+
   const rows = report.groups
     .toSorted((a, b) => b.amount - a.amount)
     .slice(0, SHOWN)
     .map((group) => ({ name: group.name, amount: group.amount }));
+
   return (
     <div style={{ height: 48 + rows.length * 30 }}>
       <ChartBox fetching={fetching} className="h-full">
@@ -52,4 +51,4 @@ export function ItemSpendingGraph({
       </ChartBox>
     </div>
   );
-}
+};

@@ -1,5 +1,7 @@
+import { unreachable } from "../../lib/present.ts";
 import type { Category, CategoryGroup } from "@reeve/contract";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import type { SubmitEvent } from "react";
 import { CategorySelect } from "@/components/category-select";
 import { ChoiceSelect } from "@/components/choice-select";
 import { Button } from "@reeve/ui/components/button";
@@ -23,9 +25,7 @@ export type CategoryRequest =
   | { readonly kind: "create-group" }
   | {
       readonly kind: "create-category";
-      /** Left out to choose one in the dialog; every category sits in a group. */
       readonly group?: CategoryGroup;
-      /** Makes it a subcategory of this one. */
       readonly parent?: Category;
     }
   | { readonly kind: "edit-group"; readonly group: CategoryGroup }
@@ -37,58 +37,87 @@ export type CategoryRequest =
       readonly group: CategoryGroup;
     };
 
-/** Creating, editing and deleting categories and groups. */
-export function CategoryDialog({
+export const CategoryDialog = ({
   request,
   groups,
   onClose,
 }: {
   request: CategoryRequest | null;
-  groups: ReadonlyArray<CategoryGroup>;
+  groups: readonly CategoryGroup[];
   onClose: () => void;
-}) {
-  return (
-    <Dialog open={request !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogPopup className="max-w-sm">
-        {request && <Body request={request} groups={groups} onClose={onClose} />}
-      </DialogPopup>
-    </Dialog>
-  );
-}
+}) => (
+  <Dialog
+    open={request !== null}
+    onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}
+  >
+    <DialogPopup className="max-w-sm">
+      {request && <Body request={request} groups={groups} onClose={onClose} />}
+    </DialogPopup>
+  </Dialog>
+);
 
 const titleOf = (request: CategoryRequest) => {
   switch (request.kind) {
-    case "create-group":
+    case "create-group": {
       return "New category group";
-    case "create-category":
-      if (request.parent) return `New subcategory of ${request.parent.name}`;
+    }
+
+    case "create-category": {
+      if (request.parent) {
+        return `New subcategory of ${request.parent.name}`;
+      }
+
       return request.group ? `New category in ${request.group.name}` : "New category";
-    case "edit-group":
+    }
+
+    case "edit-group": {
       return `Edit ${request.group.name}`;
-    case "edit-category":
+    }
+
+    case "edit-category": {
       return `Edit ${request.category.name}`;
-    case "delete-group":
+    }
+
+    case "delete-group": {
       return `Delete ${request.group.name}`;
-    case "delete-category":
+    }
+
+    case "delete-category": {
       return `Delete ${request.category.name}`;
+    }
+
+    default: {
+      return unreachable(request);
+    }
   }
 };
 
 const initialName = (request: CategoryRequest) => {
-  if (request.kind === "edit-group") return request.group.name;
+  if (request.kind === "edit-group") {
+    return request.group.name;
+  }
+
   return request.kind === "edit-category" ? request.category.name : "";
 };
 
-/** The categories a deleted category's or group's money may move to. */
-const transferTargets = (request: CategoryRequest, groups: ReadonlyArray<CategoryGroup>) => {
-  if (request.kind === "delete-group")
+const transferTargets = (request: CategoryRequest, groups: readonly CategoryGroup[]) => {
+  if (request.kind === "delete-group") {
     return { groups: groups.filter((group) => group.id !== request.group.id), income: false };
+  }
+
   const income = request.kind === "delete-category" ? request.group.isIncome : false;
-  return {
-    groups: groups.filter((group) => group.isIncome === income),
-    income,
-    ...(request.kind === "delete-category" ? { exclude: request.category.id } : {}),
-  };
+
+  return request.kind === "delete-category"
+    ? {
+        groups: groups.filter((group) => group.isIncome === income),
+        income,
+        exclude: request.category.id,
+      }
+    : { groups: groups.filter((group) => group.isIncome === income), income };
 };
 
 interface Values {
@@ -98,8 +127,7 @@ interface Values {
   readonly transfer: string | null;
 }
 
-/** Runs a request with what the dialog holds. */
-function useSubmit(request: CategoryRequest, onClose: () => void) {
+const useSubmit = (request: CategoryRequest, onClose: () => void) => {
   const { id: book } = useBook();
   const createGroup = useBookMutation(book, "create_category_group");
   const createCategory = useBookMutation(book, "create_category");
@@ -112,62 +140,104 @@ function useSubmit(request: CategoryRequest, onClose: () => void) {
   return ({ name, description, groupId, transfer }: Values) => {
     const trimmed = name.trim();
     const transferCategory = transfer === null ? {} : { transferCategory: transfer };
-    if (request.kind === "delete-group")
-      return deleteGroup.mutate({ id: request.group.id, ...transferCategory }, done);
-    if (request.kind === "delete-category")
-      return deleteCategory.mutate({ id: request.category.id, ...transferCategory }, done);
-    if (trimmed === "") return;
+
+    if (request.kind === "delete-group") {
+      deleteGroup.mutate({ id: request.group.id, ...transferCategory }, done);
+
+      return;
+    }
+
+    if (request.kind === "delete-category") {
+      deleteCategory.mutate({ id: request.category.id, ...transferCategory }, done);
+
+      return;
+    }
+
+    if (trimmed === "") {
+      return;
+    }
+
     switch (request.kind) {
-      case "create-group":
-        return createGroup.mutate({ name: trimmed, description }, done);
+      case "create-group": {
+        createGroup.mutate({ name: trimmed, description }, done);
+
+        return;
+      }
+
       case "create-category": {
-        if (request.parent)
-          return createCategory.mutate(
+        if (request.parent) {
+          createCategory.mutate(
             { name: trimmed, description, parent: request.parent.id, before: null },
             done,
           );
+
+          return;
+        }
+
         const group = request.group?.id ?? groupId;
-        if (group === null) return;
-        return createCategory.mutate(
-          { name: trimmed, description, groupId: group, before: null },
-          done,
-        );
+
+        if (group === null) {
+          return;
+        }
+
+        createCategory.mutate({ name: trimmed, description, groupId: group, before: null }, done);
+
+        return;
       }
-      case "edit-group":
-        return updateGroup.mutate({ id: request.group.id, name: trimmed, description }, done);
-      case "edit-category":
-        return updateCategory.mutate({ id: request.category.id, name: trimmed, description }, done);
+
+      case "edit-group": {
+        updateGroup.mutate({ id: request.group.id, name: trimmed, description }, done);
+
+        return;
+      }
+
+      case "edit-category": {
+        updateCategory.mutate({ id: request.category.id, name: trimmed, description }, done);
+
+        return;
+      }
+
+      default: {
+        unreachable(request);
+      }
     }
   };
-}
+};
 
-function Body({
+const Body = ({
   request,
   groups,
   onClose,
 }: {
   request: CategoryRequest;
-  groups: ReadonlyArray<CategoryGroup>;
+  groups: readonly CategoryGroup[];
   onClose: () => void;
-}) {
+}) => {
   const run = useSubmit(request, onClose);
   const [name, setName] = useState(() => initialName(request));
-  const [description, setDescription] = useState(() =>
-    request.kind === "edit-category"
-      ? (request.category.description ?? "")
-      : request.kind === "edit-group"
-        ? (request.group.description ?? "")
-        : "",
-  );
+
+  const [description, setDescription] = useState(() => {
+    if (request.kind === "edit-category") {
+      return request.category.description ?? "";
+    }
+
+    if (request.kind === "edit-group") {
+      return request.group.description ?? "";
+    }
+
+    return "";
+  });
+
   const [groupId, setGroupId] = useState<string | null>(
     () => groups.find((group) => !group.isIncome)?.id ?? groups[0]?.id ?? null,
   );
+
   const [transfer, setTransfer] = useState<string | null>(null);
   const deleting = request.kind === "delete-group" || request.kind === "delete-category";
   const choosesGroup = request.kind === "create-category" && !request.group && !request.parent;
   const target = transferTargets(request, groups);
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
     run({ name, description, groupId, transfer });
   };
@@ -200,7 +270,13 @@ function Body({
         ) : (
           <Field>
             <FieldLabel>Name</FieldLabel>
-            <Input autoFocus value={name} onChange={(event) => setName(event.target.value)} />
+            <Input
+              autoFocus
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+              }}
+            />
           </Field>
         )}
         {choosesGroup && (
@@ -221,7 +297,9 @@ function Body({
               aria-label="Description"
               placeholder="What belongs here, for you and your agents"
               value={description}
-              onChange={(event) => setDescription(event.target.value)}
+              onChange={(event) => {
+                setDescription(event.target.value);
+              }}
             />
           </Field>
         )}
@@ -238,4 +316,4 @@ function Body({
       </DialogFooter>
     </form>
   );
-}
+};

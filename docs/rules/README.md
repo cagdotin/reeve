@@ -8,7 +8,8 @@ the file in the same commit. Never add a file that only records a change: edit t
 
 A rule that a machine can check lives in the check, not here. Its error message says what to do:
 
-- `.oxlintrc.json`: import boundaries (package direction, the browser bundle, what a route may use).
+- `oxlint.config.ts`: import boundaries (package direction, the browser bundle, what a route may use)
+  and the fence's lint rules ([fence rules](fence.md)).
 - `scripts/check-rules.ts` (`pnpm check:rules`): generated files, migrations, Effect's pin, dialogs
   on the Accounts tabs, page alerts, doc links, this index.
 - The tests: the ledger's properties (`docs/testing.md`), every surface's input parsing, and the
@@ -27,6 +28,7 @@ A rule that a machine can check lives in the check, not here. Its error message 
 | Go near receipts, products or anything Purchases                                                                        | [docs/rules/purchases.md](purchases.md)                                        |
 | Add or change a page, navigation, the sidebar, the bars, the phone layout, Settings, Docs or a picker                   | [docs/rules/shell.md](shell.md)                                                |
 | Add a details or edit form, a dialog, or something a page tells the person; touch the account scope                     | [docs/rules/panes-and-alerts.md](panes-and-alerts.md)                          |
+| Run the gate, add or loosen a lint rule, an override or a hook, or wonder why a check fails                             | [docs/rules/fence.md](fence.md)                                                |
 | Write code in any package: comments, TypeScript syntax, UI kit components                                               | [docs/rules/code.md](code.md)                                                  |
 | Pick a color, a font, a radius, or touch the brand                                                                      | [docs/rules/look.md](look.md)                                                  |
 | Learn which process and package does what                                                                               | [docs/architecture.md](../architecture.md)                                     |

@@ -8,7 +8,7 @@ import { ApplyPanel, CategoriesStep } from "./apply-panel";
 import { Payments } from "./payments";
 import { Reckoning } from "./reckoning";
 
-function Step({
+const Step = ({
   id,
   number,
   title,
@@ -24,43 +24,41 @@ function Step({
   current: boolean;
   last?: boolean;
   children: ReactNode;
-}) {
-  return (
-    <li id={id} className="grid scroll-mt-3 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3">
-      <div className="flex flex-col items-center">
-        {done ? (
-          <CheckCircle2Icon aria-label="Done" className="size-5 shrink-0 text-success" />
-        ) : (
-          <span
-            className={cn(
-              "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] tabular-nums",
-              current ? "border-ring font-medium" : "text-muted-foreground",
-            )}
-          >
-            {number}
-          </span>
-        )}
-        {!last && <span aria-hidden className="mt-1 w-px flex-1 bg-border" />}
-      </div>
-      <section aria-label={title} className={cn("grid min-w-0 gap-2", !last && "pb-5")}>
-        <h3 className="flex h-5 items-center text-[13px] font-medium">{title}</h3>
-        {children}
-      </section>
-    </li>
-  );
-}
+}) => (
+  <li id={id} className="grid scroll-mt-3 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3">
+    <div className="flex flex-col items-center">
+      {done ? (
+        <CheckCircle2Icon aria-label="Done" className="size-5 shrink-0 text-success" />
+      ) : (
+        <span
+          className={cn(
+            "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] tabular-nums",
+            current ? "border-ring font-medium" : "text-muted-foreground",
+          )}
+        >
+          {number}
+        </span>
+      )}
+      {!last && <span aria-hidden className="mt-1 w-px flex-1 bg-border" />}
+    </div>
+    <section aria-label={title} className={cn("grid min-w-0 gap-2", !last && "pb-5")}>
+      <h3 className="flex h-5 items-center text-[13px] font-medium">{title}</h3>
+      {children}
+    </section>
+  </li>
+);
 
-/** What finishing the receipt takes, as the steps it is: adds up, paid, categorized, applied. */
-export function FinishSteps({
+export const FinishSteps = ({
   receipt,
   status,
   groups,
 }: {
   receipt: Receipt;
   status: ReceiptStatus;
-  groups: ReadonlyArray<CategoryGroup>;
-}) {
+  groups: readonly CategoryGroup[];
+}) => {
   const stage = receiptStage(status);
+
   return (
     <ol aria-label="Finishing this receipt" className="rounded-xl border bg-card p-3">
       <Step
@@ -102,4 +100,4 @@ export function FinishSteps({
       </Step>
     </ol>
   );
-}
+};

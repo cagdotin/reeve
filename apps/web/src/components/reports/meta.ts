@@ -1,10 +1,10 @@
+import { unreachable } from "../../lib/present.ts";
 import type { ReportCondition, TimeFrameMode } from "@reeve/contract/catalog";
 import { addMonths, currentMonth, monthOf, today } from "@reeve/contract/rules";
 import { format, parse } from "date-fns";
 
 export type ConditionsOp = "and" | "or";
 
-/** A widget's time frame as Actual stores it: months or days, and how it moves with time. */
 export interface TimeFrame {
   readonly start: string;
   readonly end: string;
@@ -13,7 +13,7 @@ export interface TimeFrame {
 
 interface Filtered {
   readonly name?: string | undefined;
-  readonly conditions?: ReadonlyArray<ReportCondition> | undefined;
+  readonly conditions?: readonly ReportCondition[] | undefined;
   readonly conditionsOp?: ConditionsOp | undefined;
 }
 
@@ -52,7 +52,7 @@ export type SummaryContentType =
 
 export interface SummaryContent {
   readonly type: SummaryContentType;
-  readonly divisorConditions?: ReadonlyArray<ReportCondition> | undefined;
+  readonly divisorConditions?: readonly ReportCondition[] | undefined;
   readonly divisorConditionsOp?: ConditionsOp | undefined;
   readonly divisorAllTimeDateRange?: boolean | undefined;
 }
@@ -68,8 +68,8 @@ export interface CalendarMeta extends Filtered {
 
 export interface CrossoverMeta {
   readonly name?: string | undefined;
-  readonly expenseCategoryIds?: ReadonlyArray<string> | undefined;
-  readonly incomeAccountIds?: ReadonlyArray<string> | undefined;
+  readonly expenseCategoryIds?: readonly string[] | undefined;
+  readonly incomeAccountIds?: readonly string[] | undefined;
   readonly timeFrame?: TimeFrame | undefined;
   readonly safeWithdrawalRate?: number | undefined;
   readonly estimatedReturn?: number | null | undefined;
@@ -115,26 +115,26 @@ export interface AgeOfMoneyMeta extends Filtered {
 export interface ForecastSeriesMeta {
   readonly id: string;
   readonly name: string;
-  readonly accounts?: ReadonlyArray<string> | undefined;
-  readonly conditions: ReadonlyArray<ReportCondition>;
+  readonly accounts?: readonly string[] | undefined;
+  readonly conditions: readonly ReportCondition[];
   readonly conditionsOp: ConditionsOp;
 }
 
 export interface BalanceForecastMeta extends Filtered {
   readonly startDate?: string | undefined;
   readonly endDate?: string | undefined;
-  readonly accounts?: ReadonlyArray<string> | undefined;
+  readonly accounts?: readonly string[] | undefined;
   readonly timeFrame?: TimeFrame | undefined;
   readonly granularity?: "Daily" | "Monthly" | undefined;
   readonly yAxisBase?: "Zero-Based" | "Auto" | undefined;
   readonly source?: "schedules" | "tracking-budget" | undefined;
-  readonly series?: ReadonlyArray<ForecastSeriesMeta> | undefined;
+  readonly series?: readonly ForecastSeriesMeta[] | undefined;
 }
 
 export type { MonteCarloMeta } from "@reeve/contract/monte-carlo";
 
 export interface FormulaQueryMeta {
-  readonly conditions?: ReadonlyArray<ReportCondition> | undefined;
+  readonly conditions?: readonly ReportCondition[] | undefined;
   readonly conditionsOp?: ConditionsOp | undefined;
   readonly timeFrame?: TimeFrame | undefined;
 }
@@ -153,7 +153,6 @@ export interface MarkdownMeta {
 export const summaryContent = (meta: SummaryMeta): SummaryContent =>
   meta.content ?? { type: "sum" };
 
-/** The last six months, moving with time: the default frame of most widgets. */
 export const defaultFrame = (months = 6): TimeFrame => ({
   start: addMonths(currentMonth(), -(months - 1)),
   end: currentMonth(),
@@ -162,6 +161,7 @@ export const defaultFrame = (months = 6): TimeFrame => ({
 
 const quarterOf = (month: string) => {
   const m = Number(month.slice(5, 7));
+
   return `${month.slice(0, 4)}-${String(m - ((m - 1) % 3)).padStart(2, "0")}`;
 };
 
@@ -170,42 +170,62 @@ const monthsBetween = (from: string, to: string) =>
   Number(to.slice(5, 7)) -
   Number(from.slice(5, 7));
 
-/** The months a time frame covers today, as the engine resolves it (Actual's calculateTimeRange). */
 export const resolveFrame = (frame: TimeFrame): { start: string; end: string } => {
   const now = currentMonth();
   const from = monthOf(frame.start);
   const to = monthOf(frame.end);
+
   switch (frame.mode) {
-    case "full":
+    case "full": {
       return { start: from, end: now };
+    }
+
     case "sliding-window": {
       const offset = monthsBetween(from, to);
+
       return { start: addMonths(now, -offset), end: now };
     }
-    case "lastMonth":
+
+    case "lastMonth": {
       return { start: addMonths(now, -1), end: addMonths(now, -1) };
+    }
+
     case "lastYear": {
       const year = Number(now.slice(0, 4)) - 1;
+
       return { start: `${year}-01`, end: `${year}-12` };
     }
-    case "yearToDate":
+
+    case "yearToDate": {
       return { start: `${now.slice(0, 4)}-01`, end: now };
+    }
+
     case "priorYearToDate": {
       const year = Number(now.slice(0, 4)) - 1;
+
       return { start: `${year}-01`, end: `${year}-${today().slice(5, 7)}` };
     }
-    case "currentQuarter":
+
+    case "currentQuarter": {
       return { start: quarterOf(now), end: addMonths(quarterOf(now), 2) };
+    }
+
     case "previousQuarter": {
       const quarter = addMonths(quarterOf(now), -3);
+
       return { start: quarter, end: addMonths(quarter, 2) };
     }
-    case "static":
+
+    case "static": {
       return { start: from, end: to };
+    }
+
+    default: {
+      return unreachable(frame.mode);
+    }
   }
 };
 
-/** A time frame as the report operations take it: months and the mode. */
 export const frameInput = (frame: TimeFrame) => ({
   start: monthOf(frame.start),
   end: monthOf(frame.end),
@@ -219,8 +239,7 @@ export interface FramePreset {
 
 const live = (months: number): TimeFrame => defaultFrame(months);
 
-/** Actual's quick ranges for a report's dates. */
-export const FRAME_PRESETS: ReadonlyArray<FramePreset> = [
+export const FRAME_PRESETS: readonly FramePreset[] = [
   { label: "1 month", frame: () => live(1) },
   { label: "3 months", frame: () => live(3) },
   { label: "6 months", frame: () => live(6) },
@@ -255,22 +274,33 @@ export const shortMonth = (month: string) =>
 export const longMonth = (month: string) =>
   format(parse(month, "yyyy-MM", new Date()), "MMMM yyyy");
 
-/** An interval key (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `YYYY-Qn`) as an axis label. */
 export const intervalLabel = (key: string) => {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(key)) return format(parse(key, "yyyy-MM-dd", new Date()), "MMM d");
-  if (/^\d{4}-\d{2}$/.test(key)) return format(parse(key, "yyyy-MM", new Date()), "MMM yy");
+  if (/^\d{4}-\d{2}-\d{2}$/u.test(key)) {
+    return format(parse(key, "yyyy-MM-dd", new Date()), "MMM d");
+  }
+
+  if (/^\d{4}-\d{2}$/u.test(key)) {
+    return format(parse(key, "yyyy-MM", new Date()), "MMM yy");
+  }
+
   return key;
 };
 
 export const rangeLabel = (start: string, end: string) => {
   const from = shortMonth(monthOf(start));
   const to = shortMonth(monthOf(end));
+
   return from === to ? from : `${from} – ${to}`;
 };
 
-export const formulaText = (result: number | string | boolean | null) =>
-  result === null
-    ? "—"
-    : typeof result === "number"
-      ? result.toLocaleString(undefined, { maximumFractionDigits: 2 })
-      : String(result);
+export const formulaText = (result: number | string | boolean | null) => {
+  if (result === null) {
+    return "—";
+  }
+
+  if (typeof result === "number") {
+    return result.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+
+  return String(result);
+};

@@ -1,21 +1,25 @@
 "use client";
 
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
+
+
 import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
+
+export { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
 
 export const PreviewCard: typeof PreviewCardPrimitive.Root =
   PreviewCardPrimitive.Root;
 
-export function PreviewCardTrigger({
+export const PreviewCardTrigger = ({
   ...props
-}: PreviewCardPrimitive.Trigger.Props): React.ReactElement {
-  return (
+}: PreviewCardPrimitive.Trigger.Props): React.ReactElement => 
+  (
     <PreviewCardPrimitive.Trigger data-slot="preview-card-trigger" {...props} />
-  );
-}
+  )
+;
 
-export function PreviewCardPopup({
+export const PreviewCardPopup = ({
   className,
   children,
   align = "center",
@@ -28,8 +32,8 @@ export function PreviewCardPopup({
   sideOffset?: PreviewCardPrimitive.Positioner.Props["sideOffset"];
   anchor?: PreviewCardPrimitive.Positioner.Props["anchor"];
   portalProps?: PreviewCardPrimitive.Portal.Props;
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <PreviewCardPrimitive.Portal {...portalProps}>
       <PreviewCardPrimitive.Positioner
         align={align}
@@ -50,12 +54,7 @@ export function PreviewCardPopup({
         </PreviewCardPrimitive.Popup>
       </PreviewCardPrimitive.Positioner>
     </PreviewCardPrimitive.Portal>
-  );
-}
+  )
+;
 
-export {
-  PreviewCardPrimitive,
-  PreviewCard as HoverCard,
-  PreviewCardTrigger as HoverCardTrigger,
-  PreviewCardPopup as HoverCardContent,
-};
+export { PreviewCard as HoverCard, PreviewCardTrigger as HoverCardTrigger, PreviewCardPopup as HoverCardContent };

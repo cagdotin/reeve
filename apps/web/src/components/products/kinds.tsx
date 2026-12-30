@@ -6,19 +6,18 @@ import { Button } from "@reeve/ui/components/button";
 import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 
-/** The products that are a kind of this one, with what each took; add one or take one out. */
-export function Kinds({
+export const Kinds = ({
   product,
   kinds,
   candidates,
 }: {
   product: string;
   kinds: ProductSummary["kinds"];
-  /** Products that could become a kind of it. */
-  candidates: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-}) {
+  candidates: readonly { readonly id: string; readonly name: string }[];
+}) => {
   const { id: book, format } = useBook();
   const update = useBookMutation(book, "update_product");
+
   return (
     <div className="grid gap-1">
       {kinds.length === 0 ? (
@@ -49,7 +48,9 @@ export function Kinds({
                 className="opacity-0 group-focus-within/kind:opacity-100 group-hover/kind:opacity-100 max-md:opacity-100"
                 aria-label={`Take ${kind.name} out`}
                 title="It stays a product, no longer a kind of this one"
-                onClick={() => update.mutate({ id: kind.id, parentId: null })}
+                onClick={() => {
+                  update.mutate({ id: kind.id, parentId: null });
+                }}
               >
                 <XIcon />
               </Button>
@@ -62,9 +63,11 @@ export function Kinds({
           items={candidates.map((each) => ({ value: each.id, label: each.name }))}
           value={null}
           placeholder="Add a kind…"
-          onChange={(id: string) => update.mutate({ id, parentId: product })}
+          onChange={(id: string) => {
+            update.mutate({ id, parentId: product });
+          }}
         />
       )}
     </div>
   );
-}
+};

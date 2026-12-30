@@ -9,13 +9,13 @@ import { DESTINATIONS, destinationOf } from "@/lib/nav";
 const ITEM =
   "flex size-9 items-center justify-center rounded-lg outline-none transition-colors duration-150 ease-fey focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-[18px]";
 
-/** The pages along the foot of a phone's window, with search. */
-export function PageBar() {
+export const PageBar = () => {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const setCommands = useCommands();
   const { id: book } = useBook();
   usePlaces();
   const here = destinationOf(path);
+
   return (
     <nav
       aria-label="Pages"
@@ -36,11 +36,13 @@ export function PageBar() {
       <button
         type="button"
         aria-label="Search"
-        onClick={() => setCommands(true)}
+        onClick={() => {
+          setCommands(true);
+        }}
         className={cn(ITEM, "cursor-pointer text-muted-foreground")}
       >
         <SearchIcon />
       </button>
     </nav>
   );
-}
+};

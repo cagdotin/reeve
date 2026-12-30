@@ -10,12 +10,12 @@ import { TooltipProvider } from "@reeve/ui/components/tooltip";
 import { initDesktopChrome } from "@/lib/desktop";
 import { routeTree } from "./routeTree.gen";
 import "./index.css";
+import { present } from "./lib/present.ts";
 
 initDesktopChrome();
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    // SSE drives freshness; refetching on focus covers missed events.
     queries: { staleTime: 30_000, refetchOnWindowFocus: true },
   },
 });
@@ -42,7 +42,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-createRoot(document.getElementById("root")!).render(
+createRoot(present(document.querySelector("#root"))).render(
   <StrictMode>
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>

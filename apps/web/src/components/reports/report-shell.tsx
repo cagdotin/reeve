@@ -2,8 +2,10 @@ import type { AccountScope } from "@reeve/contract/catalog";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { PencilIcon, SaveIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { Page, type PageQuery } from "@/components/page";
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { Page } from "@/components/page";
+import type { PageQuery } from "@/components/page";
 import { PageAlert } from "@/components/page-alert";
 import { ReportSelector } from "@/components/reports/report-selector";
 import { RenameDialog } from "@/components/reports/widget-card";
@@ -13,16 +15,21 @@ import { Button } from "@reeve/ui/components/button";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { scopeLabel } from "@/lib/report-scope";
+import { inBackground } from "@/lib/background";
 
-/** Says which accounts a widget opened the report with, and offers its saved report's instead. */
-export function ExploredScopeAlert({ scope }: { scope: AccountScope | undefined }) {
+export const ExploredScopeAlert = ({ scope }: { scope: AccountScope | undefined }) => {
   const { id: book } = useBook();
   const navigate = useNavigate();
+
   const accounts = useQuery({
     ...bookQuery(book, "list_accounts", {}),
     enabled: scope !== undefined,
   });
-  if (scope === undefined) return null;
+
+  if (scope === undefined) {
+    return null;
+  }
+
   return (
     <PageAlert
       variant="info"
@@ -30,26 +37,24 @@ export function ExploredScopeAlert({ scope }: { scope: AccountScope | undefined 
       action={
         <Button
           variant="ghost"
-          onClick={() =>
-            void navigate({
-              to: ".",
-              replace: true,
-              search: (previous: Record<string, unknown>) => ({ ...previous, scope: undefined }),
-            })
-          }
+          onClick={() => {
+            inBackground(
+              navigate({
+                to: ".",
+                replace: true,
+                search: (previous: Record<string, unknown>) => ({ ...previous, scope: undefined }),
+              }),
+            );
+          }}
         >
           Use saved accounts
         </Button>
       }
     />
   );
-}
+};
 
-/**
- * A full report under Home's Reports tab: its name in the report selector after the tabs, its controls
- * in a bar above, and the report below. Its Save menu writes the controls back to the saved report or into a new one.
- */
-export function ReportShell({
+export const ReportShell = ({
   name,
   onRename,
   save,
@@ -65,8 +70,9 @@ export function ReportShell({
   controls?: ReactNode | undefined;
   filters?: ReactNode | undefined;
   children: ReactNode;
-}) {
+}) => {
   const [renaming, setRenaming] = useState(false);
+
   return (
     <Page
       title={name}
@@ -76,7 +82,12 @@ export function ReportShell({
           {actions}
           {onRename && (
             <>
-              <Button variant="ghost" onClick={() => setRenaming(true)}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setRenaming(true);
+                }}
+              >
                 <PencilIcon />
                 <span className="max-md:hidden">Rename</span>
               </Button>
@@ -103,10 +114,9 @@ export function ReportShell({
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">{children}</div>
     </Page>
   );
-}
+};
 
-/** A report until its saved report is here: its settings start from that report. */
-export function ReportLoading({
+export const ReportLoading = ({
   name,
   query,
   actions,
@@ -114,23 +124,21 @@ export function ReportLoading({
   name: string;
   query: PageQuery<unknown>;
   actions?: ReactNode;
-}) {
-  return (
-    <Page
-      title={name}
-      context={<ReportSelector name={name} />}
-      query={query}
-      actions={
-        <>
-          {actions}
-          <Button variant="ghost" disabled>
-            <SaveIcon />
-            Save report
-          </Button>
-        </>
-      }
-    >
-      {() => null}
-    </Page>
-  );
-}
+}) => (
+  <Page
+    title={name}
+    context={<ReportSelector name={name} />}
+    query={query}
+    actions={
+      <>
+        {actions}
+        <Button variant="ghost" disabled>
+          <SaveIcon />
+          Save report
+        </Button>
+      </>
+    }
+  >
+    {() => null}
+  </Page>
+);

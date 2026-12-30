@@ -1,309 +1,383 @@
-import { Schema, SchemaAST, SchemaTransformation } from "effect";
+import { Predicate, Schema, SchemaAST, SchemaTransformation } from "effect";
+import { BankError } from "./errors/bank-error.ts";
+import { BookNotFound } from "./errors/book-not-found.ts";
+import { InvalidRequest } from "./errors/invalid-request.ts";
+import { NotFound } from "./errors/not-found.ts";
+import { RouteNotFound } from "./errors/route-not-found.ts";
+import { ServerMismatch } from "./errors/server-mismatch.ts";
+import { ServerUnavailable } from "./errors/server-unavailable.ts";
+import { StorageError } from "./errors/storage-error.ts";
 import { BUDGET_TYPES, isCalendarDay } from "./rules.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Values
-// ---------------------------------------------------------------------------------------------
-
-/** A calendar day, `YYYY-MM-DD`. */
-export const Day = Schema.String.pipe(
+const DaySchema = Schema.String.pipe(
   Schema.check(
     Schema.makeFilter((value: string) => isCalendarDay(value), {
       message: "Use a date such as 2026-11-01",
     }),
   ),
-);
-export type Day = typeof Day.Type;
+).annotate({ description: "A calendar day, `YYYY-MM-DD`." });
 
-/** A month, `YYYY-MM`. */
-export const Month = Schema.String.pipe(
+export type Day = typeof DaySchema.Type;
+
+export { DaySchema as Day };
+
+const MonthSchema = Schema.String.pipe(
   Schema.check(
-    Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/, { message: "Use a month such as 2026-11" }),
+    Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])$/u, { message: "Use a month such as 2026-11" }),
   ),
-);
-export type Month = typeof Month.Type;
+).annotate({ description: "A month, `YYYY-MM`." });
 
-/** An amount of money in minor units (cents): 1234 is 12.34. */
-export const Amount = Schema.Int.annotate({
+export type Month = typeof MonthSchema.Type;
+
+export { MonthSchema as Month };
+
+const AmountSchema = Schema.Int.annotate({
   description: "Money in minor units (cents), e.g. 1234 for 12.34; negative for money going out",
 });
-export type Amount = typeof Amount.Type;
+
+export type Amount = typeof AmountSchema.Type;
+
+export { AmountSchema as Amount };
 
 export const Id = Schema.String;
 
-export const BudgetType = Schema.Literals(BUDGET_TYPES);
-export type BudgetType = typeof BudgetType.Type;
+const BudgetTypeSchema = Schema.Literals(BUDGET_TYPES);
 
-export const AccountType = Schema.Literals(["asset", "liability", "equity", "income", "expense"]);
-export type AccountType = typeof AccountType.Type;
+export type BudgetType = typeof BudgetTypeSchema.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Books
-// ---------------------------------------------------------------------------------------------
+export { BudgetTypeSchema as BudgetType };
 
-export const NumberFormat = Schema.Literals([
+const AccountTypeSchema = Schema.Literals(["asset", "liability", "equity", "income", "expense"]);
+
+export type AccountType = typeof AccountTypeSchema.Type;
+
+export { AccountTypeSchema as AccountType };
+
+const NumberFormatSchema = Schema.Literals([
   "comma-dot",
   "dot-comma",
   "space-comma",
   "apostrophe-dot",
   "comma-dot-in",
 ]);
-export type NumberFormat = typeof NumberFormat.Type;
 
-export const DateFormat = Schema.Literals([
+export type NumberFormat = typeof NumberFormatSchema.Type;
+
+export { NumberFormatSchema as NumberFormat };
+
+const DateFormatSchema = Schema.Literals([
   "MM/dd/yyyy",
   "dd/MM/yyyy",
   "yyyy-MM-dd",
   "MM.dd.yyyy",
   "dd.MM.yyyy",
 ]);
-export type DateFormat = typeof DateFormat.Type;
 
-/** A book's preferences, stored in its `settings` table. */
-export const BookSettings = Schema.Struct({
+export type DateFormat = typeof DateFormatSchema.Type;
+
+export { DateFormatSchema as DateFormat };
+
+const BookSettingsSchema = Schema.Struct({
   name: Schema.String,
-  /** ISO 4217 code, e.g. USD; display only. */
-  currency: Schema.String,
-  budgetType: BudgetType,
-  numberFormat: NumberFormat,
-  dateFormat: DateFormat,
-  /** 0 is Sunday. */
-  firstDayOfWeek: Schema.Int,
+  currency: Schema.String.annotate({ description: "ISO 4217 code, e.g. USD; display only." }),
+  budgetType: BudgetTypeSchema,
+  numberFormat: NumberFormatSchema,
+  dateFormat: DateFormatSchema,
+  firstDayOfWeek: Schema.Int.annotate({ description: "0 is Sunday." }),
   hideFraction: Schema.Boolean,
-  /** How many levels categories may nest inside a group; 1 keeps them flat. */
-  categoryDepth: Schema.Int,
-  /** Whether a receipt applies itself to its transaction once a write leaves it ready (docs/rules/purchases.md). */
-  autoApplyReceipts: Schema.Boolean,
-  /** The running server fetches linked accounts by itself, up to 4 times a day. */
-  bankAutoSync: Schema.Boolean,
+  categoryDepth: Schema.Int.annotate({
+    description: "How many levels categories may nest inside a group; 1 keeps them flat.",
+  }),
+  autoApplyReceipts: Schema.Boolean.annotate({
+    description:
+      "Whether a receipt applies itself to its transaction once a write leaves it ready (docs/rules/purchases.md).",
+  }),
+  bankAutoSync: Schema.Boolean.annotate({
+    description: "The running server fetches linked accounts by itself, up to 4 times a day.",
+  }),
   defaultDashboardId: Schema.optionalKey(Id),
-});
-export type BookSettings = typeof BookSettings.Type;
+}).annotate({ description: "A book's preferences, stored in its `settings` table." });
 
-export const Book = Schema.Struct({
+export type BookSettings = typeof BookSettingsSchema.Type;
+
+export { BookSettingsSchema as BookSettings };
+
+const BookSchema = Schema.Struct({
   id: Id,
   file: Schema.String,
-  settings: BookSettings,
+  settings: BookSettingsSchema,
 });
-export type Book = typeof Book.Type;
 
-export const BookInfo = Schema.Struct({ id: Id, name: Schema.String, file: Schema.String });
-export type BookInfo = typeof BookInfo.Type;
+export type Book = typeof BookSchema.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Accounts and categories
-// ---------------------------------------------------------------------------------------------
+export { BookSchema as Book };
 
-/** An asset or liability account: checking, savings, a credit card, a loan, an investment. */
-export const Account = Schema.Struct({
+const BookInfoSchema = Schema.Struct({ id: Id, name: Schema.String, file: Schema.String });
+
+export type BookInfo = typeof BookInfoSchema.Type;
+
+export { BookInfoSchema as BookInfo };
+
+const AccountSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   type: Schema.Literals(["asset", "liability"]),
   onBudget: Schema.Boolean,
   closed: Schema.Boolean,
   sortOrder: Schema.Int,
-  /** Sum of every posting. */
-  balance: Amount,
-  /** Sum of the cleared postings. */
-  cleared: Amount,
-  /** Sum of the postings not cleared. */
-  uncleared: Amount,
+  balance: AmountSchema.annotate({ description: "Sum of every posting. In minor units." }),
+  cleared: AmountSchema.annotate({ description: "Sum of the cleared postings. In minor units." }),
+  uncleared: AmountSchema.annotate({
+    description: "Sum of the postings not cleared. In minor units.",
+  }),
   notes: Schema.NullOr(Schema.String),
+}).annotate({
+  description:
+    "An asset or liability account: checking, savings, a credit card, a loan, an investment.",
 });
-export type Account = typeof Account.Type;
 
-export const Category = Schema.Struct({
+export type Account = typeof AccountSchema.Type;
+
+export { AccountSchema as Account };
+
+const CategorySchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   groupId: Id,
-  /** The category it nests under, in the same group; null at the top of the group. */
-  parentId: Schema.NullOr(Id),
+  parentId: Schema.NullOr(Id).annotate({
+    description: "The category it nests under, in the same group; null at the top of the group.",
+  }),
   isIncome: Schema.Boolean,
   hidden: Schema.Boolean,
   sortOrder: Schema.Int,
   notes: Schema.NullOr(Schema.String),
-  /** What the category is for, so people and agents file transactions alike. */
-  description: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(Schema.String).annotate({
+    description: "What the category is for, so people and agents file transactions alike.",
+  }),
 });
-export type Category = typeof Category.Type;
 
-export const CategoryGroup = Schema.Struct({
+export type Category = typeof CategorySchema.Type;
+
+export { CategorySchema as Category };
+
+const CategoryGroupSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   isIncome: Schema.Boolean,
   hidden: Schema.Boolean,
   sortOrder: Schema.Int,
   notes: Schema.NullOr(Schema.String),
-  /** What the group is for, so people and agents file transactions alike. */
-  description: Schema.NullOr(Schema.String),
-  /** In tree order: each category followed by its subcategories, siblings by sortOrder. */
-  categories: Schema.Array(Category),
+  description: Schema.NullOr(Schema.String).annotate({
+    description: "What the group is for, so people and agents file transactions alike.",
+  }),
+  categories: Schema.Array(CategorySchema).annotate({
+    description:
+      "In tree order: each category followed by its subcategories, siblings by sortOrder.",
+  }),
 });
-export type CategoryGroup = typeof CategoryGroup.Type;
 
-/** Any account of the ledger, categories and equity included, for the double-entry views. */
-export const LedgerAccount = Schema.Struct({
+export type CategoryGroup = typeof CategoryGroupSchema.Type;
+
+export { CategoryGroupSchema as CategoryGroup };
+
+const LedgerAccountSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
-  type: AccountType,
+  type: AccountTypeSchema,
   onBudget: Schema.Boolean,
   closed: Schema.Boolean,
   system: Schema.NullOr(Schema.Literals(["opening", "uncategorized"])),
   groupId: Schema.NullOr(Id),
+}).annotate({
+  description:
+    "Any account of the ledger, categories and equity included, for the double-entry views.",
 });
-export type LedgerAccount = typeof LedgerAccount.Type;
 
-export const Payee = Schema.Struct({
+export type LedgerAccount = typeof LedgerAccountSchema.Type;
+
+export { LedgerAccountSchema as LedgerAccount };
+
+const PayeeSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
-  /** Who it is, for a name that does not say. */
-  description: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(Schema.String).annotate({
+    description: "Who it is, for a name that does not say.",
+  }),
   favorite: Schema.Boolean,
   learnCategories: Schema.Boolean,
-  /** How many transactions name it. */
-  transactionCount: Schema.Int,
+  transactionCount: Schema.Int.annotate({ description: "How many transactions name it." }),
 });
-export type Payee = typeof Payee.Type;
 
-export const PayeeActivity = Schema.Struct({
-  ...Payee.fields,
-  /** Transactions on or after the range's start. */
-  rangeTransactions: Schema.Int,
-  /** Net spending on expense categories in the range, in minor units. */
-  rangeSpent: Schema.Int,
-  lastTransaction: Schema.NullOr(Day),
-  /** Every category its transactions use, the most used first. */
+export type Payee = typeof PayeeSchema.Type;
+
+export { PayeeSchema as Payee };
+
+const PayeeActivitySchema = Schema.Struct({
+  ...PayeeSchema.fields,
+  rangeTransactions: Schema.Int.annotate({
+    description: "Transactions on or after the range's start.",
+  }),
+  rangeSpent: Schema.Int.annotate({
+    description: "Net spending on expense categories in the range, in minor units.",
+  }),
+  lastTransaction: Schema.NullOr(DaySchema),
   categories: Schema.Array(
     Schema.Struct({ id: Id, name: Schema.String, transactions: Schema.Int }),
-  ),
-  /** How many rules name it, in a condition or an action. */
-  ruleCount: Schema.Int,
-  /** Whether a schedule's rule names it. */
-  scheduled: Schema.Boolean,
-  /** Whether two or more plain "payee is it, set category" rules set the same category. */
-  duplicateRules: Schema.Boolean,
-  /** Whether most of its latest transactions use another category than its plain rules set. */
-  ruleDisagrees: Schema.Boolean,
-  /** Whether its first transaction is in the range; never over all time. */
-  newInRange: Schema.Boolean,
+  ).annotate({ description: "Every category its transactions use, the most used first." }),
+  ruleCount: Schema.Int.annotate({
+    description: "How many rules name it, in a condition or an action.",
+  }),
+  scheduled: Schema.Boolean.annotate({ description: "Whether a schedule's rule names it." }),
+  duplicateRules: Schema.Boolean.annotate({
+    description:
+      'Whether two or more plain "payee is it, set category" rules set the same category.',
+  }),
+  ruleDisagrees: Schema.Boolean.annotate({
+    description:
+      "Whether most of its latest transactions use another category than its plain rules set.",
+  }),
+  newInRange: Schema.Boolean.annotate({
+    description: "Whether its first transaction is in the range; never over all time.",
+  }),
 });
-export type PayeeActivity = typeof PayeeActivity.Type;
+
+export type PayeeActivity = typeof PayeeActivitySchema.Type;
+
+export { PayeeActivitySchema as PayeeActivity };
 
 const PayeeTotals = Schema.Struct({
-  /** Payees with a transaction in the period. */
-  payees: Schema.Int,
-  /** Those whose first transaction is in the period. */
-  newPayees: Schema.Int,
+  payees: Schema.Int.annotate({ description: "Payees with a transaction in the period." }),
+  newPayees: Schema.Int.annotate({
+    description: "Those whose first transaction is in the period.",
+  }),
   transactions: Schema.Int,
-  /** Net spending on expense categories, in minor units. */
-  spent: Schema.Int,
+  spent: Schema.Int.annotate({
+    description: "Net spending on expense categories, in minor units.",
+  }),
 });
 
-export const PayeeOverview = Schema.Struct({
-  payees: Schema.Array(PayeeActivity),
-  /** Every payee in the book, in the range or not. */
-  total: Schema.Int,
-  /** The book's first transaction that names a payee. */
-  earliest: Schema.NullOr(Day),
-  /** The range's totals, and those of as many days before it; null over all time. */
-  summary: Schema.Struct({ ...PayeeTotals.fields, previous: Schema.NullOr(PayeeTotals) }),
-  /** The last twelve months' totals, oldest first, whatever the range. */
-  months: Schema.Array(Schema.Struct({ month: Schema.String, ...PayeeTotals.fields })),
-  /** The largest changes in spending since the period before; none over all time. */
+const PayeeOverviewSchema = Schema.Struct({
+  payees: Schema.Array(PayeeActivitySchema),
+  total: Schema.Int.annotate({ description: "Every payee in the book, in the range or not." }),
+  earliest: Schema.NullOr(DaySchema).annotate({
+    description: "The book's first transaction that names a payee.",
+  }),
+  summary: Schema.Struct({ ...PayeeTotals.fields, previous: Schema.NullOr(PayeeTotals) }).annotate({
+    description: "The range's totals, and those of as many days before it; null over all time.",
+  }),
+  months: Schema.Array(Schema.Struct({ month: Schema.String, ...PayeeTotals.fields })).annotate({
+    description: "The last twelve months' totals, oldest first, whatever the range.",
+  }),
   movers: Schema.Array(
     Schema.Struct({ id: Id, name: Schema.String, spent: Schema.Int, previousSpent: Schema.Int }),
-  ),
-  /** Amounts that settled on a new value, the latest first, whatever the range. */
+  ).annotate({
+    description: "The largest changes in spending since the period before; none over all time.",
+  }),
   priceChanges: Schema.Array(
     Schema.Struct({
       id: Id,
       name: Schema.String,
       from: Schema.Int,
       to: Schema.Int,
-      date: Day,
+      date: DaySchema,
     }),
-  ),
-  /** Regular payees silent for far longer than usual, the most recently silent first. */
+  ).annotate({
+    description: "Amounts that settled on a new value, the latest first, whatever the range.",
+  }),
   quiet: Schema.Array(
     Schema.Struct({
       id: Id,
       name: Schema.String,
-      lastTransaction: Day,
+      lastTransaction: DaySchema,
       silentDays: Schema.Int,
       usualGap: Schema.Number,
     }),
-  ),
-  /** What to look at, counted over the whole book, whatever the range. */
+  ).annotate({
+    description: "Regular payees silent for far longer than usual, the most recently silent first.",
+  }),
   attention: Schema.Struct({
     unused: Schema.Int,
     repeatWithoutRule: Schema.Int,
     duplicateRules: Schema.Int,
     ruleDisagrees: Schema.Int,
-  }),
+  }).annotate({ description: "What to look at, counted over the whole book, whatever the range." }),
 });
-export type PayeeOverview = typeof PayeeOverview.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Transactions
-// ---------------------------------------------------------------------------------------------
+export type PayeeOverview = typeof PayeeOverviewSchema.Type;
 
-export const Posting = Schema.Struct({
+export { PayeeOverviewSchema as PayeeOverview };
+
+const PostingSchema = Schema.Struct({
   id: Id,
   accountId: Id,
-  amount: Amount,
+  amount: AmountSchema,
   memo: Schema.NullOr(Schema.String),
-  /** On an off-budget account's posting in a transfer from the budget: the category it counts in. */
-  categoryId: Schema.NullOr(Id),
+  categoryId: Schema.NullOr(Id).annotate({
+    description:
+      "On an off-budget account's posting in a transfer from the budget: the category it counts in.",
+  }),
   cleared: Schema.Boolean,
   reconciled: Schema.Boolean,
-  /** The bank's id for this line, when it came from a bank. */
-  importedId: Schema.NullOr(Schema.String),
+  importedId: Schema.NullOr(Schema.String).annotate({
+    description: "The bank's id for this line, when it came from a bank.",
+  }),
 });
-export type Posting = typeof Posting.Type;
 
-export const Transaction = Schema.Struct({
+export type Posting = typeof PostingSchema.Type;
+
+export { PostingSchema as Posting };
+
+const TransactionSchema = Schema.Struct({
   id: Id,
-  date: Day,
+  date: DaySchema,
   payeeId: Schema.NullOr(Id),
   payee: Schema.NullOr(Schema.String),
   notes: Schema.NullOr(Schema.String),
   scheduleId: Schema.NullOr(Id),
   importedPayee: Schema.NullOr(Schema.String),
-  postings: Schema.Array(Posting),
+  postings: Schema.Array(PostingSchema),
 });
-export type Transaction = typeof Transaction.Type;
 
-/** A posting as the full double-entry input gives it. */
-export const PostingInput = Schema.Struct({
+export type Transaction = typeof TransactionSchema.Type;
+
+export { TransactionSchema as Transaction };
+
+const PostingInputSchema = Schema.Struct({
   account: Id.annotate({ description: "Account or category id" }),
-  amount: Amount.annotate({ description: "Positive is a debit, negative a credit" }),
+  amount: AmountSchema.annotate({ description: "Positive is a debit, negative a credit" }),
   memo: Schema.optionalKey(Schema.NullOr(Schema.String)),
   category: Schema.optionalKey(Schema.NullOr(Id)).annotate({
     description:
       "On an off-budget account's posting in a transfer from a budget account: the category it counts against",
   }),
   cleared: Schema.optionalKey(Schema.Boolean),
-});
-export type PostingInput = typeof PostingInput.Type;
+}).annotate({ description: "A posting as the full double-entry input gives it." });
 
-/** One line of a split, as the register enters it: a category or a transfer to an account. */
-export const SplitInput = Schema.Struct({
+export type PostingInput = typeof PostingInputSchema.Type;
+
+export { PostingInputSchema as PostingInput };
+
+const SplitInputSchema = Schema.Struct({
   category: Schema.optionalKey(Schema.NullOr(Id)),
   transferAccount: Schema.optionalKey(Schema.NullOr(Id)),
-  /** Signed as the account sees it: negative when money goes out of the account. */
-  amount: Amount,
+  amount: AmountSchema.annotate({
+    description:
+      "Signed as the account sees it: negative when money goes out of the account. In minor units.",
+  }),
   memo: Schema.optionalKey(Schema.NullOr(Schema.String)),
+}).annotate({
+  description:
+    "One line of a split, as the register enters it: a category or a transfer to an account.",
 });
-export type SplitInput = typeof SplitInput.Type;
 
-/**
- * A transaction as a register enters it: money into or out of one account, against a category, a
- * transfer account, or splits of both. The engine turns it into balanced postings.
- */
+export type SplitInput = typeof SplitInputSchema.Type;
+
+export { SplitInputSchema as SplitInput };
+
 export const EntryFields = {
-  date: Day,
+  date: DaySchema,
   account: Id.annotate({ description: "The asset or liability account it happens in" }),
-  amount: Amount.annotate({
+  amount: AmountSchema.annotate({
     description: "Signed as the account sees it: negative for a payment, positive for a deposit",
   }),
   payee: Schema.optionalKey(Schema.NullOr(Schema.String)).annotate({
@@ -315,240 +389,262 @@ export const EntryFields = {
   transferAccount: Schema.optionalKey(Schema.NullOr(Id)).annotate({
     description: "Another asset or liability account, making it a transfer",
   }),
-  splits: Schema.optionalKey(Schema.Array(SplitInput)).annotate({
+  splits: Schema.optionalKey(Schema.Array(SplitInputSchema)).annotate({
     description: "Split lines; their amounts sum to amount",
   }),
   notes: Schema.optionalKey(Schema.NullOr(Schema.String)),
   cleared: Schema.optionalKey(Schema.Boolean),
 };
 
-/** What a register row shows on the other side of the account's posting. */
-export const Counterpart = Schema.Union([
+const CounterpartSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("category"), id: Id, name: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("transfer"), id: Id, name: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("split"), count: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("uncategorized") }),
   Schema.Struct({ kind: Schema.Literal("other"), id: Id, name: Schema.String }),
-]);
-export type Counterpart = typeof Counterpart.Type;
+]).annotate({
+  description: "What a register row shows on the other side of the account's posting.",
+});
 
-export const SplitLine = Schema.Struct({
+export type Counterpart = typeof CounterpartSchema.Type;
+
+export { CounterpartSchema as Counterpart };
+
+const SplitLineSchema = Schema.Struct({
   postingId: Id,
   accountId: Id,
   name: Schema.String,
   kind: Schema.Literals(["category", "transfer", "uncategorized", "other"]),
-  /** As the register's account sees it: the negated posting. */
-  amount: Amount,
+  amount: AmountSchema.annotate({
+    description: "As the register's account sees it: the negated posting. In minor units.",
+  }),
   memo: Schema.NullOr(Schema.String),
 });
-export type SplitLine = typeof SplitLine.Type;
 
-/** One row of an account's register: its posting in a transaction, with the other side. */
-export const RegisterRow = Schema.Struct({
+export type SplitLine = typeof SplitLineSchema.Type;
+
+export { SplitLineSchema as SplitLine };
+
+const RegisterRowSchema = Schema.Struct({
   transactionId: Id,
   postingId: Id,
   accountId: Id,
   accountName: Schema.String,
-  date: Day,
+  date: DaySchema,
   payeeId: Schema.NullOr(Id),
   payee: Schema.NullOr(Schema.String),
   notes: Schema.NullOr(Schema.String),
-  amount: Amount,
+  amount: AmountSchema,
   cleared: Schema.Boolean,
   reconciled: Schema.Boolean,
   scheduleId: Schema.NullOr(Id),
-  counterpart: Counterpart,
-  splits: Schema.Array(SplitLine),
-  /** The account's balance after this row, when the rows come in date order unfiltered. */
-  balance: Schema.NullOr(Amount),
+  counterpart: CounterpartSchema,
+  splits: Schema.Array(SplitLineSchema),
+  balance: Schema.NullOr(AmountSchema).annotate({
+    description:
+      "The account's balance after this row, when the rows come in date order unfiltered.",
+  }),
+}).annotate({
+  description:
+    "One row of an account's register: its posting in a transaction, with the other side.",
 });
-export type RegisterRow = typeof RegisterRow.Type;
 
-export const RegisterPage = Schema.Struct({
-  rows: Schema.Array(RegisterRow),
+export type RegisterRow = typeof RegisterRowSchema.Type;
+
+export { RegisterRowSchema as RegisterRow };
+
+const RegisterPageSchema = Schema.Struct({
+  rows: Schema.Array(RegisterRowSchema),
   total: Schema.Int,
 });
-export type RegisterPage = typeof RegisterPage.Type;
 
-/** The register rows behind one figure, such as a budget cell or a report's, with what each counts toward it. */
-export const FigureRecords = Schema.Struct({
-  /** The figure: the sum of the rows' counted amounts. */
-  total: Amount,
+export type RegisterPage = typeof RegisterPageSchema.Type;
+
+export { RegisterPageSchema as RegisterPage };
+
+const FigureRecordsSchema = Schema.Struct({
+  total: AmountSchema.annotate({
+    description: "The figure: the sum of the rows' counted amounts. In minor units.",
+  }),
   rows: Schema.Array(
     Schema.Struct({
-      /** What this row adds to the figure: the row's own amount, or its lines in the category for a split. */
-      counted: Amount,
-      row: RegisterRow,
+      counted: AmountSchema.annotate({
+        description:
+          "What this row adds to the figure: the row's own amount, or its lines in the category for a split. In minor units.",
+      }),
+      row: RegisterRowSchema,
     }),
   ),
+}).annotate({
+  description:
+    "The register rows behind one figure, such as a budget cell or a report's, with what each counts toward it.",
 });
-export type FigureRecords = typeof FigureRecords.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Budget
-// ---------------------------------------------------------------------------------------------
+export type FigureRecords = typeof FigureRecordsSchema.Type;
 
-export const BudgetCategoryMonth = Schema.Struct({
+export { FigureRecordsSchema as FigureRecords };
+
+const BudgetCategoryMonthSchema = Schema.Struct({
   id: Id,
-  budgeted: Amount,
-  /** Activity in the month: negative for spending, positive for income. */
-  spent: Amount,
-  /** Envelope: what is left, carried into next month. Tracking: budgeted plus spent. */
-  balance: Amount,
+  budgeted: AmountSchema,
+  spent: AmountSchema.annotate({
+    description:
+      "Activity in the month: negative for spending, positive for income. In minor units.",
+  }),
+  balance: AmountSchema.annotate({
+    description:
+      "Envelope: what is left, carried into next month. Tracking: budgeted plus spent. In minor units.",
+  }),
   carryover: Schema.Boolean,
-  goal: Schema.NullOr(Amount),
-  longGoal: Schema.NullOr(Amount),
-  /** The category's figures plus all its subcategories'; equal to its own for a leaf. Display only. */
-  total: Schema.Struct({ budgeted: Amount, spent: Amount, balance: Amount }),
+  goal: Schema.NullOr(AmountSchema),
+  longGoal: Schema.NullOr(AmountSchema),
+  total: Schema.Struct({
+    budgeted: AmountSchema,
+    spent: AmountSchema,
+    balance: AmountSchema,
+  }).annotate({
+    description:
+      "The category's figures plus all its subcategories'; equal to its own for a leaf. Display only.",
+  }),
 });
-export type BudgetCategoryMonth = typeof BudgetCategoryMonth.Type;
 
-export const BudgetGroupMonth = Schema.Struct({
+export type BudgetCategoryMonth = typeof BudgetCategoryMonthSchema.Type;
+
+export { BudgetCategoryMonthSchema as BudgetCategoryMonth };
+
+const BudgetGroupMonthSchema = Schema.Struct({
   id: Id,
-  budgeted: Amount,
-  spent: Amount,
-  balance: Amount,
+  budgeted: AmountSchema,
+  spent: AmountSchema,
+  balance: AmountSchema,
 });
-export type BudgetGroupMonth = typeof BudgetGroupMonth.Type;
 
-export const EnvelopeSummary = Schema.Struct({
+export type BudgetGroupMonth = typeof BudgetGroupMonthSchema.Type;
+
+export { BudgetGroupMonthSchema as BudgetGroupMonth };
+
+const EnvelopeSummarySchema = Schema.Struct({
   type: Schema.Literal("envelope"),
-  income: Amount,
-  fromLastMonth: Amount,
-  /** Overspending of last month in categories without rollover, taken from this month. */
-  lastMonthOverspent: Amount,
-  /** Negative: what this month assigns. */
-  totalBudgeted: Amount,
-  /** Held for next month. */
-  hold: Amount,
-  toBudget: Amount,
-  totalSpent: Amount,
-  totalBalance: Amount,
+  income: AmountSchema,
+  fromLastMonth: AmountSchema,
+  lastMonthOverspent: AmountSchema.annotate({
+    description:
+      "Overspending of last month in categories without rollover, taken from this month. In minor units.",
+  }),
+  totalBudgeted: AmountSchema.annotate({
+    description: "Negative: what this month assigns. In minor units.",
+  }),
+  hold: AmountSchema.annotate({ description: "Held for next month. In minor units." }),
+  toBudget: AmountSchema,
+  totalSpent: AmountSchema,
+  totalBalance: AmountSchema,
 });
-export type EnvelopeSummary = typeof EnvelopeSummary.Type;
 
-export const TrackingSummary = Schema.Struct({
+export type EnvelopeSummary = typeof EnvelopeSummarySchema.Type;
+
+export { EnvelopeSummarySchema as EnvelopeSummary };
+
+const TrackingSummarySchema = Schema.Struct({
   type: Schema.Literal("tracking"),
-  budgetedIncome: Amount,
-  income: Amount,
-  budgetedExpenses: Amount,
-  spent: Amount,
-  /** Budgeted income minus budgeted expenses. */
-  budgetedSaved: Amount,
-  /** Income minus spending. */
-  saved: Amount,
+  budgetedIncome: AmountSchema,
+  income: AmountSchema,
+  budgetedExpenses: AmountSchema,
+  spent: AmountSchema,
+  budgetedSaved: AmountSchema.annotate({
+    description: "Budgeted income minus budgeted expenses. In minor units.",
+  }),
+  saved: AmountSchema.annotate({ description: "Income minus spending. In minor units." }),
 });
-export type TrackingSummary = typeof TrackingSummary.Type;
 
-export const BudgetMonth = Schema.Struct({
-  month: Month,
-  categories: Schema.Array(BudgetCategoryMonth),
-  groups: Schema.Array(BudgetGroupMonth),
-  summary: Schema.Union([EnvelopeSummary, TrackingSummary]),
+export type TrackingSummary = typeof TrackingSummarySchema.Type;
+
+export { TrackingSummarySchema as TrackingSummary };
+
+const BudgetMonthSchema = Schema.Struct({
+  month: MonthSchema,
+  categories: Schema.Array(BudgetCategoryMonthSchema),
+  groups: Schema.Array(BudgetGroupMonthSchema),
+  summary: Schema.Union([EnvelopeSummarySchema, TrackingSummarySchema]),
   note: Schema.NullOr(Schema.String),
 });
-export type BudgetMonth = typeof BudgetMonth.Type;
 
-export const BudgetView = Schema.Struct({
-  budgetType: BudgetType,
-  /** The months that can be budgeted, first to last. */
-  range: Schema.Struct({ start: Month, end: Month }),
-  groups: Schema.Array(CategoryGroup),
-  months: Schema.Array(BudgetMonth),
-  /** Uncategorized transactions on budget accounts, which the budget cannot count. */
-  uncategorized: Schema.Struct({ count: Schema.Int, amount: Amount }),
+export type BudgetMonth = typeof BudgetMonthSchema.Type;
+
+export { BudgetMonthSchema as BudgetMonth };
+
+const BudgetViewSchema = Schema.Struct({
+  budgetType: BudgetTypeSchema,
+  range: Schema.Struct({ start: MonthSchema, end: MonthSchema }).annotate({
+    description: "The months that can be budgeted, first to last.",
+  }),
+  groups: Schema.Array(CategoryGroupSchema),
+  months: Schema.Array(BudgetMonthSchema),
+  uncategorized: Schema.Struct({ count: Schema.Int, amount: AmountSchema }).annotate({
+    description: "Uncategorized transactions on budget accounts, which the budget cannot count.",
+  }),
 });
-export type BudgetView = typeof BudgetView.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Changes and errors
-// ---------------------------------------------------------------------------------------------
+export type BudgetView = typeof BudgetViewSchema.Type;
 
-/** Sent on the change feed after every write to a book. */
-export const BookChange = Schema.Struct({ book: Id });
-export type BookChange = typeof BookChange.Type;
+export { BudgetViewSchema as BudgetView };
 
-export class BookNotFound extends Schema.TaggedError<BookNotFound>()(
-  "BookNotFound",
-  { book: Schema.String },
-  { httpApiStatus: 404 },
-) {
-  override get message(): string {
-    return `No book ${this.book}`;
-  }
-}
+const BookChangeSchema = Schema.Struct({ book: Id }).annotate({
+  description: "Sent on the change feed after every write to a book.",
+});
 
-export class NotFound extends Schema.TaggedError<NotFound>()(
-  "NotFound",
-  { entity: Schema.String, id: Schema.String },
-  { httpApiStatus: 404 },
-) {
-  override get message(): string {
-    return `No ${this.entity} with id ${this.id}`;
-  }
-}
+export type BookChange = typeof BookChangeSchema.Type;
 
-export class InvalidRequest extends Schema.TaggedError<InvalidRequest>()(
-  "InvalidRequest",
-  { message: Schema.String },
-  { httpApiStatus: 400 },
-) {}
+export { BookChangeSchema as BookChange };
 
-export class StorageError extends Schema.TaggedError<StorageError>()(
-  "StorageError",
-  { message: Schema.String, cause: Schema.Defect() },
-  { httpApiStatus: 500 },
-) {}
-
-/** The bank provider refused or could not be reached. Holds no response body or header. */
-export class BankError extends Schema.TaggedError<BankError>()(
-  "BankError",
-  {
-    message: Schema.String,
-    /** The provider's error code, or the HTTP status when it gave none. */
-    code: Schema.NullOr(Schema.String),
-  },
-  { httpApiStatus: 502 },
-) {}
-
-/**
- * `<home>/server.json`, which a running server writes so the CLI and stdio MCP find it
- * (docs/rules/boundaries.md). A hint: a client probes `url` before it trusts it.
- */
-export const ServerInfo = Schema.Struct({
+const ServerInfoSchema = Schema.Struct({
   url: Schema.String,
   pid: Schema.Int,
   version: Schema.String,
+}).annotate({
+  description:
+    "`<home>/server.json`, which a running server writes so the CLI and stdio MCP find it (docs/rules/boundaries.md). A hint: a client probes `url` before it trusts it.",
 });
-export type ServerInfo = typeof ServerInfo.Type;
 
-/** The server `server.json` names answers, but from another version of reeve than the client's. */
-export class ServerMismatch extends Schema.TaggedError<ServerMismatch>()("ServerMismatch", {
-  url: Schema.String,
-  version: Schema.String,
-  expected: Schema.String,
-}) {
-  override get message(): string {
-    return `The reeve server at ${this.url} is version ${this.version}, and this reeve is ${this.expected}. Restart the server from this version, or stop it.`;
-  }
-}
+export type ServerInfo = typeof ServerInfoSchema.Type;
 
-/** The server `server.json` names is running but cannot be used: it hangs or answers nonsense. */
-export class ServerUnavailable extends Schema.TaggedError<ServerUnavailable>()(
-  "ServerUnavailable",
-  { url: Schema.String, reason: Schema.String },
-) {
-  override get message(): string {
-    return `The reeve server at ${this.url} ${this.reason}`;
-  }
-}
+export { ServerInfoSchema as ServerInfo };
+
+export { BankError } from "./errors/bank-error.ts";
+
+export { BookNotFound } from "./errors/book-not-found.ts";
+
+export { InvalidRequest } from "./errors/invalid-request.ts";
+
+export { NotFound } from "./errors/not-found.ts";
+
+export { RouteNotFound } from "./errors/route-not-found.ts";
+
+export { ServerMismatch } from "./errors/server-mismatch.ts";
+
+export { ServerUnavailable } from "./errors/server-unavailable.ts";
+
+export { StorageError } from "./errors/storage-error.ts";
+
+const DomainErrorSchema = Schema.Union([
+  BookNotFound,
+  NotFound,
+  InvalidRequest,
+  StorageError,
+  BankError,
+  ServerMismatch,
+  ServerUnavailable,
+  RouteNotFound,
+]).annotate({ description: "Every tagged error an operation or a route can fail with." });
+
+export type DomainError = typeof DomainErrorSchema.Type;
+
+export const isDomainError = Schema.is(DomainErrorSchema);
 
 interface TaggedErrorClass extends Schema.Top {
   readonly fields: Schema.Struct.Fields;
-  new (fields: never): { readonly message: string };
+  new (fields: Schema.JsonObject): { readonly message: string };
 }
 
-/** A tagged error on the wire: its encoded fields and its message. */
 export type WireError<E extends Schema.Top> = Schema.Codec<
   E["Type"],
   E["Encoded"] & { readonly message: string }
@@ -556,39 +652,75 @@ export type WireError<E extends Schema.Top> = Schema.Codec<
 
 const wireErrors = new WeakMap<Schema.Top, Schema.Top>();
 
-/**
- * A tagged error as clients receive it: its tag, every field and its message, which a getter
- * computes and a plain encode would drop (docs/rules/boundaries.md). It keeps the error's HTTP status.
- */
-export const wireError = <E extends Schema.Top>(error: E): WireError<E> => {
-  const known = wireErrors.get(error);
-  if (known !== undefined) return known as WireError<E>;
-  const { fields } = error as unknown as TaggedErrorClass;
+const isTaggedErrorClass = (schema: Schema.Top): schema is TaggedErrorClass =>
+  "fields" in schema && Predicate.isFunction(schema);
+
+const isUnionOfSchemas = (
+  schema: Schema.Top,
+): schema is Schema.Top & { readonly members: readonly Schema.Top[] } =>
+  "members" in schema &&
+  Array.isArray(schema.members) &&
+  schema.members.every((member) => Schema.isSchema(member));
+
+const httpApiStatusOf = (schema: Schema.Top) => {
+  const status = SchemaAST.resolve(schema.ast)?.httpApiStatus;
+
+  return Predicate.isNumber(status) ? { httpApiStatus: status } : {};
+};
+
+const wireCodecOf = (error: Schema.Top): Schema.Top => {
+  if (!isTaggedErrorClass(error)) {
+    throw new TypeError("wireError takes a Schema.TaggedError class");
+  }
+
+  const { fields } = error;
+
   const encoded = Object.fromEntries(
     Object.entries(fields).map(([key, field]) => [key, Schema.toEncoded(field)]),
   );
+
   const ownMessage = "message" in fields;
-  const codec = Schema.Struct({ ...encoded, message: Schema.String })
+
+  const withMessage = SchemaTransformation.transform<Schema.JsonObject, Schema.JsonObject>({
+    decode: (wire) => {
+      if (ownMessage) {
+        return wire;
+      }
+
+      const { message: _derived, ...values } = wire;
+
+      return values;
+    },
+    encode: (values) => {
+      const { _tag: _omitted, ...fieldValues } = values;
+
+      return Object.fromEntries([
+        ...Object.entries(values),
+        ["message", new error(fieldValues).message],
+      ]);
+    },
+  });
+
+  return Schema.Struct({ ...encoded, message: Schema.String })
     .pipe(
       Schema.decodeTo(
         Schema.toCodecJson(error),
-        SchemaTransformation.transform<object, { readonly message: string }>({
-          decode: ({ message, ...rest }) => (ownMessage ? { ...rest, message } : rest),
-          encode: (rest) => {
-            const { _tag, ...values } = rest as { readonly _tag: string };
-            const instance = new (error as unknown as TaggedErrorClass)(values as never);
-            return { ...rest, message: instance.message };
-          },
-        }) as never,
+        // SAFETY: the transform maps the error's encoded fields plus `message` to the fields the class decodes, which the class schema checks on both sides.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- decodeTo types its transformation by both codecs, which a transform built from the class's runtime fields cannot name.
+        withMessage as never,
       ),
     )
-    .annotate({ httpApiStatus: SchemaAST.resolve(error.ast)?.["httpApiStatus"] as number });
-  wireErrors.set(error, codec);
-  return codec as unknown as WireError<E>;
+    .annotate(httpApiStatusOf(error));
 };
 
-/** The tagged errors of an error schema, through nested unions, each as `wireError` gives it. */
-export const wireErrorsOf = (error: Schema.Top): Array<Schema.Top> =>
-  "members" in error
-    ? (error.members as ReadonlyArray<Schema.Top>).flatMap(wireErrorsOf)
-    : [wireError(error)];
+export const wireError = <E extends Schema.Top>(error: E): WireError<E> => {
+  const codec = wireErrors.get(error) ?? wireCodecOf(error);
+  wireErrors.set(error, codec);
+
+  // SAFETY: wireCodecOf decodes to the error's own JSON codec and encodes its fields plus `message`, which is WireError<E>.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the codec is built from the class's runtime fields, so its static type cannot follow E.
+  return codec as WireError<E>;
+};
+
+export const wireErrorsOf = (error: Schema.Top): Schema.Codec<unknown, unknown>[] =>
+  isUnionOfSchemas(error) ? error.members.flatMap(wireErrorsOf) : [wireError(error)];

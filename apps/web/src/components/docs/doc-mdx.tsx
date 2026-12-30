@@ -1,5 +1,6 @@
 import type { MDXComponents } from "mdx/types";
-import { type ComponentType, useMemo } from "react";
+import { useMemo } from "react";
+import type { ComponentType } from "react";
 import { BrandKit } from "@/components/brand/kit";
 import { AppIcons, LogoCards, LogoConstruction } from "@/components/brand/logos";
 import { ColorMosaic, ColorPairings, DataColors } from "@/components/brand/colors";
@@ -25,7 +26,6 @@ const BLOCKS: MDXComponents = {
   Typography,
 };
 
-/** A page with components of its own: larger headings and quieter text, for a wider layout. */
 const WIDE: MDXComponents = {
   ...BLOCKS,
   h2: ({ children }) => (
@@ -49,18 +49,19 @@ const WIDE: MDXComponents = {
   ),
 };
 
-export function DocMdx({
+export const DocMdx = ({
   file,
   Content,
 }: {
   file: string;
   Content: ComponentType<{ components: MDXComponents }>;
-}) {
+}) => {
   const base = useDocComponents(file);
   const components = useMemo(() => ({ ...base, ...WIDE }), [base]);
+
   return (
     <article className="text-sm text-foreground">
       <Content components={components} />
     </article>
   );
-}
+};

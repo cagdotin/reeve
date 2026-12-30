@@ -1,4 +1,5 @@
-import { today } from "@reeve/contract/rules";
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
+import { addDays, today } from "@reeve/contract/rules";
 import { FEATURES } from "@reeve/contract/features";
 import {
   expectEventually,
@@ -9,6 +10,7 @@ import {
   openAccount,
   test as featureTest,
 } from "../src/fixtures.ts";
+import { present } from "../src/steps.ts";
 
 const test = featureTest.skipIf(!FEATURES.purchases);
 
@@ -18,7 +20,7 @@ test("a receipt linked to a transaction and applied splits it in the register", 
   await run("create_transaction", {
     account: checking.id,
     date: today(),
-    amount: -3_000,
+    amount: -3000,
     payee: "Corner Grocer",
   });
 
@@ -36,14 +38,17 @@ test("a receipt linked to a transaction and applied splits it in the register", 
     await page.getByRole("textbox", { name: "New line total" }).press("Enter");
     await expectVisible(page.getByRole("group", { name: text }));
   };
+
   const budgetCategory = async (line: string, category: string) => {
     const select = page
       .getByRole("group", { name: line })
       .getByRole("combobox", { name: "Budget category" });
+
     await select.click();
     await page.getByRole("option", { name: category, exact: true }).click();
     await expectText(select, category);
   };
+
   await addLine("Bread", "10.00");
   await addLine("Dish soap", "20.00");
   await budgetCategory("Bread", "Food");
@@ -57,7 +62,6 @@ test("a receipt linked to a transaction and applied splits it in the register", 
   await openAccount(page, "Checking", "970.00");
   await expectVisible(page.getByRole("button", { name: "Split (2)" }));
 
-  // Opening the row shows the split lines the receipt wrote.
   await page.getByRole("button", { name: "Split (2)" }).click();
   await expectValues(page.getByLabel("Split category", { exact: true }), ["Food", "General"]);
   await expectValues(page.getByLabel("Split amount", { exact: true }), ["-10.00", "-20.00"]);
@@ -73,19 +77,22 @@ test("with the setting on, a receipt applies itself when it is ready", async ({ 
   );
 
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
+
   const tx = await run("create_transaction", {
     account: checking.id,
     date: today(),
-    amount: -1_500,
+    amount: -1500,
     payee: "Corner Grocer",
   });
+
   const groups = await run("list_categories", {});
-  const food = groups[0]!.categories.find((category) => category.name === "Food");
+  const food = present(groups[0]).categories.find((category) => category.name === "Food");
+
   const { receipt } = await run("create_receipt", {
     date: today(),
     payee: "Corner Grocer",
-    total: 1_500,
-    lines: [{ text: "Bread", lineTotal: 1_500, budgetCategoryId: food!.id }],
+    total: 1500,
+    lines: [{ text: "Bread", lineTotal: 1500, budgetCategoryId: present(food).id }],
     payments: [{ transactionId: tx.id }],
   });
 
@@ -97,7 +104,7 @@ test("the pipeline, checks and cards narrow the list, on the server", async ({ a
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
   const groups = await run("list_categories", {});
-  const food = groups[0]!.categories.find((category) => category.name === "Food")!;
+  const food = present(present(groups[0]).categories.find((category) => category.name === "Food"));
   await run("create_receipt", {
     date: today(),
     payee: "Corner Grocer",
@@ -110,12 +117,14 @@ test("the pipeline, checks and cards narrow the list, on the server", async ({ a
     total: 500,
     lines: [{ text: "Screws", lineTotal: 500, budgetCategoryId: food.id }],
   });
+
   const tx = await run("create_transaction", {
     account: checking.id,
     date: today(),
     amount: -700,
     payee: "Corner Grocer",
   });
+
   await run("create_receipt", {
     date: today(),
     payee: "Corner Grocer",
@@ -135,15 +144,15 @@ test("the pipeline, checks and cards narrow the list, on the server", async ({ a
   await toMatch.click();
   await expectVisible(filters.getByText("3 of 3"));
 
-  await page.getByRole("button", { name: /1 don't add up/ }).click();
+  await page.getByRole("button", { name: /1 don't add up/u }).click();
   await expectVisible(filters.getByText("1 of 1"));
   await expectVisible(page.getByRole("button", { name: "Stop showing doesn't add up" }));
   await page.getByRole("button", { name: "Stop showing doesn't add up" }).click();
   await expectVisible(filters.getByText("3 of 3"));
 
-  await page.getByRole("button", { name: /^Hardware Barn, / }).click();
+  await page.getByRole("button", { name: /^Hardware Barn, /u }).click();
   await expectVisible(filters.getByText("1 of 1"));
-  await page.getByRole("button", { name: /^Hardware Barn, / }).click();
+  await page.getByRole("button", { name: /^Hardware Barn, /u }).click();
 
   await page.getByRole("searchbox", { name: "Search lines, notes, stores" }).fill("tea");
   await expectVisible(filters.getByText("1 of 1"));
@@ -154,7 +163,6 @@ test("the pipeline, checks and cards narrow the list, on the server", async ({ a
   const first = page.getByTestId("receipt-filters").locator("~ div").first();
   await expectVisible(first.getByText("10.00"));
 
-  // The steps are in words on the mark.
   await expectVisible(
     page.getByRole("button", { name: "Unbalanced, Unmatched, Categorized, Not applied" }),
   );
@@ -166,22 +174,24 @@ test("the pipeline, checks and cards narrow the list, on the server", async ({ a
   await page.getByRole("button", { name: "Auto-match" }).click();
   await expectVisible(page.getByText("Linked 0 receipts"));
 
-  const row = page.getByRole("button", { name: /^Options for Hardware Barn/ });
+  const row = page.getByRole("button", { name: /^Options for Hardware Barn/u });
   await row.click();
   await page.getByRole("menuitem", { name: "Delete…" }).click();
-  await expectVisible(page.getByRole("dialog").getByText(/the ledger does not change/));
+  await expectVisible(page.getByRole("dialog").getByText(/the ledger does not change/u));
   await page.getByRole("dialog").getByRole("button", { name: "Delete receipt" }).click();
   await expectVisible(filters.getByText("2 of 2"));
 });
 
 test("a receipt's summary follows the typing, and adjusting balances it", async ({ app }) => {
   const { page, run } = app;
+
   const { receipt } = await run("create_receipt", {
     date: today(),
     payee: "Corner Grocer",
     total: 1000,
     lines: [{ text: "Bread", lineTotal: 1000 }],
   });
+
   await page.goto(`${app.url}/receipts/${receipt.id}`);
   const summary = page.getByRole("region", { name: "Summary" });
   await expectVisible(summary.getByRole("heading", { name: "Link a payment" }));
@@ -189,6 +199,7 @@ test("a receipt's summary follows the typing, and adjusting balances it", async 
   const total = page.getByRole("group", { name: "Bread" }).getByRole("textbox", {
     name: "Line total",
   });
+
   await total.fill("8.80");
   await expectVisible(summary.getByRole("heading", { name: "1.20 off" }));
   await total.press("Enter");
@@ -203,10 +214,12 @@ test("a photo can be added, opened and removed", async ({ app }) => {
   const { page, run } = app;
   const { receipt } = await run("create_receipt", { date: today(), total: 100 });
   await page.goto(`${app.url}/receipts/${receipt.id}`);
+
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/7yMK/gAAAABJRU5ErkJggg==",
     "base64",
   );
+
   await page.getByLabel("Photo file").setInputFiles({
     name: "till.png",
     mimeType: "image/png",
@@ -224,31 +237,37 @@ test("a photo can be added, opened and removed", async ({ app }) => {
 test("deleting asks first, says the split stays, and leaves the split", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
+
   const tx = await run("create_transaction", {
     account: checking.id,
     date: today(),
-    amount: -3_000,
+    amount: -3000,
     payee: "Corner Grocer",
   });
+
   const groups = await run("list_categories", {});
-  const named = (name: string) => groups[0]!.categories.find((each) => each.name === name)!.id;
+
+  const named = (name: string) =>
+    present(present(groups[0]).categories.find((each) => each.name === name)).id;
+
   const { receipt } = await run("create_receipt", {
     date: today(),
     payee: "Corner Grocer",
-    total: 3_000,
+    total: 3000,
     lines: [
-      { text: "Bread", lineTotal: 1_000, budgetCategoryId: named("Food") },
-      { text: "Soap", lineTotal: 2_000, budgetCategoryId: named("General") },
+      { text: "Bread", lineTotal: 1000, budgetCategoryId: named("Food") },
+      { text: "Soap", lineTotal: 2000, budgetCategoryId: named("General") },
     ],
     payments: [{ transactionId: tx.id }],
   });
+
   await run("apply_receipt_to_transaction", { id: receipt.id });
 
   await page.goto(`${app.url}/receipts/${receipt.id}`);
   await page.getByRole("button", { name: "Receipt actions" }).click();
   await page.getByRole("menuitem", { name: "Delete receipt…" }).click();
   const dialog = page.getByRole("dialog");
-  await expectVisible(dialog.getByText(/keeps the split this receipt wrote/));
+  await expectVisible(dialog.getByText(/keeps the split this receipt wrote/u));
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expectVisible(page.getByRole("heading", { name: "Finished" }));
 
@@ -256,18 +275,19 @@ test("deleting asks first, says the split stays, and leaves the split", async ({
   await page.getByRole("menuitem", { name: "Delete receipt…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete receipt" }).click();
   await page.waitForURL(`${app.url}/receipts`);
-  await expectVisible(page.getByText(/Receipts itemize what a transaction bought/));
+  await expectVisible(page.getByText(/Receipts itemize what a transaction bought/u));
 
   await expectEventually(async () => {
     const { rows } = await run("list_transactions", { account: checking.id, limit: 10 });
     const row = rows.find((each) => each.transactionId === tx.id);
+
     return JSON.stringify(row).includes("Food");
   }, true);
 });
 
 test("a search looks across all time, and filters offer it", async ({ app }) => {
   const { page, run } = app;
-  const old = new Date(Date.parse(today()) - 200 * 86_400_000).toISOString().slice(0, 10);
+  const old = addDays(today(), -200);
   await run("create_receipt", {
     date: old,
     payee: "Corner Grocer",
@@ -305,12 +325,14 @@ test("a search looks across all time, and filters offer it", async ({ app }) => 
 
 test("a receipt's total can't be zero, wherever it is typed", async ({ app }) => {
   const { page, run } = app;
-  const refused = await run("create_receipt", { date: today(), total: 0 }).then(
-    () => "created",
-    (error: unknown) => String(error),
-  );
-  if (!refused.includes("can't be zero"))
+
+  const refused = await run("create_receipt", { date: today(), total: 0 })
+    .then(() => "created")
+    .catch(String);
+
+  if (!refused.includes("can't be zero")) {
     throw new Error(`A zero total was not refused: ${refused}`);
+  }
 
   const { receipt } = await run("create_receipt", { date: today(), total: 100 });
   await page.goto(`${app.url}/receipts/${receipt.id}`);
@@ -319,7 +341,11 @@ test("a receipt's total can't be zero, wherever it is typed", async ({ app }) =>
   await total.fill("0");
   await total.press("Enter");
   await expectVisible(page.getByText("A receipt's total can't be zero: enter what was paid"));
-  await expectEventually(async () => (await run("get_receipt", { id: receipt.id })).total, 100);
+  await expectEventually(async () => {
+    const receipt2 = await run("get_receipt", { id: receipt.id });
+
+    return receipt2.total;
+  }, 100);
 
   await page.goto(`${app.url}/receipts`);
   await page.getByRole("button", { name: "New receipt" }).click();

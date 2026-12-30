@@ -5,13 +5,14 @@ import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { scopeInput } from "@/lib/report-scope";
-import { Headline, WidgetQuery, type WidgetBodyProps } from "./card-body";
+import { Headline, WidgetQuery } from "./card-body";
+import type { WidgetBodyProps } from "./card-body";
 import { ForecastGraph, SeriesSummary } from "./balance-forecast";
 import { CalendarMonth } from "./calendar";
 import { CashFlowGraph } from "./cash-flow";
 import { CrossoverGraph } from "./crossover";
 import { CustomGraph } from "./custom-graphs";
-import { type GraphType } from "./custom-options";
+import type { GraphType } from "./custom-options";
 import {
   balanceForecastInput,
   calendarInput,
@@ -23,32 +24,32 @@ import {
   summaryInput,
 } from "./inputs";
 import { Markdown } from "./markdown";
-import {
-  formulaText,
-  rangeLabel,
-  summaryContent,
-  type BalanceForecastMeta,
-  type CalendarMeta,
-  type CashFlowMeta,
-  type CrossoverMeta,
-  type FormulaMeta,
-  type MarkdownMeta,
-  type MonteCarloMeta,
-  type NetWorthMeta,
-  type SpendingMeta,
-  type SummaryMeta,
+import { formulaText, rangeLabel, summaryContent } from "./meta";
+import type {
+  BalanceForecastMeta,
+  CalendarMeta,
+  CashFlowMeta,
+  CrossoverMeta,
+  FormulaMeta,
+  MarkdownMeta,
+  MonteCarloMeta,
+  NetWorthMeta,
+  SpendingMeta,
+  SummaryMeta,
 } from "./meta";
 import { MonteCarloGraph } from "./monte-carlo/graphs";
 import { NetWorthGraph } from "./net-worth";
 import { SpendingGraph } from "./spending";
 import { comparisonLabel, spendingDifference } from "./spending-math";
 
-export function NetWorthBody({ meta, scope }: WidgetBodyProps<NetWorthMeta>) {
+export const NetWorthBody = ({ meta, scope }: WidgetBodyProps<NetWorthMeta>) => {
   const { id: book } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "net_worth_report", { ...netWorthInput(meta), ...scopeInput(scope) }),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -73,14 +74,16 @@ export function NetWorthBody({ meta, scope }: WidgetBodyProps<NetWorthMeta>) {
       )}
     </WidgetQuery>
   );
-}
+};
 
-export function CashFlowBody({ meta, scope }: WidgetBodyProps<CashFlowMeta>) {
+export const CashFlowBody = ({ meta, scope }: WidgetBodyProps<CashFlowMeta>) => {
   const { id: book } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "cash_flow_report", { ...cashFlowInput(meta), ...scopeInput(scope) }),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -110,19 +113,22 @@ export function CashFlowBody({ meta, scope }: WidgetBodyProps<CashFlowMeta>) {
       )}
     </WidgetQuery>
   );
-}
+};
 
-export function SpendingBody({ meta, scope }: WidgetBodyProps<SpendingMeta>) {
+export const SpendingBody = ({ meta, scope }: WidgetBodyProps<SpendingMeta>) => {
   const { id: book, format } = useBook();
   const mode = meta.mode ?? "single-month";
+
   const report = useQuery({
     ...bookQuery(book, "spending_report", { ...spendingInput(meta), ...scopeInput(scope) }),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => {
         const difference = spendingDifference(data, mode);
+
         return (
           <>
             <Headline sub={`than ${comparisonLabel(mode, data).toLowerCase()}`}>
@@ -141,10 +147,9 @@ export function SpendingBody({ meta, scope }: WidgetBodyProps<SpendingMeta>) {
       }}
     </WidgetQuery>
   );
-}
+};
 
-/** A summary's value: money, or a percentage. */
-export function SummaryValue({
+export const SummaryValue = ({
   value,
   percentage,
   size,
@@ -152,8 +157,9 @@ export function SummaryValue({
   value: number;
   percentage: boolean;
   size?: number | undefined;
-}) {
+}) => {
   const { format } = useBook();
+
   return (
     <span
       className={cn("leading-tight font-semibold", value < 0 && "text-destructive-foreground")}
@@ -164,15 +170,17 @@ export function SummaryValue({
         : format(Math.round(value))}
     </span>
   );
-}
+};
 
-export function SummaryBody({ meta, fontSize, scope }: WidgetBodyProps<SummaryMeta>) {
+export const SummaryBody = ({ meta, fontSize, scope }: WidgetBodyProps<SummaryMeta>) => {
   const { id: book } = useBook();
   const content = summaryContent(meta);
+
   const report = useQuery({
     ...bookQuery(book, "summary_report", { ...summaryInput(meta), ...scopeInput(scope) }),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -187,14 +195,16 @@ export function SummaryBody({ meta, fontSize, scope }: WidgetBodyProps<SummaryMe
       )}
     </WidgetQuery>
   );
-}
+};
 
-export function CalendarBody({ meta, scope }: WidgetBodyProps<CalendarMeta>) {
+export const CalendarBody = ({ meta, scope }: WidgetBodyProps<CalendarMeta>) => {
   const { id: book } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "calendar_report", { ...calendarInput(meta), ...scopeInput(scope) }),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -206,14 +216,16 @@ export function CalendarBody({ meta, scope }: WidgetBodyProps<CalendarMeta>) {
       )}
     </WidgetQuery>
   );
-}
+};
 
-export function CrossoverBody({ meta }: WidgetBodyProps<CrossoverMeta>) {
+export const CrossoverBody = ({ meta }: WidgetBodyProps<CrossoverMeta>) => {
   const { id: book } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "crossover_report", crossoverInput(meta)),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -234,10 +246,11 @@ export function CrossoverBody({ meta }: WidgetBodyProps<CrossoverMeta>) {
       )}
     </WidgetQuery>
   );
-}
+};
 
-export function BalanceForecastBody({ meta, scope }: WidgetBodyProps<BalanceForecastMeta>) {
+export const BalanceForecastBody = ({ meta, scope }: WidgetBodyProps<BalanceForecastMeta>) => {
   const { id: book, book: info } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "balance_forecast_report", {
       ...balanceForecastInput(meta, info.settings.budgetType === "tracking"),
@@ -245,12 +258,14 @@ export function BalanceForecastBody({ meta, scope }: WidgetBodyProps<BalanceFore
     }),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => {
         const comparison = data.lines.some((line) => line.name !== "");
         const ending = data.lines[0]?.endingPoint;
         const lowest = data.lines[0]?.lowestPoint;
+
         return (
           <>
             {comparison ? (
@@ -292,14 +307,16 @@ export function BalanceForecastBody({ meta, scope }: WidgetBodyProps<BalanceFore
       }}
     </WidgetQuery>
   );
-}
+};
 
-export function MonteCarloBody({ meta }: WidgetBodyProps<MonteCarloMeta>) {
+export const MonteCarloBody = ({ meta }: WidgetBodyProps<MonteCarloMeta>) => {
   const { id: book } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "monte_carlo_report", monteCarloInput(meta, { todaysMoney: true })),
     staleTime: Infinity,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -319,11 +336,12 @@ export function MonteCarloBody({ meta }: WidgetBodyProps<MonteCarloMeta>) {
       )}
     </WidgetQuery>
   );
-}
+};
 
-export function FormulaBody({ meta, fontSize }: WidgetBodyProps<FormulaMeta>) {
+export const FormulaBody = ({ meta, fontSize }: WidgetBodyProps<FormulaMeta>) => {
   const { id: book } = useBook();
   const formula = meta.formula ?? "=0";
+
   const result = useQuery({
     ...bookQuery(book, "evaluate_formula", {
       formula,
@@ -331,32 +349,35 @@ export function FormulaBody({ meta, fontSize }: WidgetBodyProps<FormulaMeta>) {
     }),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={result}>
       {(data) => (
         <div className="flex flex-1 items-center justify-center">
-          {data.error !== null ? (
-            <span className="text-xs text-destructive-foreground">{data.error}</span>
-          ) : (
+          {data.error === null ? (
             <span className="font-semibold" style={{ fontSize: fontSize ?? 28 }}>
               {formulaText(data.result)}
             </span>
+          ) : (
+            <span className="text-xs text-destructive-foreground">{data.error}</span>
           )}
         </div>
       )}
     </WidgetQuery>
   );
-}
+};
 
 type CustomSettings = Pick<CustomReport, "mode" | "graphType" | "groupBy" | "balanceType">;
 
-export function CustomBody({ meta, reportId, scope }: WidgetBodyProps<CustomSettings>) {
+export const CustomBody = ({ meta, reportId, scope }: WidgetBodyProps<CustomSettings>) => {
   const { id: book } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "run_custom_report", { id: reportId ?? "", ...scopeInput(scope) }),
     enabled: reportId !== undefined,
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -376,8 +397,8 @@ export function CustomBody({ meta, reportId, scope }: WidgetBodyProps<CustomSett
       )}
     </WidgetQuery>
   );
-}
+};
 
-export function MarkdownBody({ meta }: WidgetBodyProps<MarkdownMeta>) {
-  return <Markdown source={meta.content ?? ""} align={meta.text_align} />;
-}
+export const MarkdownBody = ({ meta }: WidgetBodyProps<MarkdownMeta>) => (
+  <Markdown source={meta.content ?? ""} align={meta.text_align} />
+);

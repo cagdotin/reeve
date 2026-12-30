@@ -1,15 +1,18 @@
 "use client";
 
 import type { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
-import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group";
+import {ToggleGroup as ToggleGroupPrimitive} from "@base-ui/react/toggle-group";
+
+
 import type { VariantProps } from "class-variance-authority";
 import * as React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 import { Separator } from "@reeve/ui/components/separator";
-import {
-  Toggle as ToggleComponent,
-  type toggleVariants,
-} from "@reeve/ui/components/toggle";
+
+export { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group";
+
+import { Toggle as ToggleComponent } from '@reeve/ui/components/toggle';
+import type { toggleVariants } from '@reeve/ui/components/toggle';
 
 export const ToggleGroupContext: React.Context<
   VariantProps<typeof toggleVariants>
@@ -18,7 +21,7 @@ export const ToggleGroupContext: React.Context<
   variant: "default",
 });
 
-export function ToggleGroup({
+export const ToggleGroup = ({
   className,
   variant = "default",
   size = "default",
@@ -26,8 +29,9 @@ export function ToggleGroup({
   children,
   ...props
 }: ToggleGroupPrimitive.Props &
-  VariantProps<typeof toggleVariants>): React.ReactElement {
+  VariantProps<typeof toggleVariants>): React.ReactElement => {
   const context = React.useMemo(() => ({ size, variant }), [size, variant])
+
   return (
     <ToggleGroupPrimitive
       className={cn(
@@ -53,16 +57,16 @@ export function ToggleGroup({
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive>
   );
-}
+};
 
-export function ToggleGroupItem({
+export const ToggleGroupItem = ({
   className,
   children,
   variant,
   size,
   ...props
 }: TogglePrimitive.Props &
-  VariantProps<typeof toggleVariants>): React.ReactElement {
+  VariantProps<typeof toggleVariants>): React.ReactElement => {
   const context = React.useContext(ToggleGroupContext);
 
   const resolvedVariant = context.variant || variant;
@@ -80,16 +84,16 @@ export function ToggleGroupItem({
       {children}
     </ToggleComponent>
   );
-}
+};
 
-export function ToggleGroupSeparator({
+export const ToggleGroupSeparator = ({
   className,
   orientation = "vertical",
   ...props
 }: {
   className?: string;
-} & React.ComponentProps<typeof Separator>): React.ReactElement {
-  return (
+} & React.ComponentProps<typeof Separator>): React.ReactElement => 
+  (
     <Separator
       className={cn(
         "pointer-events-none relative bg-input before:absolute before:inset-0 dark:before:bg-input/32",
@@ -98,7 +102,7 @@ export function ToggleGroupSeparator({
       orientation={orientation}
       {...props}
     />
-  );
-}
+  )
+;
 
-export { ToggleGroupPrimitive };
+

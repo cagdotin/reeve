@@ -1,24 +1,18 @@
-/**
- * Receipts (docs/rules/purchases.md): itemized receipts that reconcile with bank transactions, products and
- * their prices over time, and item categories. Agents add receipts through these operations; reeve
- * reads no image and calls no model.
- */
 import { Schema } from "effect";
 import { Amount, Day, Id, Transaction } from "../domain.ts";
-import { BookField, IdField, cli, inBook, type Operation } from "../operation.ts";
+import { BookField, IdField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 import { RECEIPT_STAGES, UNITS } from "../receipts.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Values
-// ---------------------------------------------------------------------------------------------
-
-/** A unit of the fixed set: counts (`pack` is a piece), masses and volumes. */
-export const ReceiptUnit = Schema.Literals(UNITS).annotate({
+const ReceiptUnitSchema = Schema.Literals(UNITS).annotate({
   description: "piece, pack, g, kg, ml, l, oz, lb or fl_oz",
 });
-export type ReceiptUnit = typeof ReceiptUnit.Type;
 
-export const AdjustmentKind = Schema.Literals([
+export type ReceiptUnit = typeof ReceiptUnitSchema.Type;
+
+export { ReceiptUnitSchema as ReceiptUnit };
+
+const AdjustmentKindSchema = Schema.Literals([
   "tax",
   "discount",
   "coupon",
@@ -28,73 +22,95 @@ export const AdjustmentKind = Schema.Literals([
   "rounding",
   "other",
 ]);
-export type AdjustmentKind = typeof AdjustmentKind.Type;
+
+export type AdjustmentKind = typeof AdjustmentKindSchema.Type;
+
+export { AdjustmentKindSchema as AdjustmentKind };
 
 const Time = Schema.String.pipe(
   Schema.check(
-    Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "Use a time such as 14:05" }),
+    Schema.isPattern(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, { message: "Use a time such as 14:05" }),
   ),
 );
 
 const nullable = <S extends Schema.Top>(schema: S, description: string) =>
   Schema.optionalKey(Schema.NullOr(schema)).annotate({ description });
+
 const optional = <S extends Schema.Top>(schema: S, description: string) =>
   Schema.optionalKey(schema).annotate({ description });
 
-export const ReceiptLine = Schema.Struct({
+const ReceiptLineSchema = Schema.Struct({
   id: Id,
   receiptId: Id,
   position: Schema.Int,
-  /** As printed. */
-  text: Schema.String,
+  text: Schema.String.annotate({ description: "As printed." }),
   code: Schema.NullOr(Schema.String),
   quantity: Schema.Number,
-  unit: Schema.NullOr(ReceiptUnit),
-  /** Minor units per unit, fractions allowed. */
-  unitPrice: Schema.NullOr(Schema.Number),
+  unit: Schema.NullOr(ReceiptUnitSchema),
+  unitPrice: Schema.NullOr(Schema.Number).annotate({
+    description: "Minor units per unit, fractions allowed.",
+  }),
   lineTotal: Amount,
-  /** quantity × unitPrice rounded half away from zero; null without a unit price. */
-  computedTotal: Schema.NullOr(Amount),
+  computedTotal: Schema.NullOr(Amount).annotate({
+    description: "quantity × unitPrice rounded half away from zero; null without a unit price.",
+  }),
   packSize: Schema.NullOr(Schema.Number),
   productId: Schema.NullOr(Id),
   product: Schema.NullOr(Schema.String),
   itemCategoryId: Schema.NullOr(Id),
   budgetCategoryId: Schema.NullOr(Id),
   notes: Schema.NullOr(Schema.String),
-  /** The line's item category, else its product's (or a parent product's). */
-  effectiveItemCategoryId: Schema.NullOr(Id),
-  /** The line's budget category, else the nearest item category's up the tree; null: unresolved. */
-  effectiveBudgetCategoryId: Schema.NullOr(Id),
+  effectiveItemCategoryId: Schema.NullOr(Id).annotate({
+    description: "The line's item category, else its product's (or a parent product's).",
+  }),
+  effectiveBudgetCategoryId: Schema.NullOr(Id).annotate({
+    description:
+      "The line's budget category, else the nearest item category's up the tree; null: unresolved.",
+  }),
   effectiveBudgetCategory: Schema.NullOr(Schema.String),
 });
-export type ReceiptLine = typeof ReceiptLine.Type;
 
-export const ReceiptAdjustment = Schema.Struct({
+export type ReceiptLine = typeof ReceiptLineSchema.Type;
+
+export { ReceiptLineSchema as ReceiptLine };
+
+const ReceiptAdjustmentSchema = Schema.Struct({
   id: Id,
   position: Schema.Int,
-  kind: AdjustmentKind,
+  kind: AdjustmentKindSchema,
   amount: Amount,
   description: Schema.NullOr(Schema.String),
 });
-export type ReceiptAdjustment = typeof ReceiptAdjustment.Type;
 
-export const ReceiptPayment = Schema.Struct({
+export type ReceiptAdjustment = typeof ReceiptAdjustmentSchema.Type;
+
+export { ReceiptAdjustmentSchema as ReceiptAdjustment };
+
+const ReceiptPaymentSchema = Schema.Struct({
   transactionId: Id,
-  /** How much of the receipt this transaction pays. */
-  amount: Amount,
+  amount: Amount.annotate({
+    description: "How much of the receipt this transaction pays. In minor units.",
+  }),
   date: Day,
-  /** The account it is paid from; null if the transaction became a transfer between two. */
-  accountId: Schema.NullOr(Id),
+  accountId: Schema.NullOr(Id).annotate({
+    description:
+      "The account it is paid from; null if the transaction became a transfer between two.",
+  }),
   account: Schema.NullOr(Schema.String),
   payee: Schema.NullOr(Schema.String),
-  /** The transaction's register amount: negative for a payment. */
-  transactionAmount: Amount,
-  /** The transaction's postings carry this receipt's split. */
-  applied: Schema.Boolean,
+  transactionAmount: Amount.annotate({
+    description: "The transaction's register amount: negative for a payment. In minor units.",
+  }),
+  applied: Schema.Boolean.annotate({
+    description: "The transaction's postings carry this receipt's split.",
+  }),
 });
-export type ReceiptPayment = typeof ReceiptPayment.Type;
 
-export const ReceiptPhoto = Schema.Struct({
+export type ReceiptPayment = typeof ReceiptPaymentSchema.Type;
+
+export { ReceiptPaymentSchema as ReceiptPayment };
+
+const ReceiptPhotoSchema = Schema.Struct({
   id: Id,
   receiptId: Id,
   position: Schema.Int,
@@ -102,36 +118,39 @@ export const ReceiptPhoto = Schema.Struct({
   mimeType: Schema.String,
   size: Schema.Int,
   sha256: Schema.String,
-  /** The file on this computer. */
-  path: Schema.String,
-  /** False when the file is gone from the receipts folder. */
-  exists: Schema.Boolean,
+  path: Schema.String.annotate({ description: "The file on this computer." }),
+  exists: Schema.Boolean.annotate({
+    description: "False when the file is gone from the receipts folder.",
+  }),
 });
-export type ReceiptPhoto = typeof ReceiptPhoto.Type;
 
-/** Computed on every read, never stored. */
-export const ReceiptStatus = Schema.Struct({
+export type ReceiptPhoto = typeof ReceiptPhotoSchema.Type;
+
+export { ReceiptPhotoSchema as ReceiptPhoto };
+
+const ReceiptStatusSchema = Schema.Struct({
   itemsTotal: Amount,
   adjustmentsTotal: Amount,
   expectedTotal: Amount,
-  /** total − expectedTotal. */
-  difference: Amount,
-  /** |difference| ≤ 1 cent. */
-  balanced: Schema.Boolean,
+  difference: Amount.annotate({ description: "total − expectedTotal. In minor units." }),
+  balanced: Schema.Boolean.annotate({ description: "|difference| ≤ 1 cent." }),
   paidAmount: Amount,
-  /** Linked payments add up to the total. */
-  matched: Schema.Boolean,
-  /** Every line resolves to a budget category (and there is a line). */
-  categorized: Schema.Boolean,
-  /** Every linked transaction carries the receipt's split. */
-  applied: Schema.Boolean,
+  matched: Schema.Boolean.annotate({ description: "Linked payments add up to the total." }),
+  categorized: Schema.Boolean.annotate({
+    description: "Every line resolves to a budget category (and there is a line).",
+  }),
+  applied: Schema.Boolean.annotate({
+    description: "Every linked transaction carries the receipt's split.",
+  }),
   lineCount: Schema.Int,
   unassignedLines: Schema.Int,
   uncategorizedLines: Schema.Int,
-});
-export type ReceiptStatus = typeof ReceiptStatus.Type;
+}).annotate({ description: "Computed on every read, never stored." });
 
-/** The open problems `receipt_activity` counts and `list_receipts` lists, one to one. */
+export type ReceiptStatus = typeof ReceiptStatusSchema.Type;
+
+export { ReceiptStatusSchema as ReceiptStatus };
+
 export const RECEIPT_CHECKS = [
   "off",
   "no_lines",
@@ -141,17 +160,22 @@ export const RECEIPT_CHECKS = [
   "line_mismatch",
   "old",
 ] as const;
+
 export type ReceiptCheck = (typeof RECEIPT_CHECKS)[number];
 
 export const RECEIPT_SORTS = ["date", "store", "lines", "total", "progress"] as const;
+
 export type ReceiptSort = (typeof RECEIPT_SORTS)[number];
 
-export const ReceiptWarning = Schema.Struct({
+const ReceiptWarningSchema = Schema.Struct({
   code: Schema.Literals(["line_total_mismatch", "unbalanced", "unpaid", "overpaid"]),
   message: Schema.String,
   lineId: Schema.NullOr(Id),
 });
-export type ReceiptWarning = typeof ReceiptWarning.Type;
+
+export type ReceiptWarning = typeof ReceiptWarningSchema.Type;
+
+export { ReceiptWarningSchema as ReceiptWarning };
 
 const ReceiptHeader = {
   id: Id,
@@ -162,66 +186,85 @@ const ReceiptHeader = {
   total: Amount,
   notes: Schema.NullOr(Schema.String),
   externalId: Schema.NullOr(Schema.String),
-  /** Milliseconds since the epoch. */
   createdAt: Schema.Int,
 };
 
-export const Receipt = Schema.Struct({
+const ReceiptSchema = Schema.Struct({
   ...ReceiptHeader,
-  lines: Schema.Array(ReceiptLine),
-  adjustments: Schema.Array(ReceiptAdjustment),
-  payments: Schema.Array(ReceiptPayment),
-  photos: Schema.Array(ReceiptPhoto),
-  status: ReceiptStatus,
-  /** It is applied, and the autoApplyReceipts setting applied it rather than a person. */
-  autoApplied: Schema.Boolean,
-  warnings: Schema.Array(ReceiptWarning),
+  lines: Schema.Array(ReceiptLineSchema),
+  adjustments: Schema.Array(ReceiptAdjustmentSchema),
+  payments: Schema.Array(ReceiptPaymentSchema),
+  photos: Schema.Array(ReceiptPhotoSchema),
+  status: ReceiptStatusSchema,
+  autoApplied: Schema.Boolean.annotate({
+    description:
+      "It is applied, and the autoApplyReceipts setting applied it rather than a person.",
+  }),
+  warnings: Schema.Array(ReceiptWarningSchema),
 });
-export type Receipt = typeof Receipt.Type;
 
-export const ReceiptSummary = Schema.Struct({
+export type Receipt = typeof ReceiptSchema.Type;
+
+export { ReceiptSchema as Receipt };
+
+const ReceiptSummarySchema = Schema.Struct({
   ...ReceiptHeader,
   photoCount: Schema.Int,
   transactionIds: Schema.Array(Id),
-  status: ReceiptStatus,
+  status: ReceiptStatusSchema,
 });
-export type ReceiptSummary = typeof ReceiptSummary.Type;
 
-export const MatchCandidate = Schema.Struct({
+export type ReceiptSummary = typeof ReceiptSummarySchema.Type;
+
+export { ReceiptSummarySchema as ReceiptSummary };
+
+const MatchCandidateSchema = Schema.Struct({
   transactionId: Id,
   date: Day,
   accountId: Id,
   account: Schema.String,
   payeeId: Schema.NullOr(Id),
   payee: Schema.NullOr(Schema.String),
-  /** Register amount: negative for a payment. */
-  amount: Amount,
-  /** What other receipts already claim of it, as money paid out. */
-  claimed: Amount,
-  /** Days from the receipt to the transaction; negative before. */
-  days: Schema.Int,
-  /** 0 to 1; amount weighs half, date and payee a quarter each. */
-  score: Schema.Number,
+  amount: Amount.annotate({
+    description: "Register amount: negative for a payment. In minor units.",
+  }),
+  claimed: Amount.annotate({
+    description: "What other receipts already claim of it, as money paid out. In minor units.",
+  }),
+  days: Schema.Int.annotate({
+    description: "Days from the receipt to the transaction; negative before.",
+  }),
+  score: Schema.Number.annotate({
+    description: "0 to 1; amount weighs half, date and payee a quarter each.",
+  }),
   amountMatch: Schema.Literals(["exact", "tip"]),
-  /** Whether auto_match_receipts would link it: exact, within 3 days, same or similar payee. */
-  sure: Schema.Boolean,
+  sure: Schema.Boolean.annotate({
+    description:
+      "Whether auto_match_receipts would link it: exact, within 3 days, same or similar payee.",
+  }),
   reasons: Schema.Array(Schema.String),
 });
-export type MatchCandidate = typeof MatchCandidate.Type;
 
-export const ItemCategory = Schema.Struct({
+export type MatchCandidate = typeof MatchCandidateSchema.Type;
+
+export { MatchCandidateSchema as MatchCandidate };
+
+const ItemCategorySchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   parentId: Schema.NullOr(Id),
   budgetCategoryId: Schema.NullOr(Id),
-  /** Its own budget category, else the nearest ancestor's. */
-  effectiveBudgetCategoryId: Schema.NullOr(Id),
+  effectiveBudgetCategoryId: Schema.NullOr(Id).annotate({
+    description: "Its own budget category, else the nearest ancestor's.",
+  }),
   hidden: Schema.Boolean,
   sortOrder: Schema.Int,
-  /** 0 at the top. */
-  depth: Schema.Int,
+  depth: Schema.Int.annotate({ description: "0 at the top." }),
 });
-export type ItemCategory = typeof ItemCategory.Type;
+
+export type ItemCategory = typeof ItemCategorySchema.Type;
+
+export { ItemCategorySchema as ItemCategory };
 
 export const LastPrice = Schema.Struct({
   date: Day,
@@ -229,57 +272,66 @@ export const LastPrice = Schema.Struct({
   payee: Schema.NullOr(Schema.String),
   lineTotal: Amount,
   quantity: Schema.Number,
-  unit: Schema.NullOr(ReceiptUnit),
-  /** Minor units per one of the product's unit; null when the line cannot be measured in it. */
-  pricePerBase: Schema.NullOr(Schema.Number),
+  unit: Schema.NullOr(ReceiptUnitSchema),
+  pricePerBase: Schema.NullOr(Schema.Number).annotate({
+    description:
+      "Minor units per one of the product's unit; null when the line cannot be measured in it.",
+  }),
 });
 
-export const Product = Schema.Struct({
+const ProductSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   parentId: Schema.NullOr(Id),
   itemCategoryId: Schema.NullOr(Id),
-  /** Its own item category, else a parent product's. */
-  effectiveItemCategoryId: Schema.NullOr(Id),
-  unit: ReceiptUnit,
+  effectiveItemCategoryId: Schema.NullOr(Id).annotate({
+    description: "Its own item category, else a parent product's.",
+  }),
+  unit: ReceiptUnitSchema,
   size: Schema.NullOr(Schema.Number),
-  sizeUnit: Schema.NullOr(ReceiptUnit),
+  sizeUnit: Schema.NullOr(ReceiptUnitSchema),
   notes: Schema.NullOr(Schema.String),
   archived: Schema.Boolean,
   purchaseCount: Schema.Int,
   lastPrice: Schema.NullOr(LastPrice),
 });
-export type Product = typeof Product.Type;
 
-export const ProductAlias = Schema.Struct({
+export type Product = typeof ProductSchema.Type;
+
+export { ProductSchema as Product };
+
+const ProductAliasSchema = Schema.Struct({
   id: Id,
   productId: Id,
   product: Schema.String,
-  /** The store; null for any store. */
-  payeeId: Schema.NullOr(Id),
+  payeeId: Schema.NullOr(Id).annotate({ description: "The store; null for any store." }),
   payee: Schema.NullOr(Schema.String),
-  /** As printed. */
-  text: Schema.String,
-  /** What lines match by: trimmed, spaces collapsed, lower case. */
-  key: Schema.String,
+  text: Schema.String.annotate({ description: "As printed." }),
+  key: Schema.String.annotate({
+    description: "What lines match by: trimmed, spaces collapsed, lower case.",
+  }),
   code: Schema.NullOr(Schema.String),
   packSize: Schema.NullOr(Schema.Number),
   rejected: Schema.Boolean,
 });
-export type ProductAlias = typeof ProductAlias.Type;
 
-export const ProductSuggestion = Schema.Struct({
+export type ProductAlias = typeof ProductAliasSchema.Type;
+
+export { ProductAliasSchema as ProductAlias };
+
+const ProductSuggestionSchema = Schema.Struct({
   productId: Id,
   product: Schema.String,
-  /** 0 to 1; 1 for an exact alias. */
-  score: Schema.Number,
+  score: Schema.Number.annotate({ description: "0 to 1; 1 for an exact alias." }),
   reason: Schema.Literals(["alias", "store-alias", "code", "name", "alias-text"]),
-  /** The name or alias text that matched. */
-  matched: Schema.String,
+  matched: Schema.String.annotate({ description: "The name or alias text that matched." }),
 });
-export type ProductSuggestion = typeof ProductSuggestion.Type;
 
-export const PricePoint = Schema.Struct({
+export type ProductSuggestion = typeof ProductSuggestionSchema.Type;
+
+export { ProductSuggestionSchema as ProductSuggestion };
+
+const PricePointSchema = Schema.Struct({
   lineId: Id,
   receiptId: Id,
   productId: Id,
@@ -287,45 +339,51 @@ export const PricePoint = Schema.Struct({
   payeeId: Schema.NullOr(Id),
   payee: Schema.NullOr(Schema.String),
   quantity: Schema.Number,
-  unit: Schema.NullOr(ReceiptUnit),
+  unit: Schema.NullOr(ReceiptUnitSchema),
   lineTotal: Amount,
   unitPrice: Schema.NullOr(Schema.Number),
-  /** Minor units per one of the product's unit; null when the line cannot be measured in it. */
-  pricePerBase: Schema.NullOr(Schema.Number),
+  pricePerBase: Schema.NullOr(Schema.Number).annotate({
+    description:
+      "Minor units per one of the product's unit; null when the line cannot be measured in it.",
+  }),
 });
-export type PricePoint = typeof PricePoint.Type;
 
-/** A product in a range: its own lines, and with the products under it in `rollup`. */
-export const ProductActivity = Schema.Struct({
+export type PricePoint = typeof PricePointSchema.Type;
+
+export { PricePointSchema as PricePoint };
+
+const ProductActivitySchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   parentId: Schema.NullOr(Id),
-  /** Its own item category, else a parent product's. */
-  itemCategoryId: Schema.NullOr(Id),
-  unit: ReceiptUnit,
+  itemCategoryId: Schema.NullOr(Id).annotate({
+    description: "Its own item category, else a parent product's.",
+  }),
+  unit: ReceiptUnitSchema,
   size: Schema.NullOr(Schema.Number),
-  sizeUnit: Schema.NullOr(ReceiptUnit),
+  sizeUnit: Schema.NullOr(ReceiptUnitSchema),
   archived: Schema.Boolean,
-  /** Products directly under it. */
-  kinds: Schema.Int,
-  /** Its own lines' share of what their receipts paid, as item_spending allocates it. */
-  spent: Amount,
+  kinds: Schema.Int.annotate({ description: "Products directly under it." }),
+  spent: Amount.annotate({
+    description:
+      "Its own lines' share of what their receipts paid, as item_spending allocates it. In minor units.",
+  }),
   previousSpent: Amount,
-  /** Its own lines in the range. */
-  purchases: Schema.Int,
-  /** Its own lines, ever. */
-  totalPurchases: Schema.Int,
-  /** The product and those under it, so a parent's row counts its kinds once. */
+  purchases: Schema.Int.annotate({ description: "Its own lines in the range." }),
+  totalPurchases: Schema.Int.annotate({ description: "Its own lines, ever." }),
   rollup: Schema.Struct({
     spent: Amount,
     previousSpent: Amount,
     purchases: Schema.Int,
     totalPurchases: Schema.Int,
     lastBought: Schema.NullOr(Day),
+  }).annotate({
+    description: "The product and those under it, so a parent's row counts its kinds once.",
   }),
-  /** Recent prices per its unit, its kinds' too, oldest first; unmeasurable lines are left out. */
-  prices: Schema.Array(Schema.Struct({ date: Day, price: Schema.Number })),
-  /** Its own latest price against the reference, as price_changes reads it; null if unmoved. */
+  prices: Schema.Array(Schema.Struct({ date: Day, price: Schema.Number })).annotate({
+    description:
+      "Recent prices per its unit, its kinds' too, oldest first; unmeasurable lines are left out.",
+  }),
   change: Schema.NullOr(
     Schema.Struct({
       before: Schema.Number,
@@ -334,51 +392,70 @@ export const ProductActivity = Schema.Struct({
       date: Day,
       payee: Schema.NullOr(Schema.String),
     }),
-  ),
-  /** Its own lines that cannot be measured in its unit, so have no price. */
-  unmeasured: Schema.Int,
-  /** Active products that are likely the same thing: the same name, or an alias naming both. */
-  duplicates: Schema.Array(Id),
-  /** Its aliases that are not rejected, normalized, so a search can find it by them. */
-  aliases: Schema.Array(Schema.String),
+  ).annotate({
+    description:
+      "Its own latest price against the reference, as price_changes reads it; null if unmoved.",
+  }),
+  unmeasured: Schema.Int.annotate({
+    description: "Its own lines that cannot be measured in its unit, so have no price.",
+  }),
+  duplicates: Schema.Array(Id).annotate({
+    description:
+      "Active products that are likely the same thing: the same name, or an alias naming both.",
+  }),
+  aliases: Schema.Array(Schema.String).annotate({
+    description: "Its aliases that are not rejected, normalized, so a search can find it by them.",
+  }),
+}).annotate({
+  description: "A product in a range: its own lines, and with the products under it in `rollup`.",
 });
-export type ProductActivity = typeof ProductActivity.Type;
 
-export const ProductMover = Schema.Struct({
+export type ProductActivity = typeof ProductActivitySchema.Type;
+
+export { ProductActivitySchema as ProductActivity };
+
+const ProductMoverSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
-  unit: ReceiptUnit,
+  unit: ReceiptUnitSchema,
   before: Schema.Number,
   latest: Schema.Number,
   changePct: Schema.Number,
   date: Day,
   payee: Schema.NullOr(Schema.String),
 });
-export type ProductMover = typeof ProductMover.Type;
+
+export type ProductMover = typeof ProductMoverSchema.Type;
+
+export { ProductMoverSchema as ProductMover };
 
 const ProductActivityTotals = Schema.Struct({
-  /** Distinct products with a line in the range. */
-  products: Schema.Int,
-  /** Every line, assigned or not: item_spending's total for the same days. */
-  spent: Amount,
-  /** Lines in the range. */
-  purchases: Schema.Int,
+  products: Schema.Int.annotate({ description: "Distinct products with a line in the range." }),
+  spent: Amount.annotate({
+    description:
+      "Every line, assigned or not: item_spending's total for the same days. In minor units.",
+  }),
+  purchases: Schema.Int.annotate({ description: "Lines in the range." }),
 });
 
-export const ProductOverview = Schema.Struct({
-  /** Every product, bought or not, with its figures for the range. */
-  products: Schema.Array(ProductActivity),
-  /** First day with a line, assigned or not. */
-  earliest: Schema.NullOr(Day),
+const ProductOverviewSchema = Schema.Struct({
+  products: Schema.Array(ProductActivitySchema).annotate({
+    description: "Every product, bought or not, with its figures for the range.",
+  }),
+  earliest: Schema.NullOr(Day).annotate({ description: "First day with a line, assigned or not." }),
   summary: Schema.Struct({
     ...ProductActivityTotals.fields,
-    /** Of `spent`, what lines without a product took. */
-    unassignedSpent: Amount,
-    /** Of `spent`, what archived products took, and how many of `products` they are. */
-    archivedSpent: Amount,
+    unassignedSpent: Amount.annotate({
+      description: "Of `spent`, what lines without a product took. In minor units.",
+    }),
+    archivedSpent: Amount.annotate({
+      description:
+        "Of `spent`, what archived products took, and how many of `products` they are. In minor units.",
+    }),
     archivedProducts: Schema.Int,
-    /** The same days before the range; null over all time. */
-    previous: Schema.NullOr(ProductActivityTotals),
+    previous: Schema.NullOr(ProductActivityTotals).annotate({
+      description: "The same days before the range; null over all time.",
+    }),
   }),
   months: Schema.Array(
     Schema.Struct({
@@ -387,14 +464,15 @@ export const ProductOverview = Schema.Struct({
       unassigned: Schema.Int,
     }),
   ),
-  /** Active products whose latest price rose or fell: the largest five and how many in all. */
   movers: Schema.Struct({
-    dearer: Schema.Array(ProductMover),
-    cheaper: Schema.Array(ProductMover),
+    dearer: Schema.Array(ProductMoverSchema),
+    cheaper: Schema.Array(ProductMoverSchema),
     dearerCount: Schema.Int,
     cheaperCount: Schema.Int,
+  }).annotate({
+    description:
+      "Active products whose latest price rose or fell: the largest five and how many in all.",
   }),
-  /** Spending in the range by each line's effective item category; null id is none. */
   categories: Schema.Array(
     Schema.Struct({
       id: Schema.NullOr(Id),
@@ -403,34 +481,42 @@ export const ProductOverview = Schema.Struct({
       previousSpent: Amount,
       lines: Schema.Int,
     }),
-  ),
-  /** Open problems across the book, whatever the range. */
-  attention: Schema.Struct({
-    /** Lines without a product. */
-    unassigned: Schema.Int,
-    /** Of those, lines whose text or code is exactly a product's name or an alias. */
-    named: Schema.Int,
-    /** Active products with lines and no item category. */
-    uncategorized: Schema.Int,
-    /** Active products in a likely duplicate. */
-    duplicates: Schema.Int,
-    /** Active products with lines that cannot be measured in their unit. */
-    unmeasured: Schema.Int,
+  ).annotate({
+    description: "Spending in the range by each line's effective item category; null id is none.",
   }),
+  attention: Schema.Struct({
+    unassigned: Schema.Int.annotate({ description: "Lines without a product." }),
+    named: Schema.Int.annotate({
+      description: "Of those, lines whose text or code is exactly a product's name or an alias.",
+    }),
+    uncategorized: Schema.Int.annotate({
+      description: "Active products with lines and no item category.",
+    }),
+    duplicates: Schema.Int.annotate({ description: "Active products in a likely duplicate." }),
+    unmeasured: Schema.Int.annotate({
+      description: "Active products with lines that cannot be measured in their unit.",
+    }),
+  }).annotate({ description: "Open problems across the book, whatever the range." }),
 });
-export type ProductOverview = typeof ProductOverview.Type;
 
-export const ProductSummary = Schema.Struct({
-  unit: ReceiptUnit,
-  /** All these are the product with those under it, ever. */
-  spent: Amount,
+export type ProductOverview = typeof ProductOverviewSchema.Type;
+
+export { ProductOverviewSchema as ProductOverview };
+
+const ProductSummarySchema = Schema.Struct({
+  unit: ReceiptUnitSchema,
+  spent: Amount.annotate({
+    description: "All these are the product with those under it, ever. In minor units.",
+  }),
   purchases: Schema.Int,
   firstBought: Schema.NullOr(Day),
   lastBought: Schema.NullOr(Day),
-  /** Average days between days bought; null with fewer than three such days. */
-  intervalDays: Schema.NullOr(Schema.Number),
-  /** How much was bought, in `unit`, over lines that can be measured in it. */
-  quantity: Schema.Number,
+  intervalDays: Schema.NullOr(Schema.Number).annotate({
+    description: "Average days between days bought; null with fewer than three such days.",
+  }),
+  quantity: Schema.Number.annotate({
+    description: "How much was bought, in `unit`, over lines that can be measured in it.",
+  }),
   unmeasured: Schema.Int,
   months: Schema.Array(
     Schema.Struct({
@@ -440,7 +526,6 @@ export const ProductSummary = Schema.Struct({
       quantity: Schema.Number,
     }),
   ),
-  /** Each product directly under it, with those under that. */
   kinds: Schema.Array(
     Schema.Struct({
       id: Id,
@@ -450,38 +535,46 @@ export const ProductSummary = Schema.Struct({
       purchases: Schema.Int,
       lastBought: Schema.NullOr(Day),
     }),
-  ),
+  ).annotate({ description: "Each product directly under it, with those under that." }),
 });
-export type ProductSummary = typeof ProductSummary.Type;
 
-export const SplitPreview = Schema.Struct({
+export type ProductSummary = typeof ProductSummarySchema.Type;
+
+export { ProductSummarySchema as ProductSummary };
+
+const SplitPreviewSchema = Schema.Struct({
   transactionId: Id,
   accountId: Id,
-  /** The transaction's register amount, which the splits add up to. */
-  amount: Amount,
+  amount: Amount.annotate({
+    description: "The transaction's register amount, which the splits add up to. In minor units.",
+  }),
   receiptIds: Schema.Array(Id),
-  /** As the register enters them: negative for money going out. */
   splits: Schema.Array(
     Schema.Struct({ categoryId: Schema.NullOr(Id), category: Schema.String, amount: Amount }),
-  ),
-  /** Money on no receipt and the category it stays on (null: Uncategorized); in splits too. */
-  remainder: Schema.NullOr(Schema.Struct({ amount: Amount, categoryId: Schema.NullOr(Id) })),
-  /** Money on no receipt (a tip, a fee) was spread over the receipt's categories. */
-  spread: Schema.Boolean,
-  /** The transaction carries these splits already. */
-  applied: Schema.Boolean,
+  ).annotate({ description: "As the register enters them: negative for money going out." }),
+  remainder: Schema.NullOr(
+    Schema.Struct({ amount: Amount, categoryId: Schema.NullOr(Id) }),
+  ).annotate({
+    description:
+      "Money on no receipt and the category it stays on (null: Uncategorized); in splits too.",
+  }),
+  spread: Schema.Boolean.annotate({
+    description: "Money on no receipt (a tip, a fee) was spread over the receipt's categories.",
+  }),
+  applied: Schema.Boolean.annotate({
+    description: "The transaction carries these splits already.",
+  }),
 });
-export type SplitPreview = typeof SplitPreview.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Inputs
-// ---------------------------------------------------------------------------------------------
+export type SplitPreview = typeof SplitPreviewSchema.Type;
 
-export const ReceiptLineInput = Schema.Struct({
+export { SplitPreviewSchema as SplitPreview };
+
+const ReceiptLineInputSchema = Schema.Struct({
   text: Schema.String.annotate({ description: "The line as printed" }),
   code: nullable(Schema.String, "Article code or barcode as printed"),
   quantity: optional(Schema.Number, "How many, or how much in unit; 1 by default"),
-  unit: nullable(ReceiptUnit, "The unit the receipt writes, if any"),
+  unit: nullable(ReceiptUnitSchema, "The unit the receipt writes, if any"),
   unitPrice: nullable(Schema.Number, "Minor units per unit; fractions of a cent allowed"),
   lineTotal: optional(
     Amount,
@@ -493,10 +586,13 @@ export const ReceiptLineInput = Schema.Struct({
   packSize: nullable(Schema.Number, "Product units one counted item holds (6 for a 6-pack)"),
   notes: nullable(Schema.String, "Notes"),
 });
-export type ReceiptLineInput = typeof ReceiptLineInput.Type;
+
+export type ReceiptLineInput = typeof ReceiptLineInputSchema.Type;
+
+export { ReceiptLineInputSchema as ReceiptLineInput };
 
 export const ReceiptAdjustmentInput = Schema.Struct({
-  kind: AdjustmentKind,
+  kind: AdjustmentKindSchema,
   amount: Amount.annotate({ description: "Signed: tax and tips add, discounts are negative" }),
   description: nullable(Schema.String, "As printed"),
 });
@@ -516,7 +612,6 @@ const HeaderFields = {
   notes: nullable(Schema.String, "Notes"),
 };
 
-/** create_receipt's fields, which import_receipts reads from a JSON file too. */
 export const ReceiptInputFields = {
   ...HeaderFields,
   date: Day,
@@ -527,63 +622,75 @@ export const ReceiptInputFields = {
     Schema.String,
     "Your idempotency key: creating again with it returns the existing receipt",
   ),
-  lines: optional(Schema.Array(ReceiptLineInput), "The printed lines, in order"),
+  lines: optional(Schema.Array(ReceiptLineInputSchema), "The printed lines, in order"),
   adjustments: optional(
     Schema.Array(ReceiptAdjustmentInput),
     "Tax, discounts, coupons, tips, deposits, fees, rounding",
   ),
   payments: optional(Schema.Array(ReceiptPaymentInput), "Transactions that pay it"),
 };
-export const ReceiptInput = Schema.Struct(ReceiptInputFields);
-export type ReceiptInput = typeof ReceiptInput.Type;
+
+const ReceiptInputSchema = Schema.Struct(ReceiptInputFields);
+
+export type ReceiptInput = typeof ReceiptInputSchema.Type;
+
+export { ReceiptInputSchema as ReceiptInput };
 
 const ReceiptId = IdField("Receipt id");
+
 const receiptField = Schema.String.annotate({ description: "Receipt id", ...cli({ alias: "r" }) });
+
 const Ids = (description: string) => Schema.Array(Schema.String).annotate({ description });
+
 const Paging = {
   limit: optional(Schema.Int, "At most this many; 100 by default"),
   offset: optional(Schema.Int, "Skip this many"),
 };
+
 const Range = {
   from: optional(Day, "First day included"),
   to: optional(Day, "Last day included"),
 };
 
 const CreateResult = Schema.Struct({
-  receipt: Receipt,
-  /** False when externalId named a receipt that already existed, which is returned as it is. */
-  created: Schema.Boolean,
-  /** Transactions that may pay it, best first; empty once matched. */
-  suggestions: Schema.Array(MatchCandidate),
+  receipt: ReceiptSchema,
+  created: Schema.Boolean.annotate({
+    description:
+      "False when externalId named a receipt that already existed, which is returned as it is.",
+  }),
+  suggestions: Schema.Array(MatchCandidateSchema).annotate({
+    description: "Transactions that may pay it, best first; empty once matched.",
+  }),
 });
 
 const ProductFields = {
   parentId: nullable(Id, "A more generic product it is a kind of"),
   itemCategoryId: nullable(Id, "Item category id"),
-  unit: optional(ReceiptUnit, "What its prices are normalised to (piece by default)"),
+  unit: optional(ReceiptUnitSchema, "What its prices are normalised to (piece by default)"),
   size: nullable(Schema.Number, "What one piece holds, in sizeUnit (1 for a 1 l bottle)"),
-  sizeUnit: nullable(ReceiptUnit, "The unit of size"),
+  sizeUnit: nullable(ReceiptUnitSchema, "The unit of size"),
   notes: nullable(Schema.String, "Notes"),
 };
 
 const ReceiptPeriod = Schema.Struct({
   receipts: Schema.Int,
-  /** What was paid on the receipts, tax and tips included, refunds taken off. */
-  spent: Amount,
-  /** What the refunds among them gave back, as a positive amount. */
-  refunds: Amount,
-  /** The receipts with a total above zero. */
-  purchases: Schema.Int,
-  /** What a purchase comes to on average, refunds left out. */
-  average: Amount,
+  spent: Amount.annotate({
+    description:
+      "What was paid on the receipts, tax and tips included, refunds taken off. In minor units.",
+  }),
+  refunds: Amount.annotate({
+    description: "What the refunds among them gave back, as a positive amount. In minor units.",
+  }),
+  purchases: Schema.Int.annotate({ description: "The receipts with a total above zero." }),
+  average: Amount.annotate({
+    description: "What a purchase comes to on average, refunds left out. In minor units.",
+  }),
 });
 
-export const ReceiptOverview = Schema.Struct({
-  /** Every receipt in the book, whatever the range. */
-  total: Schema.Int,
+const ReceiptOverviewSchema = Schema.Struct({
+  total: Schema.Int.annotate({ description: "Every receipt in the book, whatever the range." }),
   earliest: Schema.NullOr(Day),
   summary: Schema.Struct({ ...ReceiptPeriod.fields, previous: Schema.NullOr(ReceiptPeriod) }),
-  /** Twelve months up to this one. `unfinished`: its receipts not finished as they stand today. */
   months: Schema.Array(
     Schema.Struct({
       month: Schema.String,
@@ -595,18 +702,23 @@ export const ReceiptOverview = Schema.Struct({
         Schema.Struct({ id: Schema.NullOr(Id), name: Schema.String, spent: Amount }),
       ),
     }),
-  ),
-  /** The range's receipts by the first step each has not done; these add up to its receipts. */
+  ).annotate({
+    description:
+      "Twelve months up to this one. `unfinished`: its receipts not finished as they stand today.",
+  }),
   pipeline: Schema.Struct({
     balance: Schema.Int,
     match: Schema.Int,
     categorize: Schema.Int,
     apply: Schema.Int,
     finished: Schema.Int,
+  }).annotate({
+    description:
+      "The range's receipts by the first step each has not done; these add up to its receipts.",
   }),
-  /** Receipts not finished across the book, whatever the range. */
-  unfinished: Schema.Int,
-  /** The stores in the range or the period before, most spent first. */
+  unfinished: Schema.Int.annotate({
+    description: "Receipts not finished across the book, whatever the range.",
+  }),
   stores: Schema.Array(
     Schema.Struct({
       id: Schema.NullOr(Id),
@@ -614,16 +726,14 @@ export const ReceiptOverview = Schema.Struct({
       spent: Amount,
       previous: Amount,
       receipts: Schema.Int,
-      /** What the ledger records as spent at this payee in the range. */
-      recorded: Amount,
+      recorded: Amount.annotate({
+        description: "What the ledger records as spent at this payee in the range. In minor units.",
+      }),
     }),
-  ),
-  /** Every store that has a receipt, for filtering. */
-  storeChoices: Schema.Array(Schema.Struct({ id: Id, name: Schema.String })),
-  /**
-   * Top-level item categories, most spent first. Each receipt's total is spread over its lines,
-   * so tax and discounts travel with the items.
-   */
+  ).annotate({ description: "The stores in the range or the period before, most spent first." }),
+  storeChoices: Schema.Array(Schema.Struct({ id: Id, name: Schema.String })).annotate({
+    description: "Every store that has a receipt, for filtering.",
+  }),
   categories: Schema.Array(
     Schema.Struct({
       id: Schema.NullOr(Id),
@@ -632,41 +742,58 @@ export const ReceiptOverview = Schema.Struct({
       previous: Amount,
       lines: Schema.Int,
     }),
-  ),
-  /** What the range's receipts without lines come to: it is in no category. */
-  unitemized: Amount,
-  /** All by the transaction's day, except `unlinked`, which goes by the receipt's. */
-  coverage: Schema.Struct({
-    /** Spending the ledger records on expense categories in the range. */
-    recorded: Amount,
-    /** The part of it that receipts' payments account for. */
-    covered: Amount,
-    /** What the range's receipts still have no payment for; it may be cash. */
-    unlinked: Amount,
+  ).annotate({
+    description:
+      "Top-level item categories, most spent first. Each receipt's total is spread over its lines, so tax and discounts travel with the items.",
   }),
-  /** Across the book, whatever the range; `list_receipts` with `check` lists each. */
+  unitemized: Amount.annotate({
+    description:
+      "What the range's receipts without lines come to: it is in no category. In minor units.",
+  }),
+  coverage: Schema.Struct({
+    recorded: Amount.annotate({
+      description:
+        "Spending the ledger records on expense categories in the range. In minor units.",
+    }),
+    covered: Amount.annotate({
+      description: "The part of it that receipts' payments account for. In minor units.",
+    }),
+    unlinked: Amount.annotate({
+      description:
+        "What the range's receipts still have no payment for; it may be cash. In minor units.",
+    }),
+  }).annotate({
+    description: "All by the transaction's day, except `unlinked`, which goes by the receipt's.",
+  }),
   attention: Schema.Struct({
     off: Schema.Int,
-    /** How far those receipts are off, added up by size. */
-    offAmount: Amount,
+    offAmount: Amount.annotate({
+      description: "How far those receipts are off, added up by size. In minor units.",
+    }),
     noLines: Schema.Int,
     noPayment: Schema.Int,
     uncategorizedLines: Schema.Int,
-    /** How many lines those receipts have without a budget category. */
-    uncategorizedLineCount: Schema.Int,
+    uncategorizedLineCount: Schema.Int.annotate({
+      description: "How many lines those receipts have without a budget category.",
+    }),
     unapplied: Schema.Int,
     lineMismatch: Schema.Int,
     old: Schema.Int,
-    /** A receipt is old when it is unfinished and dated more than this many days ago. */
-    oldDays: Schema.Int,
+    oldDays: Schema.Int.annotate({
+      description: "A receipt is old when it is unfinished and dated more than this many days ago.",
+    }),
+  }).annotate({
+    description: "Across the book, whatever the range; `list_receipts` with `check` lists each.",
   }),
 });
-export type ReceiptOverview = typeof ReceiptOverview.Type;
+
+export type ReceiptOverview = typeof ReceiptOverviewSchema.Type;
+
+export { ReceiptOverviewSchema as ReceiptOverview };
 
 const book = BookField;
 
 export const receipts = {
-  // ---- Receipts ------------------------------------------------------------------------------
   create_receipt: {
     description:
       "Add an itemized receipt in one call: header (store, date, total paid), lines, adjustments (tax, discounts, tips…) and optional payments (transaction ids). A line without productId takes the product of an exact alias for the store and text. A line's total is computed from quantity × unitPrice when left out; a given total that differs by more than a cent is a warning. With externalId, calling again returns the existing receipt (created: false). Returns the receipt with its computed status and transactions that may pay it.",
@@ -712,7 +839,7 @@ export const receipts = {
       "Read a receipt with its lines (each with its effective item and budget category), adjustments, payments, photos, computed status and warnings.",
     readonly: true,
     input: Schema.Struct({ book, id: ReceiptId }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/receipts/:id" },
     cli: { command: ["receipts", "show"], description: "Show a receipt" },
@@ -756,7 +883,7 @@ export const receipts = {
       descending: optional(Schema.Boolean, "Sort from high to low; the default for date"),
       ...Paging,
     }),
-    success: Schema.Struct({ receipts: Schema.Array(ReceiptSummary), total: Schema.Int }),
+    success: Schema.Struct({ receipts: Schema.Array(ReceiptSummarySchema), total: Schema.Int }),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/receipts" },
     cli: { command: ["receipts", "list"], aliases: ["ls"], description: "List receipts" },
@@ -770,7 +897,7 @@ export const receipts = {
       since: optional(Day, "First day of the range; all time when left out"),
       until: optional(Day, "Last day of the range; open-ended when left out"),
     }),
-    success: ReceiptOverview,
+    success: ReceiptOverviewSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/receipts/activity" },
     cli: { command: ["receipts", "activity"], description: "Receipt activity for a range" },
@@ -787,7 +914,7 @@ export const receipts = {
       total: optional(Amount, "What was paid; negative for a refund, never zero"),
       externalId: nullable(Schema.String, "Idempotency key"),
     }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/receipts/:id" },
     cli: { command: ["receipts", "update"], description: "Change a receipt's header" },
@@ -810,10 +937,10 @@ export const receipts = {
     input: Schema.Struct({
       book,
       receipt: receiptField,
-      lines: Schema.Array(ReceiptLineInput),
+      lines: Schema.Array(ReceiptLineInputSchema),
       before: nullable(Id, "The line to insert before; last when left out"),
     }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/:receipt/lines" },
   },
@@ -826,18 +953,18 @@ export const receipts = {
       book,
       id: IdField("Line id"),
       text: optional(Schema.String, "The line as printed"),
-      code: ReceiptLineInput.fields.code,
-      quantity: ReceiptLineInput.fields.quantity,
-      unit: ReceiptLineInput.fields.unit,
-      unitPrice: ReceiptLineInput.fields.unitPrice,
+      code: ReceiptLineInputSchema.fields.code,
+      quantity: ReceiptLineInputSchema.fields.quantity,
+      unit: ReceiptLineInputSchema.fields.unit,
+      unitPrice: ReceiptLineInputSchema.fields.unitPrice,
       lineTotal: optional(Amount, "Signed minor units"),
       productId: nullable(Id, "Product id"),
-      itemCategoryId: ReceiptLineInput.fields.itemCategoryId,
-      budgetCategoryId: ReceiptLineInput.fields.budgetCategoryId,
-      packSize: ReceiptLineInput.fields.packSize,
-      notes: ReceiptLineInput.fields.notes,
+      itemCategoryId: ReceiptLineInputSchema.fields.itemCategoryId,
+      budgetCategoryId: ReceiptLineInputSchema.fields.budgetCategoryId,
+      packSize: ReceiptLineInputSchema.fields.packSize,
+      notes: ReceiptLineInputSchema.fields.notes,
     }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/receipt-lines/:id" },
     cli: { command: ["receipts", "update-line"], description: "Change a receipt line" },
@@ -847,7 +974,7 @@ export const receipts = {
     readonly: false,
     destructive: true,
     input: Schema.Struct({ book, receipt: receiptField, ids: Ids("Line ids") }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/:receipt/lines/delete" },
     cli: { command: ["receipts", "delete-lines"], description: "Delete receipt lines" },
@@ -857,7 +984,7 @@ export const receipts = {
     readonly: false,
     idempotent: true,
     input: Schema.Struct({ book, receipt: receiptField, ids: Ids("Line ids in order") }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/:receipt/lines/reorder" },
   },
@@ -865,7 +992,7 @@ export const receipts = {
     description: "Add tax, a discount, a coupon, a tip, a deposit, a fee or rounding to a receipt.",
     readonly: false,
     input: Schema.Struct({ book, receipt: receiptField, ...ReceiptAdjustmentInput.fields }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/:receipt/adjustments" },
     cli: { command: ["receipts", "adjust"], description: "Add an adjustment (tax, discount…)" },
@@ -877,11 +1004,11 @@ export const receipts = {
     input: Schema.Struct({
       book,
       id: IdField("Adjustment id"),
-      kind: optional(AdjustmentKind, "Kind"),
+      kind: optional(AdjustmentKindSchema, "Kind"),
       amount: optional(Amount, "Signed amount"),
       description: nullable(Schema.String, "As printed"),
     }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/receipt-adjustments/:id" },
   },
@@ -890,12 +1017,11 @@ export const receipts = {
     readonly: false,
     destructive: true,
     input: Schema.Struct({ book, id: IdField("Adjustment id") }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "DELETE", path: "/books/:book/receipt-adjustments/:id" },
   },
 
-  // ---- Matching and payments -----------------------------------------------------------------
   suggest_receipt_matches: {
     description:
       "Transactions that may pay a receipt, best first: on asset or liability accounts, dated 3 days before to 10 days after it, for what the receipt still needs paid (exactly, or up to 30% more: a tip), not fully claimed by other receipts, scored by amount, date distance and payee similarity, with reasons.",
@@ -905,7 +1031,7 @@ export const receipts = {
       id: ReceiptId,
       limit: optional(Schema.Int, "At most this many; 10 by default"),
     }),
-    success: Schema.Array(MatchCandidate),
+    success: Schema.Array(MatchCandidateSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/receipts/:id/matches" },
     cli: {
@@ -927,7 +1053,7 @@ export const receipts = {
       }),
       amount: ReceiptPaymentInput.fields.amount,
     }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/:receipt/payments" },
     cli: { command: ["receipts", "link"], description: "Link a transaction that pays a receipt" },
@@ -944,7 +1070,7 @@ export const receipts = {
         ...cli({ alias: "t" }),
       }),
     }),
-    success: Receipt,
+    success: ReceiptSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/:receipt/payments/unlink" },
     cli: { command: ["receipts", "unlink"], description: "Unlink a transaction from a receipt" },
@@ -957,8 +1083,9 @@ export const receipts = {
     success: Schema.Struct({
       linked: Schema.Array(Schema.Struct({ receiptId: Id, transactionId: Id, amount: Amount })),
       ambiguous: Schema.Array(Schema.Struct({ receiptId: Id, transactionIds: Schema.Array(Id) })),
-      /** Receipts without payments and without a sure candidate. */
-      unmatched: Schema.Array(Id),
+      unmatched: Schema.Array(Id).annotate({
+        description: "Receipts without payments and without a sure candidate.",
+      }),
     }),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/auto-match" },
@@ -968,7 +1095,9 @@ export const receipts = {
     description: "The receipts a transaction pays, with how much of each.",
     readonly: true,
     input: Schema.Struct({ book, transaction: IdField("Transaction id") }),
-    success: Schema.Array(Schema.Struct({ ...ReceiptSummary.fields, paidByTransaction: Amount })),
+    success: Schema.Array(
+      Schema.Struct({ ...ReceiptSummarySchema.fields, paidByTransaction: Amount }),
+    ),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/transactions/:transaction/receipts" },
     cli: { command: ["receipts", "of"], description: "The receipts a transaction pays" },
@@ -989,7 +1118,6 @@ export const receipts = {
     http: { method: "GET", path: "/books/:book/receipts/transactions" },
   },
 
-  // ---- Applying to the ledger ----------------------------------------------------------------
   receipt_split_preview: {
     description:
       "The split apply_receipt_to_transaction would write on a linked transaction, without writing: one line per budget category, each its line totals plus a proportional share of adjustments, scaled so they add up to the bank's amount.",
@@ -1000,7 +1128,7 @@ export const receipts = {
       transaction: optional(Id, "The linked transaction; required when there are several"),
       remainderCategory: nullable(Id, "Where money on no receipt goes"),
     }),
-    success: SplitPreview,
+    success: SplitPreviewSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/receipts/:id/split" },
     cli: { command: ["receipts", "preview"], description: "Preview a receipt's split" },
@@ -1016,7 +1144,7 @@ export const receipts = {
       transaction: optional(Id, "One linked transaction; all of them when left out"),
       remainderCategory: nullable(Id, "Where money on no receipt goes"),
     }),
-    success: Schema.Struct({ receipt: Receipt, transactions: Schema.Array(Transaction) }),
+    success: Schema.Struct({ receipt: ReceiptSchema, transactions: Schema.Array(Transaction) }),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/:id/apply" },
     cli: {
@@ -1025,7 +1153,6 @@ export const receipts = {
     },
   },
 
-  // ---- Photos --------------------------------------------------------------------------------
   attach_receipt_photo: {
     description:
       "Attach a photo (or PDF) of a receipt: a file on this computer by path, or base64 content with a fileName. It is copied into the receipts folder.",
@@ -1038,7 +1165,7 @@ export const receipts = {
       fileName: optional(Schema.String, "The file's name, with content"),
       mimeType: optional(Schema.String, "By default from the file's extension"),
     }),
-    success: ReceiptPhoto,
+    success: ReceiptPhotoSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipts/:receipt/photos" },
     cli: { command: ["receipts", "attach"], description: "Attach a photo to a receipt" },
@@ -1047,7 +1174,7 @@ export const receipts = {
     description: "A receipt's photos with their files' paths.",
     readonly: true,
     input: Schema.Struct({ book, receipt: IdField("Receipt id") }),
-    success: Schema.Array(ReceiptPhoto),
+    success: Schema.Array(ReceiptPhotoSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/receipts/:receipt/photos" },
     cli: { command: ["receipts", "photos"], description: "List a receipt's photos" },
@@ -1061,7 +1188,7 @@ export const receipts = {
       id: IdField("Photo id"),
       content: optional(Schema.Boolean, "Include the bytes as base64"),
     }),
-    success: Schema.Struct({ ...ReceiptPhoto.fields, content: Schema.NullOr(Schema.String) }),
+    success: Schema.Struct({ ...ReceiptPhotoSchema.fields, content: Schema.NullOr(Schema.String) }),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/receipt-photos/:id" },
   },
@@ -1076,13 +1203,12 @@ export const receipts = {
     cli: { command: ["receipts", "delete-photo"], description: "Delete a receipt photo" },
   },
 
-  // ---- Item categories -----------------------------------------------------------------------
   list_item_categories: {
     description:
       "The item categories (what things are: Dairy, Produce…) in tree order, each with its default budget category and the one it gets from its ancestors.",
     readonly: true,
     input: Schema.Struct({ book }),
-    success: Schema.Array(ItemCategory),
+    success: Schema.Array(ItemCategorySchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/item-categories" },
     cli: { command: ["items", "categories"], description: "List item categories" },
@@ -1098,7 +1224,7 @@ export const receipts = {
       budgetCategoryId: nullable(Id, "Where its items' money goes by default"),
       before: nullable(Id, "The sibling to go before; last when left out"),
     }),
-    success: ItemCategory,
+    success: ItemCategorySchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/item-categories" },
     cli: { command: ["items", "add-category"], description: "Create an item category" },
@@ -1114,7 +1240,7 @@ export const receipts = {
       hidden: optional(Schema.Boolean, "Hidden"),
       budgetCategoryId: nullable(Id, "Default budget category"),
     }),
-    success: ItemCategory,
+    success: ItemCategorySchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/item-categories/:id" },
     cli: { command: ["items", "update-category"], description: "Change an item category" },
@@ -1130,7 +1256,7 @@ export const receipts = {
       parentId: nullable(Id, "New parent; the top when null"),
       before: nullable(Id, "The sibling to go before"),
     }),
-    success: Schema.Array(ItemCategory),
+    success: Schema.Array(ItemCategorySchema),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/item-categories/:id/move" },
   },
@@ -1146,7 +1272,6 @@ export const receipts = {
     cli: { command: ["items", "delete-category"], description: "Delete an item category" },
   },
 
-  // ---- Products and aliases ------------------------------------------------------------------
   list_products: {
     description:
       "List products by name with their last price and purchase count. Filters: text in the name or an alias, an item category (with its subtree), a store they were bought at.",
@@ -1159,7 +1284,7 @@ export const receipts = {
       archived: optional(Schema.Boolean, "Include archived products"),
       ...Paging,
     }),
-    success: Schema.Struct({ products: Schema.Array(Product), total: Schema.Int }),
+    success: Schema.Struct({ products: Schema.Array(ProductSchema), total: Schema.Int }),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/products" },
     cli: { command: ["products", "list"], aliases: ["ls"], description: "List products" },
@@ -1169,9 +1294,9 @@ export const receipts = {
     readonly: true,
     input: Schema.Struct({ book, id: IdField("Product id") }),
     success: Schema.Struct({
-      ...Product.fields,
-      aliases: Schema.Array(ProductAlias),
-      children: Schema.Array(Product),
+      ...ProductSchema.fields,
+      aliases: Schema.Array(ProductAliasSchema),
+      children: Schema.Array(ProductSchema),
     }),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/products/:id" },
@@ -1185,7 +1310,7 @@ export const receipts = {
       name: Schema.NonEmptyString.annotate(cli({ positional: true })),
       ...ProductFields,
     }),
-    success: Product,
+    success: ProductSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/products" },
     cli: { command: ["products", "add"], description: "Create a product" },
@@ -1201,7 +1326,7 @@ export const receipts = {
       ...ProductFields,
       archived: optional(Schema.Boolean, "Archived products are not suggested"),
     }),
-    success: Product,
+    success: ProductSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/products/:id" },
     cli: { command: ["products", "update"], description: "Change a product" },
@@ -1227,7 +1352,7 @@ export const receipts = {
       target: Schema.String.annotate({ description: "The product to keep" }),
       merge: Ids("The products to merge into target"),
     }),
-    success: Product,
+    success: ProductSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/products/merge" },
     cli: { command: ["products", "merge"], description: "Merge products" },
@@ -1241,7 +1366,7 @@ export const receipts = {
       payeeId: optional(Id, "Only this store's (and those for any store)"),
       rejected: optional(Schema.Boolean, "Only rejected ones (true) or only accepted ones (false)"),
     }),
-    success: Schema.Array(ProductAlias),
+    success: Schema.Array(ProductAliasSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/product-aliases" },
     cli: { command: ["products", "aliases"], description: "List product aliases" },
@@ -1259,7 +1384,7 @@ export const receipts = {
       code: nullable(Schema.String, "Article code as printed"),
       packSize: nullable(Schema.Number, "Product units one printed item holds"),
     }),
-    success: ProductAlias,
+    success: ProductAliasSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/product-aliases" },
     cli: { command: ["products", "alias"], description: "Add a product alias" },
@@ -1286,7 +1411,7 @@ export const receipts = {
       payeeId: nullable(Id, "The store; any store when null"),
       code: nullable(Schema.String, "Article code as printed"),
     }),
-    success: ProductAlias,
+    success: ProductAliasSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/product-aliases/reject" },
   },
@@ -1305,10 +1430,9 @@ export const receipts = {
       ),
     }),
     success: Schema.Struct({
-      receipt: Receipt,
-      alias: Schema.NullOr(ProductAlias),
-      /** Other lines that got the product. */
-      updatedLines: Schema.Array(Id),
+      receipt: ReceiptSchema,
+      alias: Schema.NullOr(ProductAliasSchema),
+      updatedLines: Schema.Array(Id).annotate({ description: "Other lines that got the product." }),
     }),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/receipt-lines/:line/product" },
@@ -1325,7 +1449,7 @@ export const receipts = {
       code: optional(Schema.String, "Article code"),
       limit: optional(Schema.Int, "At most this many; 5 by default"),
     }),
-    success: Schema.Array(ProductSuggestion),
+    success: Schema.Array(ProductSuggestionSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/products/suggest" },
     cli: { command: ["products", "suggest"], description: "Suggest products for receipt text" },
@@ -1346,11 +1470,11 @@ export const receipts = {
     success: Schema.Struct({
       lines: Schema.Array(
         Schema.Struct({
-          ...ReceiptLine.fields,
+          ...ReceiptLineSchema.fields,
           date: Day,
           payeeId: Schema.NullOr(Id),
           payee: Schema.NullOr(Schema.String),
-          suggestions: Schema.Array(ProductSuggestion),
+          suggestions: Schema.Array(ProductSuggestionSchema),
         }),
       ),
       total: Schema.Int,
@@ -1360,7 +1484,6 @@ export const receipts = {
     cli: { command: ["products", "unassigned"], description: "Receipt lines without a product" },
   },
 
-  // ---- Prices and spending -------------------------------------------------------------------
   product_price_history: {
     description:
       "Every purchase of a product, oldest first, with its price per one of the product's unit (pricePerBase: grams and litres converted, pieces times the product's size). includeChildren adds the products under it.",
@@ -1371,7 +1494,7 @@ export const receipts = {
       includeChildren: optional(Schema.Boolean, "Add the purchases of products under it"),
       ...Range,
     }),
-    success: Schema.Struct({ unit: ReceiptUnit, points: Schema.Array(PricePoint) }),
+    success: Schema.Struct({ unit: ReceiptUnitSchema, points: Schema.Array(PricePointSchema) }),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/products/:id/prices" },
     cli: { command: ["products", "prices"], description: "A product's price history" },
@@ -1393,10 +1516,11 @@ export const receipts = {
       Schema.Struct({
         productId: Id,
         product: Schema.String,
-        unit: ReceiptUnit,
-        latest: PricePoint,
-        /** The previous price or the average it is compared with, per unit. */
-        before: Schema.Number,
+        unit: ReceiptUnitSchema,
+        latest: PricePointSchema,
+        before: Schema.Number.annotate({
+          description: "The previous price or the average it is compared with, per unit.",
+        }),
         changePct: Schema.Number,
       }),
     ),
@@ -1465,7 +1589,7 @@ export const receipts = {
         "What a latest price is held against: its average in the same days before the range (default) or the purchase before it",
       ),
     }),
-    success: ProductOverview,
+    success: ProductOverviewSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/products/activity" },
     cli: {
@@ -1478,7 +1602,7 @@ export const receipts = {
       "One product with the products under it, over all time: what was spent, how often and how much was bought, twelve months of that, and each kind's part.",
     readonly: true,
     input: Schema.Struct({ book, id: IdField("Product id") }),
-    success: ProductSummary,
+    success: ProductSummarySchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/products/:id/summary" },
     cli: { command: ["products", "summary"], description: "Show what a product has cost" },

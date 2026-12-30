@@ -1,7 +1,8 @@
 import { FEATURES } from "@reeve/contract/features";
 import type { Account, RegisterRow } from "@reeve/contract";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { TableEmpty } from "@/components/insights/table";
 import { useDeleteTransactions } from "@/components/register/delete-transactions";
 import { EntryPanel } from "@/components/register/entry-panel";
@@ -12,7 +13,8 @@ import { useRowReceipts } from "@/components/register/receipt-cells";
 import { RegisterHeader, RegisterRowView } from "@/components/register/register-row";
 import { SelectionBar, SelectionPane } from "@/components/register/selection-bar";
 import { AttachReceiptDialog } from "@/components/receipts/attach-receipt-dialog";
-import { NewReceiptDialog, type ReceiptSource } from "@/components/receipts/new-receipt-dialog";
+import { NewReceiptDialog } from "@/components/receipts/new-receipt-dialog";
+import type { ReceiptSource } from "@/components/receipts/new-receipt-dialog";
 import { Button } from "@reeve/ui/components/button";
 import { useResetOnScope } from "@/lib/account-scope";
 import { useBookMutation } from "@/lib/api";
@@ -20,21 +22,11 @@ import { useBook } from "@/lib/book";
 import { useHotkeys } from "@/lib/hotkeys";
 import { cn } from "@reeve/ui/lib/utils";
 import { monthLabel } from "@/lib/months";
-import {
-  editedRow,
-  type Editing,
-  type Selection,
-  selectRows,
-  toggleRows,
-  toggleSelected,
-  withMonths,
-} from "@/lib/register";
+import { editedRow, selectRows, toggleRows, toggleSelected, withMonths } from "@/lib/register";
+import type { Editing, Selection } from "@/lib/register";
+import { inBackground } from "@/lib/background";
 
-/**
- * The register on a computer: one scroll with the balances, which scroll away, and the filters and
- * column headers, which stick over the rows. A transaction opens in the frame's panel.
- */
-export function Register({
+export const Register = ({
   rows,
   total,
   editing,
@@ -52,13 +44,13 @@ export function Register({
   categories,
   payees,
 }: {
-  rows: ReadonlyArray<RegisterRow>;
+  rows: readonly RegisterRow[];
   total: number;
   editing: Editing | null;
   onEditing: (editing: Editing | null) => void;
   account: string | undefined;
   multiAccount: boolean;
-  accounts: ReadonlyArray<Account>;
+  accounts: readonly Account[];
   canAdd: boolean;
   scope: string;
   context: ReactNode;
@@ -68,40 +60,60 @@ export function Register({
   onMore: () => void;
   categories: Parameters<typeof EntryPanel>[0]["groups"];
   payees: Parameters<typeof EntryPanel>[0]["payees"];
-}) {
+}) => {
   const { id: book } = useBook();
   const navigate = useNavigate();
   const [selected, setSelectedState] = useState<Selection>(new Map());
-  useResetOnScope(scope, () => setSelectedState(new Map()));
+  useResetOnScope(scope, () => {
+    setSelectedState(new Map());
+  });
   const receipts = useRowReceipts(account);
   const [attaching, setAttaching] = useState<ReceiptSource | null>(null);
-  const [receiptFrom, setReceiptFrom] = useState<ReceiptSource | undefined>(undefined);
+  const [receiptFrom, setReceiptFrom] = useState<ReceiptSource | undefined>();
 
   const update = useBookMutation(book, "update_transaction", { quiet: true });
   const remove = useDeleteTransactions(book);
   const leave = usePaneLeave();
-  // The selection's pane has nothing left to act on once nothing is selected.
+
   const setSelected = (next: Selection) => {
-    if (next.size > 0 || editing?.kind !== "selection") setSelectedState(next);
-    else
+    if (next.size > 0 || editing?.kind !== "selection") {
+      setSelectedState(next);
+    } else {
       leave(() => {
         setSelectedState(next);
         onEditing(null);
       });
+    }
   };
-  const open = (next: Editing) => leave(() => onEditing(next));
-  const close = () => onEditing(null);
-  const clearSelection = () => setSelected(new Map());
-  // A selected row stands for the whole selection, so what is set in the pane goes on every row.
-  const openRow = (row: RegisterRow) =>
+
+  const open = (next: Editing) => {
+    leave(() => {
+      onEditing(next);
+    });
+  };
+
+  const close = () => {
+    onEditing(null);
+  };
+
+  const clearSelection = () => {
+    setSelected(new Map());
+  };
+
+  const openRow = (row: RegisterRow) => {
     open(
       selected.size > 1 && selected.has(row.transactionId)
         ? { kind: "selection" }
         : { kind: "row", row },
     );
+  };
 
   useHotkeys({
-    n: () => canAdd && open({ kind: "new" }),
+    n: () => {
+      if (canAdd) {
+        open({ kind: "new" });
+      }
+    },
     ...(selected.size > 0 && editing?.kind !== "selection" && { escape: clearSelection }),
   });
 
@@ -120,7 +132,9 @@ export function Register({
             <SelectionBar
               ids={ids}
               account={account}
-              onCategorize={() => open({ kind: "selection" })}
+              onCategorize={() => {
+                open({ kind: "selection" });
+              }}
               onClear={clearSelection}
             />
           ) : (
@@ -131,7 +145,9 @@ export function Register({
           multiAccount={multiAccount}
           showBalance={showBalance}
           allSelected={allSelected}
-          onSelectAll={(checked) => setSelected(checked ? selectRows(rows) : new Map())}
+          onSelectAll={(checked) => {
+            setSelected(checked ? selectRows(rows) : new Map());
+          }}
         />
       </div>
       <EntryPanel
@@ -142,11 +158,14 @@ export function Register({
         groups={categories}
         payees={payees}
         onEditing={onEditing}
-        onDelete={(row) => void remove.request([row.transactionId], close)}
+        onDelete={(row) => {
+          inBackground(remove.request([row.transactionId], close));
+        }}
       />
       {withMonths(rows).map((line) => {
         if (line.kind === "month") {
           const inMonth = line.rows.filter((row) => selected.has(row.transactionId)).length;
+
           return (
             <div
               key={line.month}
@@ -156,7 +175,9 @@ export function Register({
                 aria-label={`Select ${monthLabel(line.month)}`}
                 checked={inMonth > 0 && inMonth === line.rows.length}
                 indeterminate={inMonth > 0 && inMonth < line.rows.length}
-                onCheckedChange={() => setSelected(toggleRows(selected, line.rows))}
+                onCheckedChange={() => {
+                  setSelected(toggleRows(selected, line.rows));
+                }}
                 className={cn(
                   selected.size === 0 &&
                     "opacity-0 group-hover/month:opacity-100 focus-visible:opacity-100",
@@ -166,14 +187,18 @@ export function Register({
                 type="button"
                 title={`Show only ${monthLabel(line.month)}`}
                 className="cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => onMonth(line.month)}
+                onClick={() => {
+                  onMonth(line.month);
+                }}
               >
                 {monthLabel(line.month)}
               </button>
             </div>
           );
         }
+
         const { row } = line;
+
         return (
           <RegisterRowView
             key={row.postingId}
@@ -184,22 +209,28 @@ export function Register({
             selecting={selected.size > 0}
             receipts={receipts.get(row.transactionId)}
             onAttach={setAttaching}
-            onSelect={() => setSelected(toggleSelected(selected, row))}
+            onSelect={() => {
+              setSelected(toggleSelected(selected, row));
+            }}
             open={edited?.postingId === row.postingId}
-            onEdit={() => openRow(row)}
-            onToggleCleared={() =>
+            onEdit={() => {
+              openRow(row);
+            }}
+            onToggleCleared={() => {
               update.mutate({
                 id: row.transactionId,
                 account: row.accountId,
                 cleared: !row.cleared,
-              })
-            }
-            onOpenAccount={() =>
-              void navigate({
-                to: "/accounts/$account",
-                params: { account: row.accountId },
-              })
-            }
+              });
+            }}
+            onOpenAccount={() => {
+              inBackground(
+                navigate({
+                  to: "/accounts/$account",
+                  params: { account: row.accountId },
+                }),
+              );
+            }}
           />
         );
       })}
@@ -214,7 +245,12 @@ export function Register({
         <TableEmpty>
           {empty}{" "}
           {canAdd && (
-            <Button variant="link" onClick={() => open({ kind: "new" })}>
+            <Button
+              variant="link"
+              onClick={() => {
+                open({ kind: "new" });
+              }}
+            >
               Add one
             </Button>
           )}
@@ -224,12 +260,20 @@ export function Register({
         <>
           <AttachReceiptDialog
             source={attaching}
-            onOpenChange={(open) => !open && setAttaching(null)}
+            onOpenChange={(open) => {
+              if (!open) {
+                setAttaching(null);
+              }
+            }}
             onCreate={setReceiptFrom}
           />
           <NewReceiptDialog
             open={receiptFrom !== undefined}
-            onOpenChange={(open) => !open && setReceiptFrom(undefined)}
+            onOpenChange={(open) => {
+              if (!open) {
+                setReceiptFrom(undefined);
+              }
+            }}
             source={receiptFrom}
           />
         </>
@@ -239,10 +283,12 @@ export function Register({
         <SelectionPane
           selection={selected}
           groups={categories}
-          onSaved={() => setSelected(new Map())}
+          onSaved={() => {
+            setSelected(new Map());
+          }}
           onClose={close}
         />
       )}
     </>
   );
-}
+};

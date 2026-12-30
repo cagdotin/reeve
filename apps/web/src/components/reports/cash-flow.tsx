@@ -1,5 +1,4 @@
 import type { CashFlowReport } from "@reeve/contract/catalog";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
 import {
   Bar,
   CartesianGrid,
@@ -16,8 +15,7 @@ import { categoryAxis, gridProps, valueAxis } from "./axes";
 import { seriesTooltip } from "./series-tooltip";
 import { intervalLabel } from "./meta";
 
-/** Income above the baseline, expenses below it, and the balance of the budget accounts. */
-export function CashFlowGraph({
+export const CashFlowGraph = ({
   report,
   showBalance = true,
   compact = false,
@@ -29,14 +27,15 @@ export function CashFlowGraph({
   compact?: boolean | undefined;
   fetching?: boolean | undefined;
   className?: string | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
-  const names: Record<string, string> = {
-    income: "Income",
-    expenses: "Expenses",
-    ...(showBalance ? { balance: "Balance" } : {}),
-  };
+
+  const names: Record<string, string> = showBalance
+    ? { income: "Income", expenses: "Expenses", balance: "Balance" }
+    : { income: "Income", expenses: "Expenses" };
+
   const barSize = compact ? 10 : report.points.length > 40 ? undefined : 20;
+
   return (
     <div className={className ?? "grid h-80 grid-rows-[auto_1fr] gap-2"}>
       {compact ? (
@@ -100,4 +99,4 @@ export function CashFlowGraph({
       </ChartBox>
     </div>
   );
-}
+};

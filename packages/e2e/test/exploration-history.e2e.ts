@@ -1,3 +1,4 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import type { Page } from "playwright-core";
 import {
   expectCount,
@@ -6,27 +7,55 @@ import {
   expectText,
   expectVisible,
   test,
-  type App,
 } from "../src/fixtures.ts";
+import type { App } from "../src/fixtures.ts";
+import { countUpTo, inOrder, present, storageFailureBody } from "../src/steps.ts";
+import type { Output } from "@reeve/contract/operations";
+import { Option, Schema } from "effect";
+
+const decodeModeSetting = Schema.decodeUnknownOption(
+  Schema.Struct({ mode: Schema.optionalKey(Schema.String) }),
+);
+
+type SavedSettings = Extract<
+  Output<"get_saved_report">,
+  { definition: unknown }
+>["definition"]["settings"];
+
+const modeOf = (settings: SavedSettings) =>
+  decodeModeSetting(settings).pipe(
+    Option.flatMapNullishOr((decoded) => decoded.mode),
+    Option.getOrUndefined,
+  );
 
 const PHONE = { width: 390, height: 844 };
+
 const tabs = (page: Page) => page.getByRole("navigation", { name: "Section" });
+
 const currentTab = (page: Page) => tabs(page).locator('[aria-current="page"]');
+
 const alert = (page: Page) => page.getByRole("alert");
+
 const notice = (page: Page) => page.getByRole("status");
+
 const average = (page: Page) => page.getByRole("button", { name: "Average", exact: true });
+
 const explored = (page: Page) => new URL(page.url()).searchParams.get("explore");
 
 const scroller = (page: Page) =>
   page.locator('[data-slot="scroll-area-viewport"]:has([data-slot="page"])');
+
 const scrollTop = (page: Page) => scroller(page).evaluate((element) => element.scrollTop);
 
-/** Today with enough widgets to scroll, a spending widget last. */
 const seedTallToday = async ({ run }: App) => {
   await run("create_account", { name: "Checking", balance: 250_000 });
-  const pageId = (await run("list_dashboard_pages", {}))[0]!.id;
-  for (let row = 0; row < 4; row++)
+  const dashboardPages = await run("list_dashboard_pages", {});
+  const pageId = present(dashboardPages[0]).id;
+
+  await inOrder(countUpTo(4), async () => {
     await run("add_widget", { pageId, type: "net-worth-card", width: 12, height: 3 });
+  });
+
   const spending = await run("add_widget", {
     pageId,
     type: "spending-card",
@@ -34,6 +63,7 @@ const seedTallToday = async ({ run }: App) => {
     width: 12,
     height: 3,
   });
+
   return { pageId, spending };
 };
 
@@ -44,8 +74,9 @@ const openSpendingFromToday = async (app: App) => {
   await expectEventually(async () => (await scrollTop(page)) > 200, true);
   const before = await scrollTop(page);
   await widget.getByRole("link", { name: "Groceries pace" }).click();
-  await page.waitForURL(/\/reports\/spending\?report=/);
+  await page.waitForURL(/\/reports\/spending\?report=/u);
   await expectText(currentTab(page), "Reports");
+
   return before;
 };
 
@@ -59,7 +90,7 @@ test("Back from a widget's report restores the dashboard's scroll, Forward the e
   await expectEventually(() => scrollTop(page), 0);
 
   await average(page).click();
-  await expectEventually(async () => explored(page) !== null, true);
+  await expectEventually(() => explored(page) !== null, true);
   const length = await page.evaluate(() => history.length);
   await page.getByRole("button", { name: "Budgeted", exact: true }).click();
   await average(page).click();
@@ -71,15 +102,15 @@ test("Back from a widget's report restores the dashboard's scroll, Forward the e
   await expectEventually(async () => Math.abs((await scrollTop(page)) - before) <= 4, true);
 
   await page.getByRole("button", { name: "Go forward" }).click();
-  await page.waitForURL(/explore=/);
+  await page.waitForURL(/explore=/u);
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
 
-  await page.getByRole("combobox", { name: /^Report: / }).click();
+  await page.getByRole("combobox", { name: /^Report: /u }).click();
   await page.getByRole("combobox", { name: "Search reports" }).fill("cash");
   await page.getByRole("option", { name: "Cash flow", exact: true }).click();
   await page.waitForURL(`${app.url}/reports/cash-flow`);
   await page.getByRole("button", { name: "Go back" }).click();
-  await page.waitForURL(/explore=/);
+  await page.waitForURL(/explore=/u);
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
 });
 
@@ -90,7 +121,7 @@ test("explored settings survive a reload and a failed refresh, and never save by
   const { spending } = await seedTallToday(app);
   await page.goto(`${app.url}/reports/spending?report=${spending.reportId}`);
   await average(page).click();
-  await expectEventually(async () => explored(page) !== null, true);
+  await expectEventually(() => explored(page) !== null, true);
 
   let failing = true;
   await page.route("**/reports/spending", (route) =>
@@ -98,29 +129,31 @@ test("explored settings survive a reload and a failed refresh, and never save by
       ? route.fulfill({
           status: 500,
           contentType: "application/json",
-          body: JSON.stringify({ _tag: "StorageError", message: "Spending is unavailable" }),
+          body: storageFailureBody("Spending is unavailable"),
         })
       : route.continue(),
   );
   await page.reload();
   await expectVisible(alert(page).filter({ hasText: "Spending is unavailable" }));
-  await expectEventually(async () => explored(page) !== null, true);
+  await expectEventually(() => explored(page) !== null, true);
   failing = false;
   await page.unroute("**/reports/spending");
   await page.reload();
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
 
   const savedMode = async () => {
-    const saved = await run("get_saved_report", { id: spending.reportId! });
-    return "definition" in saved ? (saved.definition.settings as { mode?: string }).mode : null;
+    const saved = await run("get_saved_report", { id: present(spending.reportId) });
+
+    return "definition" in saved ? modeOf(saved.definition.settings) : null;
   };
+
   await expectEventually(async () => (await savedMode()) === "average", false);
 
   await page.getByRole("button", { name: "Save report" }).click();
   const confirm = page.getByRole("alertdialog");
   await expectVisible(confirm.getByText("Today: Groceries pace"));
   await confirm.getByRole("button", { name: "Save report" }).click();
-  await expectEventually(async () => explored(page), null);
+  await expectEventually(() => explored(page), null);
   await expectEventually(savedMode, "average");
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
 });
@@ -138,14 +171,12 @@ test("a built-in report's exploration saves as a new report, and a direct link h
   const dialog = page.getByRole("dialog", { name: "Save as new report" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Average spending");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await page.waitForURL(/\/reports\/spending\?report=[^&]+$/);
+  await page.waitForURL(/\/reports\/spending\?report=[^&]+$/u);
   await expectEventually(async () => {
-    const saved = (await run("list_saved_reports", {})).find(
-      (each) => each.name === "Average spending",
-    );
-    return saved !== undefined && "definition" in saved
-      ? (saved.definition.settings as { mode?: string }).mode
-      : null;
+    const savedReports = await run("list_saved_reports", {});
+    const saved = savedReports.find((each) => each.name === "Average spending");
+
+    return saved !== undefined && "definition" in saved ? modeOf(saved.definition.settings) : null;
   }, "average");
   await expectEventually(() => page.getByRole("button", { name: "Go back" }).isDisabled(), true);
 });
@@ -154,21 +185,26 @@ test("a deleted saved report or dashboard leaves a clear page behind on Back", a
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 250_000 });
   const bills = await run("create_dashboard_page", { name: "Bills" });
+
   const widget = await run("add_widget", {
     pageId: bills.id,
     type: "spending-card",
     report: { name: "Bills spending" },
   });
+
   await page.goto(`${app.url}/?dashboard=${bills.id}`);
   await page
     .getByRole("region", { name: "Bills spending", exact: true })
     .getByRole("link", { name: "Bills spending" })
     .click();
-  await page.waitForURL(/report=/);
+  await page.waitForURL(/report=/u);
   await average(page).click();
-  await expectEventually(async () => explored(page) !== null, true);
+  await expectEventually(() => explored(page) !== null, true);
 
-  await run("delete_saved_report", { id: widget.reportId!, expectedPlacementIds: [widget.id] });
+  await run("delete_saved_report", {
+    id: present(widget.reportId),
+    expectedPlacementIds: [widget.id],
+  });
   await page.reload();
   await expectVisible(notice(page).filter({ hasText: "That saved report no longer exists" }));
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
@@ -189,7 +225,9 @@ test("another book's report address shows this book's report, not the last book'
   await page.goto(`${app.url}/reports/spending?report=${spending.reportId}`);
   await expectVisible(page.getByRole("combobox", { name: "Report: Groceries pace" }));
 
-  await page.evaluate((id) => localStorage.setItem("reeve:book", id), second.id);
+  await page.evaluate((id) => {
+    localStorage.setItem("reeve:book", id);
+  }, second.id);
   await page.goto(`${app.url}/reports/spending?report=${spending.reportId}`);
   await expectVisible(page.getByRole("button", { name: "Book: Second" }).first());
   await expectVisible(notice(page).filter({ hasText: "That saved report no longer exists" }));
@@ -203,7 +241,7 @@ test("on a phone, the browser's Back returns to the dashboard where it was", asy
   await page.goto(`${app.url}/`);
   const before = await openSpendingFromToday(app);
   await average(page).click();
-  await expectEventually(async () => explored(page) !== null, true);
+  await expectEventually(() => explored(page) !== null, true);
   await page.goBack();
   await page.waitForURL(`${app.url}/`);
   await expectEventually(async () => Math.abs((await scrollTop(page)) - before) <= 4, true);

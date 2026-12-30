@@ -1,3 +1,4 @@
+import { unreachable } from "../../lib/present.ts";
 import type {
   Rule,
   RuleAction,
@@ -7,14 +8,13 @@ import type {
   RuleSetField,
 } from "@reeve/contract/catalog";
 
-/** What kind of value a rule field holds, which decides its operators and its editor. */
 export type FieldKind = "id" | "text" | "amount" | "date" | "boolean";
 
-export const CONDITION_FIELDS: ReadonlyArray<{
+export const CONDITION_FIELDS: readonly {
   readonly field: RuleField;
   readonly label: string;
   readonly kind: FieldKind;
-}> = [
+}[] = [
   { field: "payee", label: "Payee", kind: "id" },
   { field: "imported_payee", label: "Imported payee", kind: "text" },
   { field: "counterparty_account", label: "Counterparty account", kind: "text" },
@@ -31,11 +31,11 @@ export const CONDITION_FIELDS: ReadonlyArray<{
   { field: "transfer", label: "Is a transfer", kind: "boolean" },
 ];
 
-export const SET_FIELDS: ReadonlyArray<{
+export const SET_FIELDS: readonly {
   readonly field: RuleSetField;
   readonly label: string;
   readonly kind: FieldKind;
-}> = [
+}[] = [
   { field: "category", label: "Category", kind: "id" },
   { field: "payee", label: "Payee", kind: "id" },
   { field: "payee_name", label: "Payee name", kind: "text" },
@@ -68,14 +68,17 @@ export const OP_LABELS: Record<RuleOp, string> = {
   hasAnyTag: "has any tag",
 };
 
-/** The operators Actual offers for each field. */
-export const opsFor = (field: RuleField): ReadonlyArray<RuleOp> => {
-  switch (kindOf(field)) {
-    case "id":
+export const opsFor = (field: RuleField): readonly RuleOp[] => {
+  const kind = kindOf(field);
+
+  switch (kind) {
+    case "id": {
       return field === "account"
         ? ["is", "isNot", "oneOf", "notOneOf", "onBudget", "offBudget"]
         : ["is", "isNot", "oneOf", "notOneOf"];
-    case "text":
+    }
+
+    case "text": {
       return field === "notes"
         ? [
             "is",
@@ -89,12 +92,23 @@ export const opsFor = (field: RuleField): ReadonlyArray<RuleOp> => {
             "hasAnyTag",
           ]
         : ["is", "isNot", "contains", "doesNotContain", "matches", "oneOf", "notOneOf"];
-    case "amount":
+    }
+
+    case "amount": {
       return ["is", "isapprox", "isbetween", "gt", "gte", "lt", "lte"];
-    case "date":
+    }
+
+    case "date": {
       return ["is", "isapprox", "gt", "gte", "lt", "lte"];
-    case "boolean":
+    }
+
+    case "boolean": {
       return ["is"];
+    }
+
+    default: {
+      return unreachable(kind);
+    }
   }
 };
 
@@ -108,23 +122,50 @@ export const fieldLabel = (field: string) =>
   SET_FIELDS.find((each) => each.field === field)?.label ??
   field;
 
-/** Whether an operator takes a list, no value, or a range. */
-export const valueShape = (op: RuleOp): "one" | "many" | "none" | "range" =>
-  op === "oneOf" || op === "notOneOf"
-    ? "many"
-    : op === "onBudget" || op === "offBudget" || op === "hasAnyTag"
-      ? "none"
-      : op === "isbetween"
-        ? "range"
-        : "one";
+export const valueArity = (op: RuleOp): "one" | "many" | "none" | "range" => {
+  if (op === "oneOf" || op === "notOneOf") {
+    return "many";
+  }
 
-/** A sensible empty value for a field and operator, used when either changes. */
+  if (op === "onBudget" || op === "offBudget" || op === "hasAnyTag") {
+    return "none";
+  }
+
+  if (op === "isbetween") {
+    return "range";
+  }
+
+  return "one";
+};
+
 export const emptyValue = (kind: FieldKind, op: RuleOp): unknown => {
-  const shape = valueShape(op);
-  if (shape === "none") return null;
-  if (shape === "many") return [];
-  if (shape === "range") return { num1: 0, num2: 0 };
-  return kind === "amount" ? 0 : kind === "boolean" ? true : kind === "id" ? null : "";
+  const arity = valueArity(op);
+
+  if (arity === "none") {
+    return null;
+  }
+
+  if (arity === "many") {
+    return [];
+  }
+
+  if (arity === "range") {
+    return { num1: 0, num2: 0 };
+  }
+
+  if (kind === "amount") {
+    return 0;
+  }
+
+  if (kind === "boolean") {
+    return true;
+  }
+
+  if (kind === "id") {
+    return null;
+  }
+
+  return "";
 };
 
 export const newCondition = (): RuleCondition => ({ field: "payee", op: "is", value: null });
@@ -138,34 +179,58 @@ export interface Names {
   readonly payees: ReadonlyMap<string, string>;
 }
 
-const namesFor = (field: string, names: Names) =>
-  field === "account" || field === "transfer_account"
-    ? names.accounts
-    : field === "category"
-      ? names.categories
-      : field === "category_group"
-        ? names.groups
-        : field === "payee"
-          ? names.payees
-          : undefined;
+const namesFor = (field: string, names: Names) => {
+  if (field === "account" || field === "transfer_account") {
+    return names.accounts;
+  }
 
-/** A condition or action value in words, with ids as names and amounts as money. */
+  if (field === "category") {
+    return names.categories;
+  }
+
+  if (field === "category_group") {
+    return names.groups;
+  }
+
+  if (field === "payee") {
+    return names.payees;
+  }
+
+  return;
+};
+
 export const describeValue = (
   field: string,
   value: unknown,
   names: Names,
   format: (amount: number) => string,
 ): string => {
-  if (value === null || value === undefined) return "nothing";
-  if (Array.isArray(value))
+  if (value === null || value === undefined) {
+    return "nothing";
+  }
+
+  if (Array.isArray(value)) {
     return value.map((each) => describeValue(field, each, names, format)).join(", ");
+  }
+
   const kind = kindOf(field);
-  if (typeof value === "object" && "num1" in value && "num2" in value)
+
+  if (typeof value === "object" && "num1" in value && "num2" in value) {
     return `${describeValue(field, value.num1, names, format)} and ${describeValue(field, value.num2, names, format)}`;
-  if (typeof value === "object" && "frequency" in value) return String(value.frequency);
-  if (kind === "amount" && typeof value === "number") return format(value);
-  if (kind === "id" && typeof value === "string")
+  }
+
+  if (typeof value === "object" && "frequency" in value) {
+    return String(value.frequency);
+  }
+
+  if (kind === "amount" && typeof value === "number") {
+    return format(value);
+  }
+
+  if (kind === "id" && typeof value === "string") {
     return namesFor(field, names)?.get(value) ?? "(deleted)";
+  }
+
   return String(value);
 };
 
@@ -174,9 +239,10 @@ export const describeCondition = (
   names: Names,
   format: (amount: number) => string,
 ) => {
-  const shape = valueShape(condition.op);
+  const arity = valueArity(condition.op);
+
   return `${fieldLabel(condition.field)} ${OP_LABELS[condition.op]}${
-    shape === "none" ? "" : ` ${describeValue(condition.field, condition.value, names, format)}`
+    arity === "none" ? "" : ` ${describeValue(condition.field, condition.value, names, format)}`
   }`;
 };
 
@@ -186,26 +252,44 @@ export const describeAction = (
   format: (amount: number) => string,
 ) => {
   switch (action.op) {
-    case "set":
-      return action.template !== undefined
-        ? `Set ${fieldLabel(action.field).toLowerCase()} to template ${action.template}`
-        : action.formula !== undefined
-          ? `Set ${fieldLabel(action.field).toLowerCase()} to ${action.formula}`
-          : `Set ${fieldLabel(action.field).toLowerCase()} to ${describeValue(action.field, action.value, names, format)}`;
-    case "set-split-amount":
+    case "set": {
+      if (action.template === undefined) {
+        if (action.formula === undefined) {
+          return `Set ${fieldLabel(action.field).toLowerCase()} to ${describeValue(action.field, action.value, names, format)}`;
+        }
+
+        return `Set ${fieldLabel(action.field).toLowerCase()} to ${action.formula}`;
+      }
+
+      return `Set ${fieldLabel(action.field).toLowerCase()} to template ${action.template}`;
+    }
+
+    case "set-split-amount": {
       return `Split ${action.splitIndex}: ${action.method.replace("-", " ")}${action.value === undefined ? "" : ` ${action.value}`}`;
-    case "link-schedule":
+    }
+
+    case "link-schedule": {
       return "Link to a schedule";
-    case "prepend-notes":
+    }
+
+    case "prepend-notes": {
       return `Prepend to notes "${action.value}"`;
-    case "append-notes":
+    }
+
+    case "append-notes": {
       return `Append to notes "${action.value}"`;
-    case "delete-transaction":
+    }
+
+    case "delete-transaction": {
       return "Delete the transaction";
+    }
+
+    default: {
+      return unreachable(action);
+    }
   }
 };
 
-/** The ids of `field` a rule's conditions and actions name. */
 export const idsNamed = (rule: Rule, field: "account" | "category" | "payee"): Set<string> => {
   const values = [
     ...rule.conditions.filter((each) => each.field === field).map((each) => each.value),
@@ -213,6 +297,7 @@ export const idsNamed = (rule: Rule, field: "account" | "category" | "payee"): S
       each.op === "set" && each.field === field ? [each.value] : [],
     ),
   ];
+
   return new Set(
     values
       .flatMap((value) => (Array.isArray(value) ? value : [value]))

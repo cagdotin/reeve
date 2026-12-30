@@ -1,11 +1,7 @@
 import { cn } from "@reeve/ui/lib/utils";
 import { useBook } from "@/lib/book";
 
-/**
- * An amount in the book's number format, in tabular figures. `tone` colours it: `sign` makes
- * negatives red, `balance` also makes positives green (as Actual's budget balances), `none` neither.
- */
-export function Money({
+export const Money = ({
   amount,
   tone = "sign",
   className,
@@ -14,10 +10,10 @@ export function Money({
   amount: number;
   tone?: "sign" | "balance" | "none";
   className?: string;
-  /** What the amount is, for assistive technology, when nothing around it says so. */
   label?: string;
-}) {
+}) => {
   const { format } = useBook();
+
   return (
     <span
       aria-label={label === undefined ? undefined : `${label}: ${format(amount)}`}
@@ -32,4 +28,4 @@ export function Money({
       {format(amount)}
     </span>
   );
-}
+};

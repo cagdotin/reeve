@@ -14,11 +14,10 @@ import {
   PAGE_SIZE,
   searchesPastRange,
   storeGroup,
-  type DeleteTarget,
 } from "@/lib/receipt-pages";
+import type { DeleteTarget } from "@/lib/receipt-pages";
 
-/** The sticky filters over the rows, then the rows, why there are none, or a way to more. */
-export function ReceiptTableSection({
+export const ReceiptTableSection = ({
   overview,
   view,
   rows,
@@ -29,22 +28,25 @@ export function ReceiptTableSection({
 }: {
   overview: ReceiptOverview;
   view: ReceiptView;
-  rows: ReadonlyArray<ReceiptSummary>;
+  rows: readonly ReceiptSummary[];
   total: number;
   loaded: boolean;
   loading: boolean;
   onDelete: (target: DeleteTarget) => void;
-}) {
+}) => {
   const { state, stores } = view;
   const { query, filters, focus, category, month, sort } = state;
+
   const narrowed =
     query.trim() !== "" ||
     facetCount(filters) > 0 ||
     focus !== null ||
     category !== null ||
     month !== null;
+
   const empty = emptyTable(state, narrowed, overview.total > 0);
   const anyWithoutStore = overview.stores.some((store) => store.id === null);
+
   return (
     <>
       <FilterBar
@@ -69,28 +71,36 @@ export function ReceiptTableSection({
         <FacetSelect
           group={storeGroup(overview.storeChoices, anyWithoutStore)}
           value={stores}
-          onValueChange={(store) => view.setFilters({ ...filters, store })}
+          onValueChange={(store) => {
+            view.setFilters({ ...filters, store });
+          }}
         />
         <Facets groups={[MISSING_GROUP]} value={filters} onValueChange={view.setFilters} />
         {focus !== null && (
           <FilterChip
             label={focusName(focus)}
             clearLabel={`Stop showing ${focusName(focus).toLowerCase()}`}
-            onClear={() => view.setFocus(null)}
+            onClear={() => {
+              view.setFocus(null);
+            }}
           />
         )}
         {category !== null && (
           <FilterChip
             label={category.name}
             clearLabel={`Stop showing ${category.name}`}
-            onClear={() => view.setCategory(null)}
+            onClear={() => {
+              view.setCategory(null);
+            }}
           />
         )}
         {month !== null && (
           <FilterChip
             label={monthLabel(month)}
             clearLabel="Stop showing one month"
-            onClear={() => view.setMonth(null)}
+            onClear={() => {
+              view.setMonth(null);
+            }}
           />
         )}
         {searchesPastRange(state) && (
@@ -109,7 +119,13 @@ export function ReceiptTableSection({
         <TableEmpty>
           {empty.text}
           {empty.offerAllTime && (
-            <Button variant="outline" className="ms-2" onClick={() => view.setRange(null)}>
+            <Button
+              variant="outline"
+              className="ms-2"
+              onClick={() => {
+                view.setRange(null);
+              }}
+            >
               Show all time
             </Button>
           )}
@@ -120,11 +136,17 @@ export function ReceiptTableSection({
           <span className="text-xs text-muted-foreground tabular-nums">
             {rows.length} of {total}
           </span>
-          <Button variant="outline" loading={loading} onClick={() => view.loadMore(PAGE_SIZE)}>
+          <Button
+            variant="outline"
+            loading={loading}
+            onClick={() => {
+              view.loadMore(PAGE_SIZE);
+            }}
+          >
             Load {Math.min(PAGE_SIZE, total - rows.length)} more
           </Button>
         </div>
       )}
     </>
   );
-}
+};

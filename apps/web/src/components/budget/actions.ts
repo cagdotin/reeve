@@ -1,4 +1,3 @@
-/** Actual's budget actions, for a whole month or one category. */
 export const BUDGET_ACTIONS = [
   ["copy-last", "Copy last month's budget"],
   ["set-zero", "Set budgets to zero"],

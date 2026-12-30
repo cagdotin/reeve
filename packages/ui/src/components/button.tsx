@@ -2,7 +2,8 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from 'class-variance-authority';
+import type { VariantProps } from 'class-variance-authority';
 import type * as React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 import { Spinner } from "@reeve/ui/components/spinner";
@@ -46,7 +47,7 @@ export interface ButtonProps extends useRender.ComponentProps<"button"> {
   loading?: boolean;
 }
 
-export function Button({
+export const Button = ({
   className,
   variant,
   size,
@@ -55,8 +56,9 @@ export function Button({
   loading = false,
   disabled: disabledProp,
   ...props
-}: ButtonProps): React.ReactElement {
-  const isDisabled: boolean = Boolean(loading || disabledProp);
+}: ButtonProps): React.ReactElement => {
+  const isDisabled = Boolean(loading || disabledProp);
+
   const typeValue: React.ButtonHTMLAttributes<HTMLButtonElement>["type"] =
     render ? undefined : "button";
 
@@ -85,4 +87,4 @@ export function Button({
     props: mergeProps<"button">(defaultProps, props),
     render,
   });
-}
+};

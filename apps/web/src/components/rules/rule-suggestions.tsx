@@ -15,11 +15,11 @@ import {
   DialogTitle,
 } from "@reeve/ui/components/dialog";
 import { useBook } from "@/lib/book";
-import { sameFilters, type FacetValue } from "@/lib/facets";
+import { sameFilters } from "@/lib/facets";
+import type { FacetValue } from "@/lib/facets";
 import { attentionItems } from "@/lib/rules";
 
-/** The payees most worth a rule; choosing one opens the editor with the rule filled in. */
-function WorthARule({
+const WorthARule = ({
   overview,
   uncategorizedOnly,
   open,
@@ -31,9 +31,10 @@ function WorthARule({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPayee: (payee: string, category: string | null) => void;
-}) {
+}) => {
   const { formatDay } = useBook();
   const shown = overview.suggestions.filter((each) => !uncategorizedOnly || each.uncategorized > 0);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-2xl">
@@ -75,10 +76,9 @@ function WorthARule({
       </DialogPopup>
     </Dialog>
   );
-}
+};
 
-/** What needs attention and the payees worth a rule, as strips along the page's top. */
-export function RuleAlerts({
+export const RuleAlerts = ({
   overview,
   filters,
   onFilters,
@@ -88,13 +88,16 @@ export function RuleAlerts({
   filters: FacetValue;
   onFilters: (filters: FacetValue) => void;
   onPayee: (payee: string, category: string | null) => void;
-}) {
+}) => {
   const [listing, setListing] = useState<"all" | "uncategorized" | null>(null);
+
   const checks = attentionItems(overview).map((item) => ({
     ...item,
     title: `${item.count} ${item.open}`,
   }));
+
   const worth = overview.suggestionCount;
+
   return (
     <>
       <AttentionAlerts
@@ -103,8 +106,11 @@ export function RuleAlerts({
           item.filters === null ? listing === "uncategorized" : sameFilters(filters, item.filters)
         }
         onChoose={({ filters: own }) => {
-          if (own === null) setListing("uncategorized");
-          else onFilters(sameFilters(filters, own) ? {} : own);
+          if (own === null) {
+            setListing("uncategorized");
+          } else {
+            onFilters(sameFilters(filters, own) ? {} : own);
+          }
         }}
       />
       {worth > 0 && (
@@ -112,7 +118,12 @@ export function RuleAlerts({
           variant="info"
           title={`${worth} ${worth === 1 ? "payee is" : "payees are"} worth a rule`}
           action={
-            <Button variant="ghost" onClick={() => setListing("all")}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setListing("all");
+              }}
+            >
               Review
             </Button>
           }
@@ -122,9 +133,13 @@ export function RuleAlerts({
         overview={overview}
         uncategorizedOnly={listing === "uncategorized"}
         open={listing !== null}
-        onOpenChange={(open) => !open && setListing(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setListing(null);
+          }
+        }}
         onPayee={onPayee}
       />
     </>
   );
-}
+};

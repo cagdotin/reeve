@@ -5,35 +5,31 @@ import { DataTable, Figure } from "@/components/reports/chart-parts";
 import { useChoices, useEarliestMonth } from "@/components/reports/choices";
 import { AppliedFilters, FilterButton, TimeFramePicker } from "@/components/reports/controls";
 import { cashFlowInput } from "@/components/reports/inputs";
-import {
-  defaultFrame,
-  intervalLabel,
-  rangeLabel,
-  type CashFlowMeta,
-} from "@/components/reports/meta";
+import { defaultFrame, intervalLabel, rangeLabel } from "@/components/reports/meta";
+import type { CashFlowMeta } from "@/components/reports/meta";
 import { QueryBody } from "@/components/page";
 import { ReportLoading, ReportShell } from "@/components/reports/report-shell";
 import {
-  type Saver,
   reportMeta,
   useReportState,
   useSavedReport,
   validateReportSearch,
 } from "@/components/reports/report-state";
+import type { Saver } from "@/components/reports/report-state";
 import { Money } from "@/components/money";
 import { Button } from "@reeve/ui/components/button";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { nonEmpty } from "@/lib/text";
 
-export const Route = createFileRoute("/reports/cash-flow")({
-  validateSearch: validateReportSearch,
-  component: CashFlowPage,
-});
-
-function CashFlowPage() {
+const CashFlowPage = () => {
   const { report: id } = Route.useSearch();
   const saved = useSavedReport<CashFlowMeta>("cash-flow", id);
-  if (saved.loading) return <ReportLoading name="Cash Flow" query={saved.query} />;
+
+  if (saved.loading) {
+    return <ReportLoading name="Cash Flow" query={saved.query} />;
+  }
+
   return (
     <CashFlow
       key={saved.report?.id ?? "new"}
@@ -41,43 +37,63 @@ function CashFlowPage() {
       saver={saved.saver}
     />
   );
-}
+};
 
-function CashFlow({ initial, saver }: { initial: CashFlowMeta; saver: Saver<CashFlowMeta> }) {
+export const Route = createFileRoute("/reports/cash-flow")({
+  validateSearch: validateReportSearch,
+  component: CashFlowPage,
+});
+
+const CashFlow = ({ initial, saver }: { initial: CashFlowMeta; saver: Saver<CashFlowMeta> }) => {
   const { id: book } = useBook();
   const { names, choices } = useChoices(book);
   const earliest = useEarliestMonth(book);
+
   const { meta, set, save, scope } = useReportState(
     initial,
     { timeFrame: defaultFrame(), showBalance: true },
     saver,
   );
+
   const report = useQuery({
     ...bookQuery(book, "cash_flow_report", { ...cashFlowInput(meta), scope }),
     placeholderData: keepPreviousData,
   });
+
   const showBalance = meta.showBalance ?? true;
 
   return (
     <ReportShell
-      name={meta.name || "Cash Flow"}
-      onRename={saver.update ? (name) => set({ name }) : undefined}
+      name={nonEmpty(meta.name) ?? "Cash Flow"}
+      onRename={
+        saver.update
+          ? (name) => {
+              set({ name });
+            }
+          : undefined
+      }
       save={save}
       controls={
         <>
           <TimeFramePicker
             frame={meta.timeFrame ?? defaultFrame()}
             earliest={earliest}
-            onChange={(timeFrame) => set({ timeFrame })}
+            onChange={(timeFrame) => {
+              set({ timeFrame });
+            }}
           />
           <FilterButton
             choices={choices}
-            onAdd={(condition) => set({ conditions: [...(meta.conditions ?? []), condition] })}
+            onAdd={(condition) => {
+              set({ conditions: [...(meta.conditions ?? []), condition] });
+            }}
           />
           <Button
             variant="outline"
             className="ms-auto"
-            onClick={() => set({ showBalance: !showBalance })}
+            onClick={() => {
+              set({ showBalance: !showBalance });
+            }}
           >
             {showBalance ? "Hide balance" : "Show balance"}
           </Button>
@@ -87,7 +103,9 @@ function CashFlow({ initial, saver }: { initial: CashFlowMeta; saver: Saver<Cash
         <AppliedFilters
           conditions={meta.conditions ?? []}
           conditionsOp={meta.conditionsOp ?? "and"}
-          onChange={(conditions, conditionsOp) => set({ conditions, conditionsOp })}
+          onChange={(conditions, conditionsOp) => {
+            set({ conditions, conditionsOp });
+          }}
           names={names}
           choices={choices}
         />
@@ -154,4 +172,4 @@ function CashFlow({ initial, saver }: { initial: CashFlowMeta; saver: Saver<Cash
       </QueryBody>
     </ReportShell>
   );
-}
+};

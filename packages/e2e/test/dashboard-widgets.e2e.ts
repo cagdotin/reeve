@@ -1,32 +1,40 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { today } from "@reeve/contract/rules";
 import type { Page } from "playwright-core";
-import { expectEventually, expectHidden, expectVisible, test, type App } from "../src/fixtures.ts";
+import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
+import type { App } from "../src/fixtures.ts";
+import { present, storageFailureBody } from "../src/steps.ts";
 
 const placement = { version: 1, title: null, presentation: {} } as const;
+
 const inherit = { accounts: { mode: "inherit" } } as const;
 
-/** A dashboard with a report widget, a summary widget and a work list, opened in the page. */
 const seedDashboard = async ({ page, run, url }: App) => {
   const checking = await run("create_account", { name: "Checking", balance: 250_000 });
   const dashboard = await run("create_dashboard_page", { name: "Widgets" });
+
   const netWorth = await run("add_widget", {
     pageId: dashboard.id,
     type: "net-worth-card",
     width: 6,
     height: 3,
   });
+
   const summary = await run("add_widget", {
     pageId: dashboard.id,
     type: "summary-card",
     report: { name: "All money", settings: { content: { type: "sum" } } },
   });
+
   const recent = await run("add_widget", {
     pageId: dashboard.id,
     type: "recent-transactions",
     config: { ...placement, scope: inherit, settings: {} },
     height: 3,
   });
+
   await page.goto(`${url}/?dashboard=${dashboard.id}`);
+
   return { checking, dashboard, netWorth, summary, recent };
 };
 
@@ -64,7 +72,7 @@ test("a failed widget keeps its neighbours and recovers on retry", async ({ app 
       ? route.fulfill({
           status: 500,
           contentType: "application/json",
-          body: JSON.stringify({ _tag: "StorageError", message: "Net worth is unavailable" }),
+          body: storageFailureBody("Net worth is unavailable"),
         })
       : route.continue(),
   );
@@ -88,13 +96,13 @@ test("a failed refresh keeps the figures it had and says so", async ({ app }) =>
     route.fulfill({
       status: 500,
       contentType: "application/json",
-      body: JSON.stringify({ _tag: "StorageError", message: "Summary is unavailable" }),
+      body: storageFailureBody("Summary is unavailable"),
     }),
   );
   await run("create_transaction", {
     date: today(),
     account: checking.id,
-    amount: -1_000,
+    amount: -1000,
     payee: "Cafe",
   });
   await expectVisible(summary.getByText("Could not refresh. Showing earlier figures."));
@@ -114,23 +122,27 @@ test("empty and unsupported widgets say so and offer what they can", async ({ ap
     type: "recent-transactions",
     config: { ...placement, scope: inherit, settings: {} },
   });
+
   const budgetedOnly = await run("add_widget", {
     pageId: dashboard.id,
     type: "net-worth-card",
     report: { name: "Budget net worth" },
   });
+
   await run("update_saved_report", {
-    id: budgetedOnly.reportId!,
+    id: present(budgetedOnly.reportId),
     scope: { accounts: { mode: "budgeted" } },
   });
+
   const scoped = await run("add_widget", {
     pageId: dashboard.id,
     type: "custom-report",
     report: { name: "Budget spending" },
     config: { ...placement, scope: { accounts: { mode: "fixed", value: { mode: "budgeted" } } } },
   });
+
   await run("update_saved_report", {
-    id: scoped.reportId!,
+    id: present(scoped.reportId),
     settings: { balanceType: "Budgeted" },
   });
   await page.goto(`${app.url}/?dashboard=${dashboard.id}`);
@@ -143,13 +155,13 @@ test("empty and unsupported widgets say so and offer what they can", async ({ ap
   await expectHidden(unsupported.getByRole("link"));
   await unsupported.getByRole("button", { name: "Remove widget" }).click();
   await expectHidden(unsupported);
-  await expectEventually(
-    async () =>
-      (await run("list_dashboard_pages", {}))
-        .find((each) => each.id === dashboard.id)
-        ?.widgets.some((widget) => widget.id === scoped.id),
-    false,
-  );
+  await expectEventually(async () => {
+    const dashboardPages = await run("list_dashboard_pages", {});
+
+    return dashboardPages
+      .find((each) => each.id === dashboard.id)
+      ?.widgets.some((widget) => widget.id === scoped.id);
+  }, false);
 });
 
 test("widget settings change one placement without remounting the others", async ({ app }) => {
@@ -157,7 +169,9 @@ test("widget settings change one placement without remounting the others", async
   const { summary } = await seedDashboard(app);
   const recent = card(page, "Latest transactions");
   await expectVisible(recent.getByText("Starting Balance"));
-  await recent.evaluate((element) => element.setAttribute("data-mounted", "before-edit"));
+  await recent.evaluate((element) => {
+    element.setAttribute("data-mounted", "before-edit");
+  });
   await card(page, "All money").hover();
   await page.getByRole("button", { name: "Actions for All money" }).click();
   await page.getByRole("menuitem", { name: "Widget settings…" }).click();
@@ -166,8 +180,9 @@ test("widget settings change one placement without remounting the others", async
   await dialog.getByRole("button", { name: "Save" }).click();
   await expectVisible(card(page, "Cash on hand").getByText("2,500.00"));
   await expectEventually(() => recent.getAttribute("data-mounted"), "before-edit");
-  await expectEventually(
-    async () => (await run("get_saved_report", { id: summary.reportId! })).name,
-    "All money",
-  );
+  await expectEventually(async () => {
+    const savedReport = await run("get_saved_report", { id: present(summary.reportId) });
+
+    return savedReport.name;
+  }, "All money");
 });

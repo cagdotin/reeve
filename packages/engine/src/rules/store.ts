@@ -1,31 +1,36 @@
+import { Schema, Predicate } from "effect";
 import type { RuleAction, RuleCondition, RuleEntity, RuleStage } from "./types.ts";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { RuleError } from "./condition.ts";
-import { Rule, type ActionData, type ConditionData, type Stage } from "./rule.ts";
+import { Rule } from "./rule.ts";
+import type { ActionData, ConditionData, Stage } from "./rule.ts";
+import { nowMillis } from "../clock.ts";
 
 type RuleRow = typeof t.rules.$inferSelect;
 
-/** A stored condition as the engine's: amount_inflow is amount with the inflow option. */
 export const conditionData = (condition: RuleCondition | ConditionData): ConditionData => {
-  if (condition.field === "amount_inflow")
+  if (condition.field === "amount_inflow") {
     return { op: condition.op, field: "amount", value: condition.value, options: { inflow: true } };
-  if (condition.field === "amount_outflow")
+  }
+
+  if (condition.field === "amount_outflow") {
     return {
       op: condition.op,
       field: "amount",
       value: condition.value,
       options: { outflow: true },
     };
+  }
+
   return condition;
 };
 
-/** A stored action as the engine's, with its options apart, as Actual keeps them. */
 export const actionData = (action: RuleAction): ActionData => {
   switch (action.op) {
-    case "set":
+    case "set": {
       return {
         op: "set",
         field: action.field,
@@ -36,7 +41,9 @@ export const actionData = (action: RuleAction): ActionData => {
           ...(action.splitIndex === undefined ? {} : { splitIndex: action.splitIndex }),
         },
       };
-    case "set-split-amount":
+    }
+
+    case "set-split-amount": {
       return {
         op: "set-split-amount",
         value: action.value,
@@ -46,25 +53,38 @@ export const actionData = (action: RuleAction): ActionData => {
           ...(action.formula === undefined ? {} : { formula: action.formula }),
         },
       };
-    case "delete-transaction":
+    }
+
+    case "delete-transaction": {
       return { op: action.op };
-    default:
+    }
+
+    default: {
       return { op: action.op, value: action.value };
+    }
   }
 };
 
-export const toStage = (stage: string): Stage =>
-  stage === "pre" ? "pre" : stage === "post" ? "post" : null;
+export const toStage = (stage: string): Stage => {
+  if (stage === "pre") {
+    return "pre";
+  }
+
+  if (stage === "post") {
+    return "post";
+  }
+
+  return null;
+};
 
 export interface RuleShape {
   readonly id?: string;
   readonly stage: RuleStage;
   readonly conditionsOp: "and" | "or";
-  readonly conditions: ReadonlyArray<RuleCondition>;
-  readonly actions: ReadonlyArray<RuleAction>;
+  readonly conditions: readonly RuleCondition[];
+  readonly actions: readonly RuleAction[];
 }
 
-/** The engine's rule; throws a RuleError when it cannot work. */
 export const makeRule = (shape: RuleShape): Rule =>
   new Rule({
     ...(shape.id === undefined ? {} : { id: shape.id }),
@@ -74,12 +94,14 @@ export const makeRule = (shape: RuleShape): Rule =>
     actions: shape.actions.map(actionData),
   });
 
-/** The rule, or the operation's failure when it cannot work. */
 export const validRule = (shape: RuleShape): Rule => {
   try {
     return makeRule(shape);
   } catch (error) {
-    if (error instanceof RuleError) return invalid(error.message);
+    if (Schema.is(RuleError)(error)) {
+      return invalid(error.message);
+    }
+
     throw error;
   }
 };
@@ -88,8 +110,8 @@ export const entityOf = (row: RuleRow): RuleEntity => ({
   id: row.id,
   stage: row.stage,
   conditionsOp: row.conditionsOp,
-  conditions: row.conditions as ReadonlyArray<RuleCondition>,
-  actions: row.actions as ReadonlyArray<RuleAction>,
+  conditions: row.conditions as readonly RuleCondition[],
+  actions: row.actions as readonly RuleAction[],
 });
 
 export interface LoadedRule {
@@ -97,21 +119,26 @@ export interface LoadedRule {
   readonly rule: Rule;
 }
 
-/** Every rule that can work, with its stored form; a broken one is left out, as Actual does. */
-export const loadRules = (db: Db): Array<LoadedRule> =>
+export const loadRules = (db: Db): LoadedRule[] =>
   db
     .select()
     .from(t.rules)
-    // Rules that rank the same run in the order they were made.
     .orderBy(asc(t.rules.createdAt), sql`rowid`)
     .all()
     .flatMap((row) => {
       const entity = entityOf(row);
-      if (!Array.isArray(entity.conditions) || !Array.isArray(entity.actions)) return [];
+
+      if (!Array.isArray(entity.conditions) || !Array.isArray(entity.actions)) {
+        return [];
+      }
+
       try {
         return [{ entity, rule: makeRule(entity) }];
       } catch (error) {
-        if (error instanceof RuleError) return [];
+        if (Schema.is(RuleError)(error)) {
+          return [];
+        }
+
         throw error;
       }
     });
@@ -121,8 +148,7 @@ export const getRuleRow = (db: Db, id: string): RuleRow =>
 
 const ID_OPS = new Set(["is", "isNot", "oneOf", "notOneOf"]);
 
-/** The rows a rule's id field can name. */
-const TARGETS: Readonly<Record<string, (db: Db) => ReadonlyArray<{ readonly id: string }>>> = {
+const TARGETS: Readonly<Record<string, (db: Db) => readonly { readonly id: string }[]>> = {
   account: (db) =>
     db
       .select({ id: t.accounts.id })
@@ -148,21 +174,24 @@ const namedIds = (shape: RuleItems) =>
       each.op === "set" && each.template === undefined && each.formula === undefined ? [each] : [],
     ),
   ].flatMap((each) =>
-    (Array.isArray(each.value) ? (each.value as Array<unknown>) : [each.value])
-      .filter((value): value is string => typeof value === "string" && value !== "")
+    (Array.isArray(each.value) ? (each.value as unknown[]) : [each.value])
+      .filter((value): value is string => Predicate.isString(value) && value !== "")
       .map((id) => ({ field: each.field as string, id })),
   );
 
-/**
- * Refuses a rule that names what does not exist. What `kept` already named stays allowed, so a rule
- * from an older book can still be edited.
- */
 export const refuseMissingNames = (db: Db, shape: RuleItems, kept?: RuleItems) => {
   const known = new Set(kept === undefined ? [] : namedIds(kept).map((each) => each.id));
+
   for (const { field, id } of namedIds(shape)) {
     const targets = TARGETS[field];
-    if (targets === undefined || known.has(id)) continue;
-    if (!targets(db).some((row) => row.id === id)) notFound(field.replace("_", " "), id);
+
+    if (targets === undefined || known.has(id)) {
+      continue;
+    }
+
+    if (!targets(db).some((row) => row.id === id)) {
+      notFound(field.replace("_", " "), id);
+    }
   }
 };
 
@@ -176,9 +205,10 @@ export const insertRule = (db: Db, shape: RuleShape): RuleEntity => {
       conditionsOp: shape.conditionsOp,
       conditions: [...shape.conditions],
       actions: [...shape.actions],
-      createdAt: Date.now(),
+      createdAt: nowMillis(),
     })
     .run();
+
   return entityOf(getRuleRow(db, id));
 };
 
@@ -194,12 +224,15 @@ export const updateRule = (db: Db, id: string, change: Partial<RuleShape>): Rule
     })
     .where(eq(t.rules.id, id))
     .run();
+
   return entityOf(getRuleRow(db, id));
 };
 
-/** Deletes rules; one that belongs to a schedule is kept, as Actual's `deleteRule`. */
-export const deleteRules = (db: Db, ids: ReadonlyArray<string>) => {
-  for (const id of ids) getRuleRow(db, id);
+export const deleteRules = (db: Db, ids: readonly string[]) => {
+  for (const id of ids) {
+    getRuleRow(db, id);
+  }
+
   const linked = new Set(
     ids.length === 0
       ? []
@@ -210,7 +243,12 @@ export const deleteRules = (db: Db, ids: ReadonlyArray<string>) => {
           .all()
           .map((row) => row.ruleId),
   );
+
   const deleted = ids.filter((id) => !linked.has(id));
-  if (deleted.length > 0) db.delete(t.rules).where(inArray(t.rules.id, deleted)).run();
+
+  if (deleted.length > 0) {
+    db.delete(t.rules).where(inArray(t.rules.id, deleted)).run();
+  }
+
   return { deleted, kept: ids.filter((id) => linked.has(id)) };
 };

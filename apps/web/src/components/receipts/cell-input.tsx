@@ -1,12 +1,8 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
-/**
- * Text that reads as a cell and edits in place, as `AmountInput`: the draft lives only while it
- * has focus, so a refresh never fights the typing. Enter or leaving commits, Escape cancels;
- * `onDraft` hears every keystroke (for live totals), and null when editing ends without a commit.
- */
-export function CellInput({
+export const CellInput = ({
   value,
   onCommit,
   onDraft,
@@ -26,24 +22,33 @@ export function CellInput({
   mono?: boolean;
   invalid?: boolean;
   className?: string | undefined;
-}) {
+}) => {
   const [draft, setDraft] = useState<string | null>(null);
-  // What it read when focused: the value may follow the typing (a live total), the commit may not.
   const initial = useRef(value);
 
   const end = (commit: boolean) => {
-    if (draft === null) return;
+    if (draft === null) {
+      return;
+    }
+
     setDraft(null);
-    if (commit && draft !== initial.current) onCommit(draft);
-    else onDraft?.(null);
+
+    if (commit && draft !== initial.current) {
+      onCommit(draft);
+    } else {
+      onDraft?.(null);
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") event.currentTarget.blur();
-    else if (event.key === "Escape") {
+    if (event.key === "Enter") {
+      event.currentTarget.blur();
+    } else if (event.key === "Escape") {
       const input = event.currentTarget;
       end(false);
-      requestAnimationFrame(() => input.blur());
+      requestAnimationFrame(() => {
+        input.blur();
+      });
     }
   };
 
@@ -63,14 +68,18 @@ export function CellInput({
         setDraft(value);
         initial.current = value;
         const input = event.currentTarget;
-        requestAnimationFrame(() => input.select());
+        requestAnimationFrame(() => {
+          input.select();
+        });
       }}
       onChange={(event) => {
         setDraft(event.target.value);
         onDraft?.(event.target.value);
       }}
-      onBlur={() => end(true)}
+      onBlur={() => {
+        end(true);
+      }}
       onKeyDown={onKeyDown}
     />
   );
-}
+};

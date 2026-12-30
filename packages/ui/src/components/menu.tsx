@@ -1,10 +1,14 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+
+
 import { ChevronRightIcon } from "lucide-react";
 import type * as React from "react";
 import { ScrollArea } from "@reeve/ui/components/scroll-area";
 import { cn } from "@reeve/ui/lib/utils";
+
+export { Menu as MenuPrimitive } from "@base-ui/react/menu";
 
 export const MenuCreateHandle: typeof MenuPrimitive.createHandle =
   MenuPrimitive.createHandle;
@@ -13,12 +17,12 @@ export const Menu: typeof MenuPrimitive.Root = MenuPrimitive.Root;
 
 export const MenuPortal: typeof MenuPrimitive.Portal = MenuPrimitive.Portal;
 
-export function MenuTrigger({
+export const MenuTrigger = ({
   className,
   children,
   ...props
-}: MenuPrimitive.Trigger.Props): React.ReactElement {
-  return (
+}: MenuPrimitive.Trigger.Props): React.ReactElement => 
+  (
     <MenuPrimitive.Trigger
       className={className}
       data-slot="menu-trigger"
@@ -26,10 +30,10 @@ export function MenuTrigger({
     >
       {children}
     </MenuPrimitive.Trigger>
-  );
-}
+  )
+;
 
-export function MenuPopup({
+export const MenuPopup = ({
   children,
   className,
   sideOffset = 4,
@@ -46,8 +50,8 @@ export function MenuPopup({
   side?: MenuPrimitive.Positioner.Props["side"];
   anchor?: MenuPrimitive.Positioner.Props["anchor"];
   portalProps?: MenuPrimitive.Portal.Props;
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <MenuPortal {...portalProps}>
       <MenuPrimitive.Positioner
         align={align}
@@ -72,16 +76,14 @@ export function MenuPopup({
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPortal>
-  );
-}
+  )
+;
 
-export function MenuGroup(
-  props: MenuPrimitive.Group.Props,
-): React.ReactElement {
-  return <MenuPrimitive.Group data-slot="menu-group" {...props} />;
-}
+export const MenuGroup = (props: MenuPrimitive.Group.Props): React.ReactElement => 
+  <MenuPrimitive.Group data-slot="menu-group" {...props} />
+;
 
-export function MenuItem({
+export const MenuItem = ({
   className,
   inset,
   variant = "default",
@@ -89,8 +91,8 @@ export function MenuItem({
 }: MenuPrimitive.Item.Props & {
   inset?: boolean;
   variant?: "default" | "destructive";
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <MenuPrimitive.Item
       className={cn(
         "flex min-h-8 cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-base text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-inset:ps-8 data-[variant=destructive]:text-destructive-foreground data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&>svg:not([class*='opacity-'])]:opacity-80 [&>svg:not([class*='size-'])]:size-4.5 sm:[&>svg:not([class*='size-'])]:size-4 [&>svg]:pointer-events-none [&>svg]:-mx-0.5 [&>svg]:shrink-0",
@@ -101,10 +103,10 @@ export function MenuItem({
       data-variant={variant}
       {...props}
     />
-  );
-}
+  )
+;
 
-export function MenuLinkItem({
+export const MenuLinkItem = ({
   className,
   inset,
   variant = "default",
@@ -113,8 +115,8 @@ export function MenuLinkItem({
 }: MenuPrimitive.LinkItem.Props & {
   inset?: boolean;
   variant?: "default" | "destructive";
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <MenuPrimitive.LinkItem
       className={cn(
         "flex min-h-8 cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-base text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-inset:ps-8 data-[variant=destructive]:text-destructive-foreground data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&>svg:not([class*='opacity-'])]:opacity-80 [&>svg:not([class*='size-'])]:size-4.5 sm:[&>svg:not([class*='size-'])]:size-4 [&>svg]:pointer-events-none [&>svg]:-mx-0.5 [&>svg]:shrink-0",
@@ -126,10 +128,10 @@ export function MenuLinkItem({
       data-variant={variant}
       {...props}
     />
-  );
-}
+  )
+;
 
-export function MenuCheckboxItem({
+export const MenuCheckboxItem = ({
   className,
   children,
   checked,
@@ -137,8 +139,8 @@ export function MenuCheckboxItem({
   ...props
 }: MenuPrimitive.CheckboxItem.Props & {
   variant?: "default" | "switch";
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <MenuPrimitive.CheckboxItem
       checked={checked}
       className={cn(
@@ -183,21 +185,19 @@ export function MenuCheckboxItem({
         </>
       )}
     </MenuPrimitive.CheckboxItem>
-  );
-}
+  )
+;
 
-export function MenuRadioGroup(
-  props: MenuPrimitive.RadioGroup.Props,
-): React.ReactElement {
-  return <MenuPrimitive.RadioGroup data-slot="menu-radio-group" {...props} />;
-}
+export const MenuRadioGroup = (props: MenuPrimitive.RadioGroup.Props): React.ReactElement => 
+  <MenuPrimitive.RadioGroup data-slot="menu-radio-group" {...props} />
+;
 
-export function MenuRadioItem({
+export const MenuRadioItem = ({
   className,
   children,
   ...props
-}: MenuPrimitive.RadioItem.Props): React.ReactElement {
-  return (
+}: MenuPrimitive.RadioItem.Props): React.ReactElement => 
+  (
     <MenuPrimitive.RadioItem
       className={cn(
         "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-default grid-cols-[.75rem_1fr] items-center gap-2 rounded-sm py-1 ps-2 pe-4 text-base text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -224,17 +224,17 @@ export function MenuRadioItem({
       </MenuPrimitive.RadioItemIndicator>
       <span className="col-start-2 flex items-center gap-2">{children}</span>
     </MenuPrimitive.RadioItem>
-  );
-}
+  )
+;
 
-export function MenuGroupLabel({
+export const MenuGroupLabel = ({
   className,
   inset,
   ...props
 }: MenuPrimitive.GroupLabel.Props & {
   inset?: boolean;
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <MenuPrimitive.GroupLabel
       className={cn(
         "px-2 py-1.5 font-medium text-muted-foreground text-xs data-inset:ps-9 sm:data-inset:ps-8",
@@ -244,27 +244,27 @@ export function MenuGroupLabel({
       data-slot="menu-label"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function MenuSeparator({
+export const MenuSeparator = ({
   className,
   ...props
-}: MenuPrimitive.Separator.Props): React.ReactElement {
-  return (
+}: MenuPrimitive.Separator.Props): React.ReactElement => 
+  (
     <MenuPrimitive.Separator
       className={cn("mx-2 my-1 h-px bg-border", className)}
       data-slot="menu-separator"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function MenuShortcut({
+export const MenuShortcut = ({
   className,
   ...props
-}: React.ComponentProps<"kbd">): React.ReactElement {
-  return (
+}: React.ComponentProps<"kbd">): React.ReactElement => 
+  (
     <kbd
       className={cn(
         "ms-auto font-medium font-sans text-muted-foreground/72 text-xs tracking-widest",
@@ -273,24 +273,22 @@ export function MenuShortcut({
       data-slot="menu-shortcut"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function MenuSub(
-  props: MenuPrimitive.SubmenuRoot.Props,
-): React.ReactElement {
-  return <MenuPrimitive.SubmenuRoot data-slot="menu-sub" {...props} />;
-}
+export const MenuSub = (props: MenuPrimitive.SubmenuRoot.Props): React.ReactElement => 
+  <MenuPrimitive.SubmenuRoot data-slot="menu-sub" {...props} />
+;
 
-export function MenuSubTrigger({
+export const MenuSubTrigger = ({
   className,
   inset,
   children,
   ...props
 }: MenuPrimitive.SubmenuTrigger.Props & {
   inset?: boolean;
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <MenuPrimitive.SubmenuTrigger
       className={cn(
         "flex min-h-8 items-center gap-2 rounded-sm px-2 py-1 text-base text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-popup-open:bg-accent data-inset:ps-8 data-highlighted:text-accent-foreground data-popup-open:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&>svg:not(:last-child)]:-mx-0.5 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none",
@@ -303,10 +301,10 @@ export function MenuSubTrigger({
       {children}
       <ChevronRightIcon className="ms-auto -me-0.5 opacity-80" />
     </MenuPrimitive.SubmenuTrigger>
-  );
-}
+  )
+;
 
-export function MenuSubPopup({
+export const MenuSubPopup = ({
   className,
   sideOffset = 0,
   alignOffset,
@@ -316,8 +314,8 @@ export function MenuSubPopup({
   align?: MenuPrimitive.Positioner.Props["align"];
   sideOffset?: MenuPrimitive.Positioner.Props["sideOffset"];
   alignOffset?: MenuPrimitive.Positioner.Props["alignOffset"];
-}): React.ReactElement {
-  const defaultAlignOffset = align !== "center" ? -5 : undefined;
+}): React.ReactElement => {
+  const defaultAlignOffset = align === "center" ? undefined : -5;
 
   return (
     <MenuPopup
@@ -330,24 +328,6 @@ export function MenuSubPopup({
       {...props}
     />
   );
-}
-
-export {
-  MenuPrimitive,
-  MenuCreateHandle as DropdownMenuCreateHandle,
-  Menu as DropdownMenu,
-  MenuPortal as DropdownMenuPortal,
-  MenuTrigger as DropdownMenuTrigger,
-  MenuPopup as DropdownMenuContent,
-  MenuGroup as DropdownMenuGroup,
-  MenuItem as DropdownMenuItem,
-  MenuCheckboxItem as DropdownMenuCheckboxItem,
-  MenuRadioGroup as DropdownMenuRadioGroup,
-  MenuRadioItem as DropdownMenuRadioItem,
-  MenuGroupLabel as DropdownMenuLabel,
-  MenuSeparator as DropdownMenuSeparator,
-  MenuShortcut as DropdownMenuShortcut,
-  MenuSub as DropdownMenuSub,
-  MenuSubTrigger as DropdownMenuSubTrigger,
-  MenuSubPopup as DropdownMenuSubContent,
 };
+
+export { MenuCreateHandle as DropdownMenuCreateHandle, Menu as DropdownMenu, MenuPortal as DropdownMenuPortal, MenuTrigger as DropdownMenuTrigger, MenuPopup as DropdownMenuContent, MenuGroup as DropdownMenuGroup, MenuItem as DropdownMenuItem, MenuCheckboxItem as DropdownMenuCheckboxItem, MenuRadioGroup as DropdownMenuRadioGroup, MenuRadioItem as DropdownMenuRadioItem, MenuGroupLabel as DropdownMenuLabel, MenuSeparator as DropdownMenuSeparator, MenuShortcut as DropdownMenuShortcut, MenuSub as DropdownMenuSub, MenuSubTrigger as DropdownMenuSubTrigger, MenuSubPopup as DropdownMenuSubContent };

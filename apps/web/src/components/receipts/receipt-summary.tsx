@@ -5,9 +5,9 @@ import { Money } from "@/components/money";
 import { Button } from "@reeve/ui/components/button";
 import { cn } from "@reeve/ui/lib/utils";
 import { useBook } from "@/lib/book";
-import { nextStep, STEPS, type NextStep } from "@/lib/receipt-pages";
+import { nextStep, STEPS } from "@/lib/receipt-pages";
+import type { NextStep } from "@/lib/receipt-pages";
 
-/** Where each step's work is on the page. */
 const TARGET: Record<NextStep["stage"], string> = {
   balance: "reckoning",
   match: "payment",
@@ -24,13 +24,9 @@ const ACTION: Partial<Record<NextStep["stage"], string>> = {
 };
 
 const goToStep = (id: string) =>
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  document.querySelector(`#${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
 
-/**
- * What the receipt is and what's left of it, following the typing through `status`: the next step
- * in words and a way to it, the four steps, and below it the header's fields.
- */
-export function ReceiptSummary({
+export const ReceiptSummary = ({
   receipt,
   status,
   children,
@@ -38,12 +34,13 @@ export function ReceiptSummary({
   receipt: Receipt;
   status: ReceiptStatus;
   children: ReactNode;
-}) {
+}) => {
   const { format, formatDay } = useBook();
   const next = nextStep(status, receipt.total, format);
   const nothingToPay = receipt.total === 0 && next.stage === "match";
   const action = status.lineCount === 0 || nothingToPay ? undefined : ACTION[next.stage];
   const finished = next.stage === "finished";
+
   return (
     <section aria-label="Summary" className="grid gap-3 rounded-xl border bg-card p-3">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
@@ -78,6 +75,7 @@ export function ReceiptSummary({
           const done = status[step.flag];
           const current = next.stage === step.stage;
           const Mark = done ? CheckCircle2Icon : current ? CircleDotIcon : CircleIcon;
+
           return (
             <li key={step.stage}>
               <Button
@@ -104,4 +102,4 @@ export function ReceiptSummary({
       {children}
     </section>
   );
-}
+};

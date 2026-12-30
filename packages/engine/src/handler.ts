@@ -15,11 +15,6 @@ export type OperationError<K extends OperationName> = Catalog[K]["error"]["Type"
 
 type BookInput<K extends OperationName> = Omit<OperationInput<K>, "book">;
 
-/**
- * The engine function behind a catalog entry. One that runs in a book gets it opened and runs as
- * one SQLite transaction (one undo step when it writes), unless it reaches the network: that one
- * must hold no transaction across the call. The others get the `Books` service.
- */
 export type Handler<K extends OperationName> = "book" extends keyof OperationInput<K>
   ? Catalog[K] extends { readonly network: true }
     ? (
@@ -33,5 +28,4 @@ export type Handler<K extends OperationName> = "book" extends keyof OperationInp
       input: OperationInput<K>,
     ) => Effect.Effect<OperationSuccess<K>, OperationError<K>>;
 
-/** The handlers of one domain's operations: `satisfies DomainHandlers<typeof rules>`. */
 export type DomainHandlers<Ops> = { readonly [K in keyof Ops & OperationName]: Handler<K> };

@@ -28,6 +28,7 @@ import {
   topProducts,
   withKinds,
 } from "./products.ts";
+import { present } from "./present.ts";
 
 const product = (name: string, fields: Partial<ProductActivity> = {}): ProductActivity => ({
   id: name,
@@ -80,7 +81,7 @@ const category = (id: string, parentId: string | null = null, depth = 0): ItemCa
   }) as ItemCategory;
 
 const table = (
-  rows: ReadonlyArray<ProductActivity>,
+  rows: readonly ProductActivity[],
   options: Partial<Parameters<typeof productTable>[1]> = {},
 ) =>
   productTable(rows, {
@@ -100,10 +101,12 @@ describe("productTable", () => {
   const oat = product("Oat", { parentId: "Milk", ...bought(100) });
   const soy = product("Soy", { parentId: "Milk" });
   const rice = product("Rice", bought(200));
+
   const old = product("Old", {
     totalPurchases: 2,
     rollup: { ...product("x").rollup, totalPurchases: 2 },
   });
+
   const rows = [milk, oat, soy, rice, old];
 
   it("shows what was bought in the range, folded, spent first", () => {
@@ -144,6 +147,7 @@ describe("productTable", () => {
       ...bought(1),
       change: { before: 100, latest: 110, changePct: 10, date: "2026-10-01", payee: null },
     });
+
     expect(names(table([...rows, moved], { moved: true }))).toEqual(["Moved"]);
   });
 
@@ -168,11 +172,16 @@ describe("sortProducts", () => {
       ["x", "Zed"],
       ["y", "Alpha"],
     ]);
+
     const rows = [product("A", { itemCategoryId: "x" }), product("B", { itemCategoryId: "y" })];
-    expect(sortProducts(rows, { key: "category", descending: false }, names)[0]!.name).toBe("B");
+    expect(present(sortProducts(rows, { key: "category", descending: false }, names)[0]).name).toBe(
+      "B",
+    );
     const parent = product("P", { spent: 1, rollup: { ...product("x").rollup, spent: 90 } });
     const other = product("Q", { spent: 50, rollup: { ...product("x").rollup, spent: 50 } });
-    expect(sortProducts([other, parent], { key: "spent", descending: true })[0]!.name).toBe("P");
+    expect(present(sortProducts([other, parent], { key: "spent", descending: true })[0]).name).toBe(
+      "P",
+    );
   });
 });
 
@@ -192,6 +201,7 @@ describe("filters", () => {
     const dearer = product("A", {
       change: { before: 1, latest: 2, changePct: 100, date: "2026-01-01", payee: null },
     });
+
     expect(passesFilters(dearer, { price: ["dearer"] }, [])).toBe(true);
     expect(passesFilters(dearer, { price: ["cheaper"] }, [])).toBe(false);
     expect(passesFilters(dearer, { price: ["cheaper", "dearer"] }, [])).toBe(true);
@@ -203,13 +213,14 @@ describe("filters", () => {
       [product("Milk", { itemCategoryId: "Dairy", ...bought(1) }), product("Bare", bought(1))],
       categories,
     );
+
     expect(groups.map((group) => group.id)).toEqual(["category", "status"]);
-    expect(groups[0]!.options.find((each) => each.value === "Dairy")).toMatchObject({
+    expect(present(groups[0]).options.find((each) => each.value === "Dairy")).toMatchObject({
       count: 1,
       depth: 1,
     });
-    expect(groups[0]!.options.at(-1)).toMatchObject({ value: "none", count: 1 });
-    expect(groups[1]!.options.map((each) => each.value)).toEqual(["uncategorized"]);
+    expect(present(groups[0]).options.at(-1)).toMatchObject({ value: "none", count: 1 });
+    expect(present(groups[1]).options.map((each) => each.value)).toEqual(["uncategorized"]);
   });
 });
 
@@ -222,6 +233,7 @@ describe("top lists", () => {
       product("Gone", { archived: true, rollup: { ...product("x").rollup, spent: 500 } }),
       product("Unbought"),
     ];
+
     expect(topProducts(rows).map((row) => row.name)).toEqual(["Milk", "Rice"]);
   });
 
@@ -240,15 +252,18 @@ describe("attentionItems", () => {
       duplicates: 0,
       unmeasured: 1,
     });
+
     expect(items.find((each) => each.id === "unassigned")).toMatchObject({
       count: 4,
       view: "unassigned",
     });
-    expect(items.find((each) => each.id === "named")!.open).toBe("of them matches a name or alias");
-    expect(items.find((each) => each.id === "uncategorized")!.filters).toEqual({
+    expect(present(items.find((each) => each.id === "named")).open).toBe(
+      "of them matches a name or alias",
+    );
+    expect(present(items.find((each) => each.id === "uncategorized")).filters).toEqual({
       status: ["uncategorized"],
     });
-    expect(items.find((each) => each.id === "duplicates")!.count).toBe(0);
+    expect(present(items.find((each) => each.id === "duplicates")).count).toBe(0);
   });
 });
 
@@ -292,6 +307,7 @@ describe("groupLines", () => {
       line("old", " pfand ", "Hofer", 75),
       line("elsewhere", "PFAND", "Billa"),
     ]);
+
     expect(groups.map((group) => [group.line.id, group.lines, group.total])).toEqual([
       ["new", 2, 100],
       ["other", 1, 100],
@@ -332,16 +348,19 @@ describe("priceMove", () => {
       point("2026-03-01", null),
       point("2026-04-01", 300),
     ]);
+
     expect(move).toMatchObject({ previous: 200, average: 150 });
-    expect(move!.latest.pricePerBase).toBe(300);
+    expect(present(move).latest.pricePerBase).toBe(300);
   });
   it("compares a kind only with itself", () => {
     const oat = { productId: "oat" };
+
     const move = priceMove([
       point("2026-01-01", 100, "h", oat),
       point("2026-02-01", 200),
       point("2026-03-01", 150, "h", oat),
     ]);
+
     expect(move).toMatchObject({ previous: 100, average: 100 });
   });
   it("has nothing to say without a price, and no comparison with one", () => {
@@ -370,6 +389,7 @@ describe("buyAdvice", () => {
       ],
       today,
     );
+
     expect(advice?.store.payee).toBe("Near");
     expect(advice?.next?.payee).toBe("Far");
     expect(advice?.older?.payee).toBe("Old");
@@ -396,6 +416,7 @@ describe("priceSeries", () => {
       ],
       "g",
     );
+
     expect(stores.map((each) => each.key)).toEqual(["b", "a"]);
     expect(rows).toEqual([
       { date: "2026-01-01", a: 2000, b: 3000 },
@@ -406,6 +427,7 @@ describe("priceSeries", () => {
     const points = Array.from({ length: 9 }, (_, index) =>
       point(`2026-01-0${index + 1}`, 100, `s${index}`),
     );
+
     const { stores } = priceSeries(points, "piece");
     expect(stores).toHaveLength(8);
     expect(stores.at(-1)).toEqual({ key: "other", name: "Other stores" });
@@ -419,6 +441,7 @@ describe("latestAt", () => {
       point("2026-02-01", 6, "a"),
       point("2026-03-01", null, "a"),
     ];
+
     expect(latestAt(rows, "a")?.date).toBe("2026-02-01");
     expect(latestAt(rows, "b")).toBeUndefined();
   });
@@ -458,6 +481,7 @@ describe("deleteConsequences", () => {
       count: 1,
       parent: "Dairy things",
     }).join(" ");
+
     expect(text).toContain("3 purchase lines stay on their receipts");
     expect(text).toContain("back to the unassigned lines");
     expect(text).toContain("price history goes");
@@ -476,6 +500,7 @@ describe("deleteConsequences", () => {
       count: 1,
       parent: null,
     }).join(" ");
+
     expect(text).toContain("No receipt line uses it");
     expect(text).not.toContain("alias");
   });
@@ -489,6 +514,7 @@ describe("withKinds", () => {
       { id: "c", parentId: "b" },
       { id: "d", parentId: null },
     ];
+
     expect([...withKinds(list, "a")]).toEqual(["a", "b", "c"]);
     expect([...withKinds(list, "d")]).toEqual(["d"]);
   });
@@ -528,6 +554,7 @@ describe("the review's cases", () => {
       product("Gone", { id: "gone", parentId: "top", archived: true, rollup: rollup(40) }),
       product("Under", { id: "under", parentId: "gone", rollup: rollup(40) }),
     ];
+
     expect(topProducts(rows).map((row) => row.name)).toEqual(["New", "Top"]);
   });
 
@@ -552,6 +579,7 @@ describe("the review's cases", () => {
         rollup: rollup(0, { purchases: 0, totalPurchases: 2 }),
       }),
     ];
+
     expect(boughtEarlier(rows)).toBe(1);
   });
 
@@ -567,17 +595,20 @@ describe("deleteConsequences follows the engine", () => {
     ["food", "Food"],
     ["general", "General"],
   ]);
+
   const row = (
     id: string,
     parentId: string | null,
     itemCategoryId: string | null,
     totalPurchases: number,
   ) => ({ id, name: id, parentId, itemCategoryId, totalPurchases });
+
   const say = (
-    rows: ReadonlyArray<ReturnType<typeof row>>,
-    ids: ReadonlyArray<string>,
+    rows: readonly ReturnType<typeof row>[],
+    ids: readonly string[],
     autoApply: boolean,
   ) => deleteConsequences({ ...deleteFacts(rows, ids, names), aliases: 0, autoApply }).join(" ");
+
   const chain = [
     row("Grand", null, "general", 0),
     row("Mid", "Grand", "food", 0),
@@ -601,6 +632,7 @@ describe("deleteConsequences follows the engine", () => {
 
   it("says a kind loses the category with nothing above", () => {
     const rows = [row("Mid", null, "food", 0), row("Kind", "Mid", "food", 2)];
+
     for (const auto of [true, false]) {
       const text = say(rows, ["Mid"], auto);
       expect(text).toContain("loses Food");
@@ -616,6 +648,7 @@ describe("deleteConsequences follows the engine", () => {
       row("Kind", "Mid", "food", 2),
       row("Own", "Mid", "general", 3),
     ];
+
     const text = say(rows, ["Mid"], true);
     expect(text).toContain("5 purchase lines on its kinds");
     expect(text).not.toContain("changes from");

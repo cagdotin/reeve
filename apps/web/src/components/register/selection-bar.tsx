@@ -6,25 +6,28 @@ import { PaneFooter, SplitPanel, usePaneTask } from "@/components/split-panel";
 import { Button } from "@reeve/ui/components/button";
 import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import { type Selection, selectionInput } from "@/lib/register";
+import { selectionInput } from "@/lib/register";
+import type { Selection } from "@/lib/register";
+import { inBackground } from "@/lib/background";
+import { present } from "../../lib/present.ts";
 
-/** What can be done to the selected transactions. */
-export function SelectionBar({
+export const SelectionBar = ({
   ids,
   account,
   onCategorize,
   onClear,
 }: {
-  ids: ReadonlyArray<string>;
+  ids: readonly string[];
   account: string | undefined;
   onCategorize: () => void;
   onClear: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const remove = useDeleteTransactions(book);
   const bulk = useBookMutation(book, "update_transactions");
   const merge = useBookMutation(book, "merge_transactions");
   const makeTransfer = useBookMutation(book, "make_transfer");
+
   return (
     <>
       <span className="px-2 text-[13px] font-medium">{ids.length} selected</span>
@@ -35,7 +38,9 @@ export function SelectionBar({
       {account !== undefined && (
         <Button
           variant="ghost"
-          onClick={() => bulk.mutate({ ids: [...ids], account, cleared: true })}
+          onClick={() => {
+            bulk.mutate({ ids: [...ids], account, cleared: true });
+          }}
         >
           Mark cleared
         </Button>
@@ -44,7 +49,9 @@ export function SelectionBar({
         <Button
           variant="ghost"
           title="Keep the first selected, merging the second into it"
-          onClick={() => merge.mutate({ keep: ids[0]!, drop: ids[1]! }, { onSuccess: onClear })}
+          onClick={() => {
+            merge.mutate({ keep: present(ids[0]), drop: present(ids[1]) }, { onSuccess: onClear });
+          }}
         >
           <MergeIcon />
           Merge
@@ -54,9 +61,12 @@ export function SelectionBar({
         <Button
           variant="ghost"
           title="Join two sides of one movement between accounts into one transfer"
-          onClick={() =>
-            makeTransfer.mutate({ from: ids[0]!, to: ids[1]! }, { onSuccess: onClear })
-          }
+          onClick={() => {
+            makeTransfer.mutate(
+              { from: present(ids[0]), to: present(ids[1]) },
+              { onSuccess: onClear },
+            );
+          }}
         >
           <ArrowLeftRightIcon />
           Make transfer
@@ -65,7 +75,9 @@ export function SelectionBar({
       <Button
         variant="ghost"
         className="text-destructive-foreground"
-        onClick={() => void remove.request(ids, onClear)}
+        onClick={() => {
+          inBackground(remove.request(ids, onClear));
+        }}
       >
         <Trash2Icon />
         Delete
@@ -76,10 +88,9 @@ export function SelectionBar({
       {remove.dialog}
     </>
   );
-}
+};
 
-/** Sets one category on every selected transaction in one write, so one undo. */
-export function SelectionPane({
+export const SelectionPane = ({
   selection,
   groups,
   onSaved,
@@ -89,8 +100,9 @@ export function SelectionPane({
   groups: Parameters<typeof CategorySelect>[0]["groups"];
   onSaved: () => void;
   onClose: () => void;
-}) {
+}) => {
   const count = selection.size;
+
   return (
     <SplitPanel
       title={`Categorize ${count} ${count === 1 ? "transaction" : "transactions"}`}
@@ -99,9 +111,9 @@ export function SelectionPane({
       <SelectionCategory selection={selection} groups={groups} onSaved={onSaved} />
     </SplitPanel>
   );
-}
+};
 
-function SelectionCategory({
+const SelectionCategory = ({
   selection,
   groups,
   onSaved,
@@ -109,15 +121,17 @@ function SelectionCategory({
   selection: Selection;
   groups: Parameters<typeof CategorySelect>[0]["groups"];
   onSaved: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const bulk = useBookMutation(book, "update_transactions", { quiet: true });
   const [category, setCategory] = useState<string | null>(null);
+
   const task = usePaneTask({
     dirty: category !== null,
     save: () => bulk.mutateAsync({ ...selectionInput(selection), category }),
     done: onSaved,
   });
+
   return (
     <>
       <CategorySelect groups={groups} value={category} onChange={setCategory} income />
@@ -126,7 +140,13 @@ function SelectionCategory({
           <Button variant="ghost" onClick={task.cancel}>
             Cancel
           </Button>
-          <Button disabled={category === null} loading={task.saving} onClick={() => task.submit()}>
+          <Button
+            disabled={category === null}
+            loading={task.saving}
+            onClick={() => {
+              task.submit();
+            }}
+          >
             <CheckIcon />
             Save
           </Button>
@@ -134,4 +154,4 @@ function SelectionCategory({
       </PaneFooter>
     </>
   );
-}
+};

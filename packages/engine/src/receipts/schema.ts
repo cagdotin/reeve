@@ -1,26 +1,11 @@
-/**
- * The receipts module's tables (docs/rules/purchases.md). They point at the ledger (`transactions`,
- * `payees`, category `accounts`) by id; the ledger's tables never point back. Money is minor units,
- * a day the integer YYYYMMDD, as in the ledger.
- */
-import {
-  type AnySQLiteColumn,
-  index,
-  integer,
-  real,
-  sqliteTable,
-  text,
-  uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { accounts, payees, transactions } from "../db/schema.ts";
 
 const id = () => text("id").primaryKey();
+
 const flag = (name: string) => integer(name, { mode: "boolean" }).notNull().default(false);
 
-/**
- * What an item is (Dairy, Produce, Cleaning): a tree of any depth, apart from the budget's
- * categories. `budget_category_id` is where an item's money goes by default.
- */
 export const itemCategories = sqliteTable(
   "item_categories",
   {
@@ -37,16 +22,11 @@ export const itemCategories = sqliteTable(
   (table) => [index("item_categories_parent").on(table.parentId)],
 );
 
-/**
- * A thing bought, apart from how any receipt prints it. `unit` is what its prices are normalised
- * to; `size` and `size_unit` say what one piece of a packaged product holds.
- */
 export const products = sqliteTable(
   "products",
   {
     id: id(),
     name: text("name").notNull(),
-    /** A more generic product: "Milk" above "Brand X Organic 1L". */
     parentId: text("parent_id").references((): AnySQLiteColumn => products.id),
     itemCategoryId: text("item_category_id").references(() => itemCategories.id, {
       onDelete: "set null",
@@ -61,10 +41,6 @@ export const products = sqliteTable(
   (table) => [index("products_parent").on(table.parentId)],
 );
 
-/**
- * Receipt text as a store prints it, naming a product. `payee_id` null means any store. A
- * `rejected` alias remembers that this text is not that product, so it is never suggested again.
- */
 export const productAliases = sqliteTable(
   "product_aliases",
   {
@@ -74,7 +50,6 @@ export const productAliases = sqliteTable(
       .references(() => products.id, { onDelete: "cascade" }),
     payeeId: text("payee_id").references(() => payees.id, { onDelete: "cascade" }),
     text: text("text").notNull(),
-    /** `text` trimmed, spaces collapsed, lower case: what lines match by. */
     key: text("key").notNull(),
     code: text("code"),
     packSize: real("pack_size"),
@@ -94,14 +69,10 @@ export const receipts = sqliteTable(
     id: id(),
     payeeId: text("payee_id").references(() => payees.id, { onDelete: "set null" }),
     date: integer("date").notNull(),
-    /** `HH:MM` as printed. */
     time: text("time"),
-    /** What was paid, in minor units; negative for a refund. */
     total: integer("total").notNull(),
     notes: text("notes"),
-    /** An agent's idempotency key: creating with a known one returns that receipt. */
     externalId: text("external_id"),
-    /** Its last apply came from the autoApplyReceipts setting, not from a person. */
     autoApplied: flag("auto_applied"),
     createdAt: integer("created_at").notNull(),
   },
@@ -112,7 +83,6 @@ export const receipts = sqliteTable(
   ],
 );
 
-/** One printed line: a permanent purchase fact with a stable id. */
 export const receiptLines = sqliteTable(
   "receipt_lines",
   {
@@ -125,17 +95,13 @@ export const receiptLines = sqliteTable(
     code: text("code"),
     quantity: real("quantity").notNull().default(1),
     unit: text("unit"),
-    /** Minor units per unit; may hold fractions of a cent (3.459 a litre is 345.9). */
     unitPrice: real("unit_price"),
-    /** Signed minor units: negative for a returned item or a line discount. */
     lineTotal: integer("line_total").notNull(),
-    /** Product units one counted item holds, from the alias that named the product. */
     packSize: real("pack_size"),
     productId: text("product_id").references(() => products.id, { onDelete: "set null" }),
     itemCategoryId: text("item_category_id").references(() => itemCategories.id, {
       onDelete: "set null",
     }),
-    /** Overrides the budget category the item category gives. */
     budgetCategoryId: text("budget_category_id").references(() => accounts.id, {
       onDelete: "set null",
     }),
@@ -147,7 +113,6 @@ export const receiptLines = sqliteTable(
   ],
 );
 
-/** Tax, discounts, coupons, tips, deposits, fees and rounding: signed amounts on the receipt. */
 export const receiptAdjustments = sqliteTable(
   "receipt_adjustments",
   {
@@ -163,7 +128,6 @@ export const receiptAdjustments = sqliteTable(
   (table) => [index("receipt_adjustments_receipt").on(table.receiptId)],
 );
 
-/** How much of a receipt a ledger transaction pays; many to many. */
 export const receiptPayments = sqliteTable(
   "receipt_payments",
   {
@@ -183,7 +147,6 @@ export const receiptPayments = sqliteTable(
   ],
 );
 
-/** A photo's file in `<home>/receipts/<book>/<receipt>/`, and what it was when attached. */
 export const receiptPhotos = sqliteTable(
   "receipt_photos",
   {

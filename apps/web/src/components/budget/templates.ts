@@ -7,7 +7,6 @@ const TITLES = {
   "template-errors": "Some targets could not run",
 } as const;
 
-/** Toasts what applying targets did, with the categories whose targets failed. */
 export const toastTemplates = (result: Output<"apply_templates">) =>
   toastManager.add({
     type: result.errors.length > 0 ? "warning" : "success",

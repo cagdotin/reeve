@@ -1,38 +1,38 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { addDays, today } from "@reeve/contract/rules";
 import { afterEach, beforeEach } from "vitest";
-import {
-  line,
-  startFakeBank,
-  TEST_APP,
-  TEST_KEY,
-  type FakeAccount,
-  type FakeBank,
-} from "../../engine/test/fake-enable-banking.ts";
-import { expectHidden, expectVisible, openAccount, test, type App } from "../src/fixtures.ts";
+import { line, startFakeBank, TEST_APP, TEST_KEY } from "../../engine/test/fake-enable-banking.ts";
+import type { FakeAccount, FakeBank } from "../../engine/test/fake-enable-banking.ts";
+import { expectHidden, expectVisible, openAccount, test } from "../src/fixtures.ts";
+import type { App } from "../src/fixtures.ts";
+import { acquireScoped, inOrder } from "../src/steps.ts";
 
 let fake: FakeBank;
-const previous = process.env["REEVE_ENABLE_BANKING_URL"];
+
+let releaseFake: () => Promise<void>;
+
+const previous = process.env.REEVE_ENABLE_BANKING_URL;
 
 beforeEach(async () => {
-  fake = await startFakeBank();
-  process.env["REEVE_ENABLE_BANKING_URL"] = fake.url;
+  ({ value: fake, release: releaseFake } = await acquireScoped(startFakeBank));
+  process.env.REEVE_ENABLE_BANKING_URL = fake.url;
 });
 
 afterEach(async () => {
-  await fake.close();
-  if (previous === undefined) delete process.env["REEVE_ENABLE_BANKING_URL"];
-  else process.env["REEVE_ENABLE_BANKING_URL"] = previous;
+  await releaseFake();
+
+  if (previous === undefined) {
+    delete process.env.REEVE_ENABLE_BANKING_URL;
+  } else {
+    process.env.REEVE_ENABLE_BANKING_URL = previous;
+  }
 });
 
 const REDIRECT = "https://localhost/reeve";
+
 const day = (back: number) => addDays(today(), -back);
 
-/** Links each account at a fake bank to a new ledger account and fetches it, as a person would. */
-const linkAndFetch = async (
-  run: App["run"],
-  bank: string,
-  accounts: ReadonlyArray<FakeAccount>,
-) => {
+const linkAndFetch = async (run: App["run"], bank: string, accounts: readonly FakeAccount[]) => {
   await run("set_bank_credentials", {
     applicationId: TEST_APP,
     key: TEST_KEY,
@@ -41,20 +41,25 @@ const linkAndFetch = async (
   fake.sessionAccounts = [...accounts];
   const begun = await run("begin_bank_link", { bank, country: "AT" });
   const state = new URL(begun.url).searchParams.get("state");
+
   const connection = await run("complete_bank_link", {
     redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
   });
-  const ids: Array<string> = [];
-  for (const account of accounts) {
+
+  const ids: string[] = [];
+
+  await inOrder(accounts, async (account) => {
     const link = await run("link_bank_account", {
       connection: connection.id,
       providerAccount: account.uid,
       name: account.name ?? account.uid,
       historyStart: day(60),
     });
+
     await run("sync_bank_accounts", { account: link.account });
     ids.push(link.account);
-  }
+  });
+
   return ids;
 };
 
@@ -107,8 +112,8 @@ test("an account number's suggested rule takes one click, and dismissing it stay
       lines: [
         line("e1", day(40), -90_000, "Hausverwaltung", landlord),
         line("e2", day(10), -90_000, "Hausverwaltung", landlord),
-        line("g1", day(30), -4_000, "Gym", gym),
-        line("g2", day(5), -4_000, "Gym", gym),
+        line("g1", day(30), -4000, "Gym", gym),
+        line("g2", day(5), -4000, "Gym", gym),
       ],
     },
   ]);
@@ -126,11 +131,11 @@ test("an account number's suggested rule takes one click, and dismissing it stay
     .click();
   await expectVisible(dialog.getByText("Nothing left to review."));
   await dialog.getByRole("button", { name: "Done" }).click();
-  await expectVisible(page.getByRole("button", { name: /AT611904300234573201/ }));
+  await expectVisible(page.getByRole("button", { name: /AT611904300234573201/u }));
 
   await page.reload();
-  await expectVisible(page.getByRole("button", { name: /AT611904300234573201/ }));
-  await expectHidden(page.getByText(/account numbers? worth a rule/));
+  await expectVisible(page.getByRole("button", { name: /AT611904300234573201/u }));
+  await expectHidden(page.getByText(/account numbers? worth a rule/u));
 });
 
 test("lines to the person's own account become transfers in one click", async ({ app }) => {

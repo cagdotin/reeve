@@ -4,26 +4,33 @@ import { readCollapsed } from "@/components/budget/tree";
 import { toggled } from "@/lib/insights";
 import { collapsedCategories, collapsedGroups } from "@/lib/prefs";
 
-/** Which of the budget's groups and parent categories are folded, remembered across visits. */
-export function useFolding(groups: ReadonlyArray<CategoryGroup>) {
+export const useFolding = (groups: readonly CategoryGroup[]) => {
   const [collapsed, setCollapsed] = useState(() => readCollapsed(collapsedGroups));
   const [collapsedRows, setCollapsedRows] = useState(() => readCollapsed(collapsedCategories));
+
   const showGroups = (next: ReadonlySet<string>) => {
     setCollapsed(next);
     collapsedGroups.set(JSON.stringify([...next]));
   };
+
   const showRows = (next: ReadonlySet<string>) => {
     setCollapsedRows(next);
     collapsedCategories.set(JSON.stringify([...next]));
   };
+
   const parents = groups.flatMap((group) =>
     group.categories.flatMap((category) => category.parentId ?? []),
   );
+
   return {
     collapsed,
     collapsedRows,
-    toggleGroup: (id: string) => showGroups(toggled(collapsed, id)),
-    toggleRow: (id: string) => showRows(toggled(collapsedRows, id)),
+    toggleGroup: (id: string) => {
+      showGroups(toggled(collapsed, id));
+    },
+    toggleRow: (id: string) => {
+      showRows(toggled(collapsedRows, id));
+    },
     anyFolded:
       groups.some((group) => collapsed.has(group.id)) ||
       parents.some((id) => collapsedRows.has(id)),
@@ -36,6 +43,6 @@ export function useFolding(groups: ReadonlyArray<CategoryGroup>) {
       showRows(new Set());
     },
   };
-}
+};
 
 export type Folding = ReturnType<typeof useFolding>;

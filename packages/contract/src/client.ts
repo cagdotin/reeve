@@ -1,11 +1,8 @@
-/**
- * The browser's client for the HTTP API: `fetch`, typed from the API definition through type-only
- * imports, so no Effect code reaches the bundle (docs/rules/boundaries.md). Each route is named by its method
- * and path, as `"GET /api/books/:book"`. It is typed from `Api`, the catalog's, unless
- * given another: another API passes its own.
- */
+// @effect-diagnostics asyncFunction:off globalFetch:off extendsNativeError:off -- The browser calls operations through TanStack Query, which takes a Promise and matches failures with instanceof ApiError.
 import type { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
+import { Option, Predicate, Schema } from "effect";
 import type { Api } from "./api.ts";
+import { InvalidRequest } from "./errors/invalid-request.ts";
 
 type Part<S> = [S] extends [never] ? undefined : S extends { readonly Type: infer T } ? T : never;
 
@@ -18,8 +15,8 @@ type RouteOf<E> =
     infer Query,
     infer Payload,
     infer _Headers,
-    infer Success,
-    infer Error,
+    infer SuccessSchema,
+    infer ErrorSchema,
     infer _Middleware,
     infer _MiddlewareServices
   >
@@ -32,9 +29,9 @@ type RouteOf<E> =
           : Payload extends HttpApiSchema.StreamUint8Array
             ? Blob | ArrayBuffer | Uint8Array<ArrayBuffer>
             : Part<Payload>;
-        readonly success: Part<Success>;
-        readonly error: Part<Error>;
-        readonly streams: Success extends HttpApiSchema.StreamSchema ? true : false;
+        readonly success: Part<SuccessSchema>;
+        readonly error: Part<ErrorSchema>;
+        readonly streams: SuccessSchema extends HttpApiSchema.StreamSchema ? true : false;
       }
     : never;
 
@@ -45,19 +42,17 @@ type Routes<A> =
 
 type KeyOf<Route> = Route extends { readonly key: infer Key extends string } ? Key : never;
 
-/** A route by its method and path: `"PATCH /api/books/:book/transactions/:id"`. */
 export type RouteKey<A = typeof Api> = KeyOf<Routes<A>>;
 
-/** The routes whose body is JSON, which `request` reads; a file or a stream is read through `url`. */
 export type JsonRouteKey<A = typeof Api> = KeyOf<Extract<Routes<A>, { readonly streams: false }>>;
 
 type RouteFor<K, A> = Extract<Routes<A>, { readonly key: K }>;
 
 type Optional<Name extends string, T> = [T] extends [undefined]
-  ? {}
-  : {} extends T
-    ? { readonly [_ in Name]?: T }
-    : { readonly [_ in Name]: T };
+  ? unknown
+  : Partial<T> extends T
+    ? Readonly<Partial<Record<Name, T>>>
+    : Readonly<Record<Name, T>>;
 
 export type Input<K extends RouteKey<A>, A = typeof Api> = Optional<
   "params",
@@ -68,96 +63,144 @@ export type Input<K extends RouteKey<A>, A = typeof Api> = Optional<
 
 export type Success<K extends RouteKey<A>, A = typeof Api> = RouteFor<K, A>["success"];
 
-/** What the server sent for a failed request: `{ _tag, ...fields, message }` (docs/rules/boundaries.md). */
 export type ErrorBody<K extends RouteKey<A>, A = typeof Api> = RouteFor<K, A>["error"];
 
 export class ApiError<Body = unknown> extends Error {
+  override readonly name = "ApiError";
   readonly status: number;
-  /** The error the server sent, or undefined when the response was not one. */
   readonly body: Body | undefined;
   constructor(status: number, body: Body | undefined) {
-    const message =
-      typeof body === "object" && body !== null && "message" in body
-        ? String(body.message)
-        : `Request failed (${status})`;
-    super(message);
+    super(
+      Predicate.hasProperty(body, "message") ? String(body.message) : `Request failed (${status})`,
+    );
     this.status = status;
     this.body = body;
   }
 }
 
-/**
- * A query value as the server's schemas read it: `null` is empty, so it cannot be taken for the
- * string `"null"`, and a list repeats the key.
- */
-const queryValues = (value: unknown): Array<string> =>
-  value === undefined
-    ? []
-    : value === null
-      ? [""]
-      : Array.isArray(value)
-        ? value.map(String)
-        : [String(value)];
+type QueryValue = Schema.Json | undefined;
 
-/**
- * Why `value` cannot be the path parameter `name`, or undefined when it can. A URL drops an empty
- * segment and resolves `.` and `..` (`%2e` too), so the request would reach another route.
- */
+type RequestBody = Blob | ArrayBuffer | Uint8Array<ArrayBuffer> | Schema.Json;
+
+export interface RequestParts {
+  readonly params?: Readonly<Record<string, string>>;
+  readonly query?: Readonly<Record<string, QueryValue>>;
+  readonly payload?: RequestBody;
+}
+
+const queryValues = (value: QueryValue): string[] => {
+  if (value === undefined) {
+    return [];
+  }
+
+  if (value === null) {
+    return [""];
+  }
+
+  if (Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)) {
+    return [String(value)];
+  }
+
+  return Array.isArray(value)
+    ? value.map((each) => (Predicate.isObject(each) ? JSON.stringify(each) : String(each)))
+    : [JSON.stringify(value)];
+};
+
 export const pathParamProblem = (name: string, value: string): string | undefined =>
   value === "" || value === "." || value === ".."
     ? `The ${name} cannot be ${JSON.stringify(value)}`
     : undefined;
 
-const isBytes = (payload: unknown): payload is BodyInit =>
+const isBytes = (payload: RequestBody): payload is Blob | ArrayBuffer | Uint8Array<ArrayBuffer> =>
   payload instanceof Blob || payload instanceof ArrayBuffer || payload instanceof Uint8Array;
 
-export const createClient = <A = typeof Api>(baseUrl: string) => {
-  const base = baseUrl.replace(/\/$/, "");
+const requestInit = (method: string, payload: RequestBody | undefined): RequestInit => {
+  if (payload === undefined) {
+    return { method };
+  }
 
-  /**
-   * The URL of a route; each path parameter is one percent-encoded segment. Throws an `ApiError`
-   * with an `InvalidRequest` body for a parameter no URL can carry, as `pathParamProblem` says.
-   */
-  const url = <K extends RouteKey<A>>(key: K, input: Input<K, A>): string => {
-    const { params, query } = input as {
-      readonly params?: Record<string, string>;
-      readonly query?: Record<string, unknown>;
-    };
-    const path = key.slice(key.indexOf(" ") + 1).replace(/:(\w+)/g, (_, name: string) => {
-      const value = params![name]!;
-      const problem = pathParamProblem(name, value);
-      if (problem !== undefined)
-        throw new ApiError(400, { _tag: "InvalidRequest", message: problem });
-      return encodeURIComponent(value);
-    });
+  if (isBytes(payload)) {
+    return { method, body: payload, headers: { "content-type": "application/octet-stream" } };
+  }
+
+  return { method, body: JSON.stringify(payload), headers: { "content-type": "application/json" } };
+};
+
+const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+
+const invalid = (message: string) => new ApiError(400, new InvalidRequest({ message }));
+
+export const createClient = <A = typeof Api>(baseUrl: string) => {
+  const base = baseUrl.replace(/\/$/u, "");
+
+  const partsOf = <K extends RouteKey<A>>(input: Input<K, A>): RequestParts =>
+    // SAFETY: Input<K, A> is the intersection of the optional params, query and payload parts that RequestParts names, each typed by the route.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Input<K, A> is a conditional type over a generic route, which TypeScript cannot read fields from.
+    input as RequestParts;
+
+  const urlOf = (key: string, { params, query }: RequestParts): string => {
+    const path = key
+      .slice(key.indexOf(" ") + 1)
+      .replaceAll(/:(?<name>\w+)/gu, (_, name: string) => {
+        const value = params?.[name];
+
+        if (value === undefined) {
+          throw invalid(`Missing ${name}`);
+        }
+
+        const problem = pathParamProblem(name, value);
+
+        if (problem !== undefined) {
+          throw invalid(problem);
+        }
+
+        return encodeURIComponent(value);
+      });
+
     const search = new URLSearchParams();
-    for (const [name, value] of Object.entries(query ?? {}))
-      for (const each of queryValues(value)) search.append(name, each);
+
+    for (const [name, value] of Object.entries(query ?? {})) {
+      for (const each of queryValues(value)) {
+        search.append(name, each);
+      }
+    }
+
     const qs = search.toString();
+
     return `${base}${path}${qs === "" ? "" : `?${qs}`}`;
   };
 
-  /** Sends a request and resolves to its success, or rejects with an `ApiError`. */
+  const url = <K extends RouteKey<A>>(key: K, input: Input<K, A>): string =>
+    urlOf(key, partsOf(input));
+
+  const send = async (key: string, parts: RequestParts): Promise<Schema.Json | undefined> => {
+    const response = await fetch(
+      urlOf(key, parts),
+      requestInit(key.slice(0, key.indexOf(" ")), parts.payload),
+    );
+
+    const body =
+      response.status === 204 ? undefined : Option.getOrUndefined(parseJson(await response.text()));
+
+    if (!response.ok) {
+      throw new ApiError(response.status, body);
+    }
+
+    return body;
+  };
+
   const request = async <K extends JsonRouteKey<A>>(
     key: K,
     input: Input<K, A>,
   ): Promise<Success<K, A>> => {
-    const { payload } = input as { readonly payload?: unknown };
-    const response = await fetch(url(key, input), {
-      method: key.slice(0, key.indexOf(" ")),
-      ...(payload === undefined
-        ? {}
-        : isBytes(payload)
-          ? { body: payload, headers: { "content-type": "application/octet-stream" } }
-          : { body: JSON.stringify(payload), headers: { "content-type": "application/json" } }),
-    });
-    const body: unknown =
-      response.status === 204 ? undefined : await response.json().catch(() => undefined);
-    if (!response.ok) throw new ApiError<ErrorBody<K, A>>(response.status, body as never);
+    const body = await send(key, partsOf(input));
+
+    // SAFETY: a successful response carries the route's success body, which the server encodes from the route's success schema.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the body arrives as JSON from the server, typed by the route rather than decoded here.
     return body as Success<K, A>;
   };
 
-  return { url, request };
+  return { url, request, send };
 };
 
 export type Client<A = typeof Api> = ReturnType<typeof createClient<A>>;

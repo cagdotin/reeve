@@ -1,7 +1,6 @@
 import type { CategoryGroup } from "@reeve/contract";
 import { categoryLevels } from "@reeve/contract/rules";
 
-/** A category as a picker option: its name, how deep it sits, and its group's name. */
 export interface CategoryOption {
   readonly value: string;
   readonly label: string;
@@ -9,9 +8,10 @@ export interface CategoryOption {
   readonly group: string;
 }
 
-export const categoryOptions = (groups: ReadonlyArray<CategoryGroup>): Array<CategoryOption> =>
+export const categoryOptions = (groups: readonly CategoryGroup[]): CategoryOption[] =>
   groups.flatMap((group) => {
     const levels = categoryLevels(group.categories);
+
     return group.categories.map((category) => ({
       value: category.id,
       label: category.name,
@@ -20,34 +20,40 @@ export const categoryOptions = (groups: ReadonlyArray<CategoryGroup>): Array<Cat
     }));
   });
 
-/** The indentation of an option or row `depth` levels down. */
 export const indentStyle = (depth: number | undefined, step = 0.875) =>
   depth ? { paddingInlineStart: `${depth * step}rem` } : undefined;
 
-type RuleEntries = {
-  readonly conditions: ReadonlyArray<object>;
-  readonly actions: ReadonlyArray<object>;
-};
+interface RuleEntries {
+  readonly conditions: readonly object[];
+  readonly actions: readonly object[];
+}
 
 const named = (rule: RuleEntries, field: "category" | "category_group") =>
   new Set(
     [...rule.conditions, ...rule.actions].flatMap((entry) => {
-      if (!("field" in entry) || entry.field !== field || !("value" in entry)) return [];
-      return Array.isArray(entry.value) ? (entry.value as ReadonlyArray<unknown>) : [entry.value];
+      if (!("field" in entry) || entry.field !== field || !("value" in entry)) {
+        return [];
+      }
+
+      return Array.isArray(entry.value) ? (entry.value as readonly unknown[]) : [entry.value];
     }),
   );
 
-/** How many rules name each category, in a condition or an action; a rule counts once. */
-export const ruleCounts = (rules: ReadonlyArray<RuleEntries>): ReadonlyMap<unknown, number> => {
+export const ruleCounts = (rules: readonly RuleEntries[]): ReadonlyMap<unknown, number> => {
   const counts = new Map<unknown, number>();
-  for (const rule of rules)
-    for (const id of named(rule, "category")) counts.set(id, (counts.get(id) ?? 0) + 1);
+
+  for (const rule of rules) {
+    for (const id of named(rule, "category")) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+
   return counts;
 };
 
-/** How many rules name a group, or any category in it; a rule counts once. */
-export const groupRuleCount = (rules: ReadonlyArray<RuleEntries>, group: CategoryGroup) => {
+export const groupRuleCount = (rules: readonly RuleEntries[], group: CategoryGroup) => {
   const members = new Set(group.categories.map((category) => category.id));
+
   return rules.filter(
     (rule) =>
       named(rule, "category_group").has(group.id) ||

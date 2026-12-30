@@ -13,22 +13,30 @@ import {
 } from "@reeve/ui/components/dialog";
 import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import { displayName, foundKey, type Row } from "@/lib/schedules";
+import { displayName, foundKey } from "@/lib/schedules";
+import type { Row } from "@/lib/schedules";
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-/** What deleting does: the schedule and its rule go, its transactions stay. */
-export function DeleteSchedule({
+export const DeleteSchedule = ({
   schedule,
   onClose,
 }: {
   schedule: Row | null;
   onClose: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const remove = useBookMutation(book, "delete_schedule");
+
   return (
-    <Dialog open={schedule !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={schedule !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
       <DialogPopup className="max-w-md">
         {schedule !== null && (
           <>
@@ -52,7 +60,9 @@ export function DeleteSchedule({
               <Button
                 variant="destructive"
                 loading={remove.isPending}
-                onClick={() => remove.mutate({ id: schedule.id }, { onSuccess: onClose })}
+                onClick={() => {
+                  remove.mutate({ id: schedule.id }, { onSuccess: onClose });
+                }}
               >
                 Delete
               </Button>
@@ -62,10 +72,9 @@ export function DeleteSchedule({
       </DialogPopup>
     </Dialog>
   );
-}
+};
 
-/** Repeating transactions with no schedule yet; picking one opens the editor filled in. */
-export function AllFound({
+export const AllFound = ({
   found,
   dismissed,
   open,
@@ -74,16 +83,16 @@ export function AllFound({
   onDismiss,
   onRestore,
 }: {
-  found: ReadonlyArray<DiscoveredSchedule>;
-  /** How many this browser hides. */
+  found: readonly DiscoveredSchedule[];
   dismissed: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (found: DiscoveredSchedule) => void;
   onDismiss: (found: DiscoveredSchedule) => void;
   onRestore: () => void;
-}) {
+}) => {
   const { format } = useBook();
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-2xl">
@@ -106,7 +115,9 @@ export function AllFound({
                     type="button"
                     aria-label={`Make a schedule for ${each.payee ?? "no payee"}, ${format(Math.abs(each.amount))}`}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left text-[13px]"
-                    onClick={() => onPick(each)}
+                    onClick={() => {
+                      onPick(each);
+                    }}
                   >
                     <PlusIcon className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{each.payee ?? "No payee"}</span>
@@ -127,7 +138,9 @@ export function AllFound({
                     aria-label={`Hide ${each.payee ?? "no payee"}`}
                     title="Not a schedule. Hides it on this computer."
                     className="me-2 text-muted-foreground"
-                    onClick={() => onDismiss(each)}
+                    onClick={() => {
+                      onDismiss(each);
+                    }}
                   >
                     <XIcon />
                   </Button>
@@ -147,4 +160,4 @@ export function AllFound({
       </DialogPopup>
     </Dialog>
   );
-}
+};

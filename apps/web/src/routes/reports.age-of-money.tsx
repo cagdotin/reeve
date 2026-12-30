@@ -11,29 +11,30 @@ import {
   TimeFramePicker,
 } from "@/components/reports/controls";
 import { ageOfMoneyInput } from "@/components/reports/inputs";
-import { defaultFrame, rangeLabel, type AgeOfMoneyMeta } from "@/components/reports/meta";
+import { defaultFrame, rangeLabel } from "@/components/reports/meta";
+import type { AgeOfMoneyMeta } from "@/components/reports/meta";
 import { QueryBody } from "@/components/page";
 import { ReportLoading, ReportShell } from "@/components/reports/report-shell";
 import {
-  type Saver,
   reportMeta,
   useReportState,
   useSavedReport,
   validateReportSearch,
 } from "@/components/reports/report-state";
+import type { Saver } from "@/components/reports/report-state";
 import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { nonEmpty } from "@/lib/text";
 
-export const Route = createFileRoute("/reports/age-of-money")({
-  validateSearch: validateReportSearch,
-  component: AgeOfMoneyPage,
-});
-
-function AgeOfMoneyPage() {
+const AgeOfMoneyPage = () => {
   const { report: id } = Route.useSearch();
   const saved = useSavedReport<AgeOfMoneyMeta>("age-of-money", id);
-  if (saved.loading) return <ReportLoading name="Age of Money" query={saved.query} />;
+
+  if (saved.loading) {
+    return <ReportLoading name="Age of Money" query={saved.query} />;
+  }
+
   return (
     <AgeOfMoney
       key={saved.report?.id ?? "new"}
@@ -41,17 +42,30 @@ function AgeOfMoneyPage() {
       saver={saved.saver}
     />
   );
-}
+};
 
-function AgeOfMoney({ initial, saver }: { initial: AgeOfMoneyMeta; saver: Saver<AgeOfMoneyMeta> }) {
+export const Route = createFileRoute("/reports/age-of-money")({
+  validateSearch: validateReportSearch,
+  component: AgeOfMoneyPage,
+});
+
+const AgeOfMoney = ({
+  initial,
+  saver,
+}: {
+  initial: AgeOfMoneyMeta;
+  saver: Saver<AgeOfMoneyMeta>;
+}) => {
   const { id: book } = useBook();
   const { names, choices } = useChoices(book);
   const earliest = useEarliestMonth(book);
+
   const { meta, set, save, scope } = useReportState(
     initial,
     { timeFrame: defaultFrame(), granularity: "monthly" },
     saver,
   );
+
   const report = useQuery({
     ...bookQuery(book, "age_of_money_report", { ...ageOfMoneyInput(meta), scope }),
     placeholderData: keepPreviousData,
@@ -59,19 +73,29 @@ function AgeOfMoney({ initial, saver }: { initial: AgeOfMoneyMeta; saver: Saver<
 
   return (
     <ReportShell
-      name={meta.name || "Age of Money"}
-      onRename={saver.update ? (name) => set({ name }) : undefined}
+      name={nonEmpty(meta.name) ?? "Age of Money"}
+      onRename={
+        saver.update
+          ? (name) => {
+              set({ name });
+            }
+          : undefined
+      }
       save={save}
       controls={
         <>
           <TimeFramePicker
             frame={meta.timeFrame ?? defaultFrame()}
             earliest={earliest}
-            onChange={(timeFrame) => set({ timeFrame })}
+            onChange={(timeFrame) => {
+              set({ timeFrame });
+            }}
           />
           <FilterButton
             choices={choices}
-            onAdd={(condition) => set({ conditions: [...(meta.conditions ?? []), condition] })}
+            onAdd={(condition) => {
+              set({ conditions: [...(meta.conditions ?? []), condition] });
+            }}
           />
           <div className="ms-auto">
             <Segmented
@@ -82,7 +106,9 @@ function AgeOfMoney({ initial, saver }: { initial: AgeOfMoneyMeta; saver: Saver<
                 { value: "monthly", label: "Monthly" },
               ]}
               value={meta.granularity ?? "monthly"}
-              onChange={(granularity) => set({ granularity })}
+              onChange={(granularity) => {
+                set({ granularity });
+              }}
             />
           </div>
         </>
@@ -91,7 +117,9 @@ function AgeOfMoney({ initial, saver }: { initial: AgeOfMoneyMeta; saver: Saver<
         <AppliedFilters
           conditions={meta.conditions ?? []}
           conditionsOp={meta.conditionsOp ?? "and"}
-          onChange={(conditions, conditionsOp) => set({ conditions, conditionsOp })}
+          onChange={(conditions, conditionsOp) => {
+            set({ conditions, conditionsOp });
+          }}
           names={names}
           choices={choices}
         />
@@ -132,4 +160,4 @@ function AgeOfMoney({ initial, saver }: { initial: AgeOfMoneyMeta; saver: Saver<
       </QueryBody>
     </ReportShell>
   );
-}
+};

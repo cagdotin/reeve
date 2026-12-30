@@ -2,7 +2,6 @@ import type { Account, RegisterRow } from "@reeve/contract";
 import { describe, expect, it } from "vitest";
 import {
   activityInput,
-  type Activity,
   attentionItems,
   filterGroups,
   isFiltered,
@@ -17,6 +16,8 @@ import {
   validateRegisterSearch,
   withMonths,
 } from "./register.ts";
+import type { Activity } from "./register.ts";
+import { present } from "./present.ts";
 
 const account = (fields: Partial<Account> = {}): Account => ({
   id: "a",
@@ -68,7 +69,7 @@ describe("the register's address", () => {
   });
 
   it("writes back only what is set", () => {
-    expect(searchFrom({ payees: ["p"], status: [] }, undefined, undefined)).toEqual({
+    expect(searchFrom({ payees: ["p"], status: [] })).toEqual({
       payees: ["p"],
     });
     expect(searchFrom({}, "2026-10", "uncategorized")).toEqual({
@@ -104,9 +105,9 @@ describe("registerInput", () => {
   });
 
   it("counts a check as a filter", () => {
-    expect(isFiltered("", {}, undefined)).toBe(false);
+    expect(isFiltered("", {})).toBe(false);
     expect(isFiltered("", {}, undefined, "stale")).toBe(true);
-    expect(isFiltered(" ", { payees: ["p"] }, undefined)).toBe(true);
+    expect(isFiltered(" ", { payees: ["p"] })).toBe(true);
   });
 });
 
@@ -118,11 +119,11 @@ describe("the page's scope", () => {
   ];
 
   it("sums a view's open accounts", () => {
-    expect(summedAccounts("all", accounts, undefined).map((each) => each.id)).toEqual(["b", "o"]);
-    expect(summedAccounts("budgeted", accounts, undefined).map((each) => each.id)).toEqual(["b"]);
-    expect(summedAccounts("offbudget", accounts, undefined).map((each) => each.id)).toEqual(["o"]);
+    expect(summedAccounts("all", accounts).map((each) => each.id)).toEqual(["b", "o"]);
+    expect(summedAccounts("budgeted", accounts).map((each) => each.id)).toEqual(["b"]);
+    expect(summedAccounts("offbudget", accounts).map((each) => each.id)).toEqual(["o"]);
     expect(summedAccounts(null, accounts, accounts[2]).map((each) => each.id)).toEqual(["c"]);
-    expect(summedAccounts(null, accounts, undefined)).toEqual([]);
+    expect(summedAccounts(null, accounts)).toEqual([]);
   });
 
   it("offers accounts in the filter only for a view of several", () => {
@@ -135,7 +136,7 @@ describe("the page's scope", () => {
   });
 
   it("asks for activity by account or view, with a range and a month", () => {
-    expect(activityInput("a", 12, undefined)).toEqual({ account: "a", months: 12 });
+    expect(activityInput("a", 12)).toEqual({ account: "a", months: 12 });
     expect(activityInput("uncategorized", null, "2026-10")).toEqual({
       uncategorized: true,
       month: "2026-10",
@@ -185,7 +186,6 @@ describe("the selection", () => {
 
   it("remembers each row's account, so a row no longer shown is still written", () => {
     const picked = toggleSelected(toggleSelected(new Map(), line("t", "a")), line("u", "b"));
-    // Whatever the table shows by now, the write covers both.
     expect(selectionInput(picked)).toEqual({
       ids: ["t", "u"],
       accountOf: [
@@ -215,7 +215,8 @@ describe("attentionItems", () => {
     today: TODAY,
     formatDay: (day: string) => day,
   };
-  const ids = (items: ReadonlyArray<{ id: string }>) => items.map((item) => item.id);
+
+  const ids = (items: readonly { id: string }[]) => items.map((item) => item.id);
 
   it("has the checks for a budget account, with nothing to say about reconciling yet", () => {
     expect(ids(attentionItems(attention(), scope))).toEqual(["uncategorized", "stale", "missed"]);
@@ -238,9 +239,12 @@ describe("attentionItems", () => {
 
   it("opens reconciling only with something new to reconcile, well after the last time", () => {
     const check = (lastReconciled: string, toReconcile: number) =>
-      attentionItems(attention({ lastReconciled, toReconcile }), scope).find(
-        (item) => item.id === "reconcile",
-      )!.count;
+      present(
+        attentionItems(attention({ lastReconciled, toReconcile }), scope).find(
+          (item) => item.id === "reconcile",
+        ),
+      ).count;
+
     expect(check("2026-08-01", 3)).toBe(93);
     expect(check("2026-08-01", 0)).toBe(0);
     expect(check("2026-10-20", 3)).toBe(0);
@@ -252,13 +256,16 @@ describe("attentionItems", () => {
       view: "all",
       account: undefined,
     });
+
     expect(ids(items)).toEqual(["uncategorized", "stale", "missed"]);
   });
 
   it("names one missed schedule in the singular", () => {
     const open = (missedSchedules: number) =>
-      attentionItems(attention({ missedSchedules }), scope).find((item) => item.id === "missed")!
-        .open;
+      present(
+        attentionItems(attention({ missedSchedules }), scope).find((item) => item.id === "missed"),
+      ).open;
+
     expect(open(1)).toBe("missed schedule");
     expect(open(2)).toBe("missed schedules");
   });

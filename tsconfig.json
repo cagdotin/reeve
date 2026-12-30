@@ -9,6 +9,7 @@
     "rewriteRelativeImportExtensions": false,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
+    "isolatedModules": true,
     "noEmit": true,
     "strict": true,
     "exactOptionalPropertyTypes": true,
@@ -31,12 +32,81 @@
           "effect/http-api",
           "effect/FileSystem",
           "effect/Path",
-          "@effect/platform-node"
-        ]
+          "@effect/platform-node",
+          "effect/process",
+          "effect/process/ChildProcess",
+          "effect/process/ChildProcessSpawner",
+          "@effect/vitest",
+          "effect/Arbitrary"
+        ],
+        "ignoreEffectWarningsInTscExitCode": false,
+        "namespaceImportPackages": ["effect", "@effect/platform-node"],
+        "effectFn": ["inferred-span", "untraced"],
+        "keyPatterns": [
+          {
+            "target": "service",
+            "pattern": "default",
+            "skipLeadingPath": ["src/"]
+          },
+          {
+            "target": "custom",
+            "pattern": "default",
+            "skipLeadingPath": ["src/"]
+          }
+        ],
+        "diagnosticSeverity": {
+          "anyUnknownInErrorContext": "error",
+          "unsafeEffectTypeAssertion": "error",
+          "floatingEffect": "error",
+          "floatingEffectInVitest": "error",
+          "missingEffectContext": "error",
+          "missingEffectError": "error",
+          "missingLayerContext": "error",
+          "leakingRequirements": "error",
+          "globalErrorInEffectCatch": "error",
+          "globalErrorInEffectFailure": "error",
+          "unknownInEffectCatch": "error",
+          "tryCatchInEffectGen": "error",
+          "returnEffectInGen": "error",
+          "runEffectInsideEffect": "error",
+          "schemaSyncInEffect": "error",
+          "instanceOfSchema": "error",
+          "newPromise": "error",
+          "asyncFunction": "error",
+          "globalConsole": "error",
+          "globalConsoleInEffect": "error",
+          "globalDate": "error",
+          "globalDateInEffect": "error",
+          "globalFetch": "error",
+          "globalFetchInEffect": "error",
+          "globalRandom": "error",
+          "globalRandomInEffect": "error",
+          "globalTimers": "error",
+          "globalTimersInEffect": "error",
+          "cryptoRandomUUID": "error",
+          "cryptoRandomUUIDInEffect": "error",
+          "nodeBuiltinImport": "error",
+          "processEnvInEffect": "error",
+          "preferSchemaTaggedError": "error",
+          "extendsNativeError": "error",
+          "deterministicKeys": "error",
+          "effectFnOpportunity": "warning",
+          "abortControllerInEffect": "warning",
+          "catchUnfailableEffect": "warning",
+          "raceFirstWithSleepToTimeout": "warning",
+          "timeoutCatchTagToTimeoutOrElse": "warning",
+          "errorPayloadShadowsName": "warning",
+          "catchDieToOrDie": "warning",
+          "redundantOrDie": "warning",
+          "redundantMapError": "warning",
+          "strictEffectProvide": "off",
+          "lazyEffect": "off",
+          "strictBooleanExpressions": "off"
+        }
       }
     ]
   },
-  "exclude": ["apps/landing/src"],
+  "exclude": ["apps/landing/src", "tools/oxlint/.canary"],
   "include": [
     "packages/*/src",
     "packages/*/test",
@@ -46,6 +116,8 @@
     "vitest.config.ts",
     "packages/e2e/vitest.config.ts",
     "scripts/*.ts",
-    "packages/engine/drizzle.config.ts"
+    "packages/engine/drizzle.config.ts",
+    "tools/oxlint/**/*.ts",
+    "oxlint.config.ts"
   ]
 }

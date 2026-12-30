@@ -11,6 +11,7 @@ import { useBook } from "@/lib/book";
 import { priceText } from "@/lib/products";
 import { displayUnit } from "@/lib/receipts";
 import { PriceChange } from "./price-change";
+import { present } from "../../lib/present.ts";
 
 export type CompareTo = "previous" | "average";
 
@@ -19,7 +20,7 @@ const COMPARE = [
   { value: "previous", label: "Last purchase" },
 ] as const;
 
-function MoverRow({
+const MoverRow = ({
   mover,
   most,
   color,
@@ -31,10 +32,11 @@ function MoverRow({
   color: string;
   active: boolean;
   onChoose: () => void;
-}) {
+}) => {
   const { format, formatDay } = useBook();
   const shown = displayUnit(mover.unit);
   const money = (price: number) => format(Math.round(price * shown.factor));
+
   return (
     <li>
       <button
@@ -66,10 +68,9 @@ function MoverRow({
       </button>
     </li>
   );
-}
+};
 
-/** What got dearer and cheaper, per unit: the page's first question. A row narrows the table. */
-export function PriceMovers({
+export const PriceMovers = ({
   movers,
   compareTo,
   onCompareTo,
@@ -83,11 +84,12 @@ export function PriceMovers({
   query: string;
   onProduct: (name: string) => void;
   className?: string;
-}) {
+}) => {
   const theme = useChartTheme();
   const { dearer, cheaper, dearerCount, cheaperCount } = movers;
   const most = Math.max(1, ...[...dearer, ...cheaper].map((each) => Math.abs(each.changePct)));
-  const list = (title: string, rows: ReadonlyArray<ProductMover>, count: number, color: string) => (
+
+  const list = (title: string, rows: readonly ProductMover[], count: number, color: string) => (
     <div className="min-w-0">
       <h3 className="flex h-6 items-center justify-between px-1.5 text-xs text-muted-foreground">
         {title}
@@ -104,13 +106,16 @@ export function PriceMovers({
               most={most}
               color={color}
               active={query === mover.name}
-              onChoose={() => onProduct(mover.name)}
+              onChoose={() => {
+                onProduct(mover.name);
+              }}
             />
           ))}
         </ul>
       )}
     </div>
   );
+
   return (
     <div className={cn("grid min-w-0", className)}>
       <InsightCard
@@ -134,11 +139,11 @@ export function PriceMovers({
           <div className="@container">
             <div className="grid gap-x-5 gap-y-2 @2xl:grid-cols-2">
               {list("Dearer", dearer, dearerCount, theme.out)}
-              {list("Cheaper", cheaper, cheaperCount, theme.series[0]!)}
+              {list("Cheaper", cheaper, cheaperCount, present(theme.series[0]))}
             </div>
           </div>
         )}
       </InsightCard>
     </div>
   );
-}
+};

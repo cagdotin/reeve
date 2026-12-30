@@ -16,11 +16,11 @@ const view = {
 } as unknown as BudgetView;
 
 const month = (
-  categories: ReadonlyArray<{ id: string; budgeted: number; spent: number; balance: number }>,
+  categories: readonly { id: string; budgeted: number; spent: number; balance: number }[],
   summary: Record<string, unknown>,
 ) => ({ categories, summary: { type: "envelope", ...summary } }) as unknown as BudgetMonth;
 
-const words = (sentence: ReadonlyArray<{ text?: string; money?: number }>) =>
+const words = (sentence: readonly { text?: string; money?: number }[]) =>
   sentence.map((part) => part.text ?? `<${part.money}>`).join("");
 
 const insight = (at: BudgetMonth) => monthInsight({ view, month: at, day: 4, daysInMonth: 30 });
@@ -36,6 +36,7 @@ describe("monthInsight", () => {
         { toBudget: 0, totalBudgeted: -200, totalSpent: -450 },
       ),
     );
+
     expect(result.verdict).toBe("over budget");
     expect(words(result.sentence)).toBe(
       "2 categories are overspent, led by Fun at <200> over. All of your money has a job.",
@@ -50,6 +51,7 @@ describe("monthInsight", () => {
         totalSpent: -100,
       }),
     );
+
     expect(result.verdict).toBe("under budget");
     expect(words(result.sentence)).toBe(
       "You have spent <100> of the <400> budgeted, 25%, with 26 days to go. <50> is still waiting to be budgeted.",
@@ -75,6 +77,7 @@ describe("categoryPaces", () => {
         {},
       ),
     );
+
     expect(paces).toEqual([
       { id: "food", name: "Food", spent: 50, budgeted: 200, percent: 25, over: false },
     ]);

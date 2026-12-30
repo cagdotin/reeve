@@ -4,16 +4,22 @@ How code is written here, whatever the package.
 
 ## The code is the documentation
 
-A comment signals code that is too complicated or an edge case. Before writing one, try to make it
-unnecessary: a better name, a named type or schema, a smaller function, a structure that makes the
-invalid case impossible.
+Code carries no prose comments. Agents copy comments, and a comment that explains a workaround spreads
+the workaround. Say it in a name, a named type or schema, a smaller function, a structure that makes
+the invalid case impossible, a test, a commit message, or a file in `docs/`.
 
-- Public functions and schemas may get a one-line doc comment when their types do not say enough.
-- What stays: the reason for an edge case or a constraint the code cannot show (a platform or
-  library quirk, or where Actual's behavior forces something odd), in one or two lines.
-- Never narrate the code, leave commented-out code, write changelog comments ("now uses X"), or put
-  phase banners in tests. In a test, the assertion message documents the step.
-- When code changes, delete or fix the comments it made wrong. A stale comment is a bug.
+- Two kinds survive. A tool directive, with its reason inline after `--`:
+  `// oxlint-disable-next-line <rule> -- <reason>`, `// @effect-diagnostics-next-line <rule>:off -- <reason>`,
+  `// @ts-expect-error -- <reason>`. And a one-line `SAFETY:` comment above a type assertion, naming
+  the invariant that makes the assertion safe.
+- Plain JS files may keep JSDoc blocks made only of type tags (`@param {string} command`), because
+  that is their type syntax.
+- In a test, the assertion message documents the step.
+- `oxlint --fix` deletes prose comments. Move anything a comment knows into a name, a test, the commit
+  or `docs/` before running it.
+
+Enforced by: `no-comments/no-comments`, `no-comments/directive-reason`,
+`anti-slop/require-safety-comment-for-type-assertion` (`oxlint.config.ts`), `pnpm lint`
 
 ## Node runs the TypeScript sources
 

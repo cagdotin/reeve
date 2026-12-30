@@ -1,6 +1,7 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowLeftIcon, PanelLeftIcon, SearchIcon } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { ScrollArea } from "@reeve/ui/components/scroll-area";
 import { Kbd } from "@reeve/ui/components/kbd";
@@ -8,7 +9,8 @@ import { cn } from "@reeve/ui/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@reeve/ui/components/tooltip";
 import { useIsMobile } from "@reeve/ui/hooks/use-media-query";
 import { useCommands } from "@/lib/commands";
-import { destinationOf, leadOf, type PageLead } from "@/lib/nav";
+import { destinationOf, leadOf } from "@/lib/nav";
+import type { PageLead } from "@/lib/nav";
 import { sidebarCollapsed } from "@/lib/prefs";
 import { useScrollMemory } from "@/lib/scroll-memory";
 import { AccountScopeMenu } from "@/components/account-scope-menu";
@@ -19,21 +21,21 @@ import { SlotsContext } from "@/components/page-slots";
 import { SectionTabs } from "@/components/section-tabs";
 import { SplitPanelHost } from "@/components/split-panel";
 import { SyncAlert } from "@/components/sync-indicator";
+import { inBackground } from "@/lib/background";
 
-/**
- * The bar's left part keeps to the sidebar's width, less the sidebar's gutter, so the history buttons end
- * where its rows do. Folded, it holds just its controls: a 24px toggle, 24px of search, two 4px gaps and 50px of history.
- */
 const TITLE_BAR_OPEN = "w-62";
+
 const TITLE_BAR_FOLDED = "w-[114px] windowed-mac:w-[190px]";
 
 const startsCollapsed = () => {
   const saved = sidebarCollapsed.get();
+
   return saved === null ? window.innerWidth < 1024 : saved === "1";
 };
 
-function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+const SidebarToggle = ({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) => {
   const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+
   return (
     <Tooltip>
       <TooltipTrigger
@@ -58,10 +60,11 @@ function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: 
       </TooltipPopup>
     </Tooltip>
   );
-}
+};
 
-function SearchButton() {
+const SearchButton = () => {
   const setCommands = useCommands();
+
   return (
     <Tooltip>
       <TooltipTrigger
@@ -71,7 +74,9 @@ function SearchButton() {
             size="icon-xs"
             aria-label="Search and commands"
             className="app-no-drag"
-            onClick={() => setCommands(true)}
+            onClick={() => {
+              setCommands(true);
+            }}
           />
         }
       >
@@ -85,17 +90,9 @@ function SearchButton() {
       </TooltipPopup>
     </Tooltip>
   );
-}
+};
 
-/**
- * The window: a bar across its top that drags it and holds the sidebar's toggle, search and history, the page's
- * tabs or title and what it shows of its tab, and at its end the page's actions and, last, the account scope, a bar across
- * its foot with the connection, and between them the sidebar beside a rounded inset with one scrolling page. A phone has neither bar: a bar of pages runs
- * along its foot and the header's contents open the page, the tabs stuck to its top; whatever else sticks
- * sits under them at `--sticky-top`. The account scope and the tabs belong to the frame and not to a page, so that
- * a menu stays open and the pill keeps sliding when the page under them arrives or changes.
- */
-export function AppFrame({ children }: { children: ReactNode }) {
+export const AppFrame = ({ children }: { children: ReactNode }) => {
   const [title, setTitle] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [context, setContext] = useState<HTMLElement | null>(null);
@@ -105,15 +102,18 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const mobile = useIsMobile();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const page = useRef<HTMLDivElement>(null);
+
   const slots = useMemo(
     () => ({ title, actions, context, layer }),
     [title, actions, context, layer],
   );
+
   const destination = destinationOf(path);
   const lead = leadOf(path);
   const scoped = destination?.scoped === true;
   const layered = destination?.sidebar === true;
   const collapsed = foldedByChoice && !layered;
+
   const toggle = () => {
     sidebarCollapsed.set(collapsed ? "0" : "1");
     setFoldedByChoice(!collapsed);
@@ -201,46 +201,43 @@ export function AppFrame({ children }: { children: ReactNode }) {
       </AppNav>
     </div>
   );
-}
+};
 
-function BackButton({ to }: { to: string }) {
+const BackButton = ({ to }: { to: string }) => {
   const router = useRouter();
+
   return (
     <Button
       variant="ghost"
       size="icon"
       aria-label="Back"
-      onClick={() => void router.navigate({ to })}
+      onClick={() => {
+        inBackground(router.navigate({ to }));
+      }}
     >
       <ArrowLeftIcon />
     </Button>
   );
-}
+};
 
-/**
- * No wrapper around the two: a phone's tabs stick only as children of the page, since a wrapper would scroll
- * away with them. The slot takes the page's title, which shows only beside the arrow.
- */
-function Lead({
+const Lead = ({
   lead,
   onTitleSlot,
 }: {
   lead: PageLead;
   onTitleSlot: (slot: HTMLElement | null) => void;
-}) {
-  return (
-    <>
-      <div
-        className={
-          lead.kind === "back"
-            ? "flex min-w-0 items-center gap-1 app-no-drag max-md:px-2 max-md:pt-2"
-            : "sr-only"
-        }
-      >
-        {lead.kind === "back" && <BackButton to={lead.to} />}
-        <div ref={onTitleSlot} className="contents" />
-      </div>
-      {lead.kind === "tabs" && <SectionTabs destination={lead.destination} />}
-    </>
-  );
-}
+}) => (
+  <>
+    <div
+      className={
+        lead.kind === "back"
+          ? "flex min-w-0 items-center gap-1 app-no-drag max-md:px-2 max-md:pt-2"
+          : "sr-only"
+      }
+    >
+      {lead.kind === "back" && <BackButton to={lead.to} />}
+      <div ref={onTitleSlot} className="contents" />
+    </div>
+    {lead.kind === "tabs" && <SectionTabs destination={lead.destination} />}
+  </>
+);

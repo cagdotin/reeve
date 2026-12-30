@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { theme as themePref } from "@/lib/prefs";
 
 export type Theme = "light" | "dark" | "system";
@@ -12,7 +13,7 @@ interface ThemeState {
 const ThemeContext = createContext<ThemeState>({
   theme: "system",
   resolvedTheme: "light",
-  setTheme: () => {},
+  setTheme: (): void => undefined,
 });
 
 export const useTheme = () => useContext(ThemeContext);
@@ -21,19 +22,26 @@ const media = () => window.matchMedia("(prefers-color-scheme: dark)");
 
 const stored = (): Theme => {
   const value = themePref.get();
+
   return value === "light" || value === "dark" ? value : "system";
 };
 
-/** Follows the OS unless the user picked light or dark; toggles the `dark` class on <html>. */
-export function ThemeProvider({ children }: { children: ReactNode }) {
+export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const [theme, setThemeState] = useState<Theme>(stored);
   const [systemDark, setSystemDark] = useState(() => media().matches);
 
   useEffect(() => {
     const query = media();
-    const onChange = () => setSystemDark(query.matches);
+
+    const onChange = () => {
+      setSystemDark(query.matches);
+    };
+
     query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
+
+    return () => {
+      query.removeEventListener("change", onChange);
+    };
   }, []);
 
   const resolvedTheme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
@@ -60,4 +68,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 
   return <ThemeContext value={value}>{children}</ThemeContext>;
-}
+};

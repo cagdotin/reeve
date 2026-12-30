@@ -5,7 +5,8 @@ import { budgetAnalysisReport } from "./budget-analysis.ts";
 import { calendarReport } from "./calendar.ts";
 import { cashFlowReport } from "./cash-flow.ts";
 import { crossoverReport } from "./crossover.ts";
-import { DEFAULT_DEFINITION, runCustomReport, type Definition } from "./custom.ts";
+import { DEFAULT_DEFINITION, runCustomReport } from "./custom.ts";
+import type { Definition } from "./custom.ts";
 import {
   addPageWidget,
   addWidget,
@@ -52,7 +53,6 @@ const defined = <T extends object>(fields: T): Partial<T> =>
     Object.entries(fields).filter(([, value]) => value !== undefined),
   ) as Partial<T>;
 
-/** Reports, the dashboard, custom reports and tags. */
 export const reportHandlers = {
   list_saved_reports: (book) => listSavedReports(book),
   get_saved_report: (book, input) => savedReportInfo(book, input.id),
@@ -76,7 +76,9 @@ export const reportHandlers = {
       id === undefined
         ? DEFAULT_DEFINITION()
         : (({ id: _id, name: _name, ...definition }) => definition)(customReportOf(book, id));
+
     const saved = id === undefined ? undefined : savedReportOf(book, id).definition.scope.accounts;
+
     return runCustomReport(book, { ...base, ...defined(fields) }, scope ?? saved);
   },
   crossover_report: (book, input) => crossoverReport(book, input),

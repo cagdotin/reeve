@@ -1,6 +1,5 @@
 import type { BudgetAnalysisReport } from "@reeve/contract/catalog";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
 import {
   Bar,
   CartesianGrid,
@@ -15,11 +14,13 @@ import { Money } from "@/components/money";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { categoryAxis, gridProps, valueAxis } from "./axes";
-import { Headline, WidgetQuery, type WidgetBodyProps } from "./card-body";
+import { Headline, WidgetQuery } from "./card-body";
+import type { WidgetBodyProps } from "./card-body";
 import { ChartBox, ChartLegend } from "./chart-parts";
 import { slot, useChartTheme } from "./chart-theme";
 import { budgetAnalysisInput } from "./inputs";
-import { intervalLabel, rangeLabel, type BudgetAnalysisMeta } from "./meta";
+import { intervalLabel, rangeLabel } from "./meta";
+import type { BudgetAnalysisMeta } from "./meta";
 import { seriesTooltip } from "./series-tooltip";
 
 const NAMES = {
@@ -29,11 +30,7 @@ const NAMES = {
   balance: "Balance",
 };
 
-/**
- * Per month what was budgeted, spent and reset as overspending, as bars or lines, with the running
- * balance as a line.
- */
-export function BudgetAnalysisGraph({
+export const BudgetAnalysisGraph = ({
   report,
   graphType = "Bar",
   showBalance = true,
@@ -49,8 +46,9 @@ export function BudgetAnalysisGraph({
   compact?: boolean | undefined;
   fetching?: boolean | undefined;
   className?: string | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
+
   const series = balanceOnly
     ? []
     : ([
@@ -58,10 +56,11 @@ export function BudgetAnalysisGraph({
         ["spent", theme.out],
         ["overspendingAdjustment", slot(theme, 1)],
       ] as const);
-  const names: Record<string, string> = {
-    ...Object.fromEntries(series.map(([key]) => [key, NAMES[key]])),
-    ...(showBalance ? { balance: NAMES.balance } : {}),
-  };
+
+  const names: Record<string, string> = showBalance
+    ? { ...Object.fromEntries(series.map(([key]) => [key, NAMES[key]])), balance: NAMES.balance }
+    : Object.fromEntries(series.map(([key]) => [key, NAMES[key]]));
+
   return (
     <div className={className ?? "grid h-80 grid-rows-[auto_1fr] gap-2"}>
       {compact ? (
@@ -134,15 +133,16 @@ export function BudgetAnalysisGraph({
       </ChartBox>
     </div>
   );
-}
+};
 
-/** The dashboard card: the ending balance over the chart. */
-export function BudgetAnalysisBody({ meta }: WidgetBodyProps<BudgetAnalysisMeta>) {
+export const BudgetAnalysisBody = ({ meta }: WidgetBodyProps<BudgetAnalysisMeta>) => {
   const { id: book } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "budget_analysis_report", budgetAnalysisInput(meta)),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -162,4 +162,4 @@ export function BudgetAnalysisBody({ meta }: WidgetBodyProps<BudgetAnalysisMeta>
       )}
     </WidgetQuery>
   );
-}
+};

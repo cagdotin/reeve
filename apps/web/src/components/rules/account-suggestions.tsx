@@ -18,13 +18,18 @@ import { useBook } from "@/lib/book";
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-/** Rules worth making on account numbers from bank lines, each in one click (docs/rules/bank.md). */
-export function AccountSuggestions() {
+export const AccountSuggestions = () => {
   const { id: book } = useBook();
+
   const suggestions =
     useQuery(bookQuery(book, "suggest_account_rules", {})).data?.suggestions ?? [];
+
   const [open, setOpen] = useState(false);
-  if (suggestions.length === 0 && !open) return null;
+
+  if (suggestions.length === 0 && !open) {
+    return null;
+  }
+
   return (
     <>
       {suggestions.length > 0 && (
@@ -32,7 +37,12 @@ export function AccountSuggestions() {
           variant="info"
           title={`${plural(suggestions.length, "account number")} worth a rule`}
           action={
-            <Button variant="ghost" onClick={() => setOpen(true)}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
               Review
             </Button>
           }
@@ -65,15 +75,16 @@ export function AccountSuggestions() {
       </Dialog>
     </>
   );
-}
+};
 
-function Suggested({ suggestion }: { suggestion: AccountSuggestion }) {
+const Suggested = ({ suggestion }: { suggestion: AccountSuggestion }) => {
   const { id: book } = useBook();
   const accept = useBookMutation(book, "accept_account_suggestion");
   const dismiss = useBookMutation(book, "dismiss_account_suggestion");
   const { accountNumber } = suggestion;
   const transfer = suggestion.kind === "transfer";
   const target = transfer ? suggestion.account.name : suggestion.payee.name;
+
   return (
     <section
       aria-label={`Account ${accountNumber}`}
@@ -91,18 +102,22 @@ function Suggested({ suggestion }: { suggestion: AccountSuggestion }) {
         <Button
           variant="ghost"
           loading={dismiss.isPending}
-          onClick={() => dismiss.mutate({ accountNumber })}
+          onClick={() => {
+            dismiss.mutate({ accountNumber });
+          }}
         >
           Dismiss
         </Button>
         <Button
           variant="outline"
           loading={accept.isPending}
-          onClick={() => accept.mutate({ accountNumber })}
+          onClick={() => {
+            accept.mutate({ accountNumber });
+          }}
         >
           {transfer ? `Make transfers to ${target}` : `Rule: always ${target}`}
         </Button>
       </div>
     </section>
   );
-}
+};

@@ -25,7 +25,7 @@ does what today is described in [architecture](../architecture.md).
 - Put a rule both the engine and the browser need once, as plain code in a `@reeve/contract`
   module (`rules.ts`, `receipts.ts`, `targets.ts`, `monte-carlo.ts`), never copied.
 
-Enforced by: `.oxlintrc.json` `no-restricted-imports` (`packages/contract/src/**`,
+Enforced by: `oxlint.config.ts` `no-restricted-imports` (`packages/contract/src/**`,
 `packages/ui/src/**`, `packages/engine/src/**`)
 
 ## The browser bundle never holds the engine
@@ -37,7 +37,7 @@ Drizzle or Node modules: it reads and writes through the server. It may import a
 Use Effect in the browser where it replaces hand-written code (state machines, retries, validating
 with the contract's schemas). It costs about 15 KB gzipped, 28 KB with Schema and Stream.
 
-Enforced by: `.oxlintrc.json` (`apps/web/src/**` and `apps/desktop/src/preload.ts`; `apps/landing`
+Enforced by: `oxlint.config.ts` (`apps/web/src/**` and `apps/desktop/src/preload.ts`; `apps/landing`
 is not covered)
 
 ## A book is one SQLite file, read through Drizzle

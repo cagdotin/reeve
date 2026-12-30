@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { widgetState } from "./widget-state";
 
 const failure = new Error("Server unavailable");
-const noRows = (rows: ReadonlyArray<number>) => rows.length === 0;
+
+const noRows = (rows: readonly number[]) => rows.length === 0;
 
 describe("widgetState", () => {
   it("waits while nothing has loaded", () => {

@@ -6,7 +6,6 @@ import {
   FileTextIcon,
   FolderIcon,
   FolderKanbanIcon,
-  type LucideIcon,
   MessageSquareIcon,
   PanelLeftCloseIcon,
   PanelLeftIcon,
@@ -21,6 +20,7 @@ import {
   ThumbsUpIcon,
   XIcon,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { AnimatePresence, LayoutGroup, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@reeve/ui/components/avatar";
@@ -31,9 +31,9 @@ import {
   ComposerActions,
   ComposerInput,
   ComposerSubmit,
-  type ComposerValue,
   getComposerText,
 } from "@landing/components/ui/composer";
+import type { ComposerValue } from "@landing/components/ui/composer";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@reeve/ui/components/input-group";
 import { ScrollArea } from "@reeve/ui/components/scroll-area";
 import { SegmentedControl, SegmentedControlItem } from "@reeve/ui/components/segmented-control";
@@ -92,45 +92,59 @@ export interface AssistantAppProps {
 }
 
 type Status = "thinking" | "streaming" | "done";
+
 type LiveMessage = AssistantMessage & { status: Status; full?: string };
+
 type LiveChat = Omit<AssistantChat, "messages"> & { messages: LiveMessage[] };
 
 const press =
   "transition-[scale,box-shadow,background-color] duration-150 ease-out active:scale-[0.97]";
+
 const cardPress =
   "transition-[background-color,box-shadow,scale] duration-150 ease-out active:scale-[0.98]";
+
 const iconHit =
   "after:absolute after:-inset-y-1 after:inset-x-0 transition-[scale,background-color] duration-150 ease-out active:scale-[0.94]";
 
-function fileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
+const fileSize = (bytes: number) => {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
 
-function AttachmentChip({ file, onRemove }: { file: AssistantAttachment; onRemove?: () => void }) {
-  return (
-    <span className="inline-flex h-7 max-w-48 items-center gap-1.5 rounded-lg border bg-background ps-2 pe-1 text-xs dark:bg-input/32">
-      <FileTextIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="truncate font-medium">{file.name}</span>
-      {file.size ? (
-        <span className="shrink-0 text-muted-foreground tabular-nums">{file.size}</span>
-      ) : null}
-      {onRemove ? (
-        <button
-          aria-label={`Remove ${file.name}`}
-          className="relative flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none transition-colors after:absolute after:-inset-1.5 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={onRemove}
-          type="button"
-        >
-          <XIcon className="size-3" />
-        </button>
-      ) : (
-        <span className="w-1" />
-      )}
-    </span>
-  );
-}
+  if (bytes < 1024 * 1024) {
+    return `${Math.round(bytes / 1024)} KB`;
+  }
+
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+};
+
+const AttachmentChip = ({
+  file,
+  onRemove,
+}: {
+  file: AssistantAttachment;
+  onRemove?: () => void;
+}) => (
+  <span className="inline-flex h-7 max-w-48 items-center gap-1.5 rounded-lg border bg-background ps-2 pe-1 text-xs dark:bg-input/32">
+    <FileTextIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+    <span className="truncate font-medium">{file.name}</span>
+    {file.size !== undefined && file.size !== "" ? (
+      <span className="shrink-0 text-muted-foreground tabular-nums">{file.size}</span>
+    ) : null}
+    {onRemove ? (
+      <button
+        aria-label={`Remove ${file.name}`}
+        className="relative flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none transition-colors after:absolute after:-inset-1.5 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onRemove}
+        type="button"
+      >
+        <XIcon className="size-3" />
+      </button>
+    ) : (
+      <span className="w-1" />
+    )}
+  </span>
+);
 
 const tones: Record<AssistantTone, { dot: string; tile: string }> = {
   1: { dot: "bg-orange-500", tile: "bg-orange-500/12 text-orange-700 dark:text-orange-300" },
@@ -140,29 +154,33 @@ const tones: Record<AssistantTone, { dot: string; tile: string }> = {
   5: { dot: "bg-rose-500", tile: "bg-rose-500/12 text-rose-700 dark:text-rose-300" },
 };
 
-function defaultReply(prompt: string, project?: AssistantProject) {
+const defaultReply = (prompt: string, project?: AssistantProject) => {
   const where = project ? ` using what's in **${project.name}**` : "";
-  return `Here's a first pass${where}.\n\n**How I'd approach it**\n1. Pin down the goal and who it's for.\n2. Gather the two or three facts that matter most.\n3. Draft, then cut anything that doesn't move the reader.\n\nTell me more about "${prompt.slice(0, 60)}" and I'll turn this into a full draft.`;
-}
 
-function titleFrom(prompt: string) {
-  const words = prompt.trim().replace(/\s+/g, " ").split(" ");
+  return `Here's a first pass${where}.\n\n**How I'd approach it**\n1. Pin down the goal and who it's for.\n2. Gather the two or three facts that matter most.\n3. Draft, then cut anything that doesn't move the reader.\n\nTell me more about "${prompt.slice(0, 60)}" and I'll turn this into a full draft.`;
+};
+
+const titleFrom = (prompt: string) => {
+  const words = prompt.trim().replaceAll(/\s+/gu, " ").split(" ");
+
   const head = words
     .slice(0, 6)
     .join(" ")
-    .replace(/[.,;:!?]+$/, "");
-  return head.charAt(0).toUpperCase() + head.slice(1) + (words.length > 6 ? "…" : "");
-}
+    .replace(/[.,;:!?]+$/u, "");
 
-function toLive(
+  return head.charAt(0).toUpperCase() + head.slice(1) + (words.length > 6 ? "…" : "");
+};
+
+const toLive = (
   chats: AssistantChat[],
   defaultChatId: string | undefined,
   reply: AssistantAppProps["reply"],
   projects: AssistantProject[],
-) {
-  return chats.map<LiveChat>((chat) => {
+) =>
+  chats.map<LiveChat>((chat) => {
     const messages: LiveMessage[] = (chat.messages ?? []).map((m) => ({ ...m, status: "done" }));
     const last = messages.at(-1);
+
     if (chat.id === defaultChatId && last?.role === "user") {
       const project = projects.find((p) => p.id === chat.projectId);
       messages.push({
@@ -173,82 +191,118 @@ function toLive(
         full: (reply ?? defaultReply)(last.content, project),
       });
     }
+
     return { ...chat, messages };
   });
-}
 
-function Inline({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+(?:\*\*|$)|`[^`]+`)/g).filter(Boolean);
+const Inline = ({ text }: { text: string }) => {
+  const parts = text.split(/(?<span>\*\*[^*]+(?:\*\*|$)|`[^`]+`)/gu).filter(Boolean);
+
   return (
     <>
-      {parts.map((part, i) =>
-        part.startsWith("**") ? (
-          <strong className="font-medium text-foreground" key={i}>
-            {part.replace(/\*\*/g, "")}
-          </strong>
-        ) : part.startsWith("`") && part.endsWith("`") && part.length > 1 ? (
-          <code className="rounded-md bg-muted px-1 py-0.5 font-mono text-[0.8125rem]" key={i}>
-            {part.slice(1, -1)}
-          </code>
-        ) : (
-          <span key={i}>{part}</span>
-        ),
-      )}
+      {parts.map((part, i) => {
+        if (part.startsWith("**")) {
+          return (
+            <strong className="font-medium text-foreground" key={i}>
+              {part.replaceAll("**", "")}
+            </strong>
+          );
+        }
+
+        if (part.startsWith("`") && part.endsWith("`") && part.length > 1) {
+          return (
+            <code className="rounded-md bg-muted px-1 py-0.5 font-mono text-[0.8125rem]" key={i}>
+              {part.slice(1, -1)}
+            </code>
+          );
+        }
+
+        return <span key={i}>{part}</span>;
+      })}
     </>
   );
-}
+};
 
 type Block =
   | { kind: "p"; text: string }
   | { kind: "ul" | "ol"; items: string[] }
   | { kind: "code"; text: string };
 
-function parse(src: string): Block[] {
+const listItemPattern = /^(?:(?<bullet>[-*])|\d+\.) (?<text>.*)/u;
+
+const listItem = (line: string): { kind: "ul" | "ol"; text: string } | undefined => {
+  const match = listItemPattern.exec(line);
+
+  if (match === null) {
+    return undefined;
+  }
+
+  return { kind: match.groups?.bullet === undefined ? "ol" : "ul", text: match.groups?.text ?? "" };
+};
+
+const parse = (src: string): Block[] => {
   const blocks: Block[] = [];
-  const lines = src.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (line.startsWith("```")) {
-      const body: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i].startsWith("```")) body.push(lines[i++]);
-      blocks.push({ kind: "code", text: body.join("\n") });
+  let code: string[] | null = null;
+
+  for (const line of src.split("\n")) {
+    const fence = line.startsWith("```");
+
+    if (code !== null) {
+      if (fence) {
+        blocks.push({ kind: "code", text: code.join("\n") });
+        code = null;
+      } else {
+        code.push(line);
+      }
+
       continue;
     }
-    const ul = line.match(/^[-*] (.*)/);
-    const ol = line.match(/^\d+\. (.*)/);
+
+    if (fence) {
+      code = [];
+      continue;
+    }
+
+    const item = listItem(line);
     const prev = blocks.at(-1);
-    if (ul || ol) {
-      const kind = ul ? "ul" : "ol";
-      const text = (ul ?? ol)?.[1] ?? "";
-      if (prev && prev.kind === kind) prev.items.push(text);
-      else blocks.push({ kind, items: [text] });
-    } else if (line.trim()) {
+
+    if (item !== undefined) {
+      if (prev !== undefined && prev.kind === item.kind) {
+        prev.items.push(item.text);
+      } else {
+        blocks.push({ kind: item.kind, items: [item.text] });
+      }
+    } else if (line.trim() !== "") {
       blocks.push({ kind: "p", text: line });
     }
   }
+
+  if (code !== null) {
+    blocks.push({ kind: "code", text: code.join("\n") });
+  }
+
   return blocks;
-}
+};
 
-function Caret() {
-  return (
-    <motion.span
-      animate={{ opacity: [1, 0.25, 1] }}
-      aria-hidden
-      className="ms-0.5 inline-block size-2 translate-y-[-1px] rounded-full bg-foreground align-middle"
-      transition={{ duration: 0.9, repeat: Number.POSITIVE_INFINITY }}
-    />
-  );
-}
+const Caret = () => (
+  <motion.span
+    animate={{ opacity: [1, 0.25, 1] }}
+    aria-hidden
+    className="ms-0.5 inline-block size-2 translate-y-[-1px] rounded-full bg-foreground align-middle"
+    transition={{ duration: 0.9, repeat: Number.POSITIVE_INFINITY }}
+  />
+);
 
-function Markdown({ text, caret }: { text: string; caret?: boolean }) {
+const Markdown = ({ text, caret }: { text: string; caret?: boolean }) => {
   const blocks = parse(text);
   const lastIndex = blocks.length - 1;
+
   return (
     <div className="space-y-3 text-foreground/90 text-sm leading-6">
       {blocks.map((b, i) => {
-        const tail = caret && i === lastIndex ? <Caret /> : null;
-        if (b.kind === "code")
+        const tail = caret === true && i === lastIndex ? <Caret /> : null;
+
+        if (b.kind === "code") {
           return (
             <pre
               className="overflow-x-auto rounded-xl border bg-muted/60 px-3.5 py-3 font-mono text-xs leading-5"
@@ -258,14 +312,19 @@ function Markdown({ text, caret }: { text: string; caret?: boolean }) {
               {tail}
             </pre>
           );
-        if (b.kind === "p")
+        }
+
+        if (b.kind === "p") {
           return (
             <p key={i}>
               <Inline text={b.text} />
               {tail}
             </p>
           );
+        }
+
         const List = b.kind === "ul" ? "ul" : "ol";
+
         return (
           <List
             className={cn(
@@ -283,55 +342,61 @@ function Markdown({ text, caret }: { text: string; caret?: boolean }) {
           </List>
         );
       })}
-      {caret && blocks.length === 0 ? <Caret /> : null}
+      {caret === true && blocks.length === 0 ? <Caret /> : null}
     </div>
   );
-}
+};
 
-function AssistantMark({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground",
-        className,
-      )}
-    >
-      <SparklesIcon className="size-3.5" />
+const AssistantMark = ({ className }: { className?: string }) => (
+  <span
+    aria-hidden
+    className={cn(
+      "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground",
+      className,
+    )}
+  >
+    <SparklesIcon className="size-3.5" />
+  </span>
+);
+
+const Thinking = ({ reduce }: { reduce: boolean | null }) => (
+  <div className="flex h-7 items-center gap-2 text-muted-foreground text-sm">
+    <span>Thinking</span>
+    <span className="flex gap-1">
+      {[0, 1, 2].map((i) => (
+        <motion.span
+          animate={{ opacity: [0.25, 1, 0.25], y: [0, -2, 0] }}
+          className="size-1 rounded-full bg-muted-foreground"
+          key={i}
+          transition={{ duration: 0.9, repeat: Number.POSITIVE_INFINITY, delay: i * 0.15 }}
+        />
+      ))}
     </span>
-  );
-}
+  </div>
+);
 
-function Thinking({ reduce }: { reduce: boolean | null }) {
-  return (
-    <div className="flex h-7 items-center gap-2 text-muted-foreground text-sm">
-      <span>Thinking</span>
-      <span className="flex gap-1">
-        {[0, 1, 2].map((i) => (
-          <motion.span
-            animate={{ opacity: [0.25, 1, 0.25], y: [0, -2, 0] }}
-            className="size-1 rounded-full bg-muted-foreground"
-            key={i}
-            transition={{ duration: 0.9, repeat: Number.POSITIVE_INFINITY, delay: i * 0.15 }}
-          />
-        ))}
-      </span>
-    </div>
-  );
-}
-
-function MessageActions({ text, onRetry }: { text: string; onRetry?: () => void }) {
+const MessageActions = ({ text, onRetry }: { text: string; onRetry?: () => void }) => {
   const [copied, setCopied] = useState(false);
   const [vote, setVote] = useState<"up" | "down" | null>(null);
   useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1400);
-    return () => clearTimeout(t);
+    if (!copied) {
+      return (): void => undefined;
+    }
+
+    const t = setTimeout(() => {
+      setCopied(false);
+    }, 1400);
+
+    return () => {
+      clearTimeout(t);
+    };
   }, [copied]);
+
   const copy = () => {
-    navigator.clipboard?.writeText(text).catch(() => {});
+    navigator.clipboard?.writeText(text).catch((): void => undefined);
     setCopied(true);
   };
+
   return (
     <motion.div
       animate={{ opacity: 1 }}
@@ -352,7 +417,9 @@ function MessageActions({ text, onRetry }: { text: string; onRetry?: () => void 
         aria-label="Good reply"
         aria-pressed={vote === "up"}
         className={cn(iconHit, vote === "up" && "bg-accent text-foreground")}
-        onClick={() => setVote(vote === "up" ? null : "up")}
+        onClick={() => {
+          setVote(vote === "up" ? null : "up");
+        }}
         size="icon-xs"
         variant="ghost"
       >
@@ -362,7 +429,9 @@ function MessageActions({ text, onRetry }: { text: string; onRetry?: () => void 
         aria-label="Bad reply"
         aria-pressed={vote === "down"}
         className={cn(iconHit, vote === "down" && "bg-accent text-foreground")}
-        onClick={() => setVote(vote === "down" ? null : "down")}
+        onClick={() => {
+          setVote(vote === "down" ? null : "down");
+        }}
         size="icon-xs"
         variant="ghost"
       >
@@ -381,9 +450,9 @@ function MessageActions({ text, onRetry }: { text: string; onRetry?: () => void 
       ) : null}
     </motion.div>
   );
-}
+};
 
-export function AssistantApp({
+export const AssistantApp = ({
   productName = "Assistant",
   user = { name: "You", initials: "Y" },
   greeting = "Welcome back",
@@ -393,7 +462,7 @@ export function AssistantApp({
   defaultChatId,
   reply = defaultReply,
   className,
-}: AssistantAppProps) {
+}: AssistantAppProps) => {
   const reduce = useReducedMotion();
   const uid = useId();
   const [projectList, setProjectList] = useState(projects);
@@ -402,13 +471,17 @@ export function AssistantApp({
   const [files, setFiles] = useState<(AssistantAttachment & { id: string })[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
+
   const [chats, setChats] = useState<LiveChat[]>(() =>
     toLive(initialChats, defaultChatId, reply, projects),
   );
+
   const [activeId, setActiveId] = useState<string | null>(defaultChatId ?? null);
+
   const [scopeId, setScopeId] = useState<string | null>(
     () => initialChats.find((c) => c.id === defaultChatId)?.projectId ?? null,
   );
+
   const [view, setView] = useState<"chats" | "projects">("chats");
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -421,12 +494,14 @@ export function AssistantApp({
 
   const active = chats.find((c) => c.id === activeId) ?? null;
   const scope = projectList.find((p) => p.id === (active?.projectId ?? scopeId)) ?? null;
+
   const live = chats
     .flatMap((c) => c.messages.map((m) => ({ chatId: c.id, m })))
     .find(({ m }) => m.status !== "done");
+
   const busy = Boolean(live);
 
-  const patchMessage = (chatId: string, msgId: string, fn: (m: LiveMessage) => LiveMessage) =>
+  const patchMessage = (chatId: string, msgId: string, fn: (m: LiveMessage) => LiveMessage) => {
     setChats((cs) =>
       cs.map((c) =>
         c.id === chatId
@@ -434,48 +509,69 @@ export function AssistantApp({
           : c,
       ),
     );
+  };
 
   useEffect(() => {
-    if (!live) return;
-    const { chatId, m } = live;
-    if (m.status === "thinking") {
+    const subscribe = (current: { chatId: string; m: LiveMessage }) => {
+      const { chatId, m } = current;
+
+      if (m.status === "thinking") {
+        const t = setTimeout(() => {
+          patchMessage(chatId, m.id, (x) => ({ ...x, status: "streaming" }));
+        }, 700);
+
+        return () => {
+          clearTimeout(t);
+        };
+      }
+
+      const full = m.full ?? "";
+
       const t = setTimeout(
-        () => patchMessage(chatId, m.id, (x) => ({ ...x, status: "streaming" })),
-        700,
+        () => {
+          patchMessage(chatId, m.id, (x) => {
+            const rest = full.slice(x.content.length);
+            const step = /^\s*\S+\s*(?:\S+\s*)?/u.exec(rest)?.[0] ?? rest;
+            const content = x.content + step;
+
+            return content.length >= full.length
+              ? { id: x.id, role: x.role, content: full, status: "done" }
+              : { ...x, content };
+          });
+        },
+        reduce === true ? 12 : 34,
       );
-      return () => clearTimeout(t);
-    }
-    const full = m.full ?? "";
-    const t = setTimeout(
-      () =>
-        patchMessage(chatId, m.id, (x) => {
-          const rest = full.slice(x.content.length);
-          const step = rest.match(/^\s*\S+\s*(\S+\s*)?/)?.[0] ?? rest;
-          const content = x.content + step;
-          return content.length >= full.length
-            ? { id: x.id, role: x.role, content: full, status: "done" }
-            : { ...x, content };
-        }),
-      reduce ? 12 : 34,
-    );
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+      return () => {
+        clearTimeout(t);
+      };
+    };
+
+    return !live ? undefined : subscribe(live);
   }, [live?.m.status, live?.m.content, live?.m.id]);
 
   const following = view === "chats" && Boolean(active);
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el && following && pinned.current) el.scrollTop = el.scrollHeight;
+
+    if (el && following && pinned.current) {
+      el.scrollTop = el.scrollHeight;
+    }
   });
 
   useLayoutEffect(() => {
     pinned.current = true;
-    if (scrollRef.current)
+
+    if (scrollRef.current) {
       scrollRef.current.scrollTop = following ? scrollRef.current.scrollHeight : 0;
+    }
   }, [activeId, view, following]);
 
   useEffect(() => {
-    if (!focusAfterSend.current) return;
+    if (!focusAfterSend.current) {
+      return;
+    }
+
     focusAfterSend.current = false;
     composerRef.current
       ?.querySelector<HTMLElement>("[data-slot=composer-input]")
@@ -484,19 +580,24 @@ export function AssistantApp({
 
   const send = (raw: string) => {
     const text = raw.trim();
-    if (!text || busy) return;
+
+    if (!text || busy) {
+      return;
+    }
+
     const stamp = Date.now().toString(36);
-    const attachments = files.map(({ name, size }) => ({ name, size }));
+
+    const attachments = files.map(({ name, size }): AssistantAttachment =>
+      size === undefined ? { name } : { name, size },
+    );
+
     const read = attachments.length
       ? `I've read ${attachments.map((f) => `**${f.name}**`).join(" and ")}.\n\n`
       : "";
-    const user: LiveMessage = {
-      id: `u-${stamp}`,
-      role: "user",
-      content: text,
-      attachments: attachments.length ? attachments : undefined,
-      status: "done",
-    };
+
+    const sent: LiveMessage = { id: `u-${stamp}`, role: "user", content: text, status: "done" };
+    const user: LiveMessage = attachments.length > 0 ? { ...sent, attachments } : sent;
+
     const answer: LiveMessage = {
       id: `a-${stamp}`,
       role: "assistant",
@@ -504,24 +605,27 @@ export function AssistantApp({
       status: "thinking",
       full: read + reply(text, scope ?? undefined),
     };
+
     if (active) {
       setChats((cs) =>
         cs.map((c) => (c.id === active.id ? { ...c, messages: [...c.messages, user, answer] } : c)),
       );
     } else {
       const id = `c-${stamp}`;
-      setChats((cs) => [
-        {
-          id,
-          title: titleFrom(text),
-          group: "Today",
-          projectId: scope?.id,
-          messages: [user, answer],
-        },
-        ...cs,
-      ]);
+
+      const started: LiveChat = {
+        id,
+        title: titleFrom(text),
+        group: "Today",
+        messages: [user, answer],
+      };
+
+      const chat: LiveChat = scope === null ? started : { ...started, projectId: scope.id };
+
+      setChats((cs) => [chat, ...cs]);
       setActiveId(id);
     }
+
     setDraft([]);
     setFiles([]);
     pinned.current = true;
@@ -529,7 +633,10 @@ export function AssistantApp({
   };
 
   const stop = () => {
-    if (!live) return;
+    if (!live) {
+      return;
+    }
+
     patchMessage(live.chatId, live.m.id, (x) => ({
       id: x.id,
       role: x.role,
@@ -540,7 +647,11 @@ export function AssistantApp({
 
   const retry = (chatId: string, msgId: string) => {
     const chat = chats.find((c) => c.id === chatId);
-    if (!chat || busy) return;
+
+    if (!chat || busy) {
+      return;
+    }
+
     const index = chat.messages.findIndex((m) => m.id === msgId);
     const prompt = chat.messages.slice(0, index).findLast((m) => m.role === "user")?.content ?? "";
     const project = projectList.find((p) => p.id === chat.projectId);
@@ -569,25 +680,34 @@ export function AssistantApp({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+
     return q ? chats.filter((c) => c.title.toLowerCase().includes(q)) : chats;
   }, [chats, query]);
+
   const groups = useMemo(() => {
     const map = new Map<string, LiveChat[]>();
+
     for (const c of filtered) {
       const g = c.group ?? "Recent";
       map.set(g, [...(map.get(g) ?? []), c]);
     }
+
     return [...map.entries()];
   }, [filtered]);
+
   const chatCount = (projectId: string) => chats.filter((c) => c.projectId === projectId).length;
 
   const attach = (list: FileList | null) => {
-    if (!list?.length) return;
-    const picked = Array.from(list).map((f, i) => ({
+    if (!list?.length) {
+      return;
+    }
+
+    const picked = [...list].map((f, i) => ({
       id: `${Date.now().toString(36)}-${i}-${f.name}`,
       name: f.name,
       size: fileSize(f.size),
     }));
+
     setFiles((prev) => [...prev, ...picked].slice(0, 5));
   };
 
@@ -595,23 +715,30 @@ export function AssistantApp({
     const name = newName.trim();
     setCreating(false);
     setNewName("");
-    if (!name) return;
+
+    if (!name) {
+      return;
+    }
+
     const id = `p-${Date.now().toString(36)}`;
     const used = (t: AssistantTone) => projectList.filter((p) => (p.tone ?? 1) === t).length;
+
     const tone = ([1, 2, 3, 4, 5] as AssistantTone[]).reduce((best, t) =>
       used(t) < used(best) ? t : best,
     );
+
     setProjectList((list) => [...list, { id, name, tone, files: 0, updated: "Just now" }]);
     newChat(id);
   };
 
   useEffect(() => {
-    if (drawer) drawerClose.current?.focus();
+    if (drawer) {
+      drawerClose.current?.focus();
+    }
   }, [drawer]);
 
-  const spring = reduce
-    ? { duration: 0 }
-    : { type: "spring" as const, stiffness: 420, damping: 36 };
+  const spring =
+    reduce === true ? { duration: 0 } : { type: "spring" as const, stiffness: 420, damping: 36 };
 
   const sidebar = (inDrawer: boolean) => (
     <div className="flex h-full w-64 flex-col">
@@ -623,7 +750,9 @@ export function AssistantApp({
         {inDrawer ? (
           <Button
             aria-label="Close sidebar"
-            onClick={() => setDrawer(false)}
+            onClick={() => {
+              setDrawer(false);
+            }}
             ref={drawerClose}
             size="icon"
             variant="ghost"
@@ -633,7 +762,9 @@ export function AssistantApp({
         ) : (
           <Button
             aria-label="Collapse sidebar"
-            onClick={() => setCollapsed(true)}
+            onClick={() => {
+              setCollapsed(true);
+            }}
             size="icon"
             variant="ghost"
           >
@@ -644,7 +775,9 @@ export function AssistantApp({
       <div className="space-y-2 px-2.5 pb-2">
         <Button
           className={cn("w-full justify-start", press)}
-          onClick={() => newChat(null)}
+          onClick={() => {
+            newChat(null);
+          }}
           variant="outline"
         >
           <SquarePenIcon />
@@ -656,7 +789,9 @@ export function AssistantApp({
           </InputGroupAddon>
           <InputGroupInput
             aria-label="Search chats"
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+            }}
             placeholder="Search chats"
             type="search"
             value={query}
@@ -685,6 +820,7 @@ export function AssistantApp({
               <ul className="space-y-px">
                 {projectList.map((p) => {
                   const on = view === "chats" && !active && scopeId === p.id;
+
                   return (
                     <li key={p.id}>
                       <button
@@ -693,7 +829,9 @@ export function AssistantApp({
                           "relative flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
                           on ? "font-medium text-foreground" : "text-foreground/80",
                         )}
-                        onClick={() => newChat(p.id)}
+                        onClick={() => {
+                          newChat(p.id);
+                        }}
                         type="button"
                       >
                         {on ? (
@@ -726,13 +864,14 @@ export function AssistantApp({
                   {list.map((c) => {
                     const on = view === "chats" && c.id === activeId;
                     const streaming = c.messages.some((m) => m.status !== "done");
+
                     return (
                       <motion.li
                         animate={{ opacity: 1, height: "auto" }}
                         exit={{ opacity: 0, height: 0 }}
                         initial={{ opacity: 0, height: 0 }}
                         key={c.id}
-                        layout={reduce ? false : "position"}
+                        layout={reduce === true ? false : "position"}
                         transition={spring}
                       >
                         <button
@@ -741,7 +880,9 @@ export function AssistantApp({
                             "relative flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
                             on ? "font-medium text-foreground" : "text-foreground/80",
                           )}
-                          onClick={() => openChat(c.id)}
+                          onClick={() => {
+                            openChat(c.id);
+                          }}
                           type="button"
                         >
                           {on ? (
@@ -780,7 +921,7 @@ export function AssistantApp({
           </Avatar>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium text-sm leading-4">{user.name}</span>
-            {user.plan ? (
+            {user.plan !== undefined && user.plan !== "" ? (
               <span className="block text-muted-foreground text-xs">{user.plan}</span>
             ) : null}
           </span>
@@ -789,15 +930,16 @@ export function AssistantApp({
     </div>
   );
 
+  const composerLayout: { layoutId?: string } =
+    reduce === true ? {} : { layoutId: `${uid}-composer` };
+
   const composer = (
-    <motion.div
-      layoutId={reduce ? undefined : `${uid}-composer`}
-      ref={composerRef}
-      transition={spring}
-    >
+    <motion.div {...composerLayout} ref={composerRef} transition={spring}>
       <Composer
         aria-label={`Message ${productName}`}
-        onSubmit={(v) => send(getComposerText(v))}
+        onSubmit={(v) => {
+          send(getComposerText(v));
+        }}
         onValueChange={setDraft}
         submitDisabled={busy}
         value={draft}
@@ -816,7 +958,9 @@ export function AssistantApp({
                   <AttachmentChip
                     file={f}
                     key={f.id}
-                    onRemove={() => setFiles((prev) => prev.filter((x) => x.id !== f.id))}
+                    onRemove={() => {
+                      setFiles((prev) => prev.filter((x) => x.id !== f.id));
+                    }}
                   />
                 ))}
               </div>
@@ -867,17 +1011,19 @@ export function AssistantApp({
                     )}
                   />
                   <span className="truncate font-medium">{scope.name}</span>
-                  {!active ? (
+                  {active ? (
+                    <span className="w-1" />
+                  ) : (
                     <button
                       aria-label={`Leave ${scope.name}`}
                       className="relative flex size-5 items-center justify-center rounded-full text-muted-foreground outline-none after:absolute after:-inset-1.5 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() => setScopeId(null)}
+                      onClick={() => {
+                        setScopeId(null);
+                      }}
                       type="button"
                     >
                       <XIcon className="size-3" />
                     </button>
-                  ) : (
-                    <span className="w-1" />
                   )}
                 </motion.span>
               ) : null}
@@ -954,8 +1100,10 @@ export function AssistantApp({
                 )}
                 initial={{ opacity: 0, y: 8 }}
                 key={`${scope?.id}-${s.title}`}
-                onClick={() => send(s.prompt ?? s.title)}
-                transition={{ ...spring, delay: reduce ? 0 : 0.04 * i }}
+                onClick={() => {
+                  send(s.prompt ?? s.title);
+                }}
+                transition={{ ...spring, delay: reduce === true ? 0 : 0.04 * i }}
                 type="button"
               >
                 {s.icon ? (
@@ -965,7 +1113,7 @@ export function AssistantApp({
                 ) : null}
                 <span className="min-w-0">
                   <span className="block font-medium text-sm">{s.title}</span>
-                  {s.hint ? (
+                  {s.hint !== undefined && s.hint !== "" ? (
                     <span className="mt-0.5 block text-muted-foreground text-xs">{s.hint}</span>
                   ) : null}
                 </span>
@@ -1019,9 +1167,14 @@ export function AssistantApp({
                 <Thinking reduce={reduce} />
               ) : (
                 <>
-                  <Markdown caret={m.status === "streaming" && !reduce} text={m.content} />
+                  <Markdown caret={m.status === "streaming" && reduce !== true} text={m.content} />
                   {m.status === "done" ? (
-                    <MessageActions onRetry={() => retry(active.id, m.id)} text={m.content} />
+                    <MessageActions
+                      onRetry={() => {
+                        retry(active.id, m.id);
+                      }}
+                      text={m.content}
+                    />
                   ) : null}
                 </>
               )}
@@ -1047,6 +1200,7 @@ export function AssistantApp({
         {projectList.map((p, i) => {
           const Icon = p.icon ?? FolderIcon;
           const recent = chats.filter((c) => c.projectId === p.id).slice(0, 2);
+
           return (
             <motion.button
               animate={{ opacity: 1, y: 0 }}
@@ -1056,8 +1210,10 @@ export function AssistantApp({
               )}
               initial={{ opacity: 0, y: 10 }}
               key={p.id}
-              onClick={() => newChat(p.id)}
-              transition={{ ...spring, delay: reduce ? 0 : 0.035 * i }}
+              onClick={() => {
+                newChat(p.id);
+              }}
+              transition={{ ...spring, delay: reduce === true ? 0 : 0.035 * i }}
               type="button"
             >
               <div className="flex items-start justify-between gap-3">
@@ -1069,12 +1225,12 @@ export function AssistantApp({
                 >
                   <Icon className="size-4" />
                 </span>
-                {p.updated ? (
+                {p.updated !== undefined && p.updated !== "" ? (
                   <span className="text-muted-foreground text-xs">{p.updated}</span>
                 ) : null}
               </div>
               <span className="mt-3 font-medium text-sm">{p.name}</span>
-              {p.description ? (
+              {p.description !== undefined && p.description !== "" ? (
                 <span className="mt-1 line-clamp-2 text-muted-foreground text-xs leading-5">
                   {p.description}
                 </span>
@@ -1091,7 +1247,7 @@ export function AssistantApp({
               ) : null}
               <span className="mt-auto flex items-center gap-3 pt-3 text-muted-foreground text-xs tabular-nums">
                 <span>{plural(chatCount(p.id), "chat")}</span>
-                {p.files !== undefined ? <span>{plural(p.files, "file")}</span> : null}
+                {p.files === undefined ? null : <span>{plural(p.files, "file")}</span>}
               </span>
             </motion.button>
           );
@@ -1116,7 +1272,9 @@ export function AssistantApp({
               id={`${uid}-new-project`}
               maxLength={48}
               onBlur={createProject}
-              onChange={(e) => setNewName(e.target.value)}
+              onChange={(e) => {
+                setNewName(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.preventDefault();
@@ -1137,8 +1295,10 @@ export function AssistantApp({
               cardPress,
             )}
             initial={{ opacity: 0, y: 10 }}
-            onClick={() => setCreating(true)}
-            transition={{ ...spring, delay: reduce ? 0 : 0.035 * projectList.length }}
+            onClick={() => {
+              setCreating(true);
+            }}
+            transition={{ ...spring, delay: reduce === true ? 0 : 0.035 * projectList.length }}
             type="button"
           >
             <span className="flex size-9 items-center justify-center rounded-lg border border-dashed">
@@ -1181,7 +1341,9 @@ export function AssistantApp({
                 className="absolute inset-0 z-20 bg-background/70 backdrop-blur-[2px] @3xl:hidden"
                 exit={{ opacity: 0 }}
                 initial={{ opacity: 0 }}
-                onClick={() => setDrawer(false)}
+                onClick={() => {
+                  setDrawer(false);
+                }}
                 transition={{ duration: 0.2 }}
               />
               <motion.aside
@@ -1190,7 +1352,11 @@ export function AssistantApp({
                 className="absolute inset-y-0 left-0 z-30 border-e bg-card shadow-lg/5 @3xl:hidden"
                 exit={{ x: "-100%" }}
                 initial={{ x: "-100%" }}
-                onKeyDown={(e) => e.key === "Escape" && setDrawer(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setDrawer(false);
+                  }
+                }}
                 transition={spring}
               >
                 <div className="h-full bg-muted">{sidebar(true)}</div>
@@ -1204,7 +1370,9 @@ export function AssistantApp({
             <Button
               aria-label="Open sidebar"
               className="@3xl:hidden"
-              onClick={() => setDrawer(true)}
+              onClick={() => {
+                setDrawer(true);
+              }}
               size="icon"
               variant="ghost"
             >
@@ -1221,7 +1389,9 @@ export function AssistantApp({
                 >
                   <Button
                     aria-label="Expand sidebar"
-                    onClick={() => setCollapsed(false)}
+                    onClick={() => {
+                      setCollapsed(false);
+                    }}
                     size="icon"
                     variant="ghost"
                   >
@@ -1229,7 +1399,9 @@ export function AssistantApp({
                   </Button>
                   <Button
                     aria-label="New chat"
-                    onClick={() => newChat(null)}
+                    onClick={() => {
+                      newChat(null);
+                    }}
                     size="icon"
                     variant="ghost"
                   >
@@ -1243,7 +1415,9 @@ export function AssistantApp({
                 <>
                   <button
                     className="hidden max-w-40 shrink-0 items-center gap-1.5 truncate rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @xl:flex"
-                    onClick={() => newChat(scope.id)}
+                    onClick={() => {
+                      newChat(scope.id);
+                    }}
                     type="button"
                   >
                     <span
@@ -1275,7 +1449,9 @@ export function AssistantApp({
                 aria-pressed={view === "chats"}
                 className="text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 data-pressed={view === "chats" ? "" : undefined}
-                onClick={() => setView("chats")}
+                onClick={() => {
+                  setView("chats");
+                }}
               >
                 <MessageSquareIcon className="hidden @md:block" />
                 Chats
@@ -1284,7 +1460,9 @@ export function AssistantApp({
                 aria-pressed={view === "projects"}
                 className="text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 data-pressed={view === "projects" ? "" : undefined}
-                onClick={() => setView("projects")}
+                onClick={() => {
+                  setView("projects");
+                }}
               >
                 <FolderKanbanIcon className="hidden @md:block" />
                 Projects
@@ -1326,4 +1504,4 @@ export function AssistantApp({
       </div>
     </MotionConfig>
   );
-}
+};

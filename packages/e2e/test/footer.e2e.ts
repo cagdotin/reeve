@@ -1,3 +1,4 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import {
   expectCount,
   expectEventually,
@@ -5,6 +6,7 @@ import {
   expectVisible,
   test,
 } from "../src/fixtures.ts";
+import { inOrder } from "../src/steps.ts";
 
 for (const theme of ["light", "dark"] as const) {
   test(`the ${theme} footer keeps Docs and Shortcuts available with either sidebar width`, async ({
@@ -21,16 +23,21 @@ for (const theme of ["light", "dark"] as const) {
     await expectEventually(() => shortcuts.innerText(), "");
     await expectEventually(() => docs.innerText(), "");
 
-    for (const collapsed of [false, true]) {
-      if (collapsed) await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await inOrder([false, true], async (collapsed) => {
+      if (collapsed) {
+        await page.getByRole("button", { name: "Collapse sidebar" }).click();
+      }
+
       await shortcuts.hover();
       await expectVisible(page.locator('[data-slot="tooltip-popup"]').getByText("Shortcuts"));
-      if (process.env["REEVE_FOOTER_SCREENSHOTS"]) {
+
+      if ((process.env.REEVE_FOOTER_SCREENSHOTS ?? "") !== "") {
         await page.waitForTimeout(250);
         await page.screenshot({
           path: `/tmp/reeve-footer-${theme}-${collapsed ? "folded" : "open"}.png`,
         });
       }
+
       await shortcuts.click();
       const dialog = page.getByRole("dialog", { name: "Shortcuts", exact: true });
       await expectVisible(dialog);
@@ -45,7 +52,7 @@ for (const theme of ["light", "dark"] as const) {
       await expectVisible(shortcuts);
       await page.getByRole("button", { name: "Back to app" }).click();
       await page.waitForURL(`${app.url}/budget`);
-    }
+    });
   });
 
   test(`the ${theme} phone keeps its existing navigation instead of the desktop footer`, async ({
@@ -65,7 +72,9 @@ for (const theme of ["light", "dark"] as const) {
       () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       true,
     );
-    if (process.env["REEVE_FOOTER_SCREENSHOTS"])
+
+    if ((process.env.REEVE_FOOTER_SCREENSHOTS ?? "") !== "") {
       await page.screenshot({ path: `/tmp/reeve-footer-${theme}-phone.png` });
+    }
   });
 }

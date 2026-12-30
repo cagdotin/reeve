@@ -1,11 +1,11 @@
 import type * as React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
-export function Kbd({
+export const Kbd = ({
   className,
   ...props
-}: React.ComponentProps<"kbd">): React.ReactElement {
-  return (
+}: React.ComponentProps<"kbd">): React.ReactElement => 
+  (
     <kbd
       className={cn(
         "pointer-events-none inline-flex h-5 min-w-5 select-none items-center justify-center gap-1 rounded-[5px] border bg-secondary px-1 font-medium font-sans text-muted-foreground text-xs [&_svg:not([class*='size-'])]:size-3",
@@ -14,18 +14,18 @@ export function Kbd({
       data-slot="kbd"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function KbdGroup({
+export const KbdGroup = ({
   className,
   ...props
-}: React.ComponentProps<"kbd">): React.ReactElement {
-  return (
+}: React.ComponentProps<"kbd">): React.ReactElement => 
+  (
     <kbd
       className={cn("inline-flex items-center gap-1", className)}
       data-slot="kbd-group"
       {...props}
     />
-  );
-}
+  )
+;

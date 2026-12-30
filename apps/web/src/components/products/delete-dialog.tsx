@@ -15,39 +15,42 @@ import {
 import { bookQuery, showError, useBookMutation, useLeavingMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { deleteConsequences, deleteFacts } from "@/lib/products";
+import { inBackground } from "@/lib/background";
 
 export interface DeleteSource {
   readonly id: string;
   readonly name: string;
 }
 
-/** Asks before deleting products, saying what becomes of their lines, aliases and kinds. */
-export function DeleteDialog({
+export const DeleteDialog = ({
   products,
   open,
   leaving = false,
   onOpenChange,
 }: {
-  products: ReadonlyArray<DeleteSource>;
+  products: readonly DeleteSource[];
   open: boolean;
-  /** The page shows this product, so it leaves first. */
   leaving?: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}) => {
   const {
     id: book,
     book: { settings },
   } = useBook();
+
   const navigate = useNavigate();
   const aliases = useQuery({ ...bookQuery(book, "list_aliases", {}), enabled: open }).data ?? [];
   const everything = useQuery({ ...bookQuery(book, "product_activity", {}), enabled: open }).data;
+
   const categories =
     useQuery({ ...bookQuery(book, "list_item_categories", {}), enabled: open }).data ?? [];
+
   const stay = useBookMutation(book, "delete_product");
   const leave = useLeavingMutation(book, "delete_product", () => navigate({ to: "/products" }));
   const [pending, setPending] = useState(false);
   const ids = new Set(products.map((each) => each.id));
   const [only] = products;
+
   const consequences =
     everything === undefined
       ? []
@@ -60,11 +63,17 @@ export function DeleteDialog({
           aliases: aliases.filter((alias) => ids.has(alias.productId)).length,
           autoApply: settings.autoApplyReceipts,
         });
+
   const remove = async () => {
     setPending(true);
+
     try {
-      if (leaving && only !== undefined) await leave.mutateAsync({ id: only.id });
-      else await Promise.all(products.map((product) => stay.mutateAsync({ id: product.id })));
+      if (leaving && only !== undefined) {
+        await leave.mutateAsync({ id: only.id });
+      } else {
+        await Promise.all(products.map((product) => stay.mutateAsync({ id: product.id })));
+      }
+
       onOpenChange(false);
     } catch (error) {
       showError(error as Error);
@@ -72,6 +81,7 @@ export function DeleteDialog({
       setPending(false);
     }
   };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-md">
@@ -98,7 +108,9 @@ export function DeleteDialog({
             variant="destructive"
             loading={pending}
             disabled={everything === undefined}
-            onClick={() => void remove()}
+            onClick={() => {
+              inBackground(remove());
+            }}
           >
             Delete
           </Button>
@@ -106,4 +118,4 @@ export function DeleteDialog({
       </DialogPopup>
     </Dialog>
   );
-}
+};

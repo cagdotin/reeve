@@ -27,7 +27,7 @@ of routes so a page cannot exist on one width and not the other.
 
 Enforced by: `apps/web/src/lib/page-routes.test.ts` (only `accounts.$account.tsx`,
 `budget.index.tsx` and `docs.$.tsx` call `useIsMobile(`), `packages/e2e/test/findability.e2e.ts`
-("no page scrolls sideways on a phone"), `.oxlintrc.json` (`apps/web/src/routes/**` may not import
+("no page scrolls sideways on a phone"), `oxlint.config.ts` (`apps/web/src/routes/**` may not import
 `scroll-area`)
 
 ## The frame: a sidebar beside a rounded inset, a bar on top, a bar at the foot
@@ -115,7 +115,7 @@ one `<main>`. `ReportShell` is `Page` plus a report's controls.
   layout route cannot see a child's query.
 
 Enforced by: `apps/web/src/lib/page-routes.test.ts` (every page route goes through `Page` or
-`ReportShell`, none draws `main`), `.oxlintrc.json` (routes import neither `react-dom`, the
+`ReportShell`, none draws `main`), `oxlint.config.ts` (routes import neither `react-dom`, the
 spinner nor `scroll-area`), `packages/e2e/test/findability.e2e.ts` (exactly one `main`, same
 content width), `packages/e2e/test/page.e2e.ts`
 
@@ -128,7 +128,7 @@ sheets) scroll themselves, and a wide table or code block scrolls sideways throu
 What sticks uses `top-(--sticky-top)`, which clears a phone's tabs (0 elsewhere).
 
 Enforced by: `packages/e2e/test/findability.e2e.ts` (one scroller and no scroll bar on every page
-at both widths; the page scrolls under the header), `.oxlintrc.json` (no `scroll-area` in routes)
+at both widths; the page scrolls under the header), `oxlint.config.ts` (no `scroll-area` in routes)
 
 ## Settings and Docs replace the sidebar with their own list
 

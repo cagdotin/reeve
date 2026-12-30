@@ -1,16 +1,10 @@
-/**
- * Actual's Monte Carlo report, run in the engine: the widget's plan with each account-linked pot
- * at its account's balance (Actual's `useResolvedMonteCarloConfig`), simulated by
- * `@reeve/contract/monte-carlo`, and its runs ranked worst first.
- */
 import {
   getMonteCarloHorizonYears,
   monteCarloConfigFromMeta,
   rankSimulationsWorstFirst,
   runMonteCarloSimulation,
-  type MonteCarloConfig,
-  type MonteCarloMeta,
 } from "@reeve/contract/monte-carlo";
+import type { MonteCarloConfig, MonteCarloMeta } from "@reeve/contract/monte-carlo";
 import type { Book } from "../book.ts";
 
 export interface MonteCarloInput extends MonteCarloMeta {
@@ -21,10 +15,13 @@ export interface MonteCarloInput extends MonteCarloMeta {
 
 const DEFAULT_SEED = 1234;
 
-/** The plan with each linked pot at its account's balance, never below zero. */
 const resolveLinkedPots = (book: Book, config: MonteCarloConfig): MonteCarloConfig => {
-  const linked = config.pots.flatMap((pot) => (pot.accountId == null ? [] : [pot.accountId]));
-  if (linked.length === 0) return config;
+  const linked = config.pots.flatMap((pot) => (pot.accountId === null ? [] : [pot.accountId]));
+
+  if (linked.length === 0) {
+    return config;
+  }
+
   const balances = new Map(
     (
       book.client
@@ -33,13 +30,15 @@ const resolveLinkedPots = (book: Book, config: MonteCarloConfig): MonteCarloConf
            LEFT JOIN postings p ON p.account_id = a.id
            WHERE a.id IN (${linked.map(() => "?").join(", ")}) GROUP BY a.id`,
         )
-        .all(...linked) as Array<{ id: string; balance: number }>
+        .all(...linked) as { id: string; balance: number }[]
     ).map((row) => [row.id, row.balance]),
   );
+
   return {
     ...config,
     pots: config.pots.map((pot) => {
-      const balance = pot.accountId == null ? undefined : balances.get(pot.accountId);
+      const balance = pot.accountId === null ? undefined : balances.get(pot.accountId);
+
       return balance === undefined ? pot : { ...pot, startingBalance: Math.max(0, balance) };
     }),
   };
@@ -48,6 +47,7 @@ const resolveLinkedPots = (book: Book, config: MonteCarloConfig): MonteCarloConf
 export const monteCarloReport = (book: Book, input: MonteCarloInput) => {
   const { seed, captureRunDetail, todaysMoney, ...meta } = input;
   const config = resolveLinkedPots(book, monteCarloConfigFromMeta(meta));
+
   const result = runMonteCarloSimulation({
     ...config,
     horizonYears: getMonteCarloHorizonYears(config),
@@ -55,6 +55,7 @@ export const monteCarloReport = (book: Book, input: MonteCarloInput) => {
     deflateToTodaysMoney: todaysMoney ?? true,
     ...(captureRunDetail === undefined ? {} : { captureRunDetail }),
   });
+
   return {
     config,
     successRate: result.successRate,

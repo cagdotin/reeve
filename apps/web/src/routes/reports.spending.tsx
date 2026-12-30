@@ -6,23 +6,20 @@ import { DataTable, Figure } from "@/components/reports/chart-parts";
 import { useChoices, useEarliestMonth } from "@/components/reports/choices";
 import { AppliedFilters, Choice, FilterButton, Segmented } from "@/components/reports/controls";
 import { averageKey, spendingInput } from "@/components/reports/inputs";
-import {
-  shortMonth,
-  type SpendingAverage,
-  type SpendingMeta,
-  type SpendingMode,
-} from "@/components/reports/meta";
+import { shortMonth } from "@/components/reports/meta";
+import type { SpendingAverage, SpendingMeta, SpendingMode } from "@/components/reports/meta";
 import { QueryBody } from "@/components/page";
 import { ReportLoading, ReportShell } from "@/components/reports/report-shell";
 import {
-  type Saver,
   reportMeta,
   useReportState,
   useSavedReport,
   validateReportSearch,
 } from "@/components/reports/report-state";
+import type { Saver } from "@/components/reports/report-state";
 import { SpendingGraph } from "@/components/reports/spending";
-import { type SpendingFigure, SpendingRecords } from "@/components/reports/spending-records";
+import { SpendingRecords } from "@/components/reports/spending-records";
+import type { SpendingFigure } from "@/components/reports/spending-records";
 import {
   comparisonDay,
   comparisonLabel,
@@ -36,16 +33,16 @@ import { useBook } from "@/lib/book";
 import { indentStyle } from "@/lib/categories";
 import { monthLabel } from "@/lib/months";
 import { useState } from "react";
+import { nonEmpty } from "@/lib/text";
 
-export const Route = createFileRoute("/reports/spending")({
-  validateSearch: validateReportSearch,
-  component: SpendingPage,
-});
-
-function SpendingPage() {
+const SpendingPage = () => {
   const { report: id } = Route.useSearch();
   const saved = useSavedReport<SpendingMeta>("spending", id);
-  if (saved.loading) return <ReportLoading name="Monthly Spending" query={saved.query} />;
+
+  if (saved.loading) {
+    return <ReportLoading name="Monthly Spending" query={saved.query} />;
+  }
+
   return (
     <Spending
       key={saved.report?.id ?? "new"}
@@ -53,7 +50,12 @@ function SpendingPage() {
       saver={saved.saver}
     />
   );
-}
+};
+
+export const Route = createFileRoute("/reports/spending")({
+  validateSearch: validateReportSearch,
+  component: SpendingPage,
+});
 
 const MODES = [
   { value: "single-month", label: "Single month" },
@@ -61,7 +63,7 @@ const MODES = [
   { value: "average", label: "Average" },
 ] as const;
 
-const AVERAGES: ReadonlyArray<{ value: string; label: string; range: SpendingAverage }> = [
+const AVERAGES: readonly { value: string; label: string; range: SpendingAverage }[] = [
   { value: "last-n-months:3", label: "Last 3 months", range: { mode: "last-n-months", months: 3 } },
   { value: "last-n-months:6", label: "Last 6 months", range: { mode: "last-n-months", months: 6 } },
   {
@@ -73,35 +75,46 @@ const AVERAGES: ReadonlyArray<{ value: string; label: string; range: SpendingAve
   { value: "all-time", label: "All time", range: { mode: "all-time" } },
 ];
 
-function Spending({ initial, saver }: { initial: SpendingMeta; saver: Saver<SpendingMeta> }) {
+const Spending = ({ initial, saver }: { initial: SpendingMeta; saver: Saver<SpendingMeta> }) => {
   const { id: book } = useBook();
   const { names, choices } = useChoices(book);
   const depths = new Map(choices.categories.map((each) => [each.value, each.depth]));
   const earliest = useEarliestMonth(book);
+
   const { meta, set, save, scope } = useReportState(
     initial,
-    { isLive: true, mode: "single-month" as SpendingMode },
+    { isLive: true, mode: "single-month" },
     saver,
   );
+
   const report = useQuery({
     ...bookQuery(book, "spending_report", { ...spendingInput(meta), scope }),
     placeholderData: keepPreviousData,
   });
+
   const mode = meta.mode ?? "single-month";
   const [figure, setFigure] = useState<SpendingFigure | null>(null);
   const conditions = spendingInput(meta).conditions ?? [];
 
   return (
     <ReportShell
-      name={meta.name || "Monthly Spending"}
-      onRename={saver.update ? (name) => set({ name }) : undefined}
+      name={nonEmpty(meta.name) ?? "Monthly Spending"}
+      onRename={
+        saver.update
+          ? (name) => {
+              set({ name });
+            }
+          : undefined
+      }
       save={save}
       controls={
         <>
           <SpendingControls meta={meta} set={set} data={report.data} earliest={earliest} />
           <FilterButton
             choices={choices}
-            onAdd={(condition) => set({ conditions: [...(meta.conditions ?? []), condition] })}
+            onAdd={(condition) => {
+              set({ conditions: [...(meta.conditions ?? []), condition] });
+            }}
           />
         </>
       }
@@ -109,7 +122,9 @@ function Spending({ initial, saver }: { initial: SpendingMeta; saver: Saver<Spen
         <AppliedFilters
           conditions={meta.conditions ?? []}
           conditionsOp={meta.conditionsOp ?? "and"}
-          onChange={(conditions, conditionsOp) => set({ conditions, conditionsOp })}
+          onChange={(conditions, conditionsOp) => {
+            set({ conditions, conditionsOp });
+          }}
           names={names}
           choices={choices}
         />
@@ -121,7 +136,9 @@ function Spending({ initial, saver }: { initial: SpendingMeta; saver: Saver<Spen
           conditions={conditions}
           conditionsOp={meta.conditionsOp ?? "and"}
           scope={scope}
-          onClose={() => setFigure(null)}
+          onClose={() => {
+            setFigure(null);
+          }}
         />
       )}
       <QueryBody query={report}>
@@ -148,7 +165,9 @@ function Spending({ initial, saver }: { initial: SpendingMeta; saver: Saver<Spen
                     <FigureButton
                       amount={category.compare}
                       label={`${category.name}, ${monthLabel(data.compare)}`}
-                      onOpen={() => setFigure({ category, month: data.compare })}
+                      onOpen={() => {
+                        setFigure({ category, month: data.compare });
+                      }}
                     />
                   ),
                 },
@@ -160,7 +179,9 @@ function Spending({ initial, saver }: { initial: SpendingMeta; saver: Saver<Spen
                     <FigureButton
                       amount={category.compareTo}
                       label={`${category.name}, ${monthLabel(data.compareTo)}`}
-                      onOpen={() => setFigure({ category, month: data.compareTo })}
+                      onOpen={() => {
+                        setFigure({ category, month: data.compareTo });
+                      }}
                     />
                   ),
                 },
@@ -183,9 +204,9 @@ function Spending({ initial, saver }: { initial: SpendingMeta; saver: Saver<Spen
       </QueryBody>
     </ReportShell>
   );
-}
+};
 
-function FigureButton({
+const FigureButton = ({
   amount,
   label,
   onOpen,
@@ -193,9 +214,13 @@ function FigureButton({
   amount: number;
   label: string;
   onOpen: () => void;
-}) {
+}) => {
   const { format } = useBook();
-  if (amount === 0) return <Money amount={amount} />;
+
+  if (amount === 0) {
+    return <Money amount={amount} />;
+  }
+
   return (
     <button
       type="button"
@@ -206,12 +231,12 @@ function FigureButton({
       <Money amount={amount} />
     </button>
   );
-}
+};
 
-/** What the compare month spent by the comparison day, against its comparison. */
-function SpendingFigures({ data, mode }: { data: SpendingReport; mode: SpendingMode }) {
+const SpendingFigures = ({ data, mode }: { data: SpendingReport; mode: SpendingMode }) => {
   const row = spendingRows(data, mode)[comparisonDay(data) - 1];
   const mtd = data.compare === currentMonth() ? " MTD" : "";
+
   return (
     <div className="flex flex-wrap items-end gap-8">
       <Figure label={`Spent ${shortMonth(data.compare)}${mtd}`}>
@@ -225,9 +250,9 @@ function SpendingFigures({ data, mode }: { data: SpendingReport; mode: SpendingM
       </Figure>
     </div>
   );
-}
+};
 
-function SpendingControls({
+const SpendingControls = ({
   meta,
   set,
   data,
@@ -237,19 +262,23 @@ function SpendingControls({
   set: (change: Partial<SpendingMeta>) => void;
   data: SpendingReport | undefined;
   earliest: string | undefined;
-}) {
+}) => {
   const mode = meta.mode ?? "single-month";
   const live = meta.isLive !== false;
   const compare = data?.compare ?? meta.compare ?? currentMonth();
   const compareTo = data?.compareTo ?? meta.compareTo ?? addMonths(currentMonth(), -1);
+
   const months = monthRange(earliest ?? addMonths(currentMonth(), -12), currentMonth())
     .toReversed()
     .map((month) => ({ value: month, label: shortMonth(month) }));
+
   return (
     <>
       <Button
         variant={live ? "secondary" : "outline"}
-        onClick={() => set(live ? { isLive: false, compare, compareTo } : { isLive: true })}
+        onClick={() => {
+          set(live ? { isLive: false, compare, compareTo } : { isLive: true });
+        }}
       >
         {live ? "Live" : "Static"}
       </Button>
@@ -258,7 +287,9 @@ function SpendingControls({
         label="Compare"
         items={months}
         value={compare}
-        onChange={(next) => set({ isLive: false, compare: next, compareTo })}
+        onChange={(next) => {
+          set({ isLive: false, compare: next, compareTo });
+        }}
       />
       {mode === "single-month" && (
         <>
@@ -267,7 +298,9 @@ function SpendingControls({
             label="Compare to"
             items={months}
             value={compareTo}
-            onChange={(next) => set({ isLive: false, compare, compareTo: next })}
+            onChange={(next) => {
+              set({ isLive: false, compare, compareTo: next });
+            }}
           />
         </>
       )}
@@ -275,7 +308,9 @@ function SpendingControls({
         label="Compare with"
         items={MODES}
         value={mode}
-        onChange={(next) => set({ mode: next })}
+        onChange={(next) => {
+          set({ mode: next });
+        }}
       />
       {mode === "average" && (
         <Choice
@@ -284,10 +319,13 @@ function SpendingControls({
           value={averageKey(meta.averageRange)}
           onChange={(next) => {
             const picked = AVERAGES.find((each) => each.value === next);
-            if (picked) set({ averageRange: picked.range });
+
+            if (picked) {
+              set({ averageRange: picked.range });
+            }
           }}
         />
       )}
     </>
   );
-}
+};

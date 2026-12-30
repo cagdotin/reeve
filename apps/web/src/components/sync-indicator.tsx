@@ -5,7 +5,6 @@ import { useSync } from "@/components/sync-provider";
 import { SYNC_DOTS, SYNC_LABELS } from "@/lib/sync-status";
 import { cn } from "@reeve/ui/lib/utils";
 
-/** The books never leave this machine, whatever the connection, so this says only the connection. */
 const SHORT = {
   connecting: "On this computer · connecting",
   live: "On this computer · live",
@@ -13,9 +12,9 @@ const SHORT = {
   offline: "On this computer · offline",
 } as const;
 
-/** The connection's state, and a retry when it is down. */
-export function SyncStatus() {
+export const SyncStatus = () => {
   const { status, retry } = useSync();
+
   return (
     <Tooltip>
       <TooltipTrigger
@@ -34,12 +33,15 @@ export function SyncStatus() {
       <TooltipContent>{SYNC_LABELS[status]}</TooltipContent>
     </Tooltip>
   );
-}
+};
 
-/** Says nothing until the connection is lost: a working one is not news. */
-export function SyncAlert() {
+export const SyncAlert = () => {
   const { status, retry } = useSync();
-  if (status !== "reconnecting" && status !== "offline") return null;
+
+  if (status !== "reconnecting" && status !== "offline") {
+    return null;
+  }
+
   return (
     <PageAlert
       variant={status === "offline" ? "error" : "warning"}
@@ -53,4 +55,4 @@ export function SyncAlert() {
       Your books are safe on this computer. The page may be out of date until it reconnects.
     </PageAlert>
   );
-}
+};

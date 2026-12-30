@@ -2,7 +2,9 @@ import { Schema } from "effect";
 import { Id } from "../domain.ts";
 
 const Fraction = Schema.Number.annotate({ description: "A decimal fraction: 0.06 is 6%" });
+
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema);
+
 const Age = Schema.NullOr(Schema.Number);
 
 const AllocationPreset = Schema.Literals([
@@ -51,7 +53,6 @@ const MonteCarloPot = Schema.Struct({
   ),
 });
 
-/** A Monte Carlo widget's plan, as Actual's `MonteCarloWidget` meta stores it. */
 export const monteCarloPlanFields = {
   pots: optional(Schema.Array(MonteCarloPot)),
   withdrawalStrategy: optional(

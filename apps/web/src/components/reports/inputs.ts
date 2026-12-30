@@ -1,30 +1,27 @@
 import type { OperationName } from "@reeve/contract/catalog";
 import type { Input } from "@/lib/api";
 import type { MonteCarloMeta } from "@reeve/contract/monte-carlo";
-import {
-  type AgeOfMoneyMeta,
-  type BudgetAnalysisMeta,
-  type SankeyMeta,
-  defaultFrame,
-  frameInput,
-  summaryContent,
-  type BalanceForecastMeta,
-  type CalendarMeta,
-  type CashFlowMeta,
-  type CrossoverMeta,
-  type NetWorthMeta,
-  type SpendingAverage,
-  type SpendingMeta,
-  type SummaryMeta,
+import { defaultFrame, frameInput, summaryContent } from "./meta";
+import type {
+  AgeOfMoneyMeta,
+  BudgetAnalysisMeta,
+  SankeyMeta,
+  BalanceForecastMeta,
+  CalendarMeta,
+  CashFlowMeta,
+  CrossoverMeta,
+  NetWorthMeta,
+  SpendingAverage,
+  SpendingMeta,
+  SummaryMeta,
 } from "./meta";
 
 type In<K extends OperationName> = Omit<Input<K>, "book">;
 
 const filters = (meta: {
-  conditions?: ReadonlyArray<unknown> | undefined;
+  conditions?: readonly unknown[] | undefined;
   conditionsOp?: "and" | "or" | undefined;
 }) => ({
-  // A saved widget's conditions are stored data; keep only the keys the operation accepts.
   conditions: ((meta.conditions ?? []) as NonNullable<In<"net_worth_report">["conditions"]>).map(
     ({ field, op, value }) => ({ field, op, value }),
   ),
@@ -50,12 +47,17 @@ const AVERAGE: Record<string, In<"spending_report">["averageRange"]> = {
   "all-time": "all-time",
 };
 
-export const averageKey = (range: SpendingAverage | undefined) =>
-  range === undefined
-    ? "last-n-months:3"
-    : range.mode === "last-n-months"
-      ? `last-n-months:${range.months}`
-      : range.mode;
+export const averageKey = (range: SpendingAverage | undefined) => {
+  if (range === undefined) {
+    return "last-n-months:3";
+  }
+
+  if (range.mode === "last-n-months") {
+    return `last-n-months:${range.months}`;
+  }
+
+  return range.mode;
+};
 
 export const spendingInput = (meta: SpendingMeta): In<"spending_report"> => ({
   ...(meta.isLive === false && meta.compare !== undefined ? { compare: meta.compare } : {}),
@@ -66,20 +68,17 @@ export const spendingInput = (meta: SpendingMeta): In<"spending_report"> => ({
 
 export const summaryInput = (meta: SummaryMeta): In<"summary_report"> => {
   const content = summaryContent(meta);
-  return {
-    ...frameInput(meta.timeFrame ?? defaultFrame()),
-    content: content.type,
-    ...filters(meta),
-    ...(content.type === "percentage"
-      ? {
-          divisorConditions: (content.divisorConditions ?? []) as NonNullable<
-            In<"summary_report">["conditions"]
-          >,
-          divisorConditionsOp: content.divisorConditionsOp ?? "and",
-          divisorAllTimeDateRange: content.divisorAllTimeDateRange ?? false,
-        }
-      : {}),
-  };
+
+  return content.type === "percentage"
+    ? {
+        ...frameInput(meta.timeFrame ?? defaultFrame()),
+        content: content.type,
+        ...filters(meta),
+        divisorConditions: content.divisorConditions ?? [],
+        divisorConditionsOp: content.divisorConditionsOp ?? "and",
+        divisorAllTimeDateRange: content.divisorAllTimeDateRange ?? false,
+      }
+    : { ...frameInput(meta.timeFrame ?? defaultFrame()), content: content.type, ...filters(meta) };
 };
 
 export const calendarInput = (meta: CalendarMeta): In<"calendar_report"> => ({
@@ -96,14 +95,14 @@ export const crossoverInput = (meta: CrossoverMeta): In<"crossover_report"> => (
     ? { accounts: meta.incomeAccountIds }
     : {}),
   safeWithdrawalRate: meta.safeWithdrawalRate ?? 0.04,
-  ...(meta.estimatedReturn !== undefined ? { estimatedReturn: meta.estimatedReturn } : {}),
-  ...(meta.expectedContribution !== undefined
-    ? { expectedContribution: meta.expectedContribution }
-    : {}),
+  ...(meta.estimatedReturn === undefined ? {} : { estimatedReturn: meta.estimatedReturn }),
+  ...(meta.expectedContribution === undefined
+    ? {}
+    : { expectedContribution: meta.expectedContribution }),
   projectionType: meta.projectionType ?? "hampel",
-  ...(meta.expenseAdjustmentFactor !== undefined
-    ? { expenseAdjustmentFactor: meta.expenseAdjustmentFactor }
-    : {}),
+  ...(meta.expenseAdjustmentFactor === undefined
+    ? {}
+    : { expenseAdjustmentFactor: meta.expenseAdjustmentFactor }),
 });
 
 export const budgetAnalysisInput = (meta: BudgetAnalysisMeta): In<"budget_analysis_report"> => ({
@@ -120,21 +119,20 @@ const LAYERS = new Set([
   "category_group",
   "category",
 ]);
+
 const layerOf = (value: string | undefined) =>
   value !== undefined && LAYERS.has(value)
     ? (value as NonNullable<In<"sankey_report">["layerFrom"]>)
     : undefined;
 
-/** Actual's limit for "All". */
 export const ALL_NODES = 1e5;
 
-/** How many nodes a column of this height has room for, as Actual's `topNNodes`. */
 export const nodesThatFit = (height: number) => Math.max(2, Math.floor(height / 35));
 
-/** A Sankey widget's report; `fits` caps the nodes per column at what the box has room for. */
 export const sankeyInput = (meta: SankeyMeta, fits = ALL_NODES): In<"sankey_report"> => {
   const layerFrom = layerOf(meta.layerFrom);
   const layerTo = layerOf(meta.layerTo);
+
   return {
     ...frameInput(meta.timeFrame ?? defaultFrame()),
     view: meta.mode ?? "spent",
@@ -153,10 +151,6 @@ export const ageOfMoneyInput = (meta: AgeOfMoneyMeta): In<"age_of_money_report">
   ...filters(meta),
 });
 
-/**
- * A balance forecast widget's report, as Actual's card asks for it: its time frame (or the older
- * startDate and endDate), and its lines or else its own accounts and filters.
- */
 export const balanceForecastInput = (
   meta: BalanceForecastMeta,
   tracking: boolean,
@@ -164,6 +158,7 @@ export const balanceForecastInput = (
   const start = meta.timeFrame?.start ?? meta.startDate;
   const end = meta.timeFrame?.end ?? meta.endDate;
   const source = meta.source === "tracking-budget" && tracking ? "tracking-budget" : "schedules";
+
   return {
     ...(start === undefined ? {} : { start }),
     ...(end === undefined ? {} : { end }),
@@ -174,12 +169,11 @@ export const balanceForecastInput = (
     ...filters(meta),
     ...(meta.series !== undefined && meta.series.length > 0
       ? {
-          series: meta.series.map((line) => ({
-            id: line.id,
-            name: line.name,
-            ...(line.accounts === undefined ? {} : { accounts: line.accounts }),
-            ...filters(line),
-          })),
+          series: meta.series.map((line) =>
+            line.accounts === undefined
+              ? { id: line.id, name: line.name, ...filters(line) }
+              : { id: line.id, name: line.name, accounts: line.accounts, ...filters(line) },
+          ),
         }
       : {}),
   };
@@ -204,17 +198,21 @@ const PLAN_KEYS = [
   "historicalBlockLength",
 ] as const;
 
-/** A Monte Carlo widget's plan as the report takes it: the meta's plan fields, without its name. */
 export const monteCarloInput = (
   meta: MonteCarloMeta,
   options: { todaysMoney: boolean; captureRunDetail?: number | undefined },
 ): In<"monte_carlo_report"> =>
-  ({
-    ...Object.fromEntries(
-      PLAN_KEYS.filter((key) => meta[key] !== undefined).map((key) => [key, meta[key]]),
-    ),
-    todaysMoney: options.todaysMoney,
-    ...(options.captureRunDetail === undefined
-      ? {}
-      : { captureRunDetail: options.captureRunDetail }),
-  }) as In<"monte_carlo_report">;
+  options.captureRunDetail === undefined
+    ? {
+        ...Object.fromEntries(
+          PLAN_KEYS.filter((key) => meta[key] !== undefined).map((key) => [key, meta[key]]),
+        ),
+        todaysMoney: options.todaysMoney,
+      }
+    : {
+        ...Object.fromEntries(
+          PLAN_KEYS.filter((key) => meta[key] !== undefined).map((key) => [key, meta[key]]),
+        ),
+        todaysMoney: options.todaysMoney,
+        captureRunDetail: options.captureRunDetail,
+      };

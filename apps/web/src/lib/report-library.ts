@@ -14,8 +14,8 @@ import {
   SlidersHorizontalIcon,
   TagsIcon,
   TrendingUpIcon,
-  type LucideIcon,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 import { isPageEnabled } from "@reeve/contract/features";
 
@@ -26,11 +26,10 @@ export interface ReportEntry {
   readonly icon: LucideIcon;
 }
 
-/** Every report and report tool there is, whatever the dashboard happens to hold. */
-const library: ReadonlyArray<{
+const library: readonly {
   readonly label: string;
-  readonly reports: ReadonlyArray<ReportEntry>;
-}> = [
+  readonly reports: readonly ReportEntry[];
+}[] = [
   {
     label: "Where you stand",
     reports: [
@@ -143,7 +142,6 @@ export const REPORT_LIBRARY = library.map((group) => ({
   reports: group.reports.filter((report) => isPageEnabled(report.to)),
 }));
 
-/** The address of a saved report: a custom one by `id`, any other on its type's page by `report`. */
 export const savedReportPlace = (type: string, id: string) =>
   type === "custom"
     ? { to: "/reports/custom", search: { id } }

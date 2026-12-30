@@ -6,7 +6,6 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 
-/** Settings' sections, each a page of its own, in the order its sidebar lists them. */
 export const SETTINGS_SECTIONS = [
   {
     id: "general",

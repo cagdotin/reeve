@@ -5,10 +5,9 @@ import { ScrollArea } from "@reeve/ui/components/scroll-area";
 const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** Mermaid is heavy, so it loads with the first diagram; until then, or if it fails, the source. */
-export function MermaidDiagram({ chart }: { chart: string }) {
+export const MermaidDiagram = ({ chart }: { chart: string }) => {
   const { resolvedTheme } = useTheme();
-  const id = `mermaid-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const id = `mermaid-${useId().replaceAll(/[^a-zA-Z0-9]/gu, "")}`;
   const [svg, setSvg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,22 +32,30 @@ export function MermaidDiagram({ chart }: { chart: string }) {
           },
         });
         const result = await mermaid.render(id, chart);
-        if (current) setSvg(result.svg);
+
+        if (current) {
+          setSvg(result.svg);
+        }
       })
       .catch(() => {
-        if (current) setSvg(null);
+        if (current) {
+          setSvg(null);
+        }
       });
+
     return () => {
       current = false;
     };
   }, [chart, id, resolvedTheme]);
 
-  if (svg === null)
+  if (svg === null) {
     return (
       <pre className="my-4 overflow-hidden rounded-lg border bg-card p-3 font-mono text-xs whitespace-pre-wrap">
         {chart}
       </pre>
     );
+  }
+
   return (
     <ScrollArea className="my-4 h-auto rounded-lg border bg-card" clampContentMinWidth={false}>
       <figure
@@ -59,4 +66,4 @@ export function MermaidDiagram({ chart }: { chart: string }) {
       />
     </ScrollArea>
   );
-}
+};

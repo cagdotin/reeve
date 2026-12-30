@@ -1,42 +1,57 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { today } from "@reeve/contract/rules";
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import {
-  type App,
   expectEventually,
   expectHidden,
   expectText,
   expectVisible,
   test,
 } from "../src/fixtures.ts";
+import type { App } from "../src/fixtures.ts";
+import { countUpTo, inOrder, present } from "../src/steps.ts";
 
 const PHONE = { width: 390, height: 844 };
 
 const panelOf = (page: Page) => page.getByRole("region", { name: "Panel", exact: true });
-const prompt = (page: Page) => page.getByRole("alertdialog", { name: "Save your changes?" });
-const modeOf = (page: Page) => panelOf(page).getAttribute("data-mode");
-const payeeNames = async (run: App["run"]) =>
-  (await run("list_payees", {})).map((each) => each.name);
 
-async function seedPayees(run: App["run"]) {
+const prompt = (page: Page) => page.getByRole("alertdialog", { name: "Save your changes?" });
+
+const modeOf = (page: Page) => panelOf(page).getAttribute("data-mode");
+
+const payeeNames = async (run: App["run"]) => {
+  const payees2 = await run("list_payees", {});
+
+  return payees2.map((each) => each.name);
+};
+
+const seedPayees = async (run: App["run"]) => {
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
   const savings = await run("create_account", { name: "Savings", balance: 50_000 });
-  for (const [account, payee] of [
-    [checking.id, "Grocer"],
-    [checking.id, "Bakery"],
-    [savings.id, "Bank"],
-  ] as const)
-    await run("create_transaction", { account, date: today(), amount: -1_000, payee });
-  return { checking, savings };
-}
 
-async function editGrocer(page: Page, name: string) {
+  await inOrder(
+    [
+      [checking.id, "Grocer"],
+      [checking.id, "Bakery"],
+      [savings.id, "Bank"],
+    ] as const,
+    async ([account, payee]) => {
+      await run("create_transaction", { account, date: today(), amount: -1000, payee });
+    },
+  );
+
+  return { checking, savings };
+};
+
+const editGrocer = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Grocer", exact: true }).click();
   const panel = panelOf(page);
   await expectVisible(panel.getByRole("heading", { name: "Edit Grocer" }));
   await panel.getByRole("textbox").first().fill(name);
+
   return panel;
-}
+};
 
 test("an edited payee asks before Escape, the cross, the sidebar or Back can lose it", async ({
   app,
@@ -59,7 +74,8 @@ test("an edited payee asks before Escape, the cross, the sidebar or Back can los
   await panel.getByRole("button", { name: "Close panel" }).click();
   await prompt(page).getByRole("button", { name: "Discard changes" }).click();
   await expectHidden(panel);
-  assert.ok((await payeeNames(run)).includes("Grocer"), "Discard leaves the payee as it was");
+  const payeeNames2 = await payeeNames(run);
+  assert.ok(payeeNames2.includes("Grocer"), "Discard leaves the payee as it was");
 
   await editGrocer(page, "Grocery store");
   await page
@@ -68,12 +84,16 @@ test("an edited payee asks before Escape, the cross, the sidebar or Back can los
     .click();
   await expectVisible(prompt(page));
   await prompt(page).getByRole("button", { name: "Keep editing" }).click();
-  assert.match(page.url(), /\/payees/, "Keep editing stays on the page");
+  assert.match(page.url(), /\/payees/u, "Keep editing stays on the page");
 
   await page.getByRole("button", { name: "Go back", exact: true }).click();
   await prompt(page).getByRole("button", { name: "Save and continue" }).click();
   await page.waitForURL(`${app.url}/accounts/all`);
-  await expectEventually(async () => (await payeeNames(run)).includes("Grocery store"), true);
+  await expectEventually(async () => {
+    const payeeNames3 = await payeeNames(run);
+
+    return payeeNames3.includes("Grocery store");
+  }, true);
 });
 
 test("a clean editor closes and opens another row without asking", async ({ app }) => {
@@ -109,11 +129,11 @@ test("picking another transaction or account asks first, and Save and continue s
   assert.equal(rows.find((row) => row.payee === "Grocer")?.notes, "Weekly shop");
 
   await panel.getByRole("textbox", { name: "Notes" }).fill("Bread");
-  await page.getByRole("button", { name: /^Accounts shown: / }).click();
-  await page.getByRole("menuitemradio", { name: /^Savings/ }).click();
+  await page.getByRole("button", { name: /^Accounts shown: /u }).click();
+  await page.getByRole("menuitemradio", { name: /^Savings/u }).click();
   await expectVisible(prompt(page));
   await prompt(page).getByRole("button", { name: "Keep editing" }).click();
-  assert.match(page.url(), new RegExp(checking.id), "the scope stays while editing");
+  assert.match(page.url(), new RegExp(checking.id, "u"), "the scope stays while editing");
   await expectEventually(() => panel.getByRole("textbox", { name: "Notes" }).inputValue(), "Bread");
 });
 
@@ -178,9 +198,13 @@ test("the handle resizes the docked pane from the keyboard, within the room the 
   await page.keyboard.press("Home");
   const max = Number(await handle.getAttribute("aria-valuemax"));
   await expectEventually(now, max);
+
   const inset = await page
     .locator("main")
-    .evaluate((element) => element.closest("[data-slot=pane-page]")!.getBoundingClientRect().width);
+    .evaluate(
+      (element) => element.closest("[data-slot=pane-page]")?.getBoundingClientRect().width ?? 0,
+    );
+
   assert.ok(inset >= 600, `the page keeps ${inset}px beside the widest pane`);
 });
 
@@ -189,7 +213,7 @@ for (const [label, viewport, fold, mode] of [
   ["a narrow laptop with the sidebar folded", { width: 1280, height: 800 }, true, "docked"],
   ["a narrow laptop with the sidebar open", { width: 1024, height: 768 }, false, "overlay"],
   ["a phone", PHONE, false, "screen"],
-] as const)
+] as const) {
   test(`on ${label} the pane is ${mode}, and closing it keeps the page where it was`, async ({
     app,
   }) => {
@@ -197,7 +221,11 @@ for (const [label, viewport, fold, mode] of [
     await seedPayees(run);
     await page.setViewportSize(viewport);
     await page.goto(`${app.url}/payees`);
-    if (fold) await page.getByRole("button", { name: "Collapse sidebar" }).click();
+
+    if (fold) {
+      await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    }
+
     await page.getByRole("button", { name: "Grocer", exact: true }).click();
     await expectEventually(() => modeOf(page), mode);
     const covering = mode !== "docked";
@@ -205,17 +233,23 @@ for (const [label, viewport, fold, mode] of [
       () => page.locator("main").evaluate((element) => element.closest("[inert]") !== null),
       covering,
     );
+
     if (covering) {
-      for (let step = 0; step < 12; step++) await page.keyboard.press("Tab");
+      await inOrder(countUpTo(12), async () => {
+        await page.keyboard.press("Tab");
+      });
+
       await expectEventually(
         () => panelOf(page).evaluate((element) => element.contains(document.activeElement)),
         true,
       );
     }
+
     await panelOf(page).getByRole("button", { name: "Close panel" }).click();
     await expectHidden(panelOf(page));
     await expectVisible(page.getByRole("button", { name: "Grocer", exact: true }));
   });
+}
 
 test("the scrim behind an overlay closes it through the guard", async ({ app }) => {
   const { page, run } = app;
@@ -255,7 +289,7 @@ test("a row that leaves the list after a change elsewhere stays open with its ed
   const panel = panelOf(page);
   await panel.getByRole("textbox", { name: "Notes" }).fill("Weekly shop");
   const { rows } = await run("list_transactions", { account: checking.id });
-  const grocer = rows.find((row) => row.payee === "Grocer")!;
+  const grocer = present(rows.find((row) => row.payee === "Grocer"));
   await run("update_transaction", { id: grocer.transactionId, payee: "Market" });
   await expectHidden(page.getByRole("main").getByRole("button", { name: "Grocer", exact: true }));
   await expectEventually(
@@ -275,18 +309,20 @@ test("Save and continue never merges a renamed payee into another", async ({ app
     panel.getByRole("alert"),
     "Merging into Bakery takes its own button in the form.",
   );
-  assert.ok((await payeeNames(run)).includes("Grocer"), "both payees remain");
+  const payeeNames2 = await payeeNames(run);
+  assert.ok(payeeNames2.includes("Grocer"), "both payees remain");
 });
 
 test("while a save is in flight the pane says so and nothing closes it", async ({ app }) => {
   const { page, run } = app;
   const { checking } = await seedPayees(run);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<null>();
+
   await page.route("**/api/books/*/transactions/*", async (route) => {
-    if (route.request().method() === "PATCH") await held;
+    if (route.request().method() === "PATCH") {
+      await held;
+    }
+
     await route.fallback();
   });
   await page.goto(`${app.url}/accounts/${checking.id}`);
@@ -310,13 +346,11 @@ test("while a save is in flight the pane says so and nothing closes it", async (
   await expectHidden(prompt(page));
   await expectVisible(panel.getByRole("heading", { name: "Transaction" }));
 
-  release();
+  release(null);
   await expectHidden(panel.getByRole("heading", { name: "Transaction" }));
-  await expectEventually(
-    async () =>
-      (await run("list_transactions", { account: checking.id })).rows.some(
-        (row) => row.notes === "weekly shop",
-      ),
-    true,
-  );
+  await expectEventually(async () => {
+    const transactions2 = await run("list_transactions", { account: checking.id });
+
+    return transactions2.rows.some((row) => row.notes === "weekly shop");
+  }, true);
 });

@@ -12,10 +12,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SKILL } from "../src/skill.ts";
 
 const home = mkdtempSync(join(tmpdir(), "reeve-frozen-"));
+
 let server: Awaited<ReturnType<typeof startServer>>;
+
 beforeAll(async () => {
   server = await startServer({ home, port: 0 });
 });
+
 afterAll(async () => {
   await server.close();
   rmSync(home, { recursive: true, force: true });
@@ -31,6 +34,7 @@ const rpc = async (body: object, headers: Record<string, string> = {}) => {
     },
     body: JSON.stringify(body),
   });
+
   return { response, body: await response.json() };
 };
 
@@ -38,7 +42,11 @@ describe("purchases is frozen in the normal build", () => {
   it("is source-controlled off, with no public operations or automation setting", () => {
     expect(FEATURES.purchases).toBe(false);
     const operations = availableCatalog();
-    for (const name of Object.keys(receipts)) expect(operations).not.toHaveProperty(name);
+
+    for (const name of Object.keys(receipts)) {
+      expect(operations).not.toHaveProperty(name);
+    }
+
     expect(operations.update_book!.input.fields).not.toHaveProperty("autoApplyReceipts");
     expect(SKILL).not.toMatch(/create_receipt|create_product|item_spending|autoApplyReceipts/);
   });
@@ -47,17 +55,20 @@ describe("purchases is frozen in the normal build", () => {
     const document = await (await fetch(`${server.url}/api/openapi.json`)).json();
     const text = JSON.stringify(document);
     expect(text).not.toMatch(/receipt-photos/);
-    for (const operation of Object.values(receipts))
+
+    for (const operation of Object.values(receipts)) {
       expect(document.paths).not.toHaveProperty(
-        `/api${operation.http.path.replace(/:(\w+)/g, "{$1}")}`,
+        `/api${operation.http.path.replaceAll(/:(\w+)/g, "{$1}")}`,
       );
+    }
   });
 
   it("answers every frozen HTTP operation and the binary photo route with a JSON 404", async () => {
     for (const operation of Object.values(receipts)) {
-      const path = operation.http.path.replace(/:(\w+)/g, (_, key: string) =>
+      const path = operation.http.path.replaceAll(/:(\w+)/g, (_, key: string) =>
         key === "book" ? "~" : "missing",
       );
+
       const response = await fetch(`${server.url}/api${path}`, {
         method: operation.http.method,
         ...(operation.http.method === "GET"
@@ -67,9 +78,11 @@ describe("purchases is frozen in the normal build", () => {
               body: "{}",
             }),
       });
+
       expect({ path, status: response.status }).toEqual({ path, status: 404 });
       expect((await response.json())._tag).toBe("RouteNotFound");
     }
+
     const response = await fetch(`${server.url}/api/books/~/receipt-photos/missing/file`);
     expect(response.status).toBe(404);
     expect((await response.json())._tag).toBe("RouteNotFound");
@@ -81,6 +94,7 @@ describe("purchases is frozen in the normal build", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ autoApplyReceipts: true }),
     });
+
     expect(response.status).toBe(400);
     expect((await response.json())._tag).toBe("InvalidRequest");
   });
@@ -96,15 +110,22 @@ describe("purchases is frozen in the normal build", () => {
         clientInfo: { name: "freeze-test", version: "1" },
       },
     });
+
     expect(init.body.result.instructions).not.toContain("create_receipt");
+
     const headers = {
       "mcp-session-id": init.response.headers.get("mcp-session-id")!,
       "mcp-protocol-version": "2025-06-18",
     };
+
     const listed = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }, headers);
     const names = listed.body.result.tools.map((tool: { name: string }) => tool.name);
     expect(names).toContain("create_transaction");
-    for (const name of Object.keys(receipts)) expect(names).not.toContain(name);
+
+    for (const name of Object.keys(receipts)) {
+      expect(names).not.toContain(name);
+    }
+
     const called = await rpc(
       {
         jsonrpc: "2.0",
@@ -117,20 +138,24 @@ describe("purchases is frozen in the normal build", () => {
       },
       headers,
     );
+
     expect(called.body.error).toBeDefined();
   });
 
   it("filters the connection used by stdio MCP and rejects unavailable calls before opening a book", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "reeve-no-purchases-"));
+
     try {
       await Effect.runPromise(
         Effect.scoped(
           Effect.gen(function* () {
             const connection = yield* connect({ home: scratch });
             expect(connection.operations).not.toHaveProperty("create_receipt");
+
             const failure = yield* Effect.flip(
               connection.run("create_receipt", { date: "2026-01-01", total: 100 }),
             );
+
             expect(failure._tag).toBe("InvalidRequest");
           }),
         ),
@@ -143,15 +168,17 @@ describe("purchases is frozen in the normal build", () => {
 
   it("omits purchase commands and flags from the real CLI", async () => {
     const cli = resolve("packages/cli/src/main.ts");
+
     const run = (args: string[]) =>
       promisify(execFile)(process.execPath, [cli, ...args], {
         env: { ...process.env, REEVE_HOME: home },
-        timeout: 10000,
+        timeout: 10_000,
       });
+
     const help = await run(["--help"]);
     expect(help.stdout).toContain("transactions");
     expect(help.stdout).not.toMatch(/receipts|products|items/);
     expect((await run(["books", "update", "--help"])).stdout).not.toContain("auto-apply-receipts");
     await expect(run(["receipts", "list"])).rejects.toThrow(/receipts/);
-  }, 20000);
+  }, 20_000);
 });

@@ -8,13 +8,16 @@ import { useBook } from "@/lib/book";
 
 const transactions = (count: number) => `${count} transaction${count === 1 ? "" : "s"}`;
 
-/** Uncategorized transactions a category rule matches, categorized in one step (docs/rules/rules-and-payees.md). */
-export function PendingRules({ param }: { param: string }) {
+export const PendingRules = ({ param }: { param: string }) => {
   const { id: book } = useBook();
   const scope = param === "uncategorized" ? { onBudget: true } : scopeInput(param);
   const pending = useQuery(bookQuery(book, "pending_rule_categories", scope)).data?.transactions;
   const apply = useBookMutation(book, "apply_rule_categories");
-  if (pending === undefined || pending.length === 0) return null;
+
+  if (pending === undefined || pending.length === 0) {
+    return null;
+  }
+
   return (
     <PageAlert
       variant="info"
@@ -23,15 +26,16 @@ export function PendingRules({ param }: { param: string }) {
         <Button
           variant="ghost"
           loading={apply.isPending}
-          onClick={() =>
+          onClick={() => {
             apply.mutate(scope, {
-              onSuccess: ({ categorized }) =>
+              onSuccess: ({ categorized }) => {
                 toastManager.add({
                   type: "success",
                   title: `Categorized ${transactions(categorized.length)} by their rules`,
-                }),
-            })
-          }
+                });
+              },
+            });
+          }}
         >
           Apply rules
         </Button>
@@ -40,4 +44,4 @@ export function PendingRules({ param }: { param: string }) {
       Sets only the category. Categories you picked stay.
     </PageAlert>
   );
-}
+};

@@ -1,3 +1,4 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { FEATURES, isPageEnabled } from "@reeve/contract/features";
 import { today } from "@reeve/contract/rules";
 import type { Page, Route } from "playwright-core";
@@ -9,8 +10,10 @@ import {
   test,
 } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { inOrder, storageFailureBody } from "../src/steps.ts";
 
 const ACTIVITY = "**/api/books/*/rules/activity**";
+
 const SPINNER = '[role="status"][aria-label="Loading"]';
 
 const seed = async (run: App["run"]) => {
@@ -19,16 +22,19 @@ const seed = async (run: App["run"]) => {
   await run("create_transaction", {
     account: checking.id,
     date: today(),
-    amount: -1_000,
+    amount: -1000,
     payee: "Grocer",
   });
+
   const rule = (notes: string) =>
     run("create_rule", {
       conditions: [{ field: "account", op: "is", value: checking.id }],
       actions: [{ op: "set", field: "notes", value: notes }],
       recategorize: false,
     });
+
   await rule("kept rule");
+
   return rule;
 };
 
@@ -36,24 +42,28 @@ const failed = (route: Route) =>
   route.fulfill({
     status: 500,
     contentType: "application/json",
-    body: JSON.stringify({ _tag: "StorageError", message: "The disk is gone" }),
+    body: storageFailureBody("The disk is gone"),
   });
 
 const failActivity = (page: Page) => page.route(ACTIVITY, failed);
 
 const countSpinners = (page: Page) =>
   page.evaluate((spinner) => {
-    const state = window as unknown as { spinners: number };
-    state.spinners = 0;
+    let spinners = 0;
+    document.body.setAttribute("data-e2e-spinners", "0");
     new MutationObserver(() => {
-      if (document.querySelector(spinner)) state.spinners += 1;
+      if (document.querySelector(spinner) !== null) {
+        spinners += 1;
+        document.body.setAttribute("data-e2e-spinners", String(spinners));
+      }
     }).observe(document.body, { childList: true, subtree: true });
   }, SPINNER);
 
 const spinnersSeen = (page: Page) =>
-  page.evaluate(() => (window as unknown as { spinners: number }).spinners);
+  page.evaluate(() => Number(document.body.getAttribute("data-e2e-spinners")));
 
 const alert = (page: Page) => page.getByRole("alert");
+
 const newRule = (page: Page) => page.getByRole("button", { name: "New rule" });
 
 test("a page that cannot load says so in its alert, with its action shown and disabled", async ({
@@ -74,10 +84,8 @@ test("a page that cannot load says so in its alert, with its action shown and di
 test("an action waits, disabled, while the page's data is on its way", async ({ app }) => {
   const { page, run } = app;
   await seed(run);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<null>();
+
   await page.route(ACTIVITY, async (route) => {
     await held;
     await route.continue();
@@ -88,7 +96,7 @@ test("an action waits, disabled, while the page's data is on its way", async ({ 
   await expectVisible(newRule(page));
   await expectEventually(() => newRule(page).isDisabled(), true);
 
-  release();
+  release(null);
   await expectEventually(() => newRule(page).isEnabled(), true);
   await expectHidden(page.locator(SPINNER));
 });
@@ -100,15 +108,13 @@ for (const [address, api, action] of [
   ["/products", "products/activity", "New product"],
   ["/", "dashboard", "Add widget"],
   ["/reports/tags", "tags", "New tag"],
-] as const)
+] as const) {
   test.skipIf(!isPageEnabled(address))(
     `${address} shows ${action} disabled until its data comes`,
     async ({ app }) => {
       const { page } = app;
-      let release = () => {};
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { promise: held, resolve: release } = Promise.withResolvers<null>();
+
       await page.route(`**/api/books/*/${api}**`, async (route) => {
         await held;
         await route.continue();
@@ -118,42 +124,47 @@ for (const [address, api, action] of [
 
       await expectVisible(button);
       await expectEventually(() => button.isDisabled(), true);
-      release();
+      release(null);
       await expectEventually(() => button.isEnabled(), true);
     },
   );
+}
 
 test.skipIf(!FEATURES.purchases)(
   "a receipt's and a product's menus show disabled until they load",
   async ({ app }) => {
     const { page, run } = app;
+
     const { receipt } = await run("create_receipt", {
       date: today(),
       payee: "Corner Grocer",
-      total: 1_500,
-      lines: [{ text: "Bread", lineTotal: 1_500 }],
+      total: 1500,
+      lines: [{ text: "Bread", lineTotal: 1500 }],
     });
-    const product = await run("create_product", { name: "Bread" });
-    for (const [address, api, menu] of [
-      [`/receipts/${receipt.id}`, `receipts/${receipt.id}`, "Receipt actions"],
-      [`/products/${product.id}`, `products/${product.id}`, "Product actions"],
-    ] as const) {
-      let release = () => {};
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      await page.route(`**/api/books/*/${api}`, async (route) => {
-        await held;
-        await route.continue();
-      });
-      await page.goto(`${app.url}${address}`);
-      const button = page.getByRole("button", { name: menu });
 
-      await expectVisible(button);
-      await expectEventually(() => button.isDisabled(), true);
-      release();
-      await expectEventually(() => button.isEnabled(), true);
-    }
+    const product = await run("create_product", { name: "Bread" });
+
+    await inOrder(
+      [
+        [`/receipts/${receipt.id}`, `receipts/${receipt.id}`, "Receipt actions"],
+        [`/products/${product.id}`, `products/${product.id}`, "Product actions"],
+      ] as const,
+      async ([address, api, menu]) => {
+        const { promise: held, resolve: release } = Promise.withResolvers<null>();
+
+        await page.route(`**/api/books/*/${api}`, async (route) => {
+          await held;
+          await route.continue();
+        });
+        await page.goto(`${app.url}${address}`);
+        const button = page.getByRole("button", { name: menu });
+
+        await expectVisible(button);
+        await expectEventually(() => button.isDisabled(), true);
+        release(null);
+        await expectEventually(() => button.isEnabled(), true);
+      },
+    );
   },
 );
 
@@ -191,21 +202,19 @@ test("a scope change keeps the rows on the page until the next ones come, with n
   await expectVisible(kept);
   await countSpinners(page);
 
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<null>();
+
   await page.route(ACTIVITY, async (route) => {
     await held;
     await route.continue();
   });
-  await page.getByRole("button", { name: /^Accounts shown: / }).click();
-  await page.getByRole("menuitemradio", { name: /^Checking/ }).click();
+  await page.getByRole("button", { name: /^Accounts shown: /u }).click();
+  await page.getByRole("menuitemradio", { name: /^Checking/u }).click();
   await expectVisible(page.getByRole("button", { name: "Accounts shown: Checking" }));
 
   await expectVisible(kept);
   await expectEventually(() => newRule(page).isEnabled(), true);
-  release();
+  release(null);
   await expectEventually(() => spinnersSeen(page), 0);
 });
 
@@ -231,10 +240,8 @@ test("an account page whose register cannot load says so, and shows it once one 
 test("an account's actions show disabled until the account loads", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<null>();
+
   await page.route("**/api/books/*/accounts**", async (route) => {
     await held;
     await route.continue();
@@ -245,7 +252,7 @@ test("an account's actions show disabled until the account loads", async ({ app 
   await expectVisible(menu);
   await expectEventually(() => menu.isDisabled(), true);
   await expectEventually(() => page.getByRole("button", { name: "Add note" }).isDisabled(), true);
-  release();
+  release(null);
   await expectEventually(() => menu.isEnabled(), true);
   await expectEventually(() => page.getByRole("button", { name: "Add note" }).isEnabled(), true);
 });
@@ -256,10 +263,8 @@ test("Budget fills the window while it loads, with its actions in the top bar, a
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 100_000 });
   await page.setViewportSize({ width: 1440, height: 900 });
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<null>();
+
   await page.route("**/api/books/*/budget**", async (route) => {
     await held;
     await route.continue();
@@ -267,7 +272,7 @@ test("Budget fills the window while it loads, with its actions in the top bar, a
   await page.goto(`${app.url}/budget`);
   const bar = page.getByRole("banner");
   const create = bar.getByRole("button", { name: "New", exact: true });
-  const view = bar.getByRole("button", { name: /^Budget view/ });
+  const view = bar.getByRole("button", { name: /^Budget view/u });
 
   await expectVisible(create);
   await expectVisible(view);
@@ -276,7 +281,7 @@ test("Budget fills the window while it loads, with its actions in the top bar, a
     () => page.getByRole("main").evaluate((main) => getComputedStyle(main).paddingLeft),
     "0px",
   );
-  release();
+  release(null);
   await expectEventually(() => create.isEnabled(), true);
 
   const rail = page.getByRole("navigation", { name: "Pages" });
@@ -301,8 +306,8 @@ test("a budget that cannot load says so in its alert, not in a spinner", async (
 for (const [address, list, count] of [
   ["/settings/general", "Section", 5],
   ["/docs", "Documents", 0],
-] as const)
-  for (const folded of [false, true])
+] as const) {
+  for (const folded of [false, true]) {
     test(`${address} lists its pages in the sidebar, opened directly with the sidebar ${folded ? "folded" : "open"}`, async ({
       app,
     }) => {
@@ -310,7 +315,9 @@ for (const [address, list, count] of [
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`${app.url}/budget`);
       await page.evaluate(
-        (value) => localStorage.setItem("reeve:sidebar-collapsed", value),
+        (value) => {
+          localStorage.setItem("reeve:sidebar-collapsed", value);
+        },
         folded ? "1" : "0",
       );
       await page.goto(`${app.url}${address}`);
@@ -318,9 +325,15 @@ for (const [address, list, count] of [
       const sidebar = page.getByRole("complementary", { name: "Sidebar" });
       const links = sidebar.getByRole("navigation", { name: list }).getByRole("link");
       await expectVisible(links.first());
-      if (count > 0) await expectCount(links, count);
+
+      if (count > 0) {
+        await expectCount(links, count);
+      }
+
       await expectVisible(sidebar.getByRole("button", { name: "Back to app" }));
     });
+  }
+}
 
 test("an address with no page still has a page's title and main", async ({ app }) => {
   const { page } = app;

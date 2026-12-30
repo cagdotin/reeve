@@ -26,39 +26,35 @@ import {
   Segmented,
 } from "@/components/reports/controls";
 import { balanceForecastInput } from "@/components/reports/inputs";
-import {
-  longMonth,
-  shortMonth,
-  type BalanceForecastMeta,
-  type ForecastSeriesMeta,
-  type TimeFrame,
-} from "@/components/reports/meta";
+import { longMonth, shortMonth } from "@/components/reports/meta";
+import type { BalanceForecastMeta, ForecastSeriesMeta, TimeFrame } from "@/components/reports/meta";
 import { QueryBody } from "@/components/page";
 import { ReportLoading, ReportShell } from "@/components/reports/report-shell";
 import {
-  type Saver,
   prepareSaver,
   reportMeta,
   useReportState,
   useSavedReport,
   validateReportSearch,
 } from "@/components/reports/report-state";
+import type { Saver } from "@/components/reports/report-state";
 import { Money } from "@/components/money";
 import { Button } from "@reeve/ui/components/button";
 import { Input } from "@reeve/ui/components/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@reeve/ui/components/menu";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { nonEmpty } from "@/lib/text";
+import { present } from "../lib/present.ts";
 
-export const Route = createFileRoute("/reports/balance-forecast")({
-  validateSearch: validateReportSearch,
-  component: BalanceForecastPage,
-});
-
-function BalanceForecastPage() {
+const BalanceForecastPage = () => {
   const { report: id } = Route.useSearch();
   const saved = useSavedReport<BalanceForecastMeta>("balance-forecast", id);
-  if (saved.loading) return <ReportLoading name="Balance Forecast" query={saved.query} />;
+
+  if (saved.loading) {
+    return <ReportLoading name="Balance Forecast" query={saved.query} />;
+  }
+
   return (
     <BalanceForecast
       key={saved.report?.id ?? "new"}
@@ -66,22 +62,27 @@ function BalanceForecastPage() {
       saver={saved.saver}
     />
   );
-}
+};
 
-/** The forecast's default range, as Actual's: this month and the next eleven, static. */
+export const Route = createFileRoute("/reports/balance-forecast")({
+  validateSearch: validateReportSearch,
+  component: BalanceForecastPage,
+});
+
 const defaultForecastFrame = (): TimeFrame => ({
   start: currentMonth(),
   end: addMonths(currentMonth(), 11),
   mode: "static",
 });
 
-/** The settings Actual's page saves: the dates twice over, and the first line's filters on the report. */
 const savedMeta = (meta: BalanceForecastMeta, tracking: boolean): BalanceForecastMeta => {
   const frame = meta.timeFrame ?? defaultForecastFrame();
+
   const series = meta.series?.map((line, index) => ({
     ...line,
     name: line.name.trim() || `Line ${index + 1}`,
   }));
+
   return {
     ...meta,
     conditions: meta.conditions ?? [],
@@ -94,20 +95,16 @@ const savedMeta = (meta: BalanceForecastMeta, tracking: boolean): BalanceForecas
     ...(series !== undefined && series.length > 0
       ? {
           series,
-          accounts: series[0]!.accounts,
-          conditions: series[0]!.conditions,
-          conditionsOp: series[0]!.conditionsOp,
+          accounts: present(series[0]).accounts,
+          conditions: present(series[0]).conditions,
+          conditionsOp: present(series[0]).conditionsOp,
         }
       : {}),
     timeFrame: frame,
   };
 };
 
-/**
- * The forecast's range: months, or exact days when daily, with Actual's future ranges. Picking
- * dates keeps the range static.
- */
-function ForecastRange({
+const ForecastRange = ({
   frame,
   daily,
   earliest,
@@ -119,23 +116,36 @@ function ForecastRange({
   earliest: string | undefined;
   latest: string;
   onChange: (frame: TimeFrame) => void;
-}) {
+}) => {
   const now = currentMonth();
   const startMonth = monthOf(frame.start);
   const endMonth = monthOf(frame.end);
-  const first = [earliest ?? addMonths(now, -12), startMonth].sort()[0]!;
-  const last = [addMonths(now, 24), endMonth, latest].sort().at(-1)!;
+  const first = present([earliest ?? addMonths(now, -12), startMonth].toSorted()[0]);
+  const last = present([addMonths(now, 24), endMonth, latest].toSorted().at(-1));
+
   const months = monthRange(first, last)
     .toReversed()
     .map((month) => ({ value: month, label: shortMonth(month) }));
+
   const presets = [
     { label: "Next 3 months", frame: { start: now, end: addMonths(now, 2) } },
     { label: "Next 6 months", frame: { start: now, end: addMonths(now, 5) } },
     { label: "Next year", frame: { start: now, end: addMonths(now, 11) } },
     { label: "All future", frame: { start: now, end: latest > now ? latest : now } },
   ];
-  const day = (value: string, edge: "start" | "end") =>
-    value.length === 10 ? value : edge === "start" ? firstDay(value) : lastDay(value);
+
+  const day = (value: string, edge: "start" | "end") => {
+    if (value.length === 10) {
+      return value;
+    }
+
+    if (edge === "start") {
+      return firstDay(value);
+    }
+
+    return lastDay(value);
+  };
+
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {daily ? (
@@ -145,10 +155,11 @@ function ForecastRange({
             aria-label="First day"
             className="w-36"
             value={day(frame.start, "start")}
-            onChange={(event) =>
-              event.target.value !== "" &&
-              onChange({ ...frame, start: event.target.value, mode: "static" })
-            }
+            onChange={(event) => {
+              if (event.target.value !== "") {
+                onChange({ ...frame, start: event.target.value, mode: "static" });
+              }
+            }}
           />
           <span className="text-muted-foreground">to</span>
           <Input
@@ -156,10 +167,11 @@ function ForecastRange({
             aria-label="Last day"
             className="w-36"
             value={day(frame.end, "end")}
-            onChange={(event) =>
-              event.target.value !== "" &&
-              onChange({ ...frame, end: event.target.value, mode: "static" })
-            }
+            onChange={(event) => {
+              if (event.target.value !== "") {
+                onChange({ ...frame, end: event.target.value, mode: "static" });
+              }
+            }}
           />
         </>
       ) : (
@@ -168,18 +180,18 @@ function ForecastRange({
             label="First month"
             items={months}
             value={startMonth}
-            onChange={(start) =>
-              onChange({ start, end: start > endMonth ? start : endMonth, mode: "static" })
-            }
+            onChange={(start) => {
+              onChange({ start, end: start > endMonth ? start : endMonth, mode: "static" });
+            }}
           />
           <span className="text-muted-foreground">to</span>
           <Choice
             label="Last month"
             items={months}
             value={endMonth}
-            onChange={(end) =>
-              onChange({ start: end < startMonth ? end : startMonth, end, mode: "static" })
-            }
+            onChange={(end) => {
+              onChange({ start: end < startMonth ? end : startMonth, end, mode: "static" });
+            }}
           />
         </>
       )}
@@ -192,7 +204,9 @@ function ForecastRange({
           {presets.map((preset) => (
             <MenuItem
               key={preset.label}
-              onClick={() => onChange({ ...preset.frame, mode: "static" })}
+              onClick={() => {
+                onChange({ ...preset.frame, mode: "static" });
+              }}
             >
               {preset.label}
             </MenuItem>
@@ -201,9 +215,8 @@ function ForecastRange({
       </Menu>
     </div>
   );
-}
+};
 
-/** The settings the page starts from: a report saved by Actual carries only the dates, not a frame. */
 const startingMeta = (initial: BalanceForecastMeta): BalanceForecastMeta =>
   initial.timeFrame !== undefined || initial.startDate === undefined
     ? initial
@@ -216,30 +229,33 @@ const startingMeta = (initial: BalanceForecastMeta): BalanceForecastMeta =>
         },
       };
 
-/** What the forecast is drawn from: the tracking budget (when chosen), or comparison lines. */
 const forecastMode = (meta: BalanceForecastMeta, tracking: boolean) => {
   const isTracking = meta.source === "tracking-budget" && tracking;
   const series = isTracking || !meta.series?.length ? undefined : meta.series;
+
   return { isTracking, series };
 };
 
-function BalanceForecast({
+const BalanceForecast = ({
   initial,
   saver,
 }: {
   initial: BalanceForecastMeta;
   saver: Saver<BalanceForecastMeta>;
-}) {
+}) => {
   const { id: book, book: info } = useBook();
   const tracking = info.settings.budgetType === "tracking";
   const { names, choices } = useChoices(book);
+
   const { meta, set, save, scope } = useReportState(
     startingMeta(initial),
     { timeFrame: defaultForecastFrame() },
     prepareSaver(saver, (next) => savedMeta(next, tracking)),
   );
+
   const [editingLines, setEditingLines] = useState(false);
   const { isTracking, series } = forecastMode(meta, tracking);
+
   const report = useQuery({
     ...bookQuery(book, "balance_forecast_report", {
       ...balanceForecastInput(meta, tracking),
@@ -247,13 +263,20 @@ function BalanceForecast({
     }),
     placeholderData: keepPreviousData,
   });
+
   const conditions = meta.conditions ?? [];
   const showsFilters = !isTracking && series === undefined && conditions.length > 0;
 
   return (
     <ReportShell
-      name={meta.name || "Balance Forecast"}
-      onRename={saver.update ? (name) => set({ name }) : undefined}
+      name={nonEmpty(meta.name) ?? "Balance Forecast"}
+      onRename={
+        saver.update
+          ? (name) => {
+              set({ name });
+            }
+          : undefined
+      }
       save={save}
       controls={
         <ForecastControls
@@ -274,7 +297,9 @@ function BalanceForecast({
             conditionsOp={meta.conditionsOp ?? "and"}
             names={names}
             choices={choices}
-            onChange={(next, conditionsOp) => set({ conditions: next, conditionsOp })}
+            onChange={(next, conditionsOp) => {
+              set({ conditions: next, conditionsOp });
+            }}
           />
         ) : undefined
       }
@@ -284,7 +309,9 @@ function BalanceForecast({
           series={series}
           names={names}
           choices={choices}
-          onChange={(next) => set({ series: next })}
+          onChange={(next) => {
+            set({ series: next });
+          }}
         />
       )}
       <QueryBody query={report}>
@@ -301,15 +328,19 @@ function BalanceForecast({
       </QueryBody>
     </ReportShell>
   );
-}
+};
 
 const dateLabel = (date: string) => (date.length === 7 ? longMonth(date) : date);
 
-/** The single line's ending balance and, when it differs, its lowest visible point. */
-function Headline({ line }: { line: BalanceForecastReport["lines"][number] | undefined }) {
+const Headline = ({ line }: { line: BalanceForecastReport["lines"][number] | undefined }) => {
   const ending = line?.endingPoint;
-  if (!ending) return null;
+
+  if (!ending) {
+    return null;
+  }
+
   const lowest = line.lowestPoint;
+
   return (
     <div className="grid justify-items-end gap-0.5 text-right">
       <Money amount={ending.balance} className="font-sans text-3xl" />
@@ -323,31 +354,37 @@ function Headline({ line }: { line: BalanceForecastReport["lines"][number] | und
       )}
     </div>
   );
-}
+};
 
-/** The note under the graph: what the forecast is made of over this range. */
 const contentNote = (data: BalanceForecastReport, comparison: boolean, isTracking: boolean) => {
-  if (comparison)
+  if (comparison) {
     return "Each line includes its own matching transactions and upcoming schedules. Lines are not added together.";
-  if (isTracking)
+  }
+
+  if (isTracking) {
     return "Tracking budget forecast uses on-budget balance plus monthly budgeted income minus budgeted expenses.";
+  }
+
   const count = data.scheduledOccurrences;
-  if (count === 0)
+
+  if (count === 0) {
     return "This range shows posted transactions only; no scheduled occurrences fall in it.";
+  }
+
   return `${count} scheduled ${count === 1 ? "transaction" : "transactions"} included in this date range`;
 };
 
-/** The note at the foot: what the line's value means. */
 const basisNote = (comparison: boolean, hasFilters: boolean) => {
-  if (comparison)
+  if (comparison) {
     return "Transaction filters show a running total of matches, not necessarily an account balance. Transfers between selected accounts offset each other when both sides match.";
+  }
+
   return hasFilters
     ? "This forecast shows the running total of matching posted transactions, plus upcoming scheduled transactions in the future."
     : "This forecast shows your running balance from posted transactions, plus upcoming scheduled transactions in the future.";
 };
 
-/** The forecast once loaded: its headline, graph, footnotes and contributors. */
-function ForecastBody({
+const ForecastBody = ({
   data,
   comparison,
   isTracking,
@@ -361,54 +398,64 @@ function ForecastBody({
   hasFilters: boolean;
   yAxisBase: BalanceForecastMeta["yAxisBase"];
   fetching: boolean;
-}) {
-  return (
-    <>
-      {comparison ? <SeriesSummary lines={data.lines} /> : <Headline line={data.lines[0]} />}
-      {data.chartData.length > 0 ? (
-        <>
-          <ForecastGraph report={data} yAxisBase={yAxisBase} fetching={fetching} />
-          <p className="text-xs text-muted-foreground">
-            {contentNote(data, comparison, isTracking)}
-          </p>
-          {data.contributors !== null && (
-            <ForecastContributors contributors={data.contributors} fetching={fetching} />
-          )}
-        </>
-      ) : (
-        <p className="py-16 text-center text-sm text-muted-foreground">
-          No transactions are included in this report. Adjust your filters, accounts, or date range
-          to see a balance projection.
-        </p>
-      )}
-      {!isTracking && (
-        <p className="text-xs text-muted-foreground">{basisNote(comparison, hasFilters)}</p>
-      )}
-    </>
-  );
-}
+}) => (
+  <>
+    {comparison ? <SeriesSummary lines={data.lines} /> : <Headline line={data.lines[0]} />}
+    {data.chartData.length > 0 ? (
+      <>
+        <ForecastGraph report={data} yAxisBase={yAxisBase} fetching={fetching} />
+        <p className="text-xs text-muted-foreground">{contentNote(data, comparison, isTracking)}</p>
+        {data.contributors !== null && (
+          <ForecastContributors contributors={data.contributors} fetching={fetching} />
+        )}
+      </>
+    ) : (
+      <p className="py-16 text-center text-sm text-muted-foreground">
+        No transactions are included in this report. Adjust your filters, accounts, or date range to
+        see a balance projection.
+      </p>
+    )}
+    {!isTracking && (
+      <p className="text-xs text-muted-foreground">{basisNote(comparison, hasFilters)}</p>
+    )}
+  </>
+);
 
-/** A frame cut back to whole months, for the monthly views. */
 const monthly = (frame: TimeFrame): TimeFrame => ({
   ...frame,
   start: monthOf(frame.start),
   end: monthOf(frame.end),
 });
 
-/** The first comparison line: the forecast's own accounts and filters. */
-const firstLine = (meta: BalanceForecastMeta): ForecastSeriesMeta => ({
-  id: crypto.randomUUID(),
-  name: "Line 1",
-  ...(meta.accounts === undefined ? {} : { accounts: meta.accounts }),
-  conditions: meta.conditions ?? [],
-  conditionsOp: meta.conditionsOp ?? "and",
-});
+const firstLine = (meta: BalanceForecastMeta): ForecastSeriesMeta =>
+  meta.accounts === undefined
+    ? {
+        id: crypto.randomUUID(),
+        name: "Line 1",
+        conditions: meta.conditions ?? [],
+        conditionsOp: meta.conditionsOp ?? "and",
+      }
+    : {
+        id: crypto.randomUUID(),
+        name: "Line 1",
+        accounts: meta.accounts,
+        conditions: meta.conditions ?? [],
+        conditionsOp: meta.conditionsOp ?? "and",
+      };
 
-const linesLabel = (editing: boolean, comparing: boolean) =>
-  editing ? "Hide line editor" : comparing ? "Edit lines" : "Compare lines";
+const linesLabel = (editing: boolean, comparing: boolean) => {
+  if (editing) {
+    return "Hide line editor";
+  }
 
-/** The forecast's controls: range, source, granularity, axis, accounts, filters and lines. */
-function ForecastControls({
+  if (comparing) {
+    return "Edit lines";
+  }
+
+  return "Compare lines";
+};
+
+const ForecastControls = ({
   meta,
   set,
   tracking,
@@ -422,13 +469,14 @@ function ForecastControls({
   latest: string;
   editingLines: boolean;
   onEditLines: (editing: boolean) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const { choices } = useChoices(book);
   const earliest = useEarliestMonth(book);
   const { isTracking, series } = forecastMode(meta, tracking);
   const frame = meta.timeFrame ?? defaultForecastFrame();
   const daily = !isTracking && meta.granularity === "Daily";
+
   return (
     <>
       <ForecastRange
@@ -436,7 +484,9 @@ function ForecastControls({
         daily={daily}
         earliest={earliest}
         latest={latest}
-        onChange={(timeFrame) => set({ timeFrame })}
+        onChange={(timeFrame) => {
+          set({ timeFrame });
+        }}
       />
       {tracking && (
         <Choice
@@ -446,13 +496,13 @@ function ForecastControls({
             { value: "tracking-budget", label: "Tracking budget" },
           ]}
           value={isTracking ? "tracking-budget" : "schedules"}
-          onChange={(source) =>
+          onChange={(source) => {
             set(
               source === "tracking-budget"
                 ? { source, granularity: "Monthly", timeFrame: monthly(frame) }
                 : { source },
-            )
-          }
+            );
+          }}
         />
       )}
       <Segmented
@@ -462,14 +512,15 @@ function ForecastControls({
           { value: "Daily", label: "Daily" },
         ]}
         value={daily ? "Daily" : "Monthly"}
-        onChange={(granularity) =>
-          !isTracking &&
-          set(
-            granularity === "Monthly"
-              ? { granularity, timeFrame: monthly(frame) }
-              : { granularity },
-          )
-        }
+        onChange={(granularity) => {
+          if (!isTracking) {
+            set(
+              granularity === "Monthly"
+                ? { granularity, timeFrame: monthly(frame) }
+                : { granularity },
+            );
+          }
+        }}
       />
       <Segmented
         label="Y axis"
@@ -478,7 +529,9 @@ function ForecastControls({
           { value: "Zero-Based", label: "Zero-based" },
         ]}
         value={meta.yAxisBase ?? "Auto"}
-        onChange={(yAxisBase) => set({ yAxisBase })}
+        onChange={(yAxisBase) => {
+          set({ yAxisBase });
+        }}
       />
       {!isTracking && series === undefined && (
         <>
@@ -487,11 +540,15 @@ function ForecastControls({
             none="All accounts"
             items={choices.accounts}
             value={meta.accounts ?? []}
-            onChange={(accounts) => set({ accounts: accounts.length === 0 ? undefined : accounts })}
+            onChange={(accounts) => {
+              set({ accounts: accounts.length === 0 ? undefined : accounts });
+            }}
           />
           <FilterButton
             choices={choices}
-            onAdd={(condition) => set({ conditions: [...(meta.conditions ?? []), condition] })}
+            onAdd={(condition) => {
+              set({ conditions: [...(meta.conditions ?? []), condition] });
+            }}
           />
         </>
       )}
@@ -501,7 +558,10 @@ function ForecastControls({
           aria-expanded={editingLines}
           aria-controls="forecast-series-editor"
           onClick={() => {
-            if (series === undefined) set({ series: [firstLine(meta)] });
+            if (series === undefined) {
+              set({ series: [firstLine(meta)] });
+            }
+
             onEditLines(!editingLines);
           }}
         >
@@ -510,4 +570,4 @@ function ForecastControls({
       )}
     </>
   );
-}
+};

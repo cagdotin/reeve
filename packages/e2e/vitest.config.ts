@@ -1,13 +1,16 @@
 import { defineConfig } from "vitest/config";
 
+const workersBeforeChromiumAndServersOverloadTheMachine = 4;
+
 export default defineConfig({
   test: {
     root: import.meta.dirname,
     include: ["test/**/*.e2e.ts"],
     globalSetup: ["src/global-setup.ts"],
+    // oxlint-disable-next-line landmines/no-flake-masking-timeout -- Every test starts its own reeve server and Chromium context, which outlasts the 5 s default on a cold machine.
     testTimeout: 60_000,
+    // oxlint-disable-next-line landmines/no-flake-masking-timeout -- The file-scoped fixture launches Chromium, which outlasts the 5 s default on a cold machine.
     hookTimeout: 60_000,
-    // Each file runs its own Chromium and servers: more workers overload the machine and time out.
-    maxWorkers: 4,
+    maxWorkers: workersBeforeChromiumAndServersOverloadTheMachine,
   },
 });

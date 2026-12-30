@@ -32,13 +32,10 @@ import {
 import { SankeyBody } from "./sankey";
 import { savedReportPlace } from "@/lib/report-library";
 import { RecentTransactionsBody } from "./recent-transactions";
+import { nonEmpty } from "@/lib/text";
 
 type WidgetType = typeof WidgetTypeSchema.Type;
 
-/**
- * What a widget is: a placement of a saved report, a summary of the book, a list of records to
- * work through, or text. Only report widgets have a full report to open.
- */
 export type WidgetKind = "report" | "summary" | "work-list" | "text";
 
 interface Size {
@@ -46,7 +43,6 @@ interface Size {
   readonly h: number;
 }
 
-/** A whole-number setting a placement may change in Widget settings. */
 export interface WidgetField {
   readonly key: string;
   readonly label: string;
@@ -56,22 +52,17 @@ export interface WidgetField {
 }
 
 interface WidgetSpec {
-  /** The title when neither the placement nor its saved report names it. */
   readonly label: string;
   readonly kind: WidgetKind;
   readonly report?: ReportType;
-  /** The smallest size it reads at, as Actual's. */
   readonly min: Size;
-  /** How the add menu offers it, and what a new one starts with. */
   readonly add?: {
     readonly label: string;
     readonly settings?: Record<string, unknown>;
     readonly height?: number;
   };
-  /** The default font size, for a widget whose placement may set one. */
   readonly fontSize?: number;
-  readonly fields?: ReadonlyArray<WidgetField>;
-  /** Its live content; a type without one is persisted but not shown yet. */
+  readonly fields?: readonly WidgetField[];
   readonly Body?: ComponentType<WidgetBodyProps<never>>;
   readonly target?: WidgetTarget;
 }
@@ -81,15 +72,11 @@ const report = (
   label: string,
   min: Size,
   add?: WidgetSpec["add"],
-): Omit<WidgetSpec, "Body"> => ({
-  label,
-  kind: "report",
-  report: type,
-  min,
-  ...(add === undefined ? {} : { add }),
-});
+): Omit<WidgetSpec, "Body"> =>
+  add === undefined
+    ? { label, kind: "report", report: type, min }
+    : { label, kind: "report", report: type, min, add };
 
-/** Every widget type, in the order the add menu offers them (the reports in Actual's order). */
 export const WIDGETS: Readonly<Record<WidgetType, WidgetSpec>> = {
   "cash-flow-card": {
     ...report("cash-flow", "Cash Flow", { w: 2, h: 2 }, { label: "Cash flow graph" }),
@@ -220,27 +207,32 @@ export const WIDGETS: Readonly<Record<WidgetType, WidgetSpec>> = {
   },
 };
 
-/** The spec of a stored widget, or none for a type this version does not know. */
 export const specOf = (type: string): WidgetSpec | undefined =>
   Object.hasOwn(WIDGETS, type) ? WIDGETS[type as WidgetType] : undefined;
 
-/** A widget's title: its placement's, else its saved report's name, else its type's. */
 export const widgetName = (widget: Widget, reportName?: string) =>
-  widget.config?.title ||
-  reportName ||
-  specOf(widget.type)?.label ||
-  widget.type.replace(/-card$/, "").replace(/-/g, " ");
+  nonEmpty(widget.config?.title) ??
+  nonEmpty(reportName) ??
+  nonEmpty(specOf(widget.type)?.label) ??
+  widget.type.replace(/-card$/u, "").replaceAll("-", " ");
 
-/** Where a widget leads: a report widget to its full report, another to its records, if any. */
 export const widgetTarget = (
   widget: Widget,
   name: string,
   scope?: AccountScope,
 ): WidgetTarget | null => {
   const spec = specOf(widget.type);
-  if (spec === undefined || widget.availability !== "available") return null;
-  if (spec.report === undefined || widget.reportId === null) return spec.target ?? null;
+
+  if (spec === undefined || widget.availability !== "available") {
+    return null;
+  }
+
+  if (spec.report === undefined || widget.reportId === null) {
+    return spec.target ?? null;
+  }
+
   const place = savedReportPlace(spec.report, widget.reportId);
+
   return {
     ...place,
     search: scope === undefined ? place.search : { ...place.search, scope },

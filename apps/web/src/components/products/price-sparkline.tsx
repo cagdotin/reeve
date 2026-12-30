@@ -2,14 +2,18 @@ import { useChartTheme } from "@/components/reports/chart-theme";
 import { sparkPoints } from "@/lib/products";
 
 const WIDTH = 56;
+
 const HEIGHT = 18;
 
-/** A product's recent prices as a small line, the last one marked. What you paid is red. */
-export function PriceSparkline({ prices }: { prices: ReadonlyArray<number> }) {
+export const PriceSparkline = ({ prices }: { prices: readonly number[] }) => {
   const theme = useChartTheme();
   const points = sparkPoints(prices, WIDTH, HEIGHT);
   const last = points.at(-1);
-  if (last === undefined) return null;
+
+  if (last === undefined) {
+    return null;
+  }
+
   return (
     <svg
       aria-hidden="true"
@@ -31,4 +35,4 @@ export function PriceSparkline({ prices }: { prices: ReadonlyArray<number> }) {
       <circle cx={last[0]} cy={last[1]} r={1.75} fill={theme.tick} />
     </svg>
   );
-}
+};

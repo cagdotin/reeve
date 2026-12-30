@@ -31,11 +31,15 @@ import { toastManager } from "@reeve/ui/components/toast";
 import { cn } from "@reeve/ui/lib/utils";
 import { bookKey, run, showError } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { inBackground } from "@/lib/background";
+import { present } from "../../lib/present.ts";
 
 type Options = Omit<Input<"preview_import">, "book" | "account" | "content" | "fileName">;
+
 type Preview = Output<"preview_import">;
 
 const NONE = "__none__";
+
 const FIELDS = [
   ["dateField", "Date"],
   ["payeeField", "Payee"],
@@ -45,6 +49,7 @@ const FIELDS = [
   ["outflowField", "Outflow"],
   ["categoryField", "Category"],
 ] as const;
+
 const MAPPING_KEY = {
   dateField: "date",
   payeeField: "payee",
@@ -64,8 +69,7 @@ const STATUS = {
   conflict: { label: "Changed at the bank", variant: "warning" },
 } as const;
 
-/** Actual's import dialog: pick a bank file, check the mapping and the matches, import. */
-export function ImportDialog({
+export const ImportDialog = ({
   account,
   open,
   onOpenChange,
@@ -73,17 +77,22 @@ export function ImportDialog({
   account: Account;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-w-5xl">
-        {open && <ImportForm account={account} onDone={() => onOpenChange(false)} />}
-      </DialogPopup>
-    </Dialog>
-  );
-}
+}) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogPopup className="max-w-5xl">
+      {open && (
+        <ImportForm
+          account={account}
+          onDone={() => {
+            onOpenChange(false);
+          }}
+        />
+      )}
+    </DialogPopup>
+  </Dialog>
+);
 
-function ImportForm({ account, onDone }: { account: Account; onDone: () => void }) {
+const ImportForm = ({ account, onDone }: { account: Account; onDone: () => void }) => {
   const { id: book, formatDay } = useBook();
   const queryClient = useQueryClient();
   const [file, setFile] = useState<{ name: string; content: string } | null>(null);
@@ -91,8 +100,6 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
   const [preview, setPreview] = useState<Preview | null>(null);
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
 
-  // A mutation, not a query: each preview runs on a pick or an option change, and seeds the rows to skip.
-  // react-doctor-disable-next-line react-doctor/query-mutation-missing-invalidation
   const load = useMutation({
     mutationFn: (next: { file: { name: string; content: string }; options: Options }) =>
       run("preview_import", {
@@ -116,7 +123,7 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
       run("import_transactions", {
         book,
         account: account.id,
-        rows: preview!.rows.map((row) => ({
+        rows: present(preview).rows.map((row) => ({
           date: row.date,
           amount: row.amount,
           payee: row.payee,
@@ -141,11 +148,17 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
 
   const change = (next: Options) => {
     setOptions(next);
-    if (file) load.mutate({ file, options: next });
+
+    if (file) {
+      load.mutate({ file, options: next });
+    }
   };
 
   const pick = async (picked: File | undefined) => {
-    if (picked === undefined) return;
+    if (picked === undefined) {
+      return;
+    }
+
     const next = { name: picked.name, content: await picked.text() };
     setFile(next);
     setOptions({});
@@ -155,8 +168,10 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
   const rows = preview?.rows ?? [];
   const isCsv = preview?.fileType === "csv";
   const columns = (preview?.columns ?? []).map((column) => ({ value: column, label: column }));
+
   const mapped = (key: (typeof FIELDS)[number][0]) =>
     options[key] ?? preview?.mapping?.[MAPPING_KEY[key]] ?? null;
+
   const toImport = rows.filter((row) => !skipped.has(row.index)).length;
 
   return (
@@ -177,7 +192,9 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
             type="file"
             className="sr-only"
             accept=".csv,.tsv,.txt,.ofx,.qfx,.qif,.xml"
-            onChange={(event) => void pick(event.target.files?.[0])}
+            onChange={(event) => {
+              inBackground(pick(event.target.files?.[0]));
+            }}
           />
         </label>
 
@@ -189,12 +206,12 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
                 <Select
                   items={[{ value: NONE, label: "—" }, ...columns]}
                   value={mapped(key) ?? NONE}
-                  onValueChange={(value) =>
+                  onValueChange={(value) => {
                     change({
                       ...options,
                       [key]: value === NONE || value === null ? undefined : value,
-                    })
-                  }
+                    });
+                  }}
                 >
                   <SelectTrigger aria-label={`${label} column`}>
                     <SelectValue />
@@ -213,14 +230,18 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
             <Label className="flex items-center gap-2 self-end font-normal">
               <Checkbox
                 checked={options.hasHeaderRow ?? true}
-                onCheckedChange={(hasHeaderRow) => change({ ...options, hasHeaderRow })}
+                onCheckedChange={(hasHeaderRow) => {
+                  change({ ...options, hasHeaderRow });
+                }}
               />
               Header row
             </Label>
             <Label className="flex items-center gap-2 font-normal">
               <Checkbox
                 checked={options.flipAmount ?? false}
-                onCheckedChange={(flipAmount) => change({ ...options, flipAmount })}
+                onCheckedChange={(flipAmount) => {
+                  change({ ...options, flipAmount });
+                }}
               />
               Flip amounts
             </Label>
@@ -257,6 +278,7 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
                 {rows.map((row) => {
                   const off = skipped.has(row.index);
                   const status = row.status === null ? null : STATUS[row.status];
+
                   return (
                     <tr key={row.index} className={cn("border-t", off && "opacity-50")}>
                       <td className="p-2">
@@ -265,8 +287,13 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
                           checked={!off}
                           onCheckedChange={(checked) => {
                             const next = new Set(skipped);
-                            if (checked) next.delete(row.index);
-                            else next.add(row.index);
+
+                            if (checked) {
+                              next.delete(row.index);
+                            } else {
+                              next.add(row.index);
+                            }
+
                             setSkipped(next);
                           }}
                         />
@@ -294,11 +321,13 @@ function ImportForm({ account, onDone }: { account: Account; onDone: () => void 
         <Button
           disabled={preview === null || toImport === 0}
           loading={save.isPending}
-          onClick={() => save.mutate()}
+          onClick={() => {
+            save.mutate();
+          }}
         >
           Import {toImport} {toImport === 1 ? "transaction" : "transactions"}
         </Button>
       </DialogFooter>
     </>
   );
-}
+};

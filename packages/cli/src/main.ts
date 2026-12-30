@@ -11,17 +11,19 @@ const fail = (message: string) =>
     Effect.sync(() => (process.exitCode = 1)),
   );
 
-reeve.pipe(
-  Command.run({ version: VERSION }),
-  Effect.catchTags({
-    NotFound: (error) => fail(error.message),
-    BookNotFound: (error) => fail(`${error.message}. Run \`reeve books list\`.`),
-    InvalidRequest: (error) => fail(error.message),
-    ServerMismatch: (error) => fail(error.message),
-    ServerUnavailable: (error) => fail(error.message),
-    StorageError: (error) => fail(`${error.message}: ${String(error.cause)}`),
-    PlatformError: (error) => fail(error.message),
-  }),
-  Effect.provide(Connection.layer({ home }).pipe(Layer.provideMerge(NodeServices.layer))),
-  NodeRuntime.runMain,
+NodeRuntime.runMain(
+  reeve.pipe(
+    Command.run({ version: VERSION }),
+    Effect.catchTags({
+      NotFound: (error) => fail(error.message),
+      BankError: (error) => fail(error.message),
+      BookNotFound: (error) => fail(`${error.message}. Run \`reeve books list\`.`),
+      InvalidRequest: (error) => fail(error.message),
+      ServerMismatch: (error) => fail(error.message),
+      ServerUnavailable: (error) => fail(error.message),
+      StorageError: (error) => fail(`${error.message}: ${String(error.cause)}`),
+      PlatformError: (error) => fail(error.message),
+    }),
+    Effect.provide(Connection.layer({ home }).pipe(Layer.provideMerge(NodeServices.layer))),
+  ),
 );

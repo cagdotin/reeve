@@ -1,8 +1,7 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { Console, Effect, FileSystem, Path } from "effect";
 
-/** Moves the vendored devl blocks to the landing page's look: one pass, safe to rerun. */
-const SWAPS: ReadonlyArray<readonly [from: string, to: string]> = [
+const SWAPS: readonly (readonly [from: string, to: string])[] = [
   [
     "font-medium text-muted-foreground text-xs uppercase tracking-widest",
     "inline-flex w-fit rounded-full bg-muted px-3 py-1 font-medium text-foreground text-sm",
@@ -49,18 +48,35 @@ const SWAPS: ReadonlyArray<readonly [from: string, to: string]> = [
   ["text-violet-", "text-emerald-"],
 ];
 
-const dir = join(import.meta.dirname, "../src/components");
-for (const file of [
+const FILES = [
   "faq.tsx",
   "feature-bento.tsx",
   "mega-footer.tsx",
   "stats-band.tsx",
   "versus-table.tsx",
   "assistant-app.tsx",
-]) {
-  const path = join(dir, file);
-  const before = readFileSync(path, "utf8");
-  const after = SWAPS.reduce((text, [from, to]) => text.replaceAll(from, to), before);
-  if (after !== before) writeFileSync(path, after);
-  console.log(file, after === before ? "unchanged" : "restyled");
-}
+] as const;
+
+const restyle = Effect.gen(function* restyle() {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const dir = path.join(import.meta.dirname, "../src/components");
+
+  for (const file of FILES) {
+    const target = path.join(dir, file);
+    const before = yield* fs.readFileString(target);
+    let after = before;
+
+    for (const [from, to] of SWAPS) {
+      after = after.replaceAll(from, to);
+    }
+
+    if (after !== before) {
+      yield* fs.writeFileString(target, after);
+    }
+
+    yield* Console.log(file, after === before ? "unchanged" : "restyled");
+  }
+});
+
+NodeRuntime.runMain(restyle.pipe(Effect.provide(NodeServices.layer)));

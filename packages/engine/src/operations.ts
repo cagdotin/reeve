@@ -3,16 +3,16 @@ import {
   checkInput,
   inOneBook,
   isOperationEnabled,
-  type Operation,
-  type OperationName,
 } from "@reeve/contract/catalog";
+import type { Operation, OperationName } from "@reeve/contract/catalog";
 import { Effect } from "effect";
 import { InvalidRequest } from "@reeve/contract";
-import type { Handler } from "./handler.ts";
+import type { Handler, OperationError } from "./handler.ts";
 import { importHandlers } from "./imports/handlers.ts";
 import { bankHandlers } from "./bank/handlers.ts";
 import { receiptHandlers } from "./receipts/handlers.ts";
 import { runInBook } from "./run-in-book.ts";
+import type { DomainError } from "./run-in-book.ts";
 import {
   moveBudgetCategoryReceipts,
   movePayeeReceipts,
@@ -94,20 +94,29 @@ export const handlers = {
   create_book: (books, input) => books.create(input),
   get_book: (book) => ({ id: book.id, file: book.file, settings: readSettings(book.db) }),
   update_book: (book, input) => {
-    if (input.categoryDepth !== undefined) checkCategoryDepth(book, input.categoryDepth);
+    if (input.categoryDepth !== undefined) {
+      checkCategoryDepth(book, input.categoryDepth);
+    }
+
     writeSettings(book.db, input);
+
     return readSettings(book.db);
   },
   set_default_book: (books, input) => books.setDefault(input.id),
   delete_book: (books, input) => Effect.as(books.remove(input.id), { deleted: input.id }),
   undo: (book) => {
     const done = reverseLatest(book.client, "undo");
-    if (done) restoreLegacyPhotos(book);
+
+    if (done) {
+      restoreLegacyPhotos(book);
+    }
+
     return { done };
   },
   redo: (book) => ({ done: reverseLatest(book.client, "redo") }),
   set_note: (book, input) => {
     refuseNoteOnNothing(book.db, input.id);
+
     return { id: input.id, note: setNote(book.db, input.id, input.note) };
   },
 
@@ -135,6 +144,7 @@ export const handlers = {
         input.transferCategory,
       );
     }
+
     return deleteCategoryGroup(book, input);
   },
   create_category: (book, input) => createCategory(book, input),
@@ -145,6 +155,7 @@ export const handlers = {
       categoryRow(book.db, input.transferCategory);
       moveBudgetCategoryReceipts(book, [input.id], input.transferCategory);
     }
+
     return deleteCategory(book, input);
   },
   list_payees: (book) => listPayees(book),
@@ -153,8 +164,15 @@ export const handlers = {
   update_payee: (book, { renameImports, ...input }) => {
     const before = getPayee(book.db, input.id);
     const payee = updatePayee(book, input);
-    if (renameImports === true) renameFutureImports(book.db, payee, [before.name]);
-    if (payee.name !== before.name) fillRuleCategories(book, { payee: payee.id });
+
+    if (renameImports === true) {
+      renameFutureImports(book.db, payee, [before.name]);
+    }
+
+    if (payee.name !== before.name) {
+      fillRuleCategories(book, { payee: payee.id });
+    }
+
     return payee;
   },
   merge_payees: (book, { renameImports, name, ...input }) => {
@@ -162,12 +180,18 @@ export const handlers = {
     const formerNames = input.merge.map((id) => getPayee(book.db, id).name);
     movePayeeReceipts(book, input.merge, input.target);
     const merged = mergePayees(book, input);
+
     const payee =
       name === undefined || name === merged.name
         ? merged
         : updatePayee(book, { id: input.target, name });
-    if (renameImports === true) renameFutureImports(book.db, payee, [...formerNames, before.name]);
+
+    if (renameImports === true) {
+      renameFutureImports(book.db, payee, [...formerNames, before.name]);
+    }
+
     fillRuleCategories(book, { payee: payee.id });
+
     return payee;
   },
   delete_payees: (book, input) => deletePayees(book, input.ids),
@@ -187,6 +211,7 @@ export const handlers = {
       getTransaction(book.db, input.keep);
       moveTransactionReceipts(book, input.drop, input.keep);
     }
+
     return mergeTransactions(book, input);
   },
   make_transfer: (book, input) => {
@@ -194,6 +219,7 @@ export const handlers = {
       getTransaction(book.db, input.from);
       moveTransactionReceipts(book, input.to, input.from);
     }
+
     return makeTransfer(book, input);
   },
 
@@ -220,34 +246,44 @@ export const handlers = {
   preview_rule: (book, input) => ruleHandlers.preview_rule(book, input, receiptAppliedTransactions),
 } satisfies { readonly [K in OperationName]: Handler<K> };
 
-/** The book a path names to mean the default book, as a client that omits it sends. */
+type AnyOperationError = OperationError<OperationName>;
+
 export const DEFAULT_BOOK = "~";
 
-/**
- * Runs the operation `name` on its decoded input, in the book it names or the default one. The
- * input is checked here, whatever surface it came from: a key it does not know is an error.
- */
 export const runOperation = (
   name: string,
   given: Record<string, unknown>,
-): Effect.Effect<unknown, unknown, Books> =>
-  Effect.gen(function* () {
-    if (!isOperationEnabled(name))
+): Effect.Effect<unknown, AnyOperationError | DomainError, Books> =>
+  Effect.gen(function* runOperation() {
+    if (!isOperationEnabled(name)) {
       return yield* new InvalidRequest({ message: "Purchases is frozen and unavailable." });
+    }
+
     const books = yield* Books;
     const operation = availableCatalog()[name];
-    const handler = (handlers as Record<string, (...args: Array<unknown>) => unknown>)[name];
-    if (operation === undefined || handler === undefined)
+    const handler = (handlers as Record<string, (...args: unknown[]) => unknown>)[name];
+
+    if (operation === undefined || handler === undefined) {
       return yield* Effect.die(`No operation ${name}`);
+    }
+
     const input = yield* checkInput(operation, given);
-    if (!inOneBook(operation))
-      return yield* handler(books, input) as Effect.Effect<unknown, unknown>;
+
+    if (!inOneBook(operation)) {
+      // SAFETY: `handlers` satisfies Handler<K> for every operation name, so this handler returns its operation's Effect.
+      return yield* handler(books, input) as Effect.Effect<unknown, AnyOperationError>;
+    }
+
     const { book: bookId, ...rest } = input as { readonly book?: string };
     const book = yield* books.open(bookId === DEFAULT_BOOK ? undefined : bookId);
-    if ((operation as Operation).network === true)
-      return yield* handler(book, rest, books) as Effect.Effect<unknown, unknown>;
-    // Undo and redo run their own transaction.
+
+    if (operation.network === true) {
+      // SAFETY: `handlers` satisfies Handler<K> for every operation name, so this handler returns its operation's Effect.
+      return yield* handler(book, rest, books) as Effect.Effect<unknown, AnyOperationError>;
+    }
+
     const ownTransaction = name === "undo" || name === "redo";
+
     return yield* runInBook(books, book, operation.readonly || ownTransaction, () =>
       handler(book, rest),
     ).pipe(Effect.tap(() => (ownTransaction ? books.changed(book.id) : Effect.void)));

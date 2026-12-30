@@ -1,11 +1,11 @@
 import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
-export function Skeleton({
+export const Skeleton = ({
   className,
   ...props
-}: React.ComponentProps<"div">): React.ReactElement {
-  return (
+}: React.ComponentProps<"div">): React.ReactElement => 
+  (
     <div
       className={cn(
         "animate-skeleton rounded-sm [--skeleton-highlight:--alpha(var(--color-white)/64%)] [background:linear-gradient(120deg,transparent_40%,var(--skeleton-highlight),transparent_60%)_var(--color-muted)_0_0/200%_100%_fixed] dark:[--skeleton-highlight:--alpha(var(--color-white)/4%)]",
@@ -14,5 +14,5 @@ export function Skeleton({
       data-slot="skeleton"
       {...props}
     />
-  );
-}
+  )
+;

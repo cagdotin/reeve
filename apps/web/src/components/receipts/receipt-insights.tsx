@@ -32,14 +32,12 @@ import {
   stageIs,
   topCategories,
   topStores,
-  type CategoryFocus,
-  type StackMonth,
 } from "@/lib/receipt-pages";
+import type { CategoryFocus, StackMonth } from "@/lib/receipt-pages";
 
 const monthName = (month: string) => formatDate(parseISO(`${month}-01`), "MMM");
 
-/** The range in numbers: each against the period before it, over twelve months of the same. */
-function ReceiptSummaryTiles({
+const ReceiptSummaryTiles = ({
   overview,
   allClear,
   unfinishedActive,
@@ -49,11 +47,12 @@ function ReceiptSummaryTiles({
   allClear: number | null;
   unfinishedActive: boolean;
   onUnfinished: () => void;
-}) {
+}) => {
   const { format } = useBook();
   const { summary, unfinished, pipeline } = overview;
   const { previous } = summary;
   const inRange = unfinished === 0 ? null : summary.receipts - pipeline.finished;
+
   return (
     <StatStrip columns={allClear === null ? "@4xl:grid-cols-4" : "@4xl:grid-cols-5"}>
       <div className={STAT_TILE}>
@@ -101,19 +100,20 @@ function ReceiptSummaryTiles({
       {allClear !== null && <StatAllClear count={allClear} />}
     </StatStrip>
   );
-}
+};
 
-function TopStores({
+const TopStores = ({
   overview,
   storeFilter,
   onStore,
 }: {
   overview: ReceiptOverview;
-  storeFilter: ReadonlyArray<string>;
+  storeFilter: readonly string[];
   onStore: (id: string | null) => void;
-}) {
+}) => {
   const { format } = useBook();
   const top = topStores(overview.stores);
+
   return (
     <InsightCard title="Top stores" aside="spent, tick is the period before">
       {top.length === 0 ? (
@@ -134,16 +134,17 @@ function TopStores({
               </>
             ),
             active: storeFilter.length === 1 && storeFilter[0] === (store.id ?? "none"),
-            onClick: () => onStore(store.id),
+            onClick: () => {
+              onStore(store.id);
+            },
           }))}
         />
       )}
     </InsightCard>
   );
-}
+};
 
-/** Twelve months of spending by category; a month narrows the table to it. */
-function MonthStack({
+const MonthStack = ({
   stack,
   since,
   until,
@@ -155,10 +156,11 @@ function MonthStack({
   until: string | undefined;
   month: string | null;
   onMonth: (month: string) => void;
-}) {
+}) => {
   const theme = useChartTheme();
   const { format } = useBook();
   const most = Math.max(1, ...stack.months.map((each) => each.total));
+
   return (
     <div className="grid gap-2 px-1.5">
       <div className="flex h-32 items-end gap-1">
@@ -171,7 +173,9 @@ function MonthStack({
             active={month === each.month}
             color={(index) => slot(theme, index)}
             format={format}
-            onClick={() => onMonth(each.month)}
+            onClick={() => {
+              onMonth(each.month);
+            }}
           />
         ))}
       </div>
@@ -189,9 +193,9 @@ function MonthStack({
       </ul>
     </div>
   );
-}
+};
 
-function MonthColumn({
+const MonthColumn = ({
   month,
   most,
   dim,
@@ -207,70 +211,67 @@ function MonthColumn({
   color: (slot: number) => string;
   format: (amount: number) => string;
   onClick: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            aria-pressed={active}
-            aria-label={`${monthLabel(month.month)}, ${format(month.total)}`}
-            className={cn(
-              "flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end gap-0.5 rounded-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-              active && "bg-accent",
-            )}
-            onClick={onClick}
-          />
-        }
-      >
-        <span
+}) => (
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <button
+          type="button"
+          aria-pressed={active}
+          aria-label={`${monthLabel(month.month)}, ${format(month.total)}`}
           className={cn(
-            "flex min-h-0 flex-col-reverse gap-px overflow-hidden rounded-t-[3px]",
-            dim && "opacity-35",
+            "flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end gap-0.5 rounded-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+            active && "bg-accent",
           )}
-          style={{ height: `calc((100% - 1rem) * ${month.total / most})` }}
-        >
-          {month.parts.map((part) => (
+          onClick={onClick}
+        />
+      }
+    >
+      <span
+        className={cn(
+          "flex min-h-0 flex-col-reverse gap-px overflow-hidden rounded-t-[3px]",
+          dim && "opacity-35",
+        )}
+        style={{ height: `calc((100% - 1rem) * ${month.total / most})` }}
+      >
+        {month.parts.map((part) => (
+          <span
+            key={part.key}
+            className="min-h-px"
+            style={{ flexGrow: part.spent, backgroundColor: color(part.slot) }}
+          />
+        ))}
+      </span>
+      <span className="h-3.5 shrink-0 truncate text-center text-[10px] leading-3.5 text-muted-foreground">
+        {monthName(month.month)}
+      </span>
+    </TooltipTrigger>
+    <TooltipPopup>
+      <p className="font-medium">
+        {monthLabel(month.month)}: {format(month.total)}
+      </p>
+      <ul className="mt-1 grid gap-0.5">
+        {month.parts.toReversed().map((part) => (
+          <li key={part.key} className="flex items-center gap-1.5 tabular-nums">
             <span
-              key={part.key}
-              className="min-h-px"
-              style={{ flexGrow: part.spent, backgroundColor: color(part.slot) }}
+              aria-hidden
+              className="size-2 rounded-[2px]"
+              style={{ backgroundColor: color(part.slot) }}
             />
-          ))}
-        </span>
-        <span className="h-3.5 shrink-0 truncate text-center text-[10px] leading-3.5 text-muted-foreground">
-          {monthName(month.month)}
-        </span>
-      </TooltipTrigger>
-      <TooltipPopup>
-        <p className="font-medium">
-          {monthLabel(month.month)}: {format(month.total)}
-        </p>
-        <ul className="mt-1 grid gap-0.5">
-          {month.parts.toReversed().map((part) => (
-            <li key={part.key} className="flex items-center gap-1.5 tabular-nums">
-              <span
-                aria-hidden
-                className="size-2 rounded-[2px]"
-                style={{ backgroundColor: color(part.slot) }}
-              />
-              {part.name} {format(part.spent)}
-            </li>
-          ))}
-        </ul>
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
+            {part.name} {format(part.spent)}
+          </li>
+        ))}
+      </ul>
+    </TooltipPopup>
+  </Tooltip>
+);
 
 const VIEWS = [
   { value: "range", label: "This range" },
   { value: "months", label: "By month" },
 ] as const;
 
-/** What the money bought, by top-level item category: this range ranked, or twelve months. */
-function WhereItWent({
+const WhereItWent = ({
   overview,
   since,
   until,
@@ -286,11 +287,12 @@ function WhereItWent({
   onCategory: (category: CategoryFocus) => void;
   month: string | null;
   onMonth: (month: string) => void;
-}) {
+}) => {
   const { format } = useBook();
   const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("range");
   const top = topCategories(overview.categories);
   const stack = categoryStack(overview.months);
+
   return (
     <InsightCard
       title="Where it went"
@@ -315,7 +317,9 @@ function WhereItWent({
               </>
             ),
             active: category?.id === each.id && category?.name === each.name,
-            onClick: () => onCategory({ id: each.id, name: each.name }),
+            onClick: () => {
+              onCategory({ id: each.id, name: each.name });
+            },
           }))}
         />
       )}
@@ -326,10 +330,9 @@ function WhereItWent({
       )}
     </InsightCard>
   );
-}
+};
 
-/** What scrolls away above the table: the tiles, the pipeline, and the three cards. */
-export function ReceiptInsights({
+export const ReceiptInsights = ({
   overview,
   view,
   onAutoMatch,
@@ -339,11 +342,12 @@ export function ReceiptInsights({
   view: ReceiptView;
   onAutoMatch: () => void;
   matching: boolean;
-}) {
+}) => {
   const { since, until, focus, category, month } = view.state;
   const { format } = useBook();
   const items = attentionItems(overview.attention, format);
   const open = items.filter((item) => item.count > 0);
+
   return (
     <InsightPanel>
       <ReceiptSummaryTiles
@@ -362,7 +366,9 @@ export function ReceiptInsights({
       <AttentionAlerts
         items={items}
         isActive={(item) => sameFocus(focus, { kind: "check", check: item.check })}
-        onChoose={(item) => view.chooseCheck(item.check)}
+        onChoose={(item) => {
+          view.chooseCheck(item.check);
+        }}
       />
       <InsightGrid>
         <TopStores overview={overview} storeFilter={view.stores} onStore={view.toggleStore} />
@@ -378,4 +384,4 @@ export function ReceiptInsights({
       </InsightGrid>
     </InsightPanel>
   );
-}
+};

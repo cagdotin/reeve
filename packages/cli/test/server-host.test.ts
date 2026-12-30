@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const home = mkdtempSync(join(tmpdir(), "reeve-host-"));
+
 let server: Awaited<ReturnType<typeof startServer>>;
 
 beforeAll(async () => {
@@ -20,10 +21,12 @@ afterAll(async () => {
 const statusWith = (host: string, path = "/api/openapi.json") =>
   new Promise<number>((resolve, reject) => {
     const { hostname, port } = new URL(server.url);
+
     const sent = request({ hostname, port, path, headers: { host } }, (response) => {
       response.resume();
       resolve(response.statusCode ?? 0);
     });
+
     sent.on("error", reject);
     sent.end();
   });

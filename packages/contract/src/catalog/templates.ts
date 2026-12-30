@@ -1,45 +1,60 @@
-/** Budget targets: #template, #goal and #cleanup lines in category notes (docs/rules/budget.md). */
 import { Schema } from "effect";
 import { Day, Month } from "../domain.ts";
-import { BookField, inBook, type Operation } from "../operation.ts";
+import { BookField, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 
 const MonthField = Month.annotate({ description: "Month, YYYY-MM" });
 
-export const TemplatesApplied = Schema.Struct({
+const TemplatesAppliedSchema = Schema.Struct({
   month: Month,
-  /** templates-applied, templates-up-to-date (nothing to apply), or template-errors (nothing written). */
-  message: Schema.Literals(["templates-applied", "templates-up-to-date", "template-errors"]),
-  /** How many categories the templates budgeted. */
-  applied: Schema.Int,
-  /** "Category: why", for each category whose templates could not run. */
-  errors: Schema.Array(Schema.String),
+  message: Schema.Literals([
+    "templates-applied",
+    "templates-up-to-date",
+    "template-errors",
+  ]).annotate({
+    description:
+      "templates-applied, templates-up-to-date (nothing to apply), or template-errors (nothing written).",
+  }),
+  applied: Schema.Int.annotate({ description: "How many categories the templates budgeted." }),
+  errors: Schema.Array(Schema.String).annotate({
+    description: '"Category: why", for each category whose templates could not run.',
+  }),
 });
-export type TemplatesApplied = typeof TemplatesApplied.Type;
 
-export const CleanupApplied = Schema.Struct({
+export type TemplatesApplied = typeof TemplatesAppliedSchema.Type;
+
+export { TemplatesAppliedSchema as TemplatesApplied };
+
+const CleanupAppliedSchema = Schema.Struct({
   month: Month,
-  /** cleanup-applied, cleanup-up-to-date (nothing to move), or cleanup-no-funds (see warnings). */
-  message: Schema.Literals(["cleanup-applied", "cleanup-up-to-date", "cleanup-no-funds"]),
+  message: Schema.Literals(["cleanup-applied", "cleanup-up-to-date", "cleanup-no-funds"]).annotate({
+    description:
+      "cleanup-applied, cleanup-up-to-date (nothing to move), or cleanup-no-funds (see warnings).",
+  }),
   sources: Schema.Int,
   sinks: Schema.Int,
   warnings: Schema.Array(Schema.String),
 });
-export type CleanupApplied = typeof CleanupApplied.Type;
 
-export const TemplateCheck = Schema.Struct({
+export type CleanupApplied = typeof CleanupAppliedSchema.Type;
+
+export { CleanupAppliedSchema as CleanupApplied };
+
+const TemplateCheckSchema = Schema.Struct({
   ok: Schema.Boolean,
   problems: Schema.Array(
     Schema.Struct({ category: Schema.String, name: Schema.String, message: Schema.String }),
   ),
 });
-export type TemplateCheck = typeof TemplateCheck.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Targets as structured data: the shape of contract/src/targets.ts
-// ---------------------------------------------------------------------------------------------
+export type TemplateCheck = typeof TemplateCheckSchema.Type;
+
+export { TemplateCheckSchema as TemplateCheck };
 
 const Cents = Schema.Int.annotate({ description: "Money in cents: 90000 is 900.00" });
+
 const Count = Schema.Int.annotate({ description: "A whole number, at least 1" });
+
 const Priority = Schema.Int.annotate({
   description:
     "Lower runs first when To Budget is short; 0 is a plain #template. A category's schedule and by targets share one priority.",
@@ -148,31 +163,43 @@ export const LeftoverSchema = Schema.Union([
   }),
 ]);
 
-export const CategoryTargets = Schema.Struct({
+const CategoryTargetsSchema = Schema.Struct({
   category: Schema.String,
   name: Schema.String,
   targets: Schema.Array(TargetSchema),
   leftovers: Schema.Array(LeftoverSchema),
-  /** Each target, then each leftover rule, as a plain sentence. */
-  sentences: Schema.Array(Schema.String),
-  /** The note lines the targets are kept as. */
-  lines: Schema.Array(Schema.String),
-  /** Template lines of the note that do not parse: left in the note untouched. */
-  unreadable: Schema.Array(Schema.Struct({ line: Schema.String, error: Schema.String })),
+  sentences: Schema.Array(Schema.String).annotate({
+    description: "Each target, then each leftover rule, as a plain sentence.",
+  }),
+  lines: Schema.Array(Schema.String).annotate({
+    description: "The note lines the targets are kept as.",
+  }),
+  unreadable: Schema.Array(Schema.Struct({ line: Schema.String, error: Schema.String })).annotate({
+    description: "Template lines of the note that do not parse: left in the note untouched.",
+  }),
 });
-export type CategoryTargets = typeof CategoryTargets.Type;
 
-export const TargetPreview = Schema.Struct({
+export type CategoryTargets = typeof CategoryTargetsSchema.Type;
+
+export { CategoryTargetsSchema as CategoryTargets };
+
+const TargetPreviewSchema = Schema.Struct({
   month: Month,
-  /** What the targets would budget this month, in cents; null when they cannot run. */
-  budgeted: Schema.NullOr(Schema.Int),
-  /** What each target adds, in order; null for a goal or a remainder. */
-  perTarget: Schema.Array(Schema.NullOr(Schema.Int)),
-  /** The month's goal the balance is measured against. */
-  goal: Schema.NullOr(Schema.Int),
+  budgeted: Schema.NullOr(Schema.Int).annotate({
+    description: "What the targets would budget this month, in cents; null when they cannot run.",
+  }),
+  perTarget: Schema.Array(Schema.NullOr(Schema.Int)).annotate({
+    description: "What each target adds, in order; null for a goal or a remainder.",
+  }),
+  goal: Schema.NullOr(Schema.Int).annotate({
+    description: "The month's goal the balance is measured against.",
+  }),
   problems: Schema.Array(Schema.String),
 });
-export type TargetPreview = typeof TargetPreview.Type;
+
+export type TargetPreview = typeof TargetPreviewSchema.Type;
+
+export { TargetPreviewSchema as TargetPreview };
 
 const CategoryField = Schema.String.annotate({ description: "Category id" });
 
@@ -188,7 +215,7 @@ export const templates = {
       "Every category that has budget targets (goal templates or end-of-month leftover rules), each with its structured targets, leftover rules and plain sentences.",
     readonly: true,
     input: Schema.Struct({ book: BookField }),
-    success: Schema.Array(CategoryTargets),
+    success: Schema.Array(CategoryTargetsSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/targets" },
     cli: { command: ["targets", "list"], description: "List every category's targets" },
@@ -198,7 +225,7 @@ export const templates = {
       "A category's budget targets as structured data: what its #template, #goal and #cleanup note lines say, with a plain sentence for each, the lines themselves and any line that does not parse.",
     readonly: true,
     input: Schema.Struct({ book: BookField, category: CategoryField }),
-    success: CategoryTargets,
+    success: CategoryTargetsSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/targets/:category" },
     cli: { command: ["targets", "show"], description: "Show a category's targets" },
@@ -227,7 +254,7 @@ export const templates = {
         }),
       ),
     }),
-    success: CategoryTargets,
+    success: CategoryTargetsSchema,
     error: inBook(),
     http: { method: "PUT", path: "/books/:book/targets/:category" },
     cli: {
@@ -251,7 +278,7 @@ export const templates = {
       month: MonthField,
       targets: Schema.optionalKey(Schema.Array(TargetSchema)),
     }),
-    success: TargetPreview,
+    success: TargetPreviewSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/targets/:category/preview" },
     cli: {
@@ -263,7 +290,7 @@ export const templates = {
     description: `Apply the targets (templates) of every category that has nothing budgeted in a month yet, priority by priority within To Budget, then remainders; also sets each category's goal. ${SYNTAX} ${TARGETS}`,
     readonly: false,
     input: Schema.Struct({ book: BookField, month: MonthField }),
-    success: TemplatesApplied,
+    success: TemplatesAppliedSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/budget/:month/templates/apply" },
     cli: {
@@ -277,7 +304,7 @@ export const templates = {
       "Apply the templates of every category in a month, replacing what is budgeted already.",
     readonly: false,
     input: Schema.Struct({ book: BookField, month: MonthField }),
-    success: TemplatesApplied,
+    success: TemplatesAppliedSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/budget/:month/templates/overwrite" },
     cli: {
@@ -293,7 +320,7 @@ export const templates = {
       month: MonthField,
       category: Schema.String.annotate({ description: "Category id" }),
     }),
-    success: TemplatesApplied,
+    success: TemplatesAppliedSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/budget/:month/templates/categories/:category" },
     cli: { command: ["templates", "category"], description: "Apply one category's templates" },
@@ -307,7 +334,7 @@ export const templates = {
       month: MonthField,
       group: Schema.String.annotate({ description: "Category group id" }),
     }),
-    success: TemplatesApplied,
+    success: TemplatesAppliedSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/budget/:month/templates/groups/:group" },
     cli: { command: ["templates", "group"], description: "Apply a group's templates" },
@@ -317,7 +344,7 @@ export const templates = {
       "End-of-month cleanup of an envelope budget from #cleanup lines in category notes: `#cleanup source` gives a category's leftover back to To Budget, overspent categories are covered, and `#cleanup sink [weight]` categories share what To Budget then holds; `#cleanup <group> source`, `#cleanup <group> sink [weight]` and `#cleanup <group>` (cover overspending) do the same within a named group first.",
     readonly: false,
     input: Schema.Struct({ book: BookField, month: MonthField }),
-    success: CleanupApplied,
+    success: CleanupAppliedSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/budget/:month/templates/cleanup" },
     cli: { command: ["templates", "cleanup"], description: "Run end-of-month cleanup" },
@@ -327,7 +354,7 @@ export const templates = {
       "Check every category's template lines: report each line that does not parse and each schedule a template names that does not exist.",
     readonly: true,
     input: Schema.Struct({ book: BookField }),
-    success: TemplateCheck,
+    success: TemplateCheckSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/templates/check" },
     cli: { command: ["templates", "check"], description: "Check the templates in category notes" },

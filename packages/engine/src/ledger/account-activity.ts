@@ -5,18 +5,20 @@ import { accountsInScope } from "./account-scope.ts";
 import { currentDay } from "../rules/dates.ts";
 import { forecastBalances } from "../schedules/forecast.ts";
 import { listScheduledTransactions } from "../schedules/schedules.ts";
+import { defined } from "../defined.ts";
 
 type AccountActivity = (typeof catalog)["account_activity"]["success"]["Type"];
 
 const STALE_DAYS = 30;
+
 const LISTED = 6;
-/** Months after this one the projection reaches: further out, schedules alone say little. */
+
 const PROJECTED_MONTHS = 2;
-/** A mistyped year must not make a chart of thousands of months. */
+
 const MAX_MONTHS = 240;
+
 const MAX_FUTURE_MONTHS = 12;
 
-// Subqueries that SQLite builds once: correlated per row, these took seconds on 20,000 transactions.
 const UNCATEGORIZED_ROW = `t.id IN (
   SELECT q.transaction_id FROM postings q JOIN accounts c ON c.id = q.account_id
   WHERE c.system = 'uncategorized')`;
@@ -25,9 +27,11 @@ const OPENING_ROW = `t.id IN (
   SELECT e.transaction_id FROM postings e JOIN accounts x ON x.id = e.account_id
   WHERE x.type = 'equity')`;
 
-const placeholders = (values: ReadonlyArray<unknown>) => values.map(() => "?").join(", ");
+const placeholders = (values: readonly unknown[]) => values.map(() => "?").join(", ");
+
 const monthOfInt = (value: number) => {
   const text = String(value);
+
   return `${text.slice(0, 4)}-${text.slice(4, 6)}`;
 };
 
@@ -39,8 +43,7 @@ interface Input {
   readonly month?: string;
 }
 
-/** The accounts in scope, closed ones too: their past is part of the balance's history. */
-const scopeOf = (book: Book, input: Input): Array<string> =>
+const scopeOf = (book: Book, input: Input): string[] =>
   accountsInScope(book, input.uncategorized === true ? { ...input, onBudget: true } : input);
 
 interface Moved {
@@ -49,8 +52,7 @@ interface Moved {
   readonly count: number;
 }
 
-/** What each month did to the scope's balance. */
-const movedByMonth = (book: Book, scope: ReadonlyArray<string>, uncategorized: boolean) =>
+const movedByMonth = (book: Book, scope: readonly string[], uncategorized: boolean) =>
   new Map(
     (
       book.client
@@ -62,7 +64,7 @@ const movedByMonth = (book: Book, scope: ReadonlyArray<string>, uncategorized: b
              ${uncategorized ? `AND ${UNCATEGORIZED_ROW}` : ""}
            GROUP BY t.date / 100`,
         )
-        .all(...scope) as unknown as Array<Moved & { month: number }>
+        .all(...scope) as unknown as (Moved & { month: number })[]
     ).map((row): [string, Moved] => [monthOfInt(row.month), row]),
   );
 
@@ -78,18 +80,9 @@ interface Leg {
   readonly count: number;
 }
 
-/**
- * The category lines of the scope's transactions, each in the direction it went. They all belong
- * to the balance postings on the side their net faces, shared by amount: in "Checking pays Food 60
- * and Savings 40", Food is all Checking's and none of Savings', which only received a transfer. A
- * paycheck of income 1000 and tax 200 into Checking is net money in, so both lines are Checking's.
- */
-const categoryLegs = (
-  book: Book,
-  scope: ReadonlyArray<string>,
-  uncategorized: boolean,
-): Array<Leg> => {
+const categoryLegs = (book: Book, scope: readonly string[], uncategorized: boolean): Leg[] => {
   const list = placeholders(scope);
+
   const rows = book.client
     .prepare(
       `WITH balances AS (
@@ -123,13 +116,13 @@ const categoryLegs = (
        ${uncategorized ? "WHERE c.system = 'uncategorized'" : ""}
        GROUP BY t.date / 100, q.account_id, t.payee_id`,
     )
-    .all(...scope, ...scope) as unknown as Array<Omit<Leg, "month"> & { month: number }>;
+    .all(...scope, ...scope) as unknown as (Omit<Leg, "month"> & { month: number })[];
+
   return rows.map((row) => ({ ...row, month: monthOfInt(row.month) }));
 };
 
-/** Sums category lines for ranking, in a period and in the one before it. */
 const rankBy = (
-  legs: ReadonlyArray<Leg>,
+  legs: readonly Leg[],
   idOf: (leg: Leg) => string | null,
   nameOf: (leg: Leg) => string | null,
   inPeriod: (month: string) => boolean,
@@ -139,10 +132,15 @@ const rankBy = (
     string,
     { id: string; name: string; amount: number; previous: number; count: number }
   >();
+
   for (const leg of legs) {
     const id = idOf(leg);
     const here = inPeriod(leg.month);
-    if (id === null || (!here && !inPrevious(leg.month))) continue;
+
+    if (id === null || (!here && !inPrevious(leg.month))) {
+      continue;
+    }
+
     const rank = ranks.get(id) ?? {
       id,
       name: nameOf(leg) ?? "",
@@ -150,23 +148,28 @@ const rankBy = (
       previous: 0,
       count: 0,
     };
+
     if (here) {
       rank.amount += leg.out - leg.in;
       rank.count += leg.count;
-    } else rank.previous += leg.out - leg.in;
+    } else {
+      rank.previous += leg.out - leg.in;
+    }
+
     ranks.set(id, rank);
   }
+
   return [...ranks.values()];
 };
 
-/** What the scope's register rows wait on, and how far reconciling has got. */
 const tidiness = (
   book: Book,
-  scope: ReadonlyArray<string>,
-  schedulable: ReadonlyArray<string>,
+  scope: readonly string[],
+  schedulable: readonly string[],
   today: string,
 ) => {
   const staleBy = dayToInt(addDays(today, -(STALE_DAYS + 1)));
+
   const row = book.client
     .prepare(
       `SELECT
@@ -185,9 +188,11 @@ const tidiness = (
     lastReconciled: number | null;
     uncategorized: number;
   };
+
   const scheduled = listScheduledTransactions(book, {}).filter(
     (each) => each.accountId !== null && schedulable.includes(each.accountId),
   );
+
   return {
     uncategorized: row.uncategorized,
     oldUncleared: row.oldUncleared,
@@ -201,49 +206,57 @@ const tidiness = (
   };
 };
 
-/**
- * Month-end balances with the schedules' coming transactions added, from the balance recorded for
- * this month on. Missed occurrences stay out: they did not happen and may never. The forecast
- * carries both sides of a transfer, so one inside the scope cancels out.
- */
 const projectionOf = (
   book: Book,
-  scope: ReadonlyArray<string>,
+  scope: readonly string[],
   today: string,
   balanceAt: (month: string) => number,
 ): AccountActivity["projection"] => {
   const thisMonth = today.slice(0, 7);
   const end = addMonths(thisMonth, PROJECTED_MONTHS);
   const scheduled = new Map<string, number>();
+
   for (const point of forecastBalances(book, {
     accounts: scope,
     from: today,
     to: lastDay(end),
-  }).dataPoints)
+  }).dataPoints) {
     for (const each of point.transactions) {
       const month = point.date.slice(0, 7);
       scheduled.set(month, (scheduled.get(month) ?? 0) + each.amount);
     }
-  if (scheduled.size === 0) return [];
-  // The rest of this month shows in the next point, so the line starts on what is recorded.
+  }
+
+  if (scheduled.size === 0) {
+    return [];
+  }
+
   let added = scheduled.get(thisMonth) ?? 0;
+
   return monthRange(thisMonth, end).map((month, index) => {
-    if (index === 0) return { month, balance: balanceAt(month), scheduled: 0 };
+    if (index === 0) {
+      return { month, balance: balanceAt(month), scheduled: 0 };
+    }
+
     const step = (scheduled.get(month) ?? 0) + (index === 1 ? added : 0);
-    if (index > 1) added += step;
-    else added = step;
+
+    if (index > 1) {
+      added += step;
+    } else {
+      added = step;
+    }
+
     return { month, balance: balanceAt(month) + added, scheduled: step };
   });
 };
 
-/** A closed account's schedules count on that account's own page and nowhere else. */
-const schedulableOf = (book: Book, scope: ReadonlyArray<string>, input: Input) =>
+const schedulableOf = (book: Book, scope: readonly string[], input: Input) =>
   input.account !== undefined || scope.length === 0
     ? scope
     : (
         book.client
           .prepare(`SELECT id FROM accounts WHERE closed = 0 AND id IN (${placeholders(scope)})`)
-          .all(...scope) as Array<{ id: string }>
+          .all(...scope) as { id: string }[]
       ).map((row) => row.id);
 
 const empty = { in: 0, out: 0, transfers: 0, opening: 0, count: 0 };
@@ -252,39 +265,46 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
   const today = currentDay();
   const thisMonth = today.slice(0, 7);
   const uncategorized = input.uncategorized === true;
+
   const uncategorizedId =
     (
       book.client.prepare("SELECT id FROM accounts WHERE system = 'uncategorized'").get() as
         | { id: string }
         | undefined
     )?.id ?? null;
+
   const scope = scopeOf(book, input);
+
   const moved =
     scope.length === 0 ? new Map<string, Moved>() : movedByMonth(book, scope, uncategorized);
+
   const legs = scope.length === 0 ? [] : categoryLegs(book, scope, uncategorized);
   const recorded = [...moved.keys()].toSorted();
   const earliest = recorded[0] ?? null;
 
   const inOut = new Map<string, { in: number; out: number }>();
+
   for (const leg of legs) {
     const totals = inOut.get(leg.month) ?? { in: 0, out: 0 };
     totals.in += leg.in;
     totals.out += leg.out;
     inOut.set(leg.month, totals);
   }
+
   const totalsOf = (month: string) => {
     const { change = 0, opening = 0, count = 0 } = moved.get(month) ?? {};
     const money = inOut.get(month) ?? { in: 0, out: 0 };
+
     return {
       in: money.in,
       out: money.out,
-      // What is left of the change; for the queue, money.in and money.out are all it shows.
       transfers: uncategorized ? 0 : change - money.in + money.out - opening,
       opening: uncategorized ? 0 : opening,
       count,
     };
   };
-  const sumOf = (months: ReadonlyArray<string>) =>
+
+  const sumOf = (months: readonly string[]) =>
     months.map(totalsOf).reduce(
       (sum, each) => ({
         in: sum.in + each.in,
@@ -296,60 +316,65 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
       empty,
     );
 
-  // The chart runs to any future-dated transaction, as the account's balance does.
   const lastRecorded = recorded.at(-1) ?? thisMonth;
   const lastChartable = addMonths(thisMonth, MAX_FUTURE_MONTHS);
+
   const lastMonth =
     lastRecorded <= thisMonth
       ? thisMonth
       : lastRecorded <= lastChartable
         ? lastRecorded
         : lastChartable;
+
   const balanceAt = (month: string) =>
     recorded
       .filter((each) => each <= month)
-      .reduce((total, each) => total + moved.get(each)!.change, 0);
+      .reduce((total, each) => total + defined(moved.get(each)).change, 0);
 
   const oldest = addMonths(lastMonth, 1 - MAX_MONTHS);
   const wanted = input.months === undefined ? oldest : addMonths(thisMonth, 1 - input.months);
   const firstWanted = earliest === null || wanted >= earliest ? wanted : earliest;
   const chartStart = earliest === null ? null : firstWanted > thisMonth ? thisMonth : firstWanted;
-  // Past the limit only the months with rows are charted, so the balance still reaches them.
+
   const chart =
     chartStart === null
       ? []
       : [...monthRange(chartStart, lastMonth), ...recorded.filter((each) => each > lastMonth)];
 
-  // A row waiting to be categorized counts whenever it is dated: the queue is all of them.
   const periodMonths =
-    input.month !== undefined
-      ? [input.month]
-      : chartStart === null
+    input.month === undefined
+      ? chartStart === null
         ? []
         : uncategorized
           ? chart
-          : monthRange(chartStart, thisMonth);
+          : monthRange(chartStart, thisMonth)
+      : [input.month];
+
   const period = new Set(periodMonths);
   const firstOfPeriod = periodMonths[0];
+
   const previousMonths =
     firstOfPeriod === undefined
       ? []
       : periodMonths.map((_, index) => addMonths(firstOfPeriod, index - periodMonths.length));
-  // A previous period the scope only partly reaches back to would make any period look like growth.
+
   const hasPrevious =
     (input.month !== undefined || input.months !== undefined) &&
     earliest !== null &&
     previousMonths[0] !== undefined &&
     earliest <= previousMonths[0];
+
   const previous = new Set(hasPrevious ? previousMonths : []);
 
   const inPeriod = (month: string) => period.has(month);
   const inPrevious = (month: string) => previous.has(month);
-  const top = (ranks: ReadonlyArray<AccountActivity["categories"][number]>) =>
+
+  const top = (ranks: readonly AccountActivity["categories"][number][]) =>
     (uncategorized
       ? ranks.filter((rank) => rank.count > 0).toSorted((a, b) => b.count - a.count)
       : ranks.filter((rank) => rank.amount > 0).toSorted((a, b) => b.amount - a.amount)
     ).slice(0, LISTED);
+
   const spending = legs.filter((leg) => leg.categoryType === "expense");
   const schedulable = schedulableOf(book, scope, input);
 
@@ -406,11 +431,10 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
   };
 };
 
-/** How many uncategorized rows each account holds in the period. */
 const waitingByAccount = (
   book: Book,
-  scope: ReadonlyArray<string>,
-  months: ReadonlyArray<string>,
+  scope: readonly string[],
+  months: readonly string[],
 ): AccountActivity["accounts"] => {
   const rows = book.client
     .prepare(
@@ -424,13 +448,14 @@ const waitingByAccount = (
     )
     .all(
       ...scope,
-      dayToInt(`${months[0]!}-01`),
-      dayToInt(lastDay(months.at(-1)!)),
-    ) as unknown as Array<{
+      dayToInt(`${defined(months[0])}-01`),
+      dayToInt(lastDay(defined(months.at(-1)))),
+    ) as unknown as {
     id: string;
     name: string;
     count: number;
     amount: number;
-  }>;
+  }[];
+
   return rows.map((row) => ({ ...row, previous: 0 }));
 };

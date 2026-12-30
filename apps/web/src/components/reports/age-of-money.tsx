@@ -2,54 +2,48 @@ import type { AgeOfMoneyReport } from "@reeve/contract/catalog";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { format, parse } from "date-fns";
 import { useId } from "react";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ReferenceLine,
-  Tooltip,
-  XAxis,
-  YAxis,
-  type TooltipContentProps,
-} from "recharts";
+import { Area, AreaChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
+import type { TooltipContentProps } from "recharts";
 import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { scopeInput } from "@/lib/report-scope";
 import { categoryAxis, gridProps } from "./axes";
-import { WidgetQuery, type WidgetBodyProps } from "./card-body";
+import { WidgetQuery } from "./card-body";
+import type { WidgetBodyProps } from "./card-body";
 import { ChartBox } from "./chart-parts";
 import { slot, useChartTheme } from "./chart-theme";
 import { ageText, ageTone, TARGET_AGE, TREND } from "./age";
 import { ageOfMoneyInput } from "./inputs";
-import { intervalLabel, rangeLabel, type AgeOfMoneyMeta } from "./meta";
+import { intervalLabel, rangeLabel } from "./meta";
+import type { AgeOfMoneyMeta } from "./meta";
 
-/** Round day ticks from zero to a little above the highest age. */
 const dayTicks = (highest: number) => {
   const top = highest * 1.1;
   const step = top > 400 ? 100 : top > 200 ? 50 : top > 60 ? 20 : 10;
+
   return Array.from({ length: Math.ceil(top / step) + 1 }, (_, index) => index * step);
 };
 
-/** A period key with its year: the axis leaves the year out, the tooltip does not. */
 const periodTitle = (key: string) =>
   key.length === 7
     ? format(parse(key, "yyyy-MM", new Date()), "MMMM yyyy")
     : format(parse(key, "yyyy-MM-dd", new Date()), "MMM d, yyyy");
 
-function AgeTooltip({ active, payload, label }: TooltipContentProps) {
-  if (!active || payload.length === 0 || typeof payload[0]?.value !== "number") return null;
+const AgeTooltip = ({ active, payload, label }: TooltipContentProps) => {
+  if (!active || payload.length === 0 || typeof payload[0]?.value !== "number") {
+    return null;
+  }
+
   return (
     <div className="rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg/5">
       <div className="mb-1 font-medium text-muted-foreground">{periodTitle(String(label))}</div>
       <span className="font-medium tabular-nums">{ageText(payload[0].value)}</span>
     </div>
   );
-}
+};
 
-/** The average age of the last ten outflows over time, against the 30-day mark. */
-export function AgeOfMoneyGraph({
+export const AgeOfMoneyGraph = ({
   report,
   compact = false,
   fetching,
@@ -59,12 +53,13 @@ export function AgeOfMoneyGraph({
   compact?: boolean | undefined;
   fetching?: boolean | undefined;
   className?: string | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
   const gradient = useId();
   const color = slot(theme, 0);
   const ticks = dayTicks(Math.max(TARGET_AGE, ...report.points.map((point) => point.ageOfMoney)));
-  if (report.points.length === 0)
+
+  if (report.points.length === 0) {
     return (
       <div
         className={cn(
@@ -75,6 +70,8 @@ export function AgeOfMoneyGraph({
         No spending to age in this range.
       </div>
     );
+  }
+
   return (
     <div className={className ?? "grid h-80 grid-rows-[0_1fr]"}>
       <span />
@@ -131,15 +128,16 @@ export function AgeOfMoneyGraph({
       </ChartBox>
     </div>
   );
-}
+};
 
-/** The dashboard card: the current age, its trend and the chart. */
-export function AgeOfMoneyBody({ meta, scope }: WidgetBodyProps<AgeOfMoneyMeta>) {
+export const AgeOfMoneyBody = ({ meta, scope }: WidgetBodyProps<AgeOfMoneyMeta>) => {
   const { id: book } = useBook();
+
   const report = useQuery({
     ...bookQuery(book, "age_of_money_report", { ...ageOfMoneyInput(meta), ...scopeInput(scope) }),
     placeholderData: keepPreviousData,
   });
+
   return (
     <WidgetQuery query={report}>
       {(data) => (
@@ -167,4 +165,4 @@ export function AgeOfMoneyBody({ meta, scope }: WidgetBodyProps<AgeOfMoneyMeta>)
       )}
     </WidgetQuery>
   );
-}
+};

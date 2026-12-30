@@ -1,85 +1,89 @@
 import { Schema } from "effect";
 import { Account, Amount, Day, Id, LedgerAccount, Month } from "../domain.ts";
-import {
-  AccountScopeFields,
-  BookField,
-  IdField,
-  cli,
-  inBook,
-  type Operation,
-} from "../operation.ts";
+import { AccountScopeFields, BookField, IdField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 
 const AccountId = IdField("Account id");
 
-/**
- * Money over a stretch of time, as the account sees it. `in` and `out` count only category lines:
- * what came from or went to outside the book. The rest of what moved the balance is `transfers`
- * (to and from accounts outside the scope) and `opening` (opening balances), so that
- * `in - out + transfers + opening` is always the balance's change.
- */
 const ActivityTotals = {
   in: Schema.Int,
   out: Schema.Int,
   transfers: Schema.Int,
   opening: Schema.Int,
-  /** Register rows. */
   count: Schema.Int,
 };
 
-/** A ranked category, payee or account, with the same number for the period before. */
 const ActivityRank = Schema.Struct({
   id: Id,
   name: Schema.String,
-  /** Net spending, refunds taken off. */
-  amount: Schema.Int,
+  amount: Schema.Int.annotate({ description: "Net spending, refunds taken off." }),
   previous: Schema.Int,
-  /** Register rows in the period. */
-  count: Schema.Int,
+  count: Schema.Int.annotate({ description: "Register rows in the period." }),
+}).annotate({
+  description: "A ranked category, payee or account, with the same number for the period before.",
 });
 
-export const AccountActivity = Schema.Struct({
-  /** The system category "Uncategorized", which ranks among the others; null until first used. */
-  uncategorizedId: Schema.NullOr(Id),
-  /** The first month with a transaction in scope. */
-  earliest: Schema.NullOr(Month),
-  /**
-   * The chart's months, oldest first. No gaps up to a year ahead; later months appear only if they
-   * have rows. `balance` is null for the uncategorized queue.
-   */
+const AccountActivitySchema = Schema.Struct({
+  uncategorizedId: Schema.NullOr(Id).annotate({
+    description:
+      'The system category "Uncategorized", which ranks among the others; null until first used.',
+  }),
+  earliest: Schema.NullOr(Month).annotate({
+    description: "The first month with a transaction in scope.",
+  }),
   months: Schema.Array(
     Schema.Struct({ month: Month, balance: Schema.NullOr(Schema.Int), ...ActivityTotals }),
-  ),
-  /** The months the totals and rankings cover: the chosen month, or the range. */
+  ).annotate({
+    description:
+      "The chart's months, oldest first. No gaps up to a year ahead; later months appear only if they have rows. `balance` is null for the uncategorized queue.",
+  }),
   period: Schema.Struct({
     from: Schema.NullOr(Month),
     to: Schema.NullOr(Month),
     ...ActivityTotals,
-    /** As many months just before it; null when the scope does not reach that far back. */
-    previous: Schema.NullOr(Schema.Struct(ActivityTotals)),
+    previous: Schema.NullOr(Schema.Struct(ActivityTotals)).annotate({
+      description:
+        "As many months just before it; null when the scope does not reach that far back.",
+    }),
+  }).annotate({
+    description: "The months the totals and rankings cover: the chosen month, or the range.",
   }),
-  /** Where the money went: the largest net spenders of the period. Transfers are not spending. */
-  categories: Schema.Array(ActivityRank),
+  categories: Schema.Array(ActivityRank).annotate({
+    description:
+      "Where the money went: the largest net spenders of the period. Transfers are not spending.",
+  }),
   payees: Schema.Array(ActivityRank),
-  /** For the uncategorized queue: what waits in each account. Empty otherwise. */
-  accounts: Schema.Array(ActivityRank),
-  /** Month-end balances from this month on with the schedules' coming transactions added. */
+  accounts: Schema.Array(ActivityRank).annotate({
+    description: "For the uncategorized queue: what waits in each account. Empty otherwise.",
+  }),
   projection: Schema.Array(
     Schema.Struct({ month: Month, balance: Schema.Int, scheduled: Schema.Int }),
-  ),
+  ).annotate({
+    description:
+      "Month-end balances from this month on with the schedules' coming transactions added.",
+  }),
   attention: Schema.Struct({
-    /** Rows on budget accounts with no category, as the uncategorized view lists them. */
-    uncategorized: Schema.Int,
-    /** Rows neither cleared nor reconciled, dated more than 30 days ago. */
-    oldUncleared: Schema.Int,
-    /** Rows cleared but not yet reconciled. */
-    toReconcile: Schema.Int,
-    /** The latest day with a reconciled row, which is not when the reconciling happened. */
-    lastReconciled: Schema.NullOr(Day),
-    /** Schedules whose date has passed with nothing recorded. */
-    missedSchedules: Schema.Int,
+    uncategorized: Schema.Int.annotate({
+      description:
+        "Rows on budget accounts with no category, as the uncategorized view lists them.",
+    }),
+    oldUncleared: Schema.Int.annotate({
+      description: "Rows neither cleared nor reconciled, dated more than 30 days ago.",
+    }),
+    toReconcile: Schema.Int.annotate({ description: "Rows cleared but not yet reconciled." }),
+    lastReconciled: Schema.NullOr(Day).annotate({
+      description:
+        "The latest day with a reconciled row, which is not when the reconciling happened.",
+    }),
+    missedSchedules: Schema.Int.annotate({
+      description: "Schedules whose date has passed with nothing recorded.",
+    }),
   }),
 });
-export type AccountActivity = typeof AccountActivity.Type;
+
+export type AccountActivity = typeof AccountActivitySchema.Type;
+
+export { AccountActivitySchema as AccountActivity };
 
 export const accounts = {
   list_accounts: {
@@ -114,7 +118,7 @@ export const accounts = {
         description: "Narrow the totals and rankings to this month; the months stay as they are",
       }),
     }),
-    success: AccountActivity,
+    success: AccountActivitySchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/accounts/activity" },
     cli: {

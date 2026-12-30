@@ -1,51 +1,43 @@
-// Guards the desktop bundle, which `pnpm check` otherwise never runs: builds the web app and
-// apps/desktop, fails when a bundle loads a module it does not carry (a require or import of
-// anything but a Node builtin, electron, or ws's optional add-ons), then starts the bundled server
-// and CLI from a folder outside the repo, where no node_modules can hide a missing dependency.
-import { execFile, execFileSync, spawn } from "node:child_process";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- the bundled server child reports that it listens over Node IPC, which effect/process does not carry.
+import { spawn } from "node:child_process";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- the list of Node builtins a bundle may load comes from Node itself.
 import { builtinModules } from "node:module";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import {
+  Clock,
+  Console,
+  Duration,
+  Effect,
+  FileSystem,
+  Path,
+  Predicate,
+  Schema,
+  Stream,
+} from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { parseSync } from "oxc-parser";
 
-const root = join(import.meta.dirname, "..");
-const dist = join(root, "apps/desktop/dist");
-const webDir = join(root, "apps/web/dist");
-const started = Date.now();
+class CheckDesktopFailed extends Schema.TaggedError<CheckDesktopFailed>()("CheckDesktopFailed", {
+  reason: Schema.String,
+}) {
+  override get message(): string {
+    return `check-desktop: ${this.reason}`;
+  }
+}
 
-const fail = (message: string): never => {
-  console.error(`check-desktop: ${message}`);
-  process.exit(1);
-};
+const failed = (reason: string) => new CheckDesktopFailed({ reason });
 
-// ---------------------------------------------------------------------------------------------
-// Build
-// ---------------------------------------------------------------------------------------------
-
-await Promise.all(
-  ["@reeve/web", "@reeve/desktop"].map((filter) =>
-    promisify(execFile)("pnpm", ["--filter", filter, "build"], { cwd: root }).catch(
-      (error: { stdout: string; stderr: string }) =>
-        fail(`${filter} does not build:\n${error.stdout}${error.stderr}`),
-    ),
-  ),
-);
-
-// ---------------------------------------------------------------------------------------------
-// What the bundles load
-// ---------------------------------------------------------------------------------------------
-
-/** Optional native add-ons ws tries in a try/catch and does without. */
 const OPTIONAL = new Set(["bufferutil", "utf-8-validate"]);
+
 const builtins = new Set(builtinModules);
-const bundles: Record<string, { readonly electron: boolean }> = {
-  "main.mjs": { electron: true },
-  "preload.cjs": { electron: true },
-  "server.mjs": { electron: false },
-  "cli.mjs": { electron: false },
-};
+
+const BUNDLES = new Map([
+  ["main.mjs", { electron: true }],
+  ["preload.cjs", { electron: true }],
+  ["server.mjs", { electron: false }],
+  ["cli.mjs", { electron: false }],
+]);
 
 const allowed = (specifier: string, electron: boolean) =>
   specifier.startsWith("node:") ||
@@ -53,137 +45,329 @@ const allowed = (specifier: string, electron: boolean) =>
   OPTIONAL.has(specifier) ||
   (electron && specifier === "electron");
 
-type Node = { readonly type?: string; readonly [key: string]: unknown };
+interface AstNode {
+  readonly type: string;
+}
 
-const literal = (node: unknown) => {
-  const value = (node as Node | undefined)?.type === "Literal" ? (node as Node)["value"] : null;
-  return typeof value === "string" ? value : null;
+const isAstNode = (value: unknown): value is AstNode =>
+  Predicate.hasProperty(value, "type") && Predicate.isString(value.type);
+
+const child = (node: AstNode, key: string): AstNode | undefined => {
+  if (!Predicate.hasProperty(node, key)) {
+    return undefined;
+  }
+
+  const value = node[key];
+
+  return isAstNode(value) ? value : undefined;
 };
 
-/**
- * A call that loads a module by name: `require("x")` under any name the bundler gave it
- * (`__require`, `require$1`), `require.resolve("x")`, or `createRequire(...)("x")`.
- */
-const isRequire = (callee: Node): boolean =>
-  (callee.type === "Identifier" && /require/i.test(String(callee["name"]))) ||
-  (callee.type === "MemberExpression" &&
-    isRequire(callee["object"] as Node) &&
-    (callee["property"] as Node)["name"] === "resolve") ||
-  (callee.type === "CallExpression" && isRequire(callee["callee"] as Node)) ||
-  (callee.type === "ParenthesizedExpression" && isRequire(callee["expression"] as Node));
+const stringField = (node: AstNode | undefined, key: string): string | null => {
+  if (node === undefined || !Predicate.hasProperty(node, key)) {
+    return null;
+  }
 
-/** Every module name the code loads, statically or at run time. */
+  const value = node[key];
+
+  return Predicate.isString(value) ? value : null;
+};
+
+const literal = (node: AstNode | undefined): string | null =>
+  node?.type === "Literal" ? stringField(node, "value") : null;
+
+const isRequire = (callee: AstNode | undefined): boolean => {
+  switch (callee?.type) {
+    case "Identifier": {
+      return /require/iu.test(stringField(callee, "name") ?? "");
+    }
+
+    case "MemberExpression": {
+      return (
+        isRequire(child(callee, "object")) &&
+        stringField(child(callee, "property"), "name") === "resolve"
+      );
+    }
+
+    case "CallExpression": {
+      return isRequire(child(callee, "callee"));
+    }
+
+    case "ParenthesizedExpression": {
+      return isRequire(child(callee, "expression"));
+    }
+
+    default: {
+      return false;
+    }
+  }
+};
+
+const IMPORTS = new Set([
+  "ImportDeclaration",
+  "ExportAllDeclaration",
+  "ExportNamedDeclaration",
+  "ImportExpression",
+]);
+
+const firstArgument = (node: AstNode): AstNode | undefined => {
+  if (!Predicate.hasProperty(node, "arguments") || !Arr.isArray(node.arguments)) {
+    return undefined;
+  }
+
+  const [first] = node.arguments;
+
+  return isAstNode(first) ? first : undefined;
+};
+
+const specifierOf = (node: AstNode): string | null => {
+  if (IMPORTS.has(node.type)) {
+    return literal(child(node, "source"));
+  }
+
+  return node.type === "CallExpression" && isRequire(child(node, "callee"))
+    ? literal(firstArgument(node))
+    : null;
+};
+
 const loads = (code: string, file: string) => {
   const { program, errors } = parseSync(file, code);
-  if (errors.length > 0) fail(`${file} does not parse: ${errors[0]?.message}`);
+  const [error] = errors;
+
+  if (error !== undefined) {
+    return Effect.fail(failed(`${file} does not parse: ${error.message}`));
+  }
+
   const found = new Set<string>();
-  const visit = (node: unknown) => {
-    if (Array.isArray(node)) {
-      for (const child of node) visit(child);
-      return;
+  const pending: unknown[] = [program];
+
+  while (pending.length > 0) {
+    const value = pending.pop();
+
+    if (Arr.isArray(value)) {
+      pending.push(...value);
+    } else if (isAstNode(value)) {
+      const specifier = specifierOf(value);
+
+      if (specifier !== null) {
+        found.add(specifier);
+      }
+
+      const children: unknown[] = Object.values(value);
+      pending.push(...children.filter(Predicate.isObject));
     }
-    if (typeof node !== "object" || node === null) return;
-    const { type } = node as Node;
-    let specifier: string | null = null;
-    if (
-      type === "ImportDeclaration" ||
-      type === "ExportAllDeclaration" ||
-      type === "ExportNamedDeclaration" ||
-      type === "ImportExpression"
-    )
-      specifier = literal((node as Node)["source"]);
-    else if (type === "CallExpression" && isRequire((node as Node)["callee"] as Node))
-      specifier = literal(((node as Node)["arguments"] as Array<unknown>)[0]);
-    if (specifier !== null) found.add(specifier);
-    for (const value of Object.values(node)) if (typeof value === "object") visit(value);
-  };
-  visit(program);
-  return found;
+  }
+
+  return Effect.succeed(found);
 };
-
-const strays: Array<string> = [];
-for (const [file, { electron }] of Object.entries(bundles)) {
-  for (const specifier of loads(readFileSync(join(dist, file), "utf8"), file))
-    if (!allowed(specifier, electron)) strays.push(`${file} loads "${specifier}"`);
-}
-if (strays.length > 0)
-  fail(
-    `the desktop bundle loads modules it does not include, which fail when Electron starts:\n  ${strays.join("\n  ")}\nImport them statically so tsdown bundles them (see packages/engine/src/rschedule.ts).`,
-  );
-
-// ---------------------------------------------------------------------------------------------
-// Smoke start
-// ---------------------------------------------------------------------------------------------
-
-const scratch = mkdtempSync(join(tmpdir(), "reeve-check-desktop-"));
-const home = join(scratch, "home");
-for (const file of ["server.mjs", "cli.mjs"]) copyFileSync(join(dist, file), join(scratch, file));
 
 const recurrence = { start: "2026-01-15", frequency: "monthly", interval: 1, count: 3 };
+
 const MONTHLY = "Every month on the 15th";
 
-const smokeServer = async () => {
-  const child = spawn(process.execPath, [join(scratch, "server.mjs")], {
-    cwd: scratch,
-    env: { ...process.env, REEVE_HOME: home, REEVE_PORT: "0", REEVE_WEB_DIR: webDir },
-    stdio: ["ignore", "inherit", "pipe", "ipc"],
-  });
-  let stderr = "";
-  child.stderr?.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-  const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
-  try {
-    const url = await new Promise<string>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("did not listen within 20 s")), 20_000);
-      child.once("message", (message: { listening?: string; message?: string }) => {
-        clearTimeout(timeout);
-        if (message.listening === undefined) reject(new Error(message.message));
-        else resolve(message.listening);
-      });
-      void exited.then((code) => reject(new Error(`exited (${code}) before it listened`)));
-    });
-    const index = await fetch(new URL("/", url));
-    if (!index.ok || !(await index.text()).includes('<div id="root">'))
-      throw new Error(`GET / did not serve the web app (${index.status})`);
-    const preview = await fetch(new URL("/api/books/~/schedules/preview-recurrence", url), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(recurrence),
-    });
-    const body = (await preview.json()) as { description?: string; dates?: Array<string> };
-    if (!preview.ok || body.description !== MONTHLY || body.dates?.length !== 3)
-      throw new Error(`preview_recurrence answered ${preview.status} ${JSON.stringify(body)}`);
-  } catch (error) {
-    child.kill("SIGKILL");
-    fail(`the bundled server failed: ${(error as Error).message}\n${stderr}`);
-  }
-  child.kill("SIGTERM");
-  if ((await exited) !== 0) fail(`the bundled server did not close cleanly\n${stderr}`);
-};
+const READY_TIMEOUT = Duration.seconds(20);
 
-const smokeCli = () => {
-  try {
-    const out = execFileSync(
-      process.execPath,
-      [
-        join(scratch, "cli.mjs"),
-        ...["schedules", "preview", "--start", recurrence.start, "--frequency", "monthly"],
-        "--json",
-      ],
-      { cwd: scratch, env: { ...process.env, REEVE_HOME: home }, encoding: "utf8" },
+const ChildMessage = Schema.Struct({
+  listening: Schema.optionalKey(Schema.String),
+  message: Schema.optionalKey(Schema.String),
+});
+
+const Preview = Schema.Struct({
+  description: Schema.optionalKey(Schema.String),
+  dates: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+const decodeMessage = Schema.decodeUnknownOption(ChildMessage);
+
+const checkDesktop = Effect.gen(function* checkDesktop() {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const http = yield* HttpClient.HttpClient;
+  const root = path.join(import.meta.dirname, "..");
+  const dist = path.join(root, "apps/desktop/dist");
+  const webDir = path.join(root, "apps/web/dist");
+  const started = yield* Clock.currentTimeMillis;
+
+  const run = (program: string, args: readonly string[], options: ChildProcess.CommandOptions) =>
+    Effect.scoped(
+      Effect.gen(function* capture() {
+        const handle = yield* spawner.spawn(ChildProcess.make(program, args, options));
+
+        const [stdout, stderr, status] = yield* Effect.all(
+          [
+            Stream.mkString(Stream.decodeText(handle.stdout)),
+            Stream.mkString(Stream.decodeText(handle.stderr)),
+            handle.exitCode,
+          ],
+          { concurrency: "unbounded" },
+        );
+
+        return { status, stdout, stderr };
+      }),
     );
-    if (!out.includes(MONTHLY)) throw new Error(`printed ${out}`);
-  } catch (error) {
-    fail(`the bundled CLI failed: ${(error as Error).message}`);
+
+  yield* Effect.all(
+    ["@reeve/web", "@reeve/desktop"].map((filter) =>
+      run("pnpm", ["--filter", filter, "build"], { cwd: root }).pipe(
+        Effect.flatMap(({ status, stdout, stderr }) =>
+          status === 0
+            ? Effect.void
+            : Effect.fail(failed(`${filter} does not build:\n${stdout}${stderr}`)),
+        ),
+      ),
+    ),
+    { concurrency: "unbounded" },
+  );
+
+  const strays: string[] = [];
+
+  for (const [file, { electron }] of BUNDLES) {
+    const code = yield* fs.readFileString(path.join(dist, file));
+
+    for (const specifier of yield* loads(code, file)) {
+      if (!allowed(specifier, electron)) {
+        strays.push(`${file} loads "${specifier}"`);
+      }
+    }
   }
-};
 
-try {
-  await smokeServer();
-  smokeCli();
-} finally {
-  rmSync(scratch, { recursive: true, force: true });
-}
+  if (strays.length > 0) {
+    yield* failed(
+      `the desktop bundle loads modules it does not include, which fail when Electron starts:\n  ${strays.join("\n  ")}\nImport them statically so tsdown bundles them (see packages/engine/src/rschedule.ts).`,
+    );
+  }
 
-console.log(
-  `check-desktop: bundles load only builtins; server and CLI start (${Date.now() - started} ms)`,
+  const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-check-desktop-" });
+  const home = path.join(scratch, "home");
+
+  for (const file of ["server.mjs", "cli.mjs"]) {
+    yield* fs.copyFile(path.join(dist, file), path.join(scratch, file));
+  }
+
+  const smokeServer = Effect.gen(function* smokeServer() {
+    let stderr = "";
+
+    const server = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        spawn(process.execPath, [path.join(scratch, "server.mjs")], {
+          cwd: scratch,
+          env: { ...process.env, REEVE_HOME: home, REEVE_PORT: "0", REEVE_WEB_DIR: webDir },
+          stdio: ["ignore", "inherit", "pipe", "ipc"],
+        }),
+      ),
+      (spawned) =>
+        Effect.sync(() => {
+          if (spawned.exitCode === null) {
+            spawned.kill("SIGKILL");
+          }
+        }),
+    );
+
+    server.stderr?.on("data", (chunk: Uint8Array) => {
+      stderr += new TextDecoder().decode(chunk);
+    });
+
+    const exited = Effect.callback<number | null>((resume) => {
+      if (server.exitCode !== null) {
+        resume(Effect.succeed(server.exitCode));
+
+        return;
+      }
+
+      server.once("exit", (code) => {
+        resume(Effect.succeed(code));
+      });
+    });
+
+    const listening = Effect.callback<string, CheckDesktopFailed>((resume) => {
+      server.once("message", (message) => {
+        const answer = Option.getOrUndefined(decodeMessage(message));
+
+        resume(
+          answer?.listening === undefined
+            ? Effect.fail(failed(`the bundled server failed: ${answer?.message ?? "no message"}`))
+            : Effect.succeed(answer.listening),
+        );
+      });
+
+      server.once("exit", (code) => {
+        resume(Effect.fail(failed(`the bundled server exited (${code}) before it listened`)));
+      });
+    });
+
+    const url = yield* listening.pipe(
+      Effect.timeoutOrElse({
+        duration: READY_TIMEOUT,
+        orElse: () => Effect.fail(failed("the bundled server did not listen within 20 s")),
+      }),
+    );
+
+    const index = yield* http.get(new URL("/", url).href);
+    const page = yield* index.text;
+
+    if (index.status !== 200 || !page.includes('<div id="root">')) {
+      yield* failed(`GET / did not serve the web app (${index.status})\n${stderr}`);
+    }
+
+    const preview = yield* HttpClientRequest.post(
+      new URL("/api/books/~/schedules/preview-recurrence", url).href,
+    ).pipe(HttpClientRequest.bodyJsonUnsafe(recurrence), http.execute);
+
+    const body = yield* preview.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Preview)));
+
+    if (preview.status !== 200 || body.description !== MONTHLY || body.dates?.length !== 3) {
+      yield* failed(
+        `the bundled server failed: preview_recurrence answered ${preview.status} ${JSON.stringify(body)}\n${stderr}`,
+      );
+    }
+
+    server.kill("SIGTERM");
+
+    if ((yield* exited) !== 0) {
+      yield* failed(`the bundled server did not close cleanly\n${stderr}`);
+    }
+  });
+
+  yield* Effect.scoped(smokeServer);
+
+  const cli = yield* run(
+    process.execPath,
+    [
+      path.join(scratch, "cli.mjs"),
+      "schedules",
+      "preview",
+      "--start",
+      recurrence.start,
+      "--frequency",
+      "monthly",
+      "--json",
+    ],
+    { cwd: scratch, env: { REEVE_HOME: home }, extendEnv: true },
+  );
+
+  if (cli.status !== 0 || !cli.stdout.includes(MONTHLY)) {
+    yield* failed(`the bundled CLI failed: printed ${cli.stdout}${cli.stderr}`);
+  }
+
+  const finished = yield* Clock.currentTimeMillis;
+
+  yield* Console.log(
+    `check-desktop: bundles load only builtins; server and CLI start (${finished - started} ms)`,
+  );
+});
+
+NodeRuntime.runMain(
+  checkDesktop.pipe(
+    Effect.scoped,
+    Effect.catchTag("CheckDesktopFailed", (error) =>
+      Console.error(error.message).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            process.exitCode = 1;
+          }),
+        ),
+      ),
+    ),
+    Effect.provide([NodeServices.layer, FetchHttpClient.layer]),
+  ),
 );

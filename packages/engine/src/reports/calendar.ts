@@ -12,41 +12,37 @@ import type { AccountScope } from "@reeve/contract/catalog";
 import type { Book } from "../book.ts";
 import { firstDayOfWeek } from "./context.ts";
 import { resolveTimeFrame, weekOf } from "./dates.ts";
-import {
-  allOf,
-  queryLines,
-  sqlOf,
-  transactionBounds,
-  reportFilters,
-  type Condition,
-  type ConditionsOp,
-} from "./lines.ts";
+import { allOf, queryLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
+import type { Condition, ConditionsOp } from "./lines.ts";
 
 export interface CalendarInput {
   readonly start?: string;
   readonly end?: string;
   readonly mode?: TimeFrameMode;
-  readonly conditions?: ReadonlyArray<Condition>;
+  readonly conditions?: readonly Condition[];
   readonly conditionsOp?: ConditionsOp;
   readonly scope?: AccountScope;
 }
 
 const share = (value: number, total: number) => {
   const result = total > 0 ? (Math.abs(value) / total) * 100 : 0;
+
   return Number.isFinite(result) ? result : 0;
 };
 
-/** Actual's calendar spreadsheet: each day's income and expenses, laid out in whole weeks. */
 export const calendarReport = (book: Book, input: CalendarInput): CalendarReport => {
   const { latest } = transactionBounds(book);
+
   const range = resolveTimeFrame(
     input.start,
     input.end,
     input.mode ?? "static",
     latest === null ? null : intToDay(latest),
   );
+
   const start = firstDay(monthOf(range.start));
   const end = lastDay(monthOf(range.end));
+
   const rows = queryLines<{ date: number; income: number; expense: number }>(
     book,
     `l.date, sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS income,
@@ -57,6 +53,7 @@ export const calendarReport = (book: Book, input: CalendarInput): CalendarReport
     ),
     "GROUP BY l.date",
   );
+
   const byDay = new Map(rows.map((row) => [intToDay(row.date), row]));
   const weekStart = firstDayOfWeek(book);
 
@@ -69,6 +66,7 @@ export const calendarReport = (book: Book, input: CalendarInput): CalendarReport
       const begin = weekOf(first, weekStart);
       const lead = Math.round((Date.parse(first) - Date.parse(begin)) / 86_400_000);
       const count = Math.ceil((lead + Number(lastDay(month).slice(8))) / 7) * 7;
+
       return {
         month,
         start: first,
@@ -78,6 +76,7 @@ export const calendarReport = (book: Book, input: CalendarInput): CalendarReport
         days: Array.from({ length: count }, (_, i) => {
           const date = addDays(begin, i);
           const row = monthOf(date) === month ? byDay.get(date) : undefined;
+
           return {
             date,
             inMonth: monthOf(date) === month,

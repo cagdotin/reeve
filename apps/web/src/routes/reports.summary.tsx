@@ -12,36 +12,30 @@ import {
   TimeFramePicker,
 } from "@/components/reports/controls";
 import { summaryInput } from "@/components/reports/inputs";
-import {
-  defaultFrame,
-  summaryContent,
-  rangeLabel,
-  type SummaryContent,
-  type SummaryContentType,
-  type SummaryMeta,
-} from "@/components/reports/meta";
+import { defaultFrame, summaryContent, rangeLabel } from "@/components/reports/meta";
+import type { SummaryContent, SummaryContentType, SummaryMeta } from "@/components/reports/meta";
 import { QueryBody } from "@/components/page";
 import { ReportLoading, ReportShell } from "@/components/reports/report-shell";
 import {
-  type Saver,
   reportMeta,
   useReportState,
   useSavedReport,
   validateReportSearch,
 } from "@/components/reports/report-state";
+import type { Saver } from "@/components/reports/report-state";
 import { Checkbox } from "@reeve/ui/components/checkbox";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { nonEmpty } from "@/lib/text";
 
-export const Route = createFileRoute("/reports/summary")({
-  validateSearch: validateReportSearch,
-  component: SummaryPage,
-});
-
-function SummaryPage() {
+const SummaryPage = () => {
   const { report: id } = Route.useSearch();
   const saved = useSavedReport<SummaryMeta>("summary", id);
-  if (saved.loading) return <ReportLoading name="Summary" query={saved.query} />;
+
+  if (saved.loading) {
+    return <ReportLoading name="Summary" query={saved.query} />;
+  }
+
   return (
     <Summary
       key={saved.report?.id ?? "new"}
@@ -49,9 +43,14 @@ function SummaryPage() {
       saver={saved.saver}
     />
   );
-}
+};
 
-const CONTENTS: ReadonlyArray<{ value: SummaryContentType; label: string }> = [
+export const Route = createFileRoute("/reports/summary")({
+  validateSearch: validateReportSearch,
+  component: SummaryPage,
+});
+
+const CONTENTS: readonly { value: SummaryContentType; label: string }[] = [
   { value: "sum", label: "Sum" },
   { value: "avgPerMonth", label: "Average per month" },
   { value: "avgPerYear", label: "Average per year" },
@@ -59,46 +58,64 @@ const CONTENTS: ReadonlyArray<{ value: SummaryContentType; label: string }> = [
   { value: "percentage", label: "Percentage" },
 ];
 
-function Summary({ initial, saver }: { initial: SummaryMeta; saver: Saver<SummaryMeta> }) {
+const Summary = ({ initial, saver }: { initial: SummaryMeta; saver: Saver<SummaryMeta> }) => {
   const { id: book } = useBook();
   const { names, choices } = useChoices(book);
   const earliest = useEarliestMonth(book);
+
   const { meta, set, save, scope } = useReportState(
     initial,
     { timeFrame: defaultFrame(), content: { type: "sum" } },
     saver,
   );
+
   const content = summaryContent(meta);
-  const setContent = (change: Partial<SummaryContent>) =>
+
+  const setContent = (change: Partial<SummaryContent>) => {
     set({ content: { ...content, ...change } });
+  };
+
   const report = useQuery({
     ...bookQuery(book, "summary_report", { ...summaryInput(meta), scope }),
     placeholderData: keepPreviousData,
   });
+
   const percentage = content.type === "percentage";
 
   return (
     <ReportShell
-      name={meta.name || "Summary"}
-      onRename={saver.update ? (name) => set({ name }) : undefined}
+      name={nonEmpty(meta.name) ?? "Summary"}
+      onRename={
+        saver.update
+          ? (name) => {
+              set({ name });
+            }
+          : undefined
+      }
       save={save}
       controls={
         <>
           <TimeFramePicker
             frame={meta.timeFrame ?? defaultFrame()}
             earliest={earliest}
-            onChange={(timeFrame) => set({ timeFrame })}
+            onChange={(timeFrame) => {
+              set({ timeFrame });
+            }}
           />
           <FilterButton
             choices={choices}
-            onAdd={(condition) => set({ conditions: [...(meta.conditions ?? []), condition] })}
+            onAdd={(condition) => {
+              set({ conditions: [...(meta.conditions ?? []), condition] });
+            }}
           />
           <span className="ms-auto flex items-center gap-2">
             <Choice
               label="Show"
               items={CONTENTS}
               value={content.type}
-              onChange={(type) => setContent({ type })}
+              onChange={(type) => {
+                setContent({ type });
+              }}
             />
           </span>
         </>
@@ -108,7 +125,9 @@ function Summary({ initial, saver }: { initial: SummaryMeta; saver: Saver<Summar
           <AppliedFilters
             conditions={meta.conditions ?? []}
             conditionsOp={meta.conditionsOp ?? "and"}
-            onChange={(conditions, conditionsOp) => set({ conditions, conditionsOp })}
+            onChange={(conditions, conditionsOp) => {
+              set({ conditions, conditionsOp });
+            }}
             names={names}
             choices={choices}
           />
@@ -128,9 +147,9 @@ function Summary({ initial, saver }: { initial: SummaryMeta; saver: Saver<Summar
       </QueryBody>
     </ReportShell>
   );
-}
+};
 
-function DivisorFilter({
+const DivisorFilter = ({
   content,
   setContent,
   names,
@@ -140,30 +159,30 @@ function DivisorFilter({
   setContent: (change: Partial<SummaryContent>) => void;
   names: ReturnType<typeof useChoices>["names"];
   choices: ReturnType<typeof useChoices>["choices"];
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Divided by</span>
-      <ConditionsEditor
-        conditions={content.divisorConditions ?? []}
-        conditionsOp={content.divisorConditionsOp ?? "and"}
-        onChange={(divisorConditions, divisorConditionsOp) =>
-          setContent({ divisorConditions, divisorConditionsOp })
-        }
-        names={names}
-        choices={choices}
+}) => (
+  <div className="flex flex-wrap items-center gap-2 text-sm">
+    <span className="text-muted-foreground">Divided by</span>
+    <ConditionsEditor
+      conditions={content.divisorConditions ?? []}
+      conditionsOp={content.divisorConditionsOp ?? "and"}
+      onChange={(divisorConditions, divisorConditionsOp) => {
+        setContent({ divisorConditions, divisorConditionsOp });
+      }}
+      names={names}
+      choices={choices}
+    />
+    <div className="ms-2 flex items-center gap-1.5 text-muted-foreground">
+      <Checkbox
+        aria-label="Divisor over all time"
+        checked={content.divisorAllTimeDateRange ?? false}
+        onCheckedChange={(checked) => {
+          setContent({ divisorAllTimeDateRange: checked });
+        }}
       />
-      <div className="ms-2 flex items-center gap-1.5 text-muted-foreground">
-        <Checkbox
-          aria-label="Divisor over all time"
-          checked={content.divisorAllTimeDateRange ?? false}
-          onCheckedChange={(checked) => setContent({ divisorAllTimeDateRange: checked })}
-        />
-        Divisor over all time
-      </div>
+      Divisor over all time
     </div>
-  );
-}
+  </div>
+);
 
 const DIVISOR_LABELS: Record<SummaryContentType, string> = {
   sum: "Months",
@@ -173,8 +192,9 @@ const DIVISOR_LABELS: Record<SummaryContentType, string> = {
   percentage: "Divisor",
 };
 
-function SummaryResult({ data, content }: { data: SummaryReport; content: SummaryContent }) {
+const SummaryResult = ({ data, content }: { data: SummaryReport; content: SummaryContent }) => {
   const percentage = content.type === "percentage";
+
   return (
     <>
       <div className="grid min-h-64 place-items-center rounded-xl border bg-card p-8">
@@ -199,4 +219,4 @@ function SummaryResult({ data, content }: { data: SummaryReport; content: Summar
       )}
     </>
   );
-}
+};

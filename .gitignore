@@ -44,3 +44,6 @@ release/
 
 # Scratch exports from a real book
 .tmp-*/
+
+# Scratch projects the fence canary plants and removes
+tools/oxlint/.canary/

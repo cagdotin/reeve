@@ -1,30 +1,34 @@
-/** Importing bank files (CSV, OFX, QFX, QIF, CAMT) and exporting transactions and books. */
 import { Schema } from "effect";
 import { Amount, Book, Day, Id, InvalidRequest, StorageError } from "../domain.ts";
-import { BookField, cli, inBook, type Operation } from "../operation.ts";
+import { BookField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 import { RegisterFilterFields } from "./transactions.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Values
-// ---------------------------------------------------------------------------------------------
+const ImportFileTypeSchema = Schema.Literals(["csv", "ofx", "qif", "camt"]).annotate({
+  description:
+    "The kinds of bank file Actual reads: CSV (and TSV), OFX (and QFX), QIF and CAMT.053 XML.",
+});
 
-/** The kinds of bank file Actual reads: CSV (and TSV), OFX (and QFX), QIF and CAMT.053 XML. */
-export const ImportFileType = Schema.Literals(["csv", "ofx", "qif", "camt"]);
-export type ImportFileType = typeof ImportFileType.Type;
+export type ImportFileType = typeof ImportFileTypeSchema.Type;
 
-/** The orders a CSV or QIF date may come in, as Actual's import dialog names them. */
-export const ImportDateFormat = Schema.Literals([
+export { ImportFileTypeSchema as ImportFileType };
+
+const ImportDateFormatSchema = Schema.Literals([
   "yyyy mm dd",
   "yy mm dd",
   "mm dd yyyy",
   "mm dd yy",
   "dd mm yyyy",
   "dd mm yy",
-]);
-export type ImportDateFormat = typeof ImportDateFormat.Type;
+]).annotate({
+  description: "The orders a CSV or QIF date may come in, as Actual's import dialog names them.",
+});
 
-/** Which CSV column fills each transaction field: a header name, or a column index without one. */
-export const ImportMapping = Schema.Struct({
+export type ImportDateFormat = typeof ImportDateFormatSchema.Type;
+
+export { ImportDateFormatSchema as ImportDateFormat };
+
+const ImportMappingSchema = Schema.Struct({
   date: Schema.NullOr(Schema.String),
   payee: Schema.NullOr(Schema.String),
   notes: Schema.NullOr(Schema.String),
@@ -33,11 +37,16 @@ export const ImportMapping = Schema.Struct({
   outflow: Schema.NullOr(Schema.String),
   inOut: Schema.NullOr(Schema.String),
   category: Schema.NullOr(Schema.String),
+}).annotate({
+  description:
+    "Which CSV column fills each transaction field: a header name, or a column index without one.",
 });
-export type ImportMapping = typeof ImportMapping.Type;
 
-/** A transaction to import into an account, as a parsed file row gives it. */
-export const ImportRow = Schema.Struct({
+export type ImportMapping = typeof ImportMappingSchema.Type;
+
+export { ImportMappingSchema as ImportMapping };
+
+const ImportRowSchema = Schema.Struct({
   date: Day,
   amount: Amount.annotate({ description: "Signed as the account sees it, in minor units" }),
   payee: Schema.optionalKey(Schema.NullOr(Schema.String)).annotate({
@@ -57,87 +66,106 @@ export const ImportRow = Schema.Struct({
   forceAdd: Schema.optionalKey(Schema.Boolean).annotate({
     description: "Add it even when it matches an existing transaction",
   }),
+}).annotate({
+  description: "A transaction to import into an account, as a parsed file row gives it.",
 });
-export type ImportRow = typeof ImportRow.Type;
 
-/**
- * What importing a row does: `new` adds a transaction, `update` merges it into the matching
- * existing one, `duplicate` matches one that has nothing to take from it (or is reconciled), and
- * `skipped` leaves it out (asked to, or a rule deleted it). A linked account's fetch also gives
- * `dismissed`, a line once deleted or undone, and `conflict`, an id back with another amount.
- */
-export const ImportStatus = Schema.Literals([
+export type ImportRow = typeof ImportRowSchema.Type;
+
+export { ImportRowSchema as ImportRow };
+
+const ImportStatusSchema = Schema.Literals([
   "new",
   "update",
   "duplicate",
   "skipped",
   "dismissed",
   "conflict",
-]);
-export type ImportStatus = typeof ImportStatus.Type;
+]).annotate({
+  description:
+    "What importing a row does: `new` adds a transaction, `update` merges it into the matching existing one, `duplicate` matches one that has nothing to take from it (or is reconciled), and `skipped` leaves it out (asked to, or a rule deleted it). A linked account's fetch also gives `dismissed`, a line once deleted or undone, and `conflict`, an id back with another amount.",
+});
 
-export const ImportPreviewRow = Schema.Struct({
-  ...ImportRow.fields,
-  /** The row's position in the file, after skipped lines and the header. */
-  index: Schema.Int,
+export type ImportStatus = typeof ImportStatusSchema.Type;
+
+export { ImportStatusSchema as ImportStatus };
+
+const ImportPreviewRowSchema = Schema.Struct({
+  ...ImportRowSchema.fields,
+  index: Schema.Int.annotate({
+    description: "The row's position in the file, after skipped lines and the header.",
+  }),
   payee: Schema.NullOr(Schema.String),
   importedPayee: Schema.NullOr(Schema.String),
   notes: Schema.NullOr(Schema.String),
   category: Schema.NullOr(Id),
-  /** The category the file names, whether or not a category of the book has that name. */
-  categoryName: Schema.NullOr(Schema.String),
+  categoryName: Schema.NullOr(Schema.String).annotate({
+    description:
+      "The category the file names, whether or not a category of the book has that name.",
+  }),
   importedId: Schema.NullOr(Schema.String),
   cleared: Schema.Boolean,
-  /** Null when no account was given to compare with. */
-  status: Schema.NullOr(ImportStatus),
-  /** The existing transaction it matches. */
-  match: Schema.NullOr(Id),
+  status: Schema.NullOr(ImportStatusSchema).annotate({
+    description: "Null when no account was given to compare with.",
+  }),
+  match: Schema.NullOr(Id).annotate({ description: "The existing transaction it matches." }),
 });
-export type ImportPreviewRow = typeof ImportPreviewRow.Type;
+
+export type ImportPreviewRow = typeof ImportPreviewRowSchema.Type;
+
+export { ImportPreviewRowSchema as ImportPreviewRow };
 
 export const ImportRowError = Schema.Struct({ index: Schema.Int, message: Schema.String });
 
-export const ImportPreview = Schema.Struct({
-  fileType: ImportFileType,
-  /** The CSV columns to map fields from; empty for the other file types. */
-  columns: Schema.Array(Schema.String),
-  /** The CSV mapping used, given or detected; null for the other file types. */
-  mapping: Schema.NullOr(ImportMapping),
-  /** The date order used for CSV and QIF, given or detected. */
-  dateFormat: Schema.NullOr(ImportDateFormat),
-  rows: Schema.Array(ImportPreviewRow),
-  /** Rows left out because their date could not be read. */
-  errors: Schema.Array(ImportRowError),
+const ImportPreviewSchema = Schema.Struct({
+  fileType: ImportFileTypeSchema,
+  columns: Schema.Array(Schema.String).annotate({
+    description: "The CSV columns to map fields from; empty for the other file types.",
+  }),
+  mapping: Schema.NullOr(ImportMappingSchema).annotate({
+    description: "The CSV mapping used, given or detected; null for the other file types.",
+  }),
+  dateFormat: Schema.NullOr(ImportDateFormatSchema).annotate({
+    description: "The date order used for CSV and QIF, given or detected.",
+  }),
+  rows: Schema.Array(ImportPreviewRowSchema),
+  errors: Schema.Array(ImportRowError).annotate({
+    description: "Rows left out because their date could not be read.",
+  }),
 });
-export type ImportPreview = typeof ImportPreview.Type;
+
+export type ImportPreview = typeof ImportPreviewSchema.Type;
+
+export { ImportPreviewSchema as ImportPreview };
 
 export const ImportOutcome = Schema.Struct({
   index: Schema.Int,
-  status: ImportStatus,
-  /** The added or matched transaction; null for a new row in a dry run. */
-  transactionId: Schema.NullOr(Id),
+  status: ImportStatusSchema,
+  transactionId: Schema.NullOr(Id).annotate({
+    description: "The added or matched transaction; null for a new row in a dry run.",
+  }),
 });
 
-export const ImportResult = Schema.Struct({
+const ImportResultSchema = Schema.Struct({
   added: Schema.Array(Id),
   updated: Schema.Array(Id),
-  /** Existing transactions a row matched and left as they were. */
-  skipped: Schema.Array(Id),
+  skipped: Schema.Array(Id).annotate({
+    description: "Existing transactions a row matched and left as they were.",
+  }),
   rows: Schema.Array(ImportOutcome),
   dryRun: Schema.Boolean,
 });
-export type ImportResult = typeof ImportResult.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Inputs
-// ---------------------------------------------------------------------------------------------
+export type ImportResult = typeof ImportResultSchema.Type;
+
+export { ImportResultSchema as ImportResult };
 
 const optionalText = (description: string) =>
   Schema.optionalKey(Schema.String).annotate({ description });
+
 const optionalFlag = (description: string) =>
   Schema.optionalKey(Schema.Boolean).annotate({ description });
 
-/** A bank file and the options of Actual's import dialog. */
 const FileFields = {
   path: Schema.optionalKey(Schema.String).annotate({
     description: "A file on this computer to read; or give content",
@@ -145,7 +173,7 @@ const FileFields = {
   }),
   content: optionalText("The file's text, instead of a path"),
   fileName: optionalText("The file's name, to tell its type by extension when content is given"),
-  fileType: Schema.optionalKey(ImportFileType).annotate({
+  fileType: Schema.optionalKey(ImportFileTypeSchema).annotate({
     description: "csv, ofx (also QFX), qif or camt; by default from the file's extension",
   }),
   encoding: optionalText(
@@ -170,7 +198,7 @@ const FileFields = {
   outValue: optionalText(
     "The inOutField value that means an outflow; giving it turns the in/out column on",
   ),
-  dateFormat: Schema.optionalKey(ImportDateFormat).annotate({
+  dateFormat: Schema.optionalKey(ImportDateFormatSchema).annotate({
     description: "The order of CSV and QIF dates; detected from the first row by default",
   }),
   flipAmount: optionalFlag("Flip the sign of every amount"),
@@ -202,7 +230,7 @@ export const imports = {
       }),
       ...FileFields,
     }),
-    success: ImportPreview,
+    success: ImportPreviewSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/imports/preview" },
     cli: {
@@ -223,7 +251,7 @@ export const imports = {
     input: Schema.Struct({
       book: BookField,
       account: Id.annotate({ description: "The account to import into", ...cli({ alias: "a" }) }),
-      rows: Schema.optionalKey(Schema.Array(ImportRow)).annotate({
+      rows: Schema.optionalKey(Schema.Array(ImportRowSchema)).annotate({
         description: "Transactions to import, instead of a file",
       }),
       ...FileFields,
@@ -235,7 +263,7 @@ export const imports = {
       ),
       dryRun: optionalFlag("Report what would happen without changing the book"),
     }),
-    success: ImportResult,
+    success: ImportResultSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/imports" },
     cli: {
@@ -281,8 +309,9 @@ export const imports = {
     success: Schema.Struct({
       path: Schema.String,
       bytes: Schema.Int,
-      /** The folder the receipt photos went to; null when the book has none. */
-      photos: Schema.NullOr(Schema.String),
+      photos: Schema.NullOr(Schema.String).annotate({
+        description: "The folder the receipt photos went to; null when the book has none.",
+      }),
     }),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/export/backup" },

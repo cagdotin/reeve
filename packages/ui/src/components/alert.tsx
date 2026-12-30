@@ -1,4 +1,5 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from 'class-variance-authority';
+import type { VariantProps } from 'class-variance-authority';
 import type * as React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
@@ -22,40 +23,40 @@ const alertVariants = cva(
   },
 );
 
-export function Alert({
+export const Alert = ({
   className,
   variant,
   ...props
 }: React.ComponentProps<"div"> &
-  VariantProps<typeof alertVariants>): React.ReactElement {
-  return (
+  VariantProps<typeof alertVariants>): React.ReactElement => 
+  (
     <div
       className={cn(alertVariants({ variant }), className)}
       data-slot="alert"
       role="alert"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function AlertTitle({
+export const AlertTitle = ({
   className,
   ...props
-}: React.ComponentProps<"div">): React.ReactElement {
-  return (
+}: React.ComponentProps<"div">): React.ReactElement => 
+  (
     <div
       className={cn("font-medium [svg~&]:col-start-2", className)}
       data-slot="alert-title"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function AlertDescription({
+export const AlertDescription = ({
   className,
   ...props
-}: React.ComponentProps<"div">): React.ReactElement {
-  return (
+}: React.ComponentProps<"div">): React.ReactElement => 
+  (
     <div
       className={cn(
         "flex flex-col gap-2.5 text-muted-foreground [svg~&]:col-start-2",
@@ -64,14 +65,14 @@ export function AlertDescription({
       data-slot="alert-description"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function AlertAction({
+export const AlertAction = ({
   className,
   ...props
-}: React.ComponentProps<"div">): React.ReactElement {
-  return (
+}: React.ComponentProps<"div">): React.ReactElement => 
+  (
     <div
       className={cn(
         "flex gap-1 max-sm:col-start-2 max-sm:mt-2 sm:row-start-1 sm:row-end-3 sm:self-center sm:[[data-slot=alert-description]~&]:col-start-2 sm:[[data-slot=alert-title]~&]:col-start-2 sm:[svg~&]:col-start-2 sm:[svg~[data-slot=alert-description]~&]:col-start-3 sm:[svg~[data-slot=alert-title]~&]:col-start-3",
@@ -80,5 +81,5 @@ export function AlertAction({
       data-slot="alert-action"
       {...props}
     />
-  );
-}
+  )
+;

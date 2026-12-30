@@ -1,5 +1,4 @@
 import type { CustomReportResult } from "@reeve/contract/catalog";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
 import {
   Area,
   AreaChart,
@@ -19,20 +18,14 @@ import {
 import type { TooltipContentProps } from "recharts";
 import { Money } from "@/components/money";
 import { slot, useChartTheme } from "./chart-theme";
-import { ChartBox, ChartLegend, DataTable, TooltipCard, type Column } from "./chart-parts";
+import { ChartBox, ChartLegend, DataTable, TooltipCard } from "./chart-parts";
+import type { Column } from "./chart-parts";
 import { categoryAxis, gridProps, valueAxis } from "./axes";
 import { seriesTooltip } from "./series-tooltip";
 import { foldSeries } from "./fold";
 import { intervalLabel } from "./meta";
-import {
-  amountOf,
-  isMoneyOut,
-  type BalanceType,
-  type GraphType,
-  type GroupBy,
-  type ReportMode,
-  type Totals,
-} from "./custom-options";
+import { amountOf, isMoneyOut } from "./custom-options";
+import type { BalanceType, GraphType, GroupBy, ReportMode, Totals } from "./custom-options";
 
 const keyOf = (group: { id: string; name: string }) => group.id || group.name;
 
@@ -46,7 +39,6 @@ interface Options {
   readonly fetching?: boolean | undefined;
 }
 
-/** Rows of a total-mode graph: one per group, or one per interval when split by interval. */
 const totalRows = (report: CustomReportResult, groupBy: GroupBy, balanceType: BalanceType) =>
   groupBy === "Interval"
     ? report.intervals.map((interval) => ({
@@ -60,9 +52,16 @@ const totalRows = (report: CustomReportResult, groupBy: GroupBy, balanceType: Ba
         value: amountOf(group, balanceType),
       }));
 
-function BarTotals({ report, groupBy, balanceType, compact = false, fetching = false }: Options) {
+const BarTotals = ({
+  report,
+  groupBy,
+  balanceType,
+  compact = false,
+  fetching = false,
+}: Options) => {
   const theme = useChartTheme();
   const rows = totalRows(report, groupBy, balanceType);
+
   return (
     <ChartBox fetching={fetching} className="h-full">
       <BarChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
@@ -89,11 +88,12 @@ function BarTotals({ report, groupBy, balanceType, compact = false, fetching = f
       </BarChart>
     </ChartBox>
   );
-}
+};
 
-function AreaTotals({ report, balanceType, compact = false, fetching = false }: Options) {
+const AreaTotals = ({ report, balanceType, compact = false, fetching = false }: Options) => {
   const theme = useChartTheme();
   const rows = totalRows(report, "Interval", balanceType);
+
   return (
     <ChartBox fetching={fetching} className="h-full">
       <AreaChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
@@ -116,12 +116,13 @@ function AreaTotals({ report, balanceType, compact = false, fetching = false }: 
       </AreaChart>
     </ChartBox>
   );
-}
+};
 
-function Donut({ report, groupBy, balanceType, compact = false, fetching = false }: Options) {
+const Donut = ({ report, groupBy, balanceType, compact = false, fetching = false }: Options) => {
   const theme = useChartTheme();
   const rows = totalRows(report, groupBy, balanceType).filter((row) => row.value > 0);
   const series = foldSeries(rows.map((row) => ({ id: row.key, name: row.name, size: row.value })));
+
   const data = series.map((each) => ({
     key: each.id,
     name: each.name,
@@ -129,7 +130,9 @@ function Donut({ report, groupBy, balanceType, compact = false, fetching = false
       .filter((row) => each.members.includes(row.key))
       .reduce((sum, row) => sum + row.value, 0),
   }));
+
   const total = data.reduce((sum, row) => sum + row.value, 0);
+
   return (
     <div className="grid h-full min-h-0 grid-rows-[auto_1fr] gap-2">
       {compact ? (
@@ -143,9 +146,14 @@ function Donut({ report, groupBy, balanceType, compact = false, fetching = false
         <PieChart>
           <Tooltip
             content={({ active, payload }: TooltipContentProps) => {
-              const entry = payload[0];
-              if (!active || entry === undefined || typeof entry.value !== "number") return null;
+              const [entry] = payload;
+
+              if (!active || entry === undefined || typeof entry.value !== "number") {
+                return null;
+              }
+
               const share = total === 0 ? 0 : Math.round((entry.value / total) * 1000) / 10;
+
               return (
                 <TooltipCard
                   title={`${String(entry.name)} · ${share}%`}
@@ -172,9 +180,8 @@ function Donut({ report, groupBy, balanceType, compact = false, fetching = false
       </ChartBox>
     </div>
   );
-}
+};
 
-/** The groups of a time-mode graph as series, past eight folded into "Other". */
 const timeSeries = (report: CustomReportResult, balanceType: BalanceType) => {
   const series = foldSeries(
     report.groups.map((group) => ({
@@ -183,19 +190,25 @@ const timeSeries = (report: CustomReportResult, balanceType: BalanceType) => {
       size: Math.abs(amountOf(group, balanceType)),
     })),
   );
+
   const data = report.intervals.map((interval) => {
     const row: Record<string, number | string> = { date: interval.date };
-    for (const each of series)
+
+    for (const each of series) {
       row[each.id] = each.members.reduce((sum, id) => sum + (interval.stacked[id] ?? 0), 0);
+    }
+
     return row;
   });
+
   return { series, data };
 };
 
-function TimeGraph({ report, graph, balanceType, compact = false, fetching = false }: Options) {
+const TimeGraph = ({ report, graph, balanceType, compact = false, fetching = false }: Options) => {
   const theme = useChartTheme();
   const { series, data } = timeSeries(report, balanceType);
   const names = Object.fromEntries(series.map((each) => [each.id, each.name]));
+
   const common = (
     <>
       {!compact && <CartesianGrid {...gridProps(theme)} />}
@@ -203,6 +216,7 @@ function TimeGraph({ report, graph, balanceType, compact = false, fetching = fal
       <YAxis {...valueAxis(theme)} hide={compact} />
     </>
   );
+
   return (
     <div className="grid h-full min-h-0 grid-rows-[auto_1fr] gap-2">
       {compact ? (
@@ -260,29 +274,38 @@ function TimeGraph({ report, graph, balanceType, compact = false, fetching = fal
       </ChartBox>
     </div>
   );
-}
+};
 
 interface TableRow {
   readonly key: string;
   readonly name: string;
   readonly totals: Totals;
-  readonly intervals: ReadonlyArray<Totals & { readonly date: string }>;
+  readonly intervals: readonly (Totals & { readonly date: string })[];
   readonly depth: number;
 }
 
-/** Actual's table: a row per group (categories under their group when split by category). */
-export function ReportTable({ report, mode, groupBy, balanceType }: Options) {
-  const signed = (totals: Totals) =>
-    balanceType === "Payment"
-      ? totals.totalDebts
-      : balanceType === "Deposit"
-        ? totals.totalAssets
-        : balanceType === "Net Payment"
-          ? -Math.abs(totals.netDebts)
-          : balanceType === "Net Deposit"
-            ? totals.netAssets
-            : totals.totalTotals;
-  const rows: Array<TableRow> =
+export const ReportTable = ({ report, mode, groupBy, balanceType }: Options) => {
+  const signed = (totals: Totals) => {
+    if (balanceType === "Payment") {
+      return totals.totalDebts;
+    }
+
+    if (balanceType === "Deposit") {
+      return totals.totalAssets;
+    }
+
+    if (balanceType === "Net Payment") {
+      return -Math.abs(totals.netDebts);
+    }
+
+    if (balanceType === "Net Deposit") {
+      return totals.netAssets;
+    }
+
+    return totals.totalTotals;
+  };
+
+  const rows: TableRow[] =
     groupBy === "Interval"
       ? report.intervals.map((interval) => ({
           key: interval.date,
@@ -315,10 +338,13 @@ export function ReportTable({ report, mode, groupBy, balanceType }: Options) {
             intervals: group.intervals,
             depth: 0,
           }));
+
   const intervals =
     mode === "time" && groupBy !== "Interval" ? report.intervals.map((each) => each.date) : [];
+
   const showSplit = balanceType === "Net" && intervals.length === 0;
-  const columns: Array<Column<TableRow>> = [
+
+  const columns: Column<TableRow>[] = [
     {
       key: "name",
       label:
@@ -335,6 +361,7 @@ export function ReportTable({ report, mode, groupBy, balanceType }: Options) {
       align: "right",
       value: (row) => {
         const entry = row.intervals[index];
+
         return entry === undefined ? "" : <Money amount={signed(entry)} />;
       },
     })),
@@ -374,6 +401,7 @@ export function ReportTable({ report, mode, groupBy, balanceType }: Options) {
         ]
       : []),
   ];
+
   return (
     <DataTable
       columns={columns}
@@ -388,25 +416,37 @@ export function ReportTable({ report, mode, groupBy, balanceType }: Options) {
       }}
     />
   );
-}
+};
 
-/** The custom report's graph of the chosen type, or its table. */
-export function CustomGraph(options: Options) {
+export const CustomGraph = (options: Options) => {
   if (options.graph === "TableGraph") {
-    if (options.compact) return <CompactTable {...options} />;
+    if (options.compact === true) {
+      return <CompactTable {...options} />;
+    }
+
     return <ReportTable {...options} />;
   }
-  if (options.mode === "time") return <TimeGraph {...options} />;
-  if (options.graph === "DonutGraph") return <Donut {...options} />;
-  if (options.graph === "AreaGraph") return <AreaTotals {...options} />;
-  return <BarTotals {...options} />;
-}
 
-/** A widget's table: the largest rows and the total. */
-function CompactTable({ report, groupBy, balanceType }: Options) {
+  if (options.mode === "time") {
+    return <TimeGraph {...options} />;
+  }
+
+  if (options.graph === "DonutGraph") {
+    return <Donut {...options} />;
+  }
+
+  if (options.graph === "AreaGraph") {
+    return <AreaTotals {...options} />;
+  }
+
+  return <BarTotals {...options} />;
+};
+
+const CompactTable = ({ report, groupBy, balanceType }: Options) => {
   const rows = totalRows(report, groupBy, balanceType)
     .toSorted((a, b) => Math.abs(b.value) - Math.abs(a.value))
     .slice(0, 6);
+
   return (
     <div className="grid content-start gap-1 text-xs">
       {rows.map((row) => (
@@ -417,4 +457,4 @@ function CompactTable({ report, groupBy, balanceType }: Options) {
       ))}
     </div>
   );
-}
+};

@@ -6,11 +6,7 @@ import { cn } from "@reeve/ui/lib/utils";
 import { ICONS, LEFTOVER_ICON } from "@/components/budget/targets/icons";
 import { hasTargets, useCategoryTargets } from "@/components/budget/targets/use-targets";
 
-/**
- * A category's targets as the icons of their kinds, with them as sentences in a tooltip. It opens
- * the target editor; a category without targets gets one from its menu.
- */
-export function TargetButton({
+export const TargetButton = ({
   category,
   onOpen,
   className,
@@ -18,13 +14,22 @@ export function TargetButton({
   category: Category;
   onOpen: () => void;
   className?: string;
-}) {
+}) => {
   const targets = useCategoryTargets(category.id);
-  if (!hasTargets(targets)) return null;
-  const icons: Array<[string, LucideIcon]> = [...new Set(targets.targets.map(kindOf))].map(
-    (kind) => [kind, ICONS[kind]],
-  );
-  if (targets.leftovers.length > 0) icons.push(["leftovers", LEFTOVER_ICON]);
+
+  if (!hasTargets(targets)) {
+    return null;
+  }
+
+  const icons: [string, LucideIcon][] = [...new Set(targets.targets.map(kindOf))].map((kind) => [
+    kind,
+    ICONS[kind],
+  ]);
+
+  if (targets.leftovers.length > 0) {
+    icons.push(["leftovers", LEFTOVER_ICON]);
+  }
+
   return (
     <Tooltip>
       <TooltipTrigger
@@ -53,4 +58,4 @@ export function TargetButton({
       </TooltipPopup>
     </Tooltip>
   );
-}
+};

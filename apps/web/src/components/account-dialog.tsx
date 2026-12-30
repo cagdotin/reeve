@@ -1,6 +1,7 @@
 import { today } from "@reeve/contract/rules";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import type { SubmitEvent } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { Checkbox } from "@reeve/ui/components/checkbox";
 import {
@@ -25,13 +26,13 @@ const TYPES = [
   { value: "liability", label: "Liability: credit card, loan, mortgage" },
 ] as const;
 
-export function AccountDialog({
+export const AccountDialog = ({
   open,
   onOpenChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}) => {
   const { id: book, parse } = useBook();
   const create = useBookMutation(book, "create_account");
   const navigate = useNavigate();
@@ -41,9 +42,13 @@ export function AccountDialog({
   const [balance, setBalance] = useState("");
   const amount = balance.trim() === "" ? 0 : parse(balance);
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (name.trim() === "" || amount === null) return;
+
+    if (name.trim() === "" || amount === null) {
+      return;
+    }
+
     create.mutate(
       {
         name: name.trim(),
@@ -77,7 +82,13 @@ export function AccountDialog({
           <DialogPanel className="grid gap-4">
             <Field>
               <FieldLabel>Name</FieldLabel>
-              <Input autoFocus value={name} onChange={(event) => setName(event.target.value)} />
+              <Input
+                autoFocus
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                }}
+              />
             </Field>
             <Field>
               <FieldLabel>Type</FieldLabel>
@@ -90,7 +101,9 @@ export function AccountDialog({
                 placeholder={type === "liability" ? "-1,200.00 owed" : "0.00"}
                 value={balance}
                 aria-invalid={amount === null || undefined}
-                onChange={(event) => setBalance(event.target.value)}
+                onChange={(event) => {
+                  setBalance(event.target.value);
+                }}
               />
             </Field>
             <Label className="flex items-center gap-2 font-normal">
@@ -112,4 +125,4 @@ export function AccountDialog({
       </DialogPopup>
     </Dialog>
   );
-}
+};

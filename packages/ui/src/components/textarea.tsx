@@ -1,9 +1,13 @@
 "use client";
 
-import { Field as FieldPrimitive } from "@base-ui/react/field";
+import {Field as FieldPrimitive} from "@base-ui/react/field";
+
+
 import { mergeProps } from "@base-ui/react/merge-props";
 import type * as React from "react";
 import { cn } from "@reeve/ui/lib/utils";
+
+export { Field as FieldPrimitive } from "@base-ui/react/field";
 
 export type TextareaProps = React.ComponentPropsWithoutRef<"textarea"> &
   React.RefAttributes<HTMLTextAreaElement> & {
@@ -11,14 +15,14 @@ export type TextareaProps = React.ComponentPropsWithoutRef<"textarea"> &
     unstyled?: boolean;
   };
 
-export function Textarea({
+export const Textarea = ({
   className,
   size = "default",
   unstyled = false,
   ref,
   ...props
-}: TextareaProps): React.ReactElement {
-  return (
+}: TextareaProps): React.ReactElement => 
+  (
     <span
       className={
         cn(
@@ -52,7 +56,7 @@ export function Textarea({
         )}
       />
     </span>
-  );
-}
+  )
+;
 
-export { FieldPrimitive };
+

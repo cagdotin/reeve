@@ -1,27 +1,19 @@
-/**
- * How banks write the other party into a line's text when they send no name for it, as data held to
- * its sample lines by a test (docs/rules/bank.md).
- */
 export interface PayeeProfile {
   readonly name: string;
-  /** ISO 3166 alpha-2 codes of the banks' countries. */
-  readonly countries: ReadonlyArray<string>;
-  /** Narrows the profile to the banks whose name matches; all of the countries' banks without it. */
+  readonly countries: readonly string[];
   readonly banks?: RegExp;
-  readonly lines: ReadonlyArray<LinePattern>;
-  readonly samples: ReadonlyArray<readonly [line: string, payee: string]>;
+  readonly lines: readonly LinePattern[];
+  readonly samples: readonly (readonly [line: string, payee: string])[];
 }
 
 export interface LinePattern {
   readonly pattern: RegExp;
-  /** The payee for every line the pattern matches, for lines that name none. */
   readonly payee?: string;
 }
 
-/** A card's marker (`K2`, `D5`, `K001`), the day and the minute, as Austria's card payments write them. */
 const CARD_AT = String.raw`[A-Z]\d{1,3}\s+\d{2}\.\d{2}\.\s+\d{2}:\d{2}`;
 
-export const PAYEE_PROFILES: ReadonlyArray<PayeeProfile> = [
+export const PAYEE_PROFILES: readonly PayeeProfile[] = [
   {
     name: "Austrian card payments",
     countries: ["AT"],
@@ -29,11 +21,12 @@ export const PAYEE_PROFILES: ReadonlyArray<PayeeProfile> = [
       {
         pattern: new RegExp(
           String.raw`^(?:POS|E-COMM)\s+[\d.,]+\s+[A-Z]{2,3}\s+${CARD_AT}\s*(?<descriptor>.*)$`,
+          "u",
         ),
       },
-      { pattern: new RegExp(String.raw`^(?<payee>.{1,12}?)\s*\d{4}\s+${CARD_AT}$`) },
-      { pattern: /^(?:SB-Auszahlung|AUTOMAT)\b/, payee: "Cash withdrawal" },
-      { pattern: /^\*+\s*Abschlussbuchung\b/, payee: "Abschlussbuchung" },
+      { pattern: new RegExp(String.raw`^(?<payee>.{1,12}?)\s*\d{4}\s+${CARD_AT}$`, "u") },
+      { pattern: /^(?:SB-Auszahlung|AUTOMAT)\b/u, payee: "Cash withdrawal" },
+      { pattern: /^\*+\s*Abschlussbuchung\b/u, payee: "Abschlussbuchung" },
     ],
     samples: [
       ["TABAK TRAFIK 3219  K2   01.11. 22:26", "TABAK TRAFIK"],

@@ -2,8 +2,7 @@ import { cn } from "@reeve/ui/lib/utils";
 
 const TICKS = 16;
 
-/** How full something is, as a row of thin ticks. */
-export function Meter({
+export const Meter = ({
   percent,
   tone = "positive",
   className,
@@ -11,8 +10,9 @@ export function Meter({
   percent: number;
   tone?: "positive" | "negative";
   className?: string;
-}) {
+}) => {
   const filled = Math.round((Math.min(100, Math.max(0, percent)) / 100) * TICKS);
+
   return (
     <span aria-hidden className={cn("flex h-3 items-stretch gap-[1.5px]", className)}>
       {Array.from({ length: TICKS }, (_, tick) => (
@@ -30,4 +30,4 @@ export function Meter({
       ))}
     </span>
   );
-}
+};

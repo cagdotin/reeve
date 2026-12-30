@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
-/** Real captures of the app on a seeded scratch book, made by `pnpm --filter landing screenshots`. */
 const SCREENS = [
   {
     id: "home",
@@ -30,9 +29,10 @@ const SCREENS = [
   },
 ] as const;
 
-export function Screens() {
+export const Screens = () => {
   const [current, setCurrent] = useState<(typeof SCREENS)[number]["id"]>("home");
   const screen = SCREENS.find((s) => s.id === current) ?? SCREENS[0];
+
   return (
     <section className="mx-auto mt-24 w-full max-w-[1296px] scroll-mt-24 px-2 sm:px-4" id="tour">
       <div className="flex justify-center">
@@ -50,7 +50,9 @@ export function Screens() {
                   : "text-muted-foreground hover:text-foreground",
               )}
               key={s.id}
-              onClick={() => setCurrent(s.id)}
+              onClick={() => {
+                setCurrent(s.id);
+              }}
               role="tab"
               type="button"
             >
@@ -84,4 +86,4 @@ export function Screens() {
       </figure>
     </section>
   );
-}
+};

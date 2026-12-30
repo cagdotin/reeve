@@ -1,5 +1,6 @@
 import type { Schedule } from "@reeve/contract/catalog";
-import { useState, type FormEvent, useId } from "react";
+import { useState, useId } from "react";
+import type { SubmitEvent } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { Checkbox } from "@reeve/ui/components/checkbox";
 import { PaneActions } from "@/components/pane-form";
@@ -9,13 +10,8 @@ import { Label } from "@reeve/ui/components/label";
 import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { draftKey } from "@/lib/draft-key";
-import {
-  initialFields,
-  readFields,
-  saveBody,
-  type ScheduleDraft,
-  type ScheduleFields,
-} from "./schedule-form";
+import { initialFields, readFields, saveBody } from "./schedule-form";
+import type { ScheduleDraft, ScheduleFields } from "./schedule-form";
 import {
   AccountLine,
   AmountLine,
@@ -28,8 +24,7 @@ import {
 
 export type { ScheduleDraft } from "./schedule-form";
 
-/** Creates or edits a schedule: a sentence of what, how much, where and when, with its next dates. */
-export function ScheduleEditor({
+export const ScheduleEditor = ({
   schedule,
   draft,
   open,
@@ -39,24 +34,31 @@ export function ScheduleEditor({
   draft: ScheduleDraft | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
-  if (!open) return null;
+}) => {
+  if (!open) {
+    return null;
+  }
+
   return (
     <SplitPanel
       title={schedule === null ? "New schedule" : "Edit schedule"}
-      onClose={() => onOpenChange(false)}
+      onClose={() => {
+        onOpenChange(false);
+      }}
     >
       <Form
         key={schedule?.id ?? (draft === null ? "new" : draftKey(draft))}
         schedule={schedule}
         draft={draft ?? {}}
-        onDone={() => onOpenChange(false)}
+        onDone={() => {
+          onOpenChange(false);
+        }}
       />
     </SplitPanel>
   );
-}
+};
 
-function Form({
+const Form = ({
   schedule,
   draft,
   onDone,
@@ -64,28 +66,40 @@ function Form({
   schedule: Schedule | null;
   draft: ScheduleDraft;
   onDone: () => void;
-}) {
+}) => {
   const { id: book, format, parse } = useBook();
   const create = useBookMutation(book, "create_schedule", { quiet: true });
   const update = useBookMutation(book, "update_schedule", { quiet: true });
   const [fields, setFields] = useState(() => initialFields(schedule, draft, format));
   const [initial] = useState(() => JSON.stringify(fields));
-  const set = (change: Partial<ScheduleFields>) => setFields((now) => ({ ...now, ...change }));
+
+  const set = (change: Partial<ScheduleFields>) => {
+    setFields((now) => ({ ...now, ...change }));
+  };
+
   const read = readFields(fields, parse);
   const line = { fields, read, set };
   const formId = useId();
+
   const task = usePaneTask({
     dirty: JSON.stringify(fields) !== initial,
     save: async () => {
       const body = saveBody(fields, read);
-      if (body === null) throw new Error("The amount is not a number.");
-      if (schedule === null) await create.mutateAsync(body);
-      else await update.mutateAsync({ id: schedule.id, ...body });
+
+      if (body === null) {
+        throw new Error("The amount is not a number.");
+      }
+
+      if (schedule === null) {
+        await create.mutateAsync(body);
+      } else {
+        await update.mutateAsync({ id: schedule.id, ...body });
+      }
     },
     done: onDone,
   });
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
     task.submit();
   };
@@ -97,7 +111,9 @@ function Form({
           aria-label="Name"
           placeholder="Name (optional)"
           value={fields.name}
-          onChange={(event) => set({ name: event.target.value })}
+          onChange={(event) => {
+            set({ name: event.target.value });
+          }}
         />
         <div className="grid gap-2.5 rounded-lg border p-3">
           <AmountLine {...line} />
@@ -112,10 +128,17 @@ function Form({
           aria-label="Notes"
           placeholder="Notes the transaction gets (optional)"
           value={fields.notes}
-          onChange={(event) => set({ notes: event.target.value })}
+          onChange={(event) => {
+            set({ notes: event.target.value });
+          }}
         />
         <Label className="flex items-center gap-2 font-normal">
-          <Checkbox checked={fields.posts} onCheckedChange={(posts) => set({ posts })} />
+          <Checkbox
+            checked={fields.posts}
+            onCheckedChange={(posts) => {
+              set({ posts });
+            }}
+          />
           Add the transaction automatically on its day
         </Label>
       </div>
@@ -131,4 +154,4 @@ function Form({
       </PaneFooter>
     </form>
   );
-}
+};

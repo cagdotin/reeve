@@ -1,14 +1,13 @@
-/**
- * Product aliases: receipt text (and code) as a store prints it, naming a product. Lines keep the
- * raw text; the alias's key (normalised text) is what they match by (docs/rules/purchases.md).
- */
 import { normalizeText } from "@reeve/contract/receipts";
-import { and, asc, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
-import { invalid, newId, notFound, type Book } from "../book.ts";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { invalid, newId, notFound } from "../book.ts";
+import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import * as r from "./schema.ts";
 import type { ProductAlias } from "./types.ts";
+import { nowMillis } from "../clock.ts";
 
 type AliasRow = typeof r.productAliases.$inferSelect;
 
@@ -43,7 +42,7 @@ export const getAlias = (db: Db, id: string): ProductAlias =>
 export const listAliases = (
   book: Book,
   input: { readonly productId?: string; readonly payeeId?: string; readonly rejected?: boolean },
-): Array<ProductAlias> =>
+): ProductAlias[] =>
   aliasRows(
     book.db,
     and(
@@ -62,7 +61,6 @@ const sameScope = (payeeId: string | null, key: string, code: string | null) =>
     code === null ? isNull(r.productAliases.code) : eq(r.productAliases.code, code),
   );
 
-/** Creates or updates the alias of (store, text, code) for a product, accepted or rejected. */
 export const upsertAlias = (
   book: Book,
   input: {
@@ -76,29 +74,48 @@ export const upsertAlias = (
 ): ProductAlias => {
   const { db } = book;
   const key = normalizeText(input.text);
-  if (key === "") invalid("An alias needs text");
-  if (db.select().from(r.products).where(eq(r.products.id, input.productId)).get() === undefined)
+
+  if (key === "") {
+    invalid("An alias needs text");
+  }
+
+  if (db.select().from(r.products).where(eq(r.products.id, input.productId)).get() === undefined) {
     notFound("product", input.productId);
+  }
+
   const payeeId = input.payeeId ?? null;
+
   if (
     payeeId !== null &&
     db.select().from(t.payees).where(eq(t.payees.id, payeeId)).get() === undefined
-  )
+  ) {
     notFound("payee", payeeId);
-  if (input.packSize !== undefined && input.packSize !== null && !(input.packSize > 0))
+  }
+
+  if (input.packSize !== undefined && input.packSize !== null && !(input.packSize > 0)) {
     invalid("A pack size is more than zero");
+  }
+
   const code = blankToNull(input.code);
+
   const existing = db
     .select()
     .from(r.productAliases)
     .where(and(sameScope(payeeId, key, code), eq(r.productAliases.productId, input.productId)))
     .get();
+
   if (existing !== undefined) {
     const change: Partial<AliasRow> = { rejected: input.rejected, text: input.text.trim() };
-    if (input.packSize !== undefined) change.packSize = input.packSize;
+
+    if (input.packSize !== undefined) {
+      change.packSize = input.packSize;
+    }
+
     db.update(r.productAliases).set(change).where(eq(r.productAliases.id, existing.id)).run();
+
     return getAlias(db, existing.id);
   }
+
   const id = newId();
   db.insert(r.productAliases)
     .values({
@@ -110,19 +127,20 @@ export const upsertAlias = (
       code,
       packSize: input.packSize ?? null,
       rejected: input.rejected,
-      createdAt: Date.now(),
+      createdAt: nowMillis(),
     })
     .run();
+
   return getAlias(db, id);
 };
 
 export const deleteAlias = (book: Book, id: string) => {
   getAlias(book.db, id);
   book.db.delete(r.productAliases).where(eq(r.productAliases.id, id)).run();
+
   return { deleted: id };
 };
 
-/** The products rejected for this text (or code) at this store or at any store. */
 export const rejectedProducts = (
   db: Db,
   payeeId: string | null,
@@ -130,6 +148,7 @@ export const rejectedProducts = (
   code: string | null,
 ): Set<string> => {
   const key = normalizeText(text);
+
   return new Set(
     db
       .select({ productId: r.productAliases.productId })
@@ -156,10 +175,6 @@ export interface AliasMatch {
   readonly reason: "store-alias" | "alias" | "code";
 }
 
-/**
- * The product exact aliases name for a line: the store's alias by code, then by text, then any
- * store's by code, then by text. A step naming two products is ambiguous and names none.
- */
 export const aliasMatch = (
   db: Db,
   payeeId: string | null,
@@ -168,6 +183,7 @@ export const aliasMatch = (
 ): AliasMatch | null => {
   const key = normalizeText(text);
   const cleanCode = blankToNull(code);
+
   const candidates = db
     .select()
     .from(r.productAliases)
@@ -186,26 +202,35 @@ export const aliasMatch = (
     )
     .all()
     .map((row) => row.product_aliases);
+
   const rejected = rejectedProducts(db, payeeId, text, cleanCode);
-  const steps: ReadonlyArray<readonly [AliasMatch["reason"], (alias: AliasRow) => boolean]> = [
+
+  const steps: readonly (readonly [AliasMatch["reason"], (alias: AliasRow) => boolean])[] = [
     ["code", (alias) => alias.payeeId !== null && cleanCode !== null && alias.code === cleanCode],
     ["store-alias", (alias) => alias.payeeId !== null && alias.key === key],
     ["code", (alias) => alias.payeeId === null && cleanCode !== null && alias.code === cleanCode],
     ["alias", (alias) => alias.payeeId === null && alias.key === key],
   ];
+
   for (const [reason, test] of steps) {
     const found = candidates.filter((alias) => test(alias) && !rejected.has(alias.productId));
     const products = new Set(found.map((alias) => alias.productId));
-    if (products.size > 1) return null;
+
+    if (products.size > 1) {
+      return null;
+    }
+
     const [first] = found;
-    if (first !== undefined)
+
+    if (first !== undefined) {
       return { productId: first.productId, packSize: first.packSize, reason };
+    }
   }
+
   return null;
 };
 
-/** Moves every alias of `from` products to `to`, dropping the ones `to` already has. */
-export const moveAliases = (db: Db, from: ReadonlyArray<string>, to: string) => {
+export const moveAliases = (db: Db, from: readonly string[], to: string) => {
   const kept = new Set(
     db
       .select()
@@ -214,14 +239,17 @@ export const moveAliases = (db: Db, from: ReadonlyArray<string>, to: string) => 
       .all()
       .map((alias) => `${alias.payeeId}|${alias.key}|${alias.code}`),
   );
+
   for (const alias of db
     .select()
     .from(r.productAliases)
     .where(inArray(r.productAliases.productId, [...from]))
     .all()) {
     const scope = `${alias.payeeId}|${alias.key}|${alias.code}`;
-    if (kept.has(scope)) db.delete(r.productAliases).where(eq(r.productAliases.id, alias.id)).run();
-    else {
+
+    if (kept.has(scope)) {
+      db.delete(r.productAliases).where(eq(r.productAliases.id, alias.id)).run();
+    } else {
       kept.add(scope);
       db.update(r.productAliases)
         .set({ productId: to })

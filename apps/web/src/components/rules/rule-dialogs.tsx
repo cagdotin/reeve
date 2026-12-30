@@ -21,25 +21,28 @@ import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { reachText, registerSearchFor, ruleSentence } from "@/lib/rules";
 
-export type RuleRequest = { readonly kind: "delete"; readonly rules: ReadonlyArray<RuleActivity> };
+export interface RuleRequest {
+  readonly kind: "delete";
+  readonly rules: readonly RuleActivity[];
+}
 
 const LISTED = 100;
 
-/** Asks before deleting, and keeps rules that belong to a schedule, as delete_rules does. */
-function DeleteForm({
+const DeleteForm = ({
   rules,
   names,
   onDone,
 }: {
-  rules: ReadonlyArray<RuleActivity>;
+  rules: readonly RuleActivity[];
   names: Names;
   onDone: () => void;
-}) {
+}) => {
   const { id: book, format } = useBook();
   const remove = useBookMutation(book, "delete_rules");
   const free = rules.filter((rule) => rule.schedule === null);
   const kept = rules.length - free.length;
   const [only] = free;
+
   return (
     <>
       <DialogHeader>
@@ -69,7 +72,7 @@ function DeleteForm({
           variant="destructive"
           disabled={free.length === 0}
           loading={remove.isPending}
-          onClick={() =>
+          onClick={() => {
             remove.mutate(
               { ids: free.map((rule) => rule.id) },
               {
@@ -81,17 +84,17 @@ function DeleteForm({
                   onDone();
                 },
               },
-            )
-          }
+            );
+          }}
         >
           Delete
         </Button>
       </DialogFooter>
     </>
   );
-}
+};
 
-export function RuleMatches({
+export const RuleMatches = ({
   rule,
   names,
   onClose,
@@ -99,16 +102,13 @@ export function RuleMatches({
   rule: RuleActivity;
   names: Names;
   onClose: () => void;
-}) {
-  return (
-    <SplitPanel title="Matching transactions" onClose={onClose}>
-      <MatchesView key={rule.id} rule={rule} names={names} onClose={onClose} />
-    </SplitPanel>
-  );
-}
+}) => (
+  <SplitPanel title="Matching transactions" onClose={onClose}>
+    <MatchesView key={rule.id} rule={rule} names={names} onClose={onClose} />
+  </SplitPanel>
+);
 
-/** What the rule's conditions match, newest first, with the register's view when it can say so. */
-function MatchesView({
+const MatchesView = ({
   rule,
   names,
   onClose,
@@ -116,16 +116,19 @@ function MatchesView({
   rule: RuleActivity;
   names: Names;
   onClose: () => void;
-}) {
+}) => {
   const { id: book, format, formatDay } = useBook();
   const scope = useAccountScope();
+
   const preview = useQuery(
     bookQuery(book, "preview_rule", { ...scopeInput(scope), rule: rule.id, limit: LISTED }),
   );
+
   const search = registerSearchFor(rule);
   const where = scopePhrase(scope, names.accounts.get(scope));
   const rows = preview.data?.rows ?? [];
   const total = preview.data?.total ?? 0;
+
   return (
     <div className="@container grid gap-4">
       <p className="text-sm text-muted-foreground">
@@ -189,9 +192,9 @@ function MatchesView({
       </div>
     </div>
   );
-}
+};
 
-export function RuleDialogs({
+export const RuleDialogs = ({
   request,
   names,
   onClose,
@@ -201,21 +204,26 @@ export function RuleDialogs({
   names: Names;
   onClose: () => void;
   onDeleted: () => void;
-}) {
-  return (
-    <Dialog open={request !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogPopup className="max-w-lg">
-        {request?.kind === "delete" && (
-          <DeleteForm
-            rules={request.rules}
-            names={names}
-            onDone={() => {
-              onDeleted();
-              onClose();
-            }}
-          />
-        )}
-      </DialogPopup>
-    </Dialog>
-  );
-}
+}) => (
+  <Dialog
+    open={request !== null}
+    onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}
+  >
+    <DialogPopup className="max-w-lg">
+      {request?.kind === "delete" && (
+        <DeleteForm
+          rules={request.rules}
+          names={names}
+          onDone={() => {
+            onDeleted();
+            onClose();
+          }}
+        />
+      )}
+    </DialogPopup>
+  </Dialog>
+);

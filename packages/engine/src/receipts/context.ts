@@ -1,4 +1,3 @@
-/** What reading receipts needs at hand: item categories, products, budget category names. */
 import { nearestInTree } from "@reeve/contract/receipts";
 import { and, inArray, isNull } from "drizzle-orm";
 import type { Book } from "../book.ts";
@@ -6,13 +5,14 @@ import * as t from "../db/schema.ts";
 import * as r from "./schema.ts";
 
 export type ItemCategoryRow = typeof r.itemCategories.$inferSelect;
+
 export type ProductRow = typeof r.products.$inferSelect;
+
 export type LineRow = typeof r.receiptLines.$inferSelect;
 
 export interface Context {
   readonly itemCategories: ReadonlyMap<string, ItemCategoryRow>;
   readonly products: ReadonlyMap<string, ProductRow>;
-  /** Budget categories (expense and income accounts) by id, with their names. */
   readonly budgetCategories: ReadonlyMap<string, string>;
 }
 
@@ -41,7 +41,6 @@ export const loadContext = (book: Book): Context => ({
   ),
 });
 
-/** A product's item category, else the nearest parent product's. */
 export const productItemCategory = (context: Context, productId: string | null): string | null =>
   nearestInTree(
     productId,
@@ -49,7 +48,6 @@ export const productItemCategory = (context: Context, productId: string | null):
     (id) => context.products.get(id)?.itemCategoryId,
   );
 
-/** An item category's budget category, else the nearest ancestor's. */
 export const itemBudgetCategory = (
   context: Context,
   itemCategoryId: string | null,
@@ -68,32 +66,46 @@ export const effectiveItemCategory = (context: Context, line: LineCategories): s
 export const effectiveBudgetCategory = (context: Context, line: LineCategories): string | null =>
   line.budgetCategoryId ?? itemBudgetCategory(context, effectiveItemCategory(context, line));
 
-/** The ids of an item category and every one under it. */
 export const itemSubtree = (context: Context, id: string): Set<string> => {
   const children = Map.groupBy(context.itemCategories.values(), (row) => row.parentId);
   const ids = new Set<string>();
+
   const visit = (at: string) => {
-    if (ids.has(at)) return;
+    if (ids.has(at)) {
+      return;
+    }
+
     ids.add(at);
-    for (const child of children.get(at) ?? []) visit(child.id);
+
+    for (const child of children.get(at) ?? []) {
+      visit(child.id);
+    }
   };
+
   visit(id);
+
   return ids;
 };
 
-/** The ids of a product and every product under it. */
 export const productSubtree = (context: Context, id: string): Set<string> => {
   const children = Map.groupBy(context.products.values(), (row) => row.parentId);
   const ids = new Set<string>();
+
   const visit = (at: string) => {
-    if (ids.has(at)) return;
+    if (ids.has(at)) {
+      return;
+    }
+
     ids.add(at);
-    for (const child of children.get(at) ?? []) visit(child.id);
+
+    for (const child of children.get(at) ?? []) {
+      visit(child.id);
+    }
   };
+
   visit(id);
+
   return ids;
 };
 
-/** The placeholders of `IN (...)` for a list of values in `book.client` SQL. */
-export const inList = (values: ReadonlyArray<unknown>) =>
-  values.map(() => "?").join(", ") || "NULL";
+export const inList = (values: readonly unknown[]) => values.map(() => "?").join(", ") || "NULL";

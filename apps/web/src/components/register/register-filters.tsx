@@ -7,10 +7,10 @@ import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import type { FacetValue } from "@/lib/facets";
 import { monthLabel } from "@/lib/months";
-import { CHECKS, type Check, filterGroups } from "@/lib/register";
+import { CHECKS, filterGroups } from "@/lib/register";
+import type { Check } from "@/lib/register";
 
-/** The register's search and filters; `accounts` are the ones to offer in a view of several. */
-export function RegisterFilters({
+export const RegisterFilters = ({
   accounts,
   query,
   onQuery,
@@ -21,7 +21,7 @@ export function RegisterFilters({
   check,
   onClearCheck,
 }: {
-  accounts: ReadonlyArray<Account> | undefined;
+  accounts: readonly Account[] | undefined;
   query: string;
   onQuery: (query: string) => void;
   value: FacetValue;
@@ -30,9 +30,10 @@ export function RegisterFilters({
   onClearMonth: () => void;
   check: Check | undefined;
   onClearCheck: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const categories = useQuery(bookQuery(book, "list_categories", {})).data ?? [];
+
   return (
     <>
       <TableSearch label="Search transactions" value={query} onValueChange={onQuery} />
@@ -42,9 +43,9 @@ export function RegisterFilters({
           value={value}
           onValueChange={onChange}
         />
-        {value["payees"] !== undefined && (
+        {value.payees !== undefined && (
           <FilterChip
-            label={value["payees"].length === 1 ? "One payee" : `${value["payees"].length} payees`}
+            label={value.payees.length === 1 ? "One payee" : `${value.payees.length} payees`}
             clearLabel="Remove the Payee filter"
             onClear={() => {
               const { payees: _, ...rest } = value;
@@ -69,4 +70,4 @@ export function RegisterFilters({
       </TableFilterActions>
     </>
   );
-}
+};

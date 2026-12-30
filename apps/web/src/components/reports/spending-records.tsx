@@ -6,14 +6,12 @@ import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { monthLabel } from "@/lib/months";
 
-/** One expense category's figure in one month of the Spending report. */
 export interface SpendingFigure {
   readonly category: { readonly id: string; readonly name: string };
   readonly month: string;
 }
 
-/** The transactions behind a Spending report cell, under the report's filters. */
-export function SpendingRecords({
+export const SpendingRecords = ({
   figure,
   conditions,
   conditionsOp,
@@ -21,12 +19,13 @@ export function SpendingRecords({
   onClose,
 }: {
   figure: SpendingFigure;
-  conditions: ReadonlyArray<ReportCondition>;
+  conditions: readonly ReportCondition[];
   conditionsOp: "and" | "or";
   scope: AccountScope;
   onClose: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
+
   const records = useQuery({
     ...bookQuery(book, "spending_transactions", {
       category: figure.category.id,
@@ -37,7 +36,9 @@ export function SpendingRecords({
     }),
     placeholderData: keepPreviousData,
   });
+
   const { name } = figure.category;
+
   return (
     <FigureRecordsPane
       figure={{ name, month: figure.month, categories: [figure.category.id] }}
@@ -54,4 +55,4 @@ export function SpendingRecords({
       )}
     />
   );
-}
+};

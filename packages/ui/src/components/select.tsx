@@ -2,8 +2,11 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+
+
 import { useRender } from "@base-ui/react/use-render";
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from 'class-variance-authority';
+import type { VariantProps } from 'class-variance-authority';
 import {
   ChevronDownIcon,
   ChevronsUpDownIcon,
@@ -12,6 +15,8 @@ import {
 import type * as React from "react";
 import { ScrollArea } from "@reeve/ui/components/scroll-area";
 import { cn } from "@reeve/ui/lib/utils";
+
+export { Select as SelectPrimitive } from "@base-ui/react/select";
 
 export const Select: typeof SelectPrimitive.Root = SelectPrimitive.Root;
 
@@ -35,13 +40,13 @@ export interface SelectButtonProps extends useRender.ComponentProps<"button"> {
   size?: VariantProps<typeof selectTriggerVariants>["size"];
 }
 
-export function SelectButton({
+export const SelectButton = ({
   className,
   size,
   render,
   children,
   ...props
-}: SelectButtonProps): React.ReactElement {
+}: SelectButtonProps): React.ReactElement => {
   const typeValue: React.ButtonHTMLAttributes<HTMLButtonElement>["type"] =
     render ? undefined : "button";
 
@@ -64,16 +69,16 @@ export function SelectButton({
     props: mergeProps<"button">(defaultProps, props),
     render,
   });
-}
+};
 
-export function SelectTrigger({
+export const SelectTrigger = ({
   className,
   size = "default",
   children,
   ...props
 }: SelectPrimitive.Trigger.Props &
-  VariantProps<typeof selectTriggerVariants>): React.ReactElement {
-  return (
+  VariantProps<typeof selectTriggerVariants>): React.ReactElement => 
+  (
     <SelectPrimitive.Trigger
       className={cn(selectTriggerVariants({ size }), className)}
       data-slot="select-trigger"
@@ -84,14 +89,14 @@ export function SelectTrigger({
         <ChevronsUpDownIcon className={selectTriggerIconClassName} />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
-  );
-}
+  )
+;
 
-export function SelectValue({
+export const SelectValue = ({
   className,
   ...props
-}: SelectPrimitive.Value.Props): React.ReactElement {
-  return (
+}: SelectPrimitive.Value.Props): React.ReactElement => 
+  (
     <SelectPrimitive.Value
       className={cn(
         "flex-1 truncate data-placeholder:text-muted-foreground",
@@ -100,10 +105,10 @@ export function SelectValue({
       data-slot="select-value"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function SelectPopup({
+export const SelectPopup = ({
   className,
   children,
   side = "bottom",
@@ -122,8 +127,8 @@ export function SelectPopup({
   alignOffset?: SelectPrimitive.Positioner.Props["alignOffset"];
   alignItemWithTrigger?: SelectPrimitive.Positioner.Props["alignItemWithTrigger"];
   anchor?: SelectPrimitive.Positioner.Props["anchor"];
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <SelectPrimitive.Portal {...portalProps}>
       <SelectPrimitive.Positioner
         align={align}
@@ -168,15 +173,15 @@ export function SelectPopup({
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
-  );
-}
+  )
+;
 
-export function SelectItem({
+export const SelectItem = ({
   className,
   children,
   ...props
-}: SelectPrimitive.Item.Props): React.ReactElement {
-  return (
+}: SelectPrimitive.Item.Props): React.ReactElement => 
+  (
     <SelectPrimitive.Item
       className={cn(
         "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-sm py-1 ps-2 pe-4 text-base outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -205,33 +210,31 @@ export function SelectItem({
         {children}
       </SelectPrimitive.ItemText>
     </SelectPrimitive.Item>
-  );
-}
+  )
+;
 
-export function SelectSeparator({
+export const SelectSeparator = ({
   className,
   ...props
-}: SelectPrimitive.Separator.Props): React.ReactElement {
-  return (
+}: SelectPrimitive.Separator.Props): React.ReactElement => 
+  (
     <SelectPrimitive.Separator
       className={cn("mx-2 my-1 h-px bg-border", className)}
       data-slot="select-separator"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function SelectGroup(
-  props: SelectPrimitive.Group.Props,
-): React.ReactElement {
-  return <SelectPrimitive.Group data-slot="select-group" {...props} />;
-}
+export const SelectGroup = (props: SelectPrimitive.Group.Props): React.ReactElement => 
+  <SelectPrimitive.Group data-slot="select-group" {...props} />
+;
 
-export function SelectLabel({
+export const SelectLabel = ({
   className,
   ...props
-}: SelectPrimitive.Label.Props): React.ReactElement {
-  return (
+}: SelectPrimitive.Label.Props): React.ReactElement => 
+  (
     <SelectPrimitive.Label
       className={cn(
         "not-in-data-[slot=field]:mb-2 inline-flex cursor-default items-center gap-2 font-medium text-base/4.5 text-foreground sm:text-sm/4",
@@ -240,19 +243,17 @@ export function SelectLabel({
       data-slot="select-label"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function SelectGroupLabel(
-  props: SelectPrimitive.GroupLabel.Props,
-): React.ReactElement {
-  return (
+export const SelectGroupLabel = (props: SelectPrimitive.GroupLabel.Props): React.ReactElement => 
+  (
     <SelectPrimitive.GroupLabel
       className="px-2 py-1.5 font-medium text-muted-foreground text-xs"
       data-slot="select-group-label"
       {...props}
     />
-  );
-}
+  )
+;
 
-export { SelectPrimitive, SelectPopup as SelectContent };
+export { SelectPopup as SelectContent };

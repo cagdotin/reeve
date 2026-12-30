@@ -1,5 +1,8 @@
-/** Source-controlled product capabilities, shared by every surface. */
-export const FEATURES: Readonly<{ purchases: boolean }> = {
+export interface Features {
+  readonly purchases: boolean;
+}
+
+export const FEATURES: Features = {
   purchases: false,
 };
 

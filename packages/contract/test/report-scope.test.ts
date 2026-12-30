@@ -3,8 +3,11 @@ import type { AccountScope } from "../src/catalog/reports.ts";
 import { effectiveScope, followsScope, pageScope, sameScope } from "../src/rules.ts";
 
 const checking: AccountScope = { mode: "selected", ids: ["checking"] };
+
 const budgeted: AccountScope = { mode: "budgeted" };
+
 const fixed = { mode: "fixed", value: budgeted } as const;
+
 const inherit = { mode: "inherit" } as const;
 
 describe("effectiveScope", () => {
@@ -29,6 +32,7 @@ describe("effectiveScope", () => {
   it("follows the page while inherited and ignores it while fixed", () => {
     const on = (page: string, placement: typeof inherit | typeof fixed) =>
       effectiveScope({ placement, host: pageScope(page), saved: { mode: "all" } });
+
     expect(on("checking", inherit)).toEqual(checking);
     expect(on("offbudget", inherit)).toEqual({ mode: "offbudget" });
     expect(on("checking", fixed)).toEqual(on("offbudget", fixed));
@@ -49,14 +53,16 @@ describe("followsScope", () => {
     expect(followsScope({ type: "net-worth", settings: {} })).toBe(true);
     expect(followsScope({ type: "custom", settings: { balanceType: "Payment" } })).toBe(true);
     expect(followsScope({ type: "custom", settings: { balanceType: "Budgeted" } })).toBe(false);
+
     for (const type of [
       "budget-analysis",
       "sankey",
       "crossover",
       "formula",
       "monte-carlo",
-    ] as const)
+    ] as const) {
       expect([type, followsScope({ type, settings: {} })]).toEqual([type, false]);
+    }
   });
 });
 

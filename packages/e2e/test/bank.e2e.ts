@@ -1,28 +1,33 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { afterEach, beforeEach } from "vitest";
-import {
-  line,
-  startFakeBank,
-  TEST_APP,
-  TEST_KEY,
-  type FakeBank,
-} from "../../engine/test/fake-enable-banking.ts";
+import { line, startFakeBank, TEST_APP, TEST_KEY } from "../../engine/test/fake-enable-banking.ts";
+import type { FakeBank } from "../../engine/test/fake-enable-banking.ts";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
+import { acquireScoped, inOrder, present } from "../src/steps.ts";
 
 let fake: FakeBank;
-const previous = process.env["REEVE_ENABLE_BANKING_URL"];
+
+let releaseFake: () => Promise<void>;
+
+const previous = process.env.REEVE_ENABLE_BANKING_URL;
 
 beforeEach(async () => {
-  fake = await startFakeBank();
-  process.env["REEVE_ENABLE_BANKING_URL"] = fake.url;
+  ({ value: fake, release: releaseFake } = await acquireScoped(startFakeBank));
+  process.env.REEVE_ENABLE_BANKING_URL = fake.url;
 });
 
 afterEach(async () => {
-  await fake.close();
-  if (previous === undefined) delete process.env["REEVE_ENABLE_BANKING_URL"];
-  else process.env["REEVE_ENABLE_BANKING_URL"] = previous;
+  await releaseFake();
+
+  if (previous === undefined) {
+    delete process.env.REEVE_ENABLE_BANKING_URL;
+  } else {
+    process.env.REEVE_ENABLE_BANKING_URL = previous;
+  }
 });
 
 const keyFile = { name: "reeve.pem", mimeType: "text/plain", buffer: Buffer.from(TEST_KEY) };
+
 const REDIRECT = "https://localhost/reeve";
 
 test("a person sets up the key, links a bank and fetches through the settings page", async ({
@@ -38,7 +43,7 @@ test("a person sets up the key, links a bank and fetches through the settings pa
       identification_hash: "erste-hash",
       lines: [
         line("e1", "2026-10-20", -1250, "Corner Grocer"),
-        line("e2", "2026-10-21", 250000, "Acme Payroll"),
+        line("e2", "2026-10-21", 250_000, "Acme Payroll"),
       ],
       balances: [{ type: "CLBD", amount: "2487.50" }],
     },
@@ -72,12 +77,12 @@ test("a person sets up the key, links a bank and fetches through the settings pa
   await expectVisible(page.getByText("Bank says 2,487.50, cleared here 2,487.50"));
   const listed = await run("list_accounts", {});
   const giro = listed.find((account) => account.name === "Giro");
-  await expectEventually(async () => giro?.balance, 248_750);
+  await expectEventually(() => giro?.balance, 248_750);
 
   await page.goto(`${app.url}/accounts/${giro?.id}`);
   await expectVisible(page.getByRole("button", { name: "Corner Grocer", exact: true }));
 
-  fake.sessionAccounts[0]!.lines.push(line("e3", "2026-10-22", -100, "Kiosk"));
+  present(fake.sessionAccounts[0]).lines.push(line("e3", "2026-10-22", -100, "Kiosk"));
   await page.getByRole("button", { name: "Fetch from bank" }).click();
   await expectVisible(page.getByText("Fetched: 1 new, 0 updated"));
   await expectVisible(page.getByRole("button", { name: "Kiosk", exact: true }));
@@ -104,12 +109,14 @@ test("an ended consent shows on the account, and renewing it keeps the link", as
   });
   const begun = await run("begin_bank_link", { bank: "Revolut", country: "AT" });
   const state = new URL(begun.url).searchParams.get("state");
+
   const connection = await run("complete_bank_link", {
     redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
   });
+
   const link = await run("link_bank_account", {
     connection: connection.id,
-    providerAccount: connection.accounts[0]!.id,
+    providerAccount: present(connection.accounts[0]).id,
     name: "Revolut",
   });
 
@@ -121,9 +128,9 @@ test("an ended consent shows on the account, and renewing it keeps the link", as
   await page.getByRole("button", { name: "Fetch from bank" }).click();
   const alerts = page.locator('[data-slot="page-alerts"]');
   await expectVisible(alerts.getByRole("status").getByText("The consent at Revolut has ended"));
-  await page.getByRole("button", { name: /^Accounts shown: / }).click();
+  await page.getByRole("button", { name: /^Accounts shown: /u }).click();
   await expectVisible(
-    page.getByRole("menuitemradio", { name: /^Revolut.*The consent at Revolut has ended/ }),
+    page.getByRole("menuitemradio", { name: /^Revolut.*The consent at Revolut has ended/u }),
   );
   await page.keyboard.press("Escape");
   fake.failure = null;
@@ -143,6 +150,7 @@ test("an ended consent shows on the account, and renewing it keeps the link", as
   await expectHidden(page.getByText("The consent at Revolut has ended"));
   await expectEventually(async () => {
     const status = await run("bank_status", {});
+
     return [status.connections.length, status.links[0]?.status];
   }, [1, "ok"]);
 });
@@ -166,17 +174,21 @@ test("two banks' sides of one movement become one transfer from the register", a
 
   await page.goto(`${app.url}/accounts/all`);
   await expectVisible(page.getByRole("button", { name: "To Revolut", exact: true }));
-  for (const payee of ["To Revolut", "From Erste"])
+
+  await inOrder(["To Revolut", "From Erste"], async (payee) => {
     await page
       .locator(".group\\/row", { has: page.getByRole("button", { name: payee, exact: true }) })
       .getByRole("checkbox", { name: "Select" })
       .click({ force: true });
+  });
+
   await page.getByRole("button", { name: "Make transfer" }).click();
 
   await expectHidden(page.getByRole("button", { name: "Make transfer" }));
   await expectEventually(async () => {
     const accounts = await run("list_accounts", {});
     const lines = await run("list_transactions", { account: revolut.id });
+
     return [
       accounts.find((each) => each.id === revolut.id)?.balance,
       accounts.find((each) => each.id === erste.id)?.balance,
@@ -197,20 +209,24 @@ test("a fetch that brings a look-alike payee points at it from the account", asy
   });
   const giro = await run("create_account", { name: "Giro", balance: 50_000 });
   const cash = await run("create_account", { name: "Cash", balance: 10_000 });
+
   const spend = (account: string, payee: string) =>
-    run("create_transaction", { account, date: "2026-10-20", amount: -1_000, payee });
+    run("create_transaction", { account, date: "2026-10-20", amount: -1000, payee });
+
   await spend(giro.id, "Spar");
   await spend(giro.id, "Spar");
   await spend(cash.id, "Trafik");
   await spend(cash.id, "Trafik Otto");
   const begun = await run("begin_bank_link", { bank: "Erste Bank", country: "AT" });
   const state = new URL(begun.url).searchParams.get("state");
+
   const connection = await run("complete_bank_link", {
     redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
   });
+
   await run("link_bank_account", {
     connection: connection.id,
-    providerAccount: connection.accounts[0]!.id,
+    providerAccount: present(connection.accounts[0]).id,
     account: giro.id,
     historyStart: "2026-10-01",
   });
@@ -220,7 +236,7 @@ test("a fetch that brings a look-alike payee points at it from the account", asy
   const review = page.getByRole("button", { name: "Review" });
   await expectHidden(review);
 
-  fake.sessionAccounts[0]!.lines.push(line("g1", "2026-10-22", -500, "Spar Dankt"));
+  present(fake.sessionAccounts[0]).lines.push(line("g1", "2026-10-22", -500, "Spar Dankt"));
   await page.getByRole("button", { name: "Fetch from bank" }).click();
   await expectVisible(page.getByText("1 group of payees look like one"));
   await review.click();
@@ -234,8 +250,13 @@ test("a fetch that brings a look-alike payee points at it from the account", asy
 
   await page.goto(`${app.url}/accounts/${cash.id}`);
   await expectVisible(page.getByText("1 group of payees look like one"));
-  const names = async () =>
-    (await run("list_payees", {})).map((payee: { name: string }) => payee.name).join(", ");
+
+  const names = async () => {
+    const payees2 = await run("list_payees", {});
+
+    return payees2.map((payee: { name: string }) => payee.name).join(", ");
+  };
+
   await expectEventually(names, "Spar, Starting Balance, Trafik, Trafik Otto");
 });
 
@@ -264,15 +285,18 @@ test("deleting a bank line says what it costs, offers the copy entered by hand, 
   });
   const begun = await run("begin_bank_link", { bank: "Erste Bank", country: "AT" });
   const state = new URL(begun.url).searchParams.get("state");
+
   const connection = await run("complete_bank_link", {
     redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
   });
+
   const link = await run("link_bank_account", {
     connection: connection.id,
-    providerAccount: connection.accounts[0]!.id,
+    providerAccount: present(connection.accounts[0]).id,
     name: "Giro",
     historyStart: "2026-10-01",
   });
+
   await run("sync_bank_accounts", { account: link.account });
   await run("create_transaction", {
     account: link.account,
@@ -286,16 +310,19 @@ test("deleting a bank line says what it costs, offers the copy entered by hand, 
       .locator(".group\\/row", { has: page.getByRole("button", { name: payee, exact: true }) })
       .getByRole("checkbox", { name: "Select" })
       .click({ force: true });
+
   await page.goto(`${app.url}/accounts/${link.account}`);
   await expectVisible(page.getByRole("button", { name: "Corner Grocer", exact: true }));
 
   await select("Corner Grocer");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   const dialog = page.getByRole("alertdialog", { name: "Delete a transaction from the bank?" });
-  await expectVisible(dialog.getByText(/It came from Erste Bank/));
-  await expectVisible(dialog.getByText(/Giro will be 12\.50 off the bank\./));
-  await expectVisible(dialog.getByText(/It looks like Grocer by hand on .*, entered by hand/));
-  await expectVisible(dialog.getByText(/Left out… in Settings → Banks brings a deleted line back/));
+  await expectVisible(dialog.getByText(/It came from Erste Bank/u));
+  await expectVisible(dialog.getByText(/Giro will be 12\.50 off the bank\./u));
+  await expectVisible(dialog.getByText(/It looks like Grocer by hand on .*, entered by hand/u));
+  await expectVisible(
+    dialog.getByText(/Left out… in Settings → Banks brings a deleted line back/u),
+  );
   await dialog.getByRole("button", { name: "Merge" }).click();
   await expectHidden(dialog);
   await expectHidden(page.getByRole("button", { name: "Corner Grocer", exact: true }));
@@ -304,7 +331,7 @@ test("deleting a bank line says what it costs, offers the copy entered by hand, 
 
   await select("Kiosk");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expectVisible(dialog.getByText(/Giro will be 1\.00 off the bank\./));
+  await expectVisible(dialog.getByText(/Giro will be 1\.00 off the bank\./u));
   await expectHidden(dialog.getByRole("button", { name: "Merge" }));
   await dialog.getByRole("button", { name: "Delete anyway" }).click();
   await expectHidden(page.getByRole("button", { name: "Kiosk", exact: true }));
@@ -316,9 +343,10 @@ test("deleting a bank line says what it costs, offers the copy entered by hand, 
   await expectVisible(leftOut.getByText("Kiosk"));
   await leftOut.getByRole("button", { name: "Let back" }).click();
   await expectVisible(leftOut.getByText("Nothing left out."));
-  await expectEventually(
-    async () => (await run("list_transactions", { account: link.account })).total,
-    3,
-  );
+  await expectEventually(async () => {
+    const transactions = await run("list_transactions", { account: link.account });
+
+    return transactions.total;
+  }, 3);
   await expectVisible(page.getByText("Bank says 986.50, cleared here 986.50"));
 });

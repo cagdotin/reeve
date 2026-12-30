@@ -1,16 +1,17 @@
 import type { AccountScope } from "@reeve/contract/catalog";
 import { Link } from "@tanstack/react-router";
 import { RotateCwIcon } from "lucide-react";
-import { useContext, type ReactNode } from "react";
+import { useContext } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@reeve/ui/components/button";
-import { WidgetTargetContext, widgetState, type WidgetQueryResult } from "./widget-state";
+import { WidgetTargetContext, widgetState } from "./widget-state";
+import type { WidgetQueryResult } from "./widget-state";
 
 interface RefetchableQuery<T> extends WidgetQueryResult<T> {
   readonly refetch: () => unknown;
 }
 
-/** A short line in a widget that says why it shows no figures, with an action when it has one. */
-export function WidgetMessage({
+export const WidgetMessage = ({
   title,
   detail,
   action,
@@ -18,18 +19,23 @@ export function WidgetMessage({
   title: string;
   detail?: string | undefined;
   action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-1 flex-col items-start justify-center gap-1.5 text-xs">
-      <p className="font-medium">{title}</p>
-      {detail && <p className="line-clamp-2 text-muted-foreground">{detail}</p>}
-      {action}
-    </div>
-  );
-}
+}) => (
+  <div className="flex flex-1 flex-col items-start justify-center gap-1.5 text-xs">
+    <p className="font-medium">{title}</p>
+    {detail !== undefined && detail !== "" && (
+      <p className="line-clamp-2 text-muted-foreground">{detail}</p>
+    )}
+    {action}
+  </div>
+);
 
 export const Retry = ({ onRetry }: { onRetry: () => unknown }) => (
-  <Button variant="outline" onClick={() => void onRetry()}>
+  <Button
+    variant="outline"
+    onClick={() => {
+      onRetry();
+    }}
+  >
     <RotateCwIcon />
     Retry
   </Button>
@@ -42,12 +48,7 @@ export const WidgetLoading = () => (
   />
 );
 
-/**
- * A widget's content from its query: a placeholder while it first loads, the failure with a retry,
- * a line when the result is empty, or the content. A failed refresh keeps the content and says so.
- * Content leads to the widget's target unless it `hasLinks` of its own.
- */
-export function WidgetQuery<T>({
+export const WidgetQuery = <T,>({
   query,
   isEmpty,
   empty = "Nothing to show yet.",
@@ -59,11 +60,15 @@ export function WidgetQuery<T>({
   empty?: string | undefined;
   hasLinks?: boolean | undefined;
   children: (data: T) => ReactNode;
-}) {
+}) => {
   const target = useContext(WidgetTargetContext);
   const view = widgetState(query, isEmpty);
-  if (view.state === "loading") return <WidgetLoading />;
-  if (view.state === "failed")
+
+  if (view.state === "loading") {
+    return <WidgetLoading />;
+  }
+
+  if (view.state === "failed") {
     return (
       <WidgetMessage
         title="This widget could not be loaded."
@@ -71,12 +76,15 @@ export function WidgetQuery<T>({
         action={<Retry onRetry={query.refetch} />}
       />
     );
+  }
+
   const content =
     view.state === "empty" ? (
       <p className="flex flex-1 items-center text-xs text-muted-foreground">{empty}</p>
     ) : (
       children(view.data)
     );
+
   return (
     <>
       {target && !hasLinks ? (
@@ -102,21 +110,18 @@ export function WidgetQuery<T>({
       )}
     </>
   );
-}
+};
 
-export function Headline({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
-  return (
-    <div className="grid gap-0.5">
-      <span className="text-xl font-semibold">{children}</span>
-      {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
-    </div>
-  );
-}
+export const Headline = ({ children, sub }: { children: ReactNode; sub?: ReactNode }) => (
+  <div className="grid gap-0.5">
+    <span className="text-xl font-semibold">{children}</span>
+    {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
+  </div>
+);
 
 export interface WidgetBodyProps<M> {
   readonly meta: M;
   readonly reportId?: string | undefined;
   readonly fontSize?: number | undefined;
-  /** The accounts a report that follows accounts covers here (docs/rules/reports.md). */
   readonly scope?: AccountScope | undefined;
 }

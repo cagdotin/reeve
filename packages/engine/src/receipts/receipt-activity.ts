@@ -1,32 +1,28 @@
-/**
- * What the receipts page reads (docs/rules/purchases.md): the overview of a range, and `list_receipts` with
- * the filters and sorts that need each receipt's computed status. Status is computed on read, so
- * both read every receipt once; receipts number in the thousands where transactions do not.
- */
 import type {
   ReceiptCheck,
   ReceiptOverview,
   ReceiptSort,
   ReceiptSummary,
 } from "@reeve/contract/catalog";
-import {
-  allocate,
-  lineMismatch,
-  RECEIPT_STAGES,
-  receiptStage,
-  type ReceiptStage,
-} from "@reeve/contract/receipts";
+import { allocate, lineMismatch, RECEIPT_STAGES, receiptStage } from "@reeve/contract/receipts";
+import type { ReceiptStage } from "@reeve/contract/receipts";
 import { addMonths, dayToInt, monthOf } from "@reeve/contract/rules";
 import type { Book } from "../book.ts";
 import { daysBetween } from "../ledger/payee-insights.ts";
 import { currentDay, subDays } from "../rules/dates.ts";
-import { effectiveItemCategory, itemSubtree, loadContext, type Context } from "./context.ts";
+import { effectiveItemCategory, itemSubtree, loadContext } from "./context.ts";
+import type { Context } from "./context.ts";
 import * as r from "./schema.ts";
-import { listReceipts, summaries, type ReceiptQuery } from "./view.ts";
+import { listReceipts, summaries } from "./view.ts";
+import type { ReceiptQuery } from "./view.ts";
+import { defined } from "../defined.ts";
 
 const TREND_MONTHS = 12;
+
 const OLD_DAYS = 30;
+
 const NO_STORE = "No store";
+
 const NO_ITEM_CATEGORY = "No item category";
 
 interface Line {
@@ -39,7 +35,7 @@ interface Line {
   readonly budgetCategoryId: string | null;
 }
 
-const allLines = (book: Book): Array<Line> =>
+const allLines = (book: Book): Line[] =>
   book.db
     .select({
       receiptId: r.receiptLines.receiptId,
@@ -54,10 +50,9 @@ const allLines = (book: Book): Array<Line> =>
     .orderBy(r.receiptLines.receiptId, r.receiptLines.position)
     .all();
 
-const mismatchedReceipts = (lines: ReadonlyArray<Line>) =>
+const mismatchedReceipts = (lines: readonly Line[]) =>
   new Set(lines.filter((line) => lineMismatch(line) !== null).map((line) => line.receiptId));
 
-/** Whether a receipt fails a check. The counts and the lists both ask this. */
 const fails = (
   check: ReceiptCheck,
   receipt: ReceiptSummary,
@@ -65,21 +60,35 @@ const fails = (
   oldBefore: string,
 ): boolean => {
   const { status } = receipt;
+
   switch (check) {
-    case "off":
+    case "off": {
       return !status.balanced && status.lineCount > 0;
-    case "no_lines":
+    }
+
+    case "no_lines": {
       return status.lineCount === 0;
-    case "no_payment":
+    }
+
+    case "no_payment": {
       return !status.matched;
-    case "uncategorized_lines":
+    }
+
+    case "uncategorized_lines": {
       return status.uncategorizedLines > 0;
-    case "unapplied":
+    }
+
+    case "unapplied": {
       return status.matched && !status.applied;
-    case "line_mismatch":
+    }
+
+    case "line_mismatch": {
       return mismatched.has(receipt.id);
-    case "old":
+    }
+
+    case "old": {
       return receiptStage(status) !== "finished" && receipt.date < oldBefore;
+    }
   }
 };
 
@@ -92,14 +101,15 @@ const compareBy: Record<ReceiptSort, (a: ReceiptSummary, b: ReceiptSummary) => n
     RECEIPT_STAGES.indexOf(receiptStage(a.status)) - RECEIPT_STAGES.indexOf(receiptStage(b.status)),
 };
 
-/** The receipts with a line in an item category's subtree, or with a line in none. */
 const receiptsInCategory = (book: Book, id: string | null): Set<string> => {
   const context = loadContext(book);
   const subtree = id === null ? null : itemSubtree(context, id);
+
   return new Set(
     allLines(book)
       .filter((line) => {
         const own = effectiveItemCategory(context, line);
+
         return subtree === null ? own === null : own !== null && subtree.has(own);
       })
       .map((line) => line.receiptId),
@@ -116,7 +126,6 @@ export interface ReceiptPageQuery extends ReceiptQuery {
   readonly descending?: boolean;
 }
 
-/** `list_receipts`: everything that matches is read, so filters and sorts span all its pages. */
 export const receiptPage = (book: Book, input: ReceiptPageQuery) => {
   const {
     noStore = false,
@@ -131,46 +140,58 @@ export const receiptPage = (book: Book, input: ReceiptPageQuery) => {
     payeeIds,
     ...filters
   } = input;
+
   let list = listReceipts(book, {
     ...filters,
     ...(payeeIds === undefined || noStore ? {} : { payeeIds }),
     limit: Number.MAX_SAFE_INTEGER,
   }).receipts;
+
   if (noStore) {
     const stores = new Set(payeeIds ?? []);
     list = list.filter((each) => each.payeeId === null || stores.has(each.payeeId));
   }
-  if (stage !== undefined)
+
+  if (stage !== undefined) {
     list = list.filter((each) => {
       const at = receiptStage(each.status);
+
       return stage === "unfinished" ? at !== "finished" : at === stage;
     });
+  }
+
   if (check !== undefined) {
     const mismatched =
       check === "line_mismatch" ? mismatchedReceipts(allLines(book)) : new Set<string>();
+
     const oldBefore = subDays(currentDay(), OLD_DAYS);
     list = list.filter((each) => fails(check, each, mismatched, oldBefore));
   }
+
   if (itemCategoryId !== undefined) {
     const within = receiptsInCategory(book, itemCategoryId);
     list = list.filter((each) => within.has(each.id));
   }
+
   if (noItemCategory) {
     const within = receiptsInCategory(book, null);
     list = list.filter((each) => within.has(each.id));
   }
-  // The list arrives newest first, and sort is stable, so ties stay newest first.
+
   const compare = compareBy[sort];
   const sorted = list.toSorted((a, b) => (descending ? compare(b, a) : compare(a, b)));
+
   return { receipts: sorted.slice(offset, offset + limit), total: sorted.length };
 };
 
-const periodOf = (receipts: ReadonlyArray<ReceiptSummary>) => {
+const periodOf = (receipts: readonly ReceiptSummary[]) => {
   const purchases = receipts.filter((each) => each.total > 0);
   const paid = purchases.reduce((sum, each) => sum + each.total, 0);
+
   const refunds = receipts
     .filter((each) => each.total < 0)
     .reduce((sum, each) => sum - each.total, 0);
+
   return {
     receipts: receipts.length,
     spent: paid - refunds,
@@ -181,12 +202,20 @@ const periodOf = (receipts: ReadonlyArray<ReceiptSummary>) => {
 };
 
 const rootOf = (context: Context, id: string | null): string | null => {
-  if (id === null) return null;
+  if (id === null) {
+    return null;
+  }
+
   const seen = new Set<string>();
   let at = id;
+
   for (;;) {
     const parent = context.itemCategories.get(at)?.parentId ?? null;
-    if (parent === null || seen.has(parent)) return at;
+
+    if (parent === null || seen.has(parent)) {
+      return at;
+    }
+
     seen.add(at);
     at = parent;
   }
@@ -201,38 +230,38 @@ interface CategoryShare {
   readonly spent: number;
 }
 
-/** Each line's share of what its receipt paid, under its top-level item category. */
 const categoryShares = (
   context: Context,
-  receipts: ReadonlyArray<ReceiptSummary>,
-  lines: ReadonlyArray<Line>,
-): Array<CategoryShare> => {
+  receipts: readonly ReceiptSummary[],
+  lines: readonly Line[],
+): CategoryShare[] => {
   const byReceipt = Map.groupBy(lines, (line) => line.receiptId);
+
   return receipts.flatMap((receipt) => {
     const own = byReceipt.get(receipt.id) ?? [];
+
     const shares = allocate(
       receipt.total,
       own.map((line) => line.lineTotal),
     );
+
     return own.map((line, index) => ({
       date: receipt.date,
       root: rootOf(context, effectiveItemCategory(context, line)),
-      spent: shares[index]!,
+      spent: defined(shares[index]),
     }));
   });
 };
 
-const sumBy = <A>(rows: ReadonlyArray<A>, value: (row: A) => number) =>
+const sumBy = <A>(rows: readonly A[], value: (row: A) => number) =>
   rows.reduce((sum, row) => sum + value(row), 0);
 
-/** A range's first and last day as stored; a side left out is open. */
 const dayBounds = (since: string | undefined, until: string | undefined) =>
   [
     since === undefined ? 0 : dayToInt(since),
     until === undefined ? Number.MAX_SAFE_INTEGER : dayToInt(until),
   ] as const;
 
-/** Spending the ledger records on expense categories between two days, by payee. */
 const recordedSpending = (book: Book, since: string | undefined, until: string | undefined) => {
   const rows = book.client
     .prepare(
@@ -243,18 +272,14 @@ const recordedSpending = (book: Book, since: string | undefined, until: string |
        WHERE t.date >= ? AND t.date <= ?
        GROUP BY t.payee_id`,
     )
-    .all(...dayBounds(since, until)) as Array<{
+    .all(...dayBounds(since, until)) as {
     payee: string | null;
     spent: number;
-  }>;
+  }[];
+
   return new Map(rows.map((row) => [row.payee, row.spent]));
 };
 
-/**
- * What receipts' payments account for, on transactions between two days. A transaction counts for at
- * most what it posts to expense accounts, the same way round, so that only what is in recorded
- * spending can cover it: a refund paid into an income category covers nothing.
- */
 const coveredSpending = (book: Book, since: string | undefined, until: string | undefined) => {
   const rows = book.client
     .prepare(
@@ -266,7 +291,8 @@ const coveredSpending = (book: Book, since: string | undefined, until: string | 
        WHERE t.date >= ? AND t.date <= ?
        GROUP BY t.id`,
     )
-    .all(...dayBounds(since, until)) as Array<{ paid: number; spent: number }>;
+    .all(...dayBounds(since, until)) as { paid: number; spent: number }[];
+
   return sumBy(rows, ({ paid, spent }) =>
     Math.sign(paid) === Math.sign(spent)
       ? Math.sign(paid) * Math.min(Math.abs(paid), Math.abs(spent))
@@ -280,17 +306,23 @@ export const receiptActivity = (
 ): ReceiptOverview => {
   const today = currentDay();
   const context = loadContext(book);
+
   const all = summaries(book, book.db.select().from(r.receipts).all()).toSorted((a, b) =>
     a.date.localeCompare(b.date),
   );
+
   const lines = allLines(book);
   const shares = categoryShares(context, all, lines);
+
   const previousSince =
     since === undefined ? null : subDays(since, daysBetween(since, until ?? today) + 1);
+
   const inRange = (day: string) =>
     (since === undefined || day >= since) && (until === undefined || day <= until);
+
   const inPrevious = (day: string) =>
     previousSince !== null && since !== undefined && day >= previousSince && day < since;
+
   const inRangeReceipts = all.filter((each) => inRange(each.date));
   const previousReceipts = all.filter((each) => inPrevious(each.date));
   const recorded = recordedSpending(book, since, until);
@@ -301,9 +333,10 @@ export const receiptActivity = (
   const stores = [...Map.groupBy(all, (each) => each.payeeId)]
     .map(([id, own]) => {
       const current = own.filter((each) => inRange(each.date));
+
       return {
         id,
-        name: own[0]!.payee ?? NO_STORE,
+        name: defined(own[0]).payee ?? NO_STORE,
         spent: sumBy(current, (each) => each.total),
         previous: sumBy(
           own.filter((each) => inPrevious(each.date)),
@@ -318,11 +351,14 @@ export const receiptActivity = (
 
   const lineCounts = new Map<string | null, number>();
   const rangeIds = new Set(inRangeReceipts.map((each) => each.id));
-  for (const line of lines)
+
+  for (const line of lines) {
     if (rangeIds.has(line.receiptId)) {
       const root = rootOf(context, effectiveItemCategory(context, line));
       lineCounts.set(root, (lineCounts.get(root) ?? 0) + 1);
     }
+  }
+
   const categories = [...Map.groupBy(shares, (share) => share.root)]
     .map(([id, own]) => ({
       id,
@@ -343,10 +379,12 @@ export const receiptActivity = (
   const thisMonth = monthOf(today);
   const sharesByMonth = Map.groupBy(shares, (share) => monthOf(share.date));
   const receiptsByMonth = Map.groupBy(all, (each) => monthOf(each.date));
+
   const months = Array.from({ length: TREND_MONTHS }, (_, index) => {
     const month = addMonths(thisMonth, index + 1 - TREND_MONTHS);
     const own = receiptsByMonth.get(month) ?? [];
     const { receipts, spent, average } = periodOf(own);
+
     return {
       month,
       receipts,
@@ -365,9 +403,12 @@ export const receiptActivity = (
 
   const mismatched = mismatchedReceipts(lines);
   const oldBefore = subDays(today, OLD_DAYS);
+
   const failing = (check: ReceiptCheck) =>
     all.filter((each) => fails(check, each, mismatched, oldBefore));
+
   const uncategorized = failing("uncategorized_lines");
+
   const named = new Map(
     all.flatMap((each) =>
       each.payeeId === null ? [] : [[each.payeeId, each.payee ?? ""] as const],

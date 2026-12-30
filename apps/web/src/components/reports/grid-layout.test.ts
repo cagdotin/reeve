@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { nudge, readingOrder, swapWithNeighbour, type Box } from "./grid-layout";
+import { nudge, readingOrder, swapWithNeighbour } from "./grid-layout";
+import type { Box } from "./grid-layout";
 
 const box = (id: string, x: number, y: number, w: number, h: number): Box => ({ id, x, y, w, h });
+
 const min = { w: 3, h: 2 };
-const ids = (layout: ReadonlyArray<Box>) => readingOrder(layout).map((each) => each.id);
-const overlaps = (layout: ReadonlyArray<Box>) =>
+
+const ids = (layout: readonly Box[]) => readingOrder(layout).map((each) => each.id);
+
+const overlaps = (layout: readonly Box[]) =>
   layout.some((a) =>
     layout.some(
       (b) =>
@@ -13,6 +17,7 @@ const overlaps = (layout: ReadonlyArray<Box>) =>
   );
 
 const stacked = [box("a", 0, 0, 12, 2), box("b", 0, 2, 12, 2)];
+
 const square = [
   box("a", 0, 0, 6, 3),
   box("b", 6, 0, 6, 3),

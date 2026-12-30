@@ -1,6 +1,8 @@
-import { UNITS, type Unit } from "@reeve/contract/receipts";
+import { UNITS } from "@reeve/contract/receipts";
+import type { Unit } from "@reeve/contract/receipts";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import type { SubmitEvent } from "react";
 import { ChoiceSelect } from "@/components/choice-select";
 import { Button } from "@reeve/ui/components/button";
 import {
@@ -20,22 +22,26 @@ import { UNIT_LABELS } from "@/lib/receipts";
 
 const UNIT_ITEMS = UNITS.map((unit) => ({ value: unit, label: UNIT_LABELS[unit] }));
 
-/** A new product's name and the unit its prices are compared in; its page opens next. */
-export function NewProductDialog({
+export const NewProductDialog = ({
   open,
   onOpenChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const create = useBookMutation(book, "create_product");
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [unit, setUnit] = useState<Unit>("piece");
-  const submit = (event: FormEvent) => {
+
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (name.trim() === "") return;
+
+    if (name.trim() === "") {
+      return;
+    }
+
     create.mutate(
       { name: name.trim(), unit },
       {
@@ -47,6 +53,7 @@ export function NewProductDialog({
       },
     );
   };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-sm">
@@ -57,7 +64,13 @@ export function NewProductDialog({
           <DialogPanel className="grid gap-4">
             <Field>
               <FieldLabel>Name</FieldLabel>
-              <Input autoFocus value={name} onChange={(event) => setName(event.target.value)} />
+              <Input
+                autoFocus
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                }}
+              />
             </Field>
             <Field>
               <FieldLabel>Compare prices per</FieldLabel>
@@ -74,4 +87,4 @@ export function NewProductDialog({
       </DialogPopup>
     </Dialog>
   );
-}
+};

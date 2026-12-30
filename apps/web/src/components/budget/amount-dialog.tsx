@@ -1,5 +1,6 @@
 import type { CategoryGroup } from "@reeve/contract";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState } from "react";
+import type { SubmitEvent, ReactNode } from "react";
 import { CategorySelect } from "@/components/category-select";
 import { Button } from "@reeve/ui/components/button";
 import {
@@ -20,60 +21,66 @@ export interface AmountRequest {
   readonly title: string;
   readonly description?: ReactNode;
   readonly submit: string;
-  /** Prefilled amount, positive. */
   readonly amount?: number;
-  /** Ask for a category too. */
   readonly category?: {
     readonly label: string;
     readonly toBudget?: boolean;
     readonly exclude?: string;
   };
-  /** Ask for no amount: the whole of it is meant. */
   readonly noAmount?: boolean;
   readonly onSubmit: (value: { amount: number; category: string | null }) => void;
 }
 
-/** A small form for the budget's money moves: an amount, and a category when the move needs one. */
-export function AmountDialog({
+export const AmountDialog = ({
   request,
   groups,
   onClose,
 }: {
   request: AmountRequest | null;
-  groups: ReadonlyArray<CategoryGroup>;
+  groups: readonly CategoryGroup[];
   onClose: () => void;
-}) {
-  return (
-    <Dialog open={request !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogPopup className="max-w-sm">
-        {request && (
-          <AmountForm key={request.title} request={request} groups={groups} onClose={onClose} />
-        )}
-      </DialogPopup>
-    </Dialog>
-  );
-}
+}) => (
+  <Dialog
+    open={request !== null}
+    onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}
+  >
+    <DialogPopup className="max-w-sm">
+      {request && (
+        <AmountForm key={request.title} request={request} groups={groups} onClose={onClose} />
+      )}
+    </DialogPopup>
+  </Dialog>
+);
 
-function AmountForm({
+const AmountForm = ({
   request,
   groups,
   onClose,
 }: {
   request: AmountRequest;
-  groups: ReadonlyArray<CategoryGroup>;
+  groups: readonly CategoryGroup[];
   onClose: () => void;
-}) {
+}) => {
   const { format, parse } = useBook();
   const [text, setText] = useState(request.amount === undefined ? "" : format(request.amount));
   const [category, setCategory] = useState<string | null>(null);
-  const amount = request.noAmount ? 0 : parse(text);
+  const amount = request.noAmount === true ? 0 : parse(text);
+
   const ready =
     (request.noAmount || (amount !== null && amount > 0)) &&
     (request.category === undefined || category !== null);
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (!ready) return;
+
+    if (!ready) {
+      return;
+    }
+
     request.onSubmit({ amount: amount ?? 0, category });
     onClose();
   };
@@ -85,14 +92,16 @@ function AmountForm({
         {request.description && <DialogDescription>{request.description}</DialogDescription>}
       </DialogHeader>
       <DialogPanel className="grid gap-4">
-        {!request.noAmount && (
+        {request.noAmount !== true && (
           <Field>
             <FieldLabel>Amount</FieldLabel>
             <Input
               autoFocus
               inputMode="decimal"
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => {
+                setText(event.target.value);
+              }}
               aria-invalid={(text !== "" && amount === null) || undefined}
             />
           </Field>
@@ -120,4 +129,4 @@ function AmountForm({
       </DialogFooter>
     </form>
   );
-}
+};

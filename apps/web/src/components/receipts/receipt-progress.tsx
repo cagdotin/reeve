@@ -4,10 +4,10 @@ import { useChartTheme } from "@/components/reports/chart-theme";
 import { STEPS, statusWords } from "@/lib/receipt-pages";
 import { cn } from "@reeve/ui/lib/utils";
 
-/** The four steps as one small mark: each done step filled. Its words are on hover and read out. */
-export function ReceiptProgress({ status }: { status: ReceiptStatus }) {
+export const ReceiptProgress = ({ status }: { status: ReceiptStatus }) => {
   const theme = useChartTheme();
   const words = statusWords(status);
+
   return (
     <Tooltip>
       <TooltipTrigger
@@ -41,4 +41,4 @@ export function ReceiptProgress({ status }: { status: ReceiptStatus }) {
       </TooltipPopup>
     </Tooltip>
   );
-}
+};

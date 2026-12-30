@@ -2,10 +2,12 @@ import type { Account, CategoryGroup, Payee, RegisterRow } from "@reeve/contract
 import { today } from "@reeve/contract/rules";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, PlusIcon, SplitIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useState } from "react";
+import type { SubmitEvent, KeyboardEvent, ReactNode } from "react";
 import { Ident, PaneActions, PaneFacts, PaneField, PaneSection } from "@/components/pane-form";
 import { Picker } from "@/components/picker";
-import { findItem, type PickerGroup } from "@/components/picker-items";
+import { findItem } from "@/components/picker-items";
+import type { PickerGroup } from "@/components/picker-items";
 import { Badge } from "@reeve/ui/components/badge";
 import { Button } from "@reeve/ui/components/button";
 import { Checkbox } from "@reeve/ui/components/checkbox";
@@ -21,18 +23,13 @@ import {
   counterpartLabel,
   heldGroups,
   entryTotal,
-  type EntryValue,
-  type Line,
   SPLIT,
   splitLines,
   toEntry,
 } from "./entry";
+import type { EntryValue, Line } from "./entry";
 
-/**
- * A transaction's form in the pane, new or existing: when and who, where the money went, the
- * amount, then what the book knows about it that no field edits. Enter saves.
- */
-export function EntryEditor({
+export const EntryEditor = ({
   row,
   account,
   accounts,
@@ -44,26 +41,26 @@ export function EntryEditor({
   after,
 }: {
   row: RegisterRow | null;
-  /** The register's account; without one the editor asks for it. */
   account: string | undefined;
-  accounts: ReadonlyArray<Account>;
-  groups: ReadonlyArray<CategoryGroup>;
-  payees: ReadonlyArray<Payee>;
-  /** Writes the entry, rejecting with what went wrong. */
+  accounts: readonly Account[];
+  groups: readonly CategoryGroup[];
+  payees: readonly Payee[];
   onSave: (value: EntryValue) => Promise<unknown>;
   onDone: () => void;
   onDelete?: () => void;
-  /** What follows the form, given the payee and category as typed so far. */
   after?: (typed: { readonly payee: string; readonly category: string | null }) => ReactNode;
-}) {
+}) => {
   const { format, parse } = useBook();
+
   const [accountText, setAccountText] = useState(
     () => accounts.find((each) => each.id === (row?.accountId ?? account))?.name ?? "",
   );
+
   const owner =
     row?.accountId ??
     account ??
     accounts.find((each) => each.name.toLowerCase() === accountText.trim().toLowerCase())?.id;
+
   const options = [...heldGroups(row), ...counterpartGroups(groups, accounts, owner, true)];
   const lineOptions = [...heldGroups(row), ...counterpartGroups(groups, accounts, owner, false)];
 
@@ -89,24 +86,34 @@ export function EntryEditor({
     deposit,
     lines,
   ]);
+
   const [initial] = useState(typed);
+
   const task = usePaneTask({
     dirty: typed !== initial,
     save: async () => {
       const fields = { owner, date, payee, notes, cleared, counterpart, payment, deposit };
       const entry = toEntry({ ...fields, splitting, lines }, options, lineOptions, parse, format);
-      if (typeof entry === "string") throw new Error(entry);
+
+      if (typeof entry === "string") {
+        throw new TypeError(entry);
+      }
+
       await onSave(entry);
     },
     done: onDone,
   });
-  const submit = (event?: FormEvent) => {
+
+  const submit = (event?: SubmitEvent) => {
     event?.preventDefault();
     task.submit();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented) {
+      return;
+    }
+
     if (
       event.key === "Enter" &&
       !event.shiftKey &&
@@ -119,8 +126,10 @@ export function EntryEditor({
 
   const split = () => {
     setCounterpart("Split transaction");
-    if (lines.length === 0)
+
+    if (lines.length === 0) {
       setLines([{ key: 0, counterpart, amount: total === null ? "" : format(total), memo: "" }]);
+    }
   };
 
   return (
@@ -134,7 +143,9 @@ export function EntryEditor({
                 type="date"
                 aria-label="Date"
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                }}
               />
             </PaneField>
             {account === undefined && row === null ? (
@@ -171,7 +182,10 @@ export function EntryEditor({
                 value={payment}
                 onChange={(event) => {
                   setPayment(event.target.value);
-                  if (event.target.value !== "") setDeposit("");
+
+                  if (event.target.value !== "") {
+                    setDeposit("");
+                  }
                 }}
                 className="text-right tabular-nums"
               />
@@ -184,7 +198,10 @@ export function EntryEditor({
                 value={deposit}
                 onChange={(event) => {
                   setDeposit(event.target.value);
-                  if (event.target.value !== "") setPayment("");
+
+                  if (event.target.value !== "") {
+                    setPayment("");
+                  }
                 }}
                 className="text-right tabular-nums"
               />
@@ -196,7 +213,9 @@ export function EntryEditor({
               placeholder="Notes"
               rows={2}
               value={notes}
-              onChange={(event) => setNotes(event.target.value)}
+              onChange={(event) => {
+                setNotes(event.target.value);
+              }}
             />
           </PaneField>
           <Label className="flex items-center gap-2 text-sm font-normal">
@@ -204,7 +223,6 @@ export function EntryEditor({
             Cleared
           </Label>
         </PaneSection>
-        {/* A hidden submit, so Enter in a field submits through the form. */}
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
       {after?.({ payee, category: categoryOf(findItem(options, counterpart)?.value) })}
@@ -236,7 +254,12 @@ export function EntryEditor({
           <Button variant="ghost" onClick={task.cancel}>
             Cancel
           </Button>
-          <Button loading={task.saving} onClick={() => submit()}>
+          <Button
+            loading={task.saving}
+            onClick={() => {
+              submit();
+            }}
+          >
             <CheckIcon />
             {row === null ? "Add" : "Save"}
           </Button>
@@ -244,19 +267,21 @@ export function EntryEditor({
       </PaneFooter>
     </div>
   );
-}
+};
 
-/** What the book holds about a transaction beyond its fields: ids, the bank's line, every posting. */
-function EntryDetails({ row }: { row: RegisterRow }) {
+const EntryDetails = ({ row }: { row: RegisterRow }) => {
   const { id: book, format } = useBook();
   const { data } = useQuery(bookQuery(book, "get_transaction", { id: row.transactionId }));
   const accounts = useQuery(bookQuery(book, "list_accounts", { closed: true })).data;
   const categories = useQuery(bookQuery(book, "list_categories", {})).data;
+
   const nameOf = (id: string) =>
     accounts?.find((each) => each.id === id)?.name ??
     categories?.flatMap((group) => group.categories).find((each) => each.id === id)?.name ??
     id;
+
   const own = data?.postings.find((posting) => posting.id === row.postingId);
+
   return (
     <PaneSection title="Details">
       <PaneFacts
@@ -274,10 +299,12 @@ function EntryDetails({ row }: { row: RegisterRow }) {
                 },
               ]
             : []),
-          ...(data?.importedPayee
+          ...(data?.importedPayee !== undefined &&
+          data?.importedPayee !== null &&
+          data?.importedPayee !== ""
             ? [{ term: "Bank's payee", value: <Ident>{data.importedPayee}</Ident> }]
             : []),
-          ...(own?.importedId
+          ...(own?.importedId !== undefined && own?.importedId !== null && own?.importedId !== ""
             ? [{ term: "Bank's id", value: <Ident>{own.importedId}</Ident> }]
             : []),
           { term: "Transaction", value: <Ident>{row.transactionId}</Ident> },
@@ -291,7 +318,7 @@ function EntryDetails({ row }: { row: RegisterRow }) {
               <tr key={posting.id} className="border-t">
                 <td className="py-1.5 pe-2">
                   {nameOf(posting.accountId)}
-                  {posting.memo && (
+                  {posting.memo !== null && posting.memo !== "" && (
                     <span className="block text-xs text-muted-foreground">{posting.memo}</span>
                   )}
                 </td>
@@ -303,27 +330,27 @@ function EntryDetails({ row }: { row: RegisterRow }) {
       )}
     </PaneSection>
   );
-}
+};
 
 const categoryOf = (value: string | undefined) =>
   value?.startsWith("c:") === true ? value.slice(2) : null;
 
-/** A row's amount in the payment (`sign` -1) or deposit (`sign` 1) field, blank when on the other side. */
 const amountText = (row: RegisterRow | null, sign: 1 | -1, format: (amount: number) => string) => {
   const amount = (row?.amount ?? 0) * sign;
+
   return amount > 0 ? format(amount) : "";
 };
 
-function AccountPicker({
+const AccountPicker = ({
   accounts,
   value,
   onChange,
 }: {
-  accounts: ReadonlyArray<Account>;
+  accounts: readonly Account[];
   value: string;
   onChange: (value: string) => void;
-}) {
-  const groups: Array<PickerGroup> = [
+}) => {
+  const groups: PickerGroup[] = [
     {
       value: "",
       items: accounts
@@ -331,6 +358,7 @@ function AccountPicker({
         .map((each) => ({ value: each.id, label: each.name })),
     },
   ];
+
   return (
     <Picker
       groups={groups}
@@ -340,18 +368,18 @@ function AccountPicker({
       placeholder="Account"
     />
   );
-}
+};
 
-function PayeePicker({
+const PayeePicker = ({
   payees,
   value,
   onChange,
 }: {
-  payees: ReadonlyArray<Payee>;
+  payees: readonly Payee[];
   value: string;
   onChange: (value: string) => void;
-}) {
-  const groups: Array<PickerGroup> = [
+}) => {
+  const groups: PickerGroup[] = [
     {
       value: "",
       items: payees
@@ -359,28 +387,31 @@ function PayeePicker({
         .map((each) => ({ value: each.id, label: each.name })),
     },
   ];
+
   return (
     <Picker groups={groups} value={value} onChange={onChange} label="Payee" placeholder="Payee" />
   );
-}
+};
 
-/** A split transaction's lines, each a category or transfer, a memo and an amount. */
-function SplitLines({
+const SplitLines = ({
   lines,
   onChange,
   options,
   total,
 }: {
-  lines: ReadonlyArray<Line>;
-  onChange: (lines: Array<Line>) => void;
-  options: ReadonlyArray<PickerGroup>;
+  lines: readonly Line[];
+  onChange: (lines: Line[]) => void;
+  options: readonly PickerGroup[];
   total: number | null;
-}) {
+}) => {
   const { format, parse } = useBook();
   const lineSum = lines.reduce((sum, line) => sum + (parse(line.amount) ?? 0), 0);
-  const setLine = (key: number, change: Partial<Line>) =>
+
+  const setLine = (key: number, change: Partial<Line>) => {
     onChange(lines.map((line) => (line.key === key ? { ...line, ...change } : line)));
-  const add = () =>
+  };
+
+  const add = () => {
     onChange([
       ...lines,
       {
@@ -390,6 +421,7 @@ function SplitLines({
         memo: "",
       },
     ]);
+  };
 
   return (
     <div className="grid gap-3 border-s-2 ps-3">
@@ -400,7 +432,9 @@ function SplitLines({
             <Picker
               groups={options}
               value={line.counterpart}
-              onChange={(value) => setLine(line.key, { counterpart: value })}
+              onChange={(value) => {
+                setLine(line.key, { counterpart: value });
+              }}
               label="Split category"
               placeholder="Category"
             />
@@ -409,14 +443,18 @@ function SplitLines({
             aria-label="Split memo"
             placeholder="Memo"
             value={line.memo}
-            onChange={(event) => setLine(line.key, { memo: event.target.value })}
+            onChange={(event) => {
+              setLine(line.key, { memo: event.target.value });
+            }}
           />
           <Input
             inputMode="decimal"
             aria-label="Split amount"
             placeholder="Amount (− out)"
             value={line.amount}
-            onChange={(event) => setLine(line.key, { amount: event.target.value })}
+            onChange={(event) => {
+              setLine(line.key, { amount: event.target.value });
+            }}
             className="text-right tabular-nums"
           />
           <Button
@@ -424,7 +462,9 @@ function SplitLines({
             size="icon"
             variant="ghost"
             aria-label="Remove split line"
-            onClick={() => onChange(lines.filter((each) => each.key !== line.key))}
+            onClick={() => {
+              onChange(lines.filter((each) => each.key !== line.key));
+            }}
           >
             <XIcon />
           </Button>
@@ -443,4 +483,4 @@ function SplitLines({
       </div>
     </div>
   );
-}
+};

@@ -1,25 +1,25 @@
-/**
- * Applying a receipt to the ledger: its transactions' category side rewritten, through the
- * ledger's own `updateTransaction`, as one split line per budget category (`planSplit` in
- * `contract/src/receipts.ts` decides the amounts).
- */
-import { isPlanApplied, type SplitPlan } from "@reeve/contract/receipts";
+import { Schema } from "effect";
+import { isPlanApplied } from "@reeve/contract/receipts";
+import type { SplitPlan } from "@reeve/contract/receipts";
 import { InvalidRequest } from "@reeve/contract";
 import { eq } from "drizzle-orm";
-import { invalid, type Book } from "../book.ts";
+import { invalid } from "../book.ts";
+import type { Book } from "../book.ts";
 import { categoryRow } from "../ledger/categories.ts";
 import { getTransaction, updateTransaction } from "../ledger/transactions.ts";
-import { effectiveBudgetCategory, loadContext, type Context } from "./context.ts";
-import { claimsOn, ledgerTransactions, type LedgerTransaction } from "./ledger.ts";
+import { effectiveBudgetCategory, loadContext } from "./context.ts";
+import type { Context } from "./context.ts";
+import { claimsOn, ledgerTransactions } from "./ledger.ts";
+import type { LedgerTransaction } from "./ledger.ts";
 import { linkPayment } from "./matching.ts";
 import * as r from "./schema.ts";
 import { planFor, splitLines } from "./split.ts";
 import type { SplitPreview } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
+import { defined } from "../defined.ts";
 
 const REMAINDER_MEMO = "Not on the receipt";
 
-/** The receipt's linked transactions: the one named, or all. */
 const linkedTransactions = (book: Book, receiptId: string, transaction: string | undefined) => {
   const linked = book.db
     .select({ transactionId: r.receiptPayments.transactionId })
@@ -27,18 +27,25 @@ const linkedTransactions = (book: Book, receiptId: string, transaction: string |
     .where(eq(r.receiptPayments.receiptId, receiptId))
     .all()
     .map((row) => row.transactionId);
+
   if (transaction !== undefined) {
-    if (!linked.includes(transaction))
+    if (!linked.includes(transaction)) {
       invalid("The transaction does not pay this receipt: link it first");
+    }
+
     return [transaction];
   }
-  if (linked.length === 0) invalid("No transaction pays this receipt yet: link one first");
+
+  if (linked.length === 0) {
+    invalid("No transaction pays this receipt yet: link one first");
+  }
+
   return linked;
 };
 
-/** Why a plan failed, naming the lines that have no budget category. */
 const failure = (book: Book, context: Context, transactionId: string, reason: string) => {
   const receipts = claimsOn(book, [transactionId]).map((claim) => claim.receiptId);
+
   const lines = receipts.flatMap((id) =>
     book.db
       .select()
@@ -47,6 +54,7 @@ const failure = (book: Book, context: Context, transactionId: string, reason: st
       .all()
       .filter((line) => effectiveBudgetCategory(context, line) === null),
   );
+
   return lines.length === 0
     ? invalid(reason)
     : invalid(
@@ -59,17 +67,25 @@ const failure = (book: Book, context: Context, transactionId: string, reason: st
 interface Planned {
   readonly transaction: LedgerTransaction;
   readonly plan: Extract<SplitPlan, { ok: true }>;
-  readonly receiptIds: ReadonlyArray<string>;
+  readonly receiptIds: readonly string[];
 }
 
-/** The category an earlier apply left the remainder on, by its memo. */
 const earlierRemainder = (book: Book, transactionId: string): string | null | undefined => {
   const row = book.client
     .prepare(
       "SELECT a.id, a.system FROM postings q JOIN accounts a ON a.id = q.account_id WHERE q.transaction_id = ? AND q.memo = ?",
     )
     .get(transactionId, REMAINDER_MEMO) as { id: string; system: string | null } | undefined;
-  return row === undefined ? undefined : row.system === "uncategorized" ? null : row.id;
+
+  if (row === undefined) {
+    return undefined;
+  }
+
+  if (row.system === "uncategorized") {
+    return null;
+  }
+
+  return row.id;
 };
 
 const plan = (
@@ -78,12 +94,15 @@ const plan = (
   transactionId: string,
   remainderCategory: string | null,
 ): Planned => {
-  const found = ledgerTransactions(book, [transactionId]).get(transactionId)!;
+  const found = defined(ledgerTransactions(book, [transactionId]).get(transactionId));
+
   const transaction =
     found.currentCategory === undefined
       ? { ...found, currentCategory: earlierRemainder(book, transactionId) }
       : found;
+
   const claims = claimsOn(book, [transactionId]);
+
   const result = planFor(
     transaction,
     claims,
@@ -94,17 +113,22 @@ const plan = (
     ),
     remainderCategory,
   );
-  if (!result.ok) return failure(book, context, transactionId, result.reason);
+
+  if (!result.ok) {
+    return failure(book, context, transactionId, result.reason);
+  }
+
   return { transaction, plan: result, receiptIds: claims.map((claim) => claim.receiptId) };
 };
 
 const preview = (context: Context, { transaction, plan, receiptIds }: Planned): SplitPreview => {
   const name = (id: string | null) =>
     id === null ? "Uncategorized" : (context.budgetCategories.get(id) ?? "");
+
   return {
     transactionId: transaction.id,
-    accountId: transaction.side!.accountId,
-    amount: transaction.side!.amount,
+    accountId: defined(transaction.side).accountId,
+    amount: defined(transaction.side).amount,
     receiptIds,
     splits: [
       ...plan.splits.map((split) => ({
@@ -130,8 +154,10 @@ const preview = (context: Context, { transaction, plan, receiptIds }: Planned): 
 };
 
 const checkRemainder = (book: Book, remainderCategory: string | null | undefined) => {
-  if (remainderCategory !== undefined && remainderCategory !== null)
+  if (remainderCategory !== undefined && remainderCategory !== null) {
     categoryRow(book.db, remainderCategory);
+  }
+
   return remainderCategory ?? null;
 };
 
@@ -145,11 +171,16 @@ export const splitPreview = (
 ): SplitPreview => {
   receiptRow(book, input.id);
   const linked = linkedTransactions(book, input.id, input.transaction);
-  if (linked.length > 1) invalid("Several transactions pay this receipt: name one");
+
+  if (linked.length > 1) {
+    invalid("Several transactions pay this receipt: name one");
+  }
+
   const context = loadContext(book);
+
   return preview(
     context,
-    plan(book, context, linked[0]!, checkRemainder(book, input.remainderCategory)),
+    plan(book, context, defined(linked[0]), checkRemainder(book, input.remainderCategory)),
   );
 };
 
@@ -163,18 +194,27 @@ export const applyReceipt = (
 ) => {
   receiptRow(book, input.id);
   const remainderCategory = checkRemainder(book, input.remainderCategory);
+
   if (input.transaction !== undefined) {
     getTransaction(book.db, input.transaction);
+
     const linked = claimsOn(book, [input.transaction]).some(
       (claim) => claim.receiptId === input.id,
     );
-    if (!linked) linkPayment(book, { receipt: input.id, transaction: input.transaction });
+
+    if (!linked) {
+      linkPayment(book, { receipt: input.id, transaction: input.transaction });
+    }
   }
+
   const context = loadContext(book);
+
   const transactions = linkedTransactions(book, input.id, input.transaction).map((id) =>
     write(book, plan(book, context, id, remainderCategory)),
   );
+
   markApplied(book, input.id, false);
+
   return { receipt: getReceipt(book, input.id), transactions };
 };
 
@@ -183,7 +223,7 @@ const write = (book: Book, { transaction, plan: split }: Planned) =>
     book,
     {
       id: transaction.id,
-      account: transaction.side!.accountId,
+      account: defined(transaction.side).accountId,
       splits: [
         ...split.splits.map((line) => ({ category: line.categoryId, amount: -line.amount })),
         ...(split.remainder === null
@@ -203,19 +243,21 @@ const write = (book: Book, { transaction, plan: split }: Planned) =>
 const markApplied = (book: Book, id: string, automatically: boolean) =>
   book.db.update(r.receipts).set({ autoApplied: automatically }).where(eq(r.receipts.id, id)).run();
 
-/**
- * Applies a receipt to the one transaction that pays it, as the autoApplyReceipts setting does;
- * false, writing nothing, where a manual apply would refuse.
- */
 export const autoApply = (book: Book, id: string, transactionId: string): boolean => {
   let planned: Planned;
+
   try {
     planned = plan(book, loadContext(book), transactionId, null);
   } catch (error) {
-    if (error instanceof InvalidRequest) return false;
+    if (Schema.is(InvalidRequest)(error)) {
+      return false;
+    }
+
     throw error;
   }
+
   write(book, planned);
   markApplied(book, id, true);
+
   return true;
 };

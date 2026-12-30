@@ -1,28 +1,10 @@
-// Historical annual nominal returns for US asset classes, used by the
-// historical return models. stocks = S&P 500 total return (incl. dividends),
-// bonds = US 10-year Treasury total return, cash = 3-month T-bill,
-// inflation = US CPI-U annual average over annual average (BLS; not the
-// Dec-over-Dec rate, which differs in some years) - sampled jointly with
-// the returns so each simulated year keeps its own inflation.
-//
-// Returns source: Aswath Damodaran, NYU Stern - 'Historical Returns on
-// Stocks, Bonds and Bills', https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histretSP.html
-// Inflation source: BLS CPI-U annual averages, via
-// https://www.usinflationcalculator.com/inflation/historical-inflation-rates/
-// (cross-checked against https://www.minneapolisfed.org/about-us/monetary-policy/inflation-calculator/consumer-price-index-1913-).
-// Data range: 1928-2025. Regenerate by re-extracting those tables.
-//
-// Note: this is US data - the best freely available long-run series. It
-// likely overstates outcomes for globally diversified portfolios.
-
-export type HistoricalAnnualReturn = {
+export interface HistoricalAnnualReturn {
   year: number;
   stocks: number;
   bonds: number;
   cash: number;
-  /** CPI-U annual-average inflation for the year, as a decimal fraction */
   inflation: number;
-};
+}
 
 export const HISTORICAL_ANNUAL_RETURNS: HistoricalAnnualReturn[] = [
   {

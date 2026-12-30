@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { PaneSection } from "@/components/pane-form";
 import { useChoices } from "@/components/reports/choices";
-import { fieldLabel, type Names } from "@/components/rules/rule-model";
+import { fieldLabel } from "@/components/rules/rule-model";
+import type { Names } from "@/components/rules/rule-model";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { ruleSentence } from "@/lib/rules";
@@ -14,21 +15,36 @@ import { ruleSentence } from "@/lib/rules";
 type Format = (amount: number) => string;
 
 const valueText = (field: RuleChange["field"], value: RuleChange["from"], format: Format) => {
-  if (value === null || value === "") return "none";
-  if (field === "amount" && typeof value === "number") return format(value);
-  if (field === "cleared") return value ? "cleared" : "not cleared";
+  if (value === null || value === "") {
+    return "none";
+  }
+
+  if (field === "amount" && typeof value === "number") {
+    return format(value);
+  }
+
+  if (field === "cleared") {
+    return value ? "cleared" : "not cleared";
+  }
+
   return String(value);
 };
 
 const changeText = (change: RuleChange, format: Format) => {
-  if (change.field === "split") return "Split into lines";
-  if (change.field === "deleted") return "Deleted";
+  if (change.field === "split") {
+    return "Split into lines";
+  }
+
+  if (change.field === "deleted") {
+    return "Deleted";
+  }
+
   const label = change.field === "schedule" ? "Schedule" : fieldLabel(change.field);
+
   return `${label}: ${valueText(change.field, change.from, format)} → ${valueText(change.field, change.to, format)}`;
 };
 
-/** The panel's section of rules: a heading, what it lists, and a way to add one. */
-function RulesSection({
+const RulesSection = ({
   note,
   onAdd,
   children,
@@ -36,24 +52,22 @@ function RulesSection({
   note: string;
   onAdd: () => void;
   children: ReactNode;
-}) {
-  return (
-    <PaneSection
-      title="Rules"
-      action={
-        <Button variant="outline" onClick={onAdd}>
-          <PlusIcon />
-          Add a rule
-        </Button>
-      }
-    >
-      {children}
-      <p className="text-xs text-muted-foreground">{note}</p>
-    </PaneSection>
-  );
-}
+}) => (
+  <PaneSection
+    title="Rules"
+    action={
+      <Button variant="outline" onClick={onAdd}>
+        <PlusIcon />
+        Add a rule
+      </Button>
+    }
+  >
+    {children}
+    <p className="text-xs text-muted-foreground">{note}</p>
+  </PaneSection>
+);
 
-function RuleLink({
+const RuleLink = ({
   rule,
   names,
   onOpen,
@@ -63,13 +77,16 @@ function RuleLink({
   names: Names;
   onOpen: (rule: Rule) => void;
   children?: ReactNode;
-}) {
+}) => {
   const { format } = useBook();
+
   return (
     <li className="grid gap-1">
       <button
         type="button"
-        onClick={() => onOpen(rule)}
+        onClick={() => {
+          onOpen(rule);
+        }}
         className="text-start text-sm underline-offset-2 hover:underline focus-visible:underline"
       >
         {ruleSentence(rule, names, format)}
@@ -77,14 +94,13 @@ function RuleLink({
       {children}
     </li>
   );
-}
+};
 
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-muted-foreground">{children}</p>;
-}
+const Empty = ({ children }: { children: ReactNode }) => (
+  <p className="text-sm text-muted-foreground">{children}</p>
+);
 
-/** How rules made a register row what it is, the ones that match it now, and a way to add one. */
-export function TransactionRules({
+export const TransactionRules = ({
   row,
   onOpen,
   onAdd,
@@ -92,14 +108,17 @@ export function TransactionRules({
   row: RegisterRow;
   onOpen: (rule: Rule) => void;
   onAdd: () => void;
-}) {
+}) => {
   const { id: book, format } = useBook();
   const { names } = useChoices(book);
+
   const { data } = useQuery(
     bookQuery(book, "transaction_rules", { id: row.transactionId, account: row.accountId }),
   );
+
   const applied = new Set(data?.applied.map((each) => each.rule.id));
   const others = data?.matching.filter((rule) => !applied.has(rule.id)) ?? [];
+
   return (
     <RulesSection
       note={
@@ -145,10 +164,9 @@ export function TransactionRules({
       )}
     </RulesSection>
   );
-}
+};
 
-/** The rules that name a payee, and a way to add one for it. */
-export function PayeeRules({
+export const PayeeRules = ({
   payee,
   learns,
   onOpen,
@@ -158,10 +176,11 @@ export function PayeeRules({
   learns: boolean;
   onOpen: (rule: Rule) => void;
   onAdd: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const { names } = useChoices(book);
   const { data } = useQuery(bookQuery(book, "list_rules", { payee }));
+
   return (
     <RulesSection
       note={
@@ -181,4 +200,4 @@ export function PayeeRules({
       )}
     </RulesSection>
   );
-}
+};

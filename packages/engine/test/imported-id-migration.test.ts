@@ -1,22 +1,27 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { Effect, FileSystem, Path } from "effect";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { inTransaction, openDatabase, reverseLatest } from "../src/db/open.ts";
 import { migrations } from "../src/db/migrations.gen.ts";
+import { platform } from "./helpers.ts";
 
 const MOVED = migrations.findIndex((each) => each.sql.includes("DROP COLUMN `imported_id`"));
 
 let folder: string;
+
 let file: string;
 
-/** A book as the version before the move left it, undo trigger included. */
 const oldBook = (seed: string) => {
   const client = new DatabaseSync(file);
-  for (const migration of migrations.slice(0, MOVED))
-    for (const statement of migration.sql.split("--> statement-breakpoint"))
-      if (statement.trim() !== "") client.exec(statement);
+
+  for (const migration of migrations.slice(0, MOVED)) {
+    for (const statement of migration.sql.split("--> statement-breakpoint")) {
+      if (statement.trim() !== "") {
+        client.exec(statement);
+      }
+    }
+  }
+
   client.exec(`
     CREATE TABLE __migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL);
     INSERT OR IGNORE INTO undo_state (id, group_id, stack, active) VALUES (1, 1, 'undo', 0);
@@ -31,15 +36,15 @@ const oldBook = (seed: string) => {
     ${seed}
   `);
   const insert = client.prepare("INSERT INTO __migrations (name, applied_at) VALUES (?, 0)");
-  for (const migration of migrations.slice(0, MOVED)) insert.run(migration.name);
+
+  for (const migration of migrations.slice(0, MOVED)) {
+    insert.run(migration.name);
+  }
+
   client.close();
 };
 
-const tx = (
-  id: string,
-  importedId: string | null,
-  ...postings: Array<[string, number, number]>
-) => `
+const tx = (id: string, importedId: string | null, ...postings: [string, number, number][]) => `
   INSERT INTO transactions (id, date, imported_id, created_at) VALUES ('${id}', 20260101, ${importedId === null ? "NULL" : `'${importedId}'`}, 5);
   ${postings.map(([account, amount, cleared], index) => `INSERT INTO postings (id, transaction_id, account_id, amount, cleared, sort_order) VALUES ('${id}-${index}', '${id}', '${account}', ${amount}, ${cleared}, ${index});`).join("\n")}
 `;
@@ -47,19 +52,21 @@ const tx = (
 const importedIds = (client: DatabaseSync) =>
   Object.fromEntries(
     (
-      client.prepare("SELECT id, imported_id FROM postings ORDER BY id").all() as Array<{
+      client.prepare("SELECT id, imported_id FROM postings ORDER BY id").all() as {
         id: string;
         imported_id: string | null;
-      }>
+      }[]
     ).map((row) => [row.id, row.imported_id]),
   );
 
-beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "reeve-migration-"));
-  file = join(folder, "book.sqlite");
-});
-
-afterEach(() => rmSync(folder, { recursive: true, force: true }));
+beforeEach(() =>
+  Effect.gen(function* setUp() {
+    const files = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    folder = yield* files.makeTempDirectoryScoped({ prefix: "reeve-migration-" });
+    file = path.join(folder, "book.sqlite");
+  }).pipe(Effect.provide(platform), Effect.orDie),
+);
 
 describe("moving imported ids onto postings", () => {
   it("gives an id to the account's posting, not the category's", () => {
@@ -104,7 +111,7 @@ describe("moving imported ids onto postings", () => {
         .prepare("SELECT account_id, imported_id, date, amount, first_seen_at FROM seen_imports")
         .all(),
     ).toEqual([
-      { account_id: "giro", imported_id: "A", date: 20260101, amount: -100, first_seen_at: 5 },
+      { account_id: "giro", imported_id: "A", date: 20_260_101, amount: -100, first_seen_at: 5 },
     ]);
     close();
   });

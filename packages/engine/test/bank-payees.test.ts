@@ -3,11 +3,13 @@ import { PAYEE_PROFILES } from "../src/imports/payee-profiles.ts";
 import { payeeFromText, profilePayee, withoutNoise } from "../src/imports/payee-text.ts";
 
 describe("payee profiles", () => {
-  for (const profile of PAYEE_PROFILES)
-    for (const [line, payee] of profile.samples)
+  for (const profile of PAYEE_PROFILES) {
+    for (const [line, payee] of profile.samples) {
       it(`${profile.name}: ${line}`, () => {
         expect(withoutNoise(profilePayee(line, [profile]) ?? line)).toBe(payee);
       });
+    }
+  }
 
   it("reads a country's lines only for that country's banks", () => {
     const line = "TABAK TRAFIK 3219  K2   01.11. 22:26";
@@ -33,6 +35,7 @@ describe("what changes between purchases", () => {
 
   it("gives every purchase at one shop the same payee", () => {
     const bank = { name: "Erste Bank", country: "AT" };
+
     const payees = new Set(
       [
         "TABAK TRAFIK 2362  K2   03.11. 09:45",
@@ -40,6 +43,7 @@ describe("what changes between purchases", () => {
         "TABAK TRAFIK 2362  K2   05.10. 11:26",
       ].map((line) => payeeFromText(line, bank)),
     );
+
     expect([...payees]).toEqual(["TABAK TRAFIK"]);
   });
 });

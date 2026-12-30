@@ -1,11 +1,13 @@
 import type { Account, LedgerAccount } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { invalid, newId, notFound, notesOf, systemAccount, type Book } from "../book.ts";
+import { invalid, newId, notFound, notesOf, systemAccount } from "../book.ts";
+import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { dropFromRules, namedInRule } from "./rule-references.ts";
 import { insertTransaction } from "./transactions.ts";
+import { nowMillis } from "../clock.ts";
 
 const BALANCE_ACCOUNTS = ["asset", "liability"] as const;
 
@@ -36,6 +38,7 @@ const toAccount = (
   notes: Map<string, string>,
 ): Account => {
   const total = totals.get(row.id) ?? { balance: 0, cleared: 0 };
+
   return {
     id: row.id,
     name: row.name,
@@ -53,7 +56,7 @@ const toAccount = (
 export const listAccounts = (
   book: Book,
   options: { readonly closed?: boolean } = {},
-): Array<Account> => {
+): Account[] => {
   const rows = book.db
     .select()
     .from(t.accounts)
@@ -61,28 +64,31 @@ export const listAccounts = (
     .orderBy(asc(t.accounts.closed), asc(t.accounts.onBudget), asc(t.accounts.sortOrder))
     .all()
     .filter((row) => options.closed === true || !row.closed)
-    // On-budget accounts first, as Actual's sidebar.
     .toSorted((a, b) => Number(b.onBudget) - Number(a.onBudget) || a.sortOrder - b.sortOrder);
+
   const totals = totalsByAccount(book.db);
   const notes = notesOf(book.db);
+
   return rows.map((row) => toAccount(row, totals, notes));
 };
 
 export const accountRow = (db: Db, id: string): AccountRow =>
   db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ?? notFound("account", id);
 
-/** An asset or liability account, as the register and transfers need. */
 export const balanceAccount = (db: Db, id: string): AccountRow => {
   const row = accountRow(db, id);
-  if (row.type !== "asset" && row.type !== "liability")
+
+  if (row.type !== "asset" && row.type !== "liability") {
     invalid(`${row.name} is not an asset or liability account`);
+  }
+
   return row;
 };
 
 export const getAccount = (book: Book, id: string): Account =>
   toAccount(balanceAccount(book.db, id), totalsByAccount(book.db), notesOf(book.db));
 
-export const listLedgerAccounts = (book: Book): Array<LedgerAccount> =>
+export const listLedgerAccounts = (book: Book): LedgerAccount[] =>
   book.db
     .select()
     .from(t.accounts)
@@ -124,9 +130,10 @@ export const createAccount = (
       type: input.type ?? "asset",
       onBudget: input.onBudget ?? true,
       sortOrder: nextSortOrder(book.db),
-      createdAt: Date.now(),
+      createdAt: nowMillis(),
     })
     .run();
+
   if (input.balance !== undefined && input.balance !== 0) {
     insertTransaction(book.db, {
       date: input.date ?? today(),
@@ -138,6 +145,7 @@ export const createAccount = (
       ],
     });
   }
+
   return getAccount(book, id);
 };
 
@@ -147,23 +155,32 @@ export const updateAccount = (
 ): Account => {
   balanceAccount(book.db, input.id);
   const change: Partial<AccountRow> = {};
-  if (input.name !== undefined) change.name = input.name.trim();
-  if (input.onBudget !== undefined) change.onBudget = input.onBudget;
-  if (Object.keys(change).length > 0)
+
+  if (input.name !== undefined) {
+    change.name = input.name.trim();
+  }
+
+  if (input.onBudget !== undefined) {
+    change.onBudget = input.onBudget;
+  }
+
+  if (Object.keys(change).length > 0) {
     book.db.update(t.accounts).set(change).where(eq(t.accounts.id, input.id)).run();
+  }
+
   return getAccount(book, input.id);
 };
 
-/** Renumbers `ids` in order, placing `id` before `before` (last when null). */
-export const reorder = (
-  ids: ReadonlyArray<string>,
-  id: string,
-  before: string | null | undefined,
-) => {
+export const reorder = (ids: readonly string[], id: string, before: string | null | undefined) => {
   const rest = ids.filter((each) => each !== id);
   const at = before === null || before === undefined ? -1 : rest.indexOf(before);
-  if (at === -1) rest.push(id);
-  else rest.splice(at, 0, id);
+
+  if (at === -1) {
+    rest.push(id);
+  } else {
+    rest.splice(at, 0, id);
+  }
+
   return rest;
 };
 
@@ -173,13 +190,15 @@ export const moveAccount = (
 ) => {
   balanceAccount(book.db, input.id);
   const ids = listAccounts(book, { closed: true }).map((account) => account.id);
-  reorder(ids, input.id, input.before).forEach((id, index) =>
+
+  for (const [index, id] of reorder(ids, input.id, input.before).entries()) {
     book.db
       .update(t.accounts)
       .set({ sortOrder: index + 1 })
       .where(eq(t.accounts.id, id))
-      .run(),
-  );
+      .run();
+  }
+
   return listAccounts(book);
 };
 
@@ -190,7 +209,6 @@ const hasPostings = (db: Db, accountId: string) =>
     .where(eq(t.postings.accountId, accountId))
     .get() !== undefined;
 
-/** A schedule lives on its rule and needs its account, so that account stays, closed. */
 const namedBySchedule = (db: Db, accountId: string) =>
   db
     .select({ rule: t.rules })
@@ -204,23 +222,31 @@ export const closeAccount = (
   input: { readonly id: string; readonly transferAccount?: string; readonly category?: string },
 ) => {
   const row = balanceAccount(book.db, input.id);
+
   if (!hasPostings(book.db, input.id) && !namedBySchedule(book.db, input.id)) {
     dropFromRules(book.db, "account", new Set([input.id]));
     book.db.delete(t.notes).where(eq(t.notes.id, input.id)).run();
     book.db.delete(t.accounts).where(eq(t.accounts.id, input.id)).run();
+
     return { id: input.id, deleted: true };
   }
+
   const { balance } = getAccount(book, input.id);
+
   if (balance !== 0) {
     const target =
-      input.transferAccount !== undefined
-        ? balanceAccount(book.db, input.transferAccount).id
-        : input.category !== undefined
-          ? accountRow(book.db, input.category).id
-          : invalid(
+      input.transferAccount === undefined
+        ? input.category === undefined
+          ? invalid(
               `${row.name} still holds a balance: name transferAccount or category to move it to`,
-            );
-    if (target === input.id) invalid("An account cannot close into itself");
+            )
+          : accountRow(book.db, input.category).id
+        : balanceAccount(book.db, input.transferAccount).id;
+
+    if (target === input.id) {
+      invalid("An account cannot close into itself");
+    }
+
     insertTransaction(book.db, {
       date: today(),
       payee: null,
@@ -231,13 +257,16 @@ export const closeAccount = (
       ],
     });
   }
+
   book.db.update(t.accounts).set({ closed: true }).where(eq(t.accounts.id, input.id)).run();
+
   return { id: input.id, deleted: false };
 };
 
 export const reopenAccount = (book: Book, id: string): Account => {
   balanceAccount(book.db, id);
   book.db.update(t.accounts).set({ closed: false }).where(eq(t.accounts.id, id)).run();
+
   return getAccount(book, id);
 };
 
@@ -252,10 +281,13 @@ export const reconcileAccount = (
 ) => {
   const account = getAccount(book, input.id);
   const difference = input.balance - account.cleared;
-  if (difference !== 0 && input.adjust !== true)
+
+  if (difference !== 0 && input.adjust !== true) {
     invalid(
       `The cleared balance is ${account.cleared}, ${difference} away from the statement; clear the missing transactions, or pass adjust to add an adjustment`,
     );
+  }
+
   if (difference !== 0) {
     insertTransaction(book.db, {
       date: input.date ?? today(),
@@ -267,6 +299,7 @@ export const reconcileAccount = (
       ],
     });
   }
+
   const result = book.db
     .update(t.postings)
     .set({ reconciled: true })
@@ -278,5 +311,6 @@ export const reconcileAccount = (
       ),
     )
     .run();
+
   return { reconciled: Number(result.changes), adjustment: difference === 0 ? null : difference };
 };

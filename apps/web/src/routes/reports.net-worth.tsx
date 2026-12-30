@@ -10,35 +10,31 @@ import {
   TimeFramePicker,
 } from "@/components/reports/controls";
 import { netWorthInput } from "@/components/reports/inputs";
-import {
-  defaultFrame,
-  intervalLabel,
-  rangeLabel,
-  type NetWorthMeta,
-} from "@/components/reports/meta";
+import { defaultFrame, intervalLabel, rangeLabel } from "@/components/reports/meta";
+import type { NetWorthMeta } from "@/components/reports/meta";
 import { NetWorthGraph } from "@/components/reports/net-worth";
 import { QueryBody } from "@/components/page";
 import { ReportLoading, ReportShell } from "@/components/reports/report-shell";
 import {
-  type Saver,
   reportMeta,
   useReportState,
   useSavedReport,
   validateReportSearch,
 } from "@/components/reports/report-state";
+import type { Saver } from "@/components/reports/report-state";
 import { Money } from "@/components/money";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { nonEmpty } from "@/lib/text";
 
-export const Route = createFileRoute("/reports/net-worth")({
-  validateSearch: validateReportSearch,
-  component: NetWorthPage,
-});
-
-function NetWorthPage() {
+const NetWorthPage = () => {
   const { report: id } = Route.useSearch();
   const saved = useSavedReport<NetWorthMeta>("net-worth", id);
-  if (saved.loading) return <ReportLoading name="Net Worth" query={saved.query} />;
+
+  if (saved.loading) {
+    return <ReportLoading name="Net Worth" query={saved.query} />;
+  }
+
   return (
     <NetWorth
       key={saved.report?.id ?? "new"}
@@ -46,7 +42,12 @@ function NetWorthPage() {
       saver={saved.saver}
     />
   );
-}
+};
+
+export const Route = createFileRoute("/reports/net-worth")({
+  validateSearch: validateReportSearch,
+  component: NetWorthPage,
+});
 
 const INTERVALS = [
   { value: "Daily", label: "Daily" },
@@ -55,11 +56,12 @@ const INTERVALS = [
   { value: "Yearly", label: "Yearly" },
 ] as const;
 
-function NetWorth({ initial, saver }: { initial: NetWorthMeta; saver: Saver<NetWorthMeta> }) {
+const NetWorth = ({ initial, saver }: { initial: NetWorthMeta; saver: Saver<NetWorthMeta> }) => {
   const { id: book } = useBook();
   const { names, choices } = useChoices(book);
   const earliest = useEarliestMonth(book);
   const { meta, set, save, scope } = useReportState(initial, { timeFrame: defaultFrame() }, saver);
+
   const report = useQuery({
     ...bookQuery(book, "net_worth_report", { ...netWorthInput(meta), scope }),
     placeholderData: keepPreviousData,
@@ -67,26 +69,38 @@ function NetWorth({ initial, saver }: { initial: NetWorthMeta; saver: Saver<NetW
 
   return (
     <ReportShell
-      name={meta.name || "Net Worth"}
-      onRename={saver.update ? (name) => set({ name }) : undefined}
+      name={nonEmpty(meta.name) ?? "Net Worth"}
+      onRename={
+        saver.update
+          ? (name) => {
+              set({ name });
+            }
+          : undefined
+      }
       save={save}
       controls={
         <>
           <TimeFramePicker
             frame={meta.timeFrame ?? defaultFrame()}
             earliest={earliest}
-            onChange={(timeFrame) => set({ timeFrame })}
+            onChange={(timeFrame) => {
+              set({ timeFrame });
+            }}
           />
           <FilterButton
             choices={choices}
-            onAdd={(condition) => set({ conditions: [...(meta.conditions ?? []), condition] })}
+            onAdd={(condition) => {
+              set({ conditions: [...(meta.conditions ?? []), condition] });
+            }}
           />
           <span className="ms-auto flex items-center gap-2">
             <Choice
               label="Interval"
               items={INTERVALS}
               value={meta.interval ?? report.data?.interval ?? "Monthly"}
-              onChange={(interval) => set({ interval })}
+              onChange={(interval) => {
+                set({ interval });
+              }}
             />
             <Segmented
               label="Graph"
@@ -95,7 +109,9 @@ function NetWorth({ initial, saver }: { initial: NetWorthMeta; saver: Saver<NetW
                 { value: "stacked", label: "Stacked" },
               ]}
               value={meta.mode ?? "trend"}
-              onChange={(mode) => set({ mode })}
+              onChange={(mode) => {
+                set({ mode });
+              }}
             />
           </span>
         </>
@@ -104,7 +120,9 @@ function NetWorth({ initial, saver }: { initial: NetWorthMeta; saver: Saver<NetW
         <AppliedFilters
           conditions={meta.conditions ?? []}
           conditionsOp={meta.conditionsOp ?? "and"}
-          onChange={(conditions, conditionsOp) => set({ conditions, conditionsOp })}
+          onChange={(conditions, conditionsOp) => {
+            set({ conditions, conditionsOp });
+          }}
           names={names}
           choices={choices}
         />
@@ -168,4 +186,4 @@ function NetWorth({ initial, saver }: { initial: NetWorthMeta; saver: Saver<NetW
       </QueryBody>
     </ReportShell>
   );
-}
+};

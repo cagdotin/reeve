@@ -1,5 +1,3 @@
-// Ported from Actual's validateAutomation.test.ts (budget/goals), plus the editor's kinds and the
-// plain-language sentences.
 import { describe, expect, it } from "vitest";
 import {
   conflictsOf,
@@ -13,10 +11,8 @@ import {
   validatePercentageAllocation,
   validateSchedulePriorities,
   validateTarget,
-  type PercentageTarget,
-  type Target,
-  type ValidationContext,
 } from "../src/targets.ts";
+import type { PercentageTarget, Target, ValidationContext } from "../src/targets.ts";
 
 const percent = (of: string, value: number, previous = false): PercentageTarget => ({
   type: "percentage",
@@ -86,6 +82,33 @@ const context = (overrides: Partial<ValidationContext> = {}): ValidationContext 
   ...overrides,
 });
 
+const by = (overrides: Partial<Extract<Target, { type: "by" }>> = {}): Target => ({
+  type: "by",
+  amount: 120_000,
+  month: "2026-12",
+  repeat: null,
+  spendFrom: null,
+  priority: 1,
+  ...overrides,
+});
+
+const scheduleAt = (name: string, priority: number): Target => ({
+  type: "schedule",
+  schedule: name,
+  full: false,
+  adjustment: null,
+  priority,
+});
+
+const byAt = (priority: number, spendFrom: string | null = null): Target => ({
+  type: "by",
+  amount: 10_000,
+  month: "2026-12",
+  repeat: null,
+  spendFrom,
+  priority,
+});
+
 describe("validateAutomation adjustment range", () => {
   it("accepts an average with no adjustment", () => {
     expect(validateTarget(average(), context())).toBeNull();
@@ -93,7 +116,6 @@ describe("validateAutomation adjustment range", () => {
 
   it("accepts a percentage adjustment within range", () => {
     expect(validateTarget(average(10, "percent"), context())).toBeNull();
-    // 1000% increase is the inclusive upper bound
     expect(validateTarget(average(1000, "percent"), context())).toBeNull();
   });
 
@@ -110,7 +132,7 @@ describe("validateAutomation adjustment range", () => {
   });
 
   it("does not range-check fixed adjustments", () => {
-    expect(validateTarget(average(999999, "fixed"), context())).toBeNull();
+    expect(validateTarget(average(999_999, "fixed"), context())).toBeNull();
   });
 
   it("flags an out-of-range adjustment on a schedule template", () => {
@@ -192,16 +214,6 @@ describe("validateAutomation percentages", () => {
 });
 
 describe("validateAutomation by-date targets", () => {
-  const by = (overrides: Partial<Extract<Target, { type: "by" }>> = {}): Target => ({
-    type: "by",
-    amount: 120_000,
-    month: "2026-12",
-    repeat: null,
-    spendFrom: null,
-    priority: 1,
-    ...overrides,
-  });
-
   it("needs a valid month", () => {
     expect(validateTarget(by({ month: "" }), context())).toEqual({ kind: "by-no-month" });
     expect(validateTarget(by({ month: "2026-13" }), context())).toEqual({ kind: "by-no-month" });
@@ -242,19 +254,6 @@ describe("validateAutomation by-date targets", () => {
 });
 
 describe("validateSchedulePriorities", () => {
-  const scheduleAt = (name: string, priority: number): Target => ({
-    ...(scheduleTarget(name) as Extract<Target, { type: "schedule" }>),
-    priority,
-  });
-  const byAt = (priority: number, spendFrom: string | null = null): Target => ({
-    type: "by",
-    amount: 10_000,
-    month: "2026-12",
-    repeat: null,
-    spendFrom,
-    priority,
-  });
-
   it("returns null when there are no schedule or by templates", () => {
     expect(validateSchedulePriorities([])).toBeNull();
   });
@@ -292,15 +291,13 @@ describe("the engine's one-per-category rules", () => {
   const cap = { amount: 10_000, period: "monthly", start: null, hold: false } as const;
 
   it("allows one cap", () => {
-    expect(
-      validateCategoryRules([{ type: "simple", priority: 0, monthly: 5_000, cap }]),
-    ).toBeNull();
+    expect(validateCategoryRules([{ type: "simple", priority: 0, monthly: 5000, cap }])).toBeNull();
   });
 
   it("flags a second cap", () => {
     expect(
       validateCategoryRules([
-        { type: "simple", priority: 0, monthly: 5_000, cap },
+        { type: "simple", priority: 0, monthly: 5000, cap },
         { type: "remainder", weight: 1, cap },
       ]),
     ).toEqual({ kind: "more-than-one-cap" });
@@ -337,6 +334,7 @@ describe("the engine's one-per-category rules", () => {
 describe("the editor's kinds", () => {
   it("offers a valid default target for every kind, which shows as that kind", () => {
     const valid = context({ schedules: [{ name: "Rent", completed: false }] });
+
     for (const kind of TARGET_KINDS) {
       const fresh = defaultTarget(kind, "2026-01");
       const target = fresh.type === "schedule" ? { ...fresh, schedule: "Rent" } : fresh;
@@ -371,8 +369,8 @@ describe("sentences", () => {
   };
 
   it("says each kind in plain words", () => {
-    const cases: Array<[Target, string]> = [
-      [{ type: "simple", priority: 0, monthly: 5_000, cap: null }, "Budget 50.00 each month"],
+    const cases: [Target, string][] = [
+      [{ type: "simple", priority: 0, monthly: 5000, cap: null }, "Budget 50.00 each month"],
       [
         {
           type: "simple",
@@ -386,7 +384,7 @@ describe("sentences", () => {
         {
           type: "periodic",
           priority: 0,
-          amount: 2_500,
+          amount: 2500,
           period: "week",
           every: 1,
           starting: "2026-01-05",
@@ -419,7 +417,7 @@ describe("sentences", () => {
       [percent("salary", 10, true), "Budget 10% of last month's Salary"],
       [percent("all income", 15), "Budget 15% of all income"],
       [scheduleTarget("Rent", 5, "percent"), 'Save up for the bill "Rent", plus 5%'],
-      [average(-1_000, "fixed"), "Budget the average spent over the last 3 months, minus 10.00"],
+      [average(-1000, "fixed"), "Budget the average spent over the last 3 months, minus 10.00"],
       [{ type: "copy", priority: 0, monthsAgo: 12 }, "Budget the same as 12 months ago"],
       [
         { type: "remainder", weight: 2, cap: null },
@@ -427,7 +425,10 @@ describe("sentences", () => {
       ],
       [{ type: "goal", amount: 700_000 }, "Reach a balance of 7000.00"],
     ];
-    for (const [target, expected] of cases) expect(describeTarget(target, sentence)).toBe(expected);
+
+    for (const [target, expected] of cases) {
+      expect(describeTarget(target, sentence)).toBe(expected);
+    }
   });
 
   it("says where leftovers go", () => {

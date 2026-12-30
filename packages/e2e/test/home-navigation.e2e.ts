@@ -1,15 +1,23 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import type { Page } from "playwright-core";
 import { expectCount, expectEventually, expectText, expectVisible, test } from "../src/fixtures.ts";
+import { present } from "../src/steps.ts";
 
 const PHONE = { width: 390, height: 844 };
+
 const pathAndQuery = (page: Page) => {
   const url = new URL(page.url());
+
   return `${url.pathname}${url.search}`;
 };
+
 const tabs = (page: Page) => page.getByRole("navigation", { name: "Section" });
+
 const currentTab = (page: Page) => tabs(page).locator('[aria-current="page"]');
-const dashboardSelector = (page: Page) => page.getByRole("button", { name: /^Dashboard: / });
-const reportSelector = (page: Page) => page.getByRole("combobox", { name: /^Report: / });
+
+const dashboardSelector = (page: Page) => page.getByRole("button", { name: /^Dashboard: /u });
+
+const reportSelector = (page: Page) => page.getByRole("combobox", { name: /^Report: /u });
 
 const pickReport = async (page: Page, search: string, name: string) => {
   await reportSelector(page).click();
@@ -43,7 +51,7 @@ test("Home and its tabs return to the dashboard and report last shown, a reload 
   const bills = await run("create_dashboard_page", { name: "Bills" });
   await page.goto(`${app.url}/`);
   await dashboardSelector(page).click();
-  await page.getByRole("menuitem", { name: /Bills/ }).click();
+  await page.getByRole("menuitem", { name: /Bills/u }).click();
   await page.waitForURL(`${app.url}/?dashboard=${bills.id}`);
 
   await tabs(page).getByRole("link", { name: "Reports" }).click();
@@ -108,12 +116,15 @@ test("the report selector finds a report by name and opens it with its own setti
   app,
 }) => {
   const { page, run } = app;
-  const pageId = (await run("list_dashboard_pages", {}))[0]!.id;
+  const dashboardPages = await run("list_dashboard_pages", {});
+  const pageId = present(dashboardPages[0]).id;
+
   const widget = await run("add_widget", {
     pageId,
     type: "net-worth-card",
     report: { name: "Family net worth" },
   });
+
   await page.goto(`${app.url}/reports/cash-flow`);
   await reportSelector(page).click();
   const search = page.getByRole("combobox", { name: "Search reports" });
@@ -127,7 +138,7 @@ test("the report selector finds a report by name and opens it with its own setti
 
   await reportSelector(page).click();
   await page.getByRole("combobox", { name: "Search reports" }).fill("family");
-  await page.getByRole("option", { name: /^Family net worth/ }).click();
+  await page.getByRole("option", { name: /^Family net worth/u }).click();
   await expectEventually(
     () => Promise.resolve(pathAndQuery(page)),
     `/reports/net-worth?report=${widget.reportId}`,
@@ -142,7 +153,8 @@ test("opening a widget's report makes Reports the current tab, and Back returns 
 }) => {
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 250_000 });
-  const pageId = (await run("list_dashboard_pages", {}))[0]!.id;
+  const dashboardPages = await run("list_dashboard_pages", {});
+  const pageId = present(dashboardPages[0]).id;
   const widget = await run("add_widget", { pageId, type: "net-worth-card", width: 6, height: 3 });
   await page.goto(`${app.url}/`);
   await page
@@ -172,8 +184,8 @@ test("on a phone, a report keeps Home's tabs and its selector, and the shortcuts
   await page.getByRole("button", { name: "Shortcuts" }).click();
   const sheet = page.getByRole("dialog", { name: "Shortcuts" });
   const keys = sheet.getByRole("listitem");
-  await expectText(keys.filter({ hasText: /^Reports/ }), "Reports\nR");
-  await expectText(keys.filter({ hasText: /^Home/ }), "Home\nH");
+  await expectText(keys.filter({ hasText: /^Reports/u }), "Reports\nR");
+  await expectText(keys.filter({ hasText: /^Home/u }), "Home\nH");
 });
 
 test("leaving a report for Dashboards slides the pill, since the tabs stay mounted", async ({
@@ -182,24 +194,32 @@ test("leaving a report for Dashboards slides the pill, since the tabs stay mount
   const { page } = app;
   await page.goto(`${app.url}/reports/cash-flow`);
   await expectVisible(tabs(page).locator(".bg-primary").last());
-  const positions = await page.evaluate(
-    () =>
-      new Promise<ReadonlyArray<number>>((resolve) => {
-        const seen = new Set<number>();
-        const started = performance.now();
-        const tick = () => {
-          const pill = [
-            ...document.querySelectorAll('nav[aria-label="Section"] .bg-primary'),
-          ].pop();
-          if (pill !== undefined)
-            seen.add(Math.round(new DOMMatrix(getComputedStyle(pill).transform).m41));
-          if (performance.now() - started < 1500) requestAnimationFrame(tick);
-          else resolve([...seen]);
-        };
-        tick();
-        document.querySelector<HTMLElement>('nav[aria-label="Section"] a')?.click();
-      }),
-  );
-  await expectEventually(async () => positions.length > 5, true);
+
+  const positions = await page.evaluate(() => {
+    const { promise, resolve } = Promise.withResolvers<readonly number[]>();
+    const seen = new Set<number>();
+    const started = performance.now();
+
+    const tick = () => {
+      const pill = [...document.querySelectorAll('nav[aria-label="Section"] .bg-primary')].pop();
+
+      if (pill !== undefined) {
+        seen.add(Math.round(new DOMMatrix(getComputedStyle(pill).transform).m41));
+      }
+
+      if (performance.now() - started < 1500) {
+        requestAnimationFrame(tick);
+      } else {
+        resolve([...seen]);
+      }
+    };
+
+    tick();
+    document.querySelector<HTMLElement>('nav[aria-label="Section"] a')?.click();
+
+    return promise;
+  });
+
+  await expectEventually(() => positions.length > 5, true);
   await expectText(currentTab(page), "Dashboards");
 });

@@ -1,5 +1,3 @@
-import type { Row } from "./schedules";
-import { describe, expect, it } from "vitest";
 import {
   amountIsOutflow,
   amountLabel,
@@ -14,10 +12,11 @@ import {
   scheduleFilterGroups,
   sortSchedules,
   timesPerYear,
-  type ScheduleSort,
-  type ScheduleSortKey,
 } from "./schedules";
+import type { Row, ScheduleSort, ScheduleSortKey } from "./schedules";
+import { describe, expect, it } from "vitest";
 import { nextSort } from "./insights";
+import { present } from "./present.ts";
 
 const TODAY = "2026-11-02";
 
@@ -57,7 +56,7 @@ describe("reading a row", () => {
     expect(amountLabel({ op: "is", value: -1299 }, format)).toBe("12.99");
     expect(amountLabel({ op: "isapprox", value: -1299 }, format)).toBe("~12.99");
     expect(amountLabel({ op: "isapprox", value: 1299 }, format)).toBe("~+12.99");
-    expect(amountLabel({ op: "isbetween", value: { num1: -9000, num2: -12000 } }, format)).toBe(
+    expect(amountLabel({ op: "isbetween", value: { num1: -9000, num2: -12_000 } }, format)).toBe(
       "90.00–120.00",
     );
     expect(amountLabel({ op: "isbetween", value: { num1: 100, num2: 200 } }, format)).toBe(
@@ -102,11 +101,13 @@ describe("reading a row", () => {
         patterns: [{ type: "day", value: -1 }],
       }),
     ).toBe(12);
+
     const fifth = timesPerYear({
       ...monthly,
       start: "2026-01-01",
       patterns: [{ type: "FR", value: 5 }],
     });
+
     expect(fifth).toBeGreaterThan(4);
     expect(fifth).toBeLessThan(5);
     expect(timesPerYear({ frequency: "yearly", interval: 1, start: "2028-02-29" })).toBe(0.25);
@@ -117,6 +118,7 @@ describe("reading a row", () => {
       op: "isbetween" as const,
       value: { num1, num2 },
     });
+
     expect(amountIsOutflow(between(0, 100))).toBe(false);
     expect(amountIsOutflow(between(100, 0))).toBe(false);
     expect(amountIsOutflow(between(0, -100))).toBe(true);
@@ -135,6 +137,7 @@ describe("the table's order", () => {
       row({ name: "b", status: "missed" }),
       row({ name: "c", status: "due" }),
     ]);
+
     expect(groups.map((group) => group.label)).toEqual(["Missed", "Due today", "Paid"]);
   });
 
@@ -144,8 +147,10 @@ describe("the table's order", () => {
       row({ name: "b", monthly: -500 }),
       row({ name: "c", monthly: -900 }),
     ];
+
     const names = (descending: boolean) =>
       sortSchedules(rows, { key: "monthly", descending }).map((each) => each.name);
+
     expect(names(true)).toEqual(["c", "b", "a"]);
     expect(names(false)).toEqual(["b", "c", "a"]);
   });
@@ -153,6 +158,7 @@ describe("the table's order", () => {
   it("a third click on a header goes back to urgency", () => {
     const next = (sort: ScheduleSort, key: ScheduleSortKey) =>
       nextSort(sort, key, DESCENDING_FIRST, DEFAULT_SORT);
+
     const first = next(DEFAULT_SORT, "amount");
     expect(first).toEqual({ key: "amount", descending: true });
     const second = next(first, "amount");
@@ -187,7 +193,7 @@ describe("filters", () => {
       "account",
       "payee",
     ]);
-    expect(groups[2]!.options).toEqual([
+    expect(present(groups[2]).options).toEqual([
       { value: "uncategorized", label: "No category", count: 1 },
     ]);
   });
@@ -210,6 +216,7 @@ describe("filters", () => {
       row({ name: "loose", accountId: null }),
       row({ name: "done", completed: true, status: "completed", categoryId: null }),
     ];
+
     const items = attentionItems(rows, TODAY);
     expect(Object.fromEntries(items.map((item) => [item.id, item.count]))).toEqual({
       missed: 1,
@@ -219,6 +226,7 @@ describe("filters", () => {
       ending: 1,
       accountless: 1,
     });
+
     for (const item of items) {
       const kept = rows.filter((each) => passesFilters(each, item.filters, TODAY));
       expect(kept.length).toBe(1);

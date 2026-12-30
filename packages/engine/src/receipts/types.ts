@@ -1,4 +1,3 @@
-/** The receipts domain's contract types, as the catalog's entries give them. */
 export type {
   ItemCategory,
   MatchCandidate,

@@ -23,26 +23,12 @@ import { BookProvider } from "@/lib/book";
 import { CommandsContext } from "@/lib/commands";
 import { useHotkeys } from "@/lib/hotkeys";
 import { lastBook } from "@/lib/prefs";
+import { inBackground } from "@/lib/background";
+import { present } from "../lib/present.ts";
 
-export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  component: Root,
-});
-
-/** The book this window shows: the one picked last, else the default book. */
-const openBook = async () => {
-  const remembered = lastBook.get();
-  if (remembered !== null) {
-    try {
-      return await run("get_book", { book: remembered });
-    } catch {
-      lastBook.set(null);
-    }
-  }
-  return run("get_book", {});
-};
-
-function Root() {
+const Root = () => {
   const health = useQuery(healthQuery);
+
   const book = useQuery({
     queryKey: ["open-book"],
     queryFn: openBook,
@@ -50,7 +36,9 @@ function Root() {
     staleTime: Infinity,
   });
 
-  if (health.isPending || (health.isSuccess && book.isPending)) return <AppLoading />;
+  if (health.isPending || (health.isSuccess && book.isPending)) {
+    return <AppLoading />;
+  }
 
   if (health.isError || book.isError) {
     return (
@@ -68,7 +56,9 @@ function Root() {
         <EmptyContent>
           <Button
             variant="outline"
-            onClick={() => void (health.isError ? health.refetch() : book.refetch())}
+            onClick={() => {
+              inBackground(health.isError ? health.refetch() : book.refetch());
+            }}
           >
             <RefreshCwIcon data-icon="inline-start" />
             Retry
@@ -80,16 +70,39 @@ function Root() {
 
   return (
     <SyncProvider>
-      <BookProvider book={book.data!}>
+      <BookProvider book={present(book.data)}>
         <Shell />
       </BookProvider>
     </SyncProvider>
   );
-}
+};
 
-function Shell() {
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  component: Root,
+});
+
+const openBook = async () => {
+  const remembered = lastBook.get();
+
+  if (remembered !== null) {
+    try {
+      return await run("get_book", { book: remembered });
+    } catch {
+      lastBook.set(null);
+    }
+  }
+
+  return await run("get_book", {});
+};
+
+const Shell = () => {
   const [palette, setPalette] = useState(false);
-  useHotkeys({ "mod+k": () => setPalette((open) => !open) });
+  useHotkeys({
+    "mod+k": () => {
+      setPalette((open) => !open);
+    },
+  });
+
   return (
     <CommandsContext.Provider value={setPalette}>
       <AppFrame>
@@ -99,4 +112,4 @@ function Shell() {
       </AppFrame>
     </CommandsContext.Provider>
   );
-}
+};

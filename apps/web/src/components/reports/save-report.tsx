@@ -17,12 +17,9 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@reeve/ui/components/men
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import type { ReportSave } from "./report-state";
+import { inBackground } from "@/lib/background";
 
-/**
- * Saving over a saved report, after naming the widgets that show it when there are any: `request`
- * saves or asks, and `dialog` is the question.
- */
-export function useConfirmedUpdate({
+export const useConfirmedUpdate = ({
   report,
   dirty,
   update,
@@ -32,20 +29,27 @@ export function useConfirmedUpdate({
   dirty: boolean;
   update: (() => void) | undefined;
   onSaveAs: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const [asking, setAsking] = useState(false);
+
   const usage = useQuery({
     ...bookQuery(book, "get_saved_report_usage", { id: report?.id ?? "" }),
     enabled: report !== undefined && dirty,
   });
+
   const placements = usage.data?.placements ?? [];
+
   const request =
     update &&
     (() => {
-      if (usage.data?.placements.length === 0) update();
-      else setAsking(true);
+      if (usage.data?.placements.length === 0) {
+        update();
+      } else {
+        setAsking(true);
+      }
     });
+
   const dialog = (
     <AlertDialog open={asking} onOpenChange={setAsking}>
       <AlertDialogPopup>
@@ -89,30 +93,32 @@ export function useConfirmedUpdate({
       </AlertDialogPopup>
     </AlertDialog>
   );
+
   return { request, dialog };
-}
+};
 
-/** Says that the address named a saved report this book does not hold. */
-export function MissingReportAlert() {
-  return (
-    <PageAlert variant="info" title="That saved report no longer exists">
-      It was deleted, or belongs to another book. Save as a new report to keep these settings.
-    </PageAlert>
-  );
-}
+export const MissingReportAlert = () => (
+  <PageAlert variant="info" title="That saved report no longer exists">
+    It was deleted, or belongs to another book. Save as a new report to keep these settings.
+  </PageAlert>
+);
 
-/**
- * Save writes the settings over the saved report; a built-in report, or one whose saved report is
- * gone, saves as a new report instead.
- */
-export function SaveReportActions({ name, save }: { name: string; save: ReportSave }) {
+export const SaveReportActions = ({ name, save }: { name: string; save: ReportSave }) => {
   const [creating, setCreating] = useState(false);
+
   const { request, dialog } = useConfirmedUpdate({
     report: save.report,
     dirty: save.dirty,
-    update: save.update && (() => void save.update?.()),
-    onSaveAs: () => setCreating(true),
+    update:
+      save.update &&
+      (() => {
+        inBackground(save.update?.());
+      }),
+    onSaveAs: () => {
+      setCreating(true);
+    },
   });
+
   return (
     <>
       {save.missing && <MissingReportAlert />}
@@ -120,7 +126,12 @@ export function SaveReportActions({ name, save }: { name: string; save: ReportSa
         variant={save.dirty ? "default" : "ghost"}
         disabled={request !== undefined && !save.dirty}
         loading={save.saving}
-        onClick={request ?? (() => setCreating(true))}
+        onClick={
+          request ??
+          (() => {
+            setCreating(true);
+          })
+        }
       >
         <SaveIcon />
         <span className="max-md:sr-only">{request ? "Save report" : "Save as new report"}</span>
@@ -130,7 +141,15 @@ export function SaveReportActions({ name, save }: { name: string; save: ReportSa
           <ChevronDownIcon />
         </MenuTrigger>
         <MenuPopup align="end">
-          {request && <MenuItem onClick={() => setCreating(true)}>Save as new report…</MenuItem>}
+          {request && (
+            <MenuItem
+              onClick={() => {
+                setCreating(true);
+              }}
+            >
+              Save as new report…
+            </MenuItem>
+          )}
           <MenuItem disabled={!save.dirty} onClick={save.revert}>
             {save.report ? "Revert to saved" : "Reset to defaults"}
           </MenuItem>
@@ -141,9 +160,11 @@ export function SaveReportActions({ name, save }: { name: string; save: ReportSa
         onOpenChange={setCreating}
         title="Save as new report"
         name={save.report ? `${name} copy` : name}
-        onSave={(next) => void save.create(next)}
+        onSave={(next) => {
+          inBackground(save.create(next));
+        }}
       />
       {dialog}
     </>
   );
-}
+};

@@ -1,7 +1,8 @@
 import type { BankConnection, BankLink } from "@reeve/contract/catalog";
 import { formatAmount } from "@reeve/contract/rules";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import type { SubmitEvent } from "react";
 import { Badge } from "@reeve/ui/components/badge";
 import { Button } from "@reeve/ui/components/button";
 import {
@@ -24,30 +25,48 @@ import {
   useBankStatus,
   useFetchFromBank,
 } from "@/lib/bank";
-import { LinkBankDialog, type LinkStep } from "@/components/bank/link-bank-dialog";
+import { LinkBankDialog } from "@/components/bank/link-bank-dialog";
+import type { LinkStep } from "@/components/bank/link-bank-dialog";
 import { Group, Row, useBookSettings } from "@/components/settings/sections";
 import { bookQuery, useAppMutation, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { inBackground } from "@/lib/background";
 
 const CONTROL_PANEL = "https://enablebanking.com/cp/applications";
+
 const DEFAULT_REDIRECT = "https://localhost/reeve";
+
 const RENEW_WITHIN_DAYS = 14;
+
 const DAY_MS = 86_400_000;
 
 const consentLabel = (connection: BankConnection, now: number) => {
-  if (connection.status === "pending") return "Waiting for your approval";
-  if (connection.status === "expired") return "Consent ended";
-  if (connection.validUntil === null) return "Consent active";
+  if (connection.status === "pending") {
+    return "Waiting for your approval";
+  }
+
+  if (connection.status === "expired") {
+    return "Consent ended";
+  }
+
+  if (connection.validUntil === null) {
+    return "Consent active";
+  }
+
   const until = new Date(connection.validUntil);
   const days = Math.ceil((until.getTime() - now) / DAY_MS);
+
   return `Consent ends ${until.toLocaleDateString()} (${days} days)`;
 };
 
-/** Everything about the banks of this book: the key, the consents and what they feed. */
-export function BankSettings() {
+export const BankSettings = () => {
   const status = useBankStatus().data;
   const [step, setStep] = useState<LinkStep | null>(null);
-  if (status === undefined) return null;
+
+  if (status === undefined) {
+    return null;
+  }
+
   return (
     <>
       <KeySetup
@@ -63,12 +82,20 @@ export function BankSettings() {
                 key={connection.id}
                 connection={connection}
                 linked={status.links.filter((link) => link.connection === connection.id).length}
-                onLink={() => setStep({ kind: "accounts", connection })}
+                onLink={() => {
+                  setStep({ kind: "accounts", connection });
+                }}
                 onRenewing={setStep}
               />
             ))}
             <div className="py-4">
-              <Button onClick={() => setStep({ kind: "choose" })}>Add a bank…</Button>
+              <Button
+                onClick={() => {
+                  setStep({ kind: "choose" });
+                }}
+              >
+                Add a bank…
+              </Button>
             </div>
           </Group>
           <Group label="Linked accounts">
@@ -86,10 +113,11 @@ export function BankSettings() {
       <LinkBankDialog step={step} onStep={setStep} />
     </>
   );
-}
+};
 
-function AutoFetch() {
+const AutoFetch = () => {
   const { settings, set } = useBookSettings();
+
   return (
     <Group label="Fetching">
       <Row
@@ -99,20 +127,22 @@ function AutoFetch() {
         <Switch
           aria-label="Fetch by itself"
           checked={settings.bankAutoSync}
-          onCheckedChange={(bankAutoSync) => set({ bankAutoSync })}
+          onCheckedChange={(bankAutoSync) => {
+            set({ bankAutoSync });
+          }}
         />
       </Row>
     </Group>
   );
-}
+};
 
-function KeySetup({
+const KeySetup = ({
   applicationId: current,
   redirectUrl: currentRedirect,
 }: {
   applicationId: string | null;
   redirectUrl: string | null;
-}) {
+}) => {
   const save = useAppMutation("set_bank_credentials");
   const forget = useAppMutation("remove_bank_credentials");
   const [editing, setEditing] = useState(current === null);
@@ -120,9 +150,13 @@ function KeySetup({
   const [redirectUrl, setRedirectUrl] = useState(currentRedirect ?? DEFAULT_REDIRECT);
   const [key, setKey] = useState<string | null>(null);
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (key === null) return;
+
+    if (key === null) {
+      return;
+    }
+
     save.mutate(
       { applicationId: applicationId.trim(), key, redirectUrl: redirectUrl.trim() },
       {
@@ -134,21 +168,32 @@ function KeySetup({
     );
   };
 
-  if (!editing)
+  if (!editing) {
     return (
       <Group label="Enable Banking">
         <Row label="Application" hint={current}>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setEditing(true)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditing(true);
+              }}
+            >
               Replace key…
             </Button>
-            <Button variant="ghost" onClick={() => forget.mutate({})}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                forget.mutate({});
+              }}
+            >
               Forget key
             </Button>
           </div>
         </Row>
       </Group>
     );
+  }
 
   return (
     <Group label="Enable Banking">
@@ -165,7 +210,9 @@ function KeySetup({
           <FieldLabel>Application ID</FieldLabel>
           <Input
             value={applicationId}
-            onChange={(event) => setApplicationId(event.target.value)}
+            onChange={(event) => {
+              setApplicationId(event.target.value);
+            }}
             required
           />
         </Field>
@@ -175,16 +222,22 @@ function KeySetup({
             type="file"
             accept=".pem"
             required
-            onChange={(event) =>
-              void event.target.files?.[0]?.text().then(setKey, () => setKey(null))
-            }
+            onChange={(event) => {
+              inBackground(
+                event.target.files?.[0]?.text().then(setKey, () => {
+                  setKey(null);
+                }),
+              );
+            }}
           />
         </Field>
         <Field>
           <FieldLabel>Redirect address</FieldLabel>
           <Input
             value={redirectUrl}
-            onChange={(event) => setRedirectUrl(event.target.value)}
+            onChange={(event) => {
+              setRedirectUrl(event.target.value);
+            }}
             required
           />
         </Field>
@@ -197,7 +250,13 @@ function KeySetup({
             Save
           </Button>
           {current !== null && (
-            <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setEditing(false);
+              }}
+            >
               Cancel
             </Button>
           )}
@@ -205,9 +264,9 @@ function KeySetup({
       </form>
     </Group>
   );
-}
+};
 
-function ConnectionRow({
+const ConnectionRow = ({
   connection,
   linked,
   onLink,
@@ -217,22 +276,29 @@ function ConnectionRow({
   linked: number;
   onLink: () => void;
   onRenewing: (step: LinkStep) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const begin = useBookMutation(book, "begin_bank_link");
   const remove = useBookMutation(book, "remove_bank_connection");
   const [now] = useState(() => Date.now());
+
   const endsSoon =
     connection.validUntil !== null &&
     new Date(connection.validUntil).getTime() - now < RENEW_WITHIN_DAYS * DAY_MS;
-  const renew = () =>
+
+  const renew = () => {
     begin.mutate(
       { bank: connection.bank, country: connection.country },
       {
-        onSuccess: ({ url }) => onRenewing({ kind: "approve", bank: connection.bank, url }),
+        onSuccess: ({ url }) => {
+          onRenewing({ kind: "approve", bank: connection.bank, url });
+        },
       },
     );
+  };
+
   const canLink = connection.status === "active" && linked < connection.accounts.length;
+
   return (
     <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-6">
       <div className="min-w-0 flex-1">
@@ -257,22 +323,25 @@ function ConnectionRow({
           variant="ghost"
           aria-label={`Remove ${connection.bank}`}
           disabled={remove.isPending}
-          onClick={() => remove.mutate({ id: connection.id })}
+          onClick={() => {
+            remove.mutate({ id: connection.id });
+          }}
         >
           Remove
         </Button>
       </div>
     </div>
   );
-}
+};
 
-function LinkRow({ link }: { link: BankLink }) {
+const LinkRow = ({ link }: { link: BankLink }) => {
   const { id: book } = useBook();
   const unlink = useBookMutation(book, "unlink_bank_account");
   const { fetchAccount, pending } = useFetchFromBank();
   const [leftOut, setLeftOut] = useState(false);
   const problem = bankProblem(link);
   const difference = bankDifference(link);
+
   return (
     <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-6">
       <div className="min-w-0 flex-1">
@@ -302,17 +371,26 @@ function LinkRow({ link }: { link: BankLink }) {
           variant="outline"
           disabled={pending}
           aria-label={`Fetch ${link.accountName}`}
-          onClick={() => fetchAccount(link.account)}
+          onClick={() => {
+            fetchAccount(link.account);
+          }}
         >
           Fetch
         </Button>
-        <Button variant="ghost" onClick={() => setLeftOut(true)}>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setLeftOut(true);
+          }}
+        >
           Left out…
         </Button>
         <Button
           variant="ghost"
           aria-label={`Unlink ${link.accountName}`}
-          onClick={() => unlink.mutate({ account: link.account })}
+          onClick={() => {
+            unlink.mutate({ account: link.account });
+          }}
         >
           Unlink
         </Button>
@@ -322,13 +400,13 @@ function LinkRow({ link }: { link: BankLink }) {
       </Dialog>
     </div>
   );
-}
+};
 
-/** The lines this account took and no longer holds, and the way to let them back. */
-function LeftOut({ link }: { link: BankLink }) {
+const LeftOut = ({ link }: { link: BankLink }) => {
   const { id: book } = useBook();
   const lines = useQuery(bookQuery(book, "list_dismissed_imports", { account: link.account })).data;
   const restore = useBookMutation(book, "restore_dismissed_imports");
+
   return (
     <>
       <DialogHeader>
@@ -346,9 +424,9 @@ function LeftOut({ link }: { link: BankLink }) {
             <span className="shrink-0 tabular-nums">{formatAmount(line.amount)}</span>
             <Button
               variant="ghost"
-              onClick={() =>
-                restore.mutate({ account: link.account, importedIds: [line.importedId] })
-              }
+              onClick={() => {
+                restore.mutate({ account: link.account, importedIds: [line.importedId] });
+              }}
             >
               Let back
             </Button>
@@ -360,4 +438,4 @@ function LeftOut({ link }: { link: BankLink }) {
       </DialogFooter>
     </>
   );
-}
+};

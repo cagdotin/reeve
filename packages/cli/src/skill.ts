@@ -1,19 +1,27 @@
-import { availableCatalog, CLI_ANNOTATION, type Operation } from "@reeve/contract/catalog";
+import { availableCatalog, CLI_ANNOTATION, CliField } from "@reeve/contract/catalog";
+import type { Operation } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
-import { SchemaAST } from "effect";
+import { Option, Schema, SchemaAST } from "effect";
 
-const firstSentence = (text: string) => text.split(/(?<=\.)\s/)[0]!;
+const decodeCliField = Schema.decodeUnknownOption(CliField);
 
-/** `reeve accounts close <id>`: the words and the positional arguments of a command. */
+const firstSentence = (text: string) => text.split(/(?<=\.)\s/u)[0] ?? text;
+
 const usage = (operation: Operation) => {
-  if (operation.cli === undefined) return "no command";
+  if (operation.cli === undefined) {
+    return "no command";
+  }
+
   const positionals = Object.entries(operation.input.fields).flatMap(([key, field]) => {
-    const annotation = SchemaAST.resolve(field.ast)?.[CLI_ANNOTATION] as
-      | { readonly positional?: boolean }
-      | undefined;
-    if (annotation?.positional !== true) return [];
+    const annotation = decodeCliField(SchemaAST.resolve(field.ast)?.[CLI_ANNOTATION]);
+
+    if (Option.isNone(annotation) || annotation.value.positional !== true) {
+      return [];
+    }
+
     return [SchemaAST.isOptional(field.ast) ? `[<${key}>]` : `<${key}>`];
   });
+
   return `\`${["reeve", ...operation.cli.command, ...positionals].join(" ")}\``;
 };
 
@@ -27,12 +35,13 @@ const list = operations
   .join("\n");
 
 const examples = operations.flatMap(([, operation]) => operation.cli?.examples ?? []);
+
 const width = Math.max(...examples.map((example) => example.command.length));
+
 const exampleBlock = examples
   .map((example) => `${example.command.padEnd(width)}  # ${example.description}`)
   .join("\n");
 
-/** The agent skill `reeve skills export` writes, so agents know how to use the budget. */
 export const SKILL = `---
 name: reeve
 description: Read and manage the user's personal budget in reeve (accounts, transactions, categories, the monthly budget, rules, schedules, bank-file imports, reports${FEATURES.purchases ? ", itemized receipts and item prices" : ""}). Use when asked about money, spending, balances, budgeting, bills, subscriptions or transactions${FEATURES.purchases ? ", receipts or what things cost" : ""}.

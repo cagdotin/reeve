@@ -3,14 +3,16 @@ import { today } from "@reeve/contract/rules";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState } from "react";
+import type { ReactNode } from "react";
 import { Page } from "@/components/page";
 import { ScopeNote } from "@/components/scope-note";
 import { Facets, FacetSelect } from "@/components/facets";
 import { FilterBar, RangeChoice, SelectionActions } from "@/components/insights/filter-bar";
 import { TableEmpty } from "@/components/insights/table";
 import { useChoices } from "@/components/reports/choices";
-import { RuleDialogs, RuleMatches, type RuleRequest } from "@/components/rules/rule-dialogs";
+import { RuleDialogs, RuleMatches } from "@/components/rules/rule-dialogs";
+import type { RuleRequest } from "@/components/rules/rule-dialogs";
 import { usePaneLeave } from "@/components/split-panel";
 import { RuleEditor } from "@/components/rules/rule-editor";
 import { RuleAlerts } from "@/components/rules/rule-suggestions";
@@ -26,7 +28,8 @@ import {
 } from "@/lib/account-scope";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import { facetCount, type FacetValue } from "@/lib/facets";
+import { facetCount } from "@/lib/facets";
+import type { FacetValue } from "@/lib/facets";
 import { nextSort, rangeStart, toggled } from "@/lib/insights";
 import {
   DEFAULT_MONTHS,
@@ -40,20 +43,78 @@ import {
   ruleFilterGroups,
   ruleSentence,
   sortRules,
-  type RuleSort,
 } from "@/lib/rules";
+import type { RuleSort } from "@/lib/rules";
 
-/** A rules filter in the address, so a payee can link to its rules. */
 const validateRulesSearch = (
   search: Record<string, unknown>,
-): { payee?: ReadonlyArray<string>; account?: string } => {
-  const payee = search["payee"];
-  return {
-    ...validateScopeSearch(search),
-    ...(Array.isArray(payee)
-      ? { payee: payee.filter((each): each is string => typeof each === "string") }
-      : {}),
+): { payee?: readonly string[]; account?: string } => {
+  const { payee } = search;
+
+  return Array.isArray(payee)
+    ? {
+        ...validateScopeSearch(search),
+        payee: payee.filter((each): each is string => typeof each === "string"),
+      }
+    : { ...validateScopeSearch(search) };
+};
+
+const RulesPage = () => {
+  const { id: book } = useBook();
+  const [months, setMonths] = useState<number | null>(DEFAULT_MONTHS);
+  const since = months === null ? undefined : rangeStart(today(), months);
+  const scope = useAccountScope();
+
+  const overview = useQuery({
+    ...bookQuery(
+      book,
+      "rule_activity",
+      since === undefined ? { ...scopeInput(scope) } : { ...scopeInput(scope), since },
+    ),
+    placeholderData: keepPreviousData,
+  });
+
+  const [pane, setPane] = useState<RulePane | null>(null);
+  const leave = usePaneLeave();
+
+  const openPane = (next: RulePane | null) => {
+    leave(() => {
+      setPane(next);
+    });
   };
+
+  const account = scopedAccount(scope);
+
+  return (
+    <Page
+      width="window"
+      title="Rules"
+      query={overview}
+      actions={
+        <Button
+          variant="ghost"
+          disabled={overview.data === undefined}
+          onClick={() => {
+            openPane({ kind: "edit", rule: account === undefined ? {} : draftForAccount(account) });
+          }}
+        >
+          <PlusIcon />
+          New rule
+        </Button>
+      }
+    >
+      {(data) => (
+        <RulesContent
+          overview={data}
+          since={since}
+          months={months}
+          onMonths={setMonths}
+          pane={pane}
+          onPane={openPane}
+        />
+      )}
+    </Page>
+  );
 };
 
 export const Route = createFileRoute("/rules")({
@@ -65,21 +126,22 @@ type RulePane =
   | { readonly kind: "edit"; readonly rule: Partial<Rule> }
   | { readonly kind: "matches"; readonly rule: RuleActivity };
 
-/** Under a scope, a rule that could act here but never has. */
 const isIdle = (rule: RuleActivity) => rule.everyAccount && rule.totalMatches === 0;
 
-const useFoldedRules = (rules: ReadonlyArray<RuleActivity>, folding: boolean) => {
+const useFoldedRules = (rules: readonly RuleActivity[], folding: boolean) => {
   const [unfolded, setUnfolded] = useState(false);
   const idle = folding && !unfolded ? rules.filter(isIdle).length : 0;
+
   return {
     listed: idle === 0 ? rules : rules.filter((rule) => !isIdle(rule)),
     folded: idle,
-    unfold: () => setUnfolded(true),
+    unfold: () => {
+      setUnfolded(true);
+    },
   };
 };
 
-/** The search, filters, selection's actions and range, which stick above the rows. */
-function RuleFilterBar({
+const RuleFilterBar = ({
   rules,
   choices,
   names,
@@ -94,7 +156,7 @@ function RuleFilterBar({
   onMonths,
   head,
 }: {
-  rules: ReadonlyArray<RuleActivity>;
+  rules: readonly RuleActivity[];
   choices: ReturnType<typeof useChoices>["choices"];
   names: Names;
   query: string;
@@ -107,9 +169,10 @@ function RuleFilterBar({
   months: number | null;
   onMonths: (months: number | null) => void;
   head: ReactNode;
-}) {
+}) => {
   const groups = ruleFilterGroups(rules, choices, names);
   const payeeGroup = groups.find((group) => group.id === "payee");
+
   return (
     <FilterBar
       testId="rule-filters"
@@ -124,7 +187,7 @@ function RuleFilterBar({
       {payeeGroup !== undefined && (
         <FacetSelect
           group={payeeGroup}
-          value={filters["payee"] ?? []}
+          value={filters.payee ?? []}
           onValueChange={(payees) => {
             const { payee: _payee, ...rest } = filters;
             onFilters(payees.length === 0 ? rest : { ...rest, payee: payees });
@@ -139,10 +202,9 @@ function RuleFilterBar({
       {selected > 0 && <SelectionActions count={selected} onDelete={onDelete} />}
     </FilterBar>
   );
-}
+};
 
-/** The page once its numbers are here: everything it filters, selects and opens. */
-function RulesContent({
+const RulesContent = ({
   overview,
   since,
   months,
@@ -156,7 +218,7 @@ function RulesContent({
   onMonths: (months: number | null) => void;
   pane: RulePane | null;
   onPane: (pane: RulePane | null) => void;
-}) {
+}) => {
   const { id: book, format } = useBook();
   const { names, choices } = useChoices(book);
   const { payee } = Route.useSearch();
@@ -172,6 +234,7 @@ function RulesContent({
   const monthNames = overview.months.map((each) => each.month);
   const narrowed = query.trim() !== "" || facetCount(filters) > 0;
   const { listed, folded, unfold } = useFoldedRules(rules, scope !== "all" && !narrowed);
+
   const shown = sortRules(
     listed.filter(
       (rule) =>
@@ -182,6 +245,7 @@ function RulesContent({
     names,
     format,
   );
+
   const selected = shown.filter((rule) => chosen.has(rule.id));
 
   return (
@@ -190,7 +254,9 @@ function RulesContent({
         overview={overview}
         filters={filters}
         onFilters={setFilters}
-        onPayee={(id, category) => onPane({ kind: "edit", rule: draftForPayee(id, category) })}
+        onPayee={(id, category) => {
+          onPane({ kind: "edit", rule: draftForPayee(id, category) });
+        }}
       />
       <AccountSuggestions />
       <ScopeNote>
@@ -207,17 +273,23 @@ function RulesContent({
         filters={filters}
         onFilters={setFilters}
         selected={selected.length}
-        onDelete={() => setRequest({ kind: "delete", rules: selected })}
+        onDelete={() => {
+          setRequest({ kind: "delete", rules: selected });
+        }}
         shown={shown.length}
         months={months}
         onMonths={onMonths}
         head={
           <RulesHeader
             sort={sort}
-            onSort={(key) => setSort(nextSort(sort, key, DESCENDING_FIRST))}
+            onSort={(key) => {
+              setSort(nextSort(sort, key, DESCENDING_FIRST));
+            }}
             allSelected={shown.length > 0 && selected.length === shown.length}
             someSelected={selected.length > 0}
-            onSelectAll={(all) => setChosen(new Set(all ? shown.map((rule) => rule.id) : []))}
+            onSelectAll={(all) => {
+              setChosen(new Set(all ? shown.map((rule) => rule.id) : []));
+            }}
           />
         }
       />
@@ -236,11 +308,21 @@ function RulesContent({
             names={names}
             since={since}
             selected={chosen.has(rule.id)}
-            onSelect={() => setChosen(toggled(chosen, rule.id))}
-            onEdit={() => onPane({ kind: "edit", rule })}
-            onDuplicate={() => onPane({ kind: "edit", rule: duplicateDraft(rule) })}
-            onMatches={() => onPane({ kind: "matches", rule })}
-            onDelete={() => setRequest({ kind: "delete", rules: [rule] })}
+            onSelect={() => {
+              setChosen(toggled(chosen, rule.id));
+            }}
+            onEdit={() => {
+              onPane({ kind: "edit", rule });
+            }}
+            onDuplicate={() => {
+              onPane({ kind: "edit", rule: duplicateDraft(rule) });
+            }}
+            onMatches={() => {
+              onPane({ kind: "matches", rule });
+            }}
+            onDelete={() => {
+              setRequest({ kind: "delete", rules: [rule] });
+            }}
           />
         </Fragment>
       ))}
@@ -264,71 +346,35 @@ function RulesContent({
       <RuleEditor
         rule={editing}
         open={editing !== null}
-        onOpenChange={(open) => !open && onPane(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            onPane(null);
+          }
+        }}
         choices={choices}
         names={names}
         rules={rules}
         schedule={rules.find((rule) => rule.id === editing?.id)?.schedule ?? null}
       />
       {pane?.kind === "matches" && (
-        <RuleMatches rule={pane.rule} names={names} onClose={() => onPane(null)} />
+        <RuleMatches
+          rule={pane.rule}
+          names={names}
+          onClose={() => {
+            onPane(null);
+          }}
+        />
       )}
       <RuleDialogs
         request={request}
         names={names}
-        onClose={() => setRequest(null)}
-        onDeleted={() => setChosen(new Set())}
+        onClose={() => {
+          setRequest(null);
+        }}
+        onDeleted={() => {
+          setChosen(new Set());
+        }}
       />
     </>
   );
-}
-
-function RulesPage() {
-  const { id: book } = useBook();
-  const [months, setMonths] = useState<number | null>(DEFAULT_MONTHS);
-  const since = months === null ? undefined : rangeStart(today(), months);
-  const scope = useAccountScope();
-  const overview = useQuery({
-    ...bookQuery(book, "rule_activity", {
-      ...scopeInput(scope),
-      ...(since === undefined ? {} : { since }),
-    }),
-    placeholderData: keepPreviousData,
-  });
-
-  const [pane, setPane] = useState<RulePane | null>(null);
-  const leave = usePaneLeave();
-  const openPane = (next: RulePane | null) => leave(() => setPane(next));
-  const account = scopedAccount(scope);
-
-  return (
-    <Page
-      width="window"
-      title="Rules"
-      query={overview}
-      actions={
-        <Button
-          variant="ghost"
-          disabled={overview.data === undefined}
-          onClick={() =>
-            openPane({ kind: "edit", rule: account === undefined ? {} : draftForAccount(account) })
-          }
-        >
-          <PlusIcon />
-          New rule
-        </Button>
-      }
-    >
-      {(data) => (
-        <RulesContent
-          overview={data}
-          since={since}
-          months={months}
-          onMonths={setMonths}
-          pane={pane}
-          onPane={openPane}
-        />
-      )}
-    </Page>
-  );
-}
+};

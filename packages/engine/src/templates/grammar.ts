@@ -1,7 +1,3 @@
-/**
- * Actual's template grammars (`goal-template.pegjs`, `cleanup-template.pegjs`), rule for rule,
- * on the engine in `peg.ts`: the same accepted language, values and error messages.
- */
 import {
   alt,
   any,
@@ -18,22 +14,23 @@ import {
   star,
   text,
   where,
-  type Parser,
 } from "./peg.ts";
+import type { Parser } from "./peg.ts";
 import type { Limit, Template } from "./types.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Goal templates
-// ---------------------------------------------------------------------------------------------
+const _ = named("whitespace", text(star(cls(/[ \t]/u, "[ \\t]"))));
 
-const _ = named("whitespace", text(star(cls(/[ \t]/, "[ \\t]"))));
-const d = named("digit", cls(/[0-9]/, "[0-9]"));
+const d = named("digit", cls(/[0-9]/u, "[0-9]"));
+
 const number = named("number", text(plus(d)));
-const positive = text(seq(cls(/[1-9]/, "[1-9]"), star(cls(/[0-9]/, "[0-9]"))));
+
+const positive = text(seq(cls(/[1-9]/u, "[1-9]"), star(cls(/[0-9]/u, "[0-9]"))));
+
 const currencySymbol = named(
   "currency symbol",
   where(any, (symbol) => /\p{Sc}/u.test(symbol)),
 );
+
 const amount = named(
   "amount",
   map(
@@ -45,6 +42,7 @@ const amount = named(
     ([, , value]) => +value,
   ),
 );
+
 const percent = named(
   "percentage",
   map(
@@ -52,40 +50,59 @@ const percent = named(
     ([value]) => value,
   ),
 );
+
 const year = named("year", text(seq(d, d, d, d)));
+
 const month = named("month", text(seq(year, lit("-"), d, d)));
+
 const day = named("day", text(seq(d, d)));
+
 const date = text(seq(month, lit("-"), day));
 
 const by = lit("by", true);
+
 const of = lit("of", true);
+
 const repeatEvery = seq(lit("repeat", true), _, lit("every", true));
+
 const starting = lit("starting", true);
+
 const upTo = seq(lit("up", true), _, lit("to", true));
+
 const hold = map(lit("hold", true), () => true);
+
 const schedule = lit("schedule", true);
+
 const full = map(seq(lit("full", true), _), () => true);
+
 const priority = map(seq(lit("-", true), number), ([, value]) => value);
+
 const remainder = map(
   seq(lit("remainder", true), opt(_), opt(positive)),
   ([, , weight]) => +(weight ?? 0) || 1,
 );
+
 const template = map(seq(lit("#template"), opt(priority)), ([, value]) => ({
   priority: +(value ?? 0),
   directive: "template" as const,
 }));
+
 const goal = map(lit("#goal", true), () => "goal" as const);
 
 const increaseOrDecrease = alt(lit("increase", true), lit("decrease", true));
+
 const decimal = text(seq(plus(d), opt(seq(lit("."), opt(plus(d))))));
+
 const percentOrNumber = alt<{ value: string; type: "percent" | "fixed" }>(
   map(seq(decimal, opt(_), lit("%")), ([value]) => ({ value, type: "percent" })),
   map(decimal, (value) => ({ value, type: "fixed" })),
 );
+
 const modifier = map(seq(increaseOrDecrease, _, percentOrNumber), ([op, , value]) => ({
   adjustment: (op.toLowerCase() === "increase" ? 1 : -1) * +value.value,
   adjustmentType: value.type,
 }));
+
 const modifiers = map(seq(_, lit("["), modifier, lit("]")), ([, , value]) => value);
 
 const repeat = named(
@@ -130,7 +147,11 @@ const percentOf = alt(
   map(seq(percent, _, of, _), ([value]) => ({ percent: value, prev: false })),
 );
 
-type Period = { period: "day" | "week" | "month" | "year"; amount: number };
+interface Period {
+  period: "day" | "week" | "month" | "year";
+  amount: number;
+}
+
 const periodCount = alt<Period>(
   map(lit("day", true), () => ({ period: "day", amount: 1 })),
   map(seq(positive, _, lit("days", true), _), ([n]) => ({ period: "day", amount: +n })),
@@ -147,18 +168,19 @@ const spendFrom = map(
 );
 
 const startsModifier = seq(lit("["), increaseOrDecrease);
+
 const rawScheduleName = map(
   text(
     seq(
       not(startsModifier),
-      cls(/[^ \t\r\n]/, "[^ \\t\\r\\n]"),
-      star(seq(not(seq(_, startsModifier)), cls(/[^\r\n]/, "[^\\r\\n]"))),
+      cls(/[^ \t\r\n]/u, "[^ \\t\\r\\n]"),
+      star(seq(not(seq(_, startsModifier)), cls(/[^\r\n]/u, "[^\\r\\n]"))),
     ),
   ),
   (value) => value.trim(),
 );
 
-const name = named("Name", text(plus(cls(/[^\r\n\t]/, "[^\\r\\n\\t]"))));
+const name = named("Name", text(plus(cls(/[^\r\n\t]/u, "[^\\r\\n\\t]"))));
 
 const expr: Parser<Template> = alt<Template>(
   map(seq(template, _, percentOf, name), ([t, , p, category]) => ({
@@ -185,7 +207,7 @@ const expr: Parser<Template> = alt<Template>(
     seq(template, _, amount, _, by, _, month, opt(spendFrom), opt(seq(_, repeatEvery, _, repeat))),
     ([t, , value, , , , target, from, rep]) =>
       ({
-        type: from ? "spend" : "by",
+        type: from !== null && from !== "" ? "spend" : "by",
         amount: value,
         month: target,
         ...(rep ? rep[3] : {}),
@@ -265,12 +287,7 @@ const expr: Parser<Template> = alt<Template>(
   })),
 );
 
-/** Parses one `#template` or `#goal` line, or throws a `TemplateSyntaxError`. */
 export const parseTemplate = (line: string): Template => run(expr, line);
-
-// ---------------------------------------------------------------------------------------------
-// Cleanup templates
-// ---------------------------------------------------------------------------------------------
 
 export interface CleanupLine {
   readonly type: "source" | "sink" | null;
@@ -279,14 +296,20 @@ export interface CleanupLine {
 }
 
 const space = named("space", plus(lit(" ")));
-const digit = named("digit", cls(/[0-9]/, "[0-9]"));
+
+const digit = named("digit", cls(/[0-9]/u, "[0-9]"));
+
 const weight = named(
   "weight",
   map(text(plus(digit)), (value) => +value),
 );
+
 const source = lit("source");
+
 const sink = lit("sink");
+
 const sourceGroup = named("Name", text(star(seq(not(lit(" source")), any))));
+
 const sinkGroup = named("Name", text(star(seq(not(lit(" sink")), any))));
 
 const inner = alt<CleanupLine>(
@@ -317,5 +340,4 @@ const cleanup = map(
   ([, , value]) => value,
 );
 
-/** Parses one `#cleanup` line, or throws a `TemplateSyntaxError`. */
 export const parseCleanup = (line: string): CleanupLine => run(cleanup, line);

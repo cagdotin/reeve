@@ -11,16 +11,23 @@ import { useBook } from "@/lib/book";
 import type { PurchaseSort, PurchaseSortKey } from "@/lib/products";
 import { UNIT_LABELS } from "@/lib/receipts";
 import { UnitPrice } from "./unit-price";
+import { inBackground } from "@/lib/background";
 
 const DATE = "w-22 shrink-0 tabular-nums";
+
 const STORE = "min-w-0 flex-1 truncate";
+
 const KIND = "w-40 shrink-0 truncate @max-3xl:hidden";
+
 const QUANTITY = "flex w-18 shrink-0 justify-end tabular-nums @max-lg:hidden";
+
 const PAID = "flex w-20 shrink-0 justify-end tabular-nums @max-lg:hidden";
+
 const PER = "flex w-24 shrink-0 justify-end truncate";
+
 const OPTIONS = "flex w-6 shrink-0 justify-center";
 
-export function PurchasesHeader({
+export const PurchasesHeader = ({
   sort,
   onSort,
   kinds,
@@ -28,8 +35,9 @@ export function PurchasesHeader({
   sort: PurchaseSort;
   onSort: (key: PurchaseSortKey) => void;
   kinds: boolean;
-}) {
+}) => {
   const shared = { sort, onSort };
+
   return (
     <div className={TABLE_HEAD}>
       <span className={DATE}>
@@ -57,9 +65,9 @@ export function PurchasesHeader({
       <span className={OPTIONS} />
     </div>
   );
-}
+};
 
-export function PurchaseRow({
+export const PurchaseRow = ({
   point,
   unit,
   kind,
@@ -67,13 +75,13 @@ export function PurchaseRow({
 }: {
   point: PricePoint;
   unit: Unit;
-  /** The kind it is, when not the product itself. */
   kind: string | undefined;
   kinds: boolean;
-}) {
+}) => {
   const { id: book, formatDay } = useBook();
   const navigate = useNavigate();
   const assign = useBookMutation(book, "assign_line_product");
+
   return (
     <div className={cn(TABLE_ROW, "h-9")}>
       <Link
@@ -110,17 +118,23 @@ export function PurchaseRow({
       <span className={OPTIONS}>
         <RowMenu label={`Purchase of ${formatDay(point.date)} options`}>
           <MenuItem
-            onClick={() =>
-              void navigate({
-                to: "/receipts/$receipt",
-                params: { receipt: point.receiptId },
-              })
-            }
+            onClick={() => {
+              inBackground(
+                navigate({
+                  to: "/receipts/$receipt",
+                  params: { receipt: point.receiptId },
+                }),
+              );
+            }}
           >
             <ReceiptTextIcon />
             Open receipt
           </MenuItem>
-          <MenuItem onClick={() => assign.mutate({ line: point.lineId, productId: null })}>
+          <MenuItem
+            onClick={() => {
+              assign.mutate({ line: point.lineId, productId: null });
+            }}
+          >
             <UnlinkIcon />
             Not this product
           </MenuItem>
@@ -128,4 +142,4 @@ export function PurchaseRow({
       </span>
     </div>
   );
-}
+};

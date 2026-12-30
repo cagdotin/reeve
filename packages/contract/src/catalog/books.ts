@@ -9,7 +9,8 @@ import {
   NumberFormat,
   StorageError,
 } from "../domain.ts";
-import { BookField, cli, inBook, type Operation } from "../operation.ts";
+import { BookField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 
 export const books = {
   list_books: {

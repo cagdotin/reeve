@@ -1,5 +1,4 @@
 import type { CrossoverReport } from "@reeve/contract/catalog";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
 import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { slot, useChartTheme } from "./chart-theme";
 import { ChartBox, ChartLegend } from "./chart-parts";
@@ -7,11 +6,7 @@ import { categoryAxis, gridProps, valueAxis } from "./axes";
 import { seriesTooltip } from "./series-tooltip";
 import { intervalLabel } from "./meta";
 
-/**
- * Monthly investment income at the safe withdrawal rate against monthly expenses; the projected
- * months are dashed, and the month income first covers expenses is marked.
- */
-export function CrossoverGraph({
+export const CrossoverGraph = ({
   report,
   compact = false,
   fetching,
@@ -21,13 +16,15 @@ export function CrossoverGraph({
   compact?: boolean | undefined;
   fetching?: boolean | undefined;
   className?: string | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
   const lastActual = report.points.findLastIndex((point) => !point.isProjection);
+
   const data = report.points.map((point, index) => {
     const actual = index <= lastActual;
     const projected = index >= lastActual;
     const expenses = point.adjustedExpenses ?? point.expenses;
+
     return {
       month: point.month,
       income: actual ? point.investmentIncome : null,
@@ -36,6 +33,7 @@ export function CrossoverGraph({
       expensesProjected: projected ? expenses : null,
     };
   });
+
   const names = compact
     ? { income: "Investment income", expenses: "Expenses" }
     : {
@@ -44,12 +42,14 @@ export function CrossoverGraph({
         incomeProjected: "Projected income",
         expensesProjected: "Projected expenses",
       };
+
   const lineProps = {
     type: "monotone" as const,
     strokeWidth: 2,
     dot: false,
     isAnimationActive: false,
   };
+
   return (
     <div className={className ?? "grid h-80 grid-rows-[auto_1fr] gap-2"}>
       {compact ? (
@@ -111,4 +111,4 @@ export function CrossoverGraph({
       </ChartBox>
     </div>
   );
-}
+};

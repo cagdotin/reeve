@@ -8,20 +8,16 @@ export interface RankedBar {
   readonly id: string;
   readonly label: string;
   readonly value: number;
-  /** The value as the row shows it. */
   readonly shown: string;
-  /** What the accessible name says for the value, when `shown` is not enough. */
   readonly spoken?: string;
-  /** The same thing in the period before, marked with a tick. */
   readonly previous?: number;
   readonly title?: string;
-  /** A richer hover than `title`, in a tooltip. */
   readonly tooltip?: ReactNode;
   readonly active: boolean;
   readonly onClick: () => void;
 }
 
-function BarRow({
+const BarRow = ({
   bar,
   most,
   color,
@@ -29,8 +25,9 @@ function BarRow({
   bar: RankedBar;
   most: number;
   color?: string | undefined;
-}) {
+}) => {
   const previous = bar.previous ?? 0;
+
   const button = {
     type: "button",
     "aria-pressed": bar.active,
@@ -42,6 +39,7 @@ function BarRow({
     ),
     onClick: bar.onClick,
   } as const;
+
   const contents = (
     <>
       <span className="truncate">{bar.label}</span>
@@ -61,24 +59,27 @@ function BarRow({
       <span className="text-right font-medium tabular-nums">{bar.shown}</span>
     </>
   );
-  if (bar.tooltip === undefined)
+
+  if (bar.tooltip === undefined) {
     return (
       <button {...button} title={bar.title}>
         {contents}
       </button>
     );
+  }
+
   return (
     <Tooltip>
       <TooltipTrigger render={<button {...button} />}>{contents}</TooltipTrigger>
       <TooltipPopup>{bar.tooltip}</TooltipPopup>
     </Tooltip>
   );
-}
+};
 
-/** Label, bar on one baseline, value; a row narrows the page to it. */
-export function RankedBars({ bars }: { bars: ReadonlyArray<RankedBar> }) {
+export const RankedBars = ({ bars }: { bars: readonly RankedBar[] }) => {
   const theme = useChartTheme();
   const most = Math.max(1, ...bars.map((bar) => Math.max(bar.value, bar.previous ?? 0)));
+
   return (
     <ol className="grid gap-px">
       {bars.map((bar) => (
@@ -88,4 +89,4 @@ export function RankedBars({ bars }: { bars: ReadonlyArray<RankedBar> }) {
       ))}
     </ol>
   );
-}
+};

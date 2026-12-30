@@ -1,8 +1,8 @@
-/** Projections: the balance forecast and Monte Carlo dashboard widgets' reports. */
 import { Schema } from "effect";
 import { monteCarloPlanFields } from "./monte-carlo-plan.ts";
 import { Amount, Day, Id } from "../domain.ts";
-import { BookField, inBook, type Operation } from "../operation.ts";
+import { BookField, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 import {
   ConditionsOp,
   MonthOrDay,
@@ -12,14 +12,9 @@ import {
   scopeField,
 } from "./reports.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Balance forecast
-// ---------------------------------------------------------------------------------------------
-
 export const ForecastGranularity = Schema.Literals(["Daily", "Monthly"]);
 
-/** A line of a forecast comparison, as Actual's `ForecastSeries`. */
-export const ForecastSeries = Schema.Struct({
+const ForecastSeriesSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   accounts: Schema.optionalKey(Schema.Array(Id)).annotate({
@@ -27,12 +22,14 @@ export const ForecastSeries = Schema.Struct({
   }),
   conditions: Schema.Array(ReportCondition),
   conditionsOp: ConditionsOp,
-});
-export type ForecastSeries = typeof ForecastSeries.Type;
+}).annotate({ description: "A line of a forecast comparison, as Actual's `ForecastSeries`." });
+
+export type ForecastSeries = typeof ForecastSeriesSchema.Type;
+
+export { ForecastSeriesSchema as ForecastSeries };
 
 const ChartPoint = Schema.Struct({
-  /** A day for daily points, a month for monthly ones. */
-  date: MonthOrDay,
+  date: MonthOrDay.annotate({ description: "A day for daily points, a month for monthly ones." }),
   balance: Amount,
 });
 
@@ -45,7 +42,7 @@ const ForecastContributor = Schema.Struct({
   isAccountless: Schema.Boolean,
 });
 
-export const BalanceForecastReport = Schema.Struct({
+const BalanceForecastReportSchema = Schema.Struct({
   start: MonthOrDay,
   end: MonthOrDay,
   granularity: ForecastGranularity,
@@ -53,25 +50,32 @@ export const BalanceForecastReport = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
       id: Schema.String,
-      /** Empty for the single line of a widget without a comparison. */
-      name: Schema.String,
-      /** The key of the line's balance in `chartData`: `balance`, `series1`, `series2`… */
-      dataKey: Schema.String,
+      name: Schema.String.annotate({
+        description: "Empty for the single line of a widget without a comparison.",
+      }),
+      dataKey: Schema.String.annotate({
+        description:
+          "The key of the line's balance in `chartData`: `balance`, `series1`, `series2`…",
+      }),
       points: Schema.Array(ChartPoint),
       endingPoint: Schema.NullOr(ChartPoint),
       lowestPoint: Schema.NullOr(ChartPoint),
     }),
   ),
-  /** One row per date, with each line's balance under its `dataKey`; a line without data is absent. */
   chartData: Schema.Array(
     Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number])),
-  ),
-  /** Where the first line crosses zero, as a percentage from the top of its range; null when it doesn't. */
-  zeroCrossingOffset: Schema.NullOr(Schema.Number),
+  ).annotate({
+    description:
+      "One row per date, with each line's balance under its `dataKey`; a line without data is absent.",
+  }),
+  zeroCrossingOffset: Schema.NullOr(Schema.Number).annotate({
+    description:
+      "Where the first line crosses zero, as a percentage from the top of its range; null when it doesn't.",
+  }),
   hasNegativeBalance: Schema.Boolean,
-  /** Scheduled occurrences in the range, each counted once. */
-  scheduledOccurrences: Schema.Int,
-  /** What drives a single-line schedules forecast; null for a comparison or a tracking budget. */
+  scheduledOccurrences: Schema.Int.annotate({
+    description: "Scheduled occurrences in the range, each counted once.",
+  }),
   contributors: Schema.NullOr(
     Schema.Struct({
       openingBalance: Amount,
@@ -82,17 +86,20 @@ export const BalanceForecastReport = Schema.Struct({
       outflows: Schema.Array(ForecastContributor),
       internalTransferCount: Schema.Int,
     }),
-  ),
+  ).annotate({
+    description:
+      "What drives a single-line schedules forecast; null for a comparison or a tracking budget.",
+  }),
   forecastStartDate: Day,
   forecastEndDate: Day,
 });
-export type BalanceForecastReport = typeof BalanceForecastReport.Type;
 
-// ---------------------------------------------------------------------------------------------
-// Monte Carlo
-// ---------------------------------------------------------------------------------------------
+export type BalanceForecastReport = typeof BalanceForecastReportSchema.Type;
+
+export { BalanceForecastReportSchema as BalanceForecastReport };
 
 export { monteCarloPlanFields } from "./monte-carlo-plan.ts";
+
 const Band = Schema.Struct({
   year: Schema.Int,
   p5: Schema.Number,
@@ -105,9 +112,11 @@ const Band = Schema.Struct({
   p90: Schema.Number,
 });
 
-export const MonteCarloReport = Schema.Struct({
-  /** The plan as simulated: every default filled, linked pots at their account's balance. */
-  config: Schema.Struct(monteCarloPlanFields),
+const MonteCarloReportSchema = Schema.Struct({
+  config: Schema.Struct(monteCarloPlanFields).annotate({
+    description:
+      "The plan as simulated: every default filled, linked pots at their account's balance.",
+  }),
   successRate: Schema.Number,
   percentileBands: Schema.Array(Band),
   depletionHistogram: Schema.Array(Schema.Struct({ year: Schema.Int, count: Schema.Int })),
@@ -119,17 +128,23 @@ export const MonteCarloReport = Schema.Struct({
   latestDepletionYear: Schema.NullOr(Schema.Number),
   worstRunPath: Schema.Array(Schema.Number),
   endingBalances: Schema.Array(Schema.Number),
-  /** -1 for a simulation that lasted the whole horizon. */
-  depletionYearBySimulation: Schema.Array(Schema.Int),
+  depletionYearBySimulation: Schema.Array(Schema.Int).annotate({
+    description: "-1 for a simulation that lasted the whole horizon.",
+  }),
   totalWithdrawnBySimulation: Schema.Array(Schema.Number),
-  /** Every simulation index, the worst outcome first. */
-  rankedRuns: Schema.Array(Schema.Int),
-  /** Year by year rows of the simulation `captureRunDetail` names. */
-  runDetail: Schema.optionalKey(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
+  rankedRuns: Schema.Array(Schema.Int).annotate({
+    description: "Every simulation index, the worst outcome first.",
+  }),
+  runDetail: Schema.optionalKey(
+    Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+  ).annotate({ description: "Year by year rows of the simulation `captureRunDetail` names." }),
   simulationCount: Schema.Int,
   horizonYears: Schema.Int,
 });
-export type MonteCarloReport = typeof MonteCarloReport.Type;
+
+export type MonteCarloReport = typeof MonteCarloReportSchema.Type;
+
+export { MonteCarloReportSchema as MonteCarloReport };
 
 export const projections = {
   balance_forecast_report: {
@@ -153,13 +168,13 @@ export const projections = {
       }),
       ...filterFields,
       source: Schema.optionalKey(Schema.Literals(["schedules", "tracking-budget"])),
-      series: Schema.optionalKey(Schema.Array(ForecastSeries)).annotate({
+      series: Schema.optionalKey(Schema.Array(ForecastSeriesSchema)).annotate({
         description:
           "Lines to compare, each with its own accounts and conditions (replacing accounts and conditions); up to four",
       }),
       ...scopeField,
     }),
-    success: BalanceForecastReport,
+    success: BalanceForecastReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/balance-forecast" },
     cli: { command: ["reports", "balance-forecast"], description: "Forecast balances" },
@@ -180,7 +195,7 @@ export const projections = {
           "Show amounts in today's money, deflated by the plan's inflation; true by default",
       }),
     }),
-    success: MonteCarloReport,
+    success: MonteCarloReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/monte-carlo" },
     cli: { command: ["reports", "monte-carlo"], description: "Simulate retirement outcomes" },

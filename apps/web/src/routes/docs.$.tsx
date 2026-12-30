@@ -7,7 +7,8 @@ import { Page } from "@/components/page";
 import { SectionTitle, SidebarLayerList } from "@/components/section-sidebar";
 import { BottomSheet } from "@/components/mobile/bottom-sheet";
 import { headingId } from "@/lib/doc-headings";
-import { type Doc, docBySlug, docLabel, docTree } from "@/lib/docs";
+import { docBySlug, docLabel, docTree } from "@/lib/docs";
+import type { Doc } from "@/lib/docs";
 import { Button } from "@reeve/ui/components/button";
 import { useIsMobile } from "@reeve/ui/hooks/use-media-query";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@reeve/ui/components/empty";
@@ -15,16 +16,16 @@ import { cn } from "@reeve/ui/lib/utils";
 
 const LABEL = "Documentation";
 
-export const Route = createFileRoute("/docs/$")({ component: DocsPage });
-
-function DocsPage() {
+const DocsPage = () => {
   const { _splat: slug = "" } = Route.useParams();
   const hash = useLocation({ select: (location) => location.hash });
   const doc = docBySlug(slug);
   const mobile = useIsMobile();
 
   useEffect(() => {
-    if (hash !== "") document.getElementById(hash)?.scrollIntoView();
+    if (hash !== "") {
+      document.querySelector(`#${hash}`)?.scrollIntoView();
+    }
   }, [hash, slug]);
 
   return (
@@ -71,7 +72,9 @@ function DocsPage() {
       )}
     </Page>
   );
-}
+};
+
+export const Route = createFileRoute("/docs/$")({ component: DocsPage });
 
 const CONTENTS_GROUPS = [
   { items: docTree.top.map((doc) => ({ doc, inSection: false })) },
@@ -81,9 +84,9 @@ const CONTENTS_GROUPS = [
   })),
 ];
 
-/** Every document, in the sidebar beside the one being read. */
-function Contents() {
-  const path = useLocation({ select: (location) => location.pathname }).replace(/\/$/, "");
+const Contents = () => {
+  const path = useLocation({ select: (location) => location.pathname }).replace(/\/$/u, "");
+
   return (
     <SidebarLayerList
       title="Docs"
@@ -100,25 +103,34 @@ function Contents() {
       }))}
     />
   );
-}
+};
 
-/** A phone has no room beside the document, so the list is a sheet. */
-function PhoneContents() {
+const PhoneContents = () => {
   const [open, setOpen] = useState(false);
+
   const row = (doc: Doc, inSection: boolean) => (
     <li key={doc.file} className="border-b last:border-b-0">
       <Link
         to={doc.path}
-        onClick={() => setOpen(false)}
+        onClick={() => {
+          setOpen(false);
+        }}
         className="flex min-h-11 items-center px-3 py-2 text-[15px] outline-none active:bg-muted focus-visible:bg-muted"
       >
         {docLabel(doc, inSection)}
       </Link>
     </li>
   );
+
   return (
     <>
-      <Button variant="ghost" className="text-[13px]" onClick={() => setOpen(true)}>
+      <Button
+        variant="ghost"
+        className="text-[13px]"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
         <ListIcon data-icon="inline-start" />
         Contents
       </Button>
@@ -137,4 +149,4 @@ function PhoneContents() {
       </BottomSheet>
     </>
   );
-}
+};

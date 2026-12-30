@@ -22,8 +22,8 @@ import {
   storeGroup,
   topCategories,
   topStores,
-  type ReceiptListState,
 } from "./receipt-pages.ts";
+import type { ReceiptListState } from "./receipt-pages.ts";
 
 const format = (amount: number) => (amount / 100).toFixed(2);
 
@@ -107,6 +107,7 @@ describe("liveStatus", () => {
     payments: [],
     status,
   } as never;
+
   it("follows what is being typed", () => {
     const live = liveStatus(receipt, new Map([["a", 880]]));
     expect(live).toMatchObject({ balanced: false, difference: 120, expectedTotal: 880 });
@@ -150,6 +151,7 @@ describe("listInput", () => {
     sort: DEFAULT_SORT,
     limit: 50,
   };
+
   it("asks for the range, sorted and limited", () => {
     expect(listInput(base)).toEqual({
       from: "2026-08-01",
@@ -182,6 +184,7 @@ describe("listInput", () => {
       query: "  milk ",
       filters: { missing: ["unmatched", "unapplied"], store: ["p1", NO_STORE] },
     });
+
     expect(input).toMatchObject({
       query: "milk",
       unmatched: true,
@@ -271,6 +274,7 @@ describe("attentionItems", () => {
     old: 4,
     oldDays: 30,
   };
+
   const items = attentionItems(attention, format);
   it("says how much is off and how many lines are left", () => {
     expect(items.find((each) => each.id === "off")?.open).toContain("3.40 off");
@@ -299,7 +303,9 @@ describe("the cards", () => {
       receipts: 1,
       recorded: 0,
     });
+
     expect(topStores([store("a", 10), store("b", -5)]).map((each) => each.name)).toEqual(["a"]);
+
     const category = (name: string, spent: number) => ({
       id: name,
       name,
@@ -307,6 +313,7 @@ describe("the cards", () => {
       previous: 0,
       lines: 1,
     });
+
     expect(topCategories([category("x", 0), category("y", 3)]).map((each) => each.name)).toEqual([
       "y",
     ]);
@@ -327,7 +334,7 @@ describe("the cards", () => {
 });
 
 describe("categoryStack", () => {
-  const month = (name: string, parts: Array<[string | null, number]>) => ({
+  const month = (name: string, parts: [string | null, number][]) => ({
     month: name,
     receipts: 1,
     spent: 0,
@@ -339,6 +346,7 @@ describe("categoryStack", () => {
       spent,
     })),
   });
+
   it("keeps the largest five and folds the rest into Other", () => {
     const { legend, months } = categoryStack([
       month("2026-01", [
@@ -351,6 +359,7 @@ describe("categoryStack", () => {
         ["g", 10],
       ]),
     ]);
+
     expect(legend.map((each) => each.name)).toEqual(["A", "B", "C", "D", "E", "Other"]);
     expect(months[0]?.parts.at(-1)).toMatchObject({ name: "Other", spent: 30 });
     expect(months[0]?.total).toBe(280);
@@ -370,6 +379,7 @@ describe("categoryStack", () => {
         ["a", -5],
       ]),
     ]);
+
     expect(months[1]?.parts).toEqual([{ key: "b", name: "B", slot: 1, spent: 20 }]);
     expect(months[0]?.parts.map((each) => each.slot)).toEqual([0, 1]);
   });

@@ -1,13 +1,9 @@
-/** Rules: conditions and actions that change transactions as they are added or imported. */
 import { Schema } from "effect";
 import { Amount, Day, EntryFields, Id, RegisterPage, SplitInput, Transaction } from "../domain.ts";
-import { AccountScopeFields, BookField, IdField, inBook, type Operation } from "../operation.ts";
+import { AccountScopeFields, BookField, IdField, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Rules
-// ---------------------------------------------------------------------------------------------
-
-export const RuleField = Schema.Literals([
+const RuleFieldSchema = Schema.Literals([
   "account",
   "category",
   "category_group",
@@ -24,9 +20,12 @@ export const RuleField = Schema.Literals([
   "reconciled",
   "transfer",
 ]);
-export type RuleField = typeof RuleField.Type;
 
-export const RuleOp = Schema.Literals([
+export type RuleField = typeof RuleFieldSchema.Type;
+
+export { RuleFieldSchema as RuleField };
+
+const RuleOpSchema = Schema.Literals([
   "is",
   "isNot",
   "oneOf",
@@ -45,25 +44,25 @@ export const RuleOp = Schema.Literals([
   "hasTags",
   "hasAnyTag",
 ]);
-export type RuleOp = typeof RuleOp.Type;
 
-export const RuleCondition = Schema.Struct({
-  field: RuleField,
-  op: RuleOp,
-  /**
-   * An id or ids for account, category, category_group and payee (null for none); a string or
-   * strings for text (`matches` is a regular expression, `hasTags` names `#tags`; counterparty_account
-   * is the other party's IBAN or account number on the bank line, compared without spaces or case,
-   * and never matches a transaction without a bank line); an amount in
-   * minor units, or `{ num1, num2 }` for isbetween (amount_inflow and amount_outflow compare the
-   * size of money in or out); a day, `YYYY-MM` or `YYYY` for `is`, or a `Recurrence` for a
-   * schedule's date; a boolean for cleared, reconciled and transfer.
-   */
-  value: Schema.Unknown,
+export type RuleOp = typeof RuleOpSchema.Type;
+
+export { RuleOpSchema as RuleOp };
+
+const RuleConditionSchema = Schema.Struct({
+  field: RuleFieldSchema,
+  op: RuleOpSchema,
+  value: Schema.Unknown.annotate({
+    description:
+      "An id or ids for account, category, category_group and payee (null for none); a string or strings for text (`matches` is a regular expression, `hasTags` names `#tags`; counterparty_account is the other party's IBAN or account number on the bank line, compared without spaces or case, and never matches a transaction without a bank line); an amount in minor units, or `{ num1, num2 }` for isbetween (amount_inflow and amount_outflow compare the size of money in or out); a day, `YYYY-MM` or `YYYY` for `is`, or a `Recurrence` for a schedule's date; a boolean for cleared, reconciled and transfer.",
+  }),
 });
-export type RuleCondition = typeof RuleCondition.Type;
 
-export const RuleSetField = Schema.Literals([
+export type RuleCondition = typeof RuleConditionSchema.Type;
+
+export { RuleConditionSchema as RuleCondition };
+
+const RuleSetFieldSchema = Schema.Literals([
   "account",
   "category",
   "date",
@@ -75,30 +74,37 @@ export const RuleSetField = Schema.Literals([
   "cleared",
   "transfer_account",
 ]);
-export type RuleSetField = typeof RuleSetField.Type;
 
-export const RuleAction = Schema.Union([
+export type RuleSetField = typeof RuleSetFieldSchema.Type;
+
+export { RuleSetFieldSchema as RuleSetField };
+
+const RuleActionSchema = Schema.Union([
   Schema.Struct({
     op: Schema.Literal("set"),
-    field: RuleSetField,
-    /**
-     * An id for account, category, payee and transfer_account; a name for payee_name, which creates
-     * the payee. transfer_account makes the transaction a transfer to that account.
-     */
-    value: Schema.Unknown,
-    /** A Handlebars template that computes the value from the transaction. */
-    template: Schema.optionalKey(Schema.String),
-    /** A spreadsheet formula (`=...`) that computes the value; amounts read in major units. */
-    formula: Schema.optionalKey(Schema.String),
-    /** Set it on this split line (1 is the first) of the split the rule makes. */
-    splitIndex: Schema.optionalKey(Schema.Int),
+    field: RuleSetFieldSchema,
+    value: Schema.Unknown.annotate({
+      description:
+        "An id for account, category, payee and transfer_account; a name for payee_name, which creates the payee. transfer_account makes the transaction a transfer to that account.",
+    }),
+    template: Schema.optionalKey(Schema.String).annotate({
+      description: "A Handlebars template that computes the value from the transaction.",
+    }),
+    formula: Schema.optionalKey(Schema.String).annotate({
+      description:
+        "A spreadsheet formula (`=...`) that computes the value; amounts read in major units.",
+    }),
+    splitIndex: Schema.optionalKey(Schema.Int).annotate({
+      description: "Set it on this split line (1 is the first) of the split the rule makes.",
+    }),
   }),
   Schema.Struct({
     op: Schema.Literal("set-split-amount"),
-    /** The split line, 1 for the first. */
-    splitIndex: Schema.Int,
-    /** A fixed amount, a percent of what fixed amounts leave, an equal share of the rest, or a formula. */
-    method: Schema.Literals(["fixed-amount", "fixed-percent", "remainder", "formula"]),
+    splitIndex: Schema.Int.annotate({ description: "The split line, 1 for the first." }),
+    method: Schema.Literals(["fixed-amount", "fixed-percent", "remainder", "formula"]).annotate({
+      description:
+        "A fixed amount, a percent of what fixed amounts leave, an equal share of the rest, or a formula.",
+    }),
     value: Schema.optionalKey(Schema.Number),
     formula: Schema.optionalKey(Schema.String),
   }),
@@ -107,107 +113,135 @@ export const RuleAction = Schema.Union([
   Schema.Struct({ op: Schema.Literal("append-notes"), value: Schema.String }),
   Schema.Struct({ op: Schema.Literal("delete-transaction") }),
 ]);
-export type RuleAction = typeof RuleAction.Type;
 
-/** pre runs first (renaming payees), then default, then post. */
-export const RuleStage = Schema.Literals(["pre", "default", "post"]);
-export type RuleStage = typeof RuleStage.Type;
+export type RuleAction = typeof RuleActionSchema.Type;
+
+export { RuleActionSchema as RuleAction };
+
+const RuleStageSchema = Schema.Literals(["pre", "default", "post"]).annotate({
+  description: "pre runs first (renaming payees), then default, then post.",
+});
+
+export type RuleStage = typeof RuleStageSchema.Type;
+
+export { RuleStageSchema as RuleStage };
 
 export const RuleConditionsOp = Schema.Literals(["and", "or"]);
 
-export const Rule = Schema.Struct({
+const RuleSchema = Schema.Struct({
   id: Id,
-  stage: RuleStage,
+  stage: RuleStageSchema,
   conditionsOp: RuleConditionsOp,
-  conditions: Schema.Array(RuleCondition),
-  actions: Schema.Array(RuleAction),
+  conditions: Schema.Array(RuleConditionSchema),
+  actions: Schema.Array(RuleActionSchema),
 });
-export type Rule = typeof Rule.Type;
+
+export type Rule = typeof RuleSchema.Type;
+
+export { RuleSchema as Rule };
 
 const RuleId = IdField("Rule id");
 
-/** How much a rule's conditions match among existing transactions, since no firing is logged. */
-export const RuleActivity = Schema.Struct({
-  ...Rule.fields,
-  /** Its place in the run order, from 1. */
-  position: Schema.Int,
+const RuleActivitySchema = Schema.Struct({
+  ...RuleSchema.fields,
+  position: Schema.Int.annotate({ description: "Its place in the run order, from 1." }),
   schedule: Schema.NullOr(
     Schema.Struct({ id: Id, name: Schema.NullOr(Schema.String), completed: Schema.Boolean }),
   ),
-  /** No account condition limits it, so it can act on any account. */
-  everyAccount: Schema.Boolean,
-  /** Transactions its conditions match in the range; all of them over all time. */
-  matches: Schema.Int,
-  /** Over all time, whatever the range. */
-  totalMatches: Schema.Int,
+  everyAccount: Schema.Boolean.annotate({
+    description: "No account condition limits it, so it can act on any account.",
+  }),
+  matches: Schema.Int.annotate({
+    description: "Transactions its conditions match in the range; all of them over all time.",
+  }),
+  totalMatches: Schema.Int.annotate({ description: "Over all time, whatever the range." }),
   lastMatch: Schema.NullOr(Day),
-  /** Matches in each of the twelve months the overview's `months` lists. */
-  months: Schema.Array(Schema.Int),
-  /** For a rule that sets one category, the categorized matches, and how many carry that one. */
-  categorized: Schema.Int,
+  months: Schema.Array(Schema.Int).annotate({
+    description: "Matches in each of the twelve months the overview's `months` lists.",
+  }),
+  categorized: Schema.Int.annotate({
+    description:
+      "For a rule that sets one category, the categorized matches, and how many carry that one.",
+  }),
   carryingCategory: Schema.Int,
   problems: Schema.Struct({
-    /** Another rule has the same conditions and sets a different category. */
-    conflict: Schema.Boolean,
-    /** Another rule in its stage has the same conditions and the same actions. */
-    duplicate: Schema.Boolean,
-    /** No match in twelve months, and nothing explains that away. */
-    quiet: Schema.Boolean,
-    /** Most of its latest matches carry a different category from the one it sets. */
-    disagrees: Schema.Boolean,
-    /** What it names that is hidden, closed or gone. */
+    conflict: Schema.Boolean.annotate({
+      description: "Another rule has the same conditions and sets a different category.",
+    }),
+    duplicate: Schema.Boolean.annotate({
+      description: "Another rule in its stage has the same conditions and the same actions.",
+    }),
+    quiet: Schema.Boolean.annotate({
+      description: "No match in twelve months, and nothing explains that away.",
+    }),
+    disagrees: Schema.Boolean.annotate({
+      description: "Most of its latest matches carry a different category from the one it sets.",
+    }),
     stale: Schema.Array(
       Schema.Struct({
         state: Schema.Literals(["hidden", "closed", "deleted"]),
         field: Schema.Literals(["account", "category", "category_group", "payee"]),
         name: Schema.NullOr(Schema.String),
       }),
-    ),
+    ).annotate({ description: "What it names that is hidden, closed or gone." }),
   }),
+}).annotate({
+  description:
+    "How much a rule's conditions match among existing transactions, since no firing is logged.",
 });
-export type RuleActivity = typeof RuleActivity.Type;
+
+export type RuleActivity = typeof RuleActivitySchema.Type;
+
+export { RuleActivitySchema as RuleActivity };
 
 const RuleTotals = Schema.Struct({
-  /** Rules with a match. */
-  active: Schema.Int,
-  /** Transactions that could carry a category: no transfers or opening balances. */
-  transactions: Schema.Int,
-  /** Of those, the ones some rule's conditions match. */
-  covered: Schema.Int,
+  active: Schema.Int.annotate({ description: "Rules with a match." }),
+  transactions: Schema.Int.annotate({
+    description: "Transactions that could carry a category: no transfers or opening balances.",
+  }),
+  covered: Schema.Int.annotate({ description: "Of those, the ones some rule's conditions match." }),
   uncategorized: Schema.Int,
 });
 
-export const RuleOverview = Schema.Struct({
-  rules: Schema.Array(RuleActivity),
+const RuleOverviewSchema = Schema.Struct({
+  rules: Schema.Array(RuleActivitySchema),
   summary: Schema.Struct({
     ...RuleTotals.fields,
     previous: Schema.NullOr(RuleTotals),
   }),
   months: Schema.Array(Schema.Struct({ month: Schema.String, ...RuleTotals.fields })),
-  /** Payees most worth a rule: recent transactions that no category rule matches. */
   suggestions: Schema.Array(
     Schema.Struct({
       id: Id,
       name: Schema.String,
-      /** In the last twelve months, not matched by any rule that sets a category. */
-      unmatched: Schema.Int,
+      unmatched: Schema.Int.annotate({
+        description: "In the last twelve months, not matched by any rule that sets a category.",
+      }),
       uncategorized: Schema.Int,
       lastTransaction: Day,
-      /** The category most of its transactions carry; null when none has a clear majority. */
-      category: Schema.NullOr(Id),
+      category: Schema.NullOr(Id).annotate({
+        description:
+          "The category most of its transactions carry; null when none has a clear majority.",
+      }),
       categoryName: Schema.NullOr(Schema.String),
     }),
-  ),
-  /** How many suggestions the book has beyond the ones listed. */
-  suggestionCount: Schema.Int,
-  /** How many of them have uncategorized transactions to clear up. */
-  uncategorizedPayees: Schema.Int,
+  ).annotate({
+    description: "Payees most worth a rule: recent transactions that no category rule matches.",
+  }),
+  suggestionCount: Schema.Int.annotate({
+    description: "How many suggestions the book has beyond the ones listed.",
+  }),
+  uncategorizedPayees: Schema.Int.annotate({
+    description: "How many of them have uncategorized transactions to clear up.",
+  }),
 });
-export type RuleOverview = typeof RuleOverview.Type;
 
-/** A saved rule with the transactions it recategorized. */
-export const SavedRule = Schema.Struct({
-  ...Rule.fields,
+export type RuleOverview = typeof RuleOverviewSchema.Type;
+
+export { RuleOverviewSchema as RuleOverview };
+
+const SavedRuleSchema = Schema.Struct({
+  ...RuleSchema.fields,
   recategorized: Schema.Array(Id).annotate({
     description: "The existing transactions that got the rule's category",
   }),
@@ -215,11 +249,13 @@ export const SavedRule = Schema.Struct({
     description:
       "For a rule that sets a payee: uncategorized transactions it matches that got the category today's rules give them",
   }),
-});
-export type SavedRule = typeof SavedRule.Type;
+}).annotate({ description: "A saved rule with the transactions it recategorized." });
 
-/** What a rule changed on a transaction, with ids as names. */
-export const RuleChange = Schema.Struct({
+export type SavedRule = typeof SavedRuleSchema.Type;
+
+export { SavedRuleSchema as SavedRule };
+
+const RuleChangeSchema = Schema.Struct({
   field: Schema.Literals([
     "payee",
     "imported_payee",
@@ -236,21 +272,37 @@ export const RuleChange = Schema.Struct({
   ]),
   from: Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
   to: Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
-  /** The transaction still carries what the rule set. */
-  holds: Schema.Boolean,
-});
-export type RuleChange = typeof RuleChange.Type;
+  holds: Schema.Boolean.annotate({
+    description: "The transaction still carries what the rule set.",
+  }),
+}).annotate({ description: "What a rule changed on a transaction, with ids as names." });
 
-/** The rules behind one transaction: how it came to be as it is, and what matches it now. */
-export const TransactionRules = Schema.Struct({
-  /** Imported: the replay starts from the bank's line; entered: from the transaction without its category. */
-  origin: Schema.Literals(["imported", "entered"]),
-  /** Each rule that changes the transaction on the replay, in run order, with what it changed. */
-  applied: Schema.Array(Schema.Struct({ rule: Rule, changes: Schema.Array(RuleChange) })),
-  /** The rules whose conditions match the transaction as it is now, in run order. */
-  matching: Schema.Array(Rule),
+export type RuleChange = typeof RuleChangeSchema.Type;
+
+export { RuleChangeSchema as RuleChange };
+
+const TransactionRulesSchema = Schema.Struct({
+  origin: Schema.Literals(["imported", "entered"]).annotate({
+    description:
+      "Imported: the replay starts from the bank's line; entered: from the transaction without its category.",
+  }),
+  applied: Schema.Array(
+    Schema.Struct({ rule: RuleSchema, changes: Schema.Array(RuleChangeSchema) }),
+  ).annotate({
+    description:
+      "Each rule that changes the transaction on the replay, in run order, with what it changed.",
+  }),
+  matching: Schema.Array(RuleSchema).annotate({
+    description: "The rules whose conditions match the transaction as it is now, in run order.",
+  }),
+}).annotate({
+  description:
+    "The rules behind one transaction: how it came to be as it is, and what matches it now.",
 });
-export type TransactionRules = typeof TransactionRules.Type;
+
+export type TransactionRules = typeof TransactionRulesSchema.Type;
+
+export { TransactionRulesSchema as TransactionRules };
 
 const Recategorize = Schema.optionalKey(Schema.Boolean).annotate({
   description:
@@ -261,7 +313,7 @@ const ConditionFields = {
   conditionsOp: Schema.optionalKey(RuleConditionsOp).annotate({
     description: "Whether every condition must hold (and, the default) or any (or)",
   }),
-  conditions: Schema.optionalKey(Schema.Array(RuleCondition)),
+  conditions: Schema.optionalKey(Schema.Array(RuleConditionSchema)),
 };
 
 export const rules = {
@@ -275,7 +327,7 @@ export const rules = {
         description: "Only rules whose conditions or actions name this payee id",
       }),
     }),
-    success: Schema.Array(Rule),
+    success: Schema.Array(RuleSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/rules" },
     cli: { command: ["rules", "list"], aliases: ["ls"], description: "List rules in run order" },
@@ -291,7 +343,7 @@ export const rules = {
         description: "Count matches on or after this day, against as many days before it",
       }),
     }),
-    success: RuleOverview,
+    success: RuleOverviewSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/rules/activity" },
     cli: { command: ["rules", "activity"], description: "Show how rules do" },
@@ -300,7 +352,7 @@ export const rules = {
     description: "Read one rule.",
     readonly: true,
     input: Schema.Struct({ book: BookField, id: RuleId }),
-    success: Rule,
+    success: RuleSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/rules/:id" },
     cli: { command: ["rules", "show"], description: "Show a rule" },
@@ -311,13 +363,13 @@ export const rules = {
     readonly: false,
     input: Schema.Struct({
       book: BookField,
-      stage: Schema.optionalKey(RuleStage),
+      stage: Schema.optionalKey(RuleStageSchema),
       conditionsOp: ConditionFields.conditionsOp,
-      conditions: Schema.Array(RuleCondition),
-      actions: Schema.Array(RuleAction),
+      conditions: Schema.Array(RuleConditionSchema),
+      actions: Schema.Array(RuleActionSchema),
       recategorize: Recategorize,
     }),
-    success: SavedRule,
+    success: SavedRuleSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/rules" },
   },
@@ -329,12 +381,12 @@ export const rules = {
     input: Schema.Struct({
       book: BookField,
       id: RuleId,
-      stage: Schema.optionalKey(RuleStage),
+      stage: Schema.optionalKey(RuleStageSchema),
       ...ConditionFields,
-      actions: Schema.optionalKey(Schema.Array(RuleAction)),
+      actions: Schema.optionalKey(Schema.Array(RuleActionSchema)),
       recategorize: Recategorize,
     }),
-    success: SavedRule,
+    success: SavedRuleSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/rules/:id" },
   },
@@ -359,7 +411,7 @@ export const rules = {
     input: Schema.Struct({
       book: BookField,
       rule: Schema.optionalKey(Id).annotate({ description: "Apply this rule's actions only" }),
-      actions: Schema.optionalKey(Schema.Array(RuleAction)),
+      actions: Schema.optionalKey(Schema.Array(RuleActionSchema)),
       ids: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
         description: "Transaction ids",
       }),
@@ -428,7 +480,7 @@ export const rules = {
           "The side of a transfer to look from; the first asset or liability account by default",
       }),
     }),
-    success: TransactionRules,
+    success: TransactionRulesSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/transactions/:id/rules" },
     cli: { command: ["transactions", "rules"], description: "Show the rules behind a transaction" },
@@ -513,7 +565,10 @@ export const rules = {
       fromNames: Schema.Array(Schema.String),
       to: Id.annotate({ description: "Payee id" }),
     }),
-    success: Schema.Struct({ ...Rule.fields, categorized: SavedRule.fields.categorized }),
+    success: Schema.Struct({
+      ...RuleSchema.fields,
+      categorized: SavedRuleSchema.fields.categorized,
+    }),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/rules/payee-rename" },
   },

@@ -6,25 +6,23 @@ import { cn } from "@reeve/ui/lib/utils";
 
 const panelColor = { light: PARCHMENT, dark: FOREST } as const;
 
-function DownloadLink({ path, label }: { path: string; label: string }) {
-  return (
-    <Button
-      variant="ghost"
-      render={
-        <a
-          href={assetUrl(path)}
-          download={path.split("/").at(-1)}
-          aria-label={`Download ${path.split("/").at(-1)}`}
-        />
-      }
-    >
-      <DownloadIcon data-icon="inline-start" />
-      {label}
-    </Button>
-  );
-}
+const DownloadLink = ({ path, label }: { path: string; label: string }) => (
+  <Button
+    variant="ghost"
+    render={
+      <a
+        href={assetUrl(path)}
+        download={path.split("/").at(-1)}
+        aria-label={`Download ${path.split("/").at(-1)}`}
+      />
+    }
+  >
+    <DownloadIcon data-icon="inline-start" />
+    {label}
+  </Button>
+);
 
-function Logo({
+const Logo = ({
   name,
   png,
   panel,
@@ -36,25 +34,23 @@ function Logo({
   panel: "light" | "dark";
   alt: string;
   imageClass: string;
-}) {
-  return (
-    <div>
-      <div
-        className="flex h-48 items-center justify-center rounded-lg border max-md:h-36"
-        style={{ backgroundColor: panelColor[panel] }}
-      >
-        <img src={assetUrl(`svg/${name}.svg`)} alt={alt} className={imageClass} />
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-0.5">
-        <CopyButton text={svgSource(name)}>Copy SVG</CopyButton>
-        <DownloadLink path={`svg/${name}.svg`} label="SVG" />
-        <DownloadLink path={`png/${png}.png`} label="PNG" />
-      </div>
+}) => (
+  <div>
+    <div
+      className="flex h-48 items-center justify-center rounded-lg border max-md:h-36"
+      style={{ backgroundColor: panelColor[panel] }}
+    >
+      <img src={assetUrl(`svg/${name}.svg`)} alt={alt} className={imageClass} />
     </div>
-  );
-}
+    <div className="mt-1.5 flex flex-wrap gap-0.5">
+      <CopyButton text={svgSource(name)}>Copy SVG</CopyButton>
+      <DownloadLink path={`svg/${name}.svg`} label="SVG" />
+      <DownloadLink path={`png/${png}.png`} label="PNG" />
+    </div>
+  </div>
+);
 
-function LogoCard({
+const LogoCard = ({
   title,
   text,
   light,
@@ -66,54 +62,50 @@ function LogoCard({
   light: { name: string; png: string };
   dark: { name: string; png: string };
   imageClass: string;
-}) {
-  return (
-    <section className="mt-8 first:mt-6">
-      <h3 className="text-[15px] font-semibold">{title}</h3>
-      <p className="mt-1 mb-3 max-w-2xl text-[13px] text-muted-foreground">{text}</p>
-      <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
-        <Logo {...light} panel="light" alt={`${title}, on light`} imageClass={imageClass} />
-        <Logo {...dark} panel="dark" alt={`${title}, on dark`} imageClass={imageClass} />
-      </div>
-    </section>
-  );
-}
+}) => (
+  <section className="mt-8 first:mt-6">
+    <h3 className="text-[15px] font-semibold">{title}</h3>
+    <p className="mt-1 mb-3 max-w-2xl text-[13px] text-muted-foreground">{text}</p>
+    <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+      <Logo {...light} panel="light" alt={`${title}, on light`} imageClass={imageClass} />
+      <Logo {...dark} panel="dark" alt={`${title}, on dark`} imageClass={imageClass} />
+    </div>
+  </section>
+);
 
-export function LogoCards() {
-  return (
-    <>
-      <LogoCard
-        title="Full logo"
-        text="Our definitive mark and name together. Use it when people may not know reeve yet."
-        light={{ name: "logo-light", png: "logo-light" }}
-        dark={{ name: "logo-dark", png: "logo-dark" }}
-        imageClass="h-16 w-auto max-md:h-12"
-      />
-      <LogoCard
-        title="Mark"
-        text="The ledger R on its own, for places where the name is already clear."
-        light={{ name: "mark", png: "mark-1024" }}
-        dark={{ name: "mark-parchment", png: "mark-parchment-1024" }}
-        imageClass="h-20 w-auto max-md:h-16"
-      />
-      <LogoCard
-        title="Wordmark"
-        text="The name alone, set in Nunito Bold and outlined."
-        light={{ name: "wordmark", png: "wordmark" }}
-        dark={{ name: "wordmark-parchment", png: "wordmark-parchment" }}
-        imageClass="h-12 w-auto max-md:h-10"
-      />
-    </>
-  );
-}
+export const LogoCards = () => (
+  <>
+    <LogoCard
+      title="Full logo"
+      text="Our definitive mark and name together. Use it when people may not know reeve yet."
+      light={{ name: "logo-light", png: "logo-light" }}
+      dark={{ name: "logo-dark", png: "logo-dark" }}
+      imageClass="h-16 w-auto max-md:h-12"
+    />
+    <LogoCard
+      title="Mark"
+      text="The ledger R on its own, for places where the name is already clear."
+      light={{ name: "mark", png: "mark-1024" }}
+      dark={{ name: "mark-parchment", png: "mark-parchment-1024" }}
+      imageClass="h-20 w-auto max-md:h-16"
+    />
+    <LogoCard
+      title="Wordmark"
+      text="The name alone, set in Nunito Bold and outlined."
+      light={{ name: "wordmark", png: "wordmark" }}
+      dark={{ name: "wordmark-parchment", png: "wordmark-parchment" }}
+      imageClass="h-12 w-auto max-md:h-10"
+    />
+  </>
+);
 
 const MARK = { width: 632, height: 584, x: 112 };
 
-/** The mark on its construction lines, one ledger row (x) of clear space on each side. */
-export function LogoConstruction() {
+export const LogoConstruction = () => {
   const { width, height, x } = MARK;
   const guides = [0, width, -x, width + x];
   const rows = [0, height, -x, height + x];
+
   return (
     <div className="my-5 grid grid-cols-[1fr_1.4fr] gap-3 max-md:grid-cols-1">
       <figure
@@ -182,44 +174,42 @@ export function LogoConstruction() {
       </div>
     </div>
   );
-}
+};
 
 const SIZES = [256, 128, 64, 32, 16];
 
-export function AppIcons() {
-  return (
-    <div className="my-6 grid grid-cols-2 gap-3 max-md:grid-cols-1">
-      {(["light", "dark"] as const).map((plate) => (
-        <div key={plate}>
-          <div
-            className="flex flex-wrap items-end justify-center gap-5 rounded-lg border p-6"
-            style={{ backgroundColor: plate === "light" ? "#E9E7DB" : "#072A21" }}
-          >
-            {SIZES.map((size) => (
-              <figure key={size} className="m-0 flex flex-col items-center gap-1.5">
-                <img
-                  src={assetUrl(`png/icon-${plate}-${size}.png`)}
-                  srcSet={`${assetUrl(`png/icon-${plate}-${size}.png`)} 1x, ${assetUrl(`png/icon-${plate}-${size * 2}.png`)} 2x`}
-                  alt={`The ${plate} app icon at ${size}px`}
-                  width={Math.min(size, 112)}
-                  height={Math.min(size, 112)}
-                />
-                <figcaption
-                  className="text-[11px] tabular-nums"
-                  style={{ color: plate === "light" ? FOREST : PARCHMENT }}
-                >
-                  {size}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-0.5">
-            <CopyButton text={svgSource(`icon-${plate}`)}>Copy SVG</CopyButton>
-            <DownloadLink path={`svg/icon-${plate}.svg`} label="SVG" />
-            <DownloadLink path={`png/icon-${plate}-1024.png`} label="PNG" />
-          </div>
+export const AppIcons = () => (
+  <div className="my-6 grid grid-cols-2 gap-3 max-md:grid-cols-1">
+    {(["light", "dark"] as const).map((plate) => (
+      <div key={plate}>
+        <div
+          className="flex flex-wrap items-end justify-center gap-5 rounded-lg border p-6"
+          style={{ backgroundColor: plate === "light" ? "#E9E7DB" : "#072A21" }}
+        >
+          {SIZES.map((size) => (
+            <figure key={size} className="m-0 flex flex-col items-center gap-1.5">
+              <img
+                src={assetUrl(`png/icon-${plate}-${size}.png`)}
+                srcSet={`${assetUrl(`png/icon-${plate}-${size}.png`)} 1x, ${assetUrl(`png/icon-${plate}-${size * 2}.png`)} 2x`}
+                alt={`The ${plate} app icon at ${size}px`}
+                width={Math.min(size, 112)}
+                height={Math.min(size, 112)}
+              />
+              <figcaption
+                className="text-[11px] tabular-nums"
+                style={{ color: plate === "light" ? FOREST : PARCHMENT }}
+              >
+                {size}
+              </figcaption>
+            </figure>
+          ))}
         </div>
-      ))}
-    </div>
-  );
-}
+        <div className="mt-1.5 flex flex-wrap gap-0.5">
+          <CopyButton text={svgSource(`icon-${plate}`)}>Copy SVG</CopyButton>
+          <DownloadLink path={`svg/icon-${plate}.svg`} label="SVG" />
+          <DownloadLink path={`png/icon-${plate}-1024.png`} label="PNG" />
+        </div>
+      </div>
+    ))}
+  </div>
+);

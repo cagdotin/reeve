@@ -5,16 +5,21 @@ import type {
   CategoryGroup,
 } from "@reeve/contract";
 import { ChevronRightIcon, TargetIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import type { Folding } from "@/components/budget/use-folding";
-import { CategoryCard, GroupCard, type CardTrigger } from "@/components/categories/category-card";
+import { CategoryCard, GroupCard } from "@/components/categories/category-card";
+import type { CardTrigger } from "@/components/categories/category-card";
 import type { CategoryRequest } from "@/components/categories/category-dialog";
 import { Button } from "@reeve/ui/components/button";
-import { AmountDialog, type AmountRequest } from "@/components/budget/amount-dialog";
+import { AmountDialog } from "@/components/budget/amount-dialog";
+import type { AmountRequest } from "@/components/budget/amount-dialog";
 import { BalancePill } from "@/components/budget/budget-grid";
 import { hasTargets, useCategoryTargets } from "@/components/budget/targets/use-targets";
-import { TargetDialog, type TargetRequest } from "@/components/budget/targets/target-dialog";
-import { treeRows, type TreeRow } from "@/components/budget/tree";
+import { TargetDialog } from "@/components/budget/targets/target-dialog";
+import type { TargetRequest } from "@/components/budget/targets/target-dialog";
+import { treeRows } from "@/components/budget/tree";
+import type { TreeRow } from "@/components/budget/tree";
 import { MonthSummary } from "@/components/budget/month-summary";
 import { CategorySheet } from "@/components/mobile/category-sheet";
 import { Money } from "@/components/money";
@@ -23,12 +28,7 @@ import { useBook } from "@/lib/book";
 
 const NUMBER = "w-[4.25rem] shrink-0 text-right";
 
-/**
- * The budget on a phone, one month at a time as Actual's mobile budget: the month's summary with
- * To Budget on top, then each group and its categories with budgeted, spent and balance. Tapping
- * a category opens its sheet.
- */
-export function MobileBudget({
+export const MobileBudget = ({
   view,
   showHidden,
   folding,
@@ -38,13 +38,17 @@ export function MobileBudget({
   showHidden: boolean;
   folding: Folding;
   onCategoryRequest: (request: CategoryRequest) => void;
-}) {
+}) => {
   const { collapsed, collapsedRows } = folding;
   const [amountRequest, setAmountRequest] = useState<AmountRequest | null>(null);
   const [open, setOpen] = useState<{ id: string; income: boolean } | null>(null);
   const [targetRequest, setTargetRequest] = useState<TargetRequest | null>(null);
-  const month = view.months[0];
-  if (month === undefined) return null;
+  const [month] = view.months;
+
+  if (month === undefined) {
+    return null;
+  }
+
   const tracking = view.budgetType === "tracking";
   const cells = new Map(month.categories.map((each) => [each.id, each]));
   const totals = new Map(month.groups.map((each) => [each.id, each]));
@@ -53,10 +57,12 @@ export function MobileBudget({
   const openCategory = view.groups
     .flatMap((group) => group.categories)
     .find((category) => category.id === open?.id);
+
   const openCell = open === null ? undefined : cells.get(open.id);
 
   const section = (group: CategoryGroup) => {
     const rows = treeRows(group, showHidden, collapsedRows);
+
     return (
       <GroupSection
         key={group.id}
@@ -66,9 +72,13 @@ export function MobileBudget({
         cells={cells}
         tracking={tracking}
         collapsed={collapsed.has(group.id)}
-        onToggle={() => folding.toggleGroup(group.id)}
+        onToggle={() => {
+          folding.toggleGroup(group.id);
+        }}
         onToggleRow={folding.toggleRow}
-        onOpen={(id) => setOpen({ id, income: group.isIncome })}
+        onOpen={(id) => {
+          setOpen({ id, income: group.isIncome });
+        }}
         month={month.month}
         onTargetRequest={setTargetRequest}
         onCategoryRequest={onCategoryRequest}
@@ -81,7 +91,7 @@ export function MobileBudget({
       <div className="border-b px-4 py-3">
         <MonthSummary month={month} onRequest={setAmountRequest} />
       </div>
-      {groups.filter((group) => !group.isIncome).length > 0 && (
+      {groups.some((group) => !group.isIncome) && (
         <ColumnHeader labels={["Budgeted", "Spent", "Balance"]} />
       )}
       {groups.filter((group) => !group.isIncome).map(section)}
@@ -96,7 +106,12 @@ export function MobileBudget({
       {groups.length === 0 && (
         <div className="p-8 text-center text-sm text-muted-foreground">
           No categories yet.{" "}
-          <Button variant="link" onClick={() => onCategoryRequest({ kind: "create-group" })}>
+          <Button
+            variant="link"
+            onClick={() => {
+              onCategoryRequest({ kind: "create-group" });
+            }}
+          >
             Add a group
           </Button>
         </div>
@@ -114,54 +129,58 @@ export function MobileBudget({
         }
         month={month.month}
         tracking={tracking}
-        onClose={() => setOpen(null)}
+        onClose={() => {
+          setOpen(null);
+        }}
         onAmountRequest={setAmountRequest}
         onTargetRequest={setTargetRequest}
       />
       <TargetDialog
         request={targetRequest}
         groups={view.groups}
-        onClose={() => setTargetRequest(null)}
+        onClose={() => {
+          setTargetRequest(null);
+        }}
       />
       <AmountDialog
         request={amountRequest}
         groups={view.groups}
-        onClose={() => setAmountRequest(null)}
+        onClose={() => {
+          setAmountRequest(null);
+        }}
       />
     </div>
   );
-}
+};
 
 const hasChildren = (view: BudgetView, id: string) =>
   view.groups.some((group) => group.categories.some((category) => category.parentId === id));
 
-function ColumnHeader({
+const ColumnHeader = ({
   title = "Category",
   labels,
   className,
 }: {
   title?: string;
-  labels: ReadonlyArray<string>;
+  labels: readonly string[];
   className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "sticky top-(--sticky-top) z-10 flex items-center gap-1 border-y bg-background/95 py-1.5 ps-4 pe-3 text-[11px] text-muted-foreground backdrop-blur-sm",
-        className,
-      )}
-    >
-      <span className="min-w-0 flex-1">{title}</span>
-      {labels.map((label) => (
-        <span key={label} className={NUMBER}>
-          {label}
-        </span>
-      ))}
-    </div>
-  );
-}
+}) => (
+  <div
+    className={cn(
+      "sticky top-(--sticky-top) z-10 flex items-center gap-1 border-y bg-background/95 py-1.5 ps-4 pe-3 text-[11px] text-muted-foreground backdrop-blur-sm",
+      className,
+    )}
+  >
+    <span className="min-w-0 flex-1">{title}</span>
+    {labels.map((label) => (
+      <span key={label} className={NUMBER}>
+        {label}
+      </span>
+    ))}
+  </div>
+);
 
-function GroupSection({
+const GroupSection = ({
   group,
   rows,
   total,
@@ -176,7 +195,7 @@ function GroupSection({
   onCategoryRequest,
 }: {
   group: CategoryGroup;
-  rows: ReadonlyArray<TreeRow>;
+  rows: readonly TreeRow[];
   total: BudgetGroupMonth | undefined;
   cells: ReadonlyMap<string, BudgetCategoryMonth>;
   tracking: boolean;
@@ -187,9 +206,10 @@ function GroupSection({
   month: string;
   onTargetRequest: (request: TargetRequest) => void;
   onCategoryRequest: (request: CategoryRequest) => void;
-}) {
+}) => {
   const income = group.isIncome;
   const canTarget = !income || tracking;
+
   return (
     <section aria-label={group.name}>
       <div className="flex min-h-11 items-center gap-1 border-b ps-2 pe-3">
@@ -233,7 +253,11 @@ function GroupSection({
       </div>
       {rows.map((row) => {
         const cell = cells.get(row.category.id);
-        if (cell === undefined) return null;
+
+        if (cell === undefined) {
+          return null;
+        }
+
         return (
           <CategoryItem
             key={row.category.id}
@@ -241,8 +265,12 @@ function GroupSection({
             cell={cell}
             income={income}
             tracking={tracking}
-            onToggle={() => onToggleRow(row.category.id)}
-            onOpen={() => onOpen(row.category.id)}
+            onToggle={() => {
+              onToggleRow(row.category.id);
+            }}
+            onOpen={() => {
+              onOpen(row.category.id);
+            }}
             card={(trigger) => (
               <CategoryCard
                 category={row.category}
@@ -250,7 +278,11 @@ function GroupSection({
                 level={row.level}
                 months={[month]}
                 onTargets={
-                  canTarget ? () => onTargetRequest({ category: row.category, month }) : undefined
+                  canTarget
+                    ? () => {
+                        onTargetRequest({ category: row.category, month });
+                      }
+                    : undefined
                 }
                 onRequest={onCategoryRequest}
                 trigger={trigger}
@@ -261,10 +293,9 @@ function GroupSection({
       })}
     </section>
   );
-}
+};
 
-/** A row's numbers: budgeted, spent and balance, or what income shows. */
-function Figures({
+const Figures = ({
   income,
   tracking,
   budgeted,
@@ -282,8 +313,9 @@ function Figures({
   strong?: boolean;
   carryover?: boolean;
   goal?: number | null;
-}) {
+}) => {
   const weight = strong ? "font-medium" : undefined;
+
   return (
     <>
       {(!income || tracking) && (
@@ -305,9 +337,9 @@ function Figures({
       )}
     </>
   );
-}
+};
 
-function CategoryItem({
+const CategoryItem = ({
   row,
   cell,
   income,
@@ -323,13 +355,15 @@ function CategoryItem({
   onToggle: () => void;
   onOpen: () => void;
   card: (trigger: CardTrigger) => ReactNode;
-}) {
+}) => {
   const { format } = useBook();
   const { category, level, hasChildren, collapsed } = row;
   const targeted = hasTargets(useCategoryTargets(category.id));
+
   const label = income
     ? `${category.name}: received ${format(cell.spent)}`
     : `${category.name}: budgeted ${format(cell.budgeted)}, spent ${format(cell.spent)}, balance ${format(cell.balance)}`;
+
   return (
     <div
       className={cn("flex items-stretch border-b", category.hidden && "opacity-60")}
@@ -405,4 +439,4 @@ function CategoryItem({
       </button>
     </div>
   );
-}
+};

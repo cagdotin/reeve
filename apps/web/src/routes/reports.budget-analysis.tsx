@@ -13,36 +13,29 @@ import {
   TimeFramePicker,
 } from "@/components/reports/controls";
 import { budgetAnalysisInput } from "@/components/reports/inputs";
-import {
-  defaultFrame,
-  longMonth,
-  rangeLabel,
-  type BudgetAnalysisMeta,
-} from "@/components/reports/meta";
+import { defaultFrame, longMonth, rangeLabel } from "@/components/reports/meta";
+import type { BudgetAnalysisMeta } from "@/components/reports/meta";
 import { QueryBody } from "@/components/page";
 import { ReportLoading, ReportShell } from "@/components/reports/report-shell";
 import {
-  type Saver,
   reportMeta,
   useReportState,
   useSavedReport,
   validateReportSearch,
 } from "@/components/reports/report-state";
+import type { Saver } from "@/components/reports/report-state";
 import { Money } from "@/components/money";
 import { Button } from "@reeve/ui/components/button";
 import { Menu, MenuCheckboxItem, MenuPopup, MenuTrigger } from "@reeve/ui/components/menu";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { nonEmpty } from "@/lib/text";
 
-export const Route = createFileRoute("/reports/budget-analysis")({
-  validateSearch: validateReportSearch,
-  component: BudgetAnalysisPage,
-});
-
-function BudgetAnalysisPage() {
+const BudgetAnalysisPage = () => {
   const { report: id } = Route.useSearch();
   const saved = useSavedReport<BudgetAnalysisMeta>("budget-analysis", id);
-  if (saved.loading)
+
+  if (saved.loading) {
     return (
       <ReportLoading
         name="Budget Analysis"
@@ -55,6 +48,8 @@ function BudgetAnalysisPage() {
         }
       />
     );
+  }
+
   return (
     <BudgetAnalysis
       key={saved.report?.id ?? "new"}
@@ -62,14 +57,17 @@ function BudgetAnalysisPage() {
       saver={saved.saver}
     />
   );
-}
+};
 
-/** The months the pickers offer run to December of next year, for planning ahead. */
+export const Route = createFileRoute("/reports/budget-analysis")({
+  validateSearch: validateReportSearch,
+  component: BudgetAnalysisPage,
+});
+
 const lastSelectableMonth = () => `${Number(currentMonth().slice(0, 4)) + 1}-12`;
 
 const amount = (value: number) => (value / 100).toFixed(2);
 
-/** The report as CSV, as Actual's export: month, budgeted, spent, adjustment, balance. */
 const toCsv = (report: BudgetAnalysisReport) =>
   [
     "Month,Budgeted,Spent,Overspending Adjustment,Balance",
@@ -93,16 +91,17 @@ const download = (name: string, text: string) => {
   URL.revokeObjectURL(url);
 };
 
-function BudgetAnalysis({
+const BudgetAnalysis = ({
   initial,
   saver,
 }: {
   initial: BudgetAnalysisMeta;
   saver: Saver<BudgetAnalysisMeta>;
-}) {
+}) => {
   const { id: book } = useBook();
   const { names, choices } = useChoices(book);
   const earliest = useEarliestMonth(book);
+
   const { meta, set, save } = useReportState(
     initial,
     {
@@ -114,24 +113,34 @@ function BudgetAnalysis({
     },
     saver,
   );
+
   const report = useQuery({
     ...bookQuery(book, "budget_analysis_report", budgetAnalysisInput(meta)),
     placeholderData: keepPreviousData,
   });
-  const name = meta.name || "Budget Analysis";
+
+  const name = nonEmpty(meta.name) ?? "Budget Analysis";
 
   return (
     <ReportShell
       name={name}
-      onRename={saver.update ? (next) => set({ name: next }) : undefined}
+      onRename={
+        saver.update
+          ? (next) => {
+              set({ name: next });
+            }
+          : undefined
+      }
       save={save}
       actions={
         <Button
           variant="ghost"
           disabled={report.data === undefined}
-          onClick={() =>
-            report.data && download(`${name.replace(/[^\w -]/g, "")}.csv`, toCsv(report.data))
-          }
+          onClick={() => {
+            if (report.data) {
+              download(`${name.replaceAll(/[^\w -]/gu, "")}.csv`, toCsv(report.data));
+            }
+          }}
         >
           <DownloadIcon />
           Export CSV
@@ -143,11 +152,15 @@ function BudgetAnalysis({
             frame={meta.timeFrame ?? defaultFrame()}
             earliest={earliest}
             latest={lastSelectableMonth()}
-            onChange={(timeFrame) => set({ timeFrame })}
+            onChange={(timeFrame) => {
+              set({ timeFrame });
+            }}
           />
           <FilterButton
             choices={choices}
-            onAdd={(condition) => set({ conditions: [...(meta.conditions ?? []), condition] })}
+            onAdd={(condition) => {
+              set({ conditions: [...(meta.conditions ?? []), condition] });
+            }}
           />
           <div className="ms-auto flex items-center gap-2">
             <Segmented
@@ -157,7 +170,9 @@ function BudgetAnalysis({
                 { value: "Line", label: "Lines" },
               ]}
               value={meta.graphType ?? "Bar"}
-              onChange={(graphType) => set({ graphType })}
+              onChange={(graphType) => {
+                set({ graphType });
+              }}
             />
             <Menu>
               <MenuTrigger render={<Button variant="outline" />}>
@@ -167,19 +182,25 @@ function BudgetAnalysis({
               <MenuPopup align="end">
                 <MenuCheckboxItem
                   checked={meta.showBalance ?? true}
-                  onCheckedChange={(showBalance) => set({ showBalance })}
+                  onCheckedChange={(showBalance) => {
+                    set({ showBalance });
+                  }}
                 >
                   Show balance
                 </MenuCheckboxItem>
                 <MenuCheckboxItem
                   checked={!(meta.balanceOnly ?? false)}
-                  onCheckedChange={(shown) => set({ balanceOnly: !shown })}
+                  onCheckedChange={(shown) => {
+                    set({ balanceOnly: !shown });
+                  }}
                 >
                   Show categories
                 </MenuCheckboxItem>
                 <MenuCheckboxItem
                   checked={meta.showHiddenCategories ?? false}
-                  onCheckedChange={(showHiddenCategories) => set({ showHiddenCategories })}
+                  onCheckedChange={(showHiddenCategories) => {
+                    set({ showHiddenCategories });
+                  }}
                 >
                   Show hidden categories
                 </MenuCheckboxItem>
@@ -192,7 +213,9 @@ function BudgetAnalysis({
         <AppliedFilters
           conditions={meta.conditions ?? []}
           conditionsOp={meta.conditionsOp ?? "and"}
-          onChange={(conditions, conditionsOp) => set({ conditions, conditionsOp })}
+          onChange={(conditions, conditionsOp) => {
+            set({ conditions, conditionsOp });
+          }}
           names={names}
           choices={choices}
         />
@@ -276,4 +299,4 @@ function BudgetAnalysis({
       </QueryBody>
     </ReportShell>
   );
-}
+};

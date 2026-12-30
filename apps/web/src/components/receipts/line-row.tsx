@@ -12,7 +12,8 @@ import { useState } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@reeve/ui/components/menu";
 import { cn } from "@reeve/ui/lib/utils";
-import { type Input, useBookMutation } from "@/lib/api";
+import { useBookMutation } from "@/lib/api";
+import type { Input } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { formatPrice, parsePrice, parseQuantity } from "@/lib/receipts";
 import { CellInput } from "./cell-input";
@@ -21,26 +22,27 @@ import { ProductPicker } from "./product-picker";
 
 type LineChange = Omit<Input<"update_receipt_line">, "book" | "id">;
 
-/** What is typed but not saved yet, so the totals follow the typing. */
 interface Live {
   readonly quantity?: number;
   readonly unitPrice?: number | null;
   readonly lineTotal?: number;
 }
 
-/** What a line's total comes to with what is typed: a typed total, else quantity × price. */
 const liveTotal = (line: ReceiptLine, live: Live): number => {
-  if (live.lineTotal !== undefined) return live.lineTotal;
-  if (live.quantity === undefined && live.unitPrice === undefined) return line.lineTotal;
+  if (live.lineTotal !== undefined) {
+    return live.lineTotal;
+  }
+
+  if (live.quantity === undefined && live.unitPrice === undefined) {
+    return line.lineTotal;
+  }
+
   const price = live.unitPrice === undefined ? line.unitPrice : live.unitPrice;
+
   return price === null ? line.lineTotal : lineAmount(live.quantity ?? line.quantity, price);
 };
 
-/**
- * One receipt line, edited in place: what is printed (text, code, quantity, unit, price, total) on
- * the first row, what it is (product, item category, budget category) on the second.
- */
-export function LineRow({
+export const LineRow = ({
   line,
   payeeId,
   groups,
@@ -53,15 +55,14 @@ export function LineRow({
 }: {
   line: ReceiptLine;
   payeeId: string | null;
-  groups: ReadonlyArray<CategoryGroup>;
-  itemCategories: ReadonlyArray<ItemCategory>;
-  /** The total with what is being typed, or null when nothing is. */
+  groups: readonly CategoryGroup[];
+  itemCategories: readonly ItemCategory[];
   onLiveTotal: (id: string, total: number | null) => void;
   onMove: (direction: -1 | 1) => void;
   onDelete: () => void;
   first: boolean;
   last: boolean;
-}) {
+}) => {
   const { id: book, format, parse, money } = useBook();
   const update = useBookMutation(book, "update_receipt_line");
   const [live, setLive] = useState<Live>({});
@@ -71,14 +72,18 @@ export function LineRow({
     setLive(next);
     onLiveTotal(line.id, liveTotal(line, next));
   };
+
   const settle = () => {
     setLive({});
     onLiveTotal(line.id, null);
   };
-  const save = (change: LineChange) =>
+
+  const save = (change: LineChange) => {
     update.mutate({ id: line.id, ...change }, { onSettled: settle });
+  };
 
   const total = liveTotal(line, live);
+
   const mismatch = lineMismatch({
     quantity: live.quantity ?? line.quantity,
     unitPrice: live.unitPrice === undefined ? line.unitPrice : live.unitPrice,
@@ -105,11 +110,21 @@ export function LineRow({
             <EllipsisVerticalIcon />
           </MenuTrigger>
           <MenuPopup align="start">
-            <MenuItem disabled={first} onClick={() => onMove(-1)}>
+            <MenuItem
+              disabled={first}
+              onClick={() => {
+                onMove(-1);
+              }}
+            >
               <ArrowUpIcon />
               Move up
             </MenuItem>
-            <MenuItem disabled={last} onClick={() => onMove(1)}>
+            <MenuItem
+              disabled={last}
+              onClick={() => {
+                onMove(1);
+              }}
+            >
               <ArrowDownIcon />
               Move down
             </MenuItem>
@@ -124,7 +139,9 @@ export function LineRow({
             label="Text"
             placeholder="As printed"
             value={line.text}
-            onCommit={(text) => save({ text })}
+            onCommit={(text) => {
+              save({ text });
+            }}
           />
         </div>
         <div className="w-24 shrink-0">
@@ -134,7 +151,9 @@ export function LineRow({
             mono
             className="text-xs"
             value={line.code ?? ""}
-            onCommit={(code) => save({ code: code.trim() === "" ? null : code.trim() })}
+            onCommit={(code) => {
+              save({ code: code.trim() === "" ? null : code.trim() });
+            }}
           />
         </div>
         <span aria-hidden className="hidden basis-full max-md:block" />
@@ -145,19 +164,36 @@ export function LineRow({
             mono
             value={String(line.quantity)}
             onDraft={(text) => {
-              if (text === null) return settle();
+              if (text === null) {
+                settle();
+
+                return;
+              }
+
               const quantity = parseQuantity(text);
-              if (quantity !== null) typing({ quantity });
+
+              if (quantity !== null) {
+                typing({ quantity });
+              }
             }}
             onCommit={(text) => {
               const quantity = parseQuantity(text);
-              if (quantity === null) settle();
-              else save({ quantity });
+
+              if (quantity === null) {
+                settle();
+              } else {
+                save({ quantity });
+              }
             }}
           />
         </div>
         <div className="w-18 shrink-0 max-md:w-auto max-md:min-w-0 max-md:flex-1">
-          <UnitSelect value={line.unit} onChange={(unit) => save({ unit })} />
+          <UnitSelect
+            value={line.unit}
+            onChange={(unit) => {
+              save({ unit });
+            }}
+          />
         </div>
         <div className="w-22 shrink-0 max-md:w-auto max-md:min-w-0 max-md:flex-1">
           <CellInput
@@ -167,14 +203,26 @@ export function LineRow({
             mono
             value={line.unitPrice === null ? "" : formatPrice(line.unitPrice, format)}
             onDraft={(text) => {
-              if (text === null) return settle();
+              if (text === null) {
+                settle();
+
+                return;
+              }
+
               const unitPrice = parsePrice(text, money);
-              if (text.trim() === "" || unitPrice !== null) typing({ unitPrice });
+
+              if (text.trim() === "" || unitPrice !== null) {
+                typing({ unitPrice });
+              }
             }}
             onCommit={(text) => {
               const unitPrice = parsePrice(text, money);
-              if (text.trim() !== "" && unitPrice === null) settle();
-              else save({ unitPrice });
+
+              if (text.trim() !== "" && unitPrice === null) {
+                settle();
+              } else {
+                save({ unitPrice });
+              }
             }}
           />
         </div>
@@ -186,14 +234,26 @@ export function LineRow({
             className={cn(mismatch !== null && "pe-6")}
             value={format(total)}
             onDraft={(text) => {
-              if (text === null) return settle();
+              if (text === null) {
+                settle();
+
+                return;
+              }
+
               const lineTotal = parse(text);
-              if (lineTotal !== null) typing({ lineTotal });
+
+              if (lineTotal !== null) {
+                typing({ lineTotal });
+              }
             }}
             onCommit={(text) => {
               const lineTotal = parse(text);
-              if (lineTotal === null) settle();
-              else save({ lineTotal });
+
+              if (lineTotal === null) {
+                settle();
+              } else {
+                save({ lineTotal });
+              }
             }}
           />
           {mismatch !== null && (
@@ -212,15 +272,19 @@ export function LineRow({
           categories={itemCategories}
           value={line.itemCategoryId}
           effective={line.effectiveItemCategoryId}
-          onChange={(itemCategoryId) => save({ itemCategoryId })}
+          onChange={(itemCategoryId) => {
+            save({ itemCategoryId });
+          }}
         />
         <BudgetCategorySelect
           groups={groups}
           value={line.budgetCategoryId}
           effective={line.effectiveBudgetCategory}
-          onChange={(budgetCategoryId) => save({ budgetCategoryId })}
+          onChange={(budgetCategoryId) => {
+            save({ budgetCategoryId });
+          }}
         />
       </div>
     </fieldset>
   );
-}
+};

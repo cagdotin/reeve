@@ -7,27 +7,22 @@ import { priceSeries } from "@/lib/products";
 
 const PricePlot = lazy(() => import("./price-plot"));
 
-/**
- * A product's price per unit over time, one line per store: each purchase a point, normalised to
- * the product's unit (per kilogram or litre for grams and millilitres). The dashed line is the
- * price to beat.
- */
-export function PriceChart({
+export const PriceChart = ({
   points,
   unit,
   best,
   bestPrice,
 }: {
-  points: ReadonlyArray<PricePoint>;
+  points: readonly PricePoint[];
   unit: Unit;
-  /** The store to buy at. */
   best: string | null;
   bestPrice: number | null;
-}) {
+}) => {
   const theme = useChartTheme();
   const shown = displayUnit(unit);
   const { stores, rows } = priceSeries(points, unit);
   const lone = stores.length === 1;
+
   return (
     <div className="grid min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1.5">
@@ -81,4 +76,4 @@ export function PriceChart({
       </div>
     </div>
   );
-}
+};

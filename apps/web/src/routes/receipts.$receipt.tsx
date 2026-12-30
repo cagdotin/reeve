@@ -16,39 +16,54 @@ import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { liveStatus } from "@/lib/receipt-pages";
 
+const ReceiptRoute = () => {
+  const { receipt } = Route.useParams();
+
+  return <ReceiptEditor key={receipt} id={receipt} />;
+};
+
 export const Route = createFileRoute("/receipts/$receipt")({
   beforeLoad: requirePurchases,
   component: ReceiptRoute,
 });
 
-/** A new editor for each receipt, so typed totals never carry over. */
-function ReceiptRoute() {
-  const { receipt } = Route.useParams();
-  return <ReceiptEditor key={receipt} id={receipt} />;
-}
-
-function ReceiptEditor({ id }: { id: string }) {
+const ReceiptEditor = ({ id }: { id: string }) => {
   const { id: book } = useBook();
   const receipt = useQuery(bookQuery(book, "get_receipt", { id }));
   const groups = useQuery(bookQuery(book, "list_categories", {})).data ?? [];
   const itemCategories = useQuery(bookQuery(book, "list_item_categories", {})).data ?? [];
   const [liveTotals, setLiveTotals] = useState<ReadonlyMap<string, number>>(new Map());
-  const onLiveTotal = (line: string, total: number | null) =>
+
+  const onLiveTotal = (line: string, total: number | null) => {
     setLiveTotals((current) => {
       const next = new Map(current);
-      if (total === null) next.delete(line);
-      else next.set(line, total);
+
+      if (total === null) {
+        next.delete(line);
+      } else {
+        next.set(line, total);
+      }
+
       return next;
     });
+  };
 
   const [deleting, setDeleting] = useState(false);
   const loaded = receipt.data;
+
   return (
     <>
       <Page
         title={loaded === undefined ? "" : (loaded.payee ?? "No store")}
         query={receipt}
-        actions={<ReceiptMenu disabled={loaded === undefined} onDelete={() => setDeleting(true)} />}
+        actions={
+          <ReceiptMenu
+            disabled={loaded === undefined}
+            onDelete={() => {
+              setDeleting(true);
+            }}
+          />
+        }
       >
         {(data) => (
           <div
@@ -99,27 +114,27 @@ function ReceiptEditor({ id }: { id: string }) {
               }
             : null
         }
-        onClose={() => setDeleting(false)}
+        onClose={() => {
+          setDeleting(false);
+        }}
       />
     </>
   );
-}
+};
 
-function ReceiptMenu({ disabled, onDelete }: { disabled: boolean; onDelete: () => void }) {
-  return (
-    <Menu>
-      <MenuTrigger
-        disabled={disabled}
-        render={<Button size="icon" variant="ghost" aria-label="Receipt actions" />}
-      >
-        <EllipsisIcon />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuItem variant="destructive" onClick={onDelete}>
-          <Trash2Icon />
-          Delete receipt…
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
-  );
-}
+const ReceiptMenu = ({ disabled, onDelete }: { disabled: boolean; onDelete: () => void }) => (
+  <Menu>
+    <MenuTrigger
+      disabled={disabled}
+      render={<Button size="icon" variant="ghost" aria-label="Receipt actions" />}
+    >
+      <EllipsisIcon />
+    </MenuTrigger>
+    <MenuPopup align="end">
+      <MenuItem variant="destructive" onClick={onDelete}>
+        <Trash2Icon />
+        Delete receipt…
+      </MenuItem>
+    </MenuPopup>
+  </Menu>
+);

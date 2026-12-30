@@ -1,6 +1,8 @@
 "use client";
 
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
+
+
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { XIcon } from "lucide-react";
@@ -9,27 +11,25 @@ import { cn } from "@reeve/ui/lib/utils";
 import { Button } from "@reeve/ui/components/button";
 import { ScrollArea } from "@reeve/ui/components/scroll-area";
 
+export { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
+
 export const Sheet: typeof SheetPrimitive.Root = SheetPrimitive.Root;
 
 export const SheetPortal: typeof SheetPrimitive.Portal = SheetPrimitive.Portal;
 
-export function SheetTrigger(
-  props: SheetPrimitive.Trigger.Props,
-): React.ReactElement {
-  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
-}
+export const SheetTrigger = (props: SheetPrimitive.Trigger.Props): React.ReactElement => 
+  <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />
+;
 
-export function SheetClose(
-  props: SheetPrimitive.Close.Props,
-): React.ReactElement {
-  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
-}
+export const SheetClose = (props: SheetPrimitive.Close.Props): React.ReactElement => 
+  <SheetPrimitive.Close data-slot="sheet-close" {...props} />
+;
 
-export function SheetBackdrop({
+export const SheetBackdrop = ({
   className,
   ...props
-}: SheetPrimitive.Backdrop.Props): React.ReactElement {
-  return (
+}: SheetPrimitive.Backdrop.Props): React.ReactElement => 
+  (
     <SheetPrimitive.Backdrop
       className={cn(
         "fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-all duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-[-webkit-touch-callout:none]:absolute",
@@ -38,10 +38,10 @@ export function SheetBackdrop({
       data-slot="sheet-backdrop"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function SheetViewport({
+export const SheetViewport = ({
   className,
   side,
   variant = "default",
@@ -49,8 +49,8 @@ export function SheetViewport({
 }: SheetPrimitive.Viewport.Props & {
   side?: "right" | "left" | "top" | "bottom";
   variant?: "default" | "inset";
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <SheetPrimitive.Viewport
       className={cn(
         "fixed inset-0 z-50 grid",
@@ -64,10 +64,10 @@ export function SheetViewport({
       data-slot="sheet-viewport"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function SheetPopup({
+export const SheetPopup = ({
   className,
   children,
   showCloseButton = true,
@@ -82,8 +82,8 @@ export function SheetPopup({
   variant?: "default" | "inset";
   closeProps?: SheetPrimitive.Close.Props;
   portalProps?: SheetPrimitive.Portal.Props;
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <SheetPortal {...portalProps}>
       <SheetBackdrop />
       <SheetViewport side={side} variant={variant}>
@@ -119,14 +119,14 @@ export function SheetPopup({
         </SheetPrimitive.Popup>
       </SheetViewport>
     </SheetPortal>
-  );
-}
+  )
+;
 
-export function SheetHeader({
+export const SheetHeader = ({
   className,
   render,
   ...props
-}: useRender.ComponentProps<"div">): React.ReactElement {
+}: useRender.ComponentProps<"div">): React.ReactElement => {
   const defaultProps = {
     className: cn(
       "flex flex-col gap-2 p-6 in-[[data-slot=sheet-popup]:has([data-slot=sheet-panel])]:pb-3 max-sm:pb-4",
@@ -140,16 +140,16 @@ export function SheetHeader({
     props: mergeProps<"div">(defaultProps, props),
     render,
   });
-}
+};
 
-export function SheetFooter({
+export const SheetFooter = ({
   className,
   variant = "default",
   render,
   ...props
 }: useRender.ComponentProps<"div"> & {
   variant?: "default" | "bare";
-}): React.ReactElement {
+}): React.ReactElement => {
   const defaultProps = {
     className: cn(
       "flex flex-col-reverse gap-2 px-6 sm:flex-row sm:justify-end",
@@ -166,42 +166,42 @@ export function SheetFooter({
     props: mergeProps<"div">(defaultProps, props),
     render,
   });
-}
+};
 
-export function SheetTitle({
+export const SheetTitle = ({
   className,
   ...props
-}: SheetPrimitive.Title.Props): React.ReactElement {
-  return (
+}: SheetPrimitive.Title.Props): React.ReactElement => 
+  (
     <SheetPrimitive.Title
       className={cn("font-bold font-heading text-xl leading-none", className)}
       data-slot="sheet-title"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function SheetDescription({
+export const SheetDescription = ({
   className,
   ...props
-}: SheetPrimitive.Description.Props): React.ReactElement {
-  return (
+}: SheetPrimitive.Description.Props): React.ReactElement => 
+  (
     <SheetPrimitive.Description
       className={cn("text-muted-foreground text-sm", className)}
       data-slot="sheet-description"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function SheetPanel({
+export const SheetPanel = ({
   className,
   scrollFade = true,
   render,
   ...props
 }: useRender.ComponentProps<"div"> & {
   scrollFade?: boolean;
-}): React.ReactElement {
+}): React.ReactElement => {
   const defaultProps = {
     className: cn(
       "p-6 in-[[data-slot=sheet-popup]:has([data-slot=sheet-header])]:pt-1 in-[[data-slot=sheet-popup]:has([data-slot=sheet-footer]:not(.border-t))]:pb-1",
@@ -219,10 +219,6 @@ export function SheetPanel({
       })}
     </ScrollArea>
   );
-}
-
-export {
-  SheetPrimitive,
-  SheetBackdrop as SheetOverlay,
-  SheetPopup as SheetContent,
 };
+
+export { SheetBackdrop as SheetOverlay, SheetPopup as SheetContent };

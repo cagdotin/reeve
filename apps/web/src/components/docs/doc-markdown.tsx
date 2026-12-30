@@ -1,6 +1,9 @@
+import { unreachable } from "../../lib/present.ts";
 import { Link } from "@tanstack/react-router";
-import { Children, type ComponentProps, type ReactElement, useMemo } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import { Children, useMemo } from "react";
+import type { ComponentProps, ReactElement } from "react";
+import ReactMarkdown from "react-markdown";
+import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { MermaidDiagram } from "@/components/docs/mermaid-diagram";
 import { headingId, textOf } from "@/lib/doc-headings";
@@ -11,18 +14,21 @@ import { ScrollArea } from "@reeve/ui/components/scroll-area";
 const LINK =
   "font-medium text-(--ink) underline decoration-(--ink)/30 underline-offset-2 hover:decoration-(--ink)";
 
-function Pre({ children }: ComponentProps<"pre">) {
+const Pre = ({ children }: ComponentProps<"pre">) => {
   const code = Children.toArray(children)[0] as ReactElement<ComponentProps<"code">> | undefined;
-  const source = textOf(code?.props.children).replace(/\n$/, "");
-  if (code?.props.className === "language-mermaid") return <MermaidDiagram chart={source} />;
+  const source = textOf(code?.props.children).replace(/\n$/u, "");
+
+  if (code?.props.className === "language-mermaid") {
+    return <MermaidDiagram chart={source} />;
+  }
+
   return (
     <ScrollArea className="my-4 h-auto rounded-lg border bg-card" clampContentMinWidth={false}>
       <pre className="w-max min-w-full p-3 font-mono text-xs leading-relaxed">{source}</pre>
     </ScrollArea>
   );
-}
+};
 
-/** The markdown's parts, with links and images resolved from `file`. */
 const docComponents = (file: string): Components => ({
   h1: () => null,
   h2: ({ children }) => (
@@ -56,27 +62,43 @@ const docComponents = (file: string): Components => ({
   hr: () => <hr className="my-8" />,
   a: ({ href = "", children }) => {
     const target = resolveDocLink(file, href);
+
     switch (target.kind) {
-      case "external":
+      case "external": {
         return (
           <a href={target.href} target="_blank" rel="noreferrer" className={LINK}>
             {children}
           </a>
         );
-      case "anchor":
+      }
+
+      case "anchor": {
         return (
           <Link to="." hash={target.hash} className={LINK}>
             {children}
           </Link>
         );
-      case "doc":
+      }
+
+      case "doc": {
         return (
-          <Link to={target.to} {...(target.hash ? { hash: target.hash } : {})} className={LINK}>
+          <Link
+            to={target.to}
+            {...(target.hash !== undefined && target.hash !== "" ? { hash: target.hash } : {})}
+            className={LINK}
+          >
             {children}
           </Link>
         );
-      case "outside":
+      }
+
+      case "outside": {
         return <span>{children}</span>;
+      }
+
+      default: {
+        return unreachable(target);
+      }
     }
   },
   img: ({ src = "", alt = "" }) => (
@@ -114,12 +136,11 @@ const docComponents = (file: string): Components => ({
 
 const PLUGINS = [remarkGfm];
 
-/** The parts of a document in `file`, for a renderer of its own to extend. */
 export const useDocComponents = (file: string) => useMemo(() => docComponents(file), [file]);
 
-/** A document of `docs/`, in GitHub's markdown, with its links and images resolved in the app. */
-export function DocMarkdown({ file, source }: { file: string; source: string }) {
+export const DocMarkdown = ({ file, source }: { file: string; source: string }) => {
   const parts = useDocComponents(file);
+
   return (
     <article className="text-sm leading-relaxed text-foreground">
       <ReactMarkdown remarkPlugins={PLUGINS} components={parts}>
@@ -127,4 +148,4 @@ export function DocMarkdown({ file, source }: { file: string; source: string }) 
       </ReactMarkdown>
     </article>
   );
-}
+};

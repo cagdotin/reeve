@@ -7,6 +7,6 @@
     "@reeve/contract": "workspace:*",
     "@reeve/server": "workspace:*",
     "playwright-core": "1.64.1",
-    "vite": "^8.3.5"
+    "vite": "8.3.5"
   }
 }

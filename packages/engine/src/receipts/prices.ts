@@ -1,28 +1,19 @@
-/**
- * Prices over time: each purchase of a product normalised to one of its unit (`pricePerBase` in
- * `contract/src/receipts.ts` says how), price changes, the cheapest store, and item spending.
- */
-import {
-  allocate,
-  isUnit,
-  nearestInTree,
-  pricePerBase,
-  type ProductMeasure,
-  type Unit,
-} from "@reeve/contract/receipts";
+import { allocate, isUnit, nearestInTree, pricePerBase } from "@reeve/contract/receipts";
+import type { ProductMeasure, Unit } from "@reeve/contract/receipts";
 import { addDays, daysBetween, dayToInt, intToDay } from "@reeve/contract/rules";
 import type { SQLInputValue } from "node:sqlite";
-import { notFound, type Book } from "../book.ts";
+import { notFound } from "../book.ts";
+import type { Book } from "../book.ts";
 import {
   effectiveItemCategory,
   inList,
   itemSubtree,
   loadContext,
   productSubtree,
-  type Context,
-  type ProductRow,
 } from "./context.ts";
+import type { Context, ProductRow } from "./context.ts";
 import type { PricePoint, ReceiptUnit } from "./types.ts";
+import { defined } from "../defined.ts";
 
 interface PurchaseRow {
   readonly line_id: string;
@@ -43,26 +34,29 @@ interface PurchaseRow {
 const unitOf = (value: string | null): Unit | null =>
   value !== null && isUnit(value) ? value : null;
 
-/** The lines of these products in a range, oldest first. */
 const purchases = (
   book: Book,
-  productIds: ReadonlyArray<string> | null,
+  productIds: readonly string[] | null,
   range: { readonly from?: string; readonly to?: string },
-): Array<PurchaseRow> => {
+): PurchaseRow[] => {
   const where = ["l.product_id IS NOT NULL"];
-  const params: Array<SQLInputValue> = [];
+  const params: SQLInputValue[] = [];
+
   if (productIds !== null) {
     where.push(`l.product_id IN (${inList(productIds)})`);
     params.push(...productIds);
   }
+
   if (range.from !== undefined) {
     where.push("r.date >= ?");
     params.push(dayToInt(range.from));
   }
+
   if (range.to !== undefined) {
     where.push("r.date <= ?");
     params.push(dayToInt(range.to));
   }
+
   return book.client
     .prepare(
       `SELECT l.id AS line_id, r.id AS receipt_id, l.product_id, r.date, r.payee_id, p.name AS payee,
@@ -72,22 +66,20 @@ const purchases = (
        WHERE ${where.join(" AND ")}
        ORDER BY r.date, r.created_at, l.position`,
     )
-    .all(...params) as unknown as Array<PurchaseRow>;
+    .all(...params) as unknown as PurchaseRow[];
 };
 
-/**
- * How a line of `lineProduct` measures in `product`'s unit: the unit is the product asked about;
- * the size is the line's product's, else the nearest parent product's that has one.
- */
 const measure = (context: Context, product: ProductRow, lineProductId: string): ProductMeasure => {
   const sized = nearestInTree(
     lineProductId,
     (id) => context.products.get(id)?.parentId,
     (id) => {
       const row = context.products.get(id);
-      return row?.size != null && row.sizeUnit != null ? row : null;
+
+      return row?.size !== undefined && row?.size !== null && row.sizeUnit !== null ? row : null;
     },
   );
+
   return {
     unit: unitOf(product.unit) ?? "piece",
     size: sized?.size ?? null,
@@ -131,27 +123,33 @@ export const priceHistory = (
 ) => {
   const context = loadContext(book);
   const product = productOf(context, input.id);
+
   const ids =
     input.includeChildren === true ? [...productSubtree(context, product.id)] : [product.id];
+
   return {
-    unit: (unitOf(product.unit) ?? "piece") as ReceiptUnit,
+    unit: unitOf(product.unit) ?? "piece",
     points: purchases(book, ids, input).map((row) => point(context, product, row)),
   };
 };
 
-/** Each product's last purchase and how many there are, for product lists. */
 export const lastPurchases = (book: Book, context: Context) => {
   const counts = new Map<string, number>();
   const last = new Map<string, PricePoint>();
+
   for (const row of purchases(book, null, {})) {
     counts.set(row.product_id, (counts.get(row.product_id) ?? 0) + 1);
     const product = context.products.get(row.product_id);
-    if (product !== undefined) last.set(row.product_id, point(context, product, row));
+
+    if (product !== undefined) {
+      last.set(row.product_id, point(context, product, row));
+    }
   }
+
   return { counts, last };
 };
 
-const average = (values: ReadonlyArray<number>) =>
+const average = (values: readonly number[]) =>
   values.reduce((total, value) => total + value, 0) / values.length;
 
 const round = (value: number, places = 4) => Math.round(value * 10 ** places) / 10 ** places;
@@ -167,41 +165,66 @@ export const priceChanges = (
 ) => {
   const context = loadContext(book);
   const minimum = input.minChangePct ?? 1;
+
   const byProduct = Map.groupBy(
     purchases(book, null, input.to === undefined ? {} : { to: input.to }),
     (row) => row.product_id,
   );
+
   return [...byProduct]
     .flatMap(([productId, rows]) => {
       const product = context.products.get(productId);
-      if (product === undefined) return [];
+
+      if (product === undefined) {
+        return [];
+      }
+
       const points = rows
         .map((row) => point(context, product, row))
         .filter((each) => (each.pricePerBase ?? 0) > 0);
+
       const latest = points.at(-1);
-      if (latest === undefined || (input.from !== undefined && latest.date < input.from)) return [];
+
+      if (latest === undefined || (input.from !== undefined && latest.date < input.from)) {
+        return [];
+      }
+
       const earlier = points.slice(0, -1);
       let before: number | undefined;
+
       if (input.compareTo === "average") {
         const windowStart =
           input.from === undefined
             ? undefined
             : addDays(input.from, -(daysBetween(input.from, input.to ?? latest.date) + 1));
+
         const prior = earlier.filter(
           (each) =>
             (input.from === undefined || each.date < input.from) &&
             (windowStart === undefined || each.date >= windowStart),
         );
-        before = prior.length === 0 ? undefined : average(prior.map((each) => each.pricePerBase!));
-      } else before = earlier.at(-1)?.pricePerBase ?? undefined;
-      if (before === undefined) return [];
-      const changePct = round(((latest.pricePerBase! - before) / before) * 100, 2);
-      if (Math.abs(changePct) < minimum) return [];
+
+        before =
+          prior.length === 0 ? undefined : average(prior.map((each) => defined(each.pricePerBase)));
+      } else {
+        before = earlier.at(-1)?.pricePerBase ?? undefined;
+      }
+
+      if (before === undefined) {
+        return [];
+      }
+
+      const changePct = round(((defined(latest.pricePerBase) - before) / before) * 100, 2);
+
+      if (Math.abs(changePct) < minimum) {
+        return [];
+      }
+
       return [
         {
           productId,
           product: product.name,
-          unit: (unitOf(product.unit) ?? "piece") as ReceiptUnit,
+          unit: unitOf(product.unit) ?? "piece",
           latest,
           before: round(before),
           changePct,
@@ -214,18 +237,21 @@ export const priceChanges = (
 export const cheapestStores = (book: Book, id: string) => {
   const context = loadContext(book);
   const product = productOf(context, id);
+
   const points = purchases(book, [...productSubtree(context, product.id)], {})
     .map((row) => point(context, product, row))
     .filter((each) => (each.pricePerBase ?? 0) > 0);
+
   return [...Map.groupBy(points, (each) => each.payeeId ?? "")]
     .map(([, group]) => {
-      const latest = group.at(-1)!;
+      const latest = defined(group.at(-1));
+
       return {
         payeeId: latest.payeeId,
         payee: latest.payee,
-        latest: latest.pricePerBase!,
+        latest: defined(latest.pricePerBase),
         latestDate: latest.date,
-        average: round(average(group.map((each) => each.pricePerBase!))),
+        average: round(average(group.map((each) => defined(each.pricePerBase)))),
         purchases: group.length,
       };
     })
@@ -244,11 +270,6 @@ interface SpendingLine {
   readonly budget_category_id: string | null;
 }
 
-/**
- * Line totals in a range grouped by item category, product or store. With `allocate` each
- * receipt's total (what was paid) is spread over its lines by their totals, so the adjustments
- * travel with the items and the groups add up to what was paid.
- */
 export const itemSpending = (
   book: Book,
   input: {
@@ -262,19 +283,23 @@ export const itemSpending = (
 ) => {
   const context = loadContext(book);
   const where = ["1 = 1"];
-  const params: Array<SQLInputValue> = [];
+  const params: SQLInputValue[] = [];
+
   if (input.from !== undefined) {
     where.push("r.date >= ?");
     params.push(dayToInt(input.from));
   }
+
   if (input.to !== undefined) {
     where.push("r.date <= ?");
     params.push(dayToInt(input.to));
   }
+
   if (input.payeeId !== undefined) {
     where.push("r.payee_id = ?");
     params.push(input.payeeId);
   }
+
   const rows = book.client
     .prepare(
       `SELECT r.id AS receipt_id, r.total, r.payee_id, p.name AS payee, l.id AS line_id,
@@ -283,32 +308,45 @@ export const itemSpending = (
        LEFT JOIN payees p ON p.id = r.payee_id
        WHERE ${where.join(" AND ")} ORDER BY r.date, r.id, l.position`,
     )
-    .all(...params) as unknown as Array<SpendingLine>;
+    .all(...params) as unknown as SpendingLine[];
+
   const amounts = new Map<string, number>();
+
   for (const lines of Map.groupBy(rows, (row) => row.receipt_id).values()) {
     const shares =
       input.allocate === false
         ? lines.map((line) => line.line_total)
         : allocate(
-            lines[0]!.total,
+            defined(lines[0]).total,
             lines.map((line) => line.line_total),
           );
-    lines.forEach((line, index) => amounts.set(line.line_id, shares[index]!));
+
+    for (const [index, line] of lines.entries()) {
+      amounts.set(line.line_id, defined(shares[index]));
+    }
   }
+
   const subtree =
     input.itemCategoryId === undefined ? null : itemSubtree(context, input.itemCategoryId);
+
   const groups = new Map<
     string,
     { id: string | null; name: string; amount: number; lines: number }
   >();
+
   let total = 0;
+
   for (const row of rows) {
     const itemCategory = effectiveItemCategory(context, {
       itemCategoryId: row.item_category_id,
       budgetCategoryId: row.budget_category_id,
       productId: row.product_id,
     });
-    if (subtree !== null && (itemCategory === null || !subtree.has(itemCategory))) continue;
+
+    if (subtree !== null && (itemCategory === null || !subtree.has(itemCategory))) {
+      continue;
+    }
+
     const [id, name] =
       input.groupBy === "store"
         ? [row.payee_id, row.payee ?? "No store"]
@@ -325,6 +363,7 @@ export const itemSpending = (
                 ? "No item category"
                 : (context.itemCategories.get(itemCategory)?.name ?? ""),
             ];
+
     const amount = amounts.get(row.line_id) ?? 0;
     const group = groups.get(id ?? "") ?? { id, name, amount: 0, lines: 0 };
     group.amount += amount;
@@ -332,6 +371,7 @@ export const itemSpending = (
     groups.set(id ?? "", group);
     total += amount;
   }
+
   return {
     groups: [...groups.values()].toSorted(
       (a, b) => b.amount - a.amount || a.name.localeCompare(b.name),

@@ -10,8 +10,9 @@ import {
   passesFilters,
   payeeFilterGroups,
   sortPayees,
-  type PayeeSortKey,
 } from "./payees.ts";
+import type { PayeeSortKey } from "./payees.ts";
+import { present } from "./present.ts";
 
 const payee = (name: string, fields: Partial<PayeeActivity> = {}): PayeeActivity => ({
   id: name,
@@ -52,6 +53,7 @@ describe("sortPayees", () => {
     payee("c", { lastTransaction: "2026-11-01", rangeTransactions: 1, rangeSpent: 900 }),
     payee("d"),
   ];
+
   const names = (key: PayeeSortKey, descending = true) =>
     sortPayees(rows, { key, descending }).map((row) => row.name);
 
@@ -110,11 +112,13 @@ describe("categorySummary", () => {
 
 describe("filters", () => {
   const ruled = payee("ruled", { ruleCount: 2, duplicateRules: true, transactionCount: 4 });
+
   const bare = payee("bare", {
     transactionCount: 4,
     categories: [category("Food", 4)],
     description: "A friend",
   });
+
   const unused = payee("unused");
 
   it("is any of a group's values, all across groups", () => {
@@ -128,13 +132,13 @@ describe("filters", () => {
 
   it("offers only options that keep something, with their counts", () => {
     const groups = payeeFilterGroups([ruled, bare, unused]);
-    const rules = groups.find((group) => group.id === "rules")!;
+    const rules = present(groups.find((group) => group.id === "rules"));
     expect(rules.options.map((option) => [option.value, option.count])).toEqual([
       ["none", 2],
       ["several", 1],
       ["duplicates", 1],
     ]);
-    expect(groups.find((group) => group.id === "category")!.options).toEqual([
+    expect(present(groups.find((group) => group.id === "category")).options).toEqual([
       { value: "Food", label: "Food", count: 1 },
     ]);
   });
@@ -153,11 +157,14 @@ describe("filters", () => {
       duplicateRules: 0,
       ruleDisagrees: 0,
     });
+
     expect(items.map((item) => item.count)).toEqual([1, 1, 0, 0]);
     const rows = [ruled, bare, unused];
+
     const listed = (filters: (typeof items)[number]["filters"]) =>
       rows.filter((row) => passesFilters(row, filters)).map((row) => row.name);
-    expect(listed(items[0]!.filters)).toEqual(["unused"]);
-    expect(listed(items[1]!.filters)).toEqual(["bare"]);
+
+    expect(listed(present(items[0]).filters)).toEqual(["unused"]);
+    expect(listed(present(items[1]).filters)).toEqual(["bare"]);
   });
 });

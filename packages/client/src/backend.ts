@@ -1,4 +1,5 @@
-import type {
+import {
+  BankError,
   BookNotFound,
   InvalidRequest,
   NotFound,
@@ -6,23 +7,28 @@ import type {
   ServerUnavailable,
   StorageError,
 } from "@reeve/contract";
-import type { Operation } from "@reeve/contract/catalog";
+import type { Operation, OperationInput } from "@reeve/contract/catalog";
+import { Schema } from "effect";
 import type { Effect } from "effect";
 
-/** Every way a call through a connection can fail, in either mode. */
-export type ClientError =
-  | BookNotFound
-  | NotFound
-  | InvalidRequest
-  | StorageError
-  | ServerMismatch
-  | ServerUnavailable;
+const ClientErrorSchema = Schema.Union([
+  BookNotFound,
+  NotFound,
+  InvalidRequest,
+  StorageError,
+  ServerMismatch,
+  ServerUnavailable,
+  BankError,
+]).annotate({ description: "Every way a call through a connection can fail, in either mode." });
 
-/** Where calls run: the server over HTTP, or the engine in this process. Both give the same. */
+export type ClientError = typeof ClientErrorSchema.Type;
+
+export const isClientError = Schema.is(ClientErrorSchema);
+
 export interface Backend {
   readonly run: (
     name: string,
     operation: Operation,
-    input: Record<string, unknown>,
+    input: OperationInput,
   ) => Effect.Effect<unknown, ClientError>;
 }

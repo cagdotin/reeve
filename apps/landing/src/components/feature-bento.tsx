@@ -1,14 +1,20 @@
 import { ArrowRightIcon, FileTextIcon, MessageSquareIcon, SearchIcon, ZapIcon } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig, useInView, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { cn } from "@reeve/ui/lib/utils";
+import { cycleAt } from "@landing/lib/cycle";
+import type { NonEmpty } from "@landing/lib/cycle";
 
-function useReducedMotionSafe() {
+const useReducedMotionSafe = () => {
   const prefers = useReducedMotion();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   return mounted && Boolean(prefers);
-}
+};
 
 export type FeatureDemo = "search" | "shortcuts" | "history" | "automation" | "insights";
 
@@ -28,7 +34,9 @@ export interface FeatureBentoProps {
 }
 
 const ease = [0.23, 1, 0.32, 1] as const;
+
 const spring = { type: "spring", stiffness: 380, damping: 34 } as const;
+
 const accent = "text-emerald-600 dark:text-emerald-400";
 
 const docs = [
@@ -41,11 +49,16 @@ const docs = [
   { title: "Age of money", meta: "How long a dollar sits" },
   { title: "Budget analysis", meta: "Budgeted against spent" },
 ];
-const queries = ["forecast", "carlo", "flow"];
 
-function Highlight({ text, query }: { text: string; query: string }) {
+const queries: NonEmpty<string> = ["forecast", "carlo", "flow"];
+
+const Highlight = ({ text, query }: { text: string; query: string }) => {
   const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
-  if (at < 0) return <>{text}</>;
+
+  if (at < 0) {
+    return <>{text}</>;
+  }
+
   return (
     <>
       {text.slice(0, at)}
@@ -55,35 +68,55 @@ function Highlight({ text, query }: { text: string; query: string }) {
       {text.slice(at + query.length)}
     </>
   );
-}
+};
 
-function SearchDemo({ active }: { active: boolean }) {
+const SearchDemo = ({ active }: { active: boolean }) => {
   const [q, setQ] = useState(0);
   const [typed, setTyped] = useState(queries[0].length);
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      return (): void => undefined;
+    }
+
     let cancelled = false;
+
     let timer: number | undefined;
+
     const run = (index: number, count: number) => {
-      if (cancelled) return;
-      const word = queries[index];
+      if (cancelled) {
+        return;
+      }
+
+      const word = cycleAt(queries, index);
+
       if (count <= word.length) {
         setQ(index);
         setTyped(count);
-        timer = window.setTimeout(() => run(index, count + 1), count === 0 ? 260 : 55);
+        timer = window.setTimeout(
+          () => {
+            run(index, count + 1);
+          },
+          count === 0 ? 260 : 55,
+        );
       } else {
-        timer = window.setTimeout(() => run((index + 1) % queries.length, 0), 1500);
+        timer = window.setTimeout(() => {
+          run((index + 1) % queries.length, 0);
+        }, 1500);
       }
     };
-    timer = window.setTimeout(() => run((q + 1) % queries.length, 0), 350);
+
+    timer = window.setTimeout(() => {
+      run((q + 1) % queries.length, 0);
+    }, 350);
+
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  const query = queries[q].slice(0, typed);
+  const query = cycleAt(queries, q).slice(0, typed);
+
   const results = docs
     .filter((d) => d.title.toLowerCase().includes(query.toLowerCase()))
     .slice(0, 3);
@@ -130,59 +163,91 @@ function SearchDemo({ active }: { active: boolean }) {
       </ul>
     </div>
   );
-}
+};
 
-const combos = [
+const combos: NonEmpty<{ keys: readonly string[]; label: string }> = [
   { keys: ["reeve", "budget", "show"], label: "This month's envelopes" },
   { keys: ["reeve", "import", "run"], label: "Bring in a bank file, no duplicates" },
   { keys: ["reeve", "undo"], label: "Take back the last change" },
 ];
 
-function Key({ children, down }: { children: ReactNode; down: boolean }) {
-  return (
-    <motion.span
-      animate={{ y: down ? 2 : 0 }}
-      className={cn(
-        "flex h-11 min-w-11 items-center justify-center rounded-xl border bg-background px-3 font-medium font-mono text-sm shadow-xs/5 transition-[box-shadow,border-color] duration-100",
-        down ? "border-emerald-500/40 shadow-none" : "border-b-[3px]",
-      )}
-      transition={{ duration: 0.08 }}
-    >
-      {children}
-    </motion.span>
-  );
-}
+const Key = ({ children, down }: { children: ReactNode; down: boolean }) => (
+  <motion.span
+    animate={{ y: down ? 2 : 0 }}
+    className={cn(
+      "flex h-11 min-w-11 items-center justify-center rounded-xl border bg-background px-3 font-medium font-mono text-sm shadow-xs/5 transition-[box-shadow,border-color] duration-100",
+      down ? "border-emerald-500/40 shadow-none" : "border-b-[3px]",
+    )}
+    transition={{ duration: 0.08 }}
+  >
+    {children}
+  </motion.span>
+);
 
-function ShortcutDemo({ active }: { active: boolean }) {
+const ShortcutDemo = ({ active }: { active: boolean }) => {
   const [combo, setCombo] = useState(0);
   const [pressed, setPressed] = useState(0);
   useEffect(() => {
     if (!active) {
       setPressed(0);
-      return;
+
+      return (): void => undefined;
     }
+
     let cancelled = false;
     const timers: number[] = [];
+
     const later = (fn: () => void, ms: number) =>
-      timers.push(window.setTimeout(() => !cancelled && fn(), ms));
+      timers.push(
+        window.setTimeout(() => {
+          if (!cancelled) {
+            fn();
+          }
+        }, ms),
+      );
+
     const play = (index: number) => {
       setCombo(index);
       setPressed(0);
-      const n = combos[index].keys.length;
-      for (let k = 1; k <= n; k++) later(() => setPressed(k), 200 + k * 170);
-      later(() => setPressed(0), 200 + n * 170 + 900);
-      later(() => play((index + 1) % combos.length), 200 + n * 170 + 1400);
+      const n = cycleAt(combos, index).keys.length;
+
+      for (let k = 1; k <= n; k += 1) {
+        later(
+          () => {
+            setPressed(k);
+          },
+          200 + k * 170,
+        );
+      }
+
+      later(
+        () => {
+          setPressed(0);
+        },
+        200 + n * 170 + 900,
+      );
+      later(
+        () => {
+          play((index + 1) % combos.length);
+        },
+        200 + n * 170 + 1400,
+      );
     };
+
     play((combo + 1) % combos.length);
+
     return () => {
       cancelled = true;
-      timers.forEach(window.clearTimeout);
+
+      for (const timer of timers) {
+        window.clearTimeout(timer);
+      }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  const current = combos[combo];
+  const current = cycleAt(combos, combo);
   const fired = pressed === current.keys.length;
+
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 p-5">
       <div className="flex items-center gap-1.5">
@@ -213,9 +278,9 @@ function ShortcutDemo({ active }: { active: boolean }) {
       </div>
     </div>
   );
-}
+};
 
-const versions = [
+const versions: NonEmpty<{ label: string; who: string; when: string; lines: readonly number[] }> = [
   { label: "Import", who: "App", when: "Oct 2", lines: [0.9, 0.6, 0.75, 0.3] },
   { label: "Set budget", who: "CLI", when: "Oct 3", lines: [0.9, 0.82, 0.5, 0.64] },
   { label: "Move money", who: "App", when: "Oct 9", lines: [0.7, 0.88, 0.62, 0.8] },
@@ -223,22 +288,29 @@ const versions = [
   { label: "Split", who: "You", when: "Today", lines: [0.8, 0.94, 0.58, 0.72] },
 ];
 
-function HistoryDemo({ active }: { active: boolean }) {
+const HistoryDemo = ({ active }: { active: boolean }) => {
   const [v, setV] = useState(versions.length - 1);
   useEffect(() => {
     if (!active) {
       setV(versions.length - 1);
-      return;
+
+      return (): void => undefined;
     }
+
     let i = 0;
     setV(0);
+
     const id = window.setInterval(() => {
       i = (i + 1) % versions.length;
       setV(i);
     }, 900);
-    return () => window.clearInterval(id);
+
+    return () => {
+      window.clearInterval(id);
+    };
   }, [active]);
-  const version = versions[v];
+  const version = cycleAt(versions, v);
+
   return (
     <div className="flex h-full flex-col justify-center gap-6 p-4 sm:p-5">
       <div className="rounded-lg border bg-background p-3 shadow-xs/5">
@@ -257,7 +329,6 @@ function HistoryDemo({ active }: { active: boolean }) {
                 i === 0 ? "bg-foreground/70" : "bg-foreground/15",
               )}
               initial={false}
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed rows
               key={i}
               transition={spring}
             />
@@ -286,7 +357,7 @@ function HistoryDemo({ active }: { active: boolean }) {
       </div>
     </div>
   );
-}
+};
 
 const steps = [
   { icon: FileTextIcon, label: "Bank sync: 12 new" },
@@ -294,22 +365,29 @@ const steps = [
   { icon: ZapIcon, label: "Category: Food" },
 ];
 
-function AutomationDemo({ active }: { active: boolean }) {
+const AutomationDemo = ({ active }: { active: boolean }) => {
   const reduce = useReducedMotionSafe();
   const [lit, setLit] = useState(-1);
   useEffect(() => {
     if (!active) {
       setLit(-1);
-      return;
+
+      return (): void => undefined;
     }
+
     let i = 0;
     setLit(0);
+
     const id = window.setInterval(() => {
       i = (i + 1) % (steps.length + 1);
       setLit(i === steps.length ? -1 : i);
     }, 650);
-    return () => window.clearInterval(id);
+
+    return () => {
+      window.clearInterval(id);
+    };
   }, [active]);
+
   return (
     <div className="flex h-full flex-col justify-center gap-2 p-4 sm:p-5">
       {steps.map((step, i) => (
@@ -353,27 +431,36 @@ function AutomationDemo({ active }: { active: boolean }) {
       ))}
     </div>
   );
-}
+};
 
 const rest = [38, 52, 44, 66, 58, 74, 88];
+
 const days = ["M", "T", "W", "T", "F", "S", "S"];
 
-function InsightsDemo({ active }: { active: boolean }) {
+const InsightsDemo = ({ active }: { active: boolean }) => {
   const [bars, setBars] = useState(rest);
   useEffect(() => {
     if (!active) {
       setBars(rest);
-      return;
+
+      return (): void => undefined;
     }
-    const shuffle = () =>
+
+    const shuffle = () => {
       setBars(
         rest.map((b) => Math.max(18, Math.min(100, b + Math.round((Math.random() - 0.4) * 40)))),
       );
+    };
+
     shuffle();
     const id = window.setInterval(shuffle, 1100);
-    return () => window.clearInterval(id);
+
+    return () => {
+      window.clearInterval(id);
+    };
   }, [active]);
   const total = Math.round(bars.reduce((a, b) => a + b, 0) * 3.1);
+
   return (
     <div className="flex h-full flex-col p-4 sm:p-5">
       <div className="flex items-baseline justify-between">
@@ -382,7 +469,6 @@ function InsightsDemo({ active }: { active: boolean }) {
       </div>
       <div className="mt-3 flex flex-1 items-end gap-1.5">
         {bars.map((h, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: fixed days
           <div className="flex h-full flex-1 flex-col items-center justify-end gap-1.5" key={i}>
             <motion.div
               animate={{ clipPath: `inset(${100 - h}% 0% 0% 0% round 6px)` }}
@@ -401,7 +487,7 @@ function InsightsDemo({ active }: { active: boolean }) {
       </div>
     </div>
   );
-}
+};
 
 const demos: Record<FeatureDemo, (props: { active: boolean }) => ReactNode> = {
   search: SearchDemo,
@@ -418,7 +504,7 @@ const spans: Record<number, string> = {
   6: "sm:col-span-2 md:col-span-6",
 };
 
-function Tile({ feature, index }: { feature: BentoFeature; index: number }) {
+const Tile = ({ feature, index }: { feature: BentoFeature; index: number }) => {
   const reduce = useReducedMotionSafe();
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { amount: 0.7 });
@@ -438,8 +524,14 @@ function Tile({ feature, index }: { feature: BentoFeature; index: number }) {
         spans[feature.span ?? 2],
       )}
       initial={{ opacity: 0, y: 12 }}
-      onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") {
+          setHovered(true);
+        }
+      }}
+      onPointerLeave={() => {
+        setHovered(false);
+      }}
       ref={ref}
       transition={{ duration: 0.5, ease, delay: Math.min(index, 5) * 0.04 }}
       viewport={{ once: true, amount: 0.3 }}
@@ -456,44 +548,42 @@ function Tile({ feature, index }: { feature: BentoFeature; index: number }) {
       </div>
     </motion.article>
   );
-}
+};
 
-export function FeatureBento({
+export const FeatureBento = ({
   eyebrow,
   title,
   description,
   features,
   className,
-}: FeatureBentoProps) {
-  return (
-    <MotionConfig reducedMotion="user">
-      <section className={cn("mx-auto w-full max-w-[1328px]", className)}>
-        <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-xl">
-            {eyebrow && (
-              <p className="inline-flex w-fit rounded-full bg-muted px-3 py-1 font-medium text-foreground text-sm">
-                {eyebrow}
-              </p>
-            )}
-            <h2 className="mt-5 text-balance font-heading font-bold text-4xl leading-[1.04] tracking-[-0.045em] sm:text-[3.5rem]">
-              {title}
-            </h2>
-          </div>
-          {description && (
-            <p className="max-w-sm text-pretty text-muted-foreground text-sm leading-relaxed md:text-end">
-              {description}
-              <span className="mt-1 hidden items-center gap-1 text-foreground/70 text-xs md:flex md:justify-end [@media(hover:none)]:hidden">
-                Hover a tile to see it work <ArrowRightIcon className="size-3" />
-              </span>
+}: FeatureBentoProps) => (
+  <MotionConfig reducedMotion="user">
+    <section className={cn("mx-auto w-full max-w-[1328px]", className)}>
+      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-xl">
+          {eyebrow !== undefined && eyebrow !== "" && (
+            <p className="inline-flex w-fit rounded-full bg-muted px-3 py-1 font-medium text-foreground text-sm">
+              {eyebrow}
             </p>
           )}
-        </header>
-        <div className="mt-10 grid gap-3 sm:grid-cols-2 md:grid-cols-6 md:gap-4">
-          {features.map((feature, i) => (
-            <Tile feature={feature} index={i} key={feature.title} />
-          ))}
+          <h2 className="mt-5 text-balance font-heading font-bold text-4xl leading-[1.04] tracking-[-0.045em] sm:text-[3.5rem]">
+            {title}
+          </h2>
         </div>
-      </section>
-    </MotionConfig>
-  );
-}
+        {description && (
+          <p className="max-w-sm text-pretty text-muted-foreground text-sm leading-relaxed md:text-end">
+            {description}
+            <span className="mt-1 hidden items-center gap-1 text-foreground/70 text-xs md:flex md:justify-end [@media(hover:none)]:hidden">
+              Hover a tile to see it work <ArrowRightIcon className="size-3" />
+            </span>
+          </p>
+        )}
+      </header>
+      <div className="mt-10 grid gap-3 sm:grid-cols-2 md:grid-cols-6 md:gap-4">
+        {features.map((feature, i) => (
+          <Tile feature={feature} index={i} key={feature.title} />
+        ))}
+      </div>
+    </section>
+  </MotionConfig>
+);

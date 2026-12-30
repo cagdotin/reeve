@@ -14,20 +14,20 @@ import { toastManager } from "@reeve/ui/components/toast";
 import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { useHotkeys } from "@/lib/hotkeys";
-import { listInput, type DeleteTarget } from "@/lib/receipt-pages";
+import { listInput } from "@/lib/receipt-pages";
+import type { DeleteTarget } from "@/lib/receipt-pages";
 
-export const Route = createFileRoute("/receipts/")({
-  beforeLoad: requirePurchases,
-  component: ReceiptsPage,
-});
-
-function ReceiptsPage() {
+const ReceiptsPage = () => {
   const { id: book } = useBook();
   const view = useReceiptView();
   const { since, until } = view.state;
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
-  useHotkeys({ n: () => setCreating(true) });
+  useHotkeys({
+    n: () => {
+      setCreating(true);
+    },
+  });
 
   const overview = useQuery({
     ...bookQuery(book, "receipt_activity", {
@@ -36,23 +36,28 @@ function ReceiptsPage() {
     }),
     placeholderData: keepPreviousData,
   });
+
   const list = useQuery({
     ...bookQuery(book, "list_receipts", listInput(view.state)),
     placeholderData: keepPreviousData,
   });
+
   const autoMatch = useBookMutation(book, "auto_match_receipts");
-  const runAutoMatch = () =>
+
+  const runAutoMatch = () => {
     autoMatch.mutate(
       {},
       {
-        onSuccess: (result) =>
+        onSuccess: (result) => {
           toastManager.add({
             type: result.linked.length > 0 ? "success" : "info",
             title: `Linked ${result.linked.length} ${result.linked.length === 1 ? "receipt" : "receipts"}`,
             description: `${result.ambiguous.length} ambiguous, ${result.unmatched.length} without a sure match`,
-          }),
+          });
+        },
       },
     );
+  };
 
   return (
     <>
@@ -63,7 +68,9 @@ function ReceiptsPage() {
           <Button
             variant="ghost"
             disabled={overview.data === undefined}
-            onClick={() => setCreating(true)}
+            onClick={() => {
+              setCreating(true);
+            }}
           >
             <PlusIcon />
             New receipt
@@ -93,7 +100,17 @@ function ReceiptsPage() {
         )}
       </Page>
       <NewReceiptDialog open={creating} onOpenChange={setCreating} />
-      <DeleteReceiptDialog target={deleting} onClose={() => setDeleting(null)} />
+      <DeleteReceiptDialog
+        target={deleting}
+        onClose={() => {
+          setDeleting(null);
+        }}
+      />
     </>
   );
-}
+};
+
+export const Route = createFileRoute("/receipts/")({
+  beforeLoad: requirePurchases,
+  component: ReceiptsPage,
+});

@@ -3,32 +3,30 @@ import { InsightCard, InsightEmpty, INSIGHT_ROW } from "@/components/insights/in
 import { useChartTheme } from "@/components/reports/chart-theme";
 import { cn } from "@reeve/ui/lib/utils";
 import { useBook } from "@/lib/book";
-import { FRESH_DAYS, priceText, type StoreLike } from "@/lib/products";
+import { FRESH_DAYS, priceText } from "@/lib/products";
+import type { StoreLike } from "@/lib/products";
 import { displayUnit } from "@/lib/receipts";
 import { daysBetween, today } from "@reeve/contract/rules";
 
-/**
- * Each store's latest price on one baseline with its average as a tick, cheapest first. The kit's
- * ranked bars have one value to a row and this has two. A row narrows the purchases to the store.
- */
-export function CheapestStores<Store extends StoreLike>({
+export const CheapestStores = <Store extends StoreLike>({
   stores,
   unit,
   best,
   activeStore,
   onStore,
 }: {
-  stores: ReadonlyArray<Store>;
+  stores: readonly Store[];
   unit: Unit;
   best: Store | null;
   activeStore: Store["payee"] | undefined;
   onStore: (store: Store) => void;
-}) {
+}) => {
   const theme = useChartTheme();
   const { format, formatDay } = useBook();
   const shown = displayUnit(unit);
   const money = (price: number) => format(Math.round(price * shown.factor));
   const most = Math.max(1, ...stores.map((each) => Math.max(each.latest, each.average)));
+
   return (
     <InsightCard title="Cheapest stores" aside={`latest and average, per ${shown.label}`}>
       {stores.length === 0 ? (
@@ -38,6 +36,7 @@ export function CheapestStores<Store extends StoreLike>({
           {stores.map((store) => {
             const active = activeStore === store.payee && activeStore !== undefined;
             const old = daysBetween(store.latestDate, today()) > FRESH_DAYS;
+
             return (
               <li key={store.payeeId ?? "none"}>
                 <button
@@ -51,7 +50,9 @@ export function CheapestStores<Store extends StoreLike>({
                     active && "bg-accent",
                     old && "text-muted-foreground",
                   )}
-                  onClick={() => onStore(store)}
+                  onClick={() => {
+                    onStore(store);
+                  }}
                 >
                   <span className={cn("truncate", best === store && "font-medium")}>
                     {store.payee ?? "No store"}
@@ -82,4 +83,4 @@ export function CheapestStores<Store extends StoreLike>({
       )}
     </InsightCard>
   );
-}
+};

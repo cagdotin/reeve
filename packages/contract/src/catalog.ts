@@ -1,8 +1,3 @@
-/**
- * Every operation reeve offers, declared once (docs/rules/boundaries.md). HTTP endpoints, MCP tools, CLI
- * commands and the agent skill are generated from these entries; the engine binds each name to its
- * handler. Each domain declares its operations in `catalog/`.
- */
 import { accounts } from "./catalog/accounts.ts";
 import { bank } from "./catalog/bank.ts";
 import { books } from "./catalog/books.ts";
@@ -20,16 +15,196 @@ import type { Operation } from "./operation.ts";
 import { FEATURES } from "./features.ts";
 import { Schema } from "effect";
 
-export * from "./operation.ts";
-export * from "./catalog/bank.ts";
-export * from "./catalog/imports.ts";
-export * from "./catalog/projections.ts";
-export * from "./catalog/receipts.ts";
-export * from "./catalog/reports.ts";
-export * from "./catalog/rules.ts";
-export * from "./catalog/schedules.ts";
-export * from "./catalog/templates.ts";
-export { bank, rules, schedules, imports, reports, projections, templates, receipts };
+export {
+  AccountScopeFields,
+  BookField,
+  CLI_ANNOTATION,
+  CliField,
+  FileSuccess,
+  INPUT_PARSE_OPTIONS,
+  IdField,
+  checkInput,
+  cli,
+  inBook,
+  inOneBook,
+  jsonCodecOf,
+  pathParams,
+  successSchemaOf,
+} from "./operation.ts";
+
+export type { CliCommand, Http, Operation, OperationInput } from "./operation.ts";
+
+export {
+  AccountSuggestion,
+  BankAccountOffer,
+  BankConnection,
+  BankInfo,
+  BankLink,
+  BankLinkStatus,
+  BankStatus,
+  BankSyncResult,
+  DismissedImport,
+  bank,
+} from "./catalog/bank.ts";
+
+export {
+  ImportDateFormat,
+  ImportFileType,
+  ImportMapping,
+  ImportOutcome,
+  ImportPreview,
+  ImportPreviewRow,
+  ImportResult,
+  ImportRow,
+  ImportRowError,
+  ImportStatus,
+  imports,
+} from "./catalog/imports.ts";
+
+export {
+  BalanceForecastReport,
+  ForecastGranularity,
+  ForecastSeries,
+  MonteCarloReport,
+  monteCarloPlanFields,
+  projections,
+} from "./catalog/projections.ts";
+
+export {
+  AdjustmentKind,
+  ItemCategory,
+  LastPrice,
+  MatchCandidate,
+  PricePoint,
+  Product,
+  ProductActivity,
+  ProductAlias,
+  ProductMover,
+  ProductOverview,
+  ProductSuggestion,
+  ProductSummary,
+  RECEIPT_CHECKS,
+  RECEIPT_SORTS,
+  Receipt,
+  ReceiptAdjustment,
+  ReceiptAdjustmentInput,
+  ReceiptInput,
+  ReceiptInputFields,
+  ReceiptLine,
+  ReceiptLineInput,
+  ReceiptOverview,
+  ReceiptPayment,
+  ReceiptPaymentInput,
+  ReceiptPhoto,
+  ReceiptStatus,
+  ReceiptSummary,
+  ReceiptUnit,
+  ReceiptWarning,
+  SplitPreview,
+  receipts,
+} from "./catalog/receipts.ts";
+
+export type { ReceiptCheck, ReceiptSort } from "./catalog/receipts.ts";
+
+export {
+  AccountScope,
+  AgeOfMoneyGranularity,
+  AgeOfMoneyReport,
+  AverageRange,
+  BalanceType,
+  BudgetAnalysisReport,
+  CalendarReport,
+  CashFlowReport,
+  ConditionsOp,
+  CrossoverReport,
+  CustomReport,
+  CustomReportResult,
+  DashboardPage,
+  DateRange,
+  FormulaQuery,
+  FormulaResult,
+  GroupBy,
+  LocalPlacementConfig,
+  MonthOrDay,
+  NetWorthReport,
+  PageHost,
+  PageWidgets,
+  PersistedReportCondition,
+  PlacementPresentation,
+  PlacementScope,
+  ReportCondition,
+  ReportGroup,
+  ReportInterval,
+  ReportPlacementConfig,
+  SankeyLayer,
+  SankeyReport,
+  SankeySort,
+  SavedReport,
+  SavedReportDefinition,
+  SavedReportInfo,
+  SavedReportUsage,
+  SortBy,
+  SpendingReport,
+  SummaryContent,
+  SummaryReport,
+  Tag,
+  TagScope,
+  TimeFrame,
+  TimeFrameMode,
+  Widget,
+  WidgetConfig,
+  WidgetType,
+  filterFields,
+  localWidgetSettings,
+  reportSettings,
+  reports,
+  scopeField,
+} from "./catalog/reports.ts";
+
+export type { ReportType } from "./catalog/reports.ts";
+
+export {
+  Rule,
+  RuleAction,
+  RuleActivity,
+  RuleChange,
+  RuleCondition,
+  RuleConditionsOp,
+  RuleField,
+  RuleOp,
+  RuleOverview,
+  RuleSetField,
+  RuleStage,
+  SavedRule,
+  TransactionRules,
+  rules,
+} from "./catalog/rules.ts";
+
+export {
+  DiscoveredSchedule,
+  Forecast,
+  ForecastPoint,
+  ForecastTransaction,
+  Recurrence,
+  Schedule,
+  ScheduleActivity,
+  ScheduleAmount,
+  ScheduleOverview,
+  ScheduleStatus,
+  ScheduledTransaction,
+  schedules,
+} from "./catalog/schedules.ts";
+
+export {
+  CategoryTargets,
+  CleanupApplied,
+  LeftoverSchema,
+  TargetPreview,
+  TargetSchema,
+  TemplateCheck,
+  TemplatesApplied,
+  templates,
+} from "./catalog/templates.ts";
 
 export const catalog = {
   ...books,
@@ -52,17 +227,19 @@ const purchasesOperations = new Set(Object.keys(receipts));
 export const isOperationEnabled = (name: string): boolean =>
   FEATURES.purchases || !purchasesOperations.has(name);
 
-/** The public catalog; frozen definitions remain above for types and opt-in tests. */
 export const availableCatalog = (): Record<string, Operation> => {
   const operations: Record<string, Operation> = Object.fromEntries(
     Object.entries(catalog).filter(([name]) => isOperationEnabled(name)),
   );
+
   if (!FEATURES.purchases) {
     const { autoApplyReceipts: _frozen, ...fields } = books.update_book.input.fields;
     operations.update_book = { ...books.update_book, input: Schema.Struct(fields) };
   }
+
   return operations;
 };
 
 export type Catalog = typeof catalog;
+
 export type OperationName = keyof Catalog;

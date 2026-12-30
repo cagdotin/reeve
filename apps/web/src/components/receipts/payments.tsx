@@ -11,13 +11,13 @@ import { Spinner } from "@reeve/ui/components/spinner";
 import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 
-/** The transactions that pay the receipt, and the ones that may. */
-export function Payments({ receipt }: { receipt: Receipt }) {
+export const Payments = ({ receipt }: { receipt: Receipt }) => {
   const { id: book, formatDay } = useBook();
   const unlink = useBookMutation(book, "unlink_receipt_payment");
   const [finding, setFinding] = useState(false);
   const payable = receipt.total !== 0;
   const open = payable && (finding || receipt.payments.length === 0);
+
   const warnings = receipt.warnings.filter(
     (each) => each.code === "unpaid" || each.code === "overpaid",
   );
@@ -25,7 +25,13 @@ export function Payments({ receipt }: { receipt: Receipt }) {
   return (
     <div className="grid gap-2">
       {!open && payable && !receipt.status.matched && (
-        <Button variant="ghost" className="justify-self-start" onClick={() => setFinding(true)}>
+        <Button
+          variant="ghost"
+          className="justify-self-start"
+          onClick={() => {
+            setFinding(true);
+          }}
+        >
           <SearchIcon />
           Find matching transaction
         </Button>
@@ -66,9 +72,9 @@ export function Payments({ receipt }: { receipt: Receipt }) {
             variant="ghost"
             aria-label="Unlink"
             title="Unlink: the transaction stays as it is"
-            onClick={() =>
-              unlink.mutate({ receipt: receipt.id, transaction: payment.transactionId })
-            }
+            onClick={() => {
+              unlink.mutate({ receipt: receipt.id, transaction: payment.transactionId });
+            }}
           >
             <UnlinkIcon />
           </Button>
@@ -90,20 +96,23 @@ export function Payments({ receipt }: { receipt: Receipt }) {
       ))}
     </div>
   );
-}
+};
 
-/** Transactions that may pay the receipt, best first, with why. */
-function Matches({ receipt }: { receipt: string }) {
+const Matches = ({ receipt }: { receipt: string }) => {
   const { id: book, formatDay } = useBook();
   const matches = useQuery(bookQuery(book, "suggest_receipt_matches", { id: receipt, limit: 6 }));
   const link = useBookMutation(book, "link_receipt_payment");
-  if (matches.isPending)
+
+  if (matches.isPending) {
     return (
       <div className="flex justify-center p-3">
         <Spinner />
       </div>
     );
+  }
+
   const candidates = matches.data ?? [];
+
   return (
     <div className="grid gap-1.5">
       <span className="text-xs text-muted-foreground">
@@ -122,7 +131,9 @@ function Matches({ receipt }: { receipt: string }) {
             <Button
               variant={match.sure ? "default" : "outline"}
               loading={link.isPending && link.variables?.transaction === match.transactionId}
-              onClick={() => link.mutate({ receipt, transaction: match.transactionId })}
+              onClick={() => {
+                link.mutate({ receipt, transaction: match.transactionId });
+              }}
             >
               <LinkIcon />
               Link
@@ -146,4 +157,4 @@ function Matches({ receipt }: { receipt: string }) {
       ))}
     </div>
   );
-}
+};

@@ -3,18 +3,23 @@ import { addDays, currentMonth, today } from "@reeve/contract/rules";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowDownRightIcon, ArrowUpRightIcon, MinusIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { type BudgetFigure, categoryFigure } from "@/components/budget/budget-figure";
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { categoryFigure } from "@/components/budget/budget-figure";
+import type { BudgetFigure } from "@/components/budget/budget-figure";
 import { BudgetRecords } from "@/components/budget/budget-records";
 import { Meter } from "@/components/meter";
 import { Money } from "@/components/money";
-import { WidgetQuery, type WidgetBodyProps } from "@/components/reports/card-body";
+import { WidgetQuery } from "@/components/reports/card-body";
+import type { WidgetBodyProps } from "@/components/reports/card-body";
 import { FlowBar } from "@/components/reports/recent-transactions";
 import { Button } from "@reeve/ui/components/button";
 import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import { categoryPaces, monthInsight, monthProgress, type Part, type Tone } from "@/lib/home";
+import { categoryPaces, monthInsight, monthProgress } from "@/lib/home";
+import type { Part, Tone } from "@/lib/home";
+import { present } from "../../lib/present.ts";
 
 const TONE: Record<Tone, string> = {
   positive: "text-success-foreground",
@@ -24,18 +29,31 @@ const TONE: Record<Tone, string> = {
 
 const useMonthBudget = () => {
   const { id: book } = useBook();
+
   return useQuery(bookQuery(book, "get_budget", { month: currentMonth(), count: 1 }));
 };
 
-function Sentence({ parts }: { parts: ReadonlyArray<Part> }) {
+const keyedParts = (parts: readonly Part[]) => {
+  const seen = new Map<string, number>();
+
+  return parts.map((part) => {
+    const id = "money" in part ? `money:${part.money}` : `text:${part.text}`;
+    const occurrence = seen.get(id) ?? 0;
+
+    seen.set(id, occurrence + 1);
+
+    return { part, key: `${occurrence}:${id}` };
+  });
+};
+
+const Sentence = ({ parts }: { parts: readonly Part[] }) => {
   const { format } = useBook();
+
   return (
     <p className="text-xl leading-[1.35] font-semibold tracking-[-0.01em]">
-      {parts.map((part, index) => (
-        // The parts of a sentence never reorder.
-        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
+      {keyedParts(parts).map(({ part, key }) => (
         <span
-          key={index}
+          key={key}
           className={part.tone && part.tone !== "neutral" ? TONE[part.tone] : undefined}
         >
           {"money" in part ? format(part.money) : part.text}
@@ -43,28 +61,28 @@ function Sentence({ parts }: { parts: ReadonlyArray<Part> }) {
       ))}
     </p>
   );
-}
+};
 
-function Chip({ to, children }: { to: string; children: ReactNode }) {
-  return (
-    <Button variant="secondary" className="gap-1.5" render={<Link to={to} />}>
-      {children}
-    </Button>
-  );
-}
+const Chip = ({ to, children }: { to: string; children: ReactNode }) => (
+  <Button variant="secondary" className="gap-1.5" render={<Link to={to} />}>
+    {children}
+  </Button>
+);
 
-function MonthStatus({ view }: { view: BudgetView }) {
+const MonthStatus = ({ view }: { view: BudgetView }) => {
   const { format } = useBook();
-  const month = view.months[0]!;
+  const month = present(view.months[0]);
   const insight = monthInsight({ view, month, ...monthProgress() });
   const toBudget = month.summary.type === "envelope" ? month.summary.toBudget : null;
   const uncategorized = view.uncategorized.count;
+
   const Arrow =
     insight.tone === "negative"
       ? ArrowDownRightIcon
       : insight.tone === "positive"
         ? ArrowUpRightIcon
         : MinusIcon;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-between gap-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -97,42 +115,45 @@ function MonthStatus({ view }: { view: BudgetView }) {
       </div>
     </div>
   );
-}
+};
 
-/** Where the month stands, in one sentence of the budget's own figures, with what needs a hand. */
-export function MonthStatusBody() {
+export const MonthStatusBody = () => {
   const budget = useMonthBudget();
+
   return (
     <WidgetQuery query={budget} hasLinks>
       {(view) => <MonthStatus view={view} />}
     </WidgetQuery>
   );
-}
+};
 
-function PercentPill({ percent, over }: { percent: number | null; over: boolean }) {
-  return (
-    <span
-      className={cn(
-        "w-11 text-end text-[13px] tabular-nums",
-        percent === null ? "text-muted-foreground" : over ? TONE.negative : TONE.positive,
-      )}
-    >
-      {percent === null ? "–" : `${percent}%`}
-    </span>
-  );
-}
+const PercentPill = ({ percent, over }: { percent: number | null; over: boolean }) => (
+  <span
+    className={cn(
+      "w-11 text-end text-[13px] tabular-nums",
+      percent === null ? "text-muted-foreground" : over ? TONE.negative : TONE.positive,
+    )}
+  >
+    {percent === null ? "–" : `${percent}%`}
+  </span>
+);
 
-/** Each expense category with money this month and how much of its budget is spent. */
-export function CategoryPaceBody({ meta }: WidgetBodyProps<{ readonly limit?: number }>) {
+export const CategoryPaceBody = ({ meta }: WidgetBodyProps<{ readonly limit?: number }>) => {
   const budget = useMonthBudget();
   const [figure, setFigure] = useState<BudgetFigure | null>(null);
+
   const paces = (view: BudgetView) =>
-    categoryPaces(view, view.months[0]!).slice(0, meta.limit ?? 14);
+    categoryPaces(view, present(view.months[0])).slice(0, meta.limit ?? 14);
+
   const open = (view: BudgetView, id: string) => {
-    const group = view.groups.find((each) => each.categories.some((child) => child.id === id))!;
-    const category = group.categories.find((each) => each.id === id)!;
-    setFigure(categoryFigure(group, category, view.months[0]!.month, false));
+    const group = present(
+      view.groups.find((each) => each.categories.some((child) => child.id === id)),
+    );
+
+    const category = present(group.categories.find((each) => each.id === id));
+    setFigure(categoryFigure(group, category, present(view.months[0]).month, false));
   };
+
   return (
     <WidgetQuery
       query={budget}
@@ -147,7 +168,9 @@ export function CategoryPaceBody({ meta }: WidgetBodyProps<{ readonly limit?: nu
               <li key={pace.id} className="border-b last:border-b-0">
                 <button
                   type="button"
-                  onClick={() => open(view, pace.id)}
+                  onClick={() => {
+                    open(view, pace.id);
+                  }}
                   className="flex h-9 w-full items-center gap-2 text-start text-[13px] outline-none hover:text-foreground focus-visible:underline"
                 >
                   <span className="min-w-0 flex-1 truncate">{pace.name}</span>
@@ -161,17 +184,24 @@ export function CategoryPaceBody({ meta }: WidgetBodyProps<{ readonly limit?: nu
               </li>
             ))}
           </ul>
-          {figure !== null && <BudgetRecords figure={figure} onClose={() => setFigure(null)} />}
+          {figure !== null && (
+            <BudgetRecords
+              figure={figure}
+              onClose={() => {
+                setFigure(null);
+              }}
+            />
+          )}
         </div>
       )}
     </WidgetQuery>
   );
-}
+};
 
-/** Net worth and every open account's balance. */
-export function AccountBalancesBody() {
+export const AccountBalancesBody = () => {
   const { id: book } = useBook();
   const accounts = useQuery(bookQuery(book, "list_accounts", {}));
+
   return (
     <WidgetQuery
       query={accounts}
@@ -207,25 +237,28 @@ export function AccountBalancesBody() {
       )}
     </WidgetQuery>
   );
-}
+};
 
 export const UPCOMING_DAYS = 31;
 
-/** The next scheduled transactions, soonest first, within `daysAhead` days. */
-export function UpcomingTransactionsBody({
+export const UpcomingTransactionsBody = ({
   meta,
-}: WidgetBodyProps<{ readonly daysAhead?: number; readonly limit?: number }>) {
+}: WidgetBodyProps<{ readonly daysAhead?: number; readonly limit?: number }>) => {
   const { id: book, format, formatDay } = useBook();
   const days = meta.daysAhead ?? UPCOMING_DAYS;
+
   const scheduled = useQuery(
     bookQuery(book, "list_scheduled_transactions", { upcomingLength: `${days}-day` }),
   );
+
   const horizon = addDays(today(), days);
+
   const due = (rows: NonNullable<typeof scheduled.data>) =>
     rows
       .filter((row) => row.date <= horizon)
       .toSorted((a, b) => a.date.localeCompare(b.date))
       .slice(0, meta.limit ?? 6);
+
   return (
     <WidgetQuery
       query={scheduled}
@@ -251,4 +284,4 @@ export function UpcomingTransactionsBody({
       )}
     </WidgetQuery>
   );
-}
+};

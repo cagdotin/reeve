@@ -1,9 +1,12 @@
 import { Schema } from "effect";
 import { Amount, BudgetView, FigureRecords, Id, Month } from "../domain.ts";
-import { BookField, cli, inBook, type Operation } from "../operation.ts";
+import { BookField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 
 const MonthField = Month.annotate({ description: "Month, YYYY-MM" });
+
 const CategoryField = Schema.String.annotate({ description: "Category id" });
+
 const FromOrToBudget = Schema.String.annotate({ description: 'Category id, or "to-budget"' });
 
 const done = Schema.Struct({ month: Month });

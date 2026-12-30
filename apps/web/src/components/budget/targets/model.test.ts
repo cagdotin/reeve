@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { leftoverForm, leftoverRules } from "./model.ts";
 
 describe("the leftover form", () => {
-  const cases: Array<ReadonlyArray<LeftoverRule>> = [
+  const cases: (readonly LeftoverRule[])[] = [
     [],
     [{ kind: "give-back" }],
     [{ kind: "send", to: "savings" }],
@@ -22,10 +22,8 @@ describe("the leftover form", () => {
   });
 
   it("keeps a second destination it has no field for", () => {
-    const rules: Array<LeftoverRule> = [
-      { kind: "give-back" },
-      { kind: "pool-give", pool: "Bills" },
-    ];
+    const rules: LeftoverRule[] = [{ kind: "give-back" }, { kind: "pool-give", pool: "Bills" }];
+
     const form = leftoverForm(rules);
     expect(form.choice).toEqual({ kind: "give-back" });
     expect(leftoverRules(form)).toEqual(rules);

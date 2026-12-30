@@ -1,20 +1,25 @@
-/** Enable Banking's API, the only provider so far. Every call is signed with the person's key. */
 import { BankError } from "@reeve/contract";
 import type { BankAccountOffer, BankInfo } from "@reeve/contract/catalog";
-import { Effect, Schema } from "effect";
+import { Cause, Duration, Effect, Option, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Enable Banking needs an RS256-signed JWT, and Effect's Crypto has no signing API.
 import { createPrivateKey, sign } from "node:crypto";
 import type { BankCredentials } from "./credentials.ts";
+import { nowMillis } from "../clock.ts";
 
 const DEFAULT_URL = "https://api.enablebanking.com";
+
 const TIMEOUT_MS = 30_000;
+
 const TOKEN_SECONDS = 3600;
+
 const MAX_PAGES = 100;
 
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-/** The RS256 JWT each request carries; the provider allows a day at most, an hour is plenty. */
-export const signToken = (credentials: BankCredentials, now: number = Date.now()): string => {
+export const signToken = (credentials: BankCredentials, now: number = nowMillis()): string => {
   const issued = Math.floor(now / 1000);
+
   const body = `${base64url({ typ: "JWT", alg: "RS256", kid: credentials.applicationId })}.${base64url(
     {
       iss: "enablebanking.com",
@@ -23,7 +28,9 @@ export const signToken = (credentials: BankCredentials, now: number = Date.now()
       exp: issued + TOKEN_SECONDS,
     },
   )}`;
+
   const signature = sign("RSA-SHA256", Buffer.from(body), createPrivateKey(credentials.key));
+
   return `${body}.${signature.toString("base64url")}`;
 };
 
@@ -33,19 +40,19 @@ const Failure = Schema.Struct({
   message: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
-/** Only the code and a short message leave here: a raw body or request may carry a secret. */
 const refusal = (status: number, body: unknown): BankError => {
   const parsed = Schema.decodeUnknownOption(Failure)(body);
   const fields = parsed._tag === "Some" ? parsed.value : {};
   const code = fields.error ?? String(status);
   const message = (fields.message ?? `The bank provider answered ${status}`).slice(0, 200);
+
   return new BankError({ message, code });
 };
 
 const Aspsp = Schema.Struct({
   name: Schema.String,
   country: Schema.String,
-  maximum_consent_validity: Schema.optional(Schema.NullOr(Schema.Number)),
+  maximum_consent_validity: Schema.optional(Schema.NullOr(Schema.Finite)),
 });
 
 const SessionAccount = Schema.Struct({
@@ -70,7 +77,6 @@ const Party = Schema.optional(
   Schema.NullOr(Schema.Struct({ name: Schema.optional(Schema.NullOr(Schema.String)) })),
 );
 
-/** A statement line as the provider sends it. */
 export const ProviderTransaction = Schema.Struct({
   entry_reference: Schema.optional(Schema.NullOr(Schema.String)),
   transaction_amount: Schema.Struct({ amount: Schema.String, currency: Schema.String }),
@@ -83,11 +89,11 @@ export const ProviderTransaction = Schema.Struct({
   transaction_date: Schema.optional(Schema.NullOr(Schema.String)),
   remittance_information: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
 });
+
 export type ProviderTransaction = typeof ProviderTransaction.Type;
 
 const RawLine = Schema.Record(Schema.String, Schema.Unknown);
 
-/** A line as reeve reads it, beside every field the provider sent, which decoding drops. */
 export interface FetchedLine {
   readonly decoded: ProviderTransaction;
   readonly raw: typeof RawLine.Type;
@@ -112,8 +118,10 @@ export type ProviderBalance = (typeof Balances.Type)["balances"][number];
 export interface OpenedSession {
   readonly sessionId: string;
   readonly validUntil: number | null;
-  readonly accounts: ReadonlyArray<BankAccountOffer>;
+  readonly accounts: readonly BankAccountOffer[];
 }
+
+const decodeJsonBody = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
 const decode = <A>(schema: Schema.Codec<A, unknown>, value: unknown): Effect.Effect<A, BankError> =>
   Schema.decodeUnknownEffect(schema)(value).pipe(
@@ -127,53 +135,62 @@ const decode = <A>(schema: Schema.Codec<A, unknown>, value: unknown): Effect.Eff
   );
 
 export const bankClient = (credentials: BankCredentials) => {
-  const base = process.env["REEVE_ENABLE_BANKING_URL"] ?? DEFAULT_URL;
+  const base = process.env.REEVE_ENABLE_BANKING_URL ?? DEFAULT_URL;
 
   const request = <A>(
     schema: Schema.Codec<A, unknown>,
-    method: string,
+    method: "GET" | "POST" | "DELETE",
     path: string,
     body?: unknown,
   ): Effect.Effect<A, BankError> =>
-    Effect.gen(function* () {
-      const answer = yield* Effect.tryPromise({
-        try: async () => {
-          const response = await fetch(`${base}${path}`, {
-            method,
-            headers: {
-              Authorization: `Bearer ${signToken(credentials)}`,
-              "Content-Type": "application/json",
-            },
-            signal: AbortSignal.timeout(TIMEOUT_MS),
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-          });
-          const text = await response.text();
-          let parsed: unknown = null;
-          try {
-            parsed = text === "" ? null : JSON.parse(text);
-          } catch {
-            // A body that is not JSON says nothing the status does not.
-          }
-          return { status: response.status, ok: response.ok, body: parsed };
-        },
-        catch: (error) =>
-          new BankError({
-            message:
-              error instanceof Error && error.name === "TimeoutError"
+    Effect.gen(function* request() {
+      const headers = {
+        Authorization: `Bearer ${signToken(credentials)}`,
+        "Content-Type": "application/json",
+      };
+
+      const outgoing = HttpClientRequest.make(method)(`${base}${path}`, { headers });
+
+      const answer = yield* HttpClient.HttpClient.pipe(
+        Effect.flatMap((client) =>
+          client.execute(
+            body === undefined
+              ? outgoing
+              : HttpClientRequest.bodyText(outgoing, JSON.stringify(body), "application/json"),
+          ),
+        ),
+        Effect.flatMap((response) =>
+          Effect.map(response.text, (text) => ({
+            status: response.status,
+            ok: response.status >= 200 && response.status < 300,
+            body: text === "" ? null : Option.getOrNull(decodeJsonBody(text)),
+          })),
+        ),
+        Effect.timeout(Duration.millis(TIMEOUT_MS)),
+        Effect.provide(FetchHttpClient.layer),
+        // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- A provider request carries the signed token, so only a fixed sentence may leave this client.
+        Effect.mapError(
+          (error) =>
+            new BankError({
+              message: Cause.isTimeoutError(error)
                 ? "The bank provider did not answer in time"
                 : "Could not reach the bank provider",
-            code: null,
-          }),
-      });
-      if (!answer.ok) return yield* Effect.fail(refusal(answer.status, answer.body));
+              code: null,
+            }),
+        ),
+      );
+
+      if (!answer.ok) {
+        return yield* refusal(answer.status, answer.body);
+      }
+
       return yield* decode(schema, answer.body);
     });
 
   return {
-    /** Fails when the provider does not accept the key. */
     check: request(Schema.Unknown, "GET", "/application"),
 
-    banks: (country: string): Effect.Effect<ReadonlyArray<BankInfo>, BankError> =>
+    banks: (country: string): Effect.Effect<readonly BankInfo[], BankError> =>
       request(
         Schema.Struct({ aspsps: Schema.Array(Aspsp) }),
         "GET",
@@ -184,7 +201,8 @@ export const bankClient = (credentials: BankCredentials) => {
             name: aspsp.name,
             country: aspsp.country,
             maximumConsentDays:
-              aspsp.maximum_consent_validity == null
+              aspsp.maximum_consent_validity === undefined ||
+              aspsp.maximum_consent_validity === null
                 ? null
                 : Math.floor(aspsp.maximum_consent_validity / 86_400),
           })),
@@ -209,7 +227,12 @@ export const bankClient = (credentials: BankCredentials) => {
       request(Session, "POST", "/sessions", { code }).pipe(
         Effect.map((session) => ({
           sessionId: session.session_id,
-          validUntil: session.access?.valid_until ? Date.parse(session.access.valid_until) : null,
+          validUntil:
+            session.access?.valid_until !== undefined &&
+            session.access?.valid_until !== null &&
+            session.access?.valid_until !== ""
+              ? Date.parse(session.access.valid_until)
+              : null,
           accounts: session.accounts.map((account) => ({
             id: account.uid,
             name: account.name ?? null,
@@ -223,17 +246,17 @@ export const bankClient = (credentials: BankCredentials) => {
     closeSession: (id: string) =>
       request(Schema.Unknown, "DELETE", `/sessions/${encodeURIComponent(id)}`),
 
-    /** Every booked line from a day on, across the provider's pages. */
     transactions: (input: {
       readonly account: string;
       readonly from: string;
       readonly to: string;
       readonly longest: boolean;
-    }): Effect.Effect<ReadonlyArray<FetchedLine>, BankError> =>
-      Effect.gen(function* () {
-        const lines: Array<FetchedLine> = [];
+    }): Effect.Effect<readonly FetchedLine[], BankError> =>
+      Effect.gen(function* transactions() {
+        const lines: FetchedLine[] = [];
         let key: string | null = null;
-        for (let page = 0; page < MAX_PAGES; page++) {
+
+        for (let page = 0; page < MAX_PAGES; page += 1) {
           const query = new URLSearchParams({
             date_from: input.from,
             date_to: input.to,
@@ -241,21 +264,30 @@ export const bankClient = (credentials: BankCredentials) => {
             ...(input.longest ? { strategy: "longest" } : {}),
             ...(key === null ? {} : { continuation_key: key }),
           });
+
           const answer: typeof TransactionPage.Type = yield* request(
             TransactionPage,
             "GET",
             `/accounts/${encodeURIComponent(input.account)}/transactions?${query}`,
           );
-          for (const raw of answer.transactions)
+
+          for (const raw of answer.transactions) {
             lines.push({ decoded: yield* decode(ProviderTransaction, raw), raw });
+          }
+
           const next: string | null = answer.continuation_key ?? null;
-          if (next === null || next === key) break;
+
+          if (next === null || next === key) {
+            break;
+          }
+
           key = next;
         }
+
         return lines;
       }),
 
-    balances: (account: string): Effect.Effect<ReadonlyArray<ProviderBalance>, BankError> =>
+    balances: (account: string): Effect.Effect<readonly ProviderBalance[], BankError> =>
       request(Balances, "GET", `/accounts/${encodeURIComponent(account)}/balances`).pipe(
         Effect.map(({ balances }) => balances),
       ),

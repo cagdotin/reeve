@@ -1,6 +1,7 @@
 import type { Category, CategoryGroup } from "@reeve/contract";
 import { describe, expect, it } from "vitest";
-import { resolveDrop, type Target } from "./drop.ts";
+import { resolveDrop } from "./drop.ts";
+import type { Target } from "./drop.ts";
 
 const category = (id: string, groupId: string, parentId: string | null = null): Category => ({
   id,
@@ -14,7 +15,7 @@ const category = (id: string, groupId: string, parentId: string | null = null): 
   description: null,
 });
 
-const group = (id: string, categories: Array<Category>): CategoryGroup => ({
+const group = (id: string, categories: Category[]): CategoryGroup => ({
   id,
   name: id,
   isIncome: id === "income",
@@ -25,7 +26,6 @@ const group = (id: string, categories: Array<Category>): CategoryGroup => ({
   categories,
 });
 
-/** Usual: food, health > medical > dentist, bills. Savings: rainy. Income: salary. */
 const groups = [
   group("usual", [
     category("food", "usual"),
@@ -44,9 +44,12 @@ const row = (id: string, groupId: string, expanded = false): Target => ({
   groupId,
   expanded,
 });
+
 const header = (id: string): Target => ({ kind: "group", id });
+
 const drag = (id: string, target: Target, fraction: number, maxDepth = 3) =>
   resolveDrop(groups, { kind: "category", id }, target, fraction, maxDepth);
+
 const dragGroup = (id: string, target: Target, fraction: number) =>
   resolveDrop(groups, { kind: "group", id }, target, fraction, 3);
 

@@ -5,6 +5,6 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@landing": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: { alias: { "@landing": fileURLToPath(new URL("src", import.meta.url)) } },
   server: { port: 5630, strictPort: true },
 });

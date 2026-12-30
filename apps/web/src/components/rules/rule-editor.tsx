@@ -56,27 +56,37 @@ import {
   OP_LABELS,
   opsFor,
   SET_FIELDS,
-  type Names,
 } from "./rule-model";
-import { ValueInput, type Option } from "./value-input";
+import type { Names } from "./rule-model";
+import { ValueInput } from "./value-input";
+import type { Option } from "./value-input";
 
 export interface Choices {
-  readonly accounts: ReadonlyArray<Option>;
-  readonly categories: ReadonlyArray<Option>;
-  readonly groups: ReadonlyArray<Option>;
-  readonly payees: ReadonlyArray<Option>;
+  readonly accounts: readonly Option[];
+  readonly categories: readonly Option[];
+  readonly groups: readonly Option[];
+  readonly payees: readonly Option[];
 }
 
-const optionsFor = (field: string, choices: Choices) =>
-  field === "account" || field === "transfer_account"
-    ? choices.accounts
-    : field === "category"
-      ? choices.categories
-      : field === "category_group"
-        ? choices.groups
-        : field === "payee"
-          ? choices.payees
-          : [];
+const optionsFor = (field: string, choices: Choices) => {
+  if (field === "account" || field === "transfer_account") {
+    return choices.accounts;
+  }
+
+  if (field === "category") {
+    return choices.categories;
+  }
+
+  if (field === "category_group") {
+    return choices.groups;
+  }
+
+  if (field === "payee") {
+    return choices.payees;
+  }
+
+  return [];
+};
 
 const ACTION_OPS = [
   { value: "set", label: "Set" },
@@ -92,26 +102,26 @@ const PREVIEWED = 6;
 
 const NOTHING_OWNED: ReadonlySet<RuleCondition> = new Set();
 
-/** How many existing transactions the conditions match. */
 const matchingText = (total: number) =>
   total === 0
     ? "No existing transaction matches."
     : `${transactions(total, "existing")} ${total === 1 ? "matches" : "match"}.`;
 
-/** What saving does to the ones it matches: nothing beyond setting a new category. */
 const savingText = (
   total: number | undefined,
   recategorizes: number | undefined,
   category: string,
 ) => {
-  if (total === undefined || recategorizes === undefined || recategorizes === 0) return null;
+  if (total === undefined || recategorizes === undefined || recategorizes === 0) {
+    return null;
+  }
+
   return recategorizes === total
     ? `Saving will set ${category} on ${transactions(total, "existing")}.`
     : `Saving will set ${category} on ${recategorizes} of them.`;
 };
 
-/** Actual's rule editor as a sentence: if these hold, then do those, beside what that matches. */
-export function RuleEditor({
+export const RuleEditor = ({
   rule,
   open,
   onOpenChange,
@@ -120,22 +130,24 @@ export function RuleEditor({
   rules = [],
   schedule = null,
 }: {
-  /** The rule to edit, or a draft for a new one (without an id). */
   rule: Partial<Rule> | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   choices: Choices;
   names: Names;
-  /** The book's rules, to mention one with the same conditions. */
-  rules?: ReadonlyArray<Rule>;
-  /** The schedule the rule belongs to, whose payee, account, amount and date stay its own. */
+  rules?: readonly Rule[];
   schedule?: RuleActivity["schedule"];
-}) {
-  if (!open || rule === null) return null;
+}) => {
+  if (!open || rule === null) {
+    return null;
+  }
+
   return (
     <SplitPanel
       title={rule.id === undefined ? "New rule" : "Edit rule"}
-      onClose={() => onOpenChange(false)}
+      onClose={() => {
+        onOpenChange(false);
+      }}
     >
       <Form
         key={rule.id ?? draftKey(rule)}
@@ -144,29 +156,32 @@ export function RuleEditor({
         names={names}
         rules={rules}
         schedule={schedule}
-        onDone={() => onOpenChange(false)}
+        onDone={() => {
+          onOpenChange(false);
+        }}
       />
     </SplitPanel>
   );
-}
+};
 
-/** A condition or action with a client-side id, so rows keep their identity as others are removed. */
 interface Keyed<T> {
   readonly id: number;
   readonly value: T;
 }
 
 let nextId = 0;
-const keyed = <T,>(value: T): Keyed<T> => ({ id: nextId++, value });
 
-function StagePicker({
+const keyed = <T,>(value: T): Keyed<T> => ({ id: (nextId += 1), value });
+
+const StagePicker = ({
   stage,
   onChange,
 }: {
   stage: RuleStage;
   onChange: (stage: RuleStage) => void;
-}) {
+}) => {
   const about = STAGES.find((each) => each.value === stage)?.about;
+
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
       <ToggleGroup
@@ -174,7 +189,10 @@ function StagePicker({
         value={[stage]}
         onValueChange={(next) => {
           const picked = STAGES.find((each) => each.value === next[0]);
-          if (picked) onChange(picked.value);
+
+          if (picked) {
+            onChange(picked.value);
+          }
         }}
         className="rounded-md bg-muted p-0.5"
       >
@@ -191,10 +209,9 @@ function StagePicker({
       <span className="text-xs text-muted-foreground">{about}</span>
     </div>
   );
-}
+};
 
-/** How many of the book's matches are on the accounts shown. */
-function ScopedCount({
+const ScopedCount = ({
   total,
   count,
   where,
@@ -202,17 +219,19 @@ function ScopedCount({
   total: number;
   count: number | undefined;
   where: string;
-}) {
-  if (count === undefined) return null;
+}) => {
+  if (count === undefined) {
+    return null;
+  }
+
   return (
     <p className="text-muted-foreground">
       {count === total ? `All on ${where}.` : `${count} of them on ${where}.`}
     </p>
   );
-}
+};
 
-/** The conditions' matches, live, with what saving would do to them. */
-function MatchPreview({
+const MatchPreview = ({
   rows,
   total,
   error,
@@ -222,17 +241,17 @@ function MatchPreview({
   hint,
   scoped,
 }: {
-  rows: ReadonlyArray<RegisterRow>;
+  rows: readonly RegisterRow[];
   total: number | undefined;
-  /** How many of them the accounts shown hold, under a scope. */
   scoped: { readonly count: number | undefined; readonly where: string } | null;
   error: string | null;
   saving: string | null;
   deletes: boolean;
   similar: boolean;
   hint: string | null;
-}) {
+}) => {
   const { formatDay } = useBook();
+
   return (
     <aside
       aria-label="What this rule matches"
@@ -240,10 +259,10 @@ function MatchPreview({
       className="grid content-start gap-2"
     >
       <div className="grid gap-1 text-[13px]">
-        {error !== null ? (
-          <p className="text-muted-foreground">{error}</p>
-        ) : (
+        {error === null ? (
           total !== undefined && <p>{matchingText(total)}</p>
+        ) : (
+          <p className="text-muted-foreground">{error}</p>
         )}
         {scoped !== null && total !== undefined && total > 0 && (
           <ScopedCount total={total} {...scoped} />
@@ -282,36 +301,39 @@ function MatchPreview({
       </p>
     </aside>
   );
-}
+};
 
-/** The category saving would newly set on what the rule matches, as a new or changed one does. */
-const newCategory = (rule: Partial<Rule>, actions: ReadonlyArray<RuleAction>) => {
+const newCategory = (rule: Partial<Rule>, actions: readonly RuleAction[]) => {
   const category = ruleCategory(actions);
   const previous = rule.id === undefined ? null : ruleCategory(rule.actions ?? []);
+
   return category !== null && category !== previous ? category : null;
 };
 
 const ownedConditions = (rule: Partial<Rule>, schedule: RuleActivity["schedule"]) =>
   schedule === null ? NOTHING_OWNED : scheduleConditions(rule.conditions ?? []);
 
-/** What the conditions match now; `total` counts transactions, not a transfer's two sides. */
 const useRulePreview = (
-  conditions: ReadonlyArray<RuleCondition>,
+  conditions: readonly RuleCondition[],
   conditionsOp: "and" | "or",
   category: string | null,
 ) => {
   const { id: book } = useBook();
+
   const preview = useQuery({
-    ...bookQuery(book, "preview_rule", {
-      conditionsOp,
-      conditions: [...conditions],
-      limit: PREVIEWED,
-      ...(category === null ? {} : { category }),
-    }),
+    ...bookQuery(
+      book,
+      "preview_rule",
+      category === null
+        ? { conditionsOp, conditions: [...conditions], limit: PREVIEWED }
+        : { conditionsOp, conditions: [...conditions], limit: PREVIEWED, category },
+    ),
     placeholderData: keepPreviousData,
     enabled: conditions.length > 0,
   });
+
   const scope = useAccountScope();
+
   const here = useQuery({
     ...bookQuery(book, "preview_rule", {
       ...scopeInput(scope),
@@ -322,8 +344,11 @@ const useRulePreview = (
     placeholderData: keepPreviousData,
     enabled: conditions.length > 0 && scope !== "all",
   });
-  if (conditions.length === 0)
+
+  if (conditions.length === 0) {
     return { rows: [], total: 0, here: undefined, recategorizes: undefined, error: null };
+  }
+
   return {
     here: here.data?.transactions,
     rows: preview.data?.rows ?? [],
@@ -333,22 +358,21 @@ const useRulePreview = (
   };
 };
 
-/** Saves the rule, then applies it or says what saving recategorized, then closes. */
-/** Saves the rule, rejecting with what went wrong; the apply that may follow toasts its own outcome. */
 const useSaveRule = (ruleId: string | undefined, categoryName: string) => {
   const { id: book } = useBook();
   const create = useBookMutation(book, "create_rule", { quiet: true });
   const update = useBookMutation(book, "update_rule", { quiet: true });
   const apply = useBookMutation(book, "apply_rules");
-  return async (shape: Omit<Rule, "id">, andApply: boolean) => {
-    // Applying every action sets the category too, so it needs no recategorizing of its own.
-    const body = { ...shape, recategorize: !andApply };
+
+  return async (ruleFields: Omit<Rule, "id">, andApply: boolean) => {
+    const body = { ...ruleFields, recategorize: !andApply };
+
     const saved: SavedRule =
       ruleId === undefined
         ? await create.mutateAsync(body)
         : await update.mutateAsync({ id: ruleId, ...body });
-    // The pane closes before the apply lands, so it reports by toast.
-    if (andApply)
+
+    if (andApply) {
       apply
         .mutateAsync({ rule: saved.id })
         .then(({ updated, deleted }) =>
@@ -357,55 +381,52 @@ const useSaveRule = (ruleId: string | undefined, categoryName: string) => {
             title: `Applied the rule to ${transactions(updated.length + deleted.length)}`,
           }),
         )
-        .catch(() => {
-          // The mutation shows its error.
-        });
-    else if (saved.recategorized.length > 0)
+        .catch((): void => undefined);
+    } else if (saved.recategorized.length > 0) {
       toastManager.add({
         type: "success",
         title: `Set ${categoryName} on ${transactions(saved.recategorized.length)}`,
       });
+    }
   };
 };
 
-function ScheduleNotice({ schedule }: { schedule: NonNullable<RuleActivity["schedule"]> }) {
-  return (
-    <p className="flex items-start gap-2 rounded-md bg-muted px-2.5 py-1.5 text-[13px]">
-      <CalendarClockIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      <span>
-        This rule belongs to the schedule {schedule.name ?? "without a name"}. Its payee, account,
-        amount and date stay as the schedule sets them;{" "}
-        <Link to="/schedules" className="underline">
-          change them on Schedules
-        </Link>
-        . You can add conditions and actions here.
-      </span>
-    </p>
-  );
-}
+const ScheduleNotice = ({ schedule }: { schedule: NonNullable<RuleActivity["schedule"]> }) => (
+  <p className="flex items-start gap-2 rounded-md bg-muted px-2.5 py-1.5 text-[13px]">
+    <CalendarClockIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+    <span>
+      This rule belongs to the schedule {schedule.name ?? "without a name"}. Its payee, account,
+      amount and date stay as the schedule sets them;{" "}
+      <Link to="/schedules" className="underline">
+        change them on Schedules
+      </Link>
+      . You can add conditions and actions here.
+    </span>
+  </p>
+);
 
-/** The accounts the rule acts on, which its conditions decide and the accounts shown never do. */
-function Reach({
+const Reach = ({
   conditions,
   conditionsOp,
   names,
 }: {
-  conditions: ReadonlyArray<RuleCondition>;
+  conditions: readonly RuleCondition[];
   conditionsOp: "and" | "or";
   names: Names;
-}) {
+}) => {
   const { format } = useBook();
   const limited = accountLimits({ conditions, conditionsOp }).length > 0;
   const Icon = limited ? WalletIcon : GlobeIcon;
+
   return (
     <p className="flex items-start gap-2 text-xs text-muted-foreground">
       <Icon aria-hidden className="mt-px size-3.5 shrink-0" />
       {reachText({ conditions: [...conditions], conditionsOp }, names, format)}
     </p>
   );
-}
+};
 
-function ConditionsSection({
+const ConditionsSection = ({
   items,
   onItems,
   conditionsOp,
@@ -415,106 +436,109 @@ function ConditionsSection({
   choices,
   names,
 }: {
-  items: ReadonlyArray<Keyed<RuleCondition>>;
-  onItems: (items: Array<Keyed<RuleCondition>>) => void;
+  items: readonly Keyed<RuleCondition>[];
+  onItems: (items: Keyed<RuleCondition>[]) => void;
   conditionsOp: "and" | "or";
   onConditionsOp: (op: "and" | "or") => void;
   owned: ReadonlySet<RuleCondition>;
   showOp: boolean;
   choices: Choices;
   names: Names;
-}) {
-  return (
-    <section aria-label="Conditions" className="grid gap-2">
-      {showOp && (
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          Match
-          <ChoiceSelect
-            items={[
-              { value: "and", label: "all" },
-              { value: "or", label: "any" },
-            ]}
-            label="Match"
-            value={conditionsOp}
-            onChange={onConditionsOp}
-            className="w-20 min-w-0"
-          />
-          of these
-        </div>
-      )}
-      {items.map(({ id, value }, index) => (
-        <ConditionRow
-          key={id}
-          word={index === 0 ? "If" : conditionsOp}
-          condition={value}
-          choices={choices}
-          names={names}
-          locked={owned.has(value)}
-          onChange={(change) =>
-            onItems(
-              items.map((each) =>
-                each.id === id ? { id, value: { ...each.value, ...change } } : each,
-              ),
-            )
-          }
-          onRemove={() => onItems(items.filter((each) => each.id !== id))}
+}) => (
+  <section aria-label="Conditions" className="grid gap-2">
+    {showOp && (
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+        Match
+        <ChoiceSelect
+          items={[
+            { value: "and", label: "all" },
+            { value: "or", label: "any" },
+          ]}
+          label="Match"
+          value={conditionsOp}
+          onChange={onConditionsOp}
+          className="w-20 min-w-0"
         />
-      ))}
-      <Button
-        variant="ghost"
-        className="justify-self-start"
-        onClick={() => onItems([...items, keyed(newCondition())])}
-      >
-        <PlusIcon />
-        Add condition
-      </Button>
-    </section>
-  );
-}
+        of these
+      </div>
+    )}
+    {items.map(({ id, value }, index) => (
+      <ConditionRow
+        key={id}
+        word={index === 0 ? "If" : conditionsOp}
+        condition={value}
+        choices={choices}
+        names={names}
+        locked={owned.has(value)}
+        onChange={(change) => {
+          onItems(
+            items.map((each) =>
+              each.id === id ? { id, value: { ...each.value, ...change } } : each,
+            ),
+          );
+        }}
+        onRemove={() => {
+          onItems(items.filter((each) => each.id !== id));
+        }}
+      />
+    ))}
+    <Button
+      variant="ghost"
+      className="justify-self-start"
+      onClick={() => {
+        onItems([...items, keyed(newCondition())]);
+      }}
+    >
+      <PlusIcon />
+      Add condition
+    </Button>
+  </section>
+);
 
-function ActionsSection({
+const ActionsSection = ({
   items,
   onItems,
   scheduled,
   choices,
   names,
 }: {
-  items: ReadonlyArray<Keyed<RuleAction>>;
-  onItems: (items: Array<Keyed<RuleAction>>) => void;
+  items: readonly Keyed<RuleAction>[];
+  onItems: (items: Keyed<RuleAction>[]) => void;
   scheduled: boolean;
   choices: Choices;
   names: Names;
-}) {
-  return (
-    <section aria-label="Actions" className="grid gap-2">
-      {items.map(({ id, value }, index) => (
-        <ActionRow
-          key={id}
-          word={index === 0 ? "then" : "and"}
-          action={value}
-          choices={choices}
-          names={names}
-          locked={scheduled && value.op === "link-schedule"}
-          onChange={(next) =>
-            onItems(items.map((each) => (each.id === id ? { id, value: next } : each)))
-          }
-          onRemove={() => onItems(items.filter((each) => each.id !== id))}
-        />
-      ))}
-      <Button
-        variant="ghost"
-        className="justify-self-start"
-        onClick={() => onItems([...items, keyed(newAction())])}
-      >
-        <PlusIcon />
-        Add action
-      </Button>
-    </section>
-  );
-}
+}) => (
+  <section aria-label="Actions" className="grid gap-2">
+    {items.map(({ id, value }, index) => (
+      <ActionRow
+        key={id}
+        word={index === 0 ? "then" : "and"}
+        action={value}
+        choices={choices}
+        names={names}
+        locked={scheduled && value.op === "link-schedule"}
+        onChange={(next) => {
+          onItems(items.map((each) => (each.id === id ? { id, value: next } : each)));
+        }}
+        onRemove={() => {
+          onItems(items.filter((each) => each.id !== id));
+        }}
+      />
+    ))}
+    <Button
+      variant="ghost"
+      className="justify-self-start"
+      onClick={() => {
+        onItems([...items, keyed(newAction())]);
+      }}
+    >
+      <PlusIcon />
+      Add action
+    </Button>
+  </section>
+);
 
-/** Applying a rule that deletes asks again, for the number showing now. */
-function SaveButtons({
+const SaveButtons = ({
   disabled,
   saving,
   applying,
@@ -524,15 +548,14 @@ function SaveButtons({
 }: {
   disabled: boolean;
   saving: boolean;
-  /** The save in flight also applies, so its button shows the wait. */
   applying: boolean;
-  /** How many transactions applying would delete; zero when it deletes none. */
   deleting: number;
   onSave: (andApply: boolean) => void;
   onCancel: () => void;
-}) {
+}) => {
   const [confirmedFor, setConfirmedFor] = useState<number | null>(null);
   const confirming = deleting > 0 && confirmedFor === deleting;
+
   return (
     <PaneActions>
       <Button variant="ghost" onClick={onCancel}>
@@ -543,21 +566,30 @@ function SaveButtons({
         disabled={disabled}
         loading={saving && applying}
         onClick={() => {
-          if (deleting > 0 && !confirming) setConfirmedFor(deleting);
-          else onSave(true);
+          if (deleting > 0 && !confirming) {
+            setConfirmedFor(deleting);
+          } else {
+            onSave(true);
+          }
         }}
         title="Save, then apply all its actions, not just the category, to every transaction it matches"
       >
         {confirming ? `Delete ${transactions(deleting)}` : "Save and apply"}
       </Button>
-      <Button disabled={disabled} loading={saving && !applying} onClick={() => onSave(false)}>
+      <Button
+        disabled={disabled}
+        loading={saving && !applying}
+        onClick={() => {
+          onSave(false);
+        }}
+      >
         Save rule
       </Button>
     </PaneActions>
   );
-}
+};
 
-function Form({
+const Form = ({
   rule,
   choices,
   names,
@@ -568,36 +600,44 @@ function Form({
   rule: Partial<Rule>;
   choices: Choices;
   names: Names;
-  rules: ReadonlyArray<Rule>;
+  rules: readonly Rule[];
   schedule: RuleActivity["schedule"];
   onDone: () => void;
-}) {
+}) => {
   const [stage, setStage] = useState<RuleStage>(rule.stage ?? "default");
   const [conditionsOp, setConditionsOp] = useState<"and" | "or">(rule.conditionsOp ?? "and");
+
   const [keyedConditions, setConditions] = useState(() =>
     (rule.conditions ?? [newCondition()]).map(keyed),
   );
+
   const [keyedActions, setActions] = useState(() => (rule.actions ?? [newAction()]).map(keyed));
   const conditions = keyedConditions.map((each) => each.value);
   const actions = keyedActions.map((each) => each.value);
 
   const recategorizing = newCategory(rule, actions);
+
   const categoryName =
     choices.categories.find((option) => option.value === recategorizing)?.label ?? "the category";
+
   const save = useSaveRule(rule.id, categoryName);
-  const shape = { stage, conditionsOp, conditions, actions };
-  const [initial] = useState(() => JSON.stringify(shape));
+  const ruleFields = { stage, conditionsOp, conditions, actions };
+  const [initial] = useState(() => JSON.stringify(ruleFields));
+
   const task = usePaneTask({
-    dirty: JSON.stringify(shape) !== initial,
-    save: () => save(shape, false),
+    dirty: JSON.stringify(ruleFields) !== initial,
+    save: () => save(ruleFields, false),
     done: onDone,
   });
+
   const preview = useRulePreview(conditions, conditionsOp, recategorizing);
   const scope = useAccountScope();
+
   const where = scopePhrase(
     scope,
     choices.accounts.find((option) => option.value === scope)?.label,
   );
+
   const deletes = actions.some((action) => action.op === "delete-transaction");
   const [applying, setApplying] = useState(false);
 
@@ -649,19 +689,20 @@ function Form({
           deleting={deletes ? (preview.total ?? 0) : 0}
           onSave={(andApply) => {
             setApplying(andApply);
-            task.submit(() => save(shape, andApply));
+            task.submit(() => save(ruleFields, andApply));
           }}
           applying={applying}
         />
       </PaneFooter>
     </div>
   );
-}
+};
 
 const FIELD_ITEMS = [
   ...CONDITION_FIELDS.map((each) => ({ value: each.field, label: each.label })),
   { value: "payee_name" as const, label: "Payee name" },
 ];
+
 const SET_FIELD_ITEMS = SET_FIELDS.map((each) => ({ value: each.field, label: each.label }));
 
 const ROW =
@@ -675,7 +716,7 @@ const RowEnd = ({ children }: { children: React.ReactNode }) => (
   <span className="flex items-center justify-end gap-0.5">{children}</span>
 );
 
-function ConditionRow({
+const ConditionRow = ({
   word,
   condition,
   choices,
@@ -691,10 +732,12 @@ function ConditionRow({
   locked: boolean;
   onChange: (change: Partial<RuleCondition>) => void;
   onRemove: () => void;
-}) {
+}) => {
   const { format } = useBook();
+
   if (locked) {
     const { lead, value } = conditionClause(condition, names, format);
+
     return (
       <div className="grid grid-cols-[2rem_minmax(0,1fr)_3.25rem] items-center gap-2 max-md:grid-cols-[minmax(0,1fr)_auto]">
         <span className={cn(WORD, "max-md:hidden")}>{word}</span>
@@ -707,7 +750,9 @@ function ConditionRow({
       </div>
     );
   }
+
   const ops = opsFor(condition.field);
+
   return (
     <div className={ROW}>
       <span className={WORD}>{word}</span>
@@ -724,7 +769,9 @@ function ConditionRow({
         items={ops.map((op) => ({ value: op, label: OP_LABELS[op] }))}
         label="Condition operator"
         value={condition.op}
-        onChange={(op: RuleOp) => onChange({ op, value: emptyValue(kindOf(condition.field), op) })}
+        onChange={(op: RuleOp) => {
+          onChange({ op, value: emptyValue(kindOf(condition.field), op) });
+        }}
       />
       <div className={VALUE}>
         <ValueInput
@@ -732,7 +779,9 @@ function ConditionRow({
           field={condition.field}
           op={condition.op}
           value={condition.value}
-          onChange={(value) => onChange({ value })}
+          onChange={(value) => {
+            onChange({ value });
+          }}
           options={optionsFor(condition.field, choices)}
         />
       </div>
@@ -743,9 +792,9 @@ function ConditionRow({
       </RowEnd>
     </div>
   );
-}
+};
 
-function ActionRow({
+const ActionRow = ({
   word,
   action,
   choices,
@@ -761,15 +810,18 @@ function ActionRow({
   locked: boolean;
   onChange: (action: RuleAction) => void;
   onRemove: () => void;
-}) {
+}) => {
   const { format } = useBook();
+
   const remove = (
     <Button size="icon" variant="ghost" aria-label="Remove action" onClick={onRemove}>
       <XIcon />
     </Button>
   );
+
   if (action.op === "set-split-amount" || action.op === "link-schedule") {
     const { lead, value } = actionClause(action, names, format);
+
     return (
       <div className="grid grid-cols-[2rem_minmax(0,1fr)_3.25rem] items-center gap-2 max-md:grid-cols-[minmax(0,1fr)_auto]">
         <span className={cn(WORD, "max-md:hidden")}>{word}</span>
@@ -788,6 +840,7 @@ function ActionRow({
       </div>
     );
   }
+
   return (
     <div className={ROW}>
       <span className={WORD}>{word}</span>
@@ -795,11 +848,11 @@ function ActionRow({
         items={ACTION_OPS}
         label="Action"
         value={action.op}
-        onChange={(op) =>
+        onChange={(op) => {
           onChange(
             op === "set" ? newAction() : op === "delete-transaction" ? { op } : { op, value: "" },
-          )
-        }
+          );
+        }}
       />
       <ActionValue action={action} choices={choices} onChange={onChange} />
       <RowEnd>
@@ -808,43 +861,54 @@ function ActionRow({
       </RowEnd>
     </div>
   );
-}
+};
 
 const without = (action: Extract<RuleAction, { op: "set" }>) => {
   const { template: _template, formula: _formula, ...rest } = action;
+
   return rest;
 };
 
-/** Whether a set action gives a plain value, a Handlebars template or a formula. */
-function ValueMode({
+const ValueMode = ({
   action,
   onChange,
 }: {
   action: Extract<RuleAction, { op: "set" }>;
   onChange: (action: RuleAction) => void;
-}) {
-  return (
-    <Menu>
-      <MenuTrigger
-        render={<Button size="icon" variant="ghost" aria-label="Value, template or formula" />}
+}) => (
+  <Menu>
+    <MenuTrigger
+      render={<Button size="icon" variant="ghost" aria-label="Value, template or formula" />}
+    >
+      <Settings2Icon />
+    </MenuTrigger>
+    <MenuPopup align="end">
+      <MenuItem
+        onClick={() => {
+          onChange(without(action));
+        }}
       >
-        <Settings2Icon />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuItem onClick={() => onChange(without(action))}>Use a value</MenuItem>
-        <MenuItem onClick={() => onChange({ ...without(action), template: action.template ?? "" })}>
-          Use a template
-        </MenuItem>
-        <MenuItem onClick={() => onChange({ ...without(action), formula: action.formula ?? "=" })}>
-          Use a formula
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
-  );
-}
+        Use a value
+      </MenuItem>
+      <MenuItem
+        onClick={() => {
+          onChange({ ...without(action), template: action.template ?? "" });
+        }}
+      >
+        Use a template
+      </MenuItem>
+      <MenuItem
+        onClick={() => {
+          onChange({ ...without(action), formula: action.formula ?? "=" });
+        }}
+      >
+        Use a formula
+      </MenuItem>
+    </MenuPopup>
+  </Menu>
+);
 
-/** The two cells after an action's operator: a set action's field and value, or the notes text. */
-function ActionValue({
+const ActionValue = ({
   action,
   choices,
   onChange,
@@ -855,56 +919,72 @@ function ActionValue({
   >;
   choices: Choices;
   onChange: (action: RuleAction) => void;
-}) {
-  if (action.op === "delete-transaction") return <span className="col-span-2 max-md:hidden" />;
-  if (action.op !== "set")
+}) => {
+  if (action.op === "delete-transaction") {
+    return <span className="col-span-2 max-md:hidden" />;
+  }
+
+  if (action.op !== "set") {
     return (
       <Input
         aria-label="Text"
         className="col-span-2 max-md:col-span-1"
         value={action.value}
-        onChange={(event) => onChange({ ...action, value: event.target.value })}
+        onChange={(event) => {
+          onChange({ ...action, value: event.target.value });
+        }}
       />
     );
+  }
+
   const splitIndex = action.splitIndex === undefined ? {} : { splitIndex: action.splitIndex };
+
   return (
     <>
       <ChoiceSelect
         items={SET_FIELD_ITEMS}
         label="Action field"
         value={action.field}
-        onChange={(field: RuleSetField) =>
-          onChange({ op: "set", field, value: emptyValue(kindOf(field), "is"), ...splitIndex })
-        }
+        onChange={(field: RuleSetField) => {
+          onChange({ op: "set", field, value: emptyValue(kindOf(field), "is"), ...splitIndex });
+        }}
       />
       <div className={VALUE}>
-        {action.template !== undefined ? (
+        {action.template === undefined ? (
+          action.formula === undefined ? (
+            <ValueInput
+              key={action.field}
+              field={action.field}
+              op="is"
+              label="New value"
+              value={action.value}
+              onChange={(value) => {
+                onChange({ ...action, value });
+              }}
+              options={optionsFor(action.field, choices)}
+            />
+          ) : (
+            <Input
+              aria-label="Formula"
+              placeholder="=amount / 2"
+              className="tabular-nums"
+              value={action.formula}
+              onChange={(event) => {
+                onChange({ ...action, formula: event.target.value });
+              }}
+            />
+          )
+        ) : (
           <Input
             aria-label="Template"
             placeholder="{{notes}}"
             value={action.template}
-            onChange={(event) => onChange({ ...action, template: event.target.value })}
-          />
-        ) : action.formula !== undefined ? (
-          <Input
-            aria-label="Formula"
-            placeholder="=amount / 2"
-            className="tabular-nums"
-            value={action.formula}
-            onChange={(event) => onChange({ ...action, formula: event.target.value })}
-          />
-        ) : (
-          <ValueInput
-            key={action.field}
-            field={action.field}
-            op="is"
-            label="New value"
-            value={action.value}
-            onChange={(value) => onChange({ ...action, value })}
-            options={optionsFor(action.field, choices)}
+            onChange={(event) => {
+              onChange({ ...action, template: event.target.value });
+            }}
           />
         )}
       </div>
     </>
   );
-}
+};

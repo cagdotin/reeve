@@ -16,9 +16,8 @@ export interface PendingCategory {
   readonly category: string;
 }
 
-/** Which transactions to look at: by id, or every one in an account scope. */
 export interface PendingScope {
-  readonly ids?: ReadonlyArray<string>;
+  readonly ids?: readonly string[];
   readonly payee?: string;
   readonly account?: string;
   readonly onBudget?: boolean;
@@ -30,16 +29,15 @@ interface Candidate {
   readonly reconciled: number;
 }
 
-/**
- * Uncategorized transactions on budget accounts, neither split nor transfer: the only ones a
- * category rule may fill in after the fact (docs/rules/rules-and-payees.md).
- */
-const candidates = (book: Book, scope: PendingScope): Array<Candidate> => {
-  if (scope.ids?.length === 0 || scope.onBudget === false) return [];
+const candidates = (book: Book, scope: PendingScope): Candidate[] => {
+  if (scope.ids?.length === 0 || scope.onBudget === false) {
+    return [];
+  }
+
   const ids = scope.ids === undefined ? sql`1` : sql`t.id IN ${scope.ids}`;
   const account = scope.account === undefined ? sql`1` : sql`p.account_id = ${scope.account}`;
   const payee = scope.payee === undefined ? sql`1` : sql`t.payee_id = ${scope.payee}`;
-  // Starts from the uncategorized postings, which are few, rather than from every budget posting.
+
   return book.db.all<Candidate>(
     sql`SELECT p.transaction_id, p.account_id, p.reconciled
        FROM accounts c
@@ -54,25 +52,33 @@ const candidates = (book: Book, scope: PendingScope): Array<Candidate> => {
   );
 };
 
-/**
- * The category today's rules give each uncategorized transaction in scope, when they give one.
- * Rules run on the transaction as it is now; only the category they end on counts.
- */
-export const pendingCategories = (book: Book, scope: PendingScope): Array<PendingCategory> => {
+export const pendingCategories = (book: Book, scope: PendingScope): PendingCategory[] => {
   const { db } = book;
   const found = candidates(book, scope);
-  if (found.length === 0) return [];
+
+  if (found.length === 0) {
+    return [];
+  }
+
   const rules = loadRules(db).map((each) => each.rule);
-  if (rules.length === 0) return [];
+
+  if (rules.length === 0) {
+    return [];
+  }
+
   useBookFormulaPreferences(db);
+
   return found.flatMap((row) => {
     const entry = draftFrom(db, row.transaction_id, row.account_id);
+
     const original = toRuleTransaction(db, entry, {
       id: row.transaction_id,
       reconciled: row.reconciled === 1,
       counterpartyAccount: keptCounterparty(db, row.account_id, entry.importedId),
     });
+
     const after = fromRuleTransaction(db, entry, runRulesOn(db, original, rules), original);
+
     return after === null ||
       after.category === null ||
       after.splits !== null ||
@@ -82,9 +88,9 @@ export const pendingCategories = (book: Book, scope: PendingScope): Array<Pendin
   });
 };
 
-/** Puts on each uncategorized transaction in scope the category today's rules give it; their ids. */
-export const fillRuleCategories = (book: Book, scope: PendingScope): Array<string> =>
+export const fillRuleCategories = (book: Book, scope: PendingScope): string[] =>
   pendingCategories(book, scope).map(({ id, account, category }) => {
     updateTransaction(book, { id, account, category }, { learn: false });
+
     return id;
   });

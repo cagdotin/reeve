@@ -3,32 +3,41 @@ import { useQuery } from "@tanstack/react-query";
 import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import { WidgetQuery, type WidgetBodyProps } from "./card-body";
+import { WidgetQuery } from "./card-body";
+import type { WidgetBodyProps } from "./card-body";
 
-export function FlowBar({ tone }: { tone: "in" | "out" | "transfer" }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "h-4 w-[3px] shrink-0 rounded-full",
-        tone === "in" ? "bg-success" : tone === "out" ? "bg-[#7b84e0]" : "bg-muted-foreground/40",
-      )}
-    />
-  );
-}
+export const FlowBar = ({ tone }: { tone: "in" | "out" | "transfer" }) => (
+  <span
+    aria-hidden
+    className={cn(
+      "h-4 w-[3px] shrink-0 rounded-full",
+      tone === "in" ? "bg-success" : tone === "out" ? "bg-[#7b84e0]" : "bg-muted-foreground/40",
+    )}
+  />
+);
 
 const counterpartOf = (row: RegisterRow) => {
   const other = row.counterpart;
-  if (other.kind === "category" || other.kind === "other") return other.name;
-  if (other.kind === "transfer") return `Transfer: ${other.name}`;
-  if (other.kind === "split") return "Split";
+
+  if (other.kind === "category" || other.kind === "other") {
+    return other.name;
+  }
+
+  if (other.kind === "transfer") {
+    return `Transfer: ${other.name}`;
+  }
+
+  if (other.kind === "split") {
+    return "Split";
+  }
+
   return "Uncategorized";
 };
 
-/** The latest register lines across every account, newest first. */
-export function RecentTransactionsBody({ meta }: WidgetBodyProps<{ readonly limit?: number }>) {
+export const RecentTransactionsBody = ({ meta }: WidgetBodyProps<{ readonly limit?: number }>) => {
   const { id: book, format, formatDay } = useBook();
   const recent = useQuery(bookQuery(book, "list_transactions", { limit: meta.limit ?? 6 }));
+
   return (
     <WidgetQuery
       query={recent}
@@ -68,4 +77,4 @@ export function RecentTransactionsBody({ meta }: WidgetBodyProps<{ readonly limi
       )}
     </WidgetQuery>
   );
-}
+};

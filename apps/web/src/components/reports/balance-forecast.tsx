@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { format, parse } from "date-fns";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
 import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import type { Choices } from "@/components/rules/rule-editor";
 import type { Names } from "@/components/rules/rule-model";
@@ -17,7 +16,8 @@ import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { categoryAxis, gridProps, valueAxis } from "./axes";
 import { ChartBox, TooltipCard } from "./chart-parts";
-import { slot, useChartTheme, type ChartTheme } from "./chart-theme";
+import { slot, useChartTheme } from "./chart-theme";
+import type { ChartTheme } from "./chart-theme";
 import { AppliedFilters, FilterButton, MultiChoice } from "./controls";
 import type { ForecastSeriesMeta } from "./meta";
 import { usePaneLeave } from "@/components/split-panel";
@@ -26,18 +26,16 @@ export const MAX_FORECAST_SERIES = 4;
 
 type Line = BalanceForecastReport["lines"][number];
 
-/** Each comparison line's colour and dash, so lines stay apart without colour alone. */
 const seriesStyle = (theme: ChartTheme, index: number) => {
   const dash = [undefined, "8 4", "3 3", "10 3 2 3"][index % MAX_FORECAST_SERIES];
-  return {
-    stroke: slot(theme, index % MAX_FORECAST_SERIES),
-    ...(dash === undefined ? {} : { strokeDasharray: dash }),
-  };
+
+  return dash === undefined
+    ? { stroke: slot(theme, index % MAX_FORECAST_SERIES) }
+    : { stroke: slot(theme, index % MAX_FORECAST_SERIES), strokeDasharray: dash };
 };
 
 const negative = (theme: ChartTheme) => slot(theme, 7);
 
-/** A forecast date: a day as `Mar 5`, a month as `Mar 24`. */
 const forecastDateLabel = (date: string) =>
   date.length === 10
     ? format(parse(date, "yyyy-MM-dd", new Date()), "MMM d")
@@ -48,9 +46,10 @@ const longDate = (date: string) =>
     ? format(parse(date, "yyyy-MM-dd", new Date()), "MMM d, yyyy")
     : format(parse(date, "yyyy-MM", new Date()), "MMMM yyyy");
 
-function SeriesKey({ index, name }: { index: number; name: string }) {
+const SeriesKey = ({ index, name }: { index: number; name: string }) => {
   const theme = useChartTheme();
   const style = seriesStyle(theme, index);
+
   return (
     <span className="flex min-w-0 items-center gap-2">
       <svg width={24} height={12} aria-hidden className="shrink-0">
@@ -59,13 +58,9 @@ function SeriesKey({ index, name }: { index: number; name: string }) {
       <span className="truncate">{name}</span>
     </span>
   );
-}
+};
 
-/**
- * The forecast as a line: one balance whose stroke turns red below zero, or each comparison line
- * in its own colour and dash. Today and zero are marked.
- */
-export function ForecastGraph({
+export const ForecastGraph = ({
   report,
   yAxisBase = "Auto",
   compact = false,
@@ -77,13 +72,14 @@ export function ForecastGraph({
   compact?: boolean | undefined;
   fetching?: boolean | undefined;
   className?: string | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
   const comparison = report.lines.length > 1 || report.lines[0]?.name !== "";
   const gradient = `balance-forecast-${compact ? "card" : "page"}`;
   const todayKey = report.granularity === "Daily" ? today() : currentMonth();
   const showsToday = report.chartData.some((row) => row.date === todayKey);
   const offset = report.zeroCrossingOffset;
+
   return (
     <ChartBox fetching={fetching} className={className ?? "h-80"}>
       <LineChart
@@ -123,13 +119,19 @@ export function ForecastGraph({
           isAnimationActive={false}
           content={({ active, payload }) => {
             const row = payload?.[0]?.payload as { date?: string } | undefined;
-            if (!active || row?.date === undefined) return null;
-            const date = row.date;
+
+            if (!active || row?.date === undefined) {
+              return null;
+            }
+
+            const { date } = row;
+
             return (
               <TooltipCard
                 title={longDate(date)}
                 rows={report.lines.flatMap((line, index) => {
                   const point = line.points.find((each) => each.date === date);
+
                   return point === undefined
                     ? []
                     : [
@@ -197,74 +199,68 @@ export function ForecastGraph({
       </LineChart>
     </ChartBox>
   );
-}
+};
 
-/** Each comparison line's ending balance and, on the page, its lowest point. */
-export function SeriesSummary({
+export const SeriesSummary = ({
   lines,
   compact = false,
 }: {
-  lines: ReadonlyArray<Line>;
+  lines: readonly Line[];
   compact?: boolean | undefined;
-}) {
-  return (
-    <table className={cn("w-full text-xs", compact ? "mb-1" : "mb-2")}>
-      <thead className="text-muted-foreground">
-        <tr>
-          <th className="pb-1 text-left font-normal">Line</th>
-          <th className="pb-1 text-right font-normal">Ending balance</th>
-          {!compact && <th className="pb-1 text-right font-normal">Lowest visible point</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {lines.map((line, index) => (
-          <tr key={line.id}>
-            <th
-              scope="row"
-              className={cn("pr-3 text-left font-normal", compact ? "py-0.5" : "py-1")}
-            >
-              <SeriesKey index={index} name={line.name} />
-            </th>
-            <td className="text-right whitespace-nowrap">
-              {line.endingPoint ? <Money amount={line.endingPoint.balance} /> : "No data"}
+}) => (
+  <table className={cn("w-full text-xs", compact ? "mb-1" : "mb-2")}>
+    <thead className="text-muted-foreground">
+      <tr>
+        <th className="pb-1 text-left font-normal">Line</th>
+        <th className="pb-1 text-right font-normal">Ending balance</th>
+        {!compact && <th className="pb-1 text-right font-normal">Lowest visible point</th>}
+      </tr>
+    </thead>
+    <tbody>
+      {lines.map((line, index) => (
+        <tr key={line.id}>
+          <th scope="row" className={cn("pr-3 text-left font-normal", compact ? "py-0.5" : "py-1")}>
+            <SeriesKey index={index} name={line.name} />
+          </th>
+          <td className="text-right whitespace-nowrap">
+            {line.endingPoint ? <Money amount={line.endingPoint.balance} /> : "No data"}
+          </td>
+          {!compact && (
+            <td className="pl-4 text-right whitespace-nowrap">
+              {line.lowestPoint ? (
+                <>
+                  <Money amount={line.lowestPoint.balance} />{" "}
+                  <span className="text-muted-foreground">({longDate(line.lowestPoint.date)})</span>
+                </>
+              ) : (
+                "No data"
+              )}
             </td>
-            {!compact && (
-              <td className="pl-4 text-right whitespace-nowrap">
-                {line.lowestPoint ? (
-                  <>
-                    <Money amount={line.lowestPoint.balance} />{" "}
-                    <span className="text-muted-foreground">
-                      ({longDate(line.lowestPoint.date)})
-                    </span>
-                  </>
-                ) : (
-                  "No data"
-                )}
-              </td>
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
+          )}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+);
 
 type Contributors = NonNullable<BalanceForecastReport["contributors"]>;
+
 type Contributor = Contributors["inflows"][number];
 
-function ContributorsTable({
+const ContributorsTable = ({
   direction,
   contributors,
   onEdit,
 }: {
   direction: "inflow" | "outflow";
-  contributors: ReadonlyArray<Contributor>;
+  contributors: readonly Contributor[];
   onEdit: (id: string) => void;
-}) {
+}) => {
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? contributors : contributors.slice(0, 5);
   const remaining = contributors.slice(visible.length);
   const total = contributors.reduce((sum, each) => sum + each.amount, 0);
+
   return (
     <div className="min-w-0 flex-[1_1_22rem]">
       <table className="w-full text-[13px]">
@@ -285,7 +281,9 @@ function ContributorsTable({
                 <button
                   type="button"
                   className="cursor-pointer text-left font-medium underline underline-offset-2 hover:text-foreground/80"
-                  onClick={() => onEdit(each.scheduleId)}
+                  onClick={() => {
+                    onEdit(each.scheduleId);
+                  }}
                 >
                   {each.scheduleName || "Unnamed schedule"}
                 </button>
@@ -333,49 +331,66 @@ function ContributorsTable({
         </tfoot>
       </table>
       {contributors.length > 5 && (
-        <Button variant="link" className="px-0" onClick={() => setShowAll(!showAll)}>
+        <Button
+          variant="link"
+          className="px-0"
+          onClick={() => {
+            setShowAll(!showAll);
+          }}
+        >
           {showAll ? "Show top five" : "Show all"}
         </Button>
       )}
     </div>
   );
-}
+};
 
-function EditSchedule({ id, onClose }: { id: string; onClose: () => void }) {
+const EditSchedule = ({ id, onClose }: { id: string; onClose: () => void }) => {
   const { id: book } = useBook();
   const schedule = useQuery(bookQuery(book, "get_schedule", { id })).data;
+
   return (
     <ScheduleEditor
       schedule={schedule ?? null}
       draft={null}
       open={schedule !== undefined}
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
     />
   );
-}
+};
 
-/** Actual's "What drives this forecast?": the balance's parts and each schedule's share. */
-export function ForecastContributors({
+export const ForecastContributors = ({
   contributors,
   fetching,
 }: {
   contributors: Contributors;
   fetching?: boolean | undefined;
-}) {
+}) => {
   const [editing, setEditing] = useState<string | null>(null);
   const leave = usePaneLeave();
-  const edit = (id: string) => leave(() => setEditing(id));
+
+  const edit = (id: string) => {
+    leave(() => {
+      setEditing(id);
+    });
+  };
+
   const figures = [
     { label: "Opening balance", amount: contributors.openingBalance },
     { label: "Recorded transactions (net)", amount: contributors.recordedNet },
     { label: "Scheduled changes (net)", amount: contributors.scheduledNet },
     { label: "Ending balance", amount: contributors.endingBalance },
   ];
+
   return (
     <section
       aria-labelledby="forecast-contributors-heading"
       aria-busy={fetching}
-      className={cn("grid gap-3 transition-opacity", fetching && "opacity-60")}
+      className={cn("grid gap-3 transition-opacity", fetching === true && "opacity-60")}
     >
       <div className="grid gap-1">
         <h2 id="forecast-contributors-heading" className="text-sm font-semibold">
@@ -408,25 +423,33 @@ export function ForecastContributors({
           effect.
         </p>
       )}
-      {editing !== null && <EditSchedule id={editing} onClose={() => setEditing(null)} />}
+      {editing !== null && (
+        <EditSchedule
+          id={editing}
+          onClose={() => {
+            setEditing(null);
+          }}
+        />
+      )}
     </section>
   );
-}
+};
 
-/** Edits the comparison's lines: each one's name, accounts and filters. */
-export function SeriesEditor({
+export const SeriesEditor = ({
   series,
   onChange,
   names,
   choices,
 }: {
-  series: ReadonlyArray<ForecastSeriesMeta>;
-  onChange: (series: ReadonlyArray<ForecastSeriesMeta>) => void;
+  series: readonly ForecastSeriesMeta[];
+  onChange: (series: readonly ForecastSeriesMeta[]) => void;
   names: Names;
   choices: Choices;
-}) {
-  const update = (id: string, change: Partial<ForecastSeriesMeta>) =>
+}) => {
+  const update = (id: string, change: Partial<ForecastSeriesMeta>) => {
     onChange(series.map((line) => (line.id === id ? { ...line, ...change } : line)));
+  };
+
   return (
     <div id="forecast-series-editor" className="grid gap-3">
       {series.map((line, index) => (
@@ -442,7 +465,9 @@ export function SeriesEditor({
               aria-label={`Line ${index + 1} name`}
               maxLength={80}
               value={line.name}
-              onChange={(event) => update(line.id, { name: event.target.value })}
+              onChange={(event) => {
+                update(line.id, { name: event.target.value });
+              }}
             />
             <MultiChoice
               label={`Line ${index + 1} accounts`}
@@ -452,27 +477,33 @@ export function SeriesEditor({
               onChange={(accounts) => {
                 const { accounts: _accounts, ...rest } = line;
                 onChange(
-                  series.map((each) =>
-                    each.id === line.id
-                      ? accounts.length === 0
-                        ? rest
-                        : { ...rest, accounts }
-                      : each,
-                  ),
+                  series.map((each) => {
+                    if (each.id === line.id) {
+                      if (accounts.length === 0) {
+                        return rest;
+                      }
+
+                      return { ...rest, accounts };
+                    }
+
+                    return each;
+                  }),
                 );
               }}
             />
             <FilterButton
               choices={choices}
-              onAdd={(condition) =>
-                update(line.id, { conditions: [...line.conditions, condition] })
-              }
+              onAdd={(condition) => {
+                update(line.id, { conditions: [...line.conditions, condition] });
+              }}
             />
             <Button
               variant="ghost"
               disabled={series.length === 1}
               aria-label={`Remove line ${index + 1}`}
-              onClick={() => onChange(series.filter((each) => each.id !== line.id))}
+              onClick={() => {
+                onChange(series.filter((each) => each.id !== line.id));
+              }}
             >
               <XIcon />
               Remove
@@ -483,7 +514,9 @@ export function SeriesEditor({
             conditionsOp={line.conditionsOp}
             names={names}
             choices={choices}
-            onChange={(conditions, conditionsOp) => update(line.id, { conditions, conditionsOp })}
+            onChange={(conditions, conditionsOp) => {
+              update(line.id, { conditions, conditionsOp });
+            }}
           />
         </fieldset>
       ))}
@@ -491,7 +524,7 @@ export function SeriesEditor({
         <Button
           variant="outline"
           disabled={series.length >= MAX_FORECAST_SERIES}
-          onClick={() =>
+          onClick={() => {
             onChange([
               ...series,
               {
@@ -500,8 +533,8 @@ export function SeriesEditor({
                 conditions: [],
                 conditionsOp: "and",
               },
-            ])
-          }
+            ]);
+          }}
         >
           <PlusIcon />
           Add line
@@ -509,4 +542,4 @@ export function SeriesEditor({
       </div>
     </div>
   );
-}
+};

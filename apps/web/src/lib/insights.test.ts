@@ -20,7 +20,7 @@ describe("changes", () => {
   it("counts a month in range when any of it is", () => {
     expect(monthInRange("2026-10", "2026-10-02")).toBe(true);
     expect(monthInRange("2026-09", "2026-10-02")).toBe(false);
-    expect(monthInRange("2020-01", undefined)).toBe(true);
+    expect(monthInRange("2020-01")).toBe(true);
     expect(monthInRange("2026-03", "2026-01-15", "2026-03-01")).toBe(true);
     expect(monthInRange("2026-04", "2026-01-15", "2026-03-31")).toBe(false);
   });

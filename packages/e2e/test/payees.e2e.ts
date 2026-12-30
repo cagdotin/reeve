@@ -1,4 +1,5 @@
-import { today } from "@reeve/contract/rules";
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
+import { addMonths, currentMonth, today } from "@reeve/contract/rules";
 import {
   expectEventually,
   expectHidden,
@@ -6,21 +7,19 @@ import {
   expectVisible,
   test,
 } from "../src/fixtures.ts";
+import { present, inOrder } from "../src/steps.ts";
 
-const monthsAgo = (months: number) => {
-  const date = new Date();
-  date.setDate(1);
-  date.setMonth(date.getMonth() - months);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-15`;
-};
+const monthsAgo = (months: number) => `${addMonths(currentMonth(), -months)}-15`;
 
 test("the payees page starts on recent payees and loads earlier ones a month at a time", async ({
   app,
 }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking" });
+
   const spend = (payee: string, date: string) =>
-    run("create_transaction", { account: checking.id, date, amount: -1_000, payee });
+    run("create_transaction", { account: checking.id, date, amount: -1000, payee });
+
   await spend("Corner Grocer", today());
   await spend("Old Bakery", monthsAgo(5));
 
@@ -32,11 +31,16 @@ test("the payees page starts on recent payees and loads earlier ones a month at 
   const more = page.getByRole("button", { name: "Load one more month" });
   await more.click();
   await expectText(page.getByRole("combobox", { name: "Date range" }), "Last 2 months");
-  for (const label of ["Last 3 months", "Last 4 months", "Last 5 months"]) {
+
+  await inOrder(["Last 3 months", "Last 4 months", "Last 5 months"], async (label) => {
     await more.click();
     await expectText(page.getByRole("combobox", { name: "Date range" }), label);
+  });
+
+  if (await more.isVisible()) {
+    await more.click();
   }
-  if (await more.isVisible()) await more.click();
+
   await expectVisible(page.getByRole("button", { name: "Old Bakery", exact: true }));
   await expectVisible(page.getByText("2 of 2"));
   await expectHidden(more);
@@ -48,7 +52,7 @@ test("a needs-attention item lists its payees, and a filter narrows them", async
   await run("create_transaction", {
     account: checking.id,
     date: today(),
-    amount: -1_000,
+    amount: -1000,
     payee: "Corner Grocer",
   });
   await run("create_payee", { name: "Never Bought" });
@@ -96,7 +100,7 @@ test("merging selected payees asks which to keep", async ({ app }) => {
   await page.getByRole("checkbox", { name: "Select Beta" }).click();
   await page.getByRole("button", { name: "Merge…" }).click();
   const dialog = page.getByRole("dialog", { name: "Merge 2 payees" });
-  await dialog.getByRole("radio", { name: /Beta/ }).click();
+  await dialog.getByRole("radio", { name: /Beta/u }).click();
   await dialog.getByRole("button", { name: "Merge" }).click();
   await expectHidden(page.getByRole("button", { name: "Alpha", exact: true }));
   await expectVisible(page.getByRole("button", { name: "Beta", exact: true }));
@@ -111,7 +115,7 @@ test("deleting a payee says what it does to its rules, and a schedule blocks it"
     name: "Rent",
     payee: "Landlord",
     account: checking.id,
-    amount: -1_000,
+    amount: -1000,
     date: today(),
   });
   const lidl = await run("create_payee", { name: "Lidl" });
@@ -166,39 +170,43 @@ test("the Learn header explains itself, and a payee links to its rules", async (
   await expectVisible(
     page.getByRole("heading", { name: "Rules" }).or(page.getByText("Rules").first()),
   );
-  await expectVisible(page.getByRole("button", { name: /payee is Lidl/ }));
+  await expectVisible(page.getByRole("button", { name: /payee is Lidl/u }));
 });
 
 test("the filters open the page and stick, and a header sorts the table", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking" });
   const names = Array.from({ length: 40 }, (_, i) => `Shop ${String(i).padStart(2, "0")}`);
-  for (const [i, payee] of names.entries())
+
+  await inOrder(names.entries(), async ([i, payee]) => {
     await run("create_transaction", {
       account: checking.id,
       date: today(),
       amount: -(100 + i),
       payee,
     });
+  });
 
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto(`${app.url}/payees`);
   const filters = page.getByTestId("payee-filters");
   await expectVisible(filters);
   await expectHidden(page.getByRole("region", { name: "Top payees" }));
-  // The filters open the page, with no overview above them.
   const viewport = page.locator('[data-slot="scroll-area-viewport"]:has([data-slot="page"])');
   await viewport.evaluate((element) => {
     element.scrollTop = 500;
   });
+
   const stuck = async () => {
     const [bar, area] = await Promise.all([filters.boundingBox(), viewport.boundingBox()]);
-    return bar!.y === area!.y;
+
+    return present(bar).y === present(area).y;
   };
+
   await expectEventually(stuck, true);
   await expectVisible(page.getByRole("button", { name: "Sort by Spent in the range" }));
 
-  const first = () => page.getByRole("checkbox", { name: /^Select / }).first();
+  const first = () => page.getByRole("checkbox", { name: /^Select /u }).first();
   await page.getByRole("button", { name: "Sort by Payee" }).click();
   await expectEventually(() => first().getAttribute("aria-label"), "Select Shop 00");
   await page.getByRole("button", { name: "Sort by Payee" }).click();
@@ -220,11 +228,12 @@ test("the table folds to the width it has, with nothing wider than the page", as
   const viewport = page.locator('[data-slot="scroll-area-viewport"]:has([data-slot="page"])');
   const fits = () => viewport.evaluate((element) => element.scrollWidth <= element.clientWidth);
 
-  for (const width of [1440, 1100, 900, 390]) {
+  await inOrder([1440, 1100, 900, 390], async (width) => {
     await page.setViewportSize({ width, height: 800 });
     await expectVisible(page.getByRole("button", { name: "Corner Grocer options" }));
     await expectEventually(fits, true);
-  }
+  });
+
   await expectVisible(page.getByRole("button", { name: "Sort by Last transaction" }));
   await expectHidden(page.getByRole("button", { name: "Sort by Spent in the range" }));
 });
@@ -235,15 +244,17 @@ test("the checks are page alerts over the table, with no overview cards", async 
   await run("create_transaction", {
     account: checking.id,
     date: today(),
-    amount: -2_500,
+    amount: -2500,
     payee: "Lidl",
   });
   await page.goto(`${app.url}/payees`);
 
   await expectVisible(page.getByRole("button", { name: "Lidl options" }));
   await expectHidden(page.locator('[data-slot="page-alerts"] [data-variant]'));
-  for (const gone of ["Summary", "Top payees", "Changes"])
+
+  await inOrder(["Summary", "Top payees", "Changes"], async (gone) => {
     await expectHidden(page.getByRole("region", { name: gone }));
+  });
 
   await run("create_payee", { name: "Unused Shop" });
   const check = page.getByRole("button", { name: "1 never used" });
@@ -275,8 +286,10 @@ test("a filter drops hidden payees from the selection", async ({ app }) => {
 test("payees that look like one merge in one click, and later imports follow", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking" });
+
   const spend = (payee: string) =>
-    run("create_transaction", { account: checking.id, date: today(), amount: -1_000, payee });
+    run("create_transaction", { account: checking.id, date: today(), amount: -1000, payee });
+
   await spend("Spar");
   await spend("Spar");
   await spend("Spar Dankt");
@@ -288,7 +301,7 @@ test("payees that look like one merge in one click, and later imports follow", a
   const spar = page.getByRole("region", { name: "Payees like Spar" });
   await spar.getByRole("button", { name: "Merge into Spar" }).click();
   await expectHidden(spar);
-  const trafik = page.getByRole("region", { name: /Payees like Trafik/ });
+  const trafik = page.getByRole("region", { name: /Payees like Trafik/u });
   await trafik.getByRole("button", { name: "Keep apart" }).click();
   await expectVisible(page.getByText("Nothing left to review."));
   await page.getByRole("button", { name: "Done" }).click();
@@ -298,8 +311,13 @@ test("payees that look like one merge in one click, and later imports follow", a
     account: checking.id,
     rows: [{ date: today(), amount: -500, payee: "Spar Dankt" }],
   });
-  const names = async () =>
-    (await run("list_payees", {})).map((payee: { name: string }) => payee.name).join(", ");
+
+  const names = async () => {
+    const payees2 = await run("list_payees", {});
+
+    return payees2.map((payee: { name: string }) => payee.name).join(", ");
+  };
+
   await expectEventually(names, "Spar, Trafik, Trafik Otto");
 });
 
@@ -308,12 +326,22 @@ test("payees that look like one fit the review dialog, however long their names"
 }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking" });
-  for (const payee of [
-    "Interspar",
-    "Interspar Dankt",
-    "Interspar    2361  K2   01.06. 19:44 Wien Hauptstrasse Filiale Nummer Zwei",
-  ])
-    await run("create_transaction", { account: checking.id, date: today(), amount: -1_000, payee });
+
+  await inOrder(
+    [
+      "Interspar",
+      "Interspar Dankt",
+      "Interspar    2361  K2   01.06. 19:44 Wien Hauptstrasse Filiale Nummer Zwei",
+    ],
+    async (payee) => {
+      await run("create_transaction", {
+        account: checking.id,
+        date: today(),
+        amount: -1000,
+        payee,
+      });
+    },
+  );
 
   await page.goto(`${app.url}/payees`);
   await page.getByRole("button", { name: "Review" }).click();
@@ -335,8 +363,10 @@ test("payees that look like one fit the review dialog, however long their names"
 test("payees that look like one merge under a new name", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking" });
-  for (const payee of ["Mcdonalds194", "Mcdonalds194", "Mcdonalds107", "Mcdonalds 14"])
-    await run("create_transaction", { account: checking.id, date: today(), amount: -1_000, payee });
+
+  await inOrder(["Mcdonalds194", "Mcdonalds194", "Mcdonalds107", "Mcdonalds 14"], async (payee) => {
+    await run("create_transaction", { account: checking.id, date: today(), amount: -1000, payee });
+  });
 
   await page.goto(`${app.url}/payees`);
   await page.getByRole("button", { name: "Review" }).click();
@@ -352,16 +382,31 @@ test("payees that look like one merge under a new name", async ({ app }) => {
     account: checking.id,
     rows: [{ date: today(), amount: -500, payee: "Mcdonalds107" }],
   });
-  const names = async () =>
-    (await run("list_payees", {})).map((payee: { name: string }) => payee.name).join(", ");
+
+  const names = async () => {
+    const payees2 = await run("list_payees", {});
+
+    return payees2.map((payee: { name: string }) => payee.name).join(", ");
+  };
+
   await expectEventually(names, "McDonald's");
 });
 
 test("payees that look like one merge into a payee picked from the book", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking" });
-  for (const payee of ["Trafik Lena", "Trafik Lena", "Trafik Otto", "Trafik", "Tabak Trafik Mila"])
-    await run("create_transaction", { account: checking.id, date: today(), amount: -1_000, payee });
+
+  await inOrder(
+    ["Trafik Lena", "Trafik Lena", "Trafik Otto", "Trafik", "Tabak Trafik Mila"],
+    async (payee) => {
+      await run("create_transaction", {
+        account: checking.id,
+        date: today(),
+        amount: -1000,
+        payee,
+      });
+    },
+  );
 
   await page.goto(`${app.url}/payees`);
   await page.getByRole("button", { name: "Review" }).click();
@@ -379,12 +424,17 @@ test("payees that look like one merge into a payee picked from the book", async 
     account: checking.id,
     rows: [{ date: today(), amount: -500, payee: "Trafik Otto" }],
   });
-  const payees = async () =>
-    (await run("list_payees", {}))
+
+  const payees = async () => {
+    const payees2 = await run("list_payees", {});
+
+    return payees2
       .map(
         (payee: { name: string; transactionCount: number }) =>
           `${payee.name} ${payee.transactionCount}`,
       )
       .join(", ");
+  };
+
   await expectEventually(payees, "Tabak Trafik Mila 6");
 });

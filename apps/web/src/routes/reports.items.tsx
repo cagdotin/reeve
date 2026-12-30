@@ -8,48 +8,29 @@ import { DataTable, Figure } from "@/components/reports/chart-parts";
 import { useEarliestMonth } from "@/components/reports/choices";
 import { Segmented, TimeFramePicker } from "@/components/reports/controls";
 import { ItemSpendingGraph } from "@/components/reports/item-spending";
-import { defaultFrame, resolveFrame, type TimeFrame } from "@/components/reports/meta";
+import { defaultFrame, resolveFrame } from "@/components/reports/meta";
+import type { TimeFrame } from "@/components/reports/meta";
 import { TableEmpty } from "@/components/insights/table";
 import { QueryBody } from "@/components/page";
 import { ReportShell } from "@/components/reports/report-shell";
 import { Button } from "@reeve/ui/components/button";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { present } from "../lib/present.ts";
 
-export const Route = createFileRoute("/reports/items")({
-  beforeLoad: requirePurchases,
-  component: ItemSpendingPage,
-});
-
-type GroupBy = "item_category" | "product" | "store";
-
-const GROUPS: ReadonlyArray<{ value: GroupBy; label: string; plural: string }> = [
-  { value: "item_category", label: "Item category", plural: "Item categories" },
-  { value: "product", label: "Product", plural: "Products" },
-  { value: "store", label: "Store", plural: "Stores" },
-];
-
-/** The days a time frame covers: the first of its first month to the last of its last. */
-const frameDays = (frame: TimeFrame) => {
-  const { start, end } = resolveFrame(frame);
-  return {
-    from: `${start}-01`,
-    to: formatDate(lastDayOfMonth(parseISO(`${end}-01`)), "yyyy-MM-dd"),
-  };
-};
-
-/** What receipts' items cost, by item category, product or store, from their lines. */
-function ItemSpendingPage() {
+const ItemSpendingPage = () => {
   const { id: book } = useBook();
   const [frame, setFrame] = useState<TimeFrame>(() => defaultFrame(3));
   const [groupBy, setGroupBy] = useState<GroupBy>("item_category");
   const [allocate, setAllocate] = useState(true);
+
   const report = useQuery({
     ...bookQuery(book, "item_spending", { ...frameDays(frame), groupBy, allocate }),
     placeholderData: keepPreviousData,
   });
+
   const earliest = useEarliestMonth(book);
-  const group = GROUPS.find((each) => each.value === groupBy) ?? GROUPS[0]!;
+  const group = GROUPS.find((each) => each.value === groupBy) ?? present(GROUPS[0]);
 
   return (
     <ReportShell
@@ -61,7 +42,9 @@ function ItemSpendingPage() {
           <Button
             variant={allocate ? "secondary" : "outline"}
             title="Spread each receipt's tax and discounts over its lines, so the groups add up to what was paid"
-            onClick={() => setAllocate(!allocate)}
+            onClick={() => {
+              setAllocate(!allocate);
+            }}
           >
             {allocate ? "With tax and discounts" : "Line totals only"}
           </Button>
@@ -119,4 +102,26 @@ function ItemSpendingPage() {
       </QueryBody>
     </ReportShell>
   );
-}
+};
+
+export const Route = createFileRoute("/reports/items")({
+  beforeLoad: requirePurchases,
+  component: ItemSpendingPage,
+});
+
+type GroupBy = "item_category" | "product" | "store";
+
+const GROUPS: readonly { value: GroupBy; label: string; plural: string }[] = [
+  { value: "item_category", label: "Item category", plural: "Item categories" },
+  { value: "product", label: "Product", plural: "Products" },
+  { value: "store", label: "Store", plural: "Stores" },
+];
+
+const frameDays = (frame: TimeFrame) => {
+  const { start, end } = resolveFrame(frame);
+
+  return {
+    from: `${start}-01`,
+    to: formatDate(lastDayOfMonth(parseISO(`${end}-01`)), "yyyy-MM-dd"),
+  };
+};

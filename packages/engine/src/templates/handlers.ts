@@ -10,7 +10,6 @@ import {
   setCategoryTargets,
 } from "./targets.ts";
 
-/** Budget targets: #template, #goal and #cleanup lines in category notes (docs/rules/budget.md). */
 export const templateHandlers = {
   list_targets: (book) => listTargets(book),
   get_category_targets: (book, input) => getCategoryTargets(book, input.category),
@@ -28,6 +27,7 @@ export const templateHandlers = {
     const group =
       listCategories(book).find((row) => row.id === input.group) ??
       notFound("category group", input.group);
+
     return applyTemplates(book, {
       month: input.month,
       force: true,
@@ -37,6 +37,7 @@ export const templateHandlers = {
   cleanup_templates: (book, input) => cleanupTemplates(book, input),
   check_templates: (book) => {
     const problems = checkTemplates(book);
+
     return { ok: problems.length === 0, problems };
   },
 } satisfies DomainHandlers<typeof templates>;

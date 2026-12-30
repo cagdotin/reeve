@@ -1,16 +1,12 @@
-/** Read-only bank sync through a provider the person registers with themselves (docs/rules/bank.md). */
 import { Schema } from "effect";
 import { BankError, Day, Id } from "../domain.ts";
-import { BookField, cli, IdField, inBook, type Operation } from "../operation.ts";
+import { BookField, cli, IdField, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 import { Rule } from "./rules.ts";
 
 const Named = Schema.Struct({ id: Id, name: Schema.String });
 
-/**
- * A rule worth making on a counterparty's account number, read from the kept bank lines: a payee
- * every line from it lands on, or one of the person's own linked accounts it is a transfer to.
- */
-export const AccountSuggestion = Schema.Union([
+const AccountSuggestionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("payee"),
     accountNumber: Schema.String,
@@ -23,14 +19,20 @@ export const AccountSuggestion = Schema.Union([
     lines: Schema.Int.annotate({ description: "Lines from it that are not yet transfers" }),
     account: Named,
   }),
-]);
-export type AccountSuggestion = typeof AccountSuggestion.Type;
+]).annotate({
+  description:
+    "A rule worth making on a counterparty's account number, read from the kept bank lines: a payee every line from it lands on, or one of the person's own linked accounts it is a transfer to.",
+});
+
+export type AccountSuggestion = typeof AccountSuggestionSchema.Type;
+
+export { AccountSuggestionSchema as AccountSuggestion };
 
 const AccountNumberField = Schema.String.annotate({
   description: "The counterparty's account number, as a suggestion gives it",
 });
 
-export const BankLinkStatus = Schema.Literals([
+const BankLinkStatusSchema = Schema.Literals([
   "new",
   "ok",
   "reauth_required",
@@ -38,92 +40,126 @@ export const BankLinkStatus = Schema.Literals([
   "attention",
   "failed",
 ]);
-export type BankLinkStatus = typeof BankLinkStatus.Type;
 
-/** A bank the provider reaches. */
-export const BankInfo = Schema.Struct({
+export type BankLinkStatus = typeof BankLinkStatusSchema.Type;
+
+export { BankLinkStatusSchema as BankLinkStatus };
+
+const BankInfoSchema = Schema.Struct({
   name: Schema.String,
   country: Schema.String,
-  /** The longest consent this bank gives, in days; null when it does not say. */
-  maximumConsentDays: Schema.NullOr(Schema.Int),
-});
-export type BankInfo = typeof BankInfo.Type;
+  maximumConsentDays: Schema.NullOr(Schema.Int).annotate({
+    description: "The longest consent this bank gives, in days; null when it does not say.",
+  }),
+}).annotate({ description: "A bank the provider reaches." });
 
-/** An account a consent covers, which a ledger account can be linked to. */
-export const BankAccountOffer = Schema.Struct({
+export type BankInfo = typeof BankInfoSchema.Type;
+
+export { BankInfoSchema as BankInfo };
+
+const BankAccountOfferSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.NullOr(Schema.String),
   iban: Schema.NullOr(Schema.String),
   currency: Schema.NullOr(Schema.String),
   identificationHash: Schema.NullOr(Schema.String),
+}).annotate({
+  description: "An account a consent covers, which a ledger account can be linked to.",
 });
-export type BankAccountOffer = typeof BankAccountOffer.Type;
 
-export const BankConnection = Schema.Struct({
+export type BankAccountOffer = typeof BankAccountOfferSchema.Type;
+
+export { BankAccountOfferSchema as BankAccountOffer };
+
+const BankConnectionSchema = Schema.Struct({
   id: Id,
   bank: Schema.String,
   country: Schema.String,
   status: Schema.Literals(["pending", "active", "expired"]),
-  /** When the consent ends, as an ISO time. */
-  validUntil: Schema.NullOr(Schema.String),
-  accounts: Schema.Array(BankAccountOffer),
+  validUntil: Schema.NullOr(Schema.String).annotate({
+    description: "When the consent ends, as an ISO time.",
+  }),
+  accounts: Schema.Array(BankAccountOfferSchema),
 });
-export type BankConnection = typeof BankConnection.Type;
 
-export const BankLink = Schema.Struct({
+export type BankConnection = typeof BankConnectionSchema.Type;
+
+export { BankConnectionSchema as BankConnection };
+
+const BankLinkSchema = Schema.Struct({
   account: Id,
   accountName: Schema.String,
   connection: Id,
   bank: Schema.String,
   providerAccount: Schema.String,
   historyStart: Day,
-  status: BankLinkStatus,
+  status: BankLinkStatusSchema,
   statusMessage: Schema.NullOr(Schema.String),
   lastSyncedAt: Schema.NullOr(Schema.String),
-  /** When a fetch is allowed again, after the bank refused one. */
-  retryAfter: Schema.NullOr(Schema.String),
+  retryAfter: Schema.NullOr(Schema.String).annotate({
+    description: "When a fetch is allowed again, after the bank refused one.",
+  }),
   fetchesToday: Schema.Int,
-  /** What the bank last said the balance is, in cents. */
-  bankBalance: Schema.NullOr(Schema.Int),
+  bankBalance: Schema.NullOr(Schema.Int).annotate({
+    description: "What the bank last said the balance is, in cents.",
+  }),
   bankBalanceType: Schema.NullOr(Schema.String),
-  /** Whether that balance counts only booked money, so it should equal the cleared balance. */
-  bankBalanceBooked: Schema.Boolean,
+  bankBalanceBooked: Schema.Boolean.annotate({
+    description:
+      "Whether that balance counts only booked money, so it should equal the cleared balance.",
+  }),
   cleared: Schema.Int,
 });
-export type BankLink = typeof BankLink.Type;
 
-export const BankStatus = Schema.Struct({
-  /** Whether a key is set up, which every provider call needs. */
-  configured: Schema.Boolean,
+export type BankLink = typeof BankLinkSchema.Type;
+
+export { BankLinkSchema as BankLink };
+
+const BankStatusSchema = Schema.Struct({
+  configured: Schema.Boolean.annotate({
+    description: "Whether a key is set up, which every provider call needs.",
+  }),
   applicationId: Schema.NullOr(Schema.String),
   redirectUrl: Schema.NullOr(Schema.String),
-  connections: Schema.Array(BankConnection),
-  links: Schema.Array(BankLink),
+  connections: Schema.Array(BankConnectionSchema),
+  links: Schema.Array(BankLinkSchema),
 });
-export type BankStatus = typeof BankStatus.Type;
 
-export const BankSyncResult = Schema.Struct({
+export type BankStatus = typeof BankStatusSchema.Type;
+
+export { BankStatusSchema as BankStatus };
+
+const BankSyncResultSchema = Schema.Struct({
   account: Id,
-  status: BankLinkStatus,
+  status: BankLinkStatusSchema,
   message: Schema.NullOr(Schema.String),
   added: Schema.Int,
   updated: Schema.Int,
   unchanged: Schema.Int,
-  /** Lines left out because they were deleted or undone here. */
-  dismissed: Schema.Int,
-  /** Lines left out because the bank sent a known id with another amount or a wrong currency. */
-  conflicts: Schema.Int,
+  dismissed: Schema.Int.annotate({
+    description: "Lines left out because they were deleted or undone here.",
+  }),
+  conflicts: Schema.Int.annotate({
+    description:
+      "Lines left out because the bank sent a known id with another amount or a wrong currency.",
+  }),
   bankBalance: Schema.NullOr(Schema.Int),
 });
-export type BankSyncResult = typeof BankSyncResult.Type;
 
-export const DismissedImport = Schema.Struct({
+export type BankSyncResult = typeof BankSyncResultSchema.Type;
+
+export { BankSyncResultSchema as BankSyncResult };
+
+const DismissedImportSchema = Schema.Struct({
   importedId: Schema.String,
   date: Day,
   amount: Schema.Int,
   payee: Schema.NullOr(Schema.String),
 });
-export type DismissedImport = typeof DismissedImport.Type;
+
+export type DismissedImport = typeof DismissedImportSchema.Type;
+
+export { DismissedImportSchema as DismissedImport };
 
 const bankErrors = inBook(BankError);
 
@@ -164,7 +200,7 @@ export const bank = {
     description: "The banks the provider reaches in a country (two letters, as AT).",
     readonly: true,
     input: Schema.Struct({ country: Schema.String }),
-    success: Schema.Array(BankInfo),
+    success: Schema.Array(BankInfoSchema),
     error: bankErrors,
     http: { method: "GET", path: "/bank/banks" },
     cli: { command: ["bank", "banks"], description: "List the banks of a country" },
@@ -174,7 +210,7 @@ export const bank = {
       "The bank setup of a book: whether a key is set up, each consent and when it ends, and each linked account with its last sync, status and the bank's balance beside the cleared balance.",
     readonly: true,
     input: Schema.Struct({ book: BookField }),
-    success: BankStatus,
+    success: BankStatusSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/bank" },
     cli: { command: ["bank", "status"], description: "Show consents and linked accounts" },
@@ -199,7 +235,7 @@ export const bank = {
       book: BookField,
       redirectUrl: Schema.String.annotate({ description: "The whole address, with its code" }),
     }),
-    success: BankConnection,
+    success: BankConnectionSchema,
     error: bankErrors,
     http: { method: "POST", path: "/books/:book/bank/connections/complete" },
     cli: { command: ["bank", "complete"], description: "Finish a consent" },
@@ -229,7 +265,7 @@ export const bank = {
       onBudget: Schema.optionalKey(Schema.Boolean),
       historyStart: Schema.optionalKey(Day),
     }),
-    success: BankLink,
+    success: BankLinkSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/bank/links" },
     cli: { command: ["bank", "link"], description: "Feed an account from a bank account" },
@@ -255,7 +291,7 @@ export const bank = {
       account: Schema.optionalKey(Schema.String),
       force: Schema.optionalKey(Schema.Boolean),
     }),
-    success: Schema.Array(BankSyncResult),
+    success: Schema.Array(BankSyncResultSchema),
     error: bankErrors,
     http: { method: "POST", path: "/books/:book/bank/sync" },
     cli: { command: ["bank", "sync"], description: "Fetch and import booked transactions" },
@@ -265,7 +301,7 @@ export const bank = {
       "The lines an account has taken and no longer holds, deleted or undone. A linked account's fetches leave these out.",
     readonly: true,
     input: Schema.Struct({ book: BookField, account: Schema.String }),
-    success: Schema.Array(DismissedImport),
+    success: Schema.Array(DismissedImportSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/bank/dismissed" },
     cli: { command: ["bank", "dismissed"], description: "List lines left out of fetches" },
@@ -275,7 +311,7 @@ export const bank = {
       "Rules worth making on a counterparty's account number, from the bank lines reeve keeps: an account whose lines (two or more, under one imported payee) all land on one payee, or one of the person's own linked accounts. An account a rule already matches, or one dismissed, is left out; so is one seen under several payee texts, as a card clearing account or a payment processor.",
     readonly: true,
     input: Schema.Struct({ book: BookField }),
-    success: Schema.Struct({ suggestions: Schema.Array(AccountSuggestion) }),
+    success: Schema.Struct({ suggestions: Schema.Array(AccountSuggestionSchema) }),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/bank/account-suggestions" },
     cli: {

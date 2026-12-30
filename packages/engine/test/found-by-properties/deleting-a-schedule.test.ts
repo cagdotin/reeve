@@ -1,22 +1,26 @@
+import { Effect } from "effect";
 import { today } from "@reeve/contract/rules";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it } from "@effect/vitest";
 import { scratch } from "../helpers.ts";
+import type { Scratch } from "../helpers.ts";
 
-let s: ReturnType<typeof scratch>;
+let s: Scratch;
 
-beforeEach(() => {
-  s = scratch();
-});
+beforeEach(() =>
+  Effect.gen(function* setUp() {
+    s = yield* scratch;
+  }),
+);
 
-afterEach(() => s.dispose());
-
-it("unlinks the transactions it posted, and undo links them again", async () => {
-  const account = (await s.call("create_account", { name: "Checking" })).id;
-  const schedule = await s.call("create_schedule", { account, amount: -100, date: today() });
-  const { id } = await s.call("post_schedule_transaction", { id: schedule.id });
-  expect((await s.call("get_transaction", { id })).scheduleId).toBe(schedule.id);
-  await s.call("delete_schedule", { id: schedule.id });
-  expect((await s.call("get_transaction", { id })).scheduleId).toBe(null);
-  await s.call("undo");
-  expect((await s.call("get_transaction", { id })).scheduleId).toBe(schedule.id);
-});
+it.effect("unlinks the transactions it posted, and undo links them again", () =>
+  Effect.gen(function* unlinksTheTransactionsItPostedAnd() {
+    const account = (yield* s.call("create_account", { name: "Checking" })).id;
+    const schedule = yield* s.call("create_schedule", { account, amount: -100, date: today() });
+    const { id } = yield* s.call("post_schedule_transaction", { id: schedule.id });
+    expect((yield* s.call("get_transaction", { id })).scheduleId).toBe(schedule.id);
+    yield* s.call("delete_schedule", { id: schedule.id });
+    expect((yield* s.call("get_transaction", { id })).scheduleId).toBe(null);
+    yield* s.call("undo");
+    expect((yield* s.call("get_transaction", { id })).scheduleId).toBe(schedule.id);
+  }),
+);

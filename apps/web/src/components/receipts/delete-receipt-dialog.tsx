@@ -11,10 +11,10 @@ import {
 } from "@reeve/ui/components/dialog";
 import { useLeavingMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import { deleteConsequences, type DeleteTarget } from "@/lib/receipt-pages";
+import { deleteConsequences } from "@/lib/receipt-pages";
+import type { DeleteTarget } from "@/lib/receipt-pages";
 
-/** Says what deleting does before it does it; `leave` goes back to the list from the receipt. */
-export function DeleteReceiptDialog({
+export const DeleteReceiptDialog = ({
   target,
   leave = false,
   onClose,
@@ -22,17 +22,22 @@ export function DeleteReceiptDialog({
   target: DeleteTarget | null;
   leave?: boolean;
   onClose: () => void;
-}) {
-  return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogPopup className="max-w-md">
-        {target !== null && <DeleteForm target={target} leave={leave} onDone={onClose} />}
-      </DialogPopup>
-    </Dialog>
-  );
-}
+}) => (
+  <Dialog
+    open={target !== null}
+    onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}
+  >
+    <DialogPopup className="max-w-md">
+      {target !== null && <DeleteForm target={target} leave={leave} onDone={onClose} />}
+    </DialogPopup>
+  </Dialog>
+);
 
-function DeleteForm({
+const DeleteForm = ({
   target,
   leave,
   onDone,
@@ -40,12 +45,16 @@ function DeleteForm({
   target: DeleteTarget;
   leave: boolean;
   onDone: () => void;
-}) {
+}) => {
   const { id: book, formatDay } = useBook();
   const navigate = useNavigate();
+
   const remove = useLeavingMutation(book, "delete_receipt", async () => {
-    if (leave) await navigate({ to: "/receipts" });
+    if (leave) {
+      await navigate({ to: "/receipts" });
+    }
   });
+
   return (
     <>
       <DialogHeader>
@@ -63,11 +72,13 @@ function DeleteForm({
         <Button
           variant="destructive"
           loading={remove.isPending}
-          onClick={() => remove.mutate({ id: target.id }, { onSuccess: onDone })}
+          onClick={() => {
+            remove.mutate({ id: target.id }, { onSuccess: onDone });
+          }}
         >
           Delete receipt
         </Button>
       </DialogFooter>
     </>
   );
-}
+};

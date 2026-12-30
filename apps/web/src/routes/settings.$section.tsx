@@ -10,7 +10,9 @@ import {
   BookSettingsList,
   GeneralSettings,
 } from "@/components/settings/sections";
-import { SETTINGS_SECTIONS, type SettingsSectionId } from "@/lib/settings-sections";
+import { SETTINGS_SECTIONS } from "@/lib/settings-sections";
+import type { SettingsSectionId } from "@/lib/settings-sections";
+import { present } from "../lib/present.ts";
 
 const SECTIONS: Record<SettingsSectionId, ComponentType> = {
   general: GeneralSettings,
@@ -22,18 +24,11 @@ const SECTIONS: Record<SettingsSectionId, ComponentType> = {
 
 const sectionOf = (id: string) => SETTINGS_SECTIONS.find((section) => section.id === id);
 
-export const Route = createFileRoute("/settings/$section")({
-  beforeLoad: ({ params }) => {
-    if (sectionOf(params.section) === undefined)
-      throw redirect({ to: "/settings/$section", params: { section: "general" }, replace: true });
-  },
-  component: SettingsPage,
-});
-
-function SettingsPage() {
+const SettingsPage = () => {
   const params = Route.useParams();
-  const section = sectionOf(params.section)!;
+  const section = present(sectionOf(params.section));
   const Section = SECTIONS[section.id];
+
   return (
     <Page title={section.label} width="window">
       <SectionSidebar />
@@ -43,4 +38,13 @@ function SettingsPage() {
       </div>
     </Page>
   );
-}
+};
+
+export const Route = createFileRoute("/settings/$section")({
+  beforeLoad: ({ params }) => {
+    if (sectionOf(params.section) === undefined) {
+      throw redirect({ to: "/settings/$section", params: { section: "general" }, replace: true });
+    }
+  },
+  component: SettingsPage,
+});

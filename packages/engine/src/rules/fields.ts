@@ -1,8 +1,6 @@
-/** Which operators each field takes, as Actual's `shared/rules.ts`. */
-
 export type FieldType = "date" | "id" | "string" | "number" | "boolean";
 
-export const TYPE_OPS: Record<FieldType, ReadonlyArray<string>> = {
+export const TYPE_OPS: Record<FieldType, readonly string[]> = {
   date: ["is", "isapprox", "gt", "gte", "lt", "lte"],
   id: [
     "is",
@@ -34,7 +32,6 @@ interface FieldInfo {
   readonly type: FieldType;
   readonly disallowedOps?: ReadonlySet<string>;
   readonly internalOps?: ReadonlySet<string>;
-  /** An account number from a bank line: compared without spaces, and never matched without one. */
   readonly accountNumber?: true;
 }
 
@@ -75,30 +72,48 @@ export const isAccountNumber = (field: string): boolean =>
 
 export const isValidOp = (field: string, op: string): boolean => {
   const info = FIELD_INFO[field];
-  if (info === undefined) return false;
-  if (info.disallowedOps?.has(op)) return false;
+
+  if (info === undefined) {
+    return false;
+  }
+
+  if (info.disallowedOps?.has(op) === true) {
+    return false;
+  }
+
   return TYPE_OPS[info.type].includes(op) || (info.internalOps?.has(op) ?? false);
 };
 
-export const getValidOps = (field: string): Array<string> => {
+export const getValidOps = (field: string): string[] => {
   const info = FIELD_INFO[field];
-  if (info === undefined) return [];
-  return TYPE_OPS[info.type].filter((op) => !info.disallowedOps?.has(op));
+
+  if (info === undefined) {
+    return [];
+  }
+
+  return TYPE_OPS[info.type].filter((op) => info.disallowedOps?.has(op) !== true);
 };
 
 export const sortNumbers = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
 
-/** How far from an amount `isapprox` still matches: 7.5% of it. */
 export const getApproxNumberThreshold = (number: number): number =>
   Math.round(Math.abs(number) * 0.075);
 
-/** The `#tags` a hasTags value names, each with its hash. */
-export const extractTagsForFilter = (value: string): Array<string> => {
-  if (!value) return [];
-  const tags: Array<string> = [];
-  for (const [, tag] of value.matchAll(/#*([^#\s]+)/g)) {
-    const withHash = `#${tag}`;
-    if (!tags.includes(withHash)) tags.push(withHash);
+export const extractTagsForFilter = (value: string): string[] => {
+  if (!value) {
+    return [];
   }
+
+  const tags: string[] = [];
+
+  for (const { groups } of value.matchAll(/#*(?<tag>[^#\s]+)/gu)) {
+    const tag = groups?.tag;
+    const withHash = `#${tag}`;
+
+    if (!tags.includes(withHash)) {
+      tags.push(withHash);
+    }
+  }
+
   return tags;
 };

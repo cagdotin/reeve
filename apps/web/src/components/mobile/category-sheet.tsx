@@ -1,7 +1,8 @@
 import type { BudgetCategoryMonth, Category } from "@reeve/contract";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightLeftIcon, ShieldIcon, TargetIcon } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState } from "react";
+import type { SubmitEvent, ReactNode } from "react";
 import type { AmountRequest } from "@/components/budget/amount-dialog";
 import { BalancePill } from "@/components/budget/budget-grid";
 import { hasTargets, useCategoryTargets } from "@/components/budget/targets/use-targets";
@@ -18,8 +19,8 @@ import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { monthDays, monthLabel } from "@/lib/months";
+import { present } from "../../lib/present.ts";
 
-/** The category a sheet is open on, with its figures for the month. */
 export interface CategoryTarget {
   readonly category: Category;
   readonly cell: BudgetCategoryMonth;
@@ -27,11 +28,7 @@ export interface CategoryTarget {
   readonly income: boolean;
 }
 
-/**
- * A category's month on a phone, as Actual's category sheet: what it budgets (to edit), spends and
- * has left, moving money in or out, rollover, and the month's transactions.
- */
-export function CategorySheet({
+export const CategorySheet = ({
   target,
   month,
   tracking,
@@ -45,29 +42,31 @@ export function CategorySheet({
   onClose: () => void;
   onAmountRequest: (request: AmountRequest) => void;
   onTargetRequest: (request: TargetRequest) => void;
-}) {
-  return (
-    <BottomSheet
-      open={target !== null}
-      onOpenChange={(open) => !open && onClose()}
-      title={target?.category.name ?? ""}
-      description={monthLabel(month)}
-    >
-      {target && (
-        <CategoryMonth
-          target={target}
-          month={month}
-          tracking={tracking}
-          onClose={onClose}
-          onAmountRequest={onAmountRequest}
-          onTargetRequest={onTargetRequest}
-        />
-      )}
-    </BottomSheet>
-  );
-}
+}) => (
+  <BottomSheet
+    open={target !== null}
+    onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}
+    title={target?.category.name ?? ""}
+    description={monthLabel(month)}
+  >
+    {target && (
+      <CategoryMonth
+        target={target}
+        month={month}
+        tracking={tracking}
+        onClose={onClose}
+        onAmountRequest={onAmountRequest}
+        onTargetRequest={onTargetRequest}
+      />
+    )}
+  </BottomSheet>
+);
 
-function CategoryMonth({
+const CategoryMonth = ({
   target,
   month,
   tracking,
@@ -81,7 +80,7 @@ function CategoryMonth({
   onClose: () => void;
   onAmountRequest: (request: AmountRequest) => void;
   onTargetRequest: (request: TargetRequest) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const { category, cell, hasChildren, income } = target;
   const setCarryover = useBookMutation(book, "set_carryover");
@@ -115,16 +114,17 @@ function CategoryMonth({
           {cell.balance > 0 && (
             <Button
               variant="outline"
-              onClick={() =>
+              onClick={() => {
                 request({
                   title: `Transfer from ${category.name}`,
                   submit: "Transfer",
                   amount: cell.balance,
                   category: { label: "To", toBudget: true, exclude: category.id },
-                  onSubmit: ({ amount, category: to }) =>
-                    move.mutate({ month, from: category.id, to: to!, amount }),
-                })
-              }
+                  onSubmit: ({ amount, category: to }) => {
+                    move.mutate({ month, from: category.id, to: present(to), amount });
+                  },
+                });
+              }}
             >
               <ArrowRightLeftIcon />
               Transfer to another category
@@ -133,17 +133,18 @@ function CategoryMonth({
           {cell.balance < 0 && (
             <Button
               variant="outline"
-              onClick={() =>
+              onClick={() => {
                 request({
                   title: `Cover ${category.name}'s overspending`,
                   description: "The whole overspending is covered from the category you pick.",
                   submit: "Cover",
                   noAmount: true,
                   category: { label: "From", toBudget: true, exclude: category.id },
-                  onSubmit: ({ category: from }) =>
-                    cover.mutate({ month, category: category.id, from: from! }),
-                })
-              }
+                  onSubmit: ({ category: from }) => {
+                    cover.mutate({ month, category: category.id, from: present(from) });
+                  },
+                });
+              }}
             >
               <ShieldIcon />
               Cover overspending
@@ -153,9 +154,9 @@ function CategoryMonth({
             Rollover overspending
             <Switch
               checked={cell.carryover}
-              onCheckedChange={(carryover) =>
-                setCarryover.mutate({ month, category: category.id, carryover })
-              }
+              onCheckedChange={(carryover) => {
+                setCarryover.mutate({ month, category: category.id, carryover });
+              }}
             />
           </Label>
         </div>
@@ -163,9 +164,9 @@ function CategoryMonth({
       <MonthTransactions category={category.id} month={month} />
     </div>
   );
-}
+};
 
-function MonthFigures({
+const MonthFigures = ({
   cell,
   income,
   canBudget,
@@ -175,38 +176,36 @@ function MonthFigures({
   income: boolean;
   canBudget: boolean;
   hasChildren: boolean;
-}) {
-  return (
-    <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-background p-3">
-      {canBudget && hasChildren && (
-        <Figure label="Budgeted" total={cell.total.budgeted}>
-          <Money amount={cell.budgeted} tone="none" />
-        </Figure>
-      )}
-      <Figure
-        label={income ? "Received" : "Spent"}
-        total={hasChildren ? cell.total.spent : undefined}
-      >
-        <Money amount={cell.spent} tone="none" />
+}) => (
+  <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-background p-3">
+    {canBudget && hasChildren && (
+      <Figure label="Budgeted" total={cell.total.budgeted}>
+        <Money amount={cell.budgeted} tone="none" />
       </Figure>
-      {!income && (
-        <Figure label="Balance" total={hasChildren ? cell.total.balance : undefined}>
-          <BalancePill amount={cell.balance} carryover={cell.carryover} goal={cell.goal} />
-        </Figure>
-      )}
-      {cell.goal !== null && (
-        <Figure label="Goal">
-          <Money amount={cell.goal} tone="none" />
-        </Figure>
-      )}
-    </dl>
-  );
-}
+    )}
+    <Figure
+      label={income ? "Received" : "Spent"}
+      total={hasChildren ? cell.total.spent : undefined}
+    >
+      <Money amount={cell.spent} tone="none" />
+    </Figure>
+    {!income && (
+      <Figure label="Balance" total={hasChildren ? cell.total.balance : undefined}>
+        <BalancePill amount={cell.balance} carryover={cell.carryover} goal={cell.goal} />
+      </Figure>
+    )}
+    {cell.goal !== null && (
+      <Figure label="Goal">
+        <Money amount={cell.goal} tone="none" />
+      </Figure>
+    )}
+  </dl>
+);
 
-/** The category's targets as sentences, and the way into the target editor. */
-function TargetSummary({ category, onOpen }: { category: Category; onOpen: () => void }) {
+const TargetSummary = ({ category, onOpen }: { category: Category; onOpen: () => void }) => {
   const targets = useCategoryTargets(category.id);
   const has = hasTargets(targets);
+
   return (
     <section
       aria-label="Targets"
@@ -234,32 +233,29 @@ function TargetSummary({ category, onOpen }: { category: Category; onOpen: () =>
       </Button>
     </section>
   );
-}
+};
 
-function Figure({
+const Figure = ({
   label,
   total,
   children,
 }: {
   label: string;
-  /** The rolled-up figure with subcategories, for a parent. */
   total?: number | undefined;
   children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-base">{children}</dd>
-      {total !== undefined && (
-        <dd className="text-xs text-muted-foreground">
-          With subcategories <Money amount={total} tone="none" />
-        </dd>
-      )}
-    </div>
-  );
-}
+}) => (
+  <div className="flex flex-col gap-0.5">
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    <dd className="text-base">{children}</dd>
+    {total !== undefined && (
+      <dd className="text-xs text-muted-foreground">
+        With subcategories <Money amount={total} tone="none" />
+      </dd>
+    )}
+  </div>
+);
 
-function BudgetForm({
+const BudgetForm = ({
   category,
   month,
   cell,
@@ -267,16 +263,22 @@ function BudgetForm({
   category: Category;
   month: string;
   cell: BudgetCategoryMonth;
-}) {
+}) => {
   const { id: book, format, parse } = useBook();
   const setBudget = useBookMutation(book, "set_budget");
   const [text, setText] = useState(() => (cell.budgeted === 0 ? "" : format(cell.budgeted)));
   const amount = text.trim() === "" ? 0 : parse(text);
-  const submit = (event: FormEvent) => {
+
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (amount === null || amount === cell.budgeted) return;
+
+    if (amount === null || amount === cell.budgeted) {
+      return;
+    }
+
     setBudget.mutate({ month, category: category.id, amount });
   };
+
   return (
     <form onSubmit={submit} className="grid gap-1.5">
       <Label htmlFor="mobile-budgeted" className="text-xs text-muted-foreground">
@@ -290,8 +292,12 @@ function BudgetForm({
           aria-label={`${category.name} budgeted`}
           placeholder={format(0)}
           value={text}
-          onChange={(event) => setText(event.target.value)}
-          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => {
+            setText(event.target.value);
+          }}
+          onFocus={(event) => {
+            event.currentTarget.select();
+          }}
           aria-invalid={amount === null || undefined}
           className="flex-1 text-right tabular-nums text-lg"
         />
@@ -305,10 +311,11 @@ function BudgetForm({
       </div>
     </form>
   );
-}
+};
 
-function MonthTransactions({ category, month }: { category: string; month: string }) {
+const MonthTransactions = ({ category, month }: { category: string; month: string }) => {
   const { id: book } = useBook();
+
   const rows = useQuery(
     bookQuery(book, "list_transactions", {
       categories: [category],
@@ -316,6 +323,7 @@ function MonthTransactions({ category, month }: { category: string; month: strin
       limit: 100,
     }),
   );
+
   return (
     <section className="grid gap-1.5">
       <h3 className="text-xs font-medium text-muted-foreground">Transactions</h3>
@@ -334,4 +342,4 @@ function MonthTransactions({ category, month }: { category: string; month: strin
       )}
     </section>
   );
-}
+};

@@ -1,22 +1,19 @@
 import type { MonteCarloReport } from "@reeve/contract/catalog";
-import {
-  HISTORICAL_YEARS,
-  monteCarloConfigFromMeta,
-  type MonteCarloConfig,
-  type MonteCarloMeta,
-  type MonteCarloRunDetailRow,
+import { HISTORICAL_YEARS, monteCarloConfigFromMeta } from "@reeve/contract/monte-carlo";
+import type {
+  MonteCarloConfig,
+  MonteCarloMeta,
+  MonteCarloRunDetailRow,
 } from "@reeve/contract/monte-carlo";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { useChoices } from "@/components/reports/choices";
 import { Choice, Segmented } from "@/components/reports/controls";
 import { monteCarloInput } from "@/components/reports/inputs";
-import {
-  GRAPH_VIEWS,
-  RUN_PERCENTILES,
-  type MonteCarloGraphView,
-} from "@/components/reports/monte-carlo/charts";
+import { GRAPH_VIEWS, RUN_PERCENTILES } from "@/components/reports/monte-carlo/charts";
+import type { MonteCarloGraphView } from "@/components/reports/monte-carlo/charts";
 import { MonteCarloConfiguration } from "@/components/reports/monte-carlo/configuration";
 import {
   MonteCarloCashflowGraph,
@@ -28,31 +25,38 @@ import { MonteCarloRunDetail, MonteCarloRunsTable } from "@/components/reports/m
 import { QueryBody } from "@/components/page";
 import { ReportLoading, ReportShell } from "@/components/reports/report-shell";
 import {
-  type Saver,
   prepareSaver,
   reportMeta,
   useReportState,
   useSavedReport,
   validateReportSearch,
 } from "@/components/reports/report-state";
+import type { Saver } from "@/components/reports/report-state";
 import { Money } from "@/components/money";
 import { Checkbox } from "@reeve/ui/components/checkbox";
 import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { nonEmpty } from "@/lib/text";
+import { present } from "../lib/present.ts";
+
+const MonteCarloPage = () => {
+  const { report: id } = Route.useSearch();
+  const saved = useSavedReport<MonteCarloMeta>("monte-carlo", id);
+
+  if (saved.loading) {
+    return <ReportLoading name="Monte Carlo Analysis" query={saved.query} />;
+  }
+
+  const initial = reportMeta<MonteCarloMeta>(saved.report);
+
+  return <MonteCarlo key={saved.report?.id ?? "new"} initial={initial} saver={saved.saver} />;
+};
 
 export const Route = createFileRoute("/reports/monte-carlo")({
   validateSearch: validateReportSearch,
   component: MonteCarloPage,
 });
-
-function MonteCarloPage() {
-  const { report: id } = Route.useSearch();
-  const saved = useSavedReport<MonteCarloMeta>("monte-carlo", id);
-  if (saved.loading) return <ReportLoading name="Monte Carlo Analysis" query={saved.query} />;
-  const initial = reportMeta<MonteCarloMeta>(saved.report);
-  return <MonteCarlo key={saved.report?.id ?? "new"} initial={initial} saver={saved.saver} />;
-}
 
 type ResultsView = "chart" | "cashflow" | "pots" | "runs";
 
@@ -65,29 +69,26 @@ const VIEW_NOTES: Record<Exclude<MonteCarloGraphView, "all">, (count: number) =>
   optimistic: () => "30% of scenarios stayed above this line.",
 };
 
-function Stat({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-1">
-      <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        {label}
-      </span>
-      {children}
-    </div>
-  );
-}
+const Stat = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="grid gap-1">
+    <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+      {label}
+    </span>
+    {children}
+  </div>
+);
 
-function Panel({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <section className={cn("grid min-w-0 gap-3 rounded-xl border p-4", className)}>
-      {children}
-    </section>
-  );
-}
+const Panel = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <section className={cn("grid min-w-0 gap-3 rounded-xl border p-4", className)}>
+    {children}
+  </section>
+);
 
-function ModelNote({ model }: { model: MonteCarloConfig["returnModel"] }) {
+const ModelNote = ({ model }: { model: MonteCarloConfig["returnModel"] }) => {
   const years = `${HISTORICAL_YEARS.first}-${HISTORICAL_YEARS.last}`;
+
   switch (model) {
-    case "normal":
+    case "normal": {
       return (
         <p>
           Keep in mind this is a simplified model: returns are drawn independently each year from a
@@ -96,7 +97,9 @@ function ModelNote({ model }: { model: MonteCarloConfig["returnModel"] }) {
           rough guide, not a guarantee.
         </p>
       );
-    case "historical-bootstrap":
+    }
+
+    case "historical-bootstrap": {
       return (
         <p>
           Returns are actual US market years ({years}, S&amp;P 500 / 10-year Treasuries / T-bills,
@@ -107,7 +110,9 @@ function ModelNote({ model }: { model: MonteCarloConfig["returnModel"] }) {
           been unusually good, so results may be optimistic for globally diversified portfolios.
         </p>
       );
-    case "historical-block-bootstrap":
+    }
+
+    case "historical-block-bootstrap": {
       return (
         <p>
           Each scenario chains together blocks of consecutive actual US market years ({years},
@@ -119,7 +124,9 @@ function ModelNote({ model }: { model: MonteCarloConfig["returnModel"] }) {
           optimistic for globally diversified portfolios.
         </p>
       );
-    default:
+    }
+
+    default: {
       return (
         <p>
           Each scenario replays actual US market history ({years}, S&amp;P 500 / 10-year Treasuries
@@ -130,25 +137,32 @@ function ModelNote({ model }: { model: MonteCarloConfig["returnModel"] }) {
           globally diversified portfolios.
         </p>
       );
+    }
   }
-}
+};
 
-function MonteCarlo({ initial, saver }: { initial: MonteCarloMeta; saver: Saver<MonteCarloMeta> }) {
+const MonteCarlo = ({
+  initial,
+  saver,
+}: {
+  initial: MonteCarloMeta;
+  saver: Saver<MonteCarloMeta>;
+}) => {
   const { id: book } = useBook();
   const queryClient = useQueryClient();
   const { accounts } = useChoices(book);
+
   const accountItems = accounts
     .filter((account) => !account.closed)
     .map((account) => ({ value: account.id, label: account.name }));
+
   const [todaysMoney, setTodaysMoney] = useState(true);
 
   const { meta, set, save } = useReportState<MonteCarloMeta>(
-    {
-      ...(initial.name === undefined ? {} : { name: initial.name }),
-      ...monteCarloConfigFromMeta(initial),
-    },
+    initial.name === undefined
+      ? { ...monteCarloConfigFromMeta(initial) }
+      : { name: initial.name, ...monteCarloConfigFromMeta(initial) },
     {},
-    // Actual saves the resolved plan, so linked pots keep their latest balance as a fallback
     prepareSaver(saver, (next) => ({
       ...initial,
       ...next,
@@ -160,8 +174,10 @@ function MonteCarlo({ initial, saver }: { initial: MonteCarloMeta; saver: Saver<
       ),
     })),
   );
+
   const config = monteCarloConfigFromMeta(meta);
   const input = monteCarloInput(meta, { todaysMoney });
+
   const result = useQuery({
     ...bookQuery(book, "monte_carlo_report", input),
     placeholderData: keepPreviousData,
@@ -170,8 +186,14 @@ function MonteCarlo({ initial, saver }: { initial: MonteCarloMeta; saver: Saver<
 
   return (
     <ReportShell
-      name={meta.name || "Monte Carlo Analysis"}
-      onRename={saver.update ? (name) => set({ name }) : undefined}
+      name={nonEmpty(meta.name) ?? "Monte Carlo Analysis"}
+      onRename={
+        saver.update
+          ? (name) => {
+              set({ name });
+            }
+          : undefined
+      }
       save={save}
       controls={
         // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the checkbox inside is the control.
@@ -191,7 +213,9 @@ function MonteCarlo({ initial, saver }: { initial: MonteCarloMeta; saver: Saver<
           pots: resolvedPots(config, result.data?.config) as MonteCarloConfig["pots"],
         }}
         accounts={accountItems}
-        onChange={(changes) => set(changes)}
+        onChange={(changes) => {
+          set(changes);
+        }}
       />
       <QueryBody query={result}>
         {(data) => (
@@ -211,12 +235,11 @@ function MonteCarlo({ initial, saver }: { initial: MonteCarloMeta; saver: Saver<
       </QueryBody>
     </ReportShell>
   );
-}
+};
 
-/** The plan's pots with each linked pot at the balance the last run resolved it to. */
 const resolvedPots = (
   meta: MonteCarloMeta,
-  resolved: { pots?: ReadonlyArray<unknown> } | undefined,
+  resolved: { pots?: readonly unknown[] } | undefined,
 ) => {
   const balances = new Map(
     ((resolved?.pots ?? []) as MonteCarloConfig["pots"]).map((pot) => [
@@ -224,15 +247,15 @@ const resolvedPots = (
       pot.startingBalance,
     ]),
   );
+
   return (meta.pots ?? []).map((pot) =>
-    pot.accountId == null || !balances.has(pot.id ?? "")
+    pot.accountId === undefined || pot.accountId === null || !balances.has(pot.id ?? "")
       ? pot
-      : { ...pot, startingBalance: balances.get(pot.id ?? "")! },
+      : { ...pot, startingBalance: present(balances.get(pot.id ?? "")) },
   );
 };
 
-/** The headline figures, the results panel, when plans ran out, and how the simulation works. */
-function Results({
+const Results = ({
   data,
   config,
   fetching,
@@ -242,18 +265,20 @@ function Results({
   config: MonteCarloConfig;
   fetching: boolean;
   children: ReactNode;
-}) {
+}) => {
   const startAge = config.currentAge;
   const endAge = startAge + data.horizonYears;
   const successPercent = Math.round(data.successRate * 1000) / 10;
   const depletionPercent = Math.round((1 - data.successRate) * 1000) / 10;
   const failedCount = data.depletionHistogram.reduce((sum, entry) => sum + entry.count, 0);
+
   const successColor =
     data.successRate >= 0.75
       ? "text-success-foreground"
       : data.successRate >= 0.5
         ? "text-warning-foreground"
         : "text-destructive-foreground";
+
   return (
     <>
       <Panel className={cn("transition-opacity", fetching && "opacity-60")}>
@@ -331,7 +356,7 @@ function Results({
       </Panel>
     </>
   );
-}
+};
 
 const VIEW_TITLES: Record<ResultsView, string> = {
   chart: "Portfolio performance",
@@ -353,11 +378,7 @@ interface RunProps {
   fetching: boolean;
 }
 
-/**
- * One run, re-simulated with its detail captured (runs are seeded, so this reproduces it exactly):
- * its cashflow, its pot balances, or both above its year-by-year table.
- */
-function SingleRun({
+const SingleRun = ({
   data,
   meta,
   todaysMoney,
@@ -369,8 +390,9 @@ function SingleRun({
   runIndex: number;
   show: "cashflow" | "pots" | "detail";
   onBack?: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
+
   const detail = useQuery({
     ...bookQuery(
       book,
@@ -380,6 +402,7 @@ function SingleRun({
     enabled: !fetching,
     staleTime: Infinity,
   });
+
   return (
     <QueryBody
       query={{
@@ -392,9 +415,9 @@ function SingleRun({
       )}
     </QueryBody>
   );
-}
+};
 
-function RunViews({
+const RunViews = ({
   rows,
   data,
   runIndex,
@@ -406,9 +429,10 @@ function RunViews({
   runIndex: number;
   show: "cashflow" | "pots" | "detail";
   onBack: (() => void) | undefined;
-}) {
+}) => {
   const resolved = data.config as MonteCarloConfig;
   const startAge = resolved.currentAge;
+
   const cashflow = (
     <MonteCarloCashflowGraph
       rows={rows}
@@ -419,11 +443,19 @@ function RunViews({
       spendingPhases={resolved.spendingPhases}
     />
   );
+
   const potBalances = (
     <MonteCarloPotBalancesGraph rows={rows} pots={resolved.pots} startAge={startAge} />
   );
-  if (show === "cashflow") return cashflow;
-  if (show === "pots") return potBalances;
+
+  if (show === "cashflow") {
+    return cashflow;
+  }
+
+  if (show === "pots") {
+    return potBalances;
+  }
+
   return (
     <MonteCarloRunDetail
       rows={rows}
@@ -437,16 +469,16 @@ function RunViews({
           {potBalances}
         </>
       }
-      onBack={onBack ?? (() => undefined)}
+      onBack={onBack ?? ((): void => undefined)}
     />
   );
-}
+};
 
-/** Every run ranked, or the one picked from them; a pick expires when the plan changes. */
-function Runs({ data, meta, todaysMoney, fetching }: RunProps) {
+const Runs = ({ data, meta, todaysMoney, fetching }: RunProps) => {
   const plan = JSON.stringify(monteCarloConfigFromMeta(meta));
   const [selected, setSelected] = useState<{ plan: string; index: number } | null>(null);
-  if (selected === null || selected.plan !== plan)
+
+  if (selected === null || selected.plan !== plan) {
     return (
       <MonteCarloRunsTable
         rankedRuns={data.rankedRuns}
@@ -454,9 +486,13 @@ function Runs({ data, meta, todaysMoney, fetching }: RunProps) {
         depletionYearBySimulation={data.depletionYearBySimulation}
         totalWithdrawnBySimulation={data.totalWithdrawnBySimulation}
         startAge={(data.config as MonteCarloConfig).currentAge}
-        onSelectRun={(index) => setSelected({ plan, index })}
+        onSelectRun={(index) => {
+          setSelected({ plan, index });
+        }}
       />
     );
+  }
+
   return (
     <SingleRun
       data={data}
@@ -465,21 +501,24 @@ function Runs({ data, meta, todaysMoney, fetching }: RunProps) {
       fetching={fetching}
       runIndex={selected.index}
       show="detail"
-      onBack={() => setSelected(null)}
+      onBack={() => {
+        setSelected(null);
+      }}
     />
   );
-}
+};
 
-/** The results: the fan chart, one run's cashflow or pot balances, or every run ranked. */
-function ResultsPanel(props: RunProps) {
+const ResultsPanel = (props: RunProps) => {
   const { data, fetching } = props;
   const [graphView, setGraphView] = useState<MonteCarloGraphView>("all");
   const [resultsView, setResultsView] = useState<ResultsView>("chart");
-  // Which run the single-run views chart, as a percentile of the worst-first ranking
   const [scenarioPercentile, setScenarioPercentile] = useState("0.5");
+
   const scenarioRun =
     data.rankedRuns[Math.round(Number(scenarioPercentile) * (data.simulationCount - 1))] ?? 0;
+
   const singleRun = resultsView === "cashflow" || resultsView === "pots";
+
   return (
     <Panel>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -534,4 +573,4 @@ function ResultsPanel(props: RunProps) {
       {resultsView === "runs" && <Runs {...props} />}
     </Panel>
   );
-}
+};

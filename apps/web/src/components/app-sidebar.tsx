@@ -1,7 +1,9 @@
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { LayoutGroup, m } from "motion/react";
-import { ChevronLeftIcon, ChevronsUpDownIcon, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, type ReactElement } from "react";
+import { ChevronLeftIcon, ChevronsUpDownIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
+import type { ReactElement } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { Kbd } from "@reeve/ui/components/kbd";
 import { ScrollArea } from "@reeve/ui/components/scroll-area";
@@ -11,16 +13,19 @@ import { AppMark } from "@/components/app-logo";
 import { BookSwitcher } from "@/components/book-switcher";
 import { useBook } from "@/lib/book";
 import { destinationPlace, usePlaces } from "@/lib/home-session";
-import { DESTINATIONS, destinationOf, STEWARD, type Destination } from "@/lib/nav";
+import { DESTINATIONS, destinationOf, STEWARD } from "@/lib/nav";
+import type { Destination } from "@/lib/nav";
 
 const SPRING = { type: "spring", stiffness: 420, damping: 36 } as const;
+
 const PAGES = DESTINATIONS.filter((destination) => destination.sidebar !== true);
+
 const ROW =
   "group/row relative flex h-8 w-full items-center gap-2.5 overflow-hidden rounded-lg px-3 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring";
+
 const QUIET = "cursor-pointer text-muted-foreground hover:bg-accent hover:text-foreground";
 
-/** Names a row only once the sidebar folds its label away. */
-function Tip({
+const Tip = ({
   collapsed,
   label,
   hotkey,
@@ -30,21 +35,19 @@ function Tip({
   label: string;
   hotkey?: string | undefined;
   children: ReactElement;
-}) {
-  return (
-    <Tooltip disabled={!collapsed}>
-      <TooltipTrigger render={children} />
-      <TooltipPopup side="right" sideOffset={10}>
-        <span className="flex items-center gap-2">
-          {label}
-          {hotkey !== undefined && <Kbd className="uppercase">{hotkey}</Kbd>}
-        </span>
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
+}) => (
+  <Tooltip disabled={!collapsed}>
+    <TooltipTrigger render={children} />
+    <TooltipPopup side="right" sideOffset={10}>
+      <span className="flex items-center gap-2">
+        {label}
+        {hotkey !== undefined && <Kbd className="uppercase">{hotkey}</Kbd>}
+      </span>
+    </TooltipPopup>
+  </Tooltip>
+);
 
-function RowBody({
+const RowBody = ({
   icon: Icon,
   label,
   hotkey,
@@ -54,33 +57,31 @@ function RowBody({
   label: string;
   hotkey?: string | undefined;
   collapsed: boolean;
-}) {
-  return (
-    <>
-      <Icon className="relative size-4 shrink-0" />
-      <span
+}) => (
+  <>
+    <Icon className="relative size-4 shrink-0" />
+    <span
+      className={cn(
+        "relative min-w-0 flex-1 truncate font-medium transition-opacity duration-200",
+        collapsed && "opacity-0",
+      )}
+    >
+      {label}
+    </span>
+    {hotkey !== undefined && (
+      <Kbd
         className={cn(
-          "relative min-w-0 flex-1 truncate font-medium transition-opacity duration-200",
-          collapsed && "opacity-0",
+          "relative uppercase opacity-0 transition-opacity group-hover/row:opacity-100",
+          collapsed && "invisible",
         )}
       >
-        {label}
-      </span>
-      {hotkey !== undefined && (
-        <Kbd
-          className={cn(
-            "relative uppercase opacity-0 transition-opacity group-hover/row:opacity-100",
-            collapsed && "invisible",
-          )}
-        >
-          {hotkey}
-        </Kbd>
-      )}
-    </>
-  );
-}
+        {hotkey}
+      </Kbd>
+    )}
+  </>
+);
 
-function PageLink({
+const PageLink = ({
   destination,
   here,
   collapsed,
@@ -88,10 +89,11 @@ function PageLink({
   destination: Destination;
   here: Destination | undefined;
   collapsed: boolean;
-}) {
+}) => {
   const { id: book } = useBook();
   usePlaces();
   const active = here?.id === destination.id;
+
   return (
     <Tip collapsed={collapsed} label={destination.label} hotkey={destination.hotkey}>
       <Link
@@ -117,10 +119,11 @@ function PageLink({
       </Link>
     </Tip>
   );
-}
+};
 
-function BookRow({ collapsed }: { collapsed: boolean }) {
+const BookRow = ({ collapsed }: { collapsed: boolean }) => {
   const { book } = useBook();
+
   return (
     <BookSwitcher
       trigger={
@@ -147,34 +150,27 @@ function BookRow({ collapsed }: { collapsed: boolean }) {
       />
     </BookSwitcher>
   );
-}
+};
 
-/** A destination's own list over the sidebar, and the way back to the page it was opened from. */
-function SidebarLayer({
+const SidebarLayer = ({
   onBack,
   onSlot,
 }: {
   onBack: () => void;
   onSlot: (slot: HTMLElement | null) => void;
-}) {
-  return (
-    <>
-      <div className="px-2 pt-0.5 pb-2">
-        <Button variant="ghost" className="w-full justify-start" onClick={onBack}>
-          <ChevronLeftIcon />
-          Back to app
-        </Button>
-      </div>
-      <div ref={onSlot} className="flex min-h-0 flex-1 flex-col" />
-    </>
-  );
-}
+}) => (
+  <>
+    <div className="px-2 pt-0.5 pb-2">
+      <Button variant="ghost" className="w-full justify-start" onClick={onBack}>
+        <ChevronLeftIcon />
+        Back to app
+      </Button>
+    </div>
+    <div ref={onSlot} className="flex min-h-0 flex-1 flex-col" />
+  </>
+);
 
-/**
- * Book and pages at the window's left, folding down to a rail of icons. On a
- * destination with a sidebar of its own, that list takes its place.
- */
-export function AppSidebar({
+export const AppSidebar = ({
   collapsed,
   layered,
   onLayerSlot,
@@ -182,21 +178,31 @@ export function AppSidebar({
   collapsed: boolean;
   layered: boolean;
   onLayerSlot: (slot: HTMLElement | null) => void;
-}) {
+}) => {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const href = useRouterState({ select: (state) => state.location.href });
   const here = destinationOf(path);
   const router = useRouter();
   const returnTo = useRef("/");
   useEffect(() => {
-    if (!layered) returnTo.current = href;
+    if (!layered) {
+      returnTo.current = href;
+    }
   }, [layered, href]);
-  if (layered)
+
+  if (layered) {
     return (
       <aside aria-label="Sidebar" className="flex w-64 shrink-0 flex-col overflow-hidden">
-        <SidebarLayer onBack={() => router.history.push(returnTo.current)} onSlot={onLayerSlot} />
+        <SidebarLayer
+          onBack={() => {
+            router.history.push(returnTo.current);
+          }}
+          onSlot={onLayerSlot}
+        />
       </aside>
     );
+  }
+
   return (
     <aside
       aria-label="Sidebar"
@@ -236,4 +242,4 @@ export function AppSidebar({
       </LayoutGroup>
     </aside>
   );
-}
+};

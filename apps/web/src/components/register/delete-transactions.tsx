@@ -14,6 +14,7 @@ import {
 import { Button } from "@reeve/ui/components/button";
 import { bookQuery, run, showError, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { present } from "../../lib/present.ts";
 
 interface BankGap {
   readonly name: string;
@@ -29,10 +30,10 @@ interface HandEnteredCopy {
 }
 
 interface Pending {
-  readonly ids: ReadonlyArray<string>;
+  readonly ids: readonly string[];
   readonly reconciled: number;
   readonly fromBank: number;
-  readonly gaps: ReadonlyArray<BankGap>;
+  readonly gaps: readonly BankGap[];
   readonly copy: HandEnteredCopy | null;
   readonly onDone: (() => void) | undefined;
 }
@@ -47,10 +48,6 @@ const COPY_DAYS = 7;
 
 const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b));
 
-/**
- * Deletes transactions, asking first when any has a reconciled posting, on either side of a
- * transfer, or came from a linked bank. Render `dialog` once beside what calls `request`.
- */
 export const useDeleteTransactions = (book: string) => {
   const { format, formatDay } = useBook();
   const queryClient = useQueryClient();
@@ -61,7 +58,7 @@ export const useDeleteTransactions = (book: string) => {
 
   const findHandEnteredCopy = async (
     line: BankPosting,
-    selected: ReadonlyArray<Transaction>,
+    selected: readonly Transaction[],
   ): Promise<HandEnteredCopy | null> => {
     const sameLine = (transaction: Transaction) =>
       transaction.id !== line.transaction.id &&
@@ -71,43 +68,52 @@ export const useDeleteTransactions = (book: string) => {
           posting.amount === line.amount &&
           posting.importedId === null,
       );
+
     const copyOf = (transaction: Transaction): HandEnteredCopy => ({
       keep: transaction.id,
       drop: line.transaction.id,
       payee: transaction.payee,
       date: transaction.date,
     });
+
     if (selected.length === 2) {
       const other = selected.find(sameLine);
+
       return other === undefined ? null : copyOf(other);
     }
+
     const nearby = await run("list_transactions", {
       book,
       account: line.account,
       from: addDays(line.transaction.date, -COPY_DAYS),
       to: addDays(line.transaction.date, COPY_DAYS),
     });
+
     const candidates = await Promise.all(
       nearby.rows
         .filter((row) => row.amount === line.amount && row.transactionId !== line.transaction.id)
         .map((row) => run("get_transaction", { book, id: row.transactionId })),
     );
-    const copy = candidates
+
+    const [copy] = candidates
       .filter(sameLine)
       .toSorted(
         (a, b) =>
           daysApart(a.date, line.transaction.date) - daysApart(b.date, line.transaction.date),
-      )[0];
+      );
+
     return copy === undefined ? null : copyOf(copy);
   };
 
-  const inspect = async (ids: ReadonlyArray<string>, onDone: (() => void) | undefined) => {
+  const inspect = async (ids: readonly string[], onDone: (() => void) | undefined) => {
     const [transactions, status] = await Promise.all([
       Promise.all(ids.map((id) => run("get_transaction", { book, id }))),
       queryClient.fetchQuery(bookQuery(book, "bank_status", {})),
     ]);
+
     const links = new Map(status.links.map((link) => [link.account, link]));
-    const lines: Array<BankPosting> = transactions.flatMap((transaction) =>
+
+    const lines: BankPosting[] = transactions.flatMap((transaction) =>
       transaction.postings
         .filter((posting) => posting.importedId !== null && links.has(posting.accountId))
         .map((posting) => ({
@@ -116,32 +122,44 @@ export const useDeleteTransactions = (book: string) => {
           amount: posting.amount,
         })),
     );
+
     const gaps = [...Map.groupBy(lines, (line) => line.account)].map(([account, each]) => ({
-      name: links.get(account)!.accountName,
-      bank: links.get(account)!.bank,
+      name: present(links.get(account)).accountName,
+      bank: present(links.get(account)).bank,
       total: each.reduce((sum, line) => sum + line.amount, 0),
     }));
+
     const fromBank = new Set(lines.map((line) => line.transaction.id)).size;
+
     const reconciled = transactions.filter((each) =>
       each.postings.some((posting) => posting.reconciled),
     ).length;
+
     const copy =
       fromBank === 1 && lines.length === 1
-        ? await findHandEnteredCopy(lines[0]!, transactions)
+        ? await findHandEnteredCopy(present(lines[0]), transactions)
         : null;
+
     return { ids, reconciled, fromBank, gaps, copy, onDone };
   };
 
-  const request = async (ids: ReadonlyArray<string>, onDone?: () => void) => {
+  const request = async (ids: readonly string[], onDone?: () => void) => {
     const found = await inspect(ids, onDone).catch((error: Error) => {
       showError(error);
+
       return null;
     });
-    if (found === null) return;
+
+    if (found === null) {
+      return;
+    }
+
     if (found.reconciled > 0 || found.fromBank > 0) {
       setPending(found);
       setOpen(true);
-    } else remove.mutate({ ids: [...ids] }, onDone === undefined ? {} : { onSuccess: onDone });
+    } else {
+      remove.mutate({ ids: [...ids] }, onDone === undefined ? {} : { onSuccess: onDone });
+    }
   };
 
   const settle = () => {
@@ -150,18 +168,21 @@ export const useDeleteTransactions = (book: string) => {
   };
 
   const confirm = () => {
-    if (pending === null) return;
+    if (pending === null) {
+      return;
+    }
+
     remove.mutate(
-      {
-        ids: [...pending.ids],
-        ...(pending.reconciled > 0 ? { confirmReconciled: true } : {}),
-      },
+      pending.reconciled > 0
+        ? { ids: [...pending.ids], confirmReconciled: true }
+        : { ids: [...pending.ids] },
       { onSuccess: settle },
     );
   };
 
-  const mergeCopy = ({ keep, drop }: HandEnteredCopy) =>
+  const mergeCopy = ({ keep, drop }: HandEnteredCopy) => {
     merge.mutate({ keep, drop }, { onSuccess: settle });
+  };
 
   const dialog = (
     <AlertDialog open={open} onOpenChange={setOpen}>
@@ -173,7 +194,7 @@ export const useDeleteTransactions = (book: string) => {
               {pending.fromBank > 0 && (
                 <AlertDialogDescription>
                   {pending.ids.length === 1
-                    ? `It came from ${pending.gaps[0]!.bank}, so deleting it does not undo the payment.`
+                    ? `It came from ${present(pending.gaps[0]).bank}, so deleting it does not undo the payment.`
                     : `${pending.fromBank} of the ${pending.ids.length} came from the bank, so deleting does not undo ${pending.fromBank === 1 ? "that payment" : "those payments"}.`}{" "}
                   {pending.gaps
                     .map((gap) => `${gap.name} will be ${format(-gap.total)} off the bank.`)
@@ -206,7 +227,12 @@ export const useDeleteTransactions = (book: string) => {
             <AlertDialogFooter>
               <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
               {pending.copy !== null && (
-                <Button variant="outline" onClick={() => mergeCopy(pending.copy!)}>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    mergeCopy(present(pending.copy));
+                  }}
+                >
                   Merge
                 </Button>
               )}
@@ -224,9 +250,11 @@ export const useDeleteTransactions = (book: string) => {
 };
 
 const title = ({ ids, reconciled, fromBank }: Pending) => {
-  if (fromBank > 0)
+  if (fromBank > 0) {
     return ids.length === 1
       ? "Delete a transaction from the bank?"
       : `Delete ${ids.length} transactions?`;
+  }
+
   return `Delete ${reconciled === 1 ? "a reconciled transaction" : "reconciled transactions"}?`;
 };

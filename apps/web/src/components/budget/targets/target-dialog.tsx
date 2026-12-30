@@ -12,9 +12,8 @@ import {
   SPECIAL_INCOME_SOURCES,
   TARGET_KINDS,
   validateTarget,
-  type Target,
-  type TargetKind,
 } from "@reeve/contract/targets";
+import type { Target, TargetKind } from "@reeve/contract/targets";
 import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDownIcon,
@@ -23,20 +22,14 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { CategorySelect } from "@/components/category-select";
 import { ICONS } from "@/components/budget/targets/icons";
 import { toastTemplates } from "@/components/budget/templates";
 import { Choices, CountField, SwitchRow, TargetFields } from "@/components/budget/targets/fields";
-import {
-  entry,
-  leftoverForm,
-  leftoverRules,
-  newPoolRule,
-  type EditorContext,
-  type Entry,
-  type LeftoverForm,
-} from "@/components/budget/targets/model";
+import { entry, leftoverForm, leftoverRules, newPoolRule } from "@/components/budget/targets/model";
+import type { EditorContext, Entry, LeftoverForm } from "@/components/budget/targets/model";
 import { BottomSheet } from "@/components/mobile/bottom-sheet";
 import { ChoiceSelect } from "@/components/choice-select";
 import { Button } from "@reeve/ui/components/button";
@@ -63,44 +56,58 @@ import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { monthLabel } from "@/lib/months";
 
-/** The category whose targets are being edited, and the month to preview and apply to. */
 export interface TargetRequest {
   readonly category: Category;
   readonly month: string;
 }
 
 const TITLE = "Targets";
+
 const DESCRIPTION =
   "Tell reeve what this category needs. When you apply targets, reeve fills in the budget for you.";
 
-/** The target editor: a dialog, or a sheet from the bottom on a phone. */
-export function TargetDialog({
+export const TargetDialog = ({
   request,
   groups,
   onClose,
 }: {
   request: TargetRequest | null;
-  groups: ReadonlyArray<CategoryGroup>;
+  groups: readonly CategoryGroup[];
   onClose: () => void;
-}) {
+}) => {
   const mobile = useIsMobile();
   const title = request ? `${TITLE} for ${request.category.name}` : TITLE;
+
   const editor = request && (
     <TargetLoader key={request.category.id} request={request} groups={groups} onClose={onClose} />
   );
-  if (mobile)
+
+  if (mobile) {
     return (
       <BottomSheet
         open={request !== null}
-        onOpenChange={(open) => !open && onClose()}
+        onOpenChange={(open) => {
+          if (!open) {
+            onClose();
+          }
+        }}
         title={title}
         description={DESCRIPTION}
       >
         {editor}
       </BottomSheet>
     );
+  }
+
   return (
-    <Dialog open={request !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={request !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
       <DialogPopup className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -110,12 +117,12 @@ export function TargetDialog({
       </DialogPopup>
     </Dialog>
   );
-}
+};
 
-/** The body and the actions, laid out for a dialog or a sheet. */
-function Frame({ body, footer }: { body: ReactNode; footer: ReactNode }) {
+const Frame = ({ body, footer }: { body: ReactNode; footer: ReactNode }) => {
   const mobile = useIsMobile();
-  if (mobile)
+
+  if (mobile) {
     return (
       <div className="grid gap-4">
         {body}
@@ -124,29 +131,34 @@ function Frame({ body, footer }: { body: ReactNode; footer: ReactNode }) {
         </div>
       </div>
     );
+  }
+
   return (
     <>
       <DialogPanel className="grid gap-4">{body}</DialogPanel>
       <DialogFooter>{footer}</DialogFooter>
     </>
   );
-}
+};
 
-function TargetLoader({
+const TargetLoader = ({
   request,
   groups,
   onClose,
 }: {
   request: TargetRequest;
-  groups: ReadonlyArray<CategoryGroup>;
+  groups: readonly CategoryGroup[];
   onClose: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
+
   const saved = useQuery(
     bookQuery(book, "get_category_targets", { category: request.category.id }),
   );
+
   const schedules = useQuery(bookQuery(book, "list_schedules", {}));
-  if (saved.data === undefined || schedules.data === undefined)
+
+  if (saved.data === undefined || schedules.data === undefined) {
     return (
       <Frame
         body={
@@ -157,15 +169,20 @@ function TargetLoader({
         footer={null}
       />
     );
+  }
+
   const context: EditorContext = {
     month: request.month,
     schedules: schedules.data.flatMap((schedule) =>
-      schedule.name ? [{ name: schedule.name, completed: schedule.completed }] : [],
+      schedule.name !== null && schedule.name !== ""
+        ? [{ name: schedule.name, completed: schedule.completed }]
+        : [],
     ),
     incomes: groups
       .filter((group) => group.isIncome)
       .flatMap((group) => group.categories.map(({ id, name }) => ({ id, name }))),
   };
+
   return (
     <TargetEditor
       request={request}
@@ -175,22 +192,26 @@ function TargetLoader({
       onClose={onClose}
     />
   );
-}
+};
 
-/** A value that follows `value` once it has stopped changing for `ms`. */
 const useSettled = <T,>(value: T, ms: number): T => {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      setSettled(value);
+    }, ms);
+
+    return () => {
+      clearTimeout(timer);
+    };
   }, [value, ms]);
+
   return settled;
 };
 
 const isPrioritized = (target: Target) => target.type !== "goal" && target.type !== "remainder";
 
-/** Each target's problem, and the category's conflicts, as the engine checks them on save. */
-const checkTargets = (targets: ReadonlyArray<Target>, context: EditorContext) => {
+const checkTargets = (targets: readonly Target[], context: EditorContext) => {
   const validation = {
     schedules: context.schedules,
     month: currentMonth(),
@@ -199,14 +220,14 @@ const checkTargets = (targets: ReadonlyArray<Target>, context: EditorContext) =>
       ...context.incomes.flatMap((income) => [income.id, income.name.toLowerCase()]),
     ]),
   };
+
   return {
     problems: targets.map((target) => validateTarget(target, validation)),
     conflicts: conflictsOf(targets),
   };
 };
 
-/** After saving: what the targets now say, and applying them to the month right away. */
-function Saved({
+const Saved = ({
   request,
   saved,
   onClose,
@@ -214,10 +235,11 @@ function Saved({
   request: TargetRequest;
   saved: CategoryTargets;
   onClose: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const apply = useBookMutation(book, "apply_category_templates");
   const any = saved.targets.length > 0;
+
   return (
     <Frame
       body={
@@ -254,7 +276,7 @@ function Saved({
             <Button
               className="max-md:flex-1"
               loading={apply.isPending}
-              onClick={() =>
+              onClick={() => {
                 apply.mutate(
                   { month: request.month, category: request.category.id },
                   {
@@ -263,8 +285,8 @@ function Saved({
                       onClose();
                     },
                   },
-                )
-              }
+                );
+              }}
             >
               Apply to {monthLabel(request.month)} now
             </Button>
@@ -273,9 +295,9 @@ function Saved({
       }
     />
   );
-}
+};
 
-function TargetEditor({
+const TargetEditor = ({
   request,
   saved,
   context,
@@ -285,12 +307,12 @@ function TargetEditor({
   request: TargetRequest;
   saved: CategoryTargets;
   context: EditorContext;
-  groups: ReadonlyArray<CategoryGroup>;
+  groups: readonly CategoryGroup[];
   onClose: () => void;
-}) {
+}) => {
   const { id: book, book: settings, format } = useBook();
   const envelope = settings.settings.budgetType === "envelope";
-  const [entries, setEntries] = useState<ReadonlyArray<Entry>>(() => saved.targets.map(entry));
+  const [entries, setEntries] = useState<readonly Entry[]>(() => saved.targets.map(entry));
   const [leftovers, setLeftovers] = useState<LeftoverForm>(() => leftoverForm(saved.leftovers));
   const [done, setDone] = useState<CategoryTargets | null>(null);
   const save = useBookMutation(book, "set_category_targets");
@@ -300,6 +322,7 @@ function TargetEditor({
   const sentence = { money: format, categoryName: (id: string) => names.get(id) };
   const { problems, conflicts } = checkTargets(targets, context);
   const rules = envelope ? leftoverRules(leftovers) : null;
+
   const ready =
     problems.every((problem) => problem === null) &&
     conflicts.length === 0 &&
@@ -307,8 +330,10 @@ function TargetEditor({
 
   const preview = useTargetPreview(request, ready ? targets : null);
 
-  const update = (key: string, target: Target) =>
+  const update = (key: string, target: Target) => {
     setEntries((current) => current.map((each) => (each.key === key ? { key, target } : each)));
+  };
+
   const add = (kind: TargetKind) => {
     const fresh = defaultTarget(kind, request.month);
     const first = context.schedules.find((schedule) => !schedule.completed);
@@ -317,18 +342,21 @@ function TargetEditor({
   };
 
   const submit = () => {
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
+
     save.mutate(
-      {
-        category: request.category.id,
-        targets,
-        ...(envelope && rules !== null ? { leftovers: rules } : {}),
-      },
+      envelope && rules !== null
+        ? { category: request.category.id, targets, leftovers: rules }
+        : { category: request.category.id, targets },
       { onSuccess: setDone },
     );
   };
 
-  if (done !== null) return <Saved request={request} saved={done} onClose={onClose} />;
+  if (done !== null) {
+    return <Saved request={request} saved={done} onClose={onClose} />;
+  }
 
   return (
     <Frame
@@ -344,10 +372,12 @@ function TargetEditor({
               problem={problems[index] ? problemMessage(problems[index]) : null}
               amount={preview.amountOf(index)}
               context={context}
-              onChange={(target) => update(each.key, target)}
-              onRemove={() =>
-                setEntries((current) => current.filter((other) => other.key !== each.key))
-              }
+              onChange={(target) => {
+                update(each.key, target);
+              }}
+              onRemove={() => {
+                setEntries((current) => current.filter((other) => other.key !== each.key));
+              }}
             />
           ))}
           {conflicts.map((conflict) => (
@@ -393,12 +423,12 @@ function TargetEditor({
       }
     />
   );
-}
+};
 
-/** What unsaved targets would budget, asked of the engine once they stop changing. */
-const useTargetPreview = (request: TargetRequest, targets: ReadonlyArray<Target> | null) => {
+const useTargetPreview = (request: TargetRequest, targets: readonly Target[] | null) => {
   const { id: book } = useBook();
   const settled = useSettled(targets, 300);
+
   const preview = useQuery({
     ...bookQuery(book, "preview_category_targets", {
       category: request.category.id,
@@ -408,7 +438,9 @@ const useTargetPreview = (request: TargetRequest, targets: ReadonlyArray<Target>
     enabled: settled !== null && settled.length > 0,
     placeholderData: (previous) => previous,
   });
+
   const fresh = preview.data !== undefined && !preview.isPlaceholderData;
+
   return {
     loading: preview.isFetching,
     budgeted: preview.data?.budgeted ?? null,
@@ -417,10 +449,10 @@ const useTargetPreview = (request: TargetRequest, targets: ReadonlyArray<Target>
   };
 };
 
-/** The button that opens the kind picker; the picker itself while there is no target yet. */
-function AddTarget({ count, onAdd }: { count: number; onAdd: (kind: TargetKind) => void }) {
+const AddTarget = ({ count, onAdd }: { count: number; onAdd: (kind: TargetKind) => void }) => {
   const [picking, setPicking] = useState(false);
-  if (picking || count === 0)
+
+  if (picking || count === 0) {
     return (
       <KindPicker
         first={count === 0}
@@ -428,18 +460,32 @@ function AddTarget({ count, onAdd }: { count: number; onAdd: (kind: TargetKind) 
           onAdd(kind);
           setPicking(false);
         }}
-        onCancel={count > 0 ? () => setPicking(false) : undefined}
+        onCancel={
+          count > 0
+            ? () => {
+                setPicking(false);
+              }
+            : undefined
+        }
       />
     );
+  }
+
   return (
-    <Button variant="outline" onClick={() => setPicking(true)} className="justify-self-start">
+    <Button
+      variant="outline"
+      onClick={() => {
+        setPicking(true);
+      }}
+      className="justify-self-start"
+    >
       <PlusIcon />
       Add another target
     </Button>
   );
-}
+};
 
-function KindPicker({
+const KindPicker = ({
   first,
   onPick,
   onCancel,
@@ -447,18 +493,21 @@ function KindPicker({
   first: boolean;
   onPick: (kind: TargetKind) => void;
   onCancel: (() => void) | undefined;
-}) {
-  const section = (title: string, kinds: ReadonlyArray<TargetKind>) => (
+}) => {
+  const section = (title: string, kinds: readonly TargetKind[]) => (
     <section className="grid gap-2" aria-label={title}>
       <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
       <div className="grid gap-2 sm:grid-cols-2">
         {kinds.map((kind) => {
           const Icon = ICONS[kind];
+
           return (
             <button
               key={kind}
               type="button"
-              onClick={() => onPick(kind)}
+              onClick={() => {
+                onPick(kind);
+              }}
               className="flex cursor-pointer items-start gap-3 rounded-xl border bg-background p-3 text-left outline-none transition-colors hover:border-primary/40 hover:bg-primary/4 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
@@ -474,6 +523,7 @@ function KindPicker({
       </div>
     </section>
   );
+
   return (
     <div className="grid gap-4 rounded-xl border border-dashed p-3">
       <div className="flex items-center justify-between gap-2">
@@ -496,9 +546,9 @@ function KindPicker({
       )}
     </div>
   );
-}
+};
 
-function TargetCard({
+const TargetCard = ({
   index,
   target,
   sentence,
@@ -516,16 +566,17 @@ function TargetCard({
   context: EditorContext;
   onChange: (target: Target) => void;
   onRemove: () => void;
-}) {
+}) => {
   const { format } = useBook();
   const kind = kindOf(target);
   const Icon = ICONS[kind];
+
   return (
     <section
       aria-label={`Target ${index + 1}`}
       className={cn(
         "grid gap-3 rounded-xl border bg-background p-3",
-        problem && "border-destructive/40",
+        problem !== null && problem !== "" && "border-destructive/40",
       )}
     >
       <header className="flex items-start gap-3">
@@ -551,7 +602,9 @@ function TargetCard({
         </Button>
       </header>
       <TargetFields target={target} onChange={onChange} context={context} />
-      {problem && <p className="text-sm text-destructive-foreground">{problem}</p>}
+      {problem !== null && problem !== "" && (
+        <p className="text-sm text-destructive-foreground">{problem}</p>
+      )}
       {isPrioritized(target) && "priority" in target && (
         <Collapsible>
           <CollapsibleTrigger className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
@@ -564,7 +617,9 @@ function TargetCard({
               label="Priority"
               min={0}
               value={target.priority}
-              onChange={(priority) => onChange({ ...target, priority })}
+              onChange={(priority) => {
+                onChange({ ...target, priority });
+              }}
               description="When there isn't enough money for every target, lower numbers get money first. 0 comes first."
             />
           </CollapsiblePanel>
@@ -572,9 +627,9 @@ function TargetCard({
       )}
     </section>
   );
-}
+};
 
-function PreviewLine({
+const PreviewLine = ({
   month,
   ready,
   loading,
@@ -585,20 +640,26 @@ function PreviewLine({
   ready: boolean;
   loading: boolean;
   budgeted: number | null;
-  problems: ReadonlyArray<string>;
-}) {
+  problems: readonly string[];
+}) => {
   const { format } = useBook();
   let text: ReactNode;
-  if (!ready) text = "Fix the targets above to see what they budget.";
-  else if (problems.length > 0) text = problems.join(" ");
-  else if (budgeted === null) text = "Working it out…";
-  else
+
+  if (!ready) {
+    text = "Fix the targets above to see what they budget.";
+  } else if (problems.length > 0) {
+    text = problems.join(" ");
+  } else if (budgeted === null) {
+    text = "Working it out…";
+  } else {
     text = (
       <>
         In {monthLabel(month)} this budgets{" "}
         <span className="font-medium text-foreground tabular-nums">{format(budgeted)}</span>.
       </>
     );
+  }
+
   return (
     <p
       className="flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground"
@@ -608,9 +669,9 @@ function PreviewLine({
       <span>{text}</span>
     </p>
   );
-}
+};
 
-function LeftoverSection({
+const LeftoverSection = ({
   form,
   onChange,
   category,
@@ -619,9 +680,10 @@ function LeftoverSection({
   form: LeftoverForm;
   onChange: (form: LeftoverForm) => void;
   category: Category;
-  groups: ReadonlyArray<CategoryGroup>;
-}) {
+  groups: readonly CategoryGroup[];
+}) => {
   const { choice } = form;
+
   return (
     <section className="grid gap-3 border-t pt-4" aria-label="At the end of the month">
       <div className="grid gap-0.5">
@@ -633,7 +695,7 @@ function LeftoverSection({
       <Choices
         label="Leftover money"
         value={choice.kind}
-        onChange={(kind) =>
+        onChange={(kind) => {
           onChange({
             ...form,
             choice:
@@ -642,8 +704,8 @@ function LeftoverSection({
                 : kind === "pool-give"
                   ? { kind, pool: "" }
                   : { kind },
-          })
-        }
+          });
+        }}
         options={[
           { value: "keep", label: "Stays in this category" },
           { value: "give-back", label: "Goes back to To Budget" },
@@ -657,7 +719,9 @@ function LeftoverSection({
                   groups={groups}
                   value={choice.to}
                   exclude={category.id}
-                  onChange={(to) => onChange({ ...form, choice: { kind: "send", to } })}
+                  onChange={(to) => {
+                    onChange({ ...form, choice: { kind: "send", to } });
+                  }}
                 />
               </Field>
             ),
@@ -668,7 +732,9 @@ function LeftoverSection({
             children: choice.kind === "pool-give" && (
               <PoolName
                 value={choice.pool}
-                onChange={(pool) => onChange({ ...form, choice: { kind: "pool-give", pool } })}
+                onChange={(pool) => {
+                  onChange({ ...form, choice: { kind: "pool-give", pool } });
+                }}
               />
             ),
           },
@@ -678,13 +744,17 @@ function LeftoverSection({
         label="Collect money other categories give back"
         description="After cleanup, what is back in To Budget is shared out among the categories that collect it."
         checked={form.collect !== null}
-        onChange={(on) => onChange({ ...form, collect: on ? 1 : null })}
+        onChange={(on) => {
+          onChange({ ...form, collect: on ? 1 : null });
+        }}
       />
       {form.collect !== null && (
         <CountField
           label="Share"
           value={form.collect}
-          onChange={(collect) => onChange({ ...form, collect })}
+          onChange={(collect) => {
+            onChange({ ...form, collect });
+          }}
           description="A bigger share gets more of it."
         />
       )}
@@ -713,18 +783,22 @@ function LeftoverSection({
                       { value: "pool-cover", label: "Has overspending covered by" },
                     ]}
                     value={rule.kind}
-                    onChange={(kind) =>
+                    onChange={(kind) => {
                       onChange({
                         ...form,
-                        pools: form.pools.map((other) =>
-                          other.key !== rule.key
-                            ? other
-                            : kind === "pool-receive"
-                              ? { kind, pool: rule.pool, weight: 1, key: rule.key }
-                              : { kind, pool: rule.pool, key: rule.key },
-                        ),
-                      })
-                    }
+                        pools: form.pools.map((other) => {
+                          if (other.key === rule.key) {
+                            if (kind === "pool-receive") {
+                              return { kind, pool: rule.pool, weight: 1, key: rule.key };
+                            }
+
+                            return { kind, pool: rule.pool, key: rule.key };
+                          }
+
+                          return other;
+                        }),
+                      });
+                    }}
                   />
                 </div>
                 <PoolName
@@ -734,25 +808,25 @@ function LeftoverSection({
                       ? "Categories that send their leftovers here put them in this pool."
                       : undefined
                   }
-                  onChange={(pool) =>
+                  onChange={(pool) => {
                     onChange({
                       ...form,
                       pools: form.pools.map((other) =>
                         other.key === rule.key ? { ...other, pool } : other,
                       ),
-                    })
-                  }
+                    });
+                  }}
                 />
                 <Button
                   size="icon"
                   variant="ghost"
                   aria-label="Remove pool rule"
-                  onClick={() =>
+                  onClick={() => {
                     onChange({
                       ...form,
                       pools: form.pools.filter((other) => other.key !== rule.key),
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Trash2Icon />
                 </Button>
@@ -761,7 +835,9 @@ function LeftoverSection({
             <Button
               variant="ghost"
               className="justify-self-start"
-              onClick={() => onChange({ ...form, pools: [...form.pools, newPoolRule()] })}
+              onClick={() => {
+                onChange({ ...form, pools: [...form.pools, newPoolRule()] });
+              }}
             >
               <PlusIcon />
               Add a pool rule
@@ -771,9 +847,9 @@ function LeftoverSection({
       </Collapsible>
     </section>
   );
-}
+};
 
-function PoolName({
+const PoolName = ({
   value,
   onChange,
   hint,
@@ -781,71 +857,68 @@ function PoolName({
   value: string;
   onChange: (pool: string) => void;
   hint?: string | undefined;
-}) {
-  return (
-    <Field>
-      <FieldLabel>Pool name</FieldLabel>
-      <Input
-        value={value}
-        placeholder="e.g. Bills"
-        aria-invalid={value.trim() === "" || undefined}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-    </Field>
-  );
-}
+}) => (
+  <Field>
+    <FieldLabel>Pool name</FieldLabel>
+    <Input
+      value={value}
+      placeholder="e.g. Bills"
+      aria-invalid={value.trim() === "" || undefined}
+      onChange={(event) => {
+        onChange(event.target.value);
+      }}
+    />
+    {hint !== undefined && hint !== "" && (
+      <span className="text-xs text-muted-foreground">{hint}</span>
+    )}
+  </Field>
+);
 
-function Unreadable({
+const Unreadable = ({
   lines,
 }: {
-  lines: ReadonlyArray<{ readonly line: string; readonly error: string }>;
-}) {
-  return (
-    <Alert variant="warning">
-      <TriangleAlertIcon />
-      <AlertDescription>
-        <p>
-          Some lines in this category's notes could not be read, so they do nothing. Saving here
-          leaves them in the notes as they are.
-        </p>
-        <Collapsible>
-          <CollapsibleTrigger className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-            <ChevronDownIcon className="size-3.5" />
-            Show the lines
-          </CollapsibleTrigger>
-          <CollapsiblePanel>
-            <ul className="grid gap-1 pt-2 font-mono text-xs">
-              {lines.map((line) => (
-                <li key={line.line}>{line.line}</li>
-              ))}
-            </ul>
-          </CollapsiblePanel>
-        </Collapsible>
-      </AlertDescription>
-    </Alert>
-  );
-}
+  lines: readonly { readonly line: string; readonly error: string }[];
+}) => (
+  <Alert variant="warning">
+    <TriangleAlertIcon />
+    <AlertDescription>
+      <p>
+        Some lines in this category's notes could not be read, so they do nothing. Saving here
+        leaves them in the notes as they are.
+      </p>
+      <Collapsible>
+        <CollapsibleTrigger className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          <ChevronDownIcon className="size-3.5" />
+          Show the lines
+        </CollapsibleTrigger>
+        <CollapsiblePanel>
+          <ul className="grid gap-1 pt-2 font-mono text-xs">
+            {lines.map((line) => (
+              <li key={line.line}>{line.line}</li>
+            ))}
+          </ul>
+        </CollapsiblePanel>
+      </Collapsible>
+    </AlertDescription>
+  </Alert>
+);
 
-/** The note lines the saved targets are kept as: read-only, for the curious. */
-function SavedLines({ lines }: { lines: ReadonlyArray<string> }) {
-  return (
-    <Collapsible>
-      <CollapsibleTrigger className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-        <ChevronDownIcon className="size-3.5" />
-        Advanced: how this is stored
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <div className="grid gap-1.5 pt-2">
-          <p className="text-xs text-muted-foreground">
-            Targets are kept as lines in the category's notes, the way Actual writes them. They
-            change only through this dialog.
-          </p>
-          <pre className="rounded-lg bg-muted/60 p-2.5 font-mono text-xs break-all whitespace-pre-wrap">
-            {lines.join("\n")}
-          </pre>
-        </div>
-      </CollapsiblePanel>
-    </Collapsible>
-  );
-}
+const SavedLines = ({ lines }: { lines: readonly string[] }) => (
+  <Collapsible>
+    <CollapsibleTrigger className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+      <ChevronDownIcon className="size-3.5" />
+      Advanced: how this is stored
+    </CollapsibleTrigger>
+    <CollapsiblePanel>
+      <div className="grid gap-1.5 pt-2">
+        <p className="text-xs text-muted-foreground">
+          Targets are kept as lines in the category's notes, the way Actual writes them. They change
+          only through this dialog.
+        </p>
+        <pre className="rounded-lg bg-muted/60 p-2.5 font-mono text-xs break-all whitespace-pre-wrap">
+          {lines.join("\n")}
+        </pre>
+      </div>
+    </CollapsiblePanel>
+  </Collapsible>
+);

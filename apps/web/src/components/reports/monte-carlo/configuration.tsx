@@ -15,16 +15,19 @@ import {
   MIN_SIMULATION_COUNT,
   MONTE_CARLO_DEFAULTS,
   sortMonteCarloSpendingPhases,
-  type MonteCarloAllocationPreset,
-  type MonteCarloConfig,
-  type MonteCarloPot,
-  type MonteCarloReturnModel,
-  type MonteCarloWithdrawalRuleConfig,
-  type MonteCarloWithdrawalRuleType,
-  type MonteCarloWithdrawalStrategy,
+} from "@reeve/contract/monte-carlo";
+import type {
+  MonteCarloAllocationPreset,
+  MonteCarloConfig,
+  MonteCarloPot,
+  MonteCarloReturnModel,
+  MonteCarloWithdrawalRuleConfig,
+  MonteCarloWithdrawalRuleType,
+  MonteCarloWithdrawalStrategy,
 } from "@reeve/contract/monte-carlo";
 import { PlusIcon, XIcon } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { AmountInput } from "@/components/amount-input";
 import { Button } from "@reeve/ui/components/button";
 import { Checkbox } from "@reeve/ui/components/checkbox";
@@ -35,9 +38,10 @@ import { Choice, Segmented } from "../controls";
 import { interpolate } from "./charts";
 
 type Change = (changes: Partial<MonteCarloConfig>) => void;
+
 type Tab = "plan" | "pots" | "income" | "contributions" | "withdrawals" | "tax";
 
-const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
+const TABS: readonly { value: Tab; label: string }[] = [
   { value: "plan", label: "Plan details" },
   { value: "pots", label: "Investment pots" },
   { value: "income", label: "Income" },
@@ -58,14 +62,14 @@ const TAB_HELP: Record<Tab, string> = {
   tax: "How withdrawals are taxed - your spending is what you keep after tax.",
 };
 
-const RETURN_MODELS: ReadonlyArray<{ value: MonteCarloReturnModel; label: string }> = [
+const RETURN_MODELS: readonly { value: MonteCarloReturnModel; label: string }[] = [
   { value: "normal", label: "Random (normal distribution)" },
   { value: "historical-bootstrap", label: "Historical returns, shuffled" },
   { value: "historical-block-bootstrap", label: "Historical returns, in blocks" },
   { value: "historical-sequence", label: "Historical sequences (replay)" },
 ];
 
-const ALLOCATIONS: ReadonlyArray<{ value: MonteCarloAllocationPreset; label: string }> = [
+const ALLOCATIONS: readonly { value: MonteCarloAllocationPreset; label: string }[] = [
   { value: "equity-100", label: "100% stocks" },
   { value: "equity-80", label: "80% stocks / 20% bonds" },
   { value: "equity-60", label: "60% stocks / 40% bonds" },
@@ -75,14 +79,14 @@ const ALLOCATIONS: ReadonlyArray<{ value: MonteCarloAllocationPreset; label: str
   { value: "custom", label: "Custom return" },
 ];
 
-const STRATEGIES: ReadonlyArray<{ value: MonteCarloWithdrawalStrategy; label: string }> = [
+const STRATEGIES: readonly { value: MonteCarloWithdrawalStrategy; label: string }[] = [
   { value: "proportional", label: "Split proportionally across pots" },
   { value: "sequential", label: "Drain pots in order" },
   { value: "best-performer", label: "Spend from the best performer first" },
   { value: "target-mix", label: "Keep pots at their target mix" },
 ];
 
-const RULES: ReadonlyArray<{ value: MonteCarloWithdrawalRuleType; label: string }> = [
+const RULES: readonly { value: MonteCarloWithdrawalRuleType; label: string }[] = [
   { value: "none", label: "None (fixed withdrawals)" },
   { value: "guardrails", label: "Guardrails (Guyton-Klinger)" },
   { value: "ratcheting", label: "Ratcheting (Kitces)" },
@@ -92,8 +96,7 @@ const RULES: ReadonlyArray<{ value: MonteCarloWithdrawalRuleType; label: string 
 
 const percent = (value: number) => Math.round(value * 10_000) / 100;
 
-/** A number typed freely and committed on Enter or leaving, clamped; blank is `null` when allowed. */
-function NumberField({
+const NumberField = ({
   label,
   value,
   onCommit,
@@ -108,7 +111,6 @@ function NumberField({
   label: string;
   value: number | null;
   onCommit: (value: number | null) => void;
-  /** 100 for a fraction typed as a percentage. */
   scale?: number;
   min?: number;
   max?: number;
@@ -116,23 +118,40 @@ function NumberField({
   placeholder?: string;
   disabled?: boolean;
   className?: string;
-}) {
+}) => {
   const shown = value === null ? "" : String(Math.round(value * scale * 100) / 100);
   const [draft, setDraft] = useState<string | null>(null);
+
   const commit = () => {
-    if (draft === null) return;
-    setDraft(null);
-    const text = draft.trim();
-    if (text === "") {
-      if (nullable) onCommit(null);
+    if (draft === null) {
       return;
     }
+
+    setDraft(null);
+    const text = draft.trim();
+
+    if (text === "") {
+      if (nullable) {
+        onCommit(null);
+      }
+
+      return;
+    }
+
     const typed = Number(text);
-    if (!Number.isFinite(typed)) return;
+
+    if (!Number.isFinite(typed)) {
+      return;
+    }
+
     const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, typed));
     const next = clamped / scale;
-    if (next !== value) onCommit(next);
+
+    if (next !== value) {
+      onCommit(next);
+    }
   };
+
   return (
     <Input
       inputMode="decimal"
@@ -141,17 +160,24 @@ function NumberField({
       value={draft ?? shown}
       placeholder={placeholder}
       disabled={disabled}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => {
+        setDraft(event.target.value);
+      }}
       onBlur={commit}
       onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape") setDraft(null);
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        }
+
+        if (event.key === "Escape") {
+          setDraft(null);
+        }
       }}
     />
   );
-}
+};
 
-function TextField({
+const TextField = ({
   label,
   value,
   placeholder,
@@ -161,27 +187,35 @@ function TextField({
   value: string;
   placeholder: string;
   onCommit: (value: string) => void;
-}) {
+}) => {
   const [draft, setDraft] = useState<string | null>(null);
+
   return (
     <Input
       aria-label={label}
       className="w-36"
       value={draft ?? value}
       placeholder={placeholder}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => {
+        setDraft(event.target.value);
+      }}
       onBlur={() => {
-        if (draft !== null && draft.trim() !== value) onCommit(draft.trim());
+        if (draft !== null && draft.trim() !== value) {
+          onCommit(draft.trim());
+        }
+
         setDraft(null);
       }}
       onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        }
       }}
     />
   );
-}
+};
 
-function Money({
+const Money = ({
   label,
   value,
   onCommit,
@@ -191,19 +225,19 @@ function Money({
   value: number;
   onCommit: (value: number) => void;
   disabled?: boolean;
-}) {
-  return (
-    <AmountInput
-      label={label}
-      value={value}
-      disabled={disabled ?? false}
-      onCommit={(amount) => onCommit(Math.max(0, amount))}
-      className="h-8 w-32 border-input bg-background"
-    />
-  );
-}
+}) => (
+  <AmountInput
+    label={label}
+    value={value}
+    disabled={disabled ?? false}
+    onCommit={(amount) => {
+      onCommit(Math.max(0, amount));
+    }}
+    className="h-8 w-32 border-input bg-background"
+  />
+);
 
-function Check({
+const Check = ({
   label,
   checked,
   onChange,
@@ -213,85 +247,74 @@ function Check({
   checked: boolean;
   onChange: (checked: boolean) => void;
   children?: ReactNode;
-}) {
-  return (
-    // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the checkbox inside is the control.
-    <label className="flex items-center gap-2 text-sm">
-      <Checkbox aria-label={label} checked={checked} onCheckedChange={onChange} />
-      {children ?? label}
-    </label>
-  );
-}
+}) => (
+  // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the checkbox inside is the control.
+  <label className="flex items-center gap-2 text-sm">
+    <Checkbox aria-label={label} checked={checked} onCheckedChange={onChange} />
+    {children ?? label}
+  </label>
+);
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-1">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      {children}
-    </div>
-  );
-}
+const Field = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="grid gap-1">
+    <span className="text-xs text-muted-foreground">{label}</span>
+    {children}
+  </div>
+);
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-2">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
-      <div className="flex flex-wrap items-end gap-4">{children}</div>
-    </div>
-  );
-}
+const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="grid gap-2">
+    <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+    <div className="flex flex-wrap items-end gap-4">{children}</div>
+  </div>
+);
 
-/** A table of editable rows; the header names each column. */
-function RowsTable({ columns, children }: { columns: ReadonlyArray<string>; children: ReactNode }) {
-  return (
-    <ScrollArea className="min-w-0 rounded-lg border">
-      <table className="w-full text-[13px]">
-        <thead className="bg-muted/60 text-xs text-muted-foreground">
-          <tr>
-            {columns.map((column, index) => (
-              <th
-                key={`${column}-${index}`}
-                className="h-8 px-2 text-left font-normal whitespace-nowrap"
-              >
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="[&_td]:px-2 [&_td]:py-1.5 [&_tr]:border-t">{children}</tbody>
-      </table>
-    </ScrollArea>
-  );
-}
+const RowsTable = ({ columns, children }: { columns: readonly string[]; children: ReactNode }) => (
+  <ScrollArea className="min-w-0 rounded-lg border">
+    <table className="w-full text-[13px]">
+      <thead className="bg-muted/60 text-xs text-muted-foreground">
+        <tr>
+          {columns.map((column, index) => (
+            <th
+              key={`${column}-${index}`}
+              className="h-8 px-2 text-left font-normal whitespace-nowrap"
+            >
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="[&_td]:px-2 [&_td]:py-1.5 [&_tr]:border-t">{children}</tbody>
+    </table>
+  </ScrollArea>
+);
 
-function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <Button size="icon" variant="ghost" aria-label={label} onClick={onClick}>
-      <XIcon />
-    </Button>
-  );
-}
+const RemoveButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <Button size="icon" variant="ghost" aria-label={label} onClick={onClick}>
+    <XIcon />
+  </Button>
+);
 
-function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <Button variant="outline" className="justify-self-start" onClick={onClick}>
-      <PlusIcon />
-      {label}
-    </Button>
-  );
-}
+const AddButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <Button variant="outline" className="justify-self-start" onClick={onClick}>
+    <PlusIcon />
+    {label}
+  </Button>
+);
 
 const newId = () => crypto.randomUUID();
 
-function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) {
+const PlanTab = ({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) => {
   const keepsSurplus = config.pots.some((pot) => pot.isSurplus);
   const historical = config.returnModel !== "normal";
+
   const onKeepSurplusChange = (keep: boolean) => {
     if (keep) {
       onChange({ pots: [createMonteCarloSurplusPot(newId()), ...config.pots] });
+
       return;
     }
-    // The surplus pot takes its contributions with it, and the plan always keeps a pot
+
     const surplusIds = new Set(config.pots.filter((pot) => pot.isSurplus).map((pot) => pot.id));
     const remaining = config.pots.filter((pot) => !pot.isSurplus);
     onChange({
@@ -299,6 +322,7 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
       contributions: config.contributions.filter((each) => !surplusIds.has(each.potId)),
     });
   };
+
   return (
     <div className="grid gap-5">
       <Group title="Your plan">
@@ -308,7 +332,11 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
             value={config.currentAge}
             min={0}
             max={120}
-            onCommit={(value) => value !== null && onChange({ currentAge: Math.round(value) })}
+            onCommit={(value) => {
+              if (value !== null) {
+                onChange({ currentAge: Math.round(value) });
+              }
+            }}
           />
         </Field>
         <Field label="Pot must last until age">
@@ -317,7 +345,11 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
             value={config.targetAge}
             min={1}
             max={150}
-            onCommit={(value) => value !== null && onChange({ targetAge: Math.round(value) })}
+            onCommit={(value) => {
+              if (value !== null) {
+                onChange({ targetAge: Math.round(value) });
+              }
+            }}
           />
         </Field>
       </Group>
@@ -327,7 +359,9 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
             label="Return model"
             items={RETURN_MODELS}
             value={config.returnModel}
-            onChange={(returnModel) => onChange({ returnModel })}
+            onChange={(returnModel) => {
+              onChange({ returnModel });
+            }}
           />
         </Field>
         <Field label="Simulations">
@@ -337,7 +371,11 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
             min={MIN_SIMULATION_COUNT}
             max={MAX_SIMULATION_COUNT}
             disabled={config.returnModel === "historical-sequence"}
-            onCommit={(value) => value !== null && onChange({ simulationCount: Math.round(value) })}
+            onCommit={(value) => {
+              if (value !== null) {
+                onChange({ simulationCount: Math.round(value) });
+              }
+            }}
           />
         </Field>
         {config.returnModel === "historical-block-bootstrap" && (
@@ -347,22 +385,23 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
               value={config.historicalBlockLength}
               min={MIN_HISTORICAL_BLOCK_LENGTH}
               max={MAX_HISTORICAL_BLOCK_LENGTH}
-              onCommit={(value) =>
-                value !== null && onChange({ historicalBlockLength: Math.round(value) })
-              }
+              onCommit={(value) => {
+                if (value !== null) {
+                  onChange({ historicalBlockLength: Math.round(value) });
+                }
+              }}
             />
           </Field>
         )}
       </Group>
       <Group title="Inflation">
         {historical ? (
-          // Historical models take each sampled year's actual inflation, so the only choice is on/off
           <Check
             label="Adjust spending with inflation"
             checked={config.inflationMean !== null}
-            onChange={(checked) =>
-              onChange({ inflationMean: checked ? MONTE_CARLO_DEFAULTS.inflationMean : null })
-            }
+            onChange={(checked) => {
+              onChange({ inflationMean: checked ? MONTE_CARLO_DEFAULTS.inflationMean : null });
+            }}
           />
         ) : (
           <>
@@ -375,7 +414,9 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
                 max={50}
                 nullable
                 placeholder="None"
-                onCommit={(inflationMean) => onChange({ inflationMean })}
+                onCommit={(inflationMean) => {
+                  onChange({ inflationMean });
+                }}
               />
             </Field>
             <Field label="Std dev (%)">
@@ -386,7 +427,9 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
                 min={0}
                 max={50}
                 disabled={config.inflationMean === null}
-                onCommit={(value) => onChange({ inflationStdDev: value ?? 0 })}
+                onCommit={(value) => {
+                  onChange({ inflationStdDev: value ?? 0 });
+                }}
               />
             </Field>
           </>
@@ -400,27 +443,33 @@ function PlanTab({ config, onChange }: { config: MonteCarloConfig; onChange: Cha
         <Check
           label="Assume any unspent money is spent"
           checked={!keepsSurplus}
-          onChange={(checked) => onKeepSurplusChange(!checked)}
+          onChange={(checked) => {
+            onKeepSurplusChange(!checked);
+          }}
         />
       </Group>
     </div>
   );
-}
+};
 
-function PotsTab({
+const PotsTab = ({
   config,
   onChange,
   accounts,
 }: {
   config: MonteCarloConfig;
   onChange: Change;
-  accounts: ReadonlyArray<{ value: string; label: string }>;
-}) {
+  accounts: readonly { value: string; label: string }[];
+}) => {
   const historical = config.returnModel !== "normal";
   const flat = config.taxModel === "flat";
-  const update = (id: string, changes: Partial<MonteCarloPot>) =>
+
+  const update = (id: string, changes: Partial<MonteCarloPot>) => {
     onChange({ pots: config.pots.map((pot) => (pot.id === id ? { ...pot, ...changes } : pot)) });
+  };
+
   const accountItems = [{ value: "", label: "Not linked" }, ...accounts];
+
   return (
     <div className="grid gap-4">
       <RowsTable
@@ -439,6 +488,7 @@ function PotsTab({
         {config.pots.map((pot, index) => {
           const label = getMonteCarloPotLabel(config.pots, index, interpolate);
           const linked = pot.accountId !== null;
+
           return (
             <tr key={pot.id}>
               <td>
@@ -449,7 +499,9 @@ function PotsTab({
                     label="Pot name"
                     value={pot.name}
                     placeholder={label}
-                    onCommit={(name) => update(pot.id, { name })}
+                    onCommit={(name) => {
+                      update(pot.id, { name });
+                    }}
                   />
                 )}
               </td>
@@ -459,9 +511,9 @@ function PotsTab({
                     label={`${label} linked account`}
                     items={accountItems}
                     value={pot.accountId ?? ""}
-                    onChange={(accountId) =>
-                      update(pot.id, { accountId: accountId === "" ? null : accountId })
-                    }
+                    onChange={(accountId) => {
+                      update(pot.id, { accountId: accountId === "" ? null : accountId });
+                    }}
                     className="w-40"
                   />
                 )}
@@ -471,7 +523,9 @@ function PotsTab({
                   label={`${label} starting balance`}
                   value={pot.startingBalance}
                   disabled={linked || pot.isSurplus}
-                  onCommit={(startingBalance) => update(pot.id, { startingBalance })}
+                  onCommit={(startingBalance) => {
+                    update(pot.id, { startingBalance });
+                  }}
                 />
               </td>
               <td>
@@ -480,7 +534,9 @@ function PotsTab({
                     label={`${label} allocation`}
                     items={ALLOCATIONS}
                     value={pot.allocationPreset}
-                    onChange={(preset) => update(pot.id, getAllocationChange(preset, pot))}
+                    onChange={(preset) => {
+                      update(pot.id, getAllocationChange(preset, pot));
+                    }}
                     className="w-44"
                   />
                 )}
@@ -499,7 +555,9 @@ function PotsTab({
                             min={0}
                             max={100}
                             className="w-14"
-                            onCommit={(value) => update(pot.id, { [key]: value ?? 0 })}
+                            onCommit={(value) => {
+                              update(pot.id, { [key]: value ?? 0 });
+                            }}
                           />
                         ),
                       )}
@@ -518,12 +576,12 @@ function PotsTab({
                         min={-50}
                         max={50}
                         className="w-16"
-                        onCommit={(value) =>
+                        onCommit={(value) => {
                           update(pot.id, {
                             expectedReturnMean: value ?? 0,
                             allocationPreset: "custom",
-                          })
-                        }
+                          });
+                        }}
                       />
                       <NumberField
                         label={`${label} volatility (%)`}
@@ -532,9 +590,9 @@ function PotsTab({
                         min={0}
                         max={100}
                         className="w-16"
-                        onCommit={(value) =>
-                          update(pot.id, { returnStdDev: value ?? 0, allocationPreset: "custom" })
-                        }
+                        onCommit={(value) => {
+                          update(pot.id, { returnStdDev: value ?? 0, allocationPreset: "custom" });
+                        }}
                       />
                     </span>
                   ))}
@@ -549,11 +607,11 @@ function PotsTab({
                     min={0}
                     max={150}
                     className="w-16"
-                    onCommit={(accessAge) =>
+                    onCommit={(accessAge) => {
                       update(pot.id, {
                         accessAge: accessAge === null ? null : Math.round(accessAge),
-                      })
-                    }
+                      });
+                    }}
                   />
                 )}
               </td>
@@ -566,12 +624,12 @@ function PotsTab({
                     min={0}
                     max={flat ? 75 : 100}
                     className="w-16"
-                    onCommit={(value) =>
+                    onCommit={(value) => {
                       update(
                         pot.id,
                         flat ? { withdrawalTaxRate: value ?? 0 } : { taxableFraction: value ?? 0 },
-                      )
-                    }
+                      );
+                    }}
                   />
                 )}
               </td>
@@ -584,7 +642,9 @@ function PotsTab({
                     min={0}
                     max={10}
                     className="w-16"
-                    onCommit={(value) => update(pot.id, { annualFeeRate: value ?? 0 })}
+                    onCommit={(value) => {
+                      update(pot.id, { annualFeeRate: value ?? 0 });
+                    }}
                   />
                 )}
               </td>
@@ -592,12 +652,12 @@ function PotsTab({
                 {!pot.isSurplus && config.pots.filter((each) => !each.isSurplus).length > 1 && (
                   <RemoveButton
                     label={`Remove ${label}`}
-                    onClick={() =>
+                    onClick={() => {
                       onChange({
                         pots: config.pots.filter((each) => each.id !== pot.id),
                         contributions: config.contributions.filter((each) => each.potId !== pot.id),
-                      })
-                    }
+                      });
+                    }}
                   />
                 )}
               </td>
@@ -608,14 +668,18 @@ function PotsTab({
       <div className="flex flex-wrap items-end gap-4">
         <AddButton
           label="Add pot"
-          onClick={() => onChange({ pots: [...config.pots, createMonteCarloPot(newId())] })}
+          onClick={() => {
+            onChange({ pots: [...config.pots, createMonteCarloPot(newId())] });
+          }}
         />
         <Field label="Withdrawal order">
           <Choice
             label="Withdrawal order"
             items={STRATEGIES}
             value={config.withdrawalStrategy}
-            onChange={(withdrawalStrategy) => onChange({ withdrawalStrategy })}
+            onChange={(withdrawalStrategy) => {
+              onChange({ withdrawalStrategy });
+            }}
           />
         </Field>
       </div>
@@ -633,7 +697,7 @@ function PotsTab({
       )}
     </div>
   );
-}
+};
 
 const ageRange = (
   label: string,
@@ -649,7 +713,9 @@ const ageRange = (
       min={0}
       max={150}
       className="w-16"
-      onCommit={(fromAge) => onCommit({ fromAge: fromAge === null ? null : Math.round(fromAge) })}
+      onCommit={(fromAge) => {
+        onCommit({ fromAge: fromAge === null ? null : Math.round(fromAge) });
+      }}
     />
     <span className="text-muted-foreground">to</span>
     <NumberField
@@ -660,19 +726,24 @@ const ageRange = (
       min={0}
       max={150}
       className="w-16"
-      onCommit={(toAge) => onCommit({ toAge: toAge === null ? null : Math.round(toAge) })}
+      onCommit={(toAge) => {
+        onCommit({ toAge: toAge === null ? null : Math.round(toAge) });
+      }}
     />
   </span>
 );
 
-function IncomeTab({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) {
+const IncomeTab = ({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) => {
   const flat = config.taxModel === "flat";
-  const update = (id: string, changes: object) =>
+
+  const update = (id: string, changes: object) => {
     onChange({
       incomeStreams: config.incomeStreams.map((each) =>
         each.id === id ? { ...each, ...changes } : each,
       ),
     });
+  };
+
   return (
     <div className="grid gap-4">
       {config.incomeStreams.length > 0 && (
@@ -688,6 +759,7 @@ function IncomeTab({ config, onChange }: { config: MonteCarloConfig; onChange: C
         >
           {config.incomeStreams.map((stream, index) => {
             const label = stream.name || `Income ${index + 1}`;
+
             return (
               <tr key={stream.id}>
                 <td>
@@ -695,24 +767,32 @@ function IncomeTab({ config, onChange }: { config: MonteCarloConfig; onChange: C
                     label="Income name"
                     value={stream.name}
                     placeholder={`Income ${index + 1}`}
-                    onCommit={(name) => update(stream.id, { name })}
+                    onCommit={(name) => {
+                      update(stream.id, { name });
+                    }}
                   />
                 </td>
-                <td>{ageRange(label, stream, (changes) => update(stream.id, changes))}</td>
+                <td>
+                  {ageRange(label, stream, (changes) => {
+                    update(stream.id, changes);
+                  })}
+                </td>
                 <td>
                   <Money
                     label={`${label} yearly amount`}
                     value={stream.annualAmount}
-                    onCommit={(annualAmount) => update(stream.id, { annualAmount })}
+                    onCommit={(annualAmount) => {
+                      update(stream.id, { annualAmount });
+                    }}
                   />
                 </td>
                 <td>
                   <Checkbox
                     aria-label={`${label} adjusts with inflation`}
                     checked={stream.adjustsWithInflation}
-                    onCheckedChange={(adjustsWithInflation) =>
-                      update(stream.id, { adjustsWithInflation })
-                    }
+                    onCheckedChange={(adjustsWithInflation) => {
+                      update(stream.id, { adjustsWithInflation });
+                    }}
                   />
                 </td>
                 <td>
@@ -723,18 +803,18 @@ function IncomeTab({ config, onChange }: { config: MonteCarloConfig; onChange: C
                     min={0}
                     max={flat ? 75 : 100}
                     className="w-16"
-                    onCommit={(value) =>
+                    onCommit={(value) => {
                       update(
                         stream.id,
                         flat ? { taxRate: value ?? 0 } : { taxableFraction: value ?? 0 },
-                      )
-                    }
+                      );
+                    }}
                   />
                 </td>
                 <td>
                   <RemoveButton
                     label={`Remove ${label}`}
-                    onClick={() =>
+                    onClick={() => {
                       onChange({
                         incomeStreams: config.incomeStreams.filter((each) => each.id !== stream.id),
                         contributions: config.contributions.map((each) =>
@@ -742,8 +822,8 @@ function IncomeTab({ config, onChange }: { config: MonteCarloConfig; onChange: C
                             ? { ...each, sourceIncomeStreamId: null, beforeTax: false }
                             : each,
                         ),
-                      })
-                    }
+                      });
+                    }}
                   />
                 </td>
               </tr>
@@ -753,27 +833,30 @@ function IncomeTab({ config, onChange }: { config: MonteCarloConfig; onChange: C
       )}
       <AddButton
         label="Add income"
-        onClick={() =>
+        onClick={() => {
           onChange({
             incomeStreams: [...config.incomeStreams, createMonteCarloIncomeStream(newId())],
-          })
-        }
+          });
+        }}
       />
     </div>
   );
-}
+};
 
-function ContributionsTab({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) {
-  const update = (id: string, changes: object) =>
+const ContributionsTab = ({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) => {
+  const update = (id: string, changes: object) => {
     onChange({
       contributions: config.contributions.map((each) =>
         each.id === id ? { ...each, ...changes } : each,
       ),
     });
+  };
+
   const potItems = config.pots.map((pot, index) => ({
     value: pot.id,
     label: getMonteCarloPotLabel(config.pots, index, interpolate),
   }));
+
   const sourceItems = [
     { value: "", label: "Outside the plan" },
     ...config.incomeStreams.map((stream, index) => ({
@@ -781,7 +864,9 @@ function ContributionsTab({ config, onChange }: { config: MonteCarloConfig; onCh
       label: stream.name || `Income ${index + 1}`,
     })),
   ];
+
   const firstPot = config.pots.find((pot) => !pot.isSurplus) ?? config.pots[0];
+
   return (
     <div className="grid gap-4">
       {config.contributions.length > 0 && (
@@ -799,6 +884,7 @@ function ContributionsTab({ config, onChange }: { config: MonteCarloConfig; onCh
         >
           {config.contributions.map((contribution, index) => {
             const label = contribution.name || `Contribution ${index + 1}`;
+
             return (
               <tr key={contribution.id}>
                 <td>
@@ -806,7 +892,9 @@ function ContributionsTab({ config, onChange }: { config: MonteCarloConfig; onCh
                     label="Contribution name"
                     value={contribution.name}
                     placeholder={`Contribution ${index + 1}`}
-                    onCommit={(name) => update(contribution.id, { name })}
+                    onCommit={(name) => {
+                      update(contribution.id, { name });
+                    }}
                   />
                 </td>
                 <td>
@@ -814,26 +902,32 @@ function ContributionsTab({ config, onChange }: { config: MonteCarloConfig; onCh
                     label={`${label} pot`}
                     items={potItems}
                     value={contribution.potId}
-                    onChange={(potId) => update(contribution.id, { potId })}
+                    onChange={(potId) => {
+                      update(contribution.id, { potId });
+                    }}
                   />
                 </td>
                 <td>
-                  {ageRange(label, contribution, (changes) => update(contribution.id, changes))}
+                  {ageRange(label, contribution, (changes) => {
+                    update(contribution.id, changes);
+                  })}
                 </td>
                 <td>
                   <Money
                     label={`${label} yearly amount`}
                     value={contribution.annualAmount}
-                    onCommit={(annualAmount) => update(contribution.id, { annualAmount })}
+                    onCommit={(annualAmount) => {
+                      update(contribution.id, { annualAmount });
+                    }}
                   />
                 </td>
                 <td>
                   <Checkbox
                     aria-label={`${label} adjusts with inflation`}
                     checked={contribution.adjustsWithInflation}
-                    onCheckedChange={(adjustsWithInflation) =>
-                      update(contribution.id, { adjustsWithInflation })
-                    }
+                    onCheckedChange={(adjustsWithInflation) => {
+                      update(contribution.id, { adjustsWithInflation });
+                    }}
                   />
                 </td>
                 <td>
@@ -841,14 +935,14 @@ function ContributionsTab({ config, onChange }: { config: MonteCarloConfig; onCh
                     label={`${label} paid from`}
                     items={sourceItems}
                     value={contribution.sourceIncomeStreamId ?? ""}
-                    onChange={(source) =>
+                    onChange={(source) => {
                       update(
                         contribution.id,
                         source === ""
                           ? { sourceIncomeStreamId: null, beforeTax: false }
                           : { sourceIncomeStreamId: source },
-                      )
-                    }
+                      );
+                    }}
                   />
                 </td>
                 <td>
@@ -856,19 +950,21 @@ function ContributionsTab({ config, onChange }: { config: MonteCarloConfig; onCh
                     aria-label={`${label} before tax`}
                     checked={contribution.beforeTax}
                     disabled={contribution.sourceIncomeStreamId === null}
-                    onCheckedChange={(beforeTax) => update(contribution.id, { beforeTax })}
+                    onCheckedChange={(beforeTax) => {
+                      update(contribution.id, { beforeTax });
+                    }}
                   />
                 </td>
                 <td>
                   <RemoveButton
                     label={`Remove ${label}`}
-                    onClick={() =>
+                    onClick={() => {
                       onChange({
                         contributions: config.contributions.filter(
                           (each) => each.id !== contribution.id,
                         ),
-                      })
-                    }
+                      });
+                    }}
                   />
                 </td>
               </tr>
@@ -879,28 +975,27 @@ function ContributionsTab({ config, onChange }: { config: MonteCarloConfig; onCh
       {firstPot && (
         <AddButton
           label="Add contribution"
-          onClick={() =>
+          onClick={() => {
             onChange({
               contributions: [
                 ...config.contributions,
                 createMonteCarloContribution(newId(), firstPot.id),
               ],
-            })
-          }
+            });
+          }}
         />
       )}
     </div>
   );
-}
+};
 
-/** The selected withdrawal rule's parameters, as Actual's sentence-style editor lays them out. */
-function RuleFields({
+const RuleFields = ({
   rule,
   onChange,
 }: {
   rule: MonteCarloWithdrawalRuleConfig;
   onChange: (changes: Partial<MonteCarloWithdrawalRuleConfig>) => void;
-}) {
+}) => {
   const pct = (label: string, key: keyof MonteCarloWithdrawalRuleConfig, max = 100) => (
     <NumberField
       label={label}
@@ -909,12 +1004,16 @@ function RuleFields({
       min={0}
       max={max}
       className="w-16"
-      onCommit={(value) => onChange({ [key]: value ?? 0 })}
+      onCommit={(value) => {
+        onChange({ [key]: value ?? 0 });
+      }}
     />
   );
+
   const sentence = "flex flex-wrap items-center gap-1.5 text-sm";
+
   switch (rule.type) {
-    case "guardrails":
+    case "guardrails": {
       return (
         <div className="grid gap-2">
           <p className={sentence}>
@@ -929,7 +1028,9 @@ function RuleFields({
           </p>
         </div>
       );
-    case "ratcheting":
+    }
+
+    case "ratcheting": {
       return (
         <p className={sentence}>
           If the accessible balance stays above
@@ -939,7 +1040,9 @@ function RuleFields({
             min={1}
             max={10}
             className="w-16"
-            onCommit={(value) => onChange({ balanceThresholdMultiple: value ?? 1 })}
+            onCommit={(value) => {
+              onChange({ balanceThresholdMultiple: value ?? 1 });
+            }}
           />
           times its starting level for
           <NumberField
@@ -948,12 +1051,16 @@ function RuleFields({
             min={1}
             max={30}
             className="w-16"
-            onCommit={(value) => onChange({ consecutiveYears: Math.round(value ?? 1) })}
+            onCommit={(value) => {
+              onChange({ consecutiveYears: Math.round(value ?? 1) });
+            }}
           />
           years in a row, raise withdrawals by {pct("Ratchet raise (%)", "ratchetIncreasePct")}%.
         </p>
       );
-    case "floor-ceiling":
+    }
+
+    case "floor-ceiling": {
       return (
         <p className={sentence}>
           Each year, withdraw the starting rate&apos;s share of the current accessible balance, but
@@ -962,7 +1069,9 @@ function RuleFields({
           {pct("Floor below planned amount (%)", "floorPct")}% below the planned amount.
         </p>
       );
-    case "boundaries":
+    }
+
+    case "boundaries": {
       return (
         <div className="grid gap-2">
           <p className={sentence}>
@@ -977,19 +1086,25 @@ function RuleFields({
           </p>
         </div>
       );
-    default:
-      return null;
-  }
-}
+    }
 
-function SpendingTab({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) {
-  const update = (id: string, changes: object) =>
+    default: {
+      return null;
+    }
+  }
+};
+
+const SpendingTab = ({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) => {
+  const update = (id: string, changes: object) => {
     onChange({
       spendingPhases: config.spendingPhases.map((each) =>
         each.id === id ? { ...each, ...changes } : each,
       ),
     });
+  };
+
   const sorted = sortMonteCarloSpendingPhases(config.spendingPhases);
+
   return (
     <div className="grid gap-5">
       <div className="grid gap-2">
@@ -1000,6 +1115,7 @@ function SpendingTab({ config, onChange }: { config: MonteCarloConfig; onChange:
           {config.spendingPhases.map((phase, index) => {
             const next = sorted[sorted.indexOf(phase) + 1];
             const label = phase.name || `Phase ${index + 1}`;
+
             return (
               <tr key={phase.id}>
                 <td>
@@ -1007,7 +1123,9 @@ function SpendingTab({ config, onChange }: { config: MonteCarloConfig; onChange:
                     label="Phase name"
                     value={phase.name}
                     placeholder={`Phase ${index + 1}`}
-                    onCommit={(name) => update(phase.id, { name })}
+                    onCommit={(name) => {
+                      update(phase.id, { name });
+                    }}
                   />
                 </td>
                 <td>
@@ -1019,32 +1137,36 @@ function SpendingTab({ config, onChange }: { config: MonteCarloConfig; onChange:
                     min={0}
                     max={150}
                     className="w-24"
-                    onCommit={(fromAge) =>
-                      update(phase.id, { fromAge: fromAge === null ? null : Math.round(fromAge) })
-                    }
+                    onCommit={(fromAge) => {
+                      update(phase.id, { fromAge: fromAge === null ? null : Math.round(fromAge) });
+                    }}
                   />
                 </td>
                 <td className="text-muted-foreground">
-                  {next?.fromAge != null ? `Age ${next.fromAge - 1}` : "Onwards"}
+                  {next?.fromAge === undefined || next?.fromAge === null
+                    ? "Onwards"
+                    : `Age ${next.fromAge - 1}`}
                 </td>
                 <td>
                   <Money
                     label={`${label} yearly spending`}
                     value={phase.annualWithdrawal}
-                    onCommit={(annualWithdrawal) => update(phase.id, { annualWithdrawal })}
+                    onCommit={(annualWithdrawal) => {
+                      update(phase.id, { annualWithdrawal });
+                    }}
                   />
                 </td>
                 <td>
                   {config.spendingPhases.length > 1 && (
                     <RemoveButton
                       label={`Remove ${label}`}
-                      onClick={() =>
+                      onClick={() => {
                         onChange({
                           spendingPhases: config.spendingPhases.filter(
                             (each) => each.id !== phase.id,
                           ),
-                        })
-                      }
+                        });
+                      }}
                     />
                   )}
                 </td>
@@ -1072,7 +1194,9 @@ function SpendingTab({ config, onChange }: { config: MonteCarloConfig; onChange:
             label="Withdrawal rule"
             items={RULES}
             value={config.withdrawalRule.type}
-            onChange={(type) => onChange({ withdrawalRule: { ...config.withdrawalRule, type } })}
+            onChange={(type) => {
+              onChange({ withdrawalRule: { ...config.withdrawalRule, type } });
+            }}
           />
         </Field>
         {config.withdrawalRule.type !== "none" && (
@@ -1080,27 +1204,32 @@ function SpendingTab({ config, onChange }: { config: MonteCarloConfig; onChange:
             <Money
               label="Minimum spending"
               value={config.minimumSpending}
-              onCommit={(minimumSpending) => onChange({ minimumSpending })}
+              onCommit={(minimumSpending) => {
+                onChange({ minimumSpending });
+              }}
             />
           </Field>
         )}
       </Group>
       <RuleFields
         rule={config.withdrawalRule}
-        onChange={(changes) =>
-          onChange({ withdrawalRule: { ...config.withdrawalRule, ...changes } })
-        }
+        onChange={(changes) => {
+          onChange({ withdrawalRule: { ...config.withdrawalRule, ...changes } });
+        }}
       />
     </div>
   );
-}
+};
 
-function TaxTab({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) {
-  const update = (id: string, changes: object) =>
+const TaxTab = ({ config, onChange }: { config: MonteCarloConfig; onChange: Change }) => {
+  const update = (id: string, changes: object) => {
     onChange({
       taxBands: config.taxBands.map((each) => (each.id === id ? { ...each, ...changes } : each)),
     });
-  const bands = [...config.taxBands].sort((a, b) => a.from - b.from);
+  };
+
+  const bands = config.taxBands.toSorted((a, b) => a.from - b.from);
+
   return (
     <div className="grid gap-4">
       <Segmented
@@ -1110,7 +1239,9 @@ function TaxTab({ config, onChange }: { config: MonteCarloConfig; onChange: Chan
           { value: "bands", label: "Tax bands (progressive)" },
         ]}
         value={config.taxModel}
-        onChange={(taxModel) => onChange({ taxModel })}
+        onChange={(taxModel) => {
+          onChange({ taxModel });
+        }}
       />
       {config.taxModel === "flat" ? (
         <p className="text-sm text-muted-foreground">
@@ -1133,7 +1264,9 @@ function TaxTab({ config, onChange }: { config: MonteCarloConfig; onChange: Chan
                     <Money
                       label="Income from"
                       value={band.from}
-                      onCommit={(from) => update(band.id, { from })}
+                      onCommit={(from) => {
+                        update(band.id, { from });
+                      }}
                     />
                   )}
                 </td>
@@ -1145,18 +1278,20 @@ function TaxTab({ config, onChange }: { config: MonteCarloConfig; onChange: Chan
                     min={0}
                     max={99}
                     className="w-16"
-                    onCommit={(rate) => update(band.id, { rate: rate ?? 0 })}
+                    onCommit={(rate) => {
+                      update(band.id, { rate: rate ?? 0 });
+                    }}
                   />
                 </td>
                 <td>
                   {index > 0 && (
                     <RemoveButton
                       label="Remove band"
-                      onClick={() =>
+                      onClick={() => {
                         onChange({
                           taxBands: config.taxBands.filter((each) => each.id !== band.id),
-                        })
-                      }
+                        });
+                      }}
                     />
                   )}
                 </td>
@@ -1165,32 +1300,32 @@ function TaxTab({ config, onChange }: { config: MonteCarloConfig; onChange: Chan
           </RowsTable>
           <AddButton
             label="Add band"
-            onClick={() =>
+            onClick={() => {
               onChange({
                 taxBands: [
                   ...config.taxBands,
                   createMonteCarloTaxBand(newId(), (bands.at(-1)?.from ?? 0) + 5_000_000),
                 ],
-              })
-            }
+              });
+            }}
           />
         </>
       )}
     </div>
   );
-}
+};
 
-/** Actual's plan editor, one tab per part of the plan. */
-export function MonteCarloConfiguration({
+export const MonteCarloConfiguration = ({
   config,
   onChange,
   accounts,
 }: {
   config: MonteCarloConfig;
   onChange: Change;
-  accounts: ReadonlyArray<{ value: string; label: string }>;
-}) {
+  accounts: readonly { value: string; label: string }[];
+}) => {
   const [tab, setTab] = useState<Tab>("plan");
+
   return (
     <section className="grid min-w-0 gap-4 rounded-xl border p-4">
       <Segmented label="Configuration" items={TABS} value={tab} onChange={setTab} />
@@ -1203,4 +1338,4 @@ export function MonteCarloConfiguration({
       {tab === "tax" && <TaxTab config={config} onChange={onChange} />}
     </section>
   );
-}
+};

@@ -12,6 +12,13 @@ Tasks live in octodo (workspace `REE`): `octo ls` for the board, `octo show REE-
 Move a task to `done` when its work lands. Agents: `/based` (`.agents/skills/based/`) routes a task
 to a playbook and the other skills in `.agents/skills/`.
 
+## Fence (cheating is uncomfortable)
+
+The checks, lint rules, tests and hooks are the fence, and the fence wins over prose. If a hook
+fails, fix the failure: never pass `--no-verify` or bypass a hook another way (the agent hooks
+block it). Run `pnpm check:push` before calling a change ready. Loosening the fence needs the
+owner's sign-off. [Fence rules](docs/rules/fence.md) has what runs and the standard.
+
 ## Your real budget is not a test fixture
 
 The `reeve` MCP tools, and `bin/reeve` without `REEVE_HOME`, act on the user's money in

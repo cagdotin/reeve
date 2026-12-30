@@ -1,10 +1,14 @@
 "use client";
 
-import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
+import {ScrollArea as ScrollAreaPrimitive} from "@base-ui/react/scroll-area";
+
+
 import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
-export function ScrollArea({
+export { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
+
+export const ScrollArea = ({
   className,
   children,
   scrollFade = false,
@@ -23,8 +27,8 @@ export function ScrollArea({
   overscrollContain?: boolean;
   contentClassName?: string;
   viewportRef?: React.Ref<HTMLDivElement>;
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <ScrollAreaPrimitive.Root
       className={cn("size-full min-h-0", className)}
       {...props}
@@ -51,7 +55,7 @@ export function ScrollArea({
         </ScrollAreaPrimitive.Content>
       </ScrollAreaPrimitive.Viewport>
     </ScrollAreaPrimitive.Root>
-  );
-}
+  )
+;
 
-export { ScrollAreaPrimitive };
+

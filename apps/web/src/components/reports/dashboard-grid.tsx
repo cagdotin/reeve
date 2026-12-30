@@ -1,12 +1,6 @@
 import type { Widget } from "@reeve/contract/catalog";
-import {
-  useCallback,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { useCallback, useRef, useState } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { cn } from "@reeve/ui/lib/utils";
 import {
   boxOf,
@@ -17,14 +11,14 @@ import {
   placeBox,
   readingOrder,
   swapWithNeighbour,
-  type Box,
-  type Direction,
 } from "./grid-layout";
+import type { Box, Direction } from "./grid-layout";
 import { specOf } from "./widgets";
 
 const ROW = 100;
+
 const GAP = 12;
-/** Below this width the grid becomes one column, as Actual's mobile layout. */
+
 const NARROW = 720;
 
 interface Drag {
@@ -35,7 +29,7 @@ interface Drag {
   readonly origin: Box;
   readonly dx: number;
   readonly dy: number;
-  readonly preview: ReadonlyArray<Box>;
+  readonly preview: readonly Box[];
 }
 
 const ARROWS: Partial<Record<string, Direction>> = {
@@ -45,12 +39,9 @@ const ARROWS: Partial<Record<string, Direction>> = {
   ArrowRight: "right",
 };
 
-/** What a card in edit mode offers to arrange it; the card renders the controls with its name. */
 export interface Arrange {
-  /** Starts a pointer drag; absent on a narrow screen, which has one column. */
   readonly drag: ((event: PointerEvent<HTMLElement>) => void) | undefined;
   readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
-  /** Moves the card one place in the one-column order; present on a narrow screen. */
   readonly step: ((direction: "up" | "down") => void) | undefined;
   readonly first: boolean;
   readonly last: boolean;
@@ -59,38 +50,42 @@ export interface Arrange {
 const useWidth = () => {
   const [width, setWidth] = useState(0);
   const observer = useRef<ResizeObserver | null>(null);
+
   const ref = useCallback((element: HTMLDivElement | null) => {
     observer.current?.disconnect();
-    if (!element) return;
-    observer.current = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
+
+    if (!element) {
+      return;
+    }
+
+    observer.current = new ResizeObserver(([entry]) => {
+      setWidth(entry?.contentRect.width ?? 0);
+    });
     observer.current.observe(element);
   }, []);
+
   return { ref, width };
 };
 
-/**
- * The dashboard's 12-column grid of 100px rows. In edit mode a card's handle drags it, its corner
- * resizes it and the arrow keys on its handle do both; the boxes it lands on move down and the
- * layout floats up, as Actual's. A narrow screen shows one column in reading order, which the
- * cards' Move up and Move down change.
- */
-export function DashboardGrid({
+export const DashboardGrid = ({
   widgets,
   editing,
   onLayout,
   renderCard,
 }: {
-  widgets: ReadonlyArray<Widget>;
+  widgets: readonly Widget[];
   editing: boolean;
-  onLayout: (changes: ReadonlyArray<Box>) => void;
+  onLayout: (changes: readonly Box[]) => void;
   renderCard: (widget: Widget, arrange: Arrange | undefined) => ReactNode;
-}) {
+}) => {
   const { ref, width } = useWidth();
   const [drag, setDrag] = useState<Drag | null>(null);
+
   const [pending, setPending] = useState<{
-    readonly of: ReadonlyArray<Widget>;
-    readonly layout: ReadonlyArray<Box>;
+    readonly of: readonly Widget[];
+    readonly layout: readonly Box[];
   } | null>(null);
+
   const [announcement, setAnnouncement] = useState("");
   const layout = pending?.of === widgets ? pending.layout : compact(widgets.map(boxOf));
   const column = (width - GAP * (COLUMNS - 1)) / COLUMNS;
@@ -98,16 +93,24 @@ export function DashboardGrid({
   const shown = drag?.preview ?? layout;
   const order = readingOrder(layout);
 
-  const commit = (next: ReadonlyArray<Box>) => {
+  const commit = (next: readonly Box[]) => {
     const changes = changedBoxes(widgets.map(boxOf), next);
-    if (changes.length === 0) return;
+
+    if (changes.length === 0) {
+      return;
+    }
+
     setPending({ of: widgets, layout: next });
     onLayout(changes);
   };
 
-  const describe = (id: string, next: ReadonlyArray<Box>) => {
+  const describe = (id: string, next: readonly Box[]) => {
     const box = next.find((each) => each.id === id);
-    if (box === undefined) return;
+
+    if (box === undefined) {
+      return;
+    }
+
     setAnnouncement(
       narrow
         ? `Position ${readingOrder(next).indexOf(box) + 1} of ${next.length}`
@@ -115,33 +118,47 @@ export function DashboardGrid({
     );
   };
 
-  const arrangeBy = (id: string, next: ReadonlyArray<Box>) => {
+  const arrangeBy = (id: string, next: readonly Box[]) => {
     describe(id, next);
     commit(next);
   };
 
   const arrange = (widget: Widget): Arrange | undefined => {
-    if (!editing) return undefined;
+    if (!editing) {
+      return undefined;
+    }
+
     const index = order.findIndex((box) => box.id === widget.id);
     const min = specOf(widget.type)?.min ?? { w: 3, h: 2 };
+
     return {
       drag: narrow ? undefined : begin(widget, "move"),
       onKeyDown: (event) => {
         const direction = ARROWS[event.key];
-        if (direction === undefined) return;
-        event.preventDefault();
-        if (narrow) {
-          if (direction === "up" || direction === "down")
-            arrangeBy(widget.id, swapWithNeighbour(layout, widget.id, direction));
+
+        if (direction === undefined) {
           return;
         }
+
+        event.preventDefault();
+
+        if (narrow) {
+          if (direction === "up" || direction === "down") {
+            arrangeBy(widget.id, swapWithNeighbour(layout, widget.id, direction));
+          }
+
+          return;
+        }
+
         arrangeBy(
           widget.id,
           nudge(layout, widget.id, event.shiftKey ? "resize" : "move", direction, min),
         );
       },
       step: narrow
-        ? (direction) => arrangeBy(widget.id, swapWithNeighbour(layout, widget.id, direction))
+        ? (direction) => {
+            arrangeBy(widget.id, swapWithNeighbour(layout, widget.id, direction));
+          }
         : undefined,
       first: index === 0,
       last: index === order.length - 1,
@@ -155,11 +172,18 @@ export function DashboardGrid({
   );
 
   const begin = (widget: Widget, kind: Drag["kind"]) => (event: PointerEvent<HTMLElement>) => {
-    if (!editing || narrow || event.button !== 0) return;
+    if (!editing || narrow || event.button !== 0) {
+      return;
+    }
+
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const origin = layout.find((box) => box.id === widget.id);
-    if (!origin) return;
+
+    if (!origin) {
+      return;
+    }
+
     setDrag({
       id: widget.id,
       kind,
@@ -173,12 +197,16 @@ export function DashboardGrid({
   };
 
   const move = (event: PointerEvent<HTMLElement>) => {
-    if (!drag) return;
+    if (!drag) {
+      return;
+    }
+
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
     const { origin } = drag;
     const widget = widgets.find((each) => each.id === drag.id);
     const min = specOf(widget?.type ?? "")?.min ?? { w: 3, h: 2 };
+
     const next: Box =
       drag.kind === "move"
         ? {
@@ -197,28 +225,32 @@ export function DashboardGrid({
             ),
             h: Math.max(Math.round(origin.h + dy / (ROW + GAP)), min.h),
           };
+
     setDrag({ ...drag, dx, dy, preview: placeBox(layout, next) });
   };
 
   const end = () => {
-    if (!drag) return;
+    if (!drag) {
+      return;
+    }
+
     setDrag(null);
     commit(drag.preview);
   };
 
   const rows = Math.max(0, ...shown.map((box) => box.y + box.h));
+
   const place = (box: Box) => ({
     left: box.x * (column + GAP),
     top: box.y * (ROW + GAP),
     width: box.w * column + (box.w - 1) * GAP,
     height: box.h * ROW + (box.h - 1) * GAP,
   });
+
   const cards = narrow
     ? order.flatMap((box) => widgets.filter((each) => each.id === box.id))
     : widgets;
 
-  // One tree for both layouts, so a card keeps its state, such as a pane it opened, when the
-  // dashboard crosses NARROW.
   return (
     <div
       ref={ref}
@@ -229,7 +261,9 @@ export function DashboardGrid({
       style={narrow ? undefined : { height: rows * (ROW + GAP) - GAP }}
       onPointerMove={move}
       onPointerUp={end}
-      onPointerCancel={() => setDrag(null)}
+      onPointerCancel={() => {
+        setDrag(null);
+      }}
     >
       {live}
       {width > 0 &&
@@ -237,6 +271,7 @@ export function DashboardGrid({
           const box = shown.find((each) => each.id === widget.id) ?? boxOf(widget);
           const dragging = drag?.id === widget.id;
           const origin = dragging ? place(drag.origin) : null;
+
           return (
             <div key={widget.id} style={narrow ? { height: place(box).height } : undefined}>
               {dragging && (
@@ -283,4 +318,4 @@ export function DashboardGrid({
         })}
     </div>
   );
-}
+};

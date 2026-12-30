@@ -1,26 +1,27 @@
-/** Reports, the dashboard, custom reports and tags. */
 import { Schema } from "effect";
 import { monteCarloPlanFields } from "./monte-carlo-plan.ts";
 import { Amount, Day, FigureRecords, Id, Month } from "../domain.ts";
-import { BookField, IdField, cli, inBook, type Operation } from "../operation.ts";
+import { BookField, IdField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 import { RuleField, RuleOp } from "./rules.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Filters and time frames
-// ---------------------------------------------------------------------------------------------
-
-/** A filter condition, shaped as a rule's; reports can also filter on the category group. */
-export const ReportCondition = Schema.Struct({
+const ReportConditionSchema = Schema.Struct({
   field: Schema.Union([RuleField, Schema.Literal("category_group")]),
   op: RuleOp,
   value: Schema.optionalKey(Schema.Unknown),
+}).annotate({
+  description:
+    "A filter condition, shaped as a rule's; reports can also filter on the category group.",
 });
-export type ReportCondition = typeof ReportCondition.Type;
+
+export type ReportCondition = typeof ReportConditionSchema.Type;
+
+export { ReportConditionSchema as ReportCondition };
 
 export const ConditionsOp = Schema.Literals(["and", "or"]);
 
 export const filterFields = {
-  conditions: Schema.optionalKey(Schema.Array(ReportCondition)).annotate({
+  conditions: Schema.optionalKey(Schema.Array(ReportConditionSchema)).annotate({
     description:
       "Filters on the transactions, as rule conditions: field (account, category, category_group, payee, notes, date, amount, amount_inflow, amount_outflow, cleared, reconciled, transfer, imported_payee), op and value",
   }),
@@ -29,8 +30,7 @@ export const filterFields = {
   }),
 };
 
-/** Which accounts a report covers; `selected` names asset and liability accounts. */
-export const AccountScope = Schema.Union([
+const AccountScopeSchema = Schema.Union([
   Schema.Struct({ mode: Schema.Literal("all") }),
   Schema.Struct({ mode: Schema.Literal("budgeted") }),
   Schema.Struct({ mode: Schema.Literal("offbudget") }),
@@ -38,26 +38,30 @@ export const AccountScope = Schema.Union([
     mode: Schema.Literal("selected"),
     ids: Schema.Array(Id).pipe(Schema.check(Schema.isMinLength(1))),
   }),
-]);
-export type AccountScope = typeof AccountScope.Type;
+]).annotate({
+  description: "Which accounts a report covers; `selected` names asset and liability accounts.",
+});
+
+export type AccountScope = typeof AccountScopeSchema.Type;
+
+export { AccountScopeSchema as AccountScope };
 
 export const scopeField = {
-  scope: Schema.optionalKey(AccountScope).annotate({
+  scope: Schema.optionalKey(AccountScopeSchema).annotate({
     description:
       "Only the lines of these accounts: all (the default), budgeted, offbudget or selected ids. It narrows the conditions, an or group included, and never widens them",
   }),
 };
 
-/** A month (`YYYY-MM`) or a day (`YYYY-MM-DD`). */
 export const MonthOrDay = Schema.String.pipe(
   Schema.check(
-    Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/, {
+    Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])(?:-\d{2})?$/u, {
       message: "Use a month such as 2026-11 or a day such as 2026-11-05",
     }),
   ),
-);
+).annotate({ description: "A month (`YYYY-MM`) or a day (`YYYY-MM-DD`)." });
 
-export const TimeFrameMode = Schema.Literals([
+const TimeFrameModeSchema = Schema.Literals([
   "sliding-window",
   "static",
   "full",
@@ -68,14 +72,17 @@ export const TimeFrameMode = Schema.Literals([
   "currentQuarter",
   "previousQuarter",
 ]);
-export type TimeFrameMode = typeof TimeFrameMode.Type;
+
+export type TimeFrameMode = typeof TimeFrameModeSchema.Type;
+
+export { TimeFrameModeSchema as TimeFrameMode };
 
 const timeFrameFields = {
   start: Schema.optionalKey(Month).annotate({
     description: "First month; five months ago by default",
   }),
   end: Schema.optionalKey(Month).annotate({ description: "Last month; this month by default" }),
-  mode: Schema.optionalKey(TimeFrameMode).annotate({
+  mode: Schema.optionalKey(TimeFrameModeSchema).annotate({
     description:
       "How the range moves with time, as a dashboard widget's: static (as given, the default here), sliding-window (same length, ending this month), full (from start to now), yearToDate, lastYear, priorYearToDate, lastMonth, currentQuarter, previousQuarter",
   }),
@@ -84,52 +91,57 @@ const timeFrameFields = {
 export const TimeFrame = Schema.Struct({
   start: Schema.optionalKey(MonthOrDay),
   end: Schema.optionalKey(MonthOrDay),
-  mode: Schema.optionalKey(TimeFrameMode),
+  mode: Schema.optionalKey(TimeFrameModeSchema),
 });
 
 const AccountIds = Schema.optionalKey(Schema.Array(Id)).annotate({
   description: "Account ids; every account by default",
 });
 
-// ---------------------------------------------------------------------------------------------
-// Report results
-// ---------------------------------------------------------------------------------------------
-
 const NamedId = Schema.Struct({ id: Id, name: Schema.String });
 
-export const NetWorthReport = Schema.Struct({
+const NetWorthReportSchema = Schema.Struct({
   start: Day,
   end: Day,
   interval: Schema.Literals(["Daily", "Weekly", "Monthly", "Yearly"]),
   points: Schema.Array(
     Schema.Struct({
-      /** The interval: a day, a week's first day, a month or a year. */
-      date: Schema.String,
-      /** The sum of the accounts with a positive balance. */
-      assets: Amount,
-      /** The sum of the negative balances, as a positive number. */
-      debt: Amount,
+      date: Schema.String.annotate({
+        description: "The interval: a day, a week's first day, a month or a year.",
+      }),
+      assets: Amount.annotate({
+        description: "The sum of the accounts with a positive balance. In minor units.",
+      }),
+      debt: Amount.annotate({
+        description: "The sum of the negative balances, as a positive number. In minor units.",
+      }),
       netWorth: Amount,
       change: Amount,
-      /** Each account's balance at the end of the interval. */
-      balances: Schema.Record(Schema.String, Amount),
+      balances: Schema.Record(Schema.String, Amount).annotate({
+        description: "Each account's balance at the end of the interval.",
+      }),
     }),
   ),
   netWorth: Amount,
   totalChange: Amount,
   lowest: Schema.NullOr(Amount),
   highest: Schema.NullOr(Amount),
-  /** The accounts with a balance in the range. */
-  accounts: Schema.Array(NamedId),
+  accounts: Schema.Array(NamedId).annotate({
+    description: "The accounts with a balance in the range.",
+  }),
 });
-export type NetWorthReport = typeof NetWorthReport.Type;
 
-export const CashFlowReport = Schema.Struct({
+export type NetWorthReport = typeof NetWorthReportSchema.Type;
+
+export { NetWorthReportSchema as NetWorthReport };
+
+const CashFlowReportSchema = Schema.Struct({
   start: Day,
   end: Day,
   interval: Schema.Literals(["Daily", "Monthly"]),
-  /** The balance of the budget accounts before the range. */
-  startingBalance: Amount,
+  startingBalance: Amount.annotate({
+    description: "The balance of the budget accounts before the range. In minor units.",
+  }),
   points: Schema.Array(
     Schema.Struct({
       date: Schema.String,
@@ -145,7 +157,10 @@ export const CashFlowReport = Schema.Struct({
   balance: Amount,
   totalChange: Amount,
 });
-export type CashFlowReport = typeof CashFlowReport.Type;
+
+export type CashFlowReport = typeof CashFlowReportSchema.Type;
+
+export { CashFlowReportSchema as CashFlowReport };
 
 const SpendingMonth = Schema.Struct({
   date: Day,
@@ -161,7 +176,7 @@ export const AverageRange = Schema.Literals([
   "all-time",
 ]);
 
-export const SpendingReport = Schema.Struct({
+const SpendingReportSchema = Schema.Struct({
   compare: Month,
   compareTo: Month,
   start: Day,
@@ -171,7 +186,6 @@ export const SpendingReport = Schema.Struct({
     endMonth: Schema.NullOr(Month),
     months: Schema.Array(Month),
   }),
-  /** Days 01 to 28 of each month; day 28 takes the days after it. */
   days: Schema.Array(
     Schema.Struct({
       day: Schema.String,
@@ -179,11 +193,12 @@ export const SpendingReport = Schema.Struct({
       average: Amount,
       compare: Schema.NullOr(Amount),
       compareTo: Schema.NullOr(Amount),
-      /** What the month's budget allows spending by this day, negative. */
-      budget: Amount,
+      budget: Amount.annotate({
+        description:
+          "What the month's budget allows spending by this day, negative. In minor units.",
+      }),
     }),
-  ),
-  /** Spending per expense category: the compare month, the compare-to month and the average. */
+  ).annotate({ description: "Days 01 to 28 of each month; day 28 takes the days after it." }),
   categories: Schema.Array(
     Schema.Struct({
       id: Id,
@@ -194,12 +209,18 @@ export const SpendingReport = Schema.Struct({
       average: Amount,
       budgeted: Amount,
     }),
-  ),
+  ).annotate({
+    description:
+      "Spending per expense category: the compare month, the compare-to month and the average.",
+  }),
   totalAssets: Amount,
   totalDebts: Amount,
   totalTotals: Amount,
 });
-export type SpendingReport = typeof SpendingReport.Type;
+
+export type SpendingReport = typeof SpendingReportSchema.Type;
+
+export { SpendingReportSchema as SpendingReport };
 
 export const SummaryContent = Schema.Literals([
   "sum",
@@ -209,16 +230,19 @@ export const SummaryContent = Schema.Literals([
   "percentage",
 ]);
 
-export const SummaryReport = Schema.Struct({
+const SummaryReportSchema = Schema.Struct({
   start: Day,
   end: Day,
   total: Schema.Number,
   dividend: Schema.Number,
   divisor: Schema.Number,
 });
-export type SummaryReport = typeof SummaryReport.Type;
 
-export const CalendarReport = Schema.Struct({
+export type SummaryReport = typeof SummaryReportSchema.Type;
+
+export { SummaryReportSchema as SummaryReport };
+
+const CalendarReportSchema = Schema.Struct({
   months: Schema.Array(
     Schema.Struct({
       month: Month,
@@ -226,22 +250,25 @@ export const CalendarReport = Schema.Struct({
       end: Day,
       totalIncome: Amount,
       totalExpense: Amount,
-      /** Whole weeks around the month; days of other months are empty. */
       days: Schema.Array(
         Schema.Struct({
           date: Day,
           inMonth: Schema.Boolean,
           income: Amount,
           expense: Amount,
-          /** The day's share of the month's income or expense, in percent. */
-          incomeSize: Schema.Number,
+          incomeSize: Schema.Number.annotate({
+            description: "The day's share of the month's income or expense, in percent.",
+          }),
           expenseSize: Schema.Number,
         }),
-      ),
+      ).annotate({ description: "Whole weeks around the month; days of other months are empty." }),
     }),
   ),
 });
-export type CalendarReport = typeof CalendarReport.Type;
+
+export type CalendarReport = typeof CalendarReportSchema.Type;
+
+export { CalendarReportSchema as CalendarReport };
 
 export const GroupBy = Schema.Literals([
   "Category",
@@ -252,6 +279,7 @@ export const GroupBy = Schema.Literals([
   "Tag",
   "Interval",
 ]);
+
 export const ReportInterval = Schema.Literals([
   "Daily",
   "Weekly",
@@ -259,6 +287,7 @@ export const ReportInterval = Schema.Literals([
   "Quarterly",
   "Yearly",
 ]);
+
 export const BalanceType = Schema.Literals([
   "Payment",
   "Deposit",
@@ -267,7 +296,9 @@ export const BalanceType = Schema.Literals([
   "Net Deposit",
   "Budgeted",
 ]);
+
 export const SortBy = Schema.Literals(["asc", "desc", "name", "budget"]);
+
 export const DateRange = Schema.Literals([
   "This week",
   "Last week",
@@ -284,6 +315,7 @@ export const DateRange = Schema.Literals([
   "Prior year to date",
   "All time",
 ]);
+
 export const TagScope = Schema.Union([
   Schema.Struct({ mode: Schema.Literal("all") }),
   Schema.Struct({ mode: Schema.Literal("selected"), tagIds: Schema.Array(Id) }),
@@ -308,23 +340,21 @@ const IntervalTotals = Schema.Struct({
 const ReportGroupFields = {
   id: Schema.String,
   name: Schema.String,
-  /** For the buckets of lines without a category: other (uncategorized), transfer, off_budget, all. */
   uncategorizedId: Schema.NullOr(Schema.String),
-  /** The tags of a tag bucket. */
   tagNames: Schema.optionalKey(Schema.Array(Schema.String)),
   ...totals,
   intervals: Schema.Array(IntervalTotals),
 };
+
 export const ReportGroup = Schema.Struct({
   ...ReportGroupFields,
   categories: Schema.optionalKey(Schema.Array(Schema.Struct(ReportGroupFields))),
 });
 
-export const CustomReportResult = Schema.Struct({
+const CustomReportResultSchema = Schema.Struct({
   start: Day,
   end: Day,
   groups: Schema.Array(ReportGroup),
-  /** Every group summed per interval, with each group's amount for the balance type. */
   intervals: Schema.Array(
     Schema.Struct({
       date: Schema.String,
@@ -333,12 +363,18 @@ export const CustomReportResult = Schema.Struct({
       intervalEndDate: Day,
       stacked: Schema.Record(Schema.String, Amount),
     }),
-  ),
-  /** Category groups with their categories, as the table shows grouped rows. */
-  groupedData: Schema.Array(ReportGroup),
+  ).annotate({
+    description: "Every group summed per interval, with each group's amount for the balance type.",
+  }),
+  groupedData: Schema.Array(ReportGroup).annotate({
+    description: "Category groups with their categories, as the table shows grouped rows.",
+  }),
   ...totals,
 });
-export type CustomReportResult = typeof CustomReportResult.Type;
+
+export type CustomReportResult = typeof CustomReportResultSchema.Type;
+
+export { CustomReportResultSchema as CustomReportResult };
 
 const customReportFields = {
   startDate: Schema.optionalKey(Day).annotate({ description: "First day of a static range" }),
@@ -364,8 +400,7 @@ const customReportFields = {
   ...filterFields,
 };
 
-/** A saved custom report, as Actual's: what to show and how. */
-export const CustomReport = Schema.Struct({
+const CustomReportSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   startDate: Day,
@@ -386,12 +421,15 @@ export const CustomReport = Schema.Struct({
   showTrendLines: Schema.Boolean,
   graphType: Schema.String,
   tagScope: Schema.optionalKey(TagScope),
-  conditions: Schema.Array(ReportCondition),
+  conditions: Schema.Array(ReportConditionSchema),
   conditionsOp: ConditionsOp,
-});
-export type CustomReport = typeof CustomReport.Type;
+}).annotate({ description: "A saved custom report, as Actual's: what to show and how." });
 
-export const CrossoverReport = Schema.Struct({
+export type CustomReport = typeof CustomReportSchema.Type;
+
+export { CustomReportSchema as CustomReport };
+
+const CrossoverReportSchema = Schema.Struct({
   start: Month,
   end: Month,
   points: Schema.Array(
@@ -408,37 +446,49 @@ export const CrossoverReport = Schema.Struct({
   lastKnownBalance: Amount,
   lastKnownMonthlyIncome: Amount,
   lastKnownMonthlyExpenses: Amount,
-  /** The yearly return the balances grew at, from the first to the last month. */
-  historicalReturn: Schema.NullOr(Schema.Number),
+  historicalReturn: Schema.NullOr(Schema.Number).annotate({
+    description: "The yearly return the balances grew at, from the first to the last month.",
+  }),
   yearsToRetire: Schema.NullOr(Schema.Number),
   targetMonthlyIncome: Schema.NullOr(Amount),
   targetNestEgg: Schema.NullOr(Amount),
 });
-export type CrossoverReport = typeof CrossoverReport.Type;
 
-export const BudgetAnalysisReport = Schema.Struct({
+export type CrossoverReport = typeof CrossoverReportSchema.Type;
+
+export { CrossoverReportSchema as CrossoverReport };
+
+const BudgetAnalysisReportSchema = Schema.Struct({
   start: Day,
   end: Day,
   intervals: Schema.Array(
     Schema.Struct({
       date: Month,
       budgeted: Amount,
-      /** Negative when money was spent. */
-      spent: Amount,
-      /** The running balance at the month's end, carried over as the budget carries it. */
-      balance: Amount,
-      /** Last month's overspending in categories that do not carry it over, reset this month. */
-      overspendingAdjustment: Amount,
+      spent: Amount.annotate({ description: "Negative when money was spent. In minor units." }),
+      balance: Amount.annotate({
+        description:
+          "The running balance at the month's end, carried over as the budget carries it. In minor units.",
+      }),
+      overspendingAdjustment: Amount.annotate({
+        description:
+          "Last month's overspending in categories that do not carry it over, reset this month. In minor units.",
+      }),
     }),
   ),
   totalBudgeted: Amount,
   totalSpent: Amount,
   totalOverspendingAdjustment: Amount,
-  /** The last month's overspending, reset in the month after the range. */
-  finalOverspendingAdjustment: Amount,
+  finalOverspendingAdjustment: Amount.annotate({
+    description:
+      "The last month's overspending, reset in the month after the range. In minor units.",
+  }),
   endingBalance: Amount,
 });
-export type BudgetAnalysisReport = typeof BudgetAnalysisReport.Type;
+
+export type BudgetAnalysisReport = typeof BudgetAnalysisReportSchema.Type;
+
+export { BudgetAnalysisReportSchema as BudgetAnalysisReport };
 
 export const SankeyLayer = Schema.Literals([
   "payee",
@@ -448,9 +498,10 @@ export const SankeyLayer = Schema.Literals([
   "category_group",
   "category",
 ]);
+
 export const SankeySort = Schema.Literals(["per-group", "global", "budget-order"]);
 
-export const SankeyReport = Schema.Struct({
+const SankeyReportSchema = Schema.Struct({
   start: Month,
   end: Month,
   view: Schema.Literals(["spent", "budgeted"]),
@@ -461,45 +512,60 @@ export const SankeyReport = Schema.Struct({
       key: Schema.String,
       name: Schema.String,
       layer: SankeyLayer,
-      /** A padding node that lines its column up; it is not drawn. */
-      hidden: Schema.Boolean,
+      hidden: Schema.Boolean.annotate({
+        description: "A padding node that lines its column up; it is not drawn.",
+      }),
       value: Amount,
-      /** The node's share of its column, in percent. */
-      percentage: Schema.NullOr(Schema.Number),
-      /** series: colored by its key; the others stand for to budget, overspending, months, totals. */
-      tone: Schema.Literals(["series", "positive", "negative", "neutral", "primary"]),
+      percentage: Schema.NullOr(Schema.Number).annotate({
+        description: "The node's share of its column, in percent.",
+      }),
+      tone: Schema.Literals(["series", "positive", "negative", "neutral", "primary"]).annotate({
+        description:
+          "series: colored by its key; the others stand for to budget, overspending, months, totals.",
+      }),
     }),
   ),
   links: Schema.Array(
     Schema.Struct({
       source: Schema.Int,
       target: Schema.Int,
-      /** Padding links are -1. */
-      value: Amount,
-      /** The node whose color the link takes. */
-      colorNode: Schema.NullOr(Schema.Int),
-      /** What an "Other" link folds together. */
-      tooltip: Schema.Array(Schema.Struct({ name: Schema.String, value: Amount })),
+      value: Amount.annotate({ description: "Padding links are -1. In minor units." }),
+      colorNode: Schema.NullOr(Schema.Int).annotate({
+        description: "The node whose color the link takes.",
+      }),
+      tooltip: Schema.Array(Schema.Struct({ name: Schema.String, value: Amount })).annotate({
+        description: 'What an "Other" link folds together.',
+      }),
     }),
   ),
 });
-export type SankeyReport = typeof SankeyReport.Type;
+
+export type SankeyReport = typeof SankeyReportSchema.Type;
+
+export { SankeyReportSchema as SankeyReport };
 
 export const AgeOfMoneyGranularity = Schema.Literals(["daily", "weekly", "monthly"]);
 
-export const AgeOfMoneyReport = Schema.Struct({
+const AgeOfMoneyReportSchema = Schema.Struct({
   start: Day,
   end: Day,
   granularity: AgeOfMoneyGranularity,
-  /** The average age of the last ten outflows up to each period: a day, a week's Monday or a month. */
-  points: Schema.Array(Schema.Struct({ date: Schema.String, ageOfMoney: Schema.Int })),
-  /** The average age, in days, of the last ten outflows in the range. */
-  currentAge: Schema.NullOr(Schema.Int),
+  points: Schema.Array(Schema.Struct({ date: Schema.String, ageOfMoney: Schema.Int })).annotate({
+    description:
+      "The average age of the last ten outflows up to each period: a day, a week's Monday or a month.",
+  }),
+  currentAge: Schema.NullOr(Schema.Int).annotate({
+    description: "The average age, in days, of the last ten outflows in the range.",
+  }),
   trend: Schema.Literals(["up", "down", "stable"]),
-  /** Some outflow found no income left to spend. */
-  insufficientData: Schema.Boolean,
+  insufficientData: Schema.Boolean.annotate({
+    description: "Some outflow found no income left to spend.",
+  }),
 });
-export type AgeOfMoneyReport = typeof AgeOfMoneyReport.Type;
+
+export type AgeOfMoneyReport = typeof AgeOfMoneyReportSchema.Type;
+
+export { AgeOfMoneyReportSchema as AgeOfMoneyReport };
 
 export const FormulaQuery = Schema.Struct({
   ...filterFields,
@@ -511,12 +577,8 @@ export const FormulaResult = Schema.Struct({
   error: Schema.NullOr(Schema.String),
 });
 
-// ---------------------------------------------------------------------------------------------
-// Dashboard and tags
-// ---------------------------------------------------------------------------------------------
-
 export const PersistedReportCondition = Schema.Struct({
-  field: ReportCondition.fields.field,
+  field: ReportConditionSchema.fields.field,
   op: RuleOp,
   value: Schema.optionalKey(
     Schema.NullOr(
@@ -530,13 +592,18 @@ export const PersistedReportCondition = Schema.Struct({
     ),
   ),
 });
+
 const persistedFilterFields = {
   conditions: Schema.optionalKey(Schema.Array(PersistedReportCondition)),
   conditionsOp: Schema.optionalKey(ConditionsOp),
 };
+
 const savedFilters = { ...persistedFilterFields, timeFrame: Schema.optionalKey(TimeFrame) };
+
 const optional = Schema.optionalKey;
+
 const ids = Schema.Array(Id);
+
 export const reportSettings = {
   "net-worth": Schema.Struct({
     ...savedFilters,
@@ -635,6 +702,7 @@ export const reportSettings = {
   custom: Schema.Struct({ ...customReportFields, ...persistedFilterFields }),
   "monte-carlo": Schema.Struct(monteCarloPlanFields),
 };
+
 export type ReportType = keyof typeof reportSettings;
 
 const definition = <T extends ReportType, S extends Schema.Top>(type: T, settings: S) =>
@@ -642,33 +710,42 @@ const definition = <T extends ReportType, S extends Schema.Top>(type: T, setting
     version: Schema.Literal(1),
     type: Schema.Literal(type),
     settings,
-    scope: Schema.Struct({ accounts: AccountScope }),
+    scope: Schema.Struct({ accounts: AccountScopeSchema }),
   });
-export const SavedReportDefinition = Schema.Union([
+
+const SavedReportDefinitionSchema = Schema.Union([
   definition("net-worth", reportSettings["net-worth"]),
   definition("cash-flow", reportSettings["cash-flow"]),
-  definition("spending", reportSettings["spending"]),
-  definition("summary", reportSettings["summary"]),
-  definition("calendar", reportSettings["calendar"]),
-  definition("crossover", reportSettings["crossover"]),
+  definition("spending", reportSettings.spending),
+  definition("summary", reportSettings.summary),
+  definition("calendar", reportSettings.calendar),
+  definition("crossover", reportSettings.crossover),
   definition("budget-analysis", reportSettings["budget-analysis"]),
-  definition("sankey", reportSettings["sankey"]),
+  definition("sankey", reportSettings.sankey),
   definition("age-of-money", reportSettings["age-of-money"]),
   definition("balance-forecast", reportSettings["balance-forecast"]),
-  definition("formula", reportSettings["formula"]),
-  definition("custom", reportSettings["custom"]),
+  definition("formula", reportSettings.formula),
+  definition("custom", reportSettings.custom),
   definition("monte-carlo", reportSettings["monte-carlo"]),
 ]);
-export type SavedReportDefinition = typeof SavedReportDefinition.Type;
-export const SavedReport = Schema.Struct({
+
+export type SavedReportDefinition = typeof SavedReportDefinitionSchema.Type;
+
+export { SavedReportDefinitionSchema as SavedReportDefinition };
+
+const SavedReportSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   createdAt: Schema.Number,
-  definition: SavedReportDefinition,
+  definition: SavedReportDefinitionSchema,
 });
-export type SavedReport = typeof SavedReport.Type;
-export const SavedReportInfo = Schema.Union([
-  SavedReport,
+
+export type SavedReport = typeof SavedReportSchema.Type;
+
+export { SavedReportSchema as SavedReport };
+
+const SavedReportInfoSchema = Schema.Union([
+  SavedReportSchema,
   Schema.Struct({
     id: Id,
     name: Schema.String,
@@ -676,25 +753,38 @@ export const SavedReportInfo = Schema.Union([
     availability: Schema.Literals(["unsupported", "invalid-config"]),
   }),
 ]);
-export type SavedReportInfo = typeof SavedReportInfo.Type;
 
-export const PlacementScope = Schema.Struct({
+export type SavedReportInfo = typeof SavedReportInfoSchema.Type;
+
+export { SavedReportInfoSchema as SavedReportInfo };
+
+const PlacementScopeSchema = Schema.Struct({
   accounts: Schema.Union([
     Schema.Struct({ mode: Schema.Literal("inherit") }),
-    Schema.Struct({ mode: Schema.Literal("fixed"), value: AccountScope }),
+    Schema.Struct({ mode: Schema.Literal("fixed"), value: AccountScopeSchema }),
   ]),
 });
-export type PlacementScope = typeof PlacementScope.Type;
+
+export type PlacementScope = typeof PlacementScopeSchema.Type;
+
+export { PlacementScopeSchema as PlacementScope };
+
 export const PlacementPresentation = Schema.Struct({
   collapsed: optional(Schema.Boolean),
   fontSize: optional(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 8, maximum: 96 })))),
 });
+
 const placementFields = {
   version: Schema.Literal(1),
   title: Schema.NullOr(Schema.String),
   presentation: PlacementPresentation,
 };
-export const ReportPlacementConfig = Schema.Struct({ ...placementFields, scope: PlacementScope });
+
+export const ReportPlacementConfig = Schema.Struct({
+  ...placementFields,
+  scope: PlacementScopeSchema,
+});
+
 export const localWidgetSettings = {
   "home-insight": Schema.Struct({}),
   "category-pace": Schema.Struct({
@@ -715,9 +805,10 @@ export const localWidgetSettings = {
     text_align: optional(Schema.Literals(["left", "right", "center"])),
   }),
 };
+
 export const LocalPlacementConfig = Schema.Struct({
   ...placementFields,
-  scope: optional(PlacementScope),
+  scope: optional(PlacementScopeSchema),
   settings: Schema.Union([
     localWidgetSettings["home-insight"],
     localWidgetSettings["category-pace"],
@@ -727,10 +818,16 @@ export const LocalPlacementConfig = Schema.Struct({
     localWidgetSettings["markdown-card"],
   ]),
 });
-export const WidgetConfig = Schema.Union([LocalPlacementConfig, ReportPlacementConfig]);
-export type WidgetConfig = typeof WidgetConfig.Type;
-/** The operational pages that may hold widgets. Rules and Schedules hold none. */
-export const PageHost = Schema.Literals(["transactions", "payees"]);
+
+const WidgetConfigSchema = Schema.Union([LocalPlacementConfig, ReportPlacementConfig]);
+
+export type WidgetConfig = typeof WidgetConfigSchema.Type;
+
+export { WidgetConfigSchema as WidgetConfig };
+
+export const PageHost = Schema.Literals(["transactions", "payees"]).annotate({
+  description: "The operational pages that may hold widgets. Rules and Schedules hold none.",
+});
 
 export const SavedReportUsage = Schema.Struct({
   reportId: Id,
@@ -767,7 +864,7 @@ export const WidgetType = Schema.Literals([
   "recent-transactions",
 ]);
 
-export const Widget = Schema.Struct({
+const WidgetSchema = Schema.Struct({
   id: Id,
   pageId: Id,
   type: Schema.String,
@@ -776,7 +873,7 @@ export const Widget = Schema.Struct({
   width: Schema.Int,
   height: Schema.Int,
   reportId: Schema.NullOr(Id),
-  config: Schema.NullOr(WidgetConfig),
+  config: Schema.NullOr(WidgetConfigSchema),
   availability: Schema.Literals([
     "available",
     "missing-reference",
@@ -784,22 +881,29 @@ export const Widget = Schema.Struct({
     "invalid-config",
   ]),
 });
-export type Widget = typeof Widget.Type;
+
+export type Widget = typeof WidgetSchema.Type;
+
+export { WidgetSchema as Widget };
 
 export const PageWidgets = Schema.Struct({
   host: PageHost,
-  /** Top to bottom; empty until the first widget is added. */
-  widgets: Schema.Array(Widget),
+  widgets: Schema.Array(WidgetSchema).annotate({
+    description: "Top to bottom; empty until the first widget is added.",
+  }),
 });
 
-export const DashboardPage = Schema.Struct({
+const DashboardPageSchema = Schema.Struct({
   id: Id,
   name: Schema.String,
   sortOrder: Schema.Int,
   isDefault: Schema.Boolean,
-  widgets: Schema.Array(Widget),
+  widgets: Schema.Array(WidgetSchema),
 });
-export type DashboardPage = typeof DashboardPage.Type;
+
+export type DashboardPage = typeof DashboardPageSchema.Type;
+
+export { DashboardPageSchema as DashboardPage };
 
 const WidgetLayout = Schema.Struct({
   id: Id,
@@ -809,20 +913,25 @@ const WidgetLayout = Schema.Struct({
   height: Schema.optionalKey(Schema.Int),
 });
 
-export const Tag = Schema.Struct({
+const TagSchema = Schema.Struct({
   id: Id,
   tag: Schema.String,
   color: Schema.NullOr(Schema.String),
   description: Schema.NullOr(Schema.String),
-  /** Hidden from the tag pickers, as Actual's hidden tags. */
-  hidden: Schema.Boolean,
-  /** How many transactions name it in their notes. */
-  count: Schema.Int,
+  hidden: Schema.Boolean.annotate({
+    description: "Hidden from the tag pickers, as Actual's hidden tags.",
+  }),
+  count: Schema.Int.annotate({ description: "How many transactions name it in their notes." }),
 });
-export type Tag = typeof Tag.Type;
+
+export type Tag = typeof TagSchema.Type;
+
+export { TagSchema as Tag };
 
 const PageId = IdField("Dashboard page id");
+
 const WidgetId = IdField("Widget id");
+
 const TagId = IdField("Tag id");
 
 export const reports = {
@@ -830,7 +939,7 @@ export const reports = {
     description: "List saved report definitions.",
     readonly: true,
     input: Schema.Struct({ book: BookField }),
-    success: Schema.Array(SavedReportInfo),
+    success: Schema.Array(SavedReportInfoSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/saved-reports" },
     cli: { command: ["reports", "definitions"], description: "List saved report definitions." },
@@ -839,7 +948,7 @@ export const reports = {
     description: "Read a saved report definition or its unavailable descriptor.",
     readonly: true,
     input: Schema.Struct({ book: BookField, id: IdField("Saved report id") }),
-    success: SavedReportInfo,
+    success: SavedReportInfoSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/saved-reports/:id" },
     cli: { command: ["reports", "get"], description: "Read a saved report definition." },
@@ -850,9 +959,9 @@ export const reports = {
     input: Schema.Struct({
       book: BookField,
       name: Schema.NonEmptyString,
-      definition: SavedReportDefinition,
+      definition: SavedReportDefinitionSchema,
     }),
-    success: SavedReport,
+    success: SavedReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/saved-reports" },
   },
@@ -865,9 +974,9 @@ export const reports = {
       id: IdField("Saved report id"),
       name: optional(Schema.NonEmptyString),
       settings: optional(Schema.Union(Object.values(reportSettings))),
-      scope: optional(Schema.Struct({ accounts: AccountScope })),
+      scope: optional(Schema.Struct({ accounts: AccountScopeSchema })),
     }),
-    success: SavedReport,
+    success: SavedReportSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/saved-reports/:id" },
   },
@@ -879,7 +988,7 @@ export const reports = {
       id: IdField("Saved report id"),
       name: Schema.NonEmptyString,
     }),
-    success: SavedReport,
+    success: SavedReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/saved-reports/:id/duplicate" },
     cli: {
@@ -921,7 +1030,7 @@ export const reports = {
     readonly: false,
     idempotent: true,
     input: Schema.Struct({ book: BookField, id: PageId }),
-    success: DashboardPage,
+    success: DashboardPageSchema,
     error: inBook(),
     http: { method: "PUT", path: "/books/:book/dashboard/:id/default" },
     cli: { command: ["dashboard", "default"], description: "Choose the book default dashboard." },
@@ -931,7 +1040,7 @@ export const reports = {
     readonly: false,
     idempotent: true,
     input: Schema.Struct({ book: BookField, ids: Schema.Array(Id) }),
-    success: Schema.Array(DashboardPage),
+    success: Schema.Array(DashboardPageSchema),
     error: inBook(),
     http: { method: "PUT", path: "/books/:book/dashboard-order" },
   },
@@ -939,7 +1048,7 @@ export const reports = {
     description: "Duplicate a dashboard with linked reports.",
     readonly: false,
     input: Schema.Struct({ book: BookField, id: PageId, name: Schema.NonEmptyString }),
-    success: DashboardPage,
+    success: DashboardPageSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/dashboard/:id/duplicate" },
     cli: {
@@ -955,16 +1064,13 @@ export const reports = {
       id: WidgetId,
       type: WidgetType,
       reportId: optional(Id),
-      config: WidgetConfig,
+      config: WidgetConfigSchema,
     }),
-    success: Widget,
+    success: WidgetSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/widgets/:id/repair" },
   },
 
-  // -------------------------------------------------------------------------------------------
-  // Reports
-  // -------------------------------------------------------------------------------------------
   net_worth_report: {
     description:
       "Net worth over time, as Actual's net worth report: per interval the balance of each account, assets (positive balances), debt (negative balances), net worth and its change. Filters apply to the accounts' transactions.",
@@ -979,7 +1085,7 @@ export const reports = {
       ...filterFields,
       ...scopeField,
     }),
-    success: NetWorthReport,
+    success: NetWorthReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/net-worth" },
     cli: {
@@ -1006,7 +1112,7 @@ export const reports = {
       ...filterFields,
       ...scopeField,
     }),
-    success: CashFlowReport,
+    success: CashFlowReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/cash-flow" },
     cli: { command: ["reports", "cash-flow"], description: "Show income, expenses and transfers" },
@@ -1027,7 +1133,7 @@ export const reports = {
       ...filterFields,
       ...scopeField,
     }),
-    success: SpendingReport,
+    success: SpendingReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/spending" },
     cli: { command: ["reports", "spending"], description: "Compare a month's spending" },
@@ -1060,14 +1166,14 @@ export const reports = {
       ...timeFrameFields,
       content: Schema.optionalKey(SummaryContent).annotate({ description: "sum by default" }),
       ...filterFields,
-      divisorConditions: Schema.optionalKey(Schema.Array(ReportCondition)),
+      divisorConditions: Schema.optionalKey(Schema.Array(ReportConditionSchema)),
       divisorConditionsOp: Schema.optionalKey(ConditionsOp),
       divisorAllTimeDateRange: Schema.optionalKey(Schema.Boolean).annotate({
         description: "Divide by every matching transaction, not only those in the range",
       }),
       ...scopeField,
     }),
-    success: SummaryReport,
+    success: SummaryReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/summary" },
     cli: { command: ["reports", "summary"], description: "Sum or average transactions" },
@@ -1076,7 +1182,7 @@ export const reports = {
     description: "Income and expenses per day, month by month, as Actual's calendar report.",
     readonly: true,
     input: Schema.Struct({ book: BookField, ...timeFrameFields, ...filterFields, ...scopeField }),
-    success: CalendarReport,
+    success: CalendarReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/calendar" },
     cli: { command: ["reports", "calendar"], description: "Show income and expenses per day" },
@@ -1091,7 +1197,7 @@ export const reports = {
       ...customReportFields,
       ...scopeField,
     }),
-    success: CustomReportResult,
+    success: CustomReportResultSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/custom" },
     cli: {
@@ -1130,7 +1236,7 @@ export const reports = {
       }),
       expenseAdjustmentFactor: Schema.optionalKey(Schema.Number),
     }),
-    success: CrossoverReport,
+    success: CrossoverReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/crossover" },
     cli: { command: ["reports", "crossover"], description: "Project financial independence" },
@@ -1145,7 +1251,7 @@ export const reports = {
       showHiddenCategories: Schema.optionalKey(Schema.Boolean),
       ...filterFields,
     }),
-    success: BudgetAnalysisReport,
+    success: BudgetAnalysisReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/budget-analysis" },
     cli: { command: ["reports", "budget-analysis"], description: "Show budgeted against spent" },
@@ -1176,7 +1282,7 @@ export const reports = {
       layerTo: Schema.optionalKey(SankeyLayer),
       ...filterFields,
     }),
-    success: SankeyReport,
+    success: SankeyReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/sankey" },
     cli: { command: ["reports", "sankey"], description: "Show where money flows" },
@@ -1194,7 +1300,7 @@ export const reports = {
       ...filterFields,
       ...scopeField,
     }),
-    success: AgeOfMoneyReport,
+    success: AgeOfMoneyReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/reports/age-of-money" },
     cli: { command: ["reports", "age-of-money"], description: "Show how old spent money is" },
@@ -1224,14 +1330,11 @@ export const reports = {
     },
   },
 
-  // -------------------------------------------------------------------------------------------
-  // Custom reports
-  // -------------------------------------------------------------------------------------------
   list_custom_reports: {
     description: "List the saved custom reports, by name.",
     readonly: true,
     input: Schema.Struct({ book: BookField }),
-    success: Schema.Array(CustomReport),
+    success: Schema.Array(CustomReportSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/custom-reports" },
     cli: { command: ["reports", "saved"], description: "List saved custom reports" },
@@ -1244,7 +1347,7 @@ export const reports = {
       name: Schema.NonEmptyString.annotate(cli({ positional: true })),
       ...customReportFields,
     }),
-    success: CustomReport,
+    success: CustomReportSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/custom-reports" },
     cli: { command: ["reports", "save"], description: "Save a custom report" },
@@ -1259,7 +1362,7 @@ export const reports = {
       name: Schema.optionalKey(Schema.NonEmptyString),
       ...customReportFields,
     }),
-    success: CustomReport,
+    success: CustomReportSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/custom-reports/:id" },
   },
@@ -1278,15 +1381,12 @@ export const reports = {
     cli: { command: ["reports", "delete"], description: "Delete a saved custom report" },
   },
 
-  // -------------------------------------------------------------------------------------------
-  // Dashboard
-  // -------------------------------------------------------------------------------------------
   list_dashboard_pages: {
     description:
       "List dashboards with their widgets and default selection. This operation never initializes data.",
     readonly: true,
     input: Schema.Struct({ book: BookField }),
-    success: Schema.Array(DashboardPage),
+    success: Schema.Array(DashboardPageSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/dashboard" },
     cli: { command: ["dashboard", "list"], description: "List dashboard pages and widgets" },
@@ -1298,7 +1398,7 @@ export const reports = {
       book: BookField,
       name: Schema.NonEmptyString.annotate(cli({ positional: true })),
     }),
-    success: DashboardPage,
+    success: DashboardPageSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/dashboard" },
     cli: { command: ["dashboard", "create"], description: "Add a dashboard page" },
@@ -1308,7 +1408,7 @@ export const reports = {
     readonly: false,
     idempotent: true,
     input: Schema.Struct({ book: BookField, id: PageId, name: Schema.NonEmptyString }),
-    success: DashboardPage,
+    success: DashboardPageSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/dashboard/:id" },
     cli: { command: ["dashboard", "rename"], description: "Rename a dashboard page" },
@@ -1329,7 +1429,7 @@ export const reports = {
     readonly: false,
     destructive: true,
     input: Schema.Struct({ book: BookField, id: PageId }),
-    success: DashboardPage,
+    success: DashboardPageSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/dashboard/:id/reset" },
     cli: { command: ["dashboard", "reset"], description: "Restore a page's default widgets" },
@@ -1358,9 +1458,9 @@ export const reports = {
         description:
           "Create a saved report for this report widget and link it, instead of reportId; the name defaults to the report type's",
       }),
-      config: Schema.optionalKey(WidgetConfig),
+      config: Schema.optionalKey(WidgetConfigSchema),
     }),
-    success: Widget,
+    success: WidgetSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/dashboard/:pageId/widgets" },
     cli: { command: ["dashboard", "add"], description: "Add a widget" },
@@ -1377,9 +1477,9 @@ export const reports = {
       y: Schema.optionalKey(Schema.Int),
       width: Schema.optionalKey(Schema.Int),
       height: Schema.optionalKey(Schema.Int),
-      config: Schema.optionalKey(WidgetConfig),
+      config: Schema.optionalKey(WidgetConfigSchema),
     }),
-    success: Widget,
+    success: WidgetSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/widgets/:id" },
     cli: { command: ["dashboard", "move"], description: "Move or resize a widget" },
@@ -1389,7 +1489,7 @@ export const reports = {
     readonly: false,
     idempotent: true,
     input: Schema.Struct({ book: BookField, widgets: Schema.Array(WidgetLayout) }),
-    success: Schema.Array(Widget),
+    success: Schema.Array(WidgetSchema),
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/widgets" },
   },
@@ -1411,7 +1511,7 @@ export const reports = {
       id: WidgetId,
       pageId: Id.annotate({ description: "The page to copy it to" }),
     }),
-    success: Widget,
+    success: WidgetSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/widgets/:id/copy" },
     cli: { command: ["dashboard", "copy"], description: "Copy a widget to a page" },
@@ -1443,7 +1543,7 @@ export const reports = {
       ).annotate({ description: "Create a saved report for it instead of reportId" }),
       config: Schema.optionalKey(ReportPlacementConfig),
     }),
-    success: Widget,
+    success: WidgetSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/page-widgets/:host" },
     cli: { command: ["page-widgets", "add"], description: "Add a report widget to a page" },
@@ -1459,14 +1559,11 @@ export const reports = {
     cli: { command: ["page-widgets", "move"], description: "Move a page widget" },
   },
 
-  // -------------------------------------------------------------------------------------------
-  // Tags
-  // -------------------------------------------------------------------------------------------
   list_tags: {
     description: "List the tags with how many transactions name each in their notes (#tag).",
     readonly: true,
     input: Schema.Struct({ book: BookField }),
-    success: Schema.Array(Tag),
+    success: Schema.Array(TagSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/tags" },
     cli: { command: ["tags", "list"], description: "List tags and their use" },
@@ -1476,7 +1573,7 @@ export const reports = {
       "Add every tag the transactions' notes use that is not listed yet, as Actual's discover, and list them all.",
     readonly: false,
     input: Schema.Struct({ book: BookField }),
-    success: Schema.Array(Tag),
+    success: Schema.Array(TagSchema),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/tags/discover" },
     cli: { command: ["tags", "discover"], description: "Add the tags used in notes" },
@@ -1494,7 +1591,7 @@ export const reports = {
       color: Schema.optionalKey(Schema.NullOr(Schema.String)),
       description: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
-    success: Tag,
+    success: TagSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/tags" },
     cli: { command: ["tags", "create"], description: "Create a tag" },
@@ -1512,7 +1609,7 @@ export const reports = {
       color: Schema.optionalKey(Schema.NullOr(Schema.String)),
       description: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
-    success: Tag,
+    success: TagSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/tags/:id" },
     cli: { command: ["tags", "update"], description: "Rename or recolor a tag" },

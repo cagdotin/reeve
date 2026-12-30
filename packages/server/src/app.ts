@@ -1,4 +1,5 @@
-import { VERSION, type ServedApi } from "@reeve/contract/api";
+import { VERSION } from "@reeve/contract/api";
+import type { ServedApi } from "@reeve/contract/api";
 import { Books } from "@reeve/engine";
 import { Effect, Stream } from "effect";
 import { HttpServer } from "effect/http";
@@ -6,14 +7,14 @@ import { HttpApiBuilder } from "effect/http-api";
 
 const ping = { event: "ping", data: "" } as const;
 
-/** Implements the endpoints the apps need that are not catalog operations. */
 export const appLive = (api: ServedApi) =>
   HttpApiBuilder.group(
     api,
     "app",
-    Effect.fnUntraced(function* (handlers) {
+    Effect.fnUntraced(function* appHandlers(handlers) {
       const books = yield* Books;
       const url = HttpServer.formatAddress((yield* HttpServer.HttpServer).address);
+
       return handlers
         .handle("health", () =>
           Effect.succeed({

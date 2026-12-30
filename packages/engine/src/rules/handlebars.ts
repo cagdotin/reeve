@@ -1,15 +1,16 @@
+import { Console, Effect, Predicate } from "effect";
 import * as d from "date-fns";
 import Handlebars from "handlebars";
 import { addDays, formatDate, parseDate, subDays } from "./dates.ts";
+import { defined } from "../defined.ts";
 
-/** A Handlebars of its own with Actual's rule template helpers. */
 export const templates = Handlebars.create();
 
-const regexFormat = /^\/(.*)\/([gimuy]*)$/;
+const regexFormat = /^\/(?<source>.*)\/(?<flags>[gimuy]*)$/u;
 
 const mathHelper =
   (fn: (a: number, b: number) => number) =>
-  (a: unknown, ...b: Array<unknown>) =>
+  (a: unknown, ...b: unknown[]) =>
     b.map(Number).reduce(fn, Number(a));
 
 const regexHelper =
@@ -19,20 +20,34 @@ const regexHelper =
     apply: (value: string, regex: string | RegExp, replace: string) => string,
   ) =>
   (value: unknown, regex: unknown, replace: unknown) => {
-    if (value == null) return null;
-    if (typeof regex !== "string" || typeof replace !== "string") return "";
+    if (value === undefined || value === null) {
+      return null;
+    }
+
+    if (!Predicate.isString(regex) || !Predicate.isString(replace)) {
+      return "";
+    }
+
     const match = regexFormat.exec(regex);
-    return apply(String(value), match ? toRegex(match[1]!, match[2]!) : plain(regex), replace);
+
+    return apply(
+      String(value),
+      match ? toRegex(defined(match.groups?.source), defined(match.groups?.flags)) : plain(regex),
+      replace,
+    );
   };
 
 const shift =
   (fn: (date: Date, n: number) => Date) =>
   (date?: string, n?: number): string | undefined =>
-    !date || !n ? date : formatDate(fn(parseDate(date), n), "yyyy-MM-dd");
+    date === undefined || date === "" || !n
+      ? date
+      : formatDate(fn(parseDate(date), n), "yyyy-MM-dd");
 
-const helpers: Record<string, (...args: Array<any>) => unknown> = {
+const helpers: Record<string, (...args: any[]) => unknown> = {
   regex: regexHelper(
     (regex, flags) => new RegExp(regex, flags),
+    // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
     (value) => new RegExp(value),
     (value, regex, replace) => value.replace(regex, replace),
   ),
@@ -62,8 +77,10 @@ const helpers: Record<string, (...args: Array<any>) => unknown> = {
   month: (date?: string) => date && formatDate(date, "M"),
   year: (date?: string) => date && formatDate(date, "yyyy"),
   format: (date?: string, f?: string) => date && f && formatDate(date, f),
-  addDays: (date?: string, days?: number) => (!date || !days ? date : addDays(date, days)),
-  subDays: (date?: string, days?: number) => (!date || !days ? date : subDays(date, days)),
+  addDays: (date?: string, days?: number) =>
+    date === undefined || date === "" || !days ? date : addDays(date, days),
+  subDays: (date?: string, days?: number) =>
+    date === undefined || date === "" || !days ? date : subDays(date, days),
   addMonths: shift(d.addMonths),
   subMonths: shift(d.subMonths),
   addWeeks: shift(d.addWeeks),
@@ -71,14 +88,18 @@ const helpers: Record<string, (...args: Array<any>) => unknown> = {
   addYears: shift(d.addYears),
   subYears: shift(d.subYears),
   setDay: (date?: string, day?: number) => {
-    if (!date || day == null) return date;
+    if (date === undefined || date === "" || day === undefined) {
+      return date;
+    }
+
     return addDays(date, day - Number(formatDate(date, "d")));
   },
-  // oxlint-disable-next-line no-console
-  debug: (value: unknown) => console.log(value),
-  concat: (...args: Array<unknown>) => args.join(""),
+  debug: (value: unknown) => {
+    Effect.runSync(Console.log(value));
+  },
+  concat: (...args: unknown[]) => args.join(""),
 };
 
-for (const [name, fn] of Object.entries(helpers))
-  // The last argument is Handlebars' options object.
-  templates.registerHelper(name, (...args: Array<unknown>) => fn(...args.slice(0, -1)));
+for (const [name, fn] of Object.entries(helpers)) {
+  templates.registerHelper(name, (...args: unknown[]) => fn(...args.slice(0, -1)));
+}

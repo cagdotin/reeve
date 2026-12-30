@@ -2,16 +2,8 @@
 import { DialogPrimitive as Dialog } from "@reeve/ui/components/dialog";
 import { ChevronRightIcon, CornerDownLeftIcon, HistoryIcon, SearchIcon } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Kbd, KbdGroup } from "@reeve/ui/components/kbd";
 import { ScrollArea } from "@reeve/ui/components/scroll-area";
 import { cn } from "@reeve/ui/lib/utils";
@@ -46,18 +38,32 @@ interface Section {
 }
 
 const RECENT = "Recent";
+
 const RECENT_LIMIT = 3;
+
 const LIST_HEIGHT = 296;
+
 const SPRING = { type: "spring", stiffness: 420, damping: 36 } as const;
+
 const GLIDE = { type: "spring", stiffness: 600, damping: 40 } as const;
 
 const readRecent = () => (launcherRecent.get() ?? "").split("\n").filter(Boolean);
 
 const score = (action: LauncherAction, query: string) => {
   const label = action.label.toLowerCase();
-  if (label.startsWith(query)) return 3;
-  if (label.split(/\s+/).some((word) => word.startsWith(query))) return 2;
-  if (label.includes(query) || action.keywords?.toLowerCase().includes(query)) return 1;
+
+  if (label.startsWith(query)) {
+    return 3;
+  }
+
+  if (label.split(/\s+/u).some((word) => word.startsWith(query))) {
+    return 2;
+  }
+
+  if (label.includes(query) || action.keywords?.toLowerCase().includes(query)) {
+    return 1;
+  }
+
   return 0;
 };
 
@@ -83,45 +89,54 @@ const sectionsOf = (
   recent: string[],
 ): Section[] => {
   const opened = page === null ? undefined : pages[page];
+
   if (query !== "") {
     const hits = search(opened?.actions ?? searchable(actions, pages), query);
+
     return hits.length > 0 ? [{ title: opened?.title ?? "Results", items: hits }] : [];
   }
-  if (opened !== undefined) return [{ title: opened.title, items: opened.actions }];
+
+  if (opened !== undefined) {
+    return [{ title: opened.title, items: opened.actions }];
+  }
+
   const everything = searchable(actions, pages);
   const recents = recent.flatMap((id) => everything.find((action) => action.id === id) ?? []);
   const groups = Map.groupBy(actions, (action) => action.group ?? "Actions");
+
   return [
     ...(recents.length > 0 ? [{ title: RECENT, items: recents }] : []),
     ...[...groups].map(([title, items]) => ({ title, items })),
   ];
 };
 
-/** Adapted from https://devl.dev/components/launcher: it opens over the page. */
-export function Launcher({ open, onOpenChange, ...panel }: LauncherProps) {
-  return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/32 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
-        <Dialog.Viewport className="fixed inset-0 z-50 flex flex-col items-center px-4 py-[max(--spacing(4),4vh)] sm:py-[10vh]">
-          <Dialog.Popup
-            aria-label="Search and commands"
-            className="w-full min-w-0 max-w-xl overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-lg/5 outline-none transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] origin-top data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 motion-reduce:transition-none"
-          >
-            <LauncherPanel {...panel} onClose={() => onOpenChange(false)} />
-          </Dialog.Popup>
-        </Dialog.Viewport>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
+export const Launcher = ({ open, onOpenChange, ...panel }: LauncherProps) => (
+  <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Portal>
+      <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/32 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+      <Dialog.Viewport className="fixed inset-0 z-50 flex flex-col items-center px-4 py-[max(--spacing(4),4vh)] sm:py-[10vh]">
+        <Dialog.Popup
+          aria-label="Search and commands"
+          className="w-full min-w-0 max-w-xl overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-lg/5 outline-none transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] origin-top data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 motion-reduce:transition-none"
+        >
+          <LauncherPanel
+            {...panel}
+            onClose={() => {
+              onOpenChange(false);
+            }}
+          />
+        </Dialog.Popup>
+      </Dialog.Viewport>
+    </Dialog.Portal>
+  </Dialog.Root>
+);
 
-function LauncherPanel({
+const LauncherPanel = ({
   actions,
   pages,
   placeholder,
   onClose,
-}: Omit<LauncherProps, "open" | "onOpenChange"> & { onClose: () => void }) {
+}: Omit<LauncherProps, "open" | "onOpenChange"> & { onClose: () => void }) => {
   const [page, setPage] = useState<string | null>(null);
   const [direction, setDirection] = useState(1);
   const [query, setQuery] = useState("");
@@ -137,17 +152,22 @@ function LauncherPanel({
   const followActive = useRef(false);
 
   const trimmed = query.trim().toLowerCase();
+
   const sections = useMemo(
     () => sectionsOf(actions, pages, page, trimmed, recent),
     [actions, pages, page, trimmed, recent],
   );
+
   const flat = sections.flatMap((section) =>
     section.items.map((item) => ({ item, section: section.title })),
   );
+
   const activeIndex = Math.min(active, flat.length - 1);
   const current = flat[activeIndex];
+
   const optionId = (section: string, id: string) =>
-    `${baseId}-${section}-${id}`.replace(/[^a-zA-Z0-9_-]/g, "");
+    `${baseId}-${section}-${id}`.replaceAll(/[^a-zA-Z0-9_-]/gu, "");
+
   const opened = page === null ? undefined : pages[page];
 
   const moveTo = (index: number) => {
@@ -166,8 +186,10 @@ function LauncherPanel({
   const run = (action: LauncherAction) => {
     if (action.page !== undefined) {
       goTo(action.page);
+
       return;
     }
+
     const next = [action.id, ...recent.filter((id) => id !== action.id)].slice(0, RECENT_LIMIT);
     setRecent(next);
     launcherRecent.set(next.join("\n"));
@@ -177,6 +199,7 @@ function LauncherPanel({
 
   const onInputKey = (event: KeyboardEvent<HTMLInputElement>) => {
     const count = flat.length;
+
     if (event.key === "ArrowDown" && count > 0) {
       event.preventDefault();
       moveTo((activeIndex + 1) % count);
@@ -187,7 +210,6 @@ function LauncherPanel({
       event.preventDefault();
       run(current.item);
     } else if (event.key === "Escape" && page !== null) {
-      // Base UI's dialog closes on an Escape that reaches the document.
       event.stopPropagation();
       goTo(null);
     } else if (event.key === "Backspace" && query === "" && page !== null) {
@@ -198,12 +220,20 @@ function LauncherPanel({
 
   useLayoutEffect(() => {
     const content = contentRef.current;
-    if (content === null) return;
-    const observer = new ResizeObserver(() =>
-      setListHeight(Math.min(content.offsetHeight, LIST_HEIGHT)),
-    );
+
+    if (content === null) {
+      return (): void => undefined;
+    }
+
+    const observer = new ResizeObserver(() => {
+      setListHeight(Math.min(content.offsetHeight, LIST_HEIGHT));
+    });
+
     observer.observe(content);
-    return () => observer.disconnect();
+
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -211,12 +241,15 @@ function LauncherPanel({
   }, [current?.item.id, current?.section, sections]);
 
   useEffect(() => {
-    if (!followActive.current) return;
+    if (!followActive.current) {
+      return;
+    }
+
     followActive.current = false;
     activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, sections]);
 
-  const spring = reduce ? { duration: 0 } : SPRING;
+  const spring = reduce === true ? { duration: 0 } : SPRING;
 
   return (
     <>
@@ -226,7 +259,9 @@ function LauncherPanel({
           <button
             type="button"
             title="Back (Backspace)"
-            onClick={() => goTo(null)}
+            onClick={() => {
+              goTo(null);
+            }}
             className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 font-medium text-xs outline-none hover:bg-accent/80 focus-visible:ring-2 focus-visible:ring-ring"
           >
             {opened.title}
@@ -279,7 +314,7 @@ function LauncherPanel({
                     aria-hidden
                     initial={false}
                     animate={{ y: highlightTop }}
-                    transition={reduce ? { duration: 0 } : GLIDE}
+                    transition={reduce === true ? { duration: 0 } : GLIDE}
                     className="absolute inset-x-1.5 top-0 h-9 rounded-lg bg-accent max-md:h-11"
                   />
                 )}
@@ -303,7 +338,9 @@ function LauncherPanel({
                       const index = flat.findIndex(
                         (each) => each.item.id === item.id && each.section === section.title,
                       );
+
                       const isActive = index === activeIndex;
+
                       return (
                         <div
                           key={item.id}
@@ -312,9 +349,13 @@ function LauncherPanel({
                           role="option"
                           tabIndex={-1}
                           aria-selected={isActive}
-                          onClick={() => run(item)}
+                          onClick={() => {
+                            run(item);
+                          }}
                           onMouseMove={() => {
-                            if (!isActive) setActive(index);
+                            if (!isActive) {
+                              setActive(index);
+                            }
                           }}
                           className={cn(
                             "flex h-9 scroll-my-8 cursor-pointer select-none items-center gap-2.5 rounded-lg px-2 text-sm max-md:h-11 [&_svg:not([class*='size-'])]:size-4",
@@ -330,9 +371,7 @@ function LauncherPanel({
                               {item.group}
                             </span>
                           )}
-                          {item.page !== undefined ? (
-                            <ChevronRightIcon className="relative size-4 text-muted-foreground" />
-                          ) : (
+                          {item.page === undefined ? (
                             item.shortcut !== undefined && (
                               <KbdGroup className="relative max-md:hidden">
                                 {item.shortcut.map((key) => (
@@ -342,6 +381,8 @@ function LauncherPanel({
                                 ))}
                               </KbdGroup>
                             )
+                          ) : (
+                            <ChevronRightIcon className="relative size-4 text-muted-foreground" />
                           )}
                         </div>
                       );
@@ -373,4 +414,4 @@ function LauncherPanel({
       </div>
     </>
   );
-}
+};

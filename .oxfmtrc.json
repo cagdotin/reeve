@@ -9,6 +9,8 @@
     "packages/ui/src/components/**",
     ".claude/**",
     "packages/engine/src/db/migrations.gen.ts",
-    "packages/engine/drizzle/**"
+    "packages/engine/drizzle/**",
+    "tools/oxlint/anti-slop/**",
+    "tools/oxlint/landmines/**"
   ]
 }

@@ -16,7 +16,8 @@ import {
   SettingsIcon,
   Undo2Icon,
 } from "lucide-react";
-import { Launcher, type LauncherAction, type LauncherPage } from "@/components/launcher";
+import { Launcher } from "@/components/launcher";
+import type { LauncherAction, LauncherPage } from "@/components/launcher";
 import { useTheme } from "@/components/theme-provider";
 import { bookKey, bookQuery, booksQuery, run, showError } from "@/lib/api";
 import { DOCS } from "@/lib/docs";
@@ -25,49 +26,62 @@ import { tabPlace } from "@/lib/home-session";
 import { DESTINATIONS } from "@/lib/nav";
 import { REPORT_LIBRARY, savedReportPlace } from "@/lib/report-library";
 import { lastBook } from "@/lib/prefs";
+import { inBackground } from "@/lib/background";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function CommandPalette({ open, onOpenChange }: Props) {
+export const CommandPalette = ({ open, onOpenChange }: Props) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { id: book } = useBook();
   const { data: books = [] } = useQuery(booksQuery);
   const { data: accounts = [] } = useQuery(bookQuery(book, "list_accounts", {}));
+
   const { data: dashboards = [] } = useQuery({
     ...bookQuery(book, "list_dashboard_pages", {}),
     enabled: open,
   });
+
   const { data: savedReports = [] } = useQuery({
     ...bookQuery(book, "list_saved_reports", {}),
     enabled: open,
   });
+
   const { resolvedTheme, setTheme } = useTheme();
 
-  const go = (to: string) => () => void navigate({ to });
-  const step = (name: "undo" | "redo") => () =>
-    void run(name, { book })
-      .then(() => queryClient.invalidateQueries({ queryKey: bookKey(book) }))
-      .catch(showError);
+  const go = (to: string) => () => {
+    inBackground(navigate({ to }));
+  };
+
+  const step = (name: "undo" | "redo") => () => {
+    inBackground(
+      run(name, { book })
+        .then(() => queryClient.invalidateQueries({ queryKey: bookKey(book) }))
+        .catch(showError),
+    );
+  };
 
   const goTo = DESTINATIONS.filter((destination) => destination.id !== "settings").flatMap(
     (destination): LauncherAction[] => {
       const shortcut = { shortcut: [destination.hotkey] };
+
       return destination.tabs.length > 0
         ? destination.tabs.map((tab) => ({
             id: `go:${tab.to}`,
             label: tab.label,
             icon: <tab.icon />,
             keywords: `${destination.label} ${tab.keywords ?? ""}`,
-            ...(tab.hotkey !== undefined
-              ? { shortcut: [tab.hotkey] }
-              : tab.to === destination.to
+            ...(tab.hotkey === undefined
+              ? tab.to === destination.to
                 ? shortcut
-                : {}),
-            onSelect: () => void navigate(tabPlace(book, tab)),
+                : {}
+              : { shortcut: [tab.hotkey] }),
+            onSelect: () => {
+              inBackground(navigate(tabPlace(book, tab)));
+            },
           }))
         : [
             {
@@ -102,13 +116,17 @@ export function CommandPalette({ open, onOpenChange }: Props) {
             id: "go:unassigned",
             label: "Unassigned receipt lines",
             icon: <PackageIcon />,
-            onSelect: () => void navigate({ to: "/products", search: { tab: "unassigned" } }),
+            onSelect: () => {
+              inBackground(navigate({ to: "/products", search: { tab: "unassigned" } }));
+            },
           },
           {
             id: "go:price-changes",
             label: "Price changes",
             icon: <PackageIcon />,
-            onSelect: () => void navigate({ to: "/products", search: { tab: "changes" } }),
+            onSelect: () => {
+              inBackground(navigate({ to: "/products", search: { tab: "changes" } }));
+            },
           },
         ]
       : []),
@@ -145,7 +163,9 @@ export function CommandPalette({ open, onOpenChange }: Props) {
       label: "Toggle dark mode",
       icon: <MoonIcon />,
       keywords: "theme",
-      onSelect: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
+      onSelect: () => {
+        setTheme(resolvedTheme === "dark" ? "light" : "dark");
+      },
     },
   ].map((action) => ({ ...action, group: "Actions" }));
 
@@ -169,7 +189,9 @@ export function CommandPalette({ open, onOpenChange }: Props) {
         label: dashboard.name,
         icon: <LayoutGridIcon />,
         keywords: "dashboard",
-        onSelect: () => void navigate({ to: "/", search: { dashboard: dashboard.id } }),
+        onSelect: () => {
+          inBackground(navigate({ to: "/", search: { dashboard: dashboard.id } }));
+        },
       })),
     },
     reports: {
@@ -184,8 +206,9 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                   label: report.name,
                   icon: <ChartColumnIcon />,
                   keywords: "saved report",
-                  onSelect: () =>
-                    void navigate(savedReportPlace(report.definition.type, report.id)),
+                  onSelect: () => {
+                    inBackground(navigate(savedReportPlace(report.definition.type, report.id)));
+                  },
                 },
               ]
             : [],
@@ -248,4 +271,4 @@ export function CommandPalette({ open, onOpenChange }: Props) {
       placeholder="Search pages, accounts, commands…"
     />
   );
-}
+};

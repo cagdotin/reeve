@@ -1,6 +1,7 @@
 import { ArrowRightIcon, CheckIcon, GlobeIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig, useInView, useReducedMotion } from "motion/react";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { SubmitEvent, ReactNode } from "react";
 import {
   Select,
   SelectItem,
@@ -10,12 +11,15 @@ import {
 } from "@reeve/ui/components/select";
 import { cn } from "@reeve/ui/lib/utils";
 
-function useReducedMotionSafe() {
+const useReducedMotionSafe = () => {
   const prefers = useReducedMotion();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   return mounted && Boolean(prefers);
-}
+};
 
 export interface FooterLink {
   label: string;
@@ -29,6 +33,7 @@ export interface FooterColumn {
 }
 
 export type FooterTheme = "system" | "light" | "dark";
+
 export type FooterStatus = "operational" | "degraded" | "outage";
 
 export interface MegaFooterProps {
@@ -62,19 +67,21 @@ const themes: { value: FooterTheme; label: string; icon: typeof SunIcon }[] = [
 const linkClass =
   "relative rounded-sm text-muted-foreground after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']  text-sm outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
-function ThemeSwitch({
+const ThemeSwitch = ({
   value,
   onChange,
 }: {
   value: FooterTheme;
   onChange: (t: FooterTheme) => void;
-}) {
+}) => {
   const reduce = useReducedMotionSafe();
   const id = useId();
+
   return (
     <div aria-label="Theme" className="flex rounded-full border bg-muted p-0.5" role="radiogroup">
       {themes.map((t) => {
         const on = value === t.value;
+
         return (
           <button
             aria-checked={on}
@@ -84,19 +91,32 @@ function ThemeSwitch({
               on ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
             key={t.value}
-            onClick={() => onChange(t.value)}
+            onClick={() => {
+              onChange(t.value);
+            }}
             onKeyDown={(e) => {
-              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") {
+                return;
+              }
+
               e.preventDefault();
               const i = themes.findIndex((x) => x.value === value);
-              const next =
-                themes[(i + (e.key === "ArrowRight" ? 1 : themes.length - 1)) % themes.length];
+
+              const nextIndex =
+                (i + (e.key === "ArrowRight" ? 1 : themes.length - 1)) % themes.length;
+
+              const next = themes.at(nextIndex);
+
+              if (next === undefined) {
+                return;
+              }
+
               onChange(next.value);
-              (
-                e.currentTarget.parentElement?.children[themes.indexOf(next)] as
-                  | HTMLElement
-                  | undefined
-              )?.focus();
+              const sibling = e.currentTarget.parentElement?.children.item(nextIndex);
+
+              if (sibling instanceof HTMLElement) {
+                sibling.focus();
+              }
             }}
             role="radio"
             tabIndex={on ? 0 : -1}
@@ -118,22 +138,30 @@ function ThemeSwitch({
       })}
     </div>
   );
-}
+};
 
-function FooterNewsletter({
+const FooterNewsletter = ({
   title,
   placeholder,
   onSubscribe,
-}: NonNullable<MegaFooterProps["newsletter"]>) {
+}: NonNullable<MegaFooterProps["newsletter"]>) => {
   const fieldId = useId();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "error" | "done">("idle");
-  const submit = (e: FormEvent) => {
+
+  const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return setState("error");
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u.test(email.trim())) {
+      setState("error");
+
+      return;
+    }
+
     onSubscribe?.(email.trim());
     setState("done");
   };
+
   return (
     <form className="mt-8 max-w-xs" noValidate onSubmit={submit}>
       <label className="font-medium text-sm" htmlFor={fieldId}>
@@ -154,7 +182,10 @@ function FooterNewsletter({
           id={fieldId}
           onChange={(e) => {
             setEmail(e.target.value);
-            if (state === "error") setState("idle");
+
+            if (state === "error") {
+              setState("idle");
+            }
           }}
           placeholder={placeholder ?? "you@company.com"}
           type="email"
@@ -204,9 +235,9 @@ function FooterNewsletter({
       </p>
     </form>
   );
-}
+};
 
-export function MegaFooter({
+export const MegaFooter = ({
   brand,
   columns,
   socials = [],
@@ -220,7 +251,7 @@ export function MegaFooter({
   copyright,
   newsletter,
   className,
-}: MegaFooterProps) {
+}: MegaFooterProps) => {
   const reduce = useReducedMotionSafe();
   const statusRef = useRef<HTMLAnchorElement>(null);
   const statusVisible = useInView(statusRef);
@@ -243,7 +274,7 @@ export function MegaFooter({
                 {brand.name}
               </span>
             </a>
-            {brand.tagline && (
+            {brand.tagline !== undefined && brand.tagline !== "" && (
               <p className="mt-3 max-w-xs text-pretty text-muted-foreground text-sm leading-relaxed">
                 {brand.tagline}
               </p>
@@ -276,7 +307,7 @@ export function MegaFooter({
                       <a className={linkClass} href={link.href}>
                         {link.label}
                       </a>
-                      {link.badge && (
+                      {link.badge !== undefined && link.badge !== "" && (
                         <span className="rounded-full bg-success/10 px-1.5 py-px font-medium text-[0.625rem] text-success-foreground tabular-nums">
                           {link.badge}
                         </span>
@@ -343,9 +374,12 @@ export function MegaFooter({
               <Select
                 items={locales}
                 onValueChange={(v) => {
-                  if (!v) return;
-                  setLocale(v as string);
-                  onLocaleChange?.(v as string);
+                  if (v === null || v === "") {
+                    return;
+                  }
+
+                  setLocale(v);
+                  onLocaleChange?.(v);
                 }}
                 value={locale}
               >
@@ -377,4 +411,4 @@ export function MegaFooter({
       </footer>
     </MotionConfig>
   );
-}
+};

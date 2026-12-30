@@ -6,9 +6,15 @@ import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { monthLabel } from "@/lib/months";
 
-/** The transactions behind a budget cell's spent or received figure. */
-export function BudgetRecords({ figure, onClose }: { figure: BudgetFigure; onClose: () => void }) {
+export const BudgetRecords = ({
+  figure,
+  onClose,
+}: {
+  figure: BudgetFigure;
+  onClose: () => void;
+}) => {
   const { id: book } = useBook();
+
   const records = useQuery({
     ...bookQuery(book, "budget_transactions", {
       [figure.of.kind]: figure.of.id,
@@ -16,13 +22,16 @@ export function BudgetRecords({ figure, onClose }: { figure: BudgetFigure; onClo
     }),
     placeholderData: keepPreviousData,
   });
+
   const { name, of, income, categories } = figure;
+
   const scope =
     of.kind === "group"
       ? `the ${name} group`
       : categories.length > 1
         ? `${name} and its subcategories`
         : name;
+
   return (
     <FigureRecordsPane
       figure={figure}
@@ -39,4 +48,4 @@ export function BudgetRecords({ figure, onClose }: { figure: BudgetFigure; onClo
       )}
     />
   );
-}
+};

@@ -1,19 +1,20 @@
 import type { MonteCarloRunDetailRow } from "@reeve/contract/monte-carlo";
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { Money } from "@/components/money";
 import { Button } from "@reeve/ui/components/button";
 import { cn } from "@reeve/ui/lib/utils";
 import { DataTable } from "../chart-parts";
 import { Choice } from "../controls";
 import { RUN_PERCENTILES } from "./charts";
+import { present } from "../../../lib/present.ts";
 
 const PAGE_SIZE = 20;
 
 type SortOrder = "worst-first" | "best-first";
 
-/** Every simulated run, ranked, a page at a time; picking one opens its year-by-year detail. */
-export function MonteCarloRunsTable({
+export const MonteCarloRunsTable = ({
   rankedRuns,
   endingBalances,
   depletionYearBySimulation,
@@ -21,14 +22,13 @@ export function MonteCarloRunsTable({
   startAge,
   onSelectRun,
 }: {
-  /** Every run's index, worst outcome first */
-  rankedRuns: ReadonlyArray<number>;
-  endingBalances: ReadonlyArray<number>;
-  depletionYearBySimulation: ReadonlyArray<number>;
-  totalWithdrawnBySimulation: ReadonlyArray<number>;
+  rankedRuns: readonly number[];
+  endingBalances: readonly number[];
+  depletionYearBySimulation: readonly number[];
+  totalWithdrawnBySimulation: readonly number[];
   startAge: number;
   onSelectRun: (simulationIndex: number) => void;
-}) {
+}) => {
   const [sortOrder, setSortOrder] = useState<SortOrder>("worst-first");
   const [page, setPage] = useState(0);
   const [highlightedRank, setHighlightedRank] = useState<number | null>(null);
@@ -36,19 +36,26 @@ export function MonteCarloRunsTable({
   const pageCount = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const pageStart = currentPage * PAGE_SIZE;
+
   const rows = Array.from(
     { length: Math.max(0, Math.min(PAGE_SIZE, count - pageStart)) },
     (_, offset) => {
       const rank = pageStart + offset;
-      return { rank, index: rankedRuns[sortOrder === "best-first" ? count - 1 - rank : rank]! };
+
+      return {
+        rank,
+        index: present(rankedRuns[sortOrder === "best-first" ? count - 1 - rank : rank]),
+      };
     },
   );
+
   const jumpTo = (percentile: number) => {
     const worstFirstRank = Math.round(percentile * (count - 1));
     const rank = sortOrder === "worst-first" ? worstFirstRank : count - 1 - worstFirstRank;
     setPage(Math.floor(rank / PAGE_SIZE));
     setHighlightedRank(rank);
   };
+
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -60,7 +67,11 @@ export function MonteCarloRunsTable({
             label="Jump to"
             items={[{ value: "", label: "Jump to..." }, ...RUN_PERCENTILES]}
             value=""
-            onChange={(value) => value !== "" && jumpTo(Number(value))}
+            onChange={(value) => {
+              if (value !== "") {
+                jumpTo(Number(value));
+              }
+            }}
           />
           <Choice
             label="Sort order"
@@ -89,8 +100,9 @@ export function MonteCarloRunsTable({
           </thead>
           <tbody>
             {rows.map(({ rank, index }) => {
-              const depletionYear = depletionYearBySimulation[index]!;
+              const depletionYear = present(depletionYearBySimulation[index]);
               const survived = depletionYear === -1;
+
               return (
                 <tr
                   key={index}
@@ -121,10 +133,10 @@ export function MonteCarloRunsTable({
                     {survived ? "Survived" : `Ran out at age ${startAge + depletionYear - 1}`}
                   </td>
                   <td className="px-3 text-right">
-                    {survived ? <Money amount={Math.round(endingBalances[index]!)} /> : "-"}
+                    {survived ? <Money amount={Math.round(present(endingBalances[index]))} /> : "-"}
                   </td>
                   <td className="px-3 text-right">
-                    <Money amount={Math.round(totalWithdrawnBySimulation[index]!)} />
+                    <Money amount={Math.round(present(totalWithdrawnBySimulation[index]))} />
                   </td>
                 </tr>
               );
@@ -159,15 +171,11 @@ export function MonteCarloRunsTable({
       </div>
     </div>
   );
-}
+};
 
 const amount = (value: number) => <Money amount={Math.round(value)} />;
 
-/**
- * One run year by year: its cashflow and pot balances charts, then what came in, went out and grew
- * each year. Ends at the failure year when the run ran out.
- */
-export function MonteCarloRunDetail({
+export const MonteCarloRunDetail = ({
   rows,
   simulationIndex,
   simulationCount,
@@ -176,21 +184,22 @@ export function MonteCarloRunDetail({
   charts,
   onBack,
 }: {
-  rows: ReadonlyArray<MonteCarloRunDetailRow>;
+  rows: readonly MonteCarloRunDetailRow[];
   simulationIndex: number;
-  /** The year the run ran out, or -1 when it survived */
   depletionYear: number;
   simulationCount: number;
   startAge: number;
   charts: ReactNode;
   onBack: () => void;
-}) {
-  const funded = rows.filter((row) => !row.afterDepletion);
+}) => {
+  const funded = rows.filter((row) => row.afterDepletion !== true);
   const hasIncome = funded.some((row) => row.income !== 0);
   const hasContributions = funded.some((row) => row.contributions !== 0 || row.surplusSaved !== 0);
   const hasTax = funded.some((row) => row.taxPaid !== 0 || row.incomeTax !== 0);
   const hasFees = funded.some((row) => row.feesPaid !== 0);
+
   type Row = MonteCarloRunDetailRow;
+
   const columns = [
     { key: "age", label: "Age", value: (row: Row) => startAge + row.year - 1 },
     {
@@ -281,6 +290,7 @@ export function MonteCarloRunDetail({
       value: (row: Row) => amount(row.endBalance),
     },
   ];
+
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -299,4 +309,4 @@ export function MonteCarloRunDetail({
       <DataTable columns={columns} rows={funded} rowKey={(row) => String(row.year)} />
     </div>
   );
-}
+};

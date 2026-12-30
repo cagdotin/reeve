@@ -1,3 +1,16 @@
 {
-  "enabledMcpjsonServers": ["reeve", "devl"]
+  "enabledMcpjsonServers": ["reeve", "devl"],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/hooks/block-git-no-verify.mjs\""
+          }
+        ]
+      }
+    ]
+  }
 }

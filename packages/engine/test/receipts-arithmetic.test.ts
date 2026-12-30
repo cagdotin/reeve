@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   allocate,
   baseQuantity,
@@ -12,17 +13,14 @@ import {
   scoreMatch,
   wordOverlap,
 } from "@reeve/contract/receipts";
-import { vi, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { vi } from "vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
+import { scratch, present } from "./helpers.ts";
+import type { Scratch } from "./helpers.ts";
 
-// Frozen behavior stays covered without enabling purchases in the product.
 vi.mock("@reeve/contract/features", () => ({ FEATURES: { purchases: true } }));
-import { scratch } from "./helpers.ts";
 
-/**
- * Receipts' (mggarofalo/Receipts) test-data/receipt-arithmetic.json, in dollars as there. Tax is
- * an adjustment in reeve, and the payments are what the receipt's total says was paid.
- */
-const FIXTURE = [
+const RECEIPTS_PROJECT_ARITHMETIC_IN_DOLLARS_TAX_AS_ADJUSTMENT = [
   {
     id: "two-positive-midpoint-lines",
     lines: [
@@ -154,20 +152,22 @@ const FIXTURE = [
   },
 ] as const;
 
-/** Dollars as minor units, by decimal text so 7.8912 is 789.12 and not 789.1199999. */
 const cents = (dollars: number) => Number((dollars * 100).toFixed(6));
 
 describe("the receipt arithmetic fixture", () => {
-  it.each(FIXTURE)("$id", (fixture) => {
+  it.each(RECEIPTS_PROJECT_ARITHMETIC_IN_DOLLARS_TAX_AS_ADJUSTMENT)("$id", (fixture) => {
     const lines = fixture.lines.map(([quantity, unitPrice]) => ({
       lineTotal: lineAmount(quantity, cents(unitPrice)),
     }));
+
     expect(lines.map((line) => line.lineTotal)).toEqual(
       fixture.lines.map(([, , total]) => cents(total)),
     );
+
     const adjustments = [fixture.tax, ...fixture.adjustments]
       .filter((amount) => amount !== 0)
       .map((amount) => ({ amount: cents(amount) }));
+
     const total = fixture.payments.map(cents).reduce((a, b) => a + b, 0);
     const totals = receiptTotals({ lines, adjustments, payments: [{ amount: total }], total });
     expect(totals.itemsTotal).toBe(cents(fixture.subtotal));
@@ -178,33 +178,40 @@ describe("the receipt arithmetic fixture", () => {
   });
 
   describe("through create_receipt", () => {
-    let s: ReturnType<typeof scratch>;
-    beforeEach(() => {
-      s = scratch();
-    });
-    afterEach(() => s.dispose());
+    let s: Scratch;
+    beforeEach(() =>
+      Effect.gen(function* setUp() {
+        s = yield* scratch;
+      }),
+    );
 
-    it.each(FIXTURE)("$id", async (fixture) => {
-      const { receipt } = await s.call("create_receipt", {
-        date: "2026-10-10",
-        total: fixture.payments.map(cents).reduce((a, b) => a + b, 0),
-        lines: fixture.lines.map(([quantity, unitPrice], index) => ({
-          text: `line ${index}`,
-          quantity,
-          unitPrice: cents(unitPrice),
-        })),
-        adjustments: [
-          ...(fixture.tax === 0 ? [] : [{ kind: "tax", amount: cents(fixture.tax) }]),
-          ...fixture.adjustments.map((amount) => ({ kind: "other", amount: cents(amount) })),
-        ],
-      });
-      expect(receipt.status).toMatchObject({
-        itemsTotal: cents(fixture.subtotal),
-        expectedTotal: cents(fixture.expectedTotal),
-        difference: cents(fixture.difference),
-        balanced: fixture.tolerated,
-      });
-    });
+    it.effect.each(RECEIPTS_PROJECT_ARITHMETIC_IN_DOLLARS_TAX_AS_ADJUSTMENT)("$id", (fixture) =>
+      Effect.gen(function* body() {
+        const { receipt } = yield* s.call("create_receipt", {
+          date: "2026-10-10",
+          total: fixture.payments.map(cents).reduce((a, b) => a + b, 0),
+          lines: fixture.lines.map(([quantity, unitPrice], index) => ({
+            text: `line ${index}`,
+            quantity,
+            unitPrice: cents(unitPrice),
+          })),
+          adjustments: [
+            ...(fixture.tax === 0 ? [] : [{ kind: "tax" as const, amount: cents(fixture.tax) }]),
+            ...fixture.adjustments.map((amount) => ({
+              kind: "other" as const,
+              amount: cents(amount),
+            })),
+          ],
+        });
+
+        expect(receipt.status).toMatchObject({
+          itemsTotal: cents(fixture.subtotal),
+          expectedTotal: cents(fixture.expectedTotal),
+          difference: cents(fixture.difference),
+          balanced: fixture.tolerated,
+        });
+      }),
+    );
   });
 });
 
@@ -240,6 +247,12 @@ describe("allocation", () => {
     expect(allocate(5, [100, -100]).reduce((a, b) => a + b, 0)).toBe(5);
   });
 });
+const line = (quantity: number, unit: any, lineTotal: number, packSize: number | null = null) => ({
+  quantity,
+  unit,
+  lineTotal,
+  packSize,
+});
 
 describe("units and price normalisation", () => {
   it("converts within a dimension only", () => {
@@ -248,19 +261,6 @@ describe("units and price normalisation", () => {
     expect(convertQuantity(1, "l", "ml")).toBe(1000);
     expect(convertQuantity(1, "kg", "l")).toBeNull();
   });
-
-  const line = (
-    quantity: number,
-    unit: any,
-    lineTotal: number,
-    packSize: number | null = null,
-  ) => ({
-    quantity,
-    unit,
-    lineTotal,
-    packSize,
-  });
-
   it("measures weighed lines, counted lines with a size, and packs", () => {
     const perKg = { unit: "kg" as const, size: null, sizeUnit: null };
     expect(pricePerBase(line(0.5, "kg", 150), perKg)).toBe(300);
@@ -298,8 +298,10 @@ describe("match scores", () => {
 
   it("prefers exact amounts, near days and the same payee", () => {
     expect(scoreMatch(receipt, candidate)).toMatchObject({ score: 1, amount: "exact", payee: 1 });
-    expect(scoreMatch(receipt, { ...candidate, days: 5 })!.score).toBeLessThan(1);
-    expect(scoreMatch(receipt, { ...candidate, payeeId: null, payeeNames: [] })!.score).toBe(0.75);
+    expect(present(scoreMatch(receipt, { ...candidate, days: 5 })).score).toBeLessThan(1);
+    expect(
+      present(scoreMatch(receipt, { ...candidate, payeeId: null, payeeNames: [] })).score,
+    ).toBe(0.75);
   });
 
   it("allows a tip of up to 30% and nothing else", () => {
@@ -319,7 +321,7 @@ describe("match scores", () => {
 });
 
 describe("split plans", () => {
-  const lines = (...pairs: Array<[string | null, number]>) =>
+  const lines = (...pairs: [string | null, number][]) =>
     pairs.map(([budgetCategoryId, lineTotal]) => ({ budgetCategoryId, lineTotal }));
 
   it("spreads adjustments and a tip over categories, exact to the bank's amount", () => {
@@ -331,8 +333,13 @@ describe("split plans", () => {
       remainderCategory: null,
       currentCategory: undefined,
     });
+
     expect(plan).toMatchObject({ ok: true, spread: true, remainder: null });
-    if (!plan.ok) return;
+
+    if (!plan.ok) {
+      return;
+    }
+
     expect(plan.splits).toEqual([
       { categoryId: "food", amount: 814 },
       { categoryId: "home", amount: 386 },
@@ -364,6 +371,7 @@ describe("split plans", () => {
       remainderCategory: null,
       currentCategory: null,
     });
+
     expect(plan.ok).toBe(false);
   });
 });

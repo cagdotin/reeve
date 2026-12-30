@@ -1,19 +1,22 @@
-import { catalog, type OperationName } from "@reeve/contract/catalog";
+import { Effect } from "effect";
+import { catalog } from "@reeve/contract/catalog";
+import type { OperationName } from "@reeve/contract/catalog";
 import { addMonths } from "@reeve/contract/rules";
-import fc from "fast-check";
-import { THIS_MONTH, type World } from "./world.ts";
+import * as fc from "fast-check";
+import { THIS_MONTH } from "./world.ts";
+import type { World } from "./world.ts";
+import { present } from "../helpers.ts";
+import type { OperationFailure } from "../helpers.ts";
 
-/** Everything a step may name, in order of first sight. Ids that died stay: naming one is refused. */
 export interface Pools {
-  readonly accounts: Array<string>;
-  readonly categories: Array<string>;
-  readonly groups: Array<string>;
-  readonly payees: Array<string>;
-  readonly transactions: Array<string>;
-  readonly rules: Array<string>;
-  readonly schedules: Array<string>;
-  /** The system accounts, which only journal entries and a transfer's category reach. */
-  readonly system: Array<string>;
+  readonly accounts: string[];
+  readonly categories: string[];
+  readonly groups: string[];
+  readonly payees: string[];
+  readonly transactions: string[];
+  readonly rules: string[];
+  readonly schedules: string[];
+  readonly system: string[];
 }
 
 export const emptyPools = (): Pools => ({
@@ -27,43 +30,55 @@ export const emptyPools = (): Pools => ({
   system: [],
 });
 
-const remember = (pool: Array<string>, id: unknown) => {
-  if (typeof id === "string" && !pool.includes(id)) pool.push(id);
+const remember = (pool: string[], id: unknown) => {
+  if (typeof id === "string" && !pool.includes(id)) {
+    pool.push(id);
+  }
 };
 
-/** An entity by index, so a sequence shrinks without carrying ids; a stale or empty pool refuses. */
-const pick = (pool: ReadonlyArray<string>, ref: number) =>
-  pool.length === 0 ? "nothing-here" : pool[ref % pool.length]!;
-/** An entity other than `other`, unless it is the only one. */
-const pickOther = (pool: ReadonlyArray<string>, ref: number, other: string) => {
+const pick = (pool: readonly string[], ref: number) =>
+  pool.length === 0 ? "nothing-here" : present(pool[ref % pool.length]);
+
+const pickOther = (pool: readonly string[], ref: number, other: string) => {
   const chosen = pick(pool, ref);
+
   return chosen === other ? pick(pool, ref + 1) : chosen;
 };
-const pickAll = (pool: ReadonlyArray<string>, refs: ReadonlyArray<number>) =>
+
+const pickAll = (pool: readonly string[], refs: readonly number[]) =>
   refs.map((ref) => pick(pool, ref));
-/** An entity, or now and then one that never was, for the steps that have to refuse it. */
-const pickOrMissing = (pool: ReadonlyArray<string>, ref: number) =>
+
+const pickOrMissing = (pool: readonly string[], ref: number) =>
   ref % 5 === 4 ? "never-was" : pick(pool, ref);
 
 const ref = fc.nat({ max: 63 });
-/** Half the time nothing. */
-const maybe = <A>(arbitrary: fc.Arbitrary<A>) => fc.option(arbitrary, { nil: undefined, freq: 2 });
+
+const halfTheTimeAbsent = <A>(arbitrary: fc.Arbitrary<A>) =>
+  fc.option(arbitrary, { nil: undefined, freq: 2 });
+
 const refs = fc.array(ref, { minLength: 1, maxLength: 3 });
+
 const flag = fc.boolean();
+
 const label = fc.constantFrom("Rewe", "Aldi", "Shell", "Rent", "Broker");
+
 const text = fc.constantFrom("note", "coffee", "#tag");
+
 const amount = fc.oneof(
   { weight: 3, arbitrary: fc.constantFrom(-1000, -500, 500, 1000) },
   { weight: 1, arbitrary: fc.integer({ min: -50_000, max: 50_000 }) },
 );
+
 const positive = fc.oneof(fc.constantFrom(500, 1000), fc.integer({ min: 0, max: 50_000 }));
+
 const pad = (value: number) => String(value).padStart(2, "0");
+
 const month = fc.integer({ min: -3, max: 3 }).map((offset) => addMonths(THIS_MONTH, offset));
+
 const date = fc
   .tuple(month, fc.integer({ min: 1, max: 28 }))
   .map(([at, day]) => `${at}-${pad(day)}`);
 
-/** The other side of a register line. */
 const line = fc.oneof(
   { weight: 1, arbitrary: fc.constant({ to: "nothing" as const }) },
   { weight: 3, arbitrary: fc.record({ to: fc.constant("category" as const), category: ref }) },
@@ -72,33 +87,42 @@ const line = fc.oneof(
     arbitrary: fc.record({
       to: fc.constant("transfer" as const),
       account: ref,
-      category: maybe(ref),
+      category: halfTheTimeAbsent(ref),
     }),
   },
 );
+
 type Line = typeof line extends fc.Arbitrary<infer A> ? A : never;
 
 const lineInput = (pools: Pools, each: Line, from: string) => {
-  if (each.to === "category") return { category: categoryOf(pools, each.category) };
-  if (each.to === "transfer")
+  if (each.to === "category") {
+    return { category: categoryOrNowAndThenASystemAccount(pools, each.category) };
+  }
+
+  if (each.to === "transfer") {
     return {
       transferAccount: pickOther(pools.accounts, each.account, from),
-      ...(each.category === undefined ? {} : { category: categoryOf(pools, each.category) }),
+      ...(each.category === undefined
+        ? {}
+        : { category: categoryOrNowAndThenASystemAccount(pools, each.category) }),
     };
+  }
+
   return {};
 };
 
-/** Mostly the book's categories; now and then a system account, which should be refused. */
-const categoryOf = (pools: Pools, at: number) =>
+const categoryOrNowAndThenASystemAccount = (pools: Pools, at: number) =>
   at % 8 === 7 && pools.system.length > 0 ? pick(pools.system, at) : pick(pools.categories, at);
 
 const splits = fc.array(fc.record({ amount, line }), { minLength: 2, maxLength: 3 });
+
 type Splits = typeof splits extends fc.Arbitrary<infer A> ? A : never;
+
 const splitsInput = (pools: Pools, lines: Splits, from: string) =>
   lines.map((each) => ({ amount: each.amount, ...lineInput(pools, each.line, from) }));
+
 const total = (lines: Splits) => lines.reduce((sum, each) => sum + each.amount, 0);
 
-/** Any account of the ledger, as a journal entry may post to. */
 const ledgerAccount = (pools: Pools, at: number) =>
   pick([...pools.accounts, ...pools.categories, ...pools.system], at);
 
@@ -114,15 +138,19 @@ const postingLines = fc.array(
   }),
   { minLength: 2, maxLength: 4 },
 );
+
 type PostingLines = typeof postingLines extends fc.Arbitrary<infer A> ? A : never;
-/** Postings that sum to zero, the last taking up the difference. */
+
 const balancedPostings = (pools: Pools, lines: PostingLines) => {
   const rest = lines.slice(1).reduce((sum, each) => sum + each.amount, 0);
+
   return lines.map((each, index) => ({
     account: ledgerAccount(pools, each.account),
     amount: index === 0 ? -rest : each.amount,
     cleared: each.cleared,
-    ...(each.category === undefined ? {} : { category: categoryOf(pools, each.category) }),
+    ...(each.category === undefined
+      ? {}
+      : { category: categoryOrNowAndThenASystemAccount(pools, each.category) }),
   }));
 };
 
@@ -146,9 +174,10 @@ const condition = fc.oneof(
     value: flag,
   }),
 );
+
 type Condition = typeof condition extends fc.Arbitrary<infer A> ? A : never;
 
-const poolOf = (pools: Pools, field: string): ReadonlyArray<string> =>
+const poolOf = (pools: Pools, field: string): readonly string[] =>
   field === "payee"
     ? pools.payees
     : field === "category"
@@ -174,17 +203,25 @@ const action = fc.oneof(
   { weight: 1, arbitrary: fc.record({ op: fc.constant("delete-transaction") }) },
   { weight: 1, arbitrary: fc.record({ op: fc.constant("split"), ref }) },
 );
+
 type Action = typeof action extends fc.Arbitrary<infer A> ? A : never;
 
-const actionInputs = (pools: Pools, each: Action): Array<Record<string, unknown>> => {
+const actionInputs = (pools: Pools, each: Action): Record<string, unknown>[] => {
   if ("set" in each) {
     const value =
       "ref" in each ? pick(poolOf(pools, each.set), each.ref) : (each as { value: unknown }).value;
+
     return [{ op: "set", field: each.set, value }];
   }
-  if (each.op === "append-notes")
+
+  if (each.op === "append-notes") {
     return [{ op: each.op, value: (each as { value: string }).value }];
-  if (each.op === "delete-transaction") return [{ op: each.op }];
+  }
+
+  if (each.op === "delete-transaction") {
+    return [{ op: each.op }];
+  }
+
   return [
     { op: "set-split-amount", splitIndex: 1, method: "remainder" },
     {
@@ -201,14 +238,15 @@ const rulePart = fc.record({
   actions: fc.array(action, { minLength: 1, maxLength: 2 }),
   conditionsOp: fc.constantFrom("and", "or"),
 });
+
 type RulePart = typeof rulePart extends fc.Arbitrary<infer A> ? A : never;
+
 const ruleInput = (pools: Pools, rule: RulePart) => ({
   conditions: rule.conditions.map((each) => conditionInput(pools, each)),
   actions: rule.actions.flatMap((each) => actionInputs(pools, each)),
   conditionsOp: rule.conditionsOp,
 });
 
-/** What a step's interpreter sees. */
 export interface Context {
   readonly world: World;
   readonly pools: Pools;
@@ -216,15 +254,13 @@ export interface Context {
 
 type Result = any;
 
-/** One kind of step: how to draw it and how to run it. Its key is the operation it calls. */
 interface StepKind<A> {
   readonly weight: number;
   readonly draw: fc.Arbitrary<A>;
   readonly input: (
     args: A,
     context: Context,
-  ) => Record<string, unknown> | Promise<Record<string, unknown>>;
-  /** Adds what the operation made to the pools. */
+  ) => Record<string, unknown> | Effect.Effect<Record<string, unknown>, OperationFailure>;
   readonly made?: (result: Result, pools: Pools, args: A) => void;
 }
 
@@ -235,44 +271,62 @@ const madeTransaction = (result: Result, pools: Pools) => {
   remember(pools.payees, result?.payeeId);
 };
 
-/** A transaction's postings on the accounts of the register, the sides it can be edited from. */
-const sidesOf = (tx: Result, pools: Pools): Array<string> =>
+const sidesOf = (tx: Result, pools: Pools): string[] =>
   tx.postings
     .map((posting: Result) => posting.accountId)
     .filter((id: string) => pools.accounts.includes(id));
 
-const readTransaction = ({ world }: Context, id: string): Promise<Result> =>
-  world.call("get_transaction", { id }).catch(() => null);
+const readTransaction = ({ world }: Context, id: string): Effect.Effect<Result> =>
+  world.call("get_transaction", { id }).pipe(Effect.orElseSucceed(() => null));
 
-/** Adds transactions an operation made without naming them in its result. */
-export const allTransactions = async ({ world, pools }: Context) => {
-  const { rows } = await world.call("list_transactions", { limit: 100_000 });
-  for (const row of rows) remember(pools.transactions, row.transactionId);
-};
+export const allTransactions = Effect.fnUntraced(function* allTransactions({
+  world,
+  pools,
+}: Context) {
+  const { rows } = yield* world.call("list_transactions", { limit: 100_000 });
 
-/** Two transactions that can merge, sharing an account and amount, looking from `from` on. */
-const twinsFrom = async (context: Context, from: number) => {
+  for (const row of rows) {
+    remember(pools.transactions, row.transactionId);
+  }
+});
+
+const mergeableTwinsFrom = Effect.fnUntraced(function* mergeableTwinsFrom(
+  context: Context,
+  from: number,
+) {
   const { accounts, transactions } = context.pools;
   const firstWith = new Map<string, string>();
+
   for (const [index] of transactions.entries()) {
-    const id = transactions[(from + index) % transactions.length]!;
-    const tx = await readTransaction(context, id);
+    const id = present(transactions[(from + index) % transactions.length]);
+    const tx = yield* readTransaction(context, id);
+
     for (const posting of tx?.postings ?? []) {
-      if (!accounts.includes(posting.accountId)) continue;
+      if (!accounts.includes(posting.accountId)) {
+        continue;
+      }
+
       const key = `${posting.accountId}:${posting.amount}`;
       const twin = firstWith.get(key);
-      if (twin !== undefined && twin !== id) return { keep: twin, drop: id };
+
+      if (twin !== undefined && twin !== id) {
+        return { keep: twin, drop: id };
+      }
+
       firstWith.set(key, id);
     }
   }
-  return null;
-};
 
-/** Where SETUP's transactions land in the pool: what a random index would rarely hit in a run. */
-const MARKED_TRANSFERS = [4, 5];
+  return null;
+});
+
+const MARKED_TRANSFER_POOL_INDICES = [4, 5];
+
 const COPIES = 6;
+
 const BOTH_RECONCILED = 0;
-const markedTransfer = fc.constantFrom(...MARKED_TRANSFERS);
+
+const markedTransfer = fc.constantFrom(...MARKED_TRANSFER_POOL_INDICES);
 
 const edit = fc.oneof(
   { weight: 3, arbitrary: fc.record({ edit: fc.constant("amount" as const), amount }) },
@@ -307,36 +361,52 @@ const edit = fc.oneof(
     }),
   },
 );
+
 type Edit = typeof edit extends fc.Arbitrary<infer A> ? A : never;
 
 const editInput = (each: Edit, pools: Pools, tx: Result, side: string) => {
-  const current: Array<Result> = tx?.postings ?? [];
+  const current: Result[] = tx?.postings ?? [];
+
   const asInput = (posting: Result) => ({
     account: posting.accountId,
     amount: posting.amount,
     ...(posting.categoryId === null ? {} : { category: posting.categoryId }),
   });
+
   switch (each.edit) {
-    case "amount":
+    case "amount": {
       return { account: side, amount: each.amount };
-    case "category":
+    }
+
+    case "category": {
       return {
         account: side,
-        category: each.category === null ? null : categoryOf(pools, each.category),
+        category:
+          each.category === null ? null : categoryOrNowAndThenASystemAccount(pools, each.category),
       };
-    case "cleared":
+    }
+
+    case "cleared": {
       return { account: side, cleared: each.cleared };
-    case "transfer":
+    }
+
+    case "transfer": {
       return { account: side, transferAccount: pickOther(pools.accounts, each.account, side) };
-    case "splits":
+    }
+
+    case "splits": {
       return {
         account: side,
         amount: total(each.splits),
         splits: splitsInput(pools, each.splits, side),
       };
-    case "postings":
+    }
+
+    case "postings": {
       return { postings: balancedPostings(pools, each.postingLines) };
-    case "same-postings":
+    }
+
+    case "same-postings": {
       return {
         postings: current.map((posting, index) => ({
           ...asInput(posting),
@@ -346,20 +416,26 @@ const editInput = (each: Edit, pools: Pools, tx: Result, side: string) => {
             (index === 0 ? each.shift : index === current.length - 1 ? -each.shift : 0),
         })),
       };
-    case "no-postings":
+    }
+
+    case "no-postings": {
       return { postings: [] };
-    case "one-posting":
+    }
+
+    case "one-posting": {
       return { postings: current.slice(0, 1).map(asInput) };
-    case "header":
+    }
+
+    case "header": {
       return {
         ...(each.date === undefined ? {} : { date: each.date }),
         ...(each.payee === undefined ? {} : { payee: each.payee }),
         ...(each.notes === undefined ? {} : { notes: each.notes }),
       };
+    }
   }
 };
 
-/** Every operation the generator calls. The coverage report reads its keys against the catalog. */
 export const STEP_KINDS = {
   create_account: kind({
     weight: 3,
@@ -371,7 +447,9 @@ export const STEP_KINDS = {
       date,
     }),
     input: (args) => args,
-    made: (result, pools) => remember(pools.accounts, result.id),
+    made: (result, pools) => {
+      remember(pools.accounts, result.id);
+    },
   }),
   update_account: kind({
     weight: 2,
@@ -411,23 +489,26 @@ export const STEP_KINDS = {
       off: fc.oneof(fc.constant(0), fc.constant(0), amount),
       adjust: flag,
     }),
-    input: async ({ account, off, adjust }, { world, pools }) => {
+    input: Effect.fnUntraced(function* input({ account, off, adjust }, { world, pools }) {
       const id = pick(pools.accounts, account);
-      const accounts = await world.call("list_accounts", { closed: true });
+      const accounts = yield* world.call("list_accounts", { closed: true });
       const cleared = accounts.find((each: Result) => each.id === id)?.cleared ?? 0;
+
       return { id, balance: cleared + off, adjust };
-    },
+    }),
   }),
 
   create_category_group: kind({
     weight: 1,
     draw: fc.record({ name: label, isIncome: flag }),
     input: (args) => args,
-    made: (result, pools) => remember(pools.groups, result.id),
+    made: (result, pools) => {
+      remember(pools.groups, result.id);
+    },
   }),
   delete_category_group: kind({
     weight: 1,
-    draw: fc.record({ group: ref, transfer: maybe(ref) }),
+    draw: fc.record({ group: ref, transfer: halfTheTimeAbsent(ref) }),
     input: ({ group, transfer }, { pools }) => ({
       id: pick(pools.groups, group),
       ...(transfer === undefined ? {} : { transferCategory: pick(pools.categories, transfer) }),
@@ -435,12 +516,14 @@ export const STEP_KINDS = {
   }),
   create_category: kind({
     weight: 2,
-    draw: fc.record({ name: label, group: ref, parent: maybe(ref) }),
+    draw: fc.record({ name: label, group: ref, parent: halfTheTimeAbsent(ref) }),
     input: ({ name, group, parent }, { pools }) =>
       parent === undefined
         ? { name, groupId: pick(pools.groups, group) }
         : { name, parent: pick(pools.categories, parent) },
-    made: (result, pools) => remember(pools.categories, result.id),
+    made: (result, pools) => {
+      remember(pools.categories, result.id);
+    },
   }),
   update_category: kind({
     weight: 1,
@@ -454,8 +537,8 @@ export const STEP_KINDS = {
     weight: 1,
     draw: fc.record({
       category: ref,
-      group: maybe(ref),
-      parent: maybe(ref),
+      group: halfTheTimeAbsent(ref),
+      parent: halfTheTimeAbsent(ref),
     }),
     input: ({ category, group, parent }, { pools }) => ({
       id: pick(pools.categories, category),
@@ -465,7 +548,7 @@ export const STEP_KINDS = {
   }),
   delete_category: kind({
     weight: 2,
-    draw: fc.record({ category: ref, transfer: maybe(ref) }),
+    draw: fc.record({ category: ref, transfer: halfTheTimeAbsent(ref) }),
     input: ({ category, transfer }, { pools }) => ({
       id: pick(pools.categories, category),
       ...(transfer === undefined ? {} : { transferCategory: pick(pools.categories, transfer) }),
@@ -476,7 +559,9 @@ export const STEP_KINDS = {
     weight: 1,
     draw: label,
     input: (name) => ({ name }),
-    made: (result, pools) => remember(pools.payees, result.id),
+    made: (result, pools) => {
+      remember(pools.payees, result.id);
+    },
   }),
   update_payee: kind({
     weight: 1,
@@ -514,7 +599,7 @@ export const STEP_KINDS = {
       ),
     }),
     input: ({ date: day, account, payee, cleared, entry }, { pools }) => {
-      if ("crossing" in entry)
+      if ("crossing" in entry) {
         return {
           date: day,
           account: pools.accounts[0],
@@ -527,7 +612,10 @@ export const STEP_KINDS = {
               ? pick(pools.system, entry.crossing)
               : pick(pools.categories, entry.crossing),
         };
+      }
+
       const from = pick(pools.accounts, account);
+
       return {
         date: day,
         account: from,
@@ -567,12 +655,13 @@ export const STEP_KINDS = {
       side: ref,
       edit,
     }),
-    input: async ({ transaction, side, edit: each }, context) => {
+    input: Effect.fnUntraced(function* input({ transaction, side, edit: each }, context) {
       const id = pick(context.pools.transactions, transaction);
-      const tx = await readTransaction(context, id);
+      const tx = yield* readTransaction(context, id);
       const sides = tx === null ? [] : sidesOf(tx, context.pools);
+
       return { id, ...editInput(each, context.pools, tx, pick(sides, side)) };
-    },
+    }),
   }),
   update_transactions: kind({
     weight: 2,
@@ -589,7 +678,9 @@ export const STEP_KINDS = {
     input: ({ transactions, account, change }, { pools }) => ({
       ids: pickAll(pools.transactions, transactions),
       account: pick(pools.accounts, account),
-      ...("category" in change ? { category: categoryOf(pools, change.category) } : change),
+      ...("category" in change
+        ? { category: categoryOrNowAndThenASystemAccount(pools, change.category) }
+        : change),
     }),
   }),
   delete_transactions: kind({
@@ -605,7 +696,9 @@ export const STEP_KINDS = {
     draw: refs,
     input: (transactions, { pools }) => ({ ids: pickAll(pools.transactions, transactions) }),
     made: (result, pools) => {
-      for (const each of result) remember(pools.transactions, each.id);
+      for (const each of result) {
+        remember(pools.transactions, each.id);
+      }
     },
   }),
   merge_transactions: kind({
@@ -618,13 +711,18 @@ export const STEP_KINDS = {
       drop: ref,
       twin: fc.constantFrom(true, true, true, false),
     }),
-    input: async ({ keep, drop, twin }, context) => {
+    input: Effect.fnUntraced(function* input({ keep, drop, twin }, context) {
       const { pools } = context;
-      const twins = twin ? await twinsFrom(context, keep) : null;
-      if (twins !== null) return twins;
+      const twins = twin ? yield* mergeableTwinsFrom(context, keep) : null;
+
+      if (twins !== null) {
+        return twins;
+      }
+
       const kept = pick(pools.transactions, keep);
+
       return { keep: kept, drop: pickOther(pools.transactions, drop, kept) };
-    },
+    }),
   }),
 
   set_budget: kind({
@@ -690,7 +788,7 @@ export const STEP_KINDS = {
     draw: fc.record({
       month,
       action: fc.constantFrom("copy-last", "set-zero", "average-3", "set-to-spent"),
-      category: maybe(ref),
+      category: halfTheTimeAbsent(ref),
     }),
     input: ({ category, ...args }, { pools }) => ({
       ...args,
@@ -776,17 +874,19 @@ export const STEP_KINDS = {
     weight: 1,
     draw: fc.record({ to: ref, from: text }),
     input: ({ to, from }, { pools }) => ({ to: pick(pools.payees, to), fromNames: [from] }),
-    made: (result, pools) => remember(pools.rules, result.id),
+    made: (result, pools) => {
+      remember(pools.rules, result.id);
+    },
   }),
 
   create_schedule: kind({
     weight: 3,
     draw: fc.record({
-      payee: maybe(label),
+      payee: halfTheTimeAbsent(label),
       account: ref,
       amount,
       date,
-      category: maybe(ref),
+      category: halfTheTimeAbsent(ref),
       postsTransaction: flag,
     }),
     input: ({ payee, account, category, ...args }, { pools }) => ({
@@ -802,7 +902,7 @@ export const STEP_KINDS = {
   }),
   update_schedule: kind({
     weight: 1,
-    draw: fc.record({ at: ref, amount: maybe(amount), date: maybe(date) }),
+    draw: fc.record({ at: ref, amount: halfTheTimeAbsent(amount), date: halfTheTimeAbsent(date) }),
     input: ({ at, amount: size, date: day }, { pools }) => ({
       id: pick(pools.schedules, at),
       ...(size === undefined ? {} : { amount: size }),
@@ -846,8 +946,8 @@ export const STEP_KINDS = {
         fc.record({
           date,
           amount,
-          payee: maybe(label),
-          importedId: maybe(fc.constantFrom("bank-1", "bank-2", "bank-3")),
+          payee: halfTheTimeAbsent(label),
+          importedId: halfTheTimeAbsent(fc.constantFrom("bank-1", "bank-2", "bank-3")),
           cleared: flag,
         }),
         { minLength: 1, maxLength: 3 },
@@ -869,12 +969,12 @@ export const STEP_KINDS = {
 } satisfies Partial<Record<OperationName, StepKind<any>>>;
 
 export type StepOp = keyof typeof STEP_KINDS;
+
 export interface Step {
   readonly op: StepOp;
   readonly args: unknown;
 }
 
-/** The operations `allTransactions` follows. */
 export const refreshTransactionsAfter: ReadonlySet<string> = new Set([
   "reconcile_account",
   "close_account",
@@ -892,8 +992,7 @@ export const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
   })),
 );
 
-/** The book every sequence starts on, through operations as any other step. */
-export const SETUP: ReadonlyArray<Step> = [
+export const SETUP: readonly Step[] = [
   {
     op: "create_account",
     args: { name: "Checking", type: "asset", onBudget: true, balance: 100_000, date: "2026-05-01" },
@@ -960,9 +1059,9 @@ export const SETUP: ReadonlyArray<Step> = [
     },
   },
   { op: "post_schedule_transaction", args: { at: 0, today: false } },
-  // Transfers whose far side a person marked: reconciled, then only cleared.
-  ...[-2000, -3000].flatMap((size, index): Array<Step> => {
-    const transfer = MARKED_TRANSFERS[index]!;
+  ...[-2000, -3000].flatMap((size, index): Step[] => {
+    const transfer = present(MARKED_TRANSFER_POOL_INDICES[index]);
+
     return [
       {
         op: "create_transaction",
@@ -982,7 +1081,6 @@ export const SETUP: ReadonlyArray<Step> = [
         : []),
     ];
   }),
-  // Two copies of one purchase, one uncategorized, for a merge to bring together.
   {
     op: "create_transaction",
     args: {
@@ -1001,7 +1099,6 @@ export const SETUP: ReadonlyArray<Step> = [
       entry: { amount: -700, line: { to: "category", category: 2 } },
     },
   },
-  // A habit with Aldi, and a rule for every other payee that learning must leave alone.
   ...[0, 1].map((): Step => ({
     op: "create_transaction",
     args: {
@@ -1023,7 +1120,6 @@ export const SETUP: ReadonlyArray<Step> = [
       recategorize: false,
     },
   },
-  // An empty account with a rule and a note, which closing it has to take along.
   {
     op: "create_account",
     args: { name: "Empty", type: "asset", onBudget: true, balance: 0, date: "2026-05-01" },
@@ -1046,9 +1142,9 @@ const writes = Object.entries(catalog).flatMap(([name, operation]) =>
   operation.readonly ? [] : [name],
 );
 
-/** The catalog's write operations against the generator's; nothing else keeps this list. */
 export const coverage = () => {
   const generated = new Set<string>(Object.keys(STEP_KINDS));
+
   return {
     writes,
     covered: writes.filter((name) => generated.has(name)),

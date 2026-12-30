@@ -25,27 +25,7 @@ import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 
-export const Route = createFileRoute("/reports/tags")({
-  component: TagsPage,
-});
-
-/** Tag colours to pick from, as Actual's swatches. */
-const SWATCHES = [...CHART_SERIES.light, "#66635d"];
-
-function TagChip({ tag }: { tag: Pick<Tag, "tag" | "color"> }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-xs font-medium">
-      <span
-        aria-hidden
-        className="size-2 rounded-full"
-        style={{ backgroundColor: tag.color ?? "var(--muted-foreground)" }}
-      />
-      #{tag.tag}
-    </span>
-  );
-}
-
-function TagsPage() {
+const TagsPage = () => {
   const { id: book } = useBook();
   const tags = useQuery(bookQuery(book, "list_tags", {}));
   const discover = useBookMutation(book, "discover_tags");
@@ -56,8 +36,13 @@ function TagsPage() {
 
   const toggle = (id: string) => {
     const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
+
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+
     setSelected(next);
   };
 
@@ -71,7 +56,9 @@ function TagsPage() {
             variant="ghost"
             disabled={tags.data === undefined}
             loading={discover.isPending}
-            onClick={() => discover.mutate({})}
+            onClick={() => {
+              discover.mutate({});
+            }}
           >
             <SparklesIcon />
             Find tags in notes
@@ -79,7 +66,9 @@ function TagsPage() {
           <Button
             variant="ghost"
             disabled={tags.data === undefined}
-            onClick={() => setEditing("new")}
+            onClick={() => {
+              setEditing("new");
+            }}
           >
             <PlusIcon />
             New tag
@@ -95,15 +84,24 @@ function TagsPage() {
           aria-label="Filter tags"
           className="max-w-64"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
         />
         {selected.size > 0 && (
           <Button
             variant="destructive-outline"
             className="ms-auto"
-            onClick={() =>
-              remove.mutate({ ids: [...selected] }, { onSuccess: () => setSelected(new Set()) })
-            }
+            onClick={() => {
+              remove.mutate(
+                { ids: [...selected] },
+                {
+                  onSuccess: () => {
+                    setSelected(new Set());
+                  },
+                },
+              );
+            }}
           >
             <Trash2Icon />
             Delete {selected.size}
@@ -123,6 +121,7 @@ function TagsPage() {
               .toLowerCase()
               .includes(query.trim().toLowerCase()),
           );
+
           return shown.length === 0 ? (
             <TableEmpty>
               Tags are #words in transaction notes. Find the ones your notes use, or add one.
@@ -139,12 +138,16 @@ function TagsPage() {
                 <Checkbox
                   aria-label={`Select #${tag.tag}`}
                   checked={selected.has(tag.id)}
-                  onCheckedChange={() => toggle(tag.id)}
+                  onCheckedChange={() => {
+                    toggle(tag.id);
+                  }}
                 />
                 <button
                   type="button"
                   className="flex w-48 cursor-pointer items-center gap-2 text-left"
-                  onClick={() => setEditing(tag)}
+                  onClick={() => {
+                    setEditing(tag);
+                  }}
                 >
                   <TagChip tag={tag} />
                   {tag.hidden && <Badge variant="outline">Hidden</Badge>}
@@ -158,12 +161,34 @@ function TagsPage() {
           );
         }}
       </QueryBody>
-      <TagDialog tag={editing} onClose={() => setEditing(null)} />
+      <TagDialog
+        tag={editing}
+        onClose={() => {
+          setEditing(null);
+        }}
+      />
     </Page>
   );
-}
+};
 
-function TagDialog({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => void }) {
+export const Route = createFileRoute("/reports/tags")({
+  component: TagsPage,
+});
+
+const SWATCHES = [...CHART_SERIES.light, "#66635d"];
+
+const TagChip = ({ tag }: { tag: Pick<Tag, "tag" | "color"> }) => (
+  <span className="inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-xs font-medium">
+    <span
+      aria-hidden
+      className="size-2 rounded-full"
+      style={{ backgroundColor: tag.color ?? "var(--muted-foreground)" }}
+    />
+    #{tag.tag}
+  </span>
+);
+
+const TagDialog = ({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => void }) => {
   const { id: book } = useBook();
   const create = useBookMutation(book, "create_tag");
   const update = useBookMutation(book, "update_tag");
@@ -173,6 +198,7 @@ function TagDialog({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => v
   const [description, setDescription] = useState("");
   const [hidden, setHidden] = useState(false);
   const [opened, setOpened] = useState<Tag | "new" | null>(null);
+
   if (tag !== opened) {
     setOpened(tag);
     setName(current?.tag ?? "");
@@ -180,29 +206,42 @@ function TagDialog({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => v
     setDescription(current?.description ?? "");
     setHidden(current?.hidden ?? false);
   }
-  const clean = name.trim().replace(/^#/, "");
+
+  const clean = name.trim().replace(/^#/u, "");
+
   return (
-    <Dialog open={tag !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={tag !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
       <DialogPopup className="max-w-md">
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (clean === "") return;
+
+            if (clean === "") {
+              return;
+            }
+
             const fields = {
               color,
               description: description.trim() === "" ? null : description.trim(),
             };
-            if (current)
+
+            if (current) {
               update.mutate(
-                {
-                  id: current.id,
-                  ...(clean !== current.tag ? { tag: clean } : {}),
-                  ...fields,
-                  hidden,
-                },
+                clean === current.tag
+                  ? { id: current.id, ...fields, hidden }
+                  : { id: current.id, tag: clean, ...fields, hidden },
                 { onSuccess: onClose },
               );
-            else create.mutate({ tag: clean, ...fields }, { onSuccess: onClose });
+            } else {
+              create.mutate({ tag: clean, ...fields }, { onSuccess: onClose });
+            }
           }}
         >
           <DialogHeader>
@@ -215,7 +254,9 @@ function TagDialog({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => v
                 autoFocus
                 aria-label="Name"
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                }}
               />
               {current && clean !== current.tag && clean !== "" && (
                 <span className="text-xs text-muted-foreground">
@@ -237,7 +278,9 @@ function TagDialog({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => v
                       color === swatch && "ring-2 ring-ring",
                     )}
                     style={{ backgroundColor: swatch }}
-                    onClick={() => setColor(swatch)}
+                    onClick={() => {
+                      setColor(swatch);
+                    }}
                   />
                 ))}
                 <input
@@ -245,9 +288,17 @@ function TagDialog({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => v
                   aria-label="Custom color"
                   className="size-6 cursor-pointer rounded-full border-0 bg-transparent p-0"
                   value={color ?? "#66635d"}
-                  onChange={(event) => setColor(event.target.value)}
+                  onChange={(event) => {
+                    setColor(event.target.value);
+                  }}
                 />
-                <Button type="button" variant="ghost" onClick={() => setColor(null)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setColor(null);
+                  }}
+                >
                   No color
                 </Button>
               </div>
@@ -257,7 +308,9 @@ function TagDialog({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => v
               <Input
                 aria-label="Description"
                 value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={(event) => {
+                  setDescription(event.target.value);
+                }}
               />
             </div>
             {current && (
@@ -284,4 +337,4 @@ function TagDialog({ tag, onClose }: { tag: Tag | "new" | null; onClose: () => v
       </DialogPopup>
     </Dialog>
   );
-}
+};

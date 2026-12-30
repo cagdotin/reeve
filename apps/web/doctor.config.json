@@ -4,6 +4,31 @@
       {
         "files": ["src/components/markdown-editor/**", "src/components/quick-add/**"],
         "rules": ["react-doctor/prefer-dynamic-import"]
+      },
+      {
+        "files": [
+          "src/components/reports/age-of-money.tsx",
+          "src/components/reports/balance-forecast.tsx",
+          "src/components/reports/budget-analysis.tsx",
+          "src/components/reports/cash-flow.tsx",
+          "src/components/reports/chart-parts.tsx",
+          "src/components/reports/crossover.tsx",
+          "src/components/reports/custom-graphs.tsx",
+          "src/components/reports/item-spending.tsx",
+          "src/components/reports/monte-carlo/graphs.tsx",
+          "src/components/reports/net-worth.tsx",
+          "src/components/reports/sankey.tsx",
+          "src/components/reports/spending.tsx"
+        ],
+        "rules": ["react-doctor/prefer-dynamic-import"]
+      },
+      {
+        "files": ["src/components/liquid-segments.tsx"],
+        "rules": ["react-doctor/no-derived-state-effect"]
+      },
+      {
+        "files": ["src/components/register/import-dialog.tsx"],
+        "rules": ["react-doctor/query-mutation-missing-invalidation"]
       }
     ]
   }

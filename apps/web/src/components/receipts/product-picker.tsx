@@ -11,6 +11,7 @@ import { ScrollArea } from "@reeve/ui/components/scroll-area";
 import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery, run, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { inBackground } from "@/lib/background";
 
 const REASONS = {
   alias: "alias",
@@ -20,12 +21,9 @@ const REASONS = {
   "alias-text": "alias text",
 } as const;
 
-/**
- * A line's product: suggestions for its text first, a search of every product, or a new product.
- * Assigning can remember the text for the store and fill other lines like it.
- */
-export function ProductPicker({ line, payeeId }: { line: ReceiptLine; payeeId: string | null }) {
+export const ProductPicker = ({ line, payeeId }: { line: ReceiptLine; payeeId: string | null }) => {
   const [open, setOpen] = useState(false);
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -39,13 +37,21 @@ export function ProductPicker({ line, payeeId }: { line: ReceiptLine; payeeId: s
         <span className="truncate">{line.product ?? "Product…"}</span>
       </PopoverTrigger>
       <PopoverPopup align="start" className="w-80 *:data-[slot=popover-viewport]:p-0">
-        {open && <PickerPanel line={line} payeeId={payeeId} onDone={() => setOpen(false)} />}
+        {open && (
+          <PickerPanel
+            line={line}
+            payeeId={payeeId}
+            onDone={() => {
+              setOpen(false);
+            }}
+          />
+        )}
       </PopoverPopup>
     </Popover>
   );
-}
+};
 
-function PickerPanel({
+const PickerPanel = ({
   line,
   payeeId,
   onDone,
@@ -53,13 +59,14 @@ function PickerPanel({
   line: ReceiptLine;
   payeeId: string | null;
   onDone: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const [search, setSearch] = useState("");
   const [remember, setRemember] = useState(payeeId !== null);
   const [similar, setSimilar] = useState(true);
   const assign = useBookMutation(book, "assign_line_product");
   const reject = useBookMutation(book, "reject_alias");
+
   const suggestions = useQuery(
     bookQuery(book, "suggest_products", {
       text: line.text,
@@ -68,21 +75,22 @@ function PickerPanel({
       limit: 6,
     }),
   );
+
   const found = useQuery({
     ...bookQuery(book, "list_products", { query: search.trim(), limit: 8 }),
     enabled: search.trim() !== "",
     placeholderData: keepPreviousData,
   });
 
-  const pick = (productId: string | null) =>
+  const pick = (productId: string | null) => {
     assign.mutate(
-      {
-        line: line.id,
-        productId,
-        ...(productId === null ? {} : { remember, applyToSimilar: similar }),
-      },
+      productId === null
+        ? { line: line.id, productId }
+        : { line: line.id, productId, remember, applyToSimilar: similar },
       { onSuccess: onDone },
     );
+  };
+
   const createAndPick = async (name: string) => {
     const product = await run("create_product", {
       book,
@@ -90,8 +98,10 @@ function PickerPanel({
       ...(line.unit === null ? {} : { unit: line.unit }),
       ...(line.itemCategoryId === null ? {} : { itemCategoryId: line.itemCategoryId }),
     });
+
     pick(product.id);
   };
+
   const newName = search.trim() === "" ? line.text.trim() : search.trim();
 
   return (
@@ -103,7 +113,9 @@ function PickerPanel({
           placeholder="Search products"
           aria-label="Search products"
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => {
+            setSearch(event.target.value);
+          }}
         />
       </div>
       <ScrollArea className="max-h-64">
@@ -115,7 +127,11 @@ function PickerPanel({
               </p>
               {(suggestions.data ?? []).map((each) => (
                 <div key={each.productId} className="group/item flex items-center">
-                  <Option onClick={() => pick(each.productId)}>
+                  <Option
+                    onClick={() => {
+                      pick(each.productId);
+                    }}
+                  >
                     <SparklesIcon className="size-3.5 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{each.product}</span>
                     <span className="text-[11px] text-muted-foreground">
@@ -127,9 +143,9 @@ function PickerPanel({
                     variant="ghost"
                     title="Not this product: never suggest it for this text"
                     aria-label={`Not ${each.product}`}
-                    onClick={() =>
-                      reject.mutate({ productId: each.productId, text: line.text, payeeId })
-                    }
+                    onClick={() => {
+                      reject.mutate({ productId: each.productId, text: line.text, payeeId });
+                    }}
                   >
                     <XIcon />
                   </Button>
@@ -141,14 +157,23 @@ function PickerPanel({
             </>
           ) : (
             (found.data?.products ?? []).map((product) => (
-              <Option key={product.id} onClick={() => pick(product.id)}>
+              <Option
+                key={product.id}
+                onClick={() => {
+                  pick(product.id);
+                }}
+              >
                 <BoxIcon className="size-3.5 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">{product.name}</span>
               </Option>
             ))
           )}
           {newName !== "" && (
-            <Option onClick={() => void createAndPick(newName)}>
+            <Option
+              onClick={() => {
+                inBackground(createAndPick(newName));
+              }}
+            >
               <PlusIcon className="size-3.5 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">Create “{newName}”</span>
             </Option>
@@ -165,7 +190,13 @@ function PickerPanel({
           Also set it on other lines like this
         </Label>
         {line.productId !== null && (
-          <Button variant="ghost" className="justify-self-start" onClick={() => pick(null)}>
+          <Button
+            variant="ghost"
+            className="justify-self-start"
+            onClick={() => {
+              pick(null);
+            }}
+          >
             <XIcon />
             Clear product
           </Button>
@@ -173,16 +204,14 @@ function PickerPanel({
       </div>
     </div>
   );
-}
+};
 
-function Option({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] outline-none hover:bg-accent focus-visible:bg-accent"
-    >
-      {children}
-    </button>
-  );
-}
+const Option = ({ onClick, children }: { onClick: () => void; children: React.ReactNode }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] outline-none hover:bg-accent focus-visible:bg-accent"
+  >
+    {children}
+  </button>
+);

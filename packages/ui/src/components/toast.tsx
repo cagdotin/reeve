@@ -1,6 +1,8 @@
 "use client";
 
-import { Toast } from "@base-ui/react/toast";
+import {Toast} from "@base-ui/react/toast";
+
+
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -12,6 +14,8 @@ import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 import { buttonVariants } from "@reeve/ui/components/button";
 
+export { Toast as ToastPrimitive } from "@base-ui/react/toast";
+
 const TOAST_ICONS = {
   error: CircleAlertIcon,
   info: InfoIcon,
@@ -22,15 +26,15 @@ const TOAST_ICONS = {
 
 type SwipeDirection = "up" | "down" | "left" | "right";
 
-type ToastData = {
+interface ToastData {
   rootProps?: Omit<
     React.ComponentProps<typeof Toast.Root>,
     "children" | "className" | "swipeDirection" | "toast"
   >;
   tooltipStyle?: boolean;
-};
+}
 
-function getSwipeDirection(position: ToastPosition): SwipeDirection[] {
+const getSwipeDirection = (position: ToastPosition): SwipeDirection[] => {
   const verticalDirection: SwipeDirection = position.startsWith("top")
     ? "up"
     : "down";
@@ -44,32 +48,36 @@ function getSwipeDirection(position: ToastPosition): SwipeDirection[] {
   }
 
   return ["right", verticalDirection];
-}
+};
 
-function upsertReplayClassName(toast: {
+const upsertReplayClassName = (toast: {
   type?: string | undefined;
   updateKey?: number | undefined;
-}): string | undefined {
+}): string | undefined => {
   const k = toast.updateKey ?? 0;
-  if (k <= 0) return undefined;
+
+  if (k <= 0) {return undefined;}
+
   const isEven = k % 2 === 0;
+
   if (toast.type === "error") {
     return isEven
       ? "animate-toast-error-even motion-reduce:animate-none"
       : "animate-toast-error-odd motion-reduce:animate-none";
   }
+
   return isEven
     ? "animate-toast-success-even motion-reduce:animate-none"
     : "animate-toast-success-odd motion-reduce:animate-none";
-}
+};
 
-function Toasts({
+const Toasts = ({
   position,
   portalProps,
 }: {
   position: ToastPosition;
   portalProps?: React.ComponentProps<typeof Toast.Portal> | undefined;
-}): React.ReactElement {
+}): React.ReactElement => {
   const { toasts } = Toast.useToastManager();
   const swipeDirection = getSwipeDirection(position);
 
@@ -78,10 +86,8 @@ function Toasts({
       <Toast.Viewport
         className={cn(
           "fixed z-60 mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]",
-          // Vertical positioning
           "data-[position*=top]:top-(--toast-inset)",
           "data-[position*=bottom]:bottom-16 md:data-[position*=bottom]:bottom-4",
-          // Horizontal positioning
           "data-[position*=left]:left-(--toast-inset)",
           "data-[position*=right]:right-(--toast-inset)",
           "data-[position*=center]:left-1/2 data-[position*=center]:-translate-x-1/2",
@@ -97,43 +103,32 @@ function Toasts({
               key={toast.id}
               className={cn(
                 "absolute z-[calc(9999-var(--toast-index))] h-(--toast-calc-height) w-full select-none rounded-lg border bg-[color-mix(in_srgb,var(--popover),var(--color-black)_calc(1%*max(0,var(--toast-index,0))))] not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s,background-color_.5s] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-expanded:bg-popover dark:bg-[color-mix(in_srgb,var(--popover),var(--color-black)_calc(6%*max(0,var(--toast-index,0))))] dark:data-expanded:bg-popover dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-                // Base positioning using data-position
                 "data-[position*=right]:right-0 data-[position*=right]:left-auto",
                 "data-[position*=left]:right-auto data-[position*=left]:left-0",
                 "data-[position*=center]:right-0 data-[position*=center]:left-0",
                 "data-[position*=top]:top-0 data-[position*=top]:bottom-auto data-[position*=top]:origin-[50%_calc(50%-50%*min(var(--toast-index,0),1))]",
                 "data-[position*=bottom]:top-auto data-[position*=bottom]:bottom-0 data-[position*=bottom]:origin-[50%_calc(50%+50%*min(var(--toast-index,0),1))]",
-                // Gap fill for hover
                 "after:absolute after:left-0 after:h-[calc(var(--toast-gap)+1px)] after:w-full",
                 "data-[position*=top]:after:top-full",
                 "data-[position*=bottom]:after:bottom-full",
-                // Define some variables
                 "[--toast-calc-height:var(--toast-frontmost-height,var(--toast-height))] [--toast-gap:--spacing(3)] [--toast-peek:--spacing(3)] [--toast-scale:calc(max(0,1-(var(--toast-index)*.1)))] [--toast-shrink:calc(1-var(--toast-scale))]",
-                // Define offset-y variable
                 "data-[position*=top]:[--toast-calc-offset-y:calc(var(--toast-offset-y)+var(--toast-index)*var(--toast-gap)+var(--toast-swipe-movement-y))]",
                 "data-[position*=bottom]:[--toast-calc-offset-y:calc(var(--toast-offset-y)*-1+var(--toast-index)*var(--toast-gap)*-1+var(--toast-swipe-movement-y))]",
-                // Default state transform
                 "data-[position*=top]:transform-[translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)+(var(--toast-index)*var(--toast-peek))+(var(--toast-shrink)*var(--toast-calc-height))))_scale(var(--toast-scale))]",
                 "data-[position*=bottom]:transform-[translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--toast-peek))-(var(--toast-shrink)*var(--toast-calc-height))))_scale(var(--toast-scale))]",
-                // Limited state
                 "data-limited:opacity-0",
-                // Expanded state
                 "data-expanded:h-(--toast-height)",
                 "data-position:data-expanded:transform-[translateX(var(--toast-swipe-movement-x))_translateY(var(--toast-calc-offset-y))]",
-                // Starting and ending animations
                 "motion-safe:data-[position*=top]:data-starting-style:transform-[translateY(calc(-100%-var(--toast-inset)))]",
                 "motion-safe:data-[position*=bottom]:data-starting-style:transform-[translateY(calc(100%+var(--toast-inset)))]",
                 "data-ending-style:opacity-0",
-                // Reduced motion: no travel, fade in and out in place
                 "motion-reduce:data-starting-style:opacity-0 motion-reduce:[transition:opacity_.5s,height_.15s,background-color_.5s]",
-                // Ending animations (direction-aware)
                 "motion-safe:data-[position*=top]:data-ending-style:not-data-limited:not-data-swipe-direction:transform-[translateY(calc(-100%-var(--toast-inset)))]",
                 "motion-safe:data-[position*=bottom]:data-ending-style:not-data-limited:not-data-swipe-direction:transform-[translateY(calc(100%+var(--toast-inset)))]",
                 "data-ending-style:data-[swipe-direction=left]:transform-[translateX(calc(var(--toast-swipe-movement-x)-100%-var(--toast-inset)))_translateY(var(--toast-calc-offset-y))]",
                 "data-ending-style:data-[swipe-direction=right]:transform-[translateX(calc(var(--toast-swipe-movement-x)+100%+var(--toast-inset)))_translateY(var(--toast-calc-offset-y))]",
                 "data-ending-style:data-[swipe-direction=up]:transform-[translateY(calc(var(--toast-swipe-movement-y)-100%-var(--toast-inset)))]",
                 "data-ending-style:data-[swipe-direction=down]:transform-[translateY(calc(var(--toast-swipe-movement-y)+100%+var(--toast-inset)))]",
-                // Ending animations (expanded)
                 "data-expanded:data-ending-style:data-[swipe-direction=left]:transform-[translateX(calc(var(--toast-swipe-movement-x)-100%-var(--toast-inset)))_translateY(var(--toast-calc-offset-y))]",
                 "data-expanded:data-ending-style:data-[swipe-direction=right]:transform-[translateX(calc(var(--toast-swipe-movement-x)+100%+var(--toast-inset)))_translateY(var(--toast-calc-offset-y))]",
                 "data-expanded:data-ending-style:data-[swipe-direction=up]:transform-[translateY(calc(var(--toast-swipe-movement-y)-100%-var(--toast-inset)))]",
@@ -154,16 +149,17 @@ function Toasts({
       </Toast.Viewport>
     </Toast.Portal>
   );
-}
+};
 
-function ToastMessage({
+const ToastMessage = ({
   toast,
 }: {
   toast: Toast.Root.ToastObject
-}): React.ReactElement {
-  const Icon = toast.type
+}): React.ReactElement => {
+  const Icon = (toast.type !== undefined && toast.type !== "")
     ? TOAST_ICONS[toast.type as keyof typeof TOAST_ICONS]
     : null
+
   return (
     <>
       <div className="flex gap-2">
@@ -194,13 +190,13 @@ function ToastMessage({
       )}
     </>
   )
-}
+};
 
-function AnchoredToasts({
+const AnchoredToasts = ({
   portalProps,
 }: {
   portalProps?: React.ComponentProps<typeof Toast.Portal> | undefined;
-}): React.ReactElement {
+}): React.ReactElement => {
   const { toasts } = Toast.useToastManager();
 
   return (
@@ -212,7 +208,7 @@ function AnchoredToasts({
         {toasts.map((toast) => {
           const toastData = toast.data as ToastData | undefined;
           const tooltipStyle = toastData?.tooltipStyle ?? false;
-          const positionerProps = toast.positionerProps;
+          const {positionerProps} = toast;
 
           if (!positionerProps?.anchor) {
             return null;
@@ -254,7 +250,7 @@ function AnchoredToasts({
       </Toast.Viewport>
     </Toast.Portal>
   );
-}
+};
 
 export const toastManager: ReturnType<typeof Toast.createToastManager> =
   Toast.createToastManager();
@@ -275,35 +271,35 @@ export interface ToastProviderProps extends Toast.Provider.Props {
   portalProps?: React.ComponentProps<typeof Toast.Portal> | undefined;
 }
 
-export function ToastProvider({
+export const ToastProvider = ({
   children,
   position = "bottom-right",
   portalProps,
   ...props
-}: ToastProviderProps): React.ReactElement {
-  return (
+}: ToastProviderProps): React.ReactElement => 
+  (
     <Toast.Provider toastManager={toastManager} {...props}>
       {children}
       <Toasts portalProps={portalProps} position={position} />
     </Toast.Provider>
-  );
-}
+  )
+;
 
 export interface AnchoredToastProviderProps extends Toast.Provider.Props {
   portalProps?: React.ComponentProps<typeof Toast.Portal> | undefined;
 }
 
-export function AnchoredToastProvider({
+export const AnchoredToastProvider = ({
   children,
   portalProps,
   ...props
-}: AnchoredToastProviderProps): React.ReactElement {
-  return (
+}: AnchoredToastProviderProps): React.ReactElement => 
+  (
     <Toast.Provider toastManager={anchoredToastManager} {...props}>
       {children}
       <AnchoredToasts portalProps={portalProps} />
     </Toast.Provider>
-  );
-}
+  )
+;
 
-export { Toast as ToastPrimitive };
+

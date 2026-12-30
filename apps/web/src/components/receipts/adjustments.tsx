@@ -14,7 +14,7 @@ import { useBook } from "@/lib/book";
 import { CellInput } from "./cell-input";
 import { CELL_SELECT } from "./line-selects";
 
-const KINDS: ReadonlyArray<{ value: AdjustmentKind; label: string }> = [
+const KINDS: readonly { value: AdjustmentKind; label: string }[] = [
   { value: "tax", label: "Tax" },
   { value: "discount", label: "Discount" },
   { value: "coupon", label: "Coupon" },
@@ -25,19 +25,21 @@ const KINDS: ReadonlyArray<{ value: AdjustmentKind; label: string }> = [
   { value: "other", label: "Other" },
 ];
 
-/** Tax, discounts and the rest, each a kind, a signed amount and what the receipt calls it. */
-export function Adjustments({ receipt }: { receipt: Receipt }) {
+export const Adjustments = ({ receipt }: { receipt: Receipt }) => {
   const { id: book } = useBook();
   const add = useBookMutation(book, "add_receipt_adjustment");
   const update = useBookMutation(book, "update_receipt_adjustment");
   const remove = useBookMutation(book, "delete_receipt_adjustment");
+
   return (
     <div className="min-w-0">
       <div className="flex h-7 items-center gap-2 text-xs text-muted-foreground">
         <span className="flex-1">Adjustments</span>
         <Button
           variant="ghost"
-          onClick={() => add.mutate({ receipt: receipt.id, kind: "tax", amount: 0 })}
+          onClick={() => {
+            add.mutate({ receipt: receipt.id, kind: "tax", amount: 0 });
+          }}
         >
           <PlusIcon />
           Add
@@ -51,7 +53,11 @@ export function Adjustments({ receipt }: { receipt: Receipt }) {
           <Select
             items={KINDS}
             value={adjustment.kind}
-            onValueChange={(kind) => kind !== null && update.mutate({ id: adjustment.id, kind })}
+            onValueChange={(kind) => {
+              if (kind !== null) {
+                update.mutate({ id: adjustment.id, kind });
+              }
+            }}
           >
             <SelectTrigger aria-label="Kind" className={`${CELL_SELECT} w-24 shrink-0`}>
               <SelectValue />
@@ -69,19 +75,21 @@ export function Adjustments({ receipt }: { receipt: Receipt }) {
               label="Description"
               placeholder="As printed"
               value={adjustment.description ?? ""}
-              onCommit={(text) =>
+              onCommit={(text) => {
                 update.mutate({
                   id: adjustment.id,
                   description: text.trim() === "" ? null : text.trim(),
-                })
-              }
+                });
+              }}
             />
           </div>
           <div className="w-22 shrink-0">
             <AmountInput
               label="Amount"
               value={adjustment.amount}
-              onCommit={(amount) => update.mutate({ id: adjustment.id, amount })}
+              onCommit={(amount) => {
+                update.mutate({ id: adjustment.id, amount });
+              }}
             />
           </div>
           <Button
@@ -89,7 +97,9 @@ export function Adjustments({ receipt }: { receipt: Receipt }) {
             variant="ghost"
             aria-label="Delete adjustment"
             className="text-muted-foreground opacity-40 group-hover/adj:opacity-100"
-            onClick={() => remove.mutate({ id: adjustment.id })}
+            onClick={() => {
+              remove.mutate({ id: adjustment.id });
+            }}
           >
             <Trash2Icon />
           </Button>
@@ -102,4 +112,4 @@ export function Adjustments({ receipt }: { receipt: Receipt }) {
       )}
     </div>
   );
-}
+};

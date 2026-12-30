@@ -1,14 +1,23 @@
 import type { OperationName } from "@reeve/contract/catalog";
 import { categoryLevels, formatAmount } from "@reeve/contract/rules";
 import type { OperationSuccess } from "@reeve/engine";
+import { Match } from "effect";
 
 const money = (amount: number) => formatAmount(amount).padStart(14);
+
 const indent = (level: number | undefined) => "  ".repeat(level ?? 0);
 
-/** How `reeve` prints an operation's success when `--json` is not given, line by line. */
-export const renderers: {
-  readonly [K in OperationName]?: (result: OperationSuccess<K>) => ReadonlyArray<string>;
-} = {
+type TransactionRow = OperationSuccess<"list_transactions">["rows"][number];
+
+const counterpartText = (counterpart: TransactionRow["counterpart"]): string =>
+  Match.value(counterpart).pipe(
+    Match.when({ kind: "split" }, ({ count }) => `Split (${count})`),
+    Match.when({ kind: "uncategorized" }, () => "Uncategorized"),
+    Match.when({ kind: "transfer" }, ({ name }) => `→ ${name}`),
+    Match.orElse(({ name }) => name),
+  );
+
+const renderers = {
   list_books: (books) =>
     books.length === 0 ? ["No books"] : books.map((book) => `${book.id.padEnd(24)} ${book.name}`),
   list_accounts: (accounts) =>
@@ -21,6 +30,7 @@ export const renderers: {
   list_categories: (groups) =>
     groups.flatMap((group) => {
       const levels = categoryLevels(group.categories);
+
       return [
         `${group.name}${group.isIncome ? " (income)" : ""}${group.hidden ? " (hidden)" : ""}  ${group.id}`,
         ...group.categories.map(
@@ -33,14 +43,8 @@ export const renderers: {
     payees.map((payee) => `${payee.id}  ${payee.name}  (${payee.transactionCount})`),
   list_transactions: ({ rows, total }) => [
     ...rows.map((row) => {
-      const other =
-        row.counterpart.kind === "split"
-          ? `Split (${row.counterpart.count})`
-          : row.counterpart.kind === "uncategorized"
-            ? "Uncategorized"
-            : row.counterpart.kind === "transfer"
-              ? `→ ${row.counterpart.name}`
-              : row.counterpart.name;
+      const other = counterpartText(row.counterpart);
+
       return `${row.date}  ${(row.payee ?? "").padEnd(24).slice(0, 24)}  ${other.padEnd(22).slice(0, 22)} ${money(row.amount)}${row.balance === null ? "" : money(row.balance)}  ${row.cleared ? "c" : " "}  ${row.transactionId}`;
     }),
     `${rows.length} of ${total}`,
@@ -48,7 +52,8 @@ export const renderers: {
   get_budget: (view) =>
     view.months.flatMap((month) => {
       const byId = new Map(month.categories.map((category) => [category.id, category]));
-      const summary = month.summary;
+      const { summary } = month;
+
       return [
         `${month.month}  ${
           summary.type === "envelope"
@@ -59,13 +64,20 @@ export const renderers: {
         ...view.groups.flatMap((group) => {
           const levels = categoryLevels(group.categories);
           const parents = new Set(group.categories.map((category) => category.parentId));
+
           return [
             group.name,
             ...group.categories.flatMap((category) => {
-              const row = byId.get(category.id)!;
+              const row = byId.get(category.id);
+
+              if (row === undefined) {
+                return [];
+              }
+
               const pad = indent(levels.get(category.id));
               const name = `${pad}${category.name}`.padEnd(28).slice(0, 28);
-              const total = row.total;
+              const { total } = row;
+
               return [
                 `  ${name} ${money(row.budgeted)}${money(row.spent)}${money(row.balance)}${row.carryover ? " →" : ""}`,
                 ...(parents.has(category.id)
@@ -119,9 +131,23 @@ export const renderers: {
           (point) =>
             `${point.date}  ${(point.payee ?? "").padEnd(20).slice(0, 20)} ${String(point.quantity).padStart(7)} ${(point.unit ?? "").padEnd(5)}${money(point.lineTotal)}  ${point.pricePerBase === null ? "-" : `${formatAmount(Math.round(point.pricePerBase))}/${unit}`}`,
         ),
+} satisfies {
+  readonly [K in OperationName]?: (result: OperationSuccess<K>) => readonly string[];
 };
 
-/** A receipt's computed state in a few words. */
+const RENDERERS: ReadonlyMap<string, (result: never) => readonly string[]> = new Map(
+  Object.entries(renderers),
+);
+
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- Connection.run answers with the decoded success of an operation picked by name at runtime, so the result arrives typed unknown.
+export const renderSuccess = (name: string, result: unknown): readonly string[] | undefined => {
+  const render = RENDERERS.get(name);
+
+  // SAFETY: `name` keys both the renderer and the operation that produced `result`, so the result is that renderer's OperationSuccess.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the renderer's parameter type depends on the runtime name.
+  return render === undefined ? undefined : render(result as never);
+};
+
 const receiptFlags = (status: {
   readonly balanced: boolean;
   readonly matched: boolean;

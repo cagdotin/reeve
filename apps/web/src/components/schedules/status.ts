@@ -1,6 +1,5 @@
 import type { ScheduleStatus } from "@reeve/contract/catalog";
 
-/** How each schedule status reads, and its badge. */
 export const STATUS: Record<
   ScheduleStatus,
   { label: string; variant: "error" | "warning" | "info" | "secondary" | "success" | "outline" }

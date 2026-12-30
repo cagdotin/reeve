@@ -5,8 +5,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { BudgetGrid } from "@/components/budget/budget-grid";
-import { useFolding, type Folding } from "@/components/budget/use-folding";
-import { CategoryDialog, type CategoryRequest } from "@/components/categories/category-dialog";
+import { useFolding } from "@/components/budget/use-folding";
+import type { Folding } from "@/components/budget/use-folding";
+import { CategoryDialog } from "@/components/categories/category-dialog";
+import type { CategoryRequest } from "@/components/categories/category-dialog";
 import { MobileBudget } from "@/components/mobile/mobile-budget";
 import { Money } from "@/components/money";
 import { Page } from "@/components/page";
@@ -31,24 +33,9 @@ import { useBook } from "@/lib/book";
 import { useHotkeys } from "@/lib/hotkeys";
 import { monthLabel } from "@/lib/months";
 import { budgetMonths } from "@/lib/prefs";
+import { inBackground } from "@/lib/background";
 
-export const Route = createFileRoute("/budget/")({
-  validateSearch: (search: Record<string, unknown>): { month?: string } => ({
-    ...(typeof search["month"] === "string" && /^\d{4}-\d{2}$/.test(search["month"])
-      ? { month: search["month"] }
-      : {}),
-  }),
-  component: BudgetPage,
-});
-
-const NO_GROUPS: ReadonlyArray<CategoryGroup> = [];
-
-const savedCount = () => {
-  const count = Number(budgetMonths.get());
-  return count >= 1 && count <= 3 ? count : 1;
-};
-
-function BudgetPage() {
+const BudgetPage = () => {
   const { id: book } = useBook();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -58,6 +45,7 @@ function BudgetPage() {
   const count = mobile ? 1 : saved;
   const [showHidden, setShowHidden] = useState(false);
   const [categoryRequest, setCategoryRequest] = useState<CategoryRequest | null>(null);
+
   const view = useQuery({
     ...bookQuery(book, "get_budget", { month, count }),
     placeholderData: keepPreviousData,
@@ -65,14 +53,27 @@ function BudgetPage() {
 
   const folding = useFolding(view.data?.groups ?? NO_GROUPS);
 
-  const go = (to: string) => void navigate({ search: { month: to } });
+  const go = (to: string) => {
+    inBackground(navigate({ search: { month: to } }));
+  };
+
   const range = view.data?.range;
   const canBack = range === undefined || month > range.start;
   const canForward = range === undefined || addMonths(month, count - 1) < range.end;
   useHotkeys({
-    arrowleft: () => canBack && go(addMonths(month, -1)),
-    arrowright: () => canForward && go(addMonths(month, 1)),
-    t: () => go(currentMonth()),
+    arrowleft: () => {
+      if (canBack) {
+        go(addMonths(month, -1));
+      }
+    },
+    arrowright: () => {
+      if (canForward) {
+        go(addMonths(month, 1));
+      }
+    },
+    t: () => {
+      go(currentMonth());
+    },
   });
 
   return (
@@ -126,35 +127,66 @@ function BudgetPage() {
       <CategoryDialog
         request={categoryRequest}
         groups={view.data?.groups ?? NO_GROUPS}
-        onClose={() => setCategoryRequest(null)}
+        onClose={() => {
+          setCategoryRequest(null);
+        }}
       />
     </>
   );
-}
+};
 
-function NewMenu({
+export const Route = createFileRoute("/budget/")({
+  validateSearch: (search: Record<string, unknown>): { month?: string } =>
+    typeof search.month === "string" && /^\d{4}-\d{2}$/u.test(search.month)
+      ? { month: search.month }
+      : {},
+  component: BudgetPage,
+});
+
+const NO_GROUPS: readonly CategoryGroup[] = [];
+
+const savedCount = () => {
+  const count = Number(budgetMonths.get());
+
+  return count >= 1 && count <= 3 ? count : 1;
+};
+
+const NewMenu = ({
   disabled,
   onRequest,
 }: {
   disabled: boolean;
   onRequest: (request: CategoryRequest) => void;
-}) {
-  return (
-    <Menu>
-      <MenuTrigger disabled={disabled} render={<Button variant="ghost" />}>
-        <PlusIcon />
-        New
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuItem onClick={() => onRequest({ kind: "create-category" })}>New category</MenuItem>
-        <MenuItem onClick={() => onRequest({ kind: "create-group" })}>New group</MenuItem>
-      </MenuPopup>
-    </Menu>
-  );
-}
+}) => (
+  <Menu>
+    <MenuTrigger disabled={disabled} render={<Button variant="ghost" />}>
+      <PlusIcon />
+      New
+    </MenuTrigger>
+    <MenuPopup align="end">
+      <MenuItem
+        onClick={() => {
+          onRequest({ kind: "create-category" });
+        }}
+      >
+        New category
+      </MenuItem>
+      <MenuItem
+        onClick={() => {
+          onRequest({ kind: "create-group" });
+        }}
+      >
+        New group
+      </MenuItem>
+    </MenuPopup>
+  </Menu>
+);
 
-function UncategorizedAlert({ uncategorized }: { uncategorized: BudgetView["uncategorized"] }) {
-  if (uncategorized.count === 0) return null;
+const UncategorizedAlert = ({ uncategorized }: { uncategorized: BudgetView["uncategorized"] }) => {
+  if (uncategorized.count === 0) {
+    return null;
+  }
+
   return (
     <PageAlert
       variant="warning"
@@ -175,9 +207,9 @@ function UncategorizedAlert({ uncategorized }: { uncategorized: BudgetView["unca
       }
     />
   );
-}
+};
 
-function BudgetViewMenu({
+const BudgetViewMenu = ({
   month,
   count,
   mobile,
@@ -199,66 +231,75 @@ function BudgetViewMenu({
   showHidden: boolean;
   onShowHidden: (show: boolean) => void;
   folding: Folding;
-}) {
-  return (
-    <Menu>
-      <MenuTrigger render={<Button variant="ghost" />}>
-        <span className="sr-only">Budget view: </span>
-        {count === 1
-          ? monthLabel(month)
-          : `${monthLabel(month)} – ${monthLabel(addMonths(month, count - 1))}`}
-        <ChevronDownIcon />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuItem
-          closeOnClick={false}
-          disabled={!canBack}
-          onClick={() => onGo(addMonths(month, -1))}
-        >
-          Previous month
-          <MenuShortcut>←</MenuShortcut>
-        </MenuItem>
-        <MenuItem closeOnClick={false} onClick={() => onGo(currentMonth())}>
-          This month
-          <MenuShortcut>T</MenuShortcut>
-        </MenuItem>
-        <MenuItem
-          closeOnClick={false}
-          disabled={!canForward}
-          onClick={() => onGo(addMonths(month, 1))}
-        >
-          Next month
-          <MenuShortcut>→</MenuShortcut>
-        </MenuItem>
-        <MenuSeparator />
-        {!mobile && (
-          <>
-            <MenuGroup>
-              <MenuGroupLabel>Months shown</MenuGroupLabel>
-              <MenuRadioGroup
-                value={String(count)}
-                onValueChange={(value: string) => onCount(Number(value))}
-              >
-                {[1, 2, 3].map((each) => (
-                  <MenuRadioItem key={each} value={String(each)}>
-                    {each === 1 ? "1 month" : `${each} months`}
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuGroup>
-            <MenuSeparator />
-          </>
-        )}
-        <MenuCheckboxItem checked={showHidden} onCheckedChange={onShowHidden}>
-          Show hidden categories
-        </MenuCheckboxItem>
-        <MenuItem
-          closeOnClick={false}
-          onClick={folding.anyFolded ? folding.expandAll : folding.collapseAll}
-        >
-          {folding.anyFolded ? "Expand all" : "Collapse all"}
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
-  );
-}
+}) => (
+  <Menu>
+    <MenuTrigger render={<Button variant="ghost" />}>
+      <span className="sr-only">Budget view: </span>
+      {count === 1
+        ? monthLabel(month)
+        : `${monthLabel(month)} – ${monthLabel(addMonths(month, count - 1))}`}
+      <ChevronDownIcon />
+    </MenuTrigger>
+    <MenuPopup align="end">
+      <MenuItem
+        closeOnClick={false}
+        disabled={!canBack}
+        onClick={() => {
+          onGo(addMonths(month, -1));
+        }}
+      >
+        Previous month
+        <MenuShortcut>←</MenuShortcut>
+      </MenuItem>
+      <MenuItem
+        closeOnClick={false}
+        onClick={() => {
+          onGo(currentMonth());
+        }}
+      >
+        This month
+        <MenuShortcut>T</MenuShortcut>
+      </MenuItem>
+      <MenuItem
+        closeOnClick={false}
+        disabled={!canForward}
+        onClick={() => {
+          onGo(addMonths(month, 1));
+        }}
+      >
+        Next month
+        <MenuShortcut>→</MenuShortcut>
+      </MenuItem>
+      <MenuSeparator />
+      {!mobile && (
+        <>
+          <MenuGroup>
+            <MenuGroupLabel>Months shown</MenuGroupLabel>
+            <MenuRadioGroup
+              value={String(count)}
+              onValueChange={(value: string) => {
+                onCount(Number(value));
+              }}
+            >
+              {[1, 2, 3].map((each) => (
+                <MenuRadioItem key={each} value={String(each)}>
+                  {each === 1 ? "1 month" : `${each} months`}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuGroup>
+          <MenuSeparator />
+        </>
+      )}
+      <MenuCheckboxItem checked={showHidden} onCheckedChange={onShowHidden}>
+        Show hidden categories
+      </MenuCheckboxItem>
+      <MenuItem
+        closeOnClick={false}
+        onClick={folding.anyFolded ? folding.expandAll : folding.collapseAll}
+      >
+        {folding.anyFolded ? "Expand all" : "Collapse all"}
+      </MenuItem>
+    </MenuPopup>
+  </Menu>
+);

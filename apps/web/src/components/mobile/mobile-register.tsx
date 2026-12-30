@@ -10,12 +10,9 @@ import { EntryPanel } from "@/components/register/entry-panel";
 import type { Editing } from "@/lib/register";
 import { Button } from "@reeve/ui/components/button";
 import { useBook } from "@/lib/book";
+import { inBackground } from "@/lib/background";
 
-/**
- * The register on a phone: transactions as a list by day, each opening a form in a sheet, and a
- * button to add one, as Actual's mobile account page.
- */
-export function MobileRegister({
+export const MobileRegister = ({
   rows,
   total,
   editing,
@@ -31,26 +28,34 @@ export function MobileRegister({
   categories,
   payees,
 }: {
-  rows: ReadonlyArray<RegisterRow>;
+  rows: readonly RegisterRow[];
   total: number;
   editing: Editing | null;
   onEditing: (editing: Editing | null) => void;
   account: string | undefined;
   multiAccount: boolean;
-  accounts: ReadonlyArray<Account>;
+  accounts: readonly Account[];
   canAdd: boolean;
   context: ReactNode;
   filters: ReactNode;
   empty: string;
   onMore: () => void;
-  categories: ReadonlyArray<CategoryGroup>;
-  payees: ReadonlyArray<Payee>;
-}) {
+  categories: readonly CategoryGroup[];
+  payees: readonly Payee[];
+}) => {
   const { id: book } = useBook();
   const remove = useDeleteTransactions(book);
   const leave = usePaneLeave();
-  const open = (next: Editing) => leave(() => onEditing(next));
-  const close = () => onEditing(null);
+
+  const open = (next: Editing) => {
+    leave(() => {
+      onEditing(next);
+    });
+  };
+
+  const close = () => {
+    onEditing(null);
+  };
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -59,7 +64,9 @@ export function MobileRegister({
       <TransactionList
         rows={rows}
         multiAccount={multiAccount}
-        onOpen={(each) => open({ kind: "row", row: each })}
+        onOpen={(each) => {
+          open({ kind: "row", row: each });
+        }}
       />
       {rows.length < total && (
         <div className="flex justify-center p-3">
@@ -75,7 +82,9 @@ export function MobileRegister({
           size="icon"
           aria-label="Add transaction"
           className="fixed end-4 bottom-16 z-20 size-12 shadow-lg [&_svg]:size-6!"
-          onClick={() => open({ kind: "new" })}
+          onClick={() => {
+            open({ kind: "new" });
+          }}
         >
           <PlusIcon />
         </Button>
@@ -88,9 +97,11 @@ export function MobileRegister({
         groups={categories}
         payees={payees}
         onEditing={onEditing}
-        onDelete={(row) => void remove.request([row.transactionId], close)}
+        onDelete={(row) => {
+          inBackground(remove.request([row.transactionId], close));
+        }}
       />
       {remove.dialog}
     </div>
   );
-}
+};

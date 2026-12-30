@@ -4,7 +4,8 @@ import type { RegisterRow } from "@reeve/contract";
 import { CheckIcon, CircleIcon, LockIcon } from "lucide-react";
 import { Money } from "@/components/money";
 import { counterpartText } from "@/components/register/entry";
-import { ReceiptMark, RowMenu, type RowReceipts } from "@/components/register/receipt-cells";
+import { ReceiptMark, RowMenu } from "@/components/register/receipt-cells";
+import type { RowReceipts } from "@/components/register/receipt-cells";
 import type { ReceiptSource } from "@/components/receipts/new-receipt-dialog";
 import { Checkbox } from "@reeve/ui/components/checkbox";
 import {
@@ -16,12 +17,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "@reeve/ui/components/tool
 import { cn } from "@reeve/ui/lib/utils";
 import { useBook } from "@/lib/book";
 
-/**
- * The columns, shared by the header and every row. Notes take what width is left, so the category and
- * the amounts keep to the right. They fold on the width the page has: notes first, then payment and
- * deposit become one amount, then the account, the running balance, the receipt mark and the category.
- * A folded value is still in the transaction's panel.
- */
 const COLUMN = {
   date: "w-22 shrink-0",
   account: "w-28 shrink-0 @max-5xl:hidden",
@@ -51,43 +46,40 @@ const HELP = {
   ],
 } as const;
 
-/** A column's name that explains it in a card on hover or focus. */
-function ColumnHelp({
+const ColumnHelp = ({
   label,
   body,
   icon = false,
 }: {
   label: string;
-  body: ReadonlyArray<string>;
+  body: readonly string[];
   icon?: boolean;
-}) {
-  return (
-    <PreviewCard>
-      <PreviewCardTrigger
-        delay={200}
-        render={
-          <button
-            type="button"
-            aria-label={`About ${label}`}
-            className="inline-flex cursor-help items-center gap-1 rounded-sm underline decoration-dotted decoration-muted-foreground/40 underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        }
-      >
-        {icon ? <CheckIcon className="size-3.5" /> : label}
-      </PreviewCardTrigger>
-      <PreviewCardPopup align="end" className="w-64 flex-col gap-1.5 text-[13px]">
-        <p className="font-medium">{label}</p>
-        {body.map((paragraph) => (
-          <p key={paragraph} className="text-muted-foreground">
-            {paragraph}
-          </p>
-        ))}
-      </PreviewCardPopup>
-    </PreviewCard>
-  );
-}
+}) => (
+  <PreviewCard>
+    <PreviewCardTrigger
+      delay={200}
+      render={
+        <button
+          type="button"
+          aria-label={`About ${label}`}
+          className="inline-flex cursor-help items-center gap-1 rounded-sm underline decoration-dotted decoration-muted-foreground/40 underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      }
+    >
+      {icon ? <CheckIcon className="size-3.5" /> : label}
+    </PreviewCardTrigger>
+    <PreviewCardPopup align="end" className="w-64 flex-col gap-1.5 text-[13px]">
+      <p className="font-medium">{label}</p>
+      {body.map((paragraph) => (
+        <p key={paragraph} className="text-muted-foreground">
+          {paragraph}
+        </p>
+      ))}
+    </PreviewCardPopup>
+  </PreviewCard>
+);
 
-export function RegisterHeader({
+export const RegisterHeader = ({
   multiAccount,
   showBalance,
   allSelected,
@@ -97,43 +89,41 @@ export function RegisterHeader({
   showBalance: boolean;
   allSelected: boolean;
   onSelectAll: (checked: boolean) => void;
-}) {
-  return (
-    <TableHeader>
-      <Checkbox aria-label="Select all" checked={allSelected} onCheckedChange={onSelectAll} />
-      <span className={COLUMN.date}>Date</span>
-      {multiAccount && <span className={COLUMN.account}>Account</span>}
-      <span className={COLUMN.payee}>Payee</span>
-      <span className={COLUMN.notes}>Notes</span>
-      <span className={COLUMN.category}>Category</span>
-      <span className={COLUMN.payment}>
-        <ColumnHelp label="Payment" body={HELP.payment} />
+}) => (
+  <TableHeader>
+    <Checkbox aria-label="Select all" checked={allSelected} onCheckedChange={onSelectAll} />
+    <span className={COLUMN.date}>Date</span>
+    {multiAccount && <span className={COLUMN.account}>Account</span>}
+    <span className={COLUMN.payee}>Payee</span>
+    <span className={COLUMN.notes}>Notes</span>
+    <span className={COLUMN.category}>Category</span>
+    <span className={COLUMN.payment}>
+      <ColumnHelp label="Payment" body={HELP.payment} />
+    </span>
+    <span className={COLUMN.deposit}>
+      <ColumnHelp label="Deposit" body={HELP.deposit} />
+    </span>
+    <span className={COLUMN.amount}>
+      <ColumnHelp label="Amount" body={HELP.amount} />
+    </span>
+    {showBalance && (
+      <span className={COLUMN.balance}>
+        <ColumnHelp label="Balance" body={HELP.balance} />
       </span>
-      <span className={COLUMN.deposit}>
-        <ColumnHelp label="Deposit" body={HELP.deposit} />
-      </span>
-      <span className={COLUMN.amount}>
-        <ColumnHelp label="Amount" body={HELP.amount} />
-      </span>
-      {showBalance && (
-        <span className={COLUMN.balance}>
-          <ColumnHelp label="Balance" body={HELP.balance} />
-        </span>
-      )}
-      <span className={cn(COLUMN.cleared, "flex justify-center")}>
-        <ColumnHelp label="Cleared" body={HELP.cleared} icon />
-      </span>
-      {FEATURES.purchases && (
-        <>
-          <span className={COLUMN.receipt} />
-          <span className={COLUMN.menu} />
-        </>
-      )}
-    </TableHeader>
-  );
-}
+    )}
+    <span className={cn(COLUMN.cleared, "flex justify-center")}>
+      <ColumnHelp label="Cleared" body={HELP.cleared} icon />
+    </span>
+    {FEATURES.purchases && (
+      <>
+        <span className={COLUMN.receipt} />
+        <span className={COLUMN.menu} />
+      </>
+    )}
+  </TableHeader>
+);
 
-export function RegisterRowView({
+export const RegisterRowView = ({
   row,
   multiAccount,
   showBalance,
@@ -151,18 +141,17 @@ export function RegisterRowView({
   multiAccount: boolean;
   showBalance: boolean;
   selected: boolean;
-  /** Something is selected, so every row shows its checkbox. */
   selecting: boolean;
   receipts: RowReceipts | undefined;
   onAttach: (source: ReceiptSource) => void;
   onSelect: () => void;
-  /** Its panel is open. */
   open: boolean;
   onEdit: () => void;
   onToggleCleared: () => void;
   onOpenAccount: () => void;
-}) {
+}) => {
   const { formatDay, format } = useBook();
+
   return (
     <TableRow
       onOpen={onEdit}
@@ -208,7 +197,7 @@ export function RegisterRowView({
       <button
         type="button"
         onClick={onEdit}
-        aria-label={row.notes ? undefined : "Notes"}
+        aria-label={row.notes !== null && row.notes !== "" ? undefined : "Notes"}
         className={cn(COLUMN.notes, "cursor-pointer truncate text-left text-muted-foreground")}
       >
         {row.notes}
@@ -237,10 +226,11 @@ export function RegisterRowView({
       )}
     </TableRow>
   );
-}
+};
 
-function CounterpartCell({ row, onEdit }: { row: RegisterRow; onEdit: () => void }) {
+const CounterpartCell = ({ row, onEdit }: { row: RegisterRow; onEdit: () => void }) => {
   const text = counterpartText(row);
+
   return (
     <button
       type="button"
@@ -260,7 +250,7 @@ function CounterpartCell({ row, onEdit }: { row: RegisterRow; onEdit: () => void
       {text ?? "Categorize"}
     </button>
   );
-}
+};
 
 const CLEARED_TIPS = {
   Reconciled: "Reconciled: checked against a statement",
@@ -268,9 +258,9 @@ const CLEARED_TIPS = {
   "Not cleared": "Not cleared yet. Click when the bank shows it",
 } as const;
 
-/** A quiet mark: a faint ring to clear, a tick once cleared, a lock once reconciled. */
-function ClearedButton({ row, onToggle }: { row: RegisterRow; onToggle: () => void }) {
+const ClearedButton = ({ row, onToggle }: { row: RegisterRow; onToggle: () => void }) => {
   const state = row.reconciled ? "Reconciled" : row.cleared ? "Cleared" : "Not cleared";
+
   return (
     <Tooltip>
       <TooltipTrigger
@@ -301,4 +291,4 @@ function ClearedButton({ row, onToggle }: { row: RegisterRow; onToggle: () => vo
       <TooltipPopup>{CLEARED_TIPS[state]}</TooltipPopup>
     </Tooltip>
   );
-}
+};

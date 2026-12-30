@@ -20,32 +20,41 @@ import { cn } from "@reeve/ui/lib/utils";
 import { scopeSearch, useAccountScope } from "@/lib/account-scope";
 import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import { categorySummary, type PayeeSort, type PayeeSortKey } from "@/lib/payees";
+import { categorySummary } from "@/lib/payees";
+import type { PayeeSort, PayeeSortKey } from "@/lib/payees";
+import { inBackground } from "@/lib/background";
 
-/**
- * The columns, shared by the header and every row. They fold on the width the page has:
- * first the description, then all but the payee, its use and last.
- */
 const SELECT = "flex w-4 shrink-0";
+
 const STAR = "w-6 shrink-0 @max-3xl:hidden";
+
 const NAME = "w-1/4 shrink-0 @max-[56rem]:w-auto @max-[56rem]:min-w-0 @max-[56rem]:flex-1";
+
 const DESCRIPTION = "min-w-0 flex-1 truncate @max-[56rem]:hidden";
+
 const CATEGORY = "w-32 shrink-0 truncate @max-3xl:hidden";
+
 const RULES = "flex w-12 shrink-0 items-center justify-center gap-1 tabular-nums @max-3xl:hidden";
+
 const COUNT = "flex w-12 shrink-0 justify-end tabular-nums";
+
 const SPENT = "flex w-20 shrink-0 justify-end tabular-nums @max-3xl:hidden";
+
 const LAST = "flex w-22 shrink-0 justify-end tabular-nums";
+
 const LEARN = "flex w-14 shrink-0 justify-center @max-3xl:hidden";
+
 const OPTIONS = "flex w-6 shrink-0 justify-center";
 
-export function PayeesHeader({
+export const PayeesHeader = ({
   sort,
   onSort,
 }: {
   sort: PayeeSort;
   onSort: (key: PayeeSortKey) => void;
-}) {
+}) => {
   const shared = { sort, onSort };
+
   return (
     <TableHeader>
       <span className={SELECT} />
@@ -90,9 +99,9 @@ export function PayeesHeader({
       <span className={OPTIONS} />
     </TableHeader>
   );
-}
+};
 
-export function PayeeRow({
+export const PayeeRow = ({
   payee,
   selected,
   onSelect,
@@ -102,15 +111,18 @@ export function PayeeRow({
   selected: boolean;
   onSelect: () => void;
   onRequest: (request: PayeeRequest) => void;
-}) {
+}) => {
   const { id: book, format, formatDay } = useBook();
   const update = useBookMutation(book, "update_payee");
   const navigate = useNavigate();
   const scope = useAccountScope();
   const summary = categorySummary(payee.categories);
+
   return (
     <TableRow
-      onOpen={() => onRequest({ kind: "edit", payee })}
+      onOpen={() => {
+        onRequest({ kind: "edit", payee });
+      }}
       className={cn(selected && "bg-accent/60")}
     >
       <span className={SELECT}>
@@ -126,7 +138,9 @@ export function PayeeRow({
           variant="ghost"
           className="flex"
           aria-label={`${payee.favorite ? "Unfavorite" : "Favorite"} ${payee.name}`}
-          onClick={() => update.mutate({ id: payee.id, favorite: !payee.favorite })}
+          onClick={() => {
+            update.mutate({ id: payee.id, favorite: !payee.favorite });
+          }}
         >
           <StarIcon
             className={cn(
@@ -140,7 +154,9 @@ export function PayeeRow({
         type="button"
         className={cn(NAME, "cursor-pointer truncate text-left hover:underline")}
         title={payee.name}
-        onClick={() => onRequest({ kind: "edit", payee })}
+        onClick={() => {
+          onRequest({ kind: "edit", payee });
+        }}
       >
         {payee.name}
       </button>
@@ -151,7 +167,7 @@ export function PayeeRow({
         {payee.description}
       </span>
       <span
-        className={cn(CATEGORY, summary?.mixed && "text-muted-foreground")}
+        className={cn(CATEGORY, summary?.mixed === true && "text-muted-foreground")}
         title={payee.categories.map((each) => `${each.name}: ${each.transactions}`).join("\n")}
       >
         {summary?.label}
@@ -187,48 +203,64 @@ export function PayeeRow({
         <Switch
           aria-label={`Learn categories for ${payee.name}`}
           checked={payee.learnCategories}
-          onCheckedChange={(learnCategories) => update.mutate({ id: payee.id, learnCategories })}
+          onCheckedChange={(learnCategories) => {
+            update.mutate({ id: payee.id, learnCategories });
+          }}
         />
       </span>
       <span className={OPTIONS}>
         <RowMenu label={`${payee.name} options`}>
-          <MenuItem onClick={() => onRequest({ kind: "edit", payee })}>
+          <MenuItem
+            onClick={() => {
+              onRequest({ kind: "edit", payee });
+            }}
+          >
             <PencilIcon />
             Edit…
           </MenuItem>
           <MenuItem
-            onClick={() =>
-              void navigate({
-                to: "/accounts/$account",
-                params: { account: scope },
-                search: { payees: [payee.id] },
-              })
-            }
+            onClick={() => {
+              inBackground(
+                navigate({
+                  to: "/accounts/$account",
+                  params: { account: scope },
+                  search: { payees: [payee.id] },
+                }),
+              );
+            }}
           >
             <ListIcon />
             View transactions
           </MenuItem>
           {payee.ruleCount > 0 && (
             <MenuItem
-              onClick={() =>
-                void navigate({
-                  to: "/rules",
-                  search: { payee: [payee.id], ...scopeSearch(scope) },
-                })
-              }
+              onClick={() => {
+                inBackground(
+                  navigate({
+                    to: "/rules",
+                    search: { payee: [payee.id], ...scopeSearch(scope) },
+                  }),
+                );
+              }}
             >
               <WandSparklesIcon />
               View rules
             </MenuItem>
           )}
-          <MenuItem onClick={() => onRequest({ kind: "merge", payees: [payee] })}>
+          <MenuItem
+            onClick={() => {
+              onRequest({ kind: "merge", payees: [payee] });
+            }}
+          >
             <MergeIcon />
             Merge into…
           </MenuItem>
           <MenuSeparator />
           <MenuItem
             variant="destructive"
-            onClick={() => onRequest({ kind: "delete", payees: [payee] })}
+            onClick={() => {
+              onRequest({ kind: "delete", payees: [payee] });
+            }}
           >
             <Trash2Icon />
             Delete…
@@ -237,4 +269,4 @@ export function PayeeRow({
       </span>
     </TableRow>
   );
-}
+};

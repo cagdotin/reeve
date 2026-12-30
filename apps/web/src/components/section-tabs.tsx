@@ -7,11 +7,7 @@ import { useBook } from "@/lib/book";
 import { rememberPlace, tabPlace, usePlaces } from "@/lib/home-session";
 import type { Destination } from "@/lib/nav";
 
-/**
- * The pages beside this one, in the window's header, or stuck to the top of a phone's page. A key per
- * destination gives each its own pill, which never slides over from another destination's tabs.
- */
-export function SectionTabs({ destination }: { destination: Destination }) {
+export const SectionTabs = ({ destination }: { destination: Destination }) => {
   const location = useRouterState({ select: (state) => state.location });
   const { id: book } = useBook();
   const scope = useAccountScope();
@@ -21,10 +17,15 @@ export function SectionTabs({ destination }: { destination: Destination }) {
   const active = tabs.findIndex((tab) => tab.active(location.pathname));
   const here = destination.tabs[active];
   useEffect(() => {
-    if (here?.resumes === true)
+    if (here?.resumes === true) {
       rememberPlace(book, here, { to: location.pathname, search: location.search });
+    }
   }, [book, here, location.pathname, location.search]);
-  if (destination.sidebar === true && !mobile) return null;
+
+  if (destination.sidebar === true && !mobile) {
+    return null;
+  }
+
   return (
     <nav
       aria-label="Section"
@@ -48,4 +49,4 @@ export function SectionTabs({ destination }: { destination: Destination }) {
       />
     </nav>
   );
-}
+};

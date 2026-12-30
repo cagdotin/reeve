@@ -1,75 +1,40 @@
-/**
- * The repo's rules that lint and the tests cannot express. Each check returns its violations;
- * `pnpm check:rules` fails when any has one. RULES.md (docs/rules/README.md) indexes the rules.
- */
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { Console, Effect, FileSystem, Option, Path, Schema, Stream, pipe } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-const root = resolve(import.meta.dirname, "..");
-const git = (...args: Array<string>) =>
-  execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-const read = (path: string) => readFileSync(join(root, path), "utf8");
+class RuleCheckFailed extends Schema.TaggedError<RuleCheckFailed>()("RuleCheckFailed", {
+  command: Schema.String,
+  status: Schema.Finite,
+  output: Schema.String,
+}) {
+  override get message(): string {
+    return `\`${this.command}\` exited ${this.status}:\n${this.output}`;
+  }
+}
 
-const walk = (dir: string, keep: (path: string) => boolean): Array<string> =>
-  readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === "node_modules" ? [] : walk(path, keep);
-    return keep(path) ? [path] : [];
-  });
+interface CommandOutput {
+  readonly status: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+const Manifest = Schema.Record(Schema.String, Schema.Unknown).annotate({
+  description: "A package.json, read for its dependency fields only.",
+});
+
+const DependencyMap = Schema.Record(Schema.String, Schema.String);
+
+const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest));
+
+const decodeDependencies = Schema.decodeUnknownOption(DependencyMap);
 
 const GENERATED = [
   "packages/contract/src/routes.gen.ts",
   ".agents/skills/reeve/SKILL.md",
   "packages/engine/src/db/migrations.gen.ts",
 ];
+
 const MIGRATIONS = "packages/engine/drizzle";
-
-const fingerprint = () => {
-  const files = [...GENERATED, ...walk(MIGRATIONS, () => true)];
-  return new Map(
-    files.map((file) => [file, createHash("sha1").update(read(file)).digest("hex")] as const),
-  );
-};
-
-const generatedInSync = () => {
-  const before = fingerprint();
-  execFileSync("pnpm", ["--silent", "catalog:generate"], { cwd: root, stdio: "ignore" });
-  execFileSync("pnpm", ["--silent", "db:generate"], { cwd: root, stdio: "ignore" });
-  const after = fingerprint();
-  return [...new Set([...before.keys(), ...after.keys()])]
-    .filter((file) => before.get(file) !== after.get(file))
-    .map((file) => `${file} was stale; the generator rewrote it, so commit the result`);
-};
-
-const committedMigrationsUnchanged = () => {
-  const changed = (range: Array<string>) =>
-    git("diff", "--name-only", "--diff-filter=MD", ...range, "--", MIGRATIONS)
-      .split("\n")
-      .filter((file) => file !== "" && !file.endsWith("meta/_journal.json"));
-  const base = (() => {
-    try {
-      return git("merge-base", "HEAD", "origin/master");
-    } catch {
-      return undefined;
-    }
-  })();
-  return [...new Set([...changed(["HEAD"]), ...(base ? changed([`${base}...HEAD`]) : [])])].map(
-    (file) => `${file} is a committed migration: write a new one with pnpm db:generate instead`,
-  );
-};
-
-const effectPinnedExactly = () =>
-  ["package.json", ...walk("packages", isManifest), ...walk("apps", isManifest)].flatMap((file) => {
-    const manifest = JSON.parse(read(file)) as Record<string, Record<string, string> | undefined>;
-    return ["dependencies", "devDependencies", "peerDependencies"].flatMap((field) =>
-      Object.entries(manifest[field] ?? {})
-        .filter(([name, version]) => /^(effect|@effect\/)/.test(name) && !/^\d/.test(version))
-        .map(([name, version]) => `${file}: ${name} is "${version}"; pin Effect to one version`),
-    );
-  });
-const isManifest = (path: string) => path.endsWith("/package.json");
 
 const ACCOUNTS_TAB_DIALOGS = new Set([
   "apps/web/src/components/payees/payee-dialogs.tsx",
@@ -82,87 +47,283 @@ const ACCOUNTS_TAB_DIALOGS = new Set([
   "apps/web/src/components/schedules/schedule-dialogs.tsx",
 ]);
 
-const accountsTabsEditInThePane = () =>
-  ["payees", "rules", "schedules", "register"]
-    .flatMap((dir) => walk(`apps/web/src/components/${dir}`, (path) => path.endsWith(".tsx")))
-    .filter((file) => /<Dialog\b/.test(read(file)) && !ACCOUNTS_TAB_DIALOGS.has(file))
-    .map(
+const isManifest = (file: string) => file.endsWith("/package.json");
+
+const checks = Effect.gen(function* checks() {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const root = path.resolve(import.meta.dirname, "..");
+
+  const run = (program: string, args: readonly string[]) =>
+    Effect.scoped(
+      Effect.gen(function* capture() {
+        const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd: root }));
+
+        const [stdout, stderr, status] = yield* Effect.all(
+          [
+            Stream.mkString(Stream.decodeText(handle.stdout)),
+            Stream.mkString(Stream.decodeText(handle.stderr)),
+            handle.exitCode,
+          ],
+          { concurrency: "unbounded" },
+        );
+
+        return { status, stdout: stdout.trim(), stderr } satisfies CommandOutput;
+      }),
+    );
+
+  const runOrFail = (program: string, args: readonly string[]) =>
+    run(program, args).pipe(
+      Effect.flatMap((output) =>
+        output.status === 0
+          ? Effect.succeed(output.stdout)
+          : Effect.fail(
+              new RuleCheckFailed({
+                command: [program, ...args].join(" "),
+                status: output.status,
+                output: `${output.stderr}\n${output.stdout}`,
+              }),
+            ),
+      ),
+    );
+
+  const git = (...args: string[]) => runOrFail("git", args);
+
+  const read = (file: string) => fs.readFileString(path.join(root, file));
+
+  const exists = (file: string) => fs.exists(path.join(root, file));
+
+  const walk = (dir: string, keep: (file: string) => boolean): Effect.Effect<string[], unknown> =>
+    Effect.gen(function* walkDirectory() {
+      const names = yield* fs.readDirectory(path.join(root, dir));
+      const found: string[] = [];
+
+      for (const name of names.toSorted()) {
+        const file = path.join(dir, name);
+        const info = yield* fs.stat(path.join(root, file));
+
+        if (info.type === "Directory") {
+          found.push(...(name === "node_modules" ? [] : yield* walk(file, keep)));
+        } else if (keep(file)) {
+          found.push(file);
+        }
+      }
+
+      return found;
+    });
+
+  const snapshot = Effect.gen(function* snapshot() {
+    const files = [...GENERATED, ...(yield* walk(MIGRATIONS, () => true))];
+
+    const texts = yield* pipe(
+      files,
+      Effect.forEach((file) => read(file).pipe(Effect.map((text) => [file, text] as const))),
+    );
+
+    return new Map(texts);
+  });
+
+  const generatedInSync = Effect.gen(function* generatedInSync() {
+    const before = yield* snapshot;
+    yield* runOrFail("pnpm", ["--silent", "catalog:generate"]);
+    yield* runOrFail("pnpm", ["--silent", "db:generate"]);
+    const after = yield* snapshot;
+
+    return [...new Set([...before.keys(), ...after.keys()])].flatMap((file) =>
+      before.get(file) === after.get(file)
+        ? []
+        : [`${file} was stale; the generator rewrote it, so commit the result`],
+    );
+  });
+
+  const changedMigrations = (range: readonly string[]) =>
+    git("diff", "--name-only", "--diff-filter=MD", ...range, "--", MIGRATIONS).pipe(
+      Effect.map((out) =>
+        out.split("\n").filter((file) => file !== "" && !file.endsWith("meta/_journal.json")),
+      ),
+    );
+
+  const committedMigrationsUnchanged = Effect.gen(function* committedMigrationsUnchanged() {
+    const base = yield* run("git", ["merge-base", "HEAD", "origin/master"]);
+    const sinceHead = yield* changedMigrations(["HEAD"]);
+    const sinceBase = base.status === 0 ? yield* changedMigrations([`${base.stdout}...HEAD`]) : [];
+
+    return [...new Set([...sinceHead, ...sinceBase])].map(
+      (file) => `${file} is a committed migration: write a new one with pnpm db:generate instead`,
+    );
+  });
+
+  const effectPinnedExactly = Effect.gen(function* effectPinnedExactly() {
+    const manifests = [
+      "package.json",
+      ...(yield* walk("packages", isManifest)),
+      ...(yield* walk("apps", isManifest)),
+    ];
+
+    const problems = yield* pipe(
+      manifests,
+      Effect.forEach((file) =>
+        read(file).pipe(
+          Effect.flatMap(decodeManifest),
+          Effect.map((manifest) =>
+            ["dependencies", "devDependencies", "peerDependencies"].flatMap((field) =>
+              Object.entries(
+                Option.getOrElse(decodeDependencies(manifest[field]), () => ({})),
+              ).flatMap(([name, version]) =>
+                /^(?:effect|@effect\/)/u.test(name) && !/^\d/u.test(version)
+                  ? [`${file}: ${name} is "${version}"; pin Effect to one version`]
+                  : [],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return problems.flat();
+  });
+
+  const accountsTabsEditInThePane = Effect.gen(function* accountsTabsEditInThePane() {
+    const files = yield* pipe(
+      ["payees", "rules", "schedules", "register"],
+      Effect.forEach((dir) =>
+        walk(`apps/web/src/components/${dir}`, (file) => file.endsWith(".tsx")),
+      ),
+    );
+
+    const dialogs = yield* pipe(
+      files.flat(),
+      Effect.filter((file) =>
+        read(file).pipe(
+          Effect.map((text) => /<Dialog\b/u.test(text) && !ACCOUNTS_TAB_DIALOGS.has(file)),
+        ),
+      ),
+    );
+
+    return dialogs.map(
       (file) =>
         `${file} opens a Dialog: details and create/edit forms on the Accounts tabs go in SplitPanel; ` +
         "only a confirmation, merge, import or suggestion list is a dialog (allowlist in scripts/check-rules.ts)",
     );
+  });
 
-const onePageAlert = () =>
-  walk("apps/web/src", (path) => /\.tsx?$/.test(path))
-    .filter((file) => read(file).includes('role="alert"'))
-    .map(
+  const onePageAlert = Effect.gen(function* onePageAlert() {
+    const files = yield* walk("apps/web/src", (file) => /\.tsx?$/u.test(file));
+
+    const alerts = yield* pipe(
+      files,
+      Effect.filter((file) => read(file).pipe(Effect.map((text) => text.includes('role="alert"')))),
+    );
+
+    return alerts.map(
       (file) => `${file} sets role="alert": say it through PageAlert (components/page-alert.tsx)`,
     );
+  });
 
-const DOCS = () => [
-  "AGENTS.md",
-  "README.md",
-  ...walk("docs", (path) => path.endsWith(".md")),
-  ...walk(".agents/skills/based", (path) => path.endsWith(".md")),
-];
+  const docLinksResolve = Effect.gen(function* docLinksResolve() {
+    const docs = [
+      "AGENTS.md",
+      "README.md",
+      ...(yield* walk("docs", (file) => file.endsWith(".md"))),
+      ...(yield* walk(".agents/skills/based", (file) => file.endsWith(".md"))),
+    ];
 
-const docLinksResolve = () =>
-  DOCS()
-    .filter((file) => existsSync(join(root, file)))
-    .flatMap((file) =>
-      [...read(file).matchAll(/\]\(([^)\s]+)\)/g)]
-        .map((match) => match[1]!.split("#")[0]!)
-        .filter((target) => target !== "" && !/^[a-z]+:/.test(target))
-        .filter((target) => !existsSync(resolve(root, dirname(file), target)))
-        .map((target) => `${file} links to ${target}, which does not exist`),
+    const present = yield* pipe(docs, Effect.filter(exists));
+
+    const broken = yield* pipe(
+      present,
+      Effect.forEach((file) =>
+        Effect.gen(function* brokenLinks() {
+          const text = yield* read(file);
+
+          const targets = [...text.matchAll(/\]\((?<target>[^)\s]+)\)/gu)].flatMap((match) => {
+            const target = (match.groups?.target ?? "").split("#")[0] ?? "";
+
+            return target === "" || /^[a-z]+:/u.test(target) ? [] : [target];
+          });
+
+          const missing = yield* pipe(
+            targets,
+            Effect.filter((target) =>
+              fs
+                .exists(path.resolve(root, path.dirname(file), target))
+                .pipe(Effect.map((found) => !found)),
+            ),
+          );
+
+          return missing.map((target) => `${file} links to ${target}, which does not exist`);
+        }),
+      ),
     );
 
-const grep = (...args: Array<string>) => {
-  try {
-    return git("grep", ...args);
-  } catch {
-    return "";
-  }
-};
+    return broken.flat();
+  });
 
-const noDecisionNumbers = () =>
-  grep(
+  const noDecisionNumbers = run("git", [
+    "grep",
     "--untracked",
     "-nE",
     String.raw`[Dd]ecisions? [0-9]{4}|decisions/[0-9]{4}`,
     "--",
     ".",
     ":!pnpm-lock.yaml",
-  )
-    .split("\n")
-    .filter((line) => line !== "" && !line.startsWith("scripts/check-rules.ts"))
-    .map((line) => `${line.slice(0, 140)}: name the rules file instead (RULES.md lists them)`);
+  ]).pipe(
+    Effect.map((output) =>
+      (output.status === 0 ? output.stdout : "")
+        .split("\n")
+        .filter((line) => line !== "" && !line.startsWith("scripts/check-rules.ts"))
+        .map((line) => `${line.slice(0, 140)}: name the rules file instead (RULES.md lists them)`),
+    ),
+  );
 
-const rulesIndexed = () => {
-  const index = read("RULES.md");
-  return walk("docs/rules", (path) => path.endsWith(".md") && !path.endsWith("README.md"))
-    .filter((file) => !index.includes(`](${relative("docs/rules", file)})`))
-    .map((file) => `${file} has no row in RULES.md (docs/rules/README.md)`);
-};
+  const rulesIndexed = Effect.gen(function* rulesIndexed() {
+    const index = yield* read("RULES.md");
 
-const CHECKS: Record<string, () => Array<string>> = {
-  "generated files match their sources": generatedInSync,
-  "committed migrations never change": committedMigrationsUnchanged,
-  "Effect is pinned to one version": effectPinnedExactly,
-  "Accounts tabs edit in the pane": accountsTabsEditInThePane,
-  "PageAlert is the page's only alert": onePageAlert,
-  "doc links resolve": docLinksResolve,
-  "no decision numbers": noDecisionNumbers,
-  "every rules file is in RULES.md": rulesIndexed,
-};
+    const files = yield* walk(
+      "docs/rules",
+      (file) => file.endsWith(".md") && !file.endsWith("README.md"),
+    );
 
-const only = process.argv.slice(2);
-let failed = 0;
-for (const [name, check] of Object.entries(CHECKS)) {
-  if (only.length > 0 && !only.some((word) => name.includes(word))) continue;
-  const violations = check();
-  console.log(`${violations.length === 0 ? "ok  " : "FAIL"} ${name}`);
-  for (const violation of violations) console.log(`     ${violation}`);
-  failed += violations.length;
-}
-if (failed > 0) process.exit(1);
+    return files
+      .filter((file) => !index.includes(`](${path.relative("docs/rules", file)})`))
+      .map((file) => `${file} has no row in RULES.md (docs/rules/README.md)`);
+  });
+
+  return new Map<string, Effect.Effect<string[], unknown>>([
+    ["generated files match their sources", generatedInSync],
+    ["committed migrations never change", committedMigrationsUnchanged],
+    ["Effect is pinned to one version", effectPinnedExactly],
+    ["Accounts tabs edit in the pane", accountsTabsEditInThePane],
+    ["PageAlert is the page's only alert", onePageAlert],
+    ["doc links resolve", docLinksResolve],
+    ["no decision numbers", noDecisionNumbers],
+    ["every rules file is in RULES.md", rulesIndexed],
+  ]);
+});
+
+const checkRules = Effect.gen(function* checkRules() {
+  const only = process.argv.slice(2);
+  let failed = 0;
+
+  for (const [name, check] of yield* checks) {
+    if (only.length > 0 && !only.some((word) => name.includes(word))) {
+      continue;
+    }
+
+    const violations = yield* check;
+    yield* Console.log(`${violations.length === 0 ? "ok  " : "FAIL"} ${name}`);
+
+    for (const violation of violations) {
+      yield* Console.log(`     ${violation}`);
+    }
+
+    failed += violations.length;
+  }
+
+  if (failed > 0) {
+    process.exitCode = 1;
+  }
+});
+
+NodeRuntime.runMain(checkRules.pipe(Effect.provide(NodeServices.layer)));

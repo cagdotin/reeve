@@ -3,11 +3,11 @@ import { sql } from "drizzle-orm";
 import { counterpartyAccount } from "../bank/rows.ts";
 import type { Db } from "../db/open.ts";
 import type { KeptLine } from "../db/schema.ts";
-import { Condition } from "./condition.ts";
+import type { Condition } from "./condition.ts";
 import { extractTagsForFilter } from "./fields.ts";
 import type { RuleTransaction } from "./rule.ts";
+import { defined } from "../defined.ts";
 
-/** One register row, as rules match it: a posting on an asset or liability account. */
 export interface RegisterMatch {
   readonly transactionId: string;
   readonly postingId: string;
@@ -41,7 +41,6 @@ interface PostingRow {
 const counterpartyOfKept = (json: string | null): string | null =>
   json === null ? null : counterpartyAccount((JSON.parse(json) as KeptLine).line);
 
-/** The other party's account number on the bank line a posting came from. */
 export const keptCounterparty = (db: Db, account: string, importedId: string | null) =>
   importedId === null
     ? null
@@ -56,12 +55,14 @@ const isBalance = (row: PostingRow) =>
 
 const lineOf = (row: PostingRow) => {
   const balance = isBalance(row);
+
   const category =
     !balance &&
     row.system === null &&
     (row.account_type === "expense" || row.account_type === "income")
       ? row
       : null;
+
   return {
     amount: -row.amount,
     category: category?.account_id ?? null,
@@ -73,16 +74,12 @@ const lineOf = (row: PostingRow) => {
   };
 };
 
-/**
- * Every register row as Actual's rule queries see transactions: a split's parent is not a row,
- * its lines are, each with the parent's payee, date and account. `_names` holds the names that
- * text conditions on id fields read.
- */
 export const registerTransactions = (
   db: Db,
   only: { readonly account?: string; readonly transaction?: string } = {},
-): Array<{ readonly match: RegisterMatch; readonly rows: Array<RuleTransaction> }> => {
+): { readonly match: RegisterMatch; readonly rows: RuleTransaction[] }[] => {
   const { account, transaction } = only;
+
   const postings = db.all<PostingRow>(
     sql`SELECT p.transaction_id, p.id AS posting_id, p.account_id, a.type AS account_type,
          a.name AS account_name, a.on_budget, a.system, a.group_id, g.name AS group_name,
@@ -97,12 +94,18 @@ export const registerTransactions = (
        WHERE ${transaction === undefined ? sql`1` : sql`t.id = ${transaction}`}
        ORDER BY t.date DESC, t.created_at DESC, p.id DESC, p.sort_order`,
   );
+
   const byTransaction = Map.groupBy(postings, (row) => row.transaction_id);
-  const result: Array<{ match: RegisterMatch; rows: Array<RuleTransaction> }> = [];
+  const result: { match: RegisterMatch; rows: RuleTransaction[] }[] = [];
+
   for (const own of postings) {
-    if (!isBalance(own) || (account !== undefined && own.account_id !== account)) continue;
-    const others = byTransaction.get(own.transaction_id)!.filter((row) => row !== own);
+    if (!isBalance(own) || (account !== undefined && own.account_id !== account)) {
+      continue;
+    }
+
+    const others = defined(byTransaction.get(own.transaction_id)).filter((row) => row !== own);
     const lines = others.map(lineOf);
+
     const base = {
       id: own.transaction_id,
       date: intToDay(own.date),
@@ -117,6 +120,7 @@ export const registerTransactions = (
       _account: { offbudget: own.on_budget === 1 ? 0 : 1 },
       _names: { account: own.account_name, payee: own.payee_name },
     };
+
     const rows =
       lines.length === 1
         ? [
@@ -124,14 +128,14 @@ export const registerTransactions = (
               ...base,
               amount: own.amount,
               notes: own.notes,
-              category: lines[0]!.category,
-              category_group: lines[0]!.group,
-              transfer: lines[0]!.transfer,
+              category: defined(lines[0]).category,
+              category_group: defined(lines[0]).group,
+              transfer: defined(lines[0]).transfer,
               parent: false,
               _names: {
                 ...base._names,
-                category: lines[0]!.categoryName,
-                category_group: lines[0]!.groupName,
+                category: defined(lines[0]).categoryName,
+                category_group: defined(lines[0]).groupName,
               },
             },
           ]
@@ -146,6 +150,7 @@ export const registerTransactions = (
             is_child: true,
             _names: { ...base._names, category: line.categoryName, category_group: line.groupName },
           }));
+
     result.push({
       match: {
         transactionId: own.transaction_id,
@@ -155,39 +160,56 @@ export const registerTransactions = (
       rows,
     });
   }
+
   return result;
 };
 
-/** A condition as Actual's `conditionsToAQL` turns it into a query over existing transactions. */
 const matchesInQuery = (condition: Condition, row: RuleTransaction): boolean => {
   const { field, op, type, value } = condition;
+
   if (type === "id" && (op === "contains" || op === "doesNotContain" || op === "matches")) {
-    const name: string | null = row["_names"]?.[field] ?? null;
-    if (name === null) return false;
+    const name: string | null = row._names?.[field] ?? null;
+
+    if (name === null) {
+      return false;
+    }
+
     if (op === "matches") {
       try {
+        // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
         return new RegExp(value).test(name);
       } catch {
         return false;
       }
     }
+
     const found = name.toLowerCase().includes(String(value).toLowerCase());
+
     return op === "contains" ? found : !found;
   }
-  if ((op === "oneOf" || op === "notOneOf") && value.length === 0) return false;
-  if ((op === "hasTags" || op === "hasAnyTag") && extractTagsForFilter(value).length === 0)
+
+  if ((op === "oneOf" || op === "notOneOf") && value.length === 0) {
     return false;
-  if (field === "category" && op === "is" && value === null)
-    return condition.eval(row) && row["transfer"] === false && row["parent"] === false;
-  if (field === "category" && op === "isNot" && value === null)
-    return condition.eval(row) && row["parent"] === false;
+  }
+
+  if ((op === "hasTags" || op === "hasAnyTag") && extractTagsForFilter(value).length === 0) {
+    return false;
+  }
+
+  if (field === "category" && op === "is" && value === null) {
+    return condition.eval(row) && row.transfer === false && row.parent === false;
+  }
+
+  if (field === "category" && op === "isNot" && value === null) {
+    return condition.eval(row) && row.parent === false;
+  }
+
   return condition.eval(row);
 };
 
-/** Whether a register row matches: conditions must hold together on one of its split lines. */
 export const rowMatches = (
-  rows: ReadonlyArray<RuleTransaction>,
-  conditions: ReadonlyArray<Condition>,
+  rows: readonly RuleTransaction[],
+  conditions: readonly Condition[],
   conditionsOp: "and" | "or",
 ) =>
   rows.some((row) =>
@@ -196,14 +218,16 @@ export const rowMatches = (
       : conditions.every((condition) => matchesInQuery(condition, row)),
   );
 
-/** The register rows conditions match, newest first. */
 export const matchingRows = (
   db: Db,
-  conditions: ReadonlyArray<Condition>,
+  conditions: readonly Condition[],
   conditionsOp: "and" | "or",
   account?: string,
-): Array<RegisterMatch> => {
-  if (conditions.length === 0) return [];
+): RegisterMatch[] => {
+  if (conditions.length === 0) {
+    return [];
+  }
+
   return registerTransactions(db, account === undefined ? {} : { account })
     .filter(({ rows }) => rowMatches(rows, conditions, conditionsOp))
     .map(({ match }) => match);

@@ -1,13 +1,18 @@
-import fc from "fast-check";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Effect } from "effect";
+import * as fc from "fast-check";
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { runsOr, SEED } from "./budget.ts";
-import { dumpDifference, freezeClock, openWorld, thawClock, type World } from "./world.ts";
+import { dumpDifference, freezeOnlyDate, openWorld, thawClock } from "./world.ts";
+import type { World } from "./world.ts";
+import { checkProperty, present } from "../helpers.ts";
+import type { RuleAction, RuleCondition, RuleStage } from "@reeve/contract/catalog";
 
 const NEVER = 3_600_000;
+
 const settings = { numRuns: runsOr(20), seed: SEED, includeErrorInReport: true };
+
 const DAY = "2026-06-10";
 
-/** A condition on a field no action below writes, so a rule's matches stay what they were. */
 const condition = fc.oneof(
   fc.record({
     op: fc.constant("contains"),
@@ -44,7 +49,7 @@ const fixedAction = fc.oneof(
 const splitting = [
   { op: "set-split-amount", splitIndex: 1, method: "fixed-percent", value: 50 },
   { op: "set-split-amount", splitIndex: 2, method: "remainder" },
-];
+] as const;
 
 const rule = fc.record({
   conditions: fc.array(condition, { minLength: 1, maxLength: 2 }),
@@ -55,7 +60,6 @@ const rule = fc.record({
   stage: fc.constantFrom("pre", "default", "post"),
 });
 
-/** What a rule may do to money and to where it sits, none of which may refuse an existing entry. */
 const moneyAction = fc.oneof(
   fc.record({
     op: fc.constant("set"),
@@ -74,6 +78,7 @@ const transaction = fc.record({
   payee: fc.constantFrom("Rewe", "Aldi", "Shell"),
   cleared: fc.boolean(),
 });
+
 type Drawn = typeof transaction extends fc.Arbitrary<infer A> ? A : never;
 
 interface Book {
@@ -81,31 +86,42 @@ interface Book {
   readonly checking: string;
   readonly savings: string;
   readonly card: string;
-  readonly categories: ReadonlyArray<string>;
-  readonly payees: ReadonlyArray<string>;
+  readonly categories: readonly string[];
+  readonly payees: readonly string[];
 }
 
-const openBook = async (): Promise<Book> => {
-  const world = await openWorld();
-  const make = async (name: string, onBudget: boolean) =>
-    (await world.call("create_account", { name, onBudget })).id as string;
+const openBook = Effect.fnUntraced(function* openBook() {
+  const world = yield* openWorld;
+
+  const make = Effect.fnUntraced(function* make(name: string, onBudget: boolean) {
+    return (yield* world.call("create_account", { name, onBudget })).id;
+  });
+
   const payees = [];
-  for (const name of ["Rewe", "Aldi", "Shell"])
-    payees.push((await world.call("create_payee", { name })).id as string);
+
+  for (const name of ["Rewe", "Aldi", "Shell"]) {
+    payees.push((yield* world.call("create_payee", { name })).id);
+  }
+
   return {
     world,
-    checking: await make("Checking", true),
-    savings: await make("Savings", false),
-    card: await make("Card", true),
-    categories: (await world.call<Array<any>>("list_categories")).flatMap((group) =>
-      group.categories.map((each: any) => each.id),
+    checking: yield* make("Checking", true),
+    savings: yield* make("Savings", false),
+    card: yield* make("Card", true),
+    categories: (yield* world.call("list_categories")).flatMap((group) =>
+      group.categories.map((each) => each.id),
     ),
     payees,
   };
-};
+});
 
-const addTransaction = async (book: Book, each: Drawn, category: number) => {
+const addTransaction = Effect.fnUntraced(function* addTransaction(
+  book: Book,
+  each: Drawn,
+  category: number,
+) {
   const { world, checking, savings, card, categories } = book;
+
   const base = {
     date: DAY,
     account: checking,
@@ -113,43 +129,56 @@ const addTransaction = async (book: Book, each: Drawn, category: number) => {
     payee: each.payee,
     cleared: each.cleared,
   };
-  const pick = (index: number) => categories[index % categories.length]!;
+
+  const pick = (index: number) => present(categories[index % categories.length]);
+
   switch (each.kind) {
-    case "plain":
-      return world.call("create_transaction", base);
-    case "category":
-      return world.call("create_transaction", { ...base, category: pick(category) });
-    case "transfer":
-      return world.call("create_transaction", { ...base, transferAccount: card });
-    case "offBudgetTransfer":
-      return world.call("create_transaction", {
+    case "plain": {
+      return yield* world.call("create_transaction", base);
+    }
+
+    case "category": {
+      return yield* world.call("create_transaction", { ...base, category: pick(category) });
+    }
+
+    case "transfer": {
+      return yield* world.call("create_transaction", { ...base, transferAccount: card });
+    }
+
+    case "offBudgetTransfer": {
+      return yield* world.call("create_transaction", {
         ...base,
         transferAccount: savings,
         category: pick(category),
       });
-    case "split":
-      return world.call("create_transaction", {
+    }
+
+    case "split": {
+      return yield* world.call("create_transaction", {
         ...base,
         splits: [
           { amount: each.amount - 1, category: pick(category) },
           { amount: 1, category: pick(category + 1), memo: "the rest" },
         ],
       });
-    case "opening":
-      return world.call("create_account", {
+    }
+
+    case "opening": {
+      return yield* world.call("create_account", {
         name: `Opened ${each.amount}`,
         balance: each.amount,
         date: DAY,
       });
+    }
   }
-};
+});
 
 const writeRule = (
   book: Book,
   drawn: {
-    readonly conditions: ReadonlyArray<unknown>;
-    readonly stage: string;
-    readonly actions: ReadonlyArray<{ op: string; field?: string; value?: unknown }>;
+    readonly conditions: readonly RuleCondition[];
+    readonly stage: RuleStage;
+    readonly actions: readonly RuleAction[];
   },
 ) =>
   book.world.call("create_rule", {
@@ -157,151 +186,180 @@ const writeRule = (
     conditions: drawn.conditions,
     recategorize: false,
     actions: drawn.actions.map((action) => {
-      const named: Record<string, ReadonlyArray<string>> = {
+      const named: Record<string, readonly string[]> = {
         category: book.categories,
         payee: book.payees,
         account: [book.checking, book.savings, book.card],
       };
-      const from = action.field === undefined ? undefined : named[action.field];
-      return from === undefined
+
+      const from = action.op === "set" ? named[action.field] : undefined;
+
+      return from === undefined || action.op !== "set"
         ? action
         : { ...action, value: from[Number(action.value) % from.length] };
     }),
   });
 
-const allIds = async (world: World) => {
+const allIds = Effect.fnUntraced(function* allIds(world: World) {
   const rows = world.all<{ id: string }>("SELECT id FROM transactions ORDER BY rowid");
-  return rows.map((row) => row.id);
-};
 
-beforeAll(freezeClock);
+  return rows.map((row) => row.id);
+});
+
+beforeAll(freezeOnlyDate);
+
 afterAll(thawClock);
 
 describe("apply_rules", () => {
-  it(
+  it.effect(
     "twice is once, for rules that set fixed values on fields no condition reads",
-    { timeout: NEVER },
     () =>
-      fc.assert(
-        fc.asyncProperty(
+      checkProperty(
+        [
           fc.array(rule, { minLength: 1, maxLength: 4 }),
           fc.array(fc.tuple(transaction, fc.nat({ max: 99 })), { minLength: 1, maxLength: 6 }),
-          async (rules, transactions) => {
-            const book = await openBook();
+        ],
+        (rules, transactions) =>
+          Effect.gen(function* twiceIsOnceForRulesThat() {
+            const book = yield* openBook();
             const { world } = book;
-            try {
-              for (const [each, category] of transactions)
-                await addTransaction(book, each, category);
-              for (const each of rules) await writeRule(book, each);
-              const ids = await allIds(world);
-              await world.call("apply_rules", { ids });
-              const once = world.dump();
-              const again = await world.call("apply_rules", { ids });
-              expect(dumpDifference(once, world.dump()), "the second run").toBeNull();
-              expect(
-                again.updated.map((each: any) => each.id),
-                "what the second run reports",
-              ).toEqual([]);
-            } finally {
-              await world.close();
+
+            for (const [each, category] of transactions) {
+              yield* addTransaction(book, each, category);
             }
-          },
-        ),
+
+            for (const each of rules) {
+              yield* writeRule(book, each);
+            }
+
+            const ids = yield* allIds(world);
+            yield* world.call("apply_rules", { ids });
+            const once = world.dump();
+            const again = yield* world.call("apply_rules", { ids });
+            expect(dumpDifference(once, world.dump()), "the second run").toBeNull();
+            expect(
+              again.updated.map((each) => each.id),
+              "what the second run reports",
+            ).toEqual([]);
+          }),
         settings,
       ),
+    {
+      // oxlint-disable-next-line landmines/no-flake-masking-timeout -- REEVE_PROPERTY_RUNS scales this property far past the default budget (pnpm test:properties, the benchmark)
+      timeout: NEVER,
+    },
   );
 
-  it("a rule never makes it refuse, whatever it does to the money", { timeout: NEVER }, () =>
-    fc.assert(
-      fc.asyncProperty(
-        fc.array(
-          fc.record({
-            conditions: fc.array(condition, { minLength: 1, maxLength: 2 }),
-            actions: fc.oneof(
-              fc.array(moneyAction, { minLength: 1, maxLength: 3 }),
-              fc.constant(splitting),
-            ),
-            stage: fc.constantFrom("pre", "default", "post"),
-          }),
-          { minLength: 1, maxLength: 4 },
-        ),
-        fc.array(fc.tuple(transaction, fc.nat({ max: 99 })), { minLength: 1, maxLength: 6 }),
-        fc.boolean(),
-        async (rules, transactions, reconcile) => {
-          const book = await openBook();
-          const { world } = book;
-          try {
-            for (const [each, category] of transactions) await addTransaction(book, each, category);
-            if (reconcile)
-              await world.call("reconcile_account", {
+  it.effect(
+    "a rule never makes it refuse, whatever it does to the money",
+    () =>
+      checkProperty(
+        [
+          fc.array(
+            fc.record({
+              conditions: fc.array(condition, { minLength: 1, maxLength: 2 }),
+              actions: fc.oneof(
+                fc.array(moneyAction, { minLength: 1, maxLength: 3 }),
+                fc.constant(splitting),
+              ),
+              stage: fc.constantFrom("pre", "default", "post"),
+            }),
+            { minLength: 1, maxLength: 4 },
+          ),
+          fc.array(fc.tuple(transaction, fc.nat({ max: 99 })), { minLength: 1, maxLength: 6 }),
+          fc.boolean(),
+        ],
+        (rules, transactions, reconcile) =>
+          Effect.gen(function* aRuleNeverMakesItRefuse() {
+            const book = yield* openBook();
+            const { world } = book;
+
+            for (const [each, category] of transactions) {
+              yield* addTransaction(book, each, category);
+            }
+
+            if (reconcile) {
+              yield* world.call("reconcile_account", {
                 id: book.checking,
                 balance: 0,
                 adjust: true,
               });
-            for (const each of rules) await writeRule(book, each);
-            const ids = await allIds(world);
-            const { updated, deleted } = await world.call("apply_rules", { ids });
+            }
+
+            for (const each of rules) {
+              yield* writeRule(book, each);
+            }
+
+            const ids = yield* allIds(world);
+            const { updated, deleted } = yield* world.call("apply_rules", { ids });
             expect(updated.length + deleted.length).toBeLessThanOrEqual(ids.length);
-          } finally {
-            await world.close();
-          }
-        },
+          }),
+        settings,
       ),
-      settings,
-    ),
+    {
+      // oxlint-disable-next-line landmines/no-flake-masking-timeout -- REEVE_PROPERTY_RUNS scales this property far past the default budget (pnpm test:properties, the benchmark)
+      timeout: NEVER,
+    },
   );
 
-  it("a rule's notes grow every run, as in Actual, so running twice is not once", async () => {
-    const book = await openBook();
-    const { world } = book;
-    try {
-      const { id } = await world.call("create_transaction", {
+  it.effect("a rule's notes grow every run, as in Actual, so running twice is not once", () =>
+    Effect.gen(function* aRuleSNotesGrowEvery() {
+      const book = yield* openBook();
+      const { world } = book;
+
+      const { id } = yield* world.call("create_transaction", {
         date: DAY,
         account: book.checking,
         amount: -100,
         notes: "lunch",
       });
-      await world.call("create_rule", {
+
+      yield* world.call("create_rule", {
         conditions: [{ op: "lt", field: "amount", value: 0 }],
         actions: [{ op: "append-notes", value: " #food" }],
       });
-      await world.call("apply_rules", { ids: [id] });
-      await world.call("apply_rules", { ids: [id] });
-      expect((await world.call("get_transaction", { id })).notes).toBe("lunch #food #food");
-    } finally {
-      await world.close();
-    }
-  });
+      yield* world.call("apply_rules", { ids: [id] });
+      yield* world.call("apply_rules", { ids: [id] });
+      expect((yield* world.call("get_transaction", { id })).notes).toBe("lunch #food #food");
+    }),
+  );
 
-  it("a rule feeding another rule's condition needs a second run, so twice is not once", async () => {
-    const book = await openBook();
-    const { world } = book;
-    try {
-      const { id } = await world.call("create_transaction", {
-        date: DAY,
-        account: book.checking,
-        amount: -100,
-      });
-      await world.call("create_rule", {
-        stage: "pre",
-        conditions: [{ op: "is", field: "notes", value: "seen" }],
-        actions: [{ op: "set", field: "cleared", value: true }],
-      });
-      await world.call("create_rule", {
-        stage: "post",
-        conditions: [{ op: "lt", field: "amount", value: 0 }],
-        actions: [{ op: "set", field: "notes", value: "seen" }],
-      });
-      const cleared = async () =>
-        (await world.call("get_transaction", { id })).postings.find(
-          (each: any) => each.accountId === book.checking,
-        ).cleared;
-      await world.call("apply_rules", { ids: [id] });
-      expect(await cleared()).toBe(false);
-      await world.call("apply_rules", { ids: [id] });
-      expect(await cleared()).toBe(true);
-    } finally {
-      await world.close();
-    }
-  });
+  it.effect(
+    "a rule feeding another rule's condition needs a second run, so twice is not once",
+    () =>
+      Effect.gen(function* aRuleFeedingAnotherRuleS() {
+        const book = yield* openBook();
+        const { world } = book;
+
+        const { id } = yield* world.call("create_transaction", {
+          date: DAY,
+          account: book.checking,
+          amount: -100,
+        });
+
+        yield* world.call("create_rule", {
+          stage: "pre",
+          conditions: [{ op: "is", field: "notes", value: "seen" }],
+          actions: [{ op: "set", field: "cleared", value: true }],
+        });
+        yield* world.call("create_rule", {
+          stage: "post",
+          conditions: [{ op: "lt", field: "amount", value: 0 }],
+          actions: [{ op: "set", field: "notes", value: "seen" }],
+        });
+
+        const cleared = Effect.fnUntraced(function* cleared() {
+          return present(
+            (yield* world.call("get_transaction", { id })).postings.find(
+              (each) => each.accountId === book.checking,
+            ),
+          ).cleared;
+        });
+
+        yield* world.call("apply_rules", { ids: [id] });
+        expect(yield* cleared()).toBe(false);
+        yield* world.call("apply_rules", { ids: [id] });
+        expect(yield* cleared()).toBe(true);
+      }),
+  );
 });

@@ -5,42 +5,44 @@ import { ScrollArea } from "@reeve/ui/components/scroll-area";
 import { cn } from "@reeve/ui/lib/utils";
 import { ChevronDownIcon, ListFilterIcon, SearchIcon, XIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { type KeyboardEvent, type RefObject, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 import { indentStyle } from "@/lib/categories";
-import { chosen, facetCount, type FacetGroup, type FacetValue } from "@/lib/facets";
+import { chosen, facetCount } from "@/lib/facets";
+import type { FacetGroup, FacetValue } from "@/lib/facets";
+import { present } from "../lib/present.ts";
 
 const spring = { type: "spring" as const, stiffness: 420, damping: 34 };
 
 const POPUP =
   "max-h-(--available-height) w-72 *:data-[slot=popover-viewport]:max-h-(--available-height) *:data-[slot=popover-viewport]:overflow-y-auto *:data-[slot=popover-viewport]:p-0";
 
-const labelsOf = (group: FacetGroup, values: ReadonlyArray<string>) =>
+const labelsOf = (group: FacetGroup, values: readonly string[]) =>
   values.map((each) => group.options.find((option) => option.value === each)?.label ?? each);
 
-const summary = (labels: ReadonlyArray<string>) =>
+const summary = (labels: readonly string[]) =>
   labels.length > 2 ? `${labels.length} selected` : labels.join(", ");
 
-/**
- * A Filter button that opens checkbox groups, with the chosen filters as chips beside it, after
- * https://devl.dev/components/facets. It reads and changes only its groups' keys of `value`.
- */
-export function Facets({
+export const Facets = ({
   groups,
   value,
   onValueChange,
 }: {
-  groups: ReadonlyArray<FacetGroup>;
+  groups: readonly FacetGroup[];
   value: FacetValue;
   onValueChange: (value: FacetValue) => void;
-}) {
+}) => {
   const search = useRef<HTMLInputElement>(null);
   const total = groups.reduce((sum, group) => sum + (value[group.id]?.length ?? 0), 0);
-  const set = (group: string, values: ReadonlyArray<string>) => {
+
+  const set = (group: string, values: readonly string[]) => {
     const { [group]: _, ...rest } = value;
     onValueChange(values.length === 0 ? rest : { ...rest, [group]: values });
   };
+
   const chips = groups.flatMap((group) => {
     const values = chosen(value, group.id);
+
     return values === undefined ? [] : [{ group, labels: labelsOf(group, values) }];
   });
 
@@ -78,7 +80,9 @@ export function Facets({
               type="button"
               aria-label={`Remove the ${group.label} filter`}
               className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => set(group.id, [])}
+              onClick={() => {
+                set(group.id, []);
+              }}
             >
               <XIcon className="size-3.5" />
             </button>
@@ -97,15 +101,15 @@ export function Facets({
               buttonVariants({ variant: "ghost" }),
               "text-muted-foreground hover:text-foreground",
             )}
-            onClick={() =>
+            onClick={() => {
               onValueChange(
                 Object.fromEntries(
                   Object.entries(value).filter(
                     ([key]) => !groups.some((group) => group.id === key),
                   ),
                 ),
-              )
-            }
+              );
+            }}
           >
             Clear all
           </m.button>
@@ -113,20 +117,20 @@ export function Facets({
       </AnimatePresence>
     </>
   );
-}
+};
 
-/** A dropdown of one group's options to check, its trigger naming what is checked. */
-export function FacetSelect({
+export const FacetSelect = ({
   group,
   value,
   onValueChange,
 }: {
   group: FacetGroup;
-  value: ReadonlyArray<string>;
-  onValueChange: (value: ReadonlyArray<string>) => void;
-}) {
+  value: readonly string[];
+  onValueChange: (value: readonly string[]) => void;
+}) => {
   const search = useRef<HTMLInputElement>(null);
   const labels = labelsOf(group, value);
+
   return (
     <Popover>
       <PopoverTrigger
@@ -141,12 +145,20 @@ export function FacetSelect({
         <FacetPanel
           groups={[group]}
           value={{ [group.id]: value }}
-          onToggle={(_, values) => onValueChange(values)}
+          onToggle={(_, values) => {
+            onValueChange(values);
+          }}
           search={search}
         />
         {value.length > 0 && (
           <div className="border-t p-1.5">
-            <Button variant="ghost" className="w-full" onClick={() => onValueChange([])}>
+            <Button
+              variant="ghost"
+              className="w-full"
+              onClick={() => {
+                onValueChange([]);
+              }}
+            >
               Clear {group.label.toLowerCase()}
             </Button>
           </div>
@@ -154,15 +166,22 @@ export function FacetSelect({
       </PopoverPopup>
     </Popover>
   );
-}
+};
 
-/** Moves focus between a panel's rows with the arrow keys, Home and End. */
 const moveFocus = (panel: HTMLElement | null, event: KeyboardEvent) => {
-  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    return;
+  }
+
   const rows = [...(panel?.querySelectorAll<HTMLElement>("[data-facet-row]") ?? [])];
   const index = rows.indexOf(document.activeElement as HTMLElement);
-  if (index === -1 && event.key !== "ArrowDown") return;
+
+  if (index === -1 && event.key !== "ArrowDown") {
+    return;
+  }
+
   event.preventDefault();
+
   const next =
     event.key === "Home"
       ? 0
@@ -171,21 +190,21 @@ const moveFocus = (panel: HTMLElement | null, event: KeyboardEvent) => {
         : event.key === "ArrowDown"
           ? Math.min(index + 1, rows.length - 1)
           : Math.max(index - 1, 0);
+
   rows[next]?.focus();
 };
 
-/** A search box over checkbox groups; a single group shows its options without a header. */
-function FacetPanel({
+const FacetPanel = ({
   groups,
   value,
   onToggle,
   search,
 }: {
-  groups: ReadonlyArray<FacetGroup>;
+  groups: readonly FacetGroup[];
   value: FacetValue;
-  onToggle: (group: string, values: ReadonlyArray<string>) => void;
+  onToggle: (group: string, values: readonly string[]) => void;
   search: RefObject<HTMLInputElement | null>;
-}) {
+}) => {
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
       groups.map((group, index) => [
@@ -194,12 +213,14 @@ function FacetPanel({
       ]),
     ),
   );
+
   const [query, setQuery] = useState("");
   const baseId = useId();
   const panel = useRef<HTMLFieldSetElement>(null);
   const flat = groups.length === 1;
 
   const q = query.trim().toLowerCase();
+
   const visible = groups
     .map((group) => ({
       ...group,
@@ -215,18 +236,24 @@ function FacetPanel({
       aria-label="Filters"
       className="flex flex-col"
       ref={panel}
-      onKeyDown={(event) => moveFocus(panel.current, event)}
+      onKeyDown={(event) => {
+        moveFocus(panel.current, event);
+      }}
     >
       <label className="flex shrink-0 items-center gap-2 border-b px-3">
         <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
         <input
           ref={search}
           data-facet-row
-          aria-label={flat ? `Search ${groups[0]!.label.toLowerCase()}` : "Search filters"}
-          placeholder={flat ? `Search ${groups[0]!.label.toLowerCase()}…` : "Search filters…"}
+          aria-label={flat ? `Search ${present(groups[0]).label.toLowerCase()}` : "Search filters"}
+          placeholder={
+            flat ? `Search ${present(groups[0]).label.toLowerCase()}…` : "Search filters…"
+          }
           className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/72"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
         />
       </label>
       <ScrollArea className="max-h-80">
@@ -240,6 +267,7 @@ function FacetPanel({
             const expanded = flat || q !== "" || open[group.id] === true;
             const values = new Set(value[group.id] ?? []);
             const panelId = `${baseId}-${group.id}`;
+
             const options = (
               <Options
                 group={group}
@@ -247,13 +275,22 @@ function FacetPanel({
                 searching={q !== ""}
                 onToggle={(option, on) => {
                   const next = new Set(values);
-                  if (on) next.add(option);
-                  else next.delete(option);
+
+                  if (on) {
+                    next.add(option);
+                  } else {
+                    next.delete(option);
+                  }
+
                   onToggle(group.id, [...next]);
                 }}
               />
             );
-            if (flat) return <div key={group.id}>{options}</div>;
+
+            if (flat) {
+              return <div key={group.id}>{options}</div>;
+            }
+
             return (
               <div key={group.id} className="not-first:mt-0.5">
                 <button
@@ -262,7 +299,9 @@ function FacetPanel({
                   aria-controls={panelId}
                   aria-expanded={expanded}
                   className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-start text-sm font-medium outline-none hover:bg-accent focus-visible:bg-accent"
-                  onClick={() => setOpen({ ...open, [group.id]: !expanded })}
+                  onClick={() => {
+                    setOpen({ ...open, [group.id]: !expanded });
+                  }}
                 >
                   <m.span
                     animate={{ rotate: expanded ? 0 : -90 }}
@@ -297,9 +336,9 @@ function FacetPanel({
       </ScrollArea>
     </fieldset>
   );
-}
+};
 
-function Options({
+const Options = ({
   group,
   checked,
   searching,
@@ -309,36 +348,37 @@ function Options({
   checked: ReadonlySet<string>;
   searching: boolean;
   onToggle: (option: string, on: boolean) => void;
-}) {
-  return (
-    <div className="grid gap-px">
-      {group.options.map((option) => {
-        const on = checked.has(option.value);
-        return (
-          <label
-            key={option.value}
-            className="flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px] hover:bg-accent has-focus-visible:bg-accent"
+}) => (
+  <div className="grid gap-px">
+    {group.options.map((option) => {
+      const on = checked.has(option.value);
+
+      return (
+        <label
+          key={option.value}
+          className="flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px] hover:bg-accent has-focus-visible:bg-accent"
+        >
+          <Checkbox
+            data-facet-row
+            checked={on}
+            onCheckedChange={(next) => {
+              onToggle(option.value, next);
+            }}
+          />
+          <span
+            className={cn("min-w-0 flex-1 truncate", on && "font-medium")}
+            style={searching ? undefined : indentStyle(option.depth)}
           >
-            <Checkbox
-              data-facet-row
-              checked={on}
-              onCheckedChange={(next) => onToggle(option.value, next)}
-            />
-            <span
-              className={cn("min-w-0 flex-1 truncate", on && "font-medium")}
-              style={searching ? undefined : indentStyle(option.depth)}
-            >
-              {option.label}
-              {searching && option.hint !== undefined && (
-                <span className="ms-1.5 text-xs text-muted-foreground">{option.hint}</span>
-              )}
-            </span>
-            {option.count !== undefined && (
-              <span className="text-xs text-muted-foreground tabular-nums">{option.count}</span>
+            {option.label}
+            {searching && option.hint !== undefined && (
+              <span className="ms-1.5 text-xs text-muted-foreground">{option.hint}</span>
             )}
-          </label>
-        );
-      })}
-    </div>
-  );
-}
+          </span>
+          {option.count !== undefined && (
+            <span className="text-xs text-muted-foreground tabular-nums">{option.count}</span>
+          )}
+        </label>
+      );
+    })}
+  </div>
+);

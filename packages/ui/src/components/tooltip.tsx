@@ -1,8 +1,12 @@
 "use client";
 
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
+
+
 import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
+
+export { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 
 export const TooltipCreateHandle: typeof TooltipPrimitive.createHandle =
   TooltipPrimitive.createHandle;
@@ -12,13 +16,11 @@ export const TooltipProvider: typeof TooltipPrimitive.Provider =
 
 export const Tooltip: typeof TooltipPrimitive.Root = TooltipPrimitive.Root;
 
-export function TooltipTrigger(
-  props: TooltipPrimitive.Trigger.Props,
-): React.ReactElement {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
-}
+export const TooltipTrigger = (props: TooltipPrimitive.Trigger.Props): React.ReactElement => 
+  <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+;
 
-export function TooltipPopup({
+export const TooltipPopup = ({
   className,
   align = "center",
   sideOffset = 4,
@@ -33,8 +35,8 @@ export function TooltipPopup({
   sideOffset?: TooltipPrimitive.Positioner.Props["sideOffset"];
   anchor?: TooltipPrimitive.Positioner.Props["anchor"];
   portalProps?: TooltipPrimitive.Portal.Props;
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <TooltipPrimitive.Portal {...portalProps}>
       <TooltipPrimitive.Positioner
         align={align}
@@ -61,7 +63,7 @@ export function TooltipPopup({
         </TooltipPrimitive.Popup>
       </TooltipPrimitive.Positioner>
     </TooltipPrimitive.Portal>
-  );
-}
+  )
+;
 
-export { TooltipPrimitive, TooltipPopup as TooltipContent };
+export { TooltipPopup as TooltipContent };

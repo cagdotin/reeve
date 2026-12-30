@@ -1,5 +1,3 @@
-/** Actual's template shapes (`types/models/templates.ts`); amounts are in whole currency units. */
-
 interface BaseTemplate {
   readonly description?: string;
 }
@@ -128,7 +126,6 @@ export type Template =
   | LimitTemplate
   | ErrorTemplate;
 
-/** A `#cleanup` line: give leftover money away (source), take it (sink), or be topped up (overspend). */
 export type CleanupTemplate =
   | { readonly role: "source"; readonly groupId: string | null }
   | { readonly role: "sink"; readonly groupId: string | null; readonly weight: number }

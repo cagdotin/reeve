@@ -1,9 +1,9 @@
 import { CircleAlertIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@reeve/ui/lib/utils";
 
-/** In the order they stack: a failure is never pushed below a notice, and only a failure interrupts a screen reader. */
 const VARIANTS = {
   error: {
     icon: CircleAlertIcon,
@@ -25,18 +25,15 @@ const VARIANTS = {
 
 const SlotContext = createContext<HTMLElement | null>(null);
 
-export function PageAlertSlot({
+export const PageAlertSlot = ({
   slot,
   children,
 }: {
   slot: HTMLElement | null;
   children: ReactNode;
-}) {
-  return <SlotContext.Provider value={slot}>{children}</SlotContext.Provider>;
-}
+}) => <SlotContext.Provider value={slot}>{children}</SlotContext.Provider>;
 
-/** What a person should know or act on about this page, in a strip along its top, wherever it is rendered. */
-export function PageAlert({
+export const PageAlert = ({
   variant,
   title,
   action,
@@ -46,10 +43,15 @@ export function PageAlert({
   title: ReactNode;
   action?: ReactNode;
   children?: ReactNode;
-}) {
+}) => {
   const slot = useContext(SlotContext);
-  if (slot === null) return null;
+
+  if (slot === null) {
+    return null;
+  }
+
   const { icon: Icon, tone, role } = VARIANTS[variant];
+
   return createPortal(
     <div
       role={role}
@@ -65,4 +67,4 @@ export function PageAlert({
     </div>,
     slot,
   );
-}
+};

@@ -1,4 +1,4 @@
-/** OFX and QFX statements, ported from Actual's `ofx2json.ts`. */
+import { Predicate } from "effect";
 import { parseXml } from "./xml.ts";
 
 export interface OfxTransaction {
@@ -12,105 +12,146 @@ export interface OfxTransaction {
 
 const sgml2Xml = (sgml: string) =>
   sgml
-    .replace(/&/g, "&#038;")
-    .replace(/&amp;/g, "&#038;")
-    .replace(/>\s+</g, "><")
-    .replace(/\s+</g, "<")
-    .replace(/>\s+/g, ">")
-    .replace(/\.(?=[^<>]*>)/g, "")
-    .replace(/<(\w+?)>([^<]+)/g, "<$1>$2</<added>$1>")
-    .replace(/<\/<added>(\w+?)>(<\/\1>)?/g, "</$1>");
+    .replaceAll("&", "&#038;")
+    .replaceAll("&amp;", "&#038;")
+    .replaceAll(/>\s+</gu, "><")
+    .replaceAll(/\s+</gu, "<")
+    .replaceAll(/>\s+/gu, ">")
+    .replaceAll(/\.(?=[^<>]*>)/gu, "")
+    .replaceAll(/<(?<tag>\w+?)>(?<text>[^<]+)/gu, "<$<tag>>$<text></<added>$<tag>>")
+    .replaceAll(/<\/<added>(?<tag>\w+?)>(?:<\/\k<tag>>)?/gu, "</$<tag>>");
 
 export const html2Plain = (value: string | undefined): string | undefined =>
   value
-    ?.replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/(&amp;|&#038;)/g, "&");
+    ?.replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&#39;", "'")
+    .replaceAll("&quot;", '"')
+    .replaceAll(/&amp;|&#038;/gu, "&");
 
-const asArray = (value: unknown): Array<any> =>
-  Array.isArray(value) ? value : value === undefined ? [] : [value];
+const asArray = (value: unknown): any[] => {
+  if (Array.isArray(value)) {
+    return value;
+  }
 
-const statementTransactions = (data: any): Array<any> => {
-  const ofx = data?.["OFX"];
-  if (ofx?.["CREDITCARDMSGSRSV1"] != null)
-    return asArray(ofx["CREDITCARDMSGSRSV1"]?.["CCSTMTTRNRS"]).flatMap((s) =>
-      asArray(s?.["CCSTMTRS"]?.["BANKTRANLIST"]?.["STMTTRN"]),
+  if (value === undefined) {
+    return [];
+  }
+
+  return [value];
+};
+
+const statementTransactions = (data: any): any[] => {
+  const ofx = data?.OFX;
+
+  if (ofx?.CREDITCARDMSGSRSV1 !== undefined && ofx?.CREDITCARDMSGSRSV1 !== null) {
+    return asArray(ofx.CREDITCARDMSGSRSV1?.CCSTMTTRNRS).flatMap((s) =>
+      asArray(s?.CCSTMTRS?.BANKTRANLIST?.STMTTRN),
     );
-  if (ofx?.["INVSTMTMSGSRSV1"] != null)
-    return asArray(ofx["INVSTMTMSGSRSV1"]?.["INVSTMTTRNRS"]).flatMap((s) =>
-      asArray(
-        asArray(s?.["INVSTMTRS"]?.["INVTRANLIST"]?.["INVBANKTRAN"]).flatMap((t) => t?.["STMTTRN"]),
-      ),
+  }
+
+  if (ofx?.INVSTMTMSGSRSV1 !== undefined && ofx?.INVSTMTMSGSRSV1 !== null) {
+    return asArray(ofx.INVSTMTMSGSRSV1?.INVSTMTTRNRS).flatMap((s) =>
+      asArray(asArray(s?.INVSTMTRS?.INVTRANLIST?.INVBANKTRAN).flatMap((t) => t?.STMTTRN)),
     );
-  return asArray(ofx?.["BANKMSGSRSV1"]?.["STMTTRNRS"]).flatMap((s) =>
-    asArray(s?.["STMTRS"]?.["BANKTRANLIST"]?.["STMTTRN"]),
+  }
+
+  return asArray(ofx?.BANKMSGSRSV1?.STMTTRNRS).flatMap((s) =>
+    asArray(s?.STMTRS?.BANKTRANLIST?.STMTTRN),
   );
 };
 
 const mapTransaction = (stmtTrn: any): OfxTransaction => {
-  // YYYYMMDDHHMMSS: only the day counts.
-  const posted: string | undefined = stmtTrn["DTPOSTED"];
+  const posted: string | undefined = stmtTrn.DTPOSTED;
+
   const date =
-    posted !== undefined && /^\d{8}/.test(posted)
+    posted !== undefined && /^\d{8}/u.test(posted)
       ? `${posted.slice(0, 4)}-${posted.slice(4, 6)}-${posted.slice(6, 8)}`
       : null;
+
   return {
-    amount: stmtTrn["TRNAMT"],
-    type: stmtTrn["TRNTYPE"],
-    fitId: stmtTrn["FITID"],
+    amount: stmtTrn.TRNAMT,
+    type: stmtTrn.TRNTYPE,
+    fitId: stmtTrn.FITID,
     date,
-    name: html2Plain(stmtTrn["NAME"]),
-    memo: html2Plain(stmtTrn["MEMO"]),
+    name: html2Plain(stmtTrn.NAME),
+    memo: html2Plain(stmtTrn.MEMO),
   };
 };
 
-/** Decodes OFX bytes by the encoding or charset its (ASCII) header declares. */
 export const decodeOfxBytes = (bytes: Uint8Array): string => {
   const header = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
-  const encoding = header
-    .match(/^ENCODING:(.+)/m)?.[1]
-    ?.trim()
+
+  const encoding = /^ENCODING:(?<encoding>.+)/mu
+    .exec(header)
+    ?.groups?.encoding?.trim()
     .toUpperCase();
-  const charset = header
-    .match(/^CHARSET:(.+)/m)?.[1]
-    ?.trim()
-    .toUpperCase();
-  if (encoding === "UTF-8") return new TextDecoder("utf-8").decode(bytes);
-  if (charset === "8859-1") return new TextDecoder("iso-8859-1").decode(bytes);
-  if (charset === "1252") return new TextDecoder("windows-1252").decode(bytes);
+
+  const charset = /^CHARSET:(?<charset>.+)/mu.exec(header)?.groups?.charset?.trim().toUpperCase();
+
+  if (encoding === "utf-8") {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+
+  if (charset === "8859-1") {
+    return new TextDecoder("iso-8859-1").decode(bytes);
+  }
+
+  if (charset === "1252") {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+
   return new TextDecoder("utf-8").decode(bytes);
 };
 
 export const ofx2json = (ofx: string) => {
-  const [head = "", body = ""] = ofx.split(/<OFX\s?>/, 2);
+  const [head = "", body = ""] = ofx.split(/<OFX\s?>/u, 2);
   const headers: Record<string, string | undefined> = {};
-  for (const line of head.split(/\r?\n/)) {
-    if (line === "") continue;
-    const [key = "", value] = line.split(/:/, 2);
+
+  for (const line of head.split(/\r?\n/u)) {
+    if (line === "") {
+      continue;
+    }
+
+    const [key = "", value] = line.split(/:/u, 2);
     headers[key] = value;
   }
+
   const content = `<OFX>${body}`;
   let parsed: unknown;
+
   try {
     parsed = parseXml(content, { explicitArray: false, trim: true });
   } catch {
     parsed = parseXml(sgml2Xml(content), { explicitArray: false, trim: true });
   }
+
   return { headers, transactions: statementTransactions(parsed).map(mapTransaction) };
 };
 
-/** An OFX amount as a number: currency symbols dropped, parentheses negative; null when unreadable. */
 export const parseOfxAmount = (amount: string | undefined): number | null => {
-  if (amount === undefined || typeof amount !== "string") return null;
+  if (amount === undefined || !Predicate.isString(amount)) {
+    return null;
+  }
+
   let cleaned = amount.trim();
-  if (cleaned.startsWith("(") && cleaned.endsWith(")")) cleaned = `-${cleaned.slice(1, -1)}`;
-  cleaned = cleaned.replace(/[^\d.-]/g, "");
+
+  if (cleaned.startsWith("(") && cleaned.endsWith(")")) {
+    cleaned = `-${cleaned.slice(1, -1)}`;
+  }
+
+  cleaned = cleaned.replaceAll(/[^\d.-]/gu, "");
   const point = cleaned.indexOf(".");
-  if (point !== -1)
-    cleaned = `${cleaned.slice(0, point)}.${cleaned.slice(point + 1).replace(/\./g, "")}`;
-  if (cleaned === "" || cleaned === "-" || cleaned === ".") return null;
-  const parsed = parseFloat(cleaned);
+
+  if (point !== -1) {
+    cleaned = `${cleaned.slice(0, point)}.${cleaned.slice(point + 1).replaceAll(".", "")}`;
+  }
+
+  if (cleaned === "" || cleaned === "-" || cleaned === ".") {
+    return null;
+  }
+
+  const parsed = Number.parseFloat(cleaned);
+
   return Number.isNaN(parsed) ? null : parsed;
 };

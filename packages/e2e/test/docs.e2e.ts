@@ -1,3 +1,4 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { expectCount, expectEventually, expectVisible, test } from "../src/fixtures.ts";
 
 test("the footer opens the docs, whose links stay in the app, and leads back", async ({ app }) => {
@@ -25,21 +26,39 @@ test("the footer opens the docs, whose links stay in the app, and leads back", a
   await expectVisible(rail.getByRole("link", { name: "Budget", exact: true }));
 });
 
+const position = ({ left, top }: { left: number; top: number }) => ({ left, top });
+
 test("Docs has the same pane and title as Settings, and no back button", async ({ app }) => {
   const { page } = app;
+
   const measure = (name: string, label: string, title: string) =>
     page.evaluate(
-      ([name, label, title]) => {
+      ([paneName, paneLabel, titleText]) => {
+        // oxlint-disable-next-line unicorn/consistent-function-scoping -- Playwright serializes this function into the page, so its helpers must live inside it.
         const box = (element: Element | null | undefined) => {
-          const { left, top, width } = element!.getBoundingClientRect();
+          if (element === null || element === undefined) {
+            throw new Error("Expected an element to measure");
+          }
+
+          const { left, top, width } = element.getBoundingClientRect();
+
           return { left, top, width };
         };
-        const pane = document.querySelector(`nav[aria-label="${name}"]`)!;
+
+        const pane = document.querySelector(`nav[aria-label="${paneName}"]`);
+
+        if (pane === null) {
+          throw new Error(`Expected the ${paneName} pane`);
+        }
+
         const heading = [...document.querySelectorAll("main :not(aside, aside *)")].find(
-          (element) => element.childElementCount === 0 && element.textContent === title,
+          (element) => element.childElementCount === 0 && element.textContent === titleText,
         );
+
         return {
-          label: [...pane.querySelectorAll("h2")].some((title) => title.textContent === label),
+          label: [...pane.querySelectorAll("h2")].some(
+            (sectionTitle) => sectionTitle.textContent === paneLabel,
+          ),
           pane: box(pane.closest("aside")),
           firstLink: box(pane.querySelector("a")),
           title: box(heading),
@@ -47,7 +66,6 @@ test("Docs has the same pane and title as Settings, and no back button", async (
       },
       [name, label, title] as const,
     );
-  const position = ({ left, top }: { left: number; top: number }) => ({ left, top });
 
   await page.goto(`${app.url}/settings/general`);
   await expectVisible(page.getByRole("navigation", { name: "Section" }));
@@ -58,6 +76,7 @@ test("Docs has the same pane and title as Settings, and no back button", async (
   await expectEventually(
     async () => {
       const docs = await measure("Documents", "Docs", "reeve docs");
+
       return { ...docs, title: position(docs.title) };
     },
     { ...settings, title: position(settings.title) },
@@ -66,7 +85,8 @@ test("Docs has the same pane and title as Settings, and no back button", async (
   await expectEventually(
     () =>
       page.evaluate(() => {
-        const pane = document.querySelector("aside")!.getBoundingClientRect().right;
+        const pane = document.querySelector("aside")?.getBoundingClientRect().right ?? 0;
+
         return [...document.querySelectorAll('nav[aria-label="Documents"] a')].filter(
           (link) => link.getBoundingClientRect().right > pane,
         ).length;
@@ -89,7 +109,7 @@ test("on a phone, Docs lists its documents in a sheet", async ({ app }) => {
   await page.getByRole("button", { name: "Contents" }).click();
   await page
     .getByRole("dialog", { name: "Documentation" })
-    .getByRole("link", { name: /reeve brand/ })
+    .getByRole("link", { name: /reeve brand/u })
     .click();
   await expectVisible(page.getByRole("heading", { name: "reeve brand", level: 1 }));
 });
@@ -110,10 +130,14 @@ test("the brand page copies a color and offers the whole kit, file by file and a
 
   await expectVisible(page.getByRole("link", { name: "Download logo-light.svg" }));
   await expectVisible(page.getByRole("link", { name: "Download icon-dark-1024.png" }));
+
   await expectVisible(page.getByRole("link", { name: "Download colors.css" }));
 
   await expectEventually(async () => {
     const zip = await page.request.get(`${app.url}/reeve-brand-kit.zip`);
-    return (await zip.body()).subarray(0, 2).toString();
+
+    const value = await zip.body();
+
+    return value.subarray(0, 2).toString();
   }, "PK");
 });

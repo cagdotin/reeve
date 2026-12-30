@@ -8,17 +8,16 @@ import {
   SplitInput,
   Transaction,
 } from "../domain.ts";
-import { BookField, IdField, cli, inBook, type Operation } from "../operation.ts";
+import { BookField, IdField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 
 const TransactionId = IdField("Transaction id");
 
 const Ids = (description: string, alias?: string) =>
-  Schema.optionalKey(Schema.Array(Schema.String)).annotate({
-    description,
-    ...(alias === undefined ? {} : cli({ alias })),
-  });
+  Schema.optionalKey(Schema.Array(Schema.String)).annotate(
+    alias === undefined ? { description } : { description, ...cli({ alias }) },
+  );
 
-/** The filters the register and its CSV export share; each list matches any of its values. */
 export const RegisterFilterFields = {
   accounts: Ids("Only these account ids"),
   categories: Ids("Only transactions with one of these category ids", "c"),

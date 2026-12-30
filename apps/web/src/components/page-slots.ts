@@ -14,5 +14,4 @@ export const SlotsContext = createContext<Slots>({
   layer: null,
 });
 
-/** Where a destination with a sidebar of its own puts it. */
 export const useSidebarLayerSlot = () => useContext(SlotsContext).layer;

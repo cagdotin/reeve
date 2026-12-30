@@ -1,9 +1,6 @@
-/**
- * Actual's Monte Carlo retirement simulation (`monte-carlo/monteCarloSimulation.ts`): pots drawn
- * down over a horizon under random or historical returns, with spending phases, contributions,
- * income streams, withdrawal rules, fees and tax. Plain code: the engine runs it for the
- * `monte_carlo_report` operation, and the browser reads its defaults and helpers.
- */
+import { HISTORICAL_ANNUAL_RETURNS } from "./monte-carlo-history.ts";
+import type { HistoricalAnnualReturn } from "./monte-carlo-history.ts";
+
 const MAX_SAFE_NUMBER = 2 ** 51 - 1;
 
 export type MonteCarloAllocationPreset =
@@ -34,58 +31,35 @@ export type MonteCarloWithdrawalRuleType =
   | "floor-ceiling"
   | "boundaries";
 
-// Parameters for all rule types are kept side by side so switching between
-// rules in the UI preserves each rule's settings
-export type MonteCarloWithdrawalRuleMeta = {
+export interface MonteCarloWithdrawalRuleMeta {
   type: MonteCarloWithdrawalRuleType;
-  // Guardrails (Guyton-Klinger)
-  prosperityTriggerPct?: number; // rate fell this fraction below initial
+  prosperityTriggerPct?: number;
   prosperityIncreasePct?: number;
-  preservationTriggerPct?: number; // rate rose this fraction above initial
+  preservationTriggerPct?: number;
   preservationCutPct?: number;
-  // Ratcheting (Kitces)
-  balanceThresholdMultiple?: number; // e.g. 1.5x initial balance
+  balanceThresholdMultiple?: number;
   consecutiveYears?: number;
   ratchetIncreasePct?: number;
-  // Floor & ceiling (Bengen)
-  floorPct?: number; // fraction below the inflation-adjusted initial
-  ceilingPct?: number; // fraction above the inflation-adjusted initial
-  // Boundaries
-  upperRateThreshold?: number; // absolute withdrawal rate, e.g. 0.06
+  floorPct?: number;
+  ceilingPct?: number;
+  upperRateThreshold?: number;
   upperCutPct?: number;
   lowerRateThreshold?: number;
   lowerIncreasePct?: number;
-};
+}
 
-export type MonteCarloSpendingPhaseMeta = {
+export interface MonteCarloSpendingPhaseMeta {
   id: string;
   name?: string;
-  /**
-   * Age the phase begins (inclusive). Null/absent = starts immediately;
-   * only meaningful on the first phase.
-   */
   fromAge?: number | null;
-  /** Yearly spending in minor units, in today's money */
   annualWithdrawal?: number;
-};
+}
 
-/** How a later investment phase takes over from the previous one */
 export type MonteCarloInvestmentTransition = "at-once" | "gradual";
 
-/**
- * A change to what a pot is invested in from a given age: its allocation
- * (or hand-typed return and volatility) and its fees. The pot's own
- * fields are its settings until the first phase begins
- */
-export type MonteCarloInvestmentPhaseMeta = {
+export interface MonteCarloInvestmentPhaseMeta {
   id: string;
-  /** Age the phase takes effect (inclusive) */
   fromAge?: number;
-  /**
-   * 'gradual' glides from the previous phase's settings, starting at that
-   * phase's own start age and arriving at fromAge; 'at-once' switches on
-   * the birthday
-   */
   transition?: MonteCarloInvestmentTransition;
   allocationPreset?: MonteCarloAllocationPreset;
   allocationStocks?: number;
@@ -96,153 +70,97 @@ export type MonteCarloInvestmentPhaseMeta = {
   annualFeeFixed?: number;
   feeAdjustsWithInflation?: boolean;
   annualFeeRate?: number;
-};
+}
 
-export type MonteCarloPotMeta = {
+export interface MonteCarloPotMeta {
   id: string;
   name?: string;
-  startingBalance?: number; // integer minor units (cents)
+  startingBalance?: number;
   allocationPreset?: MonteCarloAllocationPreset;
-  /**
-   * Asset shares for the 'custom-mix' allocation, as decimal fractions
-   * (0.85 = 85%). Relative shares - they are normalized to sum to 1
-   */
   allocationStocks?: number;
   allocationBonds?: number;
   allocationCash?: number;
-  expectedReturnMean?: number; // decimal fraction (0.06 = 6%)
-  returnStdDev?: number; // decimal fraction
-  /** Age from which the pot can fund withdrawals; null = immediately */
+  expectedReturnMean?: number;
+  returnStdDev?: number;
   accessAge?: number | null;
-  /**
-   * Account whose live balance supplies the starting balance;
-   * null/undefined = manually entered balance
-   */
   accountId?: string | null;
-  /**
-   * Flat tax model: effective tax rate on withdrawals from this pot as a
-   * decimal fraction (0.15 = 15%)
-   */
   withdrawalTaxRate?: number;
-  /**
-   * Bands tax model: share of a withdrawal that counts as taxable income
-   * (pension ~0.75, tax-free account 0), as a decimal fraction
-   */
   taxableFraction?: number;
-  /** Fixed yearly fee in minor units, today's money */
   annualFeeFixed?: number;
-  /** Whether the fixed fee rises with inflation */
   feeAdjustsWithInflation?: boolean;
-  /** Yearly fee as a fraction of the end-of-year balance (0.0022 = 0.22%) */
   annualFeeRate?: number;
-  /**
-   * The plan's surplus pot: unspent money is saved into it each year and
-   * it is drawn on before any other pot. At most one pot is flagged.
-   */
   isSurplus?: boolean;
-  /** Later changes to the pot's investment, by age */
   investmentPhases?: MonteCarloInvestmentPhaseMeta[];
-};
+}
 
-/** One recurring yearly contribution into a pot over an age window */
-export type MonteCarloContributionMeta = {
+export interface MonteCarloContributionMeta {
   id: string;
   name?: string;
-  /** The pot the contribution is paid into */
   potId?: string;
-  /** Age the contribution starts (inclusive); null/absent = starts now */
   fromAge?: number | null;
-  /** Age the contribution stops (inclusive); null/absent = end of plan */
   toAge?: number | null;
-  /** Yearly amount in minor units, in today's money */
   annualAmount?: number;
-  /** Whether the amount rises with inflation */
   adjustsWithInflation?: boolean;
-  /**
-   * Income stream the contribution is paid out of; null/absent = money
-   * from outside the plan
-   */
   sourceIncomeStreamId?: string | null;
-  /**
-   * Whether an income-sourced contribution comes out of the stream's
-   * gross before its tax is worked out (salary sacrifice)
-   */
   beforeTax?: boolean;
-};
+}
 
-/**
- * One recurring yearly income received without drawing on the pots
- * (state pension, annuity, rental, part-time work) over an age window
- */
-export type MonteCarloIncomeStreamMeta = {
+export interface MonteCarloIncomeStreamMeta {
   id: string;
   name?: string;
-  /** Age the income starts (inclusive); null/absent = starts now */
   fromAge?: number | null;
-  /** Age the income stops (inclusive); null/absent = end of plan */
   toAge?: number | null;
-  /** Yearly gross amount in minor units, in today's money */
   annualAmount?: number;
-  /** Whether the amount rises with inflation */
   adjustsWithInflation?: boolean;
-  /** Flat tax model: effective tax rate on the income (0.2 = 20%) */
   taxRate?: number;
-  /** Bands tax model: share of the income that counts as taxable */
   taxableFraction?: number;
-};
+}
 
 export type MonteCarloTaxModel = "flat" | "bands";
 
-/** One tax band: income from `from` upward taxed at `rate` */
-export type MonteCarloTaxBandMeta = {
+export interface MonteCarloTaxBandMeta {
   id: string;
-  /** Annual taxable income threshold in minor units, today's money */
   from?: number;
-  /** Decimal fraction (0.2 = 20%) */
   rate?: number;
-};
+}
 
-/** A Monte Carlo widget's saved meta, as Actual stores it. */
-export type MonteCarloMeta = {
+export interface MonteCarloMeta {
   name?: string;
   pots?: MonteCarloPotMeta[];
   withdrawalStrategy?: MonteCarloWithdrawalStrategy;
   returnModel?: MonteCarloReturnModel;
   withdrawalRule?: MonteCarloWithdrawalRuleMeta;
-  /** Minimum annual withdrawal in minor units; 0 or absent = no floor */
   minimumSpending?: number;
   spendingPhases?: MonteCarloSpendingPhaseMeta[];
-  /** Recurring yearly contributions into pots */
   contributions?: MonteCarloContributionMeta[];
-  /** Recurring yearly income that pays for spending before the pots */
   incomeStreams?: MonteCarloIncomeStreamMeta[];
-  /** Mean yearly inflation as a decimal fraction; null = flat withdrawals */
   inflationMean?: number | null;
-  /** Yearly inflation volatility as a decimal fraction; 0 = fixed rate */
   inflationStdDev?: number;
-  /** How withdrawals are taxed; absent = 'flat' */
   taxModel?: MonteCarloTaxModel;
-  /** Bands model: progressive tax bands over annual taxable income */
   taxBands?: MonteCarloTaxBandMeta[];
   currentAge?: number;
-  /** Age the pot must last to; the horizon is targetAge - currentAge */
   targetAge?: number;
   simulationCount?: number;
-  /** Block bootstrap model: average run of consecutive years */
   historicalBlockLength?: number;
+}
+
+const itemAt = <A>(items: ArrayLike<A>, index: number): A => {
+  const item = items[index];
+
+  if (item === undefined) {
+    throw new RangeError(`Monte Carlo read index ${index} of ${items.length} items`);
+  }
+
+  return item;
 };
 
-import { HISTORICAL_ANNUAL_RETURNS, type HistoricalAnnualReturn } from "./monte-carlo-history.ts";
+const zeros = (length: number): number[] => Array.from({ length }, () => 0);
 
-/** The first and last years of the historical return data. */
 export const HISTORICAL_YEARS = {
-  first: HISTORICAL_ANNUAL_RETURNS[0]!.year,
-  last: HISTORICAL_ANNUAL_RETURNS.at(-1)!.year,
+  first: itemAt(HISTORICAL_ANNUAL_RETURNS, 0).year,
+  last: itemAt(HISTORICAL_ANNUAL_RETURNS, HISTORICAL_ANNUAL_RETURNS.length - 1).year,
 };
 
-// Illustrative nominal annual return assumptions for the allocation presets.
-// These are deliberately easy to tweak; they only auto-fill the mean/stdDev
-// inputs in the UI - the simulation itself reads just the numeric values.
 export const ALLOCATION_PRESETS: Record<
   Exclude<MonteCarloAllocationPreset, "custom" | "custom-mix">,
   { mean: number; stdDev: number }
@@ -254,15 +172,12 @@ export const ALLOCATION_PRESETS: Record<
   cash: { mean: 0.03, stdDev: 0.015 },
 };
 
-/** Relative shares of each asset class in a pot's portfolio */
-export type MonteCarloAssetWeights = {
+export interface MonteCarloAssetWeights {
   stocks: number;
   bonds: number;
   cash: number;
-};
+}
 
-// Asset mix behind each preset, used by the historical return models to
-// blend the stocks/bonds/cash series into a single yearly return per pot
 const PRESET_ASSET_WEIGHTS: Record<
   Exclude<MonteCarloAllocationPreset, "custom" | "custom-mix">,
   MonteCarloAssetWeights
@@ -274,432 +189,331 @@ const PRESET_ASSET_WEIGHTS: Record<
   cash: { stocks: 0, bonds: 0, cash: 1 },
 };
 
-/**
- * The asset mix that drives a pot's returns under the historical models:
- * the preset's fixed mix, or the pot's own shares for 'custom-mix'.
- * Null when the pot has no usable mix - 'custom' pots, or a custom mix
- * whose shares don't total 100% - and falls back to normal draws from
- * its manual return/volatility.
- */
-export function getPotAssetWeights(
+const positiveShare = (share: number) => (Number.isFinite(share) && share > 0 ? share : 0);
+
+export const getPotAssetWeights = (
   pot: Pick<
     MonteCarloPot,
     "allocationPreset" | "allocationStocks" | "allocationBonds" | "allocationCash"
   >,
-): MonteCarloAssetWeights | null {
+): MonteCarloAssetWeights | null => {
   if (pot.allocationPreset === "custom") {
     return null;
   }
+
   if (pot.allocationPreset === "custom-mix") {
-    const sanitize = (share: number) => (Number.isFinite(share) && share > 0 ? share : 0);
-    const stocks = sanitize(pot.allocationStocks);
-    const bonds = sanitize(pot.allocationBonds);
-    const cash = sanitize(pot.allocationCash);
+    const stocks = positiveShare(pot.allocationStocks);
+    const bonds = positiveShare(pot.allocationBonds);
+    const cash = positiveShare(pot.allocationCash);
     const total = stocks + bonds + cash;
-    // Only a complete mix is usable; the tolerance absorbs float dust
-    // like 0.7 + 0.3 = 0.9999999999999999
+
     if (Math.abs(total - 1) >= 1e-9) {
       return null;
     }
-    // Divide the dust out so the returned weights sum to exactly 1
+
     return { stocks: stocks / total, bonds: bonds / total, cash: cash / total };
   }
+
   return PRESET_ASSET_WEIGHTS[pot.allocationPreset];
-}
+};
 
 const historicalPresetStatsCache = new Map<
   Exclude<MonteCarloAllocationPreset, "custom" | "custom-mix">,
   { mean: number; stdDev: number }
 >();
 
-/**
- * The measured mean and volatility (sample standard deviation) of an
- * asset mix's blended historical series - what a pot with that mix
- * actually experiences under the historical return models. The
- * `history` parameter exists for tests.
- */
-export function getHistoricalMixStats(
+export const getHistoricalMixStats = (
   weights: MonteCarloAssetWeights,
   history: HistoricalAnnualReturn[] = HISTORICAL_ANNUAL_RETURNS,
-): { mean: number; stdDev: number } {
+) => {
   const blended = history.map(
     (year) => weights.stocks * year.stocks + weights.bonds * year.bonds + weights.cash * year.cash,
   );
+
   const mean = blended.reduce((sum, value) => sum + value, 0) / blended.length;
+
   const variance =
     blended.length > 1
       ? blended.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (blended.length - 1)
       : 0;
-  return { mean, stdDev: Math.sqrt(variance) };
-}
 
-/**
- * `getHistoricalMixStats` for a preset's fixed mix; calls with the
- * default dataset are cached.
- */
-export function getHistoricalPresetStats(
+  return { mean, stdDev: Math.sqrt(variance) };
+};
+
+export const getHistoricalPresetStats = (
   preset: Exclude<MonteCarloAllocationPreset, "custom" | "custom-mix">,
   history: HistoricalAnnualReturn[] = HISTORICAL_ANNUAL_RETURNS,
-): { mean: number; stdDev: number } {
+): { mean: number; stdDev: number } => {
   const isDefaultHistory = history === HISTORICAL_ANNUAL_RETURNS;
+
   if (isDefaultHistory) {
     const cached = historicalPresetStatsCache.get(preset);
-    if (cached != null) {
+
+    if (cached !== undefined) {
       return cached;
     }
   }
 
   const stats = getHistoricalMixStats(PRESET_ASSET_WEIGHTS[preset], history);
+
   if (isDefaultHistory) {
     historicalPresetStatsCache.set(preset, stats);
   }
-  return stats;
-}
 
-/**
- * The sum of a custom mix's shares as entered (invalid or negative shares
- * count as 0), for the editor's "must total 100%" check
- */
-export function getMixShareTotal(
+  return stats;
+};
+
+export const getMixShareTotal = (
   fields: Pick<
     MonteCarloInvestmentFields,
     "allocationStocks" | "allocationBonds" | "allocationCash"
   >,
-): number {
-  const sanitize = (share: number) => (Number.isFinite(share) && share > 0 ? share : 0);
-  return (
-    sanitize(fields.allocationStocks) +
-    sanitize(fields.allocationBonds) +
-    sanitize(fields.allocationCash)
-  );
-}
+): number =>
+  positiveShare(fields.allocationStocks) +
+  positiveShare(fields.allocationBonds) +
+  positiveShare(fields.allocationCash);
 
-/** True for a custom mix whose shares don't total 100% (float dust allowed) */
-export function isMixIncomplete(
+export const isMixIncomplete = (
   fields: Pick<
     MonteCarloInvestmentFields,
     "allocationPreset" | "allocationStocks" | "allocationBonds" | "allocationCash"
   >,
-): boolean {
-  return fields.allocationPreset === "custom-mix" && Math.abs(getMixShareTotal(fields) - 1) >= 1e-9;
-}
+): boolean =>
+  fields.allocationPreset === "custom-mix" && Math.abs(getMixShareTotal(fields) - 1) >= 1e-9;
 
-/**
- * The field changes the editor applies when an allocation is picked: a
- * preset fills in its illustrative return and volatility, a custom mix is
- * seeded with the shares of the mix being left, and Custom keeps the
- * typed numbers
- */
-export function getAllocationChange(
+export const getAllocationChange = (
   preset: MonteCarloAllocationPreset,
   current: MonteCarloInvestmentFields,
-): Partial<MonteCarloInvestmentFields> {
+): Partial<MonteCarloInvestmentFields> => {
   if (preset === "custom") {
     return { allocationPreset: preset };
   }
+
   if (preset === "custom-mix") {
     const presetWeights =
-      current.allocationPreset !== "custom-mix" ? getPotAssetWeights(current) : null;
+      current.allocationPreset === "custom-mix" ? null : getPotAssetWeights(current);
+
     return {
       allocationPreset: preset,
-      ...(presetWeights != null && {
+      ...(presetWeights !== null && {
         allocationStocks: presetWeights.stocks,
         allocationBonds: presetWeights.bonds,
         allocationCash: presetWeights.cash,
       }),
     };
   }
+
   return {
     allocationPreset: preset,
     expectedReturnMean: ALLOCATION_PRESETS[preset].mean,
     returnStdDev: ALLOCATION_PRESETS[preset].stdDev,
   };
-}
+};
 
-/** What a pot is invested in, and what it costs, in one simulated year */
-export type MonteCarloPotInvestment = {
-  /** Asset mix for the historical models; null = normal draws */
+export interface MonteCarloPotInvestment {
   weights: MonteCarloAssetWeights | null;
   mean: number;
   stdDev: number;
   feeRate: number;
   feeFixed: number;
   feeAdjusts: boolean;
-};
-
-function getInvestment(fields: MonteCarloInvestmentFields): MonteCarloPotInvestment {
-  return {
-    weights: getPotAssetWeights(fields),
-    mean: fields.expectedReturnMean,
-    stdDev: Math.max(0, fields.returnStdDev),
-    feeRate: clamp(fields.annualFeeRate ?? 0, 0, MAX_ANNUAL_FEE_RATE),
-    feeFixed: clamp(fields.annualFeeFixed ?? 0, 0, MAX_AMOUNT),
-    feeAdjusts: fields.feeAdjustsWithInflation ?? false,
-  };
 }
 
-function lerp(from: number, to: number, fraction: number) {
-  return from + (to - from) * fraction;
-}
+const getInvestment = (fields: MonteCarloInvestmentFields): MonteCarloPotInvestment => ({
+  weights: getPotAssetWeights(fields),
+  mean: fields.expectedReturnMean,
+  stdDev: Math.max(0, fields.returnStdDev),
+  feeRate: clamp(fields.annualFeeRate ?? 0, 0, MAX_ANNUAL_FEE_RATE),
+  feeFixed: clamp(fields.annualFeeFixed ?? 0, 0, MAX_AMOUNT),
+  feeAdjusts: fields.feeAdjustsWithInflation ?? false,
+});
 
-// A straight-line blend between two investments. The mix only glides
-// when both ends have one; a glide to or from a hand-typed pot falls back
-// to normal draws around the blended return and volatility
-function lerpInvestment(
+const lerp = (from: number, to: number, fraction: number) => from + (to - from) * fraction;
+
+const lerpInvestment = (
   from: MonteCarloPotInvestment,
   to: MonteCarloPotInvestment,
   fraction: number,
-): MonteCarloPotInvestment {
-  return {
-    weights:
-      from.weights != null && to.weights != null
-        ? {
-            stocks: lerp(from.weights.stocks, to.weights.stocks, fraction),
-            bonds: lerp(from.weights.bonds, to.weights.bonds, fraction),
-            cash: lerp(from.weights.cash, to.weights.cash, fraction),
-          }
-        : null,
-    mean: lerp(from.mean, to.mean, fraction),
-    stdDev: lerp(from.stdDev, to.stdDev, fraction),
-    feeRate: lerp(from.feeRate, to.feeRate, fraction),
-    feeFixed: lerp(from.feeFixed, to.feeFixed, fraction),
-    feeAdjusts: from.feeAdjusts,
-  };
-}
+): MonteCarloPotInvestment => ({
+  weights:
+    from.weights !== null && to.weights !== null
+      ? {
+          stocks: lerp(from.weights.stocks, to.weights.stocks, fraction),
+          bonds: lerp(from.weights.bonds, to.weights.bonds, fraction),
+          cash: lerp(from.weights.cash, to.weights.cash, fraction),
+        }
+      : null,
+  mean: lerp(from.mean, to.mean, fraction),
+  stdDev: lerp(from.stdDev, to.stdDev, fraction),
+  feeRate: lerp(from.feeRate, to.feeRate, fraction),
+  feeFixed: lerp(from.feeFixed, to.feeFixed, fraction),
+  feeAdjusts: from.feeAdjusts,
+});
 
-/**
- * The pot's investment phases that still lie ahead, sorted by age.
- * Phases already reached (from-age at or below the current age) are not
- * ahead; the latest of them is the pot's starting point instead
- */
-export function resolveInvestmentPhases(
+export const resolveInvestmentPhases = (
   pot: Pick<MonteCarloPot, "investmentPhases">,
   currentAge: number,
-): MonteCarloInvestmentPhase[] {
-  return pot.investmentPhases
+): MonteCarloInvestmentPhase[] =>
+  pot.investmentPhases
     .filter((phase) => Number.isFinite(phase.fromAge) && phase.fromAge > currentAge)
-    .sort((phaseA, phaseB) => phaseA.fromAge - phaseB.fromAge);
-}
+    .toSorted((phaseA, phaseB) => phaseA.fromAge - phaseB.fromAge);
 
-/**
- * What a pot is invested in at a given age. The pot's own fields apply
- * from the current age (or the latest phase the user has already passed),
- * each later phase takes over at its from-age, and a 'gradual' phase is
- * approached in a straight line from the previous phase's start age so it
- * is fully in place at its own from-age. The engine builds its per-year
- * tables from this and the run detail reads it directly, so the two
- * can't disagree
- */
-export function getPotInvestmentAtAge(
+export const getPotInvestmentAtAge = (
   pot: MonteCarloPot,
   currentAge: number,
   age: number,
-): MonteCarloPotInvestment {
+): MonteCarloPotInvestment => {
   const reached = pot.investmentPhases
     .filter((phase) => Number.isFinite(phase.fromAge) && phase.fromAge <= currentAge)
-    .sort((phaseA, phaseB) => phaseA.fromAge - phaseB.fromAge);
-  const base: MonteCarloInvestmentFields = reached.length > 0 ? reached[reached.length - 1]! : pot;
+    .toSorted((phaseA, phaseB) => phaseA.fromAge - phaseB.fromAge);
+
+  const base: MonteCarloInvestmentFields = reached.at(-1) ?? pot;
   const phases = resolveInvestmentPhases(pot, currentAge);
 
   let activeIndex = -1;
-  for (let index = 0; index < phases.length; index++) {
-    if (phases[index]!.fromAge <= age) {
+
+  for (let index = 0; index < phases.length; index += 1) {
+    if (itemAt(phases, index).fromAge <= age) {
       activeIndex = index;
     } else {
       break;
     }
   }
-  const active = getInvestment(activeIndex < 0 ? base : phases[activeIndex]!);
-  const activeStart = activeIndex < 0 ? currentAge : phases[activeIndex]!.fromAge;
+
+  const active = getInvestment(activeIndex < 0 ? base : itemAt(phases, activeIndex));
+  const activeStart = activeIndex < 0 ? currentAge : itemAt(phases, activeIndex).fromAge;
   const next = phases[activeIndex + 1];
-  if (next == null || next.transition !== "gradual" || next.fromAge <= activeStart) {
+
+  if (next === undefined || next.transition !== "gradual" || next.fromAge <= activeStart) {
     return active;
   }
-  const fraction = clamp((age - activeStart) / (next.fromAge - activeStart), 0, 1);
-  return lerpInvestment(active, getInvestment(next), fraction);
-}
 
-/**
- * Money inputs above this are clamped (1e14 minor units = 1 trillion major
- * units); keeps even heavily compounded results within the range the
- * app's formatter accepts
- */
+  const fraction = clamp((age - activeStart) / (next.fromAge - activeStart), 0, 1);
+
+  return lerpInvestment(active, getInvestment(next), fraction);
+};
+
 export const MAX_AMOUNT = 100_000_000_000_000;
 
-/**
- * The largest integer amount loot-core's safeNumber will format (tighter
- * than MAX_SAFE_INTEGER so display division stays exact). Chart axes must
- * clamp synthesized tick values to this before formatting.
- */
 export const MAX_FORMATTABLE_AMOUNT = MAX_SAFE_NUMBER;
 
 export const MIN_SIMULATION_COUNT = 1000;
-export const MAX_SIMULATION_COUNT = 10000;
-// The block bootstrap model's average run of consecutive historical years.
-// 10 gives each year a 90% chance of continuing to the next, a common
-// choice for annual market data; 1 never continues (the shuffled model)
+
+export const MAX_SIMULATION_COUNT = 10_000;
+
 export const MIN_HISTORICAL_BLOCK_LENGTH = 1;
+
 export const MAX_HISTORICAL_BLOCK_LENGTH = 30;
+
 export const DEFAULT_HISTORICAL_BLOCK_LENGTH = 10;
+
 export const MIN_HORIZON_YEARS = 1;
+
 export const MAX_HORIZON_YEARS = 100;
 
-// Upper bounds shared by the engine's input clamps and the UI's inputs,
-// so validation and simulation can't drift apart
 export const MAX_WITHDRAWAL_TAX_RATE = 0.75;
+
 export const MAX_TAX_BAND_RATE = 0.99;
+
 export const MAX_ANNUAL_FEE_RATE = 0.1;
 
-// Fixed PRNG seed so identical inputs always produce identical results -
-// keeps the headline numbers stable across re-renders and tests exact.
 const DEFAULT_SIMULATION_SEED = 1234;
 
-/** One phase of the planned spending path */
-export type MonteCarloSpendingPhase = {
+export interface MonteCarloSpendingPhase {
   id: string;
   name: string;
-  /** Age the phase begins (inclusive); null = starts immediately */
   fromAge: number | null;
-  /** Yearly spending in minor units, in today's money */
   annualWithdrawal: number;
-};
+}
 
-export function createMonteCarloSpendingPhase(
+export const createMonteCarloSpendingPhase = (
   id: string,
   fromAge: number | null = null,
-): MonteCarloSpendingPhase {
-  return {
-    id,
-    name: "",
-    fromAge,
-    annualWithdrawal: 2_000_000, // 20,000.00 in minor units
-  };
-}
+): MonteCarloSpendingPhase => ({
+  id,
+  name: "",
+  fromAge,
+  annualWithdrawal: 2_000_000,
+});
 
-/**
- * Phases ordered by starting age (no-age phase first) - the order the
- * engine resolves them in, shared with the UI so they can't disagree
- */
-export function sortMonteCarloSpendingPhases(
+export const sortMonteCarloSpendingPhases = (
   phases: MonteCarloSpendingPhase[],
-): MonteCarloSpendingPhase[] {
-  return [...phases].sort(
+): MonteCarloSpendingPhase[] =>
+  phases.toSorted(
     (phaseA, phaseB) => (phaseA.fromAge ?? -Infinity) - (phaseB.fromAge ?? -Infinity),
   );
-}
 
-/**
- * The phases the engine actually runs: sorted by starting age, with a
- * default phase standing in when none are configured. Resolve once and
- * pass the result to getActiveSpendingPhase.
- */
-export function resolveSpendingPhases(
+export const resolveSpendingPhases = (
   phases: MonteCarloSpendingPhase[],
-): MonteCarloSpendingPhase[] {
-  return phases.length
-    ? sortMonteCarloSpendingPhases(phases)
-    : [createMonteCarloSpendingPhase("phase-1")];
-}
+): MonteCarloSpendingPhase[] =>
+  phases.length ? sortMonteCarloSpendingPhases(phases) : [createMonteCarloSpendingPhase("phase-1")];
 
-/**
- * The phase active at the given age from a resolved (sorted) list: the
- * last phase that has started, or the earliest phase before any has.
- * The engine's planned-spending schedule and the cashflow chart's phase
- * attribution both resolve through here so they can't disagree.
- */
-export function getActiveSpendingPhase(
+export const getActiveSpendingPhase = (
   resolvedPhases: MonteCarloSpendingPhase[],
   age: number,
-): MonteCarloSpendingPhase {
-  let active = resolvedPhases[0]!;
+): MonteCarloSpendingPhase => {
+  let active = itemAt(resolvedPhases, 0);
+
   for (const phase of resolvedPhases) {
-    if (phase.fromAge == null || phase.fromAge <= age) {
+    if (phase.fromAge === null || phase.fromAge <= age) {
       active = phase;
     } else {
       break;
     }
   }
+
   return active;
-}
+};
 
-/** One recurring yearly contribution into a pot over an age window */
-export type MonteCarloContribution = {
+export interface MonteCarloContribution {
   id: string;
   name: string;
-  /** The pot the contribution is paid into */
   potId: string;
-  /** Age the contribution starts (inclusive); null = starts now */
   fromAge: number | null;
-  /** Age the contribution stops (inclusive); null = end of plan */
   toAge: number | null;
-  /** Yearly amount in minor units, in today's money */
   annualAmount: number;
-  /** Whether the amount rises with inflation */
   adjustsWithInflation: boolean;
-  /**
-   * Income stream the contribution is paid out of - capped at what that
-   * stream pays in the year; null = money from outside the plan
-   */
   sourceIncomeStreamId: string | null;
-  /**
-   * Whether an income-sourced contribution comes out of the stream's
-   * gross before its tax is worked out (salary sacrifice)
-   */
   beforeTax: boolean;
-};
-
-export function createMonteCarloContribution(id: string, potId: string): MonteCarloContribution {
-  return {
-    id,
-    name: "",
-    potId,
-    fromAge: null,
-    toAge: null,
-    annualAmount: 1_000_000, // 10,000.00 in minor units
-    adjustsWithInflation: true,
-    sourceIncomeStreamId: null,
-    beforeTax: false,
-  };
 }
 
-/**
- * One recurring yearly income received without drawing on the pots
- * (state pension, annuity, rental, part-time work) over an age window.
- * Net of its tax it pays for the year's spending first; the pots fund
- * the rest.
- */
-export type MonteCarloIncomeStream = {
+export const createMonteCarloContribution = (
+  id: string,
+  potId: string,
+): MonteCarloContribution => ({
+  id,
+  name: "",
+  potId,
+  fromAge: null,
+  toAge: null,
+  annualAmount: 1_000_000,
+  adjustsWithInflation: true,
+  sourceIncomeStreamId: null,
+  beforeTax: false,
+});
+
+export interface MonteCarloIncomeStream {
   id: string;
   name: string;
-  /** Age the income starts (inclusive); null = starts now */
   fromAge: number | null;
-  /** Age the income stops (inclusive); null = end of plan */
   toAge: number | null;
-  /** Yearly gross amount in minor units, in today's money */
   annualAmount: number;
-  /** Whether the amount rises with inflation */
   adjustsWithInflation: boolean;
-  /** Flat tax model: effective tax rate on the income (decimal fraction) */
   taxRate: number;
-  /** Bands tax model: share of the income that counts as taxable */
   taxableFraction: number;
-};
-
-export function createMonteCarloIncomeStream(id: string): MonteCarloIncomeStream {
-  return {
-    id,
-    name: "",
-    fromAge: null,
-    toAge: null,
-    annualAmount: 1_000_000, // 10,000.00 in minor units
-    adjustsWithInflation: true,
-    taxRate: 0,
-    taxableFraction: 1,
-  };
 }
 
-/** One invested pot with its own balance and return assumptions */
-/** The fields that describe what a pot is invested in and what it costs */
+export const createMonteCarloIncomeStream = (id: string): MonteCarloIncomeStream => ({
+  id,
+  name: "",
+  fromAge: null,
+  toAge: null,
+  annualAmount: 1_000_000,
+  adjustsWithInflation: true,
+  taxRate: 0,
+  taxableFraction: 1,
+});
+
 export type MonteCarloInvestmentFields = Pick<
   MonteCarloPot,
   | "allocationPreset"
@@ -713,247 +527,174 @@ export type MonteCarloInvestmentFields = Pick<
   | "annualFeeRate"
 >;
 
-/**
- * A change to a pot's investment from a given age. The pot's own
- * investment fields apply until its first phase begins; see
- * getPotInvestmentAtAge for how phases and gradual transitions resolve
- */
 export type MonteCarloInvestmentPhase = MonteCarloInvestmentFields & {
   id: string;
-  /** Age the phase takes effect (inclusive) */
   fromAge: number;
   transition: MonteCarloInvestmentTransition;
 };
 
-export type MonteCarloPot = {
+export interface MonteCarloPot {
   id: string;
   name: string;
-  startingBalance: number; // integer minor units (cents)
+  startingBalance: number;
   allocationPreset: MonteCarloAllocationPreset;
-  /**
-   * Asset shares for the 'custom-mix' allocation, as decimal fractions.
-   * Relative shares - normalized to sum to 1 by getPotAssetWeights
-   */
   allocationStocks: number;
   allocationBonds: number;
   allocationCash: number;
-  expectedReturnMean: number; // decimal fraction
-  returnStdDev: number; // decimal fraction
-  /** Age from which the pot can fund withdrawals; null = immediately */
+  expectedReturnMean: number;
+  returnStdDev: number;
   accessAge: number | null;
-  /**
-   * Account whose live balance supplies the starting balance (resolved by
-   * the UI before the simulation runs); null = manually entered balance
-   */
   accountId: string | null;
-  /** Flat tax model: effective tax rate on withdrawals (decimal fraction) */
   withdrawalTaxRate: number;
-  /** Bands tax model: share of a withdrawal counted as taxable income */
   taxableFraction: number;
-  /** Fixed yearly fee in minor units, today's money */
   annualFeeFixed: number;
-  /** Whether the fixed fee rises with inflation */
   feeAdjustsWithInflation: boolean;
-  /** Yearly fee as a fraction of the end-of-year balance */
   annualFeeRate: number;
-  /**
-   * The plan's surplus pot: income beyond the plan's spending is saved
-   * into it each year, and it is drawn on before any other pot. At most one pot
-   * is flagged; none = unspent money leaves the plan.
-   */
   isSurplus: boolean;
-  /** Later changes to the pot's investment, by age (any order) */
   investmentPhases: MonteCarloInvestmentPhase[];
-};
-
-function pickInvestmentFields(source: MonteCarloInvestmentFields): MonteCarloInvestmentFields {
-  return {
-    allocationPreset: source.allocationPreset,
-    allocationStocks: source.allocationStocks,
-    allocationBonds: source.allocationBonds,
-    allocationCash: source.allocationCash,
-    expectedReturnMean: source.expectedReturnMean,
-    returnStdDev: source.returnStdDev,
-    annualFeeFixed: source.annualFeeFixed,
-    feeAdjustsWithInflation: source.feeAdjustsWithInflation,
-    annualFeeRate: source.annualFeeRate,
-  };
 }
 
-/**
- * A new phase that starts as a copy of `source` (the pot, or the phase
- * before it), so the user only changes what differs
- */
-export function createMonteCarloInvestmentPhase(
+const pickInvestmentFields = (source: MonteCarloInvestmentFields): MonteCarloInvestmentFields => ({
+  allocationPreset: source.allocationPreset,
+  allocationStocks: source.allocationStocks,
+  allocationBonds: source.allocationBonds,
+  allocationCash: source.allocationCash,
+  expectedReturnMean: source.expectedReturnMean,
+  returnStdDev: source.returnStdDev,
+  annualFeeFixed: source.annualFeeFixed,
+  feeAdjustsWithInflation: source.feeAdjustsWithInflation,
+  annualFeeRate: source.annualFeeRate,
+});
+
+export const createMonteCarloInvestmentPhase = (
   id: string,
   source: MonteCarloInvestmentFields,
   fromAge: number,
-): MonteCarloInvestmentPhase {
-  return {
-    ...pickInvestmentFields(source),
-    id,
-    fromAge,
-    transition: "at-once",
-  };
-}
+): MonteCarloInvestmentPhase => ({
+  ...pickInvestmentFields(source),
+  id,
+  fromAge,
+  transition: "at-once",
+});
 
-export function createMonteCarloPot(id: string): MonteCarloPot {
-  return {
-    id,
-    name: "",
-    startingBalance: 50_000_000, // 500,000.00 in minor units
-    allocationPreset: "equity-60",
-    allocationStocks: PRESET_ASSET_WEIGHTS["equity-60"].stocks,
-    allocationBonds: PRESET_ASSET_WEIGHTS["equity-60"].bonds,
-    allocationCash: PRESET_ASSET_WEIGHTS["equity-60"].cash,
-    expectedReturnMean: ALLOCATION_PRESETS["equity-60"].mean,
-    returnStdDev: ALLOCATION_PRESETS["equity-60"].stdDev,
-    accessAge: null,
-    accountId: null,
-    withdrawalTaxRate: 0,
-    taxableFraction: 1,
-    annualFeeFixed: 0,
-    feeAdjustsWithInflation: false,
-    annualFeeRate: 0,
-    isSurplus: false,
-    investmentPhases: [],
-  };
-}
+export const createMonteCarloPot = (id: string): MonteCarloPot => ({
+  id,
+  name: "",
+  startingBalance: 50_000_000,
+  allocationPreset: "equity-60",
+  allocationStocks: PRESET_ASSET_WEIGHTS["equity-60"].stocks,
+  allocationBonds: PRESET_ASSET_WEIGHTS["equity-60"].bonds,
+  allocationCash: PRESET_ASSET_WEIGHTS["equity-60"].cash,
+  expectedReturnMean: ALLOCATION_PRESETS["equity-60"].mean,
+  returnStdDev: ALLOCATION_PRESETS["equity-60"].stdDev,
+  accessAge: null,
+  accountId: null,
+  withdrawalTaxRate: 0,
+  taxableFraction: 1,
+  annualFeeFixed: 0,
+  feeAdjustsWithInflation: false,
+  annualFeeRate: 0,
+  isSurplus: false,
+  investmentPhases: [],
+});
 
-/**
- * The pot that keeps a plan's unspent money: a cash pot starting empty,
- * immediately accessible, untaxed and fee-free
- */
-export function createMonteCarloSurplusPot(id: string): MonteCarloPot {
-  return {
-    ...createMonteCarloPot(id),
-    startingBalance: 0,
-    allocationPreset: "cash",
-    allocationStocks: PRESET_ASSET_WEIGHTS.cash.stocks,
-    allocationBonds: PRESET_ASSET_WEIGHTS.cash.bonds,
-    allocationCash: PRESET_ASSET_WEIGHTS.cash.cash,
-    expectedReturnMean: ALLOCATION_PRESETS.cash.mean,
-    returnStdDev: ALLOCATION_PRESETS.cash.stdDev,
-    // Already-taxed money: nothing to tax on the way out under either model
-    withdrawalTaxRate: 0,
-    taxableFraction: 0,
-    isSurplus: true,
-    investmentPhases: [],
-  };
-}
+export const createMonteCarloSurplusPot = (id: string): MonteCarloPot => ({
+  ...createMonteCarloPot(id),
+  startingBalance: 0,
+  allocationPreset: "cash",
+  allocationStocks: PRESET_ASSET_WEIGHTS.cash.stocks,
+  allocationBonds: PRESET_ASSET_WEIGHTS.cash.bonds,
+  allocationCash: PRESET_ASSET_WEIGHTS.cash.cash,
+  expectedReturnMean: ALLOCATION_PRESETS.cash.mean,
+  returnStdDev: ALLOCATION_PRESETS.cash.stdDev,
+  withdrawalTaxRate: 0,
+  taxableFraction: 0,
+  isSurplus: true,
+  investmentPhases: [],
+});
 
-/**
- * How a pot is referred to in the UI: its name, or a fallback - "Surplus
- * cash" for the surplus pot, otherwise "Pot N" numbered among the
- * ordinary pots so the surplus pot doesn't shift the numbering
- */
-export function getMonteCarloPotLabel(
+export type MonteCarloTranslate = (key: string, options?: { readonly number: number }) => string;
+
+export const getMonteCarloPotLabel = (
   pots: MonteCarloPot[],
   potIndex: number,
-  translate: (key: string, options?: Record<string, unknown>) => string,
-): string {
-  const pot = pots[potIndex];
-  if (pot!.name) {
-    return pot!.name;
+  translate: MonteCarloTranslate,
+): string => {
+  const pot = itemAt(pots, potIndex);
+
+  if (pot.name) {
+    return pot.name;
   }
-  if (pot!.isSurplus) {
+
+  if (pot.isSurplus) {
     return translate("Surplus cash");
   }
+
   const ordinal = pots.slice(0, potIndex + 1).filter((other) => !other.isSurplus).length;
+
   return translate("Pot {{number}}", { number: ordinal });
-}
-
-/** Label for the surplus pot, whether or not the plan currently has one */
-export function getMonteCarloSurplusPotLabel(
-  pots: MonteCarloPot[],
-  translate: (key: string, options?: Record<string, unknown>) => string,
-): string {
-  const surplusPotIndex = pots.findIndex((pot) => pot.isSurplus);
-  return surplusPotIndex >= 0
-    ? getMonteCarloPotLabel(pots, surplusPotIndex, translate)
-    : translate("Surplus cash");
-}
-
-/** One tax band: annual taxable income from `from` upward taxed at `rate` */
-export type MonteCarloTaxBand = {
-  id: string;
-  /** Threshold in minor units, in today's money */
-  from: number;
-  /** Decimal fraction (0.2 = 20%) */
-  rate: number;
 };
 
-export function createMonteCarloTaxBand(id: string, from = 0): MonteCarloTaxBand {
-  return { id, from, rate: 0 };
+export const getMonteCarloSurplusPotLabel = (
+  pots: MonteCarloPot[],
+  translate: MonteCarloTranslate,
+): string => {
+  const surplusPotIndex = pots.findIndex((pot) => pot.isSurplus);
+
+  return surplusPotIndex === -1
+    ? translate("Surplus cash")
+    : getMonteCarloPotLabel(pots, surplusPotIndex, translate);
+};
+
+export interface MonteCarloTaxBand {
+  id: string;
+  from: number;
+  rate: number;
 }
 
-/**
- * The full set of simulation settings the user can configure. Stored in the
- * widget meta; new configuration options (withdrawal rules, fees, ...) should
- * be added here so the configuration UI and the engine stay in sync.
- */
-/** Fully-populated withdrawal rule settings; `type` picks the active rule */
+export const createMonteCarloTaxBand = (id: string, from = 0): MonteCarloTaxBand => ({
+  id,
+  from,
+  rate: 0,
+});
+
 export type MonteCarloWithdrawalRuleConfig = Required<MonteCarloWithdrawalRuleMeta>;
 
 export const WITHDRAWAL_RULE_DEFAULTS: MonteCarloWithdrawalRuleConfig = {
   type: "none",
-  // Guardrails (Guyton-Klinger's canonical 20% bands with 10% adjustments)
   prosperityTriggerPct: 0.2,
   prosperityIncreasePct: 0.1,
   preservationTriggerPct: 0.2,
   preservationCutPct: 0.1,
-  // Ratcheting (Kitces)
   balanceThresholdMultiple: 1.5,
   consecutiveYears: 3,
   ratchetIncreasePct: 0.05,
-  // Floor & ceiling (Bengen)
   floorPct: 0.15,
   ceilingPct: 0.2,
-  // Boundaries
   upperRateThreshold: 0.06,
   upperCutPct: 0.1,
   lowerRateThreshold: 0.04,
   lowerIncreasePct: 0.05,
 };
 
-export type MonteCarloConfig = {
+export interface MonteCarloConfig {
   pots: MonteCarloPot[];
-  /** How the annual withdrawal is taken across pots */
   withdrawalStrategy: MonteCarloWithdrawalStrategy;
-  /**
-   * How yearly returns are generated: random normal draws, random samples
-   * of historical years, random blocks of consecutive historical years,
-   * or replays of actual historical sequences
-   */
   returnModel: MonteCarloReturnModel;
-  /**
-   * Block bootstrap model only: the average number of consecutive
-   * historical years in a block before jumping to a new random year
-   */
   historicalBlockLength: number;
-  /** Dynamic withdrawal adjustment rule applied at the start of each year */
   withdrawalRule: MonteCarloWithdrawalRuleConfig;
-  /** Minimum yearly spending in minor units (today's money); 0 = no floor */
   minimumSpending: number;
-  /** The planned spending path; each phase runs until the next one starts */
   spendingPhases: MonteCarloSpendingPhase[];
-  /** Recurring yearly contributions paid into pots */
   contributions: MonteCarloContribution[];
-  /** Recurring yearly income that pays for spending before the pots */
   incomeStreams: MonteCarloIncomeStream[];
-  /** Mean yearly inflation as a decimal fraction; null = flat withdrawals */
   inflationMean: number | null;
-  /** Yearly inflation volatility as a decimal fraction; 0 = fixed rate */
   inflationStdDev: number;
-  /** How withdrawals are taxed: flat rate per pot, or progressive bands */
   taxModel: MonteCarloTaxModel;
-  /** Bands model: progressive bands over annual taxable income */
   taxBands: MonteCarloTaxBand[];
   currentAge: number;
-  /** Age the pot must last to; the horizon is targetAge - currentAge */
   targetAge: number;
   simulationCount: number;
-};
+}
 
 export const MONTE_CARLO_DEFAULTS: MonteCarloConfig = {
   pots: [createMonteCarloSurplusPot("surplus-pot"), createMonteCarloPot("pot-1")],
@@ -974,48 +715,38 @@ export const MONTE_CARLO_DEFAULTS: MonteCarloConfig = {
   historicalBlockLength: DEFAULT_HISTORICAL_BLOCK_LENGTH,
 };
 
-/** Simulated years, derived from the configured ages */
-export function getMonteCarloHorizonYears(
+export const getMonteCarloHorizonYears = (
   config: Pick<MonteCarloConfig, "currentAge" | "targetAge">,
-): number {
-  return clamp(
-    Math.round(config.targetAge - config.currentAge),
-    MIN_HORIZON_YEARS,
-    MAX_HORIZON_YEARS,
-  );
-}
+): number =>
+  clamp(Math.round(config.targetAge - config.currentAge), MIN_HORIZON_YEARS, MAX_HORIZON_YEARS);
 
-function hasStartAge(
+const hasStartAge = (
   phaseMeta: MonteCarloInvestmentPhaseMeta,
-): phaseMeta is MonteCarloInvestmentPhaseMeta & { fromAge: number } {
-  return Number.isFinite(phaseMeta.fromAge);
-}
+): phaseMeta is MonteCarloInvestmentPhaseMeta & { fromAge: number } =>
+  Number.isFinite(phaseMeta.fromAge);
 
-function investmentPhaseFromMeta(
+const investmentPhaseFromMeta = (
   phaseMeta: MonteCarloInvestmentPhaseMeta & { fromAge: number },
   pot: MonteCarloInvestmentFields,
   index: number,
-): MonteCarloInvestmentPhase {
-  // Missing fields fall back to the pot's own settings, so a phase that
-  // only changes the allocation keeps the pot's fees
-  return {
-    id: phaseMeta.id || `phase-${index + 1}`,
-    fromAge: phaseMeta.fromAge,
-    transition: phaseMeta.transition ?? "at-once",
-    allocationPreset: phaseMeta.allocationPreset ?? pot.allocationPreset,
-    allocationStocks: phaseMeta.allocationStocks ?? pot.allocationStocks,
-    allocationBonds: phaseMeta.allocationBonds ?? pot.allocationBonds,
-    allocationCash: phaseMeta.allocationCash ?? pot.allocationCash,
-    expectedReturnMean: phaseMeta.expectedReturnMean ?? pot.expectedReturnMean,
-    returnStdDev: phaseMeta.returnStdDev ?? pot.returnStdDev,
-    annualFeeFixed: phaseMeta.annualFeeFixed ?? pot.annualFeeFixed,
-    feeAdjustsWithInflation: phaseMeta.feeAdjustsWithInflation ?? pot.feeAdjustsWithInflation,
-    annualFeeRate: phaseMeta.annualFeeRate ?? pot.annualFeeRate,
-  };
-}
+): MonteCarloInvestmentPhase => ({
+  id: phaseMeta.id || `phase-${index + 1}`,
+  fromAge: phaseMeta.fromAge,
+  transition: phaseMeta.transition ?? "at-once",
+  allocationPreset: phaseMeta.allocationPreset ?? pot.allocationPreset,
+  allocationStocks: phaseMeta.allocationStocks ?? pot.allocationStocks,
+  allocationBonds: phaseMeta.allocationBonds ?? pot.allocationBonds,
+  allocationCash: phaseMeta.allocationCash ?? pot.allocationCash,
+  expectedReturnMean: phaseMeta.expectedReturnMean ?? pot.expectedReturnMean,
+  returnStdDev: phaseMeta.returnStdDev ?? pot.returnStdDev,
+  annualFeeFixed: phaseMeta.annualFeeFixed ?? pot.annualFeeFixed,
+  feeAdjustsWithInflation: phaseMeta.feeAdjustsWithInflation ?? pot.feeAdjustsWithInflation,
+  annualFeeRate: phaseMeta.annualFeeRate ?? pot.annualFeeRate,
+});
 
-function potFromMeta(potMeta: MonteCarloPotMeta, index: number): MonteCarloPot {
+const potFromMeta = (potMeta: MonteCarloPotMeta, index: number): MonteCarloPot => {
   const defaults = createMonteCarloPot(potMeta.id || `pot-${index + 1}`);
+
   const pot: MonteCarloPot = {
     ...defaults,
     name: potMeta.name ?? defaults.name,
@@ -1035,47 +766,48 @@ function potFromMeta(potMeta: MonteCarloPotMeta, index: number): MonteCarloPot {
     annualFeeRate: potMeta.annualFeeRate ?? defaults.annualFeeRate,
     isSurplus: potMeta.isSurplus ?? defaults.isSurplus,
   };
+
   return {
     ...pot,
-    // A phase without a start age can't be placed, so it is dropped rather
-    // than treated as already reached, which would override the pot's own
-    // settings
     investmentPhases: (potMeta.investmentPhases ?? [])
       .filter(hasStartAge)
       .map((phaseMeta, phaseIndex) => investmentPhaseFromMeta(phaseMeta, pot, phaseIndex)),
   };
-}
+};
 
-function taxBandFromMeta(bandMeta: MonteCarloTaxBandMeta, index: number): MonteCarloTaxBand {
+const taxBandFromMeta = (bandMeta: MonteCarloTaxBandMeta, index: number): MonteCarloTaxBand => {
   const defaults = createMonteCarloTaxBand(bandMeta.id || `band-${index + 1}`);
+
   return {
     ...defaults,
     from: bandMeta.from ?? defaults.from,
     rate: bandMeta.rate ?? defaults.rate,
   };
-}
+};
 
-function spendingPhaseFromMeta(
+const spendingPhaseFromMeta = (
   phaseMeta: MonteCarloSpendingPhaseMeta,
   index: number,
-): MonteCarloSpendingPhase {
+): MonteCarloSpendingPhase => {
   const defaults = createMonteCarloSpendingPhase(phaseMeta.id || `phase-${index + 1}`);
+
   return {
     ...defaults,
     name: phaseMeta.name ?? defaults.name,
     fromAge: phaseMeta.fromAge ?? null,
     annualWithdrawal: phaseMeta.annualWithdrawal ?? defaults.annualWithdrawal,
   };
-}
+};
 
-function contributionFromMeta(
+const contributionFromMeta = (
   contributionMeta: MonteCarloContributionMeta,
   index: number,
-): MonteCarloContribution {
+): MonteCarloContribution => {
   const defaults = createMonteCarloContribution(
     contributionMeta.id || `contribution-${index + 1}`,
     contributionMeta.potId ?? "",
   );
+
   return {
     ...defaults,
     name: contributionMeta.name ?? defaults.name,
@@ -1086,13 +818,14 @@ function contributionFromMeta(
     sourceIncomeStreamId: contributionMeta.sourceIncomeStreamId ?? null,
     beforeTax: contributionMeta.beforeTax ?? defaults.beforeTax,
   };
-}
+};
 
-function incomeStreamFromMeta(
+const incomeStreamFromMeta = (
   incomeStreamMeta: MonteCarloIncomeStreamMeta,
   index: number,
-): MonteCarloIncomeStream {
+): MonteCarloIncomeStream => {
   const defaults = createMonteCarloIncomeStream(incomeStreamMeta.id || `income-${index + 1}`);
+
   return {
     ...defaults,
     name: incomeStreamMeta.name ?? defaults.name,
@@ -1103,210 +836,113 @@ function incomeStreamFromMeta(
     taxRate: incomeStreamMeta.taxRate ?? defaults.taxRate,
     taxableFraction: incomeStreamMeta.taxableFraction ?? defaults.taxableFraction,
   };
-}
+};
 
-export function monteCarloConfigFromMeta(
+const fromSavedList = <Saved, Item>(
+  saved: readonly Saved[] | undefined,
+  fromMeta: (item: Saved, index: number) => Item,
+  fallback: () => Item[],
+): Item[] => (saved === undefined || saved.length === 0 ? fallback() : saved.map(fromMeta));
+
+export const monteCarloConfigFromMeta = (
   meta: MonteCarloMeta | null | undefined,
-): MonteCarloConfig {
-  return {
-    pots: meta?.pots?.length ? meta.pots.map(potFromMeta) : MONTE_CARLO_DEFAULTS.pots,
-    withdrawalStrategy: meta?.withdrawalStrategy ?? MONTE_CARLO_DEFAULTS.withdrawalStrategy,
-    returnModel: meta?.returnModel ?? MONTE_CARLO_DEFAULTS.returnModel,
-    withdrawalRule: { ...WITHDRAWAL_RULE_DEFAULTS, ...meta?.withdrawalRule },
-    minimumSpending: meta?.minimumSpending ?? MONTE_CARLO_DEFAULTS.minimumSpending,
-    spendingPhases: meta?.spendingPhases?.length
-      ? meta.spendingPhases.map(spendingPhaseFromMeta)
-      : [createMonteCarloSpendingPhase("phase-1")],
-    contributions: meta?.contributions?.length ? meta.contributions.map(contributionFromMeta) : [],
-    incomeStreams: meta?.incomeStreams?.length ? meta.incomeStreams.map(incomeStreamFromMeta) : [],
-    inflationMean:
-      meta?.inflationMean !== undefined ? meta.inflationMean : MONTE_CARLO_DEFAULTS.inflationMean,
-    inflationStdDev: meta?.inflationStdDev ?? MONTE_CARLO_DEFAULTS.inflationStdDev,
-    taxModel: meta?.taxModel ?? MONTE_CARLO_DEFAULTS.taxModel,
-    taxBands: meta?.taxBands?.length
-      ? meta.taxBands.map(taxBandFromMeta)
-      : [createMonteCarloTaxBand("band-1")],
-    currentAge: meta?.currentAge ?? MONTE_CARLO_DEFAULTS.currentAge,
-    targetAge: meta?.targetAge ?? MONTE_CARLO_DEFAULTS.targetAge,
-    simulationCount: meta?.simulationCount ?? MONTE_CARLO_DEFAULTS.simulationCount,
-    historicalBlockLength:
-      meta?.historicalBlockLength ?? MONTE_CARLO_DEFAULTS.historicalBlockLength,
-  };
-}
+): MonteCarloConfig => {
+  const saved: MonteCarloMeta = meta ?? {};
 
-// The engine mostly thinks in years; callers derive horizonYears from the
-// configured ages via getMonteCarloHorizonYears. currentAge is still needed
-// to know when each pot's access age is reached.
+  return {
+    pots: fromSavedList(saved.pots, potFromMeta, () => MONTE_CARLO_DEFAULTS.pots),
+    withdrawalStrategy: saved.withdrawalStrategy ?? MONTE_CARLO_DEFAULTS.withdrawalStrategy,
+    returnModel: saved.returnModel ?? MONTE_CARLO_DEFAULTS.returnModel,
+    withdrawalRule: { ...WITHDRAWAL_RULE_DEFAULTS, ...saved.withdrawalRule },
+    minimumSpending: saved.minimumSpending ?? MONTE_CARLO_DEFAULTS.minimumSpending,
+    spendingPhases: fromSavedList(saved.spendingPhases, spendingPhaseFromMeta, () => [
+      createMonteCarloSpendingPhase("phase-1"),
+    ]),
+    contributions: fromSavedList(saved.contributions, contributionFromMeta, () => []),
+    incomeStreams: fromSavedList(saved.incomeStreams, incomeStreamFromMeta, () => []),
+    inflationMean:
+      saved.inflationMean === undefined ? MONTE_CARLO_DEFAULTS.inflationMean : saved.inflationMean,
+    inflationStdDev: saved.inflationStdDev ?? MONTE_CARLO_DEFAULTS.inflationStdDev,
+    taxModel: saved.taxModel ?? MONTE_CARLO_DEFAULTS.taxModel,
+    taxBands: fromSavedList(saved.taxBands, taxBandFromMeta, () => [
+      createMonteCarloTaxBand("band-1"),
+    ]),
+    currentAge: saved.currentAge ?? MONTE_CARLO_DEFAULTS.currentAge,
+    targetAge: saved.targetAge ?? MONTE_CARLO_DEFAULTS.targetAge,
+    simulationCount: saved.simulationCount ?? MONTE_CARLO_DEFAULTS.simulationCount,
+    historicalBlockLength:
+      saved.historicalBlockLength ?? MONTE_CARLO_DEFAULTS.historicalBlockLength,
+  };
+};
+
 export type MonteCarloParams = Omit<MonteCarloConfig, "targetAge"> & {
   horizonYears: number;
   seed?: number;
-  /** Override the bundled historical dataset (used in tests) */
   historicalReturns?: HistoricalAnnualReturn[];
-  /**
-   * Sim index to capture year-by-year detail for. Because runs are seeded,
-   * re-running with the same params reproduces any run exactly.
-   */
   captureRunDetail?: number;
-  /**
-   * Convert all monetary outputs to today's money by discounting with the
-   * configured inflation rate. Success rates and depletion timing are
-   * unaffected - this only changes how balances and withdrawals read.
-   */
   deflateToTodaysMoney?: boolean;
 };
 
-/** How the active withdrawal rule arrived at a captured year's amount */
 export type MonteCarloRuleExplanation =
   | {
-      /** Floor & ceiling's first spending year: planned amount taken
-       * as-is, and the rule's rate is set here */
       kind: "anchor";
-      /** planned / accessible wealth, as a decimal fraction */
       rate: number;
     }
   | {
       kind: "floor-ceiling";
-      /** The anchored withdrawal rate, as a decimal fraction */
       rate: number;
-      /** rate x accessible balance before clamping, in minor units */
       unclamped: number;
-      /** The floor bound for the year, in minor units */
       floor: number;
-      /** The ceiling bound for the year, in minor units */
       ceiling: number;
-      /** Which bound won the clamp */
       applied: "floor" | "ceiling" | "rate";
     }
   | {
       kind: "factor";
       rule: "guardrails" | "ratcheting" | "boundaries";
-      /** The running adjustment factor after this year's decision */
       factor: number;
-      /** The factor before it - what a cut or raise moved spending from */
       previousFactor: number;
-      /** The year's planned spending, in minor units (display-deflated) */
       planned: number;
-      /** planned x factor - the rule's result before any minimum floor */
       adjusted: number;
-      /** What this year's evaluation did to the factor */
       action: "cut" | "raise" | "none";
-      /** This year's withdrawal rate (guardrails and boundaries) */
       currentRate?: number;
-      /** The planned-path reference rate (guardrails) */
       referenceRate?: number;
-      /** Ratcheting only: consecutive above-threshold years so far */
       ratchetStreak?: number;
     };
 
-/** One simulated year of a single captured run, values in minor units */
+// oxlint-disable-next-line typescript/consistent-type-definitions -- The operation output schema is a Record of unknown, which only a type alias satisfies.
 export type MonteCarloRunDetailRow = {
   year: number;
-  /** Total balance at the start of the year, before the withdrawal */
   startBalance: number;
-  /** Amount actually withdrawn (the accessible remainder on failure) */
   withdrawal: number;
-  /**
-   * The year's planned net spending: the phase schedule, inflated, after
-   * the withdrawal rule's adjustment and the minimum spending floor, but
-   * before affordability capping
-   */
   plannedSpending: number;
-  /**
-   * The money that actually reached spending: net income put towards it
-   * plus the withdrawal net of tax. Below plannedSpending on a shortfall
-   * year, equal to it otherwise
-   */
   spent: number;
-  /** Investment gain/loss applied after the withdrawal */
   growth: number;
   endBalance: number;
-  /** End-of-year balance per pot, in the order the pots are configured */
   potBalances: number[];
-  /** Start-of-year balance per pot, before contributions and the
-   * withdrawal, same order */
   potStartBalances: number[];
-  /** The year's realized inflation rate as a decimal fraction; null when
-   * inflation is disabled */
   inflation: number | null;
-  /** Gross income received this year, across every stream */
   income: number;
-  /**
-   * Gross income from each configured stream, in the order the streams
-   * are configured (zero outside its age window)
-   */
   incomeAmounts: number[];
-  /** Tax paid on this year's income (0 with no tax model) */
   incomeTax: number;
-  /**
-   * Net income left after sourced contributions and the year's planned
-   * spending (0 when the income was fully used). Saved into the surplus
-   * pot when the plan has one, otherwise it leaves the plan
-   */
   unspentIncome: number;
-  /**
-   * Unspent income saved into the surplus pot this year. Part of the
-   * balance chain: start + contributions + surplusSaved - withdrawal +
-   * growth - fees = end. 0 without a surplus pot
-   */
   surplusSaved: number;
-  /** Contributions paid in at the start of this year */
   contributions: number;
-  /** Contribution each pot received at the start of the year, same order */
   potContributions: number[];
-  /**
-   * Deposit each configured contribution made this year, in the order the
-   * contributions are configured (zero outside its age window)
-   */
   contributionAmounts: number[];
-  /** How much of this year's withdrawal each pot funded (gross), same order */
   potWithdrawals: number[];
-  /**
-   * Tax attributed to each pot's withdrawal: exact under the flat model,
-   * prorated by taxable-income share under the bands model
-   */
   potTaxes: number[];
-  /**
-   * The slice of each pot's withdrawal assessed for tax: taxable fraction
-   * of the take under the bands model, the whole take under a nonzero
-   * flat rate, 0 with no tax
-   */
   potTaxables: number[];
-  /** Tax paid out of this year's gross withdrawal (0 with no tax model) */
   taxPaid: number;
-  /** Management fees charged at the end of this year */
   feesPaid: number;
-  /** Fee each pot was charged at the end of the year, same order as pots */
   potFees: number[];
-  /**
-   * The return each pot actually experienced that year, as a decimal
-   * fraction; null when the pot had no balance or the plan failed
-   */
-  potReturns: Array<number | null>;
-  /**
-   * How the active withdrawal rule set this year's amount; absent when
-   * no rule ran (no rule configured, a zero-spend year, or before the
-   * first spending year). Amounts are deflated like the row's totals.
-   */
+  potReturns: (number | null)[];
   ruleExplanation?: MonteCarloRuleExplanation;
-  /** True when the minimum spending floor lifted this year's plan */
   minimumApplied?: boolean;
-  /**
-   * Set on a failure year when money remained in pots that hadn't reached
-   * their access age - the plan failed despite this locked balance
-   */
   inaccessibleBalance?: number;
-  /**
-   * A synthetic year after the plan ran out: nothing was withdrawn or
-   * earned, and plannedSpending records what the plan still called for
-   * (at the failure year's price level - inflation stops being realized
-   * once the run is depleted). The cashflow chart plots these; the run
-   * detail table hides them.
-   */
   afterDepletion?: boolean;
 };
 
-export type MonteCarloPercentileBand = {
-  /** 0 = starting point, 1..horizonYears = end of that year */
+export interface MonteCarloPercentileBand {
   year: number;
   p5: number;
   p10: number;
@@ -1316,704 +952,915 @@ export type MonteCarloPercentileBand = {
   p70: number;
   p75: number;
   p90: number;
-};
+}
 
-export type MonteCarloResult = {
-  /** Fraction (0..1) of simulations that survived the full horizon */
+export interface MonteCarloResult {
   successRate: number;
   percentileBands: MonteCarloPercentileBand[];
-  /** One entry per year 1..horizonYears; count of sims depleted in that year */
-  depletionHistogram: Array<{ year: number; count: number }>;
-  /** Cumulative depletion probability, indexed by year (0..horizonYears) */
+  depletionHistogram: { year: number; count: number }[];
   depletionProbabilityByYear: number[];
-  /** Median ending balance across all simulations, in minor units */
   medianEndingBalance: number;
-  /**
-   * Median across simulations of the total amount actually withdrawn over
-   * the horizon, in minor units - shows the income cost of withdrawal rules
-   */
   medianTotalWithdrawn: number;
-  /** Median depletion year among failed simulations, or null if none failed */
   medianDepletionYear: number | null;
   earliestDepletionYear: number | null;
   latestDepletionYear: number | null;
-  /**
-   * Balance path (year 0..horizonYears, minor units) of the single unluckiest
-   * simulation: the one that ran out of money earliest, or the one with the
-   * lowest ending balance if none ran out.
-   */
   worstRunPath: number[];
-  /** Final balance of every simulation, in minor units */
   endingBalances: Float64Array;
-  /** Depletion year per simulation; -1 = survived the full horizon */
   depletionYearBySimulation: Int32Array;
-  /** Total amount withdrawn over the horizon per simulation */
   totalWithdrawnBySimulation: Float64Array;
-  /** Year-by-year rows for the simulation requested via captureRunDetail */
   runDetail?: MonteCarloRunDetailRow[];
   simulationCount: number;
   horizonYears: number;
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+const mulberry32 = (seed: number) => {
+  // oxlint-disable-next-line no-bitwise -- mulberry32 is defined in 32-bit integer arithmetic; the seeded results depend on it bit for bit
+  let state = seed >>> 0;
+
+  return function next() {
+    // oxlint-disable-next-line no-bitwise, unicorn/prefer-math-trunc -- mulberry32 is defined in 32-bit integer arithmetic; the seeded results depend on it bit for bit
+    state = (state + 0x6d_2b_79_f5) | 0;
+    // oxlint-disable-next-line no-bitwise -- mulberry32 is defined in 32-bit integer arithmetic; the seeded results depend on it bit for bit
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    // oxlint-disable-next-line no-bitwise -- mulberry32 is defined in 32-bit integer arithmetic; the seeded results depend on it bit for bit
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
+
+    // oxlint-disable-next-line no-bitwise -- mulberry32 is defined in 32-bit integer arithmetic; the seeded results depend on it bit for bit
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
 };
 
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
-}
-
-// Small deterministic PRNG (mulberry32) - no dependencies needed.
-function mulberry32(seed: number) {
-  let state = seed >>> 0;
-  return function next() {
-    state |= 0;
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// Standard normal draw via the Box-Muller transform.
-function makeNormalSampler(random: () => number) {
-  return function nextNormal() {
-    // Avoid log(0) by shifting the first uniform draw into (0, 1]
+const makeNormalSampler = (random: () => number) =>
+  function nextNormal() {
     const uniform1 = 1 - random();
     const uniform2 = random();
+
     return Math.sqrt(-2 * Math.log(uniform1)) * Math.cos(2 * Math.PI * uniform2);
   };
-}
 
-function percentileOfSorted(sorted: Float64Array, percentile: number): number {
+const percentileOfSorted = (sorted: Float64Array, percentile: number): number => {
   const position = (sorted.length - 1) * percentile;
   const lower = Math.floor(position);
   const upper = Math.ceil(position);
-  if (lower === upper) {
-    return sorted[lower]!;
-  }
-  const weight = position - lower;
-  return sorted[lower]! * (1 - weight) + sorted[upper]! * weight;
-}
 
-/**
- * Every simulation index ranked worst-first: by ending balance, using the
- * depletion year to order the failed runs (which all end at zero) among
- * themselves. Shared by the runs table and the cashflow scenario picker so
- * percentile jumps land on the same runs.
- */
-export function rankSimulationsWorstFirst(
+  if (lower === upper) {
+    return itemAt(sorted, lower);
+  }
+
+  const weight = position - lower;
+
+  return itemAt(sorted, lower) * (1 - weight) + itemAt(sorted, upper) * weight;
+};
+
+export const rankSimulationsWorstFirst = (
   endingBalances: Float64Array,
   depletionYearBySimulation: Int32Array,
-): number[] {
+): number[] => {
   const rankedIndices = Array.from({ length: endingBalances.length }, (_, index) => index);
   rankedIndices.sort((runA, runB) => {
-    const balanceDiff = endingBalances[runA]! - endingBalances[runB]!;
+    const balanceDiff = itemAt(endingBalances, runA) - itemAt(endingBalances, runB);
+
     if (balanceDiff !== 0) {
       return balanceDiff;
     }
-    // Survivors (-1) rank after any depleted run; explicit branches so
-    // two survivors compare as a tie instead of Infinity - Infinity
-    const runADepletionYear = depletionYearBySimulation[runA];
-    const runBDepletionYear = depletionYearBySimulation[runB];
+
+    const runADepletionYear = itemAt(depletionYearBySimulation, runA);
+    const runBDepletionYear = itemAt(depletionYearBySimulation, runB);
     const runASurvived = runADepletionYear === -1;
     const runBSurvived = runBDepletionYear === -1;
+
     if (runASurvived && runBSurvived) {
       return 0;
     }
+
     if (runASurvived) {
       return 1;
     }
+
     if (runBSurvived) {
       return -1;
     }
-    return runADepletionYear! - runBDepletionYear!;
+
+    return runADepletionYear - runBDepletionYear;
   });
+
   return rankedIndices;
+};
+
+interface MonteCarloTaxBandRate {
+  from: number;
+  rate: number;
 }
 
-/**
- * Runs the drawdown simulation with i.i.d. normal annual returns.
- *
- * Each year, in each simulation: the withdrawal is taken at the start of the
- * year across the pots that have reached their access age (proportionally to
- * their balances, or draining pots in order); if the accessible pots can't
- * cover it the simulation is marked depleted for that year (balances clamped
- * to 0 for the rest of the path), even if locked pots still hold money;
- * otherwise each pot gets its own randomly drawn return for the year. When an
- * inflation rate is set, next year's withdrawal grows by it. Returns are
- * nominal - inflation only grows withdrawals, so it is never double-counted.
- * Pot returns are drawn independently (no cross-pot correlation).
- */
-export function runMonteCarloSimulation(params: MonteCarloParams): MonteCarloResult {
-  // The surplus pot's semantics are fixed - empty to start, cash,
-  // immediately accessible, untaxed, fee-free - whatever the stored meta
-  // says, so it can only ever hold what the plan didn't spend
-  const pots = (params.pots.length > 0 ? params.pots : MONTE_CARLO_DEFAULTS.pots).map((pot) =>
-    pot.isSurplus ? { ...createMonteCarloSurplusPot(pot.id), name: pot.name } : pot,
-  );
-  const potCount = pots.length;
-  const potStartBalances = pots.map((pot) => clamp(pot.startingBalance, 0, MAX_AMOUNT));
-  const isSequential = params.withdrawalStrategy === "sequential";
-  const isBestPerformer = params.withdrawalStrategy === "best-performer";
-  const isTargetMix = params.withdrawalStrategy === "target-mix";
-  // Best-performer order: each pot's return from the previous simulated
-  // year, and a reusable index buffer for the per-year drain order
-  const previousReturns = new Float64Array(potCount);
-  const drainOrder = pots.map((_, index) => index);
-  // Target-mix order: each pot's target weight is its share of the
-  // starting balances; this holds each pot's ideal post-withdrawal balance
-  const potIdealBalances = new Float64Array(potCount);
-  // Per-pot gross takes for the year being processed (scratch buffer)
-  const potTakes = new Float64Array(potCount);
+interface MonteCarloTaxSetup {
+  taxModel: MonteCarloTaxModel;
+  potTaxRates: number[];
+  potTaxableFractions: number[];
+  taxBands: MonteCarloTaxBandRate[];
+  hasTax: boolean;
+  incomeTaxRates: number[];
+  incomeTaxableFractions: number[];
+  hasIncomeTax: boolean;
+  minNetFactor: number;
+}
 
-  // First simulation year (1-based) in which each pot can fund withdrawals.
-  // The year-y withdrawal happens at age currentAge + (y - 1).
-  const potAccessFromYear = pots.map((pot) =>
-    pot.accessAge == null ? 1 : Math.max(1, Math.round(pot.accessAge - params.currentAge) + 1),
-  );
-
-  // --- Tax --------------------------------------------------------------
-  // Spending is a net-of-tax requirement; withdrawals are gross. The flat
-  // model taxes each pot's take at its own effective rate; the bands model
-  // taxes the year's combined taxable income progressively.
-  const taxModel: MonteCarloTaxModel = params.taxModel ?? "flat";
-  const potTaxRates = pots.map((pot) =>
-    clamp(pot.withdrawalTaxRate ?? 0, 0, MAX_WITHDRAWAL_TAX_RATE),
-  );
-  const potTaxableFractions = pots.map((pot) => clamp(pot.taxableFraction ?? 1, 0, 1));
-  // Bands sorted ascending, with a guaranteed 0-threshold first band so
-  // income below the first user threshold is untaxed
-  const taxBands = (params.taxBands ?? [])
+const resolveTaxBands = (bands: MonteCarloTaxBand[] | undefined): MonteCarloTaxBandRate[] => {
+  const sorted = (bands ?? [])
     .map((band) => ({
       from: clamp(band.from, 0, MAX_AMOUNT),
       rate: clamp(band.rate, 0, MAX_TAX_BAND_RATE),
     }))
-    .sort((bandA, bandB) => bandA.from - bandB.from);
-  if (taxBands.length === 0 || taxBands[0]!.from > 0) {
-    taxBands.unshift({ from: 0, rate: 0 });
-  }
-  const hasTax =
-    taxModel === "bands"
-      ? taxBands.some((band) => band.rate > 0) &&
-        potTaxableFractions.some((fraction) => fraction > 0)
-      : potTaxRates.some((rate) => rate > 0);
+    .toSorted((bandA, bandB) => bandA.from - bandB.from);
 
-  // Income streams are taxed the same two ways as pots. Under the bands
-  // model their taxable income fills the lower bands first, so the year's
-  // pot withdrawals are taxed at the marginal rate above it.
-  const incomeStreams = params.incomeStreams;
-  const incomeCount = incomeStreams.length;
-  const incomeTaxRates = incomeStreams.map((incomeStream) =>
+  const [first] = sorted;
+
+  return first === undefined || first.from > 0 ? [{ from: 0, rate: 0 }, ...sorted] : sorted;
+};
+
+const resolveTaxSetup = (params: MonteCarloParams, pots: MonteCarloPot[]): MonteCarloTaxSetup => {
+  const taxModel: MonteCarloTaxModel = params.taxModel ?? "flat";
+  const isBands = taxModel === "bands";
+
+  const potTaxRates = pots.map((pot) =>
+    clamp(pot.withdrawalTaxRate ?? 0, 0, MAX_WITHDRAWAL_TAX_RATE),
+  );
+
+  const potTaxableFractions = pots.map((pot) => clamp(pot.taxableFraction ?? 1, 0, 1));
+  const taxBands = resolveTaxBands(params.taxBands);
+  const bandsTaxSomething = taxBands.some((band) => band.rate > 0);
+
+  const incomeTaxRates = params.incomeStreams.map((incomeStream) =>
     clamp(incomeStream.taxRate, 0, MAX_WITHDRAWAL_TAX_RATE),
   );
-  const incomeTaxableFractions = incomeStreams.map((incomeStream) =>
+
+  const incomeTaxableFractions = params.incomeStreams.map((incomeStream) =>
     clamp(incomeStream.taxableFraction, 0, 1),
   );
-  const hasIncomeTax =
-    taxModel === "bands"
-      ? taxBands.some((band) => band.rate > 0) &&
-        incomeTaxableFractions.some((fraction) => fraction > 0)
-      : incomeTaxRates.some((rate) => rate > 0);
 
-  // Worst-case share of a gross withdrawal lost to tax; used to skip the
-  // per-year shortfall precheck when capacity is comfortably sufficient
-  const maxTaxRate =
-    taxModel === "bands"
-      ? Math.max(0, ...taxBands.map((band) => band.rate))
-      : Math.max(0, ...potTaxRates);
-  const minNetFactor = 1 - maxTaxRate;
+  const maxTaxRate = isBands
+    ? Math.max(0, ...taxBands.map((band) => band.rate))
+    : Math.max(0, ...potTaxRates);
 
-  // Progressive tax on an annual taxable income, in today's money
-  function bandTax(taxableIncome: number) {
-    let tax = 0;
-    for (let bandIndex = 0; bandIndex < taxBands.length; bandIndex++) {
-      if (taxableIncome <= taxBands[bandIndex]!.from) {
-        break;
-      }
-      const upper = bandIndex + 1 < taxBands.length ? taxBands[bandIndex + 1]!.from : Infinity;
-      tax +=
-        taxBands[bandIndex]!.rate * (Math.min(taxableIncome, upper) - taxBands[bandIndex]!.from);
+  return {
+    taxModel,
+    potTaxRates,
+    potTaxableFractions,
+    taxBands,
+    hasTax: isBands
+      ? bandsTaxSomething && potTaxableFractions.some((fraction) => fraction > 0)
+      : potTaxRates.some((rate) => rate > 0),
+    incomeTaxRates,
+    incomeTaxableFractions,
+    hasIncomeTax: isBands
+      ? bandsTaxSomething && incomeTaxableFractions.some((fraction) => fraction > 0)
+      : incomeTaxRates.some((rate) => rate > 0),
+    minNetFactor: 1 - maxTaxRate,
+  };
+};
+
+const bandTax = (taxBands: MonteCarloTaxBandRate[], taxableIncome: number) => {
+  let tax = 0;
+
+  for (const [bandIndex, band] of taxBands.entries()) {
+    if (taxableIncome <= band.from) {
+      break;
     }
-    return tax;
+
+    const upper = taxBands[bandIndex + 1]?.from ?? Infinity;
+    tax += band.rate * (Math.min(taxableIncome, upper) - band.from);
   }
 
-  // Tax due on the takes currently in potTakes. Band thresholds are in
-  // today's money, so taxable income is deflated by the replay's inflation
-  // path before banding (thresholds effectively rise with inflation).
-  // Under the bands model the year's income has already used up the
-  // lower bands, so the takes are taxed as the slice above it.
-  function taxForTakes(cumulativeInflationNow: number, taxableIncomeBase: number) {
-    if (!hasTax) {
-      return 0;
-    }
-    if (taxModel === "flat") {
-      let tax = 0;
-      for (let potIndex = 0; potIndex < potCount; potIndex++) {
-        tax += potTakes[potIndex]! * potTaxRates[potIndex]!;
-      }
-      return tax;
-    }
-    let taxable = 0;
-    for (let potIndex = 0; potIndex < potCount; potIndex++) {
-      taxable += potTakes[potIndex]! * potTaxableFractions[potIndex]!;
-    }
-    const baseToday = taxableIncomeBase / cumulativeInflationNow;
-    return (
-      (bandTax(baseToday + taxable / cumulativeInflationNow) - bandTax(baseToday)) *
-      cumulativeInflationNow
+  return tax;
+};
+
+interface MonteCarloInvestmentTables {
+  potWeightsByYear: (MonteCarloAssetWeights | null)[][];
+  potMeanByYear: Float64Array[];
+  potStdDevByYear: Float64Array[];
+  potFeeRateByYear: Float64Array[];
+  potFeeFixedByYear: Float64Array[];
+  potFeeAdjustsByYear: Uint8Array[];
+  hasNormalDrawPotByYear: Uint8Array;
+  hasFees: boolean;
+}
+
+const resolveInvestmentTables = (
+  pots: MonteCarloPot[],
+  params: MonteCarloParams,
+  horizonYears: number,
+): MonteCarloInvestmentTables => {
+  const tables: MonteCarloInvestmentTables = {
+    potWeightsByYear: [],
+    potMeanByYear: [],
+    potStdDevByYear: [],
+    potFeeRateByYear: [],
+    potFeeFixedByYear: [],
+    potFeeAdjustsByYear: [],
+    hasNormalDrawPotByYear: new Uint8Array(horizonYears + 1),
+    hasFees: false,
+  };
+
+  for (const pot of pots) {
+    const weights = Array.from(
+      { length: horizonYears + 1 },
+      (): MonteCarloAssetWeights | null => null,
     );
-  }
 
-  // The slice of each pot's take (currently in potTakes) that was assessed
-  // for tax: the taxable fraction under the bands model, or the whole take
-  // under a nonzero flat rate. Used only for the captured run's drill-in.
-  function captureTaxables(into: number[]) {
-    for (let potIndex = 0; potIndex < potCount; potIndex++) {
-      into[potIndex] =
-        taxModel === "bands"
-          ? potTakes[potIndex]! * potTaxableFractions[potIndex]!
-          : potTaxRates[potIndex]! > 0
-            ? potTakes[potIndex]!
-            : 0;
-    }
-  }
-
-  // Attribute a year's tax to pots for the drill-in: exact per pot under
-  // the flat model; under the bands model (where tax is computed on pooled
-  // income) prorated by each pot's share of the taxable income
-  function attributeTaxToPots(totalTax: number, into: number[]) {
-    if (totalTax <= 0) {
-      return;
-    }
-    if (taxModel === "flat") {
-      for (let potIndex = 0; potIndex < potCount; potIndex++) {
-        into[potIndex] = potTakes[potIndex]! * potTaxRates[potIndex]!;
-      }
-      return;
-    }
-    let taxableTotal = 0;
-    for (let potIndex = 0; potIndex < potCount; potIndex++) {
-      taxableTotal += potTakes[potIndex]! * potTaxableFractions[potIndex]!;
-    }
-    if (taxableTotal <= 0) {
-      return;
-    }
-    for (let potIndex = 0; potIndex < potCount; potIndex++) {
-      into[potIndex] =
-        totalTax * ((potTakes[potIndex]! * potTaxableFractions[potIndex]!) / taxableTotal);
-    }
-  }
-
-  // The plan's surplus pot, if it has one: unspent money is saved into it
-  // and it is drawn on before any other pot
-  const surplusPotIndex = pots.findIndex((pot) => pot.isSurplus);
-
-  // Whether the withdrawal strategy may draw on a pot this year: it has
-  // unlocked, and it isn't the surplus pot (which is always drawn first,
-  // ahead of every strategy)
-  function canDrain(potIndex: number, year: number) {
-    return year >= potAccessFromYear[potIndex]! && potIndex !== surplusPotIndex;
-  }
-
-  // Split a gross withdrawal across pots, without mutating balances;
-  // writes each pot's take into potTakes. The surplus pot goes first,
-  // then the configured strategy splits the rest across the other pots.
-  function computeTakes(grossTotal: number, year: number, accessibleTotal: number) {
-    potTakes.fill(0);
-    if (grossTotal <= 0 || accessibleTotal <= 0) {
-      return;
-    }
-    let remainingGross = grossTotal;
-    let remainingAccessible = accessibleTotal;
-    if (surplusPotIndex !== -1 && year >= potAccessFromYear[surplusPotIndex]!) {
-      const take = Math.min(potBalances[surplusPotIndex]!, remainingGross);
-      potTakes[surplusPotIndex] = take;
-      remainingGross -= take;
-      remainingAccessible -= potBalances[surplusPotIndex]!;
-    }
-    if (remainingGross > 0 && remainingAccessible > 0) {
-      splitAcrossPots(remainingGross, year, remainingAccessible);
-    }
-  }
-
-  // The configured strategy's split of a gross amount across the pots it
-  // may draw on. Mirrors the strategies' semantics exactly (same
-  // arithmetic as the pre-tax split).
-  function splitAcrossPots(grossTotal: number, year: number, accessibleTotal: number) {
-    if (isSequential || isBestPerformer) {
-      if (isBestPerformer) {
-        // Drain the pot with the highest return last year first; ties
-        // (and year 1, with no returns yet) fall back to the listed
-        // order via the stable sort
-        for (let potIndex = 0; potIndex < potCount; potIndex++) {
-          drainOrder[potIndex] = potIndex;
-        }
-        drainOrder.sort((potA, potB) => previousReturns[potB]! - previousReturns[potA]!);
-      }
-      let remaining = grossTotal;
-      for (let orderIndex = 0; orderIndex < potCount && remaining > 0; orderIndex++) {
-        const potIndex = isBestPerformer ? drainOrder[orderIndex]! : orderIndex;
-        if (!canDrain(potIndex, year)) {
-          continue;
-        }
-        const take = Math.min(potBalances[potIndex]!, remaining);
-        potTakes[potIndex] = take;
-        remaining -= take;
-      }
-    } else if (isTargetMix) {
-      // Withdraw so the accessible pots move back toward their target mix
-      // (weights = shares of the starting balances, renormalized over
-      // whichever pots are unlocked this year): each pot ideally ends at
-      // its target share of the post-withdrawal total, so the withdrawal
-      // comes from overweight pots, most overweight first
-      let targetAccessible = 0;
-      for (let potIndex = 0; potIndex < potCount; potIndex++) {
-        if (canDrain(potIndex, year)) {
-          targetAccessible += potStartBalances[potIndex]!;
-        }
-      }
-      const remainingTotal = accessibleTotal - grossTotal;
-      for (let potIndex = 0; potIndex < potCount; potIndex++) {
-        drainOrder[potIndex] = potIndex;
-        potIdealBalances[potIndex] =
-          canDrain(potIndex, year) && targetAccessible > 0
-            ? (potStartBalances[potIndex]! / targetAccessible) * remainingTotal
-            : 0;
-      }
-      drainOrder.sort(
-        (potA, potB) =>
-          potBalances[potB]! -
-          potIdealBalances[potB]! -
-          (potBalances[potA]! - potIdealBalances[potA]!),
-      );
-      let remaining = grossTotal;
-      for (let orderIndex = 0; orderIndex < potCount && remaining > 0; orderIndex++) {
-        const potIndex = drainOrder[orderIndex]!;
-        if (!canDrain(potIndex, year)) {
-          continue;
-        }
-        const excess = potBalances[potIndex]! - potIdealBalances[potIndex]!;
-        if (excess <= 0) {
-          continue;
-        }
-        const take = Math.min(remaining, potBalances[potIndex]!, excess);
-        potTakes[potIndex] = take;
-        remaining -= take;
-      }
-      // Float-drift safety net: drain any accessible pot for whatever
-      // tiny residue the excess passes left behind
-      for (let potIndex = 0; potIndex < potCount && remaining > 0; potIndex++) {
-        if (!canDrain(potIndex, year)) {
-          continue;
-        }
-        const take = Math.min(potBalances[potIndex]! - potTakes[potIndex]!, remaining);
-        potTakes[potIndex]! += take;
-        remaining -= take;
-      }
-    } else {
-      // Proportional split across the pots in play; the last of them
-      // takes the remainder so the total drops by exactly the withdrawal
-      // (no float drift)
-      let lastDrainableIndex = -1;
-      for (let potIndex = 0; potIndex < potCount; potIndex++) {
-        if (canDrain(potIndex, year)) {
-          lastDrainableIndex = potIndex;
-        }
-      }
-      let remaining = grossTotal;
-      for (let potIndex = 0; potIndex < lastDrainableIndex; potIndex++) {
-        if (!canDrain(potIndex, year)) {
-          continue;
-        }
-        const take = grossTotal * (potBalances[potIndex]! / accessibleTotal);
-        potTakes[potIndex] = take;
-        remaining -= take;
-      }
-      if (lastDrainableIndex >= 0) {
-        potTakes[lastDrainableIndex] = remaining;
-      }
-    }
-  }
-
-  const returnModel = params.returnModel;
-  const history = params.historicalReturns?.length
-    ? params.historicalReturns
-    : HISTORICAL_ANNUAL_RETURNS;
-  const historyCount = history.length;
-
-  const inflationMean = params.inflationMean;
-  const inflationStdDev = inflationMean != null ? Math.max(0, params.inflationStdDev) : 0;
-  const horizonYears = clamp(Math.round(params.horizonYears), MIN_HORIZON_YEARS, MAX_HORIZON_YEARS);
-
-  // --- Investment by year ------------------------------------------------
-  // What each pot is invested in, and what it costs, in every simulated
-  // year - the pot's own settings until its investment phases take over
-  // (see getPotInvestmentAtAge). Historical models blend each year's real
-  // returns by that year's asset mix; pots without a mix that year
-  // ('custom', an incomplete custom mix, or a glide to or from one) draw
-  // normally around that year's mean and volatility.
-  const potWeightsByYear: Array<Array<MonteCarloAssetWeights | null>> = [];
-  const potMeanByYear: Float64Array[] = [];
-  const potStdDevByYear: Float64Array[] = [];
-  const potFeeRateByYear: Float64Array[] = [];
-  const potFeeFixedByYear: Float64Array[] = [];
-  const potFeeAdjustsByYear: Uint8Array[] = [];
-  // Whether any pot's return comes from a normal draw in that year (the
-  // whole normal model, plus mix-less pots in historical modes); the
-  // shared market shock is only drawn in such years
-  const hasNormalDrawPotByYear = new Uint8Array(horizonYears + 1);
-  let hasFees = false;
-  for (let potIndex = 0; potIndex < potCount; potIndex++) {
-    const weights: Array<MonteCarloAssetWeights | null> = new Array(horizonYears + 1).fill(null);
     const means = new Float64Array(horizonYears + 1);
     const stdDevs = new Float64Array(horizonYears + 1);
     const feeRates = new Float64Array(horizonYears + 1);
     const feeFixeds = new Float64Array(horizonYears + 1);
     const feeAdjusts = new Uint8Array(horizonYears + 1);
-    for (let year = 1; year <= horizonYears; year++) {
+
+    for (let year = 1; year <= horizonYears; year += 1) {
       const investment = getPotInvestmentAtAge(
-        pots[potIndex]!,
+        pot,
         params.currentAge,
         params.currentAge + year - 1,
       );
-      weights[year] = returnModel === "normal" ? null : investment.weights;
-      if (weights[year] == null) {
-        hasNormalDrawPotByYear[year] = 1;
+
+      const yearWeights = params.returnModel === "normal" ? null : investment.weights;
+      weights[year] = yearWeights;
+
+      if (yearWeights === null) {
+        tables.hasNormalDrawPotByYear[year] = 1;
       }
+
       means[year] = investment.mean;
       stdDevs[year] = investment.stdDev;
       feeRates[year] = investment.feeRate;
       feeFixeds[year] = investment.feeFixed;
       feeAdjusts[year] = investment.feeAdjusts ? 1 : 0;
+
       if (investment.feeRate > 0 || investment.feeFixed > 0) {
-        hasFees = true;
+        tables.hasFees = true;
       }
     }
-    potWeightsByYear.push(weights);
-    potMeanByYear.push(means);
-    potStdDevByYear.push(stdDevs);
-    potFeeRateByYear.push(feeRates);
-    potFeeFixedByYear.push(feeFixeds);
-    potFeeAdjustsByYear.push(feeAdjusts);
+
+    tables.potWeightsByYear.push(weights);
+    tables.potMeanByYear.push(means);
+    tables.potStdDevByYear.push(stdDevs);
+    tables.potFeeRateByYear.push(feeRates);
+    tables.potFeeFixedByYear.push(feeFixeds);
+    tables.potFeeAdjustsByYear.push(feeAdjusts);
   }
 
-  // The planned spending path in today's money: the active phase's amount
-  // for every year. Inflation is applied per simulation, since each replay
-  // draws its own inflation path when volatility is set.
+  return tables;
+};
+
+interface MonteCarloScheduledItem {
+  fromAge: number | null;
+  toAge: number | null;
+  annualAmount: number;
+  adjustsWithInflation: boolean;
+}
+
+interface MonteCarloSchedule {
+  flatByYear: Float64Array[];
+  adjustedByYear: Float64Array[];
+}
+
+const isWithinAges = (item: MonteCarloScheduledItem, age: number) =>
+  (item.fromAge === null || age >= item.fromAge) && (item.toAge === null || age <= item.toAge);
+
+const scheduleByYear = (
+  items: MonteCarloScheduledItem[],
+  currentAge: number,
+  horizonYears: number,
+): MonteCarloSchedule => {
+  const flatByYear = Array.from({ length: horizonYears + 1 }, () => new Float64Array(items.length));
+
+  const adjustedByYear = Array.from(
+    { length: horizonYears + 1 },
+    () => new Float64Array(items.length),
+  );
+
+  for (const [itemIndex, item] of items.entries()) {
+    const amount = clamp(item.annualAmount, 0, MAX_AMOUNT);
+    const target = item.adjustsWithInflation ? adjustedByYear : flatByYear;
+
+    for (let year = 1; year <= horizonYears; year += 1) {
+      if (isWithinAges(item, currentAge + year - 1)) {
+        itemAt(target, year)[itemIndex] = amount;
+      }
+    }
+  }
+
+  return { flatByYear, adjustedByYear };
+};
+
+const scheduledAmount = (
+  schedule: MonteCarloSchedule,
+  year: number,
+  index: number,
+  cumulativeInflationNow: number,
+) =>
+  itemAt(itemAt(schedule.flatByYear, year), index) +
+  itemAt(itemAt(schedule.adjustedByYear, year), index) * cumulativeInflationNow;
+
+interface MonteCarloContributionPlan {
+  potIndex: number[];
+  sourceIndex: number[];
+  beforeTax: boolean[];
+  schedule: MonteCarloSchedule;
+  hasContributions: boolean;
+}
+
+const resolveContributionPlan = (
+  params: MonteCarloParams,
+  pots: MonteCarloPot[],
+  horizonYears: number,
+): MonteCarloContributionPlan => {
+  const potIndex = params.contributions.map((contribution) =>
+    pots.findIndex((pot) => pot.id === contribution.potId),
+  );
+
+  const sourceIndex = params.contributions.map((contribution) =>
+    contribution.sourceIncomeStreamId === null
+      ? -1
+      : params.incomeStreams.findIndex(
+          (incomeStream) => incomeStream.id === contribution.sourceIncomeStreamId,
+        ),
+  );
+
+  const schedule = scheduleByYear(
+    params.contributions.map((contribution, contributionIndex) =>
+      itemAt(potIndex, contributionIndex) === -1 ||
+      (contribution.sourceIncomeStreamId !== null && itemAt(sourceIndex, contributionIndex) === -1)
+        ? { ...contribution, annualAmount: 0 }
+        : contribution,
+    ),
+    params.currentAge,
+    horizonYears,
+  );
+
+  return {
+    potIndex,
+    sourceIndex,
+    beforeTax: params.contributions.map((contribution) => contribution.beforeTax),
+    schedule,
+    hasContributions: schedule.flatByYear.some(
+      (flat, year) =>
+        flat.some((amount) => amount > 0) ||
+        itemAt(schedule.adjustedByYear, year).some((amount) => amount > 0),
+    ),
+  };
+};
+
+const plannedTodaySchedule = (params: MonteCarloParams, horizonYears: number) => {
   const spendingPhases = resolveSpendingPhases(params.spendingPhases);
   const plannedTodayByYear = new Float64Array(horizonYears + 1);
-  for (let year = 1; year <= horizonYears; year++) {
-    const age = params.currentAge + year - 1;
+
+  for (let year = 1; year <= horizonYears; year += 1) {
     plannedTodayByYear[year] = clamp(
-      getActiveSpendingPhase(spendingPhases, age).annualWithdrawal,
+      getActiveSpendingPhase(spendingPhases, params.currentAge + year - 1).annualWithdrawal,
       0,
       MAX_AMOUNT,
     );
   }
 
-  // Scheduled amounts per year in today's money - split into an
-  // inflation-adjusted and a flat portion so a year's amount is
-  // flat + adjusted × cumulativeInflation. Deterministic and shared by
-  // every replay. One array per year for contributions (indexed by
-  // configured contribution) and for income streams (indexed by stream).
-  function scheduleByYear(
-    items: Array<{
-      fromAge: number | null;
-      toAge: number | null;
-      annualAmount: number;
-      adjustsWithInflation: boolean;
-    }>,
-  ) {
-    const flatByYear: Float64Array[] = [];
-    const adjustedByYear: Float64Array[] = [];
-    for (let year = 0; year <= horizonYears; year++) {
-      flatByYear.push(new Float64Array(items.length));
-      adjustedByYear.push(new Float64Array(items.length));
-    }
-    items.forEach((item, itemIndex) => {
-      const amount = clamp(item.annualAmount, 0, MAX_AMOUNT);
-      for (let year = 1; year <= horizonYears; year++) {
-        const age = params.currentAge + year - 1;
-        if (item.fromAge != null && age < item.fromAge) {
-          continue;
-        }
-        if (item.toAge != null && age > item.toAge) {
-          continue;
-        }
-        const target = item.adjustsWithInflation ? adjustedByYear : flatByYear;
-        target[year]![itemIndex] = amount;
-      }
-    });
-    return { flatByYear, adjustedByYear };
+  return plannedTodayByYear;
+};
+
+const MAX_EMITTED_AMOUNT = 2 ** 50;
+
+const toSafeAmount = (value: number) => clamp(value, -MAX_EMITTED_AMOUNT, MAX_EMITTED_AMOUNT);
+
+const emit = (value: number, deflator: number) => toSafeAmount(Math.round(value * deflator));
+
+const emitParts = (values: ArrayLike<number>, deflator: number, target: number) => {
+  const scaled = Array.from(values, (value) => value * deflator);
+  const parts = scaled.map(Math.floor);
+  const shortfall = target - parts.reduce((sum, part) => sum + part, 0);
+
+  if (shortfall < 0 || shortfall > parts.length) {
+    return Array.from(values, (value) => emit(value, deflator));
   }
 
-  // Contributions into unknown pots (e.g. a pot that was deleted) or out
-  // of unknown income streams are ignored
-  const contributionCount = params.contributions.length;
-  const contributionPotIndex = params.contributions.map((contribution) =>
-    pots.findIndex((pot) => pot.id === contribution.potId),
-  );
-  const contributionSourceIndex = params.contributions.map((contribution) =>
-    contribution.sourceIncomeStreamId == null
-      ? -1
-      : incomeStreams.findIndex(
-          (incomeStream) => incomeStream.id === contribution.sourceIncomeStreamId,
-        ),
-  );
-  const contributionBeforeTax = params.contributions.map((contribution) => contribution.beforeTax);
-  const contributionSchedule = scheduleByYear(
-    params.contributions.map((contribution, contributionIndex) =>
-      contributionPotIndex[contributionIndex] === -1 ||
-      (contribution.sourceIncomeStreamId != null &&
-        contributionSourceIndex[contributionIndex] === -1)
-        ? { ...contribution, annualAmount: 0 }
-        : contribution,
-    ),
-  );
-  const hasContributions = contributionSchedule.flatByYear.some(
-    (flat, year) =>
-      flat.some((amount) => amount > 0) ||
-      contributionSchedule.adjustedByYear[year]!.some((amount) => amount > 0),
-  );
-  const incomeSchedule = scheduleByYear(incomeStreams);
+  const byLargestRemainder = parts
+    .map((_, partIndex) => partIndex)
+    .toSorted(
+      (partIndexA, partIndexB) =>
+        itemAt(scaled, partIndexB) -
+          itemAt(parts, partIndexB) -
+          (itemAt(scaled, partIndexA) - itemAt(parts, partIndexA)) || partIndexA - partIndexB,
+    );
 
-  // Scratch space for settleYearFlows: the year's realized amount per
-  // contribution and gross income per stream (reused across every
-  // simulated year to avoid allocating in the hot loop)
+  for (let centIndex = 0; centIndex < shortfall; centIndex += 1) {
+    const partIndex = itemAt(byLargestRemainder, centIndex);
+    parts[partIndex] = itemAt(parts, partIndex) + 1;
+  }
+
+  return parts.map(toSafeAmount);
+};
+
+const clampSide = (value: number, floor: number, ceiling: number) => {
+  if (value < floor) {
+    return "floor";
+  }
+
+  if (value > ceiling) {
+    return "ceiling";
+  }
+
+  return "rate";
+};
+
+const percentileBandOf = (year: number, sorted: Float64Array): MonteCarloPercentileBand => ({
+  year,
+  p5: Math.round(percentileOfSorted(sorted, 0.05)),
+  p10: Math.round(percentileOfSorted(sorted, 0.1)),
+  p25: Math.round(percentileOfSorted(sorted, 0.25)),
+  p30: Math.round(percentileOfSorted(sorted, 0.3)),
+  p50: Math.round(percentileOfSorted(sorted, 0.5)),
+  p70: Math.round(percentileOfSorted(sorted, 0.7)),
+  p75: Math.round(percentileOfSorted(sorted, 0.75)),
+  p90: Math.round(percentileOfSorted(sorted, 0.9)),
+});
+
+const depletionYearsOf = (
+  depletionCounts: number[],
+  horizonYears: number,
+  totalDepleted: number,
+) => {
+  let earliestDepletionYear: number | null = null;
+  let latestDepletionYear: number | null = null;
+  let medianDepletionYear: number | null = null;
+  const medianTargetIndex = Math.floor((totalDepleted - 1) / 2);
+  let seenDepleted = 0;
+
+  for (let year = 1; year <= horizonYears; year += 1) {
+    const count = itemAt(depletionCounts, year);
+
+    if (count === 0) {
+      continue;
+    }
+
+    earliestDepletionYear ??= year;
+    latestDepletionYear = year;
+
+    if (medianDepletionYear === null) {
+      seenDepleted += count;
+
+      if (seenDepleted > medianTargetIndex) {
+        medianDepletionYear = year;
+      }
+    }
+  }
+
+  return { earliestDepletionYear, latestDepletionYear, medianDepletionYear };
+};
+
+interface MonteCarloYearCapture {
+  potReturns: (number | null)[];
+  potWithdrawals: number[];
+  potTaxes: number[];
+  potTaxables: number[];
+  potFees: number[];
+  potStartBalances: number[];
+  potContributions: number[];
+  contributionAmounts: number[];
+}
+
+interface MonteCarloCapturedYear {
+  year: number;
+  startDeflator: number;
+  endDeflator: number;
+  yearStartTotal: number;
+  contributions: number;
+  withdrawalTaken: number;
+  netDelivered: number;
+  grossIncome: number;
+  incomeTax: number;
+  plannedSpending: number;
+  incomeTowardsSpending: number;
+  unspentIncome: number;
+  surplusSaved: number;
+  inflation: number | null;
+  ruleExplanation: MonteCarloRuleExplanation | null;
+  minimumApplied: boolean;
+  fees: number;
+  fundingShortfall: boolean;
+  failurePotSnapshot: number[];
+}
+
+interface MonteCarloWithdrawalDecision {
+  withdrawal: number;
+  explanation: MonteCarloRuleExplanation | null;
+}
+
+interface MonteCarloFundedWithdrawal {
+  withdrawalTaken: number;
+  netDelivered: number;
+  surplusSaved: number;
+  failurePotSnapshot: number[];
+}
+
+export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloResult => {
+  const pots = (params.pots.length > 0 ? params.pots : MONTE_CARLO_DEFAULTS.pots).map((pot) =>
+    pot.isSurplus ? { ...createMonteCarloSurplusPot(pot.id), name: pot.name } : pot,
+  );
+
+  const potCount = pots.length;
+  const potStartBalances = pots.map((pot) => clamp(pot.startingBalance, 0, MAX_AMOUNT));
+  const isSequential = params.withdrawalStrategy === "sequential";
+  const isBestPerformer = params.withdrawalStrategy === "best-performer";
+  const isTargetMix = params.withdrawalStrategy === "target-mix";
+  const previousReturns = new Float64Array(potCount);
+  const potIdealBalances = new Float64Array(potCount);
+  const potTakes = new Float64Array(potCount);
+  const potBalances = new Float64Array(potCount);
+
+  const potAccessFromYear = pots.map((pot) =>
+    pot.accessAge === null ? 1 : Math.max(1, Math.round(pot.accessAge - params.currentAge) + 1),
+  );
+
+  const {
+    taxModel,
+    potTaxRates,
+    potTaxableFractions,
+    taxBands,
+    hasTax,
+    incomeTaxRates,
+    incomeTaxableFractions,
+    hasIncomeTax,
+    minNetFactor,
+  } = resolveTaxSetup(params, pots);
+
+  const { incomeStreams, returnModel, inflationMean } = params;
+  const incomeCount = incomeStreams.length;
+
+  const takenTax = (potIndex: number) => itemAt(potTakes, potIndex) * itemAt(potTaxRates, potIndex);
+
+  const takenTaxable = (potIndex: number) =>
+    itemAt(potTakes, potIndex) * itemAt(potTaxableFractions, potIndex);
+
+  const sumOverPots = (valueOf: (potIndex: number) => number) => {
+    let sum = 0;
+
+    for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+      sum += valueOf(potIndex);
+    }
+
+    return sum;
+  };
+
+  const taxForTakes = (cumulativeInflationNow: number, taxableIncomeBase: number) => {
+    if (!hasTax) {
+      return 0;
+    }
+
+    if (taxModel === "flat") {
+      return sumOverPots(takenTax);
+    }
+
+    const taxable = sumOverPots(takenTaxable);
+    const baseToday = taxableIncomeBase / cumulativeInflationNow;
+
+    return (
+      (bandTax(taxBands, baseToday + taxable / cumulativeInflationNow) -
+        bandTax(taxBands, baseToday)) *
+      cumulativeInflationNow
+    );
+  };
+
+  const assessedTaxable = (potIndex: number) => {
+    if (taxModel === "bands") {
+      return takenTaxable(potIndex);
+    }
+
+    return itemAt(potTaxRates, potIndex) > 0 ? itemAt(potTakes, potIndex) : 0;
+  };
+
+  const captureTaxables = (into: number[]) => {
+    for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+      into[potIndex] = assessedTaxable(potIndex);
+    }
+  };
+
+  const attributeTaxToPots = (totalTax: number, into: number[]) => {
+    if (totalTax <= 0) {
+      return;
+    }
+
+    if (taxModel === "flat") {
+      for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+        into[potIndex] = takenTax(potIndex);
+      }
+
+      return;
+    }
+
+    const taxableTotal = sumOverPots(takenTaxable);
+
+    if (taxableTotal <= 0) {
+      return;
+    }
+
+    for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+      into[potIndex] = totalTax * (takenTaxable(potIndex) / taxableTotal);
+    }
+  };
+
+  const surplusPotIndex = pots.findIndex((pot) => pot.isSurplus);
+
+  const canDrain = (potIndex: number, year: number) =>
+    year >= itemAt(potAccessFromYear, potIndex) && potIndex !== surplusPotIndex;
+
+  const drainInOrder = (grossTotal: number, year: number) => {
+    const potOrder = pots.map((_, potIndex) => potIndex);
+
+    const drainOrder = isBestPerformer
+      ? potOrder.toSorted(
+          (potA, potB) => itemAt(previousReturns, potB) - itemAt(previousReturns, potA),
+        )
+      : potOrder;
+
+    let remaining = grossTotal;
+
+    for (let orderIndex = 0; orderIndex < potCount && remaining > 0; orderIndex += 1) {
+      const potIndex = itemAt(drainOrder, orderIndex);
+
+      if (canDrain(potIndex, year)) {
+        const take = Math.min(itemAt(potBalances, potIndex), remaining);
+        potTakes[potIndex] = take;
+        remaining -= take;
+      }
+    }
+  };
+
+  const drainResidue = (remainingAfterExcess: number, year: number) => {
+    let remaining = remainingAfterExcess;
+
+    for (let potIndex = 0; potIndex < potCount && remaining > 0; potIndex += 1) {
+      if (canDrain(potIndex, year)) {
+        const take = Math.min(
+          itemAt(potBalances, potIndex) - itemAt(potTakes, potIndex),
+          remaining,
+        );
+
+        potTakes[potIndex] = itemAt(potTakes, potIndex) + take;
+        remaining -= take;
+      }
+    }
+  };
+
+  const excessOf = (potIndex: number) =>
+    itemAt(potBalances, potIndex) - itemAt(potIdealBalances, potIndex);
+
+  const drainTowardTargetMix = (grossTotal: number, year: number, accessibleTotal: number) => {
+    const targetAccessible = sumOverPots((potIndex) =>
+      canDrain(potIndex, year) ? itemAt(potStartBalances, potIndex) : 0,
+    );
+
+    const remainingTotal = accessibleTotal - grossTotal;
+
+    for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+      potIdealBalances[potIndex] =
+        canDrain(potIndex, year) && targetAccessible > 0
+          ? (itemAt(potStartBalances, potIndex) / targetAccessible) * remainingTotal
+          : 0;
+    }
+
+    const drainOrder = pots
+      .map((_, potIndex) => potIndex)
+      .toSorted((potA, potB) => excessOf(potB) - excessOf(potA));
+
+    let remaining = grossTotal;
+
+    for (let orderIndex = 0; orderIndex < potCount && remaining > 0; orderIndex += 1) {
+      const potIndex = itemAt(drainOrder, orderIndex);
+      const excess = excessOf(potIndex);
+
+      if (canDrain(potIndex, year) && excess > 0) {
+        const take = Math.min(remaining, itemAt(potBalances, potIndex), excess);
+        potTakes[potIndex] = take;
+        remaining -= take;
+      }
+    }
+
+    drainResidue(remaining, year);
+  };
+
+  const drainProportionally = (grossTotal: number, year: number, accessibleTotal: number) => {
+    let lastDrainableIndex = -1;
+
+    for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+      if (canDrain(potIndex, year)) {
+        lastDrainableIndex = potIndex;
+      }
+    }
+
+    let remaining = grossTotal;
+
+    for (let potIndex = 0; potIndex < lastDrainableIndex; potIndex += 1) {
+      if (canDrain(potIndex, year)) {
+        const take = grossTotal * (itemAt(potBalances, potIndex) / accessibleTotal);
+        potTakes[potIndex] = take;
+        remaining -= take;
+      }
+    }
+
+    if (lastDrainableIndex >= 0) {
+      potTakes[lastDrainableIndex] = remaining;
+    }
+  };
+
+  const splitAcrossPots = (grossTotal: number, year: number, accessibleTotal: number) => {
+    if (isSequential || isBestPerformer) {
+      drainInOrder(grossTotal, year);
+    } else if (isTargetMix) {
+      drainTowardTargetMix(grossTotal, year, accessibleTotal);
+    } else {
+      drainProportionally(grossTotal, year, accessibleTotal);
+    }
+  };
+
+  const computeTakes = (grossTotal: number, year: number, accessibleTotal: number) => {
+    potTakes.fill(0);
+
+    if (grossTotal <= 0 || accessibleTotal <= 0) {
+      return;
+    }
+
+    let remainingGross = grossTotal;
+    let remainingAccessible = accessibleTotal;
+
+    if (surplusPotIndex !== -1 && year >= itemAt(potAccessFromYear, surplusPotIndex)) {
+      const take = Math.min(itemAt(potBalances, surplusPotIndex), remainingGross);
+      potTakes[surplusPotIndex] = take;
+      remainingGross -= take;
+      remainingAccessible -= itemAt(potBalances, surplusPotIndex);
+    }
+
+    if (remainingGross > 0 && remainingAccessible > 0) {
+      splitAcrossPots(remainingGross, year, remainingAccessible);
+    }
+  };
+
+  const history =
+    params.historicalReturns !== undefined && params.historicalReturns.length > 0
+      ? params.historicalReturns
+      : HISTORICAL_ANNUAL_RETURNS;
+
+  const historyCount = history.length;
+  const inflationStdDev = inflationMean === null ? 0 : Math.max(0, params.inflationStdDev);
+  const horizonYears = clamp(Math.round(params.horizonYears), MIN_HORIZON_YEARS, MAX_HORIZON_YEARS);
+
+  const {
+    potWeightsByYear,
+    potMeanByYear,
+    potStdDevByYear,
+    potFeeRateByYear,
+    potFeeFixedByYear,
+    potFeeAdjustsByYear,
+    hasNormalDrawPotByYear,
+    hasFees,
+  } = resolveInvestmentTables(pots, params, horizonYears);
+
+  const plannedTodayByYear = plannedTodaySchedule(params, horizonYears);
+  const contributionCount = params.contributions.length;
+  const contributionPlan = resolveContributionPlan(params, pots, horizonYears);
+  const incomeSchedule = scheduleByYear(incomeStreams, params.currentAge, horizonYears);
   const yearContributionAmounts = new Float64Array(contributionCount);
   const yearIncomeGross = new Float64Array(incomeCount);
   const yearIncomeRemaining = new Float64Array(incomeCount);
 
-  /**
-   * Settles a year's income and contributions at the given price level,
-   * filling yearContributionAmounts and yearIncomeGross:
-   * 1. each stream's gross for the year;
-   * 2. before-tax contributions come out of their stream's gross
-   *    (capped at it) - salary sacrifice;
-   * 3. each stream is taxed on what's left;
-   * 4. after-tax contributions come out of their stream's net (capped);
-   * 5. what remains of the income is spendable.
-   * Contributions from outside the plan are paid in full. Sourced
-   * contributions are settled in configured order when several draw on
-   * one stream.
-   */
-  function settleYearFlows(
-    year: number,
-    cumulativeInflationNow: number,
-    withContributions: boolean,
-  ) {
-    const flatIncome = incomeSchedule.flatByYear[year];
-    const adjustedIncome = incomeSchedule.adjustedByYear[year];
+  const payFromIncome = (contributionIndex: number, scheduled: number) => {
+    const sourceIndex = itemAt(contributionPlan.sourceIndex, contributionIndex);
+    const amount = Math.min(scheduled, itemAt(yearIncomeRemaining, sourceIndex));
+    yearIncomeRemaining[sourceIndex] = itemAt(yearIncomeRemaining, sourceIndex) - amount;
+    yearContributionAmounts[contributionIndex] = amount;
+  };
+
+  const settleIncome = (year: number, cumulativeInflationNow: number) => {
     let grossIncome = 0;
-    for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex++) {
-      const gross =
-        flatIncome![incomeIndex]! + adjustedIncome![incomeIndex]! * cumulativeInflationNow;
+
+    for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
+      const gross = scheduledAmount(incomeSchedule, year, incomeIndex, cumulativeInflationNow);
       yearIncomeGross[incomeIndex] = gross;
       yearIncomeRemaining[incomeIndex] = gross;
       grossIncome += gross;
     }
 
-    const flatContributions = contributionSchedule.flatByYear[year];
-    const adjustedContributions = contributionSchedule.adjustedByYear[year];
-    yearContributionAmounts.fill(0);
-    if (withContributions) {
-      for (let contributionIndex = 0; contributionIndex < contributionCount; contributionIndex++) {
-        const scheduled =
-          flatContributions![contributionIndex]! +
-          adjustedContributions![contributionIndex]! * cumulativeInflationNow;
-        const sourceIndex = contributionSourceIndex[contributionIndex];
-        if (sourceIndex === -1) {
-          yearContributionAmounts[contributionIndex] = scheduled;
-        } else if (contributionBeforeTax[contributionIndex]) {
-          const amount = Math.min(scheduled, yearIncomeRemaining[sourceIndex!]!);
-          yearIncomeRemaining[sourceIndex!]! -= amount;
-          yearContributionAmounts[contributionIndex] = amount;
-        }
+    return grossIncome;
+  };
+
+  const settleContributions = (
+    year: number,
+    cumulativeInflationNow: number,
+    beforeTax: boolean,
+  ) => {
+    for (let contributionIndex = 0; contributionIndex < contributionCount; contributionIndex += 1) {
+      const scheduled = scheduledAmount(
+        contributionPlan.schedule,
+        year,
+        contributionIndex,
+        cumulativeInflationNow,
+      );
+
+      const fromOutside = itemAt(contributionPlan.sourceIndex, contributionIndex) === -1;
+      const isBeforeTax = itemAt(contributionPlan.beforeTax, contributionIndex);
+
+      if (beforeTax && fromOutside) {
+        yearContributionAmounts[contributionIndex] = scheduled;
+      } else if (!fromOutside && isBeforeTax === beforeTax) {
+        payFromIncome(contributionIndex, scheduled);
       }
     }
+  };
 
-    // Tax each stream on its gross after before-tax deductions; under
-    // the bands model the pooled taxable income is banded once and the
-    // tax shared out in proportion to each stream's taxable share
-    let incomeTax = 0;
-    let taxableIncomeBase = 0;
+  const taxableOf = (incomeIndex: number) =>
+    itemAt(yearIncomeRemaining, incomeIndex) * itemAt(incomeTaxableFractions, incomeIndex);
+
+  const taxIncome = (cumulativeInflationNow: number) => {
     if (hasIncomeTax && taxModel === "flat") {
-      for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex++) {
-        const tax = yearIncomeRemaining[incomeIndex]! * incomeTaxRates[incomeIndex]!;
-        yearIncomeRemaining[incomeIndex]! -= tax;
+      let incomeTax = 0;
+
+      for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
+        const tax = itemAt(yearIncomeRemaining, incomeIndex) * itemAt(incomeTaxRates, incomeIndex);
+        yearIncomeRemaining[incomeIndex] = itemAt(yearIncomeRemaining, incomeIndex) - tax;
         incomeTax += tax;
       }
-    } else if (taxModel === "bands") {
-      for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex++) {
-        taxableIncomeBase +=
-          yearIncomeRemaining[incomeIndex]! * incomeTaxableFractions[incomeIndex]!;
-      }
-      if (hasIncomeTax && taxableIncomeBase > 0) {
-        incomeTax = bandTax(taxableIncomeBase / cumulativeInflationNow) * cumulativeInflationNow;
-        for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex++) {
-          yearIncomeRemaining[incomeIndex]! -=
-            incomeTax *
-            ((yearIncomeRemaining[incomeIndex]! * incomeTaxableFractions[incomeIndex]!) /
-              taxableIncomeBase);
-        }
-      }
+
+      return { incomeTax, taxableIncomeBase: 0 };
     }
 
+    if (taxModel !== "bands") {
+      return { incomeTax: 0, taxableIncomeBase: 0 };
+    }
+
+    let taxableIncomeBase = 0;
+
+    for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
+      taxableIncomeBase += taxableOf(incomeIndex);
+    }
+
+    if (!hasIncomeTax || taxableIncomeBase <= 0) {
+      return { incomeTax: 0, taxableIncomeBase };
+    }
+
+    const incomeTax =
+      bandTax(taxBands, taxableIncomeBase / cumulativeInflationNow) * cumulativeInflationNow;
+
+    for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
+      yearIncomeRemaining[incomeIndex] =
+        itemAt(yearIncomeRemaining, incomeIndex) -
+        incomeTax * (taxableOf(incomeIndex) / taxableIncomeBase);
+    }
+
+    return { incomeTax, taxableIncomeBase };
+  };
+
+  const settleYearFlows = (
+    year: number,
+    cumulativeInflationNow: number,
+    withContributions: boolean,
+  ) => {
+    const grossIncome = settleIncome(year, cumulativeInflationNow);
+    yearContributionAmounts.fill(0);
+
     if (withContributions) {
-      for (let contributionIndex = 0; contributionIndex < contributionCount; contributionIndex++) {
-        const sourceIndex = contributionSourceIndex[contributionIndex];
-        if (sourceIndex === -1 || contributionBeforeTax[contributionIndex]) {
-          continue;
-        }
-        const scheduled =
-          flatContributions![contributionIndex]! +
-          adjustedContributions![contributionIndex]! * cumulativeInflationNow;
-        const amount = Math.min(scheduled, yearIncomeRemaining[sourceIndex!]!);
-        yearIncomeRemaining[sourceIndex!]! -= amount;
-        yearContributionAmounts[contributionIndex] = amount;
-      }
+      settleContributions(year, cumulativeInflationNow, true);
+    }
+
+    const { incomeTax, taxableIncomeBase } = taxIncome(cumulativeInflationNow);
+
+    if (withContributions) {
+      settleContributions(year, cumulativeInflationNow, false);
     }
 
     let spendableIncome = 0;
-    for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex++) {
-      spendableIncome += yearIncomeRemaining[incomeIndex]!;
+
+    for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
+      spendableIncome += itemAt(yearIncomeRemaining, incomeIndex);
     }
+
     return { grossIncome, incomeTax, taxableIncomeBase, spendableIncome };
-  }
+  };
 
-  // The part of each year's planned spending the pots have to fund, in
-  // today's money, after the income the year brings in. Withdrawal rules
-  // anchor and measure against this path - they manage what the portfolio
-  // pays out, not spending the income already covers. (An anchor at
-  // today's prices; the in-year requirement uses the realized amounts.)
   const potFundedPlannedTodayByYear = new Float64Array(horizonYears + 1);
-  for (let year = 1; year <= horizonYears; year++) {
-    const { spendableIncome } = settleYearFlows(year, 1, true);
-    potFundedPlannedTodayByYear[year] = Math.max(0, plannedTodayByYear[year]! - spendableIncome);
-  }
-
-  // The first year the pots fund spending - withdrawal rules anchor here
-  // and only adjust from here on, so years with nothing to withdraw
-  // (accumulation before retirement, or income covering everything)
-  // neither trigger nor drift them
   let firstSpendingYear = Infinity;
-  for (let year = 1; year <= horizonYears; year++) {
-    if (potFundedPlannedTodayByYear[year]! > 0) {
+
+  for (let year = 1; year <= horizonYears; year += 1) {
+    const { spendableIncome } = settleYearFlows(year, 1, true);
+    const potFunded = Math.max(0, itemAt(plannedTodayByYear, year) - spendableIncome);
+    potFundedPlannedTodayByYear[year] = potFunded;
+
+    if (potFunded > 0 && year < firstSpendingYear) {
       firstSpendingYear = year;
-      break;
     }
   }
 
-  // When showing values in today's money, outputs are discounted by each
-  // replay's own realized inflation path
-  const deflate = params.deflateToTodaysMoney === true && inflationMean != null;
-  // Sequence replay runs exactly one scenario per historical start year
-  // (wrapping around the end of the dataset); the simulation count input
-  // doesn't apply there
+  const deflate = params.deflateToTodaysMoney === true && inflationMean !== null;
+
   const simulationCount =
     returnModel === "historical-sequence"
       ? historyCount
       : clamp(Math.round(params.simulationCount), MIN_SIMULATION_COUNT, MAX_SIMULATION_COUNT);
 
-  // Block bootstrap: with an average block of L years, each year carries
-  // on to the next historical year with probability 1 - 1/L
   const blockContinueProbability =
     1 -
     1 /
@@ -2022,716 +1869,716 @@ export function runMonteCarloSimulation(params: MonteCarloParams): MonteCarloRes
   const random = mulberry32(params.seed ?? DEFAULT_SIMULATION_SEED);
   const nextNormal = makeNormalSampler(random);
 
-  // Year-major balance buffers (totals across pots): balancesByYear[year][simulationIndex]
-  const balancesByYear: Float64Array[] = [];
-  for (let year = 0; year <= horizonYears; year++) {
-    balancesByYear.push(new Float64Array(simulationCount));
-  }
+  const balancesByYear = Array.from(
+    { length: horizonYears + 1 },
+    () => new Float64Array(simulationCount),
+  );
 
-  const depletionCounts = new Array<number>(horizonYears + 1).fill(0);
+  const depletionCounts = zeros(horizonYears + 1);
   let survivedCount = 0;
-
-  // The unluckiest simulation: earliest depletion, or lowest ending balance
   let worstSimIndex = 0;
   let worstDepletionYear = Infinity;
   let worstFinalBalance = Infinity;
-
   const startingTotal = potStartBalances.reduce((sum, balance) => sum + balance, 0);
-  const potBalances = new Float64Array(potCount);
-
   const rule = params.withdrawalRule;
   const minimumSpending = clamp(params.minimumSpending, 0, MAX_AMOUNT);
 
-  // Keep every emitted amount within the range the formatter accepts -
-  // absurd configs flat-line at the cap instead of crashing the report.
-  // Capped a factor of two below MAX_FORMATTABLE_AMOUNT so chart axes can
-  // round their top tick above the data maximum and still format it
-  const maxEmitted = 2 ** 50;
-  function toSafeAmount(value: number) {
-    return clamp(value, -maxEmitted, maxEmitted);
-  }
-  // Starting wealth that is accessible in each simulated year. Withdrawal
-  // rules measure rates against the pots that can actually fund spending -
-  // a locked pension mustn't earn prosperity raises during a bridge, and
-  // starts counting the moment it unlocks
-  const accessibleStartByYear = new Float64Array(horizonYears + 1);
-  for (let year = 1; year <= horizonYears; year++) {
-    let accessibleStart = 0;
-    for (let potIndex = 0; potIndex < potCount; potIndex++) {
-      if (year >= potAccessFromYear[potIndex]!) {
-        accessibleStart += potStartBalances[potIndex]!;
-      }
-    }
-    accessibleStartByYear[year] = accessibleStart;
-  }
+  const accessibleSum = (balances: ArrayLike<number>, year: number) =>
+    sumOverPots((potIndex) =>
+      year >= itemAt(potAccessFromYear, potIndex) ? itemAt(balances, potIndex) : 0,
+    );
+
+  const accessibleStartByYear = Float64Array.from({ length: horizonYears + 1 }, (_, year) =>
+    year === 0 ? 0 : accessibleSum(potStartBalances, year),
+  );
 
   const withdrawnTotals = new Float64Array(simulationCount);
   const depletionYearBySimulation = new Int32Array(simulationCount).fill(-1);
-
   const captureIndex = params.captureRunDetail ?? -1;
-  const runDetail: MonteCarloRunDetailRow[] | undefined =
-    captureIndex >= 0 && captureIndex < simulationCount ? [] : undefined;
+  const capturing = captureIndex >= 0 && captureIndex < simulationCount;
+  const runDetail: MonteCarloRunDetailRow[] = [];
 
-  for (let simulationIndex = 0; simulationIndex < simulationCount; simulationIndex++) {
-    potBalances.set(potStartBalances);
-    previousReturns.fill(0);
-    let total = startingTotal;
-    // Cuts/raises from the withdrawal rule compound here, applied on top of
-    // the planned spending path (so they persist across spending phases)
-    let adjustmentFactor = 1;
-    // Floor & ceiling's withdrawal rate, anchored per run in the first
-    // spending year so the first retirement withdrawal is the planned
-    // amount exactly
-    let floorCeilingAnchorRate = 0;
-    // This replay's realized inflation path: each year draws its own rate
-    // when inflation volatility is set
-    let cumulativeInflation = 1;
-    // Block bootstrap: the historical year the previous simulated year
-    // used, so this year can carry on from it; -1 before the first year
-    let previousHistoryIndex = -1;
-    let ratchetStreak = 0;
-    let withdrawnSum = 0;
-    let depleted = false;
-    let simulationDepletionYear = Infinity;
+  let total = 0;
+  let adjustmentFactor = 1;
+  let floorCeilingAnchorRate = 0;
+  let cumulativeInflation = 1;
+  let previousHistoryIndex = -1;
+  let ratchetStreak = 0;
+  let withdrawnSum = 0;
+  let depleted = false;
+  let simulationDepletionYear = Infinity;
 
-    balancesByYear[0]![simulationIndex] = toSafeAmount(total);
+  const depositContributions = (capture: MonteCarloYearCapture | null) => {
+    let contributionsThisYear = 0;
 
-    for (let year = 1; year <= horizonYears; year++) {
-      if (!depleted) {
-        const startDeflator = deflate ? 1 / cumulativeInflation : 1;
-
-        // The year's income arrives and its contributions are settled
-        // (see settleYearFlows), then the deposits land in the pots at the
-        // start of the year, before the withdrawal: new money can fund
-        // this year's spending and earns this year's return. Locked pots
-        // receive deposits too - the access age only gates withdrawals.
-        const {
-          grossIncome: grossIncomeThisYear,
-          incomeTax: incomeTaxThisYear,
-          taxableIncomeBase,
-          spendableIncome,
-        } = settleYearFlows(year, cumulativeInflation, true);
-        let contributionsThisYear = 0;
-        let preContributionPotBalances: number[] | null = null;
-        // Always sized to the pots when capturing, like the other per-pot
-        // arrays, so captured rows keep one entry per pot even in plans
-        // with no contributions
-        const capturedPotContributions =
-          runDetail && simulationIndex === captureIndex
-            ? new Array<number>(potCount).fill(0)
-            : null;
-        if (hasContributions) {
-          if (capturedPotContributions) {
-            // The drill-in shows contributions as their own step, so its
-            // Start balance column needs the pre-contribution snapshot
-            preContributionPotBalances = Array.from(potBalances);
-          }
-          for (
-            let contributionIndex = 0;
-            contributionIndex < contributionCount;
-            contributionIndex++
-          ) {
-            const deposit = yearContributionAmounts[contributionIndex];
-            if (deposit! > 0) {
-              const potIndex = contributionPotIndex[contributionIndex]!;
-              potBalances[potIndex]! += deposit!;
-              total += deposit!;
-              contributionsThisYear += deposit!;
-              if (capturedPotContributions) {
-                capturedPotContributions[potIndex]! += deposit!;
-              }
-            }
-          }
-        }
-        // One entry per configured contribution, so the cashflow chart can
-        // split the year's deposits by their source
-        const capturedContributionAmounts = capturedPotContributions
-          ? Array.from(yearContributionAmounts)
-          : null;
-
-        // Income pays for the year's spending first; the pots fund only
-        // the rest. Everything below - the withdrawal rule, the minimum
-        // floor, the requirement the pots must meet - works on that
-        // pot-funded plan. Income beyond the plan is unspent: it leaves
-        // the model (route it into a pot with a contribution if wanted)
-        const totalPlanned = plannedTodayByYear[year]! * cumulativeInflation;
-        const incomeTowardsSpending = Math.min(spendableIncome, totalPlanned);
-        const planned = totalPlanned - incomeTowardsSpending;
-        const unspentIncome = spendableIncome - incomeTowardsSpending;
-        // Every pot experiences the same market year: historical models
-        // pick one history year for all pots (normally-drawn pots share
-        // one market shock scaled by their own volatility), and the same
-        // sampled year supplies this year's inflation below - keeping the
-        // historical correlation between returns and inflation
-        let historyIndex = -1;
-        if (returnModel === "historical-bootstrap") {
-          historyIndex = Math.floor(random() * historyCount);
-        } else if (returnModel === "historical-block-bootstrap") {
-          // Stationary block bootstrap: carry on to the next historical
-          // year with the continue probability (wrapping past the end of
-          // the data, as the replay model does), otherwise start a new
-          // block at a random year. The first year always starts a block.
-          // Crashes keep their aftermath within a block, yet every
-          // scenario is a different chain of blocks
-          historyIndex =
-            previousHistoryIndex >= 0 && random() < blockContinueProbability
-              ? (previousHistoryIndex + 1) % historyCount
-              : Math.floor(random() * historyCount);
-          previousHistoryIndex = historyIndex;
-        } else if (returnModel === "historical-sequence") {
-          historyIndex = (simulationIndex + year - 1) % historyCount;
-        }
-
-        let withdrawal: number;
-
-        // Only pots that have reached their access age can fund this year's
-        // withdrawal; locked pots stay invested but untouchable
-        let accessibleTotal = 0;
-        for (let potIndex = 0; potIndex < potCount; potIndex++) {
-          if (year >= potAccessFromYear[potIndex]!) {
-            accessibleTotal += potBalances[potIndex]!;
-          }
-        }
-
-        // Apply the dynamic withdrawal rule before taking this year's
-        // withdrawal. Rules only operate in years with planned spending,
-        // measured from the first spending year: the anchor year takes
-        // the planned amount as-is, and zero-spend years (accumulation
-        // before retirement, or a later zero phase) neither adjust nor
-        // drift them. Rules evaluate accessible wealth only: locked pots
-        // can't fund spending, so they must not drive cuts or raises
-        // until they unlock
-        // The drill-in shows how the rule arrived at each year's amount;
-        // captured only for the inspected run
-        const isCapturedRun = runDetail != null && simulationIndex === captureIndex;
-        let capturedRuleExplanation: MonteCarloRuleExplanation | null = null;
-        let capturedMinimumApplied = false;
-        if (rule.type === "floor-ceiling") {
-          if (year === firstSpendingYear) {
-            floorCeilingAnchorRate = accessibleTotal > 0 ? planned / accessibleTotal : 0;
-            if (isCapturedRun) {
-              capturedRuleExplanation = {
-                kind: "anchor",
-                rate: floorCeilingAnchorRate,
-              };
-            }
-          }
-          if (planned > 0 && year > firstSpendingYear) {
-            // A fixed share of the accessible balance, kept within
-            // limits around the planned spending
-            const unclamped = floorCeilingAnchorRate * accessibleTotal;
-            const floorAmount = planned * (1 - rule.floorPct);
-            const ceilingAmount = planned * (1 + rule.ceilingPct);
-            withdrawal = clamp(unclamped, floorAmount, ceilingAmount);
-            if (isCapturedRun) {
-              capturedRuleExplanation = {
-                kind: "floor-ceiling",
-                rate: floorCeilingAnchorRate,
-                unclamped: toSafeAmount(Math.round(unclamped * startDeflator)),
-                floor: toSafeAmount(Math.round(floorAmount * startDeflator)),
-                ceiling: toSafeAmount(Math.round(ceilingAmount * startDeflator)),
-                applied:
-                  unclamped < floorAmount
-                    ? "floor"
-                    : unclamped > ceilingAmount
-                      ? "ceiling"
-                      : "rate",
-              };
-            }
-          } else {
-            withdrawal = planned;
-          }
-        } else {
-          if (
-            planned > 0 &&
-            year > firstSpendingYear &&
-            rule.type !== "none" &&
-            accessibleTotal > 0 &&
-            accessibleStartByYear[year]! > 0
-          ) {
-            const currentRate = (planned * adjustmentFactor) / accessibleTotal;
-            const factorBeforeDecision = adjustmentFactor;
-            let ruleAction: "cut" | "raise" | "none" = "none";
-            if (rule.type === "guardrails") {
-              // Drift is measured against the planned spending path, not
-              // the year-1 rate, so a deliberate phase change doesn't
-              // read as a trigger - only market-driven drift does.
-              // Identical to the year-1 anchor for single-phase plans.
-              const referenceRate =
-                potFundedPlannedTodayByYear[year]! / accessibleStartByYear[year]!;
-              if (currentRate > referenceRate * (1 + rule.preservationTriggerPct)) {
-                adjustmentFactor *= 1 - rule.preservationCutPct;
-                ruleAction = "cut";
-              } else if (currentRate < referenceRate * (1 - rule.prosperityTriggerPct)) {
-                adjustmentFactor *= 1 + rule.prosperityIncreasePct;
-                ruleAction = "raise";
-              }
-            } else if (rule.type === "ratcheting") {
-              if (accessibleTotal > accessibleStartByYear[year]! * rule.balanceThresholdMultiple) {
-                ratchetStreak++;
-                if (ratchetStreak >= rule.consecutiveYears) {
-                  adjustmentFactor *= 1 + rule.ratchetIncreasePct;
-                  ratchetStreak = 0;
-                  ruleAction = "raise";
-                }
-              } else {
-                ratchetStreak = 0;
-              }
-            } else if (rule.type === "boundaries") {
-              if (currentRate > rule.upperRateThreshold) {
-                adjustmentFactor *= 1 - rule.upperCutPct;
-                ruleAction = "cut";
-              } else if (currentRate < rule.lowerRateThreshold) {
-                adjustmentFactor *= 1 + rule.lowerIncreasePct;
-                ruleAction = "raise";
-              }
-            }
-            if (
-              isCapturedRun &&
-              (rule.type === "guardrails" ||
-                rule.type === "ratcheting" ||
-                rule.type === "boundaries")
-            ) {
-              capturedRuleExplanation = {
-                kind: "factor",
-                rule: rule.type,
-                factor: adjustmentFactor,
-                previousFactor: factorBeforeDecision,
-                planned: toSafeAmount(Math.round(planned * startDeflator)),
-                adjusted: toSafeAmount(Math.round(planned * adjustmentFactor * startDeflator)),
-                action: ruleAction,
-                ...((rule.type === "guardrails" || rule.type === "boundaries") && { currentRate }),
-                ...(rule.type === "guardrails" && {
-                  referenceRate: potFundedPlannedTodayByYear[year]! / accessibleStartByYear[year]!,
-                }),
-                ...(rule.type === "ratcheting" && ruleAction === "none" && { ratchetStreak }),
-              };
-            }
-          }
-          withdrawal = planned * adjustmentFactor;
-        }
-        // The minimum spending floor belongs to the withdrawal rule system (the UI
-        // only offers it alongside a rule); with no rule active the planned
-        // spending is taken as-is. It guards against rule-driven cuts, so
-        // it only applies in years with planned spending - a deliberate
-        // zero-spend phase takes nothing. Like the phase amounts it's in
-        // today's money, so it rises with this replay's inflation path.
-        // It is a floor on spending, so income counts towards it and the
-        // pots only top the year up to it
-        const minimumThisYear = minimumSpending * cumulativeInflation;
-        const minimumFromPots = Math.max(0, minimumThisYear - incomeTowardsSpending);
-        if (
-          rule.type !== "none" &&
-          minimumSpending > 0 &&
-          planned > 0 &&
-          withdrawal < minimumFromPots
-        ) {
-          withdrawal = minimumFromPots;
-          if (isCapturedRun) {
-            capturedMinimumApplied = true;
-          }
-        }
-
-        // The year's planned net spending: the part income covers plus the
-        // pot-funded part after the withdrawal rule's adjustment and the
-        // spending floor, before affordability capping. The cashflow chart
-        // plots it against the actual flows so shortfalls stand out
-        const plannedSpendingThisYear = incomeTowardsSpending + withdrawal;
-
-        const yearStartTotal = total;
-        // The spending requirement is net of tax; withdrawalTaken is the
-        // gross that leaves the pots to deliver it
-        const netRequired = withdrawal;
-        let withdrawalTaken: number;
-        let netDelivered: number;
-        let fundingShortfall = false;
-        // Unspent money saved into the surplus pot this year (0 without one)
-        let surplusSavedThisYear = 0;
-
-        // Per-pot balances at the point of failure: accessible pots are
-        // consumed, locked pots keep their money
-        let failurePotSnapshot: number[] | null = null;
-        const capturedPotReturns =
-          runDetail && simulationIndex === captureIndex
-            ? new Array<number | null>(potCount).fill(null)
-            : null;
-        const capturedPotWithdrawals = capturedPotReturns
-          ? new Array<number>(potCount).fill(0)
-          : null;
-        const capturedPotTaxes = capturedPotReturns ? new Array<number>(potCount).fill(0) : null;
-        const capturedPotTaxables = capturedPotReturns ? new Array<number>(potCount).fill(0) : null;
-        const capturedPotFees = capturedPotReturns ? new Array<number>(potCount).fill(0) : null;
-        // Snapshot taken before the withdrawal touches the balances; with
-        // contributions in play, the pre-contribution snapshot from the
-        // top of the year is the displayed starting point
-        const capturedPotStartBalances = capturedPotReturns
-          ? (preContributionPotBalances ?? Array.from(potBalances))
-          : null;
-
-        // Net capacity: what withdrawing every accessible penny would
-        // actually deliver after tax. The full-drain split is only worth
-        // computing when a shortfall is actually possible - even taxed at
-        // the highest marginal rate, capacity above the requirement means
-        // the plan funds this year
-        let accessibleNetCapacity = accessibleTotal;
-        if (hasTax && accessibleTotal * minNetFactor <= netRequired) {
-          computeTakes(accessibleTotal, year, accessibleTotal);
-          accessibleNetCapacity =
-            accessibleTotal - taxForTakes(cumulativeInflation, taxableIncomeBase);
-        }
-
-        // A shortfall needs an actual requirement: a zero-spend year with
-        // nothing accessible (e.g. before delayed contributions start, or
-        // while every pot is still locked) is not a failure. Exactly enough
-        // is enough - a pot emptied to the penny funded the year, and next
-        // year's income or contributions may refill it
-        if (netRequired > 0 && accessibleNetCapacity < netRequired) {
-          fundingShortfall = true;
-          // The accessible pots can't cover this year's spending (locked
-          // pots may still hold money, but the plan failed to fund it);
-          // they get emptied for whatever net they can deliver
-          withdrawnSum = toSafeAmount(withdrawnSum + accessibleTotal * startDeflator);
-          withdrawalTaken = accessibleTotal;
-          netDelivered = Math.max(0, accessibleNetCapacity);
-          if (runDetail && simulationIndex === captureIndex) {
-            failurePotSnapshot = Array.from(potBalances, (balance, potIndex) =>
-              year >= potAccessFromYear[potIndex]! ? 0 : Math.round(balance),
-            );
-            if (capturedPotWithdrawals) {
-              for (let potIndex = 0; potIndex < potCount; potIndex++) {
-                capturedPotWithdrawals[potIndex] =
-                  year >= potAccessFromYear[potIndex]! ? potBalances[potIndex]! : 0;
-              }
-            }
-            if (capturedPotTaxes) {
-              // potTakes still holds the everything-accessible split from
-              // the net-capacity check above
-              attributeTaxToPots(accessibleTotal - netDelivered, capturedPotTaxes);
-            }
-            if (capturedPotTaxables && hasTax) {
-              captureTaxables(capturedPotTaxables);
-            }
-          }
-          potBalances.fill(0);
-          total = 0;
-          depleted = true;
-          simulationDepletionYear = year;
-          depletionCounts[year]!++;
-        } else {
-          // Solve the gross withdrawal that delivers the net requirement:
-          // g = net + tax(takes(g)). Tax is piecewise linear in g with
-          // marginal rates < 1, so this fixed point converges geometrically
-          let grossTotal = netRequired;
-          if (hasTax) {
-            for (let iteration = 0; iteration < 40; iteration++) {
-              computeTakes(grossTotal, year, accessibleTotal);
-              const next = netRequired + taxForTakes(cumulativeInflation, taxableIncomeBase);
-              if (Math.abs(next - grossTotal) <= 1e-7 * Math.max(1, next)) {
-                grossTotal = next;
-                break;
-              }
-              grossTotal = next;
-            }
-            grossTotal = Math.min(grossTotal, accessibleTotal);
-          }
-
-          computeTakes(grossTotal, year, accessibleTotal);
-          for (let potIndex = 0; potIndex < potCount; potIndex++) {
-            potBalances[potIndex]! -= potTakes[potIndex]!;
-          }
-          withdrawnSum = toSafeAmount(withdrawnSum + grossTotal * startDeflator);
-          withdrawalTaken = grossTotal;
-          netDelivered = netRequired;
-
-          if (capturedPotWithdrawals) {
-            for (let potIndex = 0; potIndex < potCount; potIndex++) {
-              capturedPotWithdrawals[potIndex] = potTakes[potIndex]!;
-            }
-          }
-          if (capturedPotTaxes) {
-            attributeTaxToPots(grossTotal - netRequired, capturedPotTaxes);
-          }
-          if (capturedPotTaxables && hasTax) {
-            captureTaxables(capturedPotTaxables);
-          }
-
-          // Income the plan didn't need is saved into the surplus pot
-          // before growth, like a contribution. Without a surplus pot it
-          // leaves the plan.
-          if (surplusPotIndex !== -1) {
-            surplusSavedThisYear = unspentIncome;
-            potBalances[surplusPotIndex]! += surplusSavedThisYear;
-          }
-
-          const marketShock = hasNormalDrawPotByYear[year] ? nextNormal() : 0;
-
-          total = 0;
-          for (let potIndex = 0; potIndex < potCount; potIndex++) {
-            if (potBalances[potIndex]! > 0) {
-              const weights = potWeightsByYear[potIndex]![year];
-              const yearReturn =
-                weights != null && historyIndex >= 0
-                  ? weights.stocks * history[historyIndex]!.stocks +
-                    weights.bonds * history[historyIndex]!.bonds +
-                    weights.cash * history[historyIndex]!.cash
-                  : potMeanByYear[potIndex]![year]! +
-                    potStdDevByYear[potIndex]![year]! * marketShock;
-              if (capturedPotReturns) {
-                capturedPotReturns[potIndex] = yearReturn;
-              }
-              previousReturns[potIndex] = yearReturn;
-              potBalances[potIndex]! *= 1 + yearReturn;
-              if (potBalances[potIndex]! <= 0) {
-                // A sub-(-100%) return draw wiped this pot out
-                potBalances[potIndex] = 0;
-              }
-            }
-            total += potBalances[potIndex]!;
-          }
-          // Empty pots are not a failure in themselves: the plan only
-          // fails in a year whose spending can't be funded (the shortfall
-          // above). Future contributions or income may still carry it.
-        }
-
-        // Realize this year's inflation. Historical models take the
-        // sampled year's actual US inflation - the same year that set the
-        // returns - so high-inflation years keep their high-inflation
-        // markets. The normal model draws from the user's settings
-        // (random around the mean when volatility is set, fixed otherwise)
-        let yearInflationRate: number | null = null;
-        if (inflationMean != null) {
-          yearInflationRate =
-            historyIndex >= 0
-              ? history[historyIndex]!.inflation
-              : inflationStdDev > 0
-                ? Math.max(-0.9, inflationMean + inflationStdDev * nextNormal())
-                : inflationMean;
-          cumulativeInflation *= 1 + yearInflationRate;
-        }
-
-        // Management fees come out at the end of the year, after growth
-        // and inflation: a percentage of each pot's balance plus a fixed
-        // amount (optionally inflation-adjusted so it stays constant in
-        // today's money). Fees can deplete a plan on their own.
-        let feesThisYear = 0;
-        if (hasFees && !fundingShortfall && total > 0) {
-          for (let potIndex = 0; potIndex < potCount; potIndex++) {
-            if (potBalances[potIndex]! <= 0) {
-              continue;
-            }
-            const fee =
-              potBalances[potIndex]! * potFeeRateByYear[potIndex]![year]! +
-              potFeeFixedByYear[potIndex]![year]! *
-                (potFeeAdjustsByYear[potIndex]![year] ? cumulativeInflation : 1);
-            const charged = Math.min(potBalances[potIndex]!, fee);
-            potBalances[potIndex]! -= charged;
-            feesThisYear += charged;
-            if (capturedPotFees) {
-              capturedPotFees[potIndex] = charged;
-            }
-          }
-          total = 0;
-          for (let potIndex = 0; potIndex < potCount; potIndex++) {
-            total += potBalances[potIndex]!;
-          }
-        }
-        const endDeflator = deflate ? 1 / cumulativeInflation : 1;
-
-        if (runDetail && simulationIndex === captureIndex) {
-          // Every emitted amount is deflated, rounded, and kept within the
-          // formatter-safe range - one mechanism so a new field can't
-          // forget the wrapper
-          const emit = (value: number, deflator: number) =>
-            toSafeAmount(Math.round(value * deflator));
-          // Per-pot amounts are rounded so they sum exactly to their row's
-          // already-rounded total: floor each part, then hand the leftover
-          // cents to the parts that lost the most in flooring (largest
-          // remainder, ties to the lower pot index). Independently rounded
-          // parts can visibly disagree with the total by a cent or two.
-          const emitParts = (
-            values: ArrayLike<number> | null,
-            deflator: number,
-            target: number,
-          ) => {
-            if (!values) {
-              return [];
-            }
-            const scaled = Array.from(values, (value) => value * deflator);
-            const parts = scaled.map(Math.floor);
-            const shortfall = target - parts.reduce((sum, part) => sum + part, 0);
-            if (shortfall < 0 || shortfall > parts.length) {
-              // The parts don't reconcile with this target (safe-amount
-              // clamping, or a degenerate float path) - fall back to
-              // independent rounding rather than distorting them
-              return Array.from(values, (value) => emit(value, deflator));
-            }
-            const byLargestRemainder = parts
-              .map((_, partIndex) => partIndex)
-              .sort(
-                (partIndexA, partIndexB) =>
-                  scaled[partIndexB]! -
-                    parts[partIndexB]! -
-                    (scaled[partIndexA]! - parts[partIndexA]!) || partIndexA - partIndexB,
-              );
-            for (let centIndex = 0; centIndex < shortfall; centIndex++) {
-              parts[byLargestRemainder[centIndex]!]! += 1;
-            }
-            return parts.map(toSafeAmount);
-          };
-          // The displayed starting balance excludes contributions - the
-          // drill-in's chain is start + contributions - withdrawal +
-          // growth - fees = end
-          const startBalance = emit(yearStartTotal - contributionsThisYear, startDeflator);
-          const contributions = emit(contributionsThisYear, startDeflator);
-          const withdrawal = emit(withdrawalTaken, startDeflator);
-          const taxPaid = emit(withdrawalTaken - netDelivered, startDeflator);
-          const income = emit(grossIncomeThisYear, startDeflator);
-          const base = {
-            year,
-            startBalance,
-            plannedSpending: emit(plannedSpendingThisYear, startDeflator),
-            spent: emit(incomeTowardsSpending + netDelivered, startDeflator),
-            ...(capturedRuleExplanation != null && {
-              ruleExplanation: capturedRuleExplanation,
-            }),
-            ...(capturedMinimumApplied && { minimumApplied: true }),
-            // A rate, not an amount - passed through undeflated
-            inflation: yearInflationRate,
-            income,
-            incomeAmounts: emitParts(yearIncomeGross, startDeflator, income),
-            incomeTax: emit(incomeTaxThisYear, startDeflator),
-            unspentIncome: emit(unspentIncome, startDeflator),
-            surplusSaved: emit(surplusSavedThisYear, startDeflator),
-            contributions,
-            potContributions: emitParts(capturedPotContributions, startDeflator, contributions),
-            contributionAmounts: emitParts(
-              capturedContributionAmounts,
-              startDeflator,
-              contributions,
-            ),
-            withdrawal,
-            taxPaid,
-            potWithdrawals: emitParts(capturedPotWithdrawals, startDeflator, withdrawal),
-            potTaxes: emitParts(capturedPotTaxes, startDeflator, taxPaid),
-            // No displayed total to reconcile against
-            potTaxables: (capturedPotTaxables ?? []).map((taxable) => emit(taxable, startDeflator)),
-            potStartBalances: emitParts(capturedPotStartBalances, startDeflator, startBalance),
-          };
-          if (fundingShortfall) {
-            // The plan failed to fund this year's spending; any remaining
-            // balance was locked in pots not yet accessible, not lost to
-            // markets. Accessible pots gave up everything they had.
-            const locked = emit(yearStartTotal - withdrawalTaken, startDeflator);
-            runDetail.push({
-              ...base,
-              growth: 0,
-              feesPaid: 0,
-              // No fees on a shortfall year - the plan stops before the
-              // end-of-year charge
-              potFees: (capturedPotFees ?? []).map(() => 0),
-              endBalance: 0,
-              // The snapshot is the locked money the failure note reports
-              potBalances: emitParts(failurePotSnapshot, startDeflator, locked),
-              potReturns: capturedPotReturns ?? [],
-              ...(locked > 0 && { inaccessibleBalance: locked }),
-            });
-          } else {
-            const feesPaid = emit(feesThisYear, endDeflator);
-            const endBalance = emit(total, endDeflator);
-            runDetail.push({
-              ...base,
-              // In today's money, growth is the real gain: the inflation
-              // drag comes out of it. Fees are reported separately, so
-              // growth stays pure market performance
-              growth: toSafeAmount(
-                Math.round(
-                  (total + feesThisYear) * endDeflator -
-                    (yearStartTotal - withdrawalTaken + surplusSavedThisYear) * startDeflator,
-                ),
-              ),
-              feesPaid,
-              potFees: emitParts(capturedPotFees, endDeflator, feesPaid),
-              endBalance,
-              potBalances: emitParts(potBalances, endDeflator, endBalance),
-              potReturns: (capturedPotReturns ?? []).map((potReturn) =>
-                potReturn == null ? null : (1 + potReturn) * (endDeflator / startDeflator) - 1,
-              ),
-            });
-          }
-        }
-
-        // Store this replay's balance, in today's money when deflating
-        balancesByYear[year]![simulationIndex] = toSafeAmount(total * endDeflator);
-      } else if (runDetail && simulationIndex === captureIndex) {
-        // Capture-only: chart the plan's unfunded tail. Nothing moves
-        // and no RNG is drawn (adding draws here would shift the stream
-        // and change results), so cumulativeInflation stays frozen at
-        // the failure year's level and amounts are priced there. Income
-        // keeps arriving and still covers what it can; the withdrawal
-        // rule's running adjustment persists on the pot-funded part, so
-        // the tail continues the funded years' plan rather than jumping
-        // back to the unadjusted schedule (a no-op for rules without one).
-        // Contributions stop - there is no live plan to pay into.
-        const frozenDeflator = deflate ? 1 / cumulativeInflation : 1;
-        const emitFrozen = (value: number) => toSafeAmount(Math.round(value * frozenDeflator));
-        const {
-          grossIncome: tailGrossIncome,
-          incomeTax: tailIncomeTax,
-          spendableIncome: tailSpendableIncome,
-        } = settleYearFlows(year, cumulativeInflation, false);
-        const tailTotalPlanned = plannedTodayByYear[year]! * cumulativeInflation;
-        const tailIncomeTowardsSpending = Math.min(tailSpendableIncome, tailTotalPlanned);
-        const tailIncome = emitFrozen(tailGrossIncome);
-        // The pot-funded part of the plan, with the rule's adjustment and
-        // the spending floor applied exactly as in a funded year
-        const tailPotFundedPlan = tailTotalPlanned - tailIncomeTowardsSpending;
-        let tailAdjustedPlan = tailPotFundedPlan * adjustmentFactor;
-        if (rule.type !== "none" && minimumSpending > 0 && tailPotFundedPlan > 0) {
-          tailAdjustedPlan = Math.max(
-            tailAdjustedPlan,
-            minimumSpending * cumulativeInflation - tailIncomeTowardsSpending,
-          );
-        }
-        runDetail.push({
-          year,
-          afterDepletion: true,
-          startBalance: 0,
-          plannedSpending: emitFrozen(tailIncomeTowardsSpending + Math.max(0, tailAdjustedPlan)),
-          // Only the income still reaches spending once the pots are gone
-          spent: emitFrozen(tailIncomeTowardsSpending),
-          withdrawal: 0,
-          growth: 0,
-          endBalance: 0,
-          potBalances: new Array<number>(potCount).fill(0),
-          potStartBalances: new Array<number>(potCount).fill(0),
-          inflation: null,
-          income: tailIncome,
-          incomeAmounts: Array.from(yearIncomeGross, (gross) => emitFrozen(gross)),
-          incomeTax: emitFrozen(tailIncomeTax),
-          unspentIncome: emitFrozen(tailSpendableIncome - tailIncomeTowardsSpending),
-          surplusSaved: 0,
-          contributions: 0,
-          potContributions: new Array<number>(potCount).fill(0),
-          contributionAmounts: new Array<number>(contributionCount).fill(0),
-          potWithdrawals: new Array<number>(potCount).fill(0),
-          potTaxes: new Array<number>(potCount).fill(0),
-          potTaxables: new Array<number>(potCount).fill(0),
-          taxPaid: 0,
-          feesPaid: 0,
-          potFees: new Array<number>(potCount).fill(0),
-          potReturns: new Array<number | null>(potCount).fill(null),
-        });
-      }
-      // Post-depletion years otherwise stay at zero (total is 0 here)
+    if (!contributionPlan.hasContributions) {
+      return contributionsThisYear;
     }
 
+    if (capture !== null) {
+      capture.potStartBalances = [...potBalances];
+    }
+
+    for (let contributionIndex = 0; contributionIndex < contributionCount; contributionIndex += 1) {
+      const deposit = itemAt(yearContributionAmounts, contributionIndex);
+
+      if (deposit > 0) {
+        const potIndex = itemAt(contributionPlan.potIndex, contributionIndex);
+        potBalances[potIndex] = itemAt(potBalances, potIndex) + deposit;
+        total += deposit;
+        contributionsThisYear += deposit;
+
+        if (capture !== null) {
+          capture.potContributions[potIndex] = itemAt(capture.potContributions, potIndex) + deposit;
+        }
+      }
+    }
+
+    return contributionsThisYear;
+  };
+
+  const pickHistoryIndex = (simulationIndex: number, year: number) => {
+    if (returnModel === "historical-bootstrap") {
+      return Math.floor(random() * historyCount);
+    }
+
+    if (returnModel === "historical-block-bootstrap") {
+      previousHistoryIndex =
+        previousHistoryIndex >= 0 && random() < blockContinueProbability
+          ? (previousHistoryIndex + 1) % historyCount
+          : Math.floor(random() * historyCount);
+
+      return previousHistoryIndex;
+    }
+
+    if (returnModel === "historical-sequence") {
+      return (simulationIndex + year - 1) % historyCount;
+    }
+
+    return -1;
+  };
+
+  const floorCeilingWithdrawal = (
+    year: number,
+    planned: number,
+    accessibleTotal: number,
+    startDeflator: number,
+    isCapturedRun: boolean,
+  ): MonteCarloWithdrawalDecision => {
+    if (year === firstSpendingYear) {
+      floorCeilingAnchorRate = accessibleTotal > 0 ? planned / accessibleTotal : 0;
+    }
+
+    const anchor: MonteCarloRuleExplanation | null =
+      isCapturedRun && year === firstSpendingYear
+        ? { kind: "anchor", rate: floorCeilingAnchorRate }
+        : null;
+
+    if (planned <= 0 || year <= firstSpendingYear) {
+      return { withdrawal: planned, explanation: anchor };
+    }
+
+    const unclamped = floorCeilingAnchorRate * accessibleTotal;
+    const floorAmount = planned * (1 - rule.floorPct);
+    const ceilingAmount = planned * (1 + rule.ceilingPct);
+    const withdrawal = clamp(unclamped, floorAmount, ceilingAmount);
+
+    if (!isCapturedRun) {
+      return { withdrawal, explanation: null };
+    }
+
+    return {
+      withdrawal,
+      explanation: {
+        kind: "floor-ceiling",
+        rate: floorCeilingAnchorRate,
+        unclamped: emit(unclamped, startDeflator),
+        floor: emit(floorAmount, startDeflator),
+        ceiling: emit(ceilingAmount, startDeflator),
+        applied: clampSide(unclamped, floorAmount, ceilingAmount),
+      },
+    };
+  };
+
+  const referenceRateOf = (year: number) =>
+    itemAt(potFundedPlannedTodayByYear, year) / itemAt(accessibleStartByYear, year);
+
+  const guardrailsAction = (year: number, currentRate: number) => {
+    const referenceRate = referenceRateOf(year);
+
+    if (currentRate > referenceRate * (1 + rule.preservationTriggerPct)) {
+      adjustmentFactor *= 1 - rule.preservationCutPct;
+
+      return "cut";
+    }
+
+    if (currentRate < referenceRate * (1 - rule.prosperityTriggerPct)) {
+      adjustmentFactor *= 1 + rule.prosperityIncreasePct;
+
+      return "raise";
+    }
+
+    return "none";
+  };
+
+  const ratchetingAction = (year: number, accessibleTotal: number) => {
+    if (accessibleTotal <= itemAt(accessibleStartByYear, year) * rule.balanceThresholdMultiple) {
+      ratchetStreak = 0;
+
+      return "none";
+    }
+
+    ratchetStreak += 1;
+
+    if (ratchetStreak < rule.consecutiveYears) {
+      return "none";
+    }
+
+    adjustmentFactor *= 1 + rule.ratchetIncreasePct;
+    ratchetStreak = 0;
+
+    return "raise";
+  };
+
+  const boundariesAction = (currentRate: number) => {
+    if (currentRate > rule.upperRateThreshold) {
+      adjustmentFactor *= 1 - rule.upperCutPct;
+
+      return "cut";
+    }
+
+    if (currentRate < rule.lowerRateThreshold) {
+      adjustmentFactor *= 1 + rule.lowerIncreasePct;
+
+      return "raise";
+    }
+
+    return "none";
+  };
+
+  const factorRuleAction = (
+    factorRule: "guardrails" | "ratcheting" | "boundaries",
+    year: number,
+    currentRate: number,
+    accessibleTotal: number,
+  ): "cut" | "raise" | "none" => {
+    if (factorRule === "guardrails") {
+      return guardrailsAction(year, currentRate);
+    }
+
+    if (factorRule === "ratcheting") {
+      return ratchetingAction(year, accessibleTotal);
+    }
+
+    return boundariesAction(currentRate);
+  };
+
+  const factorRuleWithdrawal = (
+    year: number,
+    planned: number,
+    accessibleTotal: number,
+    startDeflator: number,
+    isCapturedRun: boolean,
+  ): MonteCarloWithdrawalDecision => {
+    const factorRule = rule.type;
+
+    if (
+      factorRule === "none" ||
+      factorRule === "floor-ceiling" ||
+      planned <= 0 ||
+      year <= firstSpendingYear ||
+      accessibleTotal <= 0 ||
+      itemAt(accessibleStartByYear, year) <= 0
+    ) {
+      return { withdrawal: planned * adjustmentFactor, explanation: null };
+    }
+
+    const currentRate = (planned * adjustmentFactor) / accessibleTotal;
+    const previousFactor = adjustmentFactor;
+    const action = factorRuleAction(factorRule, year, currentRate, accessibleTotal);
+    const withdrawal = planned * adjustmentFactor;
+
+    if (!isCapturedRun) {
+      return { withdrawal, explanation: null };
+    }
+
+    return {
+      withdrawal,
+      explanation: {
+        kind: "factor",
+        rule: factorRule,
+        factor: adjustmentFactor,
+        previousFactor,
+        planned: emit(planned, startDeflator),
+        adjusted: emit(planned * adjustmentFactor, startDeflator),
+        action,
+        ...((factorRule === "guardrails" || factorRule === "boundaries") && { currentRate }),
+        ...(factorRule === "guardrails" && { referenceRate: referenceRateOf(year) }),
+        ...(factorRule === "ratcheting" && action === "none" && { ratchetStreak }),
+      },
+    };
+  };
+
+  const startCapture = (): MonteCarloYearCapture => ({
+    potReturns: Array.from({ length: potCount }, (): number | null => null),
+    potWithdrawals: zeros(potCount),
+    potTaxes: zeros(potCount),
+    potTaxables: zeros(potCount),
+    potFees: zeros(potCount),
+    potStartBalances: [],
+    potContributions: zeros(potCount),
+    contributionAmounts: [],
+  });
+
+  const failYear = (
+    year: number,
+    accessibleTotal: number,
+    accessibleNetCapacity: number,
+    startDeflator: number,
+    capture: MonteCarloYearCapture | null,
+  ): MonteCarloFundedWithdrawal => {
+    withdrawnSum = toSafeAmount(withdrawnSum + accessibleTotal * startDeflator);
+    const netDelivered = Math.max(0, accessibleNetCapacity);
+    let failurePotSnapshot: number[] = [];
+
+    if (capture !== null) {
+      const isAccessible = (potIndex: number) => year >= itemAt(potAccessFromYear, potIndex);
+
+      failurePotSnapshot = Array.from(potBalances, (balance, potIndex) =>
+        isAccessible(potIndex) ? 0 : Math.round(balance),
+      );
+
+      capture.potWithdrawals = Array.from(potBalances, (balance, potIndex) =>
+        isAccessible(potIndex) ? balance : 0,
+      );
+
+      attributeTaxToPots(accessibleTotal - netDelivered, capture.potTaxes);
+
+      if (hasTax) {
+        captureTaxables(capture.potTaxables);
+      }
+    }
+
+    potBalances.fill(0);
+    total = 0;
+    depleted = true;
+    simulationDepletionYear = year;
+    depletionCounts[year] = itemAt(depletionCounts, year) + 1;
+
+    return { withdrawalTaken: accessibleTotal, netDelivered, surplusSaved: 0, failurePotSnapshot };
+  };
+
+  const grossForNet = (
+    netRequired: number,
+    year: number,
+    accessibleTotal: number,
+    taxableIncomeBase: number,
+  ) => {
+    if (!hasTax) {
+      return netRequired;
+    }
+
+    let grossTotal = netRequired;
+
+    for (let iteration = 0; iteration < 40; iteration += 1) {
+      computeTakes(grossTotal, year, accessibleTotal);
+      const next = netRequired + taxForTakes(cumulativeInflation, taxableIncomeBase);
+      const converged = Math.abs(next - grossTotal) <= 1e-7 * Math.max(1, next);
+      grossTotal = next;
+
+      if (converged) {
+        break;
+      }
+    }
+
+    return Math.min(grossTotal, accessibleTotal);
+  };
+
+  const potYearReturn = (
+    potIndex: number,
+    year: number,
+    historyIndex: number,
+    marketShock: number,
+  ) => {
+    const weights = itemAt(itemAt(potWeightsByYear, potIndex), year);
+
+    if (weights !== null && historyIndex >= 0) {
+      const historicalYear = itemAt(history, historyIndex);
+
+      return (
+        weights.stocks * historicalYear.stocks +
+        weights.bonds * historicalYear.bonds +
+        weights.cash * historicalYear.cash
+      );
+    }
+
+    return (
+      itemAt(itemAt(potMeanByYear, potIndex), year) +
+      itemAt(itemAt(potStdDevByYear, potIndex), year) * marketShock
+    );
+  };
+
+  const growPots = (year: number, historyIndex: number, capture: MonteCarloYearCapture | null) => {
+    const marketShock = itemAt(hasNormalDrawPotByYear, year) === 1 ? nextNormal() : 0;
+    total = 0;
+
+    for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+      if (itemAt(potBalances, potIndex) > 0) {
+        const yearReturn = potYearReturn(potIndex, year, historyIndex, marketShock);
+
+        if (capture !== null) {
+          capture.potReturns[potIndex] = yearReturn;
+        }
+
+        previousReturns[potIndex] = yearReturn;
+        potBalances[potIndex] = Math.max(0, itemAt(potBalances, potIndex) * (1 + yearReturn));
+      }
+
+      total += itemAt(potBalances, potIndex);
+    }
+  };
+
+  const fundYear = (
+    year: number,
+    netRequired: number,
+    accessibleTotal: number,
+    taxableIncomeBase: number,
+    startDeflator: number,
+    capture: MonteCarloYearCapture | null,
+  ) => {
+    const grossTotal = grossForNet(netRequired, year, accessibleTotal, taxableIncomeBase);
+    computeTakes(grossTotal, year, accessibleTotal);
+
+    for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+      potBalances[potIndex] = itemAt(potBalances, potIndex) - itemAt(potTakes, potIndex);
+    }
+
+    withdrawnSum = toSafeAmount(withdrawnSum + grossTotal * startDeflator);
+
+    if (capture !== null) {
+      capture.potWithdrawals = [...potTakes];
+      attributeTaxToPots(grossTotal - netRequired, capture.potTaxes);
+
+      if (hasTax) {
+        captureTaxables(capture.potTaxables);
+      }
+    }
+
+    return grossTotal;
+  };
+
+  const saveSurplus = (unspentIncome: number) => {
+    if (surplusPotIndex === -1) {
+      return 0;
+    }
+
+    potBalances[surplusPotIndex] = itemAt(potBalances, surplusPotIndex) + unspentIncome;
+
+    return unspentIncome;
+  };
+
+  const realizeInflation = (historyIndex: number) => {
+    if (inflationMean === null) {
+      return null;
+    }
+
+    let rate = inflationMean;
+
+    if (historyIndex >= 0) {
+      rate = itemAt(history, historyIndex).inflation;
+    } else if (inflationStdDev > 0) {
+      rate = Math.max(-0.9, inflationMean + inflationStdDev * nextNormal());
+    }
+
+    cumulativeInflation *= 1 + rate;
+
+    return rate;
+  };
+
+  const potFeeOf = (potIndex: number, year: number) =>
+    itemAt(potBalances, potIndex) * itemAt(itemAt(potFeeRateByYear, potIndex), year) +
+    itemAt(itemAt(potFeeFixedByYear, potIndex), year) *
+      (itemAt(itemAt(potFeeAdjustsByYear, potIndex), year) === 1 ? cumulativeInflation : 1);
+
+  const chargeFees = (year: number, capture: MonteCarloYearCapture | null) => {
+    let feesThisYear = 0;
+
+    for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
+      if (itemAt(potBalances, potIndex) <= 0) {
+        continue;
+      }
+
+      const charged = Math.min(itemAt(potBalances, potIndex), potFeeOf(potIndex, year));
+      potBalances[potIndex] = itemAt(potBalances, potIndex) - charged;
+      feesThisYear += charged;
+
+      if (capture !== null) {
+        capture.potFees[potIndex] = charged;
+      }
+    }
+
+    total = sumOverPots((potIndex) => itemAt(potBalances, potIndex));
+
+    return feesThisYear;
+  };
+
+  const recordCapturedYear = (captured: MonteCarloCapturedYear, capture: MonteCarloYearCapture) => {
+    const { startDeflator, endDeflator } = captured;
+    const startBalance = emit(captured.yearStartTotal - captured.contributions, startDeflator);
+    const contributions = emit(captured.contributions, startDeflator);
+    const withdrawal = emit(captured.withdrawalTaken, startDeflator);
+    const taxPaid = emit(captured.withdrawalTaken - captured.netDelivered, startDeflator);
+    const income = emit(captured.grossIncome, startDeflator);
+
+    const base = {
+      year: captured.year,
+      startBalance,
+      plannedSpending: emit(captured.plannedSpending, startDeflator),
+      spent: emit(captured.incomeTowardsSpending + captured.netDelivered, startDeflator),
+      ...(captured.ruleExplanation !== null && { ruleExplanation: captured.ruleExplanation }),
+      ...(captured.minimumApplied && { minimumApplied: true }),
+      inflation: captured.inflation,
+      income,
+      incomeAmounts: emitParts(yearIncomeGross, startDeflator, income),
+      incomeTax: emit(captured.incomeTax, startDeflator),
+      unspentIncome: emit(captured.unspentIncome, startDeflator),
+      surplusSaved: emit(captured.surplusSaved, startDeflator),
+      contributions,
+      potContributions: emitParts(capture.potContributions, startDeflator, contributions),
+      contributionAmounts: emitParts(capture.contributionAmounts, startDeflator, contributions),
+      withdrawal,
+      taxPaid,
+      potWithdrawals: emitParts(capture.potWithdrawals, startDeflator, withdrawal),
+      potTaxes: emitParts(capture.potTaxes, startDeflator, taxPaid),
+      potTaxables: capture.potTaxables.map((taxable) => emit(taxable, startDeflator)),
+      potStartBalances: emitParts(capture.potStartBalances, startDeflator, startBalance),
+    };
+
+    if (captured.fundingShortfall) {
+      const locked = emit(captured.yearStartTotal - captured.withdrawalTaken, startDeflator);
+
+      runDetail.push({
+        ...base,
+        growth: 0,
+        feesPaid: 0,
+        potFees: capture.potFees.map(() => 0),
+        endBalance: 0,
+        potBalances: emitParts(captured.failurePotSnapshot, startDeflator, locked),
+        potReturns: capture.potReturns,
+        ...(locked > 0 && { inaccessibleBalance: locked }),
+      });
+
+      return;
+    }
+
+    const feesPaid = emit(captured.fees, endDeflator);
+    const endBalance = emit(total, endDeflator);
+
+    runDetail.push({
+      ...base,
+      growth: toSafeAmount(
+        Math.round(
+          (total + captured.fees) * endDeflator -
+            (captured.yearStartTotal - captured.withdrawalTaken + captured.surplusSaved) *
+              startDeflator,
+        ),
+      ),
+      feesPaid,
+      potFees: emitParts(capture.potFees, endDeflator, feesPaid),
+      endBalance,
+      potBalances: emitParts(potBalances, endDeflator, endBalance),
+      potReturns: capture.potReturns.map((potReturn) =>
+        potReturn === null ? null : (1 + potReturn) * (endDeflator / startDeflator) - 1,
+      ),
+    });
+  };
+
+  const withdrawalFor = (
+    year: number,
+    planned: number,
+    accessibleTotal: number,
+    startDeflator: number,
+    isCapturedRun: boolean,
+  ) =>
+    rule.type === "floor-ceiling"
+      ? floorCeilingWithdrawal(year, planned, accessibleTotal, startDeflator, isCapturedRun)
+      : factorRuleWithdrawal(year, planned, accessibleTotal, startDeflator, isCapturedRun);
+
+  const netCapacityOf = (
+    year: number,
+    accessibleTotal: number,
+    netRequired: number,
+    taxableIncomeBase: number,
+  ) => {
+    if (hasTax && accessibleTotal * minNetFactor <= netRequired) {
+      computeTakes(accessibleTotal, year, accessibleTotal);
+
+      return accessibleTotal - taxForTakes(cumulativeInflation, taxableIncomeBase);
+    }
+
+    return accessibleTotal;
+  };
+
+  const simulateYear = (simulationIndex: number, year: number) => {
+    const isCapturedRun = capturing && simulationIndex === captureIndex;
+    const startDeflator = deflate ? 1 / cumulativeInflation : 1;
+    const flows = settleYearFlows(year, cumulativeInflation, true);
+    const capture = isCapturedRun ? startCapture() : null;
+    const contributionsThisYear = depositContributions(capture);
+
+    if (capture !== null) {
+      capture.contributionAmounts = [...yearContributionAmounts];
+    }
+
+    const totalPlanned = itemAt(plannedTodayByYear, year) * cumulativeInflation;
+    const incomeTowardsSpending = Math.min(flows.spendableIncome, totalPlanned);
+    const planned = totalPlanned - incomeTowardsSpending;
+    const historyIndex = pickHistoryIndex(simulationIndex, year);
+    const accessibleTotal = accessibleSum(potBalances, year);
+    const decision = withdrawalFor(year, planned, accessibleTotal, startDeflator, isCapturedRun);
+
+    const minimumFromPots = Math.max(
+      0,
+      minimumSpending * cumulativeInflation - incomeTowardsSpending,
+    );
+
+    const minimumApplied =
+      rule.type !== "none" &&
+      minimumSpending > 0 &&
+      planned > 0 &&
+      decision.withdrawal < minimumFromPots;
+
+    const netRequired = minimumApplied ? minimumFromPots : decision.withdrawal;
+    const yearStartTotal = total;
+
+    if (capture !== null && capture.potStartBalances.length === 0) {
+      capture.potStartBalances = [...potBalances];
+    }
+
+    const accessibleNetCapacity = netCapacityOf(
+      year,
+      accessibleTotal,
+      netRequired,
+      flows.taxableIncomeBase,
+    );
+
+    const fundingShortfall = netRequired > 0 && accessibleNetCapacity < netRequired;
+
+    const funded = fundingShortfall
+      ? failYear(year, accessibleTotal, accessibleNetCapacity, startDeflator, capture)
+      : {
+          withdrawalTaken: fundYear(
+            year,
+            netRequired,
+            accessibleTotal,
+            flows.taxableIncomeBase,
+            startDeflator,
+            capture,
+          ),
+          netDelivered: netRequired,
+          surplusSaved: saveSurplus(flows.spendableIncome - incomeTowardsSpending),
+          failurePotSnapshot: [],
+        };
+
+    if (!fundingShortfall) {
+      growPots(year, historyIndex, capture);
+    }
+
+    const inflation = realizeInflation(historyIndex);
+    const fees = hasFees && !fundingShortfall && total > 0 ? chargeFees(year, capture) : 0;
+    const endDeflator = deflate ? 1 / cumulativeInflation : 1;
+
+    if (capture !== null) {
+      recordCapturedYear(
+        {
+          year,
+          startDeflator,
+          endDeflator,
+          yearStartTotal,
+          contributions: contributionsThisYear,
+          withdrawalTaken: funded.withdrawalTaken,
+          netDelivered: funded.netDelivered,
+          grossIncome: flows.grossIncome,
+          incomeTax: flows.incomeTax,
+          plannedSpending: incomeTowardsSpending + netRequired,
+          incomeTowardsSpending,
+          unspentIncome: flows.spendableIncome - incomeTowardsSpending,
+          surplusSaved: funded.surplusSaved,
+          inflation,
+          ruleExplanation: decision.explanation,
+          minimumApplied,
+          fees,
+          fundingShortfall,
+          failurePotSnapshot: funded.failurePotSnapshot,
+        },
+        capture,
+      );
+    }
+
+    itemAt(balancesByYear, year)[simulationIndex] = toSafeAmount(total * endDeflator);
+  };
+
+  const captureTail = (year: number) => {
+    const frozenDeflator = deflate ? 1 / cumulativeInflation : 1;
+    const emitFrozen = (value: number) => emit(value, frozenDeflator);
+
+    const {
+      grossIncome: tailGrossIncome,
+      incomeTax: tailIncomeTax,
+      spendableIncome: tailSpendableIncome,
+    } = settleYearFlows(year, cumulativeInflation, false);
+
+    const tailTotalPlanned = itemAt(plannedTodayByYear, year) * cumulativeInflation;
+    const tailIncomeTowardsSpending = Math.min(tailSpendableIncome, tailTotalPlanned);
+    const tailPotFundedPlan = tailTotalPlanned - tailIncomeTowardsSpending;
+
+    const tailAdjustedPlan =
+      rule.type !== "none" && minimumSpending > 0 && tailPotFundedPlan > 0
+        ? Math.max(
+            tailPotFundedPlan * adjustmentFactor,
+            minimumSpending * cumulativeInflation - tailIncomeTowardsSpending,
+          )
+        : tailPotFundedPlan * adjustmentFactor;
+
+    runDetail.push({
+      year,
+      afterDepletion: true,
+      startBalance: 0,
+      plannedSpending: emitFrozen(tailIncomeTowardsSpending + Math.max(0, tailAdjustedPlan)),
+      spent: emitFrozen(tailIncomeTowardsSpending),
+      withdrawal: 0,
+      growth: 0,
+      endBalance: 0,
+      potBalances: zeros(potCount),
+      potStartBalances: zeros(potCount),
+      inflation: null,
+      income: emitFrozen(tailGrossIncome),
+      incomeAmounts: Array.from(yearIncomeGross, (gross) => emitFrozen(gross)),
+      incomeTax: emitFrozen(tailIncomeTax),
+      unspentIncome: emitFrozen(tailSpendableIncome - tailIncomeTowardsSpending),
+      surplusSaved: 0,
+      contributions: 0,
+      potContributions: zeros(potCount),
+      contributionAmounts: zeros(contributionCount),
+      potWithdrawals: zeros(potCount),
+      potTaxes: zeros(potCount),
+      potTaxables: zeros(potCount),
+      taxPaid: 0,
+      feesPaid: 0,
+      potFees: zeros(potCount),
+      potReturns: Array.from({ length: potCount }, (): number | null => null),
+    });
+  };
+
+  const recordOutcome = (simulationIndex: number) => {
     withdrawnTotals[simulationIndex] = withdrawnSum;
+
     if (simulationDepletionYear !== Infinity) {
       depletionYearBySimulation[simulationIndex] = simulationDepletionYear;
     }
 
     if (!depleted) {
-      survivedCount++;
+      survivedCount += 1;
     }
 
     if (
@@ -2742,87 +2589,64 @@ export function runMonteCarloSimulation(params: MonteCarloParams): MonteCarloRes
       worstDepletionYear = simulationDepletionYear;
       worstFinalBalance = total;
     }
-  }
+  };
 
-  const worstRunPath: number[] = [];
-  for (let year = 0; year <= horizonYears; year++) {
-    worstRunPath.push(Math.round(balancesByYear[year]![worstSimIndex]!));
-  }
+  const runSimulation = (simulationIndex: number) => {
+    potBalances.set(potStartBalances);
+    previousReturns.fill(0);
+    total = startingTotal;
+    adjustmentFactor = 1;
+    floorCeilingAnchorRate = 0;
+    cumulativeInflation = 1;
+    previousHistoryIndex = -1;
+    ratchetStreak = 0;
+    withdrawnSum = 0;
+    depleted = false;
+    simulationDepletionYear = Infinity;
+    itemAt(balancesByYear, 0)[simulationIndex] = toSafeAmount(total);
 
-  const percentileBands: MonteCarloPercentileBand[] = [];
-  // The final year's sorted balances double as the median-ending-balance
-  // source below, saving a second sort of the same array
-  let finalSorted = new Float64Array(0);
-  for (let year = 0; year <= horizonYears; year++) {
-    const sorted = balancesByYear[year]!.slice().sort();
-    if (year === horizonYears) {
-      finalSorted = sorted;
-    }
-    percentileBands.push({
-      year,
-      p5: Math.round(percentileOfSorted(sorted, 0.05)),
-      p10: Math.round(percentileOfSorted(sorted, 0.1)),
-      p25: Math.round(percentileOfSorted(sorted, 0.25)),
-      p30: Math.round(percentileOfSorted(sorted, 0.3)),
-      p50: Math.round(percentileOfSorted(sorted, 0.5)),
-      p70: Math.round(percentileOfSorted(sorted, 0.7)),
-      p75: Math.round(percentileOfSorted(sorted, 0.75)),
-      p90: Math.round(percentileOfSorted(sorted, 0.9)),
-    });
-  }
-
-  const depletionHistogram: Array<{ year: number; count: number }> = [];
-  for (let year = 1; year <= horizonYears; year++) {
-    depletionHistogram.push({ year, count: depletionCounts[year]! });
-  }
-
-  const depletionProbabilityByYear: number[] = [0];
-  let cumulativeDepleted = 0;
-  for (let year = 1; year <= horizonYears; year++) {
-    cumulativeDepleted += depletionCounts[year]!;
-    depletionProbabilityByYear.push(cumulativeDepleted / simulationCount);
-  }
-
-  // Earliest/median/latest failure years straight from the histogram
-  // counts (no need to materialize one entry per failed simulation)
-  const totalDepleted = simulationCount - survivedCount;
-  let earliestDepletionYear: number | null = null;
-  let latestDepletionYear: number | null = null;
-  let medianDepletionYear: number | null = null;
-  const medianTargetIndex = Math.floor((totalDepleted - 1) / 2);
-  let seenDepleted = 0;
-  for (let year = 1; year <= horizonYears; year++) {
-    if (depletionCounts[year] === 0) {
-      continue;
-    }
-    earliestDepletionYear ??= year;
-    latestDepletionYear = year;
-    if (medianDepletionYear == null) {
-      seenDepleted += depletionCounts[year]!;
-      if (seenDepleted > medianTargetIndex) {
-        medianDepletionYear = year;
+    for (let year = 1; year <= horizonYears; year += 1) {
+      if (!depleted) {
+        simulateYear(simulationIndex, year);
+      } else if (capturing && simulationIndex === captureIndex) {
+        captureTail(year);
       }
     }
+
+    recordOutcome(simulationIndex);
+  };
+
+  for (let simulationIndex = 0; simulationIndex < simulationCount; simulationIndex += 1) {
+    runSimulation(simulationIndex);
   }
 
-  const withdrawnSorted = withdrawnTotals.slice().sort();
+  const sortedByYear = balancesByYear.map((balances) => balances.toSorted());
+  const finalBalances = itemAt(balancesByYear, horizonYears);
+  const depletionByYear = depletionCounts.slice(1);
+  let cumulativeDepleted = 0;
 
-  return {
+  const summary: MonteCarloResult = {
     successRate: survivedCount / simulationCount,
-    percentileBands,
-    depletionHistogram,
-    depletionProbabilityByYear,
-    medianEndingBalance: Math.round(percentileOfSorted(finalSorted, 0.5)),
-    medianTotalWithdrawn: Math.round(percentileOfSorted(withdrawnSorted, 0.5)),
-    medianDepletionYear,
-    earliestDepletionYear,
-    latestDepletionYear,
-    worstRunPath,
-    endingBalances: balancesByYear[horizonYears]!.slice(),
+    percentileBands: sortedByYear.map((sorted, year) => percentileBandOf(year, sorted)),
+    depletionHistogram: depletionByYear.map((count, index) => ({ year: index + 1, count })),
+    depletionProbabilityByYear: [
+      0,
+      ...depletionByYear.map((count) => {
+        cumulativeDepleted += count;
+
+        return cumulativeDepleted / simulationCount;
+      }),
+    ],
+    medianEndingBalance: Math.round(percentileOfSorted(itemAt(sortedByYear, horizonYears), 0.5)),
+    medianTotalWithdrawn: Math.round(percentileOfSorted(withdrawnTotals.toSorted(), 0.5)),
+    ...depletionYearsOf(depletionCounts, horizonYears, simulationCount - survivedCount),
+    worstRunPath: balancesByYear.map((balances) => Math.round(itemAt(balances, worstSimIndex))),
+    endingBalances: Float64Array.from(finalBalances),
     depletionYearBySimulation,
     totalWithdrawnBySimulation: withdrawnTotals,
-    ...(runDetail === undefined ? {} : { runDetail }),
     simulationCount,
     horizonYears,
   };
-}
+
+  return capturing ? { ...summary, runDetail } : summary;
+};

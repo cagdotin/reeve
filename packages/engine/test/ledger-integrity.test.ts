@@ -1,29 +1,37 @@
+import { Effect } from "effect";
 import { addMonths, currentMonth, today } from "@reeve/contract/rules";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { scratch, writeOlderRule } from "./helpers.ts";
+import { assert, beforeEach, describe, expect, it } from "@effect/vitest";
+import { scratch, writeOlderRule, present } from "./helpers.ts";
+import type { Scratch } from "./helpers.ts";
 
 const month = currentMonth();
+
 const day = today();
 
-let s: ReturnType<typeof scratch>;
+let s: Scratch;
+
 let checking: string;
+
 let savings: string;
+
 let food: string;
+
 let general: string;
+
 let bills: string;
 
-beforeEach(async () => {
-  s = scratch();
-  checking = (await s.call("create_account", { name: "Checking", balance: 100_000 })).id;
-  savings = (await s.call("create_account", { name: "Savings", onBudget: false })).id;
-  const categories = (await s.call<Array<any>>("list_categories")).flatMap(
-    (group) => group.categories,
-  );
-  const id = (name: string) => categories.find((each: any) => each.name === name).id;
-  [food, general, bills] = [id("Food"), id("General"), id("Bills")];
-});
+beforeEach(() =>
+  Effect.gen(function* setUp() {
+    s = yield* scratch;
+    checking = (yield* s.call("create_account", { name: "Checking", balance: 100_000 })).id;
+    savings = (yield* s.call("create_account", { name: "Savings", onBudget: false })).id;
 
-afterEach(() => s.dispose());
+    const categories = (yield* s.call("list_categories")).flatMap((group) => group.categories);
+
+    const id = (name: string) => present(categories.find((each) => each.name === name)).id;
+    [food, general, bills] = [id("Food"), id("General"), id("Bills")];
+  }),
+);
 
 const transfer = (extra: Record<string, unknown> = {}) =>
   s.call("create_transaction", {
@@ -33,380 +41,491 @@ const transfer = (extra: Record<string, unknown> = {}) =>
     transferAccount: savings,
     ...extra,
   });
-const postingOn = async (id: string, account: string) =>
-  (await s.call("get_transaction", { id })).postings.find((p: any) => p.accountId === account);
-const clearAndReconcileSavings = async (id: string) => {
-  await s.call("update_transaction", { id, account: savings, cleared: true });
-  await s.call("reconcile_account", { id: savings, balance: 1000 });
-};
-const categoryIn = async (category: string, at = month) =>
-  (await s.call("get_budget", { month: at })).months[0].categories.find(
-    (each: any) => each.id === category,
+
+const postingOn = Effect.fnUntraced(function* postingOn(id: string, account: string) {
+  return (yield* s.call("get_transaction", { id })).postings.find((p) => p.accountId === account);
+});
+
+const clearAndReconcileSavings = Effect.fnUntraced(function* clearAndReconcileSavings(id: string) {
+  yield* s.call("update_transaction", { id, account: savings, cleared: true });
+  yield* s.call("reconcile_account", { id: savings, balance: 1000 });
+});
+
+const categoryIn = Effect.fnUntraced(function* categoryIn(category: string, at = month) {
+  return present((yield* s.call("get_budget", { month: at })).months[0]).categories.find(
+    (each) => each.id === category,
   );
-const ruleFor = async (payee: string, category: string) =>
-  s.call("create_rule", {
+});
+
+const ruleFor = Effect.fnUntraced(function* ruleFor(payee: string, category: string) {
+  return yield* s.call("create_rule", {
     conditions: [
-      { op: "is", field: "payee", value: (await s.call("create_payee", { name: payee })).id },
+      { op: "is", field: "payee", value: (yield* s.call("create_payee", { name: payee })).id },
     ],
     actions: [{ op: "set", field: "category", value: category }],
   });
+});
 
 describe("editing a transfer from one side", () => {
-  it("refuses to change the other side's reconciled amount", async () => {
-    const { id } = await transfer();
-    await clearAndReconcileSavings(id);
-    await s.fails("update_transaction", { id, account: checking, amount: -2000 });
-    expect(await postingOn(id, savings)).toMatchObject({
-      amount: 1000,
-      cleared: true,
-      reconciled: true,
-    });
-  });
+  it.effect("refuses to change the other side's reconciled amount", () =>
+    Effect.gen(function* refusesToChangeTheOtherSide() {
+      const { id } = yield* transfer();
+      yield* clearAndReconcileSavings(id);
+      yield* s.fails("update_transaction", { id, account: checking, amount: -2000 });
+      expect(yield* postingOn(id, savings)).toMatchObject({
+        amount: 1000,
+        cleared: true,
+        reconciled: true,
+      });
+    }),
+  );
 
-  it("keeps the other side's marks when the amount stays", async () => {
-    const { id } = await transfer();
-    await clearAndReconcileSavings(id);
-    await s.call("update_transaction", { id, account: checking, category: food });
-    expect(await postingOn(id, savings)).toMatchObject({
-      amount: 1000,
-      cleared: true,
-      reconciled: true,
-      categoryId: food,
-    });
-  });
+  it.effect("keeps the other side's marks when the amount stays", () =>
+    Effect.gen(function* keepsTheOtherSideSMarks() {
+      const { id } = yield* transfer();
+      yield* clearAndReconcileSavings(id);
+      yield* s.call("update_transaction", { id, account: checking, category: food });
+      expect(yield* postingOn(id, savings)).toMatchObject({
+        amount: 1000,
+        cleared: true,
+        reconciled: true,
+        categoryId: food,
+      });
+    }),
+  );
 
-  it("keeps the other side cleared when the amount changes", async () => {
-    const { id } = await transfer();
-    await s.call("update_transaction", { id, account: savings, cleared: true });
-    await s.call("update_transaction", { id, account: checking, amount: -2000 });
-    expect(await postingOn(id, savings)).toMatchObject({ amount: 2000, cleared: true });
-  });
+  it.effect("keeps the other side cleared when the amount changes", () =>
+    Effect.gen(function* keepsTheOtherSideClearedWhen() {
+      const { id } = yield* transfer();
+      yield* s.call("update_transaction", { id, account: savings, cleared: true });
+      yield* s.call("update_transaction", { id, account: checking, amount: -2000 });
+      expect(yield* postingOn(id, savings)).toMatchObject({ amount: 2000, cleared: true });
+    }),
+  );
 
-  it("keeps the category when edited from the off-budget side, as the web form sends it", async () => {
-    const { id } = await transfer({ category: food });
-    await s.call("update_transaction", {
-      id,
-      account: savings,
-      amount: 2000,
-      category: null,
-      transferAccount: checking,
-    });
-    expect((await postingOn(id, savings)).categoryId).toBe(food);
-    expect((await categoryIn(food)).spent).toBe(-2000);
-  });
+  it.effect(
+    "keeps the category when edited from the off-budget side, as the web form sends it",
+    () =>
+      Effect.gen(function* keepsTheCategoryWhenEditedFrom() {
+        const { id } = yield* transfer({ category: food });
+        yield* s.call("update_transaction", {
+          id,
+          account: savings,
+          amount: 2000,
+          category: null,
+          transferAccount: checking,
+        });
+        expect(present(yield* postingOn(id, savings)).categoryId).toBe(food);
+        expect(present(yield* categoryIn(food)).spent).toBe(-2000);
+      }),
+  );
 
-  it("drops the category when the transfer goes somewhere else", async () => {
-    const other = (await s.call("create_account", { name: "Other" })).id;
-    const { id } = await transfer({ category: food });
-    await s.call("update_transaction", { id, account: savings, transferAccount: other });
-    expect((await postingOn(id, savings)).categoryId).toBe(null);
-  });
+  it.effect("drops the category when the transfer goes somewhere else", () =>
+    Effect.gen(function* dropsTheCategoryWhenTheTransfer() {
+      const other = (yield* s.call("create_account", { name: "Other" })).id;
+      const { id } = yield* transfer({ category: food });
+      yield* s.call("update_transaction", { id, account: savings, transferAccount: other });
+      expect(present(yield* postingOn(id, savings)).categoryId).toBe(null);
+    }),
+  );
 });
 
 describe("replacing a transaction's postings", () => {
-  it.each([
+  it.effect.each<[string, { amount: number }[]]>([
     ["no postings", []],
     ["one posting of nothing", [{ amount: 0 }]],
-  ])("refuses %s", async (_name, lines) => {
-    const { id } = await transfer();
-    await s.fails("update_transaction", {
-      id,
-      postings: lines.map((line: any) => ({ account: checking, ...line })),
-    });
-    expect((await s.call("get_transaction", { id })).postings).toHaveLength(2);
-  });
+  ])("refuses %s", ([_name, lines]) =>
+    Effect.gen(function* refuses() {
+      const { id } = yield* transfer();
+      yield* s.fails("update_transaction", {
+        id,
+        postings: lines.map((line) => ({ account: checking, ...line })),
+      });
+      expect((yield* s.call("get_transaction", { id })).postings).toHaveLength(2);
+    }),
+  );
 
-  it("refuses a category on an on-budget posting", async () => {
-    const { id } = await transfer();
-    const failure = await s.fails("update_transaction", {
-      id,
-      postings: [
-        { account: checking, amount: -1000, category: food },
-        { account: savings, amount: 1000 },
-      ],
-    });
-    expect(failure.message).toContain("off-budget");
-  });
+  it.effect("refuses a category on an on-budget posting", () =>
+    Effect.gen(function* refusesACategoryOnAnOn() {
+      const { id } = yield* transfer();
 
-  it("refuses to change a reconciled posting, and keeps it when it stays the same", async () => {
-    const { id } = await transfer();
-    await clearAndReconcileSavings(id);
-    await s.fails("update_transaction", {
-      id,
-      postings: [
-        { account: checking, amount: -9999 },
-        { account: savings, amount: 9999 },
-      ],
-    });
-    await s.fails("update_transaction", {
-      id,
-      postings: [
-        { account: checking, amount: -1000 },
-        { account: food, amount: 1000 },
-      ],
-    });
-    await s.call("update_transaction", {
-      id,
-      postings: [
-        { account: checking, amount: -1000, memo: "same money" },
-        { account: savings, amount: 1000 },
-      ],
-    });
-    expect(await postingOn(id, savings)).toMatchObject({ cleared: true, reconciled: true });
-  });
+      const failure = yield* s.fails("update_transaction", {
+        id,
+        postings: [
+          { account: checking, amount: -1000, category: food },
+          { account: savings, amount: 1000 },
+        ],
+      });
+
+      expect(failure.message).toContain("off-budget");
+    }),
+  );
+
+  it.effect("refuses to change a reconciled posting, and keeps it when it stays the same", () =>
+    Effect.gen(function* refusesToChangeAReconciledPosting() {
+      const { id } = yield* transfer();
+      yield* clearAndReconcileSavings(id);
+      yield* s.fails("update_transaction", {
+        id,
+        postings: [
+          { account: checking, amount: -9999 },
+          { account: savings, amount: 9999 },
+        ],
+      });
+      yield* s.fails("update_transaction", {
+        id,
+        postings: [
+          { account: checking, amount: -1000 },
+          { account: food, amount: 1000 },
+        ],
+      });
+      yield* s.call("update_transaction", {
+        id,
+        postings: [
+          { account: checking, amount: -1000, memo: "same money" },
+          { account: savings, amount: 1000 },
+        ],
+      });
+      expect(yield* postingOn(id, savings)).toMatchObject({ cleared: true, reconciled: true });
+    }),
+  );
 });
 
 describe("deleting a reconciled transaction", () => {
-  it("needs confirmReconciled, also when only the other side is reconciled", async () => {
-    const { id } = await transfer();
-    await clearAndReconcileSavings(id);
-    const failure = await s.fails("delete_transactions", { ids: [id] });
-    expect(failure.message).toContain("confirmReconciled");
-    expect((await s.call("get_transaction", { id })).id).toBe(id);
-    await s.call("delete_transactions", { ids: [id], confirmReconciled: true });
-    await s.fails("get_transaction", { id });
-  });
+  it.effect("needs confirmReconciled, also when only the other side is reconciled", () =>
+    Effect.gen(function* needsConfirmreconciledAlsoWhenOnlyThe() {
+      const { id } = yield* transfer();
+      yield* clearAndReconcileSavings(id);
+      const failure = yield* s.fails("delete_transactions", { ids: [id] });
+      expect(failure.message).toContain("confirmReconciled");
+      expect((yield* s.call("get_transaction", { id })).id).toBe(id);
+      yield* s.call("delete_transactions", { ids: [id], confirmReconciled: true });
+      yield* s.fails("get_transaction", { id });
+    }),
+  );
 
-  it("needs nothing for one that is not reconciled", async () => {
-    const { id } = await transfer();
-    expect((await s.call("delete_transactions", { ids: [id] })).deleted).toEqual([id]);
-  });
+  it.effect("needs nothing for one that is not reconciled", () =>
+    Effect.gen(function* needsNothingForOneThatIs() {
+      const { id } = yield* transfer();
+      expect((yield* s.call("delete_transactions", { ids: [id] })).deleted).toEqual([id]);
+    }),
+  );
 
-  it("is never done by a rule", async () => {
-    const { id } = await transfer({ payee: "Broker" });
-    await clearAndReconcileSavings(id);
-    const payee = (await s.call("get_transaction", { id })).payeeId;
-    const result = await s.call("apply_rules", {
-      conditions: [{ op: "is", field: "payee", value: payee }],
-      actions: [{ op: "delete-transaction" }],
-    });
-    expect(result.deleted).toEqual([]);
-    expect((await s.call("get_transaction", { id })).id).toBe(id);
-  });
+  it.effect("is never done by a rule", () =>
+    Effect.gen(function* isNeverDoneByARule() {
+      const { id } = yield* transfer({ payee: "Broker" });
+      yield* clearAndReconcileSavings(id);
+      const payee = (yield* s.call("get_transaction", { id })).payeeId;
+
+      const result = yield* s.call("apply_rules", {
+        conditions: [{ op: "is", field: "payee", value: payee }],
+        actions: [{ op: "delete-transaction" }],
+      });
+
+      expect(result.deleted).toEqual([]);
+      expect((yield* s.call("get_transaction", { id })).id).toBe(id);
+    }),
+  );
 });
 
 describe("rollover", () => {
-  it("goes on in months past the range it was set over", async () => {
-    await s.call("set_carryover", { month, category: food, carryover: true });
-    const { end } = (await s.call("get_budget", { month })).range;
-    const past = addMonths(end, 1);
-    expect((await categoryIn(food, past)).carryover).toBe(true);
-    await s.call("create_transaction", {
-      date: `${past}-05`,
-      account: checking,
-      amount: -500,
-      category: food,
-    });
-    expect((await categoryIn(food, addMonths(end, 2))).balance).toBe(-500);
-  });
+  it.effect("goes on in months past the range it was set over", () =>
+    Effect.gen(function* goesOnInMonthsPastThe() {
+      yield* s.call("set_carryover", { month, category: food, carryover: true });
+      const { end } = (yield* s.call("get_budget", { month })).range;
+      const past = addMonths(end, 1);
+      expect(present(yield* categoryIn(food, past)).carryover).toBe(true);
+      yield* s.call("create_transaction", {
+        date: `${past}-05`,
+        account: checking,
+        amount: -500,
+        category: food,
+      });
+      expect(present(yield* categoryIn(food, addMonths(end, 2))).balance).toBe(-500);
+    }),
+  );
 
-  it("stays off past the range after being turned off, even in a row kept out there", async () => {
-    await s.call("set_carryover", { month, category: food, carryover: true });
-    const { end } = (await s.call("get_budget", { month })).range;
-    const far = addMonths(end, 2);
-    await s.call("set_budget", { month: far, category: food, amount: 0 });
-    await s.call("set_carryover", { month, category: food, carryover: false });
-    expect((await categoryIn(food, far)).carryover).toBe(false);
-    expect((await categoryIn(food, addMonths(far, 1))).carryover).toBe(false);
-  });
+  it.effect("stays off past the range after being turned off, even in a row kept out there", () =>
+    Effect.gen(function* staysOffPastTheRangeAfter() {
+      yield* s.call("set_carryover", { month, category: food, carryover: true });
+      const { end } = (yield* s.call("get_budget", { month })).range;
+      const far = addMonths(end, 2);
+      yield* s.call("set_budget", { month: far, category: food, amount: 0 });
+      yield* s.call("set_carryover", { month, category: food, carryover: false });
+      expect(present(yield* categoryIn(food, far)).carryover).toBe(false);
+      expect(present(yield* categoryIn(food, addMonths(far, 1))).carryover).toBe(false);
+    }),
+  );
 
-  it("starts in the month it is set, not before", async () => {
-    await s.call("set_carryover", { month, category: food, carryover: true });
-    expect((await categoryIn(food, addMonths(month, -1))).carryover).toBe(false);
-  });
+  it.effect("starts in the month it is set, not before", () =>
+    Effect.gen(function* startsInTheMonthItIs() {
+      yield* s.call("set_carryover", { month, category: food, carryover: true });
+      expect(present(yield* categoryIn(food, addMonths(month, -1))).carryover).toBe(false);
+    }),
+  );
 });
 
 describe("rules and deleted categories", () => {
-  it("follow a category that moves into another", async () => {
-    const rule = await ruleFor("Rewe", food);
-    await s.call("delete_category", { id: food, transferCategory: general });
-    expect((await s.call("get_rule", { id: rule.id })).actions[0].value).toBe(general);
-    const made = await s.call("create_transaction", {
-      date: day,
-      account: checking,
-      amount: -100,
-      payee: "Rewe",
-    });
-    expect(made.postings[1].accountId).toBe(general);
-  });
+  it.effect("follow a category that moves into another", () =>
+    Effect.gen(function* followACategoryThatMovesInto() {
+      const rule = yield* ruleFor("Rewe", food);
+      yield* s.call("delete_category", { id: food, transferCategory: general });
+      expect(present((yield* s.call("get_rule", { id: rule.id })).actions[0])).toMatchObject({
+        value: general,
+      });
 
-  it("go with a category deleted outright, when that is all they did", async () => {
-    const rule = await ruleFor("Rewe", food);
-    await s.call("delete_category", { id: food });
-    expect((await s.fails("get_rule", { id: rule.id }))._tag).toBe("NotFound");
-  });
-
-  it("lose a deleted category from a list, and go when it was the only one", async () => {
-    const rule = await s.call("create_rule", {
-      conditions: [{ op: "oneOf", field: "category", value: [food, general] }],
-      actions: [{ op: "set", field: "notes", value: "seen" }],
-    });
-    await s.call("delete_category", { id: food });
-    expect((await s.call("get_rule", { id: rule.id })).conditions[0].value).toEqual([general]);
-    await s.call("delete_category", { id: general });
-    await s.fails("get_rule", { id: rule.id });
-  });
-
-  it("go with a deleted group they name", async () => {
-    const group = await s.call("create_category_group", { name: "Temporary" });
-    const rule = await s.call("create_rule", {
-      conditions: [{ op: "is", field: "category_group", value: group.id }],
-      actions: [{ op: "set", field: "notes", value: "seen" }],
-    });
-    await s.call("delete_category_group", { id: group.id });
-    expect((await s.fails("get_rule", { id: rule.id }))._tag).toBe("NotFound");
-  });
-
-  it("do not stop transactions when a rule from an older book names a missing category", async () => {
-    const rule = await ruleFor("Rewe", food);
-    writeOlderRule((await s.call("get_book")).file, rule.id, [
-      { op: "set", field: "category", value: "no-such-category" },
-    ]);
-    const made = await s.call("create_transaction", {
-      date: day,
-      account: checking,
-      amount: -100,
-      payee: "Rewe",
-    });
-    expect(made.postings).toHaveLength(2);
-    const imported = await s.call("import_transactions", {
-      account: checking,
-      rows: [{ date: day, amount: -200, payee: "Rewe" }],
-    });
-    expect(imported).toBeDefined();
-  });
-
-  it("can be undone with the category", async () => {
-    const rule = await ruleFor("Rewe", food);
-    await s.call("delete_category", { id: food, transferCategory: general });
-    await s.call("undo");
-    expect((await s.call("get_rule", { id: rule.id })).actions[0].value).toBe(food);
-  });
-});
-
-describe("a rule on a transfer entered from off budget", () => {
-  it("does not refuse the transfer, and leaves its category alone", async () => {
-    await ruleFor("Broker", food);
-    const made = await s.call("create_transaction", {
-      date: day,
-      account: savings,
-      amount: -100,
-      payee: "Broker",
-      transferAccount: checking,
-    });
-    expect(made.postings.every((posting: any) => posting.categoryId === null)).toBe(true);
-    expect((await categoryIn(food)).spent).toBe(0);
-  });
-
-  it("does not stop apply_rules over both sides of a transfer", async () => {
-    const rule = await ruleFor("Broker", food);
-    const { id } = await transfer({ payee: "Broker", category: general });
-    await s.call("apply_rules", { rule: rule.id });
-    expect((await postingOn(id, savings)).categoryId).toBe(food);
-  });
-
-  it("still refuses a category named from the off-budget side", async () => {
-    const failure = await s.fails("create_transaction", {
-      date: day,
-      account: savings,
-      amount: -100,
-      transferAccount: checking,
-      category: food,
-    });
-    expect(failure.message).toContain("budget account's side");
-  });
-});
-
-describe("a rule and the category a person names", () => {
-  it("keeps the pick on a new transaction, and fills it when left out", async () => {
-    await ruleFor("Rewe", food);
-    const entry = { date: day, account: checking, amount: -100, payee: "Rewe" };
-    const picked = await s.call("create_transaction", { ...entry, category: general });
-    expect(picked.postings[1].accountId).toBe(general);
-    const left = await s.call("create_transaction", entry);
-    expect(left.postings[1].accountId).toBe(food);
-  });
-
-  it("learns from picks once learning is back on, so the rule follows them", async () => {
-    const rule = await ruleFor("Rewe", food);
-    await s.call("update_payee", { id: rule.conditions[0].value, learnCategories: true });
-    for (let index = 0; index < 3; index++)
-      await s.call("create_transaction", {
+      const made = yield* s.call("create_transaction", {
         date: day,
         account: checking,
         amount: -100,
         payee: "Rewe",
-        category: general,
       });
-    expect((await s.call("get_rule", { id: rule.id })).actions[0].value).toBe(general);
-  });
+
+      expect(present(made.postings[1]).accountId).toBe(general);
+    }),
+  );
+
+  it.effect("go with a category deleted outright, when that is all they did", () =>
+    Effect.gen(function* goWithACategoryDeletedOutright() {
+      const rule = yield* ruleFor("Rewe", food);
+      yield* s.call("delete_category", { id: food });
+      expect((yield* s.fails("get_rule", { id: rule.id }))._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("lose a deleted category from a list, and go when it was the only one", () =>
+    Effect.gen(function* loseADeletedCategoryFromA() {
+      const rule = yield* s.call("create_rule", {
+        conditions: [{ op: "oneOf", field: "category", value: [food, general] }],
+        actions: [{ op: "set", field: "notes", value: "seen" }],
+      });
+
+      yield* s.call("delete_category", { id: food });
+      expect(present((yield* s.call("get_rule", { id: rule.id })).conditions[0]).value).toEqual([
+        general,
+      ]);
+      yield* s.call("delete_category", { id: general });
+      yield* s.fails("get_rule", { id: rule.id });
+    }),
+  );
+
+  it.effect("go with a deleted group they name", () =>
+    Effect.gen(function* goWithADeletedGroupThey() {
+      const group = yield* s.call("create_category_group", { name: "Temporary" });
+
+      const rule = yield* s.call("create_rule", {
+        conditions: [{ op: "is", field: "category_group", value: group.id }],
+        actions: [{ op: "set", field: "notes", value: "seen" }],
+      });
+
+      yield* s.call("delete_category_group", { id: group.id });
+      expect((yield* s.fails("get_rule", { id: rule.id }))._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect(
+    "do not stop transactions when a rule from an older book names a missing category",
+    () =>
+      Effect.gen(function* doNotStopTransactionsWhenA() {
+        const rule = yield* ruleFor("Rewe", food);
+        writeOlderRule((yield* s.call("get_book")).file, rule.id, [
+          { op: "set", field: "category", value: "no-such-category" },
+        ]);
+
+        const made = yield* s.call("create_transaction", {
+          date: day,
+          account: checking,
+          amount: -100,
+          payee: "Rewe",
+        });
+
+        expect(made.postings).toHaveLength(2);
+
+        const imported = yield* s.call("import_transactions", {
+          account: checking,
+          rows: [{ date: day, amount: -200, payee: "Rewe" }],
+        });
+
+        expect(imported).toBeDefined();
+      }),
+  );
+
+  it.effect("can be undone with the category", () =>
+    Effect.gen(function* canBeUndoneWithTheCategory() {
+      const rule = yield* ruleFor("Rewe", food);
+      yield* s.call("delete_category", { id: food, transferCategory: general });
+      yield* s.call("undo");
+      expect(present((yield* s.call("get_rule", { id: rule.id })).actions[0])).toMatchObject({
+        value: food,
+      });
+    }),
+  );
+});
+
+describe("a rule on a transfer entered from off budget", () => {
+  it.effect("does not refuse the transfer, and leaves its category alone", () =>
+    Effect.gen(function* doesNotRefuseTheTransferAnd() {
+      yield* ruleFor("Broker", food);
+
+      const made = yield* s.call("create_transaction", {
+        date: day,
+        account: savings,
+        amount: -100,
+        payee: "Broker",
+        transferAccount: checking,
+      });
+
+      expect(made.postings.every((posting) => posting.categoryId === null)).toBe(true);
+      expect(present(yield* categoryIn(food)).spent).toBe(0);
+    }),
+  );
+
+  it.effect("does not stop apply_rules over both sides of a transfer", () =>
+    Effect.gen(function* doesNotStopApplyRulesOver() {
+      const rule = yield* ruleFor("Broker", food);
+      const { id } = yield* transfer({ payee: "Broker", category: general });
+      yield* s.call("apply_rules", { rule: rule.id });
+      expect(present(yield* postingOn(id, savings)).categoryId).toBe(food);
+    }),
+  );
+
+  it.effect("still refuses a category named from the off-budget side", () =>
+    Effect.gen(function* stillRefusesACategoryNamedFrom() {
+      const failure = yield* s.fails("create_transaction", {
+        date: day,
+        account: savings,
+        amount: -100,
+        transferAccount: checking,
+        category: food,
+      });
+
+      expect(failure.message).toContain("budget account's side");
+    }),
+  );
+});
+
+describe("a rule and the category a person names", () => {
+  it.effect("keeps the pick on a new transaction, and fills it when left out", () =>
+    Effect.gen(function* keepsThePickOnANew() {
+      yield* ruleFor("Rewe", food);
+      const entry = { date: day, account: checking, amount: -100, payee: "Rewe" };
+      const picked = yield* s.call("create_transaction", { ...entry, category: general });
+      expect(present(picked.postings[1]).accountId).toBe(general);
+      const left = yield* s.call("create_transaction", entry);
+      expect(present(left.postings[1]).accountId).toBe(food);
+    }),
+  );
+
+  it.effect("learns from picks once learning is back on, so the rule follows them", () =>
+    Effect.gen(function* learnsFromPicksOnceLearningIs() {
+      const rule = yield* ruleFor("Rewe", food);
+      const { value: payee } = present(rule.conditions[0]);
+      assert(typeof payee === "string", "the rule names a payee by id");
+      yield* s.call("update_payee", { id: payee, learnCategories: true });
+
+      for (let index = 0; index < 3; index += 1) {
+        yield* s.call("create_transaction", {
+          date: day,
+          account: checking,
+          amount: -100,
+          payee: "Rewe",
+          category: general,
+        });
+      }
+
+      expect(present((yield* s.call("get_rule", { id: rule.id })).actions[0])).toMatchObject({
+        value: general,
+      });
+    }),
+  );
 });
 
 describe("learning categories", () => {
-  it("leaves a rule for every other payee alone", async () => {
-    const x = (await s.call("create_payee", { name: "X" })).id;
-    const rule = await s.call("create_rule", {
-      conditions: [{ op: "isNot", field: "payee", value: x }],
-      actions: [{ op: "set", field: "category", value: bills }],
-      recategorize: false,
-    });
-    for (let index = 0; index < 3; index++)
-      await s.call("create_transaction", {
-        date: day,
-        account: checking,
-        amount: -100,
-        payee: "X",
-        category: food,
+  it.effect("leaves a rule for every other payee alone", () =>
+    Effect.gen(function* leavesARuleForEveryOther() {
+      const x = (yield* s.call("create_payee", { name: "X" })).id;
+
+      const rule = yield* s.call("create_rule", {
+        conditions: [{ op: "isNot", field: "payee", value: x }],
+        actions: [{ op: "set", field: "category", value: bills }],
+        recategorize: false,
       });
-    expect((await s.call("get_rule", { id: rule.id })).actions[0].value).toBe(bills);
-  });
+
+      for (let index = 0; index < 3; index += 1) {
+        yield* s.call("create_transaction", {
+          date: day,
+          account: checking,
+          amount: -100,
+          payee: "X",
+          category: food,
+        });
+      }
+
+      expect(present((yield* s.call("get_rule", { id: rule.id })).actions[0])).toMatchObject({
+        value: bills,
+      });
+    }),
+  );
 });
 
 describe("merging transactions", () => {
   const entry = (amount: number, extra: Record<string, unknown> = {}) =>
     s.call("create_transaction", { date: day, account: checking, amount, ...extra });
 
-  it("refuses different amounts or accounts, as Actual", async () => {
-    const [a, b] = [await entry(-100), await entry(-999)];
-    await s.fails("merge_transactions", { keep: a.id, drop: b.id });
-    const other = await s.call("create_transaction", {
-      date: day,
-      account: (await s.call("create_account", { name: "Other" })).id,
-      amount: -100,
-    });
-    await s.fails("merge_transactions", { keep: a.id, drop: other.id });
-    expect((await s.call("get_transaction", { id: b.id })).id).toBe(b.id);
-  });
+  it.effect("refuses different amounts or accounts, as Actual", () =>
+    Effect.gen(function* refusesDifferentAmountsOrAccountsAs() {
+      const [a, b] = [yield* entry(-100), yield* entry(-999)];
+      yield* s.fails("merge_transactions", { keep: a.id, drop: b.id });
 
-  it("gives an uncategorized copy the other's category", async () => {
-    const [a, b] = [await entry(-100), await entry(-100, { category: food })];
-    const merged = await s.call("merge_transactions", { keep: a.id, drop: b.id });
-    expect(merged.postings).toHaveLength(2);
-    expect(merged.postings[1].accountId).toBe(food);
-    expect((await categoryIn(food)).spent).toBe(-100);
-  });
+      const other = yield* s.call("create_transaction", {
+        date: day,
+        account: (yield* s.call("create_account", { name: "Other" })).id,
+        amount: -100,
+      });
 
-  it("gives an uncategorized copy the other's transfer, category and all", async () => {
-    const [a, b] = [await entry(-1000), await transfer({ category: food })];
-    const merged = await s.call("merge_transactions", { keep: a.id, drop: b.id });
-    expect(merged.postings.find((p: any) => p.accountId === savings).categoryId).toBe(food);
-    expect(merged.postings.reduce((sum: number, p: any) => sum + p.amount, 0)).toBe(0);
-  });
+      yield* s.fails("merge_transactions", { keep: a.id, drop: other.id });
+      expect((yield* s.call("get_transaction", { id: b.id })).id).toBe(b.id);
+    }),
+  );
 
-  it("keeps the kept category when both have one", async () => {
-    const [a, b] = [
-      await entry(-100, { category: general }),
-      await entry(-100, { category: food }),
-    ];
-    const merged = await s.call("merge_transactions", { keep: a.id, drop: b.id });
-    expect(merged.postings[1].accountId).toBe(general);
-  });
+  it.effect("gives an uncategorized copy the other's category", () =>
+    Effect.gen(function* givesAnUncategorizedCopyTheOther() {
+      const [a, b] = [yield* entry(-100), yield* entry(-100, { category: food })];
+      const merged = yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+      expect(merged.postings).toHaveLength(2);
+      expect(present(merged.postings[1]).accountId).toBe(food);
+      expect(present(yield* categoryIn(food)).spent).toBe(-100);
+    }),
+  );
 
-  it("keeps what the dropped copy reconciled", async () => {
-    const [a, b] = [await entry(-100), await entry(-100, { cleared: true })];
-    const { cleared } = (await s.call("list_accounts")).find((x: any) => x.id === checking);
-    await s.call("reconcile_account", { id: checking, balance: cleared });
-    const merged = await s.call("merge_transactions", { keep: a.id, drop: b.id });
-    expect(merged.postings[0]).toMatchObject({ cleared: true, reconciled: true });
-  });
+  it.effect("gives an uncategorized copy the other's transfer, category and all", () =>
+    Effect.gen(function* givesAnUncategorizedCopyTheOther() {
+      const [a, b] = [yield* entry(-1000), yield* transfer({ category: food })];
+      const merged = yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+      expect(present(merged.postings.find((p) => p.accountId === savings)).categoryId).toBe(food);
+      expect(merged.postings.reduce((sum: number, p: any) => sum + p.amount, 0)).toBe(0);
+    }),
+  );
+
+  it.effect("keeps the kept category when both have one", () =>
+    Effect.gen(function* keepsTheKeptCategoryWhenBoth() {
+      const [a, b] = [
+        yield* entry(-100, { category: general }),
+        yield* entry(-100, { category: food }),
+      ];
+
+      const merged = yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+      expect(present(merged.postings[1]).accountId).toBe(general);
+    }),
+  );
+
+  it.effect("keeps what the dropped copy reconciled", () =>
+    Effect.gen(function* keepsWhatTheDroppedCopyReconciled() {
+      const [a, b] = [yield* entry(-100), yield* entry(-100, { cleared: true })];
+      const { cleared } = present((yield* s.call("list_accounts")).find((x) => x.id === checking));
+      yield* s.call("reconcile_account", { id: checking, balance: cleared });
+      const merged = yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+      expect(merged.postings[0]).toMatchObject({ cleared: true, reconciled: true });
+    }),
+  );
 });

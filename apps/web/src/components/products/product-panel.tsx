@@ -1,7 +1,8 @@
 import type { ItemCategory, Product } from "@reeve/contract/catalog";
 import { Link } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { InsightCard } from "@/components/insights/insight-card";
 import { Button } from "@reeve/ui/components/button";
 import {
@@ -16,37 +17,40 @@ import {
 import { displayUnit, UNIT_LABELS } from "@/lib/receipts";
 import { ProductForm } from "./product-form";
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-2 px-1.5 py-1 text-[13px]">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 truncate">{children}</dd>
-    </div>
-  );
-}
+const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-2 px-1.5 py-1 text-[13px]">
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    <dd className="min-w-0 truncate">{children}</dd>
+  </div>
+);
 
 const None = () => <span className="text-muted-foreground">None</span>;
 
-/** The product's fields at a glance, edited in a dialog so they do not lead the page. */
-export function ProductPanel({
+export const ProductPanel = ({
   product,
   categories,
   parent,
 }: {
   product: Product;
-  categories: ReadonlyArray<ItemCategory>;
+  categories: readonly ItemCategory[];
   parent: { readonly id: string; readonly name: string } | undefined;
-}) {
+}) => {
   const [editing, setEditing] = useState(false);
   const name = (id: string | null) => categories.find((each) => each.id === id)?.name;
   const category = name(product.effectiveItemCategoryId);
   const inherited = product.itemCategoryId === null && category !== undefined;
+
   return (
     <>
       <InsightCard
         title="Details"
         aside={
-          <Button variant="ghost" onClick={() => setEditing(true)}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setEditing(true);
+            }}
+          >
             <PencilIcon />
             Edit…
           </Button>
@@ -101,4 +105,4 @@ export function ProductPanel({
       </Dialog>
     </>
   );
-}
+};

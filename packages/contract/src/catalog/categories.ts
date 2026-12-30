@@ -1,13 +1,7 @@
 import { Schema } from "effect";
 import { Category, CategoryGroup, Day, Payee, PayeeOverview } from "../domain.ts";
-import {
-  AccountScopeFields,
-  BookField,
-  IdField,
-  cli,
-  inBook,
-  type Operation,
-} from "../operation.ts";
+import { AccountScopeFields, BookField, IdField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 
 const Before = Schema.optionalKey(Schema.NullOr(Schema.String)).annotate({
   description: "Place it before this id; last when null or left out",

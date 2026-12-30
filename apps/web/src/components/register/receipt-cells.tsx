@@ -9,27 +9,34 @@ import { cn } from "@reeve/ui/lib/utils";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import type { ReceiptSource } from "@/components/receipts/new-receipt-dialog";
+import { inBackground } from "@/lib/background";
+import { present } from "../../lib/present.ts";
 
 export interface RowReceipts {
-  readonly receiptIds: ReadonlyArray<string>;
+  readonly receiptIds: readonly string[];
   readonly applied: boolean;
 }
 
-/** Which of the register's transactions have receipts, from the receipts module (docs/rules/purchases.md). */
 export const useRowReceipts = (account: string | undefined): ReadonlyMap<string, RowReceipts> => {
   const { id: book } = useBook();
+
   const marks = useQuery({
     ...bookQuery(book, "transactions_with_receipts", account === undefined ? {} : { account }),
     enabled: FEATURES.purchases,
   }).data;
+
   return new Map((marks ?? []).map((each) => [each.transactionId, each]));
 };
 
-/** A receipt icon on a row with receipts, filled once the receipt's split is applied. */
-export function ReceiptMark({ receipts }: { receipts: RowReceipts | undefined }) {
+export const ReceiptMark = ({ receipts }: { receipts: RowReceipts | undefined }) => {
   const first = receipts?.receiptIds[0];
-  if (first === undefined) return <span className="w-5 shrink-0" />;
-  const label = receipts!.applied ? "Receipt, applied" : "Receipt, not applied yet";
+
+  if (first === undefined) {
+    return <span className="w-5 shrink-0" />;
+  }
+
+  const label = present(receipts).applied ? "Receipt, applied" : "Receipt, not applied yet";
+
   return (
     <Link
       to="/receipts/$receipt"
@@ -39,14 +46,16 @@ export function ReceiptMark({ receipts }: { receipts: RowReceipts | undefined })
       className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
     >
       <ReceiptIcon
-        className={cn("size-3.5", receipts!.applied && "fill-success/25 text-success-foreground")}
+        className={cn(
+          "size-3.5",
+          present(receipts).applied && "fill-success/25 text-success-foreground",
+        )}
       />
     </Link>
   );
-}
+};
 
-/** A row's menu: attach a receipt, or open the ones it has. */
-export function RowMenu({
+export const RowMenu = ({
   row,
   receipts,
   onAttach,
@@ -54,8 +63,9 @@ export function RowMenu({
   row: RegisterRow;
   receipts: RowReceipts | undefined;
   onAttach: (source: ReceiptSource) => void;
-}) {
+}) => {
   const navigate = useNavigate();
+
   return (
     <Menu>
       <MenuTrigger
@@ -72,14 +82,14 @@ export function RowMenu({
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem
-          onClick={() =>
+          onClick={() => {
             onAttach({
               transactionId: row.transactionId,
               date: row.date,
               payee: row.payee,
               amount: row.amount,
-            })
-          }
+            });
+          }}
         >
           <PaperclipIcon />
           Attach receipt…
@@ -87,7 +97,9 @@ export function RowMenu({
         {receipts?.receiptIds.map((id, index) => (
           <MenuItem
             key={id}
-            onClick={() => void navigate({ to: "/receipts/$receipt", params: { receipt: id } })}
+            onClick={() => {
+              inBackground(navigate({ to: "/receipts/$receipt", params: { receipt: id } }));
+            }}
           >
             <ReceiptIcon />
             Open receipt{receipts.receiptIds.length > 1 ? ` ${index + 1}` : ""}
@@ -96,4 +108,4 @@ export function RowMenu({
       </MenuPopup>
     </Menu>
   );
-}
+};

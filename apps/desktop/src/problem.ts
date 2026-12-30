@@ -1,16 +1,16 @@
 import type { Problem } from "./backend.ts";
 
-/** Where the problem page's buttons point; the window catches the navigation and answers. */
 export const ANSWERS = {
   retry: "https://reeve.invalid/try-again",
   quit: "https://reeve.invalid/quit",
 } as const;
 
-const escape = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
+const escape = (text: string) =>
+  text.replaceAll(/[&<>"]/gu, (char) => `&#${char.codePointAt(0) ?? 0};`);
 
-/** A page that tells the person why the app has no server, with Try Again and Quit. */
 export const problemPage = (problem: Problem): string => {
   const [lead = "", ...log] = problem.detail.split("\n");
+
   const html = `<!doctype html>
 <html><head><meta charset="utf-8"><title>reeve</title>
 <style>
@@ -32,5 +32,6 @@ export const problemPage = (problem: Problem): string => {
   ${log.length > 0 ? `<pre>${escape(log.join("\n"))}</pre>` : ""}
   <nav><a class="primary" href="${ANSWERS.retry}">Try Again</a><a href="${ANSWERS.quit}">Quit</a></nav>
 </main></body></html>`;
+
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 };

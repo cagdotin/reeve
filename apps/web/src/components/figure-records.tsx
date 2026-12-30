@@ -1,34 +1,31 @@
 import type { FigureRecords, RegisterRow } from "@reeve/contract";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { cn } from "@reeve/ui/lib/utils";
 import { QueryBody } from "@/components/page";
 import { useDeleteTransactions } from "@/components/register/delete-transactions";
-import { updateInput, type EntryValue } from "@/components/register/entry";
+import { updateInput } from "@/components/register/entry";
+import type { EntryValue } from "@/components/register/entry";
 import { EntryEditor } from "@/components/register/entry-editor";
 import { FlowBar } from "@/components/reports/recent-transactions";
 import { SplitPanel, usePaneLeave } from "@/components/split-panel";
 import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { monthLabel } from "@/lib/months";
+import { inBackground } from "@/lib/background";
 
-/** What a figure covers: a name, a month, and the categories the register can filter to. */
 export interface FigureScope {
   readonly name: string;
   readonly month: string;
-  readonly categories: ReadonlyArray<string>;
+  readonly categories: readonly string[];
 }
 
-/**
- * The transactions behind a category's figure for a month, in the frame's pane. `summary` says what
- * the figure covers. A row opens its editor in the same pane, with a way back to the list.
- * `inRegister` offers the budget register filtered to the categories and month, for when it lists
- * the same transactions.
- */
-export function FigureRecordsPane({
+export const FigureRecordsPane = ({
   figure,
   records,
   summary,
@@ -40,13 +37,13 @@ export function FigureRecordsPane({
   summary: (total: number) => ReactNode;
   inRegister: boolean;
   onClose: () => void;
-}) {
+}) => {
   const [open, setOpen] = useState<string | null>(null);
   const leave = usePaneLeave();
   const row = records.data?.rows.find((each) => each.row.postingId === open)?.row;
   const label = `${figure.name} · ${monthLabel(figure.month)}`;
 
-  if (open !== null && row !== undefined)
+  if (open !== null && row !== undefined) {
     return (
       <SplitPanel
         title={label}
@@ -54,7 +51,11 @@ export function FigureRecordsPane({
           <Button
             variant="ghost"
             aria-label="Back to transactions"
-            onClick={() => leave(() => setOpen(null))}
+            onClick={() => {
+              leave(() => {
+                setOpen(null);
+              });
+            }}
           >
             <ArrowLeftIcon />
             Transactions
@@ -62,9 +63,16 @@ export function FigureRecordsPane({
         }
         onClose={onClose}
       >
-        <RecordEditor key={row.postingId} row={row} onDone={() => setOpen(null)} />
+        <RecordEditor
+          key={row.postingId}
+          row={row}
+          onDone={() => {
+            setOpen(null);
+          }}
+        />
       </SplitPanel>
     );
+  }
 
   return (
     <SplitPanel title={label} onClose={onClose}>
@@ -81,7 +89,11 @@ export function FigureRecordsPane({
                     <RecordRow
                       row={each}
                       counted={counted}
-                      onOpen={() => leave(() => setOpen(each.postingId))}
+                      onOpen={() => {
+                        leave(() => {
+                          setOpen(each.postingId);
+                        });
+                      }}
                     />
                   </li>
                 ))}
@@ -107,17 +119,27 @@ export function FigureRecordsPane({
       </QueryBody>
     </SplitPanel>
   );
-}
+};
 
 const counterpartName = (row: RegisterRow) => {
   const other = row.counterpart;
-  if (other.kind === "transfer") return `Transfer: ${other.name}`;
-  if (other.kind === "split") return row.splits.map((line) => line.name).join(", ");
-  if (other.kind === "uncategorized") return "Uncategorized";
+
+  if (other.kind === "transfer") {
+    return `Transfer: ${other.name}`;
+  }
+
+  if (other.kind === "split") {
+    return row.splits.map((line) => line.name).join(", ");
+  }
+
+  if (other.kind === "uncategorized") {
+    return "Uncategorized";
+  }
+
   return other.name;
 };
 
-function RecordRow({
+const RecordRow = ({
   row,
   counted,
   onOpen,
@@ -125,9 +147,10 @@ function RecordRow({
   row: RegisterRow;
   counted: number;
   onOpen: () => void;
-}) {
+}) => {
   const { format, formatDay } = useBook();
   const partial = counted !== row.amount;
+
   return (
     <button
       type="button"
@@ -151,17 +174,20 @@ function RecordRow({
       </span>
     </button>
   );
-}
+};
 
-function RecordEditor({ row, onDone }: { row: RegisterRow; onDone: () => void }) {
+const RecordEditor = ({ row, onDone }: { row: RegisterRow; onDone: () => void }) => {
   const { id: book } = useBook();
   const accounts = useQuery(bookQuery(book, "list_accounts", { closed: true }));
   const categories = useQuery(bookQuery(book, "list_categories", {}));
   const payees = useQuery(bookQuery(book, "list_payees", {}));
   const update = useBookMutation(book, "update_transaction", { quiet: true });
   const remove = useDeleteTransactions(book);
-  if (accounts.data === undefined || categories.data === undefined || payees.data === undefined)
+
+  if (accounts.data === undefined || categories.data === undefined || payees.data === undefined) {
     return null;
+  }
+
   return (
     <>
       <EntryEditor
@@ -172,9 +198,11 @@ function RecordEditor({ row, onDone }: { row: RegisterRow; onDone: () => void })
         payees={payees.data}
         onSave={(value: EntryValue) => update.mutateAsync(updateInput(row, value))}
         onDone={onDone}
-        onDelete={() => void remove.request([row.transactionId], onDone)}
+        onDelete={() => {
+          inBackground(remove.request([row.transactionId], onDone));
+        }}
       />
       {remove.dialog}
     </>
   );
-}
+};

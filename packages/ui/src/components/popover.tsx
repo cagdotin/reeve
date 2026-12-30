@@ -1,20 +1,24 @@
 "use client";
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+
+
 import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
+
+export { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 
 export const PopoverCreateHandle: typeof PopoverPrimitive.createHandle =
   PopoverPrimitive.createHandle;
 
 export const Popover: typeof PopoverPrimitive.Root = PopoverPrimitive.Root;
 
-export function PopoverTrigger({
+export const PopoverTrigger = ({
   className,
   children,
   ...props
-}: PopoverPrimitive.Trigger.Props): React.ReactElement {
-  return (
+}: PopoverPrimitive.Trigger.Props): React.ReactElement => 
+  (
     <PopoverPrimitive.Trigger
       className={className}
       data-slot="popover-trigger"
@@ -22,10 +26,10 @@ export function PopoverTrigger({
     >
       {children}
     </PopoverPrimitive.Trigger>
-  );
-}
+  )
+;
 
-export function PopoverPopup({
+export const PopoverPopup = ({
   children,
   className,
   side = "bottom",
@@ -44,8 +48,8 @@ export function PopoverPopup({
   alignOffset?: PopoverPrimitive.Positioner.Props["alignOffset"];
   tooltipStyle?: boolean;
   anchor?: PopoverPrimitive.Positioner.Props["anchor"];
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <PopoverPrimitive.Portal {...portalProps}>
       <PopoverPrimitive.Positioner
         align={align}
@@ -80,39 +84,39 @@ export function PopoverPopup({
         </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
-  );
-}
+  )
+;
 
-export function PopoverClose({
+export const PopoverClose = ({
   ...props
-}: PopoverPrimitive.Close.Props): React.ReactElement {
-  return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
-}
+}: PopoverPrimitive.Close.Props): React.ReactElement => 
+  <PopoverPrimitive.Close data-slot="popover-close" {...props} />
+;
 
-export function PopoverTitle({
+export const PopoverTitle = ({
   className,
   ...props
-}: PopoverPrimitive.Title.Props): React.ReactElement {
-  return (
+}: PopoverPrimitive.Title.Props): React.ReactElement => 
+  (
     <PopoverPrimitive.Title
       className={cn("font-semibold text-lg leading-none", className)}
       data-slot="popover-title"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function PopoverDescription({
+export const PopoverDescription = ({
   className,
   ...props
-}: PopoverPrimitive.Description.Props): React.ReactElement {
-  return (
+}: PopoverPrimitive.Description.Props): React.ReactElement => 
+  (
     <PopoverPrimitive.Description
       className={cn("text-muted-foreground text-sm", className)}
       data-slot="popover-description"
       {...props}
     />
-  );
-}
+  )
+;
 
-export { PopoverPrimitive, PopoverPopup as PopoverContent };
+export { PopoverPopup as PopoverContent };

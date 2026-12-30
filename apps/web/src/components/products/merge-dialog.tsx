@@ -25,43 +25,47 @@ export interface MergeSource {
   readonly unit: Unit;
 }
 
-/**
- * Merges products into another: their lines, aliases and kinds move there. One product picks any
- * other, not one under it; several pick which of them stays, or any other.
- */
-export function MergeDialog({
+export const MergeDialog = ({
   products,
   open,
   onOpenChange,
 }: {
-  products: ReadonlyArray<MergeSource>;
+  products: readonly MergeSource[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const navigate = useNavigate();
+
   const list = useQuery({
     ...bookQuery(book, "list_products", { limit: 500 }),
     enabled: open,
   });
+
   const merge = useLeavingMutation(book, "merge_products", ({ target }) =>
     navigate({ to: "/products/$product", params: { product: target } }),
   );
+
   const [target, setTarget] = useState<string | null>(null);
   const all = list.data?.products ?? [];
+
   const blocked = new Set(
     products.length === 1 && products[0] !== undefined ? withKinds(all, products[0].id) : [],
   );
+
   const selected = new Set(products.map((each) => each.id));
+
   const items = [
     ...(products.length > 1 ? products.map((each) => ({ value: each.id, label: each.name })) : []),
     ...all
       .filter((each) => !selected.has(each.id) && !blocked.has(each.id))
       .map((each) => ({ value: each.id, label: each.name })),
   ];
+
   const others = products.filter((each) => each.id !== target);
   const names = others.map((each) => each.name).join(", ");
   const chosen = all.find((each) => each.id === target);
+
   const clash =
     chosen !== undefined &&
     mergeClash(
@@ -102,13 +106,18 @@ export function MergeDialog({
             variant="destructive"
             disabled={target === null}
             loading={merge.isPending}
-            onClick={() =>
-              target !== null &&
-              merge.mutate(
-                { target, merge: others.map((each) => each.id) },
-                { onSuccess: () => onOpenChange(false) },
-              )
-            }
+            onClick={() => {
+              if (target !== null) {
+                merge.mutate(
+                  { target, merge: others.map((each) => each.id) },
+                  {
+                    onSuccess: () => {
+                      onOpenChange(false);
+                    },
+                  },
+                );
+              }
+            }}
           >
             Merge
           </Button>
@@ -116,4 +125,4 @@ export function MergeDialog({
       </DialogPopup>
     </Dialog>
   );
-}
+};

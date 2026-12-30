@@ -1,23 +1,16 @@
-# Git hooks. Commits get a fast gate (no secrets, format and lint the staged files, typecheck); a push runs
-# `pnpm check:push`, which is `pnpm check` without the end-to-end tests and the desktop build (CI runs those).
+# Pre-commit fence. `scripts/precommit.ts` checks out the Git index into a disposable directory and runs
+# `pnpm check:push` there, so unstaged files cannot fix or break the result and nothing is re-staged.
+# Cheating with --no-verify is blocked by agent hooks (`scripts/vcs-command-policy.js`).
+# Install: pnpm exec lefthook install (also via prepare)
 pre-commit:
   piped: true
   jobs:
     - name: secrets
       run: gitleaks git --pre-commit --staged --redact --no-banner
 
-    - name: format staged
-      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,yaml,yml,toml,html,css,md}"
-      run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
-      stage_fixed: true
-
-    - name: lint-fix staged
-      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
-      run: pnpm exec oxlint --fix --deny-warnings --no-error-on-unmatched-pattern {staged_files}
-      stage_fixed: true
-
-    - name: typecheck
-      run: pnpm typecheck
+    - name: staged tree
+      run: >-
+        staged_hook=$(git show :scripts/precommit.ts) && node --input-type=module-typescript -e "$staged_hook"
 
 pre-push:
   jobs:

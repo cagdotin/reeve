@@ -12,16 +12,27 @@ import {
   useFetchFromBank,
 } from "@/lib/bank";
 
-/** A linked account's way to fetch, and what stands out about its link. */
-export function AccountBankStatus({ account }: { account: string }) {
+export const AccountBankStatus = ({ account }: { account: string }) => {
   const link = useBankLink(account);
   const { fetchAccount, pending } = useFetchFromBank();
-  if (link === undefined) return null;
+
+  if (link === undefined) {
+    return null;
+  }
+
   const problem = bankProblem(link);
   const difference = bankDifference(link);
+
   return (
     <>
-      {problem !== undefined ? (
+      {problem === undefined ? (
+        difference !== null &&
+        difference !== 0 && (
+          <PageAlert variant="warning" title={`${formatAmount(difference)} off the bank`}>
+            Your cleared balance minus what the bank says.
+          </PageAlert>
+        )
+      ) : (
         <PageAlert
           variant="warning"
           title={problem}
@@ -34,24 +45,19 @@ export function AccountBankStatus({ account }: { account: string }) {
             </Button>
           }
         />
-      ) : (
-        difference !== null &&
-        difference !== 0 && (
-          <PageAlert variant="warning" title={`${formatAmount(difference)} off the bank`}>
-            Your cleared balance minus what the bank says.
-          </PageAlert>
-        )
       )}
       <span className="text-xs text-muted-foreground md:hidden">{lastFetched(link)}</span>
       <Button
         variant="ghost"
         title={lastFetched(link)}
         disabled={pending}
-        onClick={() => fetchAccount(account)}
+        onClick={() => {
+          fetchAccount(account);
+        }}
       >
         {pending ? <Spinner /> : <RefreshCwIcon />}
         <span className="max-md:sr-only">Fetch from bank</span>
       </Button>
     </>
   );
-}
+};

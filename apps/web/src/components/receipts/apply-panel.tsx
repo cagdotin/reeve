@@ -12,18 +12,20 @@ import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { BudgetCategorySelect } from "./line-selects";
 
-/** The lines without a budget category, to give one here; applying needs every line to have one. */
-export function CategoriesStep({
+export const CategoriesStep = ({
   receipt,
   groups,
 }: {
   receipt: Receipt;
-  groups: ReadonlyArray<CategoryGroup>;
-}) {
+  groups: readonly CategoryGroup[];
+}) => {
   const unresolved = receipt.lines.filter((line) => line.effectiveBudgetCategoryId === null);
-  if (receipt.lines.length === 0)
+
+  if (receipt.lines.length === 0) {
     return <p className="text-xs text-muted-foreground">No lines to categorize yet.</p>;
-  if (unresolved.length === 0)
+  }
+
+  if (unresolved.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
         {receipt.lines.length === 1
@@ -31,6 +33,8 @@ export function CategoriesStep({
           : `All ${receipt.lines.length} lines have a budget category.`}
       </p>
     );
+  }
+
   return (
     <div className="grid gap-1">
       {unresolved.map((line) => (
@@ -38,17 +42,18 @@ export function CategoriesStep({
       ))}
     </div>
   );
-}
+};
 
-function UnresolvedLine({
+const UnresolvedLine = ({
   line,
   groups,
 }: {
   line: Receipt["lines"][number];
-  groups: ReadonlyArray<CategoryGroup>;
-}) {
+  groups: readonly CategoryGroup[];
+}) => {
   const { id: book } = useBook();
   const update = useBookMutation(book, "update_receipt_line");
+
   return (
     <div className="flex items-center gap-2 text-[13px]">
       <span className="min-w-0 flex-1 truncate">{line.text}</span>
@@ -57,18 +62,17 @@ function UnresolvedLine({
         value={line.budgetCategoryId}
         effective={line.effectiveBudgetCategory}
         className="w-44 border-input bg-background"
-        onChange={(budgetCategoryId) => update.mutate({ id: line.id, budgetCategoryId })}
+        onChange={(budgetCategoryId) => {
+          update.mutate({ id: line.id, budgetCategoryId });
+        }}
       />
     </div>
   );
-}
+};
 
-/**
- * What applying the receipt writes on each transaction that pays it: one split line per budget
- * category. Lines without a budget category block it.
- */
-export function ApplyPanel({ receipt }: { receipt: Receipt }) {
+export const ApplyPanel = ({ receipt }: { receipt: Receipt }) => {
   const unresolved = receipt.lines.filter((line) => line.effectiveBudgetCategoryId === null);
+
   return (
     <div className="grid gap-2">
       {receipt.payments.length === 0 && receipt.total === 0 && (
@@ -91,12 +95,15 @@ export function ApplyPanel({ receipt }: { receipt: Receipt }) {
       ))}
     </div>
   );
-}
+};
 
-/** The split's shares of the whole as one bar, a colour for each category. */
-function SplitBar({ amounts }: { amounts: ReadonlyArray<number> }) {
+const SplitBar = ({ amounts }: { amounts: readonly number[] }) => {
   const theme = useChartTheme();
-  if (amounts.length < 2 || amounts.some((amount) => amount <= 0)) return null;
+
+  if (amounts.length < 2 || amounts.some((amount) => amount <= 0)) {
+    return null;
+  }
+
   return (
     <span aria-hidden className="flex h-2 gap-px overflow-hidden rounded-full">
       {amounts.map((amount, index) => (
@@ -108,9 +115,9 @@ function SplitBar({ amounts }: { amounts: ReadonlyArray<number> }) {
       ))}
     </span>
   );
-}
+};
 
-function Preview({
+const Preview = ({
   receipt,
   payment,
   several,
@@ -120,12 +127,11 @@ function Preview({
   receipt: string;
   payment: ReceiptPayment;
   several: boolean;
-  /** The autoApplyReceipts setting applied it. */
   automatic: boolean;
-  /** Every line has a budget category; otherwise the engine refuses, and only Apply asks it. */
   ready: boolean;
-}) {
+}) => {
   const { id: book, formatDay, format } = useBook();
+
   const preview = useQuery({
     ...bookQuery(book, "receipt_split_preview", {
       id: receipt,
@@ -134,8 +140,9 @@ function Preview({
     retry: false,
     enabled: ready,
   });
+
   const apply = useBookMutation(book, "apply_receipt_to_transaction");
-  const data = preview.data;
+  const { data } = preview;
   const theme = useChartTheme();
   const shaded = data !== undefined && data.splits.length > 1;
 
@@ -156,7 +163,9 @@ function Preview({
           variant="outline"
           className="justify-self-start"
           loading={apply.isPending}
-          onClick={() => apply.mutate({ id: receipt, transaction: payment.transactionId })}
+          onClick={() => {
+            apply.mutate({ id: receipt, transaction: payment.transactionId });
+          }}
         >
           <SplitIcon />
           Apply to transaction
@@ -183,9 +192,9 @@ function Preview({
           <p className="text-[11px] text-muted-foreground">
             {data.spread
               ? "What the receipt does not cover (a tip, a fee) is spread over its categories, so the splits add up to the bank's amount."
-              : data.remainder !== null
-                ? `${format(Math.abs(data.remainder.amount))} is on no receipt and stays on its current category.`
-                : "Tax and discounts are spread over the categories in proportion to their lines."}
+              : data.remainder === null
+                ? "Tax and discounts are spread over the categories in proportion to their lines."
+                : `${format(Math.abs(data.remainder.amount))} is on no receipt and stays on its current category.`}
           </p>
           {data.applied ? (
             <span className="flex items-center gap-1.5 text-xs text-success-foreground">
@@ -198,15 +207,16 @@ function Preview({
             <Button
               className="justify-self-start"
               loading={apply.isPending}
-              onClick={() =>
+              onClick={() => {
                 apply.mutate(
                   { id: receipt, transaction: payment.transactionId },
                   {
-                    onSuccess: () =>
-                      toastManager.add({ type: "success", title: "Split the transaction" }),
+                    onSuccess: () => {
+                      toastManager.add({ type: "success", title: "Split the transaction" });
+                    },
                   },
-                )
-              }
+                );
+              }}
             >
               <SplitIcon />
               Apply to transaction
@@ -216,4 +226,4 @@ function Preview({
       )}
     </div>
   );
-}
+};

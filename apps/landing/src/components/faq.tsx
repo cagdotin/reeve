@@ -1,16 +1,20 @@
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
 import { CheckIcon, LinkIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { cn } from "@reeve/ui/lib/utils";
 
-function useReducedMotionSafe() {
+const useReducedMotionSafe = () => {
   const prefers = useReducedMotion();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   return mounted && Boolean(prefers);
-}
+};
 
 export interface FaqItem {
   id: string;
@@ -30,21 +34,24 @@ export interface FaqProps {
 }
 
 const ease = [0.23, 1, 0.32, 1] as const;
+
 const ALL = "All";
 
-function escape(s: string) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+const escape = (s: string) => s.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
-function Marked({ text, query }: { text: string; query: string }) {
+const Marked = ({ text, query }: { text: string; query: string }) => {
   const q = query.trim();
-  if (!q) return <>{text}</>;
-  const parts = text.split(new RegExp(`(${escape(q)})`, "gi"));
+
+  if (!q) {
+    return <>{text}</>;
+  }
+
+  const parts = text.split(new RegExp(`(${escape(q)})`, "giu"));
+
   return (
     <>
       {parts.map((part, i) =>
         part.toLowerCase() === q.toLowerCase() ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: stable split
           <mark
             className="rounded-[calc(var(--radius)*0.3)] bg-warning/25 px-px text-foreground [box-decoration-break:clone]"
             key={i}
@@ -52,15 +59,14 @@ function Marked({ text, query }: { text: string; query: string }) {
             {part}
           </mark>
         ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: stable split
           <span key={i}>{part}</span>
         ),
       )}
     </>
   );
-}
+};
 
-function CopyLink({
+const CopyLink = ({
   id,
   question,
   variant,
@@ -68,20 +74,31 @@ function CopyLink({
   id: string;
   question: string;
   variant: "gutter" | "inline";
-}) {
+}) => {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+    },
+    [],
+  );
+
   const copy = async () => {
     const url = `${window.location.origin}${window.location.pathname}${window.location.search}#faq-${id}`;
+
     try {
       await navigator.clipboard.writeText(url);
     } catch {}
+
     window.history.replaceState(null, "", `#faq-${id}`);
     setCopied(true);
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), 1600);
+    timer.current = window.setTimeout(() => {
+      setCopied(false);
+    }, 1600);
   };
+
   const icon = (
     <AnimatePresence initial={false} mode="popLayout">
       <motion.span
@@ -127,9 +144,9 @@ function CopyLink({
       {icon}
     </button>
   );
-}
+};
 
-export function Faq({
+export const Faq = ({
   eyebrow = "FAQ",
   title = "Questions, answered",
   description,
@@ -137,24 +154,34 @@ export function Faq({
   categories: categoriesProp,
   contact,
   className,
-}: FaqProps) {
+}: FaqProps) => {
   const reduce = useReducedMotionSafe();
   const searchId = useId();
   const pillId = useId();
+
   const categories = useMemo(
-    () => [ALL, ...(categoriesProp ?? Array.from(new Set(items.map((i) => i.category))))],
+    () => [ALL, ...(categoriesProp ?? [...new Set(items.map((i) => i.category))])],
     [categoriesProp, items],
   );
+
   const [category, setCategory] = useState(ALL);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const match = window.location.hash.match(/^#faq-(.+)$/);
-    if (!match) return;
-    const id = decodeURIComponent(match[1]);
-    if (!items.some((i) => i.id === id)) return;
+    const encoded = /^#faq-(?<id>.+)$/u.exec(window.location.hash)?.groups?.id;
+
+    if (encoded === undefined) {
+      return;
+    }
+
+    const id = decodeURIComponent(encoded);
+
+    if (!items.some((i) => i.id === id)) {
+      return;
+    }
+
     setOpen([id]);
     requestAnimationFrame(() =>
       listRef.current
@@ -164,11 +191,13 @@ export function Faq({
   }, [items, reduce]);
 
   const q = query.trim().toLowerCase();
+
   const visible = items.filter(
     (i) =>
       (category === ALL || i.category === category) &&
       (!q || i.question.toLowerCase().includes(q) || i.answer.toLowerCase().includes(q)),
   );
+
   const counts = (c: string) =>
     items.filter(
       (i) =>
@@ -203,8 +232,14 @@ export function Faq({
               <input
                 className="h-10 w-full rounded-lg border bg-background ps-9 pe-9 text-base shadow-xs/5 outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 sm:h-9 sm:text-sm dark:bg-input/32 [&::-webkit-search-cancel-button]:appearance-none"
                 id={searchId}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setQuery("");
+                  }
+                }}
                 placeholder="Search questions"
                 type="search"
                 value={query}
@@ -213,7 +248,9 @@ export function Faq({
                 <button
                   aria-label="Clear search"
                   className="absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => setQuery("")}
+                  onClick={() => {
+                    setQuery("");
+                  }}
                   type="button"
                 >
                   <XIcon className="size-3.5" />
@@ -229,6 +266,7 @@ export function Faq({
               {categories.map((c) => {
                 const on = c === category;
                 const n = counts(c);
+
                 return (
                   <button
                     aria-pressed={on}
@@ -238,7 +276,9 @@ export function Faq({
                       n === 0 && !on && "opacity-50",
                     )}
                     key={c}
-                    onClick={() => setCategory(c)}
+                    onClick={() => {
+                      setCategory(c);
+                    }}
                     type="button"
                   >
                     {on && (
@@ -279,7 +319,9 @@ export function Faq({
             <AccordionPrimitive.Root
               className={cn(category !== ALL && "border-t")}
               multiple={false}
-              onValueChange={(v) => setOpen(v as string[])}
+              onValueChange={(v) => {
+                setOpen(v);
+              }}
               value={open}
             >
               <AnimatePresence initial={false} mode="popLayout">
@@ -388,4 +430,4 @@ export function Faq({
       </section>
     </MotionConfig>
   );
-}
+};

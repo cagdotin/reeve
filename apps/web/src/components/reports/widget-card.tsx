@@ -10,7 +10,8 @@ import { effectiveScope, followsScope, sameScope } from "@reeve/contract/rules";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowDownIcon, ArrowUpIcon, EllipsisIcon, GripVerticalIcon } from "lucide-react";
-import { Component, useContext, useId, useState, type ReactNode } from "react";
+import { Component, useContext, useId, useState } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@reeve/ui/components/button";
 import {
   Dialog,
@@ -43,12 +44,8 @@ import { Choice } from "./controls";
 import type { Arrange } from "./dashboard-grid";
 import type { MarkdownMeta } from "./meta";
 import { specOf, widgetName, widgetTarget } from "./widgets";
-import {
-  WidgetHostContext,
-  WidgetTargetContext,
-  widgetState,
-  type WidgetTarget,
-} from "./widget-state";
+import { WidgetHostContext, WidgetTargetContext, widgetState } from "./widget-state";
+import type { WidgetTarget } from "./widget-state";
 
 const UNAVAILABLE: Record<Exclude<Widget["availability"], "available">, string> = {
   "missing-reference": "Its saved report was deleted.",
@@ -64,7 +61,6 @@ const FONT_SIZES = ["16", "20", "24", "28", "32", "40", "48", "64"].map((size) =
 const settingsOf = (config: WidgetConfig | null): Record<string, unknown> =>
   config !== null && "settings" in config ? config.settings : {};
 
-/** Keeps a widget's rendering failure inside its card, so its neighbours stay on the page. */
 class WidgetBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   override state: { error: Error | null } = { error: null };
 
@@ -73,19 +69,27 @@ class WidgetBoundary extends Component<{ children: ReactNode }, { error: Error |
   }
 
   override render() {
-    if (this.state.error === null) return this.props.children;
+    if (this.state.error === null) {
+      return this.props.children;
+    }
+
     return (
       <WidgetMessage
         title="This widget could not be shown."
         detail={this.state.error.message}
-        action={<Retry onRetry={() => this.setState({ error: null })} />}
+        action={
+          <Retry
+            onRetry={() => {
+              this.setState({ error: null });
+            }}
+          />
+        }
       />
     );
   }
 }
 
-/** A widget's content: what its type renders from its settings, or why it renders nothing. */
-function WidgetContent({
+const WidgetContent = ({
   widget,
   scope,
   onRemove,
@@ -93,29 +97,43 @@ function WidgetContent({
   widget: Widget;
   scope: AccountScope | undefined;
   onRemove: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const spec = specOf(widget.type);
+
   const reports = useQuery({
     ...bookQuery(book, "list_saved_reports", {}),
     enabled: spec?.report !== undefined,
   });
+
   const remove = (
     <Button variant="outline" onClick={onRemove}>
       Remove widget
     </Button>
   );
-  if (widget.availability !== "available")
+
+  if (widget.availability !== "available") {
     return <WidgetMessage title={UNAVAILABLE[widget.availability]} action={remove} />;
-  if (spec?.Body === undefined)
+  }
+
+  if (spec?.Body === undefined) {
     return <WidgetMessage title={UNAVAILABLE.unsupported} action={remove} />;
+  }
+
   const { Body } = spec;
   const fontSize = widget.config?.presentation.fontSize ?? spec.fontSize;
-  if (spec.report === undefined)
+
+  if (spec.report === undefined) {
     return <Body meta={settingsOf(widget.config) as never} fontSize={fontSize} />;
+  }
+
   const view = widgetState(reports);
-  if (view.state === "loading") return <WidgetLoading />;
-  if (view.state === "failed")
+
+  if (view.state === "loading") {
+    return <WidgetLoading />;
+  }
+
+  if (view.state === "failed") {
     return (
       <WidgetMessage
         title="This widget could not be loaded."
@@ -123,11 +141,16 @@ function WidgetContent({
         action={<Retry onRetry={reports.refetch} />}
       />
     );
+  }
+
   const report = view.data.find(
     (each): each is SavedReport => each.id === widget.reportId && "definition" in each,
   );
-  if (report === undefined)
+
+  if (report === undefined) {
     return <WidgetMessage title={UNAVAILABLE["missing-reference"]} action={remove} />;
+  }
+
   return (
     <Body
       meta={report.definition.settings as never}
@@ -136,18 +159,18 @@ function WidgetContent({
       scope={scope}
     />
   );
-}
+};
 
-/**
- * The accounts a report widget covers, if its report follows accounts; `opened` while they differ
- * from its saved report's, for its full report to open with.
- */
 const useWidgetScope = (config: WidgetConfig | null, saved: SavedReportInfo | undefined) => {
   const host = useContext(WidgetHostContext);
   const placement = config && "scope" in config ? config.scope?.accounts : undefined;
-  if (saved === undefined || !("definition" in saved) || !followsScope(saved.definition))
+
+  if (saved === undefined || !("definition" in saved) || !followsScope(saved.definition)) {
     return { scope: undefined, opened: undefined, fixed: undefined };
+  }
+
   const scope = effectiveScope({ placement, host, saved: saved.definition.scope.accounts });
+
   return {
     scope,
     opened: sameScope(scope, saved.definition.scope.accounts) ? undefined : scope,
@@ -155,8 +178,7 @@ const useWidgetScope = (config: WidgetConfig | null, saved: SavedReportInfo | un
   };
 };
 
-/** A widget's name, leading to its full report, and the accounts its placement fixes, if any. */
-function WidgetTitle({
+const WidgetTitle = ({
   name,
   target,
   fixed,
@@ -164,51 +186,47 @@ function WidgetTitle({
   name: string;
   target: WidgetTarget | null;
   fixed: AccountScope | undefined;
-}) {
-  return (
-    <>
-      {target ? (
-        <TargetLink target={target} className="hover:underline">
-          {name}
-        </TargetLink>
-      ) : (
-        name
-      )}
-      {fixed && <FixedScope scope={fixed} />}
-    </>
-  );
-}
+}) => (
+  <>
+    {target ? (
+      <TargetLink target={target} className="hover:underline">
+        {name}
+      </TargetLink>
+    ) : (
+      name
+    )}
+    {fixed && <FixedScope scope={fixed} />}
+  </>
+);
 
-/** Names the accounts a placement fixes, so it does not pass for one that follows its page. */
-function FixedScope({ scope }: { scope: AccountScope }) {
+const FixedScope = ({ scope }: { scope: AccountScope }) => {
   const { id: book } = useBook();
   const accounts = useQuery(bookQuery(book, "list_accounts", {}));
+
   return (
     <span className="ms-1.5 font-normal text-muted-foreground">
       {scopeLabel(scope, accounts.data)} · Fixed
     </span>
   );
-}
+};
 
-/**
- * A widget in any host: its title and actions over its live content. The host owns the box it
- * fills; on a dashboard in edit mode, `arrange` gives the title bar its handle.
- */
-export function WidgetCard({
+export const WidgetCard = ({
   widget,
   pages,
   arrange,
 }: {
   widget: Widget;
-  pages: ReadonlyArray<DashboardPage>;
+  pages: readonly DashboardPage[];
   arrange?: Arrange | undefined;
-}) {
+}) => {
   const editing = arrange !== undefined;
   const { id: book } = useBook();
+
   const reports = useQuery({
     ...bookQuery(book, "list_saved_reports", {}),
     enabled: widget.reportId !== null,
   });
+
   const remove = useBookMutation(book, "remove_widget");
   const [configuring, setConfiguring] = useState(false);
   const spec = specOf(widget.type);
@@ -250,8 +268,16 @@ export function WidgetCard({
               label: spec?.report === undefined ? target.label : "Edit saved report",
             }
           }
-          onConfigure={config ? () => setConfiguring(true) : undefined}
-          onRemove={() => remove.mutate({ id: widget.id })}
+          onConfigure={
+            config
+              ? () => {
+                  setConfiguring(true);
+                }
+              : undefined
+          }
+          onRemove={() => {
+            remove.mutate({ id: widget.id });
+          }}
         />
       </WidgetHeader>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3.5 pb-3">
@@ -260,7 +286,9 @@ export function WidgetCard({
             <WidgetContent
               widget={widget}
               scope={scope}
-              onRemove={() => remove.mutate({ id: widget.id })}
+              onRemove={() => {
+                remove.mutate({ id: widget.id });
+              }}
             />
           </WidgetBoundary>
         </WidgetTargetContext>
@@ -276,10 +304,9 @@ export function WidgetCard({
       )}
     </section>
   );
-}
+};
 
-/** A widget's title bar; in edit mode, dragging it or its handle's arrow keys arrange the widget. */
-function WidgetHeader({
+const WidgetHeader = ({
   arrange,
   label,
   title,
@@ -289,8 +316,9 @@ function WidgetHeader({
   label: string;
   title: ReactNode;
   children: ReactNode;
-}) {
+}) => {
   const id = useId();
+
   return (
     <div
       className={cn(
@@ -343,9 +371,9 @@ function WidgetHeader({
       {children}
     </div>
   );
-}
+};
 
-function WidgetMenu({
+const WidgetMenu = ({
   widget,
   pages,
   label,
@@ -354,14 +382,15 @@ function WidgetMenu({
   onRemove,
 }: {
   widget: Widget;
-  pages: ReadonlyArray<DashboardPage>;
+  pages: readonly DashboardPage[];
   label: string;
   open: { target: WidgetTarget; label: string } | null;
   onConfigure: (() => void) | undefined;
   onRemove: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const copy = useBookMutation(book, "copy_widget");
+
   return (
     <Menu>
       <MenuTrigger
@@ -371,7 +400,9 @@ function WidgetMenu({
             variant="ghost"
             aria-label={`Actions for ${label}`}
             className="opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
-            onPointerDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+            }}
           />
         }
       >
@@ -386,7 +417,9 @@ function WidgetMenu({
             {pages.map((page) => (
               <MenuItem
                 key={page.id}
-                onClick={() => copy.mutate({ id: widget.id, pageId: page.id })}
+                onClick={() => {
+                  copy.mutate({ id: widget.id, pageId: page.id });
+                }}
               >
                 {page.name}
               </MenuItem>
@@ -400,9 +433,9 @@ function WidgetMenu({
       </MenuPopup>
     </Menu>
   );
-}
+};
 
-function TargetLink({
+const TargetLink = ({
   target,
   className,
   children,
@@ -410,21 +443,18 @@ function TargetLink({
   target: WidgetTarget;
   className?: string;
   children?: ReactNode;
-}) {
-  return (
-    <Link
-      to={target.to}
-      search={target.search as never}
-      params={target.params as never}
-      className={className}
-    >
-      {children}
-    </Link>
-  );
-}
+}) => (
+  <Link
+    to={target.to}
+    search={target.search as never}
+    params={target.params as never}
+    className={className}
+  >
+    {children}
+  </Link>
+);
 
-/** What a placement owns: its title, font size and, for text, its content. */
-function WidgetSettingsDialog({
+const WidgetSettingsDialog = ({
   open,
   onOpenChange,
   widget,
@@ -436,7 +466,7 @@ function WidgetSettingsDialog({
   widget: Widget;
   config: WidgetConfig;
   defaultTitle: string;
-}) {
+}) => {
   const { id: book } = useBook();
   const update = useBookMutation(book, "update_widget");
   const spec = specOf(widget.type);
@@ -444,6 +474,7 @@ function WidgetSettingsDialog({
   const settings = settingsOf(config);
   const text = settings as MarkdownMeta;
   const fields = spec?.fields ?? [];
+
   const initial = () => ({
     title: config.title ?? "",
     fontSize: String(config.presentation.fontSize ?? spec?.fontSize ?? ""),
@@ -453,12 +484,20 @@ function WidgetSettingsDialog({
       fields.map((field) => [field.key, String(settings[field.key] ?? field.default)]),
     ),
   });
+
   const [draft, setDraft] = useState(initial);
-  const set = (change: Partial<ReturnType<typeof initial>>) =>
+
+  const set = (change: Partial<ReturnType<typeof initial>>) => {
     setDraft((current) => ({ ...current, ...change }));
+  };
+
   const save = () => {
     const presentation = { ...config.presentation };
-    if (spec?.fontSize !== undefined) presentation.fontSize = Number(draft.fontSize);
+
+    if (spec?.fontSize !== undefined) {
+      presentation.fontSize = Number(draft.fontSize);
+    }
+
     update.mutate({
       id: widget.id,
       config: {
@@ -476,15 +515,19 @@ function WidgetSettingsDialog({
               },
             }
           : {}),
-      } as WidgetConfig,
+      },
     });
     onOpenChange(false);
   };
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (next) setDraft(initial());
+        if (next) {
+          setDraft(initial());
+        }
+
         onOpenChange(next);
       }}
     >
@@ -506,7 +549,9 @@ function WidgetSettingsDialog({
                   autoFocus
                   placeholder={defaultTitle}
                   value={draft.title}
-                  onChange={(event) => set({ title: event.target.value })}
+                  onChange={(event) => {
+                    set({ title: event.target.value });
+                  }}
                 />
               </Field>
             )}
@@ -520,9 +565,9 @@ function WidgetSettingsDialog({
                   max={field.max}
                   step={1}
                   value={draft.fields[field.key]}
-                  onChange={(event) =>
-                    set({ fields: { ...draft.fields, [field.key]: event.target.value } })
-                  }
+                  onChange={(event) => {
+                    set({ fields: { ...draft.fields, [field.key]: event.target.value } });
+                  }}
                 />
               </Field>
             ))}
@@ -534,7 +579,9 @@ function WidgetSettingsDialog({
                   className="min-w-20"
                   items={FONT_SIZES}
                   value={draft.fontSize}
-                  onChange={(fontSize) => set({ fontSize })}
+                  onChange={(fontSize) => {
+                    set({ fontSize });
+                  }}
                 />
               </div>
             )}
@@ -544,7 +591,9 @@ function WidgetSettingsDialog({
                   aria-label="Markdown"
                   className="min-h-48 font-mono text-xs"
                   value={draft.content}
-                  onChange={(event) => set({ content: event.target.value })}
+                  onChange={(event) => {
+                    set({ content: event.target.value });
+                  }}
                 />
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   Align
@@ -556,7 +605,9 @@ function WidgetSettingsDialog({
                       { value: "right", label: "Right" },
                     ]}
                     value={draft.align}
-                    onChange={(align) => set({ align })}
+                    onChange={(align) => {
+                      set({ align });
+                    }}
                   />
                 </div>
               </>
@@ -570,9 +621,9 @@ function WidgetSettingsDialog({
       </DialogPopup>
     </Dialog>
   );
-}
+};
 
-export function RenameDialog({
+export const RenameDialog = ({
   open,
   onOpenChange,
   name,
@@ -584,13 +635,17 @@ export function RenameDialog({
   name: string;
   title: string;
   onSave: (name: string) => void;
-}) {
+}) => {
   const [text, setText] = useState(name);
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (next) setText(name);
+        if (next) {
+          setText(name);
+        }
+
         onOpenChange(next);
       }}
     >
@@ -598,7 +653,11 @@ export function RenameDialog({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (text.trim() === "") return;
+
+            if (text.trim() === "") {
+              return;
+            }
+
             onSave(text.trim());
             onOpenChange(false);
           }}
@@ -611,7 +670,9 @@ export function RenameDialog({
               autoFocus
               aria-label="Name"
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => {
+                setText(event.target.value);
+              }}
             />
           </DialogPanel>
           <DialogFooter>
@@ -622,4 +683,4 @@ export function RenameDialog({
       </DialogPopup>
     </Dialog>
   );
-}
+};

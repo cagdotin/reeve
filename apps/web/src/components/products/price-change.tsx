@@ -1,7 +1,6 @@
 import { cn } from "@reeve/ui/lib/utils";
 import { signedPercent } from "@/lib/products";
 
-/** How far a price moved: dearer is red, cheaper green. */
 export const PriceChange = ({
   percent,
   className,

@@ -11,30 +11,31 @@ import { scopeSearch } from "@/lib/account-scope";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import type { FacetValue } from "@/lib/facets";
-import { activityInput, type Check, type ViewName } from "@/lib/register";
+import { activityInput } from "@/lib/register";
+import type { Check, ViewName } from "@/lib/register";
 
 export interface RegisterTable {
   readonly filters: FacetValue;
   readonly month: string | undefined;
   readonly check: Check | undefined;
   readonly onFilters: (filters: FacetValue) => void;
-  readonly onMonth: (month: string | undefined) => void;
-  readonly onCheck: (check: Check | undefined) => void;
+  readonly onMonth: (month?: string) => void;
+  readonly onCheck: (check?: Check) => void;
 }
 
-function Figure({ label, amount, strong }: { label: string; amount: number; strong?: boolean }) {
-  return (
-    <div className="flex items-baseline gap-1.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd>
-        <Money amount={amount} className={strong ? "text-base font-medium" : "text-[13px]"} />
-      </dd>
-    </div>
-  );
-}
+const Figure = ({ label, amount, strong }: { label: string; amount: number; strong?: boolean }) => (
+  <div className="flex items-baseline gap-1.5">
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    <dd>
+      <Money
+        amount={amount}
+        className={strong === true ? "text-base font-medium" : "text-[13px]"}
+      />
+    </dd>
+  </div>
+);
 
-/** The scope's balances and reconciling in one line over the table; its open checks are page alerts. */
-export function AccountContext({
+export const AccountContext = ({
   param,
   view,
   account,
@@ -44,22 +45,29 @@ export function AccountContext({
   param: string;
   view: ViewName | null;
   account: Account | undefined;
-  /** The open accounts the page sums. */
-  accounts: ReadonlyArray<Account>;
+  accounts: readonly Account[];
   table: RegisterTable;
-}) {
+}) => {
   const { id: book, formatDay } = useBook();
+
   const activity = useQuery({
-    ...bookQuery(book, "account_activity", activityInput(param, 1, undefined)),
+    ...bookQuery(book, "account_activity", activityInput(param, 1)),
     enabled: view !== "uncategorized",
     placeholderData: keepPreviousData,
   }).data;
+
   const attention = useAttention(activity, { view, account, table });
-  if (view === "uncategorized") return null;
+
+  if (view === "uncategorized") {
+    return null;
+  }
+
   const sum = (key: "balance" | "cleared" | "uncleared") =>
     accounts.reduce((total, each) => total + each[key], 0);
+
   const missed = attention.items.find((item) => item.id === "missed");
   const lastReconciled = activity?.attention.lastReconciled ?? null;
+
   return (
     <>
       <AttentionAlerts
@@ -107,4 +115,4 @@ export function AccountContext({
       </dl>
     </>
   );
-}
+};

@@ -1,12 +1,12 @@
+// @effect-diagnostics asyncFunction:off -- startServer is the Promise API the desktop app, the CLI, the e2e fixtures and the landing screenshots start a server with.
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
-import { InvalidRequest } from "@reeve/contract";
-import { makeApi, Validation } from "@reeve/contract/api";
+import { InvalidRequest, RouteNotFound, wireError } from "@reeve/contract";
+import { makeApi, Validation, VERSION } from "@reeve/contract/api";
 import { availableCatalog } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
-import { VERSION } from "@reeve/contract/api";
 import { bankAutoSync, Books, removeServerInfo, writeServerInfo } from "@reeve/engine";
 import { httpLayer } from "@reeve/mcp";
-import { Cause, Effect, Exit, Layer, Scope } from "effect";
+import { Cause, Effect, Exit, FileSystem, Layer, Path, Predicate, Schema, Scope } from "effect";
 import {
   HttpMethod,
   HttpRouter,
@@ -15,22 +15,18 @@ import {
   HttpStaticServer,
 } from "effect/http";
 import { HttpApiBuilder, HttpApiMiddleware } from "effect/http-api";
-import { existsSync } from "node:fs";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- stopping closes every open connection on the Node server itself, since event streams never end on their own.
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { join } from "node:path";
 import { appLive } from "./app.ts";
 import { claimHome } from "./home-claim.ts";
-
-export { HomeTaken } from "./home-claim.ts";
 import { operationsLive } from "./operations.ts";
 import { receiptPhotoRoute } from "./receipt-photos.ts";
 
+export { HomeTaken } from "./home-claim.ts";
+
 export interface ServerOptions {
-  /** The reeve home, holding the books. */
   readonly home: string;
   readonly port?: number | undefined;
-  /** Built web app to serve at `/`. Without it only the API and MCP endpoints are served. */
   readonly webDir?: string | undefined;
 }
 
@@ -42,104 +38,129 @@ export interface RunningServer {
 
 export const DEFAULT_PORT = 4620;
 
-/** The only address the server listens on: reeve has no authentication. */
 const LOOPBACK = "127.0.0.1";
 
-/** A request that does not match its schema is an `InvalidRequest` saying why. */
-const ValidationLive = HttpApiMiddleware.layerSchemaErrorTransform(Validation, (error) =>
-  error.kind === "Body" || error.kind === "ResponseHeaders"
-    ? Effect.fail(error)
-    : Effect.fail(new InvalidRequest({ message: error.cause.message })),
+const ValidationLive = HttpApiMiddleware.layerSchemaErrorTransform(Validation, (issue) =>
+  issue.kind === "Body" || issue.kind === "ResponseHeaders"
+    ? Effect.fail(issue)
+    : Effect.fail(new InvalidRequest({ message: issue.cause.message })),
 );
 
-/** The API for the catalog's operations. */
 const apiLive = () => {
   const api = makeApi(availableCatalog());
+
   return HttpApiBuilder.layer(api, { openapiPath: "/api/openapi.json" }).pipe(
     Layer.provide([operationsLive(api), appLive(api)]),
     Layer.provide(ValidationLive),
   );
 };
 
-/**
- * An `/api` path no endpoint has is a JSON 404, never the web app. `HEAD` is left out, so the
- * router answers it as the `GET` of the same path without the body.
- */
+const encodeRouteNotFound = Schema.encodeSync(wireError(RouteNotFound));
+
+const encodeInvalidRequest = Schema.encodeSync(wireError(InvalidRequest));
+
+const invalidRequest = (message: string, status: number) =>
+  HttpServerResponse.jsonUnsafe(encodeInvalidRequest(new InvalidRequest({ message })), { status });
+
 const UnknownApiRoute = HttpRouter.addAll(
-  [...HttpMethod.all]
-    .filter((method) => method !== "HEAD")
-    .map((method) =>
-      HttpRouter.route(
-        method,
-        "/api/*",
-        Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
-          HttpServerResponse.jsonUnsafe(
-            { _tag: "RouteNotFound", message: `No route ${request.method} ${request.url}` },
-            { status: 404 },
+  [...HttpMethod.all].flatMap((method) =>
+    method === "HEAD"
+      ? []
+      : [
+          HttpRouter.route(
+            method,
+            "/api/*",
+            HttpServerRequest.HttpServerRequest.pipe(
+              Effect.map((request) =>
+                HttpServerResponse.jsonUnsafe(
+                  encodeRouteNotFound(
+                    new RouteNotFound({ route: `${request.method} ${request.url}` }),
+                  ),
+                  { status: 404 },
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
-    ),
+        ],
+  ),
 );
 
-/**
- * HttpApi answers a body of a content type its route does not take with a plain-text 415; this
- * sends it as the `{ _tag, message }` of every other error (docs/rules/boundaries.md).
- */
 const UnsupportedMediaTypeAsJson = HttpRouter.middleware(
   (httpEffect) =>
-    Effect.gen(function* () {
+    Effect.gen(function* unsupportedMediaTypeAsJson() {
       const response = yield* httpEffect;
-      if (response.status !== 415) return response;
+
+      if (response.status !== 415) {
+        return response;
+      }
+
       const request = yield* HttpServerRequest.HttpServerRequest;
-      return HttpServerResponse.jsonUnsafe(
-        {
-          _tag: "InvalidRequest",
-          message: `Unsupported content type ${request.headers["content-type"] ?? "(none)"}; send application/json`,
-        },
-        { status: 415 },
+
+      return invalidRequest(
+        `Unsupported content type ${request.headers["content-type"] ?? "(none)"}; send application/json`,
+        415,
       );
     }),
   { global: true },
 );
 
-const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/u;
 
-/**
- * A page that rebinds its domain to 127.0.0.1 is same-origin to the browser, and only its Host
- * gives it away (docs/rules/boundaries.md).
- */
 const LoopbackHostOnly = HttpRouter.middleware(
   (httpEffect) =>
-    Effect.gen(function* () {
+    Effect.gen(function* loopbackHostOnly() {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      if (LOOPBACK_HOST.test(request.headers["host"] ?? "")) return yield* httpEffect;
-      return HttpServerResponse.jsonUnsafe(
-        { _tag: "InvalidRequest", message: "reeve only answers requests to a loopback address" },
-        { status: 403 },
-      );
+
+      if (LOOPBACK_HOST.test(request.headers.host ?? "")) {
+        return yield* httpEffect;
+      }
+
+      return invalidRequest("reeve only answers requests to a loopback address", 403);
     }),
   { global: true },
 );
 
-/**
- * The built web app, with every path that is not a file answered by its `index.html`. A browser
- * revalidates each file, so after an update it never runs an `index.html` naming the old build's
- * scripts.
- */
 const webApp = (webDir: string | undefined) =>
-  webDir !== undefined && existsSync(join(webDir, "index.html"))
-    ? HttpStaticServer.layer({ root: webDir, spa: true, cacheControl: "no-cache" })
-    : Layer.empty;
+  Layer.unwrap(
+    Effect.gen(function* webAppIfBuilt() {
+      if (webDir === undefined) {
+        return Layer.empty;
+      }
+
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+
+      const built = yield* fs
+        .exists(path.join(webDir, "index.html"))
+        .pipe(Effect.orElseSucceed(() => false));
+
+      return built
+        ? HttpStaticServer.layer({ root: webDir, spa: true, cacheControl: "no-cache" })
+        : Layer.empty;
+    }),
+  );
 
 const failure = (cause: Cause.Cause<unknown>) => {
   const error = Cause.squash(cause);
-  // Callers look for the listen error's code, as EADDRINUSE.
+
   return error instanceof Error && error.cause instanceof Error ? error.cause : error;
+};
+
+const onDisk = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.orDie(effect));
+
+const portOf = (node: ReturnType<typeof createServer>): number => {
+  const address = node.address();
+
+  if (address === null || Predicate.isString(address)) {
+    throw new TypeError("The server does not listen on a TCP port");
+  }
+
+  return address.port;
 };
 
 export const startServer = async (options: ServerOptions): Promise<RunningServer> => {
   const node = createServer();
+
   const routes = Layer.mergeAll(
     apiLive(),
     httpLayer({ path: "/mcp" }),
@@ -150,6 +171,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     webApp(options.webDir),
     Layer.effectDiscard(Effect.forkScoped(bankAutoSync)),
   );
+
   const server = HttpRouter.serve(routes, {
     disableLogger: true,
     disableListenLog: true,
@@ -160,29 +182,33 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
       NodeHttpServer.layer(() => node, { host: LOOPBACK, port: options.port ?? DEFAULT_PORT }),
     ),
   );
+
   const release = claimHome(options.home);
   const scope = Scope.makeUnsafe();
   const started = await Effect.runPromiseExit(Layer.buildWithScope(server, scope));
+
   if (Exit.isFailure(started)) {
     release();
     throw failure(started.cause);
   }
 
-  const { port } = node.address() as AddressInfo;
-  const url = `http://${LOOPBACK}:${port}`;
+  const url = `http://${LOOPBACK}:${portOf(node)}`;
   const discovery = { url, pid: process.pid, version: VERSION };
-  const onDisk = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.orDie(effect));
+
   const stop = async () => {
-    // Open event streams never end on their own, so close every connection instead of waiting.
     node.close();
     node.closeAllConnections();
     await Effect.runPromise(Scope.close(scope, Exit.void));
     release();
   };
-  await onDisk(writeServerInfo(options.home, discovery)).catch(async (error: unknown) => {
+
+  try {
+    await onDisk(writeServerInfo(options.home, discovery));
+  } catch (error) {
     await stop();
     throw error;
-  });
+  }
+
   return {
     url,
     mcpUrl: `${url}/mcp`,

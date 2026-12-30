@@ -13,9 +13,10 @@ const UTILITIES = DESTINATIONS.filter(
   (destination) => destination.sidebar === true && destination.id !== "settings",
 );
 
-export function AppFooter() {
+export const AppFooter = () => {
   const { id: book } = useBook();
   const showShortcuts = useShowShortcuts();
+
   return (
     <footer className="flex h-9 shrink-0 items-center justify-between px-2 select-none">
       <nav aria-label="Utilities" className="flex items-center gap-1">
@@ -64,4 +65,4 @@ export function AppFooter() {
       <SyncStatus />
     </footer>
   );
-}
+};

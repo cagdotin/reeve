@@ -1,12 +1,9 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
+import type { KeyboardEvent } from "react";
 import { cn } from "@reeve/ui/lib/utils";
 import { useBook } from "@/lib/book";
 
-/**
- * An amount that reads as text and edits in place, as Actual's budget cells: click or focus to
- * type (arithmetic allowed), Enter or leaving saves, Escape cancels. Tab moves on as usual.
- */
-export function AmountInput({
+export const AmountInput = ({
   value,
   onCommit,
   className,
@@ -19,17 +16,22 @@ export function AmountInput({
   className?: string;
   label: string;
   disabled?: boolean;
-  /** Show nothing for zero until focused, as an empty budget cell. */
   zeroAsBlank?: boolean;
-}) {
+}) => {
   const { format, parse } = useBook();
   const [draft, setDraft] = useState<string | null>(null);
 
   const commit = () => {
-    if (draft === null) return;
+    if (draft === null) {
+      return;
+    }
+
     const amount = draft.trim() === "" ? 0 : parse(draft);
     setDraft(null);
-    if (amount !== null && amount !== value) onCommit(amount);
+
+    if (amount !== null && amount !== value) {
+      onCommit(amount);
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -55,11 +57,15 @@ export function AmountInput({
       onFocus={(event) => {
         setDraft(value === 0 ? "" : format(value));
         const input = event.currentTarget;
-        requestAnimationFrame(() => input.select());
+        requestAnimationFrame(() => {
+          input.select();
+        });
       }}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => {
+        setDraft(event.target.value);
+      }}
       onBlur={commit}
       onKeyDown={onKeyDown}
     />
   );
-}
+};

@@ -10,19 +10,16 @@ import {
   StatStrip,
 } from "@/components/insights/stat-strip";
 import { useBook } from "@/lib/book";
-import { sameFilters, type FacetValue } from "@/lib/facets";
-import {
-  attentionItems,
-  CATEGORY_FILTER,
-  topCategories,
-  topProducts,
-  type ProductCheck,
-} from "@/lib/products";
-import { PriceMovers, type CompareTo } from "./price-movers";
+import { sameFilters } from "@/lib/facets";
+import type { FacetValue } from "@/lib/facets";
+import { attentionItems, CATEGORY_FILTER, topCategories, topProducts } from "@/lib/products";
+import type { ProductCheck } from "@/lib/products";
+import { PriceMovers } from "./price-movers";
+import type { CompareTo } from "./price-movers";
 
 export type ProductView = "unassigned" | "changes" | null;
 
-function ProductSummary({
+const ProductSummary = ({
   overview,
   view,
   allClear,
@@ -32,11 +29,12 @@ function ProductSummary({
   view: ProductView;
   allClear: number | null;
   onView: (view: ProductView) => void;
-}) {
+}) => {
   const { format } = useBook();
   const { summary, movers, attention } = overview;
   const moved = movers.dearerCount + movers.cheaperCount;
   const inProducts = summary.spent - summary.unassignedSpent;
+
   return (
     <StatStrip columns={allClear === null ? "@2xl:grid-cols-4" : "@2xl:grid-cols-5"}>
       <div
@@ -73,7 +71,9 @@ function ProductSummary({
         title="Products whose latest price moved 1% or more. Lists them in the table."
         active={view === "changes"}
         disabled={moved === 0}
-        onClick={() => onView(view === "changes" ? null : "changes")}
+        onClick={() => {
+          onView(view === "changes" ? null : "changes");
+        }}
       >
         <StatBody
           label="Price movers"
@@ -86,7 +86,9 @@ function ProductSummary({
         title={`Across the book, whatever the range. ${format(summary.unassignedSpent)} of them in this range.`}
         active={view === "unassigned"}
         disabled={attention.unassigned === 0 && view !== "unassigned"}
-        onClick={() => onView(view === "unassigned" ? null : "unassigned")}
+        onClick={() => {
+          onView(view === "unassigned" ? null : "unassigned");
+        }}
       >
         <StatBody
           label="Unassigned"
@@ -97,10 +99,9 @@ function ProductSummary({
       {allClear !== null && <StatAllClear count={allClear} />}
     </StatStrip>
   );
-}
+};
 
-/** Everything above the table, which scrolls away under the filters. */
-export function ProductInsights({
+export const ProductInsights = ({
   overview,
   rows,
   since,
@@ -116,7 +117,7 @@ export function ProductInsights({
   onFilters,
 }: {
   overview: ProductOverview;
-  rows: ReadonlyArray<ProductActivity>;
+  rows: readonly ProductActivity[];
   since: string | undefined;
   view: ProductView;
   namedOnly: boolean;
@@ -128,16 +129,18 @@ export function ProductInsights({
   onCheck: (check: ProductCheck) => void;
   onProduct: (name: string) => void;
   onFilters: (filters: FacetValue) => void;
-}) {
+}) => {
   const { format, formatDay } = useBook();
   const checks = attentionItems(overview.attention);
   const open = checks.some((item) => item.count > 0);
   const top = topProducts(rows);
   const ranked = topCategories(overview.categories);
+
   const isActive = (check: ProductCheck) =>
-    check.view !== undefined
-      ? view === "unassigned" && namedOnly === (check.view === "named")
-      : view !== "unassigned" && sameFilters(filters, check.filters ?? {});
+    check.view === undefined
+      ? view !== "unassigned" && sameFilters(filters, check.filters ?? {})
+      : view === "unassigned" && namedOnly === (check.view === "named");
+
   return (
     <InsightPanel>
       <ProductSummary
@@ -179,7 +182,9 @@ export function ProductInsights({
                     </>
                   ),
                   active: query === row.name,
-                  onClick: () => onProduct(row.name),
+                  onClick: () => {
+                    onProduct(row.name);
+                  },
                 }))}
               />
             )}
@@ -194,6 +199,7 @@ export function ProductInsights({
                 bars={ranked.map((category) => {
                   const next = CATEGORY_FILTER(category.id);
                   const active = sameFilters(filters, next);
+
                   return {
                     id: category.id ?? "none",
                     label: category.name,
@@ -205,7 +211,9 @@ export function ProductInsights({
                         ? `${category.lines} lines`
                         : `${category.lines} lines, ${format(category.previousSpent)} in the period before`,
                     active,
-                    onClick: () => onFilters(active ? {} : next),
+                    onClick: () => {
+                      onFilters(active ? {} : next);
+                    },
                   };
                 })}
               />
@@ -215,4 +223,4 @@ export function ProductInsights({
       </div>
     </InsightPanel>
   );
-}
+};

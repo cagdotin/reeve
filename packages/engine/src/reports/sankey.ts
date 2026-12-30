@@ -1,4 +1,4 @@
-/** Actual's Sankey report: where money came from and went, spent or budgeted, over a range. */
+import { Predicate } from "effect";
 import type { SankeyReport, TimeFrameMode } from "./types.ts";
 import type { MonthResult } from "@reeve/contract/rules";
 import {
@@ -14,55 +14,57 @@ import {
 } from "@reeve/contract/rules";
 import type { Book } from "../book.ts";
 import { computeMonths } from "../budget/view.ts";
-import { categoryRows, type CategoryRow } from "./context.ts";
+import { categoryRows } from "./context.ts";
+import type { CategoryRow } from "./context.ts";
 import { resolveTimeFrame } from "./dates.ts";
-import {
-  allOf,
-  queryLines,
-  sqlOf,
-  transactionBounds,
-  whereOf,
-  type Condition,
-  type ConditionsOp,
-} from "./lines.ts";
+import { allOf, queryLines, sqlOf, transactionBounds, whereOf } from "./lines.ts";
+import type { Condition, ConditionsOp } from "./lines.ts";
 import {
   aggregateTransferPairs,
   buildSankeyData,
   createBudgetGraph,
   createTransactionsGraph,
   SpecialNodeKeys,
-  type CategoryEntry,
-  type CategoryGroupOrder,
-  type GraphLayer,
-  type SortMode,
 } from "./sankey-graph.ts";
+import type { CategoryEntry, CategoryGroupOrder, GraphLayer, SortMode } from "./sankey-graph.ts";
+import { defined } from "../defined.ts";
 
 export type SankeyView = "spent" | "budgeted";
 
-/** Where opening balances flow from in the spent view, as Actual's "Starting Balances" category. */
 const STARTING_BALANCES = "starting_balances";
-/** Money the budget counts as income without an income category, in the budgeted view. */
+
 const OTHER_INCOME = "other_income";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 const monthLabel = (month: string) =>
   `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 
-/** A month range moved inside the months that have transactions (Actual's `boundMonthRange`). */
 export const boundMonthRange = (
   earliest: string,
   latest: string,
   start: string,
   end: string,
 ): [string, string] => {
-  const bound = (month: string) => (month < earliest ? earliest : month > latest ? latest : month);
+  const bound = (month: string) => {
+    if (month < earliest) {
+      return earliest;
+    }
+
+    if (month > latest) {
+      return latest;
+    }
+
+    return month;
+  };
+
   const from = bound(start);
   const to = bound(end);
+
   return [from, to < from ? from : to];
 };
 
-/** The layers each view offers: the budget column only when budgeted, payees only when spent. */
-export const availableLayers = (view: SankeyView): Array<GraphLayer> =>
+export const availableLayers = (view: SankeyView): GraphLayer[] =>
   (["payee", "income_category", "account", "budget", "category_group", "category"] as const).filter(
     (layer) => (view === "budgeted" ? layer !== "payee" : layer !== "budget"),
   );
@@ -81,59 +83,85 @@ interface BudgetGroup {
   readonly id: string;
   readonly name: string;
   readonly isIncome: boolean;
-  readonly categories: ReadonlyArray<BudgetCategory>;
+  readonly categories: readonly BudgetCategory[];
 }
 
 const matchesString = (id: string, name: string, condition: Condition): boolean => {
   const { op, value } = condition;
+
   switch (op) {
-    case "is":
+    case "is": {
       return id === value;
-    case "isNot":
+    }
+
+    case "isNot": {
       return id !== value;
-    case "oneOf":
+    }
+
+    case "oneOf": {
       return Array.isArray(value) && value.includes(id);
-    case "notOneOf":
+    }
+
+    case "notOneOf": {
       return !Array.isArray(value) || !value.includes(id);
-    case "contains":
-      return typeof value === "string" && name.toLowerCase().includes(value.toLowerCase());
-    case "doesNotContain":
-      return typeof value === "string" && !name.toLowerCase().includes(value.toLowerCase());
+    }
+
+    case "contains": {
+      return Predicate.isString(value) && name.toLowerCase().includes(value.toLowerCase());
+    }
+
+    case "doesNotContain": {
+      return Predicate.isString(value) && !name.toLowerCase().includes(value.toLowerCase());
+    }
+
     case "matches": {
-      if (typeof value !== "string" || value.length > 256) return false;
+      if (!Predicate.isString(value) || value.length > 256) {
+        return false;
+      }
+
       try {
         const regex =
           value.startsWith("/") && value.lastIndexOf("/") > 0
-            ? new RegExp(value.slice(1, value.lastIndexOf("/")), "i")
-            : new RegExp(value, "i");
+            ? // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
+              new RegExp(value.slice(1, value.lastIndexOf("/")), "i")
+            : // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
+              new RegExp(value, "i");
+
         return regex.test(name);
       } catch {
         return false;
       }
     }
-    default:
+
+    default: {
       return false;
+    }
   }
 };
 
-/**
- * The budget's groups and categories the category conditions keep (Actual's
- * `filterCategoryGroups`); the budgeted view reads no transactions, so other conditions do not apply.
- */
 export const filterCategoryGroups = <G extends BudgetGroup>(
-  groups: ReadonlyArray<G>,
-  conditions: ReadonlyArray<Condition>,
+  groups: readonly G[],
+  conditions: readonly Condition[],
   op: ConditionsOp,
-): Array<G> => {
+): G[] => {
   const byCategory = conditions.filter((condition) => condition.field === "category");
   const byGroup = conditions.filter((condition) => condition.field === "category_group");
-  if (byCategory.length === 0 && byGroup.length === 0) return [...groups];
+
+  if (byCategory.length === 0 && byGroup.length === 0) {
+    return [...groups];
+  }
+
   const keeps = (category: BudgetCategory, group: G) => {
     const cat = (condition: Condition) => matchesString(category.id, category.name, condition);
     const grp = (condition: Condition) => matchesString(group.id, group.name, condition);
-    if (op === "or") return byCategory.some(cat) || byGroup.some(grp);
+
+    if (op === "or") {
+      return byCategory.some(cat) || byGroup.some(grp);
+    }
+
     return byCategory.every(cat) && byGroup.every(grp);
   };
+
   return groups
     .map((group) => ({
       ...group,
@@ -142,11 +170,11 @@ export const filterCategoryGroups = <G extends BudgetGroup>(
     .filter((group) => group.categories.length > 0);
 };
 
-const groupsOf = (rows: ReadonlyArray<CategoryRow>): Array<BudgetGroup> =>
+const groupsOf = (rows: readonly CategoryRow[]): BudgetGroup[] =>
   [...Map.groupBy(rows, (row) => row.group_id).values()].map((own) => ({
-    id: own[0]!.group_id,
-    name: own[0]!.group_name,
-    isIncome: own[0]!.is_income === 1,
+    id: defined(own[0]).group_id,
+    name: defined(own[0]).group_name,
+    isIncome: defined(own[0]).is_income === 1,
     categories: own.map((row) => ({ id: row.id, name: row.name })),
   }));
 
@@ -154,38 +182,50 @@ const budgetedEntries = (
   book: Book,
   start: string,
   end: string,
-  rows: ReadonlyArray<CategoryRow>,
-  conditions: ReadonlyArray<Condition>,
+  rows: readonly CategoryRow[],
+  conditions: readonly Condition[],
   op: ConditionsOp,
 ) => {
   const computed = computeMonths(book, nextMonth(end));
   const months = monthRange(start, end).map((month) => computed.months.get(month));
+
   const envelope = (result: MonthResult | undefined) =>
     result?.summary.type === "envelope" ? result.summary : undefined;
 
   const totals = new Map<string, { budgeted: number; spent: number }>();
   let otherIncome = 0;
   const incomeIds = new Set(rows.filter((row) => row.is_income === 1).map((row) => row.id));
+
   for (const result of months) {
-    if (result === undefined) continue;
+    if (result === undefined) {
+      continue;
+    }
+
     let categoryIncome = 0;
+
     for (const row of result.categories) {
       const total = totals.get(row.id) ?? { budgeted: 0, spent: 0 };
       totals.set(row.id, {
         budgeted: total.budgeted + row.budgeted,
         spent: total.spent + row.spent,
       });
-      if (incomeIds.has(row.id)) categoryIncome += row.spent;
+
+      if (incomeIds.has(row.id)) {
+        categoryIncome += row.spent;
+      }
     }
+
     otherIncome += result.summary.income - categoryIncome;
   }
 
   const filtered = filterCategoryGroups(groupsOf(rows), conditions, op);
-  const data: Array<CategoryEntry> = filtered
+
+  const data: CategoryEntry[] = filtered
     .flatMap((group) =>
       group.categories.map((category) => {
         const total = totals.get(category.id) ?? { budgeted: 0, spent: 0 };
         const value = group.isIncome ? total.spent : total.budgeted;
+
         return {
           categoryGroup: group.name,
           categoryGroupId: group.id,
@@ -198,10 +238,12 @@ const budgetedEntries = (
       }),
     )
     .filter((entry) => entry.value !== 0);
+
   const categoryFilters = conditions.some(
     (condition) => condition.field === "category" || condition.field === "category_group",
   );
-  if (otherIncome !== 0 && !categoryFilters)
+
+  if (otherIncome !== 0 && !categoryFilters) {
     data.push({
       categoryGroup: "Income",
       categoryGroupId: OTHER_INCOME,
@@ -211,9 +253,11 @@ const budgetedEntries = (
       isNegative: otherIncome < 0,
       value: otherIncome,
     });
+  }
 
   const toBudget = envelope(months.at(-1))?.toBudget ?? 0;
   const next = envelope(computed.months.get(nextMonth(end)));
+
   return {
     data,
     aggregated: {
@@ -234,17 +278,19 @@ const spentEntries = (
   book: Book,
   start: string,
   end: string,
-  rows: ReadonlyArray<CategoryRow>,
-  conditions: ReadonlyArray<Condition>,
+  rows: readonly CategoryRow[],
+  conditions: readonly Condition[],
   op: ConditionsOp,
   groupAccounts: boolean,
-): Array<CategoryEntry> => {
+): CategoryEntry[] => {
   const filters = whereOf(conditions, op);
+
   const inRange = sqlOf(
     "l.date >= ? AND l.date <= ?",
     dayToInt(firstDay(start)),
     dayToInt(lastDay(end)),
   );
+
   const amounts = queryLines<{
     category_id: string | null;
     account_id: string;
@@ -265,28 +311,40 @@ const spentEntries = (
     ),
     "GROUP BY 1, l.account_id, l.payee_id",
   );
+
   const byId = new Map(rows.map((row) => [row.id, row]));
+
   const sums = new Map<
     string,
     { row: (typeof amounts)[number]; category: CategoryRow | undefined; amount: number }
   >();
+
   for (const row of amounts) {
     const category = byId.get(row.category_id ?? "");
-    if (category === undefined && row.category_id !== STARTING_BALANCES) continue;
+
+    if (category === undefined && row.category_id !== STARTING_BALANCES) {
+      continue;
+    }
+
     const isIncome = category === undefined || category.is_income === 1;
-    // Actual groups expense categories by account alone, income ones by account and payee.
     const key = [row.category_id, row.account_id, isIncome ? (row.payee_id ?? "") : ""].join("|");
     const sum = sums.get(key);
-    if (sum === undefined) sums.set(key, { row, category, amount: row.amount });
-    else sum.amount += row.amount;
+
+    if (sum === undefined) {
+      sums.set(key, { row, category, amount: row.amount });
+    } else {
+      sum.amount += row.amount;
+    }
   }
+
   const entries = [...sums.values()].map(({ row, category, amount }): CategoryEntry => {
     const opening = category === undefined;
+
     return {
       categoryGroup: category?.group_name ?? "Income",
       categoryGroupId: category?.group_id ?? STARTING_BALANCES,
       category: category?.name ?? "Starting Balances",
-      categoryId: row.category_id!,
+      categoryId: defined(row.category_id),
       value: Math.abs(amount),
       isIncome: opening || category.is_income === 1,
       isNegative: amount < 0,
@@ -296,8 +354,9 @@ const spentEntries = (
       payeeName: row.payee_name ?? (opening ? "Starting Balance" : ""),
     };
   });
-  // Actual walks the budget's categories in order, each with its rows.
+
   const order = new Map([...rows.map((row) => row.id), STARTING_BALANCES].map((id, i) => [id, i]));
+
   return entries.toSorted(
     (a, b) => (order.get(a.categoryId) ?? 0) - (order.get(b.categoryId) ?? 0),
   );
@@ -307,7 +366,7 @@ const transfers = (
   book: Book,
   start: string,
   end: string,
-  conditions: ReadonlyArray<Condition>,
+  conditions: readonly Condition[],
   op: ConditionsOp,
 ) =>
   aggregateTransferPairs(
@@ -348,25 +407,28 @@ export interface SankeyInput {
   readonly showTransfers?: boolean;
   readonly layerFrom?: GraphLayer;
   readonly layerTo?: GraphLayer;
-  readonly conditions?: ReadonlyArray<Condition>;
+  readonly conditions?: readonly Condition[];
   readonly conditionsOp?: ConditionsOp;
 }
 
 export const sankeyReport = (book: Book, input: SankeyInput): SankeyReport => {
   const view = input.view ?? "spent";
   const { earliest, latest } = transactionBounds(book);
+
   const range = resolveTimeFrame(
     input.start,
     input.end,
     input.mode ?? "static",
     latest === null ? null : intToDay(latest),
   );
+
   const [start, end] = boundMonthRange(
     monthOf(earliest === null ? today() : intToDay(earliest)),
     monthOf(latest === null ? today() : intToDay(latest)),
     monthOf(range.start),
     monthOf(range.end),
   );
+
   const conditions = input.conditions ?? [];
   const op = input.conditionsOp ?? "and";
   const groupAccounts = input.groupAccounts ?? false;
@@ -379,22 +441,26 @@ export const sankeyReport = (book: Book, input: SankeyInput): SankeyReport => {
         )
       : createTransactionsGraph(
           spentEntries(book, start, end, rows, conditions, op, groupAccounts),
-          input.showTransfers ? transfers(book, start, end, conditions, op) : [],
+          input.showTransfers === true ? transfers(book, start, end, conditions, op) : [],
           groupAccounts,
         );
 
   const layers = availableLayers(view);
   const fallback = defaultLayerRange(view);
+
   const from =
     input.layerFrom !== undefined && layers.includes(input.layerFrom)
       ? input.layerFrom
       : fallback.from;
+
   const to =
     input.layerTo !== undefined && layers.includes(input.layerTo) ? input.layerTo : fallback.to;
+
   const [layerFrom, layerTo] =
     layers.indexOf(from) < layers.indexOf(to) ? [from, to] : [fallback.from, fallback.to];
 
-  const order: Array<CategoryGroupOrder> = groupsOf(rows);
+  const order: CategoryGroupOrder[] = groupsOf(rows);
+
   const data = buildSankeyData(
     graph,
     Math.max(1, input.topN ?? 15),
@@ -403,5 +469,6 @@ export const sankeyReport = (book: Book, input: SankeyInput): SankeyReport => {
     layerFrom,
     layerTo,
   );
+
   return { start, end, view, layerFrom, layerTo, ...data };
 };

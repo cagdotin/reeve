@@ -11,7 +11,6 @@ const SUGGESTED = [
 
 const mark = assetUrl("svg/mark.svg");
 
-/** The mark as a stencil, to show it filled with what it should not be. */
 const stencil = (background: string): CSSProperties => ({
   background,
   width: 96,
@@ -25,7 +24,7 @@ const Mark = ({ style }: { style?: CSSProperties }) => (
   <img src={mark} alt="" className="h-20 w-auto" {...(style ? { style } : {})} />
 );
 
-const AVOID: ReadonlyArray<{ text: string; example: ReactNode }> = [
+const AVOID: readonly { text: string; example: ReactNode }[] = [
   {
     text: "Stretching or squeezing the mark.",
     example: <Mark style={{ transform: "scaleX(1.5)" }} />,
@@ -70,78 +69,74 @@ const AVOID: ReadonlyArray<{ text: string; example: ReactNode }> = [
   },
 ];
 
-export function BestPractices() {
-  return (
-    <>
-      <h3 className="mt-6 text-[15px] font-semibold">Suggested usage</h3>
-      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-muted-foreground">
-        {SUGGESTED.map((text) => (
-          <li key={text} className="flex items-center gap-1.5">
-            <CircleCheckIcon className="size-4 shrink-0 text-(--ink)" />
-            {text}
-          </li>
-        ))}
-      </ul>
-      <h3 className="mt-9 text-[15px] font-semibold">Things to avoid</h3>
-      <ul className="mt-3 grid grid-cols-4 gap-x-3 gap-y-4 max-lg:grid-cols-2">
-        {AVOID.map((item) => (
-          <li key={item.text}>
-            <div
-              className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border"
-              style={{ backgroundColor: PARCHMENT, color: FOREST }}
+export const BestPractices = () => (
+  <>
+    <h3 className="mt-6 text-[15px] font-semibold">Suggested usage</h3>
+    <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-muted-foreground">
+      {SUGGESTED.map((text) => (
+        <li key={text} className="flex items-center gap-1.5">
+          <CircleCheckIcon className="size-4 shrink-0 text-(--ink)" />
+          {text}
+        </li>
+      ))}
+    </ul>
+    <h3 className="mt-9 text-[15px] font-semibold">Things to avoid</h3>
+    <ul className="mt-3 grid grid-cols-4 gap-x-3 gap-y-4 max-lg:grid-cols-2">
+      {AVOID.map((item) => (
+        <li key={item.text}>
+          <div
+            className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border"
+            style={{ backgroundColor: PARCHMENT, color: FOREST }}
+          >
+            {item.example}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 100 100"
+              className="pointer-events-none absolute inset-0 size-full"
             >
-              {item.example}
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 100 100"
-                className="pointer-events-none absolute inset-0 size-full"
-              >
-                <line x1="10" y1="90" x2="90" y2="10" stroke="#C4512F" strokeWidth="1" />
-              </svg>
-            </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">{item.text}</p>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
+              <line x1="10" y1="90" x2="90" y2="10" stroke="#C4512F" strokeWidth="1" />
+            </svg>
+          </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">{item.text}</p>
+        </li>
+      ))}
+    </ul>
+  </>
+);
 
-export function InUse() {
-  return (
-    <div className="my-6 grid grid-cols-2 gap-3 max-md:grid-cols-1">
-      <figure className="col-span-2 m-0 overflow-hidden rounded-xl border max-md:col-span-1">
-        <img src={assetUrl("png/social-card.png")} alt="reeve's link preview" className="w-full" />
-      </figure>
-      <figure
-        aria-label="A browser tab"
-        className="m-0 rounded-xl border p-5"
-        style={{ backgroundColor: "#E9E7DB" }}
+export const InUse = () => (
+  <div className="my-6 grid grid-cols-2 gap-3 max-md:grid-cols-1">
+    <figure className="col-span-2 m-0 overflow-hidden rounded-xl border max-md:col-span-1">
+      <img src={assetUrl("png/social-card.png")} alt="reeve's link preview" className="w-full" />
+    </figure>
+    <figure
+      aria-label="A browser tab"
+      className="m-0 rounded-xl border p-5"
+      style={{ backgroundColor: "#E9E7DB" }}
+    >
+      <div
+        className="flex w-fit max-w-full items-center gap-2 rounded-t-lg px-3 py-2 text-[13px]"
+        style={{ backgroundColor: PARCHMENT, color: FOREST }}
       >
-        <div
-          className="flex w-fit max-w-full items-center gap-2 rounded-t-lg px-3 py-2 text-[13px]"
-          style={{ backgroundColor: PARCHMENT, color: FOREST }}
-        >
-          <img src={assetUrl("png/icon-light-32.png")} alt="" className="size-4" />
-          reeve – Budget
-        </div>
-        <div className="h-16 rounded-b-lg rounded-tr-lg" style={{ backgroundColor: PARCHMENT }} />
-      </figure>
-      <figure
-        aria-label="The command line"
-        className="m-0 rounded-xl p-5 font-mono text-xs leading-relaxed"
-        style={{ backgroundColor: FOREST, color: PARCHMENT }}
-      >
-        <div>
-          <span style={{ color: SAGE }}>$</span> reeve budget show
-        </div>
-        <div>
-          <span style={{ color: SAGE }}>$</span> reeve reports net-worth
-        </div>
-        <div>
-          <span style={{ color: SAGE }}>$</span> reeve mcp
-        </div>
-      </figure>
-    </div>
-  );
-}
+        <img src={assetUrl("png/icon-light-32.png")} alt="" className="size-4" />
+        reeve – Budget
+      </div>
+      <div className="h-16 rounded-b-lg rounded-tr-lg" style={{ backgroundColor: PARCHMENT }} />
+    </figure>
+    <figure
+      aria-label="The command line"
+      className="m-0 rounded-xl p-5 font-mono text-xs leading-relaxed"
+      style={{ backgroundColor: FOREST, color: PARCHMENT }}
+    >
+      <div>
+        <span style={{ color: SAGE }}>$</span> reeve budget show
+      </div>
+      <div>
+        <span style={{ color: SAGE }}>$</span> reeve reports net-worth
+      </div>
+      <div>
+        <span style={{ color: SAGE }}>$</span> reeve mcp
+      </div>
+    </figure>
+  </div>
+);

@@ -1,11 +1,9 @@
 import { createContext, useContext } from "react";
 
-/** Opens or closes the window's command palette. */
-export const CommandsContext = createContext<(open: boolean) => void>(() => {});
+export const CommandsContext = createContext<(open: boolean) => void>((): void => undefined);
 
 export const useCommands = () => useContext(CommandsContext);
 
-/** Opens the cheat sheet of shortcuts. */
-export const ShortcutsContext = createContext<() => void>(() => {});
+export const ShortcutsContext = createContext<() => void>((): void => undefined);
 
 export const useShowShortcuts = () => useContext(ShortcutsContext);

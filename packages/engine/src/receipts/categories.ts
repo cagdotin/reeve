@@ -1,28 +1,27 @@
-/**
- * Item categories: what things are (Dairy, Produce, Cleaning), a tree of any depth apart from the
- * budget's categories. Each may name a default budget category, which its subtree inherits.
- */
 import { eq, inArray, isNull } from "drizzle-orm";
-import { invalid, newId, notFound, type Book } from "../book.ts";
+import { invalid, newId, notFound } from "../book.ts";
+import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import { categoryRow } from "../ledger/categories.ts";
 import { reorder } from "../ledger/accounts.ts";
 import { itemBudgetCategory, itemSubtree, loadContext } from "./context.ts";
 import * as r from "./schema.ts";
 import type { ItemCategory } from "./types.ts";
+import { nowMillis } from "../clock.ts";
 
 type Row = typeof r.itemCategories.$inferSelect;
 
-/** Every item category in tree order: each followed by its children, siblings by sort order. */
-export const listItemCategories = (book: Book): Array<ItemCategory> => {
+export const listItemCategories = (book: Book): ItemCategory[] => {
   const context = loadContext(book);
   const rows = [...context.itemCategories.values()];
+
   const children = Map.groupBy(
     rows.toSorted((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
     (row) =>
       row.parentId !== null && context.itemCategories.has(row.parentId) ? row.parentId : null,
   );
-  const visit = (parent: string | null, depth: number): Array<ItemCategory> =>
+
+  const visit = (parent: string | null, depth: number): ItemCategory[] =>
     (children.get(parent) ?? []).flatMap((row) => [
       {
         id: row.id,
@@ -36,6 +35,7 @@ export const listItemCategories = (book: Book): Array<ItemCategory> => {
       },
       ...visit(row.id, depth + 1),
     ]);
+
   return visit(null, 0);
 };
 
@@ -46,9 +46,10 @@ export const itemCategoryRow = (db: Db, id: string): Row =>
 const findItemCategory = (book: Book, id: string): ItemCategory =>
   listItemCategories(book).find((category) => category.id === id) ?? notFound("item category", id);
 
-/** Throws unless `id` is a budget category (an expense or income category). */
 export const checkBudgetCategory = (db: Db, id: string | null | undefined) => {
-  if (id !== undefined && id !== null) categoryRow(db, id);
+  if (id !== undefined && id !== null) {
+    categoryRow(db, id);
+  }
 };
 
 const siblingIds = (db: Db, parentId: string | null) =>
@@ -64,14 +65,14 @@ const siblingIds = (db: Db, parentId: string | null) =>
     .toSorted((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
     .map((row) => row.id);
 
-const renumber = (db: Db, ids: ReadonlyArray<string>) =>
-  ids.forEach((id, index) =>
-    db
-      .update(r.itemCategories)
+const renumber = (db: Db, ids: readonly string[]) => {
+  for (const [index, id] of ids.entries()) {
+    db.update(r.itemCategories)
       .set({ sortOrder: index + 1 })
       .where(eq(r.itemCategories.id, id))
-      .run(),
-  );
+      .run();
+  }
+};
 
 export const createItemCategory = (
   book: Book,
@@ -83,9 +84,17 @@ export const createItemCategory = (
   },
 ): ItemCategory => {
   const name = input.name.trim();
-  if (name === "") invalid("An item category needs a name");
+
+  if (name === "") {
+    invalid("An item category needs a name");
+  }
+
   const parentId = input.parentId ?? null;
-  if (parentId !== null) itemCategoryRow(book.db, parentId);
+
+  if (parentId !== null) {
+    itemCategoryRow(book.db, parentId);
+  }
+
   checkBudgetCategory(book.db, input.budgetCategoryId);
   const id = newId();
   book.db
@@ -95,10 +104,11 @@ export const createItemCategory = (
       name,
       parentId,
       budgetCategoryId: input.budgetCategoryId ?? null,
-      createdAt: Date.now(),
+      createdAt: nowMillis(),
     })
     .run();
   renumber(book.db, reorder(siblingIds(book.db, parentId), id, input.before));
+
   return findItemCategory(book, id);
 };
 
@@ -113,17 +123,28 @@ export const updateItemCategory = (
 ): ItemCategory => {
   itemCategoryRow(book.db, input.id);
   const change: Partial<Row> = {};
+
   if (input.name !== undefined) {
-    if (input.name.trim() === "") invalid("An item category needs a name");
+    if (input.name.trim() === "") {
+      invalid("An item category needs a name");
+    }
+
     change.name = input.name.trim();
   }
-  if (input.hidden !== undefined) change.hidden = input.hidden;
+
+  if (input.hidden !== undefined) {
+    change.hidden = input.hidden;
+  }
+
   if (input.budgetCategoryId !== undefined) {
     checkBudgetCategory(book.db, input.budgetCategoryId);
     change.budgetCategoryId = input.budgetCategoryId;
   }
-  if (Object.keys(change).length > 0)
+
+  if (Object.keys(change).length > 0) {
     book.db.update(r.itemCategories).set(change).where(eq(r.itemCategories.id, input.id)).run();
+  }
+
   return findItemCategory(book, input.id);
 };
 
@@ -134,31 +155,37 @@ export const moveItemCategory = (
     readonly parentId?: string | null;
     readonly before?: string | null;
   },
-): Array<ItemCategory> => {
+): ItemCategory[] => {
   const row = itemCategoryRow(book.db, input.id);
+
   const parentId =
-    input.parentId !== undefined
-      ? input.parentId
-      : input.before !== undefined && input.before !== null
+    input.parentId === undefined
+      ? input.before !== undefined && input.before !== null
         ? itemCategoryRow(book.db, input.before).parentId
-        : row.parentId;
+        : row.parentId
+      : input.parentId;
+
   if (parentId !== null) {
     itemCategoryRow(book.db, parentId);
-    if (itemSubtree(loadContext(book), row.id).has(parentId))
+
+    if (itemSubtree(loadContext(book), row.id).has(parentId)) {
       invalid("An item category cannot move under itself or its children");
+    }
   }
+
   const former = siblingIds(book.db, row.parentId).filter((id) => id !== row.id);
   book.db.update(r.itemCategories).set({ parentId }).where(eq(r.itemCategories.id, row.id)).run();
   renumber(book.db, former);
   renumber(book.db, reorder(siblingIds(book.db, parentId), row.id, input.before));
+
   return listItemCategories(book);
 };
 
-/** Deletes an item category; its children, products and lines move up to its parent. */
 export const deleteItemCategory = (book: Book, id: string) => {
   const row = itemCategoryRow(book.db, id);
   const children = siblingIds(book.db, id);
   const siblings = siblingIds(book.db, row.parentId);
+
   if (children.length > 0) {
     book.db
       .update(r.itemCategories)
@@ -170,6 +197,7 @@ export const deleteItemCategory = (book: Book, id: string) => {
       siblings.flatMap((each) => (each === id ? children : [each])),
     );
   }
+
   book.db
     .update(r.products)
     .set({ itemCategoryId: row.parentId })
@@ -181,5 +209,6 @@ export const deleteItemCategory = (book: Book, id: string) => {
     .where(eq(r.receiptLines.itemCategoryId, id))
     .run();
   book.db.delete(r.itemCategories).where(eq(r.itemCategories.id, id)).run();
+
   return { deleted: id };
 };

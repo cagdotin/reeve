@@ -7,22 +7,24 @@ import { useChartTheme } from "@/components/reports/chart-theme";
 import { Button } from "@reeve/ui/components/button";
 import { cn } from "@reeve/ui/lib/utils";
 import { useBook } from "@/lib/book";
-import { coverageShare, flowPaths, pipelineFlow, STEPS, type FlowStage } from "@/lib/receipt-pages";
+import { coverageShare, flowPaths, pipelineFlow, STEPS } from "@/lib/receipt-pages";
+import type { FlowStage } from "@/lib/receipt-pages";
 
 const words = (stage: ReceiptStage) =>
   STEPS.find((step) => step.stage === stage)?.waiting ?? "finished";
 
 const passed = (flow: FlowStage) => {
   const step = STEPS.find((each) => each.stage === flow.stage);
+
   return step === undefined
     ? `${flow.waiting} of ${flow.arriving} have done every step`
     : `${flow.passing} of ${flow.arriving} that came this far are ${step.done.toLowerCase()}`;
 };
 
-/** The band of receipts narrowing through the steps, with what each step keeps left above it. */
-function FlowBand({ flow }: { flow: ReadonlyArray<FlowStage> }) {
+const FlowBand = ({ flow }: { flow: readonly FlowStage[] }) => {
   const theme = useChartTheme();
   const { width, band, waiting } = flowPaths(flow);
+
   return (
     <svg
       aria-hidden="true"
@@ -36,9 +38,9 @@ function FlowBand({ flow }: { flow: ReadonlyArray<FlowStage> }) {
       <path d={band} fill={theme.series[0]} fillOpacity={0.22} />
     </svg>
   );
-}
+};
 
-function StageButton({
+const StageButton = ({
   flow,
   most,
   active,
@@ -48,8 +50,9 @@ function StageButton({
   most: number;
   active: boolean;
   onChoose: () => void;
-}) {
+}) => {
   const theme = useChartTheme();
+
   return (
     <button
       type="button"
@@ -80,14 +83,17 @@ function StageButton({
       </span>
     </button>
   );
-}
+};
 
-/** How much recorded spending has receipts behind it: money out, so the meter is red. */
-function Coverage({ coverage }: { coverage: ReceiptOverview["coverage"] }) {
+const Coverage = ({ coverage }: { coverage: ReceiptOverview["coverage"] }) => {
   const theme = useChartTheme();
   const { format } = useBook();
   const share = coverageShare(coverage);
-  if (share === null) return null;
+
+  if (share === null) {
+    return null;
+  }
+
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-1.5 pt-2 text-xs text-muted-foreground">
       <span className="flex h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted-foreground/15">
@@ -113,10 +119,9 @@ function Coverage({ coverage }: { coverage: ReceiptOverview["coverage"] }) {
       />
     </div>
   );
-}
+};
 
-/** Where the range's receipts stand: each at the first step it has not done. */
-export function ReceiptPipeline({
+export const ReceiptPipeline = ({
   overview,
   isActive,
   onStage,
@@ -128,9 +133,10 @@ export function ReceiptPipeline({
   onStage: (stage: ReceiptStage) => void;
   onAutoMatch: () => void;
   matching: boolean;
-}) {
+}) => {
   const flow = pipelineFlow(overview.pipeline);
   const most = flow[0]?.arriving ?? 0;
+
   return (
     <section aria-label="Receipt pipeline" className="rounded-xl border bg-card p-3">
       <header className="mb-2 flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1.5">
@@ -173,7 +179,9 @@ export function ReceiptPipeline({
               flow={each}
               most={most}
               active={isActive(each.stage)}
-              onChoose={() => onStage(each.stage)}
+              onChoose={() => {
+                onStage(each.stage);
+              }}
             />
           ))}
         </div>
@@ -181,4 +189,4 @@ export function ReceiptPipeline({
       <Coverage coverage={overview.coverage} />
     </section>
   );
-}
+};

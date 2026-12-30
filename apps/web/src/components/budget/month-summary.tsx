@@ -20,6 +20,7 @@ import { cn } from "@reeve/ui/lib/utils";
 import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { monthLabel } from "@/lib/months";
+import { present } from "../../lib/present.ts";
 
 const CLEANUP = {
   "cleanup-applied": "Cleanup done",
@@ -27,21 +28,21 @@ const CLEANUP = {
   "cleanup-no-funds": "No funds left to distribute",
 } as const;
 
-/** The month's header: its name and actions, and the envelope's To Budget or tracking's totals. */
-export function MonthSummary({
+export const MonthSummary = ({
   month,
   onRequest,
 }: {
   month: BudgetMonth;
   onRequest: (request: AmountRequest) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const action = useBookMutation(book, "apply_budget_action");
   const apply = useBookMutation(book, "apply_templates");
   const overwrite = useBookMutation(book, "overwrite_templates");
   const cleanup = useBookMutation(book, "cleanup_templates");
   const check = useBookMutation(book, "check_templates");
-  const summary = month.summary;
+  const { summary } = month;
+
   return (
     <div className="group/row flex flex-col gap-1.5">
       <div className="flex items-center gap-1">
@@ -60,7 +61,9 @@ export function MonthSummary({
               {BUDGET_ACTIONS.map(([key, label]) => (
                 <MenuItem
                   key={key}
-                  onClick={() => action.mutate({ month: month.month, action: key })}
+                  onClick={() => {
+                    action.mutate({ month: month.month, action: key });
+                  }}
                 >
                   {label}
                 </MenuItem>
@@ -68,52 +71,56 @@ export function MonthSummary({
             </MenuGroup>
             <MenuSeparator />
             <MenuItem
-              onClick={() => apply.mutate({ month: month.month }, { onSuccess: toastTemplates })}
+              onClick={() => {
+                apply.mutate({ month: month.month }, { onSuccess: toastTemplates });
+              }}
             >
               Apply budget targets
             </MenuItem>
             <MenuItem
-              onClick={() =>
-                overwrite.mutate({ month: month.month }, { onSuccess: toastTemplates })
-              }
+              onClick={() => {
+                overwrite.mutate({ month: month.month }, { onSuccess: toastTemplates });
+              }}
             >
               Overwrite with budget targets
             </MenuItem>
             {summary.type === "envelope" && (
               <MenuItem
-                onClick={() =>
+                onClick={() => {
                   cleanup.mutate(
                     { month: month.month },
                     {
-                      onSuccess: (result) =>
+                      onSuccess: (result) => {
                         toastManager.add({
                           type: result.warnings.length > 0 ? "warning" : "success",
                           title: CLEANUP[result.message],
                           description: result.warnings.join("\n") || undefined,
-                        }),
+                        });
+                      },
                     },
-                  )
-                }
+                  );
+                }}
               >
                 End of month cleanup
               </MenuItem>
             )}
             <MenuItem
-              onClick={() =>
+              onClick={() => {
                 check.mutate(
                   {},
                   {
-                    onSuccess: (result) =>
+                    onSuccess: (result) => {
                       toastManager.add({
                         type: result.ok ? "success" : "warning",
                         title: result.ok ? "All targets are valid" : "Some targets have problems",
                         description: result.problems
                           .map((problem) => `${problem.name}: ${problem.message}`)
                           .join("\n"),
-                      }),
+                      });
+                    },
                   },
-                )
-              }
+                );
+              }}
             >
               Check targets
             </MenuItem>
@@ -140,9 +147,9 @@ export function MonthSummary({
       )}
     </div>
   );
-}
+};
 
-function Envelope({
+const Envelope = ({
   month,
   summary,
   onRequest,
@@ -150,18 +157,20 @@ function Envelope({
   month: BudgetMonth;
   summary: Extract<BudgetMonth["summary"], { type: "envelope" }>;
   onRequest: (request: AmountRequest) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const move = useBookMutation(book, "move_budget");
   const hold = useBookMutation(book, "hold_for_next_month");
   const resetHold = useBookMutation(book, "reset_hold");
   const coverOver = useBookMutation(book, "cover_overbudgeted");
+
   const line = (label: string, amount: number) => (
     <>
       <dt className="text-muted-foreground">{label}</dt>
       <Money amount={amount} tone="none" className="text-right" />
     </>
   );
+
   return (
     <div className="flex items-center gap-3">
       <dl className="grid flex-1 grid-cols-[1fr_auto] gap-x-3 text-xs">
@@ -187,54 +196,67 @@ function Envelope({
         <MenuPopup align="end">
           {summary.toBudget > 0 && (
             <MenuItem
-              onClick={() =>
+              onClick={() => {
                 onRequest({
                   title: "Move to a category",
                   submit: "Move",
                   amount: summary.toBudget,
                   category: { label: "To" },
-                  onSubmit: ({ amount, category }) =>
-                    move.mutate({ month: month.month, from: TO_BUDGET, to: category!, amount }),
-                })
-              }
+                  onSubmit: ({ amount, category }) => {
+                    move.mutate({
+                      month: month.month,
+                      from: TO_BUDGET,
+                      to: present(category),
+                      amount,
+                    });
+                  },
+                });
+              }}
             >
               Move to a category
             </MenuItem>
           )}
           {summary.toBudget > 0 && (
             <MenuItem
-              onClick={() =>
+              onClick={() => {
                 onRequest({
                   title: "Hold for next month",
                   description:
                     "Held money leaves this month's To Budget and arrives in next month's.",
                   submit: "Hold",
                   amount: summary.toBudget,
-                  onSubmit: ({ amount }) => hold.mutate({ month: month.month, amount }),
-                })
-              }
+                  onSubmit: ({ amount }) => {
+                    hold.mutate({ month: month.month, amount });
+                  },
+                });
+              }}
             >
               Hold for next month
             </MenuItem>
           )}
           {summary.hold > 0 && (
-            <MenuItem onClick={() => resetHold.mutate({ month: month.month })}>
+            <MenuItem
+              onClick={() => {
+                resetHold.mutate({ month: month.month });
+              }}
+            >
               Reset next month's buffer
             </MenuItem>
           )}
           {summary.toBudget < 0 && (
             <MenuItem
-              onClick={() =>
+              onClick={() => {
                 onRequest({
                   title: "Cover overbudgeting",
                   description: "The overbudgeted amount comes out of the category you pick.",
                   submit: "Cover",
                   noAmount: true,
                   category: { label: "From" },
-                  onSubmit: ({ category }) =>
-                    coverOver.mutate({ month: month.month, category: category! }),
-                })
-              }
+                  onSubmit: ({ category }) => {
+                    coverOver.mutate({ month: month.month, category: present(category) });
+                  },
+                });
+              }}
             >
               Cover from a category
             </MenuItem>
@@ -246,4 +268,4 @@ function Envelope({
       </Menu>
     </div>
   );
-}
+};

@@ -1,6 +1,7 @@
 import type { BankAccountOffer, BankConnection } from "@reeve/contract/catalog";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import type { SubmitEvent } from "react";
 import { Button, buttonVariants } from "@reeve/ui/components/button";
 import { Checkbox } from "@reeve/ui/components/checkbox";
 import {
@@ -20,6 +21,8 @@ import { useBankStatus } from "@/lib/bank";
 import { ChoiceSelect } from "@/components/choice-select";
 import { bookQuery, run, showError, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { inBackground } from "@/lib/background";
+import { present } from "../../lib/present.ts";
 
 export type LinkStep =
   | { readonly kind: "choose" }
@@ -58,42 +61,55 @@ const COUNTRIES = [
   ["ES", "Spain"],
   ["SE", "Sweden"],
   ["GB", "United Kingdom"],
-].map(([value, label]) => ({ value: value!, label: label! }));
+].map(([value, label]) => ({ value: present(value), label: present(label) }));
 
-/** Linking walks forward: choose a bank, approve there, then say what each account feeds. */
-export function LinkBankDialog({
+export const LinkBankDialog = ({
   step,
   onStep,
 }: {
   step: LinkStep | null;
   onStep: (step: LinkStep | null) => void;
-}) {
-  return (
-    <Dialog open={step !== null} onOpenChange={(open) => !open && onStep(null)}>
-      <DialogPopup className="max-w-lg">
-        {step?.kind === "choose" && <ChooseBank onStep={onStep} />}
-        {step?.kind === "approve" && <Approve step={step} onStep={onStep} />}
-        {step?.kind === "accounts" && (
-          <MapAccounts connection={step.connection} onDone={() => onStep(null)} />
-        )}
-      </DialogPopup>
-    </Dialog>
-  );
-}
+}) => (
+  <Dialog
+    open={step !== null}
+    onOpenChange={(open) => {
+      if (!open) {
+        onStep(null);
+      }
+    }}
+  >
+    <DialogPopup className="max-w-lg">
+      {step?.kind === "choose" && <ChooseBank onStep={onStep} />}
+      {step?.kind === "approve" && <Approve step={step} onStep={onStep} />}
+      {step?.kind === "accounts" && (
+        <MapAccounts
+          connection={step.connection}
+          onDone={() => {
+            onStep(null);
+          }}
+        />
+      )}
+    </DialogPopup>
+  </Dialog>
+);
 
-function ChooseBank({ onStep }: { onStep: (step: LinkStep) => void }) {
+const ChooseBank = ({ onStep }: { onStep: (step: LinkStep) => void }) => {
   const { id: book } = useBook();
   const [country, setCountry] = useState("AT");
   const [filter, setFilter] = useState("");
+
   const banks = useQuery({
     queryKey: ["list_banks", country],
     queryFn: () => run("list_banks", { country }),
     retry: false,
   });
+
   const begin = useBookMutation(book, "begin_bank_link");
+
   const shown = (banks.data ?? []).filter((bank) =>
     bank.name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
+
   return (
     <>
       <DialogHeader>
@@ -108,7 +124,9 @@ function ChooseBank({ onStep }: { onStep: (step: LinkStep) => void }) {
           aria-label="Find a bank"
           placeholder="Find a bank"
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onChange={(event) => {
+            setFilter(event.target.value);
+          }}
         />
         {banks.isError && (
           <p className="text-sm text-destructive-foreground">{banks.error.message}</p>
@@ -120,14 +138,16 @@ function ChooseBank({ onStep }: { onStep: (step: LinkStep) => void }) {
                 variant="ghost"
                 className="w-full justify-start"
                 disabled={begin.isPending}
-                onClick={() =>
+                onClick={() => {
                   begin.mutate(
                     { bank: bank.name, country },
                     {
-                      onSuccess: ({ url }) => onStep({ kind: "approve", bank: bank.name, url }),
+                      onSuccess: ({ url }) => {
+                        onStep({ kind: "approve", bank: bank.name, url });
+                      },
                     },
-                  )
-                }
+                  );
+                }}
               >
                 {bank.name}
               </Button>
@@ -137,25 +157,31 @@ function ChooseBank({ onStep }: { onStep: (step: LinkStep) => void }) {
       </DialogPanel>
     </>
   );
-}
+};
 
-function Approve({
+const Approve = ({
   step,
   onStep,
 }: {
   step: Extract<LinkStep, { kind: "approve" }>;
   onStep: (step: LinkStep) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const complete = useBookMutation(book, "complete_bank_link");
   const [address, setAddress] = useState("");
-  const submit = (event: FormEvent) => {
+
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
     complete.mutate(
       { redirectUrl: address.trim() },
-      { onSuccess: (connection) => onStep({ kind: "accounts", connection }) },
+      {
+        onSuccess: (connection) => {
+          onStep({ kind: "accounts", connection });
+        },
+      },
     );
   };
+
   return (
     <form onSubmit={submit} className="contents">
       <DialogHeader>
@@ -178,7 +204,9 @@ function Approve({
           <FieldLabel>Address you landed on</FieldLabel>
           <Input
             value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(event) => {
+              setAddress(event.target.value);
+            }}
             placeholder="https://localhost/reeve?code=…"
             required
           />
@@ -192,10 +220,9 @@ function Approve({
       </DialogFooter>
     </form>
   );
-}
+};
 
 interface Choice {
-  /** An account's id, or what else to do with this bank account. */
   readonly target: string;
   readonly name: string;
   readonly onBudget: boolean;
@@ -203,9 +230,16 @@ interface Choice {
 }
 
 const LEAVE_OUT = "none";
+
 const offerName = (offer: BankAccountOffer) => offer.name ?? offer.iban ?? offer.id;
 
-function MapAccounts({ connection, onDone }: { connection: BankConnection; onDone: () => void }) {
+const MapAccounts = ({
+  connection,
+  onDone,
+}: {
+  connection: BankConnection;
+  onDone: () => void;
+}) => {
   const { id: book } = useBook();
   const accounts = useQuery(bookQuery(book, "list_accounts", {})).data ?? [];
   const links = useBankStatus().data?.links ?? [];
@@ -213,6 +247,7 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
   const sync = useBookMutation(book, "sync_bank_accounts");
   const taken = new Set(links.map((each) => each.account));
   const [choices, setChoices] = useState<Readonly<Record<string, Choice>>>({});
+
   const choiceOf = (offer: BankAccountOffer): Choice =>
     choices[offer.id] ?? {
       target: LEAVE_OUT,
@@ -220,8 +255,11 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
       onBudget: true,
       historyStart: "",
     };
-  const change = (offer: BankAccountOffer, next: Partial<Choice>) =>
+
+  const change = (offer: BankAccountOffer, next: Partial<Choice>) => {
     setChoices((all) => ({ ...all, [offer.id]: { ...choiceOf(offer), ...next } }));
+  };
+
   const options = [
     { value: LEAVE_OUT, label: "Leave out" },
     { value: "new", label: "A new account" },
@@ -229,18 +267,22 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
       .filter((account) => !account.closed && !taken.has(account.id))
       .map((account) => ({ value: account.id, label: account.name })),
   ];
+
   const feedOf = (offer: BankAccountOffer) =>
     links.find((each) => each.providerAccount === offer.id);
+
   const chosen = connection.accounts.filter(
     (offer) => feedOf(offer) === undefined && choiceOf(offer).target !== LEAVE_OUT,
   );
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: SubmitEvent) => {
     event.preventDefault();
+
     try {
       await Promise.all(
         chosen.map(async (offer) => {
           const choice = choiceOf(offer);
+
           const made = await link.mutateAsync({
             connection: connection.id,
             providerAccount: offer.id,
@@ -249,17 +291,25 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
               : { account: choice.target }),
             ...(choice.historyStart === "" ? {} : { historyStart: choice.historyStart }),
           });
+
           await sync.mutateAsync({ account: made.account });
         }),
       );
       onDone();
     } catch (error) {
-      if (error instanceof Error) showError(error);
+      if (error instanceof Error) {
+        showError(error);
+      }
     }
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="contents">
+    <form
+      onSubmit={(event) => {
+        inBackground(submit(event));
+      }}
+      className="contents"
+    >
       <DialogHeader>
         <DialogTitle>Link accounts at {connection.bank}</DialogTitle>
         <DialogDescription>
@@ -272,6 +322,7 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
           const feeds = feedOf(offer);
           const choice = choiceOf(offer);
           const name = offerName(offer);
+
           return (
             <fieldset key={offer.id} className="flex flex-col gap-2 border-b pb-4 last:border-b-0">
               <legend className="text-sm font-medium">
@@ -283,15 +334,17 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
               {offer.iban !== null && (
                 <div className="text-xs break-all text-muted-foreground">{offer.iban}</div>
               )}
-              {feeds !== undefined ? (
-                <div className="text-sm">Feeds {feeds.accountName}</div>
-              ) : (
+              {feeds === undefined ? (
                 <ChoiceSelect
                   label={`Feed from ${name}`}
                   items={options}
                   value={choice.target}
-                  onChange={(target) => change(offer, { target })}
+                  onChange={(target) => {
+                    change(offer, { target });
+                  }}
                 />
+              ) : (
+                <div className="text-sm">Feeds {feeds.accountName}</div>
               )}
               {choice.target === "new" && (
                 <>
@@ -299,14 +352,18 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
                     <FieldLabel>Account name</FieldLabel>
                     <Input
                       value={choice.name}
-                      onChange={(event) => change(offer, { name: event.target.value })}
+                      onChange={(event) => {
+                        change(offer, { name: event.target.value });
+                      }}
                       required
                     />
                   </Field>
                   <Label className="flex items-center gap-2">
                     <Checkbox
                       checked={choice.onBudget}
-                      onCheckedChange={(onBudget) => change(offer, { onBudget })}
+                      onCheckedChange={(onBudget) => {
+                        change(offer, { onBudget });
+                      }}
                     />
                     On budget
                   </Label>
@@ -318,7 +375,9 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
                   <Input
                     type="date"
                     value={choice.historyStart}
-                    onChange={(event) => change(offer, { historyStart: event.target.value })}
+                    onChange={(event) => {
+                      change(offer, { historyStart: event.target.value });
+                    }}
                   />
                 </Field>
               )}
@@ -334,4 +393,4 @@ function MapAccounts({ connection, onDone }: { connection: BankConnection; onDon
       </DialogFooter>
     </form>
   );
-}
+};

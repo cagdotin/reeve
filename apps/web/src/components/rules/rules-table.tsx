@@ -26,33 +26,28 @@ import { cn } from "@reeve/ui/lib/utils";
 import { scopeSearch, useAccountScope } from "@/lib/account-scope";
 import { useBook } from "@/lib/book";
 import { monthInRange } from "@/lib/insights";
-import {
-  actionClause,
-  conditionClause,
-  problemsOf,
-  ruleSentence,
-  STAGES,
-  type Clause,
-  type RuleSort,
-  type RuleSortKey,
-} from "@/lib/rules";
+import { actionClause, conditionClause, problemsOf, ruleSentence, STAGES } from "@/lib/rules";
+import type { Clause, RuleSort, RuleSortKey } from "@/lib/rules";
+import { inBackground } from "@/lib/background";
 
-/**
- * The columns, shared by the header and every row. They fold on the width the page has:
- * the trend goes first, then the last match, and at the narrowest
- * the two halves of the sentence stack.
- */
 const SELECT = "flex w-4 shrink-0";
+
 const RUN = "flex w-8 shrink-0 items-center gap-1 tabular-nums @max-3xl:hidden";
+
 const SENTENCE =
   "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 @max-[52rem]:grid-cols-1 @max-[52rem]:gap-0";
+
 const MARKS = "flex w-9 shrink-0 items-center justify-end gap-1.5";
+
 const TREND = "flex w-20 shrink-0 justify-end @max-[42rem]:hidden";
+
 const COUNT = "flex w-16 shrink-0 items-center justify-end gap-1 tabular-nums";
+
 const LAST = "flex w-22 shrink-0 justify-end tabular-nums @max-[34rem]:hidden";
+
 const OPTIONS = "flex w-6 shrink-0 justify-center";
 
-export function RulesHeader({
+export const RulesHeader = ({
   sort,
   onSort,
   allSelected,
@@ -64,8 +59,9 @@ export function RulesHeader({
   allSelected: boolean;
   someSelected: boolean;
   onSelectAll: (selected: boolean) => void;
-}) {
+}) => {
   const shared = { sort, onSort };
+
   return (
     <TableHeader>
       <span className={SELECT}>
@@ -106,11 +102,11 @@ export function RulesHeader({
       <span className={OPTIONS} />
     </TableHeader>
   );
-}
+};
 
-/** A heading above a stage's rules while the table is in run order. */
-export function StageHeading({ stage, count }: { stage: RuleActivity["stage"]; count: number }) {
+export const StageHeading = ({ stage, count }: { stage: RuleActivity["stage"]; count: number }) => {
   const own = STAGES.find((each) => each.value === stage);
+
   return (
     <div className={cn(TABLE_SECTION, "gap-2")}>
       <span className="font-medium text-foreground">{own?.label}</span>
@@ -118,22 +114,22 @@ export function StageHeading({ stage, count }: { stage: RuleActivity["stage"]; c
       <span className="ms-auto tabular-nums">{count}</span>
     </div>
   );
-}
+};
 
-/** Twelve months of matches, in one mark per row so hundreds of rules stay light. */
-function MatchBars({
+const MatchBars = ({
   rule,
   months,
   since,
 }: {
   rule: RuleActivity;
-  months: ReadonlyArray<string>;
+  months: readonly string[];
   since: string | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
   const most = Math.max(1, ...rule.months);
   const width = 6;
   const height = 20;
+
   return (
     <svg
       aria-hidden="true"
@@ -144,6 +140,7 @@ function MatchBars({
         const month = months[index] ?? "";
         const tall = count === 0 ? 1 : Math.max(2, (count / most) * height);
         const inRange = monthInRange(month, since);
+
         return (
           <rect
             key={month}
@@ -161,39 +158,37 @@ function MatchBars({
       })}
     </svg>
   );
-}
+};
 
-function ClauseText({
+const ClauseText = ({
   clauses,
   joiner,
   prefix,
 }: {
-  clauses: ReadonlyArray<Clause>;
+  clauses: readonly Clause[];
   joiner: string;
   prefix: string;
-}) {
-  return (
-    <span className="truncate text-muted-foreground">
-      <span className="@min-[52rem]:hidden">{prefix} </span>
-      {clauses.map((clause, index) => (
-        <span key={`${clause.lead}:${clause.value}:${index}`}>
-          {index > 0 && ` ${joiner} `}
-          {clause.lead}
-          {clause.value !== "" && (
-            <>
-              {" "}
-              <span className="text-foreground group-data-[quiet=true]/row:text-muted-foreground">
-                {clause.value}
-              </span>
-            </>
-          )}
-        </span>
-      ))}
-    </span>
-  );
-}
+}) => (
+  <span className="truncate text-muted-foreground">
+    <span className="@min-[52rem]:hidden">{prefix} </span>
+    {clauses.map((clause, index) => (
+      <span key={`${clause.lead}:${clause.value}:${index}`}>
+        {index > 0 && ` ${joiner} `}
+        {clause.lead}
+        {clause.value !== "" && (
+          <>
+            {" "}
+            <span className="text-foreground group-data-[quiet=true]/row:text-muted-foreground">
+              {clause.value}
+            </span>
+          </>
+        )}
+      </span>
+    ))}
+  </span>
+);
 
-export function RuleRow({
+export const RuleRow = ({
   rule,
   months,
   names,
@@ -208,7 +203,7 @@ export function RuleRow({
 }: {
   rule: RuleActivity;
   scoped: boolean;
-  months: ReadonlyArray<string>;
+  months: readonly string[];
   names: Names;
   since: string | undefined;
   selected: boolean;
@@ -217,7 +212,7 @@ export function RuleRow({
   onDuplicate: () => void;
   onMatches: () => void;
   onDelete: () => void;
-}) {
+}) => {
   const { format, formatDay } = useBook();
   const navigate = useNavigate();
   const scope = useAccountScope();
@@ -225,6 +220,7 @@ export function RuleRow({
   const problems = problemsOf(rule, names);
   const stage = STAGES.find((each) => each.value === rule.stage);
   const scheduleName = rule.schedule?.name ?? "its schedule";
+
   return (
     <TableRow
       onOpen={onEdit}
@@ -338,7 +334,9 @@ export function RuleRow({
           </MenuItem>
           {rule.schedule !== null && (
             <MenuItem
-              onClick={() => void navigate({ to: "/schedules", search: scopeSearch(scope) })}
+              onClick={() => {
+                inBackground(navigate({ to: "/schedules", search: scopeSearch(scope) }));
+              }}
             >
               <CalendarClockIcon />
               Go to schedules
@@ -360,4 +358,4 @@ export function RuleRow({
       </span>
     </TableRow>
   );
-}
+};

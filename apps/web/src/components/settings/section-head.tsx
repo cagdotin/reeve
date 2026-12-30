@@ -21,12 +21,13 @@ const OBJECTS: Record<SettingsSectionId, ReactNode> = {
   agents: <ServerObject />,
 };
 
-function useStandings(): Record<SettingsSectionId, string> {
+const useStandings = (): Record<SettingsSectionId, string> => {
   const { id, book } = useBook();
   const { data: books = [] } = useQuery(booksQuery);
   const { data: banks } = useQuery(bookQuery(id, "bank_status", {}));
   const { resolvedTheme } = useTheme();
   const linked = banks?.links.length ?? 0;
+
   return {
     general: `${book.settings.name}, ${book.settings.budgetType === "tracking" ? "tracking" : "envelope"} budget`,
     books: `${books.length} ${books.length === 1 ? "book" : "books"} on this computer`,
@@ -35,11 +36,11 @@ function useStandings(): Record<SettingsSectionId, string> {
     appearance: resolvedTheme === "dark" ? "Night" : "Day",
     agents: "Let an agent work on this budget",
   };
-}
+};
 
-/** Opens a section: its name, where it stands, and its object. */
-export function SectionHead({ section }: { section: (typeof SETTINGS_SECTIONS)[number] }) {
+export const SectionHead = ({ section }: { section: (typeof SETTINGS_SECTIONS)[number] }) => {
   const standings = useStandings();
+
   return (
     <SectionTitle
       title={section.label}
@@ -47,4 +48,4 @@ export function SectionHead({ section }: { section: (typeof SETTINGS_SECTIONS)[n
       object={OBJECTS[section.id]}
     />
   );
-}
+};

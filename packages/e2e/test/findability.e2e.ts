@@ -1,3 +1,4 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { FEATURES } from "@reeve/contract/features";
 import { today } from "@reeve/contract/rules";
 import { DESTINATIONS } from "../../../apps/web/src/lib/nav.ts";
@@ -10,14 +11,16 @@ import {
   test,
 } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { inOrder } from "../src/steps.ts";
 
-const pathOf = async (url: string) => new URL(url).pathname;
+const pathOf = (url: string) => new URL(url).pathname;
+
 const PHONE = { width: 390, height: 844 };
 
 for (const [name, viewport] of [
   ["a computer", { width: 1440, height: 900 }],
   ["a phone", PHONE],
-] as const)
+] as const) {
   test(`on ${name}, every page is reachable by clicking from Home`, async ({ app }) => {
     const { page, run } = app;
     await run("create_account", { name: "Checking", balance: 100_000 });
@@ -28,14 +31,18 @@ for (const [name, viewport] of [
 
     const leaveLayer = async () => {
       const back = page.getByRole("button", { name: "Back to app" });
-      if ((await back.count()) > 0) await back.click();
+
+      if ((await back.count()) > 0) {
+        await back.click();
+      }
     };
 
-    for (const destination of DESTINATIONS) {
+    await inOrder(DESTINATIONS, async (destination) => {
       await leaveLayer();
+
       if (destination.id === "settings" && viewport.width >= 768) {
-        await page.getByRole("button", { name: /^Book: / }).click();
-        await page.getByRole("menuitem", { name: /^Settings/ }).click();
+        await page.getByRole("button", { name: /^Book: /u }).click();
+        await page.getByRole("menuitem", { name: /^Settings/u }).click();
       } else if (destination.id === "docs" && viewport.width >= 768) {
         await page
           .getByRole("contentinfo")
@@ -44,34 +51,42 @@ for (const [name, viewport] of [
       } else {
         await rail.getByRole("link", { name: destination.label, exact: true }).click();
       }
+
       await expectEventually(() => pathOf(page.url()), destination.to);
-      for (const tab of destination.tabs) {
+
+      await inOrder(destination.tabs, async (tab) => {
         await tabs.getByRole("link", { name: tab.label, exact: true }).click();
         await expectEventually(() => pathOf(page.url()), tab.to);
         await expectVisible(page.getByRole("heading", { level: 1 }));
-      }
-    }
+      });
+    });
 
     await leaveLayer();
-    for (const report of REPORT_LIBRARY.flatMap((group) => group.reports)) {
-      await rail.getByRole("link", { name: "Home", exact: true }).click();
-      await tabs.getByRole("link", { name: "Reports", exact: true }).click();
-      await page.getByRole("combobox", { name: /^Report: / }).click();
-      await page.getByRole("option", { name: "All reports" }).click();
-      await expectEventually(() => pathOf(page.url()), "/reports");
-      await page
-        .getByRole("main")
-        .getByRole("link", { name: new RegExp(`^${report.label}`) })
-        .click();
-      await expectEventually(() => pathOf(page.url()), report.to);
-    }
+
+    await inOrder(
+      REPORT_LIBRARY.flatMap((group) => group.reports),
+      async (report) => {
+        await rail.getByRole("link", { name: "Home", exact: true }).click();
+        await tabs.getByRole("link", { name: "Reports", exact: true }).click();
+        await page.getByRole("combobox", { name: /^Report: /u }).click();
+        await page.getByRole("option", { name: "All reports" }).click();
+        await expectEventually(() => pathOf(page.url()), "/reports");
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: new RegExp(`^${report.label}`, "u") })
+          .click();
+        await expectEventually(() => pathOf(page.url()), report.to);
+      },
+    );
   });
+}
 
 test("every page and report is also a search away", async ({ app }) => {
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 100_000 });
   await page.goto(`${app.url}/`);
-  const input = page.getByPlaceholder(/Search pages, accounts/);
+  const input = page.getByPlaceholder(/Search pages, accounts/u);
+
   const targets = [
     ...DESTINATIONS.flatMap((destination) =>
       destination.tabs.length > 0
@@ -82,18 +97,20 @@ test("every page and report is also a search away", async ({ app }) => {
       group.reports.map((report) => ({ label: report.label, to: report.to })),
     ),
   ];
+
   await expectVisible(page.getByRole("button", { name: "Search and commands" }));
-  for (const target of targets) {
+
+  await inOrder(targets, async (target) => {
     await page.keyboard.press("ControlOrMeta+k");
     await expectVisible(input);
     await input.fill(target.label);
     await page
-      .getByRole("option", { name: new RegExp(`^${target.label}`) })
+      .getByRole("option", { name: new RegExp(`^${target.label}`, "u") })
       .first()
       .click();
     await expectEventually(() => pathOf(page.url()), target.to);
     await expectHidden(input);
-  }
+  });
 });
 
 const PAGES = [
@@ -103,17 +120,22 @@ const PAGES = [
   ...REPORT_LIBRARY.flatMap((group) => group.reports.map((report) => report.to)),
 ];
 
-/** PAGES and the pages that show one row, so they need one to exist. */
 const seedPages = async (run: App["run"]) => {
   const account = await run("create_account", { name: "Checking", balance: 100_000 });
-  if (!FEATURES.purchases) return [...PAGES, `/accounts/${account.id}`];
+
+  if (!FEATURES.purchases) {
+    return [...PAGES, `/accounts/${account.id}`];
+  }
+
   const product = await run("create_product", { name: "Milk" });
+
   const { receipt } = await run("create_receipt", {
     date: today(),
     payee: "Corner Grocer",
-    total: 1_000,
-    lines: [{ text: "Bread", lineTotal: 1_000 }],
+    total: 1000,
+    lines: [{ text: "Bread", lineTotal: 1000 }],
   });
+
   return [
     ...PAGES,
     `/accounts/${account.id}`,
@@ -122,73 +144,84 @@ const seedPages = async (run: App["run"]) => {
   ];
 };
 
-/** Elements other than the page's own scroller and the sidebar that scroll vertically. */
 const nestedScrollers = () => {
   const frame = document
     .querySelector('[data-slot="page"]')
     ?.closest('[data-slot="scroll-area-viewport"]');
+
   const sidebar = document.querySelector('aside[aria-label="Sidebar"]');
+
   return [...document.querySelectorAll<HTMLElement>("body *")].filter((element) => {
     const scrolls = ["auto", "scroll"].includes(getComputedStyle(element).overflowY);
+
     return (
       element !== frame &&
-      !sidebar?.contains(element) &&
+      sidebar?.contains(element) !== true &&
       scrolls &&
       element.scrollHeight > element.clientHeight + 1
     );
   }).length;
 };
 
-/** How far the main's content sits from its padding on the left, right and top. */
 const offEdges = () => {
-  const main = document.querySelector("main")!;
+  const main = document.querySelector("main");
+
+  if (main === null) {
+    throw new Error("Expected the page to have a main element");
+  }
+
   const style = getComputedStyle(main);
   const frame = main.getBoundingClientRect();
-  const boxes = [...main.children]
-    .map((child) => child.getBoundingClientRect())
-    .filter((box) => box.width > 1);
+
+  const boxes = [...main.children].flatMap((child) => {
+    const box = child.getBoundingClientRect();
+
+    return box.width > 1 ? [box] : [];
+  });
+
   const left = Math.min(...boxes.map((box) => box.left)) - frame.left;
   const right = frame.right - Math.max(...boxes.map((box) => box.right));
   const top = Math.min(...boxes.map((box) => box.top)) - frame.top;
+
   return [
-    left - parseFloat(style.paddingLeft),
-    right - parseFloat(style.paddingRight),
-    top - parseFloat(style.paddingTop),
+    left - Number(style.paddingLeft.replace(/px$/u, "")),
+    right - Number(style.paddingRight.replace(/px$/u, "")),
+    top - Number(style.paddingTop.replace(/px$/u, "")),
   ]
     .map(Math.round)
     .join(" ");
 };
 
-/** Controls whose height is neither an input's (32) nor a table row's (24). */
 const offScale = () =>
   [
     ...document.querySelectorAll<HTMLElement>(
       '[data-slot="button"], [data-slot="input-control"], [data-slot="select-trigger"], [data-slot="toggle-group"]',
     ),
   ]
-    .filter((control) => control.getBoundingClientRect().height > 0)
-    .filter((control) => ![32, 24].includes(control.getBoundingClientRect().height))
-    .map(
-      (control) =>
-        `${control.getBoundingClientRect().height} ${control.dataset["slot"]} ${control.textContent?.slice(0, 24)}`,
-    )
+    .flatMap((control) => {
+      const { height } = control.getBoundingClientRect();
+
+      return height > 0 && ![32, 24].includes(height)
+        ? [`${height} ${control.getAttribute("data-slot")} ${control.textContent?.slice(0, 24)}`]
+        : [];
+    })
     .join(", ");
 
 const scrollsSideways = () =>
   document.documentElement.scrollWidth > document.documentElement.clientWidth;
 
-// One visit per page and size checks every layout rule, since loading the pages is the cost.
 for (const [name, viewport] of [
   ["a computer", { width: 1440, height: 900 }],
   ["a phone", PHONE],
-] as const)
+] as const) {
   test(`on ${name}, every page has one scroller, no scroll bar, the shared content width and controls to scale`, async ({
     app,
   }) => {
     const { page, run } = app;
     const pages = await seedPages(run);
     await page.setViewportSize(viewport);
-    for (const to of pages) {
+
+    await inOrder(pages, async (to) => {
       await page.goto(`${app.url}${to}`);
       await expectVisible(page.getByRole("heading", { level: 1 }));
       await expectCount(page.getByRole("main"), 1);
@@ -197,18 +230,22 @@ for (const [name, viewport] of [
         `${to} 0`,
       );
       await expectCount(page.locator('[data-slot="scroll-area-scrollbar"]'), 0);
-      if (to !== "/budget")
+
+      if (to !== "/budget") {
         await expectEventually(async () => `${to} ${await page.evaluate(offEdges)}`, `${to} 0 0 0`);
-      if (viewport === PHONE)
+      }
+
+      if (viewport === PHONE) {
         await expectEventually(
           async () => `${to} ${await page.evaluate(scrollsSideways)}`,
           `${to} false`,
         );
-      // A receipt's line rows are their own 28px grid of cells and selects (line-selects.tsx).
-      else if (!to.startsWith("/receipts/"))
+      } else if (!to.startsWith("/receipts/")) {
         await expectEventually(async () => `${to}: ${await page.evaluate(offScale)}`, `${to}: `);
-    }
+      }
+    });
   });
+}
 
 test("the whole page scrolls under the header, wherever the pointer is", async ({ app }) => {
   const { page, run } = app;
@@ -218,16 +255,22 @@ test("the whole page scrolls under the header, wherever the pointer is", async (
   const tabs = page.getByRole("navigation", { name: "Section" });
   await expectVisible(tabs);
   const before = await tabs.boundingBox();
+
   const scrollTop = () =>
     page.evaluate(
       () =>
         document.querySelector('[data-slot="page"]')?.closest('[data-slot="scroll-area-viewport"]')
           ?.scrollTop ?? -1,
     );
+
   await page.mouse.move(1400, 300);
   await page.mouse.wheel(0, 300);
   await expectEventually(async () => (await scrollTop()) > 0, true);
-  await expectEventually(async () => (await tabs.boundingBox())?.y === before?.y, true);
+  await expectEventually(async () => {
+    const box = await tabs.boundingBox();
+
+    return box?.y === before?.y;
+  }, true);
   await page.getByRole("button", { name: "Back to app" }).click();
   await expectEventually(scrollTop, 0);
 });

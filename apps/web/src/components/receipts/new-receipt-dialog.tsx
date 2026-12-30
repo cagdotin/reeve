@@ -1,6 +1,7 @@
 import { today } from "@reeve/contract/rules";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import type { SubmitEvent } from "react";
 import { Button } from "@reeve/ui/components/button";
 import {
   Dialog,
@@ -18,17 +19,14 @@ import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { StorePicker } from "./store-picker";
 
-/** A transaction a new receipt starts from and is linked to. */
 export interface ReceiptSource {
   readonly transactionId: string;
   readonly date: string;
   readonly payee: string | null;
-  /** The register amount: negative for a payment. */
   readonly amount: number;
 }
 
-/** The store, day and total of a new receipt; the editor opens on it for the rest. */
-export function NewReceiptDialog({
+export const NewReceiptDialog = ({
   open,
   onOpenChange,
   source,
@@ -36,23 +34,28 @@ export function NewReceiptDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   source?: ReceiptSource | undefined;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-w-md">
-        {open && <NewReceiptForm source={source} onDone={() => onOpenChange(false)} />}
-      </DialogPopup>
-    </Dialog>
-  );
-}
+}) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogPopup className="max-w-md">
+      {open && (
+        <NewReceiptForm
+          source={source}
+          onDone={() => {
+            onOpenChange(false);
+          }}
+        />
+      )}
+    </DialogPopup>
+  </Dialog>
+);
 
-function NewReceiptForm({
+const NewReceiptForm = ({
   source,
   onDone,
 }: {
   source: ReceiptSource | undefined;
   onDone: () => void;
-}) {
+}) => {
   const { id: book, parse, format } = useBook();
   const create = useBookMutation(book, "create_receipt");
   const navigate = useNavigate();
@@ -60,12 +63,15 @@ function NewReceiptForm({
   const [date, setDate] = useState(source?.date ?? today());
   const [total, setTotal] = useState(source === undefined ? "" : format(-source.amount));
   const parsed = parse(total);
-  // A receipt's total is never zero, so a typed 0 is as wrong as a typed word.
   const amount = parsed === 0 ? null : parsed;
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (amount === null) return;
+
+    if (amount === null) {
+      return;
+    }
+
     create.mutate(
       {
         date,
@@ -100,7 +106,13 @@ function NewReceiptForm({
         <div className="grid grid-cols-2 gap-3">
           <Field>
             <FieldLabel>Date</FieldLabel>
-            <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+            <Input
+              type="date"
+              value={date}
+              onChange={(event) => {
+                setDate(event.target.value);
+              }}
+            />
           </Field>
           <Field>
             <FieldLabel>Total paid</FieldLabel>
@@ -109,7 +121,9 @@ function NewReceiptForm({
               placeholder="0.00"
               value={total}
               aria-invalid={(total !== "" && amount === null) || undefined}
-              onChange={(event) => setTotal(event.target.value)}
+              onChange={(event) => {
+                setTotal(event.target.value);
+              }}
             />
           </Field>
         </div>
@@ -122,4 +136,4 @@ function NewReceiptForm({
       </DialogFooter>
     </form>
   );
-}
+};

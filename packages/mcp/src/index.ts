@@ -1,6 +1,14 @@
-import { InvalidRequest, ServerMismatch, ServerUnavailable, wireErrorsOf } from "@reeve/contract";
+import {
+  InvalidRequest,
+  isDomainError,
+  ServerMismatch,
+  ServerUnavailable,
+  wireErrorsOf,
+} from "@reeve/contract";
+import type { DomainError } from "@reeve/contract";
 import { VERSION } from "@reeve/contract/api";
-import { availableCatalog, FileSuccess, type Operation } from "@reeve/contract/catalog";
+import { availableCatalog, successSchemaOf } from "@reeve/contract/catalog";
+import type { Operation, OperationInput } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
 import { Books, runOperation } from "@reeve/engine";
 import { Effect, Layer, Logger, Schema } from "effect";
@@ -22,57 +30,58 @@ ${FEATURES.purchases ? `- Receipts are itemized purchases you add; reeve reads n
 - Deleting a transaction a bank line made leaves the account off the bank's balance by its amount. Tell the person first; a copy of one entered by hand wants merge_transactions instead.
 - Every change can be reversed with undo.`;
 
-/** Runs an operation by name on its decoded input, the way the process reaches the engine. */
-export type RunOperation = (name: string, input: object) => Effect.Effect<unknown, unknown>;
+export type RunOperation = (
+  name: string,
+  input: OperationInput,
+) => Effect.Effect<unknown, DomainError>;
 
-/**
- * A tool's errors as `{ _tag, ...fields, message }`, as HTTP sends them, plus what a stdio server
- * that uses a running server can meet there.
- */
-const failureOf = (operation: Operation): Schema.Codec<unknown, unknown> =>
-  Schema.Union([
-    ...wireErrorsOf(operation.error),
-    ...wireErrorsOf(Schema.Union([InvalidRequest, ServerMismatch, ServerUnavailable])),
-  ]) as never;
+const STDIO_ERRORS = Schema.Union([InvalidRequest, ServerMismatch, ServerUnavailable]).annotate({
+  description:
+    "What a stdio server that uses a running server can meet there, besides the operation's own errors.",
+});
 
-const annotated = <T extends Tool.Any>(tool: T, operation: Operation): T =>
-  tool
-    // Strict: an argument the tool does not know is an error, not dropped (docs/rules/boundaries.md).
+const failureOf = (operation: Operation) =>
+  Schema.Union([...wireErrorsOf(operation.error), ...wireErrorsOf(STDIO_ERRORS)]);
+
+const toolOf = (name: string, operation: Operation, success: Schema.Top) => {
+  const config = {
+    description: operation.description,
+    success,
+    failure: failureOf(operation),
+    failureMode: "return",
+  } as const;
+
+  const tool =
+    Object.keys(operation.input.fields).length === 0
+      ? Tool.make(name, config)
+      : Tool.make(name, { ...config, parameters: operation.input });
+
+  return tool
     .annotate(Tool.Strict, true)
     .annotate(Tool.Readonly, operation.readonly)
     .annotate(Tool.Destructive, operation.destructive ?? false)
-    .annotate(Tool.Idempotent, operation.idempotent ?? false) as T;
+    .annotate(Tool.Idempotent, operation.idempotent ?? false);
+};
 
-/** One tool per operation whose success is a value; a file is not a toolkit result. */
 const valueTools = (operations: Readonly<Record<string, Operation>>) =>
-  Object.entries(operations).flatMap(([name, operation]) =>
-    operation.success === FileSuccess
-      ? []
-      : [
-          annotated(
-            Tool.make(name, {
-              description: operation.description,
-              ...(Object.keys(operation.input.fields).length === 0
-                ? {}
-                : { parameters: operation.input }),
-              success: operation.success as Schema.Top,
-              failure: failureOf(operation),
-              failureMode: "return",
-            }),
-            operation,
-          ),
-        ],
-  );
+  Object.entries(operations).flatMap(([name, operation]) => {
+    const success = successSchemaOf(operation);
 
-/** The tools of the operations whose success is a value, as one toolkit layer. */
+    return success === null ? [] : [toolOf(name, operation, success)];
+  });
+
 const toolkitTools = (operations: Readonly<Record<string, Operation>>, run: RunOperation) => {
   const tools = valueTools(operations);
   const toolkit = Toolkit.make(...tools);
+
   const handlers = toolkit.of(
+    // SAFETY: each handler runs the operation its tool is named after, on the parameters the tool's schema decoded.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the tools are built at runtime from the catalog, so the handler record cannot be typed per tool.
     Object.fromEntries(
-      tools.map((tool) => [tool.name, (input: unknown) => run(tool.name, input as object)]),
+      tools.map((tool) => [tool.name, (input: OperationInput) => run(tool.name, input)]),
     ) as never,
   );
+
   return McpServer.toolkit(toolkit).pipe(Layer.provide(toolkit.toLayer(handlers)));
 };
 
@@ -83,33 +92,37 @@ const serverOptions = {
   protocols: [McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26] as const,
 };
 
-/** Every operation's tool, built at runtime, so the layer's requirements are stated here. */
 const tools = (
   operations: Readonly<Record<string, Operation>>,
   run: RunOperation,
-): Layer.Layer<never, never, McpServer.McpServer> => toolkitTools(operations, run) as never;
+): Layer.Layer<never, never, McpServer.McpServer> =>
+  // SAFETY: the handlers need no services and fail only with the tools' failure schemas, so the layer needs only McpServer.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- tools built at runtime leave the layer's services unknown to the compiler.
+  toolkitTools(operations, run) as never;
 
-/**
- * MCP over stdio, for agents that launch `reeve mcp` as a subprocess. Requires `Stdio`. Logs go
- * to stderr, since stdout carries the protocol.
- */
-export const stdioLayer = (options: {
+export interface StdioOptions {
   readonly operations: Readonly<Record<string, Operation>>;
   readonly run: RunOperation;
-}) =>
+}
+
+export const stdioLayer = (options: StdioOptions) =>
   tools(options.operations, options.run).pipe(
     Layer.provide(McpServer.layerStdio(serverOptions)),
     Layer.provide(Logger.layer([Logger.withConsoleError(Logger.formatSimple)])),
   );
 
-/** Streamable HTTP MCP endpoint registered on an `HttpRouter`, running on the server's books. */
-export const httpLayer = (options: { readonly path: `/${string}` }) =>
+export interface HttpOptions {
+  readonly path: `/${string}`;
+}
+
+export const httpLayer = (options: HttpOptions) =>
   Layer.unwrap(
     Books.use((books) =>
       Effect.succeed(
         tools(availableCatalog(), (name, input) =>
-          runOperation(name, input as Record<string, unknown>).pipe(
+          runOperation(name, input).pipe(
             Effect.provideService(Books, books),
+            Effect.catchIf(isDomainError, Effect.fail, Effect.die),
           ),
         ),
       ),

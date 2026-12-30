@@ -1,6 +1,6 @@
 import { InvalidRequest, StorageError } from "@reeve/contract";
 import type { imports } from "@reeve/contract/catalog";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { invalid } from "../book.ts";
 import type { DomainHandlers } from "../handler.ts";
 import {
@@ -11,15 +11,16 @@ import {
   restorePhotos,
 } from "./export.ts";
 import { hasFile, prepareFile } from "./prepare.ts";
-import { importRows, type RowToImport } from "./reconcile.ts";
+import { importRows } from "./reconcile.ts";
+import type { RowToImport } from "./reconcile.ts";
 
 const storage = (message: string) => (error: unknown) =>
-  error instanceof InvalidRequest ? error : new StorageError({ message, cause: error });
+  Schema.is(InvalidRequest)(error) ? error : new StorageError({ message, cause: error });
 
-/** Importing bank files (CSV, OFX, QFX, QIF, CAMT) and exporting transactions and books. */
 export const importHandlers = {
   preview_import: (book, input) => {
     const prepared = prepareFile(book, input);
+
     const outcomes =
       input.account === undefined
         ? undefined
@@ -30,10 +31,12 @@ export const importHandlers = {
               titleCase: true,
             }).rows.map((outcome) => [outcome.index, outcome]),
           );
+
     return {
       ...prepared,
       rows: prepared.rows.map((row) => {
         const outcome = outcomes?.get(row.index);
+
         return {
           ...row,
           status: outcome?.status ?? null,
@@ -43,16 +46,25 @@ export const importHandlers = {
     };
   },
   import_transactions: (book, input) => {
-    let rows: ReadonlyArray<RowToImport>;
-    if (input.rows !== undefined) {
-      if (hasFile(input)) invalid("Give rows or a file, not both");
-      rows = input.rows.map((row, index) => ({ ...row, index }));
-    } else {
+    let rows: readonly RowToImport[];
+
+    if (input.rows === undefined) {
       const prepared = prepareFile(book, input);
       const [error] = prepared.errors;
-      if (error !== undefined) invalid(error.message);
+
+      if (error !== undefined) {
+        invalid(error.message);
+      }
+
       rows = prepared.rows;
+    } else {
+      if (hasFile(input)) {
+        invalid("Give rows or a file, not both");
+      }
+
+      rows = input.rows.map((row, index) => ({ ...row, index }));
     }
+
     return importRows(book, input.account, rows, {
       reconcile: input.reconcile ?? true,
       dryRun: input.dryRun ?? false,
@@ -61,30 +73,33 @@ export const importHandlers = {
   },
   export_transactions: (book, input) => exportTransactionsCsv(book, input),
   export_book: (book, input) => exportBook(book, input),
-  restore_book: (books, input) =>
-    Effect.gen(function* () {
-      const backup = yield* Effect.try({
-        try: () => openBackup(input.path),
-        catch: storage("Could not read the backup"),
+  restore_book: Effect.fnUntraced(function* restore_book(books, input) {
+    const backup = yield* Effect.try({
+      try: () => openBackup(input.path),
+      catch: storage("Could not read the backup"),
+    });
+
+    return yield* Effect.gen(function* restore_book() {
+      const created = yield* books.create({
+        name: input.name ?? backup.settings.name,
+        empty: true,
       });
-      return yield* Effect.gen(function* () {
-        const created = yield* books.create({
-          name: input.name ?? backup.settings.name,
-          empty: true,
-        });
-        const book = yield* Effect.mapError(
-          books.open(created.id),
-          (error) => new StorageError({ message: `Could not open ${created.id}`, cause: error }),
-        );
-        yield* Effect.try({
-          try: () => {
-            restoreInto(book, backup.file, input.name);
-            restorePhotos(book, input.path);
-          },
-          catch: storage("Could not restore the backup"),
-        }).pipe(Effect.tapError(() => Effect.ignore(books.remove(book.id))));
-        yield* books.changed(book.id);
-        return books.describe(book);
-      }).pipe(Effect.ensuring(Effect.sync(backup.cleanup)));
-    }),
+
+      const book = yield* Effect.mapError(
+        books.open(created.id),
+        (error) => new StorageError({ message: `Could not open ${created.id}`, cause: error }),
+      );
+
+      yield* Effect.try({
+        try: () => {
+          restoreInto(book, backup.file, input.name);
+          restorePhotos(book, input.path);
+        },
+        catch: storage("Could not restore the backup"),
+      }).pipe(Effect.tapError(() => Effect.ignore(books.remove(book.id))));
+      yield* books.changed(book.id);
+
+      return books.describe(book);
+    }).pipe(Effect.ensuring(Effect.sync(backup.cleanup)));
+  }),
 } satisfies DomainHandlers<typeof imports>;

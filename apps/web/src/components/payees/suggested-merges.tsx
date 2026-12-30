@@ -20,18 +20,24 @@ import { Radio, RadioGroup } from "@reeve/ui/components/radio-group";
 import { scopeInput, useAccountScope } from "@/lib/account-scope";
 import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
+import { present } from "../../lib/present.ts";
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-/** Payees that look like one, offered for a merge in one click (docs/rules/bank.md). */
-export function SuggestedMerges() {
+export const SuggestedMerges = () => {
   const { id: book } = useBook();
   const scope = useAccountScope();
+
   const groups =
     useQuery(bookQuery(book, "suggest_payee_merges", scopeInput(scope))).data?.groups ?? [];
+
   const everyone = useQuery(bookQuery(book, "list_payees", {})).data ?? [];
   const [open, setOpen] = useState(false);
-  if (groups.length === 0 && !open) return null;
+
+  if (groups.length === 0 && !open) {
+    return null;
+  }
+
   return (
     <>
       {groups.length > 0 && (
@@ -39,7 +45,12 @@ export function SuggestedMerges() {
           variant="info"
           title={`${plural(groups.length, "group")} of payees look like one`}
           action={
-            <Button variant="ghost" onClick={() => setOpen(true)}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
               Review
             </Button>
           }
@@ -77,21 +88,18 @@ export function SuggestedMerges() {
       </Dialog>
     </>
   );
-}
+};
 
-/**
- * Where a group goes: into the payee anywhere in the book that has the typed name, or else into
- * the kept payee, renamed.
- */
 const mergeTarget = (
-  included: ReadonlyArray<Payee>,
+  included: readonly Payee[],
   kept: Payee,
-  everyone: ReadonlyArray<Payee>,
+  everyone: readonly Payee[],
   text: string,
 ) => {
   const name = text.trim();
   const existing = everyone.find((payee) => payee.name.toLowerCase() === name.toLowerCase());
   const target = existing ?? kept;
+
   return {
     target,
     merge: included.filter((payee) => payee.id !== target.id).map((payee) => payee.id),
@@ -100,29 +108,36 @@ const mergeTarget = (
   };
 };
 
-function SuggestedGroup({
+const SuggestedGroup = ({
   group,
   everyone,
 }: {
-  group: ReadonlyArray<Payee>;
-  everyone: ReadonlyArray<Payee>;
-}) {
+  group: readonly Payee[];
+  everyone: readonly Payee[];
+}) => {
   const { id: book } = useBook();
   const merge = useBookMutation(book, "merge_payees");
   const apart = useBookMutation(book, "keep_payees_apart");
   const [chosen, setKept] = useState<string | null>(null);
-  const kept = group.find((payee) => payee.id === (chosen ?? group[0]!.id))!;
+  const kept = present(group.find((payee) => payee.id === (chosen ?? present(group[0]).id)));
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState<string | null>(null);
   const text = typed ?? kept.name;
   const included = group.filter((payee) => payee.id === kept.id || !left.has(payee.id));
   const plan = mergeTarget(included, kept, everyone, text);
+
   const toggle = (id: string, isIncluded: boolean) => {
     const next = new Set(left);
-    if (isIncluded) next.delete(id);
-    else next.add(id);
+
+    if (isIncluded) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+
     setLeft(next);
   };
+
   const keep = (id: string) => {
     setKept(id);
     setTyped(null);
@@ -144,7 +159,9 @@ function SuggestedGroup({
               aria-label={`Include ${payee.name}`}
               checked={payee.id === kept.id || !left.has(payee.id)}
               disabled={payee.id === kept.id}
-              onCheckedChange={(checked) => toggle(payee.id, checked === true)}
+              onCheckedChange={(checked) => {
+                toggle(payee.id, checked);
+              }}
             />
             <Label className="flex min-w-0 flex-1 items-center gap-2 font-normal">
               <Radio value={payee.id} aria-label={`Keep ${payee.name}`} />
@@ -181,7 +198,9 @@ function SuggestedGroup({
         <Button
           variant="ghost"
           loading={apart.isPending}
-          onClick={() => apart.mutate({ payees: group.map((payee) => payee.id) })}
+          onClick={() => {
+            apart.mutate({ payees: group.map((payee) => payee.id) });
+          }}
         >
           Keep apart
         </Button>
@@ -189,7 +208,7 @@ function SuggestedGroup({
           variant="outline"
           disabled={plan.merge.length === 0 || text.trim() === ""}
           loading={merge.isPending}
-          onClick={() =>
+          onClick={() => {
             merge.mutate({
               target: plan.target.id,
               merge: plan.merge,
@@ -197,8 +216,8 @@ function SuggestedGroup({
                 ? {}
                 : { name: plan.rename }),
               renameImports: true,
-            })
-          }
+            });
+          }}
           className="max-w-full"
         >
           <span className="truncate">Merge into {plan.rename ?? plan.target.name}</span>
@@ -206,4 +225,4 @@ function SuggestedGroup({
       </div>
     </section>
   );
-}
+};

@@ -1,13 +1,17 @@
 import { animate, motion, MotionConfig, useInView, useReducedMotion } from "motion/react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
-function useReducedMotionSafe() {
+const useReducedMotionSafe = () => {
   const prefers = useReducedMotion();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   return mounted && Boolean(prefers);
-}
+};
 
 export interface Stat {
   value: number;
@@ -29,14 +33,21 @@ export interface StatsBandProps {
 
 const ease = [0.23, 1, 0.32, 1] as const;
 
-function format(value: number, decimals = 0) {
-  return value.toLocaleString("en-US", {
+const barHidden = { clipPath: "inset(0 100% 0 0)" };
+
+const barShown = { clipPath: "inset(0 0% 0 0)" };
+
+const statHidden = { opacity: 0, y: 8 };
+
+const statShown = { opacity: 1, y: 0 };
+
+const format = (value: number, decimals = 0) =>
+  value.toLocaleString("en-US", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-}
 
-function CountUp({
+const CountUp = ({
   stat,
   start,
   delay,
@@ -46,23 +57,30 @@ function CountUp({
   start: boolean;
   delay: number;
   duration: number;
-}) {
+}) => {
   const reduce = useReducedMotionSafe();
   const ref = useRef<HTMLSpanElement>(null);
   const final = format(stat.value, stat.decimals);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+
+    if (!el) {
+      return (): void => undefined;
+    }
+
     if (reduce) {
       el.textContent = final;
-      return;
+
+      return (): void => undefined;
     }
+
     if (!start) {
       el.textContent = format(0, stat.decimals);
-      return;
+
+      return (): void => undefined;
     }
-    // Write straight to the node so a running count never re-renders React.
+
     const controls = animate(0, stat.value, {
       duration,
       delay,
@@ -71,7 +89,10 @@ function CountUp({
         el.textContent = format(v, stat.decimals);
       },
     });
-    return () => controls.stop();
+
+    return () => {
+      controls.stop();
+    };
   }, [start, reduce, stat.value, stat.decimals, final, delay, duration]);
 
   return (
@@ -84,16 +105,16 @@ function CountUp({
       </span>
     </span>
   );
-}
+};
 
-export function StatsBand({
+export const StatsBand = ({
   eyebrow,
   title,
   description,
   stats,
   duration = 1.8,
   className,
-}: StatsBandProps) {
+}: StatsBandProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.5 });
   const columns = stats.length;
@@ -104,7 +125,7 @@ export function StatsBand({
         {(eyebrow || title || description) && (
           <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="max-w-xl">
-              {eyebrow && (
+              {eyebrow !== undefined && eyebrow !== "" && (
                 <p className="inline-flex w-fit rounded-full bg-muted px-3 py-1 font-medium text-foreground text-sm">
                   {eyebrow}
                 </p>
@@ -125,10 +146,10 @@ export function StatsBand({
 
         <div className="mt-12 sm:mt-14" ref={ref}>
           <motion.div
-            animate={inView ? { clipPath: "inset(0 0% 0 0)" } : undefined}
+            animate={inView ? barShown : barHidden}
             aria-hidden
             className="relative h-3 text-foreground/15"
-            initial={{ clipPath: "inset(0 100% 0 0)" }}
+            initial={barHidden}
             transition={{ duration: 1.2, ease }}
           >
             <div className="absolute inset-x-0 bottom-0 h-px bg-border" />
@@ -151,7 +172,7 @@ export function StatsBand({
           >
             {stats.map((stat, i) => (
               <motion.div
-                animate={inView ? { opacity: 1, y: 0 } : undefined}
+                animate={inView ? statShown : statHidden}
                 className={cn(
                   "flex flex-col py-7 ps-4 pe-3 sm:py-9 sm:ps-6",
                   i % 2 === 1 && "border-l",
@@ -160,7 +181,7 @@ export function StatsBand({
                   i === 0 && "lg:ps-0",
                   i % 2 === 0 && "max-lg:ps-0",
                 )}
-                initial={{ opacity: 0, y: 8 }}
+                initial={statHidden}
                 key={stat.label}
                 transition={{ duration: 0.6, ease, delay: 0.15 + i * 0.08 }}
               >
@@ -171,7 +192,7 @@ export function StatsBand({
                     {format(stat.value, stat.decimals)}
                     {stat.suffix}
                   </span>
-                  {stat.prefix && (
+                  {stat.prefix !== undefined && stat.prefix !== "" && (
                     <span
                       aria-hidden
                       className="me-0.5 text-[0.55em] text-muted-foreground tracking-tight"
@@ -180,19 +201,19 @@ export function StatsBand({
                     </span>
                   )}
                   <CountUp delay={0.15 + i * 0.12} duration={duration} start={inView} stat={stat} />
-                  {stat.suffix && (
+                  {stat.suffix !== undefined && stat.suffix !== "" && (
                     <span
                       aria-hidden
                       className={cn(
                         "text-[0.55em] text-muted-foreground tracking-tight",
-                        /^[a-z]/i.test(stat.suffix) ? "ms-[0.08em]" : "-ms-[0.02em]",
+                        /^[a-z]/iu.test(stat.suffix) ? "ms-[0.08em]" : "-ms-[0.02em]",
                       )}
                     >
                       {stat.suffix}
                     </span>
                   )}
                 </dd>
-                {stat.caption && (
+                {stat.caption !== undefined && stat.caption !== "" && (
                   <dd className="order-3 mt-1 text-pretty text-muted-foreground text-xs leading-relaxed">
                     {stat.caption}
                   </dd>
@@ -205,4 +226,4 @@ export function StatsBand({
       </section>
     </MotionConfig>
   );
-}
+};

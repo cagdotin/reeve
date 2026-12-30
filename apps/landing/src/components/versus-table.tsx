@@ -1,15 +1,19 @@
 import { ArrowRightIcon, CheckIcon, XIcon } from "lucide-react";
 import { motion, MotionConfig, useReducedMotion } from "motion/react";
-import { type CSSProperties, Fragment, type ReactNode, useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Button } from "@reeve/ui/components/button";
 import { cn } from "@reeve/ui/lib/utils";
 
-function useReducedMotionSafe() {
+const useReducedMotionSafe = () => {
   const prefers = useReducedMotion();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   return mounted && Boolean(prefers);
-}
+};
 
 export type VersusValue = boolean | string;
 
@@ -37,7 +41,7 @@ export interface VersusTableProps {
 
 const ease = [0.23, 1, 0.32, 1] as const;
 
-function Value({
+const Value = ({
   value,
   ours,
   index,
@@ -45,7 +49,7 @@ function Value({
   value: VersusValue | undefined;
   ours: boolean;
   index: number;
-}) {
+}) => {
   if (value === true) {
     return (
       <motion.span
@@ -68,6 +72,7 @@ function Value({
       </motion.span>
     );
   }
+
   if (value === false || value === undefined) {
     return (
       <span className="inline-flex size-5 items-center justify-center text-muted-foreground/50">
@@ -76,6 +81,7 @@ function Value({
       </span>
     );
   }
+
   return (
     <span
       className={cn(
@@ -86,9 +92,9 @@ function Value({
       {value}
     </span>
   );
-}
+};
 
-export function VersusTable({
+export const VersusTable = ({
   eyebrow,
   title,
   description,
@@ -97,21 +103,23 @@ export function VersusTable({
   groups,
   cta,
   className,
-}: VersusTableProps) {
+}: VersusTableProps) => {
   const reduce = useReducedMotionSafe();
   const [compare, setCompare] = useState(them[0]?.id);
   const pillId = useId();
   const columns = [us, ...them];
   const hiddenOnPhone = (id: string) => id !== us.id && id !== compare;
+
   const cell = (id: string) =>
     cn("[grid-column:var(--cm)] sm:[grid-column:var(--c)]", hiddenOnPhone(id) && "max-sm:hidden");
-  // Every cell gets an explicit row and column so the raised card can sit behind one column.
+
   const place = (id: string, row: number) =>
     ({
       "--c": columns.findIndex((c) => c.id === id) + 2,
       "--cm": id === us.id ? 2 : 3,
       gridRow: row,
     }) as CSSProperties;
+
   const totalRows = 1 + groups.reduce((n, g) => n + 1 + g.rows.length, 0) + (cta ? 1 : 0);
   let tick = 0;
   let r = 1;
@@ -120,7 +128,7 @@ export function VersusTable({
     <MotionConfig reducedMotion="user">
       <section className={cn("mx-auto w-full max-w-[1328px]", className)}>
         <header className="mx-auto flex max-w-xl flex-col items-center text-center">
-          {eyebrow && (
+          {eyebrow !== undefined && eyebrow !== "" && (
             <p className="inline-flex w-fit rounded-full bg-muted px-3 py-1 font-medium text-foreground text-sm">
               {eyebrow}
             </p>
@@ -145,6 +153,7 @@ export function VersusTable({
             >
               {them.map((col) => {
                 const on = compare === col.id;
+
                 return (
                   <button
                     aria-checked={on}
@@ -153,7 +162,9 @@ export function VersusTable({
                       on ? "text-foreground" : "text-muted-foreground",
                     )}
                     key={col.id}
-                    onClick={() => setCompare(col.id)}
+                    onClick={() => {
+                      setCompare(col.id);
+                    }}
                     role="radio"
                     type="button"
                   >
@@ -200,6 +211,7 @@ export function VersusTable({
             </div>
             {columns.map((col) => {
               const ours = col.id === us.id;
+
               return (
                 <div
                   className={cn(
@@ -222,7 +234,7 @@ export function VersusTable({
                   >
                     {col.name}
                   </span>
-                  {col.note && (
+                  {col.note !== undefined && col.note !== "" && (
                     <span className="hidden text-[0.6875rem] text-muted-foreground sm:block">
                       {col.note}
                     </span>
@@ -233,7 +245,8 @@ export function VersusTable({
           </div>
 
           {groups.map((group, g) => {
-            const groupRow = ++r;
+            const groupRow = (r += 1);
+
             return (
               <Fragment key={group.name}>
                 <div className="contents" role="row">
@@ -249,7 +262,8 @@ export function VersusTable({
                   </div>
                 </div>
                 {group.rows.map((row) => {
-                  const rowIndex = ++r;
+                  const rowIndex = (r += 1);
+
                   return (
                     <div className="contents" key={row.label} role="row">
                       <div
@@ -258,7 +272,7 @@ export function VersusTable({
                         style={{ gridColumn: 1, gridRow: rowIndex }}
                       >
                         <span className="text-pretty text-sm leading-snug">{row.label}</span>
-                        {row.hint && (
+                        {row.hint !== undefined && row.hint !== "" && (
                           <span className="mt-0.5 hidden text-muted-foreground text-xs sm:block">
                             {row.hint}
                           </span>
@@ -266,7 +280,8 @@ export function VersusTable({
                       </div>
                       {columns.map((col) => {
                         const ours = col.id === us.id;
-                        const index = ours ? tick++ : 0;
+                        const index = ours ? (tick += 1) : 0;
+
                         return (
                           <div
                             className={cn(
@@ -328,4 +343,4 @@ export function VersusTable({
       </section>
     </MotionConfig>
   );
-}
+};

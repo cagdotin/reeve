@@ -1,6 +1,7 @@
 import type { ProductAlias } from "@reeve/contract/catalog";
 import { BanIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import type { SubmitEvent } from "react";
 import { ChoiceSelect } from "@/components/choice-select";
 import { Button } from "@reeve/ui/components/button";
 import { Input } from "@reeve/ui/components/input";
@@ -10,23 +11,27 @@ import { useBook } from "@/lib/book";
 
 const ANY = "any";
 
-/** Adds a receipt text that names the product, at one store or any. */
-function AddAlias({
+const AddAlias = ({
   product,
   stores,
 }: {
   product: string;
-  stores: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-}) {
+  stores: readonly { readonly id: string; readonly name: string }[];
+}) => {
   const { id: book } = useBook();
   const create = useBookMutation(book, "create_alias");
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [code, setCode] = useState("");
   const [store, setStore] = useState(ANY);
-  const submit = (event: FormEvent) => {
+
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (text.trim() === "") return;
+
+    if (text.trim() === "") {
+      return;
+    }
+
     create.mutate(
       {
         productId: product,
@@ -43,6 +48,7 @@ function AddAlias({
       },
     );
   };
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button variant="ghost" />}>
@@ -56,13 +62,17 @@ function AddAlias({
             aria-label="Alias text"
             placeholder="As the receipt prints it"
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
           />
           <Input
             aria-label="Alias code"
             placeholder="Article code, if any"
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={(event) => {
+              setCode(event.target.value);
+            }}
           />
           <ChoiceSelect
             items={[
@@ -79,21 +89,21 @@ function AddAlias({
       </PopoverPopup>
     </Popover>
   );
-}
+};
 
-/** The receipt texts that name the product, per store or at any; delete one or reject it. */
-export function Aliases({
+export const Aliases = ({
   aliases,
   product,
   stores,
 }: {
-  aliases: ReadonlyArray<ProductAlias>;
+  aliases: readonly ProductAlias[];
   product: string;
-  stores: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-}) {
+  stores: readonly { readonly id: string; readonly name: string }[];
+}) => {
   const { id: book } = useBook();
   const remove = useBookMutation(book, "delete_alias");
   const reject = useBookMutation(book, "reject_alias");
+
   return (
     <div className="grid gap-1">
       {aliases.length === 0 ? (
@@ -126,14 +136,14 @@ export function Aliases({
                     variant="ghost"
                     aria-label={`Reject ${alias.text}`}
                     title="Not this product: never fill it in or suggest it for this text"
-                    onClick={() =>
+                    onClick={() => {
                       reject.mutate({
                         productId: alias.productId,
                         text: alias.text,
                         payeeId: alias.payeeId,
                         code: alias.code,
-                      })
-                    }
+                      });
+                    }}
                   >
                     <BanIcon />
                   </Button>
@@ -142,7 +152,9 @@ export function Aliases({
                   size="icon-xs"
                   variant="ghost"
                   aria-label={`Delete ${alias.text}`}
-                  onClick={() => remove.mutate({ id: alias.id })}
+                  onClick={() => {
+                    remove.mutate({ id: alias.id });
+                  }}
                 >
                   <Trash2Icon />
                 </Button>
@@ -156,4 +168,4 @@ export function Aliases({
       </div>
     </div>
   );
-}
+};

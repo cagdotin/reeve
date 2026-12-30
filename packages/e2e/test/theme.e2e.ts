@@ -1,3 +1,4 @@
+// @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { expectEventually, expectVisible, test } from "../src/fixtures.ts";
 
 const surfaces = [
@@ -12,7 +13,7 @@ for (const [colorScheme, background] of surfaces) {
     const { page } = app;
     await page.emulateMedia({ colorScheme });
     await page.goto(`${app.url}/budget`);
-    await expectVisible(page.getByRole("button", { name: /^To Budget/ }));
+    await expectVisible(page.getByRole("button", { name: /^To Budget/u }));
 
     await expectEventually(
       () =>
@@ -33,5 +34,9 @@ test("a report's chart takes up room on the page", async ({ app }) => {
   await page.goto(`${app.url}/reports/cash-flow`);
   const chart = page.locator(".recharts-responsive-container").first();
   await expectVisible(chart);
-  await expectEventually(async () => ((await chart.boundingBox())?.height ?? 0) > 100, true);
+  await expectEventually(async () => {
+    const box = await chart.boundingBox();
+
+    return (box?.height ?? 0) > 100;
+  }, true);
 });

@@ -1,5 +1,4 @@
 import type { NetWorthReport } from "@reeve/contract/catalog";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { slot, useChartTheme } from "./chart-theme";
 import { ChartBox, ChartLegend } from "./chart-parts";
@@ -8,11 +7,7 @@ import { seriesTooltip } from "./series-tooltip";
 import { foldSeries } from "./fold";
 import { intervalLabel } from "./meta";
 
-/**
- * Net worth over time: one area in trend mode; in stacked mode each account's balance stacked,
- * past the eighth account folded into "Other".
- */
-export function NetWorthGraph({
+export const NetWorthGraph = ({
   report,
   mode = "trend",
   compact = false,
@@ -24,8 +19,9 @@ export function NetWorthGraph({
   compact?: boolean | undefined;
   fetching?: boolean | undefined;
   className?: string | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
+
   const series =
     mode === "stacked"
       ? foldSeries(
@@ -36,12 +32,17 @@ export function NetWorthGraph({
           })),
         )
       : [];
+
   const data = report.points.map((point) => {
     const row: Record<string, number | string> = { date: point.date, netWorth: point.netWorth };
-    for (const each of series)
+
+    for (const each of series) {
       row[each.id] = each.members.reduce((sum, id) => sum + (point.balances[id] ?? 0), 0);
+    }
+
     return row;
   });
+
   const names: Record<string, string> =
     mode === "stacked"
       ? Object.fromEntries(series.map((each) => [each.id, each.name]))
@@ -100,4 +101,4 @@ export function NetWorthGraph({
       </ChartBox>
     </div>
   );
-}
+};

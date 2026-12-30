@@ -14,6 +14,7 @@ describe("ruleCounts", () => {
         actions: [{ op: "set", field: "category", value: "fun" }, { op: "link-schedule" }],
       },
     ]);
+
     expect(counts.get("food")).toBe(1);
     expect(counts.get("fun")).toBe(2);
     expect(counts.get("rent")).toBeUndefined();
@@ -23,6 +24,7 @@ describe("ruleCounts", () => {
 describe("groupRuleCount", () => {
   it("counts a rule once when it names the group or any of its categories", () => {
     const group = { id: "fun-group", categories: [{ id: "games" }, { id: "films" }] };
+
     const count = groupRuleCount(
       [
         {
@@ -34,6 +36,7 @@ describe("groupRuleCount", () => {
       ],
       group as unknown as CategoryGroup,
     );
+
     expect(count).toBe(2);
   });
 });

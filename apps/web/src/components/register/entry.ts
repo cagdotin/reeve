@@ -1,21 +1,23 @@
+import { unreachable } from "../../lib/present.ts";
 import type { Account, CategoryGroup, RegisterRow } from "@reeve/contract";
 import { categoryLevels } from "@reeve/contract/rules";
-import { findItem, type PickerGroup } from "@/components/picker-items";
+import { findItem } from "@/components/picker-items";
+import type { PickerGroup } from "@/components/picker-items";
 
 export const SPLIT = "split";
 
-/** What the category cell may name: a category, a transfer account, or a split. */
 export const counterpartGroups = (
-  groups: ReadonlyArray<CategoryGroup>,
-  accounts: ReadonlyArray<Account>,
+  groups: readonly CategoryGroup[],
+  accounts: readonly Account[],
   exclude: string | undefined,
   withSplit: boolean,
-): Array<PickerGroup> => [
+): PickerGroup[] => [
   ...(withSplit ? [{ value: "", items: [{ value: SPLIT, label: "Split transaction" }] }] : []),
   ...groups
     .filter((group) => group.categories.length > 0)
     .map((group) => {
       const levels = categoryLevels(group.categories);
+
       return {
         value: group.name,
         items: group.categories.map((category) => ({
@@ -33,8 +35,7 @@ export const counterpartGroups = (
   },
 ];
 
-/** What a row sits on that no one can pick, such as Opening Balances: it may stay as it is. */
-export const heldGroups = (row: RegisterRow | null): Array<PickerGroup> => {
+export const heldGroups = (row: RegisterRow | null): PickerGroup[] => {
   const items =
     row === null
       ? []
@@ -46,6 +47,7 @@ export const heldGroups = (row: RegisterRow | null): Array<PickerGroup> => {
             .filter((line) => line.kind === "other")
             .map((line) => ({ value: `c:${line.accountId}`, label: line.name })),
         ];
+
   return items.length === 0 ? [] : [{ value: "", items }];
 };
 
@@ -65,57 +67,79 @@ export interface EntryValue {
   readonly cleared: boolean;
   readonly category: string | null;
   readonly transferAccount: string | null;
-  readonly splits: ReadonlyArray<{
-    category?: string | null;
-    transferAccount?: string | null;
-    amount: number;
-    memo?: string | null;
-  }> | null;
+  readonly splits:
+    | readonly {
+        category?: string | null;
+        transferAccount?: string | null;
+        amount: number;
+        memo?: string | null;
+      }[]
+    | null;
 }
 
-const lineLabel = (line: RegisterRow["splits"][number], groups: ReadonlyArray<PickerGroup>) =>
-  line.kind === "transfer"
-    ? (findItem(groups, `Transfer: ${line.name}`)?.label ?? `Transfer: ${line.name}`)
-    : line.kind === "uncategorized"
-      ? ""
-      : line.name;
+const lineLabel = (line: RegisterRow["splits"][number], groups: readonly PickerGroup[]) => {
+  if (line.kind === "transfer") {
+    return findItem(groups, `Transfer: ${line.name}`)?.label ?? `Transfer: ${line.name}`;
+  }
 
-/** What a row's category cell shows when it opens for editing. */
+  if (line.kind === "uncategorized") {
+    return "";
+  }
+
+  return line.name;
+};
+
 export const counterpartLabel = (row: RegisterRow | null) => {
   switch (row?.counterpart.kind) {
-    case "split":
+    case "split": {
       return "Split transaction";
-    case "transfer":
+    }
+
+    case "transfer": {
       return `Transfer: ${row.counterpart.name}`;
+    }
+
     case "category":
-    case "other":
+    case "other": {
       return row.counterpart.name;
-    default:
+    }
+
+    default: {
       return "";
+    }
   }
 };
 
-/** What a register row's category column says; null when it has no category. */
 export const counterpartText = (row: RegisterRow) => {
   switch (row.counterpart.kind) {
     case "category":
-    case "other":
+    case "other": {
       return row.counterpart.name;
-    case "transfer":
+    }
+
+    case "transfer": {
       return `Transfer: ${row.counterpart.name}`;
-    case "split":
+    }
+
+    case "split": {
       return `Split (${row.counterpart.count})`;
-    case "uncategorized":
+    }
+
+    case "uncategorized": {
       return null;
+    }
+
+    default: {
+      return unreachable(row.counterpart);
+    }
   }
 };
 
-/** A split row's lines, as the editor shows them. */
 export const splitLines = (
   row: RegisterRow | null,
-  groups: ReadonlyArray<PickerGroup>,
+  groups: readonly PickerGroup[],
   format: (amount: number) => string,
-): Array<Line> =>
+): Line[] =>
   row !== null && row.counterpart.kind === "split"
     ? row.splits.map((line, key) => ({
         key,
@@ -125,17 +149,22 @@ export const splitLines = (
       }))
     : [];
 
-/** The category or transfer account a category cell's text names; undefined when it names neither. */
-const resolve = (text: string, from: ReadonlyArray<PickerGroup>) => {
-  if (text.trim() === "") return { category: null, transferAccount: null };
+const resolve = (text: string, from: readonly PickerGroup[]) => {
+  if (text.trim() === "") {
+    return { category: null, transferAccount: null };
+  }
+
   const item = findItem(from, text);
-  if (item === undefined) return undefined;
+
+  if (item === undefined) {
+    return;
+  }
+
   return item.value.startsWith("t:")
     ? { category: null, transferAccount: item.value.slice(2) }
     : { category: item.value.slice(2), transferAccount: null };
 };
 
-/** The payment and deposit fields as one signed amount, or null when either is not a number. */
 export const entryTotal = (
   payment: string,
   deposit: string,
@@ -143,6 +172,7 @@ export const entryTotal = (
 ) => {
   const out = payment.trim() === "" ? 0 : parse(payment);
   const into = deposit.trim() === "" ? 0 : parse(deposit);
+
   return out === null || into === null ? null : into - out;
 };
 
@@ -156,20 +186,26 @@ export interface EntryFields {
   readonly payment: string;
   readonly deposit: string;
   readonly splitting: boolean;
-  readonly lines: ReadonlyArray<Line>;
+  readonly lines: readonly Line[];
 }
 
-/** The entry the editor's fields describe, or the message saying why they describe none. */
 export const toEntry = (
   fields: EntryFields,
-  options: ReadonlyArray<PickerGroup>,
-  lineOptions: ReadonlyArray<PickerGroup>,
+  options: readonly PickerGroup[],
+  lineOptions: readonly PickerGroup[],
   parse: (text: string) => number | null,
   format: (amount: number) => string,
 ): EntryValue | string => {
   const total = entryTotal(fields.payment, fields.deposit, parse);
-  if (fields.owner === undefined) return "Choose the account";
-  if (total === null) return "The amount is not a number";
+
+  if (fields.owner === undefined) {
+    return "Choose the account";
+  }
+
+  if (total === null) {
+    return "The amount is not a number";
+  }
+
   const base = {
     account: fields.owner,
     date: fields.date,
@@ -178,26 +214,47 @@ export const toEntry = (
     amount: total,
     cleared: fields.cleared,
   };
+
   if (!fields.splitting) {
     const target = resolve(fields.counterpart, options);
-    if (target === undefined) return `No category or account "${fields.counterpart}"`;
+
+    if (target === undefined) {
+      return `No category or account "${fields.counterpart}"`;
+    }
+
     return { ...base, ...target, splits: null };
   }
+
   const splits = [];
+
   for (const line of fields.lines) {
     const target = resolve(line.counterpart, lineOptions);
     const value = parse(line.amount);
-    if (target === undefined) return `No category or account "${line.counterpart}"`;
-    if (value === null) return `"${line.amount}" is not an amount`;
+
+    if (target === undefined) {
+      return `No category or account "${line.counterpart}"`;
+    }
+
+    if (value === null) {
+      return `"${line.amount}" is not an amount`;
+    }
+
     splits.push({ ...target, amount: value, memo: line.memo.trim() || null });
   }
-  if (splits.length === 0) return "Add split lines";
+
+  if (splits.length === 0) {
+    return "Add split lines";
+  }
+
   const lineSum = fields.lines.reduce((sum, line) => sum + (parse(line.amount) ?? 0), 0);
-  if (lineSum !== total)
+
+  if (lineSum !== total) {
     return `The split lines add up to ${format(lineSum)}, not ${format(total)}`;
+  }
+
   return { ...base, category: null, transferAccount: null, splits };
 };
-/** A new transaction's input; a category or transfer account is left out when there is none. */
+
 export const createInput = (value: EntryValue) => ({
   date: value.date,
   account: value.account,
@@ -205,12 +262,12 @@ export const createInput = (value: EntryValue) => ({
   payee: value.payee,
   notes: value.notes,
   cleared: value.cleared,
-  ...(value.splits !== null
-    ? { splits: value.splits }
-    : {
+  ...(value.splits === null
+    ? {
         ...(value.category === null ? {} : { category: value.category }),
         ...(value.transferAccount === null ? {} : { transferAccount: value.transferAccount }),
-      }),
+      }
+    : { splits: value.splits }),
 });
 
 export const updateInput = (row: RegisterRow, value: EntryValue) => ({
@@ -221,7 +278,7 @@ export const updateInput = (row: RegisterRow, value: EntryValue) => ({
   notes: value.notes,
   amount: value.amount,
   cleared: value.cleared,
-  ...(value.splits !== null
-    ? { splits: value.splits }
-    : { category: value.category, transferAccount: value.transferAccount }),
+  ...(value.splits === null
+    ? { category: value.category, transferAccount: value.transferAccount }
+    : { splits: value.splits }),
 });

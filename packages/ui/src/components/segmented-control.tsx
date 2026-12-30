@@ -25,7 +25,7 @@ export const segmentedControlIndicatorSurfaceClassName =
 const SegmentedControlContext: React.Context<SegmentedControlSize> =
   React.createContext<SegmentedControlSize>("default");
 
-export function SegmentedControl({
+export const SegmentedControl = ({
   className,
   children,
   render,
@@ -33,7 +33,7 @@ export function SegmentedControl({
   ...props
 }: useRender.ComponentProps<"div"> & {
   size?: SegmentedControlSize;
-}): React.ReactElement {
+}): React.ReactElement => {
   const defaultProps = {
     children: (
       <>
@@ -60,16 +60,16 @@ export function SegmentedControl({
       {element}
     </SegmentedControlContext.Provider>
   );
-}
+};
 
-export function SegmentedControlItem({
+export const SegmentedControlItem = ({
   className,
   render,
   size,
   ...props
 }: useRender.ComponentProps<"button"> & {
   size?: SegmentedControlSize;
-}): React.ReactElement {
+}): React.ReactElement => {
   const contextSize = React.useContext(SegmentedControlContext);
   const resolvedSize = size ?? contextSize;
 
@@ -94,7 +94,7 @@ export function SegmentedControlItem({
     props: mergeProps<"button">(defaultProps, props),
     render,
   });
-}
+};
 
 const activeItemSelector =
   ':scope > [data-checked], :scope > [aria-current="page"], :scope > [data-pressed]';
@@ -114,32 +114,31 @@ interface ActiveItemRect {
   width: number;
 }
 
-function isSameRect(
-  a: ActiveItemRect | null,
-  b: ActiveItemRect | null,
-): boolean {
-  return (
+const isSameRect = (a: ActiveItemRect | null, b: ActiveItemRect | null): boolean => 
+  (
     a?.left === b?.left &&
     a?.top === b?.top &&
     a?.width === b?.width &&
     a?.height === b?.height
-  );
-}
+  )
+;
 
-function getCssSize(element: HTMLElement): { height: number; width: number } {
+const getCssSize = (element: HTMLElement): { height: number; width: number } => {
   const style = getComputedStyle(element);
   const width = Number.parseFloat(style.width) || 0;
   const height = Number.parseFloat(style.height) || 0;
+
   if (
     Math.round(width) !== element.offsetWidth ||
     Math.round(height) !== element.offsetHeight
   ) {
     return { height: element.offsetHeight, width: element.offsetWidth };
   }
-  return { height, width };
-}
 
-function measureItem(item: HTMLElement, root: HTMLElement): ActiveItemRect {
+  return { height, width };
+};
+
+const measureItem = (item: HTMLElement, root: HTMLElement): ActiveItemRect => {
   const { width, height } = getCssSize(item);
   const rootSize = getCssSize(root);
   const itemRect = item.getBoundingClientRect();
@@ -151,6 +150,7 @@ function measureItem(item: HTMLElement, root: HTMLElement): ActiveItemRect {
     (itemRect.left - rootRect.left) / scaleX -
     root.clientLeft +
     root.scrollLeft;
+
   const rectTop =
     (itemRect.top - rootRect.top) / scaleY - root.clientTop + root.scrollTop;
 
@@ -164,14 +164,15 @@ function measureItem(item: HTMLElement, root: HTMLElement): ActiveItemRect {
     top: isUndistorted ? rectTop : item.offsetTop,
     width,
   };
-}
+};
 
-function SegmentedControlIndicator(): React.ReactElement {
+const SegmentedControlIndicator = (): React.ReactElement => {
   const ref = React.useRef<HTMLSpanElement>(null);
   const [rect, setRect] = React.useState<ActiveItemRect | null>(null);
 
   React.useLayoutEffect(() => {
     const root = ref.current?.parentElement;
+
     if (!root) {
       return;
     }
@@ -185,15 +186,19 @@ function SegmentedControlIndicator(): React.ReactElement {
     update();
 
     const resizeObserver = new ResizeObserver(update);
+
     const mutationObserver = new MutationObserver((records) => {
       if (records.some((record) => record.type === "childList")) {
         observeItems();
       }
+
       update();
     });
+
     const observeItems = (): void => {
       resizeObserver.disconnect();
       resizeObserver.observe(root);
+
       for (const child of root.children) {
         resizeObserver.observe(child);
         mutationObserver.observe(child, {
@@ -202,6 +207,7 @@ function SegmentedControlIndicator(): React.ReactElement {
         });
       }
     };
+
     mutationObserver.observe(root, { childList: true });
     observeItems();
 
@@ -231,4 +237,4 @@ function SegmentedControlIndicator(): React.ReactElement {
       }
     />
   );
-}
+};

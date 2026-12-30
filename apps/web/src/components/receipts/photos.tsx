@@ -8,22 +8,23 @@ import { cn } from "@reeve/ui/lib/utils";
 import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { photoUrl } from "@/lib/receipts";
+import { present } from "../../lib/present.ts";
 
-/** A file's bytes as base64, without the data URL's prefix. */
 const base64 = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(String(reader.result).replace(/^[^,]*,/, "")));
-    reader.addEventListener("error", () =>
-      reject(reader.error ?? new Error("Can't read the file")),
-    );
+    reader.addEventListener("load", () => {
+      resolve(String(reader.result).replace(/^[^,]*,/u, ""));
+    });
+    reader.addEventListener("error", () => {
+      reject(reader.error ?? new Error("Can't read the file"));
+    });
     reader.readAsDataURL(file);
   });
 
 const isImage = (photo: ReceiptPhoto) => photo.mimeType.startsWith("image/");
 
-/** The receipt's photos: the first one large, the rest as thumbnails; add, zoom and delete. */
-export function Photos({ receipt }: { receipt: Receipt }) {
+export const Photos = ({ receipt }: { receipt: Receipt }) => {
   const { id: book } = useBook();
   const attach = useBookMutation(book, "attach_receipt_photo");
   const remove = useBookMutation(book, "delete_receipt_photo");
@@ -35,14 +36,19 @@ export function Photos({ receipt }: { receipt: Receipt }) {
   const add = async (files: FileList | null) => {
     const picked = [...(files ?? [])];
     const contents = await Promise.all(picked.map(base64));
-    picked.forEach((file, index) =>
-      attach.mutate({
-        receipt: receipt.id,
-        content: contents[index]!,
-        fileName: file.name,
-        ...(file.type === "" ? {} : { mimeType: file.type }),
-      }),
-    );
+
+    for (const [index, file] of picked.entries()) {
+      attach.mutate(
+        file.type === ""
+          ? { receipt: receipt.id, content: present(contents[index]), fileName: file.name }
+          : {
+              receipt: receipt.id,
+              content: present(contents[index]),
+              fileName: file.name,
+              mimeType: file.type,
+            },
+      );
+    }
   };
 
   const addInput = (
@@ -60,7 +66,7 @@ export function Photos({ receipt }: { receipt: Receipt }) {
     />
   );
 
-  if (photo === undefined)
+  if (photo === undefined) {
     return (
       <div className="flex items-center gap-2 border-t pt-2 text-xs text-muted-foreground">
         <span className="flex-1">No photo of this receipt.</span>
@@ -71,6 +77,7 @@ export function Photos({ receipt }: { receipt: Receipt }) {
         {addInput}
       </div>
     );
+  }
 
   return (
     <section aria-label="Photo" className="grid gap-2 rounded-xl border bg-card p-3">
@@ -89,7 +96,9 @@ export function Photos({ receipt }: { receipt: Receipt }) {
           <button
             type="button"
             className="block w-full cursor-zoom-in"
-            onClick={() => setZoomed(photo)}
+            onClick={() => {
+              setZoomed(photo);
+            }}
           >
             <img
               src={photoUrl(book, photo.id)}
@@ -113,7 +122,9 @@ export function Photos({ receipt }: { receipt: Receipt }) {
           variant="outline"
           aria-label="Delete photo"
           className="absolute end-2 top-2 opacity-0 group-hover/photo:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
-          onClick={() => remove.mutate({ id: photo.id })}
+          onClick={() => {
+            remove.mutate({ id: photo.id });
+          }}
         >
           <Trash2Icon />
         </Button>
@@ -125,7 +136,9 @@ export function Photos({ receipt }: { receipt: Receipt }) {
               key={each.id}
               type="button"
               aria-label={`Show ${each.fileName}`}
-              onClick={() => setShown(index)}
+              onClick={() => {
+                setShown(index);
+              }}
               className={cn(
                 "size-12 cursor-pointer overflow-hidden rounded-md border bg-muted/30",
                 each === photo && "ring-2 ring-ring",
@@ -140,21 +153,38 @@ export function Photos({ receipt }: { receipt: Receipt }) {
           ))}
         </div>
       )}
-      <Zoom photo={zoomed} onClose={() => setZoomed(null)} />
+      <Zoom
+        photo={zoomed}
+        onClose={() => {
+          setZoomed(null);
+        }}
+      />
     </section>
   );
-}
+};
 
-/** A photo at full size, fitted to the window or at twice its size. */
-function Zoom({ photo, onClose }: { photo: ReceiptPhoto | null; onClose: () => void }) {
+const Zoom = ({ photo, onClose }: { photo: ReceiptPhoto | null; onClose: () => void }) => {
   const { id: book } = useBook();
   const [scale, setScale] = useState<"fit" | "full">("fit");
+
   return (
-    <Dialog open={photo !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={photo !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
       <DialogPopup className="h-[90vh] max-w-5xl">
         <div className="flex items-center gap-2 border-b px-4 py-2 pe-12">
           <DialogTitle className="flex-1 truncate text-sm">{photo?.fileName}</DialogTitle>
-          <Button variant="ghost" onClick={() => setScale(scale === "fit" ? "full" : "fit")}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setScale(scale === "fit" ? "full" : "fit");
+            }}
+          >
             {scale === "fit" ? <ZoomInIcon /> : <ZoomOutIcon />}
             {scale === "fit" ? "Zoom in" : "Fit"}
           </Button>
@@ -176,4 +206,4 @@ function Zoom({ photo, onClose }: { photo: ReceiptPhoto | null; onClose: () => v
       </DialogPopup>
     </Dialog>
   );
-}
+};

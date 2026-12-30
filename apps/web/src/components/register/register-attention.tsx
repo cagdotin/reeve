@@ -2,18 +2,10 @@ import { useBook } from "@/lib/book";
 import type { FacetValue } from "@/lib/facets";
 import { today } from "@reeve/contract/rules";
 import type { Account } from "@reeve/contract";
-import {
-  type Activity,
-  attentionItems,
-  type AttentionItem,
-  type Check,
-  isOnly,
-  toggleOnly,
-  type ViewName,
-} from "@/lib/register";
+import { attentionItems, isOnly, toggleOnly } from "@/lib/register";
+import type { Activity, AttentionItem, Check, ViewName } from "@/lib/register";
 
-/** The page's checks, and what picking one does to the table below. */
-export function useAttention(
+export const useAttention = (
   activity: Activity | undefined,
   {
     view,
@@ -26,17 +18,20 @@ export function useAttention(
       readonly filters: FacetValue;
       readonly check: Check | undefined;
       readonly onFilters: (filters: FacetValue) => void;
-      readonly onCheck: (check: Check | undefined) => void;
+      readonly onCheck: (check?: Check) => void;
     };
   },
-) {
+) => {
   const { formatDay } = useBook();
   const { filters, check, onFilters, onCheck } = table;
+
   const items =
     activity === undefined
       ? []
       : attentionItems(activity.attention, { view, account, today: today(), formatDay });
+
   const anyOpen = items.some((item) => item.count > 0);
+
   return {
     items,
     anyOpen,
@@ -47,8 +42,12 @@ export function useAttention(
         : item.action.kind === "status" && isOnly(filters, "status", item.action.status),
     choose: (item: AttentionItem) => {
       const { action } = item;
-      if (action.kind === "check") onCheck(check === action.check ? undefined : action.check);
-      else if (action.kind === "status") onFilters(toggleOnly(filters, "status", action.status));
+
+      if (action.kind === "check") {
+        onCheck(check === action.check ? undefined : action.check);
+      } else if (action.kind === "status") {
+        onFilters(toggleOnly(filters, "status", action.status));
+      }
     },
   };
-}
+};

@@ -11,7 +11,8 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { useRef, useState, type FormEvent, type RefObject } from "react";
+import { useRef, useState } from "react";
+import type { SubmitEvent, RefObject } from "react";
 import { CellInput } from "@/components/receipts/cell-input";
 import { BudgetCategorySelect } from "@/components/receipts/line-selects";
 import { Button } from "@reeve/ui/components/button";
@@ -29,14 +30,13 @@ import { bookQuery, useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { indentStyle } from "@/lib/categories";
 
-/** The item-category tree: what things are, each with where its money goes by default. */
-export function ItemCategoriesDialog({
+export const ItemCategoriesDialog = ({
   open,
   onOpenChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const categories = useQuery(bookQuery(book, "list_item_categories", {})).data ?? [];
   const groups = useQuery(bookQuery(book, "list_categories", {})).data ?? [];
@@ -63,7 +63,6 @@ export function ItemCategoriesDialog({
                 groups={groups}
                 onAddChild={() => {
                   setParent(category);
-                  // After the menu hands focus back to its trigger.
                   setTimeout(() => newName.current?.focus(), 0);
                 }}
               />
@@ -74,27 +73,33 @@ export function ItemCategoriesDialog({
               </p>
             )}
           </div>
-          <NewCategory parent={parent} onClearParent={() => setParent(null)} inputRef={newName} />
+          <NewCategory
+            parent={parent}
+            onClearParent={() => {
+              setParent(null);
+            }}
+            inputRef={newName}
+          />
         </DialogPanel>
       </DialogPopup>
     </Dialog>
   );
-}
+};
 
-const siblingsOf = (category: ItemCategory, categories: ReadonlyArray<ItemCategory>) =>
+const siblingsOf = (category: ItemCategory, categories: readonly ItemCategory[]) =>
   categories.filter((each) => each.parentId === category.parentId);
 
-function CategoryRow({
+const CategoryRow = ({
   category,
   categories,
   groups,
   onAddChild,
 }: {
   category: ItemCategory;
-  categories: ReadonlyArray<ItemCategory>;
-  groups: ReadonlyArray<CategoryGroup>;
+  categories: readonly ItemCategory[];
+  groups: readonly CategoryGroup[];
   onAddChild: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const update = useBookMutation(book, "update_item_category");
   const move = useBookMutation(book, "move_item_category");
@@ -103,14 +108,20 @@ function CategoryRow({
   const index = siblings.indexOf(category);
   const previous = siblings[index - 1];
   const parent = categories.find((each) => each.id === category.parentId);
+
   const names = new Map(
     groups.flatMap((group) => group.categories).map((each) => [each.id, each.name]),
   );
 
-  const moveTo = (parentId: string | null, before: string | null) =>
+  const moveTo = (parentId: string | null, before: string | null) => {
     move.mutate({ id: category.id, parentId, before });
+  };
+
   const outdent = () => {
-    if (parent === undefined) return;
+    if (parent === undefined) {
+      return;
+    }
+
     const parentSiblings = siblingsOf(parent, categories);
     const after = parentSiblings[parentSiblings.indexOf(parent) + 1];
     moveTo(parent.parentId, after?.id ?? null);
@@ -122,9 +133,11 @@ function CategoryRow({
         <CellInput
           label="Name"
           value={category.name}
-          onCommit={(name) =>
-            name.trim() !== "" && update.mutate({ id: category.id, name: name.trim() })
-          }
+          onCommit={(name) => {
+            if (name.trim() !== "") {
+              update.mutate({ id: category.id, name: name.trim() });
+            }
+          }}
         />
       </div>
       <BudgetCategorySelect
@@ -134,7 +147,9 @@ function CategoryRow({
         effective={names.get(category.effectiveBudgetCategoryId ?? "") ?? null}
         inheritLabel={parent === undefined ? "None" : `From ${parent.name}`}
         placeholder="No budget category"
-        onChange={(budgetCategoryId) => update.mutate({ id: category.id, budgetCategoryId })}
+        onChange={(budgetCategoryId) => {
+          update.mutate({ id: category.id, budgetCategoryId });
+        }}
       />
       <Menu>
         <MenuTrigger
@@ -157,21 +172,29 @@ function CategoryRow({
           <MenuSeparator />
           <MenuItem
             disabled={previous === undefined}
-            onClick={() => moveTo(category.parentId, previous?.id ?? null)}
+            onClick={() => {
+              moveTo(category.parentId, previous?.id ?? null);
+            }}
           >
             <ArrowUpIcon />
             Move up
           </MenuItem>
           <MenuItem
             disabled={index === siblings.length - 1}
-            onClick={() => moveTo(category.parentId, siblings[index + 2]?.id ?? null)}
+            onClick={() => {
+              moveTo(category.parentId, siblings[index + 2]?.id ?? null);
+            }}
           >
             <ArrowDownIcon />
             Move down
           </MenuItem>
           <MenuItem
             disabled={previous === undefined}
-            onClick={() => previous !== undefined && moveTo(previous.id, null)}
+            onClick={() => {
+              if (previous !== undefined) {
+                moveTo(previous.id, null);
+              }
+            }}
           >
             <IndentIncreaseIcon />
             Move into {previous?.name ?? "the one above"}
@@ -181,7 +204,12 @@ function CategoryRow({
             Move out of {parent?.name ?? "its parent"}
           </MenuItem>
           <MenuSeparator />
-          <MenuItem variant="destructive" onClick={() => remove.mutate({ id: category.id })}>
+          <MenuItem
+            variant="destructive"
+            onClick={() => {
+              remove.mutate({ id: category.id });
+            }}
+          >
             <Trash2Icon />
             Delete
           </MenuItem>
@@ -189,9 +217,9 @@ function CategoryRow({
       </Menu>
     </div>
   );
-}
+};
 
-function NewCategory({
+const NewCategory = ({
   parent,
   onClearParent,
   inputRef,
@@ -199,18 +227,28 @@ function NewCategory({
   parent: ItemCategory | null;
   onClearParent: () => void;
   inputRef: RefObject<HTMLInputElement | null>;
-}) {
+}) => {
   const { id: book } = useBook();
   const create = useBookMutation(book, "create_item_category");
   const [name, setName] = useState("");
-  const submit = (event: FormEvent) => {
+
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (name.trim() === "") return;
+
+    if (name.trim() === "") {
+      return;
+    }
+
     create.mutate(
       { name: name.trim(), parentId: parent?.id ?? null },
-      { onSuccess: () => setName("") },
+      {
+        onSuccess: () => {
+          setName("");
+        },
+      },
     );
   };
+
   return (
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
       {parent !== null && (
@@ -233,7 +271,9 @@ function NewCategory({
         placeholder="New item category"
         className="min-w-40 flex-1"
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onChange={(event) => {
+          setName(event.target.value);
+        }}
       />
       <Button type="submit" variant="outline" disabled={name.trim() === ""}>
         <PlusIcon />
@@ -241,4 +281,4 @@ function NewCategory({
       </Button>
     </form>
   );
-}
+};

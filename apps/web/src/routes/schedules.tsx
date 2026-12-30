@@ -10,17 +10,13 @@ import { AttentionAlerts } from "@/components/insights/attention-alerts";
 import { FilterBar } from "@/components/insights/filter-bar";
 import { TableEmpty } from "@/components/insights/table";
 import { AllFound, DeleteSchedule } from "@/components/schedules/schedule-dialogs";
-import { ScheduleEditor, type ScheduleDraft } from "@/components/schedules/schedule-editor";
+import { ScheduleEditor } from "@/components/schedules/schedule-editor";
+import type { ScheduleDraft } from "@/components/schedules/schedule-editor";
 import { PageAlert } from "@/components/page-alert";
-import {
-  GroupHeader,
-  ScheduleRow,
-  SchedulesHeader,
-  type ScheduleRequest,
-} from "@/components/schedules/schedules-table";
+import { GroupHeader, ScheduleRow, SchedulesHeader } from "@/components/schedules/schedules-table";
+import type { ScheduleRequest } from "@/components/schedules/schedules-table";
 import { Button } from "@reeve/ui/components/button";
 import {
-  type AccountScope,
   scopedAccount,
   scopeInput,
   useAccountScope,
@@ -28,9 +24,11 @@ import {
   useSetAccountScope,
   validateScopeSearch,
 } from "@/lib/account-scope";
+import type { AccountScope } from "@/lib/account-scope";
 import { bookQuery } from "@/lib/api";
 import { useBook } from "@/lib/book";
-import { facetCount, type FacetValue, sameFilters } from "@/lib/facets";
+import { facetCount, sameFilters } from "@/lib/facets";
+import type { FacetValue } from "@/lib/facets";
 import { nextSort } from "@/lib/insights";
 import {
   attentionItems,
@@ -43,71 +41,30 @@ import {
   passesFilters,
   scheduleFilterGroups,
   sortSchedules,
-  type Row,
-  type ScheduleSort,
 } from "@/lib/schedules";
+import type { Row, ScheduleSort } from "@/lib/schedules";
 import { usePaneLeave } from "@/components/split-panel";
 
-export const Route = createFileRoute("/schedules")({
-  validateSearch: validateScopeSearch,
-  component: SchedulesPage,
-});
-
-const FORECAST_DAYS = 90;
-
-const dismissedKey = (book: string) => `reeve:${book}:schedules:dismissed`;
-
-const readDismissed = (book: string): ReadonlySet<string> => {
-  try {
-    const stored = localStorage.getItem(dismissedKey(book));
-    return new Set(stored === null ? [] : (JSON.parse(stored) as Array<string>));
-  } catch {
-    return new Set();
-  }
-};
-
-const writeDismissed = (book: string, keys: ReadonlySet<string>) => {
-  try {
-    localStorage.setItem(dismissedKey(book), JSON.stringify([...keys]));
-  } catch {
-    // Hiding is a convenience: without storage the list simply shows them again.
-  }
-};
-
-/** The candidates hidden from "find schedules", remembered in this browser. */
-const useDismissed = (book: string) => {
-  const [dismissed, setDismissed] = useState(() => readDismissed(book));
-  const hide = (keys: ReadonlySet<string>) => {
-    setDismissed(keys);
-    writeDismissed(book, keys);
-  };
-  return [dismissed, hide] as const;
-};
-
-/** A found schedule as the editor's draft. */
-const draftOf = (each: DiscoveredSchedule): ScheduleDraft => ({
-  ...(each.payee === null ? {} : { payee: each.payee }),
-  account: each.accountId,
-  amount: each.amount,
-  amountOp: each.amountOp,
-  date: each.date.start,
-  dateOp: each.dateOp,
-  frequency: each.date.frequency,
-  interval: each.date.interval,
-  ...(each.date.patterns === undefined ? {} : { patterns: each.date.patterns }),
-});
-
-function SchedulesPage() {
+const SchedulesPage = () => {
   const { id: book } = useBook();
   const scope = useAccountScope();
+
   const overview = useQuery({
     ...bookQuery(book, "schedule_activity", { ...scopeInput(scope), days: FORECAST_DAYS }),
     placeholderData: keepPreviousData,
   });
+
   const [draft, setDraft] = useState<ScheduleDraft | null>(null);
   const leave = usePaneLeave();
-  const openDraft = (next: ScheduleDraft | null) => leave(() => setDraft(next));
+
+  const openDraft = (next: ScheduleDraft | null) => {
+    leave(() => {
+      setDraft(next);
+    });
+  };
+
   const account = scopedAccount(scope);
+
   return (
     <Page
       width="window"
@@ -117,7 +74,9 @@ function SchedulesPage() {
         <Button
           variant="ghost"
           disabled={overview.data === undefined}
-          onClick={() => openDraft(account === undefined ? {} : { account })}
+          onClick={() => {
+            openDraft(account === undefined ? {} : { account });
+          }}
         >
           <PlusIcon />
           New schedule
@@ -136,9 +95,56 @@ function SchedulesPage() {
       )}
     </Page>
   );
-}
+};
 
-/** The table's filters, shared by the checks above it that set them. */
+export const Route = createFileRoute("/schedules")({
+  validateSearch: validateScopeSearch,
+  component: SchedulesPage,
+});
+
+const FORECAST_DAYS = 90;
+
+const dismissedKey = (book: string) => `reeve:${book}:schedules:dismissed`;
+
+const readDismissed = (book: string): ReadonlySet<string> => {
+  try {
+    const stored = localStorage.getItem(dismissedKey(book));
+
+    return new Set(stored === null ? [] : (JSON.parse(stored) as string[]));
+  } catch {
+    return new Set();
+  }
+};
+
+const writeDismissed = (book: string, keys: ReadonlySet<string>) => {
+  try {
+    localStorage.setItem(dismissedKey(book), JSON.stringify([...keys]));
+  } catch {}
+};
+
+const useDismissed = (book: string) => {
+  const [dismissed, setDismissed] = useState(() => readDismissed(book));
+
+  const hide = (keys: ReadonlySet<string>) => {
+    setDismissed(keys);
+    writeDismissed(book, keys);
+  };
+
+  return [dismissed, hide] as const;
+};
+
+const draftOf = (each: DiscoveredSchedule): ScheduleDraft => ({
+  ...(each.payee === null ? {} : { payee: each.payee }),
+  account: each.accountId,
+  amount: each.amount,
+  amountOp: each.amountOp,
+  date: each.date.start,
+  dateOp: each.dateOp,
+  frequency: each.date.frequency,
+  interval: each.date.interval,
+  ...(each.date.patterns === undefined ? {} : { patterns: each.date.patterns }),
+});
+
 interface Narrowing {
   readonly query: string;
   readonly setQuery: (query: string) => void;
@@ -146,7 +152,7 @@ interface Narrowing {
   readonly setFilters: (filters: FacetValue) => void;
 }
 
-function LoadedSchedules({
+const LoadedSchedules = ({
   scope,
   rows,
   noAccount,
@@ -155,12 +161,12 @@ function LoadedSchedules({
   onDraft,
 }: {
   scope: AccountScope;
-  rows: ReadonlyArray<Row>;
+  rows: readonly Row[];
   noAccount: number;
   today: string;
   draft: ScheduleDraft | null;
   onDraft: (draft: ScheduleDraft | null) => void;
-}) {
+}) => {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<FacetValue>({});
   const [request, setRequest] = useState<ScheduleRequest | null>(null);
@@ -172,18 +178,22 @@ function LoadedSchedules({
     const { account: _account, ...rest } = filters;
     setFilters(rest);
   });
+
   const found =
     useQuery({
       ...bookQuery(book, "find_schedules", scopeInput(scope)),
       placeholderData: keepPreviousData,
     }).data ?? [];
+
   const setScope = useSetAccountScope();
   const [dismissed, hide] = useDismissed(book);
   const candidates = newCandidates(found, rows, dismissed);
+
   const pick = (each: DiscoveredSchedule) => {
     setAllFound(false);
     onDraft(draftOf(each));
   };
+
   const hidden = found.filter((each) => dismissed.has(foundKey(each))).length;
   const checks = attentionItems(rows, today);
 
@@ -202,7 +212,12 @@ function LoadedSchedules({
           variant="info"
           title={`${candidates.length} repeating ${candidates.length === 1 ? "transaction has" : "transactions have"} no schedule`}
           action={
-            <Button variant="ghost" onClick={() => setAllFound(true)}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setAllFound(true);
+              }}
+            >
               Review
             </Button>
           }
@@ -220,19 +235,24 @@ function LoadedSchedules({
         rows={rows}
         today={today}
         narrowing={narrowing}
-        onRequest={(next) =>
+        onRequest={(next) => {
           leave(() => {
             onDraft(null);
             setRequest(next);
-          })
-        }
+          });
+        }}
       />
       {scope !== "all" && noAccount > 0 && (
         <div className="flex items-center justify-center gap-3 p-4 text-xs text-muted-foreground">
           {noAccount === 1
             ? "1 schedule has no account, so only All accounts shows it."
             : `${noAccount} schedules have no account, so only All accounts shows them.`}
-          <Button variant="outline" onClick={() => setScope("all")}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setScope("all");
+            }}
+          >
             Show all accounts
           </Button>
         </div>
@@ -242,7 +262,12 @@ function LoadedSchedules({
           {hidden === 1
             ? "1 repeating transaction is hidden on this computer."
             : `${hidden} repeating transactions are hidden on this computer.`}
-          <Button variant="outline" onClick={() => hide(new Set())}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              hide(new Set());
+            }}
+          >
             Show them
           </Button>
         </div>
@@ -252,14 +277,19 @@ function LoadedSchedules({
         draft={draft}
         open={draft !== null || request?.kind === "edit"}
         onOpenChange={(next) => {
-          if (next) return;
+          if (next) {
+            return;
+          }
+
           onDraft(null);
           setRequest(null);
         }}
       />
       <DeleteSchedule
         schedule={request?.kind === "delete" ? request.schedule : null}
-        onClose={() => setRequest(null)}
+        onClose={() => {
+          setRequest(null);
+        }}
       />
       <AllFound
         found={candidates}
@@ -267,23 +297,32 @@ function LoadedSchedules({
         open={allFound}
         onOpenChange={setAllFound}
         onPick={pick}
-        onDismiss={(each) => hide(new Set([...dismissed, foundKey(each)]))}
-        onRestore={() => hide(new Set())}
+        onDismiss={(each) => {
+          hide(new Set([...dismissed, foundKey(each)]));
+        }}
+        onRestore={() => {
+          hide(new Set());
+        }}
       />
     </>
   );
-}
+};
 
 const emptyMessage = (narrowed: boolean, total: number, scope: AccountScope) => {
-  if (narrowed) return "No schedule matches.";
-  if (total === 0 && scope !== "all") return "No schedule posts to these accounts.";
+  if (narrowed) {
+    return "No schedule matches.";
+  }
+
+  if (total === 0 && scope !== "all") {
+    return "No schedule posts to these accounts.";
+  }
+
   return total === 0
     ? "Schedules track bills and paychecks you expect."
     : "Every schedule is completed. The status filter shows them.";
 };
 
-/** The filter bar and the table, in order or in groups by urgency. */
-function ScheduleList({
+const ScheduleList = ({
   scope,
   rows,
   today,
@@ -291,22 +330,26 @@ function ScheduleList({
   onRequest,
 }: {
   scope: AccountScope;
-  rows: ReadonlyArray<Row>;
+  rows: readonly Row[];
   today: string;
   narrowing: Narrowing;
   onRequest: (request: ScheduleRequest) => void;
-}) {
+}) => {
   const { format } = useBook();
   const { query, setQuery, filters, setFilters } = narrowing;
   const [sort, setSort] = useState<ScheduleSort>(DEFAULT_SORT);
+
   const filtered = rows.filter(
     (row) => passesFilters(row, filters, today) && matchesSearch(row, query),
   );
+
   const shown = sortSchedules(filtered, sort);
   const narrowed = query.trim() !== "" || facetCount(filters) > 0;
+
   const scheduleRow = (row: Row) => (
     <ScheduleRow key={row.id} row={row} today={today} onRequest={onRequest} />
   );
+
   return (
     <>
       <FilterBar
@@ -319,7 +362,9 @@ function ScheduleList({
         head={
           <SchedulesHeader
             sort={sort}
-            onSort={(key) => setSort(nextSort(sort, key, DESCENDING_FIRST, DEFAULT_SORT))}
+            onSort={(key) => {
+              setSort(nextSort(sort, key, DESCENDING_FIRST, DEFAULT_SORT));
+            }}
           />
         }
       >
@@ -344,10 +389,10 @@ function ScheduleList({
       {shown.length === 0 && <TableEmpty>{emptyMessage(narrowed, rows.length, scope)}</TableEmpty>}
     </>
   );
-}
+};
 
-/** A group's net, signed only when money comes in. */
-const sumOf = (rows: ReadonlyArray<Row>, format: (value: number) => string) => {
+const sumOf = (rows: readonly Row[], format: (value: number) => string) => {
   const net = rows.reduce((sum, row) => sum + row.expected, 0);
+
   return net === 0 ? "" : `${net > 0 ? "+" : ""}${format(Math.abs(net))}`;
 };

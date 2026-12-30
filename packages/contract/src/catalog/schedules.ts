@@ -1,19 +1,8 @@
-/** Schedules: recurring and one-off transactions, upcoming and auto-posted. */
 import { Schema } from "effect";
 import { Amount, Day, Id, Transaction } from "../domain.ts";
-import {
-  AccountScopeFields,
-  BookField,
-  IdField,
-  cli,
-  inBook,
-  type Operation,
-} from "../operation.ts";
+import { AccountScopeFields, BookField, IdField, cli, inBook } from "../operation.ts";
+import type { Operation } from "../operation.ts";
 import { filterFields } from "./reports.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Schedules
-// ---------------------------------------------------------------------------------------------
 
 const Frequency = Schema.Literals(["daily", "weekly", "monthly", "yearly"]);
 
@@ -22,30 +11,38 @@ const Pattern = Schema.Struct({
   value: Schema.Int,
 });
 
-export const Recurrence = Schema.Struct({
+const RecurrenceSchema = Schema.Struct({
   start: Day,
   frequency: Frequency,
   interval: Schema.Int,
-  /** Days of the month (`{ type: "day", value: 15 }`, -1 the last) or weekdays (`{ type: "FR", value: -1 }`). */
-  patterns: Schema.optionalKey(Schema.Array(Pattern)),
+  patterns: Schema.optionalKey(Schema.Array(Pattern)).annotate({
+    description:
+      'Days of the month (`{ type: "day", value: 15 }`, -1 the last) or weekdays (`{ type: "FR", value: -1 }`).',
+  }),
   skipWeekend: Schema.optionalKey(Schema.Boolean),
   weekendSolveMode: Schema.optionalKey(Schema.Literals(["before", "after"])),
   endMode: Schema.optionalKey(Schema.Literals(["never", "after_n_occurrences", "on_date"])),
   endOccurrences: Schema.optionalKey(Schema.Int),
   endDate: Schema.optionalKey(Day),
 });
-export type Recurrence = typeof Recurrence.Type;
 
-export const ScheduleAmount = Schema.Union([
+export type Recurrence = typeof RecurrenceSchema.Type;
+
+export { RecurrenceSchema as Recurrence };
+
+const ScheduleAmountSchema = Schema.Union([
   Schema.Struct({ op: Schema.Literals(["is", "isapprox"]), value: Amount }),
   Schema.Struct({
     op: Schema.Literal("isbetween"),
     value: Schema.Struct({ num1: Amount, num2: Amount }),
   }),
 ]);
-export type ScheduleAmount = typeof ScheduleAmount.Type;
 
-export const ScheduleStatus = Schema.Literals([
+export type ScheduleAmount = typeof ScheduleAmountSchema.Type;
+
+export { ScheduleAmountSchema as ScheduleAmount };
+
+const ScheduleStatusSchema = Schema.Literals([
   "missed",
   "due",
   "upcoming",
@@ -53,9 +50,12 @@ export const ScheduleStatus = Schema.Literals([
   "paid",
   "completed",
 ]);
-export type ScheduleStatus = typeof ScheduleStatus.Type;
 
-export const Schedule = Schema.Struct({
+export type ScheduleStatus = typeof ScheduleStatusSchema.Type;
+
+export { ScheduleStatusSchema as ScheduleStatus };
+
+const ScheduleSchema = Schema.Struct({
   id: Id,
   name: Schema.NullOr(Schema.String),
   ruleId: Id,
@@ -66,23 +66,27 @@ export const Schedule = Schema.Struct({
   payee: Schema.NullOr(Schema.String),
   accountId: Schema.NullOr(Id),
   account: Schema.NullOr(Schema.String),
-  amount: Schema.NullOr(ScheduleAmount),
-  date: Schema.Union([Day, Recurrence]),
-  /** `isapprox` matches transactions two days either side of an occurrence. */
-  dateOp: Schema.Literals(["is", "isapprox"]),
+  amount: Schema.NullOr(ScheduleAmountSchema),
+  date: Schema.Union([Day, RecurrenceSchema]),
+  dateOp: Schema.Literals(["is", "isapprox"]).annotate({
+    description: "`isapprox` matches transactions two days either side of an occurrence.",
+  }),
   categoryId: Schema.NullOr(Id),
   notes: Schema.NullOr(Schema.String),
-  /** "Every month on the 15th", or the day of a one-off schedule. */
-  description: Schema.String,
-  /** missed, due, upcoming, scheduled, paid or completed, as of today. */
-  status: ScheduleStatus,
+  description: Schema.String.annotate({
+    description: '"Every month on the 15th", or the day of a one-off schedule.',
+  }),
+  status: ScheduleStatusSchema.annotate({
+    description: "missed, due, upcoming, scheduled, paid or completed, as of today.",
+  }),
 });
-export type Schedule = typeof Schedule.Type;
 
-/** A schedule's coming transaction as an account's register previews it. */
-export const ScheduledTransaction = Schema.Struct({
-  /** `preview/<schedule>/<day>`. */
-  id: Schema.String,
+export type Schedule = typeof ScheduleSchema.Type;
+
+export { ScheduleSchema as Schedule };
+
+const ScheduledTransactionSchema = Schema.Struct({
+  id: Schema.String.annotate({ description: "`preview/<schedule>/<day>`." }),
   scheduleId: Id,
   scheduleName: Schema.NullOr(Schema.String),
   date: Day,
@@ -91,27 +95,39 @@ export const ScheduledTransaction = Schema.Struct({
   payee: Schema.NullOr(Schema.String),
   categoryId: Schema.NullOr(Id),
   notes: Schema.NullOr(Schema.String),
-  /** As the account sees it; the middle of an isbetween range. */
-  amount: Amount,
-  status: ScheduleStatus,
-  /** Shown as upcoming rather than due or missed: a later occurrence, or one after a paid one. */
-  forceUpcoming: Schema.Boolean,
+  amount: Amount.annotate({
+    description: "As the account sees it; the middle of an isbetween range. In minor units.",
+  }),
+  status: ScheduleStatusSchema,
+  forceUpcoming: Schema.Boolean.annotate({
+    description:
+      "Shown as upcoming rather than due or missed: a later occurrence, or one after a paid one.",
+  }),
+}).annotate({
+  description: "A schedule's coming transaction as an account's register previews it.",
 });
-export type ScheduledTransaction = typeof ScheduledTransaction.Type;
 
-/** A recurring transaction found in the history, ready to become a schedule. */
-export const DiscoveredSchedule = Schema.Struct({
+export type ScheduledTransaction = typeof ScheduledTransactionSchema.Type;
+
+export { ScheduledTransactionSchema as ScheduledTransaction };
+
+const DiscoveredScheduleSchema = Schema.Struct({
   accountId: Id,
   account: Schema.String,
   payeeId: Schema.NullOr(Id),
   payee: Schema.NullOr(Schema.String),
   amount: Amount,
   amountOp: Schema.Literals(["is", "isapprox"]),
-  date: Recurrence,
+  date: RecurrenceSchema,
   dateOp: Schema.Literals(["is", "isapprox"]),
   description: Schema.String,
+}).annotate({
+  description: "A recurring transaction found in the history, ready to become a schedule.",
 });
-export type DiscoveredSchedule = typeof DiscoveredSchedule.Type;
+
+export type DiscoveredSchedule = typeof DiscoveredScheduleSchema.Type;
+
+export { DiscoveredScheduleSchema as DiscoveredSchedule };
 
 export const ForecastTransaction = Schema.Struct({
   amount: Amount,
@@ -126,16 +142,20 @@ export const ForecastTransaction = Schema.Struct({
 export const ForecastPoint = Schema.Struct({
   date: Day,
   balance: Amount,
-  /** `__unassigned_schedule__` for schedules without an account, `tracking-budget` for that source. */
-  accountId: Schema.String,
+  accountId: Schema.String.annotate({
+    description:
+      "`__unassigned_schedule__` for schedules without an account, `tracking-budget` for that source.",
+  }),
   accountName: Schema.String,
-  /** The schedules' projected transactions of the day. */
-  transactions: Schema.Array(ForecastTransaction),
-  /** Recorded activity of the day; absent for a tracking budget forecast. */
-  recordedAmount: Schema.optionalKey(Amount),
+  transactions: Schema.Array(ForecastTransaction).annotate({
+    description: "The schedules' projected transactions of the day.",
+  }),
+  recordedAmount: Schema.optionalKey(Amount).annotate({
+    description: "Recorded activity of the day; absent for a tracking budget forecast.",
+  }),
 });
 
-export const Forecast = Schema.Struct({
+const ForecastSchema = Schema.Struct({
   dataPoints: Schema.Array(ForecastPoint),
   lowestBalance: Schema.Struct({
     date: Day,
@@ -146,49 +166,70 @@ export const Forecast = Schema.Struct({
   forecastStartDate: Day,
   forecastEndDate: Day,
 });
-export type Forecast = typeof Forecast.Type;
 
-/** A transaction that looks like a schedule's, as its account sees it. */
+export type Forecast = typeof ForecastSchema.Type;
+
+export { ForecastSchema as Forecast };
+
 const ScheduleCharge = Schema.Struct({
   id: Id,
   date: Day,
   amount: Amount,
-  /** Linked to the schedule, or else matched by its payee, account and an occurrence's day. */
-  linked: Schema.Boolean,
-});
+  linked: Schema.Boolean.annotate({
+    description:
+      "Linked to the schedule, or else matched by its payee, account and an occurrence's day.",
+  }),
+}).annotate({ description: "A transaction that looks like a schedule's, as its account sees it." });
 
-export const ScheduleActivity = Schema.Struct({
-  ...Schedule.fields,
-  /** What one occurrence counts for; the middle of a range. */
-  expected: Amount,
-  /** Normalized to a month, a yearly bill being one twelfth; 0 for a one-off or one that has ended. */
-  monthly: Amount,
+const ScheduleActivitySchema = Schema.Struct({
+  ...ScheduleSchema.fields,
+  expected: Amount.annotate({
+    description: "What one occurrence counts for; the middle of a range. In minor units.",
+  }),
+  monthly: Amount.annotate({
+    description:
+      "Normalized to a month, a yearly bill being one twelfth; 0 for a one-off or one that has ended. In minor units.",
+  }),
   categoryName: Schema.NullOr(Schema.String),
-  /** Open occurrences from the next date through the window, earliest first: passed ones are missed. */
-  occurrences: Schema.Array(Day),
-  /** The latest charges, oldest first. */
-  charges: Schema.Array(ScheduleCharge),
+  occurrences: Schema.Array(Day).annotate({
+    description:
+      "Open occurrences from the next date through the window, earliest first: passed ones are missed.",
+  }),
+  charges: Schema.Array(ScheduleCharge).annotate({
+    description: "The latest charges, oldest first.",
+  }),
   linkedTransactions: Schema.Int.annotate({ description: "All linked transactions, all time" }),
-  /** Charges have settled away from what it expects. */
-  drift: Schema.NullOr(Schema.Struct({ actual: Amount, since: Day })),
-  /** Its latest dates passed with no charge. */
-  quiet: Schema.NullOr(Schema.Struct({ dates: Schema.Int, lastCharge: Schema.NullOr(Day) })),
-  /** The last day of a recurrence that has an end. */
-  endsOn: Schema.NullOr(Day),
+  drift: Schema.NullOr(Schema.Struct({ actual: Amount, since: Day })).annotate({
+    description: "Charges have settled away from what it expects.",
+  }),
+  quiet: Schema.NullOr(
+    Schema.Struct({ dates: Schema.Int, lastCharge: Schema.NullOr(Day) }),
+  ).annotate({ description: "Its latest dates passed with no charge." }),
+  endsOn: Schema.NullOr(Day).annotate({
+    description: "The last day of a recurrence that has an end.",
+  }),
 });
-export type ScheduleActivity = typeof ScheduleActivity.Type;
 
-export const ScheduleOverview = Schema.Struct({
+export type ScheduleActivity = typeof ScheduleActivitySchema.Type;
+
+export { ScheduleActivitySchema as ScheduleActivity };
+
+const ScheduleOverviewSchema = Schema.Struct({
   today: Day,
-  /** The last day `occurrences` reach. */
-  until: Day,
-  schedules: Schema.Array(ScheduleActivity),
-  /** Schedules still running with no account: they cannot post, so a scope leaves them out. */
-  noAccount: Schema.Int,
-  /** What the next twelve months hold, this month first. */
-  months: Schema.Array(Schema.Struct({ month: Schema.String, out: Amount, in: Amount })),
+  until: Day.annotate({ description: "The last day `occurrences` reach." }),
+  schedules: Schema.Array(ScheduleActivitySchema),
+  noAccount: Schema.Int.annotate({
+    description:
+      "Schedules still running with no account: they cannot post, so a scope leaves them out.",
+  }),
+  months: Schema.Array(Schema.Struct({ month: Schema.String, out: Amount, in: Amount })).annotate({
+    description: "What the next twelve months hold, this month first.",
+  }),
 });
-export type ScheduleOverview = typeof ScheduleOverview.Type;
+
+export type ScheduleOverview = typeof ScheduleOverviewSchema.Type;
+
+export { ScheduleOverviewSchema as ScheduleOverview };
 
 const ScheduleId = IdField("Schedule id");
 
@@ -197,7 +238,6 @@ const UpcomingLength = Schema.optionalKey(Schema.String).annotate({
     "How far ahead counts as upcoming: a number of days (1, 7, 14), oneMonth, currentMonth, or N-day, N-week, N-month, N-year; 7 by default",
 });
 
-/** The fields that make a schedule's date: a day, or a recurrence starting on it. */
 const DateFields = {
   dateOp: Schema.optionalKey(Schema.Literals(["is", "isapprox"])).annotate({
     description: "isapprox (default) also matches transactions two days either side",
@@ -265,7 +305,7 @@ export const schedules = {
       }),
       upcomingLength: UpcomingLength,
     }),
-    success: Schema.Array(Schedule),
+    success: Schema.Array(ScheduleSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/schedules" },
     cli: { command: ["schedules", "list"], aliases: ["ls"], description: "List schedules" },
@@ -282,7 +322,7 @@ export const schedules = {
       }),
       upcomingLength: UpcomingLength,
     }),
-    success: ScheduleOverview,
+    success: ScheduleOverviewSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/schedule-activity" },
     cli: { command: ["schedules", "activity"], description: "Show what schedules do and cost" },
@@ -291,7 +331,7 @@ export const schedules = {
     description: "Read one schedule.",
     readonly: true,
     input: Schema.Struct({ book: BookField, id: ScheduleId, upcomingLength: UpcomingLength }),
-    success: Schedule,
+    success: ScheduleSchema,
     error: inBook(),
     http: { method: "GET", path: "/books/:book/schedules/:id" },
     cli: { command: ["schedules", "show"], description: "Show a schedule" },
@@ -306,7 +346,7 @@ export const schedules = {
       amount: Amount.annotate({ description: "Signed as the account sees it" }),
       date: Day.annotate({ description: "The day, or the first day of a recurrence" }),
     }),
-    success: Schedule,
+    success: ScheduleSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/schedules" },
     cli: {
@@ -336,7 +376,7 @@ export const schedules = {
         description: "Compute the next date again from today",
       }),
     }),
-    success: Schedule,
+    success: ScheduleSchema,
     error: inBook(),
     http: { method: "PATCH", path: "/books/:book/schedules/:id" },
     cli: { command: ["schedules", "update"], description: "Change a schedule" },
@@ -355,7 +395,7 @@ export const schedules = {
     description: "Skip a schedule's next date: move it to the occurrence after.",
     readonly: false,
     input: Schema.Struct({ book: BookField, id: ScheduleId }),
-    success: Schedule,
+    success: ScheduleSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/schedules/:id/skip" },
     cli: { command: ["schedules", "skip"], description: "Skip the next date of a schedule" },
@@ -380,7 +420,7 @@ export const schedules = {
     description: "Mark a schedule completed: it stops matching and posting.",
     readonly: false,
     input: Schema.Struct({ book: BookField, id: ScheduleId }),
-    success: Schedule,
+    success: ScheduleSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/schedules/:id/complete" },
     cli: { command: ["schedules", "complete"], description: "Mark a schedule completed" },
@@ -389,7 +429,7 @@ export const schedules = {
     description: "Restore a completed schedule, its next date computed again from today.",
     readonly: false,
     input: Schema.Struct({ book: BookField, id: ScheduleId }),
-    success: Schedule,
+    success: ScheduleSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/schedules/:id/restore" },
     cli: { command: ["schedules", "restore"], description: "Restore a completed schedule" },
@@ -444,7 +484,7 @@ export const schedules = {
       }),
       upcomingLength: UpcomingLength,
     }),
-    success: Schema.Array(ScheduledTransaction),
+    success: Schema.Array(ScheduledTransactionSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/scheduled-transactions" },
     cli: {
@@ -457,7 +497,7 @@ export const schedules = {
       "Find recurring transactions in the history of each open account (weekly, every two weeks, monthly on a day, the last day, or the 1st/3rd or 2nd/4th weekday) that could become schedules. A scope looks only at its open accounts. Creates nothing.",
     readonly: true,
     input: Schema.Struct({ book: BookField, ...AccountScopeFields }),
-    success: Schema.Array(DiscoveredSchedule),
+    success: Schema.Array(DiscoveredScheduleSchema),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/discovered-schedules" },
     cli: { command: ["schedules", "find"], description: "Find recurring transactions" },
@@ -493,7 +533,7 @@ export const schedules = {
       source: Schema.optionalKey(Schema.Literals(["schedules", "tracking-budget"])),
       ...filterFields,
     }),
-    success: Forecast,
+    success: ForecastSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/forecast" },
     cli: { command: ["schedules", "forecast"], description: "Forecast account balances" },

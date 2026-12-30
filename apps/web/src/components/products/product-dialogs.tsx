@@ -17,35 +17,44 @@ import { useBook } from "@/lib/book";
 import { itemCategoryItems } from "@/lib/receipts";
 import { DeleteDialog } from "./delete-dialog";
 import { MergeDialog } from "./merge-dialog";
+import { inBackground } from "@/lib/background";
 
 const NONE = "none";
 
 export interface ProductRequest {
   readonly kind: "merge" | "delete" | "category";
-  readonly products: ReadonlyArray<ProductActivity>;
+  readonly products: readonly ProductActivity[];
 }
 
-/** What a row's menu or the selection asks of its products. */
-export function ProductDialogs({
+export const ProductDialogs = ({
   request,
   categories,
   onClose,
   onDone,
 }: {
   request: ProductRequest | null;
-  categories: ReadonlyArray<ItemCategory>;
-  /** Called for a cancel as well; the selection stays until `onDone`. */
+  categories: readonly ItemCategory[];
   onClose: () => void;
   onDone: () => void;
-}) {
+}) => {
   const close = (open: boolean) => {
-    if (!open) onClose();
+    if (!open) {
+      onClose();
+    }
   };
-  if (request === null) return null;
-  if (request.kind === "merge")
+
+  if (request === null) {
+    return null;
+  }
+
+  if (request.kind === "merge") {
     return <MergeDialog products={request.products} open onOpenChange={close} />;
-  if (request.kind === "delete")
+  }
+
+  if (request.kind === "delete") {
     return <DeleteDialog products={request.products} open onOpenChange={close} />;
+  }
+
   return (
     <CategoryDialog
       products={request.products}
@@ -54,25 +63,27 @@ export function ProductDialogs({
       onDone={onDone}
     />
   );
-}
+};
 
-function CategoryDialog({
+const CategoryDialog = ({
   products,
   categories,
   onOpenChange,
   onDone,
 }: {
-  products: ReadonlyArray<ProductActivity>;
-  categories: ReadonlyArray<ItemCategory>;
+  products: readonly ProductActivity[];
+  categories: readonly ItemCategory[];
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
-}) {
+}) => {
   const { id: book } = useBook();
   const update = useBookMutation(book, "update_product");
   const [category, setCategory] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
   const apply = async () => {
     setPending(true);
+
     try {
       await Promise.all(
         products.map((product) =>
@@ -90,6 +101,7 @@ function CategoryDialog({
       setPending(false);
     }
   };
+
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-sm">
@@ -112,11 +124,17 @@ function CategoryDialog({
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-          <Button disabled={category === null} loading={pending} onClick={() => void apply()}>
+          <Button
+            disabled={category === null}
+            loading={pending}
+            onClick={() => {
+              inBackground(apply());
+            }}
+          >
             Set
           </Button>
         </DialogFooter>
       </DialogPopup>
     </Dialog>
   );
-}
+};

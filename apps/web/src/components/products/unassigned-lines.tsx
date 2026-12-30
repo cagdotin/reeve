@@ -16,21 +16,23 @@ import { groupLines, matchesLine } from "@/lib/products";
 const PAGE = 200;
 
 const DATE = "w-22 shrink-0 tabular-nums text-muted-foreground @max-xl:hidden";
+
 const LINE = "min-w-0 flex-1 truncate";
+
 const STORE = "w-28 shrink-0 truncate text-muted-foreground @max-3xl:hidden";
+
 const TOTAL = "flex w-18 shrink-0 justify-end tabular-nums";
+
 const ASSIGN =
   "flex w-[28rem] shrink-0 items-center gap-2 @max-3xl:order-last @max-3xl:w-full @max-3xl:basis-full";
+
 const SUGGESTED = "flex min-w-0 flex-1 items-center gap-1 overflow-hidden";
+
 const PICKER = "w-36 shrink-0";
+
 const OPEN = "flex w-6 shrink-0 justify-center";
 
-/**
- * Receipt lines without a product, with the engine's suggestions. Lines printed alike at one store
- * are one row, since assigning any of them fills in the rest: one click assigns a suggestion to
- * them all and remembers it for the store.
- */
-export function UnassignedLines({
+export const UnassignedLines = ({
   namedOnly,
   onNamedOnly,
   onLeave,
@@ -38,14 +40,16 @@ export function UnassignedLines({
   namedOnly: boolean;
   onNamedOnly: (only: boolean) => void;
   onLeave: () => void;
-}) {
+}) => {
   const { id: book, formatDay } = useBook();
   const [limit, setLimit] = useState(PAGE);
   const [query, setQuery] = useState("");
+
   const lines = useQuery({
-    ...bookQuery(book, "list_unassigned_lines", { limit, ...(namedOnly ? { named: true } : {}) }),
+    ...bookQuery(book, "list_unassigned_lines", namedOnly ? { limit, named: true } : { limit }),
     placeholderData: keepPreviousData,
   });
+
   const assign = useBookMutation(book, "assign_line_product");
   const loaded = lines.data?.lines ?? [];
   const total = lines.data?.total ?? 0;
@@ -80,7 +84,9 @@ export function UnassignedLines({
           <FilterChip
             label="Matches a name or alias"
             clearLabel="Show every unassigned line"
-            onClear={() => onNamedOnly(false)}
+            onClear={() => {
+              onNamedOnly(false);
+            }}
           />
         )}
       </FilterBar>
@@ -119,14 +125,14 @@ export function UnassignedLines({
                   className="min-w-0 max-w-full"
                   aria-label={`Assign ${suggestion.product} to ${line.text}`}
                   title={`Matched “${suggestion.matched}”; remembers it for the store`}
-                  onClick={() =>
+                  onClick={() => {
                     assign.mutate({
                       line: line.id,
                       productId: suggestion.productId,
                       remember: line.payeeId !== null,
                       applyToSimilar: true,
-                    })
-                  }
+                    });
+                  }}
                 >
                   <SparklesIcon />
                   <span className="truncate">{suggestion.product}</span>
@@ -166,7 +172,9 @@ export function UnassignedLines({
           <Button
             variant="outline"
             loading={lines.isPlaceholderData}
-            onClick={() => setLimit(limit + PAGE)}
+            onClick={() => {
+              setLimit(limit + PAGE);
+            }}
           >
             Load more
           </Button>
@@ -174,4 +182,4 @@ export function UnassignedLines({
       )}
     </>
   );
-}
+};

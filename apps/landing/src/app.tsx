@@ -10,15 +10,19 @@ import {
   TrendingUpIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { AssistantApp, type AssistantChat } from "@landing/components/assistant-app";
-import { Faq, type FaqItem } from "@landing/components/faq";
+import { AssistantApp } from "@landing/components/assistant-app";
+import type { AssistantChat } from "@landing/components/assistant-app";
+import { Faq } from "@landing/components/faq";
+import type { FaqItem } from "@landing/components/faq";
 import { FeatureBento } from "@landing/components/feature-bento";
-import { MegaFooter, type FooterTheme } from "@landing/components/mega-footer";
+import { MegaFooter } from "@landing/components/mega-footer";
+import type { FooterTheme } from "@landing/components/mega-footer";
 import { StatsBand } from "@landing/components/stats-band";
 import { VersusTable } from "@landing/components/versus-table";
 import { Screens } from "./screens.tsx";
 
 const REPO = "https://github.com/cagdotin/reeve";
+
 const DOWNLOAD = `${REPO}/releases`;
 
 const NAV = [
@@ -31,7 +35,7 @@ const NAV = [
 const primary =
   "h-12 rounded-xl px-6 text-base sm:h-12 sm:text-base shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(0_0_0/0.05)]";
 
-const STEWARD_CHATS: Array<AssistantChat> = [
+const STEWARD_CHATS: AssistantChat[] = [
   {
     id: "receipt",
     title: "Receipt from Corner Grocer",
@@ -106,7 +110,7 @@ const AGENT_POINTS = [
   },
 ] as const;
 
-const FAQ: Array<FaqItem> = [
+const FAQ: FaqItem[] = [
   {
     id: "free",
     category: "reeve",
@@ -165,159 +169,155 @@ const FAQ: Array<FaqItem> = [
   },
 ];
 
-function setTheme(theme: FooterTheme) {
+const setTheme = (theme: FooterTheme) => {
   const dark =
     theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+
   document.documentElement.classList.toggle("dark", dark);
-}
+};
 
-function Nav() {
-  return (
-    <header className="fixed inset-x-2 top-2 z-30 sm:inset-x-4">
-      <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between rounded-[18px] bg-neutral-100/72 px-3 ps-6 backdrop-blur-xl dark:bg-neutral-900/72">
-        <a className="flex items-center" href="/">
-          <img alt="reeve" className="h-6 dark:hidden" src="/logo-light.svg" />
-          <img alt="reeve" className="hidden h-6 dark:block" src="/logo-dark.svg" />
-        </a>
-        <nav className="flex items-center gap-1 text-[0.9375rem]">
-          {NAV.map((item) => (
-            <a
-              className="rounded-lg px-3 py-2 hover:bg-foreground/5 max-md:hidden"
-              href={item.href}
-              key={item.href}
-            >
-              {item.label}
-            </a>
-          ))}
-          <a className="rounded-lg px-3 py-2 hover:bg-foreground/5 max-sm:hidden" href={REPO}>
-            GitHub
-          </a>
-          <Button
-            className="ms-2 h-10 rounded-xl px-4 sm:h-10"
-            render={<a aria-label="Download" href={DOWNLOAD} />}
-          >
-            Download
-          </Button>
-        </nav>
-      </div>
-    </header>
-  );
-}
-
-function Hero() {
-  return (
-    <section className="flex flex-col items-center px-4 pt-40 text-center sm:px-8 sm:pt-48">
-      <a
-        className="flex items-center gap-2 rounded-full border bg-background py-1 ps-1 pe-3 text-sm shadow-xs/5 hover:bg-muted"
-        href="#steward"
-      >
-        <span className="rounded-full bg-[#0B3A2E] px-2 py-0.5 font-medium text-white text-xs">
-          New
-        </span>
-        Meet the Steward, the agent inside your budget
+const Nav = () => (
+  <header className="fixed inset-x-2 top-2 z-30 sm:inset-x-4">
+    <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between rounded-[18px] bg-neutral-100/72 px-3 ps-6 backdrop-blur-xl dark:bg-neutral-900/72">
+      <a className="flex items-center" href="/">
+        <img alt="reeve" className="h-6 dark:hidden" src="/logo-light.svg" />
+        <img alt="reeve" className="hidden h-6 dark:block" src="/logo-dark.svg" />
       </a>
-      <h1 className="mt-8 max-w-5xl text-balance font-bold text-[clamp(3rem,9vw,6rem)] leading-[0.95] tracking-[-0.055em]">
-        The budget that keeps itself.
-      </h1>
-      <p className="mt-6 max-w-2xl text-balance text-lg text-muted-foreground sm:text-xl">
-        reeve is a free, AI-native budgeting app on a real double-entry ledger. Your bank syncs in,
-        rules sort it, and your agents do the rest, all on your own computer.
-      </p>
-      <div className="mt-10 flex w-full max-w-md flex-col gap-3 sm:flex-row">
-        <Button
-          className={`${primary} flex-1`}
-          render={<a aria-label="Download for macOS" href={DOWNLOAD} />}
-        >
-          Download for macOS
-        </Button>
-        <Button
-          className={`${primary} flex-1`}
-          render={<a aria-label="See it work" href="#steward" />}
-          variant="outline"
-        >
-          See it work
-        </Button>
-      </div>
-      <p className="mt-4 text-muted-foreground text-sm">
-        <span className="text-foreground">Free and open source.</span> No account, no cloud, no
-        subscription.
-      </p>
-    </section>
-  );
-}
-
-function Steward() {
-  return (
-    <section className="mx-auto w-full max-w-[1328px] scroll-mt-24 px-4 sm:px-8" id="steward">
-      <header className="grid gap-6 md:grid-cols-2 md:items-end">
-        <div>
-          <p className="inline-flex w-fit rounded-full bg-muted px-3 py-1 font-medium text-foreground text-sm">
-            AI-native
-          </p>
-          <h2 className="mt-5 text-balance font-bold font-heading text-4xl leading-[1.04] tracking-[-0.045em] sm:text-[3.5rem]">
-            An accountant that lives in your books.
-          </h2>
-        </div>
-        <p className="max-w-lg text-pretty text-lg text-muted-foreground md:justify-self-end">
-          Ask the Steward what you spent, have it budget next month, or hand it a receipt. It works
-          on the same ledger you see, and tells you exactly what it changed.
-        </p>
-      </header>
-      <AssistantApp
-        chats={STEWARD_CHATS}
-        className="mt-12 h-[600px] max-w-none rounded-3xl"
-        defaultChatId="receipt"
-        greeting="What should I take care of?"
-        productName="Steward"
-        reply={stewardReply}
-        suggestions={[
-          {
-            icon: SearchIcon,
-            title: "Categorize this week",
-            prompt: "Categorize everything from this week",
-          },
-          {
-            icon: ChartPieIcon,
-            title: "Why is Food over?",
-            prompt: "Why is Food over budget this month?",
-          },
-          {
-            icon: TrendingUpIcon,
-            title: "Forecast to March",
-            prompt: "Where will Everyday Checking be in March?",
-          },
-          {
-            icon: ShieldCheckIcon,
-            title: "Find subscriptions",
-            prompt: "Find subscriptions I might have forgotten",
-          },
-        ]}
-        user={{ name: "You", initials: "Y" }}
-      />
-      <div className="mt-6 grid gap-3 md:grid-cols-3">
-        {AGENT_POINTS.map(({ icon: Icon, title, text }) => (
-          <div className="rounded-3xl border bg-card p-6" key={title}>
-            <Icon className="size-5 text-muted-foreground" />
-            <h3 className="mt-4 font-semibold text-lg tracking-tight">{title}</h3>
-            <p className="mt-1 text-pretty text-muted-foreground text-sm leading-relaxed">{text}</p>
-          </div>
+      <nav className="flex items-center gap-1 text-[0.9375rem]">
+        {NAV.map((item) => (
+          <a
+            className="rounded-lg px-3 py-2 hover:bg-foreground/5 max-md:hidden"
+            href={item.href}
+            key={item.href}
+          >
+            {item.label}
+          </a>
         ))}
-      </div>
-      <div className="mt-3 flex items-center gap-3 overflow-x-auto rounded-2xl bg-muted px-5 py-4 font-mono text-sm">
-        <TerminalIcon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="whitespace-nowrap">
-          <span className="text-muted-foreground">$</span> reeve budget show
-          <span className="ms-6 text-muted-foreground">
-            2026-11 To Budget 0.00 (income 3,450.00, budgeted 3,450.00, held 0.00)
-          </span>
-        </span>
-      </div>
-    </section>
-  );
-}
+        <a className="rounded-lg px-3 py-2 hover:bg-foreground/5 max-sm:hidden" href={REPO}>
+          GitHub
+        </a>
+        <Button
+          className="ms-2 h-10 rounded-xl px-4 sm:h-10"
+          render={<a aria-label="Download" href={DOWNLOAD} />}
+        >
+          Download
+        </Button>
+      </nav>
+    </div>
+  </header>
+);
 
-export function App() {
+const Hero = () => (
+  <section className="flex flex-col items-center px-4 pt-40 text-center sm:px-8 sm:pt-48">
+    <a
+      className="flex items-center gap-2 rounded-full border bg-background py-1 ps-1 pe-3 text-sm shadow-xs/5 hover:bg-muted"
+      href="#steward"
+    >
+      <span className="rounded-full bg-[#0B3A2E] px-2 py-0.5 font-medium text-white text-xs">
+        New
+      </span>
+      Meet the Steward, the agent inside your budget
+    </a>
+    <h1 className="mt-8 max-w-5xl text-balance font-bold text-[clamp(3rem,9vw,6rem)] leading-[0.95] tracking-[-0.055em]">
+      The budget that keeps itself.
+    </h1>
+    <p className="mt-6 max-w-2xl text-balance text-lg text-muted-foreground sm:text-xl">
+      reeve is a free, AI-native budgeting app on a real double-entry ledger. Your bank syncs in,
+      rules sort it, and your agents do the rest, all on your own computer.
+    </p>
+    <div className="mt-10 flex w-full max-w-md flex-col gap-3 sm:flex-row">
+      <Button
+        className={`${primary} flex-1`}
+        render={<a aria-label="Download for macOS" href={DOWNLOAD} />}
+      >
+        Download for macOS
+      </Button>
+      <Button
+        className={`${primary} flex-1`}
+        render={<a aria-label="See it work" href="#steward" />}
+        variant="outline"
+      >
+        See it work
+      </Button>
+    </div>
+    <p className="mt-4 text-muted-foreground text-sm">
+      <span className="text-foreground">Free and open source.</span> No account, no cloud, no
+      subscription.
+    </p>
+  </section>
+);
+
+const Steward = () => (
+  <section className="mx-auto w-full max-w-[1328px] scroll-mt-24 px-4 sm:px-8" id="steward">
+    <header className="grid gap-6 md:grid-cols-2 md:items-end">
+      <div>
+        <p className="inline-flex w-fit rounded-full bg-muted px-3 py-1 font-medium text-foreground text-sm">
+          AI-native
+        </p>
+        <h2 className="mt-5 text-balance font-bold font-heading text-4xl leading-[1.04] tracking-[-0.045em] sm:text-[3.5rem]">
+          An accountant that lives in your books.
+        </h2>
+      </div>
+      <p className="max-w-lg text-pretty text-lg text-muted-foreground md:justify-self-end">
+        Ask the Steward what you spent, have it budget next month, or hand it a receipt. It works on
+        the same ledger you see, and tells you exactly what it changed.
+      </p>
+    </header>
+    <AssistantApp
+      chats={STEWARD_CHATS}
+      className="mt-12 h-[600px] max-w-none rounded-3xl"
+      defaultChatId="receipt"
+      greeting="What should I take care of?"
+      productName="Steward"
+      reply={stewardReply}
+      suggestions={[
+        {
+          icon: SearchIcon,
+          title: "Categorize this week",
+          prompt: "Categorize everything from this week",
+        },
+        {
+          icon: ChartPieIcon,
+          title: "Why is Food over?",
+          prompt: "Why is Food over budget this month?",
+        },
+        {
+          icon: TrendingUpIcon,
+          title: "Forecast to March",
+          prompt: "Where will Everyday Checking be in March?",
+        },
+        {
+          icon: ShieldCheckIcon,
+          title: "Find subscriptions",
+          prompt: "Find subscriptions I might have forgotten",
+        },
+      ]}
+      user={{ name: "You", initials: "Y" }}
+    />
+    <div className="mt-6 grid gap-3 md:grid-cols-3">
+      {AGENT_POINTS.map(({ icon: Icon, title, text }) => (
+        <div className="rounded-3xl border bg-card p-6" key={title}>
+          <Icon className="size-5 text-muted-foreground" />
+          <h3 className="mt-4 font-semibold text-lg tracking-tight">{title}</h3>
+          <p className="mt-1 text-pretty text-muted-foreground text-sm leading-relaxed">{text}</p>
+        </div>
+      ))}
+    </div>
+    <div className="mt-3 flex items-center gap-3 overflow-x-auto rounded-2xl bg-muted px-5 py-4 font-mono text-sm">
+      <TerminalIcon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="whitespace-nowrap">
+        <span className="text-muted-foreground">$</span> reeve budget show
+        <span className="ms-6 text-muted-foreground">
+          2026-11 To Budget 0.00 (income 3,450.00, budgeted 3,450.00, held 0.00)
+        </span>
+      </span>
+    </div>
+  </section>
+);
+
+export const App = () => {
   const [theme, onThemeChange] = useState<FooterTheme>("system");
+
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <Nav />
@@ -546,4 +546,4 @@ export function App() {
       />
     </div>
   );
-}
+};

@@ -7,8 +7,7 @@ import { longMonth, shortMonth } from "./meta";
 
 type Month = CalendarReport["months"][number];
 
-/** One month as a grid of days, each with its income and expense as bars sized by their share. */
-export function CalendarMonth({
+export const CalendarMonth = ({
   month,
   compact = false,
   onPickDay,
@@ -16,11 +15,12 @@ export function CalendarMonth({
   month: Month;
   compact?: boolean | undefined;
   onPickDay?: ((day: string) => void) | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
   const { format: money } = useBook();
   const income = slot(theme, 0);
   const expense = theme.out;
+
   return (
     <div className="grid min-w-0 content-start gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
@@ -56,6 +56,7 @@ export function CalendarMonth({
         ))}
         {month.days.map((day) => {
           const title = `${day.date}: income ${money(day.income)}, expenses ${money(day.expense)}`;
+
           const body = (
             <>
               <span className={cn("leading-none", compact ? "text-[9px]" : "text-[11px]")}>
@@ -79,18 +80,22 @@ export function CalendarMonth({
               </span>
             </>
           );
+
           const cell = cn(
             "flex flex-col rounded-[3px] p-0.5 text-left",
             compact ? "h-7" : "h-12",
             day.inMonth ? "bg-muted/60 text-foreground" : "invisible",
           );
+
           return onPickDay && day.inMonth ? (
             <button
               key={day.date}
               type="button"
               title={title}
               className={cn(cell, "cursor-pointer hover:bg-accent")}
-              onClick={() => onPickDay(day.date)}
+              onClick={() => {
+                onPickDay(day.date);
+              }}
             >
               {body}
             </button>
@@ -103,4 +108,4 @@ export function CalendarMonth({
       </div>
     </div>
   );
-}
+};

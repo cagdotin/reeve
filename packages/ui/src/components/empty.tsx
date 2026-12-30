@@ -1,4 +1,5 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from 'class-variance-authority';
+import type { VariantProps } from 'class-variance-authority';
 import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
@@ -17,11 +18,11 @@ const emptyMediaVariants = cva(
   },
 );
 
-export function Empty({
+export const Empty = ({
   className,
   ...props
-}: React.ComponentProps<"div">): React.ReactElement {
-  return (
+}: React.ComponentProps<"div">): React.ReactElement => 
+  (
     <div
       className={cn(
         "flex min-w-0 flex-1 flex-col items-center justify-center gap-6 text-balance px-6 py-12 text-center md:py-20",
@@ -30,14 +31,14 @@ export function Empty({
       data-slot="empty"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function EmptyHeader({
+export const EmptyHeader = ({
   className,
   ...props
-}: React.ComponentProps<"div">): React.ReactElement {
-  return (
+}: React.ComponentProps<"div">): React.ReactElement => 
+  (
     <div
       className={cn(
         "flex max-w-sm flex-col items-center text-center",
@@ -46,16 +47,16 @@ export function EmptyHeader({
       data-slot="empty-header"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function EmptyMedia({
+export const EmptyMedia = ({
   className,
   variant = "default",
   ...props
 }: React.ComponentProps<"div"> &
-  VariantProps<typeof emptyMediaVariants>): React.ReactElement {
-  return (
+  VariantProps<typeof emptyMediaVariants>): React.ReactElement => 
+  (
     <div
       className={cn("relative mb-6", className)}
       data-slot="empty-media"
@@ -85,27 +86,27 @@ export function EmptyMedia({
         {...props}
       />
     </div>
-  );
-}
+  )
+;
 
-export function EmptyTitle({
+export const EmptyTitle = ({
   className,
   ...props
-}: React.ComponentProps<"div">): React.ReactElement {
-  return (
+}: React.ComponentProps<"div">): React.ReactElement => 
+  (
     <div
       className={cn("font-bold font-heading text-xl", className)}
       data-slot="empty-title"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function EmptyDescription({
+export const EmptyDescription = ({
   className,
   ...props
-}: React.ComponentProps<"p">): React.ReactElement {
-  return (
+}: React.ComponentProps<"p">): React.ReactElement => 
+  (
     <div
       className={cn(
         "text-muted-foreground text-sm [&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4 [[data-slot=empty-title]+&]:mt-1",
@@ -114,14 +115,14 @@ export function EmptyDescription({
       data-slot="empty-description"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function EmptyContent({
+export const EmptyContent = ({
   className,
   ...props
-}: React.ComponentProps<"div">): React.ReactElement {
-  return (
+}: React.ComponentProps<"div">): React.ReactElement => 
+  (
     <div
       className={cn(
         "flex w-full min-w-0 max-w-sm flex-col items-center gap-4 text-balance text-sm",
@@ -130,5 +131,5 @@ export function EmptyContent({
       data-slot="empty-content"
       {...props}
     />
-  );
-}
+  )
+;

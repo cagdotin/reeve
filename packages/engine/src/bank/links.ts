@@ -6,20 +6,23 @@ import type {
 } from "@reeve/contract/catalog";
 import { intToDay } from "@reeve/contract/rules";
 import { and, eq, sql } from "drizzle-orm";
-import { notFound, type Book } from "../book.ts";
+import { notFound } from "../book.ts";
+import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
 import { homeOfBook } from "../home.ts";
 import { readCredentials } from "./credentials.ts";
 import { isBookedBalance } from "./rows.ts";
 import { bankConnections, bankLinks } from "./schema.ts";
+import { nowMillis, nowDate, isoOfMillis } from "../clock.ts";
 
 export type ConnectionRow = typeof bankConnections.$inferSelect;
+
 export type LinkRow = typeof bankLinks.$inferSelect;
 
-const iso = (time: number | null) => (time === null ? null : new Date(time).toISOString());
+const iso = (time: number | null) => (time === null ? null : isoOfMillis(time));
 
-export const offersOf = (row: ConnectionRow): ReadonlyArray<BankAccountOffer> =>
-  JSON.parse(row.accounts) as ReadonlyArray<BankAccountOffer>;
+export const offersOf = (row: ConnectionRow): readonly BankAccountOffer[] =>
+  JSON.parse(row.accounts) as readonly BankAccountOffer[];
 
 const connectionValue = (row: ConnectionRow): BankConnection => ({
   id: row.id,
@@ -48,14 +51,16 @@ const clearedBalance = (book: Book, account: string): number =>
 export const fetchesToday = (link: LinkRow, day: number) =>
   link.fetchDay === day ? link.fetchCount : 0;
 
-export const todayNumber = (now: Date = new Date()) =>
+export const todayNumber = (now: Date = nowDate()) =>
   Number(now.toISOString().slice(0, 10).replaceAll("-", ""));
 
 export const linkValue = (book: Book, link: LinkRow): BankLink => {
   const connection = connectionRow(book, link.connectionId);
+
   const account =
     book.db.select().from(t.accounts).where(eq(t.accounts.id, link.accountId)).get() ??
     notFound("account", link.accountId);
+
   return {
     account: link.accountId,
     accountName: account.name,
@@ -75,7 +80,6 @@ export const linkValue = (book: Book, link: LinkRow): BankLink => {
   };
 };
 
-/** A consent past its end counts as expired whether or not a fetch has found out yet. */
 const settled = (row: ConnectionRow, now: number): ConnectionRow =>
   row.status === "active" && row.validUntil !== null && row.validUntil <= now
     ? { ...row, status: "expired" }
@@ -83,7 +87,8 @@ const settled = (row: ConnectionRow, now: number): ConnectionRow =>
 
 export const bankStatus = (book: Book): BankStatus => {
   const credentials = readCredentials(homeOfBook(book.file));
-  const now = Date.now();
+  const now = nowMillis();
+
   return {
     configured: credentials !== null,
     applicationId: credentials?.applicationId ?? null,

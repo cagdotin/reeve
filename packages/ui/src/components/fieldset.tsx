@@ -1,32 +1,37 @@
 "use client";
 
-import { Fieldset as FieldsetPrimitive } from "@base-ui/react/fieldset";
+import {Fieldset as FieldsetPrimitive} from "@base-ui/react/fieldset";
+
+
 import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 
-export function Fieldset({
+export { Fieldset as FieldsetPrimitive } from "@base-ui/react/fieldset";
+
+export const Fieldset = ({
   className,
   ...props
-}: FieldsetPrimitive.Root.Props): React.ReactElement {
-  return (
+}: FieldsetPrimitive.Root.Props): React.ReactElement => 
+  (
     <FieldsetPrimitive.Root
       className={className}
       data-slot="fieldset"
       {...props}
     />
-  );
-}
-export function FieldsetLegend({
+  )
+;
+
+export const FieldsetLegend = ({
   className,
   ...props
-}: FieldsetPrimitive.Legend.Props): React.ReactElement {
-  return (
+}: FieldsetPrimitive.Legend.Props): React.ReactElement => 
+  (
     <FieldsetPrimitive.Legend
       className={cn("font-semibold text-foreground", className)}
       data-slot="fieldset-legend"
       {...props}
     />
-  );
-}
+  )
+;
 
-export { FieldsetPrimitive };
+

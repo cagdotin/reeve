@@ -1,16 +1,20 @@
 "use client";
 
-import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
+import {Autocomplete as AutocompletePrimitive} from "@base-ui/react/autocomplete";
+
+
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import type React from "react";
 import { cn } from "@reeve/ui/lib/utils";
 import { Input } from "@reeve/ui/components/input";
 import { ScrollArea } from "@reeve/ui/components/scroll-area";
 
+export { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
+
 export const Autocomplete: typeof AutocompletePrimitive.Root =
   AutocompletePrimitive.Root;
 
-export function AutocompleteInput({
+export const AutocompleteInput = ({
   className,
   showTrigger = false,
   showClear = false,
@@ -27,8 +31,8 @@ export function AutocompleteInput({
   ref?: React.Ref<HTMLInputElement>;
   triggerProps?: AutocompletePrimitive.Trigger.Props;
   clearProps?: AutocompletePrimitive.Clear.Props;
-}): React.ReactElement {
-  const sizeValue = (size ?? "default") as "default" | "lg" | number;
+}): React.ReactElement => {
+  const sizeValue = (size ?? "default");
 
   return (
     <AutocompletePrimitive.InputGroup
@@ -81,9 +85,9 @@ export function AutocompleteInput({
       )}
     </AutocompletePrimitive.InputGroup>
   );
-}
+};
 
-export function AutocompletePopup({
+export const AutocompletePopup = ({
   className,
   children,
   side = "bottom",
@@ -100,8 +104,8 @@ export function AutocompletePopup({
   side?: AutocompletePrimitive.Positioner.Props["side"];
   anchor?: AutocompletePrimitive.Positioner.Props["anchor"];
   portalProps?: AutocompletePrimitive.Portal.Props;
-}): React.ReactElement {
-  return (
+}): React.ReactElement => 
+  (
     <AutocompletePrimitive.Portal {...portalProps}>
       <AutocompletePrimitive.Positioner
         align={align}
@@ -128,15 +132,15 @@ export function AutocompletePopup({
         </span>
       </AutocompletePrimitive.Positioner>
     </AutocompletePrimitive.Portal>
-  );
-}
+  )
+;
 
-export function AutocompleteItem({
+export const AutocompleteItem = ({
   className,
   children,
   ...props
-}: AutocompletePrimitive.Item.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.Item.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.Item
       className={cn(
         "flex min-h-8 cursor-default select-none items-center rounded-sm px-2 py-1 text-base outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm",
@@ -147,40 +151,40 @@ export function AutocompleteItem({
     >
       {children}
     </AutocompletePrimitive.Item>
-  );
-}
+  )
+;
 
-export function AutocompleteSeparator({
+export const AutocompleteSeparator = ({
   className,
   ...props
-}: AutocompletePrimitive.Separator.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.Separator.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.Separator
       className={cn("mx-2 my-1 h-px bg-border last:hidden", className)}
       data-slot="autocomplete-separator"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function AutocompleteGroup({
+export const AutocompleteGroup = ({
   className,
   ...props
-}: AutocompletePrimitive.Group.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.Group.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.Group
       className={cn("[[role=group]+&]:mt-1.5", className)}
       data-slot="autocomplete-group"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function AutocompleteGroupLabel({
+export const AutocompleteGroupLabel = ({
   className,
   ...props
-}: AutocompletePrimitive.GroupLabel.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.GroupLabel.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.GroupLabel
       className={cn(
         "px-2 py-1.5 font-medium text-muted-foreground text-xs",
@@ -189,14 +193,14 @@ export function AutocompleteGroupLabel({
       data-slot="autocomplete-group-label"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function AutocompleteEmpty({
+export const AutocompleteEmpty = ({
   className,
   ...props
-}: AutocompletePrimitive.Empty.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.Empty.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.Empty
       className={cn(
         "not-empty:p-2 text-center text-base text-muted-foreground sm:text-sm",
@@ -205,30 +209,30 @@ export function AutocompleteEmpty({
       data-slot="autocomplete-empty"
       {...props}
     />
-  );
-}
+  )
+;
 
-export function AutocompleteRow({
+export const AutocompleteRow = ({
   className,
   ...props
-}: AutocompletePrimitive.Row.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.Row.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.Row
       className={className}
       data-slot="autocomplete-row"
       {...props}
     />
-  );
-}
+  )
+;
 
 export const AutocompleteValue: typeof AutocompletePrimitive.Value =
   AutocompletePrimitive.Value;
 
-export function AutocompleteList({
+export const AutocompleteList = ({
   className,
   ...props
-}: AutocompletePrimitive.List.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.List.Props): React.ReactElement => 
+  (
     <ScrollArea overscrollContain scrollbarGutter scrollFade>
       <AutocompletePrimitive.List
         className={cn(
@@ -239,14 +243,14 @@ export function AutocompleteList({
         {...props}
       />
     </ScrollArea>
-  );
-}
+  )
+;
 
-export function AutocompleteClear({
+export const AutocompleteClear = ({
   className,
   ...props
-}: AutocompletePrimitive.Clear.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.Clear.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.Clear
       className={cn(
         "absolute end-0.5 top-1/2 inline-flex size-8 shrink-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border border-transparent opacity-80 outline-none transition-[color,background-color,box-shadow,opacity] pointer-coarse:after:absolute pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:opacity-100 sm:size-7 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -257,14 +261,14 @@ export function AutocompleteClear({
     >
       <XIcon />
     </AutocompletePrimitive.Clear>
-  );
-}
+  )
+;
 
-export function AutocompleteStatus({
+export const AutocompleteStatus = ({
   className,
   ...props
-}: AutocompletePrimitive.Status.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.Status.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.Status
       className={cn(
         "px-3 py-2 font-medium text-muted-foreground text-xs empty:m-0 empty:p-0",
@@ -273,18 +277,18 @@ export function AutocompleteStatus({
       data-slot="autocomplete-status"
       {...props}
     />
-  );
-}
+  )
+;
 
 export const AutocompleteCollection: typeof AutocompletePrimitive.Collection =
   AutocompletePrimitive.Collection;
 
-export function AutocompleteTrigger({
+export const AutocompleteTrigger = ({
   className,
   children,
   ...props
-}: AutocompletePrimitive.Trigger.Props): React.ReactElement {
-  return (
+}: AutocompletePrimitive.Trigger.Props): React.ReactElement => 
+  (
     <AutocompletePrimitive.Trigger
       className={className}
       data-slot="autocomplete-trigger"
@@ -292,10 +296,10 @@ export function AutocompleteTrigger({
     >
       {children}
     </AutocompletePrimitive.Trigger>
-  );
-}
+  )
+;
 
 export const useAutocompleteFilter: typeof AutocompletePrimitive.useFilter =
   AutocompletePrimitive.useFilter;
 
-export { AutocompletePrimitive };
+

@@ -3,21 +3,27 @@ import type { Unit } from "@reeve/contract/receipts";
 import { daysBetween, today } from "@reeve/contract/rules";
 import { cn } from "@reeve/ui/lib/utils";
 import { useBook } from "@/lib/book";
-import {
-  latestAt,
-  percentFrom,
-  priceMove,
-  priceText,
-  type BuyAdvice,
-  type StoreLike,
-} from "@/lib/products";
+import { latestAt, percentFrom, priceMove, priceText } from "@/lib/products";
+import type { BuyAdvice, StoreLike } from "@/lib/products";
 import { displayUnit } from "@/lib/receipts";
 import { PriceChange } from "./price-change";
 import { PriceChart } from "./price-chart";
 
-function Compared({ label, before, now }: { label: string; before: number | null; now: number }) {
-  if (before === null || before === 0) return null;
+const Compared = ({
+  label,
+  before,
+  now,
+}: {
+  label: string;
+  before: number | null;
+  now: number;
+}) => {
+  if (before === null || before === 0) {
+    return null;
+  }
+
   const percent = percentFrom(before, now);
+
   return (
     <div className="flex items-baseline justify-between gap-2 text-xs">
       <dt className="text-muted-foreground">{label}</dt>
@@ -30,17 +36,21 @@ function Compared({ label, before, now }: { label: string; before: number | null
       </dd>
     </div>
   );
-}
+};
 
 const rhythmText = (summary: ProductSummary | undefined) => {
   const last = summary?.lastBought ?? null;
-  if (summary?.intervalDays == null || last === null) return null;
+
+  if (summary?.intervalDays === undefined || summary?.intervalDays === null || last === null) {
+    return null;
+  }
+
   const ago = daysBetween(last, today());
+
   return `You buy it about every ${Math.round(summary.intervalDays)} days; last ${ago === 0 ? "today" : `${ago} days ago`}.`;
 };
 
-/** What to do next time, as far as the purchases can say. */
-function NextTime<Store extends StoreLike>({
+const NextTime = <Store extends StoreLike>({
   advice,
   unit,
   summary,
@@ -49,14 +59,18 @@ function NextTime<Store extends StoreLike>({
   advice: BuyAdvice<Store> | null;
   unit: Unit;
   summary: ProductSummary | undefined;
-  /** The kind the price to beat is for, when not the product itself. */
   kind: string | undefined;
-}) {
+}) => {
   const { format, formatDay } = useBook();
-  if (advice === null) return null;
+
+  if (advice === null) {
+    return null;
+  }
+
   const { store, next, older, stale, only } = advice;
   const price = (value: number) => priceText(value, unit, format);
   const name = store.payee ?? "no store";
+
   const notes = [
     kind === undefined ? null : `That is for ${kind}. Open a kind to compare like with like.`,
     stale ? `Its price is from ${formatDay(store.latestDate)}: nothing recent to go by.` : null,
@@ -68,6 +82,7 @@ function NextTime<Store extends StoreLike>({
       : `${older.payee ?? "No store"} was ${price(older.latest)} on ${formatDay(older.latestDate)}, too long ago to go by.`,
     rhythmText(summary),
   ].filter((note) => note !== null);
+
   return (
     <div className="grid gap-1 border-t pt-3">
       <p className="text-xs text-muted-foreground">Next time</p>
@@ -82,10 +97,9 @@ function NextTime<Store extends StoreLike>({
       </ul>
     </div>
   );
-}
+};
 
-/** The latest price and how it moved, what to do next time, and the price over time by store. */
-export function ProductHero<Store extends StoreLike>({
+export const ProductHero = <Store extends StoreLike>({
   product,
   points,
   shownPoints,
@@ -95,23 +109,25 @@ export function ProductHero<Store extends StoreLike>({
   names,
 }: {
   product: Product;
-  /** Every purchase, for how the latest price moved. */
-  points: ReadonlyArray<PricePoint>;
-  /** Those in the range, for the chart. */
-  shownPoints: ReadonlyArray<PricePoint>;
+  points: readonly PricePoint[];
+  shownPoints: readonly PricePoint[];
   unit: Unit;
   advice: BuyAdvice<Store> | null;
   summary: ProductSummary | undefined;
   names: ReadonlyMap<string, string>;
-}) {
+}) => {
   const { format, formatDay } = useBook();
   const move = priceMove(points);
   const shown = displayUnit(unit);
+
   const kindOf = (id: string | undefined) =>
     id === undefined || id === product.id ? undefined : names.get(id);
+
   const latestKind = kindOf(move?.latest.productId);
+
   const bestKind =
     advice === null ? undefined : kindOf(latestAt(points, advice.store.payeeId)?.productId);
+
   return (
     <section
       aria-label="Price"
@@ -173,4 +189,4 @@ export function ProductHero<Store extends StoreLike>({
       )}
     </section>
   );
-}
+};

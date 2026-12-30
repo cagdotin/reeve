@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { chooseDashboard, destinationPlace, rememberPlace, tabPlace } from "./home-session.ts";
 import { DESTINATIONS } from "./nav.ts";
+import { present } from "./present.ts";
 
-const home = DESTINATIONS.find((destination) => destination.id === "home")!;
+const home = present(DESTINATIONS.find((destination) => destination.id === "home"));
+
 const [dashboards, reports] = home.tabs as [(typeof home.tabs)[0], (typeof home.tabs)[0]];
-const accounts = DESTINATIONS.find((destination) => destination.id === "accounts")!;
+
+const accounts = present(DESTINATIONS.find((destination) => destination.id === "accounts"));
 
 describe("where Home's tabs return", () => {
   it("starts at each tab's own page", () => {
@@ -26,7 +29,7 @@ describe("where Home's tabs return", () => {
   });
 
   it("remembers nothing for a tab that does not resume", () => {
-    const transactions = accounts.tabs[0]!;
+    const transactions = present(accounts.tabs[0]);
     rememberPlace("a", transactions, { to: "/accounts/x", search: {} });
     expect(tabPlace("a", transactions)).toEqual({ to: transactions.to, search: {} });
   });
@@ -40,7 +43,7 @@ describe("chooseDashboard", () => {
 
   it("shows the asked dashboard, else the default", () => {
     expect(chooseDashboard(pages, "main")).toEqual({ dashboard: pages[0], missing: false });
-    expect(chooseDashboard(pages, undefined)).toEqual({ dashboard: pages[1], missing: false });
+    expect(chooseDashboard(pages)).toEqual({ dashboard: pages[1], missing: false });
   });
 
   it("falls back to the default and says so when the asked one is gone", () => {

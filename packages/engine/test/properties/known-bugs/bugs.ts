@@ -1,4 +1,3 @@
-/** The test that fails when the bug is back, which proves its patch really brings it back. */
 interface Proof {
   readonly file: string;
   readonly test: string;
@@ -7,17 +6,16 @@ interface Proof {
 export interface KnownBug {
   readonly id: string;
   readonly bug: string;
-  /** A file next to this one, which puts this one bug back on the current code. */
   readonly patch: string;
   readonly proof: Proof;
-  /** Why no sequence of operations can reach it on the current code; the suite cannot catch it. */
   readonly unreachable?: string;
 }
 
 const INTEGRITY = "packages/engine/test/ledger-integrity.test.ts";
+
 const FOUND = "packages/engine/test/found-by-properties";
 
-export const KNOWN_BUGS: ReadonlyArray<KnownBug> = [
+export const KNOWN_BUGS: readonly KnownBug[] = [
   {
     id: "K1",
     bug: "editing a transfer from the budget side wipes the other side's cleared mark",

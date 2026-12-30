@@ -9,7 +9,7 @@ import { useBookMutation } from "@/lib/api";
 import { useBook } from "@/lib/book";
 import { Adjustments } from "./adjustments";
 
-function Row({
+const Row = ({
   label,
   strong = false,
   rule = false,
@@ -19,25 +19,20 @@ function Row({
   strong?: boolean;
   rule?: boolean;
   children: ReactNode;
-}) {
-  return (
-    <div className={cn("flex items-baseline gap-3 py-0.5", rule && "mt-0.5 border-t pt-1")}>
-      <dt className={cn("flex-1 text-xs", strong ? "text-foreground" : "text-muted-foreground")}>
-        {label}
-      </dt>
-      <dd className={cn("tabular-nums", strong && "font-medium")}>{children}</dd>
-    </div>
-  );
-}
+}) => (
+  <div className={cn("flex items-baseline gap-3 py-0.5", rule && "mt-0.5 border-t pt-1")}>
+    <dt className={cn("flex-1 text-xs", strong ? "text-foreground" : "text-muted-foreground")}>
+      {label}
+    </dt>
+    <dd className={cn("tabular-nums", strong && "font-medium")}>{children}</dd>
+  </div>
+);
 
-/**
- * Does it add up: lines and adjustments against the total, then against what was paid, computed
- * from the lines as they are being typed. The adjustments are edited beside it.
- */
-export function Reckoning({ receipt, status }: { receipt: Receipt; status: ReceiptStatus }) {
+export const Reckoning = ({ receipt, status }: { receipt: Receipt; status: ReceiptStatus }) => {
   const { id: book, format } = useBook();
   const adjust = useBookMutation(book, "add_receipt_adjustment");
   const warnings = receipt.warnings.filter((each) => each.code === "line_total_mismatch");
+
   return (
     <div className="grid gap-x-6 gap-y-3 @3xl:grid-cols-[minmax(0,1fr)_16rem]">
       <Adjustments receipt={receipt} />
@@ -72,14 +67,14 @@ export function Reckoning({ receipt, status }: { receipt: Receipt; status: Recei
               <Button
                 variant="ghost"
                 loading={adjust.isPending}
-                onClick={() =>
+                onClick={() => {
                   adjust.mutate({
                     receipt: receipt.id,
                     kind: "rounding",
                     amount: status.difference,
                     description: "Difference",
-                  })
-                }
+                  });
+                }}
               >
                 Balance with an adjustment
               </Button>
@@ -103,4 +98,4 @@ export function Reckoning({ receipt, status }: { receipt: Receipt; status: Recei
       ))}
     </div>
   );
-}
+};

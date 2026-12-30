@@ -1,14 +1,14 @@
 import type { SpendingReport } from "@reeve/contract/catalog";
-// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the reports routes are code-split, so recharts loads only with them.
 import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
 import { slot, useChartTheme } from "./chart-theme";
 import { ChartBox, ChartLegend } from "./chart-parts";
 import { categoryAxis, gridProps, valueAxis } from "./axes";
 import { seriesTooltip } from "./series-tooltip";
-import { shortMonth, type SpendingMode } from "./meta";
+import { shortMonth } from "./meta";
+import type { SpendingMode } from "./meta";
 import { comparisonLabel, spendingRows } from "./spending-math";
 
-export function SpendingGraph({
+export const SpendingGraph = ({
   report,
   mode,
   compact = false,
@@ -20,10 +20,11 @@ export function SpendingGraph({
   compact?: boolean | undefined;
   fetching?: boolean | undefined;
   className?: string | undefined;
-}) {
+}) => {
   const theme = useChartTheme();
   const other = comparisonLabel(mode, report);
   const names = { compare: shortMonth(report.compare), other };
+
   return (
     <div className={className ?? "grid h-80 grid-rows-[auto_1fr] gap-2"}>
       {compact ? (
@@ -73,4 +74,4 @@ export function SpendingGraph({
       </ChartBox>
     </div>
   );
-}
+};

@@ -33,6 +33,7 @@ const names: Names = {
     ["cafe", "Cafe"],
   ]),
 };
+
 const format = (amount: number) => (amount / 100).toFixed(2);
 
 const clean = { conflict: false, duplicate: false, quiet: false, disagrees: false, stale: [] };
@@ -56,7 +57,7 @@ const rule = (id: string, fields: Partial<RuleActivity> = {}): RuleActivity => (
   ...fields,
 });
 
-const overview = (rules: ReadonlyArray<RuleActivity>, uncategorizedPayees = 0): RuleOverview => ({
+const overview = (rules: readonly RuleActivity[], uncategorizedPayees = 0): RuleOverview => ({
   rules,
   summary: { active: 0, transactions: 0, covered: 0, uncategorized: 0, previous: null },
   months: [],
@@ -113,6 +114,7 @@ describe("a rule in words", () => {
   it("describes templates, formulas, splits and other actions", () => {
     const words = (action: Parameters<typeof actionClause>[0]) =>
       actionClause(action, names, format);
+
     expect(words({ op: "set", field: "notes", value: null, template: "{{payee_name}}" })).toEqual({
       lead: "set notes to the template",
       value: "{{payee_name}}",
@@ -158,6 +160,7 @@ describe("attention", () => {
         2,
       ),
     );
+
     const byId = new Map(items.map((item) => [item.id, item]));
     expect(byId.get("conflict")?.count).toBe(2);
     expect(byId.get("duplicate")?.count).toBe(1);
@@ -170,6 +173,7 @@ describe("attention", () => {
 
   it("explains a rule's problems plainly", () => {
     expect(problemsOf(rule("a"), names)).toEqual([]);
+
     const problems = problemsOf(
       rule("a", {
         categorized: 5,
@@ -188,6 +192,7 @@ describe("attention", () => {
       }),
       names,
     );
+
     expect(problems.join(" ")).toContain("sets a different category");
     expect(problems.join(" ")).toContain("only 1 of its 5");
     expect(problems.join(" ")).toContain("Old stuff, which is hidden");
@@ -207,6 +212,7 @@ describe("filters and search", () => {
       },
       names,
     );
+
     const status = groups.find((group) => group.id === "status")?.options;
     expect(status?.map(({ value, count }) => [value, count])).toEqual([
       ["duplicate", 1],
@@ -263,6 +269,7 @@ describe("sorting", () => {
       actions: [{ op: "set", field: "category", value: "bills" }],
     }),
   ];
+
   const ids = (sort: Parameters<typeof sortRules>[1]) =>
     sortRules(rows, sort, names, format).map((each) => each.id);
 
@@ -320,6 +327,7 @@ describe("drafts", () => {
         ],
       }),
     );
+
     expect(copy.id).toBeUndefined();
     expect(copy.stage).toBe("post");
     expect(copy.actions).toEqual([{ op: "set", field: "notes", value: "x" }]);
@@ -337,6 +345,7 @@ describe("drafts", () => {
       { field: "notes", op: "contains", value: "x" },
       { field: "amount", op: "lt", value: 0 },
     ] as const;
+
     const locked = scheduleConditions(conditions);
     expect(locked.size).toBe(4);
     expect(locked.has(conditions[4])).toBe(false);
@@ -350,14 +359,16 @@ describe("drafts", () => {
         { field: "amount", op: "lt", value: 0 },
       ],
     });
+
     const same = [
       { field: "amount", op: "lt", value: 0 },
       { field: "notes", op: "contains", value: "shop" },
     ] as const;
-    expect(ruleWithConditions([other], same, "and", undefined)?.id).toBe("other");
-    expect(ruleWithConditions([other], same, "or", undefined)).toBeUndefined();
+
+    expect(ruleWithConditions([other], same, "and")?.id).toBe("other");
+    expect(ruleWithConditions([other], same, "or")).toBeUndefined();
     expect(ruleWithConditions([other], same, "and", "other")).toBeUndefined();
-    expect(ruleWithConditions([other], [], "and", undefined)).toBeUndefined();
+    expect(ruleWithConditions([other], [], "and")).toBeUndefined();
   });
 });
 
