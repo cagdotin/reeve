@@ -4,7 +4,6 @@ import { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Spinner } from "@reeve/ui-next/spinner";
 import { NotFound } from "#components/NotFound";
-import { NotPorted } from "#components/NotPorted";
 import { PageAlert } from "#shell/components/PageAlert";
 import { pathOf } from "#shell/place";
 import { loadPart } from "./load-part.ts";
@@ -64,6 +63,46 @@ const ReportsPage = Component.lazy(
   loadPart(
     () => import("#reports/components/ReportsPage"),
     (module) => module.ReportsPage,
+  ),
+);
+
+const ItemSpendingPage = Component.lazy(
+  "ItemSpendingPage",
+  loadPart(
+    () => import("#items/components/ItemSpendingPage"),
+    (module) => module.ItemSpendingPage,
+  ),
+);
+
+const ProductsPage = Component.lazy(
+  "ProductsPage",
+  loadPart(
+    () => import("#products/components/ProductsPage"),
+    (module) => module.ProductsPage,
+  ),
+);
+
+const ProductPage = Component.lazy(
+  "ProductPage",
+  loadPart(
+    () => import("#products/components/ProductPage"),
+    (module) => module.ProductPage,
+  ),
+);
+
+const ReceiptsPage = Component.lazy(
+  "ReceiptsPage",
+  loadPart(
+    () => import("#receipts/components/ReceiptsPage"),
+    (module) => module.ReceiptsPage,
+  ),
+);
+
+const ReceiptPage = Component.lazy(
+  "ReceiptPage",
+  loadPart(
+    () => import("#receipts/components/ReceiptPage"),
+    (module) => module.ReceiptPage,
   ),
 );
 
@@ -206,8 +245,6 @@ export const pageAt = <M>(h: Html.H<M>, shown: AppRouteValue) => {
           description: "Reload to try again.",
         });
 
-  const waiting = (key: string, title: string) => NotPorted(h, { key, props: { title } });
-
   if (!isPageEnabled(pathOf(shown))) {
     return NotFound(h, {});
   }
@@ -234,11 +271,13 @@ export const pageAt = <M>(h: Html.H<M>, shown: AppRouteValue) => {
     ReportSpending: (route) => SpendingPage(h, { props: { route }, fallback }),
     ReportSummary: (route) => SummaryPage(h, { props: { route }, fallback }),
     ReportTags: (route) => TagsPage(h, { props: { route }, fallback }),
-    ReportItems: () => waiting("items", "Item spending"),
-    Receipts: () => waiting("receipts", "Receipts"),
-    Receipt: () => waiting("receipt", "Receipt"),
-    Products: () => waiting("products", "Products"),
-    Product: () => waiting("product", "Product"),
+    ReportItems: (route) => ItemSpendingPage(h, { props: { route }, fallback }),
+    Receipts: (route) => ReceiptsPage(h, { props: { route }, fallback }),
+    Receipt: (route) =>
+      ReceiptPage(h, { key: `receipt:${route.params.receipt}`, props: { route }, fallback }),
+    Products: (route) => ProductsPage(h, { props: { route }, fallback }),
+    Product: (route) =>
+      ProductPage(h, { key: `product:${route.params.product}`, props: { route }, fallback }),
     Docs: (route) => DocsPage(h, { props: { route }, fallback }),
     Settings: (route) => SettingsPage(h, { props: { route }, fallback }),
     NotFound: () => NotFound(h, {}),

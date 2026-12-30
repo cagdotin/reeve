@@ -1,0 +1,81 @@
+import { describe, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { HttpApiClientError } from "effect/http-api";
+import { Component } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { OpenBook } from "#books/components/OpenBook";
+import { book } from "#testing/fixtures";
+import { Notify } from "#toasts/services/Notify";
+import { ApplyReceipt } from "../services/ApplyReceipt.ts";
+import { SplitPreview } from "./SplitPreview.ts";
+
+const payment = {
+  applied: false,
+  transactionId: "t1",
+  amount: 1500,
+  date: "2026-10-01",
+  payee: "Billa",
+  account: "Checking",
+  accountId: "a1",
+  transactionAmount: -1500,
+};
+
+const props = { receipt: "r1", payment, several: false, automatic: false, ready: true };
+
+const preview = {
+  transactionId: "t1",
+  accountId: "a1",
+  amount: -1500,
+  receiptIds: ["r1"],
+  splits: [
+    { categoryId: "c1", category: "Food", amount: -1200 },
+    { categoryId: "c2", category: "Household", amount: -300 },
+  ],
+  remainder: { amount: -300, categoryId: "c2" },
+  spread: false,
+  applied: false,
+};
+
+const apply = HtmlLocator.role("button", { name: "Apply to transaction" });
+
+describe("SplitPreview", () => {
+  it.effect("shows each category's money, what stays, and applies it", () =>
+    Effect.gen(function* applies() {
+      const scene = yield* HtmlScene.make(SplitPreview, props);
+
+      scene
+        .shared(OpenBook, book)
+        .loaded("preview", preview)
+        .expect(Locator.text("12.00"))
+        .toExist()
+        .expect(Locator.text("3.00"))
+        .toExist()
+        .expect(Locator.text("3.00 is on no receipt and stays on its current category."))
+        .toExist()
+        .click(apply)
+        .expectExact(
+          ApplyReceipt.make({
+            params: { book: "b1", id: "r1" },
+            payload: { transaction: "t1" },
+          }),
+        )
+        .fail(ApplyReceipt, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
+        .resolve(Notify, Component.noop);
+    }),
+  );
+
+  it.effect("offers nothing to apply once the transaction carries it", () =>
+    Effect.gen(function* applied() {
+      const scene = yield* HtmlScene.make(SplitPreview, props);
+
+      scene
+        .shared(OpenBook, book)
+        .loaded("preview", { ...preview, applied: true })
+        .expect(apply)
+        .toBeAbsent()
+        .expect(Locator.text("The transaction carries this split."))
+        .toExist();
+    }),
+  );
+});

@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { deleteConsequences, deleteFacts } from "./deletion.ts";
+
+describe("deleteConsequences", () => {
+  it("says what happens to lines, aliases and kinds", () => {
+    const text = deleteConsequences({
+      purchases: 3,
+      kindLines: 0,
+      changes: [],
+      autoApply: false,
+      aliases: 2,
+      kinds: 1,
+      count: 1,
+      parent: "Dairy things",
+    }).join(" ");
+
+    expect(text).toContain("3 purchase lines stay on their receipts");
+    expect(text).toContain("back to the unassigned lines");
+    expect(text).toContain("price history goes");
+    expect(text).toContain("2 aliases are deleted");
+    expect(text).toContain("1 kind under it moves up to Dairy things");
+    expect(text).toContain("You can undo this");
+  });
+  it("says so when nothing uses it", () => {
+    const text = deleteConsequences({
+      purchases: 0,
+      kindLines: 0,
+      changes: [],
+      autoApply: false,
+      aliases: 0,
+      kinds: 0,
+      count: 1,
+      parent: null,
+    }).join(" ");
+
+    expect(text).toContain("No receipt line uses it");
+    expect(text).not.toContain("alias");
+  });
+});
+
+const row = (
+  id: string,
+  parentId: string | null,
+  itemCategoryId: string | null,
+  totalPurchases: number,
+) => ({ id, name: id, parentId, itemCategoryId, totalPurchases });
+
+describe("deleteConsequences follows the engine", () => {
+  const names = new Map([
+    ["food", "Food"],
+    ["general", "General"],
+  ]);
+
+  const say = (
+    rows: readonly ReturnType<typeof row>[],
+    ids: readonly string[],
+    autoApply: boolean,
+  ) => deleteConsequences({ ...deleteFacts(rows, ids, names), aliases: 0, autoApply }).join(" ");
+
+  const chain = [
+    row("Grand", null, "general", 0),
+    row("Mid", "Grand", "food", 0),
+    row("Kind", "Mid", "food", 2),
+  ];
+
+  it("counts a kind's lines, and says their category changes", () => {
+    const text = say(chain, ["Mid"], true);
+    expect(text).not.toContain("No receipt line");
+    expect(text).toContain("2 purchase lines on its kinds stay on those kinds");
+    expect(text).toContain("changes from Food to General");
+  });
+
+  it("says the split follows with auto-apply on, and stays with it off", () => {
+    expect(say(chain, ["Mid"], true)).toContain("split changes to match");
+    expect(say(chain, ["Mid"], true)).not.toContain("stay as it is");
+    const off = say(chain, ["Mid"], false);
+    expect(off).toContain("stops counting as applied until you apply it again");
+    expect(off).not.toContain("split changes");
+  });
+
+  it("says a kind loses the category with nothing above", () => {
+    const rows = [row("Mid", null, "food", 0), row("Kind", "Mid", "food", 2)];
+
+    for (const auto of [true, false]) {
+      const text = say(rows, ["Mid"], auto);
+      expect(text).toContain("loses Food");
+      expect(text).toContain("stops counting as categorized and applied");
+      expect(text).not.toContain("split changes");
+    }
+  });
+
+  it("says nothing of categories when deleting does not change one", () => {
+    const rows = [
+      row("Grand", null, "food", 0),
+      row("Mid", "Grand", "food", 0),
+      row("Kind", "Mid", "food", 2),
+      row("Own", "Mid", "general", 3),
+    ];
+
+    const text = say(rows, ["Mid"], true);
+    expect(text).toContain("5 purchase lines on its kinds");
+    expect(text).not.toContain("changes from");
+    expect(text).not.toContain("split");
+  });
+
+  it("treats a selected kind's lines as its own, and looks past a selected parent", () => {
+    const rows = [...chain, row("Leaf", "Kind", "food", 3)];
+    const facts = deleteFacts(rows, ["Mid", "Kind"], names);
+    expect(facts.purchases).toBe(2);
+    expect(facts.kindLines).toBe(3);
+    expect(facts.changes).toEqual([{ lines: 3, from: "Food", to: "General" }]);
+    expect(facts.kinds).toBe(1);
+  });
+
+  it("says its own lines' splits stay", () => {
+    const rows = [row("Mid", "Grand", "food", 4), row("Grand", null, "general", 0)];
+    const text = say(rows, ["Mid"], true);
+    expect(text).toContain("4 purchase lines stay on their receipts");
+    expect(text).toContain("its transaction stays as it is");
+  });
+
+  it("says no line uses it only when none does", () => {
+    expect(say([row("Bare", null, null, 0)], ["Bare"], true)).toContain("No receipt line uses it");
+  });
+});

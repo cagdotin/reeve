@@ -26,28 +26,10 @@
   -webkit-app-region: no-drag;
 }
 
-html {
-  color-scheme: light;
-}
-
-html.dark {
-  color-scheme: dark;
-}
-
 html:has(
     :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])[data-open],
     [data-slot="autocomplete-popup"][data-open]
   )
   .app-drag {
   -webkit-app-region: no-drag;
-}
-
-@layer base {
-  :root {
-    color-scheme: light;
-  }
-
-  .dark {
-    color-scheme: dark;
-  }
 }

@@ -45,6 +45,7 @@ export interface RankedBar<M> {
   readonly spoken?: string;
   readonly previous?: number;
   readonly tooltip?: string;
+  readonly title?: string;
   readonly active: boolean;
   readonly onPick: M;
 }
@@ -69,6 +70,7 @@ export const RankedBars = <M>(h: Html.H<M>, bars: readonly RankedBar<M>[]) => {
           type: "button",
           "aria-pressed": bar.active ? "true" : "false",
           "aria-label": `${bar.label}, ${bar.spoken ?? bar.shown}`,
+          title: bar.title,
         })
         .on("click", bar.onPick);
 
@@ -101,7 +103,7 @@ export interface MonthBar<M> {
   readonly key: string;
   readonly label: string;
   readonly spoken: string;
-  readonly tooltip: string;
+  readonly tooltip: string | readonly string[];
   readonly parts: readonly BarPart[];
   readonly dim: boolean;
   readonly active: boolean;

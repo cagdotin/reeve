@@ -1,10 +1,8 @@
 import type { Account } from "@reeve/contract";
-import { FEATURES } from "@reeve/contract/features";
 import { Layer } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component } from "effect/ui";
 import { Button } from "@reeve/ui-next/button";
-import { Dialog } from "@reeve/ui-next/dialog";
 import { Icon } from "@reeve/ui-next/icon";
 import { Ellipsis, Plus, StickyNote } from "@reeve/ui-next/icons";
 import { AccountBankStatus } from "#accounts/components/AccountBankStatus";
@@ -18,6 +16,7 @@ import { ReopenAccount } from "#accounts/services/ReopenAccount";
 import { UpdateAccount } from "#accounts/services/UpdateAccount";
 import { describeFailure } from "#api/failure";
 import { ListCategories } from "#categories/queries/ListCategories";
+import { loadPart } from "#load-part";
 import { goToRoute, replaceWith } from "#navigation";
 import { NotesButton } from "#notes/components/NotesButton";
 import { SetNote } from "#notes/services/SetNote";
@@ -60,6 +59,14 @@ import { RegisterPageDefinition, RegisterPageMessage } from "./register-page.ts"
 import type { RegisterPageModel } from "./register-page.ts";
 import { context, paneContent, phoneList, table } from "./register-body.ts";
 import { RegisterKeys } from "./RegisterKeys.ts";
+
+const AttachReceipt = Component.lazy(
+  "AttachReceipt",
+  loadPart(
+    () => import("#receipts/components/AttachReceipt"),
+    (module) => module.AttachReceipt,
+  ),
+);
 
 const handles = RegisterPageDefinition.update(($) => $.model);
 
@@ -166,15 +173,14 @@ const prompts = RegisterPageDefinition.fragment(
               props: { book: h.reads.book, ids: deletion.ids },
               onEmit: { Removed: () => RegisterPageMessage.DeletedTransactions() },
             }),
-        FEATURES.purchases
-          ? Dialog(h, {
-              key: "attach",
-              open: attaching,
-              title: "Attach a receipt",
-              description: "Receipts are not ported yet.",
-              onClose: RegisterPageMessage.ClosedAttach(),
-            })
-          : null,
+        attaching === null
+          ? null
+          : AttachReceipt(h, {
+              key: `attach:${attaching.transactionId}`,
+              props: { source: attaching },
+              onEmit: { Closed: () => RegisterPageMessage.ClosedAttach() },
+              fallback: () => h.div.attr("hidden", ""),
+            }),
       ),
 );
 
@@ -186,7 +192,7 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
     clearing: false,
     deletion: null,
     addingAccount: false,
-    attaching: false,
+    attaching: null,
   }),
   onPropsChange: (props, previous) =>
     props.route.params.account === previous.route.params.account
@@ -260,8 +266,8 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
       CategorizedSelection: () => $.evolve({ selection: [] }),
       ClickedFirstAccount: () => $.evolve({ addingAccount: true }),
       ClosedFirstAccount: () => $.evolve({ addingAccount: false }),
-      ClickedAttach: () => $.evolve({ attaching: true }),
-      ClosedAttach: () => $.evolve({ attaching: false }),
+      ClickedAttach: ({ source }) => $.evolve({ attaching: source }),
+      ClosedAttach: () => $.evolve({ attaching: null }),
       FailedUpdate: (problem) => $.run(notifyFailure(problem)),
     }),
   view: (h, model) => {

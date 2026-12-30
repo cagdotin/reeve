@@ -3,7 +3,7 @@ import { formatAmount, parseAmount } from "@reeve/contract/rules";
 import type { MoneyFormat } from "@reeve/contract/rules";
 import { format, parseISO } from "date-fns";
 
-const moneyOf = ({ settings }: Book): MoneyFormat => ({
+export const moneyOf = ({ settings }: Book): MoneyFormat => ({
   numberFormat: settings.numberFormat,
   hideFraction: settings.hideFraction,
 });

@@ -4,9 +4,10 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Select as KitSelect } from "effect/ui/kit";
 import { ChevronDown, ChevronsUpDown, ChevronUp } from "lucide";
+import type { Choice } from "./choice.ts";
 import { ChoiceSchema, indent, labelOf, sectionsOf } from "./choice.ts";
 import { cn } from "./cn.ts";
-import { Icon, Tick } from "./icon.ts";
+import { Icon, IconSchema, Tick } from "./icon.ts";
 import { layerClass, PANEL } from "./layer.ts";
 import { ScrollArea } from "./scroll-area.ts";
 
@@ -48,6 +49,9 @@ export const ChoiceSelect = Html.component({
     placeholder: Schema.optional(Schema.String),
     disabled: Schema.optional(Schema.Boolean),
     class: Schema.optional(Schema.String),
+    icon: Schema.optional(IconSchema),
+    leading: Schema.optional(ChoiceSchema),
+    shown: Schema.optional(Schema.Struct({ text: Schema.String, class: Schema.String })),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: ChoiceSelectMessage,
@@ -62,13 +66,14 @@ export const ChoiceSelect = Html.component({
       value === null ? $.model : $.emit(ChoiceSelectEvents.Picked({ value })),
   },
   view: (h, model) => {
-    const { items, label, placeholder, value } = h.props;
+    const { icon, items, label, leading, placeholder, shown, value } = h.props;
+    const all = leading === undefined ? items : [leading, ...items];
 
     return KitSelect(h, {
       props: {
         open: model.open,
         value,
-        items: items.map((item) => ({ value: item.value, label: item.label })),
+        items: all.map((item) => ({ value: item.value, label: item.label })),
         disabled: h.props.disabled === true,
         sideOffset: 4,
       },
@@ -81,19 +86,38 @@ export const ChoiceSelect = Html.component({
           }),
         Settled: constUndefined,
       },
-      view: (select) =>
-        h.div.class("contents").children(
+      view: (select) => {
+        const row = (item: Choice) =>
+          select
+            .item({
+              element: h.div.class(ITEM).attr("data-slot", "select-item"),
+              value: item.value,
+            })
+            .children(
+              h.span.class("col-start-1").children(item.value === value ? Tick(h) : null),
+              select
+                .itemText(h.div.class("wrap-anywhere col-start-2 min-w-0"))
+                .children(h.span.class("truncate").style(indent(item.depth)).children(item.label)),
+            );
+
+        return h.div.class("contents").children(
           select
             .trigger(h.button.class(cn(TRIGGER, h.props.class)))
             .attrs({ "aria-label": label, "data-slot": "select-trigger" })
             .children(
-              select
-                .value(
-                  h.span.class(cn("flex-1 truncate", value === null && "text-muted-foreground")),
-                )
-                .children(value === null ? (placeholder ?? "") : null),
+              icon === undefined ? null : Icon(h, icon, "size-3.5 opacity-60"),
+              shown === undefined
+                ? select
+                    .value(
+                      h.span.class(
+                        cn("flex-1 truncate", value === null && "text-muted-foreground"),
+                      ),
+                    )
+                    .children(value === null ? (placeholder ?? "") : null)
+                : h.span.class(cn("flex-1 truncate", shown.class)).children(shown.text),
               select
                 .icon(h.span)
+                .attr("data-slot", "select-icon")
                 .children(Icon(h, ChevronsUpDown, "-me-1 size-4.5 opacity-80 sm:size-4")),
             ),
           select.positioner(h.div.class(layerClass("select-none"))).children(
@@ -110,41 +134,34 @@ export const ChoiceSelect = Html.component({
                 h.div.class(cn(PANEL, "h-full min-w-(--anchor-width)")).children(
                   select.list(ScrollArea(h, { class: "max-h-(--available-height)" })).children(
                     h.div.class("p-1").children(
+                      leading === undefined
+                        ? null
+                        : [
+                            row(leading),
+                            h.div
+                              .key("rule")
+                              .class("mx-2 my-1 h-px bg-border")
+                              .attr("aria-hidden", "true"),
+                          ],
                       sectionsOf(items).map((section) =>
-                        h.div.key(section.group).children(
-                          section.group === ""
-                            ? null
-                            : h.div
-                                .class("px-2 py-1.5 font-medium text-muted-foreground text-xs")
-                                .children(section.group),
-                          section.items.map((item) =>
-                            select
-                              .item({
-                                element: h.div.class(ITEM).attr("data-slot", "select-item"),
-                                value: item.value,
-                              })
-                              .children(
-                                h.span
-                                  .class("col-start-1")
-                                  .children(item.value === value ? Tick(h) : null),
-                                select
-                                  .itemText(h.div.class("wrap-anywhere col-start-2 min-w-0"))
-                                  .children(
-                                    h.span
-                                      .class("truncate")
-                                      .style(indent(item.depth))
-                                      .children(item.label),
-                                  ),
-                              ),
+                        h.div
+                          .key(section.group)
+                          .children(
+                            section.group === ""
+                              ? null
+                              : h.div
+                                  .class("px-2 py-1.5 font-medium text-muted-foreground text-xs")
+                                  .children(section.group),
+                            section.items.map(row),
                           ),
-                        ),
                       ),
                     ),
                   ),
                 ),
               ),
           ),
-        ),
+        );
+      },
     });
   },
 });

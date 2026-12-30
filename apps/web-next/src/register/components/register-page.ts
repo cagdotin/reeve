@@ -13,6 +13,7 @@ import { ListCategories } from "#categories/queries/ListCategories";
 import { FacetValueSchema } from "#components/facet-values";
 import { Pane } from "#pane/components/Pane";
 import { ListPayees } from "#payees/queries/ListPayees";
+import { ReceiptSourceSchema } from "#receipts/source";
 import { AppRoute } from "#routes";
 import { Screen } from "#shell/components/Screen";
 import { NarrowingSchema } from "../checks.ts";
@@ -44,7 +45,7 @@ export const RegisterPageMessage = UiSchema.TaggedEnum({
   CategorizedSelection: {},
   ClickedFirstAccount: {},
   ClosedFirstAccount: {},
-  ClickedAttach: {},
+  ClickedAttach: { source: ReceiptSourceSchema },
   ClosedAttach: {},
   FailedUpdate: FailureSchema.fields,
 });
@@ -58,7 +59,7 @@ export const RegisterPageModel = Schema.Struct({
     Schema.Struct({ asked: Schema.Finite, ids: Schema.Array(Schema.String) }),
   ),
   addingAccount: Schema.Boolean,
-  attaching: Schema.Boolean,
+  attaching: Schema.NullOr(ReceiptSourceSchema),
 });
 
 export const RegisterPageDefinition = Html.component({

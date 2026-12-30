@@ -35,7 +35,7 @@ export interface TextInputOptions<M> {
   readonly value: string;
   readonly onUpdate: (value: string) => M;
   readonly label?: string;
-  readonly type?: "text" | "search" | "date" | "month" | "number" | "password";
+  readonly type?: "text" | "search" | "date" | "month" | "time" | "number" | "password";
   readonly placeholder?: string | undefined;
   readonly id?: string;
   readonly inputMode?: string;

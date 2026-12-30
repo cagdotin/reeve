@@ -219,7 +219,14 @@ export const table = RegisterPageDefinition.fragment((h, data: RegisterData, can
       onEdit: RegisterPageMessage.ClickedRow({ row }),
       onToggleCleared: RegisterPageMessage.ToggledCleared({ row }),
       onOpenAccount: RegisterPageMessage.ClickedAccount({ account: row.accountId }),
-      onAttach: RegisterPageMessage.ClickedAttach(),
+      onAttach: RegisterPageMessage.ClickedAttach({
+        source: {
+          transactionId: row.transactionId,
+          date: row.date,
+          payee: row.payee,
+          amount: row.amount,
+        },
+      }),
     });
 
   return h.div

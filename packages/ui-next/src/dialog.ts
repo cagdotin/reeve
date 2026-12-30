@@ -243,3 +243,53 @@ export const BottomSheet = <M, C extends View.Children<M>, F extends View.Childr
           ),
         ),
   });
+
+export interface BarDialogOptions<M, R> {
+  readonly key: string;
+  readonly title: string;
+  readonly class?: string;
+  readonly onClose: M;
+  readonly actions: View.Content<M, R>;
+  readonly content: View.Content<M, R>;
+}
+
+export const BarDialog = <M, R>(h: Html.H<M>, options: BarDialogOptions<M, R>) =>
+  KitDialog(h, {
+    key: options.key,
+    props: { open: true },
+    onEmit: {
+      RequestedOpen: constUndefined,
+      RequestedClose: () => options.onClose,
+      Settled: constUndefined,
+    },
+    view: (dialog) =>
+      h.div.class("contents").children(
+        dialog.portal(h.div.class("text-sm"))?.children(
+          dialog.backdrop(h.div.class(BACKDROP)),
+          dialog.viewport(h.div.class(VIEWPORT)).children(
+            dialog
+              .popup(h.div.class(cn(POPUP, options.class)))
+              .attr("data-slot", "dialog-popup")
+              .children(
+                h.div
+                  .class("flex items-center gap-2 border-b px-4 py-2 pe-12")
+                  .children(
+                    dialog
+                      .title(
+                        h.h2.class("flex-1 truncate font-bold font-heading text-sm leading-none"),
+                      )
+                      .children(options.title),
+                    options.actions,
+                  ),
+                options.content,
+                dialog
+                  .close(
+                    Button(h, { variant: "ghost", size: "icon", class: "absolute end-2 top-2" }),
+                  )
+                  .attr("aria-label", "Close")
+                  .children(Icon(h, X)),
+              ),
+          ),
+        ),
+      ),
+  });

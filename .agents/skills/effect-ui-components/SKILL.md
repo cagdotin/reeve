@@ -89,7 +89,7 @@ Wire it up:
 
 1. `props: Schema.Struct({ route: AppRoute.subset(["Payees"]) })`. What the address says is read from `props.route`, never copied into the Model.
 2. Export `XPageNoDeps`, then `XPage = XPageNoDeps.pipe(Component.provide(layer))`, where the layer merges the page's own queries and commands. A layer already in `app-layer.ts` is not listed again.
-3. In `pages.ts`, replace the route's `waiting(…)` with a `Component.lazy(name, loadPart(() => import(…), (module) => module.XPage))`.
+3. In `pages.ts`, give the route a `Component.lazy(name, loadPart(() => import(…), (module) => module.XPage))`.
 
 The frame uses `FrameSlots` (`SlotOutlet` and `InSlot`) to move a page's own elements into the bar. Only `Page`, `PageAlert`, `PaneFrame` and `SidebarLayer` fill a slot. A page never does.
 
@@ -189,7 +189,7 @@ A test changes only where it leans on React's own markup, never on what a person
 3. Add the reads and writes, one file each.
 4. Move the plain logic into tested functions. `apps/web/src/lib` is often already framework-free: carry over the function and its tests.
 5. Build the page with `Page` and `QueryBody`, then the pane with `definePane` and `PaneFrame`.
-6. Swap the route in `pages.ts`. Remove a "not ported yet" placeholder that waited for this page.
+6. Add the route in `pages.ts`.
 7. Keep every accessible name, role, `data-testid` and address.
 8. Run the browser tests that visit the page until they pass.
 9. Compare it with the React app from the same scratch book at 1440x900 and 390x844, light and dark, with its menus, pane and empty state open. Look at the pictures.

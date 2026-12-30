@@ -77,6 +77,7 @@ test("a phone's tabs stay at the top of the screen while the page scrolls", asyn
   await page.goto(`${app.url}/rules`);
   const tabs = page.getByRole("navigation", { name: "Section" });
   await expectVisible(tabs.getByRole("link", { name: "Rules" }));
+  await expectVisible(page.getByText("6 matched nothing in 12 months"));
   const box = await tabs.boundingBox();
   const top = box?.y;
   await page.evaluate(() =>
