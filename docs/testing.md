@@ -364,7 +364,8 @@ is open. Close it when the causes are fixed: a green night does not, as another 
 write, and only to issues.
 
 A run started by hand is not reported unless asked: `gh workflow run nightly.yml -f report=true`. To replay a seed at full
-length without using this machine: `gh workflow run nightly.yml --ref <branch> -f seed=<seed>`.
+length without using this machine: `gh workflow run nightly.yml --ref <branch> -f seed=<seed>`, which
+runs only `properties`.
 
 Long runs find what the 75 runs of `pnpm test` do not. `REEVE_PROPERTY_SEED=734219 pnpm test:properties` broke rule 7 at
 run 1440 on `6d9675b`: a merge took a cleared mark off the line it replaced. The same seed then passed after the REE-58

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       seed:
-        description: Replay this property seed instead of a random one
+        description: Replay this property seed, and run no other job
         type: string
       report:
         description: Report a failure in the issue, as a scheduled run does
@@ -33,6 +33,7 @@ jobs:
           REEVE_PROPERTY_SEED=$seed pnpm test:properties
 
   known-bugs:
+    if: ${{ !inputs.seed }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -42,6 +43,7 @@ jobs:
       - run: pnpm benchmark:properties
 
   browser:
+    if: ${{ !inputs.seed }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -51,6 +53,7 @@ jobs:
       - run: pnpm test:e2e
 
   desktop:
+    if: ${{ !inputs.seed }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
