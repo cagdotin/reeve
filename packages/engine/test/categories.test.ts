@@ -159,6 +159,8 @@ describe("nested categories", () => {
           yield* s.fails("move_category", { book, id: present(salary).id, parent: medical.id }),
         ),
       ).toContain("parent's kind");
+      const transfer = { book, id: medical.id, transferCategory: present(salary).id };
+      expect(message(yield* s.fails("delete_category", transfer))).toContain("same kind");
       const opening = (yield* s.call("list_ledger_accounts", { book })).find(
         (a) => a.system === "uncategorized" || a.system === "opening",
       );
@@ -241,11 +243,12 @@ describe("nested categories", () => {
 
   it.effect("deletes a group with nested categories", () =>
     Effect.gen(function* deletesAGroupWithNestedCategories() {
-      const { book, health } = yield* setup();
+      const { book, usual, health } = yield* setup();
+      const [parent] = present(usual).categories;
+      yield* s.call("create_category", { book, name: "Snacks", parent: present(parent).id });
+      const others = (yield* s.call("list_categories", { book })).filter((g) => g.id !== health.id);
       yield* s.call("delete_category_group", { book, id: health.id });
-      expect((yield* s.call("list_categories", { book })).some((g) => g.id === health.id)).toBe(
-        false,
-      );
+      expect(yield* s.call("list_categories", { book })).toEqual(others);
     }),
   );
 

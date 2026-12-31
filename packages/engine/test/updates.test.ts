@@ -116,4 +116,19 @@ describe("updating a row by the fields given", () => {
       });
     }),
   );
+
+  it.effect("writes the fields given", () =>
+    Effect.gen(function* fieldsGiven() {
+      const { call, ids } = yield* filledBook;
+      expect({
+        account: yield* call("update_account", { id: ids.update_account, onBudget: false }),
+        category: yield* call("update_category", { id: ids.update_category, name: "Mortgage" }),
+        payee: yield* call("update_payee", { id: ids.update_payee, favorite: true }),
+      }).toMatchObject({
+        account: { onBudget: false },
+        category: { name: "Mortgage" },
+        payee: { favorite: true },
+      });
+    }),
+  );
 });
