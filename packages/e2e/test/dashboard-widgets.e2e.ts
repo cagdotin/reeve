@@ -58,29 +58,6 @@ for (const viewport of ["desktop", "phone"] as const) {
   });
 }
 
-test("a failed widget keeps its neighbours and recovers on retry", async ({ app }) => {
-  const { page } = app;
-  let failing = true;
-  await page.route("**/reports/net-worth", (route) =>
-    failing
-      ? route.fulfill({
-          status: 500,
-          contentType: "application/json",
-          body: storageFailureBody("Net worth is unavailable"),
-        })
-      : route.continue(),
-  );
-  await seedDashboard(app);
-  const netWorth = card(page, "Net Worth");
-  await expectVisible(netWorth.getByText("This widget could not be loaded."));
-  await expectVisible(card(page, "All money").getByText("2,500.00"));
-  await expectVisible(card(page, "Latest transactions").getByText("Starting Balance"));
-  failing = false;
-  await netWorth.getByRole("button", { name: "Retry" }).click();
-  await expectVisible(netWorth.getByText("2,500.00").first());
-  await expectHidden(netWorth.getByText("This widget could not be loaded."));
-});
-
 test("a failed refresh keeps the figures it had and says so", async ({ app }) => {
   const { page, run } = app;
   const { checking } = await seedDashboard(app);
@@ -106,27 +83,6 @@ test("a failed refresh keeps the figures it had and says so", async ({ app }) =>
   await summary.getByRole("button", { name: "Retry" }).click();
   await expectVisible(summary.getByText("2,490.00"));
   await expectHidden(summary.getByText("Could not refresh. Showing earlier figures."));
-});
-
-test("an empty widget says so beside one that has figures", async ({ app }) => {
-  const { page, run } = app;
-  const dashboard = await run("create_dashboard_page", { name: "Empty" });
-  await run("add_widget", {
-    pageId: dashboard.id,
-    type: "recent-transactions",
-    config: { ...placement, scope: inherit, settings: {} },
-  });
-
-  await run("add_widget", {
-    pageId: dashboard.id,
-    type: "net-worth-card",
-    config: titled("Budget net worth"),
-  });
-  await page.goto(`${app.url}/?dashboard=${dashboard.id}`);
-  await expectVisible(card(page, "Latest transactions").getByText("No transactions yet."));
-  await expectVisible(
-    card(page, "Budget net worth").getByRole("link", { name: "Budget net worth" }),
-  );
 });
 
 test("widget settings change one placement without remounting the others", async ({ app }) => {

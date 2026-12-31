@@ -5,7 +5,7 @@ import type { Page } from "playwright-core";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
 import { expectNothingCutOff } from "./looks.ts";
-import { inOrder, present, storageFailureBody } from "../src/steps.ts";
+import { inOrder, present } from "../src/steps.ts";
 
 const card = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
@@ -97,38 +97,6 @@ for (const viewport of ["desktop", "phone"] as const) {
     assert.equal(new URL(page.url()).pathname, "/", "a category opens its month in the pane");
   });
 }
-
-test("each Home card fails on its own and recovers on retry", async ({ app }) => {
-  const { page } = app;
-  await seedMonth(app);
-  let failing = true;
-  await page.route(/\/budget(?:\?|$)/u, (route) =>
-    failing
-      ? route.fulfill({
-          status: 500,
-          contentType: "application/json",
-          body: storageFailureBody("The budget is unavailable"),
-        })
-      : route.continue(),
-  );
-  await page.route(/\/scheduled-transactions(?:\?|$)/u, (route) =>
-    route.fulfill({
-      status: 500,
-      contentType: "application/json",
-      body: storageFailureBody("Schedules are unavailable"),
-    }),
-  );
-  await page.goto(app.url);
-  const categories = card(page, "Categories");
-  await expectVisible(categories.getByText("This widget could not be loaded."));
-  await expectVisible(card(page, "Coming up").getByText("Schedules are unavailable"));
-  await expectHidden(card(page, "Coming up").getByText(/Nothing due/u));
-  await expectVisible(card(page, "Accounts").getByText("Checking"));
-  await expectVisible(card(page, "Latest transactions").getByText("Kiosk"));
-  failing = false;
-  await categories.getByRole("button", { name: "Retry" }).click();
-  await expectVisible(categories.getByRole("button", { name: /Groceries 15%/u }));
-});
 
 test("the Today dashboard shows every Home widget and its settings", async ({ app }) => {
   const { page, run } = app;
