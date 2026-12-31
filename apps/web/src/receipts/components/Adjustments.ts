@@ -7,16 +7,11 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Plus, Trash2 } from "@reeve/ui/icons";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
+import { AddAdjustment, DeleteAdjustment, UpdateAdjustment } from "#api/operations";
 import { AmountInput } from "#books/components/AmountInput";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
-import { notifyFailure } from "#toasts/services/Notify";
 import { textOrNull } from "../measures.ts";
-import { AddAdjustment } from "../services/AddAdjustment.ts";
-import { DeleteAdjustment } from "../services/DeleteAdjustment.ts";
-import { UpdateAdjustment } from "../services/UpdateAdjustment.ts";
 import { KindSelect } from "./line-selects.ts";
 
 const KINDS: readonly { readonly value: AdjustmentKind; readonly label: string }[] = [
@@ -36,7 +31,6 @@ const AdjustmentsMessage = UiSchema.TaggedEnum({
   CommittedDescription: { id: Schema.String, text: Schema.String },
   CommittedAmount: { id: Schema.String, amount: Schema.Finite },
   ClickedDelete: { id: Schema.String },
-  FailedWrite: FailureSchema.fields,
 });
 
 const AdjustmentsDefinition = Html.component({
@@ -90,8 +84,6 @@ const Row = AdjustmentsDefinition.fragment(
       ),
 );
 
-const failed = Command.match(reported(AdjustmentsMessage.FailedWrite));
-
 export const Adjustments = AdjustmentsDefinition.make({
   init: () => null,
   update: ($, message) => {
@@ -103,7 +95,7 @@ export const Adjustments = AdjustmentsDefinition.make({
         readonly amount?: number;
         readonly description?: string | null;
       },
-    ) => $.run(UpdateAdjustment.make({ params: { book, id }, payload }).pipe(failed));
+    ) => $.run(UpdateAdjustment.make({ params: { book, id }, payload }).pipe(Command.asNoop));
 
     return AdjustmentsMessage.match(message, {
       ClickedAdd: () =>
@@ -111,14 +103,13 @@ export const Adjustments = AdjustmentsDefinition.make({
           AddAdjustment.make({
             params: { book, receipt: $.props.receipt.id },
             payload: { kind: "tax", amount: 0 },
-          }).pipe(failed),
+          }).pipe(Command.asNoop),
         ),
       PickedKind: ({ id, kind }) => change(id, { kind }),
       CommittedDescription: ({ id, text }) => change(id, { description: textOrNull(text) }),
       CommittedAmount: ({ amount, id }) => change(id, { amount }),
       ClickedDelete: ({ id }) =>
-        $.run(DeleteAdjustment.make({ params: { book, id } }).pipe(failed)),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
+        $.run(DeleteAdjustment.make({ params: { book, id } }).pipe(Command.asNoop)),
     });
   },
   view: (h) => {

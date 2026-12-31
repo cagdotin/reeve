@@ -1,9 +1,9 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
-import { BankStatus } from "#accounts/queries/BankStatus";
+import { ofBook } from "#api/book-data";
+import { BankStatus, ListBooks } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListBooks } from "#books/queries/ListBooks";
 import { SETTINGS_IDS } from "#routes";
 import { SectionTitle } from "#shell/components/SectionTitle";
 import { Theme } from "#theme/components/Theme";
@@ -32,7 +32,7 @@ export const SectionHead = Html.component({
   reads: { book: OpenBook, theme: Theme },
   queries: {
     books: { query: ListBooks, args: () => ({}) },
-    banks: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    banks: { query: BankStatus, args: ofBook },
   },
 }).make({
   init: () => null,

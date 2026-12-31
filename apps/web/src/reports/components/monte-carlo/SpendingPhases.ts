@@ -13,13 +13,7 @@ import {
 import type { PlanOptions } from "./plan-parts.ts";
 import { WithdrawalRule } from "./WithdrawalRule.ts";
 
-const COLUMNS = [
-  { key: "name", label: "Phase name" },
-  { key: "from", label: "From age" },
-  { key: "until", label: "Until" },
-  { key: "amount", label: "Yearly spending" },
-  { key: "remove", label: "" },
-];
+const COLUMNS = ["Phase name", "From age", "Until", "Yearly spending", ""];
 
 interface PhaseRowOptions<M> extends PlanOptions<M> {
   readonly phase: Plan["spendingPhases"][number];

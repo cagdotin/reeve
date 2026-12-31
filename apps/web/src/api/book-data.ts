@@ -15,3 +15,16 @@ export const writeTo = <const P>(book: { readonly id: string }, payload: P) => (
 });
 
 export const FRESH = "30 seconds";
+
+export const writeAt = <const P>(book: { readonly id: string }, id: string, payload: P) => ({
+  params: { book: book.id, id },
+  payload,
+});
+
+interface InBook {
+  readonly reads: { readonly book: { readonly id: string } };
+}
+
+export const ofBook = ({ reads }: InBook) => ({ params: { book: reads.book.id } });
+
+export const allOfBook = ({ reads }: InBook) => inBook(reads.book, {});

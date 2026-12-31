@@ -1,6 +1,6 @@
 import { Payee } from "@reeve/contract";
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
@@ -8,13 +8,10 @@ import { Label } from "@reeve/ui/field";
 import { Picker } from "@reeve/ui/picker";
 import { RadioGroup } from "@reeve/ui/radio-group";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { KeepPayeesApart, MergePayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
-import { notifyFailure } from "#toasts/services/Notify";
 import { describeMerge, planMerge } from "../merge-plan.ts";
-import { KeepPayeesApart } from "../services/KeepPayeesApart.ts";
-import { MergePayees } from "../services/MergePayees.ts";
 
 const SuggestedGroupMessage = UiSchema.TaggedEnum({
   PickedKept: { payee: Schema.String },
@@ -22,7 +19,6 @@ const SuggestedGroupMessage = UiSchema.TaggedEnum({
   UpdatedInto: { text: Schema.String },
   ClickedApart: {},
   ClickedMerge: {},
-  FailedChange: FailureSchema.fields,
 });
 
 const SuggestedGroupModel = Schema.Struct({
@@ -48,12 +44,6 @@ const choiceOf = (
   return { group, kept, text, plan: planMerge({ everyone, included, kept, text }) };
 };
 
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    SuggestedGroupMessage.FailedChange(describeFailure(problem)),
-};
-
 export const SuggestedGroup = Html.component({
   name: "SuggestedGroup",
   props: SuggestedGroupProps,
@@ -75,7 +65,7 @@ export const SuggestedGroup = Html.component({
           writeTo($.reads.book, {
             payees: [$.props.first, ...$.props.rest].map(({ id }) => id),
           }),
-        ).pipe(Command.match(reported)),
+        ).pipe(Command.asNoop),
       ),
     ClickedMerge: ($) => {
       const { merge, rename, target } = choiceOf($.props, $.model).plan;
@@ -84,10 +74,9 @@ export const SuggestedGroup = Html.component({
       return $.run(
         MergePayees.make(
           writeTo($.reads.book, isRenamed ? { ...input, name: rename } : input),
-        ).pipe(Command.match(reported)),
+        ).pipe(Command.asNoop),
       );
     },
-    FailedChange: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { group, kept, plan, text } = choiceOf(h.props, model);

@@ -3,13 +3,11 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
-import { inBook } from "#api/book-data";
+import { inBook, ofBook } from "#api/book-data";
+import { GetTransaction, ListAccounts, ListCategories } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { Ident, PaneFacts, PaneSection } from "#pane/form";
-import { GetTransaction } from "../queries/GetTransaction.ts";
 
 const isGiven = (text: string | null | undefined): text is string =>
   text !== null && text !== undefined && text !== "";
@@ -28,10 +26,7 @@ export const EntryDetails = Html.component({
       }),
     },
     accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, { closed: true }) },
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    categories: { query: ListCategories, args: ofBook },
   },
 }).make({
   init: () => null,

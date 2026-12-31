@@ -1,18 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { writeTo } from "#api/book-data";
+import { AutoMatch } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
-import { AutoMatch } from "../services/AutoMatch.ts";
 import { ReceiptsPageMessage } from "./receipts-page.ts";
-import { ReceiptsPageNoDeps } from "./ReceiptsPage.ts";
+import { ReceiptsPage } from "./ReceiptsPage.ts";
 
-const opened = Story.make(ReceiptsPageNoDeps, { route: AppRoute.Receipts() }).pipe(
+const opened = Story.make(ReceiptsPage, { route: AppRoute.Receipts() }).pipe(
   Effect.map((story) =>
     story.shared(OpenBook, book).keepPending("overview").keepPending("receipts"),
   ),
@@ -33,16 +32,6 @@ describe("ReceiptsPage", () => {
             description: "0 ambiguous, 0 without a sure match",
           }),
         )
-        .resolve(Notify, Component.noop);
-    }),
-  );
-
-  it.effect("says why auto-match failed", () =>
-    Effect.gen(function* refuses() {
-      const story = yield* opened;
-      story
-        .send(ReceiptsPageMessage.ClickedAutoMatch())
-        .fail(AutoMatch, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
         .resolve(Notify, Component.noop);
     }),
   );

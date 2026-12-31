@@ -3,12 +3,10 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { TextInput } from "@reeve/ui/input";
-import { LabeledField } from "@reeve/ui/field";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { describeFailure, FailureSchema } from "#api/failure";
-import { notifyFailure } from "#toasts/services/Notify";
-import { CreateBook } from "../services/CreateBook.ts";
+import { whenDone } from "#api/operation";
+import { CreateBook } from "#api/operations";
 import { SwitchBook } from "../services/SwitchBook.ts";
 
 const TYPES = [
@@ -18,16 +16,13 @@ const TYPES = [
 
 const BudgetTypeSchema = Schema.Literals(["envelope", "tracking"]);
 
-const isBudgetType = Schema.is(BudgetTypeSchema);
-
 const BookDialogMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
   UpdatedCurrency: { currency: Schema.String },
-  PickedBudgetType: { value: Schema.String },
+  PickedBudgetType: { budgetType: BudgetTypeSchema },
   Submitted: {},
   Closed: {},
   SucceededCreateBook: { book: Schema.String },
-  FailedCreateBook: FailureSchema.fields,
 });
 
 export const BookDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -47,8 +42,7 @@ export const BookDialog = Html.component({
   update: {
     UpdatedName: ($, { name }) => $.evolve({ name }),
     UpdatedCurrency: ($, { currency }) => $.evolve({ currency }),
-    PickedBudgetType: ($, { value }) =>
-      isBudgetType(value) ? $.evolve({ budgetType: value }) : $.model,
+    PickedBudgetType: ($, { budgetType }) => $.evolve({ budgetType }),
     Submitted: ($) => {
       const name = $.model.name.trim();
       const currency = $.model.currency.trim().toUpperCase();
@@ -62,18 +56,15 @@ export const BookDialog = Html.component({
                 budgetType: $.model.budgetType,
               },
             }).pipe(
-              Command.match({
-                onSuccess: ({ id }) => BookDialogMessage.SucceededCreateBook({ book: id }),
-                onFailure: (problem) =>
-                  BookDialogMessage.FailedCreateBook(describeFailure(problem)),
-              }),
+              Command.map(
+                whenDone(({ id }) => BookDialogMessage.SucceededCreateBook({ book: id })),
+              ),
             ),
           );
     },
     Closed: ($) => $.emit(BookDialogEvents.Closed()),
     SucceededCreateBook: ($, { book }) =>
       $.emit(BookDialogEvents.Closed()).run(SwitchBook.make({ book, to: $.props.to })),
-    FailedCreateBook: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) =>
     Dialog(h, {
@@ -86,31 +77,26 @@ export const BookDialog = Html.component({
       onClose: BookDialogMessage.Closed(),
       onSubmit: BookDialogMessage.Submitted(),
       children: [
-        LabeledField(h, "Name", (id) =>
-          TextInput(h, {
-            id,
-            value: model.name,
-            autofocus: true,
-            onUpdate: (name) => BookDialogMessage.UpdatedName({ name }),
-          }),
-        ),
-        LabeledField(h, "Currency", (id) =>
-          TextInput(h, {
-            id,
-            value: model.currency,
-            onUpdate: (currency) => BookDialogMessage.UpdatedCurrency({ currency }),
-          }),
-        ),
+        TextField(h, "Name", {
+          value: model.name,
+          autofocus: true,
+          onUpdate: (name) => BookDialogMessage.UpdatedName({ name }),
+        }),
+        TextField(h, "Currency", {
+          value: model.currency,
+          onUpdate: (currency) => BookDialogMessage.UpdatedCurrency({ currency }),
+        }),
         LabeledField(h, "Budget", () =>
           ChoiceSelect(h, {
             key: "budget",
-            props: { items: TYPES, value: model.budgetType, label: "Budget" },
-            onEmit: { Picked: ({ value }) => BookDialogMessage.PickedBudgetType({ value }) },
+            items: TYPES,
+            value: model.budgetType,
+            label: "Budget",
+            onPick: (budgetType) => BookDialogMessage.PickedBudgetType({ budgetType }),
           }),
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", BookDialogMessage.Closed()).children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: model.name.trim() === "",

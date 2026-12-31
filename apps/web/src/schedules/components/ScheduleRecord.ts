@@ -2,12 +2,12 @@ import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
+import { GetSchedule } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { QueryBody } from "#shell/components/Page";
 import { openedFields } from "../form.ts";
-import { GetSchedule } from "../queries/GetSchedule.ts";
 import { ScheduleEditor } from "./ScheduleEditor.ts";
 
 export const ScheduleRecord = Html.component({

@@ -3,10 +3,11 @@ import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { SearchSelect } from "@reeve/ui/search-select";
+import { ofBook } from "#api/book-data";
+import { ListSavedReports } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goTo } from "#navigation";
 import { AppRoute } from "#routes";
-import { ListSavedReports } from "../queries/ListSavedReports.ts";
 import { reportAt, reportChoices } from "../report-choices.ts";
 
 const ReportSelectorMessage = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
@@ -18,10 +19,7 @@ export const ReportSelector = Html.component({
   message: ReportSelectorMessage,
   reads: { book: OpenBook },
   queries: {
-    saved: {
-      query: ListSavedReports,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    saved: { query: ListSavedReports, args: ofBook },
   },
 }).make({
   init: () => null,

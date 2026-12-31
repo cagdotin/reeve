@@ -1,16 +1,14 @@
 import type { CategoryTargets } from "@reeve/contract/catalog";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { Story } from "effect/ui/testing";
+import { ApplyCategoryTemplates, SetCategoryTargets } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Screen } from "#shell/components/Screen";
 import { book, category, categoryGroup } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
 import { withChoice } from "../draft.ts";
-import { ApplyCategoryTemplates } from "../services/ApplyCategoryTemplates.ts";
-import { SetCategoryTargets } from "../services/SetCategoryTargets.ts";
 import { TargetEditor, TargetEditorEvents, TargetEditorMessage } from "./TargetEditor.ts";
 
 const food = category("food", "usual");
@@ -84,12 +82,7 @@ describe("the target editor", () => {
         .send(TargetEditorMessage.RemovedTarget({ key: "saved-0" }))
         .send(TargetEditorMessage.ClickedSave())
         .expectExact(written({ targets: [] }))
-        .fail(
-          SetCategoryTargets,
-          new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }),
-        )
-        .expectExact(Notify.make({ title: "Can't reach reeve", type: "error" }))
-        .resolve(Notify, Component.noop);
+        .resolve(SetCategoryTargets, Component.noop);
     }),
   );
 

@@ -5,16 +5,14 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { CreateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, parseMoney } from "#books/format";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
-import { CreateReceipt } from "../services/CreateReceipt.ts";
 import { ReceiptSourceSchema } from "../source.ts";
 import type { ReceiptSource } from "../source.ts";
 import { StorePicker } from "./StorePicker.ts";
@@ -26,7 +24,6 @@ const NewReceiptMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Closed: {},
   SucceededCreate: { receipt: Schema.String },
-  FailedCreate: FailureSchema.fields,
 });
 
 export const NewReceiptEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -74,18 +71,17 @@ export const NewReceiptDialog = Html.component({
                 ...(source !== null && { payments: [{ transactionId: source.transactionId }] }),
               }),
             ).pipe(
-              Command.match({
-                onSuccess: ({ receipt }) =>
+              Command.map(
+                whenDone(({ receipt }) =>
                   NewReceiptMessage.SucceededCreate({ receipt: receipt.id }),
-                onFailure: (problem) => NewReceiptMessage.FailedCreate(describeFailure(problem)),
-              }),
+                ),
+              ),
             ),
           );
     },
     Closed: ($) => $.emit(NewReceiptEvents.Closed()),
     SucceededCreate: ($, { receipt }) =>
       $.emit(NewReceiptEvents.Closed()).run(goToRoute(AppRoute.Receipt({ params: { receipt } }))),
-    FailedCreate: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const text = totalText(h.reads.book, h.props.source, model.typed);
@@ -111,28 +107,21 @@ export const NewReceiptDialog = Html.component({
           }),
         ),
         h.div.class("grid grid-cols-2 gap-3").children(
-          LabeledField(h, "Date", (id) =>
-            TextInput(h, {
-              id,
-              type: "date",
-              value: model.date,
-              onUpdate: (date) => NewReceiptMessage.UpdatedDate({ date }),
-            }),
-          ),
-          LabeledField(h, "Total paid", (id) =>
-            TextInput(h, {
-              id,
-              inputMode: "decimal",
-              placeholder: "0.00",
-              value: text,
-              invalid: text !== "" && !payable,
-              onUpdate: (typed) => NewReceiptMessage.UpdatedTotal({ total: typed }),
-            }),
-          ),
+          TextField(h, "Date", {
+            type: "date",
+            value: model.date,
+            onUpdate: (date) => NewReceiptMessage.UpdatedDate({ date }),
+          }),
+          TextField(h, "Total paid", {
+            inputMode: "decimal",
+            placeholder: "0.00",
+            value: text,
+            invalid: text !== "" && !payable,
+            onUpdate: (typed) => NewReceiptMessage.UpdatedTotal({ total: typed }),
+          }),
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", NewReceiptMessage.Closed()).children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: !payable,

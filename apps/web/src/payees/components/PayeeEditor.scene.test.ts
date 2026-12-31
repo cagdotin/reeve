@@ -2,11 +2,10 @@ import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { HttpApiClientError } from "effect/http-api";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { TryMergePayees, TryUpdatePayee } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { book, pane, payee, payeeActivity } from "#testing/fixtures";
-import { MergePayees } from "../services/MergePayees.ts";
-import { UpdatePayee } from "../services/UpdatePayee.ts";
 import { PayeeEditor } from "./PayeeEditor.ts";
 
 const everyone = [payee("Bila"), payee("Billa")];
@@ -28,7 +27,7 @@ describe("PayeeEditor", () => {
         .click(button("Save"))
         .sent(Pane, PaneMessage.StartedSave())
         .expectExact(
-          UpdatePayee.make({
+          TryUpdatePayee.make({
             params: { book: "b1", id: "Bila" },
             payload: {
               name: "Bila",
@@ -38,7 +37,7 @@ describe("PayeeEditor", () => {
             },
           }),
         )
-        .resolve(UpdatePayee, payee("Bila", { description: "The baker" }))
+        .resolve(TryUpdatePayee, payee("Bila", { description: "The baker" }))
         .sent(Pane, PaneMessage.SucceededSave());
     }),
   );
@@ -52,8 +51,8 @@ describe("PayeeEditor", () => {
         .toExist()
         .click(button("Merge into Billa"))
         .sent(Pane, PaneMessage.StartedSave())
-        .expectExact(MergePayees)
-        .fail(MergePayees, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
+        .expectExact(TryMergePayees)
+        .fail(TryMergePayees, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
         .sent(Pane, PaneMessage.FailedSave({ message: "Can't reach reeve" }));
     }),
   );

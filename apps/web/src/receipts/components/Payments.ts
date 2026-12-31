@@ -9,17 +9,12 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Check, Link, Search, Unlink } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
+import { LinkPayment, SuggestMatches, UnlinkPayment } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { AppRoute } from "#routes";
 import { PageAlert } from "#shell/components/PageAlert";
-import { notifyFailure } from "#toasts/services/Notify";
-import { SuggestMatches } from "../queries/SuggestMatches.ts";
-import { LinkPayment } from "../services/LinkPayment.ts";
-import { UnlinkPayment } from "../services/UnlinkPayment.ts";
 
 const MATCHES = 6;
 
@@ -27,7 +22,6 @@ const PaymentsMessage = UiSchema.TaggedEnum({
   ClickedFind: {},
   ClickedLink: { transaction: Schema.String },
   ClickedUnlink: { transaction: Schema.String },
-  FailedWrite: FailureSchema.fields,
 });
 
 const PaymentsModel = Schema.Struct({
@@ -145,8 +139,6 @@ const Matches = PaymentsDefinition.fragment((h, linking: string | null) => {
   );
 });
 
-const failed = Command.match(reported(PaymentsMessage.FailedWrite));
-
 export const Payments = PaymentsDefinition.make({
   init: () => ({ finding: false, linking: null }),
   update: ($, message) => {
@@ -155,11 +147,10 @@ export const Payments = PaymentsDefinition.make({
       ClickedFind: () => $.evolve({ finding: true }),
       ClickedLink: ({ transaction }) =>
         $.evolve({ linking: transaction }).run(
-          LinkPayment.make({ params, payload: { transaction } }).pipe(failed),
+          LinkPayment.make({ params, payload: { transaction } }).pipe(Command.asNoop),
         ),
       ClickedUnlink: ({ transaction }) =>
-        $.run(UnlinkPayment.make({ params, payload: { transaction } }).pipe(failed)),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
+        $.run(UnlinkPayment.make({ params, payload: { transaction } }).pipe(Command.asNoop)),
     });
   },
   view: (h, model) => {

@@ -6,12 +6,11 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronDown } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { inBook } from "#api/book-data";
+import { inBook, ofBook } from "#api/book-data";
+import { BankStatus, ListAccounts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { BankStatus } from "../queries/BankStatus.ts";
-import { ListAccounts } from "../queries/ListAccounts.ts";
 import { ADD_ACCOUNT, BANK_CONNECTIONS, scopeMenu } from "../scope-menu.ts";
 import { rescoped, scopeTitle, shownAt } from "../scope.ts";
 import { AccountDialog } from "./AccountDialog.ts";
@@ -29,7 +28,7 @@ export const ScopeMenu = Html.component({
   reads: { book: OpenBook },
   queries: {
     accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, { closed: true }) },
-    banks: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    banks: { query: BankStatus, args: ofBook },
   },
 }).make({
   init: () => ({ adding: false }),

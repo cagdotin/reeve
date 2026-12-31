@@ -5,7 +5,6 @@ describe("docSlug", () => {
   it("makes a README its folder's page", () => {
     expect(docSlug("README.md")).toBe("");
     expect(docSlug("rules/README.md")).toBe("rules");
-    expect(docSlug("brand/README.md")).toBe("brand");
     expect(docSlug("rules/scope.md")).toBe("rules/scope");
   });
 });
@@ -13,7 +12,7 @@ describe("docSlug", () => {
 describe("docPath", () => {
   it("puts the root README at /docs", () => {
     expect(docPath("")).toBe("/docs");
-    expect(docPath("brand")).toBe("/docs/brand");
+    expect(docPath("rules")).toBe("/docs/rules");
   });
 });
 
@@ -32,11 +31,6 @@ describe("resolveDocLink", () => {
     expect(resolveDocLink("rules/scope.md", "../architecture.md")).toEqual({
       kind: "doc",
       to: "/docs/architecture",
-      hash: undefined,
-    });
-    expect(resolveDocLink("README.md", "brand/README.md")).toEqual({
-      kind: "doc",
-      to: "/docs/brand",
       hash: undefined,
     });
     expect(resolveDocLink("README.md", "rules/")).toEqual({

@@ -1,12 +1,13 @@
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { TooltipCard } from "@reeve/ui/charts/parts";
 import { RowsChart, rowsHeight } from "@reeve/ui/charts/rows";
 import { seriesColor } from "@reeve/ui/charts/theme";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { inBook } from "#api/book-data";
+import { ItemSpending } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import {
@@ -21,10 +22,8 @@ import { ReportSelector } from "#reports/components/ReportSelector";
 import { TimeFramePicker, WholeFrame } from "#reports/components/TimeFramePicker";
 import { liveFrame } from "#reports/frames";
 import { compactMoney } from "#reports/labels";
-import { RunCustomReport } from "#reports/queries/RunCustomReport";
 import { AppRoute } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
-import { ItemSpending } from "../queries/ItemSpending.ts";
 import {
   CHARTED,
   frameDays,
@@ -101,7 +100,7 @@ const Graph = ItemSpendingDefinition.fragment((h, groups: readonly SpendingGroup
   );
 });
 
-export const ItemSpendingPageNoDeps = ItemSpendingDefinition.make({
+export const ItemSpendingPage = ItemSpendingDefinition.make({
   init: () => ({ frame: liveFrame(MONTHS), groupBy: "item_category" as const, allocate: true }),
   update: {
     PickedFrame: ($, { frame }) => $.evolve({ frame: () => frame }),
@@ -185,7 +184,3 @@ export const ItemSpendingPageNoDeps = ItemSpendingDefinition.make({
     });
   },
 });
-
-export const ItemSpendingPage = ItemSpendingPageNoDeps.pipe(
-  Component.provide(Layer.mergeAll(ItemSpending.layer, RunCustomReport.layer)),
-);

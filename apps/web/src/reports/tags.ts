@@ -1,4 +1,5 @@
 import type { Tag } from "@reeve/contract/catalog";
+import { mentions } from "#components/rows";
 
 export const NO_COLOR = "#66635d";
 
@@ -14,12 +15,8 @@ export const SWATCHES = [
   NO_COLOR,
 ];
 
-export const matchingTags = (tags: readonly Tag[], query: string): readonly Tag[] => {
-  const wanted = query.trim().toLowerCase();
-  return tags.filter(({ description, tag }) =>
-    `${tag} ${description ?? ""}`.toLowerCase().includes(wanted),
-  );
-};
+export const matchingTags = (tags: readonly Tag[], query: string): readonly Tag[] =>
+  tags.filter(({ description, tag }) => mentions([`${tag} ${description ?? ""}`], query));
 
 interface TagDraft {
   readonly name: string;

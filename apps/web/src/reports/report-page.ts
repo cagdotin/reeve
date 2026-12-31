@@ -4,11 +4,11 @@ import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { GetSavedReport } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { ReportLoading } from "./components/ReportShell.ts";
 import { ReportRoute } from "./exploration.ts";
-import type { ReportPropsValue } from "./exploration.ts";
-import { GetSavedReport } from "./queries/GetSavedReport.ts";
+import type { ReportPropsValue, ReportSpec } from "./exploration.ts";
 
 const isNotFound = Schema.is(NotFound);
 
@@ -17,20 +17,18 @@ interface Placed {
   readonly props: ReportPropsValue;
 }
 
-interface ReportPageOptions<R> {
-  readonly name: string;
-  readonly title: string;
-  readonly type: ReportType;
-  readonly actions?: (h: Html.H<never>) => View.Content<never>;
-  readonly report: (h: Html.H<never>, placed: Placed) => View.Content<never, R>;
-}
+type Report<R> = (h: Html.H<never>, placed: Placed) => View.Content<never, R>;
 
 const heldBy = (info: SavedReportInfo, type: ReportType): SavedReport | null =>
   "definition" in info && info.definition.type === type ? info : null;
 
-export const reportPage = <R>(options: ReportPageOptions<R>) =>
+export const reportPage = <S extends object, R>(
+  { title, type }: ReportSpec<S>,
+  report: Report<R>,
+  waiting?: (h: Html.H<never>) => View.Content<never>,
+) =>
   Html.component({
-    name: options.name,
+    name: `${title} page`,
     props: Schema.Struct({ route: ReportRoute }),
     model: Schema.Null,
     message: Schema.Never,
@@ -52,7 +50,7 @@ export const reportPage = <R>(options: ReportPageOptions<R>) =>
       const { route } = h.props;
       const { saved: result } = h.queries;
       const place = (saved: SavedReport | null, missing = false) =>
-        options.report(h, { key: saved?.id ?? "new", props: { route, saved, missing } });
+        report(h, { key: saved?.id ?? "new", props: { route, saved, missing } });
       if (route.search.report === undefined) {
         return place(null);
       }
@@ -61,13 +59,13 @@ export const reportPage = <R>(options: ReportPageOptions<R>) =>
         return place(null, true);
       }
       return Option.match(AsyncResult.value(result), {
-        onSome: (info) => place(heldBy(info, options.type)),
+        onSome: (info) => place(heldBy(info, type)),
         onNone: () =>
           ReportLoading(h, {
-            name: options.title,
+            name: title,
             route,
             result,
-            ...(options.actions !== undefined && { actions: options.actions(h) }),
+            ...(waiting !== undefined && { actions: waiting(h) }),
           }),
       });
     },

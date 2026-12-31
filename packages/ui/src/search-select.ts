@@ -6,6 +6,7 @@ import { Combobox } from "effect/ui/kit";
 import { ChevronDown, Search } from "lucide";
 import { buttonClass } from "./button.ts";
 import { cn } from "./cn.ts";
+import { GroupedItems } from "./grouped-items.ts";
 import { Icon, Tick } from "./icon.ts";
 import { inputClass, inputFrameClass } from "./input.ts";
 import { FADE, layerClass, PANEL } from "./layer.ts";
@@ -149,55 +150,29 @@ export const SearchSelect = Html.component({
                   combobox
                     .list(h.div.class("not-empty:scroll-py-1 not-empty:px-1 not-empty:py-1"))
                     .children(
-                      combobox.groups.map((group) =>
-                        combobox
-                          .group({
-                            element: h.div.class("[[role=group]+&]:mt-1.5"),
-                            group: group.key ?? "",
-                          })
-                          .children(
-                            group.key === undefined || group.key === ""
-                              ? null
-                              : combobox
-                                  .groupLabel({
-                                    element: h.div.class(
-                                      "px-2 py-1.5 font-medium text-muted-foreground text-xs",
-                                    ),
-                                    group: group.key,
-                                  })
-                                  .children(group.key),
-                            group.items.map((item) =>
-                              combobox
-                                .item({
-                                  element: h.div.class(
-                                    "grid min-h-8 cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-sm py-1 ps-2 pe-4 text-base outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-                                  ),
-                                  value: item.value,
-                                })
+                      GroupedItems(h, combobox, {
+                        class:
+                          "grid min-h-8 cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-sm py-1 ps-2 pe-4 text-base outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+                        children: (item) => [
+                          h.span
+                            .class("col-start-1")
+                            .children(item.value === value ? Tick(h) : null),
+                          h.div
+                            .class("wrap-anywhere col-start-2 min-w-0")
+                            .children(
+                              h.span
+                                .class("flex items-baseline gap-2")
                                 .children(
-                                  h.span
-                                    .class("col-start-1")
-                                    .children(item.value === value ? Tick(h) : null),
-                                  h.div
-                                    .class("wrap-anywhere col-start-2 min-w-0")
-                                    .children(
-                                      h.span
-                                        .class("flex items-baseline gap-2")
-                                        .children(
-                                          h.span.class("min-w-0 truncate").children(item.label),
-                                          hints.get(item.value) === undefined
-                                            ? null
-                                            : h.span
-                                                .class(
-                                                  "ms-auto shrink-0 text-xs text-muted-foreground",
-                                                )
-                                                .children(hints.get(item.value) ?? ""),
-                                        ),
-                                    ),
+                                  h.span.class("min-w-0 truncate").children(item.label),
+                                  hints.get(item.value) === undefined
+                                    ? null
+                                    : h.span
+                                        .class("ms-auto shrink-0 text-xs text-muted-foreground")
+                                        .children(hints.get(item.value) ?? ""),
                                 ),
                             ),
-                          ),
-                      ),
+                        ],
+                      }),
                     ),
                 ),
               ),

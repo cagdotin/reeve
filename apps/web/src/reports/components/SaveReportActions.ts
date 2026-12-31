@@ -7,17 +7,14 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronDown, Save } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { writeAt, writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { CreateSavedReport, SavedReportUsage, UpdateSavedReport } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
-import { notifyFailure } from "#toasts/services/Notify";
 import { ReportRoute } from "../exploration.ts";
 import { changeSearch } from "../explore.ts";
-import { SavedReportUsage } from "../queries/SavedReportUsage.ts";
 import { newReportName, updatePayload } from "../saving.ts";
-import { CreateSavedReport } from "../services/CreateSavedReport.ts";
-import { UpdateSavedReport } from "../services/UpdateSavedReport.ts";
 import { MissingReportAlert } from "./MissingReportAlert.ts";
 import { SavePrompt } from "./save-prompt.ts";
 
@@ -35,7 +32,6 @@ const SaveReportMessage = UiSchema.TaggedEnum({
   NamedReport: { name: Schema.String },
   SucceededUpdate: {},
   SucceededCreate: { id: Schema.String },
-  FailedSave: FailureSchema.fields,
 });
 
 const SaveReportDefinition = Html.component({
@@ -64,23 +60,14 @@ const SaveReportDefinition = Html.component({
 
 const handles = SaveReportDefinition.update(($) => $.model);
 
-const failed = (problem: { readonly message: string }) =>
-  SaveReportMessage.FailedSave(describeFailure(problem));
-
 const update = ($: Parameters<typeof handles>[0]) => {
   const { definition, name, saved } = $.props;
   return saved === null
     ? $.evolve({ asking: false })
     : $.evolve({ asking: false }).run(
-        UpdateSavedReport.make({
-          params: { book: $.reads.book.id, id: saved.id },
-          payload: updatePayload(definition, name),
-        }).pipe(
-          Command.match({
-            onSuccess: () => SaveReportMessage.SucceededUpdate(),
-            onFailure: failed,
-          }),
-        ),
+        UpdateSavedReport.make(
+          writeAt($.reads.book, saved.id, updatePayload(definition, name)),
+        ).pipe(Command.map(whenDone(() => SaveReportMessage.SucceededUpdate()))),
       );
 };
 
@@ -111,17 +98,11 @@ export const SaveReportActions = SaveReportDefinition.make({
         $.evolve({ naming: false }).run(
           CreateSavedReport.make(
             writeTo($.reads.book, { name, definition: $.props.definition }),
-          ).pipe(
-            Command.match({
-              onSuccess: ({ id }) => SaveReportMessage.SucceededCreate({ id }),
-              onFailure: failed,
-            }),
-          ),
+          ).pipe(Command.map(whenDone(({ id }) => SaveReportMessage.SucceededCreate({ id })))),
         ),
       SucceededUpdate: () => $.run(changeSearch($.props.route, { explore: undefined })),
       SucceededCreate: ({ id }) =>
         $.run(changeSearch($.props.route, { report: id, explore: undefined, scope: undefined })),
-      FailedSave: (problem) => $.run(notifyFailure(problem)),
     }),
   view: (h, model) => {
     const { dirty, missing, name, saved } = h.props;

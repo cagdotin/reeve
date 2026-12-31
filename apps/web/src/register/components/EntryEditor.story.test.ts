@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Story } from "effect/ui/testing";
+import { TryCreateTransaction, TryUpdateTransaction } from "#api/operations";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { draftForPayee } from "#rules/draft";
 import {
@@ -14,10 +15,8 @@ import {
   transaction,
 } from "#testing/fixtures";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
-import { CreateTransaction } from "../services/CreateTransaction.ts";
-import { UpdateTransaction } from "../services/UpdateTransaction.ts";
-import { EntryEditor, EntryEditorEvents, EntryEditorMessage } from "./EntryEditor.ts";
 import type { EntryChange } from "../entry.ts";
+import { EntryEditor, EntryEditorEvents, EntryEditorMessage } from "./EntryEditor.ts";
 
 const row = registerRow("t", { payee: "Spar", payeeId: "spar", amount: -1234 });
 
@@ -48,7 +47,7 @@ describe("the entry editor", () => {
         .send(EntryEditorMessage.SubmittedEntry())
         .sent(Pane, PaneMessage.StartedSave())
         .expectExact(
-          CreateTransaction.make({
+          TryCreateTransaction.make({
             params: { book: "b1" },
             payload: {
               account: "card",
@@ -61,7 +60,7 @@ describe("the entry editor", () => {
             },
           }),
         )
-        .resolve(CreateTransaction, transaction("new"))
+        .resolve(TryCreateTransaction, transaction("new"))
         .sent(Pane, PaneMessage.SucceededSave());
     }),
   );
@@ -87,7 +86,7 @@ describe("the entry editor", () => {
         .send(EntryEditorMessage.SubmittedEntry())
         .sent(Pane, PaneMessage.StartedSave())
         .expectExact(
-          UpdateTransaction.make({
+          TryUpdateTransaction.make({
             params: { book: "b1", id: "t" },
             payload: {
               account: "checking",
@@ -101,7 +100,7 @@ describe("the entry editor", () => {
             },
           }),
         )
-        .resolve(UpdateTransaction, transaction("t"))
+        .resolve(TryUpdateTransaction, transaction("t"))
         .sent(Pane, PaneMessage.SucceededSave());
     }),
   );

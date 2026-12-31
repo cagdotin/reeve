@@ -3,11 +3,11 @@ import { Match, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { TextArea } from "@reeve/ui/textarea";
-import { writeTo } from "#api/book-data";
+import { writeAt, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
+import { TryCreatePayee, TryMergePayees, TryUpdatePayee } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { Pane, PaneMessage } from "#pane/components/Pane";
@@ -17,9 +17,6 @@ import { PayeeRules } from "#rules/components/PayeeRules";
 import { draftForPayee, RuleDraftSchema } from "#rules/draft";
 import { payeePane, PayeeRequestSchema } from "../request.ts";
 import { draftOf, isEdited, namesake, planSave } from "../save-plan.ts";
-import { CreatePayee } from "../services/CreatePayee.ts";
-import { MergePayees } from "../services/MergePayees.ts";
-import { UpdatePayee } from "../services/UpdatePayee.ts";
 import { FollowImports, SwitchRow } from "./FollowImports.ts";
 
 export const PayeeEditorMessage = UiSchema.TaggedEnum({
@@ -80,17 +77,17 @@ const save = ($: Parameters<typeof handles>[0], merging: boolean) => {
       refuse: ({ reason }) => $.send(Pane, PaneMessage.FailedSave({ message: reason })),
       create: ({ description, name }) =>
         saving.run(
-          CreatePayee.make(writeTo(book, { name, description })).pipe(Command.match(outcome(name))),
+          TryCreatePayee.make(writeTo(book, { name, description })).pipe(
+            Command.match(outcome(name)),
+          ),
         ),
       update: ({ id, kind: _kind, ...payload }) =>
         saving.run(
-          UpdatePayee.make({ params: { book: book.id, id }, payload }).pipe(
-            Command.match(outcome(null)),
-          ),
+          TryUpdatePayee.make(writeAt(book, id, payload)).pipe(Command.match(outcome(null))),
         ),
       merge: ({ merge, renameImports, target }) =>
         saving.run(
-          MergePayees.make(writeTo(book, { target, merge: [merge], renameImports })).pipe(
+          TryMergePayees.make(writeTo(book, { target, merge: [merge], renameImports })).pipe(
             Command.match(outcome(null)),
           ),
         ),
@@ -171,15 +168,13 @@ export const PayeeEditor = PayeeEditorDefinition.make({
             .class("grid gap-4")
             .on("submit", PayeeEditorMessage.SubmittedForm())
             .children(
-              LabeledField(
+              TextField(
                 h,
                 "Name",
-                (id) =>
-                  TextInput(h, {
-                    id,
-                    value: draft.name,
-                    onUpdate: (next) => PayeeEditorMessage.UpdatedName({ name: next }),
-                  }),
+                {
+                  value: draft.name,
+                  onUpdate: (next) => PayeeEditorMessage.UpdatedName({ name: next }),
+                },
                 hint(),
               ),
               payee !== null && name !== "" && name !== payee.name

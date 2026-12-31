@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html";
 import { Autocomplete } from "effect/ui/kit";
 import { ChoiceSchema, exactMatch, indent, labelOf } from "./choice.ts";
 import { cn } from "./cn.ts";
+import { GroupedItems } from "./grouped-items.ts";
 import { Input, inputClass } from "./input.ts";
 import { FADE, layerClass, PANEL } from "./layer.ts";
 import { PassEscapeOn } from "./pass-escape.ts";
@@ -114,40 +115,16 @@ export const Picker = Html.component({
                     fade: true,
                   }).children(
                     autocomplete.list(h.div.class("not-empty:scroll-py-1 not-empty:p-1")).children(
-                      autocomplete.groups.map((group) =>
-                        autocomplete
-                          .group({
-                            element: h.div.class("[[role=group]+&]:mt-1.5"),
-                            group: group.key ?? "",
-                          })
-                          .children(
-                            group.key === undefined || group.key === ""
-                              ? null
-                              : autocomplete
-                                  .groupLabel({
-                                    element: h.div.class(
-                                      "px-2 py-1.5 font-medium text-muted-foreground text-xs",
-                                    ),
-                                    group: group.key,
-                                  })
-                                  .children(group.key),
-                            group.items.map((item) =>
-                              autocomplete
-                                .item({
-                                  element: h.div.class(
-                                    "flex min-h-8 cursor-default select-none items-center rounded-sm px-2 py-1 text-base outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm",
-                                  ),
-                                  value: item.value,
-                                })
-                                .children(
-                                  h.span
-                                    .class("truncate")
-                                    .style(indent(depths.get(item.value)))
-                                    .children(item.label),
-                                ),
-                            ),
-                          ),
-                      ),
+                      GroupedItems(h, autocomplete, {
+                        class:
+                          "flex min-h-8 cursor-default select-none items-center rounded-sm px-2 py-1 text-base outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm",
+                        children: (item) => [
+                          h.span
+                            .class("truncate")
+                            .style(indent(depths.get(item.value)))
+                            .children(item.label),
+                        ],
+                      }),
                     ),
                   ),
                 ),

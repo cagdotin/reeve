@@ -1,6 +1,6 @@
 import { Tag } from "@reeve/contract/catalog";
-import { Layer, Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
 import { Button } from "@reeve/ui/button";
@@ -9,18 +9,14 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Plus, Search, Sparkles, Trash2 } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
-import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { ofBook, writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { DeleteTags, DiscoverTags, ListTags } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
+import { toggled } from "#components/insights";
 import { TableEmpty } from "#components/table";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
-import { ListTags } from "../queries/ListTags.ts";
-import { CreateTag } from "../services/CreateTag.ts";
-import { DeleteTags } from "../services/DeleteTags.ts";
-import { DiscoverTags } from "../services/DiscoverTags.ts";
-import { UpdateTag } from "../services/UpdateTag.ts";
 import { matchingTags } from "../tags.ts";
 import { ReportSelector } from "./ReportSelector.ts";
 import { TagChip, TagDialog } from "./TagDialog.ts";
@@ -34,13 +30,9 @@ const TagsMessage = UiSchema.TaggedEnum({
   ClickedDiscover: {},
   ClickedDelete: {},
   SucceededDelete: {},
-  FailedWrite: FailureSchema.fields,
 });
 
-const failed = (problem: { readonly message: string }) =>
-  TagsMessage.FailedWrite(describeFailure(problem));
-
-export const TagsPageNoDeps = Html.component({
+export const TagsPage = Html.component({
   name: "TagsPage",
   props: Schema.Struct({ route: AppRoute.subset(["ReportTags"]) }),
   model: Schema.Struct({
@@ -52,36 +44,25 @@ export const TagsPageNoDeps = Html.component({
   message: TagsMessage,
   reads: { book: OpenBook },
   queries: {
-    tags: { query: ListTags, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    tags: { query: ListTags, args: ofBook },
   },
 }).make({
   init: () => ({ query: "", chosen: [], editing: false, tag: null }),
   update: {
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
-    ToggledTag: ($, { id }) =>
-      $.evolve({
-        chosen: (ids) => (ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id]),
-      }),
+    ToggledTag: ($, { id }) => $.evolve({ chosen: (ids) => toggled(ids, id) }),
     ClickedTag: ($, { tag }) => $.set({ ...$.model, editing: true, tag }),
     ClickedNew: ($) => $.set({ ...$.model, editing: true, tag: null }),
     ClosedDialog: ($) => $.evolve({ editing: false }),
     ClickedDiscover: ($) =>
-      $.run(
-        DiscoverTags.make({ params: { book: $.reads.book.id } }).pipe(
-          Command.match({ onSuccess: () => Component.noop, onFailure: failed }),
-        ),
-      ),
+      $.run(DiscoverTags.make({ params: { book: $.reads.book.id } }).pipe(Command.asNoop)),
     ClickedDelete: ($) =>
       $.run(
         DeleteTags.make(writeTo($.reads.book, { ids: $.model.chosen })).pipe(
-          Command.match({
-            onSuccess: () => TagsMessage.SucceededDelete(),
-            onFailure: failed,
-          }),
+          Command.map(whenDone(() => TagsMessage.SucceededDelete())),
         ),
       ),
     SucceededDelete: ($) => $.evolve({ chosen: [] }),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { chosen, editing, query, tag: edited }) => {
     const { tags } = h.queries;
@@ -173,15 +154,3 @@ export const TagsPageNoDeps = Html.component({
     });
   },
 });
-
-export const TagsPage = TagsPageNoDeps.pipe(
-  Component.provide(
-    Layer.mergeAll(
-      CreateTag.layer,
-      DeleteTags.layer,
-      DiscoverTags.layer,
-      ListTags.layer,
-      UpdateTag.layer,
-    ),
-  ),
-);

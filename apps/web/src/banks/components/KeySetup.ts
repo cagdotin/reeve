@@ -1,15 +1,13 @@
 import { Redacted, Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
-import { LabeledField } from "@reeve/ui/field";
-import { FileInput, TextInput } from "@reeve/ui/input";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { LabeledField, TextField } from "@reeve/ui/field";
+import { FileInput } from "@reeve/ui/input";
+import { whenDone } from "#api/operation";
+import { RemoveBankCredentials, SetBankCredentials } from "#api/operations";
 import { Group, Row } from "#settings/components/layout";
-import { notifyFailure } from "#toasts/services/Notify";
 import { FileSchema, ReadKeyFile } from "../services/ReadKeyFile.ts";
-import { RemoveBankCredentials } from "../services/RemoveBankCredentials.ts";
-import { SetBankCredentials } from "../services/SetBankCredentials.ts";
 
 const CONTROL_PANEL = "https://enablebanking.com/cp/applications";
 
@@ -27,11 +25,7 @@ export const KeySetupMessage = UiSchema.TaggedEnum({
   CompletedRead: { key: KeySchema },
   Submitted: {},
   SucceededSave: {},
-  FailedWrite: FailureSchema.fields,
 });
-
-const failed = (problem: { readonly message: string }) =>
-  KeySetupMessage.FailedWrite(describeFailure(problem));
 
 const KeySetupDefinition = Html.component({
   name: "KeySetup",
@@ -75,12 +69,7 @@ export const KeySetup = KeySetupDefinition.make({
   update: {
     ClickedReplace: ($) => $.evolve({ editing: true }),
     ClickedCancel: ($) => $.evolve({ editing: false }),
-    ClickedForget: ($) =>
-      $.run(
-        RemoveBankCredentials.make({}).pipe(
-          Command.match({ onSuccess: () => Component.noop, onFailure: failed }),
-        ),
-      ),
+    ClickedForget: ($) => $.run(RemoveBankCredentials.make({}).pipe(Command.asNoop)),
     UpdatedApplication: ($, { applicationId }) => $.evolve({ applicationId }),
     UpdatedRedirect: ($, { redirectUrl }) => $.evolve({ redirectUrl }),
     ChoseKeyFile: ($, { files: [file] }) =>
@@ -103,16 +92,10 @@ export const KeySetup = KeySetupDefinition.make({
                 key: Redacted.value(key),
                 redirectUrl: redirectUrl.trim(),
               },
-            }).pipe(
-              Command.match({
-                onSuccess: () => KeySetupMessage.SucceededSave(),
-                onFailure: failed,
-              }),
-            ),
+            }).pipe(Command.map(whenDone(() => KeySetupMessage.SucceededSave()))),
           );
     },
     SucceededSave: ($) => $.evolve({ key: null, editing: false }),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     if (!model.editing) {
@@ -133,14 +116,11 @@ export const KeySetup = KeySetupDefinition.make({
                 .children("Enable Banking"),
               ". Register it for production, link your own accounts to it there, and give reeve the key it downloads. The key stays in this computer's reeve folder and never leaves it.",
             ),
-          LabeledField(h, "Application ID", (id) =>
-            TextInput(h, {
-              id,
-              required: true,
-              value: model.applicationId,
-              onUpdate: (applicationId) => KeySetupMessage.UpdatedApplication({ applicationId }),
-            }),
-          ),
+          TextField(h, "Application ID", {
+            required: true,
+            value: model.applicationId,
+            onUpdate: (applicationId) => KeySetupMessage.UpdatedApplication({ applicationId }),
+          }),
           LabeledField(h, "Private key (.pem file)", (id) =>
             FileInput(h, {
               id,
@@ -149,14 +129,11 @@ export const KeySetup = KeySetupDefinition.make({
               onChoose: (files) => KeySetupMessage.ChoseKeyFile({ files }),
             }),
           ),
-          LabeledField(h, "Redirect address", (id) =>
-            TextInput(h, {
-              id,
-              required: true,
-              value: model.redirectUrl,
-              onUpdate: (redirectUrl) => KeySetupMessage.UpdatedRedirect({ redirectUrl }),
-            }),
-          ),
+          TextField(h, "Redirect address", {
+            required: true,
+            value: model.redirectUrl,
+            onUpdate: (redirectUrl) => KeySetupMessage.UpdatedRedirect({ redirectUrl }),
+          }),
           h.p
             .class("text-xs text-muted-foreground")
             .children(

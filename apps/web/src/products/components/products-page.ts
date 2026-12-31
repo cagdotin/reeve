@@ -2,15 +2,13 @@ import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
+import { inBook, ofBook } from "#api/book-data";
+import { ListItemCategories, ProductActivity } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { FacetValueSchema } from "#components/facet-values";
 import { rangeStart } from "#components/insights";
 import { AppRoute } from "#routes";
 import { PRODUCT_SORTS, PRODUCT_VIEWS } from "../products.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ProductActivity } from "../queries/ProductActivity.ts";
 import { ProductRequestSchema } from "../request.ts";
 
 const CompareSchema = Schema.Literals(["average", "previous"]);
@@ -55,7 +53,6 @@ export const ProductsPageMessage = UiSchema.TaggedEnum({
   ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
   ClickedArchiveSelected: { ids: Ids, archived: Schema.Boolean },
   ArchivedSelected: {},
-  FailedWrite: FailureSchema.fields,
 });
 
 const sinceOf = (months: number | null) =>
@@ -76,9 +73,6 @@ export const ProductsPageDefinition = Html.component({
         return inBook(reads.book, since === undefined ? { compareTo } : { since, compareTo });
       },
     },
-    categories: {
-      query: ListItemCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    categories: { query: ListItemCategories, args: ofBook },
   },
 });

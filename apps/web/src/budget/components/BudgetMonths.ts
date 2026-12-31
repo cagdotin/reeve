@@ -10,11 +10,13 @@ import { ChevronDown, Plus } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import type { MenuGroup } from "@reeve/ui/menu";
 import { ReturnFocus } from "@reeve/ui/return-focus";
-import { inBook } from "#api/book-data";
+import { inBook, ofBook } from "#api/book-data";
+import { GetBudget, ListTargets } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { CategoryDialog } from "#categories/components/CategoryDialog";
 import { CategoryRequestSchema } from "#categories/request";
+import { toggled } from "#components/insights";
 import { onKey } from "#keys/keys";
 import { goToRoute } from "#navigation";
 import { Pane } from "#pane/components/Pane";
@@ -24,22 +26,13 @@ import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
 import { Screen } from "#shell/components/Screen";
 import { TargetDialog } from "#targets/components/TargetDialog";
-import { ListTargets } from "#targets/queries/ListTargets";
 import { TargetRequestSchema } from "#targets/request";
 import { Notify, ToastSchema } from "#toasts/services/Notify";
 import { AmountRequestSchema } from "../amounts.ts";
 import { BudgetAskSchema } from "../ask.ts";
-import {
-  everythingFolded,
-  FoldingSchema,
-  isAnyFolded,
-  toggledId,
-  UNFOLDED,
-  writeFolded,
-} from "../folding.ts";
+import { everythingFolded, FoldingSchema, isAnyFolded, UNFOLDED, writeFolded } from "../folding.ts";
 import type { Folding } from "../folding.ts";
 import { monthsLabel, reachOf } from "../months.ts";
-import { GetBudget } from "../queries/GetBudget.ts";
 import { SavedViewSchema } from "../queries/SavedView.ts";
 import { budgetPane, BudgetRequestSchema } from "../request.ts";
 import { viewMenu } from "../view-menu.ts";
@@ -96,10 +89,7 @@ export const BudgetMonthsDefinition = Html.component({
           count: reads.screen.phone ? 1 : model.count,
         }),
     },
-    targets: {
-      query: ListTargets,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    targets: { query: ListTargets, args: ofBook },
   },
 });
 
@@ -195,9 +185,9 @@ export const BudgetMonths = BudgetMonthsDefinition.make({
           Records: ({ figure }) =>
             $.send(Pane, budgetPane.open(BudgetRequestSchema.Listing({ figure }))),
           FoldGroup: ({ group }) =>
-            fold($, (folding) => ({ ...folding, groups: toggledId(folding.groups, group) })),
+            fold($, (folding) => ({ ...folding, groups: toggled(folding.groups, group) })),
           FoldRow: ({ category }) =>
-            fold($, (folding) => ({ ...folding, rows: toggledId(folding.rows, category) })),
+            fold($, (folding) => ({ ...folding, rows: toggled(folding.rows, category) })),
         }),
       AnsweredAmount: (answer) =>
         $.evolve({ dialogOpen: false }).run(

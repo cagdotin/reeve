@@ -6,15 +6,14 @@ import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { ListProducts, MergeProducts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { UNIT_LABELS } from "#receipts/measures";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
-import { ALL_PRODUCTS, ListProducts } from "../queries/ListProducts.ts";
+import { ALL_PRODUCTS } from "../products.ts";
 import { ProductRefsSchema } from "../request.ts";
-import { MergeProducts } from "../services/MergeProducts.ts";
 import { mergeClash, withKinds } from "../tree.ts";
 
 const MergeProductsMessage = UiSchema.TaggedEnum({
@@ -22,7 +21,6 @@ const MergeProductsMessage = UiSchema.TaggedEnum({
   ClickedMerge: {},
   Closed: {},
   SucceededMerge: { product: Schema.String },
-  FailedMerge: FailureSchema.fields,
 });
 
 export const MergeProductsEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -60,10 +58,9 @@ export const MergeProductsDialog = Html.component({
                 merge: $.props.products.flatMap(({ id }) => (id === target ? [] : [id])),
               }),
             ).pipe(
-              Command.match({
-                onSuccess: ({ id }) => MergeProductsMessage.SucceededMerge({ product: id }),
-                onFailure: (problem) => MergeProductsMessage.FailedMerge(describeFailure(problem)),
-              }),
+              Command.map(
+                whenDone(({ id }) => MergeProductsMessage.SucceededMerge({ product: id })),
+              ),
             ),
           );
     },
@@ -72,7 +69,6 @@ export const MergeProductsDialog = Html.component({
       $.emit(MergeProductsEvents.Closed()).run(
         goToRoute(AppRoute.Product({ params: { product } })),
       ),
-    FailedMerge: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { target }) => {
     const { products } = h.props;
@@ -101,19 +97,15 @@ export const MergeProductsDialog = Html.component({
       onClose: MergeProductsMessage.Closed(),
       children: [
         ChoiceSelect(h, {
-          props: {
-            placeholder: "Merge into…",
-            value: target,
-            items: [
-              ...(only === undefined ? products.map(choiceOf) : []),
-              ...all.products.flatMap((each) =>
-                picked.has(each.id) || blocked.has(each.id) ? [] : [choiceOf(each)],
-              ),
-            ],
-          },
-          onEmit: {
-            Picked: ({ value }) => MergeProductsMessage.PickedTarget({ product: value }),
-          },
+          placeholder: "Merge into…",
+          value: target,
+          items: [
+            ...(only === undefined ? products.map(choiceOf) : []),
+            ...all.products.flatMap((each) =>
+              picked.has(each.id) || blocked.has(each.id) ? [] : [choiceOf(each)],
+            ),
+          ],
+          onPick: (value) => MergeProductsMessage.PickedTarget({ product: value }),
         }),
         clashes
           ? h.p
@@ -124,9 +116,6 @@ export const MergeProductsDialog = Html.component({
           : null,
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", MergeProductsMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: target === null,

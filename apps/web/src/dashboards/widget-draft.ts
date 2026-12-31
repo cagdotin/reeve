@@ -2,9 +2,7 @@ import type { WidgetConfig } from "@reeve/contract/catalog";
 import { Option, Schema } from "effect";
 import type { WidgetSpec } from "./widget-specs.ts";
 
-const AlignSchema = Schema.Literals(["left", "center", "right"]);
-
-export const isAlign = Schema.is(AlignSchema);
+export const AlignSchema = Schema.Literals(["left", "center", "right"]);
 
 export const WidgetDraftSchema = Schema.Struct({
   title: Schema.String,
@@ -25,7 +23,7 @@ export const ALIGNMENTS = [
   { value: "left", label: "Left" },
   { value: "center", label: "Center" },
   { value: "right", label: "Right" },
-];
+] as const;
 
 type LocalSettings = Extract<WidgetConfig, { readonly settings: unknown }>["settings"];
 

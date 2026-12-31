@@ -24,7 +24,7 @@ export type TypeAliasEnvironment = {
   readonly visitorKeys: VisitorKeys;
 };
 
-export type ResolvedTypeMatcher = (
+type ResolvedTypeMatcher = (
   type: ESTree.TSType,
   matches: (child: ESTree.TSType) => boolean
 ) => boolean;

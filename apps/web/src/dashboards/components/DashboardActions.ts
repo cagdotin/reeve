@@ -1,6 +1,6 @@
 import { DashboardPage } from "@reeve/contract/catalog";
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { AlertDialog } from "@reeve/ui/dialog";
@@ -8,20 +8,21 @@ import { Icon } from "@reeve/ui/icon";
 import { Ellipsis } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import {
+  DeleteDashboard,
+  DuplicateDashboard,
+  RenameDashboard,
+  ReorderDashboards,
+  ResetDashboard,
+  SetDefaultDashboard,
+} from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
 import { movedBy } from "../choose.ts";
 import { actionsMenu, questionOf } from "../dashboard-menus.ts";
-import { DeleteDashboard } from "../services/DeleteDashboard.ts";
-import { DuplicateDashboard } from "../services/DuplicateDashboard.ts";
-import { RenameDashboard } from "../services/RenameDashboard.ts";
-import { ReorderDashboards } from "../services/ReorderDashboards.ts";
-import { ResetDashboard } from "../services/ResetDashboard.ts";
-import { SetDefaultDashboard } from "../services/SetDefaultDashboard.ts";
 import { showsFresh } from "../services/shows-fresh.ts";
 import { dashboardAt } from "./DashboardSelector.ts";
 
@@ -35,13 +36,7 @@ export const DashboardActionsMessage = UiSchema.TaggedEnum({
   ClickedConfirm: {},
   SucceededDuplicate: { id: Schema.String },
   SucceededDelete: {},
-  FailedWrite: FailureSchema.fields,
 });
-
-const onFailure = (problem: { readonly message: string }) =>
-  DashboardActionsMessage.FailedWrite(describeFailure(problem));
-
-const reported = { onSuccess: () => Component.noop, onFailure };
 
 export const DashboardActions = Html.component({
   name: "DashboardActions",
@@ -64,7 +59,7 @@ export const DashboardActions = Html.component({
         shown.id,
         by,
       );
-      return $.run(ReorderDashboards.make(writeTo(book, { ids })).pipe(Command.match(reported)));
+      return $.run(ReorderDashboards.make(writeTo(book, { ids })).pipe(Command.asNoop));
     };
 
     const pick = (value: string) => {
@@ -78,7 +73,7 @@ export const DashboardActions = Html.component({
           return $.evolve({ open: "question", question: value });
         }
         case "default": {
-          return $.run(SetDefaultDashboard.make({ params }).pipe(Command.match(reported)));
+          return $.run(SetDefaultDashboard.make({ params }).pipe(Command.asNoop));
         }
         case "earlier": {
           return reorder(-1);
@@ -97,34 +92,27 @@ export const DashboardActions = Html.component({
       ClosedDialog: () => $.evolve({ open: null }),
       SavedName: ({ name }) =>
         $.evolve({ open: null }).run(
-          RenameDashboard.make({ params, payload: { name } }).pipe(Command.match(reported)),
+          RenameDashboard.make({ params, payload: { name } }).pipe(Command.asNoop),
         ),
       SavedCopy: ({ name }) =>
         $.evolve({ open: null }).run(
           DuplicateDashboard.make({ params, payload: { name } }).pipe(
-            Command.match({
-              onSuccess: ({ id }) => DashboardActionsMessage.SucceededDuplicate({ id }),
-              onFailure,
-            }),
+            Command.map(whenDone(({ id }) => DashboardActionsMessage.SucceededDuplicate({ id }))),
             showsFresh,
           ),
         ),
       ClickedConfirm: () => {
         const closed = $.evolve({ open: null });
         return $.model.question === "reset"
-          ? closed.run(ResetDashboard.make({ params }).pipe(Command.match(reported)))
+          ? closed.run(ResetDashboard.make({ params }).pipe(Command.asNoop))
           : closed.run(
               DeleteDashboard.make({ params }).pipe(
-                Command.match({
-                  onSuccess: () => DashboardActionsMessage.SucceededDelete(),
-                  onFailure,
-                }),
+                Command.map(whenDone(() => DashboardActionsMessage.SucceededDelete())),
               ),
             );
       },
       SucceededDuplicate: ({ id }) => $.run(dashboardAt(id)),
       SucceededDelete: () => $.run(goToRoute(AppRoute.Home())),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, model) => {
@@ -171,7 +159,6 @@ export const DashboardActions = Html.component({
         description,
         onClose: close,
         footer: [
-          Button(h, { variant: "ghost" }).on("click", close).children("Cancel"),
           Button(h, { variant: "destructive" })
             .on("click", DashboardActionsMessage.ClickedConfirm())
             .children(action),

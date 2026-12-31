@@ -1,8 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { TextField } from "@reeve/ui/field";
 
 const EntryFieldMessage = UiSchema.TaggedEnum({ UpdatedEntry: { value: Schema.String } });
 
@@ -26,18 +25,16 @@ export const EntryField = Html.component({
     value === "" && $.props.kind !== "name" ? $.model : $.emit(EntryFieldEvents.Changed({ value })),
   view: (h) => {
     const { hint, kind, label, placeholder, value } = h.props;
-    return LabeledField(
+    return TextField(
       h,
       label,
-      (id) =>
-        TextInput(h, {
-          id,
-          value,
-          placeholder,
-          type: ({ day: "date", month: "month", name: "text" } as const)[kind],
-          invalid: kind === "name" && value.trim() === "",
-          onUpdate: (next) => EntryFieldMessage.UpdatedEntry({ value: next }),
-        }),
+      {
+        value,
+        placeholder,
+        type: ({ day: "date", month: "month", name: "text" } as const)[kind],
+        invalid: kind === "name" && value.trim() === "",
+        onUpdate: (next) => EntryFieldMessage.UpdatedEntry({ value: next }),
+      },
       hint === undefined ? null : h.span.class("text-xs text-muted-foreground").children(hint),
     );
   },

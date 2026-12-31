@@ -1,12 +1,10 @@
 import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { UpdateBook } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { UpdateBook } from "#books/services/UpdateBook";
 import { book } from "#testing/fixtures";
-import { Notify } from "#toasts/services/Notify";
 import { GeneralSettings } from "./GeneralSettings.ts";
 
 const settings = HtmlScene.make(GeneralSettings, {}).pipe(
@@ -16,8 +14,6 @@ const settings = HtmlScene.make(GeneralSettings, {}).pipe(
 const name = HtmlLocator.role("textbox", { name: "Name" });
 
 const depth = HtmlLocator.role("spinbutton", { name: "Category nesting depth" });
-
-const lost = new HttpApiClientError.HttpApiClientError({ kind: "TransportError" });
 
 describe("a book's settings", () => {
   it.effect("saves a name when the field is left, and then shows the book's own", () =>
@@ -46,8 +42,7 @@ describe("a book's settings", () => {
         .toHaveValue("2")
         .type(depth, "1")
         .blur(depth)
-        .fail(UpdateBook, lost)
-        .resolve(Notify, Component.noop)
+        .resolve(UpdateBook, Component.noop)
         .expect(depth)
         .toHaveValue("2");
     }),

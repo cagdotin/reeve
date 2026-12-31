@@ -23,13 +23,11 @@ export const RangeChoice = Html.component({
   view: (h) => {
     const { months } = h.props;
     return ChoiceSelect(h, {
-      props: {
-        label: "Date range",
-        class: "w-auto min-w-28",
-        items: rangeItems(RANGE_PRESETS, months),
-        value: months === null ? ALL_TIME : String(months),
-      },
-      onEmit: { Picked: ({ value }) => RangeChoiceMessage.Picked({ value }) },
+      label: "Date range",
+      class: "w-auto min-w-28",
+      items: rangeItems(RANGE_PRESETS, months),
+      value: months === null ? ALL_TIME : String(months),
+      onPick: (value) => RangeChoiceMessage.Picked({ value }),
     });
   },
 });

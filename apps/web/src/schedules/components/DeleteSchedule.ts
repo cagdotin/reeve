@@ -4,18 +4,16 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { DeleteSchedule as DeleteScheduleCommand } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deletionText } from "../deletion.ts";
 import { displayName } from "../schedules.ts";
-import { DeleteSchedule as DeleteScheduleCommand } from "../services/DeleteSchedule.ts";
 
 const DeleteScheduleMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
-  FailedDelete: FailureSchema.fields,
 });
 
 export const DeleteSchedule = Html.component({
@@ -31,15 +29,9 @@ export const DeleteSchedule = Html.component({
       $.run(
         DeleteScheduleCommand.make({
           params: { book: $.reads.book.id, id: $.props.schedule.id },
-        }).pipe(
-          Command.match({
-            onSuccess: () => DeleteScheduleMessage.Closed(),
-            onFailure: (problem) => DeleteScheduleMessage.FailedDelete(describeFailure(problem)),
-          }),
-        ),
+        }).pipe(Command.map(whenDone(() => DeleteScheduleMessage.Closed()))),
       ),
     Closed: ($) => $.send(Pane, PaneMessage.RequestedClose()),
-    FailedDelete: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) =>
     Dialog(h, {
@@ -50,9 +42,6 @@ export const DeleteSchedule = Html.component({
       description: deletionText(h.props.schedule),
       onClose: DeleteScheduleMessage.Closed(),
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteScheduleMessage.Closed())
-          .children("Cancel"),
         Button(h, { variant: "destructive", loading: h.isRunning(DeleteScheduleCommand) })
           .on("click", DeleteScheduleMessage.ClickedDelete())
           .children("Delete"),

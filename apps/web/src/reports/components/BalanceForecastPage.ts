@@ -1,9 +1,9 @@
 import type { Book } from "@reeve/contract";
 import type { BalanceForecastReport as ForecastData } from "@reeve/contract/catalog";
 import { addMonths, currentMonth, monthOf } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import type { Choice } from "@reeve/ui/choice";
@@ -11,19 +11,18 @@ import { Icon } from "@reeve/ui/icon";
 import { CalendarRange } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { Menu } from "@reeve/ui/menu";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
-import { ChoiceSelect, ChoicesSelect } from "@reeve/ui/select";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
+import { ChoicesSelect } from "@reeve/ui/select";
 import { inBook, writeTo } from "#api/book-data";
+import { BalanceForecastReport as BalanceForecastQuery, ListAccounts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane } from "#pane/components/Pane";
 import { ScheduleRecord } from "#schedules/components/ScheduleRecord";
-import { scheduleRecordLayer } from "#schedules/layers";
 import { QueryBody } from "#shell/components/Page";
 import { earliestMonth, earliestQuery } from "../earliest.ts";
 import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { explore, exploring } from "../explore.ts";
 import {
   basisNote,
   contentNote,
@@ -41,12 +40,11 @@ import type { ForecastWords } from "../forecast.ts";
 import { earlier, later, monthChoices, withEnd, withStart } from "../frames.ts";
 import type { TimeFrame } from "../frames.ts";
 import { balanceForecastInput } from "../inputs.ts";
-import { BalanceForecastReport as BalanceForecastQuery } from "../queries/BalanceForecastReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { forecastPane, ForecastRequestSchema } from "../request.ts";
 import { BalanceForecastSettings } from "../settings.ts";
 import type { BalanceForecastMeta } from "../settings.ts";
+import { pickFrom } from "./pick-from.ts";
 import { FilterButton, Filters } from "./filter-controls.ts";
 import { LinesEditor } from "./forecast-lines.ts";
 import { ForecastContributors } from "./ForecastContributors.ts";
@@ -56,6 +54,7 @@ import { ReportShell } from "./ReportShell.ts";
 
 const balanceForecastSpec: ReportSpec<BalanceForecastMeta> = {
   title: "Balance Forecast",
+  type: "balance-forecast",
   schema: BalanceForecastSettings,
   defaults: () => ({ timeFrame: forecastFrame() }),
   held: (definition) =>
@@ -123,15 +122,15 @@ const forecastRange = (h: Html.H<Message>, options: RangeOptions) => {
     });
 
   const monthInput = (label: string, edge: "start" | "end") =>
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key: edge,
-      props: { label, class: "w-auto min-w-28", items: months, value: span[edge] },
-      onEmit: {
-        Picked: ({ value }) =>
-          changed({
-            timeFrame: edge === "start" ? withStart(span, value) : withEnd(span, value),
-          }),
-      },
+      label,
+      items: months,
+      value: span[edge],
+      onPick: (value) =>
+        changed({
+          timeFrame: edge === "start" ? withStart(span, value) : withEnd(span, value),
+        }),
     });
   const input = daily ? dayInput : monthInput;
   return h.div.class("flex flex-wrap items-center gap-1.5").children(
@@ -210,8 +209,7 @@ export const BalanceForecastReport = Html.component({
 }).make({
   init: () => ({ editingLines: false }),
   update: {
-    Changed: ($, { change }) =>
-      $.run(explore($.props.route, explorationOf(balanceForecastSpec, $.props), change)),
+    Changed: ($, { change }) => $.run(exploring(balanceForecastSpec, $.props, change)),
     PickedAccounts: ($, { accounts }) => {
       const exploration = explorationOf(balanceForecastSpec, $.props);
       const { accounts: _accounts, ...settings } = exploration.settings;
@@ -297,7 +295,7 @@ export const BalanceForecastReport = Html.component({
         settings: savedForecast(unnamed, trackingBook),
         scope: { accounts: scope },
       }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           forecastRange(h, {
@@ -307,26 +305,21 @@ export const BalanceForecastReport = Html.component({
             latest: latest === undefined ? addMonths(currentMonth(), AHEAD) : monthOf(latest),
           }),
           trackingBook
-            ? ChoiceSelect(h, {
+            ? pickFrom(h, {
                 key: "source",
-                props: {
-                  label: "Forecast source",
-                  class: "w-auto min-w-28",
-                  items: SOURCES,
-                  value: tracking ? "tracking-budget" : "schedules",
-                },
-                onEmit: {
-                  Picked: ({ value }) =>
-                    changed(
-                      value === "tracking-budget"
-                        ? {
-                            source: "tracking-budget",
-                            granularity: "Monthly",
-                            timeFrame: monthly(frame),
-                          }
-                        : { source: "schedules" },
-                    ),
-                },
+                label: "Forecast source",
+                items: SOURCES,
+                value: tracking ? "tracking-budget" : "schedules",
+                onPick: (value) =>
+                  changed(
+                    value === "tracking-budget"
+                      ? {
+                          source: "tracking-budget",
+                          granularity: "Monthly",
+                          timeFrame: monthly(frame),
+                        }
+                      : { source: "schedules" },
+                  ),
               })
             : null,
           OutlineToggles(h, {
@@ -355,16 +348,12 @@ export const BalanceForecastReport = Html.component({
           single
             ? ChoicesSelect(h, {
                 key: "accounts",
-                props: {
-                  label: "Accounts",
-                  none: "All accounts",
-                  class: "w-auto max-w-72 min-w-36",
-                  items: accounts,
-                  value: settings.accounts ?? [],
-                },
-                onEmit: {
-                  Picked: ({ values }) => ForecastMessage.PickedAccounts({ accounts: values }),
-                },
+                label: "Accounts",
+                none: "All accounts",
+                class: "w-auto max-w-72 min-w-36",
+                items: accounts,
+                value: settings.accounts ?? [],
+                onPick: (values) => ForecastMessage.PickedAccounts({ accounts: values }),
               })
             : null,
           single ? FilterButton(h, settings, changed) : null,
@@ -401,11 +390,4 @@ export const BalanceForecastReport = Html.component({
   },
 });
 
-export const BalanceForecastPage = reportPage({
-  name: "BalanceForecastPage",
-  title: balanceForecastSpec.title,
-  type: "balance-forecast",
-  report: (h, placed) => BalanceForecastReport(h, placed),
-}).pipe(
-  Component.provide(Layer.mergeAll(reportLayer, scheduleRecordLayer, BalanceForecastQuery.layer)),
-);
+export const BalanceForecastPage = reportPage(balanceForecastSpec, BalanceForecastReport);

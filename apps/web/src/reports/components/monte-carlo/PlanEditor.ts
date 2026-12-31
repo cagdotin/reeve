@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChoiceSchema } from "@reeve/ui/choice";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { TAB_HELP, TABS } from "../../monte-carlo/choices.ts";
 import { PlanEdit } from "../../monte-carlo/plan.ts";
 import type { PlanEditValue } from "../../monte-carlo/plan.ts";

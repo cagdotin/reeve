@@ -1,21 +1,19 @@
 import type { MonteCarloReport as Simulation } from "@reeve/contract/catalog";
 import { monteCarloConfigFromMeta } from "@reeve/contract/monte-carlo";
-import { Layer, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
-import { inBook, writeTo } from "#api/book-data";
+import { allOfBook, writeTo } from "#api/book-data";
+import { ListAccounts, MonteCarloReport as MonteCarloQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import { openAccountChoices } from "../assumptions.ts";
 import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { explore, exploring } from "../explore.ts";
 import { monteCarloInput } from "../inputs.ts";
 import { editPlan, PlanEdit, withBalances } from "../monte-carlo/plan.ts";
-import { MonteCarloReport as MonteCarloQuery } from "../queries/MonteCarloReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { MonteCarloSettings } from "../settings.ts";
 import { AboutPanel, DepletionPanel, OutcomePanel } from "./monte-carlo/outcome-panels.ts";
@@ -32,6 +30,7 @@ const NamedPlan = Schema.Struct({
 
 const monteCarloSpec: ReportSpec<typeof NamedPlan.Type> = {
   title: "Monte Carlo Analysis",
+  type: "monte-carlo",
   schema: NamedPlan,
   defaults: () => monteCarloConfigFromMeta(null),
   held: (definition) =>
@@ -51,7 +50,7 @@ export const MonteCarloReport = Html.component({
   message: MonteCarloMessage,
   reads: { book: OpenBook },
   queries: {
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
+    accounts: { query: ListAccounts, args: allOfBook },
     report: {
       query: MonteCarloQuery,
       args: ({ model, props, reads }) =>
@@ -62,8 +61,7 @@ export const MonteCarloReport = Html.component({
 }).make({
   init: () => ({ todaysMoney: true }),
   update: {
-    Renamed: ($, { name }) =>
-      $.run(explore($.props.route, explorationOf(monteCarloSpec, $.props), { name })),
+    Renamed: ($, { name }) => $.run(exploring(monteCarloSpec, $.props, { name })),
     EditedPlan: ($, { edit }) => {
       const exploration = explorationOf(monteCarloSpec, $.props);
       const plan = monteCarloConfigFromMeta(exploration.unnamed);
@@ -127,9 +125,4 @@ export const MonteCarloReport = Html.component({
   },
 });
 
-export const MonteCarloPage = reportPage({
-  name: "MonteCarloPage",
-  title: monteCarloSpec.title,
-  type: "monte-carlo",
-  report: (h, placed) => MonteCarloReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, MonteCarloQuery.layer)));
+export const MonteCarloPage = reportPage(monteCarloSpec, MonteCarloReport);

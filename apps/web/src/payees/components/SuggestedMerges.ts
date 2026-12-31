@@ -7,10 +7,10 @@ import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
+import { SuggestedMerges as SuggestedMergesQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { PageAlert } from "#shell/components/PageAlert";
-import { SuggestedMerges as SuggestedMergesQuery } from "../queries/SuggestedMerges.ts";
 import { SuggestedGroup } from "./SuggestedGroup.ts";
 
 const SuggestedMergesMessage = UiSchema.TaggedEnum({ ClickedReview: {}, Closed: {} });
@@ -71,11 +71,7 @@ export const SuggestedMerges = Html.component({
                 ],
           ),
         ],
-        footer: [
-          Button(h, { variant: "ghost" })
-            .on("click", SuggestedMergesMessage.Closed())
-            .children("Done"),
-        ],
+        leave: "Done",
       }),
     );
   },

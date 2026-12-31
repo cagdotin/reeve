@@ -1,16 +1,14 @@
 import { BankLink } from "@reeve/contract/catalog";
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { bankDifference, lastFetched } from "#accounts/bank";
 import { bankProblem } from "#accounts/bank-problem";
 import { FetchFromBank } from "#accounts/services/FetchFromBank";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { UnlinkBankAccount } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { notifyFailure } from "#toasts/services/Notify";
-import { UnlinkBankAccount } from "../services/UnlinkBankAccount.ts";
 import { LeftOutDialog } from "./LeftOutDialog.ts";
 
 const LinkRowMessage = UiSchema.TaggedEnum({
@@ -18,7 +16,6 @@ const LinkRowMessage = UiSchema.TaggedEnum({
   ClickedLeftOut: {},
   ClosedLeftOut: {},
   ClickedUnlink: {},
-  FailedUnlink: FailureSchema.fields,
 });
 
 export const LinkRow = Html.component({
@@ -44,14 +41,8 @@ export const LinkRow = Html.component({
       $.run(
         UnlinkBankAccount.make({
           params: { book: $.reads.book.id, account: $.props.link.account },
-        }).pipe(
-          Command.match({
-            onSuccess: () => Component.noop,
-            onFailure: (problem) => LinkRowMessage.FailedUnlink(describeFailure(problem)),
-          }),
-        ),
+        }).pipe(Command.asNoop),
       ),
-    FailedUnlink: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { leftOut }) => {
     const { link } = h.props;

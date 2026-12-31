@@ -104,18 +104,11 @@ interface PickOptions<M, T extends string> {
 const Pick = <M, T extends string>(h: Html.H<M>, options: PickOptions<M, T>) =>
   ChoiceSelect(h, {
     key: options.key ?? options.label,
-    props: {
-      items: options.items.map(({ label, value }) => ({ value, label })),
-      label: options.label,
-      value: options.value,
-      class: cn("w-auto", options.class ?? "min-w-0"),
-    },
-    onEmit: {
-      Picked: ({ value }) => {
-        const picked = options.items.find((item) => item.value === value);
-        return picked === undefined ? undefined : options.onPick(picked.value);
-      },
-    },
+    items: options.items.map(({ label, value }) => ({ value, label })),
+    label: options.label,
+    value: options.value,
+    class: cn("w-auto", options.class ?? "min-w-0"),
+    onPick: options.onPick,
   });
 
 const ClearButton = <M>(h: Html.H<M>, label: string, onClick: M) =>

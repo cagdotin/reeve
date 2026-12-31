@@ -10,38 +10,19 @@ import { ChartColumn, ChevronDown, LayoutGrid, Plus } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { Toggle } from "@reeve/ui/toggle";
 import { AccountDialog } from "#accounts/components/AccountDialog";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
-import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { allOfBook, ofBook } from "#api/book-data";
+import { AddWidget, ListAccounts, ListDashboards, ListSavedReports } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { BudgetPane } from "#budget/components/BudgetPane";
-import { BudgetTransactions } from "#budget/queries/BudgetTransactions";
-import { GetBudget } from "#budget/queries/GetBudget";
 import { budgetPane } from "#budget/request";
 import { Pane } from "#pane/components/Pane";
-import { recordEditorLayer } from "#register/layers";
-import { ListTransactions } from "#register/queries/ListTransactions";
-import { ListDashboards } from "#reports/queries/ListDashboards";
-import { ListSavedReports } from "#reports/queries/ListSavedReports";
+import { InspectDeletion } from "#register/services/InspectDeletion";
 import { AppRoute } from "#routes";
-import { ListScheduledTransactions } from "#schedules/queries/ListScheduledTransactions";
 import { Page, QueryBody } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
-import { notifyFailure } from "#toasts/services/Notify";
 import { chooseDashboard } from "../choose.ts";
 import { addMenu, additionAt } from "../dashboard-menus.ts";
-import { AddWidget } from "../services/AddWidget.ts";
 import { ArrangeWidgets } from "../services/ArrangeWidgets.ts";
-import { CopyWidget } from "../services/CopyWidget.ts";
-import { CreateDashboard } from "../services/CreateDashboard.ts";
-import { DeleteDashboard } from "../services/DeleteDashboard.ts";
-import { DuplicateDashboard } from "../services/DuplicateDashboard.ts";
-import { RemoveWidget } from "../services/RemoveWidget.ts";
-import { RenameDashboard } from "../services/RenameDashboard.ts";
-import { ReorderDashboards } from "../services/ReorderDashboards.ts";
-import { ResetDashboard } from "../services/ResetDashboard.ts";
-import { SetDefaultDashboard } from "../services/SetDefaultDashboard.ts";
-import { UpdateWidget } from "../services/UpdateWidget.ts";
 import { additionOf } from "../widget-specs.ts";
 import { DashboardActions } from "./DashboardActions.ts";
 import { DashboardGrid } from "./DashboardGrid.ts";
@@ -52,14 +33,7 @@ const HomePageMessage = UiSchema.TaggedEnum({
   PickedWidget: { page: Schema.String, value: Schema.String },
   ClickedAddAccount: {},
   ClosedAccount: {},
-  FailedAddWidget: FailureSchema.fields,
 });
-
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    HomePageMessage.FailedAddWidget(describeFailure(problem)),
-};
 
 const HomePageDefinition = Html.component({
   name: "HomePage",
@@ -68,15 +42,9 @@ const HomePageDefinition = Html.component({
   message: HomePageMessage,
   reads: { book: OpenBook, pane: Pane },
   queries: {
-    dashboards: {
-      query: ListDashboards,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
-    reports: {
-      query: ListSavedReports,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    dashboards: { query: ListDashboards, args: ofBook },
+    accounts: { query: ListAccounts, args: allOfBook },
+    reports: { query: ListSavedReports, args: ofBook },
   },
 });
 
@@ -152,12 +120,11 @@ export const HomePageNoDeps = HomePageDefinition.make({
                 addition.kind === "saved"
                   ? { type: "custom-report", reportId: addition.reportId }
                   : additionOf(addition.type),
-            }).pipe(Command.match(reported)),
+            }).pipe(Command.asNoop),
           );
     },
     ClickedAddAccount: ($) => $.evolve({ addingAccount: true }),
     ClosedAccount: ($) => $.evolve({ addingAccount: false }),
-    FailedAddWidget: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const dashboards = AsyncResult.getOrElse(h.queries.dashboards, () => []);
@@ -222,24 +189,6 @@ export const HomePageNoDeps = HomePageDefinition.make({
   },
 });
 
-const homeLayer = Layer.mergeAll(
-  AddWidget.layer,
-  ArrangeWidgets.layer,
-  BudgetTransactions.layer,
-  CopyWidget.layer,
-  CreateDashboard.layer,
-  DeleteDashboard.layer,
-  DuplicateDashboard.layer,
-  GetBudget.layer,
-  ListScheduledTransactions.layer,
-  ListTransactions.layer,
-  RemoveWidget.layer,
-  RenameDashboard.layer,
-  ReorderDashboards.layer,
-  ResetDashboard.layer,
-  SetDefaultDashboard.layer,
-  UpdateWidget.layer,
-  recordEditorLayer,
-);
+const homeLayer = Layer.mergeAll(ArrangeWidgets.layer, InspectDeletion.layer);
 
 export const HomePage = HomePageNoDeps.pipe(Component.provide(homeLayer));

@@ -10,6 +10,7 @@ import type { CashFlowMeta } from "./settings.ts";
 
 const spec: ReportSpec<CashFlowMeta> = {
   title: "Cash Flow",
+  type: "cash-flow",
   schema: CashFlowSettings,
   defaults: () => ({ showBalance: true, conditionsOp: "and" }),
   held: (definition) => (definition.type === "cash-flow" ? definition.settings : null),

@@ -1,32 +1,38 @@
 import type { Book } from "@reeve/contract";
 import type { SummaryReport as SummaryData } from "@reeve/contract/catalog";
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Checkbox } from "@reeve/ui/checkbox";
-import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
+import { SummaryReport as SummaryQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import {
+  ReportProps,
+  definitionOf,
+  explorationOf,
+  scopedInput,
+  shellProps,
+} from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { summaryInput } from "../inputs.ts";
 import { hundredths, rangeLabel } from "../labels.ts";
-import { SummaryReport as SummaryQuery } from "../queries/SummaryReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { SummarySettings } from "../settings.ts";
 import type { SummaryMeta } from "../settings.ts";
 import { CONTENTS, DIVISOR_LABELS } from "../summary.ts";
 import type { SummaryContent } from "../summary.ts";
+import { pickFrom } from "./pick-from.ts";
 import { FilterButton, Filters, RangePicker } from "./filter-controls.ts";
 import { Figure, Stack, SummaryValue } from "./report-parts.ts";
 import { ReportShell } from "./ReportShell.ts";
 
 const summarySpec: ReportSpec<SummaryMeta> = {
   title: "Summary",
+  type: "summary",
   schema: SummarySettings,
   defaults: () => ({ timeFrame: liveFrame(), content: { type: "sum" } }),
   held: (definition) => (definition.type === "summary" ? definition.settings : null),
@@ -124,50 +130,32 @@ export const SummaryReport = Html.component({
   queries: {
     report: {
       query: SummaryQuery,
-      args: ({ props, reads }) => {
-        const { scope, settings } = explorationOf(summarySpec, props);
-        return writeTo(reads.book, { ...summaryInput(settings), scope });
-      },
+      args: ({ props, reads }) =>
+        writeTo(reads.book, scopedInput(summarySpec, props, summaryInput)),
     },
   },
 }).make({
   init: () => null,
-  update: ($, { change }) =>
-    $.run(explore($.props.route, explorationOf(summarySpec, $.props), change)),
+  update: ($, { change }) => $.run(exploring(summarySpec, $.props, change)),
   view: (h) => {
     const { report } = h.queries;
     const exploration = explorationOf(summarySpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     const content: SummaryContent = settings.content ?? { type: "sum" };
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "summary",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("summary", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           RangePicker(h, { frame: frameOf(settings.timeFrame, liveFrame()), onChange: changed }),
           FilterButton(h, settings, changed),
           h.span.class("ms-auto flex items-center gap-2").children(
-            ChoiceSelect(h, {
+            pickFrom(h, {
               key: "content",
-              props: {
-                label: "Show",
-                class: "w-auto min-w-28",
-                items: CONTENTS,
-                value: content.type,
-              },
-              onEmit: {
-                Picked: ({ value }) => {
-                  const picked = CONTENTS.find((each) => each.value === value);
-                  return picked === undefined
-                    ? undefined
-                    : changed({ content: { ...content, type: picked.value } });
-                },
-              },
+              label: "Show",
+              items: CONTENTS,
+              value: content.type,
+              onPick: (picked) => changed({ content: { ...content, type: picked } }),
             }),
           ),
         ],
@@ -181,9 +169,4 @@ export const SummaryReport = Html.component({
   },
 });
 
-export const SummaryPage = reportPage({
-  name: "SummaryPage",
-  title: summarySpec.title,
-  type: "summary",
-  report: (h, placed) => SummaryReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, SummaryQuery.layer)));
+export const SummaryPage = reportPage(summarySpec, SummaryReport);

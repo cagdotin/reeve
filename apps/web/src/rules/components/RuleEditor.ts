@@ -16,8 +16,17 @@ import { CalendarClock, Globe, Plus, Wallet } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { ToggleGroup } from "@reeve/ui/toggle-group";
 import { scopeInput, scopePhrase, scopeSearch } from "#accounts/scope";
-import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { allOfBook, writeAt, writeTo } from "#api/book-data";
+import { describeFailure } from "#api/failure";
+import { whenDone } from "#api/operation";
+import {
+  ApplyRules,
+  TryCreateRule,
+  ListRules,
+  ListSchedules,
+  PreviewRule,
+  TryUpdateRule,
+} from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { added, changed, without } from "#components/keyed-rows";
@@ -25,8 +34,7 @@ import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { PaneActions, PaneSection } from "#pane/form";
 import { AppRoute } from "#routes";
-import { ListSchedules } from "#schedules/queries/ListSchedules";
-import { Notify, notifyFailure } from "#toasts/services/Notify";
+import { Notify } from "#toasts/services/Notify";
 import { choicesOf } from "../choices.ts";
 import { RuleDraftSchema, scheduleConditions } from "../draft.ts";
 import {
@@ -41,14 +49,9 @@ import {
 } from "../editing.ts";
 import { newAction, newCondition, STAGES } from "../model.ts";
 import { namesOf } from "../names.ts";
-import { ListRules } from "../queries/ListRules.ts";
-import { PreviewRule } from "../queries/PreviewRule.ts";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { ruleWithConditions } from "../rules.ts";
 import { reachText } from "../sentence.ts";
-import { ApplyRules } from "../services/ApplyRules.ts";
-import { CreateRule } from "../services/CreateRule.ts";
-import { UpdateRule } from "../services/UpdateRule.ts";
 import { ActionRow, ConditionRow } from "./editor-rows.ts";
 import { MatchPreview, PREVIEWED } from "./match-preview.ts";
 
@@ -66,19 +69,14 @@ export const RuleEditorMessage = UiSchema.TaggedEnum({
   RequestedSave: {},
   SucceededSave: { saved: SavedRule },
   SucceededApply: { changed: Schema.Int },
-  FailedApply: FailureSchema.fields,
   AnnouncedSave: {},
   FailedSave: { message: Schema.String },
 });
 
-const isStage = Schema.is(RuleStage);
-
-const isJoin = Schema.is(RuleConditionsOp);
-
 const JOINS = [
   { value: "and", label: "all" },
   { value: "or", label: "any" },
-];
+] as const;
 
 const outcome = {
   onSuccess: (saved: SavedRule) => RuleEditorMessage.SucceededSave({ saved }),
@@ -105,11 +103,8 @@ const RuleEditorDefinition = Html.component({
   },
   queries: {
     ...recordQueries,
-    rules: { query: ListRules, args: ({ reads }) => inBook(reads.book, {}) },
-    schedules: {
-      query: ListSchedules,
-      args: ({ reads }) => inBook(reads.book, {}),
-    },
+    rules: { query: ListRules, args: allOfBook },
+    schedules: { query: ListSchedules, args: allOfBook },
     preview: {
       query: PreviewRule,
       args: ({ model, props, reads }) => {
@@ -155,8 +150,8 @@ const save = ($: Step, applying: boolean) => {
     .send(Pane, PaneMessage.StartedSave())
     .run(
       id === undefined
-        ? CreateRule.make(writeTo(book, payload)).pipe(Command.match(outcome))
-        : UpdateRule.make({ params: { book: book.id, id }, payload }).pipe(Command.match(outcome)),
+        ? TryCreateRule.make(writeTo(book, payload)).pipe(Command.match(outcome))
+        : TryUpdateRule.make(writeAt(book, id, payload)).pipe(Command.match(outcome)),
     );
 };
 
@@ -217,11 +212,13 @@ export const RuleEditor = RuleEditorDefinition.make({
         if ($.model.applying) {
           return $.run(
             ApplyRules.make(writeTo($.reads.book, { rule: saved.id })).pipe(
-              Command.match({
-                onSuccess: ({ deleted, updated }) =>
-                  RuleEditorMessage.SucceededApply({ changed: updated.length + deleted.length }),
-                onFailure: (problem) => RuleEditorMessage.FailedApply(describeFailure(problem)),
-              }),
+              Command.map(
+                whenDone(
+                  ({ deleted, updated }) =>
+                    RuleEditorMessage.SucceededApply({ changed: updated.length + deleted.length }),
+                  () => RuleEditorMessage.AnnouncedSave(),
+                ),
+              ),
             ),
           );
         }
@@ -231,8 +228,6 @@ export const RuleEditor = RuleEditorDefinition.make({
       },
       SucceededApply: ({ changed: count }) =>
         announce($, `Applied the rule to ${transactions(count)}`),
-      FailedApply: (problem) =>
-        $.run(notifyFailure(problem).pipe(Command.as(RuleEditorMessage.AnnouncedSave()))),
       AnnouncedSave: () => $.send(Pane, PaneMessage.SucceededSave()),
       FailedSave: (problem) => $.send(Pane, PaneMessage.FailedSave(problem)),
     }),
@@ -285,8 +280,7 @@ export const RuleEditor = RuleEditorDefinition.make({
                   label: "Stage",
                   items: STAGES,
                   value: model.stage,
-                  onPick: (stage) =>
-                    RuleEditorMessage.PickedStage({ stage: isStage(stage) ? stage : model.stage }),
+                  onPick: (stage) => RuleEditorMessage.PickedStage({ stage }),
                 }),
                 h.span
                   .class("text-xs text-muted-foreground")
@@ -310,18 +304,11 @@ export const RuleEditor = RuleEditorDefinition.make({
                           "Match",
                           ChoiceSelect(h, {
                             key: "join",
-                            props: {
-                              items: JOINS,
-                              label: "Match",
-                              value: conditionsOp,
-                              class: "w-20 min-w-0",
-                            },
-                            onEmit: {
-                              Picked: ({ value }) =>
-                                isJoin(value)
-                                  ? RuleEditorMessage.PickedJoin({ conditionsOp: value })
-                                  : undefined,
-                            },
+                            items: JOINS,
+                            label: "Match",
+                            value: conditionsOp,
+                            class: "w-20 min-w-0",
+                            onPick: (join) => RuleEditorMessage.PickedJoin({ conditionsOp: join }),
                           }),
                           "of these",
                         )

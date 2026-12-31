@@ -67,8 +67,8 @@ describe("nextSort", () => {
 
 describe("toggled", () => {
   it("adds what is missing and takes out what is there", () => {
-    expect([...toggled(new Set(["a"]), "b")]).toEqual(["a", "b"]);
-    expect([...toggled(new Set(["a"]), "a")]).toEqual([]);
+    expect(toggled(["a"], "b")).toEqual(["a", "b"]);
+    expect(toggled(["a"], "a")).toEqual([]);
   });
 });
 

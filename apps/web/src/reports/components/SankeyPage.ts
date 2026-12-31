@@ -1,30 +1,25 @@
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, Mount, UiSchema } from "effect/ui";
+import { Mount, UiSchema } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
-import { Icon } from "@reeve/ui/icon";
-import { Settings2 } from "@reeve/ui/icons";
-import { Menu } from "@reeve/ui/menu";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
-import { ChoiceSelect } from "@reeve/ui/select";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { writeTo } from "#api/book-data";
+import { SankeyReport as SankeyQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import { ReportProps, definitionOf, explorationOf, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { nodesThatFit, sankeyInput } from "../inputs.ts";
 import { rangeLabel } from "../labels.ts";
-import { SankeyReport as SankeyQuery } from "../queries/SankeyReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { fromChoices, layerRange, LIMIT_CHOICES, limitShown, toChoices } from "../sankey.ts";
 import type { LayerRange } from "../sankey.ts";
 import { SankeySettings } from "../settings.ts";
 import type { SankeyMeta } from "../settings.ts";
-import { FilterButton, Filters, RangePicker } from "./filter-controls.ts";
+import { pickFrom } from "./pick-from.ts";
+import { FilterButton, Filters, OptionsMenu, RangePicker } from "./filter-controls.ts";
 import { SankeyGraph } from "./graphs/SankeyGraph.ts";
 import { Prose, Term } from "./report-parts.ts";
 import { ReportShell } from "./ReportShell.ts";
@@ -36,6 +31,7 @@ const wholeLayers = (view: "spent" | "budgeted", held: SankeyMeta) => {
 
 const sankeySpec: ReportSpec<SankeyMeta> = {
   title: "Sankey",
+  type: "sankey",
   schema: SankeySettings,
   defaults: () => ({
     timeFrame: liveFrame(),
@@ -101,83 +97,35 @@ const layerControls = (h: Html.H<Message>, settings: SankeyMeta, range: LayerRan
   ];
 
   return h.div.class("ms-auto flex flex-wrap items-center gap-1.5").children(
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key: "from",
-      props: {
-        label: "From column",
-        class: "w-auto min-w-28",
-        items: from,
-        value: range.from,
-      },
-      onEmit: {
-        Picked: ({ value }) => {
-          const picked = from.find((each) => each.value === value);
-          return picked === undefined
-            ? undefined
-            : layersChanged(layerRange(view, { ...range, from: picked.value }, "from"));
-        },
-      },
+      label: "From column",
+      items: from,
+      value: range.from,
+      onPick: (picked) => layersChanged(layerRange(view, { ...range, from: picked }, "from")),
     }),
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key: "to",
-      props: { label: "To column", class: "w-auto min-w-28", items: to, value: range.to },
-      onEmit: {
-        Picked: ({ value }) => {
-          const picked = to.find((each) => each.value === value);
-          return picked === undefined
-            ? undefined
-            : layersChanged(layerRange(view, { ...range, to: picked.value }, "to"));
-        },
-      },
+      label: "To column",
+      items: to,
+      value: range.to,
+      onPick: (picked) => layersChanged(layerRange(view, { ...range, to: picked }, "to")),
     }),
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key: "limit",
-      props: {
-        label: "Categories shown",
-        class: "w-auto min-w-28",
-        items: LIMIT_CHOICES,
-        value: limitShown(settings.topNcategories),
-      },
-      onEmit: { Picked: ({ value }) => changed({ topNcategories: Number(value) }) },
+      label: "Categories shown",
+      items: LIMIT_CHOICES,
+      value: limitShown(settings.topNcategories),
+      onPick: (value) => changed({ topNcategories: Number(value) }),
     }),
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key: "sort",
-      props: {
-        label: "Category order",
-        class: "w-auto min-w-28",
-        items: SORTS,
-        value: settings.categorySort ?? "per-group",
-      },
-      onEmit: {
-        Picked: ({ value }) => {
-          const picked = SORTS.find((each) => each.value === value);
-          return picked === undefined ? undefined : changed({ categorySort: picked.value });
-        },
-      },
+      label: "Category order",
+      items: SORTS,
+      value: settings.categorySort ?? "per-group",
+      onPick: (picked) => changed({ categorySort: picked }),
     }),
-    Menu(h, {
-      key: "options",
-      align: "end",
-      groups: [
-        {
-          id: "options",
-          items: options.map(({ checked, label }) => ({
-            value: label,
-            label,
-            kind: "check",
-            checked,
-          })),
-        },
-      ],
-      onPick: (value) => {
-        const option = options.find(({ label }) => label === value);
-        return option === undefined ? undefined : changed(option.change);
-      },
-      trigger: (trigger) =>
-        trigger({
-          element: Button(h, { variant: "outline" }).children(Icon(h, Settings2), "Options"),
-        }),
-    }),
+    OptionsMenu(h, options, changed),
   );
 };
 
@@ -211,26 +159,20 @@ export const SankeyReport = Html.component({
 }).make({
   init: () => ({ height: 0 }),
   update: {
-    Changed: ($, { change }) =>
-      $.run(explore($.props.route, explorationOf(sankeySpec, $.props), change)),
+    Changed: ($, { change }) => $.run(exploring(sankeySpec, $.props, change)),
     Measured: ($, { height }) => $.evolve({ height }),
   },
   view: (h) => {
     const { book } = h.reads;
     const { report } = h.queries;
     const exploration = explorationOf(sankeySpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     const { mode: view = "spent" } = settings;
     const range = rangeOf(settings);
     const shown = AsyncResult.getOrElse(report, () => null);
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "sankey",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("sankey", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           RangePicker(h, { frame: frameOf(settings.timeFrame, liveFrame()), onChange: changed }),
@@ -295,9 +237,4 @@ export const SankeyReport = Html.component({
   },
 });
 
-export const SankeyPage = reportPage({
-  name: "SankeyPage",
-  title: sankeySpec.title,
-  type: "sankey",
-  report: (h, placed) => SankeyReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, SankeyQuery.layer)));
+export const SankeyPage = reportPage(sankeySpec, SankeyReport);

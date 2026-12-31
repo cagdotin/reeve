@@ -4,21 +4,20 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { AlertDialog } from "@reeve/ui/dialog";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { writeAt } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { DeleteCustomReport, SavedReportUsage } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deletionNotice } from "../deletion.ts";
-import { SavedReportUsage } from "../queries/SavedReportUsage.ts";
-import { DeleteCustomReport } from "../services/DeleteCustomReport.ts";
 
 export const DeleteReportMessage = UiSchema.TaggedEnum({
   Opened: {},
   ClickedDelete: {},
   Closed: {},
   SucceededDelete: {},
-  FailedDelete: FailureSchema.fields,
+  FailedDelete: {},
 });
 
 export const DeleteReportEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -51,20 +50,23 @@ export const DeleteReportDialog = Html.component({
       return usage === null
         ? $.model
         : $.run(
-            DeleteCustomReport.make({
-              params: { book: $.reads.book.id, id: $.props.report.id },
-              payload: { expectedPlacementIds: usage.placements.map(({ id }) => id) },
-            }).pipe(
-              Command.match({
-                onSuccess: () => DeleteReportMessage.SucceededDelete(),
-                onFailure: (problem) => DeleteReportMessage.FailedDelete(describeFailure(problem)),
+            DeleteCustomReport.make(
+              writeAt($.reads.book, $.props.report.id, {
+                expectedPlacementIds: usage.placements.map(({ id }) => id),
               }),
+            ).pipe(
+              Command.map(
+                whenDone(
+                  () => DeleteReportMessage.SucceededDelete(),
+                  () => DeleteReportMessage.FailedDelete(),
+                ),
+              ),
             ),
           );
     },
     Closed: ($) => $.emit(DeleteReportEvents.Closed()),
     SucceededDelete: ($) => $.emit(DeleteReportEvents.Closed()).run(goToRoute(AppRoute.Reports())),
-    FailedDelete: ($, problem) => $.evolve({ failed: true }).run(notifyFailure(problem)),
+    FailedDelete: ($) => $.evolve({ failed: true }),
   },
   view: (h, model) => {
     const { open, report } = h.props;
@@ -90,9 +92,6 @@ export const DeleteReportDialog = Html.component({
               ),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteReportMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: placements === null || pending || failed,

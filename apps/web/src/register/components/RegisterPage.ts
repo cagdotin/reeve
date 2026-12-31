@@ -9,50 +9,26 @@ import { AccountBankStatus } from "#accounts/components/AccountBankStatus";
 import { AccountDialog } from "#accounts/components/AccountDialog";
 import { AccountMenu } from "#accounts/components/AccountMenu";
 import { scopeAt, scopeTitle, UNCATEGORIZED } from "#accounts/scope";
-import { CloseAccount } from "#accounts/services/CloseAccount";
 import { ExportTransactions } from "#accounts/services/ExportTransactions";
-import { ReconcileAccount } from "#accounts/services/ReconcileAccount";
-import { ReopenAccount } from "#accounts/services/ReopenAccount";
-import { UpdateAccount } from "#accounts/services/UpdateAccount";
-import { describeFailure } from "#api/failure";
-import { ListCategories } from "#categories/queries/ListCategories";
-import { loadPart } from "#load-part";
+import { writeAt } from "#api/book-data";
+import { UpdateTransaction } from "#api/operations";
+import { lazyPart } from "#load-part";
 import { goToRoute, replaceWith } from "#navigation";
 import { NotesButton } from "#notes/components/NotesButton";
-import { SetNote } from "#notes/services/SetNote";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { SuggestedMerges } from "#payees/components/SuggestedMerges";
-import { ListPayees } from "#payees/queries/ListPayees";
-import { SuggestedMerges as SuggestedMergesQuery } from "#payees/queries/SuggestedMerges";
-import { KeepPayeesApart } from "#payees/services/KeepPayeesApart";
-import { MergePayees } from "#payees/services/MergePayees";
-import { ruleEditorLayer, transactionRulesLayer } from "#rules/layers";
 import { AppRoute } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import { toggleNarrowing } from "../checks.ts";
-import { AccountActivity } from "../queries/AccountActivity.ts";
-import { GetTransaction } from "../queries/GetTransaction.ts";
-import { ListTransactions } from "../queries/ListTransactions.ts";
-import { PendingRuleCategories } from "../queries/PendingRuleCategories.ts";
-import { TransactionsWithReceipts } from "../queries/TransactionsWithReceipts.ts";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
 import type { TransactionRequest } from "../request.ts";
 import { accountAt, filterFrom, PAGE, searchFrom } from "../search.ts";
 import type { RegisterFilter } from "../search.ts";
 import { isSelected, selectRows, toggleRows } from "../selection.ts";
 import type { Selection } from "../selection.ts";
-import { ApplyRuleCategories } from "../services/ApplyRuleCategories.ts";
-import { CreateTransaction } from "../services/CreateTransaction.ts";
-import { DeleteTransactions } from "../services/DeleteTransactions.ts";
-import { ImportTransactions } from "../services/ImportTransactions.ts";
 import { InspectDeletion } from "../services/InspectDeletion.ts";
-import { MakeTransfer } from "../services/MakeTransfer.ts";
-import { MergeTransactions } from "../services/MergeTransactions.ts";
 import { PreviewImport } from "../services/PreviewImport.ts";
 import { ReadBankFile } from "../services/ReadBankFile.ts";
-import { UpdateTransaction } from "../services/UpdateTransaction.ts";
-import { UpdateTransactions } from "../services/UpdateTransactions.ts";
 import { DeletionPrompt } from "./DeletionPrompt.ts";
 import { PendingRules } from "./PendingRules.ts";
 import { RegisterPageDefinition, RegisterPageMessage } from "./register-page.ts";
@@ -60,13 +36,7 @@ import type { RegisterPageModel } from "./register-page.ts";
 import { context, paneContent, phoneList, table } from "./register-body.ts";
 import { RegisterKeys } from "./RegisterKeys.ts";
 
-const AttachReceipt = Component.lazy(
-  "AttachReceipt",
-  loadPart(
-    () => import("#receipts/components/AttachReceipt"),
-    (module) => module.AttachReceipt,
-  ),
-);
+const AttachReceipt = lazyPart("AttachReceipt", () => import("#receipts/components/AttachReceipt"));
 
 const handles = RegisterPageDefinition.update(($) => $.model);
 
@@ -231,15 +201,12 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
       ClickedAccount: ({ account }) => $.run(goToRoute(AppRoute.Register({ params: { account } }))),
       ToggledCleared: ({ row }) =>
         $.run(
-          UpdateTransaction.make({
-            params: { book: $.reads.book.id, id: row.transactionId },
-            payload: { account: row.accountId, cleared: !row.cleared },
-          }).pipe(
-            Command.match({
-              onSuccess: () => Component.noop,
-              onFailure: (problem) => RegisterPageMessage.FailedUpdate(describeFailure(problem)),
+          UpdateTransaction.make(
+            writeAt($.reads.book, row.transactionId, {
+              account: row.accountId,
+              cleared: !row.cleared,
             }),
-          ),
+          ).pipe(Command.asNoop),
         ),
       ToggledRows: ({ rows }) => select($, toggleRows($.model.selection, rows)),
       ToggledAll: ({ rows }) => select($, selectRows(rows)),
@@ -263,7 +230,6 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
       ClosedFirstAccount: () => $.evolve({ addingAccount: false }),
       ClickedAttach: ({ source }) => $.evolve({ attaching: source }),
       ClosedAttach: () => $.evolve({ attaching: null }),
-      FailedUpdate: (problem) => $.run(notifyFailure(problem)),
     }),
   view: (h, model) => {
     const { route } = h.props;
@@ -327,35 +293,10 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
 });
 
 const registerLayer = Layer.mergeAll(
-  ruleEditorLayer,
-  transactionRulesLayer,
-  AccountActivity.layer,
-  ApplyRuleCategories.layer,
-  CloseAccount.layer,
-  CreateTransaction.layer,
-  DeleteTransactions.layer,
   ExportTransactions.layer,
-  GetTransaction.layer,
-  ImportTransactions.layer,
   InspectDeletion.layer,
-  KeepPayeesApart.layer,
-  ListCategories.layer,
-  ListPayees.layer,
-  ListTransactions.layer,
-  MakeTransfer.layer,
-  MergePayees.layer,
-  MergeTransactions.layer,
-  PendingRuleCategories.layer,
   PreviewImport.layer,
   ReadBankFile.layer,
-  ReconcileAccount.layer,
-  ReopenAccount.layer,
-  SetNote.layer,
-  SuggestedMergesQuery.layer,
-  TransactionsWithReceipts.layer,
-  UpdateAccount.layer,
-  UpdateTransaction.layer,
-  UpdateTransactions.layer,
 );
 
 export const RegisterPage = RegisterPageNoDeps.pipe(Component.provide(registerLayer));

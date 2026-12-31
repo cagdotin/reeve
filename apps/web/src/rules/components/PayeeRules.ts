@@ -4,9 +4,9 @@ import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { inBook } from "#api/book-data";
+import { ListRules } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { namesOf } from "../names.ts";
-import { ListRules } from "../queries/ListRules.ts";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { NoRules, RuleLink, RulesSection } from "./related-rules.ts";
 

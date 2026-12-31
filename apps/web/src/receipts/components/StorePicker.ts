@@ -3,8 +3,9 @@ import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Picker } from "@reeve/ui/picker";
+import { ofBook } from "#api/book-data";
+import { ListPayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListPayees } from "#payees/queries/ListPayees";
 
 const StorePickerMessage = UiSchema.TaggedEnum({ UpdatedStore: { text: Schema.String } });
 
@@ -20,7 +21,7 @@ export const StorePicker = Html.component({
   events: StorePickerEvents,
   reads: { book: OpenBook },
   queries: {
-    payees: { query: ListPayees, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    payees: { query: ListPayees, args: ofBook },
   },
 }).make({
   init: () => null,

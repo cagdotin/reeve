@@ -32,57 +32,71 @@ const ScrollArrow = <M>(h: Html.H<M>, direction: "up" | "down") =>
     )
     .children(Icon(h, direction === "up" ? ChevronUp : ChevronDown, "relative size-4.5 sm:size-4"));
 
-const ChoiceSelectMessage = UiSchema.TaggedEnum({
+const SelectBoxMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
-  PickedItem: { value: Schema.NullOr(Schema.String) },
+  PickedItems: { values: Schema.Array(Schema.String) },
 });
 
-export const ChoiceSelectEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
+const SelectBoxEvents = UiSchema.TaggedEnum({ Picked: { values: Schema.Array(Schema.String) } });
 
-export const ChoiceSelect = Html.component({
-  name: "ChoiceSelect",
+const isText = Schema.is(Schema.String);
+
+const isTexts = Schema.is(Schema.Array(Schema.String));
+
+const look = {
+  label: Schema.optionalKey(Schema.String),
+  placeholder: Schema.optionalKey(Schema.String),
+  disabled: Schema.optionalKey(Schema.Boolean),
+  class: Schema.optionalKey(Schema.String),
+  icon: Schema.optionalKey(IconSchema),
+  shown: Schema.optionalKey(Schema.Struct({ text: Schema.String, class: Schema.String })),
+};
+
+const LookSchema = Schema.Struct(look);
+
+const SelectBox = Html.component({
+  name: "SelectBox",
   props: Schema.Struct({
+    ...look,
     items: Schema.Array(ChoiceSchema),
-    value: Schema.NullOr(Schema.String),
-    label: Schema.optional(Schema.String),
-    placeholder: Schema.optional(Schema.String),
-    disabled: Schema.optional(Schema.Boolean),
-    class: Schema.optional(Schema.String),
-    icon: Schema.optional(IconSchema),
     leading: Schema.optional(ChoiceSchema),
-    shown: Schema.optional(Schema.Struct({ text: Schema.String, class: Schema.String })),
+    value: Schema.Array(Schema.String),
+    multiple: Schema.Boolean,
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
-  message: ChoiceSelectMessage,
-  events: ChoiceSelectEvents,
+  message: SelectBoxMessage,
+  events: SelectBoxEvents,
   restore: false,
 }).make({
   init: () => ({ open: false }),
   update: {
     RequestedOpen: ($) => $.evolve({ open: true }),
     RequestedClose: ($) => $.evolve({ open: false }),
-    PickedItem: ($, { value }) =>
-      value === null ? $.model : $.emit(ChoiceSelectEvents.Picked({ value })),
+    PickedItems: ($, { values }) => $.emit(SelectBoxEvents.Picked({ values })),
   },
   view: (h, model) => {
-    const { icon, items, label, leading, placeholder, shown, value } = h.props;
+    const { icon, items, label, leading, multiple, placeholder, shown, value } = h.props;
     const all = leading === undefined ? items : [leading, ...items];
+    const [only = null] = value;
     return KitSelect(h, {
       props: {
         open: model.open,
-        value,
+        multiple,
+        value: multiple ? value : only,
         items: all.map((item) => ({ value: item.value, label: item.label })),
         disabled: h.props.disabled === true,
         sideOffset: 4,
       },
       onEmit: {
-        RequestedOpen: () => ChoiceSelectMessage.RequestedOpen(),
-        RequestedClose: () => ChoiceSelectMessage.RequestedClose(),
-        Picked: (event) =>
-          ChoiceSelectMessage.PickedItem({
-            value: Schema.is(Schema.String)(event.value) ? event.value : null,
-          }),
+        RequestedOpen: () => SelectBoxMessage.RequestedOpen(),
+        RequestedClose: () => SelectBoxMessage.RequestedClose(),
+        Picked: ({ value: picked }) => {
+          if (isTexts(picked)) {
+            return SelectBoxMessage.PickedItems({ values: picked });
+          }
+          return isText(picked) ? SelectBoxMessage.PickedItems({ values: [picked] }) : undefined;
+        },
         Settled: constUndefined,
       },
       view: (select) => {
@@ -93,10 +107,13 @@ export const ChoiceSelect = Html.component({
               value: item.value,
             })
             .children(
-              h.span.class("col-start-1").children(item.value === value ? Tick(h) : null),
-              select
-                .itemText(h.div.class("wrap-anywhere col-start-2 min-w-0"))
-                .children(h.span.class("truncate").style(indent(item.depth)).children(item.label)),
+              h.span.class("col-start-1").children(value.includes(item.value) ? Tick(h) : null),
+              select.itemText(h.div.class("wrap-anywhere col-start-2 min-w-0")).children(
+                h.span
+                  .class(multiple ? "" : "truncate")
+                  .style(indent(item.depth))
+                  .children(item.label),
+              ),
             );
 
         return h.div.class("contents").children(
@@ -109,10 +126,10 @@ export const ChoiceSelect = Html.component({
                 ? select
                     .value(
                       h.span.class(
-                        cn("flex-1 truncate", value === null && "text-muted-foreground"),
+                        cn("flex-1 truncate", value.length === 0 && "text-muted-foreground"),
                       ),
                     )
-                    .children(value === null ? (placeholder ?? "") : null)
+                    .children(value.length === 0 || multiple ? (placeholder ?? "") : null)
                 : h.span.class(cn("flex-1 truncate", shown.class)).children(shown.text),
               select
                 .icon(h.span)
@@ -165,120 +182,54 @@ export const ChoiceSelect = Html.component({
   },
 });
 
-const isTexts = Schema.is(Schema.Array(Schema.String));
+type Look = typeof LookSchema.Type;
 
-const ChoicesSelectMessage = UiSchema.TaggedEnum({
-  RequestedOpen: {},
-  RequestedClose: {},
-  PickedItems: { values: Schema.Array(Schema.String) },
-});
+interface ChoiceSelectOptions<M, V extends string> extends Look {
+  readonly key?: string;
+  readonly items: readonly (Choice & { readonly value: V })[];
+  readonly leading?: Choice & { readonly value: V };
+  readonly value: string | null;
+  readonly onPick: (value: V) => M | undefined;
+}
 
-export const ChoicesSelectEvents = UiSchema.TaggedEnum({
-  Picked: { values: Schema.Array(Schema.String) },
-});
+export const ChoiceSelect = <M, V extends string>(
+  h: Html.H<M>,
+  { items, key, leading, onPick, value, ...rest }: ChoiceSelectOptions<M, V>,
+) =>
+  SelectBox(h, {
+    key,
+    props: { ...rest, items, leading, multiple: false, value: value === null ? [] : [value] },
+    onEmit: {
+      Picked: ({ values }) => {
+        const picked = [...(leading === undefined ? [] : [leading]), ...items].find((item) =>
+          values.includes(item.value),
+        );
+        return picked === undefined ? undefined : onPick(picked.value);
+      },
+    },
+  });
+
+interface ChoicesSelectOptions<M> extends Pick<Look, "class" | "label"> {
+  readonly key: string;
+  readonly items: readonly Choice[];
+  readonly value: readonly string[];
+  readonly none: string;
+  readonly onPick: (values: readonly string[]) => M;
+}
 
 const NAMED = 2;
 
-export const ChoicesSelect = Html.component({
-  name: "ChoicesSelect",
-  props: Schema.Struct({
-    items: Schema.Array(ChoiceSchema),
-    value: Schema.Array(Schema.String),
-    label: Schema.String,
-    none: Schema.String,
-    class: Schema.optional(Schema.String),
-  }),
-  model: Schema.Struct({ open: Schema.Boolean }),
-  message: ChoicesSelectMessage,
-  events: ChoicesSelectEvents,
-  restore: false,
-}).make({
-  init: () => ({ open: false }),
-  update: {
-    RequestedOpen: ($) => $.evolve({ open: true }),
-    RequestedClose: ($) => $.evolve({ open: false }),
-    PickedItems: ($, { values }) => $.emit(ChoicesSelectEvents.Picked({ values })),
-  },
-  view: (h, model) => {
-    const { items, label, none, value } = h.props;
-    const shown = () => {
-      if (value.length === 0) {
-        return none;
-      }
-      return value.length > NAMED
-        ? `${value.length} selected`
-        : value.map((each) => labelOf(items, each) ?? each).join(", ");
-    };
-
-    return KitSelect(h, {
-      props: {
-        open: model.open,
-        multiple: true,
-        value,
-        items: items.map((item) => ({ value: item.value, label: item.label })),
-        sideOffset: 4,
-      },
-      onEmit: {
-        RequestedOpen: () => ChoicesSelectMessage.RequestedOpen(),
-        RequestedClose: () => ChoicesSelectMessage.RequestedClose(),
-        Picked: (event) =>
-          isTexts(event.value)
-            ? ChoicesSelectMessage.PickedItems({ values: event.value })
-            : undefined,
-        Settled: constUndefined,
-      },
-      view: (select) =>
-        h.div.class("contents").children(
-          select
-            .trigger(h.button.class(cn(TRIGGER, h.props.class)))
-            .attrs({ "aria-label": label, "data-slot": "select-trigger" })
-            .children(
-              select
-                .value(
-                  h.span.class(
-                    cn("flex-1 truncate", value.length === 0 && "text-muted-foreground"),
-                  ),
-                )
-                .children(shown()),
-              select
-                .icon(h.span)
-                .children(Icon(h, ChevronsUpDown, "-me-1 size-4.5 opacity-80 sm:size-4")),
-            ),
-          select.positioner(h.div.class(layerClass("select-none"))).children(
-            select
-              .popup(
-                h.div.class(
-                  "origin-(--transform-origin) overflow-visible! text-foreground outline-none",
-                ),
-              )
-              .attr("data-slot", "select-popup")
-              .children(
-                select.scrollUpArrow({ element: ScrollArrow(h, "up") }) ?? null,
-                select.scrollDownArrow({ element: ScrollArrow(h, "down") }) ?? null,
-                h.div.class(cn(PANEL, "h-full min-w-(--anchor-width)")).children(
-                  select.list(ScrollArea(h, { class: "max-h-(--available-height)" })).children(
-                    h.div.class("p-1").children(
-                      items.map((item) =>
-                        select
-                          .item({
-                            element: h.div.class(ITEM).attr("data-slot", "select-item"),
-                            value: item.value,
-                          })
-                          .children(
-                            h.span
-                              .class("col-start-1")
-                              .children(value.includes(item.value) ? Tick(h) : null),
-                            select
-                              .itemText(h.div.class("wrap-anywhere col-start-2 min-w-0"))
-                              .children(h.span.style(indent(item.depth)).children(item.label)),
-                          ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ),
-        ),
-    });
-  },
-});
+export const ChoicesSelect = <M>(
+  h: Html.H<M>,
+  { items, key, none, onPick, value, ...rest }: ChoicesSelectOptions<M>,
+) => {
+  const names =
+    value.length > NAMED
+      ? `${value.length} selected`
+      : value.map((each) => labelOf(items, each) ?? each).join(", ");
+  return SelectBox(h, {
+    key,
+    props: { ...rest, items, value, multiple: true, placeholder: names === "" ? none : names },
+    onEmit: { Picked: ({ values }) => onPick(values) },
+  });
+};

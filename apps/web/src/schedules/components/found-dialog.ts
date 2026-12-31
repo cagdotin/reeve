@@ -77,6 +77,7 @@ export const FoundDialog = <M>(h: Html.H<M>, options: FoundDialogOptions<M>) => 
             .class("divide-y rounded-lg border")
             .children(found.map((each) => FoundRow(h, each, options))),
     ],
+    leave: null,
     footer: [
       hidden === 0
         ? null

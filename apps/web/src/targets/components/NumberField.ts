@@ -1,8 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { TextField } from "@reeve/ui/field";
 import { OpenBook } from "#books/components/OpenBook";
 import { readField, showField } from "../field-text.ts";
 
@@ -50,20 +49,18 @@ export const NumberField = Html.component({
     const { description, kind, label, min = 1, value } = h.props;
     const { book } = h.reads;
     const text = typed ?? showField(book, kind, value);
-    return LabeledField(
+    return TextField(
       h,
       label,
-      (id) =>
-        TextInput(h, {
-          id,
-          value: text,
-          inputMode: kind === "count" ? "numeric" : "decimal",
-          invalid: readField(book, { kind, min }, text) === null,
-          selectsOnFocus: kind === "money",
-          class: kind === "money" ? "tabular-nums" : "",
-          onUpdate: (next) => NumberFieldMessage.UpdatedText({ text: next }),
-          onLeave: NumberFieldMessage.LeftField(),
-        }),
+      {
+        value: text,
+        inputMode: kind === "count" ? "numeric" : "decimal",
+        invalid: readField(book, { kind, min }, text) === null,
+        selectsOnFocus: kind === "money",
+        class: kind === "money" ? "tabular-nums" : "",
+        onUpdate: (next) => NumberFieldMessage.UpdatedText({ text: next }),
+        onLeave: NumberFieldMessage.LeftField(),
+      },
       description === undefined
         ? null
         : h.p.class("text-muted-foreground text-xs").children(description),

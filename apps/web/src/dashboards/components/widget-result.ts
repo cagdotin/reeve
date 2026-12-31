@@ -1,11 +1,11 @@
-import { Option, Schema } from "effect";
+import { Option, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { RotateCw } from "@reeve/ui/icons";
-import { describeFailure } from "#api/failure";
+import { failureOf } from "#shell/components/Page";
 import type { Loaded } from "#shell/components/Page";
 
 export const TargetSchema = Schema.Struct({ href: Schema.String, label: Schema.String });
@@ -44,9 +44,7 @@ interface WidgetResultOptions<M, A, R> {
   readonly result: Loaded<A>;
   readonly target: Target | null;
   readonly onRetry: M;
-  readonly isEmpty?: (value: A) => boolean;
-  readonly empty?: string;
-  readonly children: (value: A) => View.Children<M, R>;
+  readonly children: (value: A) => View.Children<M, R> | string;
 }
 
 const LINKED =
@@ -58,27 +56,23 @@ export const WidgetResult = <M, A, R = never>(
 ) => {
   const { onRetry, result, target } = options;
   const value = AsyncResult.value(result);
-  const failure = AsyncResult.isFailure(result) ? AsyncResult.error(result) : Option.none();
+  const failure = failureOf(result);
   if (Option.isNone(value)) {
     return h.div.class("contents").children(
       Option.isNone(failure)
         ? WidgetLoading(h)
         : WidgetNote(h, {
             title: "This widget could not be loaded.",
-            detail: describeFailure(failure.value).message,
+            detail: failure.value.message,
             action: Retry(h, onRetry),
           }),
     );
   }
 
-  const content =
-    options.isEmpty?.(value.value) === true
-      ? [
-          h.p
-            .class("flex flex-1 items-center text-xs text-muted-foreground")
-            .children(options.empty ?? "Nothing to show yet."),
-        ]
-      : options.children(value.value);
+  const answered = options.children(value.value);
+  const content = Predicate.isString(answered)
+    ? [h.p.class("flex flex-1 items-center text-xs text-muted-foreground").children(answered)]
+    : answered;
 
   return h.div
     .class("contents")

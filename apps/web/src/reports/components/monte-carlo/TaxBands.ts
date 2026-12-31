@@ -1,16 +1,12 @@
 import type { Html } from "effect/ui/html";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { TAX_MODELS } from "../../monte-carlo/choices.ts";
 import { PlanEdit, sortedBands } from "../../monte-carlo/plan.ts";
 import type { Plan } from "../../monte-carlo/plan.ts";
 import { AddButton, EntryTable, MoneyInput, PercentInput, RemoveButton } from "./plan-parts.ts";
 import type { PlanOptions } from "./plan-parts.ts";
 
-const COLUMNS = [
-  { key: "from", label: "Income from" },
-  { key: "rate", label: "Taxed at (%)" },
-  { key: "remove", label: "" },
-];
+const COLUMNS = ["Income from", "Taxed at (%)", ""];
 
 const FLAT =
   "Each pot's withdrawals are taxed at its own rate, set on the Investment pots tab; each income stream at the rate set on the Income tab.";

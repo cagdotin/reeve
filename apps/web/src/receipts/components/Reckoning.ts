@@ -6,19 +6,15 @@ import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck } from "@reeve/ui/icons";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
+import { AddAdjustment } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { PageAlert } from "#shell/components/PageAlert";
-import { notifyFailure } from "#toasts/services/Notify";
-import { AddAdjustment } from "../services/AddAdjustment.ts";
 import { Adjustments } from "./Adjustments.ts";
 
 const ReckoningMessage = UiSchema.TaggedEnum({
   ClickedBalance: {},
-  FailedBalance: FailureSchema.fields,
 });
 
 const ReckoningDefinition = Html.component({
@@ -69,9 +65,8 @@ export const Reckoning = ReckoningDefinition.make({
             amount: $.props.status.difference,
             description: "Difference",
           },
-        }).pipe(Command.match(reported(ReckoningMessage.FailedBalance))),
+        }).pipe(Command.asNoop),
       ),
-    FailedBalance: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { receipt, status } = h.props;

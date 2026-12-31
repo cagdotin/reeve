@@ -1,19 +1,23 @@
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChartLegend } from "@reeve/ui/charts/parts";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { writeTo } from "#api/book-data";
+import { CalendarReport as CalendarQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import {
+  ReportProps,
+  definitionOf,
+  explorationOf,
+  scopedInput,
+  shellProps,
+} from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf } from "../frames.ts";
 import { calendarFrame, calendarInput } from "../inputs.ts";
-import { CalendarReport as CalendarQuery } from "../queries/CalendarReport.ts";
-import { ListTransactions } from "#register/queries/ListTransactions";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { CalendarSettings } from "../settings.ts";
 import type { CalendarMeta } from "../settings.ts";
@@ -25,6 +29,7 @@ import { ReportShell } from "./ReportShell.ts";
 
 const calendarSpec: ReportSpec<CalendarMeta> = {
   title: "Calendar",
+  type: "calendar",
   schema: CalendarSettings,
   defaults: () => ({ timeFrame: calendarFrame() }),
   held: (definition) => (definition.type === "calendar" ? definition.settings : null),
@@ -47,17 +52,14 @@ export const CalendarReport = Html.component({
   queries: {
     report: {
       query: CalendarQuery,
-      args: ({ props, reads }) => {
-        const { scope, settings } = explorationOf(calendarSpec, props);
-        return writeTo(reads.book, { ...calendarInput(settings), scope });
-      },
+      args: ({ props, reads }) =>
+        writeTo(reads.book, scopedInput(calendarSpec, props, calendarInput)),
     },
   },
 }).make({
   init: () => ({ day: null }),
   update: {
-    Changed: ($, { change }) =>
-      $.run(explore($.props.route, explorationOf(calendarSpec, $.props), change)),
+    Changed: ($, { change }) => $.run(exploring(calendarSpec, $.props, change)),
     PickedDay: ($, { day }) => $.evolve({ day }),
     ClosedDay: ($) => $.evolve({ day: null }),
   },
@@ -65,15 +67,10 @@ export const CalendarReport = Html.component({
     const { book } = h.reads;
     const { report } = h.queries;
     const exploration = explorationOf(calendarSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "calendar",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("calendar", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           RangePicker(h, {
@@ -129,11 +126,4 @@ export const CalendarReport = Html.component({
   },
 });
 
-export const CalendarPage = reportPage({
-  name: "CalendarPage",
-  title: calendarSpec.title,
-  type: "calendar",
-  report: (h, placed) => CalendarReport(h, placed),
-}).pipe(
-  Component.provide(Layer.mergeAll(reportLayer, CalendarQuery.layer, ListTransactions.layer)),
-);
+export const CalendarPage = reportPage(calendarSpec, CalendarReport);

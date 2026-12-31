@@ -1,11 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Story } from "effect/ui/testing";
+import { DeleteTransactions, MergeTransactions } from "#api/operations";
 import { book, transaction } from "#testing/fixtures";
 import type { Deletion } from "../deletion.ts";
-import { DeleteTransactions } from "../services/DeleteTransactions.ts";
 import { InspectDeletion } from "../services/InspectDeletion.ts";
-import { MergeTransactions } from "../services/MergeTransactions.ts";
 import { DeletionPrompt, DeletionPromptEvents, DeletionPromptMessage } from "./DeletionPrompt.ts";
 
 const plain: Deletion = { ids: ["a"], reconciled: 0, fromBank: 0, gaps: [], copy: null };

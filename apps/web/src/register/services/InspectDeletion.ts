@@ -2,7 +2,8 @@ import type { Transaction } from "@reeve/contract";
 import { addDays } from "@reeve/contract/rules";
 import { Effect, Schema } from "effect";
 import { Command } from "effect/ui";
-import { requestFailed, RequestFailed } from "#api/request-failed";
+import { Toaster } from "@reeve/ui/toasts";
+import { orNoop, orToast } from "#api/operation";
 import { ReeveClient } from "#api/services/ReeveClient";
 import { bankLines, COPY_DAYS, copyOf, DeletionSchema, deletionOf } from "../deletion.ts";
 import type { BankLine } from "../deletion.ts";
@@ -13,13 +14,13 @@ export class InspectDeletion extends Command.Service<InspectDeletion>()(
   "register/InspectDeletion",
   {
     args: { book: Schema.String, ids: Schema.Array(Schema.String) },
-    success: DeletionSchema,
-    error: RequestFailed,
+    success: orNoop(DeletionSchema),
   },
 ) {
   static readonly layer = this.toLayer(
     Effect.gen(function* inspectDeletion() {
       const { operations } = yield* ReeveClient;
+      const toaster = yield* Toaster;
       const read = (book: string, ids: readonly string[]) =>
         Effect.forEach(ids, (id) => operations.get_transaction({ params: { book, id } }), {
           concurrency: AT_ONCE,
@@ -64,7 +65,7 @@ export class InspectDeletion extends Command.Service<InspectDeletion>()(
         const lines = bankLines(transactions, links);
         return deletionOf(transactions, lines, yield* findCopy(book, lines, transactions));
       });
-      return ({ book, ids }) => inspect(book, ids).pipe(Effect.mapError(requestFailed));
+      return ({ book, ids }) => inspect(book, ids).pipe(orToast(toaster));
     }),
   );
 }

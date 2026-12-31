@@ -11,14 +11,15 @@ import { seriesColor } from "@reeve/ui/charts/theme";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck, Split } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { writeAt } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
+import { TryApplyReceipt, SplitPreview as SplitPreviewQuery } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
+import { failureOf } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
-import { SplitPreview as SplitPreviewQuery } from "../queries/SplitPreview.ts";
-import { ApplyReceipt } from "../services/ApplyReceipt.ts";
 
 const SplitPreviewMessage = UiSchema.TaggedEnum({
   ClickedApply: {},
@@ -55,7 +56,7 @@ const SplitPreviewDefinition = Html.component({
 const HINT = "text-xs text-muted-foreground";
 
 const ApplyButton = SplitPreviewDefinition.fragment((h, variant: "default" | "outline") =>
-  Button(h, { variant, class: "justify-self-start", loading: h.isRunning(ApplyReceipt) })
+  Button(h, { variant, class: "justify-self-start", loading: h.isRunning(TryApplyReceipt) })
     .on("click", SplitPreviewMessage.ClickedApply())
     .children(Icon(h, Split), "Apply to transaction"),
 );
@@ -119,10 +120,9 @@ export const SplitPreview = SplitPreviewDefinition.make({
   update: {
     ClickedApply: ($) =>
       $.evolve({ refused: null }).run(
-        ApplyReceipt.make({
-          params: { book: $.reads.book.id, id: $.props.receipt },
-          payload: { transaction: $.props.payment.transactionId },
-        }).pipe(
+        TryApplyReceipt.make(
+          writeAt($.reads.book, $.props.receipt, { transaction: $.props.payment.transactionId }),
+        ).pipe(
           Command.match({
             onSuccess: () => SplitPreviewMessage.SucceededApply(),
             onFailure: (problem) => SplitPreviewMessage.FailedApply(describeFailure(problem)),
@@ -135,10 +135,8 @@ export const SplitPreview = SplitPreviewDefinition.make({
   view: (h, { refused }) => {
     const { payment, ready, several } = h.props;
     const { preview } = h.queries;
-    const problem = AsyncResult.isFailure(preview)
-      ? Option.map(AsyncResult.error(preview), (failure) => describeFailure(failure).message)
-      : Option.none();
-    const said = ready ? Option.getOrNull(problem) : refused;
+    const problem = failureOf(preview);
+    const said = ready ? (Option.getOrNull(problem)?.message ?? null) : refused;
     return h.div.class("grid gap-2 text-[13px]").children(
       several
         ? h.span

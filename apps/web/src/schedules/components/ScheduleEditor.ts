@@ -7,20 +7,22 @@ import { Button } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { Label } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
-import { inBook, writeTo } from "#api/book-data";
+import { allOfBook, ofBook, writeAt, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
+import {
+  TryCreateSchedule,
+  ListAccounts,
+  ListCategories,
+  PreviewRecurrence,
+  TryUpdateSchedule,
+} from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { PaneActions } from "#pane/form";
 import { previewOf, refusalOf, saveBody, ScheduleFieldsSchema } from "../form.ts";
 import type { ScheduleFields } from "../form.ts";
-import { PreviewRecurrence } from "../queries/PreviewRecurrence.ts";
-import { CreateSchedule } from "../services/CreateSchedule.ts";
-import { UpdateSchedule } from "../services/UpdateSchedule.ts";
 import { DatesPreview } from "./dates-preview.ts";
 import {
   AccountLine,
@@ -68,11 +70,8 @@ const ScheduleEditorDefinition = Html.component({
     },
   },
   queries: {
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    accounts: { query: ListAccounts, args: allOfBook },
+    categories: { query: ListCategories, args: ofBook },
     preview: {
       query: PreviewRecurrence,
       args: ({ model, reads }) => {
@@ -99,10 +98,8 @@ const save = ($: Parameters<typeof handles>[0]) => {
   const { schedule } = $.props;
   return $.send(Pane, PaneMessage.StartedSave()).run(
     schedule === null
-      ? CreateSchedule.make(writeTo(book, payload)).pipe(Command.match(outcome))
-      : UpdateSchedule.make({ params: { book: book.id, id: schedule }, payload }).pipe(
-          Command.match(outcome),
-        ),
+      ? TryCreateSchedule.make(writeTo(book, payload)).pipe(Command.match(outcome))
+      : TryUpdateSchedule.make(writeAt(book, schedule, payload)).pipe(Command.match(outcome)),
   );
 };
 

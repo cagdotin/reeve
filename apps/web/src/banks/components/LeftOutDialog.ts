@@ -1,21 +1,17 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { DismissedImports, RestoreDismissedImports } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { isLoaded } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
-import { DismissedImports } from "../queries/DismissedImports.ts";
-import { RestoreDismissedImports } from "../services/RestoreDismissedImports.ts";
 
 const LeftOutDialogMessage = UiSchema.TaggedEnum({
   ClickedRestore: { importedId: Schema.String },
-  FailedRestore: FailureSchema.fields,
   Closed: {},
 });
 
@@ -46,14 +42,8 @@ export const LeftOutDialog = Html.component({
       $.run(
         RestoreDismissedImports.make(
           writeTo($.reads.book, { account: $.props.account, importedIds: [importedId] }),
-        ).pipe(
-          Command.match({
-            onSuccess: () => Component.noop,
-            onFailure: (problem) => LeftOutDialogMessage.FailedRestore(describeFailure(problem)),
-          }),
-        ),
+        ).pipe(Command.asNoop),
       ),
-    FailedRestore: ($, problem) => $.run(notifyFailure(problem)),
     Closed: ($) => $.emit(LeftOutDialogEvents.Closed()),
   },
   view: (h) => {
@@ -83,11 +73,7 @@ export const LeftOutDialog = Html.component({
             ),
         ),
       ],
-      footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", LeftOutDialogMessage.Closed())
-          .children("Close"),
-      ],
+      leave: "Close",
     });
   },
 });

@@ -1,12 +1,10 @@
 import type { Book } from "@reeve/contract";
 import type { CrossoverReport } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
-import { CartesianChart } from "@reeve/ui/charts/cartesian";
-import { seriesRows, TooltipCard } from "@reeve/ui/charts/parts";
 import type { LineSeries } from "@reeve/ui/charts/series";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { intervalLabel } from "../../labels.ts";
-import { GraphFrame, inFull, MONEY_AXIS } from "./look.ts";
+import { MoneyGraph } from "./look.ts";
 import type { GraphLook } from "./look.ts";
 
 interface CrossoverGraphOptions extends GraphLook {
@@ -60,44 +58,33 @@ const crossoverSeries = ({ points }: CrossoverReport): readonly LineSeries[] => 
 };
 
 export const CrossoverGraph = <M>(h: Html.H<M>, options: CrossoverGraphOptions) => {
-  const { book, busy, compact = false, report } = options;
+  const { compact = false, report } = options;
   const { crossoverMonth, points } = report;
   const labels = points.map(({ month }) => intervalLabel(month));
   const series = crossoverSeries(report);
   const named = compact ? series.filter(({ dash }) => dash === undefined) : series;
   const met = points.findIndex(({ month }) => month === crossoverMonth);
-  return GraphFrame(
-    h,
-    options,
-    [
+  return MoneyGraph(h, {
+    ...options,
+    label: "Crossover",
+    slots: labels,
+    legend: [
       { label: "Investment income", color: seriesColor(0), mark: "line" },
       { label: "Expenses", color: CHROME.out, mark: "line" },
       { label: "Projection", color: CHROME.tick, mark: "dashed" },
     ],
-    CartesianChart(h, {
-      key: "crossover",
-      label: "Crossover",
-      busy,
-      compact,
-      slots: { labels },
-      values: MONEY_AXIS,
-      series,
-      marks:
-        met === -1
-          ? []
-          : [
-              {
-                at: "slot",
-                slot: met,
-                color: CHROME.tick,
-                ...(!compact && { label: "Crossover" }),
-              },
-            ],
-      tooltip: (index) =>
-        TooltipCard(h, {
-          title: labels[index] ?? "",
-          rows: seriesRows(named, index, inFull(book)),
-        }),
-    }),
-  );
+    series,
+    marks:
+      met === -1
+        ? []
+        : [
+            {
+              at: "slot",
+              slot: met,
+              color: CHROME.tick,
+              ...(!compact && { label: "Crossover" }),
+            },
+          ],
+    told: named,
+  });
 };

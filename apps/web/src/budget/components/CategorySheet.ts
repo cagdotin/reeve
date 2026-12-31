@@ -6,7 +6,7 @@ import { monthName } from "@reeve/contract/targets";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type { View } from "effect/ui";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
@@ -18,23 +18,19 @@ import { TextInput } from "@reeve/ui/input";
 import { Spinner } from "@reeve/ui/spinner";
 import { Switch } from "@reeve/ui/switch";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { ListTransactions, SetBudget } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, parseMoney } from "#books/format";
-import { notifyFailure } from "#toasts/services/Notify";
 import { TransactionList } from "#register/components/transaction-list";
-import { ListTransactions } from "#register/queries/ListTransactions";
 import { BudgetAskSchema } from "../ask.ts";
 import { balanceMoves, rollover } from "../menus.ts";
-import { SetBudget } from "../services/SetBudget.ts";
 import { BalancePill } from "./BalancePill.ts";
 
 const CategorySheetMessage = UiSchema.TaggedEnum({
   UpdatedBudgeted: { text: Schema.String },
   SubmittedBudgeted: {},
   ChangedBudgeted: {},
-  FailedBudget: FailureSchema.fields,
   Asked: { ask: BudgetAskSchema },
   ToggledRollover: {},
   Closed: {},
@@ -273,17 +269,10 @@ export const CategorySheet = CategorySheetDefinition.make({
               SetBudget.make({
                 params: { book: $.reads.book.id, month, category: category.id },
                 payload: { amount },
-              }).pipe(
-                Command.match({
-                  onSuccess: () => Component.noop,
-                  onFailure: (problem) =>
-                    CategorySheetMessage.FailedBudget(describeFailure(problem)),
-                }),
-              ),
+              }).pipe(Command.asNoop),
             );
       },
       ChangedBudgeted: () => $.evolve({ typed: null }),
-      FailedBudget: (problem) => $.run(notifyFailure(problem)),
       Asked: ({ ask }) =>
         $.emit(CategorySheetEvents.Closed()).emit(CategorySheetEvents.Asked({ ask })),
       ToggledRollover: () => $.emit(CategorySheetEvents.Asked({ ask: rollover($.props) })),

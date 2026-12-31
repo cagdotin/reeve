@@ -7,15 +7,12 @@ import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { LabeledField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { allOfBook, ofBook, writeAt } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { CloseAccount, ListAccounts, ListCategories } from "#api/operations";
+import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { CategorySelect } from "#categories/components/CategorySelect";
-import { ListCategories } from "#categories/queries/ListCategories";
-import { Money } from "#books/components/Money";
-import { notifyFailure } from "#toasts/services/Notify";
-import { ListAccounts } from "../queries/ListAccounts.ts";
-import { CloseAccount } from "../services/CloseAccount.ts";
 
 const DestinationSchema = UiSchema.TaggedEnum({
   Account: { id: Schema.String },
@@ -27,7 +24,6 @@ const CloseDialogMessage = UiSchema.TaggedEnum({
   PickedCategory: { category: Schema.NullOr(Schema.String) },
   ClickedClose: {},
   Closed: {},
-  FailedClose: FailureSchema.fields,
 });
 
 export const CloseDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -44,11 +40,8 @@ export const CloseDialog = Html.component({
   events: CloseDialogEvents,
   reads: { book: OpenBook },
   queries: {
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    accounts: { query: ListAccounts, args: allOfBook },
+    categories: { query: ListCategories, args: ofBook },
   },
 }).make({
   init: () => ({ destination: null }),
@@ -70,19 +63,12 @@ export const CloseDialog = Html.component({
             });
 
       return $.run(
-        CloseAccount.make({
-          params: { book: $.reads.book.id, id: $.props.account.id },
-          payload,
-        }).pipe(
-          Command.match({
-            onSuccess: () => CloseDialogMessage.Closed(),
-            onFailure: (problem) => CloseDialogMessage.FailedClose(describeFailure(problem)),
-          }),
+        CloseAccount.make(writeAt($.reads.book, $.props.account.id, payload)).pipe(
+          Command.map(whenDone(() => CloseDialogMessage.Closed())),
         ),
       );
     },
     Closed: ($) => $.emit(CloseDialogEvents.Closed()),
-    FailedClose: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { destination }) => {
     const { account } = h.props;
@@ -127,13 +113,11 @@ export const CloseDialog = Html.component({
         LabeledField(h, "Transfer the balance to", () =>
           ChoiceSelect(h, {
             key: "account",
-            props: {
-              label: "Transfer the balance to",
-              placeholder: "Choose an account",
-              items: others.map(({ id, name }) => ({ value: id, label: name })),
-              value: isAccount(destination) ? destination.id : null,
-            },
-            onEmit: { Picked: ({ value }) => CloseDialogMessage.PickedAccount({ account: value }) },
+            label: "Transfer the balance to",
+            placeholder: "Choose an account",
+            items: others.map(({ id, name }) => ({ value: id, label: name })),
+            value: isAccount(destination) ? destination.id : null,
+            onPick: (value) => CloseDialogMessage.PickedAccount({ account: value }),
           }),
         ),
         !account.onBudget || groups === null

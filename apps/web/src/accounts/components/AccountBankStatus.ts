@@ -8,13 +8,14 @@ import { Button, ButtonLink } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { RefreshCw } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { ofBook } from "#api/book-data";
+import { BankStatus } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { AppRoute } from "#routes";
 import { PageAlert } from "#shell/components/PageAlert";
 import { bankProblem } from "../bank-problem.ts";
 import { bankDifference, lastFetched } from "../bank.ts";
-import { BankStatus } from "../queries/BankStatus.ts";
 import { FetchFromBank } from "../services/FetchFromBank.ts";
 
 const AccountBankStatusMessage = UiSchema.TaggedEnum({ ClickedFetch: {} });
@@ -50,7 +51,7 @@ export const AccountBankStatus = Html.component({
   message: AccountBankStatusMessage,
   reads: { book: OpenBook },
   queries: {
-    banks: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    banks: { query: BankStatus, args: ofBook },
   },
 }).make({
   init: () => null,

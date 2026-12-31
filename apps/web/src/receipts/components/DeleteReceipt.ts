@@ -3,18 +3,16 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { DeleteReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deleteConsequences, DeleteTargetSchema } from "../deletion.ts";
-import { DeleteReceipt } from "../services/DeleteReceipt.ts";
 
 const DeleteReceiptMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
   SucceededDelete: {},
-  FailedDelete: FailureSchema.fields,
 });
 
 export const DeleteReceiptEvents = UiSchema.TaggedEnum({ Closed: {}, Deleted: {} });
@@ -32,15 +30,11 @@ export const DeleteReceiptDialog = Html.component({
     ClickedDelete: ($) =>
       $.run(
         DeleteReceipt.make({ params: { book: $.reads.book.id, id: $.props.target.id } }).pipe(
-          Command.match({
-            onSuccess: () => DeleteReceiptMessage.SucceededDelete(),
-            onFailure: (problem) => DeleteReceiptMessage.FailedDelete(describeFailure(problem)),
-          }),
+          Command.map(whenDone(() => DeleteReceiptMessage.SucceededDelete())),
         ),
       ),
     Closed: ($) => $.emit(DeleteReceiptEvents.Closed()),
     SucceededDelete: ($) => $.emit(DeleteReceiptEvents.Deleted()),
-    FailedDelete: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { target } = h.props;
@@ -54,9 +48,6 @@ export const DeleteReceiptDialog = Html.component({
         .children(deleteConsequences(target).map((line) => h.span.key(line).children(line))),
       onClose: DeleteReceiptMessage.Closed(),
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteReceiptMessage.Closed())
-          .children("Cancel"),
         Button(h, { variant: "destructive", loading: h.isRunning(DeleteReceipt) })
           .on("click", DeleteReceiptMessage.ClickedDelete())
           .children("Delete receipt"),

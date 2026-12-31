@@ -14,8 +14,9 @@ import { ArrowLeft, Check, Plus, Split, Trash2, X } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { Picker } from "@reeve/ui/picker";
 import { TextArea } from "@reeve/ui/textarea";
-import { writeTo } from "#api/book-data";
+import { writeAt, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
+import { TryCreateTransaction, TryUpdateTransaction } from "#api/operations";
 import { money } from "#books/format";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
@@ -49,9 +50,7 @@ import {
 } from "../entry.ts";
 import type { EntryDraft, Line } from "../entry.ts";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
-import { CreateTransaction } from "../services/CreateTransaction.ts";
 import { SubmitKey } from "../services/SubmitKey.ts";
-import { UpdateTransaction } from "../services/UpdateTransaction.ts";
 import { EntryDetails } from "./EntryDetails.ts";
 
 export const EntryEditorMessage = UiSchema.TaggedEnum({
@@ -236,15 +235,14 @@ export const EntryEditor = EntryEditorDefinition.make({
         const saving = $.send(Pane, PaneMessage.StartedSave());
         return row === null
           ? saving.run(
-              CreateTransaction.make(writeTo(book, createInput(plan.value))).pipe(
+              TryCreateTransaction.make(writeTo(book, createInput(plan.value))).pipe(
                 Command.match(saved),
               ),
             )
           : saving.run(
-              UpdateTransaction.make({
-                params: { book: book.id, id: row.transactionId },
-                payload: updateInput(plan.value),
-              }).pipe(Command.match(saved)),
+              TryUpdateTransaction.make(
+                writeAt(book, row.transactionId, updateInput(plan.value)),
+              ).pipe(Command.match(saved)),
             );
       },
       ClickedCancel: () => $.send(Pane, PaneMessage.CancelledEditor()),

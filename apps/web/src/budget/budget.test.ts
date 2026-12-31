@@ -1,18 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as fc from "fast-check";
+import { toggled } from "#components/insights";
 import { lineOf } from "#register/phone-line";
 import { book, budgetCell, budgetMonth, category, categoryGroup } from "#testing/fixtures";
 import { AmountRequestSchema, amountForm, amountWrite } from "./amounts.ts";
 import { categoryActions, groupActions } from "./card-actions.ts";
 import { categoryFigure, figureLead, figureNote, figureTitle, groupFigure } from "./figure.ts";
-import {
-  everythingFolded,
-  isAnyFolded,
-  readFolded,
-  toggledId,
-  UNFOLDED,
-  writeFolded,
-} from "./folding.ts";
+import { everythingFolded, isAnyFolded, readFolded, UNFOLDED, writeFolded } from "./folding.ts";
 import { balanceMenu, monthMenu, toBudgetMenu } from "./menus.ts";
 import { monthsLabel, reachOf, savedMonthCount, targetMonth } from "./months.ts";
 import { categoryLine } from "./phone.ts";
@@ -68,7 +62,7 @@ describe("folding", () => {
   });
 
   it("toggles one row, and folds or unfolds everything", () => {
-    expect(toggledId(toggledId([], "a"), "a")).toStrictEqual([]);
+    expect(toggled(toggled([], "a"), "a")).toStrictEqual([]);
     expect(everythingFolded([usual])).toStrictEqual({
       groups: ["usual"],
       rows: ["food", "snacks"],

@@ -3,12 +3,12 @@ import { Effect } from "effect";
 import { HttpApiClientError } from "effect/http-api";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
+import { TryUpdateSchedule } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { book, pane, scheduleActivity } from "#testing/fixtures";
 import { openedFields } from "../form.ts";
-import { UpdateSchedule } from "../services/UpdateSchedule.ts";
 import { ScheduleEditor } from "./ScheduleEditor.ts";
 
 const rent = scheduleActivity("Rent", {
@@ -64,7 +64,7 @@ describe("ScheduleEditor", () => {
           .click(save)
           .sent(Pane, PaneMessage.StartedSave())
           .expectExact(
-            UpdateSchedule.make({
+            TryUpdateSchedule.make({
               params: { book: "b1", id: "Rent" },
               payload: {
                 name: "Rent",
@@ -86,7 +86,7 @@ describe("ScheduleEditor", () => {
             }),
           )
           .fail(
-            UpdateSchedule,
+            TryUpdateSchedule,
             new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }),
           )
           .sent(Pane, PaneMessage.FailedSave({ message: "Can't reach reeve" }));

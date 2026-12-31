@@ -3,10 +3,9 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { inBook } from "#api/book-data";
+import { allOfBook } from "#api/book-data";
+import { GetCategoryTargets, ListSchedules } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListSchedules } from "#schedules/queries/ListSchedules";
-import { GetCategoryTargets } from "../queries/GetCategoryTargets.ts";
 import { TargetRequestSchema } from "../request.ts";
 import { TargetEditor } from "./TargetEditor.ts";
 
@@ -32,7 +31,7 @@ export const TargetDialog = Html.component({
         params: { book: reads.book.id, category: props.request.category.id },
       }),
     },
-    schedules: { query: ListSchedules, args: ({ reads }) => inBook(reads.book, {}) },
+    schedules: { query: ListSchedules, args: allOfBook },
   },
 }).make({
   init: () => null,

@@ -9,8 +9,14 @@ const repoRoot = new URL("../../../", import.meta.url);
 
 const LocalPlugin = Schema.Union([Schema.String, Schema.Struct({ specifier: Schema.String })]);
 
+const Rules = Schema.Record(Schema.String, Schema.Unknown);
+
 const OxlintConfig = Schema.Struct({
-  default: Schema.Struct({ jsPlugins: Schema.Array(LocalPlugin) }),
+  default: Schema.Struct({
+    jsPlugins: Schema.Array(LocalPlugin),
+    overrides: Schema.Array(Schema.Struct({ rules: Rules })),
+    rules: Rules,
+  }),
 });
 
 const PluginModule = Schema.Struct({
@@ -54,7 +60,15 @@ const loadRegistry = Effect.gen(function* loadRegistry() {
     ),
   );
 
-  return { entries, plugins: plugins.map(({ default: plugin }) => plugin) };
+  const { overrides, rules } = config.default;
+
+  const configured = new Set(
+    [rules, ...overrides.map((override) => override.rules)].flatMap((each) =>
+      Object.entries(each).flatMap(([rule, setting]) => (setting === "off" ? [] : [rule])),
+    ),
+  );
+
+  return { configured, entries, plugins: plugins.map(({ default: plugin }) => plugin) };
 });
 
 const render = (template: string, value: string) =>
@@ -71,6 +85,20 @@ describe("fence messages", () => {
           registry.entries.filter((entry) => entry.plugin === plugin.meta.name),
         ).not.toHaveLength(0);
       }
+    }),
+  );
+
+  it.effect("belong to rules that are switched on, so no rule sits here unused", () =>
+    Effect.gen(function* switchedOn() {
+      const { configured, plugins } = yield* loadRegistry;
+
+      const idle = plugins.flatMap(({ meta, rules }) =>
+        Object.keys(rules).flatMap((rule) =>
+          configured.has(`${meta.name}/${rule}`) ? [] : [`${meta.name}/${rule}`],
+        ),
+      );
+
+      expect(idle).toEqual([]);
     }),
   );
 

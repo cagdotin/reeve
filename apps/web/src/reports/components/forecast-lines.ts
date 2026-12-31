@@ -46,14 +46,12 @@ export const LinesEditor = <M>(
               }),
               ChoicesSelect(h, {
                 key: `${line.id}:accounts`,
-                props: {
-                  label: `${name} accounts`,
-                  none: "All accounts",
-                  class: "w-auto max-w-72 min-w-36",
-                  items: accounts,
-                  value: line.accounts ?? [],
-                },
-                onEmit: { Picked: ({ values }) => replaced(withAccounts(line, values)) },
+                label: `${name} accounts`,
+                none: "All accounts",
+                class: "w-auto max-w-72 min-w-36",
+                items: accounts,
+                value: line.accounts ?? [],
+                onPick: (values) => replaced(withAccounts(line, values)),
               }),
               FilterButton(
                 h,

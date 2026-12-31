@@ -1,38 +1,22 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Console, DateTime, Effect, FileSystem, Path, Schema } from "effect";
+import { Console, Effect, FileSystem, Path, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { chromium } from "playwright-core";
-import type { Browser } from "playwright-core";
+import type { Page } from "playwright-core";
 import { browserPath } from "../packages/e2e/src/browser.ts";
-import colorTokens from "../docs/brand/tokens/colors.json" with { type: "json" };
 import outlineTokens from "./brand-outlines.json" with { type: "json" };
-
-const Colors = Schema.Array(Schema.Struct({ name: Schema.String, hex: Schema.String }));
 
 const Outline = Schema.Struct({ d: Schema.String, width: Schema.Finite });
 
-const Outlines = Schema.Struct({ word: Outline, tagline: Outline }).annotate({
-  description:
-    '"reeve" in Nunito Bold and the tagline in Inter Medium, as outlines at 100 units per em.',
+const Outlines = Schema.Struct({ word: Outline }).annotate({
+  description: '"reeve" in Nunito Bold, as an outline at 100 units per em.',
 });
-
-const colors = Schema.decodeUnknownSync(Colors)(colorTokens);
 
 const outlines = Schema.decodeUnknownSync(Outlines)(outlineTokens);
 
-const colorNamed = (name: string) => {
-  const entry = colors.find((each) => each.name === name);
-  if (entry === undefined) {
-    throw new TypeError(`docs/brand/tokens/colors.json has no color ${name}`);
-  }
-  return entry.hex;
-};
+const FOREST = "#0B3A2E";
 
-const FOREST = colorNamed("Forest");
-
-const PARCHMENT = colorNamed("Parchment");
-
-const SAGE = colorNamed("Sage");
+const PARCHMENT = "#F6F4EB";
 
 const MARK_WIDTH = 632;
 
@@ -77,19 +61,12 @@ const svg = (width: number, height: number, body: string) =>
 
 const mark = (color: string) => svg(MARK_WIDTH, MARK_HEIGHT, markStrokes(color));
 
-type Plate = "light" | "dark";
-
-const plateFill = {
-  light: { fill: PARCHMENT, ink: FOREST },
-  dark: { fill: FOREST, ink: PARCHMENT },
-} as const;
-
-const icon = (plate: Plate, pixels?: number) =>
+const icon = (pixels?: number) =>
   svg(
     1024,
     1024,
-    `<rect width="1024" height="1024" rx="229" fill="${plateFill[plate].fill}"/>
-${placedMark(plateFill[plate].ink, { x: 208, y: 220, scale: 1 }, pixels)}`,
+    `<rect width="1024" height="1024" rx="229" fill="${PARCHMENT}"/>
+${placedMark(FOREST, { x: 208, y: 220, scale: 1 }, pixels)}`,
   );
 
 const macIcon = (pixels?: number) =>
@@ -97,7 +74,7 @@ const macIcon = (pixels?: number) =>
     1024,
     1024,
     `<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/></filter></defs>
-<rect x="100" y="100" width="824" height="824" rx="185" fill="${plateFill.light.fill}" filter="url(#shadow)"/>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="${PARCHMENT}" filter="url(#shadow)"/>
 ${placedMark(FOREST, { x: 256.5, y: 277, scale: 0.81 }, pixels)}`,
   );
 
@@ -120,27 +97,6 @@ const lockup = (color: string) => {
 <path fill="${color}" transform="translate(${MARK_WIDTH + gap} ${baseline}) scale(${scale})" d="${outlines.word.d}"/>`,
   );
 };
-
-const wordmark = (color: string) => {
-  const scale = 4.23;
-  const overshoot = 6;
-  const height = X_HEIGHT * scale;
-  return svg(
-    Math.ceil(outlines.word.width * scale),
-    Math.ceil(height + overshoot * 2),
-    `<path fill="${color}" transform="translate(0 ${height + overshoot}) scale(${scale})" d="${outlines.word.d}"/>`,
-  );
-};
-
-const socialCard = svg(
-  1200,
-  630,
-  `<rect width="1200" height="630" fill="${FOREST}"/>
-<g fill="none" stroke="${SAGE}" stroke-opacity="0.16" stroke-width="2"><path d="M1200 40C1010 150 880 340 830 630"/><path d="M1200 170C1070 260 980 420 950 630"/></g>
-<g transform="translate(110 175) scale(0.273)">${icon("light").replaceAll(/<\/?svg[^>]*>/gu, "")}</g>
-<path fill="${PARCHMENT}" transform="translate(440 322) scale(2.31)" d="${outlines.word.d}"/>
-<path fill="${PARCHMENT}" fill-opacity="0.85" transform="translate(444 392) scale(0.26)" d="${outlines.tagline.d}"/>`,
-);
 
 const ico = (images: readonly { size: number; png: Uint8Array }[]): Uint8Array => {
   const header = Buffer.alloc(6 + images.length * 16);
@@ -169,48 +125,43 @@ class BrandStepFailed extends Schema.TaggedError<BrandStepFailed>()("BrandStepFa
   }
 }
 
-const SIZED_SVG = /width="\d+" height="\d+" viewBox/u;
+const SIZE = /width="\d+" height="\d+"/u;
 
-const render = (browser: Browser, source: string, width: number, height = width) =>
-  Effect.acquireUseRelease(
-    Effect.tryPromise({
-      try: () => browser.newPage({ viewport: { width, height } }),
-      catch: (cause) => new BrandStepFailed({ step: "open a page", cause }),
-    }),
-    (page) =>
-      Effect.tryPromise({
-        try: () =>
-          page.setContent(
-            `<!doctype html><html style="margin:0;background:transparent"><body style="margin:0;background:transparent;width:${width}px;height:${height}px">${source.replace(SIZED_SVG, 'width="100%" height="100%" viewBox')}</body></html>`,
-          ),
-        catch: (cause) => new BrandStepFailed({ step: "lay out a page", cause }),
-      }).pipe(
-        Effect.andThen(
-          Effect.tryPromise({
-            try: () => page.screenshot({ omitBackground: true, type: "png" }),
-            catch: (cause) => new BrandStepFailed({ step: "render a PNG", cause }),
-          }),
-        ),
-      ),
-    (page) => Effect.promise(() => page.close()),
-  );
+const drawn = ({ size, source }: { readonly size: number; readonly source: string }) => {
+  const image = new Image(size, size);
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
 
-const widthOf = (source: string) => Number(/width="(?<width>\d+)"/u.exec(source)?.groups?.width);
+  return image.decode().then(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    canvas.getContext("2d")?.drawImage(image, 0, 0, size, size);
 
-const heightOf = (source: string) =>
-  Number(/height="(?<height>\d+)"/u.exec(source)?.groups?.height);
+    return canvas.toDataURL("image/png");
+  });
+};
+
+const render = (page: Page, source: string, size: number) =>
+  Effect.tryPromise({
+    try: () =>
+      page.evaluate(drawn, {
+        size,
+        source: source.replace(SIZE, `width="${size}" height="${size}"`),
+      }),
+    catch: (cause) => new BrandStepFailed({ step: "render a PNG", cause }),
+  }).pipe(Effect.map((url) => Buffer.from(url.slice(url.indexOf(",") + 1), "base64")));
 
 const generateBrand = Effect.gen(function* generateBrand() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = path.resolve(import.meta.dirname, "..");
-  const brand = path.join(root, "docs/brand");
   const web = path.join(root, "apps/web/public");
   const desktop = path.join(root, "apps/desktop/build");
-  const run = (program: string, args: readonly string[], options?: ChildProcess.CommandOptions) =>
+
+  const run = (program: string, args: readonly string[]) =>
     spawner
-      .exitCode(ChildProcess.make(program, args, options))
+      .exitCode(ChildProcess.make(program, args))
       .pipe(
         Effect.flatMap((status) =>
           status === 0
@@ -220,26 +171,18 @@ const generateBrand = Effect.gen(function* generateBrand() {
               ),
         ),
       );
-  yield* fs.makeDirectory(path.join(brand, "svg"), { recursive: true });
-  yield* fs.makeDirectory(path.join(brand, "png"), { recursive: true });
+
   const svgs = new Map([
-    ["mark.svg", mark(FOREST)],
-    ["mark-parchment.svg", mark(PARCHMENT)],
-    ["logo-light.svg", lockup(FOREST)],
-    ["logo-dark.svg", lockup(PARCHMENT)],
-    ["wordmark.svg", wordmark(FOREST)],
-    ["wordmark-parchment.svg", wordmark(PARCHMENT)],
-    ["icon-light.svg", icon("light")],
-    ["icon-dark.svg", icon("dark")],
-    ["social-card.svg", socialCard],
+    ["docs/logo-light.svg", lockup(FOREST)],
+    ["docs/logo-dark.svg", lockup(PARCHMENT)],
+    ["apps/web/src/shell/components/mark.svg", mark(FOREST)],
+    ["apps/web/public/favicon.svg", icon()],
   ]);
-  for (const [name, source] of svgs) {
-    yield* fs.writeFileString(path.join(brand, "svg", name), source);
+
+  for (const [file, source] of svgs) {
+    yield* fs.writeFileString(path.join(root, file), source);
   }
-  yield* fs.writeFileString(
-    path.join(brand, "tokens/colors.css"),
-    `:root {\n${colors.map((entry) => `  --reeve-${entry.name.toLowerCase()}: ${entry.hex.toLowerCase()};`).join("\n")}\n}\n`,
-  );
+
   const executablePath = yield* browserPath();
   const browser = yield* Effect.acquireRelease(
     Effect.tryPromise({
@@ -248,69 +191,24 @@ const generateBrand = Effect.gen(function* generateBrand() {
     }),
     (launched) => Effect.promise(() => launched.close()),
   );
-  const png = (source: string, width: number, height = width) =>
-    render(browser, source, width, height);
-  const writePng = (file: string, source: string, width: number, height = width) =>
-    png(source, width, height).pipe(Effect.flatMap((bytes) => fs.writeFile(file, bytes)));
-  for (const plate of ["light", "dark"] as const) {
-    for (const size of [16, 32, 64, 128, 256, 512, 1024]) {
-      yield* writePng(
-        path.join(brand, "png", `icon-${plate}-${size}.png`),
-        icon(plate, size),
-        size,
-      );
-    }
-  }
-  yield* writePng(path.join(brand, "png", "mark-1024.png"), mark(FOREST), 1024, 946);
-  yield* writePng(path.join(brand, "png", "mark-parchment-1024.png"), mark(PARCHMENT), 1024, 946);
-  const logoHeight = 240;
-  const logoPixels = Math.round((widthOf(lockup(FOREST)) * logoHeight) / MARK_HEIGHT);
-  yield* writePng(
-    path.join(brand, "png", "logo-light.png"),
-    lockup(FOREST),
-    logoPixels,
-    logoHeight,
-  );
-  yield* writePng(
-    path.join(brand, "png", "logo-dark.png"),
-    lockup(PARCHMENT),
-    logoPixels,
-    logoHeight,
-  );
-  const wordPixels = Math.round(
-    (widthOf(wordmark(FOREST)) * logoHeight) / heightOf(wordmark(FOREST)),
-  );
-  yield* writePng(
-    path.join(brand, "png", "wordmark.png"),
-    wordmark(FOREST),
-    wordPixels,
-    logoHeight,
-  );
 
-  yield* writePng(
-    path.join(brand, "png", "wordmark-parchment.png"),
-    wordmark(PARCHMENT),
-    wordPixels,
-    logoHeight,
-  );
-  const card = yield* png(socialCard, 1200, 630);
-  yield* fs.writeFile(path.join(brand, "png", "social-card.png"), card);
-  yield* fs.writeFile(path.join(web, "social-card.png"), card);
-  yield* fs.writeFileString(path.join(web, "favicon.svg"), icon("light"));
-  const small = yield* Effect.all(
-    [16, 32, 48].map((size) =>
-      png(icon("light", size), size).pipe(Effect.map((bytes) => ({ size, png: bytes }))),
-    ),
+  const page = yield* Effect.tryPromise({
+    try: () => browser.newPage(),
+    catch: (cause) => new BrandStepFailed({ step: "open a page", cause }),
+  });
+
+  const writePng = (file: string, source: string, size: number) =>
+    render(page, source, size).pipe(Effect.flatMap((bytes) => fs.writeFile(file, bytes)));
+
+  const small = yield* Effect.forEach([16, 32, 48], (size) =>
+    render(page, icon(size), size).pipe(Effect.map((png) => ({ size, png }))),
   );
   yield* fs.writeFile(path.join(web, "favicon.ico"), ico(small));
-  for (const { size, png: bytes } of small) {
-    if (size !== 48) {
-      yield* fs.writeFile(path.join(web, `favicon-${size}.png`), bytes);
-    }
-  }
+  yield* writePng(path.join(web, "favicon-16.png"), icon(16), 16);
+  yield* writePng(path.join(web, "favicon-32.png"), icon(32), 32);
   yield* writePng(path.join(web, "apple-touch-icon.png"), maskable, 180);
-  yield* writePng(path.join(web, "icon-192.png"), icon("light"), 192);
-  yield* writePng(path.join(web, "icon-512.png"), icon("light"), 512);
+  yield* writePng(path.join(web, "icon-192.png"), icon(), 192);
+  yield* writePng(path.join(web, "icon-512.png"), icon(), 512);
   yield* writePng(path.join(web, "icon-maskable-512.png"), maskable, 512);
   yield* writePng(path.join(desktop, "icon.png"), macIcon(), 1024);
   const iconset = path.join(
@@ -323,23 +221,7 @@ const generateBrand = Effect.gen(function* generateBrand() {
     yield* writePng(path.join(iconset, `icon_${size}x${size}@2x.png`), macIcon(size * 2), size * 2);
   }
   yield* run("iconutil", ["-c", "icns", iconset, "-o", path.join(desktop, "icon.icns")]);
-  const kitTemp = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-kit-" });
-  const kit = path.join(kitTemp, "reeve-brand-kit");
-  for (const folder of ["svg", "png", "tokens"]) {
-    yield* fs.copy(path.join(brand, folder), path.join(kit, folder));
-  }
-  const epoch = DateTime.toDate(DateTime.makeUnsafe("2026-01-01T00:00:00Z"));
-  for (const entry of yield* fs.readDirectory(kit, { recursive: true })) {
-    yield* fs.utimes(path.join(kit, entry), epoch, epoch);
-  }
-  yield* fs.utimes(kit, epoch, epoch);
-  yield* fs.remove(path.join(web, "reeve-brand-kit.zip"), { force: true });
-  yield* run("zip", ["-X", "-q", "-r", path.join(web, "reeve-brand-kit.zip"), "reeve-brand-kit"], {
-    cwd: kitTemp,
-    env: { TZ: "UTC" },
-    extendEnv: true,
-  });
-  yield* Console.log("Wrote the brand to docs/brand, apps/web/public and apps/desktop/build");
+  yield* Console.log("Wrote the logos to docs, and the icons to apps/web and apps/desktop/build");
 });
 
 NodeRuntime.runMain(generateBrand.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));

@@ -5,16 +5,15 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { writeAt } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { UpdateAccount } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
-import { UpdateAccount } from "../services/UpdateAccount.ts";
 
 const RenameDialogMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
   Submitted: {},
   Closed: {},
-  FailedRename: FailureSchema.fields,
 });
 
 export const RenameDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -35,19 +34,12 @@ export const RenameDialog = Html.component({
       return name === ""
         ? $.model
         : $.run(
-            UpdateAccount.make({
-              params: { book: $.reads.book.id, id: $.props.account.id },
-              payload: { name },
-            }).pipe(
-              Command.match({
-                onSuccess: () => RenameDialogMessage.Closed(),
-                onFailure: (problem) => RenameDialogMessage.FailedRename(describeFailure(problem)),
-              }),
+            UpdateAccount.make(writeAt($.reads.book, $.props.account.id, { name })).pipe(
+              Command.map(whenDone(() => RenameDialogMessage.Closed())),
             ),
           );
     },
     Closed: ($) => $.emit(RenameDialogEvents.Closed()),
-    FailedRename: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { name }) =>
     Dialog(h, {
@@ -65,11 +57,6 @@ export const RenameDialog = Html.component({
           onUpdate: (next) => RenameDialogMessage.UpdatedName({ name: next }),
         }),
       ],
-      footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", RenameDialogMessage.Closed())
-          .children("Cancel"),
-        Button(h, { type: "submit", disabled: name.trim() === "" }).children("Rename"),
-      ],
+      footer: [Button(h, { type: "submit", disabled: name.trim() === "" }).children("Rename")],
     }),
 });

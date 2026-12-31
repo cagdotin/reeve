@@ -7,14 +7,13 @@ import { Icon } from "@reeve/ui/icon";
 import { ChevronDown } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { CreateDashboard } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
 import { NEW_DASHBOARD, selectorMenu, SHOW } from "../dashboard-menus.ts";
-import { CreateDashboard } from "../services/CreateDashboard.ts";
 import { showsFresh } from "../services/shows-fresh.ts";
 
 const DashboardSelectorMessage = UiSchema.TaggedEnum({
@@ -22,7 +21,6 @@ const DashboardSelectorMessage = UiSchema.TaggedEnum({
   SavedName: { name: Schema.String },
   ClosedName: {},
   SucceededCreate: { id: Schema.String },
-  FailedCreate: FailureSchema.fields,
 });
 
 export const dashboardAt = (id: string) => goToRoute(AppRoute.Home({ search: { dashboard: id } }));
@@ -45,16 +43,12 @@ export const DashboardSelector = Html.component({
     SavedName: ($, { name }) =>
       $.evolve({ naming: false }).run(
         CreateDashboard.make(writeTo($.reads.book, { name })).pipe(
-          Command.match({
-            onSuccess: ({ id }) => DashboardSelectorMessage.SucceededCreate({ id }),
-            onFailure: (problem) => DashboardSelectorMessage.FailedCreate(describeFailure(problem)),
-          }),
+          Command.map(whenDone(({ id }) => DashboardSelectorMessage.SucceededCreate({ id }))),
           showsFresh,
         ),
       ),
     ClosedName: ($) => $.evolve({ naming: false }),
     SucceededCreate: ($, { id }) => $.run(dashboardAt(id)),
-    FailedCreate: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { naming }) => {
     const { dashboards, shown } = h.props;

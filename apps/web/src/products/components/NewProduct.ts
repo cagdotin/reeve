@@ -5,17 +5,15 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { CreateProduct } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { UNIT_LABELS } from "#receipts/measures";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
-import { CreateProduct } from "../services/CreateProduct.ts";
 
 export const UNIT_ITEMS = UNITS.map((unit) => ({ value: unit, label: UNIT_LABELS[unit] }));
 
@@ -25,7 +23,6 @@ const NewProductMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Closed: {},
   SucceededCreate: { product: Schema.String },
-  FailedCreate: FailureSchema.fields,
 });
 
 export const NewProductEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -47,17 +44,13 @@ export const NewProductDialog = Html.component({
         ? $.model
         : $.run(
             CreateProduct.make(writeTo($.reads.book, { name, unit: $.model.unit })).pipe(
-              Command.match({
-                onSuccess: ({ id }) => NewProductMessage.SucceededCreate({ product: id }),
-                onFailure: (problem) => NewProductMessage.FailedCreate(describeFailure(problem)),
-              }),
+              Command.map(whenDone(({ id }) => NewProductMessage.SucceededCreate({ product: id }))),
             ),
           );
     },
     Closed: ($) => $.emit(NewProductEvents.Closed()),
     SucceededCreate: ($, { product }) =>
       $.emit(NewProductEvents.Closed()).run(goToRoute(AppRoute.Product({ params: { product } }))),
-    FailedCreate: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { name, unit }) =>
     Dialog(h, {
@@ -69,23 +62,21 @@ export const NewProductDialog = Html.component({
       onClose: NewProductMessage.Closed(),
       onSubmit: NewProductMessage.Submitted(),
       children: [
-        LabeledField(h, "Name", (id) =>
-          TextInput(h, {
-            id,
-            autofocus: true,
-            value: name,
-            onUpdate: (text) => NewProductMessage.UpdatedName({ name: text }),
-          }),
-        ),
+        TextField(h, "Name", {
+          autofocus: true,
+          value: name,
+          onUpdate: (text) => NewProductMessage.UpdatedName({ name: text }),
+        }),
         LabeledField(h, "Compare prices per", () =>
           ChoiceSelect(h, {
-            props: { items: UNIT_ITEMS, value: unit, label: "Compare prices per" },
-            onEmit: { Picked: ({ value }) => NewProductMessage.PickedUnit({ value }) },
+            items: UNIT_ITEMS,
+            value: unit,
+            label: "Compare prices per",
+            onPick: (value) => NewProductMessage.PickedUnit({ value }),
           }),
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", NewProductMessage.Closed()).children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: name.trim() === "",

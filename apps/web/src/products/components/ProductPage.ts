@@ -1,24 +1,22 @@
 import type { PricePoint, Product } from "@reeve/contract/catalog";
 import type { Unit } from "@reeve/contract/receipts";
 import { today } from "@reeve/contract/rules";
-import { Layer, Option } from "effect";
+import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component } from "effect/ui";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, Ellipsis, Merge, Trash2 } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { describeFailure } from "#api/failure";
-import { reported } from "#api/reported";
+import { writeAt } from "#api/book-data";
+import { AssignProduct, UpdateProduct } from "#api/operations";
 import { InsightPanel } from "#components/insight-card";
 import { nextSort, rangeStart } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
 import { FilterBar, FilterChip, TableEmpty } from "#components/table";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { QueryFailure } from "#shell/components/QueryFailure";
-import { notifyFailure } from "#toasts/services/Notify";
+import { FailureNote, isLoaded, Page, QueryBody } from "#shell/components/Page";
 import {
   buyAdvice,
   matchesPurchase,
@@ -27,22 +25,8 @@ import {
   sortPurchases,
 } from "../prices.ts";
 import type { StoreLike } from "../prices.ts";
-import { CheapestStores } from "../queries/CheapestStores.ts";
-import { GetProduct } from "../queries/GetProduct.ts";
-import { ListAliases } from "../queries/ListAliases.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ListProducts } from "../queries/ListProducts.ts";
-import { PriceHistory } from "../queries/PriceHistory.ts";
-import { ProductActivity } from "../queries/ProductActivity.ts";
-import { ProductSummary } from "../queries/ProductSummary.ts";
 import { refOf } from "../request.ts";
-import { AssignProduct } from "../services/AssignProduct.ts";
-import { CreateAlias } from "../services/CreateAlias.ts";
-import { DeleteAlias } from "../services/DeleteAlias.ts";
-import { MergeProducts } from "../services/MergeProducts.ts";
 import { DeleteProducts } from "../services/DeleteProducts.ts";
-import { RejectAlias } from "../services/RejectAlias.ts";
-import { UpdateProduct } from "../services/UpdateProduct.ts";
 import { DeleteProductsDialog } from "./DeleteProducts.ts";
 import { MergeProductsDialog } from "./MergeProducts.ts";
 import { ProductCards, ProductStats } from "./product-cards.ts";
@@ -189,8 +173,6 @@ const Dialogs = ProductPageDefinition.fragment(
   },
 );
 
-const failed = Command.match(reported(ProductPageMessage.FailedWrite));
-
 export const ProductPageNoDeps = ProductPageDefinition.make({
   init: () => ({
     dialog: null,
@@ -204,10 +186,9 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
     OpenedDialog: ($, { dialog }) => $.evolve({ dialog }),
     ClickedArchive: ($, { archived }) =>
       $.run(
-        UpdateProduct.make({
-          params: { book: $.reads.book.id, id: $.props.route.params.product },
-          payload: { archived },
-        }).pipe(failed),
+        UpdateProduct.make(writeAt($.reads.book, $.props.route.params.product, { archived })).pipe(
+          Command.asNoop,
+        ),
       ),
     DeletedProduct: ($) => $.run(goToRoute(AppRoute.Products())),
     ToggledStore: ($, { store }) =>
@@ -226,9 +207,8 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
         AssignProduct.make({
           params: { book: $.reads.book.id, line },
           payload: { productId: null },
-        }).pipe(failed),
+        }).pipe(Command.asNoop),
       ),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { history, product: result } = h.queries;
@@ -252,15 +232,7 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
           const ranged = points.filter(({ date }) => since === null || date >= since);
           const advice = buyAdvice(stores, today());
           return h.div.class("contents").children(
-            AsyncResult.isFailure(history)
-              ? Option.match(AsyncResult.error(history), {
-                  onNone: () => null,
-                  onSome: (problem) =>
-                    QueryFailure(h, {
-                      props: { failure: describeFailure(problem), kept: isLoaded(history) },
-                    }),
-                })
-              : null,
+            FailureNote(h, history),
             InsightPanel(h).children(
               ProductHero(h, { product, points, ranged, unit, advice, summary, names }),
               ProductStats(h, summary, unit),
@@ -287,22 +259,4 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
   },
 });
 
-const productLayer = Layer.mergeAll(
-  AssignProduct.layer,
-  CheapestStores.layer,
-  CreateAlias.layer,
-  DeleteAlias.layer,
-  DeleteProducts.layer,
-  GetProduct.layer,
-  ListAliases.layer,
-  ListItemCategories.layer,
-  ListProducts.layer,
-  MergeProducts.layer,
-  PriceHistory.layer,
-  ProductActivity.layer,
-  ProductSummary.layer,
-  RejectAlias.layer,
-  UpdateProduct.layer,
-);
-
-export const ProductPage = ProductPageNoDeps.pipe(Component.provide(productLayer));
+export const ProductPage = ProductPageNoDeps.pipe(Component.provide(DeleteProducts.layer));

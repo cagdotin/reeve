@@ -1,36 +1,35 @@
 import { currentMonth } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
-import { Download, Settings2 } from "@reeve/ui/icons";
-import { Menu } from "@reeve/ui/menu";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { Download } from "@reeve/ui/icons";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { writeTo } from "#api/book-data";
+import { BudgetAnalysisReport as BudgetAnalysisQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { isLoaded, QueryBody } from "#shell/components/Page";
 import { budgetCsv, csvFileName } from "../budget-csv.ts";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import { ReportProps, definitionOf, explorationOf, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { budgetAnalysisInput } from "../inputs.ts";
 import { longMonth, rangeLabel } from "../labels.ts";
-import { BudgetAnalysisReport as BudgetAnalysisQuery } from "../queries/BudgetAnalysisReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { DownloadCsv } from "../services/DownloadCsv.ts";
 import { BudgetAnalysisSettings } from "../settings.ts";
 import type { BudgetAnalysisMeta } from "../settings.ts";
-import { FilterButton, Filters, RangePicker } from "./filter-controls.ts";
+import { FilterButton, Filters, OptionsMenu, RangePicker } from "./filter-controls.ts";
 import { BudgetAnalysisGraph } from "./graphs/BudgetAnalysisGraph.ts";
 import { DataTable, Figures, HEADLINE, MoneyFigure, Prose, Stack, Term } from "./report-parts.ts";
 import { ReportShell } from "./ReportShell.ts";
 
 const budgetAnalysisSpec: ReportSpec<BudgetAnalysisMeta> = {
   title: "Budget Analysis",
+  type: "budget-analysis",
   schema: BudgetAnalysisSettings,
   defaults: () => ({
     timeFrame: liveFrame(),
@@ -75,8 +74,7 @@ export const BudgetAnalysisReport = Html.component({
 }).make({
   init: () => null,
   update: {
-    Changed: ($, { change }) =>
-      $.run(explore($.props.route, explorationOf(budgetAnalysisSpec, $.props), change)),
+    Changed: ($, { change }) => $.run(exploring(budgetAnalysisSpec, $.props, change)),
     ClickedExport: ($) => {
       const report = AsyncResult.getOrElse($.queries.report, () => null);
       const { name } = explorationOf(budgetAnalysisSpec, $.props);
@@ -89,7 +87,7 @@ export const BudgetAnalysisReport = Html.component({
     const { book } = h.reads;
     const { report } = h.queries;
     const exploration = explorationOf(budgetAnalysisSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     const {
       balanceOnly = false,
       graphType = "Bar",
@@ -108,13 +106,8 @@ export const BudgetAnalysisReport = Html.component({
     ];
 
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "budget-analysis",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("budget-analysis", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         actions: ExportButton(h, !isLoaded(report)).on(
           "click",
@@ -135,32 +128,7 @@ export const BudgetAnalysisReport = Html.component({
               value: graphType,
               onPick: (picked) => changed({ graphType: picked }),
             }),
-            Menu(h, {
-              key: "options",
-              align: "end",
-              groups: [
-                {
-                  id: "options",
-                  items: options.map(({ checked, label }) => ({
-                    value: label,
-                    label,
-                    kind: "check",
-                    checked,
-                  })),
-                },
-              ],
-              onPick: (value) => {
-                const option = options.find(({ label }) => label === value);
-                return option === undefined ? undefined : changed(option.change);
-              },
-              trigger: (trigger) =>
-                trigger({
-                  element: Button(h, { variant: "outline" }).children(
-                    Icon(h, Settings2),
-                    "Options",
-                  ),
-                }),
-            }),
+            OptionsMenu(h, options, changed),
           ),
         ],
         filters: Filters(h, settings, changed),
@@ -191,21 +159,15 @@ export const BudgetAnalysisReport = Html.component({
               rows: data.intervals.toReversed(),
               rowKey: ({ date }) => date,
               columns: [
-                { key: "date", label: "Month", value: ({ date }) => longMonth(date) },
+                { label: "Month", value: ({ date }) => longMonth(date) },
+                { label: "Budgeted", tone: "none", money: ({ budgeted }) => budgeted },
+                { label: "Spent", tone: "none", money: ({ spent }) => spent },
                 {
-                  key: "budgeted",
-                  label: "Budgeted",
-                  tone: "none",
-                  money: ({ budgeted }) => budgeted,
-                },
-                { key: "spent", label: "Spent", tone: "none", money: ({ spent }) => spent },
-                {
-                  key: "adjustment",
                   label: "Overspending adjustment",
                   tone: "none",
                   money: ({ overspendingAdjustment }) => overspendingAdjustment,
                 },
-                { key: "balance", label: "Balance", money: ({ balance }) => balance },
+                { label: "Balance", money: ({ balance }) => balance },
               ],
             }),
             Prose(h).children(
@@ -230,10 +192,6 @@ export const BudgetAnalysisReport = Html.component({
   },
 });
 
-export const BudgetAnalysisPage = reportPage({
-  name: "BudgetAnalysisPage",
-  title: budgetAnalysisSpec.title,
-  type: "budget-analysis",
-  actions: (h) => ExportButton(h, true),
-  report: (h, placed) => BudgetAnalysisReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, BudgetAnalysisQuery.layer)));
+export const BudgetAnalysisPage = reportPage(budgetAnalysisSpec, BudgetAnalysisReport, (h) =>
+  ExportButton(h, true),
+);

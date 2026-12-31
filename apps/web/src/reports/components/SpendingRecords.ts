@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { writeTo } from "#api/book-data";
+import { SpendingTransactions } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { monthLabel } from "#components/months";
 import { FigureRecordsList } from "#figures/components/figure-records";
@@ -13,7 +14,6 @@ import { RecordEditor } from "#register/components/RecordEditor";
 import { AppRoute } from "#routes";
 import { QueryBody } from "#shell/components/Page";
 import { HeldConditions } from "../conditions.ts";
-import { SpendingTransactions } from "../queries/SpendingTransactions.ts";
 import { spendingPane, SpendingRequestSchema } from "../request.ts";
 import { Amount } from "./report-parts.ts";
 

@@ -4,22 +4,23 @@ import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
 import { UNCATEGORIZED } from "#accounts/scope";
-import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
+import { inBook, ofBook } from "#api/book-data";
+import {
+  AccountActivity,
+  ListAccounts,
+  ListCategories,
+  ListPayees,
+  ListTransactions,
+  TransactionsWithReceipts,
+} from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { FacetValueSchema } from "#components/facet-values";
 import { Pane } from "#pane/components/Pane";
-import { ListPayees } from "#payees/queries/ListPayees";
 import { ReceiptSourceSchema } from "#receipts/source";
 import { AppRoute } from "#routes";
 import { Screen } from "#shell/components/Screen";
 import { NarrowingSchema } from "../checks.ts";
-import { AccountActivity } from "../queries/AccountActivity.ts";
-import { ListTransactions } from "../queries/ListTransactions.ts";
-import { TransactionsWithReceipts } from "../queries/TransactionsWithReceipts.ts";
 import { accountAt, filterFrom, registerInput, scopeOf } from "../search.ts";
 import { SelectionSchema } from "../selection.ts";
 
@@ -47,7 +48,6 @@ export const RegisterPageMessage = UiSchema.TaggedEnum({
   ClosedFirstAccount: {},
   ClickedAttach: { source: ReceiptSourceSchema },
   ClosedAttach: {},
-  FailedUpdate: FailureSchema.fields,
 });
 
 export const RegisterPageModel = Schema.Struct({
@@ -78,11 +78,8 @@ export const RegisterPageDefinition = Html.component({
   },
   queries: {
     accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, { closed: true }) },
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
-    payees: { query: ListPayees, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    categories: { query: ListCategories, args: ofBook },
+    payees: { query: ListPayees, args: ofBook },
     register: {
       query: ListTransactions,
       args: ({ model, props, reads }) =>

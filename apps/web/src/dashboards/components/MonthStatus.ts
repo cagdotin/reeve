@@ -8,15 +8,15 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowDownRight, ArrowUpRight, Minus } from "@reeve/ui/icons";
 import { inBook } from "#api/book-data";
+import { GetBudget } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { GetBudget } from "#budget/queries/GetBudget";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { AppRoute } from "#routes";
 import { monthInsight } from "../insight.ts";
 import type { Part } from "../insight.ts";
 import { keyed } from "../markdown.ts";
-import { RetryMessage } from "./retrying.ts";
+import { RetryMessage } from "./widget.ts";
 import { WidgetResult } from "./widget-result.ts";
 
 export const TONES = {

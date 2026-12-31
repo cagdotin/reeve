@@ -5,12 +5,10 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { AlertDialog } from "@reeve/ui/dialog";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
-import { notifyFailure } from "#toasts/services/Notify";
+import { whenDone } from "#api/operation";
+import { DeleteTransactions, MergeTransactions } from "#api/operations";
 import { DeletionSchema, deletionTitle, deletionWords, needsConfirming } from "../deletion.ts";
-import { DeleteTransactions } from "../services/DeleteTransactions.ts";
 import { InspectDeletion } from "../services/InspectDeletion.ts";
-import { MergeTransactions } from "../services/MergeTransactions.ts";
 
 export const DeletionPromptMessage = UiSchema.TaggedEnum({
   InspectedDeletion: { deletion: DeletionSchema },
@@ -18,23 +16,16 @@ export const DeletionPromptMessage = UiSchema.TaggedEnum({
   ClickedMerge: { keep: Schema.String, drop: Schema.String },
   Closed: {},
   SucceededRemoval: {},
-  Failed: FailureSchema.fields,
 });
 
 export const DeletionPromptEvents = UiSchema.TaggedEnum({ Removed: {} });
 
-const failed = (problem: { readonly message: string }) =>
-  DeletionPromptMessage.Failed(describeFailure(problem));
-
-const removed = {
-  onSuccess: () => DeletionPromptMessage.SucceededRemoval(),
-  onFailure: failed,
-};
+const removed = Command.map(whenDone(() => DeletionPromptMessage.SucceededRemoval()));
 
 const removing = (book: Book, ids: readonly string[], reconciled: number) =>
   DeleteTransactions.make(
     writeTo(book, reconciled > 0 ? { ids, confirmReconciled: true } : { ids }),
-  ).pipe(Command.match(removed));
+  ).pipe(removed);
 
 export const DeletionPrompt = Html.component({
   name: "DeletionPrompt",
@@ -47,10 +38,7 @@ export const DeletionPrompt = Html.component({
   init: ($) =>
     $.set({ deletion: null, open: false }).run(
       InspectDeletion.make({ book: $.props.book.id, ids: $.props.ids }).pipe(
-        Command.match({
-          onSuccess: (deletion) => DeletionPromptMessage.InspectedDeletion({ deletion }),
-          onFailure: failed,
-        }),
+        Command.map(whenDone((deletion) => DeletionPromptMessage.InspectedDeletion({ deletion }))),
       ),
     ),
   update: {
@@ -61,12 +49,9 @@ export const DeletionPrompt = Html.component({
     ClickedDelete: ($) =>
       $.run(removing($.props.book, $.props.ids, $.model.deletion?.reconciled ?? 0)),
     ClickedMerge: ($, { drop, keep }) =>
-      $.run(
-        MergeTransactions.make(writeTo($.props.book, { keep, drop })).pipe(Command.match(removed)),
-      ),
+      $.run(MergeTransactions.make(writeTo($.props.book, { keep, drop })).pipe(removed)),
     Closed: ($) => $.evolve({ open: false }),
     SucceededRemoval: ($) => $.evolve({ open: false }).emit(DeletionPromptEvents.Removed()),
-    Failed: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { deletion, open }) => {
     if (deletion === null) {
@@ -81,9 +66,6 @@ export const DeletionPrompt = Html.component({
         description: deletionWords(h.props.book, deletion),
         onClose: DeletionPromptMessage.Closed(),
         footer: [
-          Button(h, { variant: "ghost" })
-            .on("click", DeletionPromptMessage.Closed())
-            .children("Cancel"),
           copy === null
             ? null
             : Button(h, { variant: "outline" })

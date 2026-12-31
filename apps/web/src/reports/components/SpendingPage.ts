@@ -1,37 +1,40 @@
 import type { SpendingReport as SpendingData } from "@reeve/contract/catalog";
 import { addMonths, currentMonth } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { indent } from "@reeve/ui/choice";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
-import { ChoiceSelect } from "@reeve/ui/select";
-import { writeTo } from "#api/book-data";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
+import { ofBook, writeTo } from "#api/book-data";
+import { ListCategories, SpendingReport as SpendingQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { monthLabel } from "#components/months";
 import { Pane } from "#pane/components/Pane";
-import { recordEditorLayer } from "#register/layers";
+import { InspectDeletion } from "#register/services/InspectDeletion";
 import { categoryChoices } from "#rules/choices";
 import { QueryBody } from "#shell/components/Page";
 import { earliestMonth, earliestQuery } from "../earliest.ts";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import {
+  ReportProps,
+  definitionOf,
+  explorationOf,
+  scopedInput,
+  shellProps,
+} from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { monthChoices } from "../frames.ts";
 import { spendingInput } from "../inputs.ts";
 import { shortMonth } from "../labels.ts";
-import { SpendingReport as SpendingQuery } from "../queries/SpendingReport.ts";
-import { SpendingTransactions } from "../queries/SpendingTransactions.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { SpendingFigureSchema, spendingPane, SpendingRequestSchema } from "../request.ts";
 import { SpendingSettings } from "../settings.ts";
 import type { SpendingMeta } from "../settings.ts";
 import { averageKey, AVERAGES, comparisonLabel, spendingFigures } from "../spending.ts";
+import { pickFrom } from "./pick-from.ts";
 import { FilterButton, Filters } from "./filter-controls.ts";
 import { SpendingGraph } from "./graphs/SpendingGraph.ts";
 import { Amount, DataTable, Figures, HEADLINE, MoneyFigure, Stack } from "./report-parts.ts";
@@ -40,6 +43,7 @@ import { SpendingRecords } from "./SpendingRecords.ts";
 
 const spendingSpec: ReportSpec<SpendingMeta> = {
   title: "Monthly Spending",
+  type: "spending",
   schema: SpendingSettings,
   defaults: () => ({ isLive: true, mode: "single-month" }),
   held: (definition) => (definition.type === "spending" ? definition.settings : null),
@@ -86,12 +90,12 @@ const controls = (
     value: string,
     change: "compare" | "compareTo",
   ) =>
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key,
-      props: { label, class: "w-auto min-w-28", items, value },
-      onEmit: {
-        Picked: ({ value: picked }) => changed({ isLive: false, ...months, [change]: picked }),
-      },
+      label,
+      items,
+      value,
+      onPick: (picked) => changed({ isLive: false, ...months, [change]: picked }),
     });
   const said = (text: string) =>
     h.span.key(text).class("text-sm text-muted-foreground").children(text);
@@ -113,19 +117,14 @@ const controls = (
       onPick: (picked) => changed({ mode: picked }),
     }),
     mode === "average"
-      ? ChoiceSelect(h, {
+      ? pickFrom(h, {
           key: "average",
-          props: {
-            label: "Average of",
-            class: "w-auto min-w-28",
-            items: AVERAGES.map(({ label, value }) => ({ value, label })),
-            value: averageKey(settings.averageRange),
-          },
-          onEmit: {
-            Picked: ({ value }) => {
-              const picked = AVERAGES.find((each) => each.value === value);
-              return picked === undefined ? undefined : changed({ averageRange: picked.range });
-            },
+          label: "Average of",
+          items: AVERAGES.map(({ label, value }) => ({ value, label })),
+          value: averageKey(settings.averageRange),
+          onPick: (picked) => {
+            const average = AVERAGES.find(({ value }) => value === picked);
+            return average === undefined ? undefined : changed({ averageRange: average.range });
           },
         })
       : null,
@@ -140,24 +139,18 @@ export const SpendingReport = Html.component({
   message: SpendingMessage,
   reads: { book: OpenBook, pane: Pane },
   queries: {
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    categories: { query: ListCategories, args: ofBook },
     earliest: earliestQuery,
     report: {
       query: SpendingQuery,
-      args: ({ props, reads }) => {
-        const { scope, settings } = explorationOf(spendingSpec, props);
-        return writeTo(reads.book, { ...spendingInput(settings), scope });
-      },
+      args: ({ props, reads }) =>
+        writeTo(reads.book, scopedInput(spendingSpec, props, spendingInput)),
     },
   },
 }).make({
   init: () => null,
   update: {
-    Changed: ($, { change }) =>
-      $.run(explore($.props.route, explorationOf(spendingSpec, $.props), change)),
+    Changed: ($, { change }) => $.run(exploring(spendingSpec, $.props, change)),
     ClickedFigure: ($, { figure }) =>
       $.send(Pane, spendingPane.open(SpendingRequestSchema.Listing({ figure }))),
   },
@@ -165,7 +158,7 @@ export const SpendingReport = Html.component({
     const { book } = h.reads;
     const { report } = h.queries;
     const exploration = explorationOf(spendingSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { scope, settings } = exploration;
     const { conditions = [], conditionsOp = "and", mode = "single-month" } = settings;
     const request = spendingPane.shown(h.reads.pane);
     const depths = new Map(
@@ -198,13 +191,8 @@ export const SpendingReport = Html.component({
             .children(Amount(h, book, amount));
 
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "spending",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("spending", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: controls(
           h,
@@ -245,29 +233,21 @@ export const SpendingReport = Html.component({
                 rowKey: ({ id }) => id,
                 columns: [
                   {
-                    key: "name",
                     label: "Category",
                     value: ({ id, name }) => h.span.style(indent(depths.get(id))).children(name),
                   },
                   {
-                    key: "compare",
                     label: shortMonth(data.compare),
                     end: true,
                     value: (category) => figureCell(category, category.compare, data.compare),
                   },
                   {
-                    key: "compareTo",
                     label: shortMonth(data.compareTo),
                     end: true,
                     value: (category) => figureCell(category, category.compareTo, data.compareTo),
                   },
-                  { key: "average", label: "Average", money: ({ average }) => average },
-                  {
-                    key: "budgeted",
-                    label: "Budgeted",
-                    tone: "none",
-                    money: ({ budgeted }) => budgeted,
-                  },
+                  { label: "Average", money: ({ average }) => average },
+                  { label: "Budgeted", tone: "none", money: ({ budgeted }) => budgeted },
                 ],
               }),
             );
@@ -278,13 +258,6 @@ export const SpendingReport = Html.component({
   },
 });
 
-export const SpendingPage = reportPage({
-  name: "SpendingPage",
-  title: spendingSpec.title,
-  type: "spending",
-  report: (h, placed) => SpendingReport(h, placed),
-}).pipe(
-  Component.provide(
-    Layer.mergeAll(reportLayer, recordEditorLayer, SpendingQuery.layer, SpendingTransactions.layer),
-  ),
+export const SpendingPage = reportPage(spendingSpec, SpendingReport).pipe(
+  Component.provide(InspectDeletion.layer),
 );

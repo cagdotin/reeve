@@ -2,12 +2,10 @@ import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Router } from "effect/ui";
 import { Story } from "effect/ui/testing";
+import { DeleteDashboard, DuplicateDashboard, ReorderDashboards } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Navigation } from "#navigation";
 import { book, dashboard, widget } from "#testing/fixtures";
-import { DeleteDashboard } from "../services/DeleteDashboard.ts";
-import { DuplicateDashboard } from "../services/DuplicateDashboard.ts";
-import { ReorderDashboards } from "../services/ReorderDashboards.ts";
 import { DashboardActions, DashboardActionsMessage } from "./DashboardActions.ts";
 
 const bills = dashboard("Bills", { widgets: [widget("home-insight")] });

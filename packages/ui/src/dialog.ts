@@ -1,5 +1,5 @@
 import { constUndefined } from "effect/Function";
-import type { View } from "effect/ui";
+import type { Component, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { AlertDialog as KitAlertDialog, Dialog as KitDialog } from "effect/ui/kit";
 import { X } from "lucide";
@@ -27,72 +27,43 @@ const DESCRIPTION = "text-muted-foreground text-sm";
 const FOOTER =
   "flex flex-col-reverse gap-2 border-t bg-muted/72 px-6 py-4 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]";
 
-interface DialogOptions<M, C extends View.Children<M>, F extends View.Children<M>> {
+type DialogParts = Component.Headless.Parts<typeof KitDialog>;
+
+interface FrameOptions<M> {
   readonly key: string;
   readonly open: boolean;
-  readonly title: string;
-  readonly description?: string | View.Content<M> | undefined;
-  readonly class?: string;
-  readonly panelClass?: string;
+  readonly slot: string;
+  readonly viewport?: string;
+  readonly popup: string;
   readonly onClose: M;
-  readonly onSubmit?: M;
-  readonly children?: C;
-  readonly footer?: F;
 }
 
-export const Dialog = <M, C extends View.Children<M> = [], F extends View.Children<M> = []>(
+const Frame = <M, C extends View.Children<M>>(
   h: Html.H<M>,
-  options: DialogOptions<M, C, F>,
+  { key, onClose, open, popup, slot, viewport = VIEWPORT }: FrameOptions<M>,
+  children: (dialog: DialogParts) => C,
 ) =>
   KitDialog(h, {
-    key: options.key,
-    props: { open: options.open },
+    key,
+    props: { open },
     onEmit: {
       RequestedOpen: constUndefined,
-      RequestedClose: () => options.onClose,
+      RequestedClose: () => onClose,
       Settled: constUndefined,
     },
     view: (dialog) =>
       h.div
         .class("contents")
-        .onMount(ReturnFocus({ open: options.open }))
+        .onMount(ReturnFocus({ open }))
         .children(
           dialog.portal(h.div.class("text-sm"))?.children(
             dialog.backdrop(h.div.class(BACKDROP)),
-            dialog.viewport(h.div.class(VIEWPORT)).children(
+            dialog.viewport(h.div.class(viewport)).children(
               dialog
-                .popup(h.div.class(cn(POPUP, options.class)))
-                .attr("data-slot", "dialog-popup")
+                .popup(h.div.class(popup))
+                .attr("data-slot", slot)
                 .children(
-                  (options.onSubmit === undefined
-                    ? h.div.class("contents")
-                    : h.form.class("contents").on("submit", options.onSubmit)
-                  ).children(
-                    h.div
-                      .class(cn(HEADER, options.children !== undefined && "pb-3"))
-                      .children(
-                        dialog.title(h.h2.class(TITLE)).children(options.title),
-                        options.description === undefined
-                          ? null
-                          : dialog
-                              .description(h.p.class(DESCRIPTION))
-                              .children(options.description),
-                      ),
-                    options.children === undefined
-                      ? null
-                      : ScrollArea(h, { class: "h-auto", contain: true, fade: true }).children(
-                          h.div
-                            .class(cn("p-6 pt-1", options.panelClass))
-                            .attr("data-slot", "dialog-panel")
-                            .children(options.children),
-                        ),
-                    options.footer === undefined
-                      ? null
-                      : h.div
-                          .class(FOOTER)
-                          .attr("data-slot", "dialog-footer")
-                          .children(options.footer),
-                  ),
+                  ...children(dialog),
                   dialog
                     .close(
                       Button(h, { variant: "ghost", size: "icon", class: "absolute end-2 top-2" }),
@@ -105,6 +76,61 @@ export const Dialog = <M, C extends View.Children<M> = [], F extends View.Childr
         ),
   });
 
+const Leave = <M>(h: Html.H<M>, label: string | null | undefined, onClose: M) =>
+  label === null
+    ? null
+    : Button(h, { variant: "ghost" })
+        .on("click", onClose)
+        .children(label ?? "Cancel");
+
+interface DialogOptions<M, C extends View.Children<M>, F extends View.Children<M>> {
+  readonly key: string;
+  readonly open: boolean;
+  readonly title: string;
+  readonly description?: string | View.Content<M> | undefined;
+  readonly class?: string;
+  readonly panelClass?: string;
+  readonly onClose: M;
+  readonly onSubmit?: M;
+  readonly children?: C;
+  readonly footer?: F;
+  readonly leave?: string | null;
+}
+
+export const Dialog = <M, C extends View.Children<M> = [], F extends View.Children<M> = []>(
+  h: Html.H<M>,
+  options: DialogOptions<M, C, F>,
+) =>
+  Frame(h, { ...options, popup: cn(POPUP, options.class), slot: "dialog-popup" }, (dialog) => [
+    (options.onSubmit === undefined
+      ? h.div.class("contents")
+      : h.form.class("contents").on("submit", options.onSubmit)
+    ).children(
+      h.div
+        .class(cn(HEADER, options.children !== undefined && "pb-3"))
+        .children(
+          dialog.title(h.h2.class(TITLE)).children(options.title),
+          options.description === undefined
+            ? null
+            : dialog.description(h.p.class(DESCRIPTION)).children(options.description),
+        ),
+      options.children === undefined
+        ? null
+        : ScrollArea(h, { class: "h-auto", contain: true, fade: true }).children(
+            h.div
+              .class(cn("p-6 pt-1", options.panelClass))
+              .attr("data-slot", "dialog-panel")
+              .children(options.children),
+          ),
+      options.footer === undefined && options.leave === undefined
+        ? null
+        : h.div
+            .class(FOOTER)
+            .attr("data-slot", "dialog-footer")
+            .children(Leave(h, options.leave, options.onClose), ...(options.footer ?? [])),
+    ),
+  ]);
+
 interface AlertDialogOptions<M, F extends View.Children<M>, C extends View.Children<M> = []> {
   readonly key: string;
   readonly open: boolean;
@@ -113,6 +139,7 @@ interface AlertDialogOptions<M, F extends View.Children<M>, C extends View.Child
   readonly onClose: M;
   readonly children?: C;
   readonly footer: F;
+  readonly leave?: string | null;
 }
 
 export const AlertDialog = <M, F extends View.Children<M>, C extends View.Children<M> = []>(
@@ -152,7 +179,9 @@ export const AlertDialog = <M, F extends View.Children<M>, C extends View.Childr
                         ),
                     ),
                   ...(options.children ?? []),
-                  h.div.class(FOOTER).children(options.footer),
+                  h.div
+                    .class(FOOTER)
+                    .children(Leave(h, options.leave, options.onClose), ...options.footer),
                 ),
             ),
           ),
@@ -174,71 +203,37 @@ export const BottomSheet = <M, C extends View.Children<M>, F extends View.Childr
   h: Html.H<M>,
   options: SheetOptions<M, C, F>,
 ) =>
-  KitDialog(h, {
-    key: options.key,
-    props: { open: options.open },
-    onEmit: {
-      RequestedOpen: constUndefined,
-      RequestedClose: () => options.onClose,
-      Settled: constUndefined,
+  Frame(
+    h,
+    {
+      ...options,
+      viewport: "fixed inset-0 z-50 grid grid-rows-[1fr_auto] pt-12",
+      popup: cn(
+        "relative row-start-2 flex max-h-[calc(100svh-3rem)] min-h-0 w-full min-w-0 flex-col rounded-t-2xl border-t bg-card not-dark:bg-clip-padding pb-[env(safe-area-inset-bottom)] text-popover-foreground shadow-lg/5 transition-[opacity,translate] duration-200 ease-in-out will-change-transform data-ending-style:translate-y-8 data-starting-style:translate-y-8 data-ending-style:opacity-0 data-starting-style:opacity-0",
+        options.class,
+      ),
+      slot: "sheet-popup",
     },
-    view: (sheet) =>
+    (sheet) => [
+      h.span
+        .class("mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border")
+        .attr("aria-hidden", "true"),
       h.div
-        .class("contents")
-        .onMount(ReturnFocus({ open: options.open }))
+        .class("flex flex-col gap-1 px-4 pt-2 pb-3 max-sm:pb-4")
         .children(
-          sheet.portal(h.div.class("text-sm"))?.children(
-            sheet.backdrop(h.div.class(BACKDROP)),
-            sheet
-              .viewport(h.div.class("fixed inset-0 z-50 grid grid-rows-[1fr_auto] pt-12"))
-              .children(
-                sheet
-                  .popup(
-                    h.div.class(
-                      cn(
-                        "relative row-start-2 flex max-h-[calc(100svh-3rem)] min-h-0 w-full min-w-0 flex-col rounded-t-2xl border-t bg-card not-dark:bg-clip-padding pb-[env(safe-area-inset-bottom)] text-popover-foreground shadow-lg/5 transition-[opacity,translate] duration-200 ease-in-out will-change-transform data-ending-style:translate-y-8 data-starting-style:translate-y-8 data-ending-style:opacity-0 data-starting-style:opacity-0",
-                        options.class,
-                      ),
-                    ),
-                  )
-                  .attr("data-slot", "sheet-popup")
-                  .children(
-                    h.span
-                      .class("mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border")
-                      .attr("aria-hidden", "true"),
-                    h.div
-                      .class("flex flex-col gap-1 px-4 pt-2 pb-3 max-sm:pb-4")
-                      .children(
-                        sheet
-                          .title(h.h2.class("pe-8 font-bold font-heading text-lg"))
-                          .children(options.title),
-                        options.description === undefined
-                          ? null
-                          : sheet.description(h.p.class(DESCRIPTION)).children(options.description),
-                      ),
-                    ScrollArea(h, { class: "h-auto", contain: true, fade: true }).children(
-                      h.div.class("px-4 pt-1 pb-4").children(options.children),
-                    ),
-                    options.footer === undefined
-                      ? null
-                      : h.div
-                          .class("flex shrink-0 gap-2 border-t px-4 py-3")
-                          .children(options.footer),
-                    sheet
-                      .close(
-                        Button(h, {
-                          variant: "ghost",
-                          size: "icon",
-                          class: "absolute end-2 top-2",
-                        }),
-                      )
-                      .attr("aria-label", "Close")
-                      .children(Icon(h, X)),
-                  ),
-              ),
-          ),
+          sheet.title(h.h2.class("pe-8 font-bold font-heading text-lg")).children(options.title),
+          options.description === undefined
+            ? null
+            : sheet.description(h.p.class(DESCRIPTION)).children(options.description),
         ),
-  });
+      ScrollArea(h, { class: "h-auto", contain: true, fade: true }).children(
+        h.div.class("px-4 pt-1 pb-4").children(options.children),
+      ),
+      options.footer === undefined
+        ? null
+        : h.div.class("flex shrink-0 gap-2 border-t px-4 py-3").children(options.footer),
+    ],
+  );
 
 interface BarDialogOptions<M, R> {
   readonly key: string;
@@ -250,42 +245,18 @@ interface BarDialogOptions<M, R> {
 }
 
 export const BarDialog = <M, R>(h: Html.H<M>, options: BarDialogOptions<M, R>) =>
-  KitDialog(h, {
-    key: options.key,
-    props: { open: true },
-    onEmit: {
-      RequestedOpen: constUndefined,
-      RequestedClose: () => options.onClose,
-      Settled: constUndefined,
-    },
-    view: (dialog) =>
-      h.div.class("contents").children(
-        dialog.portal(h.div.class("text-sm"))?.children(
-          dialog.backdrop(h.div.class(BACKDROP)),
-          dialog.viewport(h.div.class(VIEWPORT)).children(
-            dialog
-              .popup(h.div.class(cn(POPUP, options.class)))
-              .attr("data-slot", "dialog-popup")
-              .children(
-                h.div
-                  .class("flex items-center gap-2 border-b px-4 py-2 pe-12")
-                  .children(
-                    dialog
-                      .title(
-                        h.h2.class("flex-1 truncate font-bold font-heading text-sm leading-none"),
-                      )
-                      .children(options.title),
-                    options.actions,
-                  ),
-                options.content,
-                dialog
-                  .close(
-                    Button(h, { variant: "ghost", size: "icon", class: "absolute end-2 top-2" }),
-                  )
-                  .attr("aria-label", "Close")
-                  .children(Icon(h, X)),
-              ),
-          ),
+  Frame(
+    h,
+    { ...options, open: true, popup: cn(POPUP, options.class), slot: "dialog-popup" },
+    (dialog) => [
+      h.div
+        .class("flex items-center gap-2 border-b px-4 py-2 pe-12")
+        .children(
+          dialog
+            .title(h.h2.class("flex-1 truncate font-bold font-heading text-sm leading-none"))
+            .children(options.title),
+          options.actions,
         ),
-      ),
-  });
+      options.content,
+    ],
+  );

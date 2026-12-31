@@ -14,16 +14,14 @@ import { ConditionPopover } from "./ConditionPopover.ts";
 
 const ConditionsOp = Schema.Literals(["and", "or"]);
 
-const isConditionsOp = Schema.is(ConditionsOp);
-
 const MATCHES = [
   { value: "and", label: "All of" },
   { value: "or", label: "Any of" },
-];
+] as const;
 
 const FiltersMessage = UiSchema.TaggedEnum({
   Changed: { conditions: HeldConditions },
-  PickedMatch: { op: Schema.String },
+  PickedMatch: { conditionsOp: ConditionsOp },
 });
 
 export const FiltersEvents = UiSchema.TaggedEnum({
@@ -47,10 +45,8 @@ export const AppliedFilters = Html.component({
   update: {
     Changed: ($, { conditions }) =>
       $.emit(FiltersEvents.Changed({ conditions, conditionsOp: $.props.conditionsOp ?? "and" })),
-    PickedMatch: ($, { op }) =>
-      isConditionsOp(op)
-        ? $.emit(FiltersEvents.Changed({ conditions: $.props.conditions ?? [], conditionsOp: op }))
-        : $.model,
+    PickedMatch: ($, { conditionsOp }) =>
+      $.emit(FiltersEvents.Changed({ conditions: $.props.conditions ?? [], conditionsOp })),
   },
   view: (h) => {
     const { adds = false, conditions = [], conditionsOp = "and" } = h.props;
@@ -93,13 +89,11 @@ export const AppliedFilters = Html.component({
             conditions.length > 1
               ? ChoiceSelect(h, {
                   key: "match",
-                  props: {
-                    label: "Match",
-                    class: "w-auto min-w-0",
-                    items: MATCHES,
-                    value: conditionsOp,
-                  },
-                  onEmit: { Picked: ({ value }) => FiltersMessage.PickedMatch({ op: value }) },
+                  label: "Match",
+                  class: "w-auto min-w-0",
+                  items: MATCHES,
+                  value: conditionsOp,
+                  onPick: (op) => FiltersMessage.PickedMatch({ conditionsOp: op }),
                 })
               : null,
             keyedConditions(conditions).map(({ condition, index, key }) =>

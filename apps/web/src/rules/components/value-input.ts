@@ -106,8 +106,10 @@ const days = <M>(h: Html.H<M>, options: ValueInputOptions<M>) => {
 const truth = <M>(h: Html.H<M>, { key, label, onChange, value }: ValueInputOptions<M>) =>
   ChoiceSelect(h, {
     key,
-    props: { items: BOOLEANS, label, value: String(value !== false) },
-    onEmit: { Picked: ({ value: picked }) => onChange(picked === "true") },
+    items: BOOLEANS,
+    label,
+    value: String(value !== false),
+    onPick: (picked) => onChange(picked === "true"),
   });
 
 export const ValueInput = <M>(h: Html.H<M>, options: ValueInputOptions<M>) => {

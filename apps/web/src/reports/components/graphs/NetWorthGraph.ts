@@ -1,13 +1,11 @@
 import type { Book } from "@reeve/contract";
 import type { NetWorthReport } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
-import { CartesianChart } from "@reeve/ui/charts/cartesian";
 import { foldSeries } from "@reeve/ui/charts/fold";
-import { seriesRows, TooltipCard } from "@reeve/ui/charts/parts";
 import type { AreaSeries } from "@reeve/ui/charts/series";
 import { seriesColor } from "@reeve/ui/charts/theme";
 import { intervalLabel } from "../../labels.ts";
-import { GraphFrame, inFull, MONEY_AXIS } from "./look.ts";
+import { MoneyGraph } from "./look.ts";
 import type { GraphLook } from "./look.ts";
 
 interface NetWorthGraphOptions extends GraphLook {
@@ -47,26 +45,14 @@ const stacked = ({ accounts, points }: NetWorthReport): readonly AreaSeries[] =>
   }));
 
 export const NetWorthGraph = <M>(h: Html.H<M>, options: NetWorthGraphOptions) => {
-  const { book, busy, compact = false, mode = "trend", report } = options;
+  const { mode = "trend", report } = options;
   const series = mode === "stacked" ? stacked(report) : trend(report);
   const labels = report.points.map(({ date }) => intervalLabel(date));
-  return GraphFrame(
-    h,
-    options,
-    mode === "stacked" ? series.map(({ color, label }) => ({ color, label })) : [],
-    CartesianChart(h, {
-      key: "net-worth",
-      label: "Net worth",
-      busy,
-      compact,
-      slots: { labels },
-      values: MONEY_AXIS,
-      series,
-      tooltip: (index) =>
-        TooltipCard(h, {
-          title: labels[index] ?? "",
-          rows: seriesRows(series, index, inFull(book)),
-        }),
-    }),
-  );
+  return MoneyGraph(h, {
+    ...options,
+    label: "Net worth",
+    slots: labels,
+    legend: mode === "stacked" ? series.map(({ color, label }) => ({ color, label })) : [],
+    series,
+  });
 };

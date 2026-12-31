@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
+import { ListReceipts, ReceiptActivity } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { FacetValueSchema } from "#components/facet-values";
 import { AppRoute } from "#routes";
@@ -17,8 +17,6 @@ import {
   ReceiptSortKeySchema,
   spanOf,
 } from "../list.ts";
-import { ListReceipts } from "../queries/ListReceipts.ts";
-import { ReceiptActivity } from "../queries/ReceiptActivity.ts";
 
 const DialogSchema = UiSchema.TaggedEnum({
   Creating: {},
@@ -54,7 +52,6 @@ export const ReceiptsPageMessage = UiSchema.TaggedEnum({
     ambiguous: Schema.Finite,
     unmatched: Schema.Finite,
   },
-  FailedAutoMatch: FailureSchema.fields,
 });
 
 export const ReceiptsPageDefinition = Html.component({

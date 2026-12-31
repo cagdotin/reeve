@@ -3,7 +3,7 @@ import { monteCarloConfigFromMeta } from "@reeve/contract/monte-carlo";
 import { Equal, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { OpenBook } from "#books/components/OpenBook";
 import {
   RUN_PERCENTILES,

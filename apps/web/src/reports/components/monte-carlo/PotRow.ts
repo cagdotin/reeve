@@ -141,13 +141,11 @@ export const PotRow = <M>(h: Html.H<M>, { accounts, at, onEdit, plan, pot }: Pot
     h.td.children(
       ChoiceSelect(h, {
         key: `${id}:account`,
-        props: {
-          label: `${label} linked account`,
-          class: "w-40 min-w-28",
-          items: [UNLINKED, ...accounts],
-          value: pot.accountId ?? "",
-        },
-        onEmit: { Picked: ({ value }) => edited({ accountId: value === "" ? null : value }) },
+        label: `${label} linked account`,
+        class: "w-40 min-w-28",
+        items: [UNLINKED, ...accounts],
+        value: pot.accountId ?? "",
+        onPick: (value) => edited({ accountId: value === "" ? null : value }),
       }),
     ),
     h.td.children(

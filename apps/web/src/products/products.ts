@@ -1,16 +1,16 @@
 import type { ItemCategory, ProductActivity, ProductOverview } from "@reeve/contract/catalog";
 import { normalizeText } from "@reeve/contract/receipts";
-import { compareValues } from "#components/compare";
 import { chosen } from "#components/facet-values";
-import type { FacetGroup, FacetValue } from "#components/facet-values";
+import type { FacetValue } from "#components/facet-values";
 import type { Sort } from "#components/insights";
+import { byName, facetGroups, flags, passesFacets, sortRows } from "#components/rows";
+import type { Facet } from "#components/rows";
+
+export const ALL_PRODUCTS = 500;
 
 export const DEFAULT_MONTHS = 3;
 
 const RANKED = 5;
-
-const byName = (a: { name: string }, b: { name: string }) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
 export const PRODUCT_SORTS = [
   "name",
@@ -44,122 +44,23 @@ export const DESCENDING_FIRST: ReadonlySet<ProductSortKey> = new Set([
 
 export const latestPrice = (row: ProductActivity) => row.prices.at(-1)?.price ?? null;
 
-type SortValue = string | number | null;
-
-const SORT_VALUES: Record<
-  ProductSortKey,
-  (row: ProductActivity, names: ReadonlyMap<string, string>) => SortValue
-> = {
-  name: ({ name }) => name,
-  category: ({ itemCategoryId }, names) =>
-    itemCategoryId === null ? null : (names.get(itemCategoryId) ?? null),
+const cellsWith = (names: ReadonlyMap<string, string>) => ({
+  name: ({ name }: ProductActivity) => name,
+  category: ({ itemCategoryId }: ProductActivity) => names.get(itemCategoryId ?? "") ?? null,
   price: latestPrice,
-  change: ({ change }) => change?.changePct ?? null,
-  purchases: ({ rollup }) => rollup.purchases,
-  spent: ({ rollup }) => rollup.spent,
-  last: ({ rollup }) => rollup.lastBought,
-};
+  change: ({ change }: ProductActivity) => change?.changePct ?? null,
+  purchases: ({ rollup }: ProductActivity) => rollup.purchases,
+  spent: ({ rollup }: ProductActivity) => rollup.spent,
+  last: ({ rollup }: ProductActivity) => rollup.lastBought,
+});
 
 export const sortProducts = (
   rows: readonly ProductActivity[],
-  { key, descending }: ProductSort,
+  sort: ProductSort,
   categoryNames: ReadonlyMap<string, string> = new Map(),
-) =>
-  rows.toSorted((a, b) => {
-    const valueOf = SORT_VALUES[key];
-    const left = valueOf(a, categoryNames);
-    const right = valueOf(b, categoryNames);
-    if (left === null || right === null) {
-      return Number(left === null) - Number(right === null) || byName(a, b);
-    }
-    return (descending ? -1 : 1) * compareValues(left, right) || byName(a, b);
-  });
-
-const PRICE_OPTIONS = [
-  {
-    value: "dearer",
-    label: "Got dearer",
-    passes: (row: ProductActivity) => (row.change?.changePct ?? 0) > 0,
-  },
-  {
-    value: "cheaper",
-    label: "Got cheaper",
-    passes: (row: ProductActivity) => (row.change?.changePct ?? 0) < 0,
-  },
-  {
-    value: "unmeasured",
-    label: "Has lines with no unit price",
-    passes: (row: ProductActivity) => row.unmeasured > 0,
-  },
-];
-
-const STATUS_OPTIONS = [
-  {
-    value: "uncategorized",
-    label: "No item category",
-    passes: (row: ProductActivity) => row.itemCategoryId === null && row.totalPurchases > 0,
-  },
-  {
-    value: "duplicate",
-    label: "Likely duplicate",
-    passes: (row: ProductActivity) => row.duplicates.length > 0,
-  },
-  {
-    value: "never",
-    label: "Never bought",
-    passes: (row: ProductActivity) => row.rollup.totalPurchases === 0,
-  },
-  { value: "archived", label: "Archived", passes: (row: ProductActivity) => row.archived },
-];
-
-const STATIC_GROUPS = [
-  { id: "price", label: "Price", options: PRICE_OPTIONS },
-  { id: "status", label: "Status", options: STATUS_OPTIONS },
-];
+) => sortRows(rows, sort, cellsWith(categoryNames), byName);
 
 const NO_CATEGORY = "none";
-
-export const productFilterGroups = (
-  rows: readonly ProductActivity[],
-  categories: readonly ItemCategory[],
-): FacetGroup[] => {
-  const counts = new Map<string, number>();
-  for (const row of rows) {
-    const key = row.itemCategoryId ?? NO_CATEGORY;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-
-  return [
-    {
-      id: "category",
-      label: "Item category",
-      options: [
-        ...categories.map((each) => ({
-          value: each.id,
-          label: each.name,
-          depth: each.depth,
-          count: counts.get(each.id) ?? 0,
-        })),
-        ...(counts.has(NO_CATEGORY)
-          ? [
-              {
-                value: NO_CATEGORY,
-                label: "No item category",
-                count: counts.get(NO_CATEGORY) ?? 0,
-              },
-            ]
-          : []),
-      ],
-    },
-    ...STATIC_GROUPS.map((group) => ({
-      id: group.id,
-      label: group.label,
-      options: group.options
-        .map(({ value, label, passes }) => ({ value, label, count: rows.filter(passes).length }))
-        .filter((option) => option.count > 0),
-    })),
-  ].filter((group) => group.options.length > 0);
-};
 
 export const categorySubtree = (
   categories: readonly ItemCategory[],
@@ -174,28 +75,76 @@ export const categorySubtree = (
   return ids;
 };
 
+const facetsOf = (categories: readonly ItemCategory[]): readonly Facet<ProductActivity>[] => [
+  {
+    id: "category",
+    label: "Item category",
+    options: (rows) => {
+      const countIn = (id: string | null) =>
+        rows.filter(({ itemCategoryId }) => itemCategoryId === id).length;
+      const none = countIn(null);
+      return [
+        ...categories.map(({ depth, id, name }) => ({
+          value: id,
+          label: name,
+          depth,
+          count: countIn(id),
+        })),
+        ...(none === 0 ? [] : [{ value: NO_CATEGORY, label: "No item category", count: none }]),
+      ];
+    },
+    holds: ({ itemCategoryId }, id) =>
+      id === NO_CATEGORY
+        ? itemCategoryId === null
+        : itemCategoryId !== null && categorySubtree(categories, id).has(itemCategoryId),
+  },
+  flags("price", "Price", [
+    {
+      value: "dearer",
+      label: "Got dearer",
+      holds: (row) => (row.change?.changePct ?? 0) > 0,
+    },
+    {
+      value: "cheaper",
+      label: "Got cheaper",
+      holds: (row) => (row.change?.changePct ?? 0) < 0,
+    },
+    {
+      value: "unmeasured",
+      label: "Has lines with no unit price",
+      holds: (row) => row.unmeasured > 0,
+    },
+  ]),
+  flags("status", "Status", [
+    {
+      value: "uncategorized",
+      label: "No item category",
+      holds: (row) => row.itemCategoryId === null && row.totalPurchases > 0,
+    },
+    {
+      value: "duplicate",
+      label: "Likely duplicate",
+      holds: (row) => row.duplicates.length > 0,
+    },
+    {
+      value: "never",
+      label: "Never bought",
+      holds: (row) => row.rollup.totalPurchases === 0,
+    },
+    { value: "archived", label: "Archived", holds: (row) => row.archived },
+  ]),
+];
+
+export const productFilterGroups = (
+  rows: readonly ProductActivity[],
+  categories: readonly ItemCategory[],
+) => facetGroups(facetsOf(categories), rows);
+
 export const passesFilters = (
   row: ProductActivity,
   filters: FacetValue,
   categories: readonly ItemCategory[],
-) => {
-  const picked = chosen(filters, "category");
-  if (
-    picked !== undefined &&
-    !picked.some((id) =>
-      id === NO_CATEGORY
-        ? row.itemCategoryId === null
-        : row.itemCategoryId !== null && categorySubtree(categories, id).has(row.itemCategoryId),
-    )
-  ) {
-    return false;
-  }
-
-  return STATIC_GROUPS.every(({ id, options }) => {
-    const values = new Set(chosen(filters, id));
-    return values.size === 0 || options.some((o) => values.has(o.value) && o.passes(row));
-  });
-};
+) => passesFacets(facetsOf(categories), row, filters);
 
 export const matchesSearch = (row: ProductActivity, query: string) => {
   const q = normalizeText(query);

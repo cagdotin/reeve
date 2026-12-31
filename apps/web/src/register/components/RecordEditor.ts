@@ -3,13 +3,11 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
-import { inBook } from "#api/book-data";
+import { inBook, ofBook } from "#api/book-data";
+import { ListAccounts, ListCategories, ListPayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
-import { ListPayees } from "#payees/queries/ListPayees";
 import { QueryBody } from "#shell/components/Page";
 import { DeletionPrompt } from "./DeletionPrompt.ts";
 import { EntryEditor } from "./EntryEditor.ts";
@@ -31,8 +29,8 @@ export const RecordEditor = Html.component({
   reads: { book: OpenBook },
   queries: {
     accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, { closed: true }) },
-    groups: { query: ListCategories, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
-    payees: { query: ListPayees, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    groups: { query: ListCategories, args: ofBook },
+    payees: { query: ListPayees, args: ofBook },
   },
 }).make({
   init: () => ({ deletions: 0 }),

@@ -24,14 +24,12 @@ interface FieldOptions extends Omit<NumberRule, "nullable" | "value"> {
   readonly class?: string;
 }
 
-export const NumberInput = <M>(
-  h: Html.H<M>,
-  {
-    key,
-    onCommit,
-    ...props
-  }: FieldOptions & { readonly value: number; readonly onCommit: (value: number) => M },
-) =>
+interface Committing<M, Value> extends FieldOptions {
+  readonly value: Value;
+  readonly onCommit: (value: Value) => M;
+}
+
+export const NumberInput = <M>(h: Html.H<M>, { key, onCommit, ...props }: Committing<M, number>) =>
   NumberField(h, {
     key,
     props,
@@ -40,14 +38,7 @@ export const NumberInput = <M>(
 
 export const OptionalNumberInput = <M>(
   h: Html.H<M>,
-  {
-    key,
-    onCommit,
-    ...props
-  }: FieldOptions & {
-    readonly value: number | null;
-    readonly onCommit: (value: number | null) => M;
-  },
+  { key, onCommit, ...props }: Committing<M, number | null>,
 ) =>
   NumberField(h, {
     key,
@@ -57,20 +48,13 @@ export const OptionalNumberInput = <M>(
 
 const PERCENT = 100;
 
-export const PercentInput = <M>(
-  h: Html.H<M>,
-  options: FieldOptions & { readonly value: number; readonly onCommit: (value: number) => M },
-) => NumberInput(h, { min: 0, max: PERCENT, class: "w-16", ...options, scale: PERCENT });
+export const PercentInput = <M>(h: Html.H<M>, options: Committing<M, number>) =>
+  NumberInput(h, { min: 0, max: PERCENT, class: "w-16", ...options, scale: PERCENT });
 
 const OLDEST = 150;
 
-export const AgeInput = <M>(
-  h: Html.H<M>,
-  options: FieldOptions & {
-    readonly value: number | null;
-    readonly onCommit: (value: number | null) => M;
-  },
-) => OptionalNumberInput(h, { class: "w-16", ...options, min: 0, max: OLDEST, whole: true });
+export const AgeInput = <M>(h: Html.H<M>, options: Committing<M, number | null>) =>
+  OptionalNumberInput(h, { class: "w-16", ...options, min: 0, max: OLDEST, whole: true });
 
 export const AgeRange = <M>(
   h: Html.H<M>,
@@ -107,35 +91,28 @@ export const AgeRange = <M>(
 
 export const NameInput = <M>(
   h: Html.H<M>,
-  options: {
-    readonly key: string;
-    readonly label: string;
-    readonly value: string;
+  {
+    key,
+    onCommit,
+    ...props
+  }: Pick<Committing<M, string>, "key" | "label" | "value" | "onCommit"> & {
     readonly placeholder: string;
-    readonly onCommit: (name: string) => M;
   },
-) => {
-  const { key, onCommit, ...props } = options;
-  return NameField(h, { key, props, onEmit: { Committed: ({ name }) => onCommit(name) } });
-};
+) => NameField(h, { key, props, onEmit: { Committed: ({ name }) => onCommit(name) } });
 
 export const MoneyInput = <M>(
   h: Html.H<M>,
-  options: {
-    readonly key: string;
-    readonly label: string;
-    readonly value: number;
-    readonly disabled?: boolean;
-    readonly onCommit: (value: number) => M;
-  },
-) => {
-  const { key, onCommit, ...props } = options;
-  return AmountInput(h, {
+  {
+    key,
+    onCommit,
+    ...props
+  }: Pick<Committing<M, number>, "key" | "label" | "value" | "disabled" | "onCommit">,
+) =>
+  AmountInput(h, {
     key,
     props: { ...props, class: "h-8 w-32 border-input bg-background" },
     onEmit: { Committed: ({ amount }) => onCommit(Math.max(0, amount)) },
   });
-};
 
 export const LabeledCheck = <M>(
   h: Html.H<M>,
@@ -169,14 +146,9 @@ export const Group = <M, C extends View.Children<M>>(h: Html.H<M>, title: string
       h.div.class("flex flex-wrap items-end gap-4").children(children),
     );
 
-interface EntryColumn {
-  readonly key: string;
-  readonly label: string;
-}
-
 export const EntryTable = <M, C extends View.Children<M>>(
   h: Html.H<M>,
-  columns: readonly EntryColumn[],
+  columns: readonly string[],
   rows: C,
 ) =>
   ScrollArea(h, { class: "min-w-0 rounded-lg border" }).children(
@@ -187,9 +159,9 @@ export const EntryTable = <M, C extends View.Children<M>>(
           .class("bg-muted/60 text-xs text-muted-foreground")
           .children(
             h.tr.children(
-              columns.map(({ key, label }) =>
+              columns.map((label) =>
                 h.th
-                  .key(key)
+                  .key(label)
                   .class("h-8 px-2 text-left font-normal whitespace-nowrap")
                   .children(label),
               ),

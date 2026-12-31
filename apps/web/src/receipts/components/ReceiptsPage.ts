@@ -1,26 +1,24 @@
 import { today } from "@reeve/contract/rules";
 import type { ReceiptOverview } from "@reeve/contract/catalog";
-import { Layer, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component } from "effect/ui";
+import { Command } from "effect/ui";
 import { HtmlSubscription } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
-import { describeFailure } from "#api/failure";
-import { FacetSelect } from "#components/FacetSelect";
+import { whenDone } from "#api/operation";
+import { AutoMatch } from "#api/operations";
 import { Facets } from "#components/Facets";
+import { FacetSelect } from "#components/FacetSelect";
 import { ALL_TIME, CUSTOM_RANGE, RANGE_PRESETS, rangeItems } from "#components/insights";
+import { plural } from "#components/plural";
 import { DateSpan } from "#components/selection";
 import { FilterBar, FilterChip } from "#components/table";
 import { onKey } from "#keys/keys";
-import { ListPayees } from "#payees/queries/ListPayees";
-import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { QueryFailure } from "#shell/components/QueryFailure";
-import { Notify, notifyFailure } from "#toasts/services/Notify";
-import { plural } from "#components/plural";
+import { FailureNote, isLoaded, Page, QueryBody } from "#shell/components/Page";
+import { Notify } from "#toasts/services/Notify";
 import { summaryTarget } from "../deletion.ts";
 import {
   customFrom,
@@ -45,11 +43,6 @@ import {
   toggleUnfinished,
 } from "../list.ts";
 import type { ReceiptList } from "../list.ts";
-import { ListReceipts } from "../queries/ListReceipts.ts";
-import { ReceiptActivity } from "../queries/ReceiptActivity.ts";
-import { AutoMatch } from "../services/AutoMatch.ts";
-import { CreateReceipt } from "../services/CreateReceipt.ts";
-import { DeleteReceipt } from "../services/DeleteReceipt.ts";
 import { DeleteReceiptDialog } from "./DeleteReceipt.ts";
 import { NewReceiptDialog } from "./NewReceipt.ts";
 import { ReceiptInsights } from "./receipt-insights.ts";
@@ -73,16 +66,14 @@ const Range = ReceiptsPageDefinition.fragment((h, list: ReceiptList) =>
         }),
     ChoiceSelect(h, {
       key: "range",
-      props: {
-        label: "Date range",
-        class: "w-auto min-w-28",
-        items: [
-          ...rangeItems(RANGE_PRESETS, list.months),
-          { value: CUSTOM_RANGE, label: "Custom dates" },
-        ],
-        value: rangeAt(list),
-      },
-      onEmit: { Picked: ({ value }) => ReceiptsPageMessage.PickedRange({ value }) },
+      label: "Date range",
+      class: "w-auto min-w-28",
+      items: [
+        ...rangeItems(RANGE_PRESETS, list.months),
+        { value: CUSTOM_RANGE, label: "Custom dates" },
+      ],
+      value: rangeAt(list),
+      onPick: (value) => ReceiptsPageMessage.PickedRange({ value }),
     }),
   ),
 );
@@ -155,15 +146,8 @@ const Rows = ReceiptsPageDefinition.fragment((h, list: ReceiptList, overview: Re
   const { receipts, total } = AsyncResult.getOrElse(result, () => ({ receipts: [], total: 0 }));
   const empty = emptyTable(list, overview.total > 0);
   const left = total - receipts.length;
-  const failure = AsyncResult.isFailure(result) ? AsyncResult.error(result) : Option.none();
   return h.div.class("contents").children(
-    Option.match(failure, {
-      onNone: () => null,
-      onSome: (problem) =>
-        QueryFailure(h, {
-          props: { failure: describeFailure(problem), kept: isLoaded(result) },
-        }),
-    }),
+    FailureNote(h, result),
     Bar(h, list, overview, { shown: receipts.length, total }),
     receipts.map((receipt) =>
       ReceiptRow(h, {
@@ -198,7 +182,7 @@ const Rows = ReceiptsPageDefinition.fragment((h, list: ReceiptList, overview: Re
   );
 });
 
-export const ReceiptsPageNoDeps = ReceiptsPageDefinition.make({
+export const ReceiptsPage = ReceiptsPageDefinition.make({
   init: () => ({ list: OPENING, byMonth: false, dialog: null }),
   subscriptions: () => [
     HtmlSubscription.keySequences(onKey("addTransaction", ReceiptsPageMessage.RequestedNew())),
@@ -236,15 +220,15 @@ export const ReceiptsPageNoDeps = ReceiptsPageDefinition.make({
       ClickedAutoMatch: () =>
         $.run(
           AutoMatch.make(writeTo($.reads.book, {})).pipe(
-            Command.match({
-              onSuccess: ({ ambiguous, linked, unmatched }) =>
+            Command.map(
+              whenDone(({ ambiguous, linked, unmatched }) =>
                 ReceiptsPageMessage.SucceededAutoMatch({
                   linked: linked.length,
                   ambiguous: ambiguous.length,
                   unmatched: unmatched.length,
                 }),
-              onFailure: (problem) => ReceiptsPageMessage.FailedAutoMatch(describeFailure(problem)),
-            }),
+              ),
+            ),
           ),
         ),
       SucceededAutoMatch: ({ ambiguous, linked, unmatched }) =>
@@ -255,7 +239,6 @@ export const ReceiptsPageNoDeps = ReceiptsPageDefinition.make({
             description: `${ambiguous} ambiguous, ${unmatched} without a sure match`,
           }),
         ),
-      FailedAutoMatch: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, { byMonth, dialog, list }) => {
@@ -298,14 +281,3 @@ export const ReceiptsPageNoDeps = ReceiptsPageDefinition.make({
     });
   },
 });
-
-const receiptsLayer = Layer.mergeAll(
-  AutoMatch.layer,
-  CreateReceipt.layer,
-  DeleteReceipt.layer,
-  ListPayees.layer,
-  ListReceipts.layer,
-  ReceiptActivity.layer,
-);
-
-export const ReceiptsPage = ReceiptsPageNoDeps.pipe(Component.provide(receiptsLayer));

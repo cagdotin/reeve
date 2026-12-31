@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
@@ -7,16 +7,14 @@ import { Icon } from "@reeve/ui/icon";
 import { StickyNote } from "@reeve/ui/icons";
 import { ControlledPopover } from "@reeve/ui/popover";
 import { TextArea } from "@reeve/ui/textarea";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { writeAt } from "#api/book-data";
+import { SetNote } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
-import { SetNote } from "../services/SetNote.ts";
 
 const NotesButtonMessage = UiSchema.TaggedEnum({
   OpenedNote: {},
   ClosedNote: {},
   UpdatedNote: { note: Schema.String },
-  FailedSave: FailureSchema.fields,
 });
 
 export const NotesButtonEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -45,20 +43,9 @@ export const NotesButton = Html.component({
       const closed = $.set({ open: false, draft: null }).emit(NotesButtonEvents.Closed());
       return draft === null || draft === (note ?? "")
         ? closed
-        : closed.run(
-            SetNote.make({
-              params: { book: $.reads.book.id, id },
-              payload: { note: draft },
-            }).pipe(
-              Command.match({
-                onSuccess: () => Component.noop,
-                onFailure: (problem) => NotesButtonMessage.FailedSave(describeFailure(problem)),
-              }),
-            ),
-          );
+        : closed.run(SetNote.make(writeAt($.reads.book, id, { note: draft })).pipe(Command.asNoop));
     },
     UpdatedNote: ($, { note }) => $.evolve({ draft: note }),
-    FailedSave: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { class: className, note, onlyMark, opened } = h.props;

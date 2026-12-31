@@ -1,18 +1,23 @@
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { writeTo } from "#api/book-data";
+import { CashFlowReport as CashFlowQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import {
+  ReportProps,
+  definitionOf,
+  explorationOf,
+  scopedInput,
+  shellProps,
+} from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { cashFlowInput } from "../inputs.ts";
 import { intervalLabel, rangeLabel } from "../labels.ts";
-import { CashFlowReport as CashFlowQuery } from "../queries/CashFlowReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { CashFlowSettings } from "../settings.ts";
 import type { CashFlowMeta } from "../settings.ts";
@@ -23,6 +28,7 @@ import { ReportShell } from "./ReportShell.ts";
 
 const cashFlowSpec: ReportSpec<CashFlowMeta> = {
   title: "Cash Flow",
+  type: "cash-flow",
   schema: CashFlowSettings,
   defaults: () => ({ timeFrame: liveFrame(), showBalance: true }),
   held: (definition) => (definition.type === "cash-flow" ? definition.settings : null),
@@ -41,30 +47,22 @@ export const CashFlowReport = Html.component({
   queries: {
     report: {
       query: CashFlowQuery,
-      args: ({ props, reads }) => {
-        const { scope, settings } = explorationOf(cashFlowSpec, props);
-        return writeTo(reads.book, { ...cashFlowInput(settings), scope });
-      },
+      args: ({ props, reads }) =>
+        writeTo(reads.book, scopedInput(cashFlowSpec, props, cashFlowInput)),
     },
   },
 }).make({
   init: () => null,
-  update: ($, { change }) =>
-    $.run(explore($.props.route, explorationOf(cashFlowSpec, $.props), change)),
+  update: ($, { change }) => $.run(exploring(cashFlowSpec, $.props, change)),
   view: (h) => {
     const { book } = h.reads;
     const { report } = h.queries;
     const exploration = explorationOf(cashFlowSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     const { showBalance = true } = settings;
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "cash-flow",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("cash-flow", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           RangePicker(h, { frame: frameOf(settings.timeFrame, liveFrame()), onChange: changed }),
@@ -95,28 +93,11 @@ export const CashFlowReport = Html.component({
               rows: data.points.toReversed(),
               rowKey: ({ date }) => date,
               columns: [
-                { key: "date", label: "Date", value: ({ date }) => intervalLabel(date) },
-                {
-                  key: "income",
-                  label: "Income",
-                  tone: "none",
-                  money: ({ income }) => income,
-                },
-                {
-                  key: "expenses",
-                  label: "Expenses",
-                  money: ({ expenses }) => expenses,
-                },
-                {
-                  key: "transfers",
-                  label: "Transfers",
-                  money: ({ transfers }) => transfers,
-                },
-                {
-                  key: "balance",
-                  label: "Balance",
-                  money: ({ balance }) => balance,
-                },
+                { label: "Date", value: ({ date }) => intervalLabel(date) },
+                { label: "Income", tone: "none", money: ({ income }) => income },
+                { label: "Expenses", money: ({ expenses }) => expenses },
+                { label: "Transfers", money: ({ transfers }) => transfers },
+                { label: "Balance", money: ({ balance }) => balance },
               ],
             }),
           ),
@@ -126,9 +107,4 @@ export const CashFlowReport = Html.component({
   },
 });
 
-export const CashFlowPage = reportPage({
-  name: "CashFlowPage",
-  title: cashFlowSpec.title,
-  type: "cash-flow",
-  report: (h, placed) => CashFlowReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, CashFlowQuery.layer)));
+export const CashFlowPage = reportPage(cashFlowSpec, CashFlowReport);

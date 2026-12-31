@@ -1,21 +1,26 @@
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { writeTo } from "#api/book-data";
+import { AgeOfMoneyReport as AgeOfMoneyQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
 import { ageText, ageTone, TREND } from "../age.ts";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import {
+  ReportProps,
+  definitionOf,
+  explorationOf,
+  scopedInput,
+  shellProps,
+} from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { ageOfMoneyInput } from "../inputs.ts";
 import { rangeLabel } from "../labels.ts";
-import { AgeOfMoneyReport as AgeOfMoneyQuery } from "../queries/AgeOfMoneyReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { AgeOfMoneySettings } from "../settings.ts";
 import type { AgeOfMoneyMeta } from "../settings.ts";
@@ -26,6 +31,7 @@ import { ReportShell } from "./ReportShell.ts";
 
 const ageOfMoneySpec: ReportSpec<AgeOfMoneyMeta> = {
   title: "Age of Money",
+  type: "age-of-money",
   schema: AgeOfMoneySettings,
   defaults: () => ({ timeFrame: liveFrame(), granularity: "monthly" }),
   held: (definition) => (definition.type === "age-of-money" ? definition.settings : null),
@@ -50,28 +56,20 @@ export const AgeOfMoneyReport = Html.component({
   queries: {
     report: {
       query: AgeOfMoneyQuery,
-      args: ({ props, reads }) => {
-        const { scope, settings } = explorationOf(ageOfMoneySpec, props);
-        return writeTo(reads.book, { ...ageOfMoneyInput(settings), scope });
-      },
+      args: ({ props, reads }) =>
+        writeTo(reads.book, scopedInput(ageOfMoneySpec, props, ageOfMoneyInput)),
     },
   },
 }).make({
   init: () => null,
-  update: ($, { change }) =>
-    $.run(explore($.props.route, explorationOf(ageOfMoneySpec, $.props), change)),
+  update: ($, { change }) => $.run(exploring(ageOfMoneySpec, $.props, change)),
   view: (h) => {
     const { report } = h.queries;
     const exploration = explorationOf(ageOfMoneySpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "age-of-money",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("age-of-money", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           RangePicker(h, { frame: frameOf(settings.timeFrame, liveFrame()), onChange: changed }),
@@ -123,9 +121,4 @@ export const AgeOfMoneyReport = Html.component({
   },
 });
 
-export const AgeOfMoneyPage = reportPage({
-  name: "AgeOfMoneyPage",
-  title: ageOfMoneySpec.title,
-  type: "age-of-money",
-  report: (h, placed) => AgeOfMoneyReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, AgeOfMoneyQuery.layer)));
+export const AgeOfMoneyPage = reportPage(ageOfMoneySpec, AgeOfMoneyReport);

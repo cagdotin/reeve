@@ -5,16 +5,14 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { Dialog } from "@reeve/ui/dialog";
-import { Label, LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { Label, LabeledField, TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { CreateAccount } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
 import { Navigation } from "#navigation";
-import { notifyFailure } from "#toasts/services/Notify";
-import { CreateAccount } from "../services/CreateAccount.ts";
 
 const TYPES = [
   { value: "asset", label: "Asset: checking, savings, cash, investments" },
@@ -23,17 +21,14 @@ const TYPES = [
 
 const AccountTypeSchema = Schema.Literals(["asset", "liability"]);
 
-const isAccountType = Schema.is(AccountTypeSchema);
-
 const AccountDialogMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
-  PickedType: { value: Schema.String },
+  PickedType: { type: AccountTypeSchema },
   UpdatedBalance: { balance: Schema.String },
   ToggledOffBudget: { offBudget: Schema.Boolean },
   Submitted: {},
   Closed: {},
   SucceededCreateAccount: { account: Schema.String },
-  FailedCreateAccount: FailureSchema.fields,
 });
 
 export const AccountDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -56,7 +51,7 @@ export const AccountDialog = Html.component({
   init: () => BLANK,
   update: {
     UpdatedName: ($, { name }) => $.evolve({ name }),
-    PickedType: ($, { value }) => (isAccountType(value) ? $.evolve({ type: value }) : $.model),
+    PickedType: ($, { type }) => $.evolve({ type }),
     UpdatedBalance: ($, { balance }) => $.evolve({ balance }),
     ToggledOffBudget: ($, { offBudget }) => $.evolve({ offBudget }),
     Submitted: ($) => {
@@ -74,11 +69,9 @@ export const AccountDialog = Html.component({
                 date: today(),
               }),
             ).pipe(
-              Command.match({
-                onSuccess: ({ id }) => AccountDialogMessage.SucceededCreateAccount({ account: id }),
-                onFailure: (problem) =>
-                  AccountDialogMessage.FailedCreateAccount(describeFailure(problem)),
-              }),
+              Command.map(
+                whenDone(({ id }) => AccountDialogMessage.SucceededCreateAccount({ account: id })),
+              ),
             ),
           );
     },
@@ -87,7 +80,6 @@ export const AccountDialog = Html.component({
       $.set(BLANK)
         .emit(AccountDialogEvents.Closed())
         .run(Navigation.Register.push({ params: { account } }).pipe(Command.asNoop)),
-    FailedCreateAccount: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const unreadable =
@@ -103,30 +95,26 @@ export const AccountDialog = Html.component({
       onClose: AccountDialogMessage.Closed(),
       onSubmit: AccountDialogMessage.Submitted(),
       children: [
-        LabeledField(h, "Name", (id) =>
-          TextInput(h, {
-            id,
-            value: model.name,
-            autofocus: true,
-            onUpdate: (name) => AccountDialogMessage.UpdatedName({ name }),
-          }),
-        ),
+        TextField(h, "Name", {
+          value: model.name,
+          autofocus: true,
+          onUpdate: (name) => AccountDialogMessage.UpdatedName({ name }),
+        }),
         LabeledField(h, "Type", () =>
           ChoiceSelect(h, {
             key: "type",
-            props: { items: TYPES, value: model.type, label: "Type" },
-            onEmit: { Picked: ({ value }) => AccountDialogMessage.PickedType({ value }) },
+            items: TYPES,
+            value: model.type,
+            label: "Type",
+            onPick: (type) => AccountDialogMessage.PickedType({ type }),
           }),
         ),
-        LabeledField(h, "Balance today", (id) =>
-          TextInput(h, {
-            id,
-            value: model.balance,
-            inputMode: "decimal",
-            placeholder: model.type === "liability" ? "-1,200.00 owed" : "0.00",
-            onUpdate: (balance) => AccountDialogMessage.UpdatedBalance({ balance }),
-          }),
-        ),
+        TextField(h, "Balance today", {
+          value: model.balance,
+          inputMode: "decimal",
+          placeholder: model.type === "liability" ? "-1,200.00 owed" : "0.00",
+          onUpdate: (balance) => AccountDialogMessage.UpdatedBalance({ balance }),
+        }),
         Label(h, "font-normal").children(
           Checkbox(h, {
             key: "off-budget",
@@ -137,9 +125,6 @@ export const AccountDialog = Html.component({
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", AccountDialogMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: model.name.trim() === "" || unreadable,

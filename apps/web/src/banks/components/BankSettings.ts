@@ -4,25 +4,14 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Switch } from "@reeve/ui/switch";
-import { BankStatus } from "#accounts/queries/BankStatus";
-import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { ofBook, writeTo } from "#api/book-data";
+import { BankStatus, UpdateBook } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { UpdateBook } from "#books/services/UpdateBook";
 import { Group, Groups, Row } from "#settings/components/layout";
 import { QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import { choosing, LinkStepSchema } from "../linking.ts";
-import { DismissedImports } from "../queries/DismissedImports.ts";
 import { ListBanks } from "../queries/ListBanks.ts";
-import { BeginBankLink } from "../services/BeginBankLink.ts";
-import { CompleteBankLink } from "../services/CompleteBankLink.ts";
 import { LinkAccounts } from "../services/LinkAccounts.ts";
-import { RemoveBankConnection } from "../services/RemoveBankConnection.ts";
-import { RemoveBankCredentials } from "../services/RemoveBankCredentials.ts";
-import { RestoreDismissedImports } from "../services/RestoreDismissedImports.ts";
-import { SetBankCredentials } from "../services/SetBankCredentials.ts";
-import { UnlinkBankAccount } from "../services/UnlinkBankAccount.ts";
 import { ConsentRow } from "./ConsentRow.ts";
 import { KeySetup } from "./KeySetup.ts";
 import { LinkBankDialog } from "./LinkBankDialog.ts";
@@ -32,7 +21,6 @@ const BankSettingsMessage = UiSchema.TaggedEnum({
   RequestedStep: { step: LinkStepSchema },
   ClosedDialog: {},
   ToggledAutoFetch: { bankAutoSync: Schema.Boolean },
-  FailedSetting: FailureSchema.fields,
 });
 
 const BankSettingsDefinition = Html.component({
@@ -41,7 +29,7 @@ const BankSettingsDefinition = Html.component({
   message: BankSettingsMessage,
   reads: { book: OpenBook },
   queries: {
-    status: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    status: { query: BankStatus, args: ofBook },
   },
 });
 
@@ -105,13 +93,9 @@ const BankSettingsNoDeps = BankSettingsDefinition.make({
     ToggledAutoFetch: ($, change) =>
       $.run(
         UpdateBook.make(writeTo($.reads.book, { bankAutoSync: change.bankAutoSync })).pipe(
-          Command.match({
-            onSuccess: () => Component.noop,
-            onFailure: (problem) => BankSettingsMessage.FailedSetting(describeFailure(problem)),
-          }),
+          Command.asNoop,
         ),
       ),
-    FailedSetting: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { open, opened, start }) =>
     QueryBody(h, h.queries.status, (status) =>
@@ -132,17 +116,6 @@ const BankSettingsNoDeps = BankSettingsDefinition.make({
     ),
 });
 
-const banksLayer = Layer.mergeAll(
-  BeginBankLink.layer,
-  CompleteBankLink.layer,
-  DismissedImports.layer,
-  LinkAccounts.layer,
-  ListBanks.layer,
-  RemoveBankConnection.layer,
-  RemoveBankCredentials.layer,
-  RestoreDismissedImports.layer,
-  SetBankCredentials.layer,
-  UnlinkBankAccount.layer,
-);
+const banksLayer = Layer.mergeAll(LinkAccounts.layer, ListBanks.layer);
 
 export const BankSettings = BankSettingsNoDeps.pipe(Component.provide(banksLayer));

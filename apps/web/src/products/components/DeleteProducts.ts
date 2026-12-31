@@ -4,15 +4,12 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { allOfBook, ofBook } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { ListAliases, ListItemCategories, ProductActivity } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { isLoaded } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deleteConsequences, deleteFacts } from "../deletion.ts";
-import { ListAliases } from "../queries/ListAliases.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ProductActivity } from "../queries/ProductActivity.ts";
 import { countOf, ProductRefsSchema } from "../request.ts";
 import { DeleteProducts } from "../services/DeleteProducts.ts";
 
@@ -20,7 +17,6 @@ const DeleteProductsMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
   SucceededDelete: {},
-  FailedDelete: FailureSchema.fields,
 });
 
 export const DeleteProductsEvents = UiSchema.TaggedEnum({ Closed: {}, Deleted: {} });
@@ -33,12 +29,9 @@ export const DeleteProductsDialog = Html.component({
   events: DeleteProductsEvents,
   reads: { book: OpenBook },
   queries: {
-    aliases: { query: ListAliases, args: ({ reads }) => inBook(reads.book, {}) },
-    activity: { query: ProductActivity, args: ({ reads }) => inBook(reads.book, {}) },
-    categories: {
-      query: ListItemCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    aliases: { query: ListAliases, args: allOfBook },
+    activity: { query: ProductActivity, args: allOfBook },
+    categories: { query: ListItemCategories, args: ofBook },
   },
 }).make({
   init: () => null,
@@ -48,16 +41,10 @@ export const DeleteProductsDialog = Html.component({
         DeleteProducts.make({
           book: $.reads.book.id,
           ids: $.props.products.map(({ id }) => id),
-        }).pipe(
-          Command.match({
-            onSuccess: () => DeleteProductsMessage.SucceededDelete(),
-            onFailure: (problem) => DeleteProductsMessage.FailedDelete(describeFailure(problem)),
-          }),
-        ),
+        }).pipe(Command.map(whenDone(() => DeleteProductsMessage.SucceededDelete()))),
       ),
     Closed: ($) => $.emit(DeleteProductsEvents.Closed()),
     SucceededDelete: ($) => $.emit(DeleteProductsEvents.Deleted()),
-    FailedDelete: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { products } = h.props;
@@ -99,9 +86,6 @@ export const DeleteProductsDialog = Html.component({
           .children(consequences.map((line) => h.li.key(line).children(line))),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteProductsMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: !isLoaded(activity),

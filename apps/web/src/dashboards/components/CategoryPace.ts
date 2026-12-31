@@ -6,9 +6,9 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { inBook } from "#api/book-data";
+import { GetBudget } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { categoryFigure } from "#budget/figure";
-import { GetBudget } from "#budget/queries/GetBudget";
 import { budgetPane, BudgetRequestSchema } from "#budget/request";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { Pane } from "#pane/components/Pane";
@@ -74,38 +74,39 @@ export const CategoryPace = Html.component({
       result: h.queries.budget,
       target: null,
       onRetry: CategoryPaceMessage.ClickedRetry(),
-      isEmpty: (view) => pacesIn(view, limit).length === 0,
-      empty: "Nothing budgeted or spent this month yet.",
-      children: (view) => [
-        h.div.class("@container min-h-0 flex-1 overflow-hidden").children(
-          h.ul.class("grid gap-x-8 @lg:grid-cols-2").children(
-            pacesIn(view, limit).map((pace) =>
-              h.li
-                .key(pace.id)
-                .class("border-b last:border-b-0")
-                .children(
-                  h.button
-                    .class(
-                      "flex h-9 w-full items-center gap-2 text-start text-[13px] outline-none hover:text-foreground focus-visible:underline",
-                    )
-                    .attr("type", "button")
-                    .on("click", CategoryPaceMessage.ClickedCategory({ id: pace.id }))
-                    .children(
-                      h.span.class("min-w-0 flex-1 truncate").children(pace.name),
-                      h.span
-                        .class(cn("w-11 text-end text-[13px] tabular-nums", toneOf(pace)))
-                        .children(pace.percent === null ? "–" : `${pace.percent}%`),
-                      Meter(h, {
-                        percent: pace.percent ?? 0,
-                        over: pace.over,
-                        class: "max-sm:hidden",
-                      }),
-                    ),
+      children: (view) =>
+        pacesIn(view, limit).length === 0
+          ? "Nothing budgeted or spent this month yet."
+          : [
+              h.div.class("@container min-h-0 flex-1 overflow-hidden").children(
+                h.ul.class("grid gap-x-8 @lg:grid-cols-2").children(
+                  pacesIn(view, limit).map((pace) =>
+                    h.li
+                      .key(pace.id)
+                      .class("border-b last:border-b-0")
+                      .children(
+                        h.button
+                          .class(
+                            "flex h-9 w-full items-center gap-2 text-start text-[13px] outline-none hover:text-foreground focus-visible:underline",
+                          )
+                          .attr("type", "button")
+                          .on("click", CategoryPaceMessage.ClickedCategory({ id: pace.id }))
+                          .children(
+                            h.span.class("min-w-0 flex-1 truncate").children(pace.name),
+                            h.span
+                              .class(cn("w-11 text-end text-[13px] tabular-nums", toneOf(pace)))
+                              .children(pace.percent === null ? "–" : `${pace.percent}%`),
+                            Meter(h, {
+                              percent: pace.percent ?? 0,
+                              over: pace.over,
+                              class: "max-sm:hidden",
+                            }),
+                          ),
+                      ),
+                  ),
                 ),
-            ),
-          ),
-        ),
-      ],
+              ),
+            ],
     });
   },
 });

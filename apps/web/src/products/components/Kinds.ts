@@ -7,17 +7,14 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { X } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
+import { writeAt } from "#api/book-data";
+import { UpdateProduct } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
-import { UpdateProduct } from "../services/UpdateProduct.ts";
 
 const KindsMessage = UiSchema.TaggedEnum({
   MovedKind: { id: Schema.String, parentId: Schema.NullOr(Schema.String) },
-  FailedMove: FailureSchema.fields,
 });
 
 export const Kinds = Html.component({
@@ -34,12 +31,7 @@ export const Kinds = Html.component({
   init: () => null,
   update: {
     MovedKind: ($, { id, parentId }) =>
-      $.run(
-        UpdateProduct.make({ params: { book: $.reads.book.id, id }, payload: { parentId } }).pipe(
-          Command.match(reported(KindsMessage.FailedMove)),
-        ),
-      ),
-    FailedMove: ($, problem) => $.run(notifyFailure(problem)),
+      $.run(UpdateProduct.make(writeAt($.reads.book, id, { parentId })).pipe(Command.asNoop)),
   },
   view: (h) => {
     const { candidates, kinds, product } = h.props;
@@ -88,10 +80,10 @@ export const Kinds = Html.component({
       candidates.length === 0
         ? null
         : ChoiceSelect(h, {
-            props: { items: candidates, value: null, placeholder: "Add a kind…" },
-            onEmit: {
-              Picked: ({ value }) => KindsMessage.MovedKind({ id: value, parentId: product }),
-            },
+            items: candidates,
+            value: null,
+            placeholder: "Add a kind…",
+            onPick: (value) => KindsMessage.MovedKind({ id: value, parentId: product }),
           }),
     );
   },

@@ -1,32 +1,31 @@
 import type { Payee } from "@reeve/contract";
 import { PayeeActivity } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
-import { Merge, Plus, Trash2 } from "@reeve/ui/icons";
+import { Merge, Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { rescoped, scopeAt, scopeInput } from "#accounts/scope";
-import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { inBook, ofBook, writeAt } from "#api/book-data";
+import { ListPayees, PayeeActivity as PayeeActivityQuery, UpdatePayee } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
 import { facetCount, FacetValueSchema, sameFilters } from "#components/facet-values";
 import { Facets } from "#components/Facets";
-import { nextSort, rangeStart } from "#components/insights";
+import { nextSort, rangeStart, toggled } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
+import { DeleteSelected, SelectedCount } from "#components/selection";
 import { FilterBar, TableEmpty } from "#components/table";
 import { goToRoute } from "#navigation";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { RuleEditor } from "#rules/components/RuleEditor";
-import { ruleEditorLayer } from "#rules/layers";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import {
   attentionItems,
   DEFAULT_MONTHS,
@@ -37,16 +36,8 @@ import {
   payeeFilterGroups,
   sortPayees,
 } from "../payees.ts";
-import { ListPayees } from "../queries/ListPayees.ts";
-import { PayeeActivity as PayeeActivityQuery } from "../queries/PayeeActivity.ts";
-import { SuggestedMerges as SuggestedMergesQuery } from "../queries/SuggestedMerges.ts";
 import { payeePane, PayeeRequestSchema } from "../request.ts";
 import type { PayeeRequest } from "../request.ts";
-import { CreatePayee } from "../services/CreatePayee.ts";
-import { DeletePayees } from "../services/DeletePayees.ts";
-import { KeepPayeesApart } from "../services/KeepPayeesApart.ts";
-import { MergePayees } from "../services/MergePayees.ts";
-import { UpdatePayee } from "../services/UpdatePayee.ts";
 import { DeleteDialog } from "./DeleteDialog.ts";
 import { MergeDialog } from "./MergeDialog.ts";
 import { PayeeEditor } from "./PayeeEditor.ts";
@@ -83,18 +74,11 @@ export const PayeesPageMessage = UiSchema.TaggedEnum({
   ToggledPayee: { id: Schema.String },
   ClickedFavorite: { payee: PayeeActivity },
   ToggledLearn: { payee: Schema.String, learn: Schema.Boolean },
-  FailedUpdatePayee: FailureSchema.fields,
   CreatedPayee: { name: Schema.String },
 });
 
 const sinceOf = (months: number | null) =>
   months === null ? undefined : rangeStart(today(), months);
-
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    PayeesPageMessage.FailedUpdatePayee(describeFailure(problem)),
-};
 
 const editing = (payee: PayeeActivity) =>
   PayeesPageMessage.RequestedPane({ request: PayeeRequestSchema.Editing({ payee }) });
@@ -120,7 +104,7 @@ export const PayeesPageDefinition = Html.component({
         return inBook(reads.book, since === undefined ? scope : { ...scope, since });
       },
     },
-    everyone: { query: ListPayees, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    everyone: { query: ListPayees, args: ofBook },
   },
 });
 
@@ -155,7 +139,7 @@ const paneContent = PayeesPageDefinition.fragment(
   },
 );
 
-export const PayeesPageNoDeps = PayeesPageDefinition.make({
+export const PayeesPage = PayeesPageDefinition.make({
   init: () => ({
     months: DEFAULT_MONTHS,
     sort: DEFAULT_SORT,
@@ -178,25 +162,19 @@ export const PayeesPageNoDeps = PayeesPageDefinition.make({
       sameFilters($.model.filters, filters)
         ? $.evolve({ query: "", filters: {} })
         : $.evolve({ query: "", filters, months: null }),
-    ToggledPayee: ($, { id }) =>
-      $.evolve({
-        chosen: (ids) => (ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id]),
-      }),
+    ToggledPayee: ($, { id }) => $.evolve({ chosen: (ids) => toggled(ids, id) }),
     ClickedFavorite: ($, { payee }) =>
       $.run(
-        UpdatePayee.make({
-          params: { book: $.reads.book.id, id: payee.id },
-          payload: { favorite: !payee.favorite },
-        }).pipe(Command.match(reported)),
+        UpdatePayee.make(writeAt($.reads.book, payee.id, { favorite: !payee.favorite })).pipe(
+          Command.asNoop,
+        ),
       ),
     ToggledLearn: ($, { learn, payee }) =>
       $.run(
-        UpdatePayee.make({
-          params: { book: $.reads.book.id, id: payee },
-          payload: { learnCategories: learn },
-        }).pipe(Command.match(reported)),
+        UpdatePayee.make(writeAt($.reads.book, payee, { learnCategories: learn })).pipe(
+          Command.asNoop,
+        ),
       ),
-    FailedUpdatePayee: ($, problem) => $.run(notifyFailure(problem)),
     CreatedPayee: ($, { name }) =>
       $.evolve({ months: null, filters: {}, query: name }).run(
         goToRoute(rescoped($.props.route, "all")),
@@ -263,11 +241,7 @@ export const PayeesPageNoDeps = PayeesPageDefinition.make({
                     Changed: ({ value }) => PayeesPageMessage.ChangedFilters({ filters: value }),
                   },
                 }),
-                selected.length === 0
-                  ? null
-                  : h.span
-                      .class("ms-2 text-[13px] text-muted-foreground")
-                      .children(`${selected.length} selected`),
+                selected.length === 0 ? null : SelectedCount(h, selected.length),
                 selected.length < 2
                   ? null
                   : Button(h, { variant: "ghost" })
@@ -280,14 +254,12 @@ export const PayeesPageNoDeps = PayeesPageDefinition.make({
                       .children(Icon(h, Merge), "Merge…"),
                 selected.length === 0
                   ? null
-                  : Button(h, { variant: "ghost", class: "text-destructive-foreground" })
-                      .on(
-                        "click",
-                        PayeesPageMessage.RequestedDialog({
-                          request: PayeeRequestSchema.Deleting({ payees: selected }),
-                        }),
-                      )
-                      .children(Icon(h, Trash2), "Delete…"),
+                  : DeleteSelected(
+                      h,
+                      PayeesPageMessage.RequestedDialog({
+                        request: PayeeRequestSchema.Deleting({ payees: selected }),
+                      }),
+                    ),
               ],
               range: RangeChoice(h, {
                 props: { months: model.months },
@@ -336,16 +308,3 @@ export const PayeesPageNoDeps = PayeesPageDefinition.make({
     });
   },
 });
-
-const payeesLayer = Layer.mergeAll(
-  CreatePayee.layer,
-  DeletePayees.layer,
-  KeepPayeesApart.layer,
-  MergePayees.layer,
-  PayeeActivityQuery.layer,
-  ruleEditorLayer,
-  SuggestedMergesQuery.layer,
-  UpdatePayee.layer,
-);
-
-export const PayeesPage = PayeesPageNoDeps.pipe(Component.provide(payeesLayer));

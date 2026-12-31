@@ -13,19 +13,25 @@ export const ToastSchema = Schema.Struct({
 
 export type Toast = typeof ToastSchema.Type;
 
+export const showToast = Effect.fnUntraced(function* showToast(
+  toaster: Toaster["Service"],
+  { description, title, type }: Toast,
+) {
+  const id = `toast-${yield* Random.nextInt}`;
+  yield* toaster.add({ id, title, type, description });
+});
+
 export class Notify extends Command.Service<Notify>()("toasts/Notify", {
   args: ToastSchema.fields,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* notifyLayer() {
       const toaster = yield* Toaster;
-      return Effect.fnUntraced(function* notify({ description, title, type }) {
-        const id = `toast-${yield* Random.nextInt}`;
-        yield* toaster.add({ id, title, type, description });
-      });
+      return (toast) => showToast(toaster, toast);
     }),
   );
 }
 
-export const notifyFailure = ({ message }: Failure) =>
-  Notify.make({ title: message, type: "error" });
+export const failureToast = ({ message }: Failure): Toast => ({ title: message, type: "error" });
+
+export const notifyFailure = (failure: Failure) => Notify.make(failureToast(failure));

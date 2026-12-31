@@ -2,24 +2,20 @@ import type { AccountScope, SavedReportInfo } from "@reeve/contract/catalog";
 import { Widget } from "@reeve/contract/catalog";
 import { Match, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Ellipsis } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { describeFailure } from "#api/failure";
+import { CopyWidget, ListAccounts, ListSavedReports, RemoveWidget } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
-import { ListSavedReports } from "#reports/queries/ListSavedReports";
 import { scopeLabel } from "#reports/scope";
-import { notifyFailure } from "#toasts/services/Notify";
 import { ArrangementSchema, directionOf, DirectionSchema } from "../arranging.ts";
-import { CopyWidget } from "../services/CopyWidget.ts";
-import { RemoveWidget } from "../services/RemoveWidget.ts";
 import { localSettings } from "../widget-draft.ts";
 import {
   isSavedReport,
@@ -58,19 +54,12 @@ const WidgetCardMessage = UiSchema.TaggedEnum({
   ClosedSettings: {},
   ClickedRemove: {},
   ClickedRetry: {},
-  FailedWrite: FailureSchema.fields,
 });
 
 export const WidgetCardEvents = UiSchema.TaggedEnum({
   Grabbed: { x: Schema.Finite, y: Schema.Finite },
   PressedArrow: { direction: DirectionSchema, resize: Schema.Boolean },
 });
-
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    WidgetCardMessage.FailedWrite(describeFailure(problem)),
-};
 
 const WidgetCardDefinition = Html.component({
   name: "WidgetCard",
@@ -188,12 +177,12 @@ export const WidgetCard = WidgetCardDefinition.make({
         return $.evolve({ configuring: true });
       }
       if (value === "remove") {
-        return $.run(RemoveWidget.make({ params }).pipe(Command.match(reported)));
+        return $.run(RemoveWidget.make({ params }).pipe(Command.asNoop));
       }
       return value.startsWith(COPY)
         ? $.run(
             CopyWidget.make({ params, payload: { pageId: value.slice(COPY.length) } }).pipe(
-              Command.match(reported),
+              Command.asNoop,
             ),
           )
         : $.model;
@@ -203,10 +192,9 @@ export const WidgetCard = WidgetCardDefinition.make({
       $.run(
         RemoveWidget.make({
           params: { book: $.reads.book.id, id: $.props.widget.id },
-        }).pipe(Command.match(reported)),
+        }).pipe(Command.asNoop),
       ),
     ClickedRetry: ($) => $.evolve({ attempt: (attempt) => attempt + 1 }).run(RefreshBook.make()),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { arrange, dashboards, widget } = h.props;

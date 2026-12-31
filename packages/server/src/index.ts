@@ -1,4 +1,4 @@
-// @effect-diagnostics asyncFunction:off -- startServer is the Promise API the desktop app, the CLI, the e2e fixtures and the landing screenshots start a server with.
+// @effect-diagnostics asyncFunction:off -- startServer is the Promise API the desktop app, the CLI and the e2e fixtures start a server with.
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { InvalidRequest, RouteNotFound, wireError } from "@reeve/contract";
 import { makeApi, Validation, VERSION } from "@reeve/contract/api";

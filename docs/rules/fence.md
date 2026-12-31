@@ -48,6 +48,8 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
   `// SAFETY: <invariant>` above it.
 - Every override names its rule and a reason. Prefer fewer; adding one needs a one-line reason in
   the change.
+- `tools/oxlint/` holds only rules that `oxlint.config.ts` switches on
+  (`tools/oxlint/test/fence-messages.test.ts`).
 - Add a lint rule before cleaning up a bad pattern, and ship a new rule with a test that runs real
   Oxlint against fixtures.
 - The fence proves it still catches: the canary (`tools/oxlint/test/effect-fence-canary.test.ts`)

@@ -16,15 +16,15 @@ import { TextInput } from "@reeve/ui/input";
 import { ControlledPopover } from "@reeve/ui/popover";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
+import { whenDone } from "#api/operation";
+import {
+  AssignProduct,
+  CreateProduct,
+  ListProducts,
+  RejectAlias,
+  SuggestProducts,
+} from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
-import { ListProducts } from "../queries/ListProducts.ts";
-import { SuggestProducts } from "../queries/SuggestProducts.ts";
-import { AssignProduct } from "../services/AssignProduct.ts";
-import { CreateProduct } from "../services/CreateProduct.ts";
-import { RejectAlias } from "../services/RejectAlias.ts";
 
 const SUGGESTED = 6;
 
@@ -57,7 +57,6 @@ const ProductPickerMessage = UiSchema.TaggedEnum({
   PickedProduct: { product: Schema.NullOr(Schema.String) },
   ClickedCreate: { name: Schema.String },
   ClickedReject: { product: Schema.String },
-  FailedWrite: FailureSchema.fields,
 });
 
 const ProductPickerDefinition = Html.component({
@@ -231,12 +230,7 @@ export const ProductPicker = ProductPickerDefinition.make({
                     remember: $.model.remember && payeeId !== null,
                     applyToSimilar: $.model.similar,
                   },
-          }).pipe(
-            Command.match({
-              onSuccess: () => ProductPickerMessage.Closed(),
-              onFailure: (problem) => ProductPickerMessage.FailedWrite(describeFailure(problem)),
-            }),
-          ),
+          }).pipe(Command.map(whenDone(() => ProductPickerMessage.Closed()))),
         ),
       ClickedCreate: ({ name }) =>
         $.run(
@@ -247,19 +241,15 @@ export const ProductPicker = ProductPickerDefinition.make({
               ...(line.itemCategoryId !== null && { itemCategoryId: line.itemCategoryId }),
             }),
           ).pipe(
-            Command.match({
-              onSuccess: ({ id }) => ProductPickerMessage.PickedProduct({ product: id }),
-              onFailure: (problem) => ProductPickerMessage.FailedWrite(describeFailure(problem)),
-            }),
+            Command.map(whenDone(({ id }) => ProductPickerMessage.PickedProduct({ product: id }))),
           ),
         ),
       ClickedReject: ({ product }) =>
         $.run(
           RejectAlias.make(writeTo(book, { productId: product, text: line.text, payeeId })).pipe(
-            Command.match(reported(ProductPickerMessage.FailedWrite)),
+            Command.asNoop,
           ),
         ),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, model) => {

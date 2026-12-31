@@ -4,7 +4,7 @@ import { monthOf } from "@reeve/contract/rules";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { writeTo } from "#api/book-data";
-import { RunCustomReport } from "./queries/RunCustomReport.ts";
+import { RunCustomReport } from "#api/operations";
 
 export const earliestQuery = {
   query: RunCustomReport,

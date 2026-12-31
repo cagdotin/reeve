@@ -15,18 +15,15 @@ export const InvestmentPots = <M>(h: Html.H<M>, options: InvestmentPotsOptions<M
   const { onEdit, plan } = options;
   const historical = plan.returnModel !== "normal";
   const columns = [
-    { key: "name", label: "Pot" },
-    { key: "account", label: "Linked account" },
-    { key: "balance", label: "Starting balance" },
-    { key: "allocation", label: "Allocation" },
-    {
-      key: "returns",
-      label: historical ? "Mix: stocks / bonds / cash (%)" : "Return / volatility (%)",
-    },
-    { key: "access", label: "Access age" },
-    { key: "tax", label: plan.taxModel === "flat" ? "Withdrawal tax (%)" : "Taxable (%)" },
-    { key: "fee", label: "Fee (%/yr)" },
-    { key: "remove", label: "" },
+    "Pot",
+    "Linked account",
+    "Starting balance",
+    "Allocation",
+    historical ? "Mix: stocks / bonds / cash (%)" : "Return / volatility (%)",
+    "Access age",
+    plan.taxModel === "flat" ? "Withdrawal tax (%)" : "Taxable (%)",
+    "Fee (%/yr)",
+    "",
   ];
 
   return h.div.class("grid gap-4").children(

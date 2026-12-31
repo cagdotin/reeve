@@ -10,13 +10,9 @@ import { TextInput } from "@reeve/ui/input";
 import { ControlledPopover } from "@reeve/ui/popover";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
+import { whenDone } from "#api/operation";
+import { CreateAlias, DeleteAlias, RejectAlias } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
-import { CreateAlias } from "../services/CreateAlias.ts";
-import { DeleteAlias } from "../services/DeleteAlias.ts";
-import { RejectAlias } from "../services/RejectAlias.ts";
 
 const ANY = "any";
 
@@ -30,7 +26,6 @@ const AliasesMessage = UiSchema.TaggedEnum({
   SucceededCreate: {},
   ClickedReject: { alias: ProductAlias },
   ClickedDelete: { id: Schema.String },
-  FailedWrite: FailureSchema.fields,
 });
 
 const AliasesDefinition = Html.component({
@@ -94,8 +89,6 @@ const AliasRow = AliasesDefinition.fragment((h, alias: ProductAlias) => {
 
 const EMPTY = { open: false, text: "", code: "", store: ANY };
 
-const failed = Command.match(reported(AliasesMessage.FailedWrite));
-
 export const Aliases = AliasesDefinition.make({
   init: () => EMPTY,
   update: ($, message) => {
@@ -121,20 +114,16 @@ export const Aliases = AliasesDefinition.make({
                   ...(store !== ANY && { payeeId: store }),
                   ...(code !== "" && { code }),
                 }),
-              ).pipe(
-                Command.match({
-                  onSuccess: () => AliasesMessage.SucceededCreate(),
-                  onFailure: (problem) => AliasesMessage.FailedWrite(describeFailure(problem)),
-                }),
-              ),
+              ).pipe(Command.map(whenDone(() => AliasesMessage.SucceededCreate()))),
             );
       },
       SucceededCreate: () => $.evolve({ open: false, text: "", code: "" }),
       ClickedReject: ({ alias: { code, payeeId, productId, text } }) =>
-        $.run(RejectAlias.make(writeTo(book, { code, payeeId, productId, text })).pipe(failed)),
+        $.run(
+          RejectAlias.make(writeTo(book, { code, payeeId, productId, text })).pipe(Command.asNoop),
+        ),
       ClickedDelete: ({ id }) =>
-        $.run(DeleteAlias.make({ params: { book: book.id, id } }).pipe(failed)),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
+        $.run(DeleteAlias.make({ params: { book: book.id, id } }).pipe(Command.asNoop)),
     });
   },
   view: (h, { code, open, store, text }) => {
@@ -178,8 +167,9 @@ export const Aliases = AliasesDefinition.make({
                   onUpdate: (value) => AliasesMessage.UpdatedCode({ code: value }),
                 }),
                 ChoiceSelect(h, {
-                  props: { items: [{ value: ANY, label: "Any store" }, ...stores], value: store },
-                  onEmit: { Picked: ({ value }) => AliasesMessage.PickedStore({ store: value }) },
+                  items: [{ value: ANY, label: "Any store" }, ...stores],
+                  value: store,
+                  onPick: (value) => AliasesMessage.PickedStore({ store: value }),
                 }),
                 Button(h, {
                   type: "submit",

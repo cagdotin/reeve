@@ -1,16 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component, Router } from "effect/ui";
 import { Story } from "effect/ui/testing";
-import { UpdateCategory } from "#categories/services/UpdateCategory";
+import { ApplyTemplates, MoveBudget, UpdateCategory } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { Pane } from "#pane/components/Pane";
 import { SavePreference } from "#preferences/services/SavePreference";
 import { AppRoute } from "#routes";
 import { Screen } from "#shell/components/Screen";
-import { ApplyTemplates } from "#targets/services/ApplyTemplates";
 import { book, budgetMonth, budgetView, category, categoryGroup, pane } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
 import { AmountRequestSchema } from "../amounts.ts";
@@ -19,7 +17,6 @@ import type { BudgetAsk } from "../ask.ts";
 import { groupFigure } from "../figure.ts";
 import { UNFOLDED } from "../folding.ts";
 import { budgetPane, BudgetRequestSchema } from "../request.ts";
-import { MoveBudget } from "../services/MoveBudget.ts";
 import { BudgetWriteSchema } from "../writes.ts";
 import { BudgetMonths, BudgetMonthsMessage } from "./BudgetMonths.ts";
 
@@ -112,7 +109,7 @@ describe("what a row asks for", () => {
     }),
   );
 
-  it.effect("hides a category, and says so when it cannot", () =>
+  it.effect("hides a category", () =>
     Effect.gen(function* hides() {
       const story = yield* opened();
       const write = BudgetWriteSchema.HideCategory({ category: "food", hidden: true });
@@ -121,9 +118,7 @@ describe("what a row asks for", () => {
         .expectExact(
           UpdateCategory.make({ params: { book: "b1", id: "food" }, payload: { hidden: true } }),
         )
-        .fail(UpdateCategory, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
-        .expectExact(Notify.make({ type: "error", title: "Can't reach reeve" }))
-        .resolve(Notify, Component.noop);
+        .resolve(UpdateCategory, Component.noop);
     }),
   );
 

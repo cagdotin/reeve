@@ -5,15 +5,14 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button, ButtonLink } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
+import { TextField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { BankStatus } from "#accounts/queries/BankStatus";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
-import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { allOfBook, ofBook, writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { BankStatus, BeginBankLink, CompleteBankLink, ListAccounts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
+import { failureOf } from "#shell/components/Page";
 import { COUNTRIES } from "../countries.ts";
 import {
   approving,
@@ -27,8 +26,6 @@ import {
   mapping,
 } from "../linking.ts";
 import { ListBanks } from "../queries/ListBanks.ts";
-import { BeginBankLink } from "../services/BeginBankLink.ts";
-import { CompleteBankLink } from "../services/CompleteBankLink.ts";
 import { LinkAccounts } from "../services/LinkAccounts.ts";
 import { OfferFields } from "./OfferFields.ts";
 
@@ -54,7 +51,6 @@ const LinkBankDialogMessage = UiSchema.TaggedEnum({
   SucceededComplete: { connection: BankConnection },
   ChangedChoice: { offer: Schema.String, choice: ChoiceSchema },
   SubmittedAccounts: { requests: Schema.Array(LinkRequestSchema) },
-  FailedStep: FailureSchema.fields,
   Closed: {},
 });
 
@@ -73,13 +69,10 @@ const LinkBankDialogDefinition = Html.component({
       args: ({ model, props }) =>
         props.open && isChoosing(model) ? { query: { country: model.country } } : undefined,
     },
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
-    status: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    accounts: { query: ListAccounts, args: allOfBook },
+    status: { query: BankStatus, args: ofBook },
   },
 });
-
-const failed = (problem: { readonly message: string }) =>
-  LinkBankDialogMessage.FailedStep(describeFailure(problem));
 
 const CLOSED: typeof LinkBankDialogMessage.Type = LinkBankDialogMessage.Closed();
 
@@ -89,14 +82,10 @@ const DIALOG = {
   onClose: CLOSED,
 } as const;
 
-const cancel = LinkBankDialogDefinition.fragment((h, label: string) =>
-  Button(h, { variant: "ghost" }).on("click", LinkBankDialogMessage.Closed()).children(label),
-);
-
 const chooseBank = LinkBankDialogDefinition.fragment((h, { country, filter }: Choosing) => {
   const { banks } = h.queries;
   const wanted = filter.trim().toLowerCase();
-  const failure = AsyncResult.isFailure(banks) ? AsyncResult.error(banks) : Option.none();
+  const failure = failureOf(banks);
   const shown = AsyncResult.getOrElse(banks, () => []).filter(
     (bank) => bank.country === country && bank.name.toLowerCase().includes(wanted),
   );
@@ -109,8 +98,10 @@ const chooseBank = LinkBankDialogDefinition.fragment((h, { country, filter }: Ch
     children: [
       ChoiceSelect(h, {
         key: "country",
-        props: { label: "Country", items: COUNTRIES, value: country },
-        onEmit: { Picked: ({ value }) => LinkBankDialogMessage.PickedCountry({ country: value }) },
+        label: "Country",
+        items: COUNTRIES,
+        value: country,
+        onPick: (value) => LinkBankDialogMessage.PickedCountry({ country: value }),
       }),
       TextInput(h, {
         label: "Find a bank",
@@ -121,9 +112,7 @@ const chooseBank = LinkBankDialogDefinition.fragment((h, { country, filter }: Ch
       Option.match(failure, {
         onNone: () => null,
         onSome: (problem) =>
-          h.p
-            .class("text-sm text-destructive-foreground")
-            .children(describeFailure(problem).message),
+          h.p.class("text-sm text-destructive-foreground").children(problem.message),
       }),
       h.ul.class("flex flex-col").children(
         shown.map(({ name }) =>
@@ -155,18 +144,14 @@ const approve = LinkBankDialogDefinition.fragment((h, { address, bank, url }: Ap
       ButtonLink(h, url, { variant: "outline" })
         .attrs({ target: "_blank", rel: "noreferrer" })
         .children(`Open ${bank}`),
-      LabeledField(h, "Address you landed on", (id) =>
-        TextInput(h, {
-          id,
-          required: true,
-          placeholder: "https://localhost/reeve?code=…",
-          value: address,
-          onUpdate: (next) => LinkBankDialogMessage.UpdatedAddress({ address: next }),
-        }),
-      ),
+      TextField(h, "Address you landed on", {
+        required: true,
+        placeholder: "https://localhost/reeve?code=…",
+        value: address,
+        onUpdate: (next) => LinkBankDialogMessage.UpdatedAddress({ address: next }),
+      }),
     ],
     footer: [
-      cancel(h, "Cancel"),
       Button(h, {
         type: "submit",
         disabled: address.trim() === "" || h.isRunning(CompleteBankLink),
@@ -201,8 +186,8 @@ const mapAccounts = LinkBankDialogDefinition.fragment((h, { choices, connection 
         },
       }),
     ),
+    leave: "Done",
     footer: [
-      cancel(h, "Done"),
       Button(h, {
         type: "submit",
         disabled: requests.length === 0 || h.isRunning(LinkAccounts),
@@ -221,10 +206,7 @@ export const LinkBankDialog = LinkBankDialogDefinition.make({
     ClickedBank: ($, { bank, country }) =>
       $.run(
         BeginBankLink.make(writeTo($.reads.book, { bank, country })).pipe(
-          Command.match({
-            onSuccess: ({ url }) => LinkBankDialogMessage.SucceededBegin({ bank, url }),
-            onFailure: failed,
-          }),
+          Command.map(whenDone(({ url }) => LinkBankDialogMessage.SucceededBegin({ bank, url }))),
         ),
       ),
     SucceededBegin: ($, { bank, url }) => $.set(approving(bank, url)),
@@ -236,10 +218,9 @@ export const LinkBankDialog = LinkBankDialogDefinition.make({
             CompleteBankLink.make(
               writeTo($.reads.book, { redirectUrl: $.model.address.trim() }),
             ).pipe(
-              Command.match({
-                onSuccess: (connection) => LinkBankDialogMessage.SucceededComplete({ connection }),
-                onFailure: failed,
-              }),
+              Command.map(
+                whenDone((connection) => LinkBankDialogMessage.SucceededComplete({ connection })),
+              ),
             ),
           )
         : $.model,
@@ -253,13 +234,9 @@ export const LinkBankDialog = LinkBankDialogDefinition.make({
         ? $.model
         : $.run(
             LinkAccounts.make({ book: $.reads.book.id, requests }).pipe(
-              Command.match({
-                onSuccess: () => LinkBankDialogMessage.Closed(),
-                onFailure: failed,
-              }),
+              Command.map(whenDone(() => LinkBankDialogMessage.Closed())),
             ),
           ),
-    FailedStep: ($, problem) => $.run(notifyFailure(problem)),
     Closed: ($) => $.emit(LinkBankDialogEvents.Closed()),
   },
   view: (h, step) =>

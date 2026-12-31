@@ -1,8 +1,8 @@
 import { MATCH_WINDOW } from "@reeve/contract/receipts";
 import { addDays } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
@@ -10,14 +10,11 @@ import { Icon } from "@reeve/ui/icon";
 import { Link, Plus } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { LinkPayment, ListReceipts } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
-import { notifyFailure } from "#toasts/services/Notify";
-import { ListReceipts } from "../queries/ListReceipts.ts";
-import { CreateReceipt } from "../services/CreateReceipt.ts";
-import { LinkPayment } from "../services/LinkPayment.ts";
 import { ReceiptSourceSchema } from "../source.ts";
 import { NewReceiptDialog } from "./NewReceipt.ts";
 import { StatusBadges } from "./status-badges.ts";
@@ -28,12 +25,12 @@ const AttachReceiptMessage = UiSchema.TaggedEnum({
   ClickedLink: { receipt: Schema.String },
   ClickedNew: {},
   Closed: {},
-  FailedLink: FailureSchema.fields,
+  FailedLink: {},
 });
 
 export const AttachReceiptEvents = UiSchema.TaggedEnum({ Closed: {} });
 
-const AttachReceiptDialog = Html.component({
+export const AttachReceipt = Html.component({
   name: "AttachReceiptDialog",
   props: Schema.Struct({ source: ReceiptSourceSchema }),
   model: Schema.Struct({
@@ -64,15 +61,17 @@ const AttachReceiptDialog = Html.component({
           params: { book: $.reads.book.id, receipt },
           payload: { transaction: $.props.source.transactionId },
         }).pipe(
-          Command.match({
-            onSuccess: () => AttachReceiptMessage.Closed(),
-            onFailure: (problem) => AttachReceiptMessage.FailedLink(describeFailure(problem)),
-          }),
+          Command.map(
+            whenDone(
+              () => AttachReceiptMessage.Closed(),
+              () => AttachReceiptMessage.FailedLink(),
+            ),
+          ),
         ),
       ),
     ClickedNew: ($) => $.evolve({ creating: true }),
     Closed: ($) => $.emit(AttachReceiptEvents.Closed()),
-    FailedLink: ($, problem) => $.evolve({ linking: null }).run(notifyFailure(problem)),
+    FailedLink: ($) => $.evolve({ linking: null }),
   },
   view: (h, model) => {
     const { source } = h.props;
@@ -133,6 +132,7 @@ const AttachReceiptDialog = Html.component({
               ),
           ),
       ],
+      leave: null,
       footer: [
         Button(h, { variant: "outline" })
           .on("click", AttachReceiptMessage.ClickedNew())
@@ -141,7 +141,3 @@ const AttachReceiptDialog = Html.component({
     });
   },
 });
-
-export const AttachReceipt = AttachReceiptDialog.pipe(
-  Component.provide(Layer.mergeAll(CreateReceipt.layer, LinkPayment.layer, ListReceipts.layer)),
-);

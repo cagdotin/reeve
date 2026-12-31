@@ -5,11 +5,11 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { ofBook } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { ListItemCategories } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { itemCategoryItems } from "#receipts/measures";
-import { notifyFailure } from "#toasts/services/Notify";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
 import { countOf, ProductRefsSchema } from "../request.ts";
 import { ChangeProducts } from "../services/ChangeProducts.ts";
 
@@ -20,7 +20,6 @@ const CategorizeMessage = UiSchema.TaggedEnum({
   ClickedSet: {},
   Closed: {},
   SucceededSet: {},
-  FailedSet: FailureSchema.fields,
 });
 
 export const CategorizeEvents = UiSchema.TaggedEnum({ Closed: {}, Categorized: {} });
@@ -33,10 +32,7 @@ export const CategorizeProductsDialog = Html.component({
   events: CategorizeEvents,
   reads: { book: OpenBook },
   queries: {
-    categories: {
-      query: ListItemCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    categories: { query: ListItemCategories, args: ofBook },
   },
 }).make({
   init: () => ({ category: null }),
@@ -51,17 +47,11 @@ export const CategorizeProductsDialog = Html.component({
               book: $.reads.book.id,
               ids: $.props.products.map(({ id }) => id),
               change: { itemCategoryId: category === NONE ? null : category },
-            }).pipe(
-              Command.match({
-                onSuccess: () => CategorizeMessage.SucceededSet(),
-                onFailure: (problem) => CategorizeMessage.FailedSet(describeFailure(problem)),
-              }),
-            ),
+            }).pipe(Command.map(whenDone(() => CategorizeMessage.SucceededSet()))),
           );
     },
     Closed: ($) => $.emit(CategorizeEvents.Closed()),
     SucceededSet: ($) => $.emit(CategorizeEvents.Categorized()),
-    FailedSet: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { category }) =>
     Dialog(h, {
@@ -73,19 +63,16 @@ export const CategorizeProductsDialog = Html.component({
       onClose: CategorizeMessage.Closed(),
       children: [
         ChoiceSelect(h, {
-          props: {
-            placeholder: "Item category…",
-            value: category,
-            items: [
-              { value: NONE, label: "None" },
-              ...itemCategoryItems(AsyncResult.getOrElse(h.queries.categories, () => [])),
-            ],
-          },
-          onEmit: { Picked: ({ value }) => CategorizeMessage.PickedCategory({ category: value }) },
+          placeholder: "Item category…",
+          value: category,
+          items: [
+            { value: NONE, label: "None" },
+            ...itemCategoryItems(AsyncResult.getOrElse(h.queries.categories, () => [])),
+          ],
+          onPick: (value) => CategorizeMessage.PickedCategory({ category: value }),
         }),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", CategorizeMessage.Closed()).children("Cancel"),
         Button(h, { disabled: category === null, loading: h.isRunning(ChangeProducts) })
           .on("click", CategorizeMessage.ClickedSet())
           .children("Set"),

@@ -2,8 +2,8 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { inBook } from "#api/book-data";
+import { ListAccounts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListAccounts } from "../queries/ListAccounts.ts";
 import { scopePhrase } from "../scope.ts";
 
 const WHERE = "{where}";

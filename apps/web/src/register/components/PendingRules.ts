@@ -5,18 +5,16 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { scopeInput } from "#accounts/scope";
 import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { ApplyRuleCategories, PendingRuleCategories } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { PageAlert } from "#shell/components/PageAlert";
-import { Notify, notifyFailure } from "#toasts/services/Notify";
-import { PendingRuleCategories } from "../queries/PendingRuleCategories.ts";
-import { ApplyRuleCategories } from "../services/ApplyRuleCategories.ts";
+import { Notify } from "#toasts/services/Notify";
 
 const PendingRulesMessage = UiSchema.TaggedEnum({
   ClickedApply: {},
   SucceededApply: { categorized: Schema.Finite },
-  FailedApply: FailureSchema.fields,
 });
 
 export const PendingRules = Html.component({
@@ -37,11 +35,11 @@ export const PendingRules = Html.component({
     ClickedApply: ($) =>
       $.run(
         ApplyRuleCategories.make(writeTo($.reads.book, scopeInput($.props.scope))).pipe(
-          Command.match({
-            onSuccess: ({ categorized }) =>
+          Command.map(
+            whenDone(({ categorized }) =>
               PendingRulesMessage.SucceededApply({ categorized: categorized.length }),
-            onFailure: (problem) => PendingRulesMessage.FailedApply(describeFailure(problem)),
-          }),
+            ),
+          ),
         ),
       ),
     SucceededApply: ($, { categorized }) =>
@@ -51,7 +49,6 @@ export const PendingRules = Html.component({
           title: `Categorized ${plural(categorized, "transaction")} by their rules`,
         }),
       ),
-    FailedApply: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { transactions } = AsyncResult.getOrElse(h.queries.pending, () => ({

@@ -5,17 +5,15 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { DeletePayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deletionOf } from "../deletion.ts";
-import { DeletePayees } from "../services/DeletePayees.ts";
 
 const DeleteDialogMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
-  FailedDelete: FailureSchema.fields,
 });
 
 export const DeleteDialog = Html.component({
@@ -33,14 +31,10 @@ export const DeleteDialog = Html.component({
     ClickedDelete: ($) =>
       $.run(
         DeletePayees.make(writeTo($.reads.book, { ids: $.props.payees.map(({ id }) => id) })).pipe(
-          Command.match({
-            onSuccess: () => DeleteDialogMessage.Closed(),
-            onFailure: (problem) => DeleteDialogMessage.FailedDelete(describeFailure(problem)),
-          }),
+          Command.map(whenDone(() => DeleteDialogMessage.Closed())),
         ),
       ),
     Closed: ($) => $.send(Pane, PaneMessage.RequestedClose()),
-    FailedDelete: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { blocked, consequence, title } = deletionOf(h.props.payees, h.props.everyone);
@@ -52,9 +46,6 @@ export const DeleteDialog = Html.component({
       description: consequence,
       onClose: DeleteDialogMessage.Closed(),
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteDialogMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: blocked,

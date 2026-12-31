@@ -6,10 +6,10 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { X } from "@reeve/ui/icons";
 import { inBook } from "#api/book-data";
+import { ListTransactions } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { QueryBody } from "#shell/components/Page";
-import { ListTransactions } from "#register/queries/ListTransactions";
 import { Amount } from "./report-parts.ts";
 
 const DayTransactionsMessage = UiSchema.TaggedEnum({ ClickedClose: {} });

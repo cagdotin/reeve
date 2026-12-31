@@ -6,20 +6,16 @@ import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ItemCategory, Product, ReceiptUnit } from "@reeve/contract/catalog";
 import { isUnit } from "@reeve/contract/receipts";
-import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
+import { inBook, writeAt } from "#api/book-data";
+import { ListProducts, UpdateProduct } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
 import { UnitSelect } from "#receipts/components/line-selects";
 import { itemCategoryItems, parseQuantity, textOrNull } from "#receipts/measures";
-import { notifyFailure } from "#toasts/services/Notify";
-import { ALL_PRODUCTS, ListProducts } from "../queries/ListProducts.ts";
-import { UpdateProduct } from "../services/UpdateProduct.ts";
+import { ALL_PRODUCTS } from "../products.ts";
 import { withKinds } from "../tree.ts";
 import { UNIT_ITEMS } from "./NewProduct.ts";
 
@@ -36,7 +32,6 @@ const ProductFormMessage = UiSchema.TaggedEnum({
   PickedSizeUnit: { unit: Schema.NullOr(ReceiptUnit) },
   UpdatedSize: { size: Schema.String },
   LeftSize: {},
-  FailedWrite: FailureSchema.fields,
   Closed: {},
 });
 
@@ -66,10 +61,7 @@ export const EditProductDialog = Html.component({
   update: ($, message) => {
     const { product } = $.props;
     const save = (change: Parameters<typeof UpdateProduct.make>[0]["payload"]) =>
-      UpdateProduct.make({
-        params: { book: $.reads.book.id, id: product.id },
-        payload: change,
-      }).pipe(Command.match(reported(ProductFormMessage.FailedWrite)));
+      UpdateProduct.make(writeAt($.reads.book, product.id, change)).pipe(Command.asNoop);
 
     return ProductFormMessage.match(message, {
       CommittedName: ({ name }) =>
@@ -88,7 +80,6 @@ export const EditProductDialog = Html.component({
         const left = $.evolve({ size: null });
         return size === product.size ? left : left.run(save({ size }));
       },
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
       Closed: () => $.emit(ProductFormEvents.Closed()),
     });
   },
@@ -124,11 +115,9 @@ export const EditProductDialog = Html.component({
             "A kind of",
             ChoiceSelect(h, {
               key: "parent",
-              props: {
-                items: [{ value: NONE, label: "Nothing more generic" }, ...parents],
-                value: product.parentId ?? NONE,
-              },
-              onEmit: { Picked: ({ value }) => ProductFormMessage.PickedParent({ value }) },
+              items: [{ value: NONE, label: "Nothing more generic" }, ...parents],
+              value: product.parentId ?? NONE,
+              onPick: (value) => ProductFormMessage.PickedParent({ value }),
             }),
           ),
           Labelled(
@@ -136,11 +125,9 @@ export const EditProductDialog = Html.component({
             "Item category",
             ChoiceSelect(h, {
               key: "item-category",
-              props: {
-                items: [{ value: NONE, label: "None" }, ...itemCategoryItems(categories)],
-                value: product.itemCategoryId ?? NONE,
-              },
-              onEmit: { Picked: ({ value }) => ProductFormMessage.PickedCategory({ value }) },
+              items: [{ value: NONE, label: "None" }, ...itemCategoryItems(categories)],
+              value: product.itemCategoryId ?? NONE,
+              onPick: (value) => ProductFormMessage.PickedCategory({ value }),
             }),
           ),
           Labelled(
@@ -148,8 +135,9 @@ export const EditProductDialog = Html.component({
             "Compare prices per",
             ChoiceSelect(h, {
               key: "unit",
-              props: { items: UNIT_ITEMS, value: product.unit },
-              onEmit: { Picked: ({ value }) => ProductFormMessage.PickedUnit({ value }) },
+              items: UNIT_ITEMS,
+              value: product.unit,
+              onPick: (value) => ProductFormMessage.PickedUnit({ value }),
             }),
           ),
           Labelled(
@@ -187,9 +175,7 @@ export const EditProductDialog = Html.component({
           ),
         ),
       ],
-      footer: [
-        Button(h, { variant: "ghost" }).on("click", ProductFormMessage.Closed()).children("Done"),
-      ],
+      leave: "Done",
     });
   },
 });

@@ -19,11 +19,12 @@ import { Disclosure } from "@reeve/ui/disclosure";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck, Plus, Trash2, TriangleAlert } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { ApplyCategoryTemplates, PreviewTargets, SetCategoryTargets } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { Screen } from "#shell/components/Screen";
-import { Notify, notifyFailure, ToastSchema } from "#toasts/services/Notify";
+import { Notify, ToastSchema } from "#toasts/services/Notify";
 import {
   checkDraft,
   contextOf,
@@ -38,13 +39,10 @@ import {
 import type { DraftCheck, EditorContext, Entry, TargetDraft } from "../draft.ts";
 import { TARGET_ICONS } from "../icons.ts";
 import { previewLine } from "../preview-line.ts";
-import { PreviewTargets } from "../queries/PreviewTargets.ts";
 import { TargetRequestSchema } from "../request.ts";
 import type { TargetRequest } from "../request.ts";
-import { ApplyCategoryTemplates } from "../services/ApplyCategoryTemplates.ts";
-import { SetCategoryTargets } from "../services/SetCategoryTargets.ts";
 import { appliedToast } from "../toasts.ts";
-import { Numbered } from "./controls.ts";
+import { fieldsAt } from "./controls.ts";
 import { KindPicker } from "./kind-picker.ts";
 import { LeftoverSection } from "./leftover-section.ts";
 import { TargetFields } from "./target-fields.ts";
@@ -61,14 +59,10 @@ export const TargetEditorMessage = UiSchema.TaggedEnum({
   SucceededSave: { saved: CategoryTargets },
   ClickedApply: {},
   SucceededApply: { toast: ToastSchema },
-  FailedWrite: FailureSchema.fields,
   Closed: {},
 });
 
 export const TargetEditorEvents = UiSchema.TaggedEnum({ Closed: {} });
-
-const failed = (problem: { readonly message: string }) =>
-  TargetEditorMessage.FailedWrite(describeFailure(problem));
 
 const TargetEditorModel = Schema.Struct({
   draft: Schema.NullOr(TargetDraftSchema),
@@ -152,19 +146,19 @@ const priorityField = (h: Html.H<Message>, entry: Entry) => {
         label: "More options",
         children: [
           h.div.class("pt-3").children(
-            Numbered(h, {
-              scope: key,
-              kind: "count",
-              label: "Priority",
-              min: 0,
-              value: target.priority,
-              description:
-                "When there isn't enough money for every target, lower numbers get money first. 0 comes first.",
-              onChange: (priority) =>
+            fieldsAt(h, key).count(
+              "Priority",
+              target.priority,
+              (priority) =>
                 TargetEditorMessage.ChangedTarget({
                   entry: { key, target: { ...target, priority } },
                 }),
-            }),
+              {
+                min: 0,
+                description:
+                  "When there isn't enough money for every target, lower numbers get money first. 0 comes first.",
+              },
+            ),
           ),
         ],
       })
@@ -223,8 +217,7 @@ const targetCard = TargetEditorDefinition.fragment(
             .children(Icon(h, Trash2)),
         ),
         h.div.class("contents").children(
-          TargetFields(h, {
-            scope: key,
+          TargetFields(h, key, {
             context,
             target,
             onChange: (next) => TargetEditorMessage.ChangedTarget({ entry: { key, target: next } }),
@@ -466,12 +459,7 @@ export const TargetEditor = TargetEditorDefinition.make({
           SetCategoryTargets.make({
             params: { book: reads.book.id, category: category.id },
             payload: leftovers === null ? { targets } : { targets, leftovers },
-          }).pipe(
-            Command.match({
-              onSuccess: (saved) => TargetEditorMessage.SucceededSave({ saved }),
-              onFailure: failed,
-            }),
-          ),
+          }).pipe(Command.map(whenDone((saved) => TargetEditorMessage.SucceededSave({ saved })))),
         );
       },
       SucceededSave: ({ saved }) => $.evolve({ done: saved }),
@@ -480,15 +468,14 @@ export const TargetEditor = TargetEditorDefinition.make({
           ApplyCategoryTemplates.make({
             params: { book: reads.book.id, month, category: category.id },
           }).pipe(
-            Command.match({
-              onSuccess: (result) =>
+            Command.map(
+              whenDone((result) =>
                 TargetEditorMessage.SucceededApply({ toast: appliedToast(result) }),
-              onFailure: failed,
-            }),
+              ),
+            ),
           ),
         ),
       SucceededApply: ({ toast }) => $.run(Notify.make(toast)).emit(TargetEditorEvents.Closed()),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
       Closed: () => $.emit(TargetEditorEvents.Closed()),
     });
   },
@@ -537,6 +524,7 @@ export const TargetEditor = TargetEditorDefinition.make({
           class: "max-w-xl",
           panelClass: "grid gap-4",
           children: [body],
+          leave: null,
           footer: [h.div.class("contents").children(footer)],
         });
   },

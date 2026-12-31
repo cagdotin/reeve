@@ -4,20 +4,19 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { TextArea } from "@reeve/ui/textarea";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { writeAt } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { UpdateWidget } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
-import { UpdateWidget } from "../services/UpdateWidget.ts";
 import {
   ALIGNMENTS,
   configFrom,
   draftOf,
   FONT_SIZES,
-  isAlign,
+  AlignSchema,
   WidgetDraftSchema,
 } from "../widget-draft.ts";
 import { specOf } from "../widget-specs.ts";
@@ -28,10 +27,9 @@ const WidgetSettingsMessage = UiSchema.TaggedEnum({
   UpdatedField: { key: Schema.String, value: Schema.String },
   PickedFontSize: { fontSize: Schema.String },
   UpdatedContent: { content: Schema.String },
-  PickedAlign: { align: Schema.String },
+  PickedAlign: { align: AlignSchema },
   Submitted: {},
   Closed: {},
-  FailedUpdateWidget: FailureSchema.fields,
 });
 
 export const WidgetSettingsEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -63,24 +61,18 @@ export const WidgetSettings = Html.component({
       $.evolve({ fields: (fields) => ({ ...fields, [key]: value }) }),
     PickedFontSize: ($, { fontSize }) => $.evolve({ fontSize }),
     UpdatedContent: ($, { content }) => $.evolve({ content }),
-    PickedAlign: ($, { align }) => (isAlign(align) ? $.evolve({ align }) : $.model),
+    PickedAlign: ($, { align }) => $.evolve({ align }),
     Submitted: ($) => {
       const { config, widget } = $.props;
       return $.emit(WidgetSettingsEvents.Closed()).run(
-        UpdateWidget.make({
-          params: { book: $.reads.book.id, id: widget.id },
-          payload: { config: configFrom(config, specOf(widget.type), $.model) },
-        }).pipe(
-          Command.match({
-            onSuccess: () => WidgetSettingsMessage.Closed(),
-            onFailure: (problem) =>
-              WidgetSettingsMessage.FailedUpdateWidget(describeFailure(problem)),
+        UpdateWidget.make(
+          writeAt($.reads.book, widget.id, {
+            config: configFrom(config, specOf(widget.type), $.model),
           }),
-        ),
+        ).pipe(Command.map(whenDone(() => WidgetSettingsMessage.Closed()))),
       );
     },
     Closed: ($) => $.emit(WidgetSettingsEvents.Closed()),
-    FailedUpdateWidget: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, draft) => {
     const { open, usualTitle, widget } = h.props;
@@ -97,32 +89,26 @@ export const WidgetSettings = Html.component({
       children: [
         isText
           ? null
-          : LabeledField(h, "Title", (id) =>
-              TextInput(h, {
-                id,
-                autofocus: true,
-                placeholder: usualTitle,
-                value: draft.title,
-                onUpdate: (title) => WidgetSettingsMessage.UpdatedTitle({ title }),
-              }),
-            ),
+          : TextField(h, "Title", {
+              autofocus: true,
+              placeholder: usualTitle,
+              value: draft.title,
+              onUpdate: (title) => WidgetSettingsMessage.UpdatedTitle({ title }),
+            }),
         ...(spec?.fields ?? []).map(({ key, label, max, min }) =>
           h.div
             .key(key)
             .class("contents")
             .children(
-              LabeledField(h, label, (id) =>
-                TextInput(h, {
-                  id,
-                  type: "number",
-                  required: true,
-                  min,
-                  max,
-                  step: 1,
-                  value: draft.fields[key] ?? "",
-                  onUpdate: (value) => WidgetSettingsMessage.UpdatedField({ key, value }),
-                }),
-              ),
+              TextField(h, label, {
+                type: "number",
+                required: true,
+                min,
+                max,
+                step: 1,
+                value: draft.fields[key] ?? "",
+                onUpdate: (value) => WidgetSettingsMessage.UpdatedField({ key, value }),
+              }),
             ),
         ),
         spec?.fontSize === undefined
@@ -131,15 +117,11 @@ export const WidgetSettings = Html.component({
               "Font size",
               ChoiceSelect(h, {
                 key: "font-size",
-                props: {
-                  label: "Font size",
-                  class: "w-auto min-w-20",
-                  items: FONT_SIZES,
-                  value: draft.fontSize,
-                },
-                onEmit: {
-                  Picked: ({ value }) => WidgetSettingsMessage.PickedFontSize({ fontSize: value }),
-                },
+                label: "Font size",
+                class: "w-auto min-w-20",
+                items: FONT_SIZES,
+                value: draft.fontSize,
+                onPick: (fontSize) => WidgetSettingsMessage.PickedFontSize({ fontSize }),
               }),
             ),
         isText
@@ -155,25 +137,16 @@ export const WidgetSettings = Html.component({
               "Align",
               ChoiceSelect(h, {
                 key: "align",
-                props: {
-                  label: "Align",
-                  class: "w-auto min-w-28",
-                  items: ALIGNMENTS,
-                  value: draft.align,
-                },
-                onEmit: {
-                  Picked: ({ value }) => WidgetSettingsMessage.PickedAlign({ align: value }),
-                },
+                label: "Align",
+                class: "w-auto min-w-28",
+                items: ALIGNMENTS,
+                value: draft.align,
+                onPick: (align) => WidgetSettingsMessage.PickedAlign({ align }),
               }),
             )
           : null,
       ],
-      footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", WidgetSettingsMessage.Closed())
-          .children("Cancel"),
-        Button(h, { type: "submit" }).children("Save"),
-      ],
+      footer: [Button(h, { type: "submit" }).children("Save")],
     });
   },
 });

@@ -4,11 +4,11 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { inBook } from "#api/book-data";
+import { allOfBook } from "#api/book-data";
+import { SuggestAccountRules } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { PageAlert } from "#shell/components/PageAlert";
-import { SuggestAccountRules } from "../queries/SuggestAccountRules.ts";
 import { SuggestedAccount } from "./SuggestedAccount.ts";
 
 const AccountSuggestionsMessage = UiSchema.TaggedEnum({ ClickedReview: {}, Closed: {} });
@@ -19,7 +19,7 @@ export const AccountSuggestions = Html.component({
   message: AccountSuggestionsMessage,
   reads: { book: OpenBook },
   queries: {
-    suggested: { query: SuggestAccountRules, args: ({ reads }) => inBook(reads.book, {}) },
+    suggested: { query: SuggestAccountRules, args: allOfBook },
   },
 }).make({
   init: () => ({ open: false }),
@@ -61,11 +61,7 @@ export const AccountSuggestions = Html.component({
             SuggestedAccount(h, { key: suggestion.accountNumber, props: { suggestion } }),
           ),
         ],
-        footer: [
-          Button(h, { variant: "ghost" })
-            .on("click", AccountSuggestionsMessage.Closed())
-            .children("Done"),
-        ],
+        leave: "Done",
       }),
     );
   },

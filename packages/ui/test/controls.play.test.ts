@@ -35,8 +35,10 @@ const Bench = Html.component({
     h.div(
       h.output.attr("aria-label", "Heard").children(model.log.join(" | ")),
       ChoiceSelect(h, {
-        props: { items: FOOD, value: "f1", label: "Kind" },
-        onEmit: { Picked: ({ value }) => heard(`select ${value}`) },
+        items: FOOD,
+        value: "f1",
+        label: "Kind",
+        onPick: (value) => heard(`select ${value}`),
       }),
       ChoicePicker(h, {
         props: { items: FOOD, value: "f1", label: "Category" },
@@ -67,6 +69,7 @@ const Bench = Html.component({
         description: "Two become one.",
         onClose: Heard.Closed(),
         children: [h.p("Which one?")],
+        leave: "Done",
       }),
     ),
 });
@@ -87,6 +90,14 @@ layer(TestHost.layer(), { buildPerTest: true })("the styled kit", (it) => {
       const play = yield* HtmlPlay.make(Bench, {});
       yield* play.expect(role("dialog", { name: "Merge" })).toExist();
       yield* play.click(role("button", { name: "Close" }));
+      yield* play.expect(role("dialog", { name: "Merge" })).toBeAbsent();
+    }),
+  );
+
+  it.effect("a dialog with no footer of its own still has the way out it names", () =>
+    Effect.gen(function* leaves() {
+      const play = yield* HtmlPlay.make(Bench, {});
+      yield* play.click(role("button", { name: "Done" }));
       yield* play.expect(role("dialog", { name: "Merge" })).toBeAbsent();
     }),
   );

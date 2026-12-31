@@ -5,9 +5,7 @@ import { Command, Component } from "effect/ui";
 import { Button, buttonClass } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, ArchiveRestore, ChartColumn, FolderTree, Merge, Plus } from "@reeve/ui/icons";
-import { describeFailure } from "#api/failure";
-import { reported } from "#api/reported";
-import { ListCategories } from "#categories/queries/ListCategories";
+import { whenDone } from "#api/operation";
 import { facetCount, sameFilters } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { nextSort, toggled } from "#components/insights";
@@ -17,7 +15,6 @@ import { FilterBar, FilterChip, TableEmpty } from "#components/table";
 import { replaceWith } from "#navigation";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import {
   archiveTargets,
   boughtEarlier,
@@ -29,23 +26,9 @@ import {
   productTable,
 } from "../products.ts";
 import type { ProductTable, ProductView } from "../products.ts";
-import { ListAliases } from "../queries/ListAliases.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ListProducts } from "../queries/ListProducts.ts";
-import { ListUnassignedLines } from "../queries/ListUnassignedLines.ts";
-import { ProductActivity } from "../queries/ProductActivity.ts";
-import { SuggestProducts } from "../queries/SuggestProducts.ts";
 import { ProductRequestSchema, refOf } from "../request.ts";
-import { AssignProduct } from "../services/AssignProduct.ts";
-import { CreateItemCategory } from "../services/CreateItemCategory.ts";
-import { CreateProduct } from "../services/CreateProduct.ts";
-import { DeleteItemCategory } from "../services/DeleteItemCategory.ts";
-import { MergeProducts } from "../services/MergeProducts.ts";
-import { MoveItemCategory } from "../services/MoveItemCategory.ts";
 import { ChangeProducts } from "../services/ChangeProducts.ts";
 import { DeleteProducts } from "../services/DeleteProducts.ts";
-import { RejectAlias } from "../services/RejectAlias.ts";
-import { UpdateItemCategory } from "../services/UpdateItemCategory.ts";
 import { ProductDialogs } from "./ProductDialogs.ts";
 import { ProductInsights } from "./product-insights.ts";
 import { ProductsPageDefinition, ProductsPageMessage } from "./products-page.ts";
@@ -223,8 +206,6 @@ const isChangeSort = ({ key, descending }: ProductsModel["sort"]) =>
 const viewRoute = (view: ProductView) =>
   replaceWith(view === null ? AppRoute.Products() : AppRoute.Products({ search: { tab: view } }));
 
-const toggle = (ids: readonly string[], id: string) => [...toggled(new Set(ids), id)];
-
 export const ProductsPageNoDeps = ProductsPageDefinition.make({
   init: ({ props }) => ({
     months: DEFAULT_MONTHS,
@@ -239,7 +220,6 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
   }),
   update: ($, message) => {
     const tab = $.props.route.search.tab ?? null;
-    const failed = Command.match(reported(ProductsPageMessage.FailedWrite));
     return ProductsPageMessage.match(message, {
       Requested: ({ request }) => $.evolve({ request }),
       ClosedRequest: () => $.evolve({ request: null }),
@@ -280,27 +260,23 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
       PickedRange: ({ months }) => $.evolve({ months }),
       PickedCompare: ({ compareTo }) => $.evolve({ compareTo }),
       ClickedSort: ({ key }) => $.evolve({ sort: nextSort($.model.sort, key, DESCENDING_FIRST) }),
-      ToggledProduct: ({ id }) => $.evolve({ chosen: toggle($.model.chosen, id) }),
-      ToggledKinds: ({ id }) => $.evolve({ unfolded: toggle($.model.unfolded, id) }),
+      ToggledProduct: ({ id }) => $.evolve({ chosen: toggled($.model.chosen, id) }),
+      ToggledKinds: ({ id }) => $.evolve({ unfolded: toggled($.model.unfolded, id) }),
       ClickedArchive: ({ archived, id }) =>
         $.run(
           ChangeProducts.make({
             book: $.reads.book.id,
             ids: [id],
             change: { archived },
-          }).pipe(failed),
+          }).pipe(Command.asNoop),
         ),
       ClickedArchiveSelected: ({ archived, ids }) =>
         $.run(
           ChangeProducts.make({ book: $.reads.book.id, ids, change: { archived } }).pipe(
-            Command.match({
-              onSuccess: () => ProductsPageMessage.ArchivedSelected(),
-              onFailure: (problem) => ProductsPageMessage.FailedWrite(describeFailure(problem)),
-            }),
+            Command.map(whenDone(() => ProductsPageMessage.ArchivedSelected())),
           ),
         ),
       ArchivedSelected: () => $.evolve({ chosen: [] }),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, model) => {
@@ -349,24 +325,6 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
   },
 });
 
-const productsLayer = Layer.mergeAll(
-  AssignProduct.layer,
-  ChangeProducts.layer,
-  CreateItemCategory.layer,
-  CreateProduct.layer,
-  DeleteItemCategory.layer,
-  DeleteProducts.layer,
-  ListAliases.layer,
-  ListCategories.layer,
-  ListItemCategories.layer,
-  ListProducts.layer,
-  ListUnassignedLines.layer,
-  MergeProducts.layer,
-  MoveItemCategory.layer,
-  ProductActivity.layer,
-  RejectAlias.layer,
-  SuggestProducts.layer,
-  UpdateItemCategory.layer,
-);
+const productsLayer = Layer.mergeAll(ChangeProducts.layer, DeleteProducts.layer);
 
 export const ProductsPage = ProductsPageNoDeps.pipe(Component.provide(productsLayer));

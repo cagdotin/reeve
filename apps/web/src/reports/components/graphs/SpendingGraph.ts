@@ -1,14 +1,12 @@
 import type { Book } from "@reeve/contract";
 import type { SpendingReport } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
-import { CartesianChart } from "@reeve/ui/charts/cartesian";
-import { seriesRows, TooltipCard } from "@reeve/ui/charts/parts";
 import type { LineSeries } from "@reeve/ui/charts/series";
 import { seriesColor } from "@reeve/ui/charts/theme";
 import { shortMonth } from "../../labels.ts";
 import { comparisonLabel, spendingDays } from "../../spending.ts";
 import type { SpendingMode } from "../../spending.ts";
-import { GraphFrame, inFull, MONEY_AXIS } from "./look.ts";
+import { MoneyGraph } from "./look.ts";
 import type { GraphLook } from "./look.ts";
 
 interface SpendingGraphOptions extends GraphLook {
@@ -18,7 +16,7 @@ interface SpendingGraphOptions extends GraphLook {
 }
 
 export const SpendingGraph = <M>(h: Html.H<M>, options: SpendingGraphOptions) => {
-  const { book, busy, compact = false, mode, report } = options;
+  const { mode, report } = options;
   const days = spendingDays(report, mode);
   const compared: LineSeries = {
     kind: "line",
@@ -39,23 +37,12 @@ export const SpendingGraph = <M>(h: Html.H<M>, options: SpendingGraphOptions) =>
     dotted: true,
   };
   const series = [other, compared];
-  return GraphFrame(
-    h,
-    options,
-    [compared, other].map(({ color, label }) => ({ color, label, mark: "line" })),
-    CartesianChart(h, {
-      key: "spending",
-      label: "Spending",
-      busy,
-      compact,
-      slots: { labels: days.map(({ day }) => day) },
-      values: MONEY_AXIS,
-      series,
-      tooltip: (index) =>
-        TooltipCard(h, {
-          title: `Day ${Number(days[index]?.day ?? 0)}`,
-          rows: seriesRows(series, index, inFull(book)),
-        }),
-    }),
-  );
+  return MoneyGraph(h, {
+    ...options,
+    label: "Spending",
+    slots: days.map(({ day }) => day),
+    legend: [compared, other].map(({ color, label }) => ({ color, label, mark: "line" })),
+    series,
+    titled: (index) => `Day ${Number(days[index]?.day ?? 0)}`,
+  });
 };

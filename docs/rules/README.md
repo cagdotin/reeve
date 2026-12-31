@@ -30,9 +30,8 @@ A rule that a machine can check lives in the check, not here. Its error message 
 | Add a details or edit form, a dialog, or something a page tells the person; touch the account scope                     | [docs/rules/panes-and-alerts.md](panes-and-alerts.md)                          |
 | Run the gate, add or loosen a lint rule, an override or a hook, or wonder why a check fails                             | [docs/rules/fence.md](fence.md)                                                |
 | Write code in any package: comments, TypeScript syntax, UI kit components                                               | [docs/rules/code.md](code.md)                                                  |
-| Pick a color, a font, a radius, or touch the brand                                                                      | [docs/rules/look.md](look.md)                                                  |
+| Pick a color, a font or a radius, or change the logo or an icon                                                         | [docs/rules/look.md](look.md)                                                  |
 | Learn which process and package does what                                                                               | [docs/architecture.md](../architecture.md)                                     |
 | Add a test, or a property of the ledger                                                                                 | [docs/testing.md](../testing.md)                                               |
 | Work deep in bank sync or payee derivation                                                                              | [docs/bank-sync.md](../bank-sync.md), [docs/bank-payees.md](../bank-payees.md) |
 | Bring Purchases back or change its freeze                                                                               | [docs/specs/purchases-freeze.md](../specs/purchases-freeze.md)                 |
-| Make a logo, an icon or a brand asset                                                                                   | [docs/brand/README.md](../brand/README.md)                                     |

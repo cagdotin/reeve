@@ -7,9 +7,18 @@ import type {
 } from "@reeve/contract/catalog";
 import { ruleCategory } from "@reeve/contract/rules";
 import { Match, Schema } from "effect";
-import { chosen } from "#components/facet-values";
-import type { FacetGroup, FacetOption, FacetValue } from "#components/facet-values";
+import type { FacetValue } from "#components/facet-values";
 import type { Sort } from "#components/insights";
+import {
+  among,
+  facetGroups,
+  flags,
+  named,
+  mentions,
+  passesFacets,
+  sortRows,
+} from "#components/rows";
+import type { Facet } from "#components/rows";
 import type { RuleChoices } from "./choices.ts";
 import { fieldLabel, isList, isText, ruleValue, STAGES } from "./model.ts";
 import type { Names, RuleValue } from "./model.ts";
@@ -72,8 +81,6 @@ const StatusSchema = Schema.Literals([
 ]);
 
 type Status = typeof StatusSchema.Type;
-
-const isStatus = Schema.is(StatusSchema);
 
 const STATUS: Readonly<
   Record<Status, { readonly label: string; readonly holds: (rule: RuleActivity) => boolean }>
@@ -172,101 +179,52 @@ const NAMED = [
   { id: "payee", label: "Names payee", choices: "payees" },
 ] as const;
 
-const tally = (values: Iterable<string>): ReadonlyMap<string, number> => {
-  const counts = new Map<string, number>();
-  for (const value of values) {
-    counts.set(value, (counts.get(value) ?? 0) + 1);
-  }
-  return counts;
-};
-
-const labelled = (
-  counts: ReadonlyMap<string, number>,
-  label: (value: string) => string,
-): readonly FacetOption[] =>
-  [...counts]
-    .map(([value, count]) => ({ value, label: label(value), count }))
-    .toSorted((a, b) => a.label.localeCompare(b.label));
-
-const used = (options: readonly FacetOption[]) =>
-  options.filter(({ count }) => count !== undefined && count > 0);
+const facetsOf = (
+  choices: Pick<RuleChoices, "accounts" | "categories" | "payees">,
+  names: Pick<Names, "categories">,
+): readonly Facet<RuleActivity>[] => [
+  flags(
+    "status",
+    "Status",
+    StatusSchema.literals.map((value) => ({ value, ...STATUS[value] })),
+  ),
+  flags(
+    "stage",
+    "Stage",
+    STAGES.map(({ label, value }) => ({ value, label, holds: ({ stage }) => stage === value })),
+  ),
+  named("sets", "Sets", (rule) =>
+    [...setsOf(rule)].map((value) => ({ value, label: setLabel(value) })),
+  ),
+  named("setsCategory", "Sets category", ({ actions }) => {
+    const value = ruleCategory(actions);
+    return value === null ? [] : [{ value, label: names.categories.get(value) ?? "(deleted)" }];
+  }),
+  ...NAMED.map(({ choices: list, id, label }) =>
+    among(
+      id,
+      label,
+      choices[list].map(({ depth, label: name, value }) => ({ value, label: name, depth })),
+      (rule: RuleActivity) => [...idsNamed(rule, id)],
+    ),
+  ),
+];
 
 export const ruleFilterGroups = (
   rules: readonly RuleActivity[],
   choices: Pick<RuleChoices, "accounts" | "categories" | "payees">,
   names: Pick<Names, "categories">,
-): readonly FacetGroup[] =>
-  [
-    {
-      id: "status",
-      label: "Status",
-      options: used(
-        StatusSchema.literals.map((value) => ({
-          value,
-          label: STATUS[value].label,
-          count: countOf(rules, value),
-        })),
-      ),
-    },
-    {
-      id: "stage",
-      label: "Stage",
-      options: used(
-        STAGES.map(({ label, value }) => ({ value, label, count: inStage(rules, value).length })),
-      ),
-    },
-    {
-      id: "sets",
-      label: "Sets",
-      options: labelled(tally(rules.flatMap((rule) => [...setsOf(rule)])), setLabel),
-    },
-    {
-      id: "setsCategory",
-      label: "Sets category",
-      options: labelled(
-        tally(
-          rules.flatMap(({ actions }) => {
-            const category = ruleCategory(actions);
-            return category === null ? [] : [category];
-          }),
-        ),
-        (id) => names.categories.get(id) ?? "(deleted)",
-      ),
-    },
-    ...NAMED.map(({ choices: list, id, label }) => {
-      const counts = tally(rules.flatMap((rule) => [...idsNamed(rule, id)]));
-      return {
-        id,
-        label,
-        options: used(
-          choices[list].map(({ depth, label: name, value }) => ({
-            value,
-            label: name,
-            depth,
-            count: counts.get(value) ?? 0,
-          })),
-        ),
-      };
-    }),
-  ].filter(({ options }) => options.length > 0);
+) => facetGroups(facetsOf(choices, names), rules);
 
 export const inStage = (rules: readonly RuleActivity[], stage: RuleStage) =>
   rules.filter((rule) => rule.stage === stage);
 
-export const passesRuleFilters = (rule: RuleActivity, filters: FacetValue): boolean => {
-  const passes = (group: string, holds: (value: string) => boolean) =>
-    chosen(filters, group)?.some(holds) ?? true;
-  return (
-    passes("stage", (stage) => stage === rule.stage) &&
-    passes("status", (status) => isStatus(status) && STATUS[status].holds(rule)) &&
-    passes("sets", (set) => setsOf(rule).has(set)) &&
-    passes("setsCategory", (category) => category === ruleCategory(rule.actions)) &&
-    NAMED.every(({ id }) => passes(id, (value) => idsNamed(rule, id).has(value)))
-  );
-};
+const NAMELESS = facetsOf({ accounts: [], categories: [], payees: [] }, { categories: new Map() });
 
-export const matchesRuleSearch = (sentence: string, query: string) =>
-  sentence.toLowerCase().includes(query.trim().toLowerCase());
+export const passesRuleFilters = (rule: RuleActivity, filters: FacetValue): boolean =>
+  passesFacets(NAMELESS, rule, filters);
+
+export const matchesRuleSearch = (sentence: string, query: string) => mentions([sentence], query);
 
 export const RuleSortKeySchema = Schema.Literals(["run", "condition", "action", "matches", "last"]);
 
@@ -278,36 +236,26 @@ export const DEFAULT_SORT: RuleSort = { key: "run", descending: false };
 
 export const DESCENDING_FIRST: ReadonlySet<RuleSortKey> = new Set(["matches", "last"]);
 
-const compareText = (a: string, b: string) =>
-  a.localeCompare(b, undefined, { sensitivity: "base" });
-
 export const sortRules = (
   rows: readonly RuleActivity[],
-  { descending, key }: RuleSort,
+  sort: RuleSort,
   names: Names,
   format: Format,
-): readonly RuleActivity[] => {
-  const direction = descending ? -1 : 1;
-  const conditionsText = ({ conditions }: Rule) =>
-    conditions.map((each) => clauseText(conditionClause(each, names, format))).join(" ");
-  const actionsText = ({ actions }: Rule) =>
-    actions.map((each) => clauseText(actionClause(each, names, format))).join(" ");
-  const byLast = (a: RuleActivity, b: RuleActivity) =>
-    a.lastMatch === null || b.lastMatch === null
-      ? Number(a.lastMatch === null) - Number(b.lastMatch === null)
-      : direction * compareText(a.lastMatch, b.lastMatch);
-
-  const compare = {
-    run: (a: RuleActivity, b: RuleActivity) => direction * (a.position - b.position),
-    condition: (a: RuleActivity, b: RuleActivity) =>
-      direction * compareText(conditionsText(a), conditionsText(b)),
-    action: (a: RuleActivity, b: RuleActivity) =>
-      direction * compareText(actionsText(a), actionsText(b)),
-    matches: (a: RuleActivity, b: RuleActivity) => direction * (a.matches - b.matches),
-    last: byLast,
-  }[key];
-  return rows.toSorted((a, b) => compare(a, b) || a.position - b.position);
-};
+): readonly RuleActivity[] =>
+  sortRows(
+    rows,
+    sort,
+    {
+      run: ({ position }) => position,
+      condition: ({ conditions }) =>
+        conditions.map((each) => clauseText(conditionClause(each, names, format))).join(" "),
+      action: ({ actions }) =>
+        actions.map((each) => clauseText(actionClause(each, names, format))).join(" "),
+      matches: ({ matches }) => matches,
+      last: ({ lastMatch }) => lastMatch,
+    },
+    (a, b) => a.position - b.position,
+  );
 
 const TEXT_FIELDS: ReadonlySet<string> = new Set([
   "imported_payee",

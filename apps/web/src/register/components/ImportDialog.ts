@@ -17,9 +17,11 @@ import { ChoiceSelect } from "@reeve/ui/select";
 import { Spinner } from "@reeve/ui/spinner";
 import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
+import { ImportTransactions } from "#api/operations";
+import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
-import { Money } from "#books/components/Money";
 import { plural } from "#components/plural";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
 import {
@@ -34,7 +36,6 @@ import {
   withColumn,
 } from "../import-file.ts";
 import type { ImportOptions } from "../import-file.ts";
-import { ImportTransactions } from "../services/ImportTransactions.ts";
 import { PreviewImport } from "../services/PreviewImport.ts";
 import { BankFileSchema, ReadBankFile } from "../services/ReadBankFile.ts";
 
@@ -156,17 +157,13 @@ const mapping = ImportDialogDefinition.fragment(
               h.span.class("text-xs text-muted-foreground").children(each.label),
               ChoiceSelect(h, {
                 key: `column-${each.field}`,
-                props: {
-                  label: `${each.label} column`,
-                  items: columns,
-                  value: columnOf(options, preview, each),
-                },
-                onEmit: {
-                  Picked: ({ value }) =>
-                    ImportDialogMessage.ChangedOptions({
-                      options: withColumn(options, each.field, value),
-                    }),
-                },
+                label: `${each.label} column`,
+                items: columns,
+                value: columnOf(options, preview, each),
+                onPick: (value) =>
+                  ImportDialogMessage.ChangedOptions({
+                    options: withColumn(options, each.field, value),
+                  }),
               }),
             ),
         ),
@@ -211,14 +208,14 @@ export const ImportDialog = ImportDialogDefinition.make({
                   rows: rowsToImport(preview, skipped),
                 }),
               ).pipe(
-                Command.match({
-                  onSuccess: ({ added, updated }) =>
+                Command.map(
+                  whenDone(({ added, updated }) =>
                     ImportDialogMessage.SucceededImport({
                       added: added.length,
                       updated: updated.length,
                     }),
-                  onFailure: failed,
-                }),
+                  ),
+                ),
               ),
             );
       },
@@ -287,9 +284,6 @@ export const ImportDialog = ImportDialogDefinition.make({
             ),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", ImportDialogMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           disabled: count === 0,
           loading: h.isRunning(ImportTransactions),

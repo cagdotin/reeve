@@ -1,22 +1,24 @@
 import { RuleActivity } from "@reeve/contract/catalog";
 import type { RuleOverview } from "@reeve/contract/catalog";
 import { today } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
-import { Plus, Trash2 } from "@reeve/ui/icons";
+import { Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { scopeAt, scopedAccount, scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
+import { RuleActivity as RuleActivityQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { chosen, facetCount, FacetValueSchema, withFacet } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { FacetSelect } from "#components/FacetSelect";
-import { nextSort, rangeStart } from "#components/insights";
+import { nextSort, rangeStart, toggled } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
+import { DeleteSelected, SelectedCount } from "#components/selection";
 import { FilterBar, TableEmpty } from "#components/table";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
@@ -24,10 +26,7 @@ import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { Notify } from "#toasts/services/Notify";
 import { choicesOf } from "../choices.ts";
 import { draftForAccount, draftForPayee, duplicateDraft } from "../draft.ts";
-import { ruleEditorLayer } from "../layers.ts";
 import { namesOf } from "../names.ts";
-import { RuleActivity as RuleActivityQuery } from "../queries/RuleActivity.ts";
-import { SuggestAccountRules } from "../queries/SuggestAccountRules.ts";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { rulePane, RuleRequestSchema } from "../request.ts";
 import {
@@ -43,9 +42,6 @@ import {
   sortRules,
 } from "../rules.ts";
 import { ruleSentence } from "../sentence.ts";
-import { AcceptAccountSuggestion } from "../services/AcceptAccountSuggestion.ts";
-import { DeleteRules as DeleteRulesCommand } from "../services/DeleteRules.ts";
-import { DismissAccountSuggestion } from "../services/DismissAccountSuggestion.ts";
 import { AccountSuggestions } from "./AccountSuggestions.ts";
 import { DeleteRules } from "./DeleteRules.ts";
 import { RuleAlerts } from "./rule-alerts.ts";
@@ -177,16 +173,10 @@ const rows = RulesPageDefinition.fragment(
               Changed: ({ value }) => RulesPageMessage.ChangedFilters({ filters: value }),
             },
           }),
+          selected.length === 0 ? null : SelectedCount(h, selected.length),
           selected.length === 0
             ? null
-            : h.span
-                .class("ms-2 text-[13px] text-muted-foreground")
-                .children(`${selected.length} selected`),
-          selected.length === 0
-            ? null
-            : Button(h, { variant: "ghost", class: "text-destructive-foreground" })
-                .on("click", RulesPageMessage.RequestedDelete({ rules: selected }))
-                .children(Icon(h, Trash2), "Delete…"),
+            : DeleteSelected(h, RulesPageMessage.RequestedDelete({ rules: selected })),
         ],
         range: RangeChoice(h, {
           props: { months: model.months },
@@ -248,7 +238,7 @@ const rows = RulesPageDefinition.fragment(
   },
 );
 
-export const RulesPageNoDeps = RulesPageDefinition.make({
+export const RulesPage = RulesPageDefinition.make({
   init: ($) => {
     const { payee } = $.props.route.search;
     return {
@@ -275,10 +265,7 @@ export const RulesPageNoDeps = RulesPageDefinition.make({
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
     ChangedFilters: ($, { filters }) => $.evolve({ filters }),
     ChangedListing: ($, { listing }) => $.evolve({ listing }),
-    ToggledRule: ($, { id }) =>
-      $.evolve({
-        chosen: (ids) => (ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id]),
-      }),
+    ToggledRule: ($, { id }) => $.evolve({ chosen: (ids) => toggled(ids, id) }),
     ToggledAll: ($, { ids }) => $.evolve({ chosen: ids }),
     ClickedUnfold: ($) => $.evolve({ unfolded: true }),
     RequestedDelete: ($, { rules }) => $.evolve({ deleting: { rules, open: true } }),
@@ -324,14 +311,3 @@ export const RulesPageNoDeps = RulesPageDefinition.make({
     });
   },
 });
-
-const rulesLayer = Layer.mergeAll(
-  AcceptAccountSuggestion.layer,
-  DeleteRulesCommand.layer,
-  DismissAccountSuggestion.layer,
-  RuleActivityQuery.layer,
-  ruleEditorLayer,
-  SuggestAccountRules.layer,
-);
-
-export const RulesPage = RulesPageNoDeps.pipe(Component.provide(rulesLayer));

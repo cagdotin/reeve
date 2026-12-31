@@ -3,16 +3,13 @@ import { Receipt } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
+import { writeAt } from "#api/book-data";
+import { UpdateLine } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
-import { UpdateLine } from "../services/UpdateLine.ts";
 import { BudgetCategorySelect } from "./line-selects.ts";
 
 const CategoriesStepMessage = UiSchema.TaggedEnum({
   PickedCategory: { line: Schema.String, category: Schema.NullOr(Schema.String) },
-  FailedWrite: FailureSchema.fields,
 });
 
 const allCategorized = (lines: number) => {
@@ -35,12 +32,10 @@ export const CategoriesStep = Html.component({
   update: {
     PickedCategory: ($, { category, line }) =>
       $.run(
-        UpdateLine.make({
-          params: { book: $.reads.book.id, id: line },
-          payload: { budgetCategoryId: category },
-        }).pipe(Command.match(reported(CategoriesStepMessage.FailedWrite))),
+        UpdateLine.make(writeAt($.reads.book, line, { budgetCategoryId: category })).pipe(
+          Command.asNoop,
+        ),
       ),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { lines } = h.props.receipt;

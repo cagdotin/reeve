@@ -7,6 +7,7 @@ import { Icon } from "@reeve/ui/icon";
 import { Check } from "@reeve/ui/icons";
 import { writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
+import { TryUpdateTransactions } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { CategorySelect } from "#categories/components/CategorySelect";
 import { plural } from "#components/plural";
@@ -14,7 +15,6 @@ import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { PaneActions } from "#pane/form";
 import { selectionInput, SelectionSchema } from "../selection.ts";
-import { UpdateTransactions } from "../services/UpdateTransactions.ts";
 
 export const CategorizePaneMessage = UiSchema.TaggedEnum({
   PickedCategory: { category: Schema.NullOr(Schema.String) },
@@ -49,7 +49,7 @@ export const CategorizePane = Html.component({
       return category === null
         ? $.send(Pane, PaneMessage.FailedSave({ message: "Choose a category" }))
         : $.send(Pane, PaneMessage.StartedSave()).run(
-            UpdateTransactions.make(
+            TryUpdateTransactions.make(
               writeTo($.reads.book, { ...selectionInput($.props.selection), category }),
             ).pipe(
               Command.match({

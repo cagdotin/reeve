@@ -8,7 +8,7 @@ type DocLink =
   | { readonly kind: "doc"; readonly to: string; readonly hash: string | undefined }
   | { readonly kind: "outside" };
 
-export const resolveInDocs = (file: string, path: string): string | null => {
+const resolveInDocs = (file: string, path: string): string | null => {
   const parts = file.split("/").slice(0, -1);
   for (const part of path.split("/")) {
     if (part === "" || part === ".") {

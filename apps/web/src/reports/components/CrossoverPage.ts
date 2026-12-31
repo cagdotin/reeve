@@ -1,25 +1,25 @@
 import type { Book } from "@reeve/contract";
 import type { CrossoverReport as CrossoverData } from "@reeve/contract/catalog";
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ChoiceSelect, ChoicesSelect } from "@reeve/ui/select";
+import { ChoicesSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
+import { CrossoverReport as CrossoverQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { recordQueries, recordsOf } from "#rules/record-queries";
 import { QueryBody } from "#shell/components/Page";
 import { expenseChoices, openAccountChoices } from "../assumptions.ts";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import { ReportProps, definitionOf, explorationOf, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf } from "../frames.ts";
 import { crossoverFrame, crossoverInput } from "../inputs.ts";
 import { longMonth, tenths } from "../labels.ts";
-import { CrossoverReport as CrossoverQuery } from "../queries/CrossoverReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { CrossoverSettings } from "../settings.ts";
 import type { CrossoverMeta } from "../settings.ts";
+import { pickFrom } from "./pick-from.ts";
 import { AssumptionInput } from "./AssumptionInput.ts";
 import { RangePicker } from "./filter-controls.ts";
 import { CrossoverGraph } from "./graphs/CrossoverGraph.ts";
@@ -28,6 +28,7 @@ import { ReportShell } from "./ReportShell.ts";
 
 const crossoverSpec: ReportSpec<CrossoverMeta> = {
   title: "Crossover Point",
+  type: "crossover",
   schema: CrossoverSettings,
   defaults: () => ({ timeFrame: crossoverFrame() }),
   held: (definition) => (definition.type === "crossover" ? definition.settings : null),
@@ -89,20 +90,12 @@ const assumptions = (h: Html.H<Message>, settings: CrossoverMeta) => {
       props: { kind: "percent", label: "Expense adjustment", value: expenseAdjustmentFactor },
       onEmit: { Changed: ({ value }) => changed({ expenseAdjustmentFactor: value ?? 1 }) },
     }),
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key: "projection",
-      props: {
-        label: "Expense projection",
-        class: "w-auto min-w-28",
-        items: PROJECTIONS,
-        value: projectionType,
-      },
-      onEmit: {
-        Picked: ({ value }) => {
-          const picked = PROJECTIONS.find((each) => each.value === value);
-          return picked === undefined ? undefined : changed({ projectionType: picked.value });
-        },
-      },
+      label: "Expense projection",
+      items: PROJECTIONS,
+      value: projectionType,
+      onPick: (picked) => changed({ projectionType: picked }),
     }),
   );
 };
@@ -150,22 +143,16 @@ export const CrossoverReport = Html.component({
   },
 }).make({
   init: () => null,
-  update: ($, { change }) =>
-    $.run(explore($.props.route, explorationOf(crossoverSpec, $.props), change)),
+  update: ($, { change }) => $.run(exploring(crossoverSpec, $.props, change)),
   view: (h) => {
     const { book } = h.reads;
     const { report } = h.queries;
     const { accounts, groups } = recordsOf(h.queries);
     const exploration = explorationOf(crossoverSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "crossover",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("crossover", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           RangePicker(h, {
@@ -174,25 +161,21 @@ export const CrossoverReport = Html.component({
           }),
           ChoicesSelect(h, {
             key: "accounts",
-            props: {
-              label: "Investment accounts",
-              none: "All accounts",
-              class: "w-auto max-w-72 min-w-36",
-              items: openAccountChoices(accounts),
-              value: settings.incomeAccountIds ?? [],
-            },
-            onEmit: { Picked: ({ values }) => changed({ incomeAccountIds: values }) },
+            label: "Investment accounts",
+            none: "All accounts",
+            class: "w-auto max-w-72 min-w-36",
+            items: openAccountChoices(accounts),
+            value: settings.incomeAccountIds ?? [],
+            onPick: (values) => changed({ incomeAccountIds: values }),
           }),
           ChoicesSelect(h, {
             key: "categories",
-            props: {
-              label: "Expense categories",
-              none: "All expense categories",
-              class: "w-auto max-w-72 min-w-36",
-              items: expenseChoices(groups),
-              value: settings.expenseCategoryIds ?? [],
-            },
-            onEmit: { Picked: ({ values }) => changed({ expenseCategoryIds: values }) },
+            label: "Expense categories",
+            none: "All expense categories",
+            class: "w-auto max-w-72 min-w-36",
+            items: expenseChoices(groups),
+            value: settings.expenseCategoryIds ?? [],
+            onPick: (values) => changed({ expenseCategoryIds: values }),
           }),
         ],
         filters: assumptions(h, settings),
@@ -207,9 +190,4 @@ export const CrossoverReport = Html.component({
   },
 });
 
-export const CrossoverPage = reportPage({
-  name: "CrossoverPage",
-  title: crossoverSpec.title,
-  type: "crossover",
-  report: (h, placed) => CrossoverReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, CrossoverQuery.layer)));
+export const CrossoverPage = reportPage(crossoverSpec, CrossoverReport);

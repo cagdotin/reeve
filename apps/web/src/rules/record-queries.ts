@@ -1,9 +1,7 @@
 import type { Account, Book, CategoryGroup, Payee } from "@reeve/contract";
 import { AsyncResult } from "effect/reactivity";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
 import { inBook } from "#api/book-data";
-import { ListCategories } from "#categories/queries/ListCategories";
-import { ListPayees } from "#payees/queries/ListPayees";
+import { ListAccounts, ListCategories, ListPayees } from "#api/operations";
 import type { NamedRecords } from "./names.ts";
 
 interface WithBook {

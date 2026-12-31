@@ -8,16 +8,8 @@
 @custom-variant data-checked (&:where([data-checked]:not([data-checked="false"])));
 @custom-variant data-unchecked (&:where([data-unchecked]:not([data-unchecked="false"])));
 @custom-variant data-disabled (&:where([data-disabled]:not([data-disabled="false"])));
-@custom-variant data-active (&:where([data-active]:not([data-active="false"])));
 @custom-variant desktop-mac (&:where([data-desktop="mac"] *));
 @custom-variant windowed-mac (&:where([data-desktop="mac"]:not([data-fullscreen]) *));
-
-@font-face {
-  font-family: "Geist Serif Variable";
-  src: url("./fonts/GeistSerif-Variable.woff2") format("woff2");
-  font-weight: 400;
-  font-display: swap;
-}
 
 @theme inline {
   --color-band: var(--band);
@@ -29,7 +21,6 @@
   --ease-fey: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --font-heading: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Geist Serif Variable", ui-serif, Georgia, serif;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --shadow-card: var(--card-shadow);
   --text-sm: 0.8125rem;
@@ -59,7 +50,6 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
   --animate-enter-top: enter-top 0.15s ease;
   --animate-enter-end: enter-end 0.2s ease;
   --animate-enter-zoom: enter-zoom 0.15s ease;

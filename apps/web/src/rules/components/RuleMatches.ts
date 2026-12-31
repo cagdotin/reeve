@@ -6,15 +6,15 @@ import { Html } from "effect/ui/html";
 import { Button, ButtonLink } from "@reeve/ui/button";
 import { scopeInput, scopePhrase } from "#accounts/scope";
 import { writeTo } from "#api/book-data";
-import { describeFailure } from "#api/failure";
+import { PreviewRule } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { AppRoute } from "#routes";
+import { failureOf } from "#shell/components/Page";
 import { counterpartText, SignedMoney } from "../matched-row.ts";
 import { namesOf } from "../names.ts";
-import { PreviewRule } from "../queries/PreviewRule.ts";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { registerSearchFor } from "../rules.ts";
 import { reachText, ruleSentence } from "../sentence.ts";
@@ -55,12 +55,10 @@ export const RuleMatches = Html.component({
     const where = scopePhrase(scope, names.accounts.get(scope));
     const search = registerSearchFor(rule);
     const { rows, total } = AsyncResult.getOrElse(matches, () => NOTHING);
-    const failure = AsyncResult.isFailure(matches) ? AsyncResult.error(matches) : Option.none();
+    const failure = failureOf(matches);
     const found = () => {
       if (Option.isSome(failure)) {
-        return h.p
-          .class("text-sm text-muted-foreground")
-          .children(describeFailure(failure.value).message);
+        return h.p.class("text-sm text-muted-foreground").children(failure.value.message);
       }
 
       if (AsyncResult.isSuccess(matches) && rows.length === 0) {
