@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { Command, Mount, UiSchema } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
+import { RevealNearest } from "@reeve/ui/reveal";
 import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
@@ -46,6 +47,7 @@ const DashboardGridDefinition = Html.component({
     widgets: Schema.Array(Widget),
     dashboards: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
     editing: Schema.Boolean,
+    added: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   model: Schema.Struct({
     width: Schema.Finite,
@@ -135,7 +137,7 @@ export const DashboardGrid = DashboardGridDefinition.make({
     });
   },
   view: (h, { announcement, drag, pending, width }) => {
-    const { dashboards, editing, widgets } = h.props;
+    const { added, dashboards, editing, widgets } = h.props;
     const layout = layoutOf(widgets, pending);
     const narrow = isNarrow(width);
     const column = columnWidth(width);
@@ -184,7 +186,7 @@ export const DashboardGrid = DashboardGridDefinition.make({
             .key("card")
             .class(
               cn(
-                narrow ? "h-full" : "absolute",
+                narrow ? "relative h-full" : "absolute",
                 !narrow && !holding && "transition-[left,top,width,height] duration-200 ease-out",
                 holding && "z-10 opacity-90 shadow-lg",
               ),
@@ -192,6 +194,13 @@ export const DashboardGrid = DashboardGridDefinition.make({
             .style(narrow ? {} : styleOf(holding ? heldFrame(origin, held, column) : frame))
             .children(
               card(widget),
+              widget.id === added
+                ? h.span
+                    .key("added")
+                    .class("pointer-events-none absolute inset-0")
+                    .attr("aria-hidden", "true")
+                    .onMount(RevealNearest())
+                : null,
               editing && !narrow
                 ? h.span
                     .key("resize")

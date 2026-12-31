@@ -47,6 +47,11 @@ coming up, latest transactions) have local settings without being reports.
 - Before deleting a saved report in use, disclose its usage (`get_saved_report_usage`). Deleting
   it removes the definition and its placements in one undo step. Removing a widget never deletes
   its saved report.
+- Add widget opens the gallery, a dialog with a tab per question, opening on Your money. Each
+  widget is drawn as the dashboard draws it: the real component over the book's own data, in the
+  settings and size it is added with (`size` in `widget-specs.ts`), its name and a line on what it
+  does below. A preview cannot be clicked or focused, and reads nothing until it is near the screen.
+  Picking one adds it, closes the gallery and scrolls to it.
 - Each completed layout change saves, with undo. A phone arranges widgets with move controls, not
   drag.
 - Each book has a default dashboard. A new book starts with Today alone, an ordinary editable
@@ -61,7 +66,7 @@ Departure from Actual: Actual's widgets carry their own filters. reeve's report 
 saved report, so one edit reaches every dashboard showing it.
 
 Enforced by: `packages/engine/test/dashboard-persistence.test.ts`,
-`packages/e2e/test/dashboards.e2e.ts`, `packages/e2e/test/dashboard-widgets.e2e.ts`,
+`apps/web/src/dashboards/gallery.test.ts`, `packages/e2e/test/dashboards.e2e.ts`, `packages/e2e/test/dashboard-widgets.e2e.ts`,
 `packages/e2e/test/dashboard-persistence.e2e.ts`
 
 ## Exploration lives in the address and never writes

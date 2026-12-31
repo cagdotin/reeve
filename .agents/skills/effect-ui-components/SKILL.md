@@ -50,6 +50,7 @@ What already exists, so look before you build:
 | Something to press that is no `Button`     | `Pressable(h, look)` (`@reeve/ui/button`): `row`, `name`, `icon`, `bare`                                        |
 | A field in a table's cell                  | `cellClass` (`@reeve/ui/input`), `cellSelectClass` (`@reeve/ui/select`)                                         |
 | The rows of a dashboard widget             | `WidgetRows`, `WidgetRow` (`dashboards/components/widget-rows.ts`)                                              |
+| A dashboard widget's preview               | `gallerySections` (`dashboards/gallery.ts`) lists it; give its spec an `add.about`                              |
 | A dashboard card that asks one question    | `widget({ name, props, query, input, view })` in `dashboards/components/widget.ts`                              |
 | "Needs attention" strips                   | `#components/attention`                                                                                         |
 | The account scope                          | `#accounts/scope` (`scopeAt`, `scopeInput`, `scopeSearch`, `rescoped`), `ScopeNote`                             |

@@ -1,17 +1,16 @@
 import type { DashboardPage } from "@reeve/contract/catalog";
 import { Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Empty } from "@reeve/ui/empty";
 import { Icon } from "@reeve/ui/icon";
 import { ChartColumn, ChevronDown, LayoutGrid, Plus } from "@reeve/ui/icons";
-import { Menu } from "@reeve/ui/menu";
 import { Toggle } from "@reeve/ui/toggle";
 import { AccountDialog } from "#accounts/components/AccountDialog";
 import { allOfBook, ofBook } from "#api/book-data";
-import { AddWidget, ListAccounts, ListDashboards, ListSavedReports } from "#api/operations";
+import { ListAccounts, ListDashboards } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { BudgetPane } from "#budget/components/BudgetPane";
 import { budgetPane } from "#budget/request";
@@ -21,16 +20,17 @@ import { AppRoute } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
 import { chooseDashboard } from "../choose.ts";
-import { addMenu, additionAt } from "../dashboard-menus.ts";
 import { ArrangeWidgets } from "../services/ArrangeWidgets.ts";
-import { additionOf } from "../widget-specs.ts";
 import { DashboardActions } from "./DashboardActions.ts";
 import { DashboardGrid } from "./DashboardGrid.ts";
 import { DashboardSelector } from "./DashboardSelector.ts";
+import { WidgetGallery } from "./WidgetGallery.ts";
 
 const HomePageMessage = UiSchema.TaggedEnum({
   ToggledEditing: { editing: Schema.Boolean },
-  PickedWidget: { page: Schema.String, value: Schema.String },
+  ClickedAddWidget: {},
+  AddedWidget: { id: Schema.String },
+  ClosedGallery: {},
   ClickedAddAccount: {},
   ClosedAccount: {},
 });
@@ -38,13 +38,17 @@ const HomePageMessage = UiSchema.TaggedEnum({
 const HomePageDefinition = Html.component({
   name: "HomePage",
   props: Schema.Struct({ route: AppRoute.subset(["Home"]) }),
-  model: Schema.Struct({ editing: Schema.Boolean, addingAccount: Schema.Boolean }),
+  model: Schema.Struct({
+    editing: Schema.Boolean,
+    addingAccount: Schema.Boolean,
+    choosing: Schema.Boolean,
+    added: Schema.NullOr(Schema.String),
+  }),
   message: HomePageMessage,
   reads: { book: OpenBook, pane: Pane },
   queries: {
     dashboards: { query: ListDashboards, args: ofBook },
     accounts: { query: ListAccounts, args: allOfBook },
-    reports: { query: ListSavedReports, args: ofBook },
   },
 });
 
@@ -68,23 +72,12 @@ const noAccounts = HomePageDefinition.fragment((h, adding: boolean) =>
 
 const actions = HomePageDefinition.fragment(
   (h, dashboards: readonly DashboardPage[], shown: DashboardPage | undefined, editing: boolean) => {
-    const reports = AsyncResult.getOrElse(h.queries.reports, () => []);
     const idle = shown === undefined || shown.widgets.length === 0;
     return h.div.class("contents").children(
-      Menu(h, {
-        key: "add",
-        align: "end",
-        disabled: shown === undefined,
-        groups: addMenu(reports),
-        onPick: (value) =>
-          shown === undefined ? undefined : HomePageMessage.PickedWidget({ page: shown.id, value }),
-        trigger: (trigger) =>
-          trigger({
-            element: Button(h, { variant: "ghost" })
-              .attrs({ "aria-label": "Add widget", title: "Add widget" })
-              .children(Icon(h, Plus), h.span.class("max-md:hidden").children("Add widget")),
-          }),
-      }),
+      Button(h, { variant: "ghost", disabled: shown === undefined })
+        .attrs({ "aria-label": "Add widget", title: "Add widget" })
+        .on("click", HomePageMessage.ClickedAddWidget())
+        .children(Icon(h, Plus), h.span.class("max-md:hidden").children("Add widget")),
       Toggle(h, {
         pressed: editing,
         disabled: idle,
@@ -106,23 +99,12 @@ const waitingSelector = HomePageDefinition.fragment((h) =>
 );
 
 export const HomePageNoDeps = HomePageDefinition.make({
-  init: () => ({ editing: false, addingAccount: false }),
+  init: () => ({ editing: false, addingAccount: false, choosing: false, added: null }),
   update: {
     ToggledEditing: ($, { editing }) => $.evolve({ editing }),
-    PickedWidget: ($, { page, value }) => {
-      const addition = additionAt(value);
-      return addition === undefined
-        ? $.model
-        : $.run(
-            AddWidget.make({
-              params: { book: $.reads.book.id, pageId: page },
-              payload:
-                addition.kind === "saved"
-                  ? { type: "custom-report", reportId: addition.reportId }
-                  : additionOf(addition.type),
-            }).pipe(Command.asNoop),
-          );
-    },
+    ClickedAddWidget: ($) => $.evolve({ choosing: true }),
+    AddedWidget: ($, { id }) => $.evolve({ choosing: false, added: id }),
+    ClosedGallery: ($) => $.evolve({ choosing: false }),
     ClickedAddAccount: ($) => $.evolve({ addingAccount: true }),
     ClosedAccount: ($) => $.evolve({ addingAccount: false }),
   },
@@ -174,10 +156,20 @@ export const HomePageNoDeps = HomePageDefinition.make({
                         widgets: shown.widgets,
                         dashboards: dashboards.map(({ id, name }) => ({ id, name })),
                         editing: model.editing,
+                        added: model.added,
                       },
                     }),
               ),
         ),
+        shown === undefined
+          ? null
+          : WidgetGallery(h, {
+              props: { open: model.choosing, page: shown.id },
+              onEmit: {
+                Added: ({ id }) => HomePageMessage.AddedWidget({ id }),
+                Closed: () => HomePageMessage.ClosedGallery(),
+              },
+            }),
         figure === null
           ? null
           : BudgetPane(h, {
