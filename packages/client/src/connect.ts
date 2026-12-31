@@ -76,7 +76,7 @@ const probe = Effect.fn("probe")(function* probeServer(info: ServerInfo) {
       }),
     ),
     Effect.catchTag("HttpClientError", (error) => {
-      const code = errorCode(error.reason);
+      const code = errorCode(error.cause);
       return code === "ECONNREFUSED"
         ? Effect.succeed(Option.none<HealthAnswer>())
         : Effect.fail(

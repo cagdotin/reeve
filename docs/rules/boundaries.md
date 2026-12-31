@@ -296,6 +296,8 @@ contract is still there, so the client reports it instead of writing behind it.
 - The Vite dev server proxies `/api` to the server `server.json` names, unless `REEVE_API_PORT`
   pins it.
 
+Enforced by: `packages/cli/test/which-server.test.ts`, `packages/cli/test/server-build.test.ts`
+
 ## One server runs per home
 
 Two servers started together would both pass the `server.json` check, so the claim is a lock.
@@ -303,6 +305,8 @@ Two servers started together would both pass the `server.json` check, so the cla
 exclusive, no-wait transaction on `<home>/.server-lock`, held until the server closes. A second
 server throws `HomeTaken` (`code` `REEVE_HOME_TAKEN`). The OS releases the lock when its holder
 dies, even on SIGKILL, so a stale `server.json` never blocks the next server.
+
+Enforced by: `packages/cli/test/server-home.test.ts`
 
 ## An input field the operation does not declare is an error
 
