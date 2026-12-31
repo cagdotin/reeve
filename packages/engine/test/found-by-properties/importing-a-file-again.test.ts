@@ -275,3 +275,130 @@ it.effect("leaves two lines merged by hand one transaction", () =>
     expect(again).toMatchObject({ added: [], updated: [] });
   }),
 );
+
+const withCategory = Effect.gen(function* withCategory() {
+  const group = yield* s.call("create_category_group", { name: "Living" });
+  return (yield* s.call("create_category", { name: "Food", groupId: group.id })).id;
+});
+
+const entered = (payee: string) =>
+  s.call("create_transaction", { date: "2026-06-09", account, amount: 2500, payee });
+
+it.effect("does not apply a rule that the first import taught", () =>
+  Effect.gen(function* doesNotApplyALearnedRule() {
+    const food = yield* withCategory;
+    for (let n = 0; n < 4; n += 1) {
+      yield* entered("Aldi");
+    }
+    yield* s.call("create_rule", {
+      conditions: [{ field: "imported_payee", op: "contains", value: "e" }],
+      actions: [{ op: "set", field: "category", value: food }],
+      recategorize: false,
+    });
+    const input = {
+      account,
+      fileName: "bank.csv",
+      content: [
+        "Date,Payee,Notes,Amount",
+        ...["REWE", "Aldi", "REWE", "REWE"].map((payee) => `2026-06-09,${payee},,25.00`),
+      ].join("\n"),
+    };
+    const first = yield* s.call("import_transactions", input);
+    expect(first.updated).toHaveLength(4);
+    const { rows } = yield* s.call("list_transactions", { account });
+    expect(yield* s.call("import_transactions", input)).toMatchObject({ added: [], updated: [] });
+    expect((yield* s.call("list_transactions", { account })).rows).toEqual(rows);
+  }),
+);
+
+it.effect.each([{ importedId: "F1" }, {}])(
+  "writes nothing a newer rule gives on a row it took before: %j",
+  (id) =>
+    Effect.gen(function* writesNothingARuleGives() {
+      const food = yield* withCategory;
+      const savings = (yield* s.call("create_account", { name: "Savings" })).id;
+      const input = {
+        account,
+        rows: [
+          { date: "2026-06-01", amount: -500, payee: "Aldi", cleared: false, ...id },
+          { date: "2026-06-02", amount: -600 },
+          { date: "2026-06-03", amount: -700, payee: "Put aside" },
+        ],
+      };
+      yield* s.call("import_transactions", input);
+      const { rows } = yield* s.call("list_transactions", { account });
+      const gives = (amount: number, field: "category" | "notes" | "payee", value: string) =>
+        s.call("create_rule", {
+          conditions: [{ field: "amount", op: "is", value: amount }],
+          actions: [
+            { op: "set", field, value },
+            { op: "set", field: "cleared", value: true },
+          ],
+          recategorize: false,
+        });
+      yield* gives(-500, "category", food);
+      yield* gives(-500, "notes", "ruled");
+      yield* gives(-600, "payee", (yield* s.call("create_payee", { name: "Named" })).id);
+      yield* s.call("create_rule", {
+        conditions: [{ field: "amount", op: "is", value: -700 }],
+        actions: [{ op: "set", field: "transfer_account", value: savings }],
+      });
+      expect(yield* s.call("import_transactions", input)).toMatchObject({ added: [], updated: [] });
+      expect((yield* s.call("list_transactions", { account })).rows).toEqual(rows);
+      expect(
+        yield* s.call("pending_rule_categories"),
+        "Apply rules offers the category",
+      ).toMatchObject({ transactions: [{ category: food }] });
+    }),
+);
+
+it.effect("does not put back what a rule took away the first time", () =>
+  Effect.gen(function* doesNotPutBack() {
+    yield* s.call("create_rule", {
+      conditions: [{ field: "amount", op: "is", value: -500 }],
+      actions: [
+        { op: "set", field: "notes", value: "" },
+        { op: "set", field: "cleared", value: false },
+      ],
+    });
+    const input = {
+      account,
+      rows: [{ date: "2026-06-01", amount: -500, payee: "Aldi", notes: "card 12" }],
+    };
+    yield* s.call("import_transactions", input);
+    const { rows } = yield* s.call("list_transactions", { account });
+    expect(yield* s.call("import_transactions", input)).toMatchObject({ added: [], updated: [] });
+    expect((yield* s.call("list_transactions", { account })).rows).toEqual(rows);
+  }),
+);
+
+it.effect(
+  "still takes a note that is new in the file, and fills in an entry it first matches",
+  () =>
+    Effect.gen(function* stillTakesWhatIsNew() {
+      const food = yield* withCategory;
+      const row = { date: "2026-06-01", amount: -500, payee: "Aldi", importedId: "F1" };
+      const first = yield* s.call("import_transactions", { account, rows: [row] });
+      yield* s.call("create_rule", {
+        conditions: [{ field: "imported_payee", op: "is", value: "Aldi" }],
+        actions: [{ op: "set", field: "category", value: food }],
+        recategorize: false,
+      });
+      const byHand = yield* entered("Aldi");
+      const again = yield* s.call("import_transactions", {
+        account,
+        rows: [
+          { ...row, notes: "card 12" },
+          { date: "2026-06-09", amount: 2500, payee: "Aldi" },
+        ],
+      });
+      expect(again.updated.toSorted((a, b) => a.localeCompare(b))).toEqual(
+        [present(first.added[0]), byHand.id].toSorted((a, b) => a.localeCompare(b)),
+      );
+      const known = yield* s.call("get_transaction", { id: present(first.added[0]) });
+      expect(known.notes).toBe("card 12");
+      expect(known.postings.map((each) => each.accountId)).not.toContain(food);
+      const matched = yield* s.call("get_transaction", { id: byHand.id });
+      expect(matched.postings.map((each) => each.accountId)).toContain(food);
+    }),
+);

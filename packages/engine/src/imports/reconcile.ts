@@ -133,6 +133,7 @@ interface Step {
   readonly draft: EntryDraft;
   ruled: EntryDraft | null;
   match: Candidate | null;
+  isKnown: boolean;
   refused: "dismissed" | "conflict" | "repeat" | null;
 }
 
@@ -200,17 +201,12 @@ const asItCame = (existing: Candidate, draft: EntryDraft, ruled: EntryDraft): En
   ...ruled,
   payee: draft.payee === null ? null : ruled.payee,
   importedPayee: existing.importedPayee ?? draft.importedPayee,
-  notes: draft.notes,
-  cleared: draft.cleared,
+  notes: filled(ruled.notes) === null ? null : draft.notes,
+  cleared: draft.cleared && ruled.cleared,
   category: draft.category,
   transferAccount: draft.transferAccount,
   splits: draft.splits,
 });
-
-const isHeldLine = (existing: Candidate, { importedId }: EntryDraft) =>
-  importedId !== null &&
-  existing.importedId !== null &&
-  isSameLine(existing.importedId, importedId);
 
 type Ruled = Step & { ruled: EntryDraft };
 
@@ -337,9 +333,10 @@ const matchRows = (
     }
     return step.match === null;
   });
-  for (const { match } of withoutId) {
-    if (match !== null) {
-      taken.add(match.id);
+  for (const step of steps) {
+    if (step.match !== null) {
+      step.isKnown = true;
+      taken.add(step.match.id);
     }
   }
   matchClosest(db, unknown, taken, earlier, options.strict);
@@ -364,7 +361,7 @@ const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: bo
   const changed =
     importedId !== existing.importedId ||
     importedPayee !== existing.importedPayee ||
-    notes !== existing.notes ||
+    notes !== filled(existing.notes) ||
     cleared !== existing.cleared ||
     takesPayee ||
     category !== null ||
@@ -496,6 +493,7 @@ export const importInSlices = function* importInSlices(
       draft,
       ruled: ruled === null ? null : moneyLeftUndone(db, draft, ruled),
       match: null,
+      isKnown: false,
       refused: null,
     });
     yield;
@@ -505,17 +503,10 @@ export const importInSlices = function* importInSlices(
     linked: options.linked ?? false,
   });
 
-  const merge = ({ draft, row }: Step, ruled: EntryDraft, match: Candidate) => {
+  const merge = ({ draft, isKnown, row }: Step, ruled: EntryDraft, match: Candidate) => {
     const isOpen = !match.reconciled && !merged.has(match.id);
     const { changed, learned } = isOpen
-      ? mergeInto(
-          book,
-          match,
-          options.linked === true && isHeldLine(match, ruled)
-            ? asItCame(match, draft, ruled)
-            : ruled,
-          write,
-        )
+      ? mergeInto(book, match, isKnown ? asItCame(match, draft, ruled) : ruled, write)
       : { changed: false, learned: false };
     if (learned) {
       rules = rulesToRun(db);

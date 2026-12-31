@@ -110,18 +110,20 @@ does not do.
 - One transaction can still be counted where the rule did not act: the page looks at each side of a
   transfer and each line of a split, a rule runs once on the entry as a whole.
 
-A bank fetch brings lines again that it already took. Rules act on a line when it first comes, so on
-those the fetch writes nothing a rule gives (`asItCame` in `imports/reconcile.ts`): otherwise a new
-rule, or one that starts to match, would change history without anybody asking. A person importing a
-file again does ask, and it fills in what is missing.
+Rules act on a bank line or a file's row when it first comes. When a fetch or a file brings one again, the
+import writes nothing a rule gives on it (`asItCame` in `imports/reconcile.ts`): otherwise a new rule, a
+learned one or one that starts to match would change history without anybody asking. **Apply rules**
+categorizes the older ones. A row that takes an entry made by hand for the first time does fill it in.
 
 Departures from Actual: Actual looks for the text in the id when a rule runs and in the name when it
 shows what a rule matches, so such a rule never does what it shows. Its pages match `doesNotContain`
-without a payee, and its fetch fills in an uncategorized line from the rules of today.
+without a payee, and a line or row that comes again fills in its uncategorized transaction from the rules
+of today.
 
 Enforced by: `packages/engine/test/rule-activity.test.ts` ("agrees with preview_rule for every
 kind of condition"), `packages/engine/test/rules-on-names.test.ts`,
-`packages/engine/test/bank-sync.test.ts` ("rules on a payee's name"), `packages/e2e/test/rules.e2e.ts`
+`packages/engine/test/bank-sync.test.ts` ("rules on a payee's name"),
+`packages/engine/test/found-by-properties/importing-a-file-again.test.ts`, `packages/e2e/test/rules.e2e.ts`
 
 ## The panels show the rules behind an item
 

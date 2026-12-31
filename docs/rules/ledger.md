@@ -136,7 +136,9 @@ Enforced by: `packages/engine/test/properties/properties.test.ts` (rule 13)
 ## An imported row keeps the transaction it matched
 
 Importing a file a second time adds nothing and changes nothing, and overlapping statements keep every
-purchase on a transaction of its own. A row looks for its transaction in this order (`matchRows`):
+purchase on a transaction of its own. A row that finds its transaction in step 1 or 2 gets nothing from a
+rule, learned or not ([rules](rules-and-payees.md#a-match-is-not-a-firing)); a note or id that is new in
+the file still comes in. A row looks for its transaction in this order (`matchRows`):
 
 1. The one that holds its bank id.
 2. The one an earlier import gave the same row. `imported_rows` keeps each imported row as the file wrote
