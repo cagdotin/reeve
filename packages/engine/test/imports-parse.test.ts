@@ -604,6 +604,8 @@ describe("file import", () => {
 });
 
 describe("three places after a comma in an OFX file", () => {
+  beforeEach(() => openAccount());
+
   it.effect.each([
     { beside: [], amount: "1,000", read: null },
     { beside: ["1,234.56", "19,78"], amount: "1,000", read: null },
@@ -673,6 +675,8 @@ const batch = (total: string, ...parts: readonly string[]) =>
   );
 
 describe("CAMT entries", () => {
+  beforeEach(() => openAccount());
+
   it.effect.each([
     { value: "<ValDt/>", why: "empty" },
     { value: "<ValDt><Dt/></ValDt>", why: "without a day" },
