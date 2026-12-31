@@ -132,13 +132,33 @@ every other payee into X's category.
 
 Enforced by: `packages/engine/test/properties/properties.test.ts` (rule 13)
 
-## An import matches the closest row and transaction across the file
+## An import pairs its rows and the transactions as a whole
 
-Departure from Actual, which matches in file order: there a row a day off could take the transaction
-another row matches exactly, so importing the file again added that other row twice. Among equally
-close pairs the same notes come first.
+Importing a file a second time adds nothing and changes nothing. A row takes its bank id's transaction.
+The other rows are paired with transactions of the same amount within 7 days, all at once
+(`bestPairs`): as many pairs as possible of the best rank, then of the next, down to the last.
 
-Enforced by: `packages/engine/test/properties/imports.test.ts`
+- The rank is the payee first (the same one before any other), then the days apart.
+- An unnamed transaction counts as the row's payee when that payee is new, or when several rows of the
+  file share payee and amount. The import names it, so the next import could otherwise rank it higher
+  than this one did and pair the rows another way.
+- Between equal pairings the one that changes the fewest transactions wins, then equal notes, then
+  transactions without a bank id. So the pairs an import made are the ones the next import finds.
+- The nearest days come before the number of pairs: a purchase of this week stays new when last week's
+  could be shifted along to take it.
+
+What only a bank id can decide: a different file whose row has the same amount as an older purchase
+within 7 days, when that purchase is not in the file. It may be the same purchase entered on another
+day or a new one; reeve, like Actual, takes it as the same. The preview marks it **Already there** or
+**Matches**.
+
+Departures from Actual, which matches in file order, each row taking its closest transaction: there a
+row a day off could take the transaction another row matches exactly, and a named transaction a week
+off comes before an unnamed one of the same day even when two rows want it, so importing the file
+again added a row twice or moved a note.
+
+Enforced by: `packages/engine/test/properties/imports.test.ts`, `packages/engine/test/best-pairs.test.ts`,
+`packages/engine/test/found-by-properties/importing-a-file-again.test.ts`
 
 ## Property tests go through operations
 

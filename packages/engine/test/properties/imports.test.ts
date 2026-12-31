@@ -162,7 +162,7 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
   const account = (yield* world.call("create_account", { name: "Checking" })).id;
   const other = (yield* world.call("create_account", { name: "Card" })).id;
   for (const [each, named] of already) {
-    const unnamed = { date: dayOf(each), account, amount: each.amount };
+    const unnamed = { date: dayOf(each), account, amount: each.amount, notes: each.notes };
     yield* world.call("create_transaction", named ? { ...unnamed, payee: each.payee } : unnamed);
   }
   yield* addRule(world, rule, yield* withCategories(world), other);
@@ -195,8 +195,13 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
   expect(dumpDifference(dump, world.dump()), "the second import").toBeNull();
 });
 
-const competing = (payee: Row["payee"]) =>
-  row.map((each) => ({ ...each, day: (each.day % 10) + 1, amount: 2500, payee, id: null }));
+const competing = row.map((each): Row => ({
+  ...each,
+  day: (each.day % 10) + 1,
+  amount: 2500,
+  payee: each.payee === "REWE" ? "REWE" : "Aldi Süd",
+  id: null,
+}));
 
 describe("importing a bank file", () => {
   it.effect(
@@ -224,10 +229,11 @@ describe("importing a bank file", () => {
       checkProperty(
         [
           fc.constantFrom<Format>("csv", "qif"),
-          fc.array(competing("REWE"), { minLength: 2, maxLength: 8 }),
-          fc.array(fc.tuple(competing("Aldi Süd"), fc.boolean()), { minLength: 1, maxLength: 3 }),
+          fc.array(competing, { minLength: 2, maxLength: 8 }),
+          fc.array(fc.tuple(competing, fc.boolean()), { minLength: 1, maxLength: 4 }),
+          ruleDraw,
         ],
-        (format, rows, already) => secondImportChangesNothing(format, rows, already, "none"),
+        secondImportChangesNothing,
         importSettings,
       ),
     {

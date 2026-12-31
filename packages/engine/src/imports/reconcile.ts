@@ -5,7 +5,7 @@ import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { payeeIdFor, payeeNamed } from "../ledger/payees.ts";
-import { blankToNull } from "../ledger/text.ts";
+import { blankToNull, foldedName } from "../ledger/text.ts";
 import {
   addEntry,
   draftFrom,
@@ -17,6 +17,7 @@ import {
 import type { EntryDraft } from "../ledger/transactions.ts";
 import { runRules } from "../rules/run.ts";
 import type { EntryContext } from "../rules/run.ts";
+import { bestPairs } from "./best-pairs.ts";
 import { titleCase } from "./title.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
@@ -61,6 +62,8 @@ interface Candidate {
 }
 
 const FUZZY_DAYS = 7;
+
+const DAY = 86_400_000;
 
 const candidateColumns = {
   id: t.transactions.id,
@@ -164,6 +167,63 @@ const matchById = (
   return { match: null, refused: hasAnotherAmount ? "conflict" : "dismissed" };
 };
 
+const idTakenByOther = (db: Db, account: string, existing: Candidate, importedId: string) =>
+  db
+    .select({ id: t.postings.id })
+    .from(t.postings)
+    .where(and(eq(t.postings.accountId, account), eq(t.postings.importedId, importedId)))
+    .all()
+    .some((posting) => posting.id !== existing.postingId);
+
+const mergedFields = (db: Db, existing: Candidate, current: EntryDraft, ruled: EntryDraft) => {
+  const newId = filled(ruled.importedId);
+  const keepsImportedPayee = current.transferAccount !== null && existing.importedPayee !== null;
+  return {
+    importedId:
+      newId === null || idTakenByOther(db, ruled.account, existing, newId)
+        ? existing.importedId
+        : newId,
+    importedPayee: keepsImportedPayee ? existing.importedPayee : filled(ruled.importedPayee),
+    notes: filled(existing.notes) ?? filled(ruled.notes),
+    cleared: existing.cleared || ruled.cleared,
+  };
+};
+
+const mergeOf = (db: Db, existing: Candidate, current: EntryDraft, ruled: EntryDraft) => {
+  const uncategorized =
+    current.category === null && current.transferAccount === null && current.splits === null;
+  const fields = mergedFields(db, existing, current, ruled);
+  const takesPayee = existing.payeeId === null && ruled.payee !== null;
+  const category = uncategorized ? ruled.category : null;
+  const transferAccount = uncategorized ? ruled.transferAccount : null;
+  const changes =
+    fields.importedId !== existing.importedId ||
+    fields.importedPayee !== existing.importedPayee ||
+    fields.notes !== existing.notes ||
+    fields.cleared !== existing.cleared ||
+    takesPayee ||
+    category !== null ||
+    transferAccount !== null;
+  return { ...fields, takesPayee, category, transferAccount, changes };
+};
+
+const sharedPayees = (steps: readonly Pick<Step, "ruled">[]) => {
+  const keyOf = ({ ruled }: Pick<Step, "ruled">) => {
+    const payee = blankToNull(ruled?.payee);
+    return ruled === null || payee === null
+      ? null
+      : JSON.stringify([ruled.account, ruled.amount, foldedName(payee)]);
+  };
+  const counts = new Map<string | null, number>();
+  for (const key of steps.map(keyOf)) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return (step: Pick<Step, "ruled">) => {
+    const key = keyOf(step);
+    return key !== null && (counts.get(key) ?? 0) > 1;
+  };
+};
+
 const matchRows = (
   db: Db,
   account: string,
@@ -210,79 +270,54 @@ const matchRows = (
     return { ...step, match: null, fuzzy, refused: null };
   });
 
-  const claimClosest = (fits: (step: Step, row: Candidate) => boolean) => {
-    const pairs = matchedSteps.flatMap((step) =>
-      step.match !== null || step.ruled === null
-        ? []
-        : step.fuzzy.filter((row) => fits(step, row)).map((row) => ({ step, row })),
-    );
-    const notesDiffer = ({ step, row }: (typeof pairs)[number]) =>
-      Number(filled(defined(step.ruled).notes) !== filled(row.notes));
-    pairs.sort(
-      (a, b) =>
-        daysApart(defined(a.step.ruled).date, a.row) -
-          daysApart(defined(b.step.ruled).date, b.row) || notesDiffer(a) - notesDiffer(b),
-    );
-
-    for (const { step, row } of pairs) {
-      if (step.match !== null || matched.has(row.id)) {
-        continue;
-      }
-      matched.add(row.id);
-      step.match = row;
+  const isShared = sharedPayees(matchedSteps);
+  const drafts = new Map<string, EntryDraft>();
+  const pairs = matchedSteps.flatMap((step) => {
+    const { fuzzy, ruled } = step;
+    if (ruled === null) {
+      return [];
     }
-  };
-  const payeeIds = new Map(
-    matchedSteps.map((step) => [step, payeeNamed(db, step.ruled?.payee ?? null)]),
-  );
-  claimClosest((step, row) => row.payeeId === payeeIds.get(step));
-  claimClosest(() => true);
+    const named = payeeNamed(db, ruled.payee);
+    return fuzzy
+      .filter((existing) => !matched.has(existing.id))
+      .map((existing) => {
+        const current = drafts.get(existing.postingId) ?? draftFrom(db, existing.id, ruled.account);
+        drafts.set(existing.postingId, current);
+        const isAlike = existing.payeeId === named || (existing.payeeId === null && isShared(step));
+        const away = daysApart(ruled.date, existing) / DAY + (isAlike ? 0 : FUZZY_DAYS + 1);
+        return {
+          row: step,
+          candidate: existing.id,
+          marks: [
+            ...Array.from({ length: 2 * (FUZZY_DAYS + 1) }, (_, rank) => rank === away),
+            existing.reconciled || !mergeOf(db, existing, current, ruled).changes,
+            filled(existing.notes) === filled(ruled.notes),
+            existing.importedId === null,
+          ],
+        };
+      });
+  });
+  for (const [step, id] of bestPairs(pairs)) {
+    step.match = step.fuzzy.find((existing) => existing.id === id) ?? null;
+  }
   return matchedSteps;
-};
-
-const idTakenByOther = (db: Db, account: string, existing: Candidate, importedId: string) =>
-  db
-    .select({ id: t.postings.id })
-    .from(t.postings)
-    .where(and(eq(t.postings.accountId, account), eq(t.postings.importedId, importedId)))
-    .all()
-    .some((posting) => posting.id !== existing.postingId);
-
-const mergedFields = (db: Db, existing: Candidate, current: EntryDraft, ruled: EntryDraft) => {
-  const newId = filled(ruled.importedId);
-  const keepsImportedPayee = current.transferAccount !== null && existing.importedPayee !== null;
-  return {
-    importedId:
-      newId === null || idTakenByOther(db, ruled.account, existing, newId)
-        ? existing.importedId
-        : newId,
-    importedPayee: keepsImportedPayee ? existing.importedPayee : filled(ruled.importedPayee),
-    notes: filled(existing.notes) ?? filled(ruled.notes),
-    cleared: existing.cleared || ruled.cleared,
-  };
 };
 
 const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: boolean): boolean => {
   const { db } = book;
   const { account } = ruled;
-  const current = draftFrom(db, existing.id, account);
-  const uncategorized =
-    current.category === null && current.transferAccount === null && current.splits === null;
-  const merged = mergedFields(db, existing, current, ruled);
-  const { importedId, importedPayee, notes, cleared } = merged;
-  const takesPayee = existing.payeeId === null && ruled.payee !== null;
-  const category = uncategorized ? ruled.category : null;
-  const transferAccount = uncategorized ? ruled.transferAccount : null;
-  const changed =
-    importedId !== existing.importedId ||
-    importedPayee !== existing.importedPayee ||
-    notes !== existing.notes ||
-    cleared !== existing.cleared ||
-    takesPayee ||
-    category !== null ||
-    transferAccount !== null;
-  if (!changed || !write) {
-    return changed;
+  const {
+    category,
+    changes,
+    cleared,
+    importedId,
+    importedPayee,
+    notes,
+    takesPayee,
+    transferAccount,
+  } = mergeOf(db, existing, draftFrom(db, existing.id, account), ruled);
+  if (!changes || !write) {
+    return changes;
   }
   changeRow(db, t.transactions, existing.id, {
     importedPayee,
