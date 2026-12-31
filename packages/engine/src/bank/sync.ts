@@ -33,6 +33,7 @@ import { defined } from "../defined.ts";
 import { nowMillis, isoOfMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
+import { rowReader } from "../db/rows.ts";
 
 const FETCHES_PER_DAY = 4;
 
@@ -160,18 +161,23 @@ const planLines = (
   lines: readonly FetchedLine[],
   context: LineContext & { readonly start: number },
 ) => {
-  const readable = lines.flatMap(({ decoded, raw }) => {
-    const mapped = mapLine(decoded, context);
-    return mapped.kind === "row" ? [{ decoded, raw, row: mapped.row }] : [];
+  const mapped = lines.flatMap(({ decoded, raw }) => {
+    const line = mapLine(decoded, context);
+    return line.kind === "other_currency" ? [] : [{ decoded, raw, line }];
   });
-  const ids = lineIds(readable.map(({ decoded }) => decoded));
+  const ids = lineIds(mapped.map(({ decoded }) => decoded));
+  const readable = mapped.flatMap(({ decoded, line, raw }) =>
+    line.kind === "row" && !ids.changesWithItsDay(decoded)
+      ? [{ raw, row: line.row, importedId: ids.next(decoded) }]
+      : [],
+  );
   const rows: BankRow[] = [];
-  for (const [position, { row, raw }] of readable.entries()) {
+  for (const { importedId, raw, row } of readable) {
     if (lineDay(row) >= context.start) {
       rows.push({
         ...row,
         index: rows.length,
-        importedId: defined(ids[position]),
+        importedId,
         counterpartyAccount: counterpartyAccount(raw),
         kept: {
           source: "bank",
@@ -268,6 +274,31 @@ const failLink = (
     return untouched(link, status, message);
   });
 
+const Count = rowReader(Schema.Struct({ count: Schema.Finite }));
+
+const DOUBTFUL = `
+  SELECT count(*) AS count FROM transactions line
+  JOIN postings own ON own.transaction_id = line.id AND own.account_id = ?
+  WHERE line.id IN (SELECT value FROM json_each(?)) AND EXISTS (
+    SELECT 1 FROM postings near
+    JOIN transactions other ON other.id = near.transaction_id
+    JOIN imported_rows filed ON filed.transaction_id = other.id AND filed.account_id = near.account_id
+    JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
+    WHERE near.account_id = own.account_id AND near.amount = own.amount AND other.id != line.id
+      AND other.payee_id IS line.payee_id
+      AND filed.imported_id IS NULL AND filed.date != seen.date
+      AND abs(julianday(substr(filed.date, 1, 4) || '-' || substr(filed.date, 5, 2) || '-' || substr(filed.date, 7, 2))
+        - julianday(substr(line.date, 1, 4) || '-' || substr(line.date, 5, 2) || '-' || substr(line.date, 7, 2))) <= 7
+  )`;
+
+const doubtfulLines = (book: Book, account: string, added: readonly string[]) =>
+  Count.one(book.client.prepare(DOUBTFUL), account, JSON.stringify(added)).count;
+
+const doubtMessage = (lines: number) =>
+  lines === 0
+    ? null
+    : `${lines} new line${lines === 1 ? "" : "s"} may already be here from a file that gives another day. Look for a double, and merge the two if it is one`;
+
 const syncOne = Effect.fnUntraced(function* syncOne(
   book: Book,
   books: Books["Service"],
@@ -329,13 +360,19 @@ const syncOne = Effect.fnUntraced(function* syncOne(
     const startingFrom =
       first && balance !== null && isBookedBalance(balance.type) ? balance : null;
     const writes = previewOf("new") + previewOf("update") > 0 || startingFrom !== null;
-    const finish = (result: { readonly rows: readonly { readonly status: string }[] }) => {
+    const finish = (result: Pick<ImportResult, "added" | "rows">, setsStart: boolean) => {
       const conflicts = countOf(result.rows, "conflict") + refused;
-      const status: BankLinkStatus = conflicts > 0 ? "attention" : "ok";
-      const message =
-        conflicts > 0
-          ? `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`
-          : null;
+      const reason = `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`;
+      const startsOff = setsStart
+        ? ". The starting balance counts what was left out, so correct it if that comes in later"
+        : "";
+      const doubt = doubtMessage(doubtfulLines(book, account, result.added));
+      const problems = [
+        ...(conflicts > 0 ? [`${reason}${startsOff}`] : []),
+        ...(doubt === null ? [] : [doubt]),
+      ];
+      const message = problems.length > 0 ? problems.join(". ") : null;
+      const status: BankLinkStatus = message === null ? "ok" : "attention";
 
       const synced = {
         syncStartedAt: null,
@@ -362,17 +399,17 @@ const syncOne = Effect.fnUntraced(function* syncOne(
 
     const applied = yield* writes
       ? runInBook(books, book, false, () => {
-          const empty = noPosting(book, account);
+          const start = noPosting(book, account) ? startingFrom : null;
           const result = importRows(book, account, rows, { ...options, dryRun: false });
           keepLines(book, account, rows, result);
-          if (empty && startingFrom !== null) {
-            addStartingBalance(book, account, rows, startingFrom.amount);
+          if (start !== null) {
+            addStartingBalance(book, account, rows, start.amount, refused);
           }
-          return { result, ...finish(result) };
+          return { result, ...finish(result, start !== null) };
         })
       : runQuietly(books, book, () => {
           keepLines(book, account, rows, preview);
-          return { result: preview, ...finish(preview) };
+          return { result: preview, ...finish(preview, false) };
         });
     const { result, status, message, conflicts } = applied;
     return {
@@ -400,6 +437,7 @@ const addStartingBalance = (
   account: string,
   rows: readonly RowToImport[],
   bankBalance: number,
+  refused: number,
 ) => {
   const held = book.db
     .select({ total: sum(t.postings.amount) })
@@ -417,7 +455,15 @@ const addStartingBalance = (
     }
   }
 
-  postStartingBalance(book.db, account, amount, addDays(oldest, -1));
+  postStartingBalance(
+    book.db,
+    account,
+    amount,
+    addDays(oldest, -1),
+    refused === 0
+      ? null
+      : `Counts ${refused} line${refused === 1 ? "" : "s"} the bank sent that could not be taken`,
+  );
 };
 
 export const syncAccounts = Effect.fnUntraced(function* syncAccounts(

@@ -1,6 +1,6 @@
-import type { AccountScope, SavedReportInfo } from "@reeve/contract/catalog";
+import type { AccountScope } from "@reeve/contract/catalog";
 import { Widget } from "@reeve/contract/catalog";
-import { Option, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -10,14 +10,12 @@ import { Icon } from "@reeve/ui/icon";
 import { Ellipsis } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { inBook } from "#api/book-data";
-import { describeFailure } from "#api/failure";
-import { CopyWidget, ListAccounts, ListSavedReports, RemoveWidget } from "#api/operations";
+import { CopyWidget, ListAccounts, RemoveWidget } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { scopeLabel } from "#reports/scope";
 import { ArrangementSchema, directionOf, DirectionSchema } from "../arranging.ts";
 import {
-  isSavedReport,
   isWidgetType,
   specOf,
   widgetLabel,
@@ -31,11 +29,11 @@ import { LocalWidget } from "./LocalWidget.ts";
 import { ReportWidget } from "./ReportWidget.ts";
 import { WidgetBody, WidgetFrame } from "./widget-frame.ts";
 import { WidgetHeader } from "./widget-header.ts";
-import { Retry, WidgetLoading, WidgetNote } from "./widget-result.ts";
+import { Retry, WidgetNote } from "./widget-result.ts";
 import { WidgetSettings } from "./WidgetSettings.ts";
 
 const UNAVAILABLE = {
-  "missing-reference": "Its saved report was deleted.",
+  "missing-report": "The report it showed was deleted.",
   unsupported: "This widget cannot be shown in reeve yet.",
   "invalid-config": "Its settings could not be read.",
 };
@@ -68,21 +66,15 @@ const WidgetCardDefinition = Html.component({
   events: WidgetCardEvents,
   reads: { book: OpenBook },
   queries: {
-    reports: {
-      query: ListSavedReports,
-      args: ({ props, reads }) =>
-        props.widget.reportId === null ? undefined : { params: { book: reads.book.id } },
-    },
     accounts: {
       query: ListAccounts,
       args: ({ props, reads }) =>
-        props.widget.reportId === null ? undefined : inBook(reads.book, {}),
+        props.widget.definition === null ? undefined : inBook(reads.book, {}),
     },
   },
 });
 
 interface Shown {
-  readonly saved: SavedReportInfo | undefined;
   readonly scope: AccountScope | undefined;
   readonly target: WidgetTarget | null;
 }
@@ -96,55 +88,42 @@ const guarded = WidgetCardDefinition.fragment((h, attempt: number) => ({
     }),
 }));
 
-const body = WidgetCardDefinition.fragment(
-  (h, { saved, scope, target }: Shown, attempt: number) => {
-    const { widget } = h.props;
-    const spec = specOf(widget.type);
-    const unavailable = (title: string) =>
-      WidgetNote(h, {
-        title,
-        action: Button(h, { variant: "outline" })
-          .on("click", WidgetCardMessage.ClickedRemove())
-          .children("Remove widget"),
+const body = WidgetCardDefinition.fragment((h, { scope, target }: Shown, attempt: number) => {
+  const { widget } = h.props;
+  const spec = specOf(widget.type);
+  const unavailable = (title: string) =>
+    WidgetNote(h, {
+      title,
+      action: Button(h, { variant: "outline" })
+        .on("click", WidgetCardMessage.ClickedRemove())
+        .children("Remove widget"),
+    });
+  if (widget.availability !== "available") {
+    return unavailable(UNAVAILABLE[widget.availability]);
+  }
+  if (spec === undefined || !isWidgetType(widget.type)) {
+    return unavailable(UNAVAILABLE.unsupported);
+  }
+  if (spec.report === undefined) {
+    return LocalWidget(h, {
+      type: widget.type,
+      config: widget.config,
+      target,
+      guard: guarded(h, attempt),
+    });
+  }
+  return widget.definition === null
+    ? unavailable(UNAVAILABLE["missing-report"])
+    : ReportWidget(h, {
+        ...guarded(h, attempt),
+        props: {
+          definition: widget.definition,
+          fontSize: widget.config?.presentation.fontSize ?? spec.fontSize,
+          scope,
+          target,
+        },
       });
-    if (widget.availability !== "available") {
-      return unavailable(UNAVAILABLE[widget.availability]);
-    }
-    if (spec === undefined || !isWidgetType(widget.type)) {
-      return unavailable(UNAVAILABLE.unsupported);
-    }
-    if (spec.report === undefined) {
-      return LocalWidget(h, {
-        type: widget.type,
-        config: widget.config,
-        target,
-        guard: guarded(h, attempt),
-      });
-    }
-    if (Option.isNone(AsyncResult.value(h.queries.reports))) {
-      const failure = AsyncResult.error(h.queries.reports);
-      return Option.isNone(failure)
-        ? WidgetLoading(h)
-        : WidgetNote(h, {
-            title: "This widget could not be loaded.",
-            detail: describeFailure(failure.value).message,
-            action: Retry(h, WidgetCardMessage.ClickedRetry()),
-          });
-    }
-
-    return isSavedReport(saved)
-      ? ReportWidget(h, {
-          ...guarded(h, attempt),
-          props: {
-            report: saved,
-            fontSize: widget.config?.presentation.fontSize ?? spec.fontSize,
-            scope,
-            target,
-          },
-        })
-      : unavailable(UNAVAILABLE["missing-reference"]);
-  },
-);
+});
 
 export const WidgetCard = WidgetCardDefinition.make({
   init: () => ({ configuring: false, attempt: 0 }),
@@ -178,15 +157,13 @@ export const WidgetCard = WidgetCardDefinition.make({
   },
   view: (h, model) => {
     const { arrange, dashboards, widget } = h.props;
-    const reports = AsyncResult.getOrElse(h.queries.reports, () => []);
-    const saved = reports.find(({ id }) => id === widget.reportId);
     const spec = specOf(widget.type);
     const isText = spec?.kind === "text";
-    const name = widgetName(widget, saved?.name);
-    const label = widgetLabel(widget, saved?.name);
+    const name = widgetName(widget);
+    const label = widgetLabel(widget);
     const config = widget.availability === "available" ? widget.config : null;
-    const { fixed, opened, shown } = widgetScopes(config, saved);
-    const target = arrange === null ? widgetTarget(widget, name, opened) : null;
+    const { fixed, shown } = widgetScopes(config, widget.definition);
+    const target = arrange === null ? widgetTarget(widget) : null;
     const linked = spec?.report === undefined ? null : target;
     const title = isText
       ? null
@@ -209,7 +186,7 @@ export const WidgetCard = WidgetCardDefinition.make({
       align: "end",
       groups: widgetMenu({
         target,
-        openLabel: linked === null ? target?.label : "Edit saved report",
+        openLabel: linked === null ? target?.label : "Change what it shows",
         configurable: config !== null,
         dashboards,
       }),
@@ -244,7 +221,7 @@ export const WidgetCard = WidgetCardDefinition.make({
           },
           onStep: (direction) => WidgetCardMessage.PressedArrow({ direction, resize: false }),
         }),
-        WidgetBody(h).children(body(h, { saved, scope: shown, target }, model.attempt)),
+        WidgetBody(h).children(body(h, { scope: shown, target }, model.attempt)),
         config === null
           ? null
           : WidgetSettings(h, {
@@ -252,10 +229,7 @@ export const WidgetCard = WidgetCardDefinition.make({
                 open: model.configuring,
                 widget,
                 config,
-                usualTitle: widgetName(
-                  { ...widget, config: { ...config, title: null } },
-                  saved?.name,
-                ),
+                usualTitle: widgetName({ ...widget, config: { ...config, title: null } }),
               },
               onEmit: { Closed: () => WidgetCardMessage.ClosedSettings() },
             }),

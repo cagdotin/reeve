@@ -1,10 +1,10 @@
 import type { ImportFileType } from "../types.ts";
 import { parse as csv2json } from "csv-parse/sync";
 import { invalid } from "../../book.ts";
-import { looselyParseAmount } from "../fields.ts";
+import { looselyParseAmount, ofxAmountReader } from "../amounts.ts";
 import type { RawRow } from "../fields.ts";
 import { decodeXmlBytes, xmlCamt2json } from "./camt.ts";
-import { decodeOfxBytes, ofx2json, parseOfxAmount } from "./ofx.ts";
+import { decodeOfxBytes, ofx2json } from "./ofx.ts";
 import { qif2json } from "./qif.ts";
 import { filled } from "../filled.ts";
 import type { XmlValue } from "./xml.ts";
@@ -111,6 +111,13 @@ const payeeAndNotes = (
   };
 };
 
+const readAmount = (text: string | undefined, read: (text: string) => number | null) => {
+  const amount = text === undefined ? null : read(text);
+  return amount === null
+    ? { amount, unreadable: `Unable to read the amount ${filled(text?.trim()) ?? "(empty)"}` }
+    : { amount };
+};
+
 const parseQif = (content: FileContent, options: ParseOptions): RawRow[] => {
   let data: ReturnType<typeof qif2json>;
   try {
@@ -120,13 +127,13 @@ const parseQif = (content: FileContent, options: ParseOptions): RawRow[] => {
   }
   const swap = options.swapPayeeAndMemo === true;
   return data.transactions
+    .filter((trans) => Object.keys(trans).length > 0)
     .map((trans) => ({
-      amount: trans.amount === undefined ? null : looselyParseAmount(trans.amount),
+      ...readAmount(trans.amount, looselyParseAmount),
       date: trans.date,
       ...payeeAndNotes(trans.payee, trans.memo, swap, swap, options.importNotes ?? true),
       category: filled(trans.subcategory) ?? filled(trans.category),
-    }))
-    .filter((trans) => trans.date !== undefined && trans.amount !== null);
+    }));
 };
 
 const parseOfx = (content: FileContent, options: ParseOptions): RawRow[] => {
@@ -137,8 +144,12 @@ const parseOfx = (content: FileContent, options: ParseOptions): RawRow[] => {
     return invalid(`Failed importing file: ${errorMessage(error)}`);
   }
 
+  const readOfxAmount = ofxAmountReader([
+    ...data.balances,
+    ...data.transactions.flatMap(({ amount }) => amount ?? []),
+  ]);
   return data.transactions.map((trans) => ({
-    amount: parseOfxAmount(trans.amount) ?? invalid(`Invalid amount format: ${trans.amount}`),
+    ...readAmount(trans.amount, readOfxAmount),
     imported_id: trans.fitId ?? null,
     date: trans.date,
     ...payeeAndNotes(

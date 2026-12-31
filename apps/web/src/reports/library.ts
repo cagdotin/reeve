@@ -1,4 +1,4 @@
-import type { AccountScope, SavedReportInfo } from "@reeve/contract/catalog";
+import type { SavedReport, SavedReportInfo } from "@reeve/contract/catalog";
 import { isPageEnabled } from "@reeve/contract/features";
 import type { IconData } from "@reeve/ui/icon";
 import {
@@ -18,7 +18,6 @@ import {
   Tags,
   TrendingUp,
 } from "@reeve/ui/report-icons";
-import { AppRoute } from "#routes";
 
 export interface ReportEntry {
   readonly to: string;
@@ -143,24 +142,29 @@ export const REPORT_LIBRARY = library.map((group) => ({
   reports: group.reports.filter(({ to }) => isPageEnabled(to)),
 }));
 
-export const savedReportHref = (type: string, id: string, scope?: AccountScope): string => {
-  if (type === "custom") {
-    return AppRoute.ReportCustom.href({ search: { id, scope } });
-  }
-  const search = scope === undefined ? {} : { scope: JSON.stringify(scope) };
-  return `/reports/${type}?${new URLSearchParams({ report: id, ...search }).toString()}`;
-};
+const reportHref = (type: string, search: Readonly<Record<string, string>>) =>
+  `/reports/${type}?${new URLSearchParams(search).toString()}`;
+
+export const savedReportHref = (type: string, id: string): string =>
+  reportHref(type, { [type === "custom" ? "id" : "report"]: id });
+
+export const widgetReportHref = (type: string, id: string): string =>
+  reportHref(type, { widget: id });
 
 const TYPES = new Map(
   REPORT_LIBRARY.flatMap(({ reports }) => reports).map((entry) => [entry.to, entry]),
 );
 
-export const savedEntries = (saved: readonly SavedReportInfo[]): readonly ReportEntry[] =>
+const isReadable = (info: SavedReportInfo): info is SavedReport => "definition" in info;
+
+interface SavedEntry extends ReportEntry {
+  readonly report: SavedReport;
+}
+
+export const savedEntries = (saved: readonly SavedReportInfo[]): readonly SavedEntry[] =>
   saved
-    .flatMap((report): readonly ReportEntry[] => {
-      if (!("definition" in report)) {
-        return [];
-      }
+    .filter(isReadable)
+    .flatMap((report): readonly SavedEntry[] => {
       const { type } = report.definition;
       const kind = TYPES.get(`/reports/${type}`);
       return kind === undefined
@@ -171,6 +175,7 @@ export const savedEntries = (saved: readonly SavedReportInfo[]): readonly Report
               label: report.name,
               about: `Saved from ${kind.label}`,
               icon: kind.icon,
+              report,
             },
           ];
     })

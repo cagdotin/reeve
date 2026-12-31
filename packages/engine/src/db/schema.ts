@@ -148,6 +148,28 @@ export const seenImports = sqliteTable(
   (table) => [primaryKey({ columns: [table.accountId, table.importedId] })],
 );
 
+export const importedRows = sqliteTable(
+  "imported_rows",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    date: integer("date").notNull(),
+    amount: integer("amount").notNull(),
+    payee: text("payee"),
+    notes: text("notes"),
+    importedId: text("imported_id"),
+  },
+  (table) => [
+    index("imported_rows_transaction").on(table.transactionId),
+    index("imported_rows_account").on(table.accountId),
+  ],
+);
+
 export const budgets = sqliteTable(
   "budgets",
   {
@@ -227,24 +249,20 @@ export const dashboardPages = sqliteTable(
   ],
 );
 
-export const widgets = sqliteTable(
-  "widgets",
-  {
-    id: id(),
-    pageId: text("page_id")
-      .notNull()
-      .references(() => dashboardPages.id, { onDelete: "cascade" }),
-    type: text("type").notNull(),
-    x: integer("x").notNull(),
-    y: integer("y").notNull(),
-    width: integer("width").notNull(),
-    height: integer("height").notNull(),
-    meta: text("meta"),
-    reportId: text("report_id").references(() => customReports.id, { onDelete: "restrict" }),
-    config: text("config", { mode: "json" }).$type<Schema.Json>(),
-  },
-  (table) => [index("widgets_report").on(table.reportId)],
-);
+export const widgets = sqliteTable("widgets", {
+  id: id(),
+  pageId: text("page_id")
+    .notNull()
+    .references(() => dashboardPages.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  x: integer("x").notNull(),
+  y: integer("y").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  meta: text("meta"),
+  config: text("config", { mode: "json" }).$type<Schema.Json>(),
+  definition: text("definition", { mode: "json" }).$type<Schema.Json>(),
+});
 
 export const customReports = sqliteTable("custom_reports", {
   id: id(),

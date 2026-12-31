@@ -1,7 +1,7 @@
 import type { CustomReport, DashboardPage, PageHost, PageWidgets, Widget } from "./types.ts";
 import type { Schema } from "effect";
 import { localWidgetSettings } from "@reeve/contract/catalog";
-import type { ReportType, WidgetConfig } from "@reeve/contract/catalog";
+import type { ReportType, SavedReportDefinition, WidgetConfig } from "@reeve/contract/catalog";
 import { followsScope, SCOPED_REPORTS } from "@reeve/contract/rules";
 import { asc, eq, isNull } from "drizzle-orm";
 import { invalid, newId, notFound, readSettings, writeSettings } from "../book.ts";
@@ -10,12 +10,12 @@ import * as t from "../db/schema.ts";
 import { DEFAULT_DEFINITION } from "./custom.ts";
 import type { Definition } from "./custom.ts";
 import {
+  completeDefinition,
   createSavedReport,
   deleteSavedReport,
   listSavedReports,
   readableDefinition,
   savedReportOf,
-  savedReportUsage,
   updateSavedReport,
 } from "./saved-reports.ts";
 import {
@@ -23,7 +23,6 @@ import {
   frozenContent,
   parseDefinition,
   reportTypeOf,
-  reportLabels,
   same,
   validateConfig,
 } from "./widget-config.ts";
@@ -56,30 +55,24 @@ const overridesScope = (config: WidgetConfig, host: PageHost | null) =>
 
 const toWidget = (book: Book, row: WidgetRow): Widget => {
   let config: WidgetConfig | null = null;
+  let definition: SavedReportDefinition | null = null;
   let availability: Widget["availability"] = "available";
   try {
     config = validateConfig(book, row.type, row.config);
     const type = reportTypeOf(row.type);
     if (type !== undefined) {
-      const stored =
-        row.reportId === null
-          ? undefined
-          : book.db
-              .select()
-              .from(t.customReports)
-              .where(eq(t.customReports.id, row.reportId))
-              .get();
-      const definition = stored === undefined ? undefined : readableDefinition(stored.definition);
-      if (stored === undefined) {
-        availability = "missing-reference";
-      } else if (definition === undefined || definition.type !== type) {
-        availability = "unsupported";
+      const held = row.definition === null ? undefined : readableDefinition(row.definition);
+      if (row.definition === null) {
+        availability = "missing-report";
       } else if (
-        !followsScope(definition) &&
-        (definition.scope.accounts.mode !== "all" ||
-          overridesScope(config, hostOf(book, row.pageId)))
+        held === undefined ||
+        held.type !== type ||
+        (!followsScope(held) &&
+          (held.scope.accounts.mode !== "all" || overridesScope(config, hostOf(book, row.pageId))))
       ) {
         availability = "unsupported";
+      } else {
+        definition = held;
       }
     }
   } catch {
@@ -97,7 +90,7 @@ const toWidget = (book: Book, row: WidgetRow): Widget => {
     y: row.y,
     width: row.width,
     height: row.height,
-    reportId: row.reportId,
+    definition,
     config,
     availability,
   };
@@ -226,16 +219,6 @@ export const deleteDashboardPage = (book: Book, id: string) => {
 };
 
 export const seedTodayWidgets = (book: Book, pageId: string) => {
-  const spending = createSavedReport(book, {
-    name: uniqueReportName(book, "Spending"),
-    definition: {
-      version: 1,
-      type: "spending",
-      settings: { isLive: true, mode: "single-month" },
-      scope: { accounts: { mode: "all" } },
-    },
-  });
-
   const types: readonly WidgetType[] = [
     "home-insight",
     "category-pace",
@@ -254,25 +237,13 @@ export const seedTodayWidgets = (book: Book, pageId: string) => {
       width: 6,
       height: 3,
       ...(type === "spending-card"
-        ? { reportId: spending.id, config: defaultConfig() }
+        ? {
+            settings: { isLive: true, mode: "single-month" },
+            config: { ...defaultConfig(), title: "Spending" },
+          }
         : { config: { ...defaultConfig(), settings: {} } }),
     });
   }
-};
-
-export const uniqueReportName = (book: Book, base: string) => {
-  const names = new Set(
-    book.db
-      .select({ name: t.customReports.name })
-      .from(t.customReports)
-      .all()
-      .map((r) => r.name.trim()),
-  );
-  let name = base.trim() || "Report";
-  for (let n = 2; names.has(name); n += 1) {
-    name = `${base.trim() || "Report"} (${n})`;
-  }
-  return name;
 };
 
 export const resetDashboardPage = (book: Book, id: string): DashboardPage => {
@@ -331,10 +302,10 @@ const nextLayout = (
   return layout;
 };
 
-const checkedLink = (
+const checkedWidget = (
   book: Book,
   type: string,
-  reportId: string | undefined,
+  definition: SavedReportDefinition | null,
   config: Schema.Json,
   host: PageHost | null,
 ) => {
@@ -343,29 +314,17 @@ const checkedLink = (
   if (host !== null && (expected === undefined || !SCOPED_REPORTS.has(expected))) {
     invalid(`This widget does not follow accounts, so it cannot sit on ${HOST_NAMES[host]}`);
   }
-  if (expected === undefined) {
-    if (reportId !== undefined) {
-      invalid("Local widgets cannot reference a report");
-    }
-  } else {
-    if (reportId === undefined) {
-      return invalid("A report widget requires a saved report id");
-    }
-    const report = savedReportOf(book, reportId);
-    if (report.definition.type !== expected) {
-      invalid("Widget and saved report types do not match");
-    }
-    if (overridesScope(parsed, host) && !followsScope(report.definition)) {
-      invalid("This report is budget-wide and cannot follow an account scope");
-    }
+  if (definition === null) {
+    return { definition: null, config: parsed };
   }
-  return { reportId: reportId ?? null, config: parsed };
+  if (definition.type !== expected) {
+    invalid("Widget and report types do not match");
+  }
+  if (overridesScope(parsed, host) && !followsScope(definition)) {
+    invalid("This report is budget-wide and cannot follow an account scope");
+  }
+  return { definition, config: parsed };
 };
-
-interface ReportDraft {
-  readonly name?: string;
-  readonly settings?: DraftSettings;
-}
 
 const draftOf = (type: ReportType, settings: DraftSettings): DraftDefinition => ({
   version: 1,
@@ -374,18 +333,35 @@ const draftOf = (type: ReportType, settings: DraftSettings): DraftDefinition => 
   scope: { accounts: { mode: "all" } },
 });
 
-const newReport = (book: Book, type: WidgetType, report: ReportDraft) => {
-  const reportType = reportTypeOf(type);
-  if (reportType === undefined) {
-    return invalid("Only report widgets can create a saved report");
-  }
-  return createSavedReport(book, {
-    name: uniqueReportName(book, report.name ?? reportLabels[reportType]),
-    definition: parseDefinition(draftOf(reportType, report.settings ?? {})),
-  });
-};
+type NewWidget = Pick<BookInput<"add_widget">, "type" | "reportId" | "settings" | "config">;
 
-type NewWidget = Pick<BookInput<"add_widget">, "type" | "reportId" | "report" | "config">;
+const startingFrom = (
+  book: Book,
+  { config = defaultConfig(), reportId, settings, type }: NewWidget,
+  fallback?: SavedReportDefinition | null,
+) => {
+  const reportType = reportTypeOf(type);
+  if (reportId !== undefined && settings !== undefined) {
+    invalid("Supply reportId or settings, not both");
+  }
+  if (reportType === undefined) {
+    if (reportId !== undefined || settings !== undefined) {
+      invalid("Only report widgets have report settings");
+    }
+    return { definition: null, config };
+  }
+  if (reportId === undefined) {
+    return {
+      definition:
+        settings === undefined && fallback !== undefined
+          ? fallback
+          : completeDefinition(book, draftOf(reportType, settings ?? {})),
+      config,
+    };
+  }
+  const { definition, name } = savedReportOf(book, reportId);
+  return { definition, config: { ...config, title: config.title ?? name } };
+};
 
 const insertWidget = (
   book: Book,
@@ -393,20 +369,8 @@ const insertWidget = (
   layout: Pick<Widget, "x" | "y" | "width" | "height">,
   input: NewWidget,
 ): string => {
-  if (input.report !== undefined && input.reportId !== undefined) {
-    invalid("Supply reportId or report, not both");
-  }
-  const config = input.config ?? defaultConfig();
-  const active = checkedLink(
-    book,
-    input.type,
-    input.reportId ??
-      (reportTypeOf(input.type) === undefined && input.report === undefined
-        ? undefined
-        : newReport(book, input.type, input.report ?? {}).id),
-    config,
-    page.host,
-  );
+  const { config, definition } = startingFrom(book, input);
+  const active = checkedWidget(book, input.type, definition, config, page.host);
   const id = newId();
   book.db
     .insert(t.widgets)
@@ -446,17 +410,33 @@ export const updateWidget = (book: Book, change: WidgetChange): Widget => {
     height: change.height ?? row.height,
   };
   checkLayout(layout);
-  let active = { reportId: row.reportId, config: row.config };
-  if (change.config !== undefined) {
-    if (toWidget(book, row).availability !== "available") {
+  let active: Pick<WidgetRow, "definition" | "config"> = {
+    definition: row.definition,
+    config: row.config,
+  };
+  if (change.config !== undefined || change.settings !== undefined) {
+    const { availability, config, definition } = toWidget(book, row);
+    if (availability !== "available") {
       invalid("Use repair_widget to configure an unavailable widget");
     }
-    active = checkedLink(book, row.type, row.reportId ?? undefined, change.config, host);
+    if (definition === null && change.settings !== undefined) {
+      invalid("Only report widgets have report settings");
+    }
+    active = checkedWidget(
+      book,
+      row.type,
+      definition === null || change.settings === undefined
+        ? definition
+        : completeDefinition(book, { ...definition, settings: change.settings }),
+      change.config ?? config,
+      host,
+    );
   }
 
   if (
     !same(layout, { x: row.x, y: row.y, width: row.width, height: row.height }) ||
-    !same(active.config, row.config)
+    !same(active.config, row.config) ||
+    !same(active.definition, row.definition)
   ) {
     changeRow(book.db, t.widgets, row.id, { ...layout, ...active });
   }
@@ -515,13 +495,16 @@ export const repairWidget = (book: Book, input: BookInput<"repair_widget">) => {
   if (toWidget(book, row).availability === "available") {
     invalid("Only unavailable widgets can be repaired");
   }
-  const active = checkedLink(
+  const own = row.definition === null ? undefined : readableDefinition(row.definition);
+  const { config, definition } = startingFrom(
     book,
-    input.type,
-    input.reportId,
-    input.config,
-    hostOf(book, row.pageId),
+    input,
+    own?.type === reportTypeOf(input.type) ? own : null,
   );
+  if (definition === null && reportTypeOf(input.type) !== undefined) {
+    invalid("Its report cannot be read; supply reportId or settings");
+  }
+  const active = checkedWidget(book, input.type, definition, config, hostOf(book, row.pageId));
 
   changeRow(book.db, t.widgets, row.id, { type: input.type, ...active });
   return toWidget(book, widgetRow(book, row.id));
@@ -627,14 +610,7 @@ export const updateCustomReport = (
   return customReportOf(book, id);
 };
 
-export const deleteCustomReport = (
-  book: Book,
-  id: string,
-  expectedPlacementIds?: readonly string[],
-) => {
+export const deleteCustomReport = (book: Book, id: string) => {
   customReportOf(book, id);
-  if (expectedPlacementIds === undefined && savedReportUsage(book, id).placements.length > 0) {
-    invalid("Review report usage and supply expectedPlacementIds before deleting");
-  }
-  return deleteSavedReport(book, { id, expectedPlacementIds: expectedPlacementIds ?? [] });
+  return deleteSavedReport(book, id);
 };

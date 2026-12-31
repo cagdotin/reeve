@@ -3,7 +3,7 @@ import { expectEventually, expectHidden, expectVisible, test } from "../src/fixt
 
 for (const viewport of ["desktop", "phone"] as const) {
   for (const theme of ["light", "dark"] as const) {
-    test(`saved report deletion discloses linked usage on ${viewport} in ${theme}`, async ({
+    test(`deleting a saved report leaves its widgets on ${viewport} in ${theme}`, async ({
       app,
     }) => {
       const { page, run } = app;
@@ -28,28 +28,22 @@ for (const viewport of ["desktop", "phone"] as const) {
       await page.getByRole("button", { name: "Saved", exact: true }).click();
       await page.getByRole("menuitem", { name: "Delete report…" }).click();
       const dialog = page.getByRole("alertdialog");
-      await expectVisible(dialog.getByText("The report and its 1 linked widgets will be deleted."));
-      await expectVisible(dialog.getByText("My dashboard: Spending card"));
-      await expectEventually(async () => {
-        const savedReportUsage = await run("get_saved_report_usage", { id: saved.id });
-        return savedReportUsage.placements.map((p) => p.id);
-      }, [widget.id]);
+      await expectVisible(dialog.getByText(/^Widgets made from it stay/u));
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expectHidden(dialog);
       await page.getByRole("button", { name: "Saved", exact: true }).click();
       await page.getByRole("menuitem", { name: "Delete report…" }).click();
-      await expectVisible(dialog.getByText("My dashboard: Spending card"));
       await dialog.getByRole("button", { name: "Delete", exact: true }).click();
       await page.waitForURL(`${app.url}/reports`);
       await expectEventually(async () => {
         const customReports = await run("list_custom_reports", {});
         return customReports.some((report) => report.id === saved.id);
       }, false);
-      await run("undo", {});
-      await expectEventually(async () => {
-        const savedReportUsage2 = await run("get_saved_report_usage", { id: saved.id });
-        return savedReportUsage2.placements.map((p) => p.id);
-      }, [widget.id]);
+      await page.goto(`${app.url}/?dashboard=${dashboard.id}`);
+      const card = page.getByRole("region", { name: "Spending card", exact: true });
+      await card.getByRole("link", { name: "Spending card" }).click();
+      await page.waitForURL(`${app.url}/reports/custom?widget=${widget.id}`);
+      await expectVisible(page.getByRole("heading", { level: 1, name: "Spending card" }));
       await expectEventually(
         () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         true,

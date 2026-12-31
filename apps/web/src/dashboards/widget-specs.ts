@@ -1,14 +1,13 @@
 import type {
   AccountScope,
   ReportType,
-  SavedReport,
-  SavedReportInfo,
+  SavedReportDefinition,
   Widget,
   WidgetConfig,
   WidgetType as WidgetTypeSchema,
 } from "@reeve/contract/catalog";
-import { effectiveScope, followsScope, sameScope } from "@reeve/contract/rules";
-import { savedReportHref } from "#reports/library";
+import { effectiveScope, followsScope } from "@reeve/contract/rules";
+import { widgetReportHref } from "#reports/library";
 import { AppRoute } from "#routes";
 import type { Size } from "./grid-layout.ts";
 
@@ -186,59 +185,52 @@ const placementOf = ({ add, kind, report: type }: WidgetSpec): WidgetConfig => {
 export const additionOf = (type: WidgetType) => {
   const spec = WIDGETS[type];
   const placed = { type, config: placementOf(spec), width: spec.size.w, height: spec.size.h };
-  return spec.report === undefined
-    ? placed
-    : { ...placed, report: { settings: spec.add?.settings ?? {} } };
+  return spec.report === undefined ? placed : { ...placed, settings: spec.add?.settings ?? {} };
 };
 
 const named = (text: string | null | undefined) =>
   text === null || text === undefined || text === "" ? undefined : text;
 
-export const widgetName = (widget: Pick<Widget, "type" | "config">, reportName?: string): string =>
-  named(widget.config?.title) ??
-  named(reportName) ??
-  specOf(widget.type)?.label ??
-  widget.type.replace(/-card$/u, "").replaceAll("-", " ");
+export const widgetName = ({ config, type }: Pick<Widget, "type" | "config">): string =>
+  named(config?.title) ?? specOf(type)?.label ?? type.replace(/-card$/u, "").replaceAll("-", " ");
 
-export const widgetLabel = (widget: Widget, reportName?: string): string =>
-  specOf(widget.type)?.kind === "text" ? "text widget" : widgetName(widget, reportName);
+export const widgetLabel = (widget: Widget): string =>
+  specOf(widget.type)?.kind === "text" ? "text widget" : widgetName(widget);
 
-export const widgetTarget = (
-  widget: Widget,
-  name: string,
-  opened?: AccountScope,
-): WidgetTarget | null => {
+export const widgetTarget = (widget: Widget): WidgetTarget | null => {
   const spec = specOf(widget.type);
   if (spec === undefined || widget.availability !== "available") {
     return null;
   }
-  return spec.report === undefined || widget.reportId === null
+  return spec.report === undefined
     ? (spec.target ?? null)
-    : { href: savedReportHref(spec.report, widget.reportId, opened), label: `Open ${name}` };
+    : { href: widgetReportHref(spec.report, widget.id), label: `Open ${widgetName(widget)}` };
 };
 
-export const isSavedReport = (info: SavedReportInfo | undefined): info is SavedReport =>
-  info !== undefined && "definition" in info;
+const REPORT_CARDS = new Map(
+  Object.keys(WIDGETS)
+    .filter(isWidgetType)
+    .flatMap((type) => {
+      const { report: shows } = WIDGETS[type];
+      return shows === undefined ? [] : [[shows, type] as const];
+    }),
+);
+
+export const cardOf = (type: ReportType): WidgetType | undefined => REPORT_CARDS.get(type);
 
 interface WidgetScopes {
   readonly shown?: AccountScope | undefined;
-  readonly opened?: AccountScope | undefined;
   readonly fixed?: AccountScope | undefined;
 }
 
 export const widgetScopes = (
   config: WidgetConfig | null,
-  saved: SavedReportInfo | undefined,
+  definition: SavedReportDefinition | null,
 ): WidgetScopes => {
-  if (!isSavedReport(saved) || !followsScope(saved.definition)) {
+  if (definition === null || !followsScope(definition)) {
     return {};
   }
   const placement = config !== null && "scope" in config ? config.scope?.accounts : undefined;
-  const own = saved.definition.scope.accounts;
-  const shown = effectiveScope({ placement, saved: own });
-  return {
-    shown,
-    opened: sameScope(shown, own) ? undefined : shown,
-    fixed: placement?.mode === "fixed" ? shown : undefined,
-  };
+  const shown = effectiveScope({ placement, saved: definition.scope.accounts });
+  return { shown, fixed: placement?.mode === "fixed" ? shown : undefined };
 };

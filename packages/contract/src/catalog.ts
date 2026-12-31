@@ -143,7 +143,6 @@ export {
   SavedReport,
   SavedReportDefinition,
   SavedReportInfo,
-  SavedReportUsage,
   SortBy,
   SpendingReport,
   SummaryContent,

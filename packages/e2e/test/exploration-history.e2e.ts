@@ -57,7 +57,12 @@ const seedTallToday = async ({ run }: App) => {
   const spending = await run("add_widget", {
     pageId,
     type: "spending-card",
-    report: { name: "Groceries pace" },
+    config: {
+      version: 1,
+      title: "Groceries pace",
+      presentation: {},
+      scope: { accounts: { mode: "inherit" } },
+    },
     width: 12,
     height: 3,
   });
@@ -71,7 +76,7 @@ const openSpendingFromToday = async (app: App) => {
   await expectEventually(async () => (await scrollTop(page)) > 200, true);
   const before = await scrollTop(page);
   await widget.getByRole("link", { name: "Groceries pace" }).click();
-  await page.waitForURL(/\/reports\/spending\?report=/u);
+  await page.waitForURL(/\/reports\/spending\?widget=/u);
   await expectText(currentTab(page), "Reports");
   return before;
 };
@@ -97,7 +102,7 @@ test("Back from a widget's report restores the dashboard's scroll, Forward the e
   await page.getByRole("button", { name: "Go forward" }).click();
   await page.waitForURL(/explore=/u);
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
-  await page.getByRole("link", { name: "All reports" }).click();
+  await tabs(page).getByRole("link", { name: "Reports" }).click();
   await page.waitForURL(`${app.url}/reports`);
   await page
     .getByRole("main")
@@ -116,7 +121,7 @@ test("explored settings survive a reload and a failed refresh, and never save by
 }) => {
   const { page, run } = app;
   const { spending } = await seedTallToday(app);
-  await page.goto(`${app.url}/reports/spending?report=${spending.reportId}`);
+  await page.goto(`${app.url}/reports/spending?widget=${spending.id}`);
   await average(page).click();
   await expectEventually(() => explored(page) !== null, true);
   let failing = true;
@@ -137,14 +142,12 @@ test("explored settings survive a reload and a failed refresh, and never save by
   await page.reload();
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
   const savedMode = async () => {
-    const saved = await run("get_saved_report", { id: present(spending.reportId) });
-    return "definition" in saved ? modeOf(saved.definition.settings) : null;
+    const pages = await run("list_dashboard_pages", {});
+    const saved = pages.flatMap(({ widgets }) => widgets).find(({ id }) => id === spending.id);
+    return saved?.definition ? modeOf(saved.definition.settings) : null;
   };
   await expectEventually(async () => (await savedMode()) === "average", false);
-  await page.getByRole("button", { name: "Save report" }).click();
-  const confirm = page.getByRole("alertdialog");
-  await expectVisible(confirm.getByText("Today: Groceries pace"));
-  await confirm.getByRole("button", { name: "Save report" }).click();
+  await page.getByRole("button", { name: "Save widget" }).click();
   await expectEventually(() => explored(page), null);
   await expectEventually(savedMode, "average");
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
@@ -171,29 +174,31 @@ test("a built-in report's exploration saves as a new report, and a direct link h
   await expectEventually(() => page.getByRole("button", { name: "Go back" }).isDisabled(), true);
 });
 
-test("a deleted saved report or dashboard leaves a clear page behind on Back", async ({ app }) => {
+test("a removed widget or dashboard leaves a clear page behind on Back", async ({ app }) => {
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 250_000 });
   const bills = await run("create_dashboard_page", { name: "Bills" });
   const widget = await run("add_widget", {
     pageId: bills.id,
     type: "spending-card",
-    report: { name: "Bills spending" },
+    config: {
+      version: 1,
+      title: "Bills spending",
+      presentation: {},
+      scope: { accounts: { mode: "inherit" } },
+    },
   });
   await page.goto(`${app.url}/?dashboard=${bills.id}`);
   await page
     .getByRole("region", { name: "Bills spending", exact: true })
     .getByRole("link", { name: "Bills spending" })
     .click();
-  await page.waitForURL(/report=/u);
+  await page.waitForURL(/widget=/u);
   await average(page).click();
   await expectEventually(() => explored(page) !== null, true);
-  await run("delete_saved_report", {
-    id: present(widget.reportId),
-    expectedPlacementIds: [widget.id],
-  });
+  await run("remove_widget", { id: widget.id });
   await page.reload();
-  await expectVisible(notice(page).filter({ hasText: "That saved report no longer exists" }));
+  await expectVisible(notice(page).filter({ hasText: "That widget no longer exists" }));
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
   await expectVisible(page.getByRole("button", { name: "Save as new report" }));
   await run("delete_dashboard_page", { id: bills.id });
@@ -206,14 +211,22 @@ test("another book's report address shows this book's report, not the last book'
   app,
 }) => {
   const { page, run } = app;
-  const { spending } = await seedTallToday(app);
+  const saved = await run("create_saved_report", {
+    name: "Groceries pace",
+    definition: {
+      version: 1,
+      type: "spending",
+      settings: {},
+      scope: { accounts: { mode: "all" } },
+    },
+  });
   const second = await run("create_book", { name: "Second" });
-  await page.goto(`${app.url}/reports/spending?report=${spending.reportId}`);
+  await page.goto(`${app.url}/reports/spending?report=${saved.id}`);
   await expectVisible(page.getByRole("heading", { level: 1, name: "Groceries pace" }));
   await page.evaluate((id) => {
     localStorage.setItem("reeve:book", id);
   }, second.id);
-  await page.goto(`${app.url}/reports/spending?report=${spending.reportId}`);
+  await page.goto(`${app.url}/reports/spending?report=${saved.id}`);
   await expectVisible(page.getByRole("button", { name: "Book: Second" }).first());
   await expectVisible(notice(page).filter({ hasText: "That saved report no longer exists" }));
   await expectCount(page.getByText("Groceries pace"), 0);

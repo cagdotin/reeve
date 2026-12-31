@@ -3,7 +3,7 @@ import { Mount, UiSchema } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
 import { GalleryEntrySchema, placementFor } from "../gallery.ts";
 import { heightOf } from "../grid-drag.ts";
-import { WIDGETS } from "../widget-specs.ts";
+import { WIDGETS, widgetScopes } from "../widget-specs.ts";
 import { LocalWidget } from "./LocalWidget.ts";
 import { ReportWidget } from "./ReportWidget.ts";
 import { WIDGET_HEADER, WIDGET_TITLE, WidgetBody, WidgetFrame } from "./widget-frame.ts";
@@ -21,14 +21,14 @@ export const WidgetPreview = Html.component({
   update: { Crossed: ($, { onScreen }) => $.evolve({ seen: (seen) => seen || onScreen }) },
   view: (h, { seen }) => {
     const { entry } = h.props;
-    const { report, type } = entry;
+    const { definition, type } = entry;
     const placement = placementFor(entry);
     const guard = {
       key: "body",
       fallback: () => WidgetNote(h, { title: "This preview could not be shown." }),
     };
     const body = () =>
-      report === null
+      definition === null
         ? LocalWidget(h, {
             type,
             config: "config" in placement ? placement.config : null,
@@ -37,7 +37,12 @@ export const WidgetPreview = Html.component({
           })
         : ReportWidget(h, {
             ...guard,
-            props: { report, fontSize: WIDGETS[type].fontSize, target: null },
+            props: {
+              definition,
+              fontSize: WIDGETS[type].fontSize,
+              scope: widgetScopes(null, definition).shown,
+              target: null,
+            },
           });
     return h.div
       .style({ height: `${heightOf(WIDGETS[type].size.h)}px` })

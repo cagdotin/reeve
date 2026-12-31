@@ -1,7 +1,7 @@
 import { Schema, Predicate } from "effect";
 import { InvalidRequest, NotFound } from "@reeve/contract";
-import { SavedReportDefinition, reportSettings } from "@reeve/contract/catalog";
-import type { ReportType, WidgetConfig } from "@reeve/contract/catalog";
+import { reportSettings } from "@reeve/contract/catalog";
+import type { ReportType, SavedReportDefinition, WidgetConfig } from "@reeve/contract/catalog";
 import { eq } from "drizzle-orm";
 import { writeSettings } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -9,8 +9,8 @@ import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { inTransaction } from "../db/open.ts";
 import { DEFAULT_DEFINITION } from "./custom.ts";
-import { createDashboardPage, seedTodayWidgets, uniqueReportName } from "./dashboard.ts";
-import { createSavedReport, readableDefinition } from "./saved-reports.ts";
+import { createDashboardPage, seedTodayWidgets } from "./dashboard.ts";
+import { completeDefinition, readableDefinition } from "./saved-reports.ts";
 import {
   defaultConfig,
   frozenContent,
@@ -18,7 +18,6 @@ import {
   parseJson,
   recordOf,
   reportTypeOf,
-  reportLabels,
   validateConfig,
 } from "./widget-config.ts";
 import { changeRow } from "../db/change.ts";
@@ -36,8 +35,6 @@ type StoredWidget = typeof StoredWidgetSchema.Type;
 const StoredWidgets = rowReader(StoredWidgetSchema);
 
 const decodeCustomSettings = Schema.decodeUnknownSync(reportSettings.custom);
-
-const decodeDefinition = Schema.decodeUnknownSync(SavedReportDefinition);
 
 const leavingUnreadable = (migrate: () => void) => {
   try {
@@ -77,15 +74,16 @@ const migrateReport = (
 
 interface MigratedWidget {
   readonly config: WidgetConfig;
-  readonly reportId: string | null;
+  readonly definition: SavedReportDefinition | null;
 }
 
-const customReportOfWidget = (book: Book, meta: Schema.JsonObject): string | null => {
+const customReportOfWidget = (book: Book, meta: Schema.JsonObject) => {
   const report = Predicate.isString(meta.id)
     ? book.db.select().from(t.customReports).where(eq(t.customReports.id, meta.id)).get()
     : undefined;
-  return report !== undefined && readableDefinition(report.definition)?.type === "custom"
-    ? report.id
+  const definition = report === undefined ? undefined : readableDefinition(report.definition);
+  return report !== undefined && definition?.type === "custom"
+    ? { name: report.name, definition }
     : null;
 };
 
@@ -101,7 +99,7 @@ const migrateReportWidget = (
   meta: Schema.JsonObject,
   base: WidgetConfig,
 ): MigratedWidget => {
-  const definition = decodeDefinition({
+  const definition = completeDefinition(book, {
     version: 1,
     type,
     settings: legacySettings(type, meta),
@@ -113,9 +111,7 @@ const migrateReportWidget = (
     widget.type,
     Predicate.isNumber(fontSize) ? { ...base, presentation: { fontSize } } : base,
   );
-  const name = Predicate.isString(meta.name) ? meta.name : reportLabels[type];
-  const report = createSavedReport(book, { name: uniqueReportName(book, name), definition });
-  return { config, reportId: report.id };
+  return { config, definition };
 };
 
 const migrateMarkdown = (
@@ -132,7 +128,7 @@ const migrateMarkdown = (
       Object.entries(meta).filter(([key]) => key === "content" || key === "text_align"),
     ),
   }),
-  reportId: null,
+  definition: null,
 });
 
 const migratedWidget = (
@@ -143,7 +139,11 @@ const migratedWidget = (
   const base = { ...defaultConfig(), title: Predicate.isString(meta.name) ? meta.name : null };
   const type = reportTypeOf(widget.type);
   if (type === "custom") {
-    return { config: base, reportId: customReportOfWidget(book, meta) };
+    const report = customReportOfWidget(book, meta);
+    return {
+      config: { ...base, title: base.title ?? report?.name ?? null },
+      definition: report?.definition ?? null,
+    };
   }
   if (type !== undefined) {
     return migrateReportWidget(book, widget, type, meta, base);
