@@ -35,6 +35,27 @@ export interface EntryDraft {
   readonly scheduleId: string | null;
 }
 
+type EntryBasics = "date" | "account" | "amount";
+
+type EntryGiven = Pick<EntryDraft, EntryBasics> & {
+  readonly [Field in Exclude<keyof EntryDraft, EntryBasics>]?: EntryDraft[Field] | undefined;
+};
+
+export const entryOf = (given: EntryGiven): EntryDraft => ({
+  date: given.date,
+  account: given.account,
+  amount: given.amount,
+  payee: given.payee ?? null,
+  category: given.category ?? null,
+  transferAccount: given.transferAccount ?? null,
+  splits: given.splits ?? null,
+  notes: given.notes ?? null,
+  cleared: given.cleared ?? false,
+  importedPayee: given.importedPayee ?? null,
+  importedId: given.importedId ?? null,
+  scheduleId: given.scheduleId ?? null,
+});
+
 export interface NewTransaction {
   readonly date: string;
   readonly payee: string | null;
@@ -212,8 +233,6 @@ export const getTransaction = (db: Db, id: string): Transaction => {
   };
 };
 
-const nullable = <A>(value: A | null | undefined): A | null => value ?? null;
-
 const CHECKED_ONLY = "uncategorized";
 
 export const moneyLeftUndone = (
@@ -297,24 +316,7 @@ export const createTransaction = (
   book: Book,
   input: BookInput<"create_transaction">,
 ): Transaction => {
-  const id = addEntry(
-    book.db,
-    {
-      date: input.date,
-      account: input.account,
-      amount: input.amount,
-      payee: nullable(input.payee),
-      category: nullable(input.category),
-      transferAccount: nullable(input.transferAccount),
-      splits: nullable(input.splits),
-      notes: nullable(input.notes),
-      cleared: input.cleared ?? false,
-      importedPayee: null,
-      importedId: null,
-      scheduleId: null,
-    },
-    { keepCategory: true },
-  );
+  const id = addEntry(book.db, entryOf(input), { keepCategory: true });
   if (id === null) {
     return invalid("A rule deleted the transaction");
   }
@@ -330,8 +332,8 @@ export const createJournalEntry = (
     book.db,
     insertTransaction(book.db, {
       date: input.date,
-      payee: nullable(input.payee),
-      notes: nullable(input.notes),
+      payee: input.payee ?? null,
+      notes: input.notes ?? null,
       postings: input.postings,
     }),
   );

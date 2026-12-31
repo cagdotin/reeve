@@ -9,6 +9,7 @@ import { blankToNull } from "../ledger/text.ts";
 import {
   addEntry,
   draftFrom,
+  entryOf,
   mergeTransactions,
   moneyLeftUndone,
   updateTransaction,
@@ -104,21 +105,17 @@ const normalizedPayee = (name: string | null | undefined, title: boolean): strin
 
 const draftOf = (account: string, row: RowToImport, title: boolean): EntryDraft => {
   const payee = normalizedPayee(row.payee, title);
-  const importedPayee = filled((filled(row.importedPayee) ?? payee)?.trim());
-  return {
+  return entryOf({
     date: row.date,
     account,
     amount: row.amount,
     payee,
-    category: row.category ?? null,
-    transferAccount: null,
-    splits: null,
+    category: row.category,
     notes: filled(row.notes),
     cleared: row.cleared ?? true,
-    importedPayee,
+    importedPayee: filled((filled(row.importedPayee) ?? payee)?.trim()),
     importedId: filled(row.importedId),
-    scheduleId: null,
-  };
+  });
 };
 
 const lineContext = (row: RowToImport): EntryContext => ({

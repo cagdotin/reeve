@@ -11,6 +11,7 @@ import { listRegister } from "../ledger/register.ts";
 import {
   deleteTransactions,
   draftFrom,
+  entryOf,
   entryPostings,
   getTransaction,
   heldAccounts,
@@ -406,24 +407,9 @@ export const ruleHandlers = {
   },
   transaction_rules: transactionRules,
   run_rules: (book, input) => {
-    const ruled = runRules(
-      book.db,
-      {
-        date: input.date,
-        account: input.account,
-        amount: input.amount,
-        payee: input.payee ?? null,
-        category: input.category ?? null,
-        transferAccount: input.transferAccount ?? null,
-        splits: input.splits ?? null,
-        notes: input.notes ?? null,
-        cleared: input.cleared ?? false,
-        importedPayee: input.importedPayee ?? null,
-        importedId: null,
-        scheduleId: input.scheduleId ?? null,
-      },
-      { counterpartyAccount: input.counterpartyAccount ?? null },
-    );
+    const ruled = runRules(book.db, entryOf(input), {
+      counterpartyAccount: input.counterpartyAccount ?? null,
+    });
     if (ruled === null) {
       return null;
     }

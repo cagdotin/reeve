@@ -14,7 +14,7 @@ import { invalid, newId, notFound, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
-import { addEntry, getTransaction } from "../ledger/transactions.ts";
+import { addEntry, entryOf, getTransaction } from "../ledger/transactions.ts";
 import { payeeIdFor } from "../ledger/payees.ts";
 import { blankToNull, givenText } from "../ledger/text.ts";
 import { readableItems, readRule } from "../rules/store.ts";
@@ -61,6 +61,8 @@ export interface LoadedSchedule {
   readonly amount: StoredAmount | null;
   readonly date: DateValue | null;
   readonly dateOp: "is" | "isapprox";
+  readonly categoryId: string | null;
+  readonly notes: string | null;
   readonly entryKnown: boolean;
 }
 
@@ -76,8 +78,8 @@ const editableRule = (schedule: ScheduleRow, rule: RuleRow): StoredRule =>
     `The schedule ${titleOf(schedule)} is stored in a form reeve cannot read, so it cannot be changed: delete it and create it again`,
   );
 
-const idIn = (cond: StoredCondition | null) =>
-  Predicate.isString(cond?.value) ? cond.value : null;
+const textIn = (item: { readonly value?: unknown } | null | undefined) =>
+  Predicate.isString(item?.value) ? item.value : null;
 
 const isPlainSet = (action: StoredAction, field: string) =>
   action.op === "set" &&
@@ -86,7 +88,7 @@ const isPlainSet = (action: StoredAction, field: string) =>
   action.template === undefined &&
   action.formula === undefined;
 
-export const setAction = (actions: readonly StoredAction[], field: string) =>
+const setAction = (actions: readonly StoredAction[], field: string) =>
   actions.find((action) => isPlainSet(action, field));
 
 const NO_RULE = { conditions: [], actions: [] };
@@ -116,11 +118,13 @@ export const loadSchedule = (db: Db, row: ScheduleRow): LoadedSchedule => {
     nextDate: row.nextDate === null ? null : intToDay(row.nextDate),
     conditions,
     actions,
-    payeeId: idIn(conds.payee),
-    accountId: idIn(conds.account),
+    payeeId: textIn(conds.payee),
+    accountId: textIn(conds.account),
     amount: conds.amount === null ? null : storedAmountOf(conds.amount),
     date: isDateValue(conds.date?.value) ? conds.date.value : null,
     dateOp: conds.date?.op === "is" ? "is" : "isapprox",
+    categoryId: textIn(setAction(actions, "category")),
+    notes: textIn(setAction(actions, "notes")),
     entryKnown: rule !== undefined && entryIsKnown(rule, conds.amount, actions),
   };
 };
@@ -207,8 +211,6 @@ export const toSchedule = (
   today: string = currentDay(),
 ): Schedule => {
   const date = schedule.date ?? schedule.nextDate ?? today;
-  const category = setAction(schedule.actions, "category")?.value;
-  const notes = setAction(schedule.actions, "notes")?.value;
   return {
     id: schedule.row.id,
     name: schedule.row.name,
@@ -223,8 +225,8 @@ export const toSchedule = (
     amount: schedule.amount === null ? null : answeredAmount(schedule.amount),
     date: normalized(date),
     dateOp: schedule.dateOp,
-    categoryId: Predicate.isString(category) ? category : null,
-    notes: Predicate.isString(notes) ? notes : null,
+    categoryId: schedule.categoryId,
+    notes: schedule.notes,
     description: isRecurrence(date)
       ? getRecurringDescription(date, readSettings(db).dateFormat)
       : date,
@@ -462,30 +464,20 @@ export const postTransactionForSchedule = (db: Db, id: string, date?: string): s
   if (day === null) {
     return invalid("The schedule has no next date");
   }
-  const set = (field: string) => setAction(schedule.actions, field);
-  const category = set("category")?.value;
-  const notes = set("notes")?.value;
-  const amount = set("amount");
-  return addEntry(db, {
-    date: day,
-    account: schedule.accountId,
-    amount:
-      amount !== undefined &&
-      amount.template === undefined &&
-      amount.formula === undefined &&
-      Predicate.isNumber(amount.value)
-        ? amount.value
-        : getScheduledAmount(schedule.amount?.value),
-    payee: nameOf(db, t.payees, schedule.payeeId),
-    category: Predicate.isString(category) ? category : null,
-    transferAccount: null,
-    splits: null,
-    notes: Predicate.isString(notes) ? notes : null,
-    cleared: set("cleared")?.value === true,
-    importedPayee: null,
-    importedId: null,
-    scheduleId: id,
-  });
+  const amount = setAction(schedule.actions, "amount")?.value;
+  return addEntry(
+    db,
+    entryOf({
+      date: day,
+      account: schedule.accountId,
+      amount: Predicate.isNumber(amount) ? amount : getScheduledAmount(schedule.amount?.value),
+      payee: nameOf(db, t.payees, schedule.payeeId),
+      category: schedule.categoryId,
+      notes: schedule.notes,
+      cleared: setAction(schedule.actions, "cleared")?.value === true,
+      scheduleId: id,
+    }),
+  );
 };
 
 const isRecurringSchedule = (schedule: LoadedSchedule) => isRecurrence(schedule.date);
@@ -636,8 +628,6 @@ export const listScheduledTransactions = (
 
   return previews.map((preview) => {
     const schedule = defined(byId.get(preview.schedule));
-    const category = setAction(schedule.actions, "category")?.value;
-    const notes = setAction(schedule.actions, "notes")?.value;
     return {
       id: preview.id,
       scheduleId: preview.schedule,
@@ -646,8 +636,8 @@ export const listScheduledTransactions = (
       accountId: schedule.accountId,
       payeeId: schedule.payeeId,
       payee: nameOf(db, t.payees, schedule.payeeId),
-      categoryId: Predicate.isString(category) ? category : null,
-      notes: Predicate.isString(notes) ? notes : null,
+      categoryId: schedule.categoryId,
+      notes: schedule.notes,
       amount: preview.amount,
       status: defined(statuses.get(preview.schedule)),
       forceUpcoming: preview.forceUpcoming,

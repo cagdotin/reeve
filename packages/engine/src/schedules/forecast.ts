@@ -1,6 +1,5 @@
-import { Predicate, Schema } from "effect";
+import { Schema } from "effect";
 import type { Forecast } from "./types.ts";
-import type { StoredAction } from "../rules/types.ts";
 import {
   addDays,
   dayToInt,
@@ -15,13 +14,13 @@ import { invalid, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import { rowReader, byId } from "../db/rows.ts";
 import { computeMonths } from "../budget/view.ts";
-import type { EntryDraft } from "../ledger/transactions.ts";
+import { entryOf } from "../ledger/transactions.ts";
 import { prepare, readLines, whereOf } from "../reports/lines.ts";
 import type { Condition } from "../reports/lines.ts";
 import { runRules } from "../rules/run.ts";
 import { dayOf, getNextDate, isRecurrence, parseDay } from "./recurrence.ts";
 import type { DateValue } from "./recurrence.ts";
-import { loadSchedule, setAction } from "./schedules.ts";
+import { loadSchedule } from "./schedules.ts";
 import type { LoadedSchedule } from "./schedules.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -271,17 +270,22 @@ export const getFutureOccurrenceDates = (
   return dates;
 };
 
+interface Seen {
+  readonly account: string;
+  readonly date: string;
+  readonly amount: number;
+  readonly payee: string | null;
+  readonly notes: string | null;
+  readonly category: string | null;
+  readonly transfer: string | null;
+}
+
 interface Occurrence {
   readonly account: string;
   readonly date: string;
   readonly transaction: ForecastTransaction;
   readonly row: FilterRow;
 }
-
-const setValue = (actions: readonly StoredAction[], field: string) => {
-  const action = setAction(actions, field);
-  return Predicate.isString(action?.value) ? action.value : null;
-};
 
 const futureOccurrences = (
   book: Book,
@@ -312,31 +316,23 @@ const futureOccurrences = (
     ),
   );
 
-  const rowOf = (fields: {
-    readonly account: string;
-    readonly date: string;
-    readonly amount: number;
-    readonly payee: string | null;
-    readonly notes: string | null;
-    readonly category: string | null;
-    readonly transfer: string | null;
-  }): FilterRow => {
-    const account = accounts.get(fields.account);
-    const category = fields.category === null ? undefined : categories.get(fields.category);
+  const rowOf = (seen: Seen): FilterRow => {
+    const account = accounts.get(seen.account);
+    const category = seen.category === null ? undefined : categories.get(seen.category);
     return {
-      account_id: fields.account,
+      account_id: seen.account,
       account_name: account?.name ?? "",
       on_budget: account?.on_budget ?? 1,
-      date: dayToInt(fields.date),
-      amount: fields.amount,
-      payee_id: fields.payee === null ? null : (payeeIds.get(fields.payee) ?? null),
-      payee_name: fields.payee,
-      notes: fields.notes,
+      date: dayToInt(seen.date),
+      amount: seen.amount,
+      payee_id: seen.payee === null ? null : (payeeIds.get(seen.payee) ?? null),
+      payee_name: seen.payee,
+      notes: seen.notes,
       category_id: category?.id ?? null,
       category_name: category?.name ?? null,
       group_id: category?.group_id ?? null,
       group_name: category?.group_name ?? null,
-      transfer_account: fields.transfer,
+      transfer_account: seen.transfer,
     };
   };
   const occurrences: Occurrence[] = [];
@@ -344,9 +340,9 @@ const futureOccurrences = (
     if (schedule.amount === null || schedule.date === null || schedule.nextDate === null) {
       continue;
     }
-    const scheduleName = schedule.row.name ?? "";
     const amount = getScheduledAmount(schedule.amount.value);
     const payee = schedule.payeeId === null ? null : (payeeNames.get(schedule.payeeId) ?? null);
+    const { notes, categoryId: category } = schedule;
     for (const date of getFutureOccurrenceDates(schedule.nextDate, schedule.date, end)) {
       if (
         isScheduleOccurrencePosted({
@@ -362,87 +358,47 @@ const futureOccurrences = (
         continue;
       }
 
-      const base = {
-        payee,
-        scheduleId: schedule.row.id,
-        scheduleName,
-        occurrenceDate: date,
-        isAccountless: schedule.accountId === null,
+      const see = (seen: Seen) => {
+        occurrences.push({
+          account: seen.account,
+          date: seen.date,
+          transaction: {
+            payee: seen.payee,
+            scheduleId: schedule.row.id,
+            scheduleName: schedule.row.name ?? "",
+            occurrenceDate: date,
+            isAccountless: schedule.accountId === null,
+            amount: seen.amount,
+            isTransfer: seen.transfer !== null,
+          },
+          row: rowOf(seen),
+        });
       };
+      const entry = { date, amount, payee, category, notes };
 
       if (schedule.accountId === null) {
-        occurrences.push({
-          account: FORECAST_UNASSIGNED_ACCOUNT_ID,
-          date,
-          transaction: { ...base, amount, isTransfer: false },
-          row: rowOf({
-            account: FORECAST_UNASSIGNED_ACCOUNT_ID,
-            date,
-            amount,
-            payee,
-            notes: setValue(schedule.actions, "notes"),
-            category: setValue(schedule.actions, "category"),
-            transfer: null,
-          }),
-        });
+        see({ ...entry, account: FORECAST_UNASSIGNED_ACCOUNT_ID, transfer: null });
         continue;
       }
-
-      const draft: EntryDraft = {
-        date,
-        account: schedule.accountId,
-        amount,
-        payee,
-        category: setValue(schedule.actions, "category"),
-        transferAccount: null,
-        splits: null,
-        notes: setValue(schedule.actions, "notes"),
-        cleared: false,
-        importedPayee: null,
-        importedId: null,
-        scheduleId: schedule.row.id,
-      };
-      const ruled = runRules(book.db, draft);
+      const ruled = runRules(
+        book.db,
+        entryOf({ ...entry, account: schedule.accountId, scheduleId: schedule.row.id }),
+      );
       if (ruled === null) {
         continue;
       }
-      const transfer =
-        ruled.transferAccount !== null && ruled.transferAccount !== ruled.account
-          ? ruled.transferAccount
-          : null;
-
-      const fields = {
-        date: ruled.date,
-        payee: ruled.payee,
-        notes: ruled.notes,
-        category: transfer === null ? ruled.category : null,
-      };
-
-      occurrences.push({
-        account: ruled.account,
-        date: ruled.date,
-        transaction: {
-          ...base,
-          payee: ruled.payee,
-          amount: ruled.amount,
-          isTransfer: transfer !== null,
-        },
-        row: rowOf({ ...fields, account: ruled.account, amount: ruled.amount, transfer }),
-      });
-
-      if (transfer !== null) {
-        occurrences.push({
-          account: transfer,
-          date: ruled.date,
-          transaction: { ...base, payee: ruled.payee, amount: -ruled.amount, isTransfer: true },
-          row: rowOf({
-            ...fields,
-            account: transfer,
-            amount: -ruled.amount,
-            transfer: ruled.account,
-          }),
-        });
+      if (ruled.transferAccount === null || ruled.transferAccount === ruled.account) {
+        see({ ...ruled, transfer: null });
+        continue;
       }
+      see({ ...ruled, category: null, transfer: ruled.transferAccount });
+      see({
+        ...ruled,
+        category: null,
+        account: ruled.transferAccount,
+        amount: -ruled.amount,
+        transfer: ruled.account,
+      });
     }
   }
   return occurrences;
