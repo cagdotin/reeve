@@ -1,5 +1,6 @@
 import { Predicate } from "effect";
 import * as dateFns from "date-fns";
+import { isCalendarDay } from "@reeve/contract/rules";
 import { currentDay, errorMessage, formatDate, parseDate } from "./dates.ts";
 import { fieldType } from "./fields.ts";
 import type { FieldType } from "./fields.ts";
@@ -97,6 +98,66 @@ const templatedValue = (type: FieldType | null, text: string): RuleValue => {
   return type === "boolean" ? text === "true" : text;
 };
 
+const plainValue = (field: string, type: FieldType | null, value: RuleValue): RuleValue => {
+  switch (type) {
+    case "date": {
+      assert(
+        Predicate.isString(value) && isCalendarDay(value),
+        "not-date",
+        `Value must be a day: ${JSON.stringify(value)} (field: ${field})`,
+      );
+      return value;
+    }
+    case "number": {
+      assert(
+        Number.isSafeInteger(value),
+        "not-number",
+        `Value must be a whole number: ${JSON.stringify(value)} (field: ${field})`,
+      );
+      return value;
+    }
+    case "id":
+    case "string": {
+      const text = Predicate.isNumber(value) ? String(value) : value;
+      assert(
+        Predicate.isNullish(text) || Predicate.isString(text),
+        "not-string",
+        `Value must be text: ${JSON.stringify(value)} (field: ${field})`,
+      );
+      return text;
+    }
+    case "boolean":
+    case null: {
+      return value;
+    }
+    default: {
+      return type satisfies never;
+    }
+  }
+};
+
+const splitAmountValue = (value: RuleValue, options: ActionOptions | null | undefined) => {
+  assert(
+    options?.splitIndex === undefined || Number.isSafeInteger(options.splitIndex),
+    "not-number",
+    `A split line is a whole number: ${options?.splitIndex}`,
+  );
+  if (Predicate.isNullish(value)) {
+    return value;
+  }
+  assert(
+    options?.method !== "fixed-amount" || Number.isSafeInteger(value),
+    "not-number",
+    `A split amount must be a whole number: ${JSON.stringify(value)}`,
+  );
+  assert(
+    options?.method !== "fixed-percent" || Number.isFinite(Number(value)),
+    "not-number",
+    `A split percent must be a number: ${JSON.stringify(value)}`,
+  );
+  return value;
+};
+
 const errorsOf = (object: RuleTransaction): string[] => {
   object._ruleErrors ??= [];
   return object._ruleErrors;
@@ -123,8 +184,19 @@ export class Action {
     this.op = op;
     this.field = target.field;
     this.type = target.type;
-    this.value = value;
+    this.value = this.checked(value, options);
     this.options = options;
+  }
+
+  private checked(value: RuleValue, options: ActionOptions | null | undefined): RuleValue {
+    const isComputed = this.template !== undefined || (options?.formula ?? "") !== "";
+    if (this.op === "set" && !isComputed) {
+      return plainValue(defined(this.field), this.type, value);
+    }
+    if (this.op === "link-schedule") {
+      return plainValue("schedule", "id", value);
+    }
+    return splitAmountValue(value, options);
   }
 
   exec(object: RuleTransaction): void {

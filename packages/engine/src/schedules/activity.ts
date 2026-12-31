@@ -8,7 +8,7 @@ import {
   today as currentDay,
 } from "@reeve/contract/rules";
 import { addMonths } from "date-fns";
-import { Predicate, Schema } from "effect";
+import { Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
@@ -23,9 +23,9 @@ import {
   parseDay,
 } from "./recurrence.ts";
 import type { DateValue, RecurConfig } from "./recurrence.ts";
-import { loadAll, toSchedule } from "./schedules.ts";
+import { loadAll, toSchedule, upcomingOf } from "./schedules.ts";
 import type { LoadedSchedule } from "./schedules.ts";
-import { datesFrom, DEFAULT_UPCOMING_SCHEDULE_DAYS, getScheduledAmount } from "./status.ts";
+import { datesFrom, getScheduledAmount } from "./status.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 
@@ -191,14 +191,14 @@ const asExpected = (schedule: LoadedSchedule, amount: number) => {
     return true;
   }
   const { op, value } = schedule.amount;
-  if (!Predicate.isNumber(value)) {
+  if (op === "isbetween") {
     const [low, high] = sortNumbers(value.num1, value.num2);
-    return op === "isbetween" && amount >= low && amount <= high;
+    return amount >= low && amount <= high;
   }
   if (op === "isapprox") {
     return Math.abs(amount - value) <= getApproxNumberThreshold(value);
   }
-  return op === "is" && amount === value;
+  return amount === value;
 };
 
 const driftOf = (
@@ -299,7 +299,7 @@ export const scheduleActivity = (
   const until = addDays(today, Math.max(1, input.days ?? DEFAULT_DAYS));
   const yearEnd = addDays(dayOf(addMonths(parseDay(`${monthOf(today)}-01`), FUTURE_MONTHS)), -1);
   const since = dayOf(addMonths(parseDay(today), -LOOKBACK_MONTHS));
-  const upcoming = input.upcomingLength ?? DEFAULT_UPCOMING_SCHEDULE_DAYS;
+  const upcoming = upcomingOf(input.upcomingLength);
   const closed = new Set(
     Ids.all(book.client.prepare("SELECT id FROM accounts WHERE closed = 1")).map((row) => row.id),
   );

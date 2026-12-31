@@ -32,16 +32,30 @@ const bookWith = Effect.fnUntraced(function* bookWith(stored: StoredRow) {
   return { s, account, plain, odd, row };
 });
 
-const listed = (s: Scratch) => s.run("list_rules");
+const listed = (s: Scratch) => s.call("list_rules");
+
+const unread = (row: StoredRow, runs = false) => ({
+  conditions: [],
+  actions: [],
+  unreadable: { ...row, runs },
+});
 
 const notesAfterRun = (s: Scratch, account: string) =>
   s.run("run_rules", { date: "2024-01-01", account, amount: -200, notes: "x" });
 
 const expectSkipped = Effect.fnUntraced(function* expectSkipped(stored: StoredRow) {
   const { s, account, plain, odd, row } = yield* bookWith(stored);
-  expect(yield* s.run("get_rule", { id: odd }), "get_rule shows it as stored").toMatchObject(row);
-  expect(yield* listed(s), "the list keeps the other rules").toMatchObject([{ id: plain }]);
-  expect(yield* s.run("rule_activity")).toMatchObject({ rules: [{ id: plain }] });
+  expect(yield* s.call("get_rule", { id: odd }), "get_rule shows it as stored").toMatchObject(
+    unread(row),
+  );
+  expect(yield* listed(s), "the list says which rule it skipped").toMatchObject([
+    { id: plain },
+    { id: odd, ...unread(row) },
+  ]);
+  expect(yield* s.call("rule_activity")).toMatchObject({
+    rules: [{ id: plain }],
+    unreadable: [{ id: odd, ...unread(row), schedule: null }],
+  });
   expect(yield* notesAfterRun(s, account), "a run applies the other rules").toMatchObject({
     notes: "x+",
   });
@@ -87,13 +101,16 @@ const older: readonly (readonly [string, StoredRow, string])[] = [
     "seen+",
   ],
   [
-    "a field only the engine knows",
-    { conditions: [{ op: "is", field: "parent", value: false }] },
-    "seen+",
-  ],
-  [
     "the sign of an amount in options",
     { conditions: [{ op: "gt", field: "amount", value: 1, options: { outflow: true } }] },
+    "seen+",
+  ],
+];
+
+const runsUnsaid: readonly (readonly [string, StoredRow, string])[] = [
+  [
+    "a field only the engine knows",
+    { conditions: [{ op: "is", field: "parent", value: false }] },
     "seen+",
   ],
   ["an action without its value", { actions: [{ op: "set", field: "notes" }] }, "+"],
@@ -116,8 +133,8 @@ describe("a stored rule the contract does not know", () => {
     Effect.gen(function* refusesAChangeOfItsStage() {
       const { s, odd, row } = yield* bookWith(stored);
       yield* s.fails("update_rule", { id: odd, stage: "pre" });
-      expect(yield* s.run("get_rule", { id: odd }), "nothing was written").toMatchObject({
-        ...row,
+      expect(yield* s.call("get_rule", { id: odd }), "nothing was written").toMatchObject({
+        ...unread(row),
         stage: "default",
       });
     }),
@@ -131,6 +148,21 @@ describe("a stored rule the contract does not know", () => {
       expect(yield* notesAfterRun(s, account)).toMatchObject({ notes });
       expect(yield* s.run("update_rule", { id: odd, stage: "pre" })).toMatchObject({
         ...row,
+        stage: "pre",
+      });
+    }),
+  );
+});
+
+describe("a stored rule that runs but that the contract has no form for", () => {
+  it.effect.each(runsUnsaid)("with %s is told, runs and changes", ([, stored, notes]) =>
+    Effect.gen(function* isToldRunsAndChanges() {
+      const { s, account, plain, odd, row } = yield* bookWith(stored);
+      expect(yield* s.call("get_rule", { id: odd })).toMatchObject(unread(row, true));
+      expect(yield* listed(s)).toMatchObject([{ id: plain }, { id: odd, ...unread(row, true) }]);
+      expect(yield* notesAfterRun(s, account)).toMatchObject({ notes });
+      expect(yield* s.call("update_rule", { id: odd, stage: "pre" })).toMatchObject({
+        ...unread(row, true),
         stage: "pre",
       });
     }),
@@ -157,7 +189,9 @@ describe("changed: one unreadable rule no longer stops the others", () => {
     Effect.gen(function* refusesToKeepUnreadable() {
       const { s, odd, row } = yield* bookWith(stored);
       expect((yield* s.fails("update_rule", { id: odd, ...change }))._tag).toBe("InvalidRequest");
-      expect(yield* s.run("get_rule", { id: odd }), "nothing was written").toMatchObject(row);
+      expect(yield* s.call("get_rule", { id: odd }), "nothing was written").toMatchObject(
+        unread(row),
+      );
     }),
   );
 });

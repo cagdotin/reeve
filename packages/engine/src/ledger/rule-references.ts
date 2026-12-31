@@ -3,50 +3,47 @@ import { eq } from "drizzle-orm";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { changeRow } from "../db/change.ts";
+import { readableItems, readRule } from "../rules/store.ts";
+import type { StoredCondition } from "../rules/types.ts";
 
-const RuleItems = Schema.Array(Schema.Record(Schema.String, Schema.Json));
-
-export const ruleItems = Schema.decodeUnknownSync(RuleItems);
-
-const isList = Schema.is(Schema.Array(Schema.Json));
-
-type RuleItem = (typeof RuleItems.Type)[number];
+const isRecord = Schema.is(Schema.Record(Schema.String, Schema.Json));
 
 type RuleRow = typeof t.rules.$inferSelect;
 
-export const namedInRule = (rule: RuleRow, field: string): ReadonlySet<string> =>
-  new Set(
-    [...ruleItems(rule.conditions), ...ruleItems(rule.actions)]
+const isList = Schema.is(Schema.Array(Schema.Unknown));
+
+export const namedInRule = (rule: RuleRow, field: string): ReadonlySet<string> => {
+  const { conditions, actions } = readableItems(rule);
+  return new Set(
+    [...conditions, ...actions]
       .filter((item) => item.field === field)
       .flatMap((item) => (isList(item.value) ? item.value : [item.value]))
       .filter(Predicate.isString),
   );
+};
 
 export const moveInRules = (db: Db, field: string, from: ReadonlySet<string>, to: string) => {
-  const swap = (value: Schema.Json): Schema.Json => {
-    if (Predicate.isString(value) && from.has(value)) {
-      return to;
-    }
-    if (isList(value)) {
-      return [...new Set(value.map(swap))];
-    }
-    return value;
-  };
+  const swapOne = (value: StoredCondition["value"]) =>
+    Predicate.isString(value) && from.has(value) ? to : value;
+  const swap = (value: StoredCondition["value"]) =>
+    isList(value) ? [...new Set(value.map(swapOne))] : swapOne(value);
 
-  const fix = (items: readonly RuleItem[]) =>
-    items.map((item) =>
-      item.field === field && item.value !== undefined
-        ? { ...item, value: swap(item.value) }
-        : item,
-    );
+  const fix = (items: RuleRow["conditions"]) =>
+    isList(items)
+      ? items.map((item) =>
+          isRecord(item) && item.field === field && item.value !== undefined
+            ? { ...item, value: swap(item.value) }
+            : item,
+        )
+      : items;
 
   for (const rule of db.select().from(t.rules).all()) {
     if (![...namedInRule(rule, field)].some((id) => from.has(id))) {
       continue;
     }
     changeRow(db, t.rules, rule.id, {
-      conditions: fix(ruleItems(rule.conditions)),
-      actions: fix(ruleItems(rule.actions)),
+      conditions: fix(rule.conditions),
+      actions: fix(rule.actions),
     });
   }
 };
@@ -59,16 +56,17 @@ export const dropFromRules = (db: Db, field: string, gone: ReadonlySet<string>) 
       .all()
       .map((row) => row.ruleId),
   );
-  const without = (values: readonly Schema.Json[]) =>
+  const without = (values: readonly StoredCondition["value"][]) =>
     values.filter((value) => !Predicate.isString(value) || !gone.has(value));
   for (const rule of db.select().from(t.rules).all()) {
-    if (![...namedInRule(rule, field)].some((id) => gone.has(id))) {
+    const read = readRule(rule);
+    if (read === null || ![...namedInRule(rule, field)].some((id) => gone.has(id))) {
       continue;
     }
-    const conditions = ruleItems(rule.conditions).map((item) =>
+    const conditions = read.conditions.map((item) =>
       item.field === field && isList(item.value) ? { ...item, value: without(item.value) } : item,
     );
-    const actions = ruleItems(rule.actions).filter(
+    const actions = read.actions.filter(
       (item) => item.field !== field || !Predicate.isString(item.value) || !gone.has(item.value),
     );
     const hopeless = conditions.some(

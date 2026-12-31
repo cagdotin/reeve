@@ -1,4 +1,5 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
+import { DatabaseSync } from "node:sqlite";
 import { today } from "@reeve/contract/rules";
 import {
   expectEventually,
@@ -245,4 +246,34 @@ test("a rule's names filter as they are typed, one or several", async ({ app }) 
   await expectEventually(() => page.getByRole("option").allInnerTexts(), ["Food"]);
   await category.press("Enter");
   await expectValues(category, ["Food"]);
+});
+
+test("a stored rule reeve cannot read is told, and can be deleted", async ({ app }) => {
+  const { page, run } = app;
+  const checking = await run("create_account", { name: "Checking", balance: 100_000 });
+  await run("create_transaction", {
+    account: checking.id,
+    date: today(),
+    amount: -4520,
+    payee: "Corner Grocer",
+    notes: "x",
+  });
+  const rule = await run("create_rule", {
+    conditions: [{ op: "is", field: "notes", value: "x" }],
+    actions: [{ op: "set", field: "notes", value: "seen" }],
+  });
+  const { file } = await run("get_book", {});
+  const client = new DatabaseSync(file);
+  client.prepare("UPDATE rules SET conditions = '{oops' WHERE id = ?").run(rule.id);
+  client.close();
+  await page.goto(`${app.url}/rules`);
+  const alert = page.getByRole("status").filter({ hasText: "reeve cannot read 1 stored rule" });
+  await alert.getByRole("button", { name: "Review" }).click();
+  const listed = page.getByRole("dialog", { name: "Rules reeve cannot read" });
+  await expectVisible(listed.getByText("{oops"));
+  await listed.getByRole("button", { name: "Delete" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete this rule?" });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expectVisible(page.getByText("Deleted 1 rule"));
+  await expectHidden(alert);
 });

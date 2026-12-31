@@ -9,7 +9,7 @@ import { currentDay } from "../rules/dates.ts";
 import { accountsInScope, hasScope } from "./account-scope.ts";
 import { latestPriceChange, quietFor, ruleDisagrees } from "./payee-insights.ts";
 import { listPayees, payeesNamedBy } from "./payees.ts";
-import { ruleItems } from "./rule-references.ts";
+import { readRule } from "../rules/store.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 import { periodsOf, trendMonths } from "./periods.ts";
@@ -36,8 +36,12 @@ const payeeRuleFacts = (db: Db) => {
         scheduled.add(id);
       }
     }
-    const [condition, ...moreConditions] = ruleItems(rule.conditions);
-    const [action, ...moreActions] = ruleItems(rule.actions);
+    const read = readRule(rule);
+    if (read === null) {
+      continue;
+    }
+    const [condition, ...moreConditions] = read.conditions;
+    const [action, ...moreActions] = read.actions;
     if (
       rule.stage === "default" &&
       moreConditions.length === 0 &&

@@ -79,6 +79,10 @@ const ScheduleSchema = Schema.Struct({
   status: ScheduleStatusSchema.annotate({
     description: "missed, due, upcoming, scheduled, paid or completed, as of today.",
   }),
+  unreadable: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "Present when part of the stored schedule cannot be read, and says what. That part is left out here; without a readable date it never posts by itself.",
+  }),
 });
 
 export type Schedule = typeof ScheduleSchema.Type;

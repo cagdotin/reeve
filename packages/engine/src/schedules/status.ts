@@ -1,11 +1,18 @@
 import { Predicate, Schema } from "effect";
+import { Amount } from "@reeve/contract";
 import { isList, ruleValueOf } from "../rules/value.ts";
 import type { RuleValue, RuleValueRecord } from "../rules/value.ts";
 import type { StoredAction, StoredCondition } from "../rules/types.ts";
 import type { ScheduleAmount, ScheduleStatus } from "./types.ts";
 import { addDays, daysBetween, lastDay, monthOf, today as currentDay } from "@reeve/contract/rules";
 import { addMonths } from "date-fns";
-import { dayOf, getOccurrencesBetween, isRecurrence, parseDay } from "./recurrence.ts";
+import {
+  dayOf,
+  getOccurrencesBetween,
+  isRecurrence,
+  parseDay,
+  readableDate,
+} from "./recurrence.ts";
 import type { DateValue } from "./recurrence.ts";
 
 export const DEFAULT_UPCOMING_SCHEDULE_DAYS = "7";
@@ -212,20 +219,16 @@ export const updateConditions = <Cond extends Condition>(
   return [...updated, ...added];
 };
 
-const AmountRange = Schema.Struct({ num1: Schema.Finite, num2: Schema.Finite });
+const isAmountRange = Schema.is(Schema.Struct({ num1: Amount, num2: Amount }));
 
-const isAmountRange = Schema.is(AmountRange);
+export const isAmount = Schema.is(Amount);
 
-export interface StoredAmount {
-  readonly op: ScheduleAmount["op"];
-  readonly value: number | typeof AmountRange.Type;
-}
-
-const amountOpOf = (op: string): StoredAmount["op"] =>
-  op === "is" || op === "isbetween" ? op : "isapprox";
-
-export const storedAmountOf = ({ op, value }: Condition): StoredAmount | null =>
-  Predicate.isNumber(value) || isAmountRange(value) ? { op: amountOpOf(op), value } : null;
+export const storedAmountOf = ({ op, value }: Condition): ScheduleAmount | null => {
+  if (isAmountRange(value)) {
+    return { op: "isbetween", value };
+  }
+  return isAmount(value) ? { op: op === "is" ? "is" : "isapprox", value } : null;
+};
 
 export const updateActions = (
   conditions: readonly Condition[],
@@ -285,10 +288,11 @@ export const previewDates = (
     return [];
   }
   const { date: dateCond } = extractScheduleConds(schedule.conditions);
-  const recurrence = isRecurrence(dateCond?.value) ? dateCond.value : null;
+  const date = readableDate(dateCond?.value);
+  const recurrence = isRecurrence(date) ? date : null;
   const periodEnd = addDays(today, getUpcomingDays(upcomingLength, today));
-  return datesFrom(nextDate, recurrence, status, periodEnd).map((date) => ({
-    date,
-    forceUpcoming: (date !== nextDate || status === "paid") && date >= today,
+  return datesFrom(nextDate, recurrence, status, periodEnd).map((day) => ({
+    date: day,
+    forceUpcoming: (day !== nextDate || status === "paid") && day >= today,
   }));
 };

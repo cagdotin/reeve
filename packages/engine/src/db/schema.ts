@@ -1,7 +1,8 @@
-import type { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { sql } from "drizzle-orm";
 import {
   check,
+  customType,
   index,
   integer,
   primaryKey,
@@ -201,6 +202,14 @@ export const notes = sqliteTable("notes", {
   note: text("note").notNull(),
 });
 
+const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+
+const ruleItems = customType<{ data: unknown; driverData: string }>({
+  dataType: () => "text",
+  fromDriver: (stored) => Option.getOrElse(parseJson(stored), () => stored),
+  toDriver: (items) => JSON.stringify(items),
+});
+
 export const rules = sqliteTable("rules", {
   id: id(),
   stage: text("stage", { enum: ["pre", "default", "post"] })
@@ -209,8 +218,8 @@ export const rules = sqliteTable("rules", {
   conditionsOp: text("conditions_op", { enum: ["and", "or"] })
     .notNull()
     .default("and"),
-  conditions: text("conditions", { mode: "json" }).notNull(),
-  actions: text("actions", { mode: "json" }).notNull(),
+  conditions: ruleItems("conditions").notNull(),
+  actions: ruleItems("actions").notNull(),
   createdAt: integer("created_at").notNull(),
 });
 

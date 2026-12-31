@@ -12,11 +12,17 @@ import {
   restorePhotos,
 } from "./export.ts";
 import { hasFile, prepareFile } from "./prepare.ts";
+import { ruleHandlers } from "../rules/handlers.ts";
+import { listSchedules } from "../schedules/schedules.ts";
 import { importRows } from "./reconcile.ts";
 import type { RowToImport } from "./reconcile.ts";
 
 const storage = (message: string) => (cause: unknown) =>
   Schema.is(InvalidRequest)(cause) ? cause : new StorageError({ message, cause });
+
+const unreadableIds = (
+  stored: readonly { readonly id: string; readonly unreadable?: unknown }[],
+): string[] => stored.flatMap((each) => (each.unreadable === undefined ? [] : [each.id]));
 
 const rowsToImport = (
   book: Book,
@@ -103,7 +109,13 @@ export const importHandlers = {
         catch: storage("Could not restore the backup"),
       }).pipe(Effect.tapError(() => Effect.ignore(books.remove(book.id))));
       yield* books.changed(book.id);
-      return books.describe(book);
+      return {
+        ...books.describe(book),
+        unreadable: {
+          rules: unreadableIds(ruleHandlers.list_rules(book, {})),
+          schedules: unreadableIds(listSchedules(book, {})),
+        },
+      };
     }).pipe(Effect.ensuring(Effect.sync(backup.cleanup)));
   }),
 } satisfies DomainHandlers<typeof imports>;

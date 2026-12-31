@@ -1,9 +1,9 @@
-import type { RuleActivity } from "@reeve/contract/catalog";
+import type { ScheduledRule } from "@reeve/contract/catalog";
 
 interface RuleDeletion {
   readonly title: string;
   readonly ids: readonly string[];
-  readonly only: RuleActivity | null;
+  readonly only: ScheduledRule | null;
   readonly consequence: string;
 }
 
@@ -32,7 +32,7 @@ const titleOf = (free: number) => {
   return free === 1 ? "Delete this rule?" : `Delete ${free} rules?`;
 };
 
-export const deletionOf = (rules: readonly RuleActivity[]): RuleDeletion => {
+export const deletionOf = (rules: readonly ScheduledRule[]): RuleDeletion => {
   const free = rules.filter(({ schedule }) => schedule === null);
   const [first] = free;
   return {

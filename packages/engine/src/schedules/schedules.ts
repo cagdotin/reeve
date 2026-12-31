@@ -8,7 +8,7 @@ import type {
   ScheduleStatus,
 } from "./types.ts";
 import type { Transaction } from "@reeve/contract";
-import { dayToInt, intToDay, today as currentDay } from "@reeve/contract/rules";
+import { dayToInt, intToDay, isCalendarDay, today as currentDay } from "@reeve/contract/rules";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { invalid, newId, notFound, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -17,7 +17,7 @@ import * as t from "../db/schema.ts";
 import { addEntry, entryOf, getTransaction } from "../ledger/transactions.ts";
 import { payeeIdFor } from "../ledger/payees.ts";
 import { blankToNull, givenText } from "../ledger/text.ts";
-import { addRule, readableItems, readRule } from "../rules/store.ts";
+import { addRule, readableItems, readRule, ruleProblem } from "../rules/store.ts";
 import type { StoredAction, StoredCondition, StoredRule } from "../rules/types.ts";
 import { ruleValueOf } from "../rules/value.ts";
 import {
@@ -26,6 +26,7 @@ import {
   getRecurringDescription,
   isDateValue,
   isRecurrence,
+  readableDate,
 } from "./recurrence.ts";
 import type { DateCondition, DateValue, RecurConfig } from "./recurrence.ts";
 import {
@@ -34,6 +35,7 @@ import {
   previewDates,
   DEFAULT_UPCOMING_SCHEDULE_DAYS,
   extractScheduleConds,
+  isAmount,
   getScheduledAmount,
   getScheduleOccurrenceMatchStartDate,
   getStatus,
@@ -42,12 +44,18 @@ import {
   updateActions,
   updateConditions,
 } from "./status.ts";
-import type { StoredAmount, TypedCondition } from "./status.ts";
+import type { TypedCondition } from "./status.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
-import { balanceAccount, findAccount, isCategory, nameOf } from "../ledger/account-row.ts";
+import {
+  balanceAccount,
+  findAccount,
+  isBalance,
+  isCategory,
+  nameOf,
+} from "../ledger/account-row.ts";
 
 type ScheduleRow = typeof t.schedules.$inferSelect;
 
@@ -58,12 +66,13 @@ export interface LoadedSchedule {
   readonly actions: readonly StoredAction[];
   readonly payeeId: string | null;
   readonly accountId: string | null;
-  readonly amount: StoredAmount | null;
+  readonly amount: ScheduleAmount | null;
   readonly date: DateValue | null;
   readonly dateOp: "is" | "isapprox";
   readonly categoryId: string | null;
   readonly notes: string | null;
   readonly entryKnown: boolean;
+  readonly problem: string | null;
 }
 
 const ruleRow = (db: Db, id: string) => db.select().from(t.rules).where(eq(t.rules.id, id)).get();
@@ -101,31 +110,74 @@ const entryIsKnown = (
   if (!Array.isArray(rule.actions)) {
     return false;
   }
-  if (Predicate.isNumber(setAction(actions, "amount")?.value)) {
-    return true;
+  const set = setAction(actions, "amount");
+  if (Predicate.isNumber(set?.value)) {
+    return isAmount(set.value);
   }
   return Predicate.isNotNullish(cond?.value)
     ? storedAmountOf(cond) !== null
     : readRule(rule) !== null;
 };
 
+const problemOf = (
+  row: ScheduleRow,
+  read: Pick<LoadedSchedule, "accountId" | "categoryId" | "date" | "nextDate"> & {
+    readonly rule: RuleRow | undefined;
+  },
+  named: { readonly account: StoredCondition | null; readonly category: StoredAction | undefined },
+): string | null => {
+  if (read.rule === undefined) {
+    return "Its rule is missing";
+  }
+  if (read.date === null) {
+    return "Its date cannot be read, so it does not post by itself";
+  }
+  if (read.nextDate === null && row.nextDate !== null) {
+    return "Its next date cannot be read, so it does not post by itself";
+  }
+  if (read.accountId === null && Predicate.isNotNullish(named.account?.value)) {
+    return "It names an account the book does not have";
+  }
+  if (read.categoryId === null && Predicate.isNotNullish(named.category?.value)) {
+    return "It names a category the book does not have";
+  }
+  const problem = ruleProblem(read.rule);
+  return problem === null ? null : `Its rule cannot be read: ${problem}`;
+};
+
+const storedDay = (stored: number | null) => {
+  const day = stored === null ? null : intToDay(stored);
+  return day !== null && isCalendarDay(day) ? day : null;
+};
+
 export const loadSchedule = (db: Db, row: ScheduleRow): LoadedSchedule => {
   const rule = ruleRow(db, row.ruleId);
   const { conditions, actions } = rule === undefined ? NO_RULE : readableItems(rule);
   const conds = extractScheduleConds(conditions);
+  const nextDate = storedDay(row.nextDate);
+  const date = readableDate(conds.date?.value);
+  const account = findAccount(db, textIn(conds.account));
+  const category = findAccount(db, textIn(setAction(actions, "category")));
+  const accountId = isBalance(account) ? account.id : null;
+  const categoryId = category !== undefined && isCategory(category) ? category.id : null;
+  const named = { rule, date, nextDate, accountId, categoryId };
   return {
     row,
-    nextDate: row.nextDate === null ? null : intToDay(row.nextDate),
+    nextDate,
     conditions,
     actions,
     payeeId: textIn(conds.payee),
-    accountId: textIn(conds.account),
+    accountId,
     amount: conds.amount === null ? null : storedAmountOf(conds.amount),
-    date: isDateValue(conds.date?.value) ? conds.date.value : null,
+    date,
     dateOp: conds.date?.op === "is" ? "is" : "isapprox",
-    categoryId: textIn(setAction(actions, "category")),
+    categoryId,
     notes: textIn(setAction(actions, "notes")),
     entryKnown: rule !== undefined && entryIsKnown(rule, conds.amount, actions),
+    problem: problemOf(row, named, {
+      account: conds.account,
+      category: setAction(actions, "category"),
+    }),
   };
 };
 
@@ -182,7 +234,7 @@ const hasTransaction = (db: Db, schedule: LoadedSchedule): boolean => {
   );
 };
 
-const upcomingOf = (upcomingLength: string | undefined): string => {
+export const upcomingOf = (upcomingLength: string | undefined): string => {
   const value = upcomingLength ?? DEFAULT_UPCOMING_SCHEDULE_DAYS;
   return isUpcomingLength(value) ? value : invalid(`${value} is not an upcoming length`);
 };
@@ -199,11 +251,6 @@ const statusOf = (db: Db, schedule: LoadedSchedule, upcomingLength: string, toda
 const normalized = (date: DateValue): string | Recurrence =>
   isRecurrence(date) ? { ...date, interval: date.interval ?? 1 } : date;
 
-const answeredAmount = (amount: StoredAmount): ScheduleAmount =>
-  // SAFETY: op and value are both readable, but not checked to fit each other: a rule can hold a range under `is`, and the answer shows it as it is stored.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The contract has no form for an op and value that do not fit, and hiding the stored amount would misreport what the schedule posts.
-  amount as ScheduleAmount;
-
 export const toSchedule = (
   db: Db,
   schedule: LoadedSchedule,
@@ -211,7 +258,7 @@ export const toSchedule = (
   today: string = currentDay(),
 ): Schedule => {
   const date = schedule.date ?? schedule.nextDate ?? today;
-  return {
+  const answer = {
     id: schedule.row.id,
     name: schedule.row.name,
     ruleId: schedule.row.ruleId,
@@ -222,7 +269,7 @@ export const toSchedule = (
     payee: nameOf(db, t.payees, schedule.payeeId),
     accountId: schedule.accountId,
     account: nameOf(db, t.accounts, schedule.accountId),
-    amount: schedule.amount === null ? null : answeredAmount(schedule.amount),
+    amount: schedule.amount,
     date: normalized(date),
     dateOp: schedule.dateOp,
     categoryId: schedule.categoryId,
@@ -232,6 +279,7 @@ export const toSchedule = (
       : date,
     status: statusOf(db, schedule, upcomingLength, today),
   };
+  return schedule.problem === null ? answer : { ...answer, unreadable: schedule.problem };
 };
 
 export const listSchedules = (book: Book, input: BookInput<"list_schedules">): Schedule[] => {
@@ -337,10 +385,11 @@ export const setNextDate = (
   const schedule = loadById(db, input.id);
   const conditions = input.conditions ?? schedule.conditions;
   const { date: dateCond } = extractScheduleConds(conditions);
-  if (!isDateValue(dateCond?.value)) {
+  const value = readableDate(dateCond?.value);
+  if (dateCond === null || value === null) {
     return;
   }
-  const date = { op: dateCond.op, value: dateCond.value };
+  const date = { op: dateCond.op, value };
   const next =
     input.advance === true ? dateAfter(date, schedule.nextDate) : getNextDateFrom(date, today);
   if (next !== null && next !== schedule.nextDate) {
@@ -567,7 +616,7 @@ export const advanceSchedules = (
   const result: AdvanceResult = { posted: [], advanced: [], completed: [] };
   const context: AdvanceContext = { db, today, upcomingLength, result };
   const schedules = loadAll(db).filter(
-    (each) => !each.row.completed && !accountClosed(db, each.accountId),
+    (each) => !each.row.completed && each.date !== null && !accountClosed(db, each.accountId),
   );
   for (const schedule of schedules) {
     const status = statusOf(db, schedule, upcomingLength, today);
@@ -695,18 +744,14 @@ const dateValueOf = (input: ScheduleFieldsInput, current: DateValue | null): Dat
   return config;
 };
 
-const boundsOf = (amount: StoredAmount | null) => {
-  if (amount?.op !== "isbetween") {
-    return { low: amount?.value, high: undefined };
-  }
-  return Predicate.isNumber(amount.value)
-    ? { low: undefined, high: undefined }
-    : { low: amount.value.num1, high: amount.value.num2 };
-};
+const boundsOf = (amount: ScheduleAmount | null) =>
+  amount?.op === "isbetween"
+    ? { low: amount.value.num1, high: amount.value.num2 }
+    : { low: amount?.value, high: undefined };
 
 const amountCondition = (
   input: ScheduleFieldsInput,
-  current: StoredAmount | null,
+  current: ScheduleAmount | null,
 ): RuleCondition | null => {
   const op = input.amountOp ?? current?.op ?? "isapprox";
   const { low, high } = boundsOf(current);
@@ -721,8 +766,7 @@ const amountCondition = (
   if (to === undefined) {
     return invalid("Give amountTo with amountOp isbetween");
   }
-  const num1 = Predicate.isNumber(value) ? value : value.num1;
-  return { op, field: "amount", value: { num1, num2: to } };
+  return { op, field: "amount", value: { num1: value, num2: to } };
 };
 
 const checkCategory = (db: Db, id: string) => {

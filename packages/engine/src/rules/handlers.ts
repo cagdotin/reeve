@@ -34,6 +34,7 @@ import { matchingRows } from "./query.ts";
 import type { RegisterMatch } from "./query.ts";
 import { namesId } from "./rule.ts";
 import { fillRuleCategories, pendingCategories } from "./pending.ts";
+import { namedInRule } from "../ledger/rule-references.ts";
 import { receiptAppliedTransactions } from "../receipts/compatibility.ts";
 import { applyActions, contextOf, runRules } from "./run.ts";
 import {
@@ -43,7 +44,9 @@ import {
   insertRule,
   rankedRules,
   refuseMissingNames,
-  entityOf,
+  ruleProblem,
+  ruleRows as storedRules,
+  shownRule,
   storedRule,
   updateRule,
   validRule,
@@ -52,10 +55,21 @@ import type { RuleColumns } from "./store.ts";
 import { changeRow } from "../db/change.ts";
 import { isBalance } from "../ledger/account-row.ts";
 
-const listRules = (book: Book, payee: string | undefined) =>
-  rankedRules(book.db).flatMap(({ rule, entity }) =>
-    payee === undefined || namesId(rule, "payee", payee) ? [entityOf(entity)] : [],
+const listRules = (book: Book, payee: string | undefined) => {
+  const read = rankedRules(book.db).flatMap(({ rule, entity }) =>
+    payee === undefined || namesId(rule, "payee", payee) ? [shownRule(entity)] : [],
   );
+  const skipped = storedRules(book.db).flatMap((row) =>
+    ruleProblem(row) !== null && (payee === undefined || namedInRule(row, "payee").has(payee))
+      ? [shownRule(row)]
+      : [],
+  );
+  return [
+    ...read.filter((rule) => rule.unreadable === undefined),
+    ...read.filter((rule) => rule.unreadable !== undefined),
+    ...skipped,
+  ];
+};
 
 const compiled = (rule: Partial<RuleColumns>) =>
   validRule({ stage: "default", conditionsOp: "and", conditions: [], actions: [], ...rule });
@@ -282,14 +296,15 @@ const categorizeRenamed = (book: Book, rule: StoredRule) =>
 
 const carryOut = (
   book: Book,
-  rule: RuleEntity,
+  saved: RuleEntity,
   recategorizes: boolean,
   was: string | null = null,
 ) => {
+  const rule = storedRule(book.db, saved.id);
   stopLearning(book.db, rule);
   const category = categorySetBy(rule.actions);
   return {
-    ...rule,
+    ...saved,
     recategorized:
       recategorizes && category !== null && category !== was
         ? recategorize(book, rule, category)
@@ -329,7 +344,7 @@ const refuseScheduleChange = (book: Book, before: StoredRule, after: Partial<Sto
 export const ruleHandlers = {
   list_rules: (book, input) => listRules(book, input.payee),
   rule_activity: ruleActivity,
-  get_rule: (book, input) => entityOf(getRuleRow(book.db, input.id)),
+  get_rule: (book, input) => shownRule(getRuleRow(book.db, input.id)),
   create_rule: (book, input) => {
     const { recategorize: wanted = true, ...definition } = input;
     refuseMissingNames(book.db, definition);
@@ -402,7 +417,7 @@ export const ruleHandlers = {
       actions: [{ op: "set", field: "payee", value: input.to }],
     });
     const rule = updatePayeeRenameRule(book.db, input.fromNames, input.to);
-    return { ...rule, categorized: categorizeRenamed(book, rule) };
+    return { ...rule, categorized: categorizeRenamed(book, storedRule(book.db, rule.id)) };
   },
   pending_rule_categories: (book, input) => ({ transactions: pendingCategories(book, input) }),
   apply_rule_categories: (book, input) => ({ categorized: fillRuleCategories(book, input) }),

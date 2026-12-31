@@ -175,6 +175,7 @@ export {
   RuleOverview,
   RuleSetField,
   RuleStage,
+  ScheduledRule,
   SavedRule,
   TransactionRules,
   rules,

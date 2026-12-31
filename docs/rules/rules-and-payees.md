@@ -156,6 +156,27 @@ duplicating the rule drops the link.
 Enforced by: `update_rule` in `packages/engine/src/rules/handlers.ts`,
 `packages/engine/test/rule-activity.test.ts`
 
+## A stored rule or schedule reeve cannot read stops nothing else
+
+A backup of Actual, another version of reeve or a bug can leave one in the book. It is skipped, it
+stays stored as it was, and it can be deleted.
+
+- `rules/store.ts` is the one place that decodes stored rules. Whatever runs rules takes
+  `loadRules`, whatever shows them takes `shownRule`, and whatever looks for a name in them takes
+  `readableItems`. Never read `rules.conditions` or `rules.actions` past it. `readableDate` in
+  `schedules/recurrence.ts` does the same for a schedule's date.
+- A rule says what is wrong in `unreadable`, with what is stored; its own conditions and actions are
+  then empty. `list_rules` puts these last, `rule_activity` gives them apart, and the Rules page
+  warns and offers to delete them. `runs` is true when reeve runs the rule but cannot show it.
+- A schedule says it in its own `unreadable`. With no date reeve can read it has no next date, and
+  nothing posts it. `restore_book` names both kinds.
+- An action whose value cannot be written (a day that is no day, a fraction of a cent) is refused
+  when a rule is saved, and makes a stored rule unreadable.
+
+Enforced by: `packages/engine/test/stored-never-fails.test.ts`,
+`packages/engine/test/rules-stored-shapes.test.ts`,
+`packages/engine/test/schedules-stored-shapes.test.ts`
+
 ## The Rules page
 
 `rule_activity` gives each rule, in run order, its matches in a range, per month over twelve months

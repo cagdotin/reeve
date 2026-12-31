@@ -339,7 +339,13 @@ export const imports = {
         description: "Name of the new book",
       }),
     }),
-    success: Book,
+    success: Schema.Struct({
+      ...Book.fields,
+      unreadable: Schema.Struct({ rules: Schema.Array(Id), schedules: Schema.Array(Id) }).annotate({
+        description:
+          "Rules and schedules the backup holds in a form reeve cannot read. They are kept; list_rules and list_schedules say why.",
+      }),
+    }),
     error: Schema.Union([InvalidRequest, StorageError]),
     http: { method: "POST", path: "/books/restore" },
     cli: { command: ["books", "restore"], description: "Restore a backup as a new book" },

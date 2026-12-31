@@ -11,7 +11,7 @@ import type { Condition } from "./condition.ts";
 import { currentDay } from "./dates.ts";
 import { registerTransactions, rowMatches } from "./query.ts";
 import type { Rule } from "./rule.ts";
-import { categorySetBy, rankedRules, namedValues, entityOf } from "./store.ts";
+import { categorySetBy, namedValues, rankedRules, ruleRows, shownRule } from "./store.ts";
 import type { StoredAction, StoredCondition, StoredRule } from "./types.ts";
 import { idsIn, isList, ruleValueOf } from "./value.ts";
 import type { RuleTransaction, RuleValue } from "./value.ts";
@@ -467,7 +467,7 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
     markActive(months);
     const schedule = schedules.get(entity.id) ?? null;
     return {
-      ...entityOf(entity),
+      ...shownRule(entity),
       position: position + 1,
       schedule,
       everyAccount: accountLimits(rule).length === 0,
@@ -506,7 +506,13 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
   }));
   const suggestions = suggestionsFrom(db, facts, coveredByCategoryRule, categoriesOf, firstMonth);
   return {
-    rules,
+    rules: rules.filter((rule) => rule.unreadable === undefined),
+    unreadable: ruleRows(db).flatMap((row) => {
+      const shown = shownRule(row);
+      return shown.unreadable === undefined
+        ? []
+        : [{ ...shown, schedule: schedules.get(row.id) ?? null }];
+    }),
     summary: {
       active,
       ...totalsOf(isIn),
