@@ -51,6 +51,9 @@ const said = (texts: readonly string[]): readonly RuleCondition[] =>
 
 const withConditions = (...list: RuleActivity["conditions"]) => rule("a", { conditions: list });
 
+const listed = (field: RuleCondition["field"], ...value: string[]) =>
+  conditionClause({ field, op: "oneOf", value }, names, format).value;
+
 describe("a rule in words", () => {
   it("reads as one sentence with names and money", () => {
     expect(
@@ -122,6 +125,21 @@ describe("a rule in words", () => {
     expect(conditionClause({ field: "payee", op: "is", value: "gone" }, names, format).value).toBe(
       "(deleted)",
     );
+  });
+
+  it.each(["contains", "doesNotContain", "matches"] as const)(
+    "shows the text that %s looks for in a name, not an id it cannot name",
+    (op) => {
+      const texts = (["payee", "category", "category_group", "account"] as const).map(
+        (field) => conditionClause({ field, op, value: "Grocer" }, names, format).value,
+      );
+      expect(texts).toEqual(["Grocer", "Grocer", "Grocer", "Grocer"]);
+    },
+  );
+
+  it("shows the names of the ids that oneOf lists, and the text of a field that holds text", () => {
+    expect(listed("payee", "grocer", "cafe")).toBe("Corner Grocer, Cafe");
+    expect(listed("imported_payee", "SHOP 1", "SHOP 2")).toBe("SHOP 1, SHOP 2");
   });
 });
 

@@ -179,11 +179,14 @@ export const isText = Schema.is(Schema.String);
 
 const isRuleValue = Schema.is(Schema.Json);
 
+const NAME_TEXT_OPS: ReadonlySet<RuleOp> = new Set(["contains", "doesNotContain", "matches"]);
+
 export const describeValue = (
   field: string,
   value: RuleValue,
   names: Names,
   format: (amount: number) => string,
+  op?: RuleOp,
 ): string => {
   if (value === null || value === undefined) {
     return "nothing";
@@ -201,7 +204,8 @@ export const describeValue = (
   if (kind === "amount" && isAmount(value)) {
     return format(value);
   }
-  return kind === "id" && isText(value)
+  const looksInNames = op !== undefined && NAME_TEXT_OPS.has(op);
+  return kind === "id" && isText(value) && !looksInNames
     ? (namesFor(field, names)?.get(value) ?? "(deleted)")
     : String(value);
 };

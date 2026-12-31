@@ -47,7 +47,7 @@ export const conditionText = (
   const lead = `${fieldLabel(field)} ${OP_LABELS[op]}`;
   return valueArity(op) === "none"
     ? lead
-    : `${lead} ${describeValue(field, ruleValue(condition), names, format)}`;
+    : `${lead} ${describeValue(field, ruleValue(condition), names, format, op)}`;
 };
 
 interface KeyedCondition {

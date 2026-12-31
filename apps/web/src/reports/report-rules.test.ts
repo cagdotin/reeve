@@ -40,6 +40,11 @@ describe("a report's conditions", () => {
     assert.strictEqual(text(withOp(account, "onBudget")), "Account is on budget");
   });
 
+  it("show the text looked for in a name, not a deleted id", () => {
+    const found = { field: "payee", op: "contains", value: "Grocer" } as const;
+    assert.strictEqual(text(found), "Payee contains Grocer");
+  });
+
   it("get their own keys even when two are alike", () => {
     const keys = keyedConditions([BLANK_CONDITION, BLANK_CONDITION]).map(({ key }) => key);
     assert.lengthOf(new Set(keys), 2);

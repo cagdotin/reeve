@@ -22,7 +22,7 @@ export const conditionClause = (
   value:
     valueArity(condition.op) === "none"
       ? ""
-      : describeValue(condition.field, ruleValue(condition), names, format),
+      : describeValue(condition.field, ruleValue(condition), names, format, condition.op),
 });
 
 const SPLIT_METHODS = {
