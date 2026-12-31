@@ -18,6 +18,7 @@ import { Schema } from "effect";
 export {
   AccountScopeFields,
   BookField,
+  DEFAULT_BOOK,
   CLI_ANNOTATION,
   CliField,
   FileSuccess,

@@ -68,7 +68,6 @@ const destinations: readonly Destination[] = [
       {
         ...page("/reports", "Reports", ChartColumn, "all reports library charts"),
         nested: true,
-        resumes: true,
         hotkey: "r",
       },
     ],

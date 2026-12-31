@@ -50,7 +50,7 @@ import { CustomTable } from "./graphs/CustomTable.ts";
 import { MissingReportAlert } from "./MissingReportAlert.ts";
 import { pickFrom } from "./pick-from.ts";
 import { Figures, HEADLINE, MoneyFigure } from "./report-parts.ts";
-import { ReportSelector } from "./ReportSelector.ts";
+import { ReportName } from "./ReportName.ts";
 import { ScopeAlert } from "./scope-alert.ts";
 import { SaveCustomReport } from "./SaveCustomReport.ts";
 
@@ -179,7 +179,7 @@ const CustomReportBuilder = Html.component({
     const name = saved?.name ?? "New custom report";
     return Page(h, {
       title: name,
-      context: ReportSelector(h, { props: { name, route } }),
+      context: ReportName(h, name),
       actions: SaveCustomReport(h, { props: { route, saved, dirty, settings, scope } }),
       children: [
         missing ? MissingReportAlert(h) : null,
@@ -275,7 +275,7 @@ export const CustomReportPage = Html.component({
       onNone: () =>
         Page(h, {
           title: TITLE,
-          context: ReportSelector(h, { props: { name: TITLE, route } }),
+          context: ReportName(h, TITLE),
           actions: Button(h, { variant: "ghost", disabled: true }).children(
             "Save",
             Icon(h, ChevronDown),

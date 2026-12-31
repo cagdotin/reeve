@@ -1,7 +1,6 @@
 import type { Tag } from "@reeve/contract/catalog";
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
 import { ageTicks, TARGET_AGE } from "./age.ts";
 import { readNumber, writtenNumber } from "./assumptions.ts";
@@ -15,7 +14,7 @@ import {
   withValue,
 } from "./conditions.ts";
 import { summaryInput } from "./inputs.ts";
-import { reportAt, reportChoices } from "./report-choices.ts";
+import { savedEntries } from "./library.ts";
 import { layerRange, layersOf } from "./sankey.ts";
 import { newReportName, saveConsequence } from "./saving.ts";
 import { summaryText } from "./summary.ts";
@@ -130,7 +129,7 @@ describe("a report's figures", () => {
   });
 });
 
-describe("the report selector", () => {
+describe("the saved reports", () => {
   const saved = [
     {
       id: "r2",
@@ -146,16 +145,15 @@ describe("the report selector", () => {
     { id: "r3", name: "Broken", createdAt: 0, availability: "unsupported" },
   ] as const;
 
-  it("marks the saved report the address opens, whatever is explored", () => {
-    const route = AppRoute.ReportSpending({
-      search: { report: "r2", explore: { mode: "budget" } },
-    });
-    const choice = reportChoices(saved).find(({ value }) => value === reportAt(route));
-    assert.deepInclude(choice, { label: "Rent", group: "Saved reports", hint: "Spending" });
-    assert.strictEqual(reportAt(AppRoute.ReportTags()), "/reports/tags");
-  });
-  it("leaves out what cannot be opened", () => {
-    assert.isFalse(reportChoices(saved).some(({ label }) => label === "Broken"));
+  const EXPECTED = [
+    { about: "Saved from Spending", label: "Rent", to: "/reports/spending?report=r2" },
+  ];
+
+  it("are listed by name, say what they were saved from, and leave out what cannot be opened", () => {
+    assert.deepStrictEqual(
+      savedEntries(saved).map(({ about, label, to }) => ({ about, label, to })),
+      EXPECTED,
+    );
   });
 });
 

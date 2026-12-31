@@ -38,7 +38,7 @@ const MatchedRow = <M>(h: Html.H<M>, book: Book, row: RegisterRow) =>
       h.span
         .class("flex items-baseline gap-2")
         .children(
-          h.span.class("min-w-0 flex-1 truncate text-[13px]").children(row.payee ?? "No payee"),
+          h.span.class("min-w-0 flex-1 truncate text-sm").children(row.payee ?? "No payee"),
           SignedMoney(h, book, row.amount),
         ),
       h.span
@@ -67,7 +67,7 @@ export const MatchPreview = <M>(h: Html.H<M>, options: MatchPreviewOptions) => {
     .attrs({ "aria-label": "What this rule matches", "aria-live": "polite" })
     .children(
       h.div
-        .class("grid gap-1 text-[13px]")
+        .class("grid gap-1 text-sm")
         .children(
           headline(),
           here === null || total === null || total === 0

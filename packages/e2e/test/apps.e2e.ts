@@ -830,7 +830,9 @@ test("the pill lands on its tab at once when the page moves to another destinati
   await expectVisible(tabs.getByRole("link", { name: "Schedules" }));
 });
 
-test("a report keeps Home's tabs with Reports current, and no arrow back", async ({ app }) => {
+test("a report keeps Home's tabs with Reports current, and a link back to All reports", async ({
+  app,
+}) => {
   const { page } = app;
   await page.goto(`${app.url}/reports`);
   const tabs = page.getByRole("navigation", { name: "Section" });
@@ -841,7 +843,9 @@ test("a report keeps Home's tabs with Reports current, and no arrow back", async
   await expectText(bar.getByRole("heading", { level: 1 }), "Tags");
   await expectText(tabs.locator('[aria-current="page"]'), "Reports");
   await expectCount(bar.getByRole("button", { name: "Back", exact: true }), 0);
-  await expectVisible(bar.getByRole("combobox", { name: "Report: Tags" }));
+  await bar.getByRole("link", { name: "All reports" }).click();
+  await page.waitForURL(`${app.url}/reports`);
+  await expectCount(bar.getByRole("link", { name: "All reports" }), 0);
 });
 
 test("the window's drag regions stand down while a menu hangs over them", async ({ app }) => {

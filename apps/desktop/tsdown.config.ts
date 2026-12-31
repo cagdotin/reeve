@@ -1,3 +1,4 @@
+import { CONTRACT, VERSION } from "@reeve/engine";
 import { defineConfig } from "tsdown";
 import type { UserConfig } from "tsdown";
 
@@ -9,6 +10,10 @@ const bundle = (entry: Readonly<Record<string, string>>, format: "esm" | "cjs"):
   outDir: "dist",
   dts: false,
   clean: false,
+  define: {
+    "process.env.REEVE_BUILD": JSON.stringify(VERSION),
+    "process.env.REEVE_CONTRACT": JSON.stringify(CONTRACT),
+  },
   deps: { neverBundle: ["electron"], alwaysBundle: [/^(?!electron$)/u], onlyBundle: false },
 });
 

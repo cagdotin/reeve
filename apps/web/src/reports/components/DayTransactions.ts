@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { X } from "@reeve/ui/icons";
+import { surfaceClass } from "@reeve/ui/surface";
 import { inBook } from "#api/book-data";
 import { ListTransactions } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
@@ -38,7 +39,7 @@ export const DayTransactions = Html.component({
   update: ($) => $.emit(DayTransactionsEvents.Closed()),
   view: (h) => {
     const { book } = h.reads;
-    return h.div.class("rounded-xl border").children(
+    return h.div.class(surfaceClass("card")).children(
       h.div
         .class("flex h-9 items-center border-b px-3 text-sm font-medium")
         .children(
@@ -55,7 +56,7 @@ export const DayTransactions = Html.component({
               rows.map((row) =>
                 h.div
                   .key(row.postingId)
-                  .class("flex h-8 items-center gap-3 border-b px-3 text-[13px] last:border-b-0")
+                  .class("flex h-8 items-center gap-3 border-b px-3 text-sm last:border-b-0")
                   .children(
                     h.span.class("w-40 truncate").children(row.payee ?? "—"),
                     h.span.class("w-32 truncate text-muted-foreground").children(row.accountName),

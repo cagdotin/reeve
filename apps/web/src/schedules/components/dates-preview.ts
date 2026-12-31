@@ -1,5 +1,6 @@
 import type { Book } from "@reeve/contract";
 import type { Html } from "effect/ui/html";
+import { Badge } from "@reeve/ui/badge";
 import { day, money, parseMoney } from "#books/format";
 import { weekdayDay } from "../days.ts";
 import { monthlyCost } from "../form.ts";
@@ -32,9 +33,12 @@ const Recurring = <M>(h: Html.H<M>, { book, fields, preview }: DatesPreviewOptio
         (preview?.dates ?? []).map((date) =>
           h.li
             .key(date)
-            .class("rounded-md border bg-background px-1.5 py-0.5 tabular-nums")
-            .attr("title", day(book, date))
-            .children(weekdayDay(date)),
+            .class("flex")
+            .children(
+              Badge(h, { variant: "outline", class: "px-1.5 font-normal tabular-nums" })
+                .attr("title", day(book, date))
+                .children(weekdayDay(date)),
+            ),
         ),
         preview?.dates.length === 0
           ? h.li.class("text-muted-foreground").children("No more dates: it has ended.")

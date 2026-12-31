@@ -20,6 +20,7 @@ import {
 } from "@reeve/ui/icons";
 import { Input, inputClass } from "@reeve/ui/input";
 import { Menu } from "@reeve/ui/menu";
+import { surfaceClass } from "@reeve/ui/surface";
 import { ofBook, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import {
@@ -181,7 +182,7 @@ const NewCategory = ItemCategoriesDefinition.fragment(
           ? null
           : h.span
               .class(
-                "inline-flex h-8 items-center gap-1 rounded-lg border border-input bg-popover ps-2.5 pe-1 text-sm dark:bg-input/32",
+                surfaceClass("control", "inline-flex h-8 items-center gap-1 ps-2.5 pe-1 text-sm"),
               )
               .children(
                 `Inside ${parent.name}`,
@@ -273,7 +274,7 @@ export const ItemCategoriesDialog = ItemCategoriesDefinition.make({
         "What things are (Dairy, Produce, Cleaning), apart from budget categories. A line takes the budget category of its nearest item category up the tree.",
       onClose: ItemCategoriesMessage.Closed(),
       children: [
-        h.div.class("overflow-hidden rounded-lg border").children(
+        h.div.class(surfaceClass("inset", "overflow-hidden")).children(
           categories.map((category) => Row(h, category, { categories, groups })),
           categories.length === 0
             ? h.p

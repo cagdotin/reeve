@@ -183,7 +183,7 @@ export const LineRow = LineRowDefinition.make({
     const differs =
       mismatch === null ? "" : `Differs from quantity × price by ${money(book, mismatch)}`;
     return h.fieldset
-      .class("group/line min-w-0 border-b px-1.5 py-1 hover:bg-muted/30")
+      .class("group/line min-w-0 border-b px-1.5 py-1 hover:bg-row-hover")
       .attr("aria-label", line.text === "" ? "Line" : line.text)
       .children(
         h.div.class("flex items-center gap-1 max-md:flex-wrap").children(

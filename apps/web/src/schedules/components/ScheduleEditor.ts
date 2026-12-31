@@ -7,6 +7,7 @@ import { Button } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { Label } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
+import { surfaceClass } from "@reeve/ui/surface";
 import { allOfBook, ofBook, writeAt, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
 import {
@@ -141,7 +142,7 @@ export const ScheduleEditor = ScheduleEditorDefinition.make({
                 value: fields.name,
                 onUpdate: (name) => line.onChange({ name }),
               }),
-              h.div.class("grid gap-2.5 rounded-lg border p-3").children(
+              h.div.class(surfaceClass("inset", "grid gap-2.5 p-3")).children(
                 AmountLine(h, line),
                 AccountLine(h, {
                   ...line,

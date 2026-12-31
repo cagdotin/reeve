@@ -2,6 +2,8 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import * as fc from "fast-check";
 import { DateTime, Effect, FileSystem, Layer, Path, Schema } from "effect";
 import type { Context, Scope } from "effect";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- a page of a book is overwritten in place, which FileSystem has no call for.
+import { closeSync, openSync, writeSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { BudgetMonth } from "@reeve/contract";
 import { catalog } from "@reeve/contract/catalog";
@@ -9,6 +11,7 @@ import type { OperationName } from "@reeve/contract/catalog";
 import type { Input, Output } from "@reeve/contract/operations";
 import { assert } from "vitest";
 import { Books } from "../src/books.ts";
+import { rowReader } from "../src/db/rows.ts";
 import { runOperation } from "../src/operations.ts";
 
 export const writeOlderRule = (file: string, rule: string, actions: readonly unknown[]) => {
@@ -21,6 +24,23 @@ export const writeDoubledPayee = (file: string, id: string, name: string) => {
   const client = new DatabaseSync(file);
   client.prepare("INSERT INTO payees (id, name) VALUES (?, ?)").run(id, name);
   client.close();
+};
+
+const RootPage = rowReader(Schema.Struct({ rootpage: Schema.Finite, page_size: Schema.Finite }));
+
+export const damageTable = ({ file }: { readonly file: string }, table: string) => {
+  const client = new DatabaseSync(file);
+  client.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  const { rootpage, page_size: size } = RootPage.one(
+    client.prepare(
+      "SELECT rootpage, page_size FROM sqlite_master, pragma_page_size WHERE type = 'table' AND name = ?",
+    ),
+    table,
+  );
+  client.close();
+  const descriptor = openSync(file, "r+");
+  writeSync(descriptor, Buffer.alloc(size, 0xff), 0, size, (rootpage - 1) * size);
+  closeSync(descriptor);
 };
 
 export const present = <A>(value: A): NonNullable<A> => {

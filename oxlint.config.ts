@@ -12,6 +12,8 @@ const onlyThroughTheKit = {
     "The app draws the kit through @reeve/ui, so every control looks the same: add or extend a wrapper there.",
 };
 
+const drawnIllustrations = ["apps/web/src/settings/components/objects.ts"];
+
 export default defineConfig({
   extends: [core],
   categories: {
@@ -45,6 +47,7 @@ export default defineConfig({
       name: "rat-stack-patterns",
       specifier: "./tools/oxlint/fence/oxlint-plugin-patterns.ts",
     },
+    { name: "look", specifier: "./tools/oxlint/fence/oxlint-plugin-look.ts" },
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
     { name: "landmines", specifier: "./tools/oxlint/landmines/index.ts" },
     {
@@ -139,6 +142,17 @@ export default defineConfig({
       rules: {
         "rat-stack-patterns/effect-ui-view-boundaries": "error",
         "unicorn/filename-case": ["error", { cases: { kebabCase: true, pascalCase: true } }],
+      },
+    },
+    {
+      files: ["apps/web/src/**"],
+      excludeFiles: drawnIllustrations,
+      rules: {
+        "look/shared-buttons": "error",
+        "look/shared-hover": "error",
+        "look/shared-surfaces": "error",
+        "look/token-colors": "error",
+        "look/type-scale": "error",
       },
     },
     {

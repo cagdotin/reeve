@@ -70,7 +70,7 @@ export const SelectionBar = Html.component({
       return TableToolbar(h).children(h.slots.filters);
     }
     return TableToolbar(h).children(
-      h.span.class("px-2 text-[13px] font-medium").children(`${ids.length} selected`),
+      h.span.class("px-2 text-sm font-medium").children(`${ids.length} selected`),
       Button(h, { variant: "ghost" })
         .on("click", SelectionBarMessage.ClickedCategorize())
         .children(Icon(h, Tag), "Categorize"),

@@ -78,7 +78,7 @@ export const EntryDetails = Html.component({
         ]),
         transaction === null
           ? null
-          : h.table.class("w-full text-[13px]").children(
+          : h.table.class("w-full text-sm").children(
               h.caption
                 .class("pb-1.5 text-start text-xs text-muted-foreground")
                 .children("Postings"),

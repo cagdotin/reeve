@@ -92,6 +92,8 @@ interface DialogOptions<M, C extends View.Children<M>, F extends View.Children<M
   readonly panelClass?: string;
   readonly onClose: M;
   readonly onSubmit?: M;
+  readonly bar?: View.Content<M>;
+  readonly panelKey?: string;
   readonly children?: C;
   readonly footer?: F;
   readonly leave?: string | null;
@@ -114,14 +116,17 @@ export const Dialog = <M, C extends View.Children<M> = [], F extends View.Childr
             ? null
             : dialog.description(h.p.class(DESCRIPTION)).children(options.description),
         ),
+      options.bar ?? null,
       options.children === undefined
         ? null
-        : ScrollArea(h, { class: "h-auto", contain: true, fade: true }).children(
-            h.div
-              .class(cn("p-6 pt-1", options.panelClass))
-              .attr("data-slot", "dialog-panel")
-              .children(options.children),
-          ),
+        : ScrollArea(h, { class: "h-auto", contain: true, fade: true })
+            .key(options.panelKey ?? "panel")
+            .children(
+              h.div
+                .class(cn("p-6 pt-1", options.panelClass))
+                .attr("data-slot", "dialog-panel")
+                .children(options.children),
+            ),
       options.footer === undefined && options.leave === undefined
         ? null
         : h.div

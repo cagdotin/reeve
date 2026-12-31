@@ -67,16 +67,67 @@ SQLite file, as in Actual.
   gets none: it opens one around each write so no HTTP call holds the lock. Two processes on one
   book take turns through SQLite's lock.
 - A backup is a consistent copy of the file (`export_book`); `restore_book` opens it as a new book.
-  Deleting a book removes the file and its `-wal` and `-shm` siblings.
+  `writeCheckedCopy` (`engine/src/db/copy.ts`) writes every copy of a book: it runs SQLite's
+  integrity check on the copy and flushes it to disk. `export_book` writes the copy and its photos
+  into a folder beside the target and moves them into place last, so a failure leaves the old
+  backup. It refuses a path inside the home and a database with a journal beside it.
+  Killed between those moves, it leaves the replaced photos in `<path>.partial-*/replaced-receipts`,
+  and `restore_book` refuses that backup with what to do. The next export to that path that
+  succeeds moves them on to `<path>.interrupted-*`. Deleting a book removes the file and its
+  `-wal`, `-shm`, `-opened` and `-opened.lock` siblings.
+- reeve backs a book up by itself into `<home>/backups/<id>/` (`engine/src/backups.ts`): a `daily`
+  copy on the first open of a local calendar day, checked hourly while the book stays open, one for
+  each of the latest 7 days kept, and a `before-update` copy before a migration, 5 kept. A copy
+  equal to the latest is not kept twice. Rotation removes only files with reeve's own names, and only
+  after the new copy passed its check. A copy dated after now, from a clock that ran ahead, does not
+  count and is not removed. The copies hold no receipt photos.
+- Rotation also keeps the newest copy with the most balanced transactions, and the one with the most
+  accounts, as long as the book has fewer, so a copy from before a loss stays until the book has
+  regrown. `backupProblem` tells it when the book has under half.
+- While `problemsOf` finds something in a book, reeve still copies it but deletes no older copy.
+  Either warning is written to `warning.txt` beside the copies, so every process tells it, and is
+  checked again on each open.
+- Deleting a book leaves its copies, and `check_book` lists them for its id. A new book never takes
+  the id of a folder in `backups/`, so it is not judged by another book's copies.
+- Without a `before-update` copy no migration runs: the book stays as it was and opening it says why.
+  A failed `daily` copy does not stop the book: it is logged and told as `backupProblem` in
+  `list_books`, `check_book` and Settings, as the reason above is.
+- A book with a migration this reeve does not know is refused before anything is written to it. The
+  three `ABANDONED_MIGRATIONS` in `db/open.ts` are accepted: an experiment added them to real books
+  and never landed. reeve leaves their table `steward_proposals` alone. Backups and exports carry
+  it; `restore_book` copies only the tables reeve has.
+- `check_book` (`engine/src/integrity.ts`) reports damage and unbalanced transactions, and lists the
+  automatic backups. It answers for a book that cannot be opened too.
+- `Books` keeps a book's connection and compares its file with the one on disk before each
+  operation. When another process deleted or replaced the file, it closes that connection and opens
+  the file that is there now, so no write lands in a deleted file.
+- SQLite replays a `-wal` into whatever file it lies beside. Opening a book writes the identity of
+  the file and its `-wal` to `<id>.sqlite-opened` (`engine/src/book-files.ts`). When that `-wal` is
+  still there and the file is another one, `Books` moves the `-wal` and `-shm` to
+  `*.replaced-<time>` and logs it. Any other `-wal` belongs to the book and stays. Never delete one.
+- Creating, opening and deleting a book file happen inside `whileLocked`, an exclusive lock between
+  processes on `<id>.sqlite-opened.lock`. Look at a `-wal` only inside it: another process may
+  already have made the one that is there. A lock not free within 10 s fails and says so.
+- To bring a backup back, use `restore_book`, which makes a new book. Never copy or move a file over
+  `books/<id>.sqlite`: a move is caught as above, but a copy into the same file (`cp`) cannot be
+  told from the book's own writes and corrupts it.
+- A new book is made under another name and linked into place, so a book file of 0 bytes is always a
+  damaged one. `Books` refuses it and never starts it afresh.
+- One book never stops another. `list_books` lists a book that cannot be opened with its `problem`,
+  and the hourly schedule run and automatic bank sync handle each book on its own, log a failure
+  and go on. A `StorageError` from opening a book says why in its message.
 
 ## Undo records the reverse SQL of every write
 
 reeve has many write paths, and a hand-written inverse for each would be large and easy to get
 wrong. So triggers do it, after the SQLite documentation's undo/redo technique.
 
-- `installUndoTriggers` makes insert, update and delete triggers on every table in `UNDONE_TABLES`
-  that write the reversing SQL into `undo_log` while `undo_state.active` is set. They are rebuilt
-  at each open from the tables' current columns, so a migration never leaves one stale.
+- `undoTriggers` (`engine/src/db/open.ts`) makes insert, update and delete triggers on every table in `UNDONE_TABLES`
+  that write the reversing SQL into `undo_log` while `undo_state.active` is set. An open compares
+  them with what the tables' current columns ask for and rebuilds them only when they differ.
+- An open changes the schema in one `BEGIN IMMEDIATE` transaction: pending migrations and the
+  triggers together. Another process never writes to a book whose triggers are half there.
+- Undo picks its step inside its own transaction, so two undos at once reverse two steps.
 - Each write operation is one undo step; a new step clears the redo stack; undo keeps 100 steps
   (`UNDO_DEPTH`). `undo` and `redo` are operations.
 - Never hand-write an inverse for an operation.
@@ -197,23 +248,31 @@ listens to.
 
 - `startServer` writes `<home>/server.json` (`{ url, pid, version }`, `ServerInfo`) once it
   listens, through a temporary file and a rename, and on close removes it only if it still names
-  this server. `version` is `VERSION` from `@reeve/contract/api`.
+  this server. `version` is `VERSION` from `@reeve/engine`: the package version and a hash
+  of the Node packages' sources (`engine/src/build.ts`), to show and to diagnose with.
+- `/api/health` also names the server's `contract`: `CONTRACT` from `@reeve/engine`, a hash of the
+  sources and `package.json` of `@reeve/contract`. Everything a client and a server send each other
+  is defined there, so a client refuses a server only when that differs, and the CLI and the MCP
+  tools of a checkout keep working with an app started before a commit that left it alone. Put
+  anything new that crosses the wire in the contract. A process that opens a book itself is stopped
+  by the book's migrations instead.
+- The desktop bundles get both at build time, as `REEVE_BUILD` and `REEVE_CONTRACT`.
 - Only servers write `server.json`. A client never deletes it; the next server overwrites a stale
   one.
 - `connect({ home })` in `@reeve/client` picks where each call runs:
 
-| `server.json`                                               | The call                                                              |
-| ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| absent, or names a pid that is not running                  | runs on the engine in this process                                    |
-| names a running pid, and the connection to `url` is refused | runs on the engine in this process                                    |
-| `/api/health` answers with this version and `operations`    | goes to the server over HTTP                                          |
-| `/api/health` answers with this version but no `operations` | runs on the engine in this process                                    |
-| `/api/health` answers with another version                  | fails with `ServerMismatch`, which says to restart or stop the server |
-| no answer within 2 s, or an answer reeve does not send      | fails with `ServerUnavailable`, which names the url and pid           |
-| the file does not read as `ServerInfo`                      | fails with `StorageError` naming the file                             |
+| `server.json`                                                | The call                                                              |
+| ------------------------------------------------------------ | --------------------------------------------------------------------- |
+| absent, or names a pid that is not running                   | runs on the engine in this process                                    |
+| names a running pid, and the connection to `url` is refused  | runs on the engine in this process                                    |
+| `/api/health` answers with this contract and `operations`    | goes to the server over HTTP                                          |
+| `/api/health` answers with this contract but no `operations` | runs on the engine in this process                                    |
+| `/api/health` answers with another contract or none          | fails with `ServerMismatch`, which says to restart or stop the server |
+| no answer within 2 s, or an answer reeve does not send       | fails with `ServerUnavailable`, which names the url and pid           |
+| the file does not read as `ServerInfo`                       | fails with `StorageError` naming the file                             |
 
-A dead pid or a refused connection proves no server is there. A server that hangs or runs another
-version is still there, so the client reports it instead of writing behind it.
+A dead pid or a refused connection proves no server is there. A server that hangs or has another
+contract is still there, so the client reports it instead of writing behind it.
 
 - A connection probes a server once per url and pid, then trusts it. A long-running `reeve mcp`
   follows a server that starts or stops.

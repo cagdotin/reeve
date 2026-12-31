@@ -4,7 +4,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { indent } from "@reeve/ui/choice";
 import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { ofBook, writeTo } from "#api/book-data";
@@ -174,12 +174,8 @@ export const SpendingReport = Html.component({
     ) =>
       amount === 0
         ? Amount(h, book, amount)
-        : h.button
-            .class(
-              "cursor-pointer rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
-            )
+        : Pressable(h, "name")
             .attrs({
-              type: "button",
               "aria-label": `${category.name}, ${monthLabel(month)}, ${money(book, amount)}, show transactions`,
             })
             .on(

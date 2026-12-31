@@ -5,14 +5,14 @@ import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ItemCategory, ReceiptUnit } from "@reeve/contract/catalog";
 import type { ProductSuggestion } from "@reeve/contract/catalog";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { cn } from "@reeve/ui/cn";
 import { Label } from "@reeve/ui/field";
 import { Icon } from "@reeve/ui/icon";
 import type { IconData } from "@reeve/ui/icon";
 import { Box, Plus, Sparkles, X } from "@reeve/ui/icons";
-import { TextInput } from "@reeve/ui/input";
+import { cellClass, TextInput } from "@reeve/ui/input";
 import { ControlledPopover } from "@reeve/ui/popover";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { inBook, writeTo } from "#api/book-data";
@@ -101,11 +101,11 @@ const Option = (
   onPick: Message,
   children: View.Children<Message, never>,
 ) =>
-  h.button
-    .class(
-      "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] outline-none hover:bg-accent focus-visible:bg-accent",
-    )
-    .attr("type", "button")
+  Pressable(
+    h,
+    "bare",
+    "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent",
+  )
     .on("click", onPick)
     .children(Icon(h, icon, "size-3.5 text-muted-foreground"), ...children);
 
@@ -114,7 +114,7 @@ const Suggestions = ProductPickerDefinition.fragment((h) => {
   const each = AsyncResult.getOrElse(suggestions, () => []);
   return h.div.class("contents").children(
     h.p
-      .class("px-2 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground")
+      .class("px-2 pt-1 pb-0.5 text-2xs font-medium text-muted-foreground")
       .children(`Suggestions for “${h.props.line.text}”`),
     each.map(({ product, productId, reason, score }) =>
       h.div
@@ -124,7 +124,7 @@ const Suggestions = ProductPickerDefinition.fragment((h) => {
           Option(h, Sparkles, ProductPickerMessage.PickedProduct({ product: productId }), [
             h.span.class("min-w-0 flex-1 truncate").children(product),
             h.span
-              .class("text-[11px] text-muted-foreground")
+              .class("text-2xs text-muted-foreground")
               .children(`${REASONS[reason]} · ${Math.round(score * 100)}%`),
           ]),
           Button(h, { size: "icon", variant: "ghost" })
@@ -263,13 +263,14 @@ export const ProductPicker = ProductPickerDefinition.make({
       onClose: ProductPickerMessage.Closed(),
       trigger: (trigger) =>
         trigger({
-          element: h.button
-            .class(
-              cn(
-                "flex h-7 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-1.5 text-left text-xs hover:border-input",
-                product === null && "text-muted-foreground",
-              ),
-            )
+          element: Pressable(
+            h,
+            "bare",
+            cn(
+              cellClass("flex items-center gap-1.5 text-left text-xs"),
+              product === null && "text-muted-foreground",
+            ),
+          )
             .attr("aria-label", product === null ? "Assign a product" : `Product: ${product}`)
             .children(
               Icon(h, Box, "size-3.5 shrink-0 opacity-60"),

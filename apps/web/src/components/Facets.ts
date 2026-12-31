@@ -1,10 +1,11 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ListFilter, X } from "@reeve/ui/icons";
 import { Popover } from "@reeve/ui/popover";
+import { surfaceClass } from "@reeve/ui/surface";
 import {
   chosen,
   FacetGroupSchema,
@@ -70,7 +71,7 @@ export const Facets = Html.component({
                 ? null
                 : h.span
                     .class(
-                      "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] text-primary-foreground tabular-nums",
+                      "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs text-primary-foreground tabular-nums",
                     )
                     .children(String(total)),
             ),
@@ -86,17 +87,17 @@ export const Facets = Html.component({
         h.span
           .key(group.id)
           .class(
-            `${ENTERS} inline-flex h-8 max-w-72 items-center gap-1 rounded-lg border border-input bg-popover ps-2.5 pe-1 text-sm shadow-xs/5 not-dark:bg-clip-padding dark:bg-input/32`,
+            surfaceClass(
+              "control",
+              `${ENTERS} inline-flex h-8 max-w-72 items-center gap-1 ps-2.5 pe-1 text-sm`,
+            ),
           )
           .attr("title", labels.join(", "))
           .children(
             h.span.class("shrink-0 text-muted-foreground").children(`${group.label}:`),
             h.span.class("truncate font-medium").children(summaryOf(labels)),
-            h.button
-              .class(
-                "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-              )
-              .attrs({ type: "button", "aria-label": `Remove the ${group.label} filter` })
+            Pressable(h, "icon", "size-6")
+              .attrs({ "aria-label": `Remove the ${group.label} filter` })
               .on("click", FacetsMessage.Changed({ group: group.id, values: [] }))
               .children(Icon(h, X, "size-3.5")),
           ),

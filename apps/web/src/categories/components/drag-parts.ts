@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { GripVertical } from "@reeve/ui/icons";
@@ -16,15 +17,15 @@ interface DragHandleOptions {
 export const DragHandle = <M>(h: Html.H<M>, { describedBy, movable, name }: DragHandleOptions) => {
   const grip = Icon(h, GripVertical, "size-3.5 shrink-0");
   return movable
-    ? h.button
-        .class(
-          cn(
-            GRIP,
-            "cursor-grab touch-none opacity-0 outline-none group-hover/row:opacity-100 max-md:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
-          ),
-        )
+    ? Pressable(
+        h,
+        "bare",
+        cn(
+          GRIP,
+          "cursor-grab touch-none opacity-0 group-hover/row:opacity-100 max-md:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing",
+        ),
+      )
         .attrs({
-          type: "button",
           "aria-label": `Move ${name}`,
           "aria-roledescription": "draggable",
           "aria-describedby": describedBy,

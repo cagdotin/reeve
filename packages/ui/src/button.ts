@@ -66,3 +66,17 @@ export const Button = <M>(h: Html.H<M>, options: ButtonOptions = {}) => {
 
 export const ButtonLink = <M>(h: Html.H<M>, href: string, look: ButtonLook = {}) =>
   h.a.class(buttonClass(look)).attrs({ href, "data-slot": "button" });
+
+const PRESSABLE = {
+  bare: "",
+  icon: "flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
+  name: "rounded-sm text-start underline-offset-2 hover:underline",
+  row: "flex w-full items-center text-start hover:bg-row-hover focus-visible:bg-row-hover focus-visible:ring-inset",
+};
+
+export const Pressable = <M>(h: Html.H<M>, look: keyof typeof PRESSABLE, className?: string) =>
+  h.button
+    .class(
+      cn("outline-none focus-visible:ring-2 focus-visible:ring-ring", PRESSABLE[look], className),
+    )
+    .attr("type", "button");

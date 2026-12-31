@@ -54,12 +54,12 @@ engine would take the window down, and a second server would start beside a runn
 At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applies `findServer(home)`
 ([boundaries](boundaries.md#clients-find-the-server-through-serverjson)):
 
-| `server.json`                                                      | The app                                                  |
-| ------------------------------------------------------------------ | -------------------------------------------------------- |
-| absent, a dead pid, or a refused connection                        | spawns a server child                                    |
-| names a server that answers `/api/health` with this version        | attaches to it, and never stops it                       |
-| names a server of another version, one that hangs or answers wrong | shows the problem in the window, with Try Again and Quit |
-| does not read as `ServerInfo`                                      | shows the problem in the window, with Try Again and Quit |
+| `server.json`                                                         | The app                                                  |
+| --------------------------------------------------------------------- | -------------------------------------------------------- |
+| absent, a dead pid, or a refused connection                           | spawns a server child                                    |
+| names a server that answers `/api/health` with this contract          | attaches to it, and never stops it                       |
+| names a server with another contract, one that hangs or answers wrong | shows the problem in the window, with Try Again and Quit |
+| does not read as `ServerInfo`                                         | shows the problem in the window, with Try Again and Quit |
 
 - The child is the app's own binary with `ELECTRON_RUN_AS_NODE=1` running the bundled `server.mjs`
   (`apps/desktop/src/server.ts`). It reports over IPC that it listens or why not, and closes

@@ -6,6 +6,7 @@ import { LabeledField } from "@reeve/ui/field";
 import { Icon } from "@reeve/ui/icon";
 import { Plus, Trash2 } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
+import { surfaceClass } from "@reeve/ui/surface";
 import { CategorySelect } from "#categories/components/CategorySelect";
 import { withChoice, withoutPool, withPool } from "../draft.ts";
 import type { LeftoverForm, PoolRule } from "../draft.ts";
@@ -44,7 +45,7 @@ const poolRule = <M>(
 ) =>
   h.div
     .key(rule.key)
-    .class("grid items-end gap-2 rounded-lg border bg-background p-2.5 sm:grid-cols-[1fr_1fr_auto]")
+    .class(surfaceClass("inset", "grid items-end gap-2 p-2.5 sm:grid-cols-[1fr_1fr_auto]"))
     .children(
       h.div.class("grid gap-2").children(
         h.span.class("text-sm font-medium").children("This category"),

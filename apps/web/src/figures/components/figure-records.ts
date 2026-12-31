@@ -1,7 +1,7 @@
 import type { Book, FigureRecords, RegisterRow } from "@reeve/contract";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { ButtonLink } from "@reeve/ui/button";
+import { ButtonLink, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { day, money } from "#books/format";
 import { counterpartName, flowOf } from "../records.ts";
@@ -9,7 +9,7 @@ import type { FlowTone } from "../records.ts";
 
 const FLOWS = {
   in: "bg-success",
-  out: "bg-[#7b84e0]",
+  out: "bg-(--chart-3)",
   transfer: "bg-muted-foreground/40",
 };
 
@@ -33,11 +33,7 @@ const record = <M>(
     .key(row.postingId)
     .class("border-b last:border-b-0")
     .children(
-      h.button
-        .class(
-          "flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-1.5 text-left text-[13px] outline-none hover:bg-row-hover focus-visible:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-        )
-        .attr("type", "button")
+      Pressable(h, "row", "min-h-11 gap-3 px-4 py-1.5 text-sm")
         .on("click", onOpen(row))
         .children(
           FlowBar(h, flowOf(row, counted)),

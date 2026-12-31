@@ -1,7 +1,9 @@
+import type { BookInfo } from "@reeve/contract";
 import { Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { CommandDialog } from "@reeve/ui/command-dialog";
 import { Icon } from "@reeve/ui/icon";
@@ -64,7 +66,7 @@ const TOP = { page: null, query: "", active: 0, byKeyboard: false } as const;
 
 interface LauncherData {
   readonly accounts: AsyncResult.AsyncResult<LauncherSources["accounts"], unknown>;
-  readonly books: AsyncResult.AsyncResult<LauncherSources["books"], unknown>;
+  readonly books: AsyncResult.AsyncResult<readonly BookInfo[], unknown>;
   readonly dashboards: AsyncResult.AsyncResult<LauncherSources["dashboards"], unknown>;
   readonly savedReports: AsyncResult.AsyncResult<
     readonly (
@@ -86,7 +88,7 @@ const sourcesOf = (
   book,
   trail,
   accounts: AsyncResult.getOrElse(accounts, () => []),
-  books: AsyncResult.getOrElse(books, () => []),
+  books: AsyncResult.getOrElse(books, () => []).filter((each) => each.problem === undefined),
   dashboards: AsyncResult.getOrElse(dashboards, () => []),
   savedReports: AsyncResult.getOrElse(savedReports, () => []).flatMap((report) =>
     "definition" in report
@@ -279,11 +281,12 @@ export const Launcher = Html.component({
           Icon(h, Search, "size-4 shrink-0 text-muted-foreground"),
           opened === null
             ? null
-            : h.button
-                .class(
-                  "flex shrink-0 cursor-pointer items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 font-medium text-xs outline-none hover:bg-accent/80 focus-visible:ring-2 focus-visible:ring-ring",
-                )
-                .attrs({ type: "button", title: "Back (Backspace)", tabindex: "-1" })
+            : Pressable(
+                h,
+                "bare",
+                "flex shrink-0 items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 font-medium text-xs hover:underline",
+              )
+                .attrs({ title: "Back (Backspace)", tabindex: "-1" })
                 .on("click", LauncherMessage.SteppedBack())
                 .children(opened.title, Icon(h, ChevronRight, "size-3 text-muted-foreground")),
           h.input
