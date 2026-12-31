@@ -1,3 +1,4 @@
+import { DeleteSelected, SelectedCount } from "#components/selection";
 import { RuleActivity } from "@reeve/contract/catalog";
 import type { RuleOverview } from "@reeve/contract/catalog";
 import { today } from "@reeve/contract/rules";
@@ -6,7 +7,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
-import { Plus, Trash2 } from "@reeve/ui/icons";
+import { Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { scopeAt, scopedAccount, scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
@@ -15,7 +16,7 @@ import { money } from "#books/format";
 import { chosen, facetCount, FacetValueSchema, withFacet } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { FacetSelect } from "#components/FacetSelect";
-import { nextSort, rangeStart } from "#components/insights";
+import { nextSort, rangeStart, toggled } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
 import { FilterBar, TableEmpty } from "#components/table";
 import { Pane } from "#pane/components/Pane";
@@ -172,16 +173,10 @@ const rows = RulesPageDefinition.fragment(
               Changed: ({ value }) => RulesPageMessage.ChangedFilters({ filters: value }),
             },
           }),
+          selected.length === 0 ? null : SelectedCount(h, selected.length),
           selected.length === 0
             ? null
-            : h.span
-                .class("ms-2 text-[13px] text-muted-foreground")
-                .children(`${selected.length} selected`),
-          selected.length === 0
-            ? null
-            : Button(h, { variant: "ghost", class: "text-destructive-foreground" })
-                .on("click", RulesPageMessage.RequestedDelete({ rules: selected }))
-                .children(Icon(h, Trash2), "Delete…"),
+            : DeleteSelected(h, RulesPageMessage.RequestedDelete({ rules: selected })),
         ],
         range: RangeChoice(h, {
           props: { months: model.months },
@@ -270,10 +265,7 @@ export const RulesPage = RulesPageDefinition.make({
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
     ChangedFilters: ($, { filters }) => $.evolve({ filters }),
     ChangedListing: ($, { listing }) => $.evolve({ listing }),
-    ToggledRule: ($, { id }) =>
-      $.evolve({
-        chosen: (ids) => (ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id]),
-      }),
+    ToggledRule: ($, { id }) => $.evolve({ chosen: (ids) => toggled(ids, id) }),
     ToggledAll: ($, { ids }) => $.evolve({ chosen: ids }),
     ClickedUnfold: ($) => $.evolve({ unfolded: true }),
     RequestedDelete: ($, { rules }) => $.evolve({ deleting: { rules, open: true } }),

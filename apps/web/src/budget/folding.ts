@@ -22,9 +22,6 @@ export const readFolded = (saved: string | null): readonly string[] =>
 
 export const writeFolded = (ids: readonly string[]): string => JSON.stringify(ids);
 
-export const toggledId = (ids: readonly string[], id: string): readonly string[] =>
-  ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id];
-
 const parentsIn = (groups: readonly CategoryGroup[]): readonly string[] => [
   ...new Set(
     groups.flatMap(({ categories }) => categories.flatMap(({ parentId }) => parentId ?? [])),

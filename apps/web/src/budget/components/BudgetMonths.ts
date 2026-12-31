@@ -1,3 +1,4 @@
+import { toggled } from "#components/insights";
 import type { BudgetView, CategoryGroup } from "@reeve/contract";
 import { addMonths, currentMonth } from "@reeve/contract/rules";
 import { Option, Schema } from "effect";
@@ -29,14 +30,7 @@ import { TargetRequestSchema } from "#targets/request";
 import { Notify, ToastSchema } from "#toasts/services/Notify";
 import { AmountRequestSchema } from "../amounts.ts";
 import { BudgetAskSchema } from "../ask.ts";
-import {
-  everythingFolded,
-  FoldingSchema,
-  isAnyFolded,
-  toggledId,
-  UNFOLDED,
-  writeFolded,
-} from "../folding.ts";
+import { everythingFolded, FoldingSchema, isAnyFolded, UNFOLDED, writeFolded } from "../folding.ts";
 import type { Folding } from "../folding.ts";
 import { monthsLabel, reachOf } from "../months.ts";
 import { SavedViewSchema } from "../queries/SavedView.ts";
@@ -194,9 +188,9 @@ export const BudgetMonths = BudgetMonthsDefinition.make({
           Records: ({ figure }) =>
             $.send(Pane, budgetPane.open(BudgetRequestSchema.Listing({ figure }))),
           FoldGroup: ({ group }) =>
-            fold($, (folding) => ({ ...folding, groups: toggledId(folding.groups, group) })),
+            fold($, (folding) => ({ ...folding, groups: toggled(folding.groups, group) })),
           FoldRow: ({ category }) =>
-            fold($, (folding) => ({ ...folding, rows: toggledId(folding.rows, category) })),
+            fold($, (folding) => ({ ...folding, rows: toggled(folding.rows, category) })),
         }),
       AnsweredAmount: (answer) =>
         $.evolve({ dialogOpen: false }).run(

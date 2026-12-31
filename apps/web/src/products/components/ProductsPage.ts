@@ -207,8 +207,6 @@ const isChangeSort = ({ key, descending }: ProductsModel["sort"]) =>
 const viewRoute = (view: ProductView) =>
   replaceWith(view === null ? AppRoute.Products() : AppRoute.Products({ search: { tab: view } }));
 
-const toggle = (ids: readonly string[], id: string) => [...toggled(new Set(ids), id)];
-
 export const ProductsPageNoDeps = ProductsPageDefinition.make({
   init: ({ props }) => ({
     months: DEFAULT_MONTHS,
@@ -264,8 +262,8 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
       PickedRange: ({ months }) => $.evolve({ months }),
       PickedCompare: ({ compareTo }) => $.evolve({ compareTo }),
       ClickedSort: ({ key }) => $.evolve({ sort: nextSort($.model.sort, key, DESCENDING_FIRST) }),
-      ToggledProduct: ({ id }) => $.evolve({ chosen: toggle($.model.chosen, id) }),
-      ToggledKinds: ({ id }) => $.evolve({ unfolded: toggle($.model.unfolded, id) }),
+      ToggledProduct: ({ id }) => $.evolve({ chosen: toggled($.model.chosen, id) }),
+      ToggledKinds: ({ id }) => $.evolve({ unfolded: toggled($.model.unfolded, id) }),
       ClickedArchive: ({ archived, id }) =>
         $.run(
           ChangeProducts.make({

@@ -1,3 +1,4 @@
+import { DeleteSelected, SelectedCount } from "#components/selection";
 import type { Payee } from "@reeve/contract";
 import { PayeeActivity } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
@@ -7,7 +8,7 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
-import { Merge, Plus, Trash2 } from "@reeve/ui/icons";
+import { Merge, Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { rescoped, scopeAt, scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
@@ -16,7 +17,7 @@ import { day } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
 import { facetCount, FacetValueSchema, sameFilters } from "#components/facet-values";
 import { Facets } from "#components/Facets";
-import { nextSort, rangeStart } from "#components/insights";
+import { nextSort, rangeStart, toggled } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
 import { FilterBar, TableEmpty } from "#components/table";
 import { goToRoute } from "#navigation";
@@ -161,10 +162,7 @@ export const PayeesPage = PayeesPageDefinition.make({
       sameFilters($.model.filters, filters)
         ? $.evolve({ query: "", filters: {} })
         : $.evolve({ query: "", filters, months: null }),
-    ToggledPayee: ($, { id }) =>
-      $.evolve({
-        chosen: (ids) => (ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id]),
-      }),
+    ToggledPayee: ($, { id }) => $.evolve({ chosen: (ids) => toggled(ids, id) }),
     ClickedFavorite: ($, { payee }) =>
       $.run(
         UpdatePayee.make({
@@ -245,11 +243,7 @@ export const PayeesPage = PayeesPageDefinition.make({
                     Changed: ({ value }) => PayeesPageMessage.ChangedFilters({ filters: value }),
                   },
                 }),
-                selected.length === 0
-                  ? null
-                  : h.span
-                      .class("ms-2 text-[13px] text-muted-foreground")
-                      .children(`${selected.length} selected`),
+                selected.length === 0 ? null : SelectedCount(h, selected.length),
                 selected.length < 2
                   ? null
                   : Button(h, { variant: "ghost" })
@@ -262,14 +256,12 @@ export const PayeesPage = PayeesPageDefinition.make({
                       .children(Icon(h, Merge), "Merge…"),
                 selected.length === 0
                   ? null
-                  : Button(h, { variant: "ghost", class: "text-destructive-foreground" })
-                      .on(
-                        "click",
-                        PayeesPageMessage.RequestedDialog({
-                          request: PayeeRequestSchema.Deleting({ payees: selected }),
-                        }),
-                      )
-                      .children(Icon(h, Trash2), "Delete…"),
+                  : DeleteSelected(
+                      h,
+                      PayeesPageMessage.RequestedDialog({
+                        request: PayeeRequestSchema.Deleting({ payees: selected }),
+                      }),
+                    ),
               ],
               range: RangeChoice(h, {
                 props: { months: model.months },

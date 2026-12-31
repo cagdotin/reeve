@@ -16,8 +16,18 @@ import {
 } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { chosen } from "#components/facet-values";
-import type { FacetGroup, FacetValue } from "#components/facet-values";
+import type { FacetValue } from "#components/facet-values";
 import type { Sort } from "#components/insights";
+import {
+  compareText,
+  facetGroups,
+  flags,
+  named,
+  mentions,
+  passesFacets,
+  sortRows,
+} from "#components/rows";
+import type { Facet } from "#components/rows";
 
 type Row = ScheduleActivity;
 
@@ -171,39 +181,26 @@ export const DESCENDING_FIRST: ReadonlySet<ScheduleSortKey> = new Set([
   "monthly",
 ]);
 
-const compareText = (a: string, b: string) =>
-  a.localeCompare(b, undefined, { sensitivity: "base" });
-
-const nullsLast =
-  <A>(value: (row: Row) => A | null, compare: (a: A, b: A) => number) =>
-  (a: Row, b: Row, direction: number) => {
-    const [left, right] = [value(a), value(b)];
-    return left === null || right === null
-      ? { settled: Number(left === null) - Number(right === null), missing: true }
-      : { settled: direction * compare(left, right), missing: false };
-  };
-
-const byNumber = (a: number, b: number) => a - b;
-
-const COMPARE = {
-  urgency: nullsLast(({ status }) => URGENCY.findIndex((each) => each.status === status), byNumber),
-  name: nullsLast(displayName, compareText),
-  payee: nullsLast(({ payee }) => payee, compareText),
-  account: nullsLast(({ account }) => account, compareText),
-  next: nullsLast(({ nextDate }) => nextDate, compareText),
-  amount: nullsLast(({ expected }) => Math.abs(expected), byNumber),
-  monthly: nullsLast(({ monthly }) => (monthly === 0 ? null : Math.abs(monthly)), byNumber),
+const CELLS: Readonly<Record<ScheduleSortKey, (row: Row) => string | number | null>> = {
+  urgency: ({ status }) => URGENCY.findIndex((each) => each.status === status),
+  name: displayName,
+  payee: ({ payee }) => payee,
+  account: ({ account }) => account,
+  next: ({ nextDate }) => nextDate,
+  amount: ({ expected }) => Math.abs(expected),
+  monthly: ({ monthly }) => (monthly === 0 ? null : Math.abs(monthly)),
 };
 
-export const sortSchedules = (
-  rows: readonly Row[],
-  { descending, key }: ScheduleSort,
-): readonly Row[] =>
-  rows.toSorted((a, b) => {
-    const { missing, settled } = COMPARE[key](a, b, descending ? -1 : 1);
-    const byNext = missing ? 0 : (a.nextDate ?? "").localeCompare(b.nextDate ?? "");
-    return settled || byNext || compareText(displayName(a), displayName(b));
-  });
+export const sortSchedules = (rows: readonly Row[], sort: ScheduleSort): readonly Row[] => {
+  const byNext = (a: Row, b: Row) =>
+    CELLS[sort.key](a) === null ? 0 : compareText(a.nextDate ?? "", b.nextDate ?? "");
+  return sortRows(
+    rows,
+    sort,
+    CELLS,
+    (a, b) => byNext(a, b) || compareText(displayName(a), displayName(b)),
+  );
+};
 
 interface UrgencyGroup {
   readonly status: ScheduleStatus;
@@ -233,8 +230,6 @@ const CheckSchema = Schema.Literals(["drift", "quiet", "uncategorized", "ending"
 
 type CheckId = typeof CheckSchema.Type;
 
-const isCheck = Schema.is(CheckSchema);
-
 const CHECKS: Readonly<
   Record<CheckId, { readonly label: string; readonly holds: (row: Row, today: string) => boolean }>
 > = {
@@ -252,95 +247,48 @@ const CHECKS: Readonly<
 const failsCheck = (row: Row, id: CheckId, today: string) =>
   isActive(row) && CHECKS[id].holds(row, today);
 
-const countBy = (
-  rows: readonly Row[],
-  read: (row: Row) => { readonly id: string | null; readonly name: string | null },
-) => {
-  const found = new Map<string, { readonly label: string; readonly count: number }>();
-  for (const row of rows) {
-    const { id, name } = read(row);
-    if (id !== null) {
-      found.set(id, { label: name ?? "", count: (found.get(id)?.count ?? 0) + 1 });
-    }
-  }
-  return [...found]
-    .map(([value, { count, label }]) => ({ value, label, count }))
-    .toSorted((a, b) => a.label.localeCompare(b.label));
-};
+const optionFor = (value: string | null, label: string | null) =>
+  value === null ? [] : [{ value, label: label ?? "" }];
 
-export const scheduleFilterGroups = (rows: readonly Row[], today: string): readonly FacetGroup[] =>
-  [
-    {
-      id: "status",
-      label: "Status",
-      options: URGENCY.map(({ label, status }) => ({
-        value: status,
-        label,
-        count: rows.filter((row) => row.status === status).length,
-      })),
-    },
-    {
-      id: "direction",
-      label: "Direction",
-      options: [
-        { value: "out", label: "Going out", count: rows.filter((row) => row.expected < 0).length },
-        { value: "in", label: "Coming in", count: rows.filter((row) => row.expected > 0).length },
-      ],
-    },
-    {
-      id: "check",
-      label: "Needs attention",
-      options: CheckSchema.literals.map((value) => ({
-        value,
-        label: CHECKS[value].label,
-        count: rows.filter((row) => failsCheck(row, value, today)).length,
-      })),
-    },
-    {
-      id: "account",
-      label: "Account",
-      options: countBy(rows, ({ account, accountId }) => ({ id: accountId, name: account })),
-    },
-    {
-      id: "payee",
-      label: "Payee",
-      options: countBy(rows, ({ payee, payeeId }) => ({ id: payeeId, name: payee })),
-    },
-    {
-      id: "category",
-      label: "Category",
-      options: countBy(rows, ({ categoryId, categoryName }) => ({
-        id: categoryId,
-        name: categoryName,
-      })),
-    },
-  ].flatMap((group) => {
-    const options = group.options.filter(({ count }) => count > 0);
-    return options.length === 0 ? [] : [{ ...group, options }];
-  });
+const facetsOn = (today: string): readonly Facet<Row>[] => [
+  flags(
+    "status",
+    "Status",
+    URGENCY.map(({ label, status }) => ({
+      value: status,
+      label,
+      holds: (row) => row.status === status,
+    })),
+  ),
+  flags("direction", "Direction", [
+    { value: "out", label: "Going out", holds: ({ expected }) => expected < 0 },
+    { value: "in", label: "Coming in", holds: ({ expected }) => expected > 0 },
+  ]),
+  flags(
+    "check",
+    "Needs attention",
+    CheckSchema.literals.map((value) => ({
+      value,
+      label: CHECKS[value].label,
+      holds: (row) => failsCheck(row, value, today),
+    })),
+  ),
+  named("account", "Account", ({ account, accountId }) => optionFor(accountId, account)),
+  named("payee", "Payee", ({ payee, payeeId }) => optionFor(payeeId, payee)),
+  named("category", "Category", ({ categoryId, categoryName }) =>
+    optionFor(categoryId, categoryName),
+  ),
+];
 
-export const passesFilters = (row: Row, filters: FacetValue, today: string): boolean => {
-  const passes = (group: string, holds: (value: string) => boolean) =>
-    chosen(filters, group)?.some(holds) ?? true;
-  return (
-    (chosen(filters, "status")?.includes(row.status) ?? isActive(row)) &&
-    passes("direction", (direction) => direction === (row.expected < 0 ? "out" : "in")) &&
-    passes("check", (id) => isCheck(id) && failsCheck(row, id, today)) &&
-    passes("account", (id) => id === row.accountId) &&
-    passes("payee", (id) => id === row.payeeId) &&
-    passes("category", (id) => id === row.categoryId)
-  );
-};
+export const scheduleFilterGroups = (rows: readonly Row[], today: string) =>
+  facetGroups(facetsOn(today), rows);
 
-export const matchesSearch = (row: Row, query: string): boolean => {
-  const wanted = query.trim().toLowerCase();
-  return (
-    wanted === "" ||
-    [row.name, row.payee, row.account, row.categoryName, row.notes].some((text) =>
-      (text ?? "").toLowerCase().includes(wanted),
-    )
-  );
-};
+export const passesFilters = (row: Row, filters: FacetValue, today: string): boolean =>
+  (isActive(row) || chosen(filters, "status") !== undefined) &&
+  passesFacets(facetsOn(today), row, filters);
+
+export const matchesSearch = (row: Row, query: string): boolean =>
+  mentions([row.name, row.payee, row.account, row.categoryName, row.notes], query);
 
 interface ScheduleCheck {
   readonly id: string;

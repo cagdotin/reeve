@@ -2,8 +2,8 @@ import type { PricePoint } from "@reeve/contract/catalog";
 import { dimensionOf } from "@reeve/contract/receipts";
 import type { Unit } from "@reeve/contract/receipts";
 import { daysBetween } from "@reeve/contract/rules";
-import { compareValues } from "#components/compare";
 import type { Sort } from "#components/insights";
+import { mentions, sortRows } from "#components/rows";
 import { displayUnit, UNIT_LABELS } from "#receipts/measures";
 
 export const FRESH_DAYS = 180;
@@ -159,21 +159,11 @@ const PURCHASE_VALUES: Record<PurchaseSortKey, (point: PricePoint) => string | n
   per: ({ pricePerBase }) => pricePerBase,
 };
 
-export const sortPurchases = (points: readonly PricePoint[], { key, descending }: PurchaseSort) =>
-  points.toReversed().toSorted((a, b) => {
-    const valueOf = PURCHASE_VALUES[key];
-    const left = valueOf(a);
-    const right = valueOf(b);
-    if (left === null || right === null) {
-      return Number(left === null) - Number(right === null);
-    }
-    return (descending ? -1 : 1) * compareValues(left, right);
-  });
+export const sortPurchases = (points: readonly PricePoint[], sort: PurchaseSort) =>
+  sortRows(points.toReversed(), sort, PURCHASE_VALUES, () => 0);
 
-export const matchesPurchase = (point: PricePoint, query: string) => {
-  const q = query.trim().toLowerCase();
-  return q === "" || (point.payee ?? "No store").toLowerCase().includes(q);
-};
+export const matchesPurchase = ({ payee }: PricePoint, query: string) =>
+  mentions([payee ?? "No store"], query);
 
 export const quantityText = (quantity: number, unit: Unit) => {
   const shown = displayUnit(unit);

@@ -1,3 +1,4 @@
+import { toggled } from "#components/insights";
 import { whenDone } from "#api/operation";
 import { Tag } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -49,10 +50,7 @@ export const TagsPage = Html.component({
   init: () => ({ query: "", chosen: [], editing: false, tag: null }),
   update: {
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
-    ToggledTag: ($, { id }) =>
-      $.evolve({
-        chosen: (ids) => (ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id]),
-      }),
+    ToggledTag: ($, { id }) => $.evolve({ chosen: (ids) => toggled(ids, id) }),
     ClickedTag: ($, { tag }) => $.set({ ...$.model, editing: true, tag }),
     ClickedNew: ($) => $.set({ ...$.model, editing: true, tag: null }),
     ClosedDialog: ($) => $.evolve({ editing: false }),

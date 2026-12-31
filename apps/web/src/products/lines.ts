@@ -1,3 +1,4 @@
+import { mentions } from "#components/rows";
 import { normalizeText } from "@reeve/contract/receipts";
 
 interface LineLike {
@@ -33,12 +34,5 @@ export const groupLines = <Line extends LineLike>(lines: readonly Line[]): LineG
   return [...groups.values()];
 };
 
-export const matchesLine = (line: LineLike, query: string) => {
-  const q = query.trim().toLowerCase();
-  return (
-    q === "" ||
-    line.text.toLowerCase().includes(q) ||
-    (line.payee ?? "").toLowerCase().includes(q) ||
-    (line.code ?? "").toLowerCase().includes(q)
-  );
-};
+export const matchesLine = ({ code, payee, text }: LineLike, query: string) =>
+  mentions([text, payee, code], query);
