@@ -586,11 +586,16 @@ export const mergeKeepsBothCopies = (before: Postings, after: Postings, { input 
     drop.find((each) => each.account === shared.account && each.amount === shared.amount),
   );
   const others = keep.filter((posting) => posting !== shared);
-  const taken = others.every((posting) => posting.system === "uncategorized")
-    ? drop.filter((each) => each !== twin)
-    : others;
+  const isUncategorized = others.every((posting) => posting.system === "uncategorized");
+  const taken = isUncategorized ? drop.filter((each) => each !== twin) : others;
+  const takesCategory =
+    isUncategorized &&
+    twin.category !== null &&
+    shared.onBudget === 0 &&
+    taken.some((each) => each.onBudget !== 0);
+  const joined = takesCategory ? { ...shared, category: twin.category } : shared;
   const merged = after.filter((posting) => posting.transaction === input.keep);
-  const [expected, found] = [lines([shared, ...taken]), lines(merged)];
+  const [expected, found] = [lines([joined, ...taken]), lines(merged)];
   if (expected.join(",") !== found.join(",")) {
     throw broken(`expected ${expected.join(", ")}; found ${found.join(", ")}`);
   }

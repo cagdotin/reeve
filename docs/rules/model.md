@@ -47,7 +47,7 @@ account, may carry `category_id`: the category that transfer counts against, as 
 transfer have a category. Only such a posting may name one, and the category must be a real
 income or expense category. `checkPostings` refuses any other when postings are added or replaced;
 `make_transfer` and deleting a category into another set it without that check, from categories they
-have looked up themselves.
+have looked up themselves, and a merge copies the dropped copy's only where one may stand.
 
 Enforced by: `checkPostings` in `packages/engine/src/ledger/postings.ts`,
 `packages/engine/test/properties/properties.test.ts` (rule 4 `referencesExist`)

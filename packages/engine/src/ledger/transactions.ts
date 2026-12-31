@@ -516,6 +516,18 @@ const keepImportedRows = (db: Db, from: string, to: string) =>
     .where(eq(t.importedRows.transactionId, from))
     .run();
 
+const mergedCategory = (
+  db: Db,
+  kept: Transaction["postings"][number],
+  dropped: Transaction["postings"][number],
+  takes: Transaction["postings"],
+): string | null => {
+  const isOnBudget = (posting: { readonly accountId: string }) =>
+    accountRow(db, posting.accountId).onBudget;
+  const crossesBudget = !isOnBudget(kept) && takes.some(isOnBudget);
+  return crossesBudget && dropped.categoryId !== null ? dropped.categoryId : kept.categoryId;
+};
+
 export const mergeTransactions = (book: Book, input: BookInput<"merge_transactions">) => {
   const { db } = book;
   if (input.keep === input.drop) {
@@ -570,6 +582,7 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
     : { gives: [], takes: [] };
   keepImportedRows(db, drop.id, keep.id);
   absorbTransaction(db, { into: keep.id, from: drop.id, gives, takes });
+  markPosting(db, kept.id, { categoryId: mergedCategory(db, kept, dropped, takes) });
   const cleared = new Set(
     gives.filter((posting) => posting.cleared).map((posting) => posting.accountId),
   );
