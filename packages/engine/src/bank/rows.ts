@@ -14,6 +14,8 @@ import { defined } from "../defined.ts";
 const SEPA_PREFIX =
   /^(?:EREF|KREF|MREF|CRED|DBTR|CDTR|SVWZ|SVCL|PURP|RTRN|REJT|REFE|SDVA|INDA|NTAV|ULTC|ULTD|ULTB|ABWA|ABWE|IBAN|BIC|COAM|OAMT|REMI|SQTP|ROC)\+/u;
 
+const MOST_CENTS = 10 ** 13;
+
 const parseCents = (text: string): number | null => {
   const match = /^(?<sign>[+-]?)(?<whole>\d+)(?:\.(?<fraction>\d{1,2})0*)?$/u.exec(text.trim());
   if (match === null) {
@@ -21,6 +23,9 @@ const parseCents = (text: string): number | null => {
   }
   const cents =
     Number(match.groups?.whole) * 100 + Number((match.groups?.fraction ?? "").padEnd(2, "0"));
+  if (cents > MOST_CENTS) {
+    return null;
+  }
   return match.groups?.sign === "-" ? -cents : cents;
 };
 

@@ -1,7 +1,7 @@
 import type { BankError } from "@reeve/contract";
 import type { BankLinkStatus, BankSyncResult } from "@reeve/contract/catalog";
 import { addDays, dayToInt, intToDay, today } from "@reeve/contract/rules";
-import { and, eq, inArray, isNull, notInArray, sum } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, sql, sum } from "drizzle-orm";
 import { DateTime, Effect, Option, pipe, Result, Schema } from "effect";
 import type { Book } from "../book.ts";
 import type { Books } from "../books.ts";
@@ -33,7 +33,7 @@ import { defined } from "../defined.ts";
 import { nowMillis, isoOfMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
-import { rowReader } from "../db/rows.ts";
+import { doubtsOf } from "./doubts.ts";
 
 const FETCHES_PER_DAY = 4;
 
@@ -161,16 +161,28 @@ const planLines = (
   lines: readonly FetchedLine[],
   context: LineContext & { readonly start: number },
 ) => {
+  const origin = {
+    source: "bank",
+    bank: { name: context.bank.name, country: context.bank.country },
+    currency: context.currency,
+  } as const;
+  const leftOut: t.LeftOutLine[] = [];
   const mapped = lines.flatMap(({ decoded, raw }) => {
-    const line = mapLine(decoded, context);
-    return line.kind === "other_currency" ? [] : [{ decoded, raw, line }];
+    const line = decoded === null ? null : mapLine(decoded, context);
+    if (decoded === null || line === null || line.kind === "other_currency") {
+      leftOut.push({ ...origin, line: raw });
+      return [];
+    }
+    return [{ decoded, raw, line }];
   });
   const ids = lineIds(mapped.map(({ decoded }) => decoded));
-  const readable = mapped.flatMap(({ decoded, line, raw }) =>
-    line.kind === "row" && !ids.changesWithItsDay(decoded)
-      ? [{ raw, row: line.row, importedId: ids.next(decoded) }]
-      : [],
-  );
+  const readable = mapped.flatMap(({ decoded, line, raw }) => {
+    if (line.kind === "row" && !ids.changesWithItsDay(decoded)) {
+      return [{ raw, row: line.row, importedId: ids.next(decoded) }];
+    }
+    leftOut.push({ ...origin, line: raw });
+    return [];
+  });
   const rows: BankRow[] = [];
   for (const { importedId, raw, row } of readable) {
     if (lineDay(row) >= context.start) {
@@ -179,16 +191,11 @@ const planLines = (
         index: rows.length,
         importedId,
         counterpartyAccount: counterpartyAccount(raw),
-        kept: {
-          source: "bank",
-          bank: { name: context.bank.name, country: context.bank.country },
-          currency: context.currency,
-          line: raw,
-        },
+        kept: { ...origin, line: raw },
       });
     }
   }
-  return { rows, refused: lines.length - readable.length };
+  return { rows, leftOut };
 };
 
 const keepLines = (book: Book, account: string, rows: readonly BankRow[], result: ImportResult) => {
@@ -209,6 +216,28 @@ const keepLines = (book: Book, account: string, rows: readonly BankRow[], result
       )
       .run();
   }
+};
+
+const LEFT_OUT_KEPT = 100;
+
+const keepLeftOut = (book: Book, account: string, lines: readonly t.LeftOutLine[]) => {
+  for (const line of lines) {
+    book.db
+      .insert(t.leftOutLines)
+      .values({ accountId: account, line, firstSeenAt: nowMillis() })
+      .onConflictDoNothing()
+      .run();
+  }
+  const newest = book.db
+    .select({ rowid: sql`rowid` })
+    .from(t.leftOutLines)
+    .where(eq(t.leftOutLines.accountId, account))
+    .orderBy(sql`rowid DESC`)
+    .limit(LEFT_OUT_KEPT);
+  book.db
+    .delete(t.leftOutLines)
+    .where(and(eq(t.leftOutLines.accountId, account), notInArray(sql`rowid`, newest)))
+    .run();
 };
 
 const decodeTransaction = Schema.decodeUnknownOption(ProviderTransaction);
@@ -274,30 +303,23 @@ const failLink = (
     return untouched(link, status, message);
   });
 
-const Count = rowReader(Schema.Struct({ count: Schema.Finite }));
-
-const DOUBTFUL = `
-  SELECT count(*) AS count FROM transactions line
-  JOIN postings own ON own.transaction_id = line.id AND own.account_id = ?
-  WHERE line.id IN (SELECT value FROM json_each(?)) AND EXISTS (
-    SELECT 1 FROM postings near
-    JOIN transactions other ON other.id = near.transaction_id
-    JOIN imported_rows filed ON filed.transaction_id = other.id AND filed.account_id = near.account_id
-    JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
-    WHERE near.account_id = own.account_id AND near.amount = own.amount AND other.id != line.id
-      AND other.payee_id IS line.payee_id
-      AND filed.imported_id IS NULL AND filed.date != seen.date
-      AND abs(julianday(substr(filed.date, 1, 4) || '-' || substr(filed.date, 5, 2) || '-' || substr(filed.date, 7, 2))
-        - julianday(substr(line.date, 1, 4) || '-' || substr(line.date, 5, 2) || '-' || substr(line.date, 7, 2))) <= 7
-  )`;
-
-const doubtfulLines = (book: Book, account: string, added: readonly string[]) =>
-  Count.one(book.client.prepare(DOUBTFUL), account, JSON.stringify(added)).count;
-
-const doubtMessage = (lines: number) =>
-  lines === 0
-    ? null
-    : `${lines} new line${lines === 1 ? "" : "s"} may already be here from a file that gives another day. Look for a double, and merge the two if it is one`;
+const takesUnseen = (
+  book: Book,
+  account: string,
+  rows: readonly BankRow[],
+  result: ImportResult,
+) => {
+  const ids = result.rows.flatMap(({ index, status, transactionId }) =>
+    status === "duplicate" && transactionId !== null ? [defined(rows[index]).importedId] : [],
+  );
+  const seen = book.db
+    .select({ id: t.seenImports.importedId })
+    .from(t.seenImports)
+    .where(eq(t.seenImports.accountId, account))
+    .all();
+  const known = new Set(seen.map(({ id }) => id));
+  return ids.some((id) => !known.has(id));
+};
 
 const syncOne = Effect.fnUntraced(function* syncOne(
   book: Book,
@@ -346,7 +368,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
 
   const applying = Effect.gen(function* applying() {
     const { lines, balances } = fetched.success;
-    const { rows, refused } = planLines(lines, {
+    const { rows, leftOut } = planLines(lines, {
       bank,
       currency: link.currency,
       start: link.historyStart,
@@ -359,17 +381,20 @@ const syncOne = Effect.fnUntraced(function* syncOne(
     const previewOf = (status: string) => countOf(preview.rows, status);
     const startingFrom =
       first && balance !== null && isBookedBalance(balance.type) ? balance : null;
-    const writes = previewOf("new") + previewOf("update") > 0 || startingFrom !== null;
-    const finish = (result: Pick<ImportResult, "added" | "rows">, setsStart: boolean) => {
-      const conflicts = countOf(result.rows, "conflict") + refused;
+    const writes =
+      previewOf("new") + previewOf("update") > 0 ||
+      startingFrom !== null ||
+      takesUnseen(book, account, rows, preview);
+    const finish = (result: Pick<ImportResult, "rows">, setsStart: boolean) => {
+      const conflicts = countOf(result.rows, "conflict") + leftOut.length;
+      keepLeftOut(book, account, leftOut);
       const reason = `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`;
       const startsOff = setsStart
         ? ". The starting balance counts what was left out, so correct it if that comes in later"
         : "";
-      const doubt = doubtMessage(doubtfulLines(book, account, result.added));
       const problems = [
         ...(conflicts > 0 ? [`${reason}${startsOff}`] : []),
-        ...(doubt === null ? [] : [doubt]),
+        ...doubtsOf(book, account, from),
       ];
       const message = problems.length > 0 ? problems.join(". ") : null;
       const status: BankLinkStatus = message === null ? "ok" : "attention";
@@ -403,7 +428,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
           const result = importRows(book, account, rows, { ...options, dryRun: false });
           keepLines(book, account, rows, result);
           if (start !== null) {
-            addStartingBalance(book, account, rows, start.amount, refused);
+            addStartingBalance(book, account, rows, start.amount, leftOut.length);
           }
           return { result, ...finish(result, start !== null) };
         })
@@ -477,6 +502,8 @@ export const syncAccounts = Effect.fnUntraced(function* syncAccounts(
           book.db
             .select({ id: bankLinks.accountId })
             .from(bankLinks)
+            .innerJoin(t.accounts, eq(t.accounts.id, bankLinks.accountId))
+            .where(eq(t.accounts.closed, false))
             .all()
             .map((row) => row.id),
         )

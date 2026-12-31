@@ -5,7 +5,6 @@ import { invalid, newId, notesOf, systemAccount } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
-import { dropFromRules, namedInRule } from "./rule-references.ts";
 import { insertTransaction } from "./transactions.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
@@ -142,21 +141,6 @@ export const moveAccount = (book: Book, input: BookInput<"move_account">) => {
   return listAccounts(book);
 };
 
-const hasPostings = (db: Db, accountId: string) =>
-  db
-    .select({ id: t.postings.id })
-    .from(t.postings)
-    .where(eq(t.postings.accountId, accountId))
-    .get() !== undefined;
-
-const namedBySchedule = (db: Db, accountId: string) =>
-  db
-    .select({ rule: t.rules })
-    .from(t.schedules)
-    .innerJoin(t.rules, eq(t.rules.id, t.schedules.ruleId))
-    .all()
-    .some(({ rule }) => namedInRule(rule, "account").has(accountId));
-
 const closingTarget = (db: Db, name: string, input: BookInput<"close_account">): string => {
   if (input.transferAccount !== undefined) {
     return balanceAccount(db, input.transferAccount).id;
@@ -169,12 +153,6 @@ const closingTarget = (db: Db, name: string, input: BookInput<"close_account">):
 
 export const closeAccount = (book: Book, input: BookInput<"close_account">) => {
   const row = balanceAccount(book.db, input.id);
-  if (!hasPostings(book.db, input.id) && !namedBySchedule(book.db, input.id)) {
-    dropFromRules(book.db, "account", new Set([input.id]));
-    book.db.delete(t.notes).where(eq(t.notes.id, input.id)).run();
-    book.db.delete(t.accounts).where(eq(t.accounts.id, input.id)).run();
-    return { id: input.id, deleted: true };
-  }
   const { balance } = getAccount(book, input.id);
   if (balance !== 0) {
     const target = closingTarget(book.db, row.name, input);
@@ -192,7 +170,7 @@ export const closeAccount = (book: Book, input: BookInput<"close_account">) => {
     });
   }
   changeRow(book.db, t.accounts, input.id, { closed: true });
-  return { id: input.id, deleted: false };
+  return { id: input.id };
 };
 
 export const reopenAccount = (book: Book, id: string): Account => {

@@ -206,7 +206,7 @@ export const CalendarBody = widget({
   view: (h, { answer: { months }, book }) => [
     h.div
       .class(
-        "grid min-h-0 flex-1 auto-cols-[minmax(10rem,1fr)] grid-flow-col gap-4 overflow-hidden",
+        "grid min-h-0 flex-1 auto-rows-[0px] grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] grid-rows-[minmax(0,1fr)] gap-x-4 overflow-hidden",
       )
       .children(
         months.toReversed().map((month) =>

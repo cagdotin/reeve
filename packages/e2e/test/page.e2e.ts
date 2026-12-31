@@ -10,7 +10,7 @@ import {
   test,
 } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
-import { inOrder, storageFailureBody } from "../src/steps.ts";
+import { inOrder, present, storageFailureBody } from "../src/steps.ts";
 
 const ACTIVITY = "**/api/books/*/rules/activity**";
 
@@ -182,9 +182,18 @@ test("a scope change keeps the rows on the page until the next ones come, with n
 }) => {
   const { page, run } = app;
   await seed(run);
+  const accounts = await run("list_accounts", {});
+  const savings = present(accounts.find((each) => each.name === "Savings"));
+  await run("create_rule", {
+    conditions: [{ field: "account", op: "is", value: savings.id }],
+    actions: [{ op: "set", field: "notes", value: "savings only" }],
+    recategorize: false,
+  });
   await page.goto(`${app.url}/rules`);
   const kept = page.getByRole("main").getByText("kept rule").first();
+  const gone = page.getByRole("main").getByText("savings only").first();
   await expectVisible(kept);
+  await expectVisible(gone);
   await countSpinners(page);
   const { promise: held, resolve: release } = Promise.withResolvers<null>();
   await page.route(ACTIVITY, async (route) => {
@@ -197,6 +206,7 @@ test("a scope change keeps the rows on the page until the next ones come, with n
   await expectVisible(kept);
   await expectEventually(() => newRule(page).isEnabled(), true);
   release(null);
+  await expectHidden(gone);
   await expectEventually(() => spinnersSeen(page), 0);
 });
 

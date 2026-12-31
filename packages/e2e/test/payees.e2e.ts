@@ -31,7 +31,8 @@ test("the payees page starts on recent payees and loads earlier ones a month at 
     await more.click();
     await expectText(page.getByRole("combobox", { name: "Date range" }), label);
   });
-  if (await more.isVisible()) {
+  const fiveMonthsReachTheBakery = Number(today().slice(8)) <= 15;
+  if (!fiveMonthsReachTheBakery) {
     await more.click();
   }
   await expectVisible(page.getByRole("button", { name: "Old Bakery", exact: true }));
@@ -50,6 +51,7 @@ test("a needs-attention item lists its payees, and a filter narrows them", async
   });
   await run("create_payee", { name: "Never Bought" });
   await page.goto(`${app.url}/payees`);
+  await expectVisible(page.getByRole("checkbox", { name: "Select Corner Grocer" }));
   await expectHidden(page.getByRole("button", { name: "Never Bought", exact: true }));
   await page.getByRole("button", { name: "1 never used" }).click();
   await expectVisible(page.getByRole("button", { name: "Never Bought", exact: true }));
@@ -149,9 +151,7 @@ test("the Learn header explains itself, and a payee links to its rules", async (
   await expectVisible(page.getByText("If 3 or more share a category"));
   await page.mouse.move(0, 0);
   await page.getByRole("link", { name: "Lidl rules" }).click();
-  await expectVisible(
-    page.getByRole("heading", { name: "Rules" }).or(page.getByText("Rules").first()),
-  );
+  await page.waitForURL(/\/rules\?/u);
   await expectVisible(page.getByRole("button", { name: /payee is Lidl/u }));
 });
 

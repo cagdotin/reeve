@@ -5,12 +5,32 @@ What reeve's tests cover, how property testing works here, and what is left to d
 
 ## Suites today
 
-| Suite      | Where                              | Run with                                          | Size (2026-11-03)                         |
-| ---------- | ---------------------------------- | ------------------------------------------------- | ----------------------------------------- |
-| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 1,824 tests, 31 s with the property suite |
-| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 37 files, about 3 min                     |
-| Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s        |
-| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 3,280 mutants, 71.89%, 92 min             |
+Counted on 2026-12-31. The machine was shared, so read the times as sizes.
+
+| Suite      | Where                              | Run with                                          | Size                                       |
+| ---------- | ---------------------------------- | ------------------------------------------------- | ------------------------------------------ |
+| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 2,715 tests, 42 s, 136 s of CPU            |
+| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 275 tests, 20 of them skipped, about 3 min |
+| Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s         |
+| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 3,280 mutants, 71.89%, 92 min              |
+
+## Where a test goes
+
+Put a test at the cheapest level that can see the break it is for:
+
+- A plain function: `*.test.ts` beside it.
+- A component's states, forms, guards and the commands it sends: `*.story.test.ts` or `*.scene.test.ts`
+  beside it. They run in milliseconds. They have no layout, focus or scrolling.
+- A component's queries against HTTP: `*.play.test.ts`, with the servers in `apps/web/src/testing/`.
+- What an operation does to the book: the package's `test/`, through `call(name, input)`.
+- Layout, focus, scrolling, dragging, history, live updates, and one full journey per page: `packages/e2e`.
+
+In a browser test, wait for what shows that the data is there before asserting that something is absent.
+An absence also holds on a page that has not drawn yet. Run a test in both themes only where it looks at
+the theme: the `page-looks*.e2e.ts` files read the words on every page, in light and dark on a computer and in
+dark on a phone, and look for what is cut off. They skip `aria-hidden` and disabled text. A new page names,
+in `page-checks.ts`, what it shows once the book is seeded. `expectNothingCutOff` and `expectWordsReadIn` in `packages/e2e/test/looks.ts` do the same for a state
+that no page opens in.
 
 ## Frozen purchases
 
@@ -159,7 +179,7 @@ the rules and setup below it existed. The last two are today's suite with a budg
 | K16 | A rule can name what does not exist                                          | 4, 7                   | 4                | 72                 | 72                 |
 | K17 | A transfer can count against Uncategorized                                   | 2, 284                 | 4                | 3                  | 20                 |
 | K18 | A merge loses a reconciled posting                                           | 3, 7                   | 3                | 1                  | 4                  |
-| K19 | Closing an empty account leaves its rules and note                           | 4, 121                 | 4                | 10                 | 26                 |
+| K19 | Closing deletes an empty account and leaves its rules and note               | 4, 121                 | 4                | 10                 | 26                 |
 | K20 | `set_note` writes a note on nothing                                          | missed                 | 4                | 6                  | 11                 |
 | K21 | `delete_schedule` leaves its transactions linked to nothing                  | 4, 89                  | 4                | 6                  | 7                  |
 | K22 | `move_budget` fails in storage for a missing category                        | failure, 133           | a `StorageError` | 14                 | 14                 |

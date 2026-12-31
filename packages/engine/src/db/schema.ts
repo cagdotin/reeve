@@ -132,6 +132,8 @@ export interface KeptLine {
   readonly line: Schema.JsonObject;
 }
 
+export type LeftOutLine = Omit<KeptLine, "line"> & { readonly line: Schema.Json };
+
 export const seenImports = sqliteTable(
   "seen_imports",
   {
@@ -146,6 +148,18 @@ export const seenImports = sqliteTable(
     line: text("line", { mode: "json" }).$type<KeptLine>(),
   },
   (table) => [primaryKey({ columns: [table.accountId, table.importedId] })],
+);
+
+export const leftOutLines = sqliteTable(
+  "left_out_lines",
+  {
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    line: text("line", { mode: "json" }).notNull().$type<LeftOutLine>(),
+    firstSeenAt: integer("first_seen_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.accountId, table.line] })],
 );
 
 export const importedRows = sqliteTable(

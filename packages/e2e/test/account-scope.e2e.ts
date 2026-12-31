@@ -102,15 +102,16 @@ test("the scope narrows all four tabs, stays set across them and survives a relo
   await tab(page, "Rules").click();
   await page.waitForURL(`${app.url}/rules?account=${checking.id}`);
   await expectVisible(label);
+  await expectVisible(page.getByText(/rule for every account has matched nothing here/u));
   await expectCount(page.getByText("savings rule"), 0);
   await expectCount(page.getByText("never here"), 0);
-  await expectVisible(page.getByText(/rule for every account has matched nothing here/u));
   await page.getByRole("button", { name: "Show them" }).click();
   await expectVisible(page.getByText("never here").first());
   await expectVisible(page.getByLabel("Applies to every account").first());
   await page.reload();
   await expectVisible(label);
   await expectEventually(() => new URL(page.url()).searchParams.get("account"), checking.id);
+  await expectVisible(page.getByText("checking rule").first());
   await expectCount(page.getByText("savings rule"), 0);
   await choose(page, "All off-budget accounts");
   await expectVisible(

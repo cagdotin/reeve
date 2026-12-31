@@ -8,6 +8,7 @@ import {
   expectPillSlidesTo,
   test,
 } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { present } from "../src/steps.ts";
 
 const PHONE = { width: 390, height: 844 };
@@ -171,10 +172,7 @@ test("on a phone, a report keeps Home's tabs and its way back, and the shortcuts
   await page.goto(`${app.url}/reports/spending`);
   await expectText(currentTab(page), "Reports");
   await expectVisible(allReports(page));
-  await expectEventually(
-    () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    true,
-  );
+  await expectNothingCutOff(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Shortcuts" }).click();
   const sheet = page.getByRole("dialog", { name: "Shortcuts" });

@@ -56,6 +56,9 @@ account at once. The scheduler is off by default (book setting `bankAutoSync`); 
 minutes and fetches an account 6 hours after its last fetch, read from the link, and after a
 failure rests 6 hours so an outage cannot use up the day. A person may fetch sooner.
 
+A closed account keeps its link, so the bank account that fed it is not offered again, also after a
+renewed consent. It is fetched only when it is named: the scheduler and a sync of all accounts skip it.
+
 In the web app one button on Transactions syncs the linked accounts the scope shows, closed ones only
 when shown alone. `BankSync` (`accounts/components/BankSync.ts`) runs it from the shell, one at a
 time, so leaving the page does not cut it short. One toast sums it up, and its "Sync anyway" passes
@@ -131,6 +134,17 @@ filled on a later fetch for a line taken before it had one. It never changes aft
 account numbers are kept: the book stays on the person's computer, served on loopback, and rules
 match them. A line follows its id through merges and onto each side of a transfer.
 
+A line reeve cannot take (its fields are not what the provider describes, no real day or amount, another
+currency) never stops the lines beside it. It counts in the sync's `conflicts` and message on every
+fetch that brings it, and `left_out_lines` keeps it once, as it arrived, outside undo: the newest 100
+of an account, until its link is removed. Nothing reads that table yet: it is there to work out what
+the bank sent. An amount above 10^13 cents is one of these, or sums would pass what a number holds.
+
+Exports and backups carry the bank's raw text, of lines taken and left out.
+
+A doubt about how a line was matched (`bank/doubts.ts`) is worked out again on every fetch, for lines
+first seen within 7 days, so an automatic sync does not take the message away before a person reads it.
+
 Departure from Actual: Actual keeps `raw_synced_data` on the transaction and only uses it to pick
 the payee, notes and date fields.
 
@@ -143,9 +157,10 @@ Enforced by: `packages/engine/test/bank-sync.test.ts`
 Fetch booked lines only: banks change or drop pending lines, which would be the one thing a fetch
 had to take back. The first fetch of an empty account sets a starting balance only from a balance
 of booked money, dated the day before the oldest line, so the running balance reads true. A line left
-out of that fetch is inside the starting balance: its notes and the sync's message say so. The
-default first day is the day after the latest transaction up to today (one dated ahead says nothing
-about what the bank gave). The consent asks for the longest the bank allows
+out of that fetch is inside the starting balance: its notes and the sync's message say so. A fetch
+follows 100 pages (`MAX_PAGES`); when the bank has more, or repeats a page, it fails and saves nothing, since a starting
+balance over some of the lines would be invented. The default first day is the day after the latest
+transaction up to today (one dated ahead says nothing about what the bank gave). The consent asks for the longest the bank allows
 (`maximum_consent_validity`); accounts carry over a renewed consent by `identification_hash`.
 
 Departures from Actual: Actual imports pending lines and replaces them later, and asks for 90 days.

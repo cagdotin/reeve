@@ -74,11 +74,15 @@ test("under all accounts the pages add no scope note, and the menu names what it
 }) => {
   const { page, run } = app;
   await seed(run);
-  await inOrder(["/payees", "/rules", "/schedules"], async (path) => {
-    await page.goto(`${app.url}${path}`);
-    await expectVisible(page.getByRole("button", { name: "Accounts shown: All accounts" }));
-    await expectCount(note(page), 0);
-  });
+  await inOrder(
+    Object.entries({ payees: "Grocer", rules: "grocer anywhere", schedules: "Rent" }),
+    async ([path, shown]) => {
+      await page.goto(`${app.url}/${path}`);
+      await expectVisible(page.getByRole("main").getByText(shown).first());
+      await expectVisible(page.getByRole("button", { name: "Accounts shown: All accounts" }));
+      await expectCount(note(page), 0);
+    },
+  );
   await page.getByRole("button", { name: /^Accounts shown: /u }).click();
   await expectVisible(page.getByText("Accounts shown", { exact: true }));
 });
@@ -157,6 +161,7 @@ test("rules under one account mark every-account rules, an or with an account co
   await choose(page, "All accounts");
   await page.getByRole("button", { name: /broker on savings/u }).click();
   await expectVisible(panel(page).getByText("Applies only where account is Savings."));
+  await expectVisible(panel(page).getByText("1 existing transaction matches."));
   await expectCount(panel(page).getByText(/of them on|All on/u), 0);
 });
 

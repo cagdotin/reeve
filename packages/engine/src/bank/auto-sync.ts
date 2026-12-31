@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { Duration, Effect, Schedule } from "effect";
 import { readSettings } from "../book.ts";
 import { Books } from "../books.ts";
+import { accounts } from "../db/schema.ts";
 import { bookIds } from "../home.ts";
 import { bankConnections, bankLinks } from "./schema.ts";
 import { syncAccounts } from "./sync.ts";
@@ -21,6 +22,8 @@ const syncDueInBook = Effect.fnUntraced(function* syncDueInBook(id: string, now:
     .select({ link: bankLinks, consent: bankConnections.status })
     .from(bankLinks)
     .innerJoin(bankConnections, eq(bankConnections.id, bankLinks.connectionId))
+    .innerJoin(accounts, eq(accounts.id, bankLinks.accountId))
+    .where(eq(accounts.closed, false))
     .all()
     .filter(
       ({ link, consent }) =>

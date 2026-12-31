@@ -16,13 +16,11 @@ let book: string;
 
 let account: string;
 
-beforeEach(() =>
-  Effect.gen(function* setUp() {
-    s = yield* scratch;
-    book = (yield* s.call("create_book", { name: "Test" })).id;
-    account = (yield* s.call("create_account", { book, name: "Checking" })).id;
-  }),
-);
+const openAccount = Effect.fnUntraced(function* openAccount() {
+  s = yield* scratch;
+  book = (yield* s.call("create_book", { name: "Test" })).id;
+  account = (yield* s.call("create_account", { book, name: "Checking" })).id;
+});
 
 const preview = (input: Partial<BookInput<"preview_import">>) =>
   s.call("preview_import", { book, ...input });
@@ -384,6 +382,8 @@ describe("titleCase", () => {
 });
 
 describe("file import", () => {
+  beforeEach(() => openAccount());
+
   it.effect("imports a QIF file", () =>
     Effect.gen(function* importsAQifFile() {
       expect(byKey(yield* importFile("data.qif", { dateFormat: "mm dd yy" }))).toEqual(
@@ -604,6 +604,8 @@ describe("file import", () => {
 });
 
 describe("three places after a comma in an OFX file", () => {
+  beforeEach(() => openAccount());
+
   it.effect.each([
     { beside: [], amount: "1,000", read: null },
     { beside: ["1,234.56", "19,78"], amount: "1,000", read: null },
@@ -673,6 +675,8 @@ const batch = (total: string, ...parts: readonly string[]) =>
   );
 
 describe("CAMT entries", () => {
+  beforeEach(() => openAccount());
+
   it.effect.each([
     { value: "<ValDt/>", why: "empty" },
     { value: "<ValDt><Dt/></ValDt>", why: "without a day" },
@@ -725,6 +729,8 @@ describe("CAMT entries", () => {
 });
 
 describe("CSV options", () => {
+  beforeEach(() => openAccount());
+
   const csv = [
     "Date,Payee,Notes,Amount,Category",
     "01/15/2024,Grocer,Weekly,-42.50,Food",
@@ -994,6 +1000,8 @@ describe("CSV options", () => {
 });
 
 describe("payees from card text", () => {
+  beforeEach(() => openAccount());
+
   const cardFiles = ["erste-card.csv", "camt/camt.053.erste-card.xml"];
   const imported = Effect.fnUntraced(function* imported(
     into: string,
