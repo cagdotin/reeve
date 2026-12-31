@@ -31,7 +31,11 @@ Enforced by: `packages/engine/test/properties/compute-budget.test.ts`,
 A month with no budget row takes the latest row before it, in every month, also past the months
 `set_carryover` wrote. Departure from Actual: its rollover flag stops at the last created month.
 
-Enforced by: `packages/engine/test/properties/properties.test.ts` (rule 11 `rolloverAsSaid`)
+Deleting a category into another adds up their amounts month by month and keeps the other's
+rollover: what `set_carryover` said about the deleted category goes with it, as in Actual.
+
+Enforced by: `packages/engine/test/properties/properties.test.ts` (rule 11 `rolloverAsSaid`),
+`packages/engine/test/found-by-properties/moving-a-category-keeps-rollover.test.ts`
 
 ## An envelope budget refuses an amount on an income category
 

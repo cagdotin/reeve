@@ -3,6 +3,7 @@ import { categoryLevels, categorySubtree } from "@reeve/contract/rules";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound, notesOf, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
+import { inheritedCarryover } from "../budget/rollover.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { nextPlace, reorder, treeOrder } from "./order.ts";
@@ -126,8 +127,9 @@ const transferCategory = (db: Db, from: string, to: string) => {
   db.update(t.postings).set({ categoryId: to }).where(eq(t.postings.categoryId, from)).run();
   const budgets = db.select().from(t.budgets).where(eq(t.budgets.categoryId, from)).all();
   for (const row of budgets) {
+    const moved = { ...row, categoryId: to };
     db.insert(t.budgets)
-      .values({ ...row, categoryId: to })
+      .values({ ...moved, carryover: inheritedCarryover(db, moved) })
       .onConflictDoUpdate({
         target: [t.budgets.budgetType, t.budgets.month, t.budgets.categoryId],
         set: { amount: sql`${t.budgets.amount} + ${row.amount}` },

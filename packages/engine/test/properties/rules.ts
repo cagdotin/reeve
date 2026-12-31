@@ -525,10 +525,7 @@ export const rolloverAsSaid = Effect.fnUntraced(function* rolloverAsSaid(
   for (const month of months) {
     const view = yield* world.call("get_budget", { month, count: 1 });
     for (const { id, carryover } of present(view.months[0]).categories) {
-      const said = rollover.get(id);
-      if (said === undefined) {
-        continue;
-      }
+      const said = rollover.get(id) ?? [];
       const expected = said.findLast((each) => each.month <= month)?.carryover ?? false;
       if (carryover !== expected) {
         throw new RuleBroken({
