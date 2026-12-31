@@ -76,14 +76,19 @@ SQLite file, as in Actual.
   succeeds moves them on to `<path>.interrupted-*`. Deleting a book removes the file and its
   `-wal`, `-shm`, `-opened` and `-opened.lock` siblings.
 - reeve backs a book up by itself into `<home>/backups/<id>/` (`engine/src/backups.ts`): a `daily`
-  copy on the first open of a day and hourly while the book stays open if 24 hours have passed, one
-  for each of the latest 7 days kept, and a `before-update` copy before a migration, 5 kept. A copy equal to the latest is not
-  kept twice. Rotation removes only files with reeve's own names, and only after the new copy
-  passed its check. A copy dated after now, from a clock that ran ahead, does not count and is not
-  removed. The copies hold no receipt photos, and deleting a book leaves them.
-- While `problemsOf` finds something in a book, or it has no transactions or no accounts and an older
-  copy has some, reeve still copies it but deletes no older copy. The reason is written to
-  `warning.txt` beside the copies, so every process tells it, and checked again on each open.
+  copy on the first open of a local calendar day, checked hourly while the book stays open, one for
+  each of the latest 7 days kept, and a `before-update` copy before a migration, 5 kept. A copy
+  equal to the latest is not kept twice. Rotation removes only files with reeve's own names, and only
+  after the new copy passed its check. A copy dated after now, from a clock that ran ahead, does not
+  count and is not removed. The copies hold no receipt photos.
+- Rotation also keeps the newest copy with the most balanced transactions, and the one with the most
+  accounts, as long as the book has fewer, so a copy from before a loss stays until the book has
+  regrown. `backupProblem` tells it when the book has under half.
+- While `problemsOf` finds something in a book, reeve still copies it but deletes no older copy.
+  Either warning is written to `warning.txt` beside the copies, so every process tells it, and is
+  checked again on each open.
+- Deleting a book leaves its copies, and `check_book` lists them for its id. A new book never takes
+  the id of a folder in `backups/`, so it is not judged by another book's copies.
 - Without a `before-update` copy no migration runs: the book stays as it was and opening it says why.
   A failed `daily` copy does not stop the book: it is logged and told as `backupProblem` in
   `list_books`, `check_book` and Settings, as the reason above is.

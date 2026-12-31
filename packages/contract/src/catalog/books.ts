@@ -126,7 +126,7 @@ export const books = {
   },
   delete_book: {
     description:
-      "Delete a book and its file. It cannot be undone; the automatic backups check_book lists stay.",
+      "Delete a book and its file. It cannot be undone; its automatic backups stay, and check_book still lists them for its id.",
     readonly: false,
     destructive: true,
     input: Schema.Struct({

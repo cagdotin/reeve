@@ -17,11 +17,13 @@ import {
 } from "./book-files.ts";
 import { inTransaction, openDatabase } from "./db/open.ts";
 import {
+  backedUpIds,
   backupsDir,
   bookFile,
   bookIds,
   booksDir,
   hasBook,
+  isBookId,
   readHomeConfig,
   removeBookFiles,
   writeHomeConfig,
@@ -116,15 +118,15 @@ export class Books extends Context.Service<
             const warning = backUpDaily(client, backupsDir(home, id));
             if (warning === null) {
               backupProblems.delete(id);
-            } else {
+            } else if (backupProblems.get(id) !== warning) {
               backupProblems.set(id, warning);
               runHere(Effect.logWarning(`The backups of the book ${id}: ${warning}`));
             }
           }).pipe(
             Effect.tapError(({ message, cause }) =>
-              Effect.sync(() => backupProblems.set(id, reasonOf(cause))).pipe(
-                Effect.andThen(Effect.logError(message, cause)),
-              ),
+              Effect.sync(() =>
+                backupProblems.set(id, `The latest backup failed: ${reasonOf(cause)}`),
+              ).pipe(Effect.andThen(Effect.logError(message, cause))),
             ),
             Effect.ignore,
           );
@@ -231,6 +233,9 @@ export class Books extends Context.Service<
           }
         };
 
+        const isDeletedWithBackups = (id: string) =>
+          isBookId(id) && !hasBook(home, id) && listBackups(backupsDir(home, id)).length > 0;
+
         const problemsIn = (id: string): readonly string[] => {
           try {
             return problemsOf(handle(id).client);
@@ -245,7 +250,7 @@ export class Books extends Context.Service<
             throw new InvalidRequest({ message: "A book needs a name" });
           }
           mkdirSync(booksDir(home), { recursive: true });
-          const taken = new Set(bookIds(home));
+          const taken = new Set([...bookIds(home), ...backedUpIds(home)]);
           const base = slugify(name);
           let id = base;
           for (let n = 2; taken.has(id); n += 1) {
@@ -321,7 +326,7 @@ export class Books extends Context.Service<
             ),
           ),
           check: Effect.fn("Books.check")((id: string) =>
-            resolve(id).pipe(
+            (isDeletedWithBackups(id) ? Effect.succeed(id) : resolve(id)).pipe(
               Effect.flatMap((resolved) =>
                 tryStorage(`Could not check the book ${resolved}`, () => {
                   const problems = problemsIn(resolved);

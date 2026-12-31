@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Copies of a book are written, listed and removed synchronously beside node:sqlite.
 import type { BookBackup } from "@reeve/contract";
-import { Schema } from "effect";
+import { format } from "date-fns";
+import { DateTime, Schema } from "effect";
 import {
   existsSync,
   mkdirSync,
@@ -79,87 +80,100 @@ const keepUnlessUnchanged = (copy: string, folder: string, kind: BackupKind) => 
   checkedNow(path);
 };
 
-const dayOf = (backup: BookBackup | undefined) => backup?.takenAt.slice(0, 10);
+const localDay = (at: number | string) =>
+  format(DateTime.toDate(DateTime.makeUnsafe(at)), "yyyy-MM-dd");
 
-const rotate = (folder: string, kind: BackupKind) => {
-  const backups = takenUntilNow(folder, kind);
-  const candidates =
-    kind === "daily"
-      ? backups.filter((backup, index) => dayOf(backup) !== dayOf(backups[index - 1]))
-      : backups;
-  const kept = new Set(candidates.slice(0, KEPT[kind]));
-  for (const old of backups) {
-    if (!kept.has(old)) {
-      rmSync(old.path, { force: true });
-    }
-  }
-};
+const Count = rowReader(Schema.Struct({ count: Schema.Finite }));
 
-const Found = rowReader(Schema.Struct({ found: Schema.Finite }));
-
-const CONTENT = [
-  { name: "transactions", rows: "SELECT 1 FROM transactions" },
-  { name: "accounts", rows: "SELECT 1 FROM accounts WHERE type IN ('asset', 'liability')" },
+const MEASURES = [
+  {
+    name: "transactions",
+    count: `SELECT count(*) AS count FROM (
+      SELECT t.id FROM transactions t JOIN postings p ON p.transaction_id = t.id
+      GROUP BY t.id HAVING count(p.id) >= 2 AND sum(p.amount) = 0)`,
+  },
+  {
+    name: "accounts",
+    count: "SELECT count(*) AS count FROM accounts WHERE type IN ('asset', 'liability')",
+  },
 ];
 
-const contentOf = (client: DatabaseSync) =>
-  new Set(
-    CONTENT.flatMap(({ name, rows }) =>
-      Found.one(client.prepare(`SELECT EXISTS (${rows}) AS found`)).found === 1 ? [name] : [],
-    ),
-  );
+const sizesOf = (client: DatabaseSync): readonly number[] =>
+  MEASURES.map(({ count }) => Count.one(client.prepare(count)).count);
 
-const contentOfFile = (file: string): ReadonlySet<string> => {
+const sizesOfFile = (file: string): readonly number[] => {
   try {
     const client = new DatabaseSync(file, { readOnly: true });
     try {
-      return contentOf(client);
+      return sizesOf(client);
     } finally {
       client.close();
     }
   } catch {
-    return new Set();
+    return [];
   }
 };
 
-const whatIsGone = (client: DatabaseSync, folder: string): string | null => {
-  const present = contentOf(client);
-  const absent = CONTENT.flatMap(({ name }) => (present.has(name) ? [] : [name]));
-  if (absent.length === 0) {
-    return null;
-  }
-  for (const { path, takenAt } of listBackups(folder)) {
-    const before = contentOfFile(path);
-    const gone = absent.filter((name) => before.has(name));
-    if (gone.length > 0) {
-      return `The book has no ${gone.join(" and no ")}, and its backup of ${takenAt} has some`;
+const fullerCopies = (client: DatabaseSync, folder: string) => {
+  const now = sizesOf(client);
+  const copies = listBackups(folder).map((backup) => ({ backup, sizes: sizesOfFile(backup.path) }));
+  return MEASURES.flatMap(({ name }, index) => {
+    const has = now[index] ?? 0;
+    const most = Math.max(0, ...copies.map(({ sizes }) => sizes[index] ?? 0));
+    const fullest = copies.find(({ sizes }) => sizes[index] === most)?.backup;
+    return fullest === undefined || most <= has ? [] : [{ name, has, had: most, backup: fullest }];
+  });
+};
+
+const rotate = (client: DatabaseSync, folder: string, kind: BackupKind) => {
+  const backups = takenUntilNow(folder, kind);
+  const days = backups.map(({ takenAt }) => localDay(takenAt));
+  const candidates =
+    kind === "daily" ? backups.filter((_, index) => days[index] !== days[index - 1]) : backups;
+  const kept = new Set(
+    [
+      ...candidates.slice(0, KEPT[kind]),
+      ...fullerCopies(client, folder).map(({ backup }) => backup),
+    ].map(({ path }) => path),
+  );
+  for (const { path } of backups) {
+    if (!kept.has(path)) {
+      rmSync(path, { force: true });
     }
   }
-  return null;
 };
 
-const whatIsWrong = (client: DatabaseSync, folder: string): string | null => {
+const damageOf = (client: DatabaseSync): string | null => {
   try {
     const [first, ...others] = problemsOf(client);
-    if (first === undefined) {
-      return whatIsGone(client, folder);
-    }
-    return `The book is damaged: ${first}${others.length === 0 ? "" : ` (and ${others.length} more)`}`;
+    return first === undefined
+      ? null
+      : `The book is damaged: ${first}${others.length === 0 ? "" : ` (and ${others.length} more)`}. No older backup is deleted while this lasts. check_book lists them, and restore_book brings one back as a new book`;
   } catch (error) {
-    return `The book cannot be checked: ${error instanceof Error ? error.message : String(error)}`;
+    return `The book cannot be checked: ${error instanceof Error ? error.message : String(error)}. No older backup is deleted while this lasts`;
   }
+};
+
+const shrinkageOf = (client: DatabaseSync, folder: string): string | null => {
+  const lost = fullerCopies(client, folder)
+    .filter(({ has, had }) => has * 2 < had)
+    .map(
+      ({ name, has, had, backup }) =>
+        `${name}: ${has}, and ${had} in the backup of ${localDay(backup.takenAt)}`,
+    );
+  return lost.length === 0
+    ? null
+    : `The book holds far less than it did (${lost.join("; ")}). If you removed them yourself, there is nothing to do. If not, restore_book brings that backup back as a new book; reeve keeps it until the book has grown again`;
 };
 
 const warningFile = (folder: string) => nodePath.join(folder, "warning.txt");
 
-const warnOf = (client: DatabaseSync, folder: string): string | null => {
-  const wrong = whatIsWrong(client, folder);
-  if (wrong === null) {
+const noteWarning = (folder: string, warning: string | null): string | null => {
+  if (warning === null) {
     rmSync(warningFile(folder), { force: true });
-    return null;
+  } else {
+    writeFileSync(warningFile(folder), `${warning}\n`);
   }
-  const warning = `${wrong}. No older backup is deleted while this lasts. check_book lists them, and restore_book brings one back as a new book`;
-  writeFileSync(warningFile(folder), `${warning}\n`);
   return warning;
 };
 
@@ -181,12 +195,12 @@ const backUp = (client: DatabaseSync, folder: string, kind: BackupKind): string 
   const copy = nodePath.join(folder, `${newId()}.partial`);
   try {
     writeCheckedCopy(client, copy);
-    const warning = warnOf(client, folder);
     keepUnlessUnchanged(copy, folder, kind);
-    if (warning === null) {
-      rotate(folder, kind);
+    const damage = damageOf(client);
+    if (damage === null) {
+      rotate(client, folder, kind);
     }
-    return warning;
+    return noteWarning(folder, damage ?? shrinkageOf(client, folder));
   } finally {
     rmSync(copy, { force: true });
   }
@@ -194,14 +208,16 @@ const backUp = (client: DatabaseSync, folder: string, kind: BackupKind): string 
 
 const isDue = (folder: string) => {
   const [newest] = takenUntilNow(folder, "daily");
-  return newest === undefined || Math.abs(nowMillis() - statSync(newest.path).mtimeMs) >= DAY_MS;
+  return newest === undefined || localDay(statSync(newest.path).mtimeMs) !== localDay(nowMillis());
 };
 
 export const backUpDaily = (client: DatabaseSync, folder: string): string | null => {
   if (isDue(folder)) {
     return backUp(client, folder, "daily");
   }
-  return existsSync(warningFile(folder)) ? warnOf(client, folder) : null;
+  return existsSync(warningFile(folder))
+    ? noteWarning(folder, damageOf(client) ?? shrinkageOf(client, folder))
+    : null;
 };
 
 export const backUpBeforeUpdate = (file: string, folder: string) => {

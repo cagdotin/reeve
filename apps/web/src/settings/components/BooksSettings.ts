@@ -43,7 +43,7 @@ const troubleOf = ({ backupProblem, problem }: BookInfo): string | null => {
   if (problem !== undefined) {
     return `Cannot be opened: ${problem}`;
   }
-  return backupProblem === undefined ? null : `Backup problem: ${backupProblem}`;
+  return backupProblem ?? null;
 };
 
 const bookRow = BooksSettingsDefinition.fragment((h, book: BookInfo) => {

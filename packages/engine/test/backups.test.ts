@@ -177,13 +177,25 @@ describe("a book with the three updates of an abandoned experiment", () => {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const atNoonOn = (day: number) => {
-  vi.setSystemTime(Date.UTC(2026, 0, day, 12));
+  vi.setSystemTime(Date.UTC(2026, 0, 1, 12) + (day - 1) * DAY_MS);
 };
 
 const january = (...days: number[]) => days.map((day) => `2026-01-${String(day).padStart(2, "0")}`);
 
 const problemToldBy = (call: Scratch["call"]) =>
   call("list_books").pipe(Effect.map(([listed]) => listed?.backupProblem));
+
+const transactionsIn = (file: string) =>
+  inSql(
+    file,
+    (client) => Migrated.one(client.prepare("SELECT count(*) AS count FROM transactions")).count,
+  );
+
+const runInBook = (sql: string) => {
+  inSql(bookFile("test"), (client) => {
+    client.exec(sql);
+  });
+};
 
 describe("the daily backup", () => {
   const daysBackedUp = Effect.gen(function* daysBackedUp() {
@@ -243,6 +255,32 @@ describe("the daily backup", () => {
     }),
   );
 
+  it.effect("is taken every day, also when each day starts a little earlier", () =>
+    Effect.gen(function* everyCalendarDay() {
+      for (let day = 1; day <= 4; day += 1) {
+        yield* openOn(day - day / 100, `payee ${day}`);
+      }
+      expect(yield* daysBackedUp).toHaveLength(4);
+    }),
+  );
+
+  it.effect("of a deleted book is not taken for one of a new book with its name", () =>
+    Effect.gen(function* ofADeletedBook() {
+      yield* s.call("create_account", { book: "test", name: "Giro" });
+      yield* openOn(1, "first");
+      yield* s.call("delete_book", { id: "test" });
+      const { id } = yield* s.call("create_book", { name: "Test" });
+      expect(id).toBe("test-2");
+      const [listed] = yield* (yield* again).call("list_books");
+      expect(listed).toMatchObject({ id, name: "Test" });
+      expect(listed?.backupProblem).toBeUndefined();
+      const deleted = yield* s.call("check_book", { id: "test" });
+      expect(deleted.ok).toBe(false);
+      const restored = yield* s.call("restore_book", { path: present(deleted.backups[0]).path });
+      expect(yield* s.call("list_accounts", { book: restored.id })).toHaveLength(1);
+    }),
+  );
+
   it.effect("keeps seven days, however many copies one day has", () =>
     Effect.gen(function* keepsSevenDays() {
       for (let day = 1; day <= 7; day += 1) {
@@ -274,36 +312,79 @@ describe("the daily backup", () => {
       }
     });
 
-    const useAnotherWeek = Effect.gen(function* useAnotherWeek() {
-      for (let day = 8; day <= 16; day += 1) {
-        yield* openOn(day, `payee ${day}`);
+    const spend = Effect.fnUntraced(function* spend(count: number) {
+      const [account] = yield* s.call("list_accounts", { book: "test" });
+      for (let n = 0; n < count; n += 1) {
+        yield* s.call("create_transaction", {
+          book: "test",
+          account: present(account).id,
+          date: "2026-01-02",
+          amount: -100,
+        });
       }
-      expect(yield* daysBackedUp).toEqual(expect.arrayContaining(january(1, 2, 3, 4, 5, 6, 7)));
     });
 
-    it.effect.each([
-      { lost: "every posting", sql: "DELETE FROM postings", told: "do not sum to zero: 1" },
-      {
-        lost: "every transaction",
-        sql: "DELETE FROM postings; DELETE FROM transactions",
-        told: "The book has no transactions, and its backup of 2026-01-07",
-      },
-      {
-        lost: "everything",
-        sql: "DELETE FROM postings; DELETE FROM transactions; DELETE FROM accounts WHERE type = 'asset'",
-        told: "The book has no transactions and no accounts",
-      },
-    ])("keeps every older copy when $lost is gone, and says so", ({ sql, told }) =>
+    const EMPTY = "DELETE FROM postings; DELETE FROM transactions";
+
+    const sizesKept = Effect.gen(function* sizesKept() {
+      const { backups } = yield* s.call("check_book", { id: "test" });
+      return backups.map(({ path }) => transactionsIn(path));
+    });
+
+    it.effect("keeps every older copy while the book is damaged, and says so", () =>
       Effect.gen(function* keepsOlderCopies() {
         yield* useAWeek;
-        inSql(bookFile("test"), (client) => {
-          client.exec(sql);
-        });
-        yield* useAnotherWeek;
+        runInBook("DELETE FROM postings");
+        for (let day = 8; day <= 16; day += 1) {
+          yield* openOn(day, `payee ${day}`);
+        }
+        expect(yield* daysBackedUp).toEqual(expect.arrayContaining(january(1, 2, 3, 4, 5, 6, 7)));
+        const told = "do not sum to zero: 1";
         const opened = yield* again;
         expect(yield* problemToldBy(opened.call), "also when no copy is due").toContain(told);
         expect((yield* opened.call("check_book", { id: "test" })).backupProblem).toContain(told);
         expect(logged.join("\n")).toContain(told);
+      }),
+    );
+
+    it.effect.each([
+      { after: "stays empty", addedOn: 0 },
+      { after: "gets one transaction the next day", addedOn: 9 },
+      { after: "gets one transaction after eight empty days", addedOn: 16 },
+    ])("keeps one full copy when the emptied book $after, until it has regrown", ({ addedOn }) =>
+      Effect.gen(function* keepsAFullCopy() {
+        yield* useAWeek;
+        yield* spend(9);
+        yield* openOn(8, "payee 8");
+        runInBook(EMPTY);
+        for (let day = 9; day <= 24; day += 1) {
+          if (day === addedOn) {
+            yield* spend(1);
+          }
+          yield* openOn(day, `payee ${day}`);
+        }
+        const kept = yield* sizesKept;
+        expect(kept.filter((size) => size === 10)).toHaveLength(1);
+        expect(kept, "the folder does not grow for ever").toHaveLength(8);
+        const told = yield* problemToldBy((yield* again).call);
+        expect(told).toContain("and 10 in the backup of 2026-01-08");
+        expect(told).toContain("If you removed them yourself, there is nothing to do");
+        yield* spend(10);
+        yield* openOn(25, "payee 25");
+        expect(yield* problemToldBy((yield* again).call)).toBeUndefined();
+        expect(yield* daysBackedUp).toEqual(january(25, 24, 23, 22, 21, 20, 19));
+      }),
+    );
+
+    it.effect("keeps the copy with the most accounts too", () =>
+      Effect.gen(function* keepsTheAccounts() {
+        yield* useAWeek;
+        runInBook(`${EMPTY}; DELETE FROM accounts WHERE type = 'asset'`);
+        for (let day = 8; day <= 16; day += 1) {
+          yield* openOn(day, `payee ${day}`);
+        }
+        expect(yield* daysBackedUp).toContain("2026-01-07");
+        expect(yield* problemToldBy((yield* again).call)).toContain("accounts: 0, and 1 in");
       }),
     );
 
