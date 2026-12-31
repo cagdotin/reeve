@@ -1,4 +1,4 @@
-import type { CalendarReport, TimeFrameMode } from "./types.ts";
+import type { CalendarReport } from "./types.ts";
 import {
   addDays,
   dayToInt,
@@ -8,34 +8,24 @@ import {
   monthOf,
   monthRange,
 } from "@reeve/contract/rules";
-import type { AccountScope } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import { firstDayOfWeek } from "./context.ts";
 import { resolveTimeFrame, weekOf } from "./dates.ts";
 import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
-import type { Condition, ConditionsOp } from "./lines.ts";
+import type { BookInput } from "../handler.ts";
 
 const DayFlow = rowReader(
   Schema.Struct({ date: Schema.Finite, income: Schema.Finite, expense: Schema.Finite }),
 );
-
-export interface CalendarInput {
-  readonly start?: string;
-  readonly end?: string;
-  readonly mode?: TimeFrameMode;
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-  readonly scope?: AccountScope;
-}
 
 const share = (value: number, total: number) => {
   const result = total > 0 ? (Math.abs(value) / total) * 100 : 0;
   return Number.isFinite(result) ? result : 0;
 };
 
-export const calendarReport = (book: Book, input: CalendarInput): CalendarReport => {
+export const calendarReport = (book: Book, input: BookInput<"calendar_report">): CalendarReport => {
   const { latest } = transactionBounds(book);
   const range = resolveTimeFrame(
     input.start,

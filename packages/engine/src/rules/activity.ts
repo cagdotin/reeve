@@ -6,7 +6,6 @@ import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
-import type { AccountScope } from "../ledger/account-scope.ts";
 import { daysBetween, ruleDisagrees } from "../ledger/payee-insights.ts";
 import type { Condition } from "./condition.ts";
 import { currentDay, subDays } from "./dates.ts";
@@ -17,6 +16,7 @@ import type { StoredAction, StoredCondition, StoredRule } from "./types.ts";
 import { idsIn, isList, ruleValueOf } from "./value.ts";
 import type { RuleTransaction, RuleValue } from "./value.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const TREND_MONTHS = 12;
 
@@ -362,10 +362,7 @@ const scopeRows = (db: Db, ids: readonly string[]): RuleTransaction[] => {
     }));
 };
 
-export const ruleActivity = (
-  book: Book,
-  input: AccountScope & { readonly since?: string },
-): RuleOverview => {
+export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): RuleOverview => {
   const { db } = book;
   const { since } = input;
   const today = currentDay();

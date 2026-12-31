@@ -12,16 +12,15 @@ import * as r from "./schema.ts";
 import type { ProductSuggestion } from "./types.ts";
 import { getReceipt, lineView, receiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const MIN_OVERLAP = 0.34;
 
 export const suggestProducts = (
   db: Db,
-  input: {
-    readonly text: string;
+  input: Omit<BookInput<"suggest_products">, "payeeId" | "code"> & {
     readonly payeeId?: string | null;
     readonly code?: string | null;
-    readonly limit?: number;
   },
 ): ProductSuggestion[] => {
   const payeeId = input.payeeId ?? null;
@@ -86,15 +85,7 @@ export const suggestProducts = (
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
-export const assignLineProduct = (
-  book: Book,
-  input: {
-    readonly line: string;
-    readonly productId: string | null;
-    readonly remember?: boolean;
-    readonly applyToSimilar?: boolean;
-  },
-) => {
+export const assignLineProduct = (book: Book, input: BookInput<"assign_line_product">) => {
   const { db } = book;
   const line = lineRow(db, input.line);
   const receipt = receiptRow(book, line.receiptId);
@@ -154,15 +145,7 @@ interface UnassignedRow {
   readonly payee: string | null;
 }
 
-export const unassignedLines = (
-  book: Book,
-  input: {
-    readonly payeeId?: string;
-    readonly named?: boolean;
-    readonly limit?: number;
-    readonly offset?: number;
-  },
-) => {
+export const unassignedLines = (book: Book, input: BookInput<"list_unassigned_lines">) => {
   const where = input.payeeId === undefined ? sql`` : sql`AND r.payee_id = ${input.payeeId}`;
   const all = book.db.all<UnassignedRow>(
     sql`SELECT l.id, l.text, l.code, r.date, r.payee_id, p.name AS payee FROM receipt_lines l

@@ -4,16 +4,11 @@ import {
   rankSimulationsWorstFirst,
   runMonteCarloSimulation,
 } from "@reeve/contract/monte-carlo";
-import type { MonteCarloConfig, MonteCarloMeta } from "@reeve/contract/monte-carlo";
+import type { MonteCarloConfig } from "@reeve/contract/monte-carlo";
 import { Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
-
-export interface MonteCarloInput extends MonteCarloMeta {
-  readonly seed?: number | undefined;
-  readonly captureRunDetail?: number | undefined;
-  readonly todaysMoney?: boolean | undefined;
-}
+import type { BookInput } from "../handler.ts";
 
 const AccountBalance = rowReader(Schema.Struct({ id: Schema.String, balance: Schema.Finite }));
 
@@ -44,7 +39,7 @@ const resolveLinkedPots = (book: Book, config: MonteCarloConfig): MonteCarloConf
   };
 };
 
-export const monteCarloReport = (book: Book, input: MonteCarloInput) => {
+export const monteCarloReport = (book: Book, input: BookInput<"monte_carlo_report">) => {
   const { seed, captureRunDetail, todaysMoney, ...meta } = input;
   const config = resolveLinkedPots(book, monteCarloConfigFromMeta(meta));
   const simulation = {

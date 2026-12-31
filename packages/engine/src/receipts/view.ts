@@ -21,6 +21,7 @@ import type {
   ReceiptWarning,
 } from "./types.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 export type ReceiptRow = typeof r.receipts.$inferSelect;
 
@@ -270,18 +271,10 @@ export const summaries = (book: Book, rows: readonly ReceiptRow[]): ReceiptSumma
   }));
 };
 
-export interface ReceiptQuery {
-  readonly from?: string;
-  readonly to?: string;
-  readonly payeeIds?: readonly string[];
-  readonly unmatched?: boolean;
-  readonly unbalanced?: boolean;
-  readonly uncategorized?: boolean;
-  readonly unapplied?: boolean;
-  readonly query?: string;
-  readonly limit?: number;
-  readonly offset?: number;
-}
+export type ReceiptQuery = Omit<
+  BookInput<"list_receipts">,
+  "noStore" | "stage" | "check" | "itemCategoryId" | "noItemCategory" | "sort" | "descending"
+>;
 
 export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
   const where = [sql`1 = 1`];

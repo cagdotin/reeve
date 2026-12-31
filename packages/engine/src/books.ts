@@ -1,8 +1,9 @@
 import { BookNotFound, InvalidRequest, StorageError } from "@reeve/contract";
-import type { Book as BookValue, BookChange, BookInfo, BudgetType } from "@reeve/contract";
+import type { Book as BookValue, BookChange, BookInfo } from "@reeve/contract";
 import { Context, Duration, Effect, Layer, PubSub, Schedule, Stream, Schema } from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
 import { existsSync, mkdirSync } from "node:fs";
+import type { OperationInput } from "./handler.ts";
 import { readSettings, writeSettings } from "./book.ts";
 import type { Book } from "./book.ts";
 import { inTransaction, openDatabase } from "./db/open.ts";
@@ -54,19 +55,14 @@ const tryRefusable = <A>(message: string, run: () => A) =>
     catch: (error) => (Schema.is(InvalidRequest)(error) ? error : storage(message)(error)),
   });
 
-export interface NewBook {
-  readonly name: string;
-  readonly currency?: string;
-  readonly budgetType?: BudgetType;
-  readonly empty?: boolean;
-}
-
 export class Books extends Context.Service<
   Books,
   {
     readonly home: string;
     readonly list: Effect.Effect<readonly BookInfo[], StorageError>;
-    readonly create: (input: NewBook) => Effect.Effect<BookValue, InvalidRequest | StorageError>;
+    readonly create: (
+      input: OperationInput<"create_book">,
+    ) => Effect.Effect<BookValue, InvalidRequest | StorageError>;
     readonly open: (id: string | undefined) => Effect.Effect<Book, BookNotFound | StorageError>;
     readonly describe: (book: Book) => BookValue;
     readonly setDefault: (id: string) => Effect.Effect<BookInfo, BookNotFound | StorageError>;
@@ -134,7 +130,7 @@ export class Books extends Context.Service<
           ),
         );
 
-        const createSync = (input: NewBook): BookValue => {
+        const createSync = (input: OperationInput<"create_book">): BookValue => {
           const name = input.name.trim();
           if (name === "") {
             throw new InvalidRequest({ message: "A book needs a name" });
@@ -197,7 +193,7 @@ export class Books extends Context.Service<
           list: tryStorage("Could not list the books", () =>
             bookIds(home).map((id) => info(handle(id))),
           ),
-          create: Effect.fn("Books.create")((input: NewBook) =>
+          create: Effect.fn("Books.create")((input: OperationInput<"create_book">) =>
             tryRefusable("Could not create the book", () => createSync(input)),
           ),
           open: Effect.fn("Books.open")((id: string | undefined) =>

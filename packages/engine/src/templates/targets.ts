@@ -17,6 +17,7 @@ import { amountToInteger, integerToAmount } from "./months.ts";
 import { cleanupOfLine, cleanupOfNote, groupKey, templatesOfNote, unparse } from "./notes.ts";
 import type { ByTemplate, Limit, SpendTemplate, Template } from "./types.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const limitOf = (cap: TargetCap | null): Limit | null =>
   cap === null
@@ -612,12 +613,7 @@ const dropPoolSinks = (book: Book, ids: readonly string[]) => {
 
 export const setCategoryTargets = (
   book: Book,
-  input: {
-    readonly category: string;
-    readonly targets?: readonly Target[];
-    readonly leftovers?: readonly LeftoverRule[];
-    readonly content?: string;
-  },
+  input: BookInput<"set_category_targets">,
 ): CategoryTargets => {
   const fromContent = input.content === undefined ? {} : decodeContent(input.content);
   const targets = input.targets ?? fromContent.targets;
@@ -659,11 +655,7 @@ export interface TargetPreview {
 
 export const previewCategoryTargets = (
   book: Book,
-  input: {
-    readonly category: string;
-    readonly month: string;
-    readonly targets?: readonly Target[];
-  },
+  input: BookInput<"preview_category_targets">,
 ): TargetPreview => {
   const categories = bookCategories(book);
   const info = findCategory(categories, input.category);

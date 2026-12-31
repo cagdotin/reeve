@@ -205,7 +205,7 @@ export const bankHandlers = {
       bankClient(credentials).banks(input.country),
     ),
 
-  bank_status: (book) => bankStatus(book),
+  bank_status: bankStatus,
 
   begin_bank_link: Effect.fnUntraced(function* begin_bank_link(book, input, books) {
     const credentials = yield* credentialsOf(homeOfBook(book.file));

@@ -65,8 +65,8 @@ export const importHandlers = {
       dryRun: input.dryRun ?? false,
       titleCase: input.titleCasePayees ?? true,
     }),
-  export_transactions: (book, input) => exportTransactionsCsv(book, input),
-  export_book: (book, input) => exportBook(book, input),
+  export_transactions: exportTransactionsCsv,
+  export_book: exportBook,
   restore_book: Effect.fnUntraced(function* restore_book(books, input) {
     const backup = yield* Effect.try({
       try: () => openBackup(input.path),

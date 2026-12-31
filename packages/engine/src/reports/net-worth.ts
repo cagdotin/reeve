@@ -1,4 +1,4 @@
-import type { NetWorthReport, TimeFrameMode } from "./types.ts";
+import type { NetWorthReport } from "./types.ts";
 import {
   addDays,
   dayToInt,
@@ -8,15 +8,14 @@ import {
   prevMonth,
   today,
 } from "@reeve/contract/rules";
-import type { AccountScope } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import { firstDayOfWeek } from "./context.ts";
 import { intervalKey, intervalRange, resolveTimeFrame, weekOf } from "./dates.ts";
 import { allOf, inIds, readLines, sqlOf, transactionBounds, whereOf, scopeIds } from "./lines.ts";
-import type { Condition, ConditionsOp } from "./lines.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const Account = rowReader(Schema.Struct({ id: Schema.String, name: Schema.String }));
 
@@ -26,18 +25,7 @@ const AccountDay = rowReader(
   Schema.Struct({ account_id: Schema.String, date: Schema.Finite, amount: Schema.Finite }),
 );
 
-type NetWorthInterval = "Daily" | "Weekly" | "Monthly" | "Yearly";
-
-export interface NetWorthInput {
-  readonly start?: string;
-  readonly end?: string;
-  readonly mode?: TimeFrameMode;
-  readonly interval?: NetWorthInterval;
-  readonly accounts?: readonly string[];
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-  readonly scope?: AccountScope;
-}
+type NetWorthInterval = NonNullable<BookInput<"net_worth_report">["interval"]>;
 
 const startOf = (
   interval: NetWorthInterval,
@@ -51,7 +39,10 @@ const startOf = (
   return interval === "Weekly" ? weekOf(day, weekStart) : firstDay(month);
 };
 
-export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport => {
+export const netWorthReport = (
+  book: Book,
+  input: BookInput<"net_worth_report">,
+): NetWorthReport => {
   const interval = input.interval ?? "Monthly";
   const weekStart = firstDayOfWeek(book);
   const { latest, earliest } = transactionBounds(book);

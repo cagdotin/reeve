@@ -14,7 +14,6 @@ import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
-import type { AccountScope } from "../ledger/account-scope.ts";
 import { latestPriceChange } from "../ledger/payee-insights.ts";
 import { getApproxNumberThreshold, sortNumbers } from "../rules/fields.ts";
 import {
@@ -30,6 +29,7 @@ import { loadSchedule, toSchedule } from "./schedules.ts";
 import type { LoadedSchedule } from "./schedules.ts";
 import { DEFAULT_UPCOMING_SCHEDULE_DAYS, getScheduledAmount } from "./status.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const DEFAULT_DAYS = 90;
 
@@ -305,7 +305,7 @@ const stillRuns = (schedule: LoadedSchedule, status: ScheduleStatus, today: stri
 
 export const scheduleActivity = (
   book: Book,
-  input: AccountScope & { readonly days?: number; readonly upcomingLength?: string },
+  input: BookInput<"schedule_activity">,
 ): ScheduleOverview => {
   const today = currentDay();
   const until = addDays(today, Math.max(1, input.days ?? DEFAULT_DAYS));

@@ -10,18 +10,9 @@ import {
   weekday,
 } from "@reeve/contract/rules";
 
-export type Interval = "Daily" | "Weekly" | "Monthly" | "Quarterly" | "Yearly";
+import type { TimeFrameMode } from "./types.ts";
 
-export type TimeFrameMode =
-  | "sliding-window"
-  | "static"
-  | "full"
-  | "lastMonth"
-  | "lastYear"
-  | "yearToDate"
-  | "priorYearToDate"
-  | "currentQuarter"
-  | "previousQuarter";
+export type Interval = "Daily" | "Weekly" | "Monthly" | "Quarterly" | "Yearly";
 
 export const weekOf = (day: string, firstDayOfWeek: number): string =>
   addDays(day, -((weekday(day) - firstDayOfWeek + 7) % 7));

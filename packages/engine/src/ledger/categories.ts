@@ -9,6 +9,7 @@ import { dropFromRules, moveInRules } from "./rule-references.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import { blankToNull } from "./text.ts";
+import type { BookInput } from "../handler.ts";
 
 type GroupRow = typeof t.categoryGroups.$inferSelect;
 
@@ -91,11 +92,7 @@ const findGroup = (book: Book, id: string) =>
 
 export const createCategoryGroup = (
   book: Book,
-  input: {
-    readonly name: string;
-    readonly isIncome?: boolean;
-    readonly description?: string | null;
-  },
+  input: BookInput<"create_category_group">,
 ): CategoryGroup => {
   const id = newId();
   const max =
@@ -119,12 +116,7 @@ export const createCategoryGroup = (
 
 export const updateCategoryGroup = (
   book: Book,
-  input: {
-    readonly id: string;
-    readonly name?: string;
-    readonly hidden?: boolean;
-    readonly description?: string | null;
-  },
+  input: BookInput<"update_category_group">,
 ): CategoryGroup => {
   groupRow(book.db, input.id);
   const change: Partial<GroupRow> = {};
@@ -145,7 +137,7 @@ export const updateCategoryGroup = (
 
 export const moveCategoryGroup = (
   book: Book,
-  input: { readonly id: string; readonly before?: string | null },
+  input: BookInput<"move_category_group">,
 ): CategoryGroup[] => {
   groupRow(book.db, input.id);
   const ids = listCategories(book).map((group) => group.id);
@@ -201,10 +193,7 @@ const removeCategory = (db: Db, id: string, transferTo: string | undefined) => {
   db.delete(t.accounts).where(eq(t.accounts.id, id)).run();
 };
 
-export const deleteCategoryGroup = (
-  book: Book,
-  input: { readonly id: string; readonly transferCategory?: string },
-) => {
+export const deleteCategoryGroup = (book: Book, input: BookInput<"delete_category_group">) => {
   groupRow(book.db, input.id);
   const members = categoryRows(book.db).filter((row) => row.groupId === input.id);
   if (
@@ -294,16 +283,7 @@ const parentRow = (db: Db, id: string): AccountRow => {
 const tooDeep = (depth: number) =>
   invalid(`Categories nest at most ${depth} level${depth === 1 ? "" : "s"} deep in this book`);
 
-export const createCategory = (
-  book: Book,
-  input: {
-    readonly name: string;
-    readonly groupId?: string;
-    readonly parent?: string | null;
-    readonly before?: string | null;
-    readonly description?: string | null;
-  },
-): Category => {
+export const createCategory = (book: Book, input: BookInput<"create_category">): Category => {
   const parent =
     input.parent === undefined || input.parent === null ? null : parentRow(book.db, input.parent);
   if (parent !== null && input.groupId !== undefined && input.groupId !== parent.groupId) {
@@ -334,15 +314,7 @@ export const createCategory = (
   return toCategory(categoryRow(book.db, id), notesOf(book.db));
 };
 
-export const updateCategory = (
-  book: Book,
-  input: {
-    readonly id: string;
-    readonly name?: string;
-    readonly hidden?: boolean;
-    readonly description?: string | null;
-  },
-): Category => {
+export const updateCategory = (book: Book, input: BookInput<"update_category">): Category => {
   categoryRow(book.db, input.id);
   const change: Partial<AccountRow> = {};
   if (input.name !== undefined) {
@@ -363,11 +335,7 @@ export const updateCategory = (
 const moveTarget = (
   db: Db,
   category: AccountRow,
-  input: {
-    readonly groupId?: string;
-    readonly parent?: string | null;
-    readonly before?: string | null;
-  },
+  input: BookInput<"move_category">,
 ): string | null => {
   if (input.parent !== undefined) {
     return input.parent;
@@ -380,15 +348,7 @@ const moveTarget = (
     : null;
 };
 
-export const moveCategory = (
-  book: Book,
-  input: {
-    readonly id: string;
-    readonly groupId?: string;
-    readonly parent?: string | null;
-    readonly before?: string | null;
-  },
-): CategoryGroup[] => {
+export const moveCategory = (book: Book, input: BookInput<"move_category">): CategoryGroup[] => {
   const category = categoryRow(book.db, input.id);
   const target = moveTarget(book.db, category, input);
   const parent = target === null ? null : parentRow(book.db, target);
@@ -438,10 +398,7 @@ export const moveCategory = (
   return listCategories(book);
 };
 
-export const deleteCategory = (
-  book: Book,
-  input: { readonly id: string; readonly transferCategory?: string },
-) => {
+export const deleteCategory = (book: Book, input: BookInput<"delete_category">) => {
   const category = categoryRow(book.db, input.id);
   if (input.transferCategory === input.id) {
     invalid("A category cannot transfer to itself");

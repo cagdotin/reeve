@@ -22,7 +22,7 @@ import { homeOfBook, receiptsDir } from "../home.ts";
 import { restoreLegacyPhotos } from "../receipts/compatibility.ts";
 import * as t from "../db/schema.ts";
 import { listRegister } from "../ledger/register.ts";
-import type { RegisterQuery } from "../ledger/register.ts";
+import type { BookInput } from "../handler.ts";
 
 const FORMULA_TRIGGERS = /^[=+\-@\t\r]/u;
 
@@ -65,7 +65,10 @@ const categoryOf = (row: RegisterRow) => {
     : null;
 };
 
-export const exportTransactionsCsv = (book: Book, query: Omit<RegisterQuery, "limit">): string => {
+export const exportTransactionsCsv = (
+  book: Book,
+  query: BookInput<"export_transactions">,
+): string => {
   const groups = new Map(
     book.db
       .select({ id: t.accounts.id, group: t.categoryGroups.name })
@@ -131,10 +134,7 @@ const copyPhotos = (from: string, to: string) => {
 const hasPhotos = (folder: string) =>
   existsSync(folder) && readdirSync(folder).some((name) => name !== ".trash");
 
-export const exportBook = (
-  book: Book,
-  input: { readonly path: string; readonly overwrite?: boolean },
-) => {
+export const exportBook = (book: Book, input: BookInput<"export_book">) => {
   const path = nodePath.resolve(input.path);
   const photos = backupPhotosDir(path);
   if (existsSync(path) || existsSync(photos)) {

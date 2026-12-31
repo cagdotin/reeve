@@ -13,7 +13,7 @@ export type OperationSuccess<K extends OperationName> = Catalog[K]["success"] ex
 
 export type OperationError<K extends OperationName> = Catalog[K]["error"]["Type"];
 
-type BookInput<K extends OperationName> = Omit<OperationInput<K>, "book">;
+export type BookInput<K extends OperationName> = Omit<OperationInput<K>, "book">;
 
 export type Handler<K extends OperationName> = "book" extends keyof OperationInput<K>
   ? Catalog[K] extends { readonly network: true }

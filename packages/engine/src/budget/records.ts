@@ -7,6 +7,7 @@ import { listRegister } from "../ledger/register.ts";
 import { IN_BUDGET } from "./view.ts";
 import { defined } from "../defined.ts";
 import { rowReader } from "../db/rows.ts";
+import type { BookInput } from "../handler.ts";
 
 const CountedLine = rowReader(Schema.Struct({ tid: Schema.String, amount: Schema.Finite }));
 
@@ -22,7 +23,7 @@ const SCOPE = {
 
 export const budgetTransactions = (
   book: Book,
-  input: { readonly category?: string; readonly group?: string; readonly month: string },
+  input: BookInput<"budget_transactions">,
 ): FigureRecords => {
   if ((input.category === undefined) === (input.group === undefined)) {
     invalid("Give either a category or a group");

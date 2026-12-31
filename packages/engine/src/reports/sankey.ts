@@ -1,5 +1,5 @@
 import { Predicate, Schema } from "effect";
-import type { SankeyReport, TimeFrameMode } from "./types.ts";
+import type { SankeyReport } from "./types.ts";
 import type { MonthResult } from "@reeve/contract/rules";
 import {
   dayToInt,
@@ -27,8 +27,9 @@ import {
   createTransactionsGraph,
   SpecialNodeKeys,
 } from "./sankey-graph.ts";
-import type { CategoryEntry, CategoryGroupOrder, GraphLayer, SortMode } from "./sankey-graph.ts";
+import type { CategoryEntry, CategoryGroupOrder, GraphLayer } from "./sankey-graph.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const CategoryTotal = rowReader(
   Schema.Struct({
@@ -373,22 +374,7 @@ const transfers = (
     })),
   );
 
-export interface SankeyInput {
-  readonly start?: string;
-  readonly end?: string;
-  readonly mode?: TimeFrameMode;
-  readonly view?: SankeyView;
-  readonly topN?: number;
-  readonly categorySort?: SortMode;
-  readonly groupAccounts?: boolean;
-  readonly showTransfers?: boolean;
-  readonly layerFrom?: GraphLayer;
-  readonly layerTo?: GraphLayer;
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-}
-
-export const sankeyReport = (book: Book, input: SankeyInput): SankeyReport => {
+export const sankeyReport = (book: Book, input: BookInput<"sankey_report">): SankeyReport => {
   const view = input.view ?? "spent";
   const { earliest, latest } = transactionBounds(book);
   const range = resolveTimeFrame(

@@ -18,6 +18,7 @@ import { homeOfBook, receiptsDir } from "../home.ts";
 import * as r from "./schema.ts";
 import type { ReceiptPhoto } from "./types.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 type PhotoRow = typeof r.receiptPhotos.$inferSelect;
 
@@ -107,13 +108,6 @@ const slug = (name: string) =>
     .replaceAll(/^-|-$/gu, "")
     .slice(0, 40) || "photo";
 
-interface PhotoSource {
-  readonly path?: string;
-  readonly content?: string;
-  readonly fileName?: string;
-  readonly mimeType?: string;
-}
-
 interface PhotoBytes {
   readonly bytes: Buffer;
   readonly name: string;
@@ -129,7 +123,7 @@ const photoFromPath = (path: string, fileName: string | undefined): PhotoBytes =
   return { bytes: readFileSync(path), name: fileName ?? nodePath.basename(path) };
 };
 
-const readPhoto = (source: PhotoSource): PhotoBytes => {
+const readPhoto = (source: BookInput<"attach_receipt_photo">): PhotoBytes => {
   if (source.path !== undefined) {
     if (source.content !== undefined) {
       invalid("Give a path or content, not both");
@@ -145,10 +139,7 @@ const readPhoto = (source: PhotoSource): PhotoBytes => {
   return { bytes: Buffer.from(source.content, "base64"), name: source.fileName ?? "photo" };
 };
 
-export const attachPhoto = (
-  book: Book,
-  input: PhotoSource & { readonly receipt: string },
-): ReceiptPhoto => {
+export const attachPhoto = (book: Book, input: BookInput<"attach_receipt_photo">): ReceiptPhoto => {
   const { bytes, name } = readPhoto(input);
   if (bytes.length === 0) {
     invalid("The photo is empty");

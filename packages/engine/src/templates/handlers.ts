@@ -11,10 +11,10 @@ import {
 } from "./targets.ts";
 
 export const templateHandlers = {
-  list_targets: (book) => listTargets(book),
+  list_targets: listTargets,
   get_category_targets: (book, input) => getCategoryTargets(book, input.category),
-  set_category_targets: (book, input) => setCategoryTargets(book, input),
-  preview_category_targets: (book, input) => previewCategoryTargets(book, input),
+  set_category_targets: setCategoryTargets,
+  preview_category_targets: previewCategoryTargets,
   apply_templates: (book, input) => applyTemplates(book, { month: input.month, force: false }),
   overwrite_templates: (book, input) => applyTemplates(book, { month: input.month, force: true }),
   apply_category_templates: (book, input) =>
@@ -33,7 +33,7 @@ export const templateHandlers = {
       categories: group.categories.map((category) => category.id),
     });
   },
-  cleanup_templates: (book, input) => cleanupTemplates(book, input),
+  cleanup_templates: cleanupTemplates,
   check_templates: (book) => {
     const problems = checkTemplates(book);
     return { ok: problems.length === 0, problems };

@@ -21,36 +21,9 @@ import { fileTypeOf, parseFile } from "./parse/file.ts";
 import type { FileContent, ParseOptions } from "./parse/file.ts";
 import { filled } from "./filled.ts";
 import { payeeFromText } from "./payee-text.ts";
+import type { BookInput } from "../handler.ts";
 
-export interface FileInput {
-  readonly path?: string;
-  readonly content?: string;
-  readonly fileName?: string;
-  readonly fileType?: ImportFileType;
-  readonly encoding?: string;
-  readonly delimiter?: string;
-  readonly hasHeaderRow?: boolean;
-  readonly skipStartLines?: number;
-  readonly skipEndLines?: number;
-  readonly dateField?: string;
-  readonly payeeField?: string;
-  readonly notesField?: string;
-  readonly amountField?: string;
-  readonly inflowField?: string;
-  readonly outflowField?: string;
-  readonly categoryField?: string;
-  readonly inOutField?: string;
-  readonly outValue?: string;
-  readonly dateFormat?: ImportDateFormat;
-  readonly flipAmount?: boolean;
-  readonly multiplier?: number;
-  readonly importNotes?: boolean;
-  readonly fallbackMissingPayeeToMemo?: boolean;
-  readonly swapPayeeAndMemo?: boolean;
-  readonly startDate?: string;
-  readonly cleared?: boolean;
-  readonly derivePayees?: boolean;
-}
+type FileInput = Omit<BookInput<"preview_import">, "account">;
 
 export interface PreparedRow {
   readonly index: number;

@@ -1,4 +1,4 @@
-import type { CrossoverReport, TimeFrameMode } from "./types.ts";
+import type { CrossoverReport } from "./types.ts";
 import {
   addMonths,
   dayToInt,
@@ -16,25 +16,13 @@ import { resolveTimeFrame } from "./dates.ts";
 import { readLines, sqlOf, transactionBounds } from "./lines.ts";
 import { defined } from "../defined.ts";
 import { nowDate } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 const AccountId = rowReader(Schema.Struct({ id: Schema.String }));
 
 const MonthAmount = rowReader(Schema.Struct({ month: Schema.Finite, amount: Schema.Finite }));
 
 const Total = rowReader(Schema.Struct({ amount: Schema.Finite }));
-
-export interface CrossoverInput {
-  readonly start?: string;
-  readonly end?: string;
-  readonly mode?: TimeFrameMode;
-  readonly expenseCategories?: readonly string[];
-  readonly accounts?: readonly string[];
-  readonly safeWithdrawalRate?: number;
-  readonly estimatedReturn?: number | null;
-  readonly expectedContribution?: number | null;
-  readonly projectionType?: "hampel" | "median" | "mean";
-  readonly expenseAdjustmentFactor?: number;
-}
 
 const median = (values: readonly number[]): number => {
   if (values.length === 0) {
@@ -191,7 +179,10 @@ const monthlyReturnOf = (yearly: number | null | undefined, historical: number |
 const nestEggFor = (monthlyIncome: number | null, monthlySwr: number) =>
   monthlyIncome === null ? null : Math.round(monthlyIncome / monthlySwr);
 
-export const crossoverReport = (book: Book, input: CrossoverInput): CrossoverReport => {
+export const crossoverReport = (
+  book: Book,
+  input: BookInput<"crossover_report">,
+): CrossoverReport => {
   const { latest } = transactionBounds(book);
   const { start, end } = resolveTimeFrame(
     input.start,

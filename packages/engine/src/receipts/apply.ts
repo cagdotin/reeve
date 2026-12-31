@@ -17,6 +17,7 @@ import { planFor, splitLines } from "./split.ts";
 import type { SplitPreview } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const REMAINDER_MEMO = "Not on the receipt";
 
@@ -147,11 +148,7 @@ const checkRemainder = (book: Book, remainderCategory: string | null | undefined
 
 export const splitPreview = (
   book: Book,
-  input: {
-    readonly id: string;
-    readonly transaction?: string;
-    readonly remainderCategory?: string | null;
-  },
+  input: BookInput<"receipt_split_preview">,
 ): SplitPreview => {
   receiptRow(book, input.id);
   const linked = linkedTransactions(book, input.id, input.transaction);
@@ -170,14 +167,7 @@ export const splitPreview = (
   );
 };
 
-export const applyReceipt = (
-  book: Book,
-  input: {
-    readonly id: string;
-    readonly transaction?: string;
-    readonly remainderCategory?: string | null;
-  },
-) => {
+export const applyReceipt = (book: Book, input: BookInput<"apply_receipt_to_transaction">) => {
   receiptRow(book, input.id);
   const remainderCategory = checkRemainder(book, input.remainderCategory);
   if (input.transaction !== undefined) {

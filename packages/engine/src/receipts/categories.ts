@@ -9,6 +9,7 @@ import type { ItemCategoryRow } from "./context.ts";
 import * as r from "./schema.ts";
 import type { ItemCategory } from "./types.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 type Row = typeof r.itemCategories.$inferSelect;
 
@@ -75,12 +76,7 @@ const renumber = (db: Db, ids: readonly string[]) => {
 
 export const createItemCategory = (
   book: Book,
-  input: {
-    readonly name: string;
-    readonly parentId?: string | null;
-    readonly budgetCategoryId?: string | null;
-    readonly before?: string | null;
-  },
+  input: BookInput<"create_item_category">,
 ): ItemCategory => {
   const name = input.name.trim();
   if (name === "") {
@@ -108,12 +104,7 @@ export const createItemCategory = (
 
 export const updateItemCategory = (
   book: Book,
-  input: {
-    readonly id: string;
-    readonly name?: string;
-    readonly hidden?: boolean;
-    readonly budgetCategoryId?: string | null;
-  },
+  input: BookInput<"update_item_category">,
 ): ItemCategory => {
   itemCategoryRow(book.db, input.id);
   const change: Partial<Row> = {};
@@ -139,7 +130,7 @@ export const updateItemCategory = (
 const parentAfterMove = (
   db: Db,
   row: ItemCategoryRow,
-  input: { readonly parentId?: string | null; readonly before?: string | null },
+  input: BookInput<"move_item_category">,
 ): string | null => {
   if (input.parentId !== undefined) {
     return input.parentId;
@@ -151,11 +142,7 @@ const parentAfterMove = (
 
 export const moveItemCategory = (
   book: Book,
-  input: {
-    readonly id: string;
-    readonly parentId?: string | null;
-    readonly before?: string | null;
-  },
+  input: BookInput<"move_item_category">,
 ): ItemCategory[] => {
   const row = itemCategoryRow(book.db, input.id);
   const parentId = parentAfterMove(book.db, row, input);

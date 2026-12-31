@@ -9,6 +9,7 @@ import { effectiveItemCategory, itemSubtree, loadContext, productSubtree } from 
 import type { Context, ProductRow } from "./context.ts";
 import type { PricePoint } from "./types.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 interface PurchaseRow {
   readonly line_id: string;
@@ -96,15 +97,7 @@ const point = (context: Context, product: ProductRow, row: PurchaseRow): PricePo
 const productOf = (context: Context, id: string): ProductRow =>
   context.products.get(id) ?? notFound("product", id);
 
-export const priceHistory = (
-  book: Book,
-  input: {
-    readonly id: string;
-    readonly includeChildren?: boolean;
-    readonly from?: string;
-    readonly to?: string;
-  },
-) => {
+export const priceHistory = (book: Book, input: BookInput<"product_price_history">) => {
   const context = loadContext(book);
   const product = productOf(context, input.id);
   const ids =
@@ -133,15 +126,7 @@ const average = (values: readonly number[]) =>
 
 const round = (value: number, places = 4) => Math.round(value * 10 ** places) / 10 ** places;
 
-export const priceChanges = (
-  book: Book,
-  input: {
-    readonly from?: string;
-    readonly to?: string;
-    readonly minChangePct?: number;
-    readonly compareTo?: "previous" | "average";
-  },
-) => {
+export const priceChanges = (book: Book, input: BookInput<"price_changes">) => {
   const context = loadContext(book);
   const minimum = input.minChangePct ?? 1;
   const byProduct = Map.groupBy(
@@ -234,16 +219,7 @@ interface SpendingLine {
   readonly budget_category_id: string | null;
 }
 
-interface SpendingInput {
-  readonly from?: string;
-  readonly to?: string;
-  readonly groupBy: "item_category" | "product" | "store";
-  readonly allocate?: boolean;
-  readonly payeeId?: string;
-  readonly itemCategoryId?: string;
-}
-
-const spendingLines = (book: Book, input: SpendingInput): SpendingLine[] => {
+const spendingLines = (book: Book, input: BookInput<"item_spending">): SpendingLine[] => {
   const where = [sql`1 = 1`];
   if (input.from !== undefined) {
     where.push(sql`r.date >= ${dayToInt(input.from)}`);
@@ -282,7 +258,7 @@ interface SpendingGroup {
 
 const spendingGroup = (
   context: Context,
-  groupBy: SpendingInput["groupBy"],
+  groupBy: BookInput<"item_spending">["groupBy"],
   row: SpendingLine,
   itemCategory: string | null,
 ): SpendingGroup => {
@@ -306,7 +282,7 @@ const spendingGroup = (
   };
 };
 
-export const itemSpending = (book: Book, input: SpendingInput) => {
+export const itemSpending = (book: Book, input: BookInput<"item_spending">) => {
   const context = loadContext(book);
   const rows = spendingLines(book, input);
   const amounts = amountsOf(rows, input.allocate !== false);

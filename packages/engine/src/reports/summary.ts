@@ -1,4 +1,4 @@
-import type { SummaryReport, TimeFrameMode } from "./types.ts";
+import type { SummaryReport } from "./types.ts";
 import {
   currentMonth,
   daysBetween,
@@ -11,7 +11,6 @@ import {
   monthRange,
   today,
 } from "@reeve/contract/rules";
-import type { AccountScope } from "@reeve/contract/catalog";
 import { Match, Schema } from "effect";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -26,8 +25,8 @@ import {
   scopeWhere,
   whereOf,
 } from "./lines.ts";
-import type { Condition, ConditionsOp } from "./lines.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const Total = rowReader(Schema.Struct({ amount: Schema.NullOr(Schema.Finite) }));
 
@@ -35,22 +34,7 @@ const TotalAndCount = rowReader(
   Schema.Struct({ amount: Schema.NullOr(Schema.Finite), count: Schema.Finite }),
 );
 
-export type SummaryContent = "sum" | "avgPerMonth" | "avgPerYear" | "avgPerTransact" | "percentage";
-
-export interface SummaryInput {
-  readonly start?: string;
-  readonly end?: string;
-  readonly mode?: TimeFrameMode;
-  readonly content?: SummaryContent;
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-  readonly scope?: AccountScope;
-  readonly divisorConditions?: readonly Condition[];
-  readonly divisorConditionsOp?: ConditionsOp;
-  readonly divisorAllTimeDateRange?: boolean;
-}
-
-export const summaryReport = (book: Book, input: SummaryInput): SummaryReport => {
+export const summaryReport = (book: Book, input: BookInput<"summary_report">): SummaryReport => {
   const { latest } = transactionBounds(book);
   const range = resolveTimeFrame(
     input.start,

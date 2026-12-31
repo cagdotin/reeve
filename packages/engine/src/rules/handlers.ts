@@ -1,12 +1,12 @@
 import type { rules } from "@reeve/contract/catalog";
-import type { RuleAction, StoredAction, StoredRule } from "./types.ts";
+import type { StoredAction, StoredRule } from "./types.ts";
 import type { Transaction } from "@reeve/contract";
 import { eq } from "drizzle-orm";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
 import * as t from "../db/schema.ts";
-import type { DomainHandlers } from "../handler.ts";
+import type { BookInput, DomainHandlers } from "../handler.ts";
 import { listRegister } from "../ledger/register.ts";
 import {
   deleteTransactions,
@@ -18,7 +18,7 @@ import {
   reconciledTransactions,
   updateTransaction,
 } from "../ledger/transactions.ts";
-import type { EntryDraft } from "../ledger/transactions.ts";
+import type { EntryDraft, TransactionChange } from "../ledger/transactions.ts";
 import { areScheduleConditionsEqual, extractScheduleConds } from "../schedules/status.ts";
 import type { Action } from "./action.ts";
 import { ruleActivity } from "./activity.ts";
@@ -111,8 +111,6 @@ const selectRows = (book: Book, selection: Selection): RegisterMatch[] => {
   );
 };
 
-type TransactionChange = Parameters<typeof updateTransaction>[1];
-
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 const lineChange = (book: Book, id: string, before: EntryDraft, after: EntryDraft) => {
@@ -173,10 +171,7 @@ const writeBack = (book: Book, id: string, before: EntryDraft, after: EntryDraft
   return true;
 };
 
-const applyRules = (
-  book: Book,
-  input: Selection & { readonly rule?: string; readonly actions?: readonly RuleAction[] },
-) => {
+const applyRules = (book: Book, input: BookInput<"apply_rules">) => {
   const { db } = book;
   let actions: Action[] | undefined;
   let selection: Selection = input;
@@ -344,7 +339,7 @@ const refuseScheduleChange = (book: Book, before: StoredRule, after: Partial<Sto
 
 export const ruleHandlers = {
   list_rules: (book, input) => listRules(book, input.payee),
-  rule_activity: (book, input) => ruleActivity(book, input),
+  rule_activity: ruleActivity,
   get_rule: (book, input) => entityOf(getRuleRow(book.db, input.id)),
   create_rule: (book, input, held: HeldTransactions = noneHeld) => {
     const { recategorize: wanted = true, ...definition } = input;
@@ -376,7 +371,7 @@ export const ruleHandlers = {
     return { ...rule, recategorized, categorized: categorizeRenamed(book, rule) };
   },
   delete_rules: (book, input) => deleteRules(book.db, input.ids),
-  apply_rules: (book, input) => applyRules(book, input),
+  apply_rules: applyRules,
   preview_rule: (book, input, held: HeldTransactions = noneHeld) => {
     const stored = input.rule === undefined ? undefined : getRuleRow(book.db, input.rule);
     const conditions = input.conditions ?? stored?.conditions;
@@ -413,7 +408,7 @@ export const ruleHandlers = {
       recategorizes: recategorizations(book, everywhere, input.category, held).length,
     };
   },
-  transaction_rules: (book, input) => transactionRules(book, input),
+  transaction_rules: transactionRules,
   run_rules: (book, input) => {
     const ruled = runRules(
       book.db,

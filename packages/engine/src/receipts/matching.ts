@@ -14,6 +14,7 @@ import { getReceipt, receiptRow, receiptRows, summaries } from "./view.ts";
 import type { ReceiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 const paidByReceipt = (book: Book, receiptId: string) =>
   book.db.select().from(r.receiptPayments).where(eq(r.receiptPayments.receiptId, receiptId)).all();
@@ -102,10 +103,7 @@ export const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[]
 export const suggestMatches = (book: Book, id: string, limit = 10) =>
   candidatesFor(book, receiptRow(book, id)).slice(0, limit);
 
-export const linkPayment = (
-  book: Book,
-  input: { readonly receipt: string; readonly transaction: string; readonly amount?: number },
-) => {
+export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">) => {
   const { db } = book;
   const receipt = receiptRow(book, input.receipt);
   getTransaction(db, input.transaction);
@@ -173,10 +171,7 @@ export const linkPayment = (
   return getReceipt(book, receipt.id);
 };
 
-export const unlinkPayment = (
-  book: Book,
-  input: { readonly receipt: string; readonly transaction: string },
-) => {
+export const unlinkPayment = (book: Book, input: BookInput<"unlink_receipt_payment">) => {
   receiptRow(book, input.receipt);
   book.db
     .delete(r.receiptPayments)
@@ -250,7 +245,7 @@ export const transactionReceipts = (book: Book, transactionId: string) => {
 
 export const transactionsWithReceipts = (
   book: Book,
-  input: { readonly account?: string; readonly from?: string; readonly to?: string },
+  input: BookInput<"transactions_with_receipts">,
 ) => {
   const where = [sql`1 = 1`];
   if (input.account !== undefined) {

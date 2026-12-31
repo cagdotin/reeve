@@ -6,16 +6,14 @@ import {
   lastDay,
   monthOf,
 } from "@reeve/contract/rules";
-import type { AccountScope } from "@reeve/contract/catalog";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { forecastBalances } from "../schedules/forecast.ts";
-import type { ForecastFilters } from "../schedules/forecast.ts";
 import { dayRange, resolveTimeFrame } from "./dates.ts";
-import type { TimeFrameMode } from "./dates.ts";
 import { scopeIds, transactionBounds } from "./lines.ts";
 import type { Condition } from "./lines.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 export type Granularity = "Daily" | "Monthly";
 
@@ -371,17 +369,6 @@ export const summarizeForecastContributors = (
 
 type ForecastSource = "schedules" | "tracking-budget";
 
-export interface BalanceForecastInput extends ForecastFilters {
-  readonly start?: string | undefined;
-  readonly end?: string | undefined;
-  readonly mode?: TimeFrameMode | undefined;
-  readonly granularity?: Granularity | undefined;
-  readonly accounts?: readonly string[] | undefined;
-  readonly source?: ForecastSource | undefined;
-  readonly series?: readonly ForecastSeries[] | undefined;
-  readonly scope?: AccountScope | undefined;
-}
-
 interface ForecastRequest {
   readonly id: string;
   readonly name: string;
@@ -401,7 +388,7 @@ const trackingRequest: ForecastRequest = {
 };
 
 const scheduleRequests = (
-  input: BalanceForecastInput,
+  input: BookInput<"balance_forecast_report">,
   series: readonly ForecastSeries[],
   scoped: readonly string[] | undefined,
 ): ForecastRequest[] => {
@@ -418,7 +405,7 @@ const scheduleRequests = (
   }));
 };
 
-export const balanceForecastReport = (book: Book, input: BalanceForecastInput) => {
+export const balanceForecastReport = (book: Book, input: BookInput<"balance_forecast_report">) => {
   const now = currentMonth();
   const { latest } = transactionBounds(book);
   const { start, end } = resolveTimeFrame(

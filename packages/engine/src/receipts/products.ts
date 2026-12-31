@@ -11,6 +11,7 @@ import { lastPurchases } from "./prices.ts";
 import * as r from "./schema.ts";
 import type { Product } from "./types.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 type Purchases = ReturnType<typeof lastPurchases>;
 
@@ -51,17 +52,7 @@ export const productView = (book: Book, id: string): Product => {
   return toProduct(context, lastPurchases(book, context), productRow(book, id));
 };
 
-export const listProducts = (
-  book: Book,
-  input: {
-    readonly query?: string;
-    readonly itemCategoryId?: string;
-    readonly payeeId?: string;
-    readonly archived?: boolean;
-    readonly limit?: number;
-    readonly offset?: number;
-  },
-) => {
+export const listProducts = (book: Book, input: BookInput<"list_products">) => {
   const context = loadContext(book);
   const purchases = lastPurchases(book, context);
   let rows = [...context.products.values()];
@@ -161,10 +152,7 @@ const sizeOk = (size: number | null, sizeUnit: string | null) => {
   }
 };
 
-export const createProduct = (
-  book: Book,
-  input: ProductFields & { readonly name: string },
-): Product => {
+export const createProduct = (book: Book, input: BookInput<"create_product">): Product => {
   checkFields(book, null, input);
   sizeOk(input.size ?? null, input.sizeUnit ?? null);
   const id = newId();
@@ -179,17 +167,13 @@ export const createProduct = (
       size: input.size ?? null,
       sizeUnit: input.sizeUnit ?? null,
       notes: input.notes ?? null,
-      archived: input.archived ?? false,
       createdAt: nowMillis(),
     })
     .run();
   return productView(book, id);
 };
 
-export const updateProduct = (
-  book: Book,
-  input: ProductFields & { readonly id: string },
-): Product => {
+export const updateProduct = (book: Book, input: BookInput<"update_product">): Product => {
   const row = productRow(book, input.id);
   checkFields(book, row.id, input);
   const change: Partial<ProductRow> = {};
@@ -238,10 +222,7 @@ export const deleteProduct = (book: Book, id: string) => {
   return { deleted: id };
 };
 
-export const mergeProducts = (
-  book: Book,
-  input: { readonly target: string; readonly merge: readonly string[] },
-): Product => {
+export const mergeProducts = (book: Book, input: BookInput<"merge_products">): Product => {
   const target = productRow(book, input.target);
   const others = [...new Set(input.merge)].filter((id) => id !== target.id);
   for (const id of others) {

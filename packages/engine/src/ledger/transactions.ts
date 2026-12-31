@@ -13,6 +13,7 @@ import type { EntryContext } from "../rules/run.ts";
 import { payeeIdFor } from "./payees.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 type AccountRow = typeof t.accounts.$inferSelect;
 
@@ -304,17 +305,7 @@ export const addEntry = (
 
 export const createTransaction = (
   book: Book,
-  input: {
-    readonly date: string;
-    readonly account: string;
-    readonly amount: number;
-    readonly payee?: string | null;
-    readonly category?: string | null;
-    readonly transferAccount?: string | null;
-    readonly splits?: readonly SplitInput[];
-    readonly notes?: string | null;
-    readonly cleared?: boolean;
-  },
+  input: BookInput<"create_transaction">,
 ): Transaction => {
   const id = addEntry(
     book.db,
@@ -343,12 +334,7 @@ export const createTransaction = (
 
 export const createJournalEntry = (
   book: Book,
-  input: {
-    readonly date: string;
-    readonly payee?: string | null;
-    readonly notes?: string | null;
-    readonly postings: readonly PostingInput[];
-  },
+  input: BookInput<"create_journal_entry">,
 ): Transaction =>
   getTransaction(
     book.db,
@@ -458,19 +444,7 @@ export const draftFrom = (db: Db, id: string, accountId: string): EntryDraft => 
   };
 };
 
-export interface TransactionChange {
-  readonly id: string;
-  readonly account?: string;
-  readonly date?: string;
-  readonly payee?: string | null;
-  readonly notes?: string | null;
-  readonly amount?: number;
-  readonly category?: string | null;
-  readonly transferAccount?: string | null;
-  readonly splits?: readonly SplitInput[];
-  readonly cleared?: boolean;
-  readonly postings?: readonly PostingInput[];
-}
+export type TransactionChange = BookInput<"update_transaction">;
 
 const REGISTER_FIELDS = ["amount", "category", "transferAccount", "splits", "cleared"] as const;
 
@@ -604,10 +578,7 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
 
 export const updateTransactions = (
   book: Book,
-  input: Omit<TransactionChange, "id" | "amount" | "splits" | "transferAccount" | "postings"> & {
-    readonly ids: readonly string[];
-    readonly accountOf?: readonly { readonly id: string; readonly account: string }[];
-  },
+  input: BookInput<"update_transactions">,
 ): Transaction[] => {
   const { ids, accountOf = [], ...change } = input;
   const seenFrom = new Map(accountOf.map((each) => [each.id, each.account]));
@@ -630,10 +601,7 @@ export const reconciledTransactions = (db: Db, ids: readonly string[]): Readonly
       .map((row) => row.id),
   );
 
-export const deleteConfirmed = (
-  book: Book,
-  input: { readonly ids: readonly string[]; readonly confirmReconciled?: boolean },
-) => {
+export const deleteConfirmed = (book: Book, input: BookInput<"delete_transactions">) => {
   const reconciled = reconciledTransactions(book.db, input.ids).size;
   if (reconciled > 0 && input.confirmReconciled !== true) {
     invalid(
@@ -676,10 +644,7 @@ export const duplicateTransactions = (book: Book, ids: readonly string[]): Trans
 const isUncategorized = (db: Db, posting: { readonly accountId: string }) =>
   account(db, posting.accountId).system === "uncategorized";
 
-export const mergeTransactions = (
-  book: Book,
-  input: { readonly keep: string; readonly drop: string },
-) => {
+export const mergeTransactions = (book: Book, input: BookInput<"merge_transactions">) => {
   const { db } = book;
   if (input.keep === input.drop) {
     invalid("Merge two different transactions");
@@ -767,10 +732,7 @@ export const mergeTransactions = (
   return getTransaction(db, keep.id);
 };
 
-export const makeTransfer = (
-  book: Book,
-  input: { readonly from: string; readonly to: string },
-): Transaction => {
+export const makeTransfer = (book: Book, input: BookInput<"make_transfer">): Transaction => {
   const { db } = book;
   if (input.from === input.to) {
     invalid("Make a transfer of two different transactions");

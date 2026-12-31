@@ -2,8 +2,6 @@ export { bankAutoSync, syncDueBankAccounts } from "./bank/auto-sync.ts";
 
 export { Books } from "./books.ts";
 
-export type { NewBook } from "./books.ts";
-
 export { DEFAULT_BOOK, handlers, runOperation } from "./operations.ts";
 
 export type {

@@ -32,6 +32,7 @@ import type { LineContext } from "./rows.ts";
 import { bankConnections, bankLinks } from "./schema.ts";
 import { defined } from "../defined.ts";
 import { nowMillis, isoOfMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 export const FETCHES_PER_DAY = 4;
 
@@ -442,7 +443,7 @@ const addStartingBalance = (
 export const syncAccounts = Effect.fnUntraced(function* syncAccounts(
   book: Book,
   books: Books["Service"],
-  input: { readonly account?: string; readonly force?: boolean },
+  input: BookInput<"sync_bank_accounts">,
 ) {
   const accounts =
     input.account === undefined

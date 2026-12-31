@@ -24,6 +24,7 @@ import type { Context } from "./context.ts";
 import { priceChanges } from "./prices.ts";
 import * as r from "./schema.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const TREND_MONTHS = 12;
 
@@ -199,12 +200,12 @@ const newTally = (): Tally => ({
   lastBought: null,
 });
 
-interface ActivityInput {
-  readonly since?: string;
-  readonly compareTo?: "previous" | "average";
-}
-
-const moversOf = (book: Book, context: Context, input: ActivityInput, today: string) => {
+const moversOf = (
+  book: Book,
+  context: Context,
+  input: BookInput<"product_activity">,
+  today: string,
+) => {
   const upToToday = { to: today, compareTo: input.compareTo ?? "average" };
   const changes = priceChanges(
     book,
@@ -374,7 +375,7 @@ const productTallies = (context: Context, purchases: readonly Purchase[], period
   return { own, rolled, prices, unmeasured };
 };
 
-export const productActivity = (book: Book, input: ActivityInput) => {
+export const productActivity = (book: Book, input: BookInput<"product_activity">) => {
   const today = currentDay();
   const { since } = input;
   const context = loadContext(book);

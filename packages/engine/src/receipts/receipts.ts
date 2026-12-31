@@ -20,6 +20,7 @@ import * as r from "./schema.ts";
 import type { ReceiptLineInput } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 type LineRow = typeof r.receiptLines.$inferSelect;
 
@@ -268,10 +269,7 @@ const decodeReceipts = Schema.decodeUnknownSync(
   Schema.Union([ReceiptInput, Schema.Array(ReceiptInput)]),
 );
 
-export const importReceipts = (
-  book: Book,
-  input: { readonly path?: string; readonly content?: string },
-) => {
+export const importReceipts = (book: Book, input: BookInput<"import_receipts">) => {
   let text: string;
   if (input.path !== undefined) {
     if (input.content !== undefined) {
@@ -303,19 +301,7 @@ export const importReceipts = (
   return list.map((receipt) => createReceipt(book, receipt));
 };
 
-export const updateReceipt = (
-  book: Book,
-  input: {
-    readonly id: string;
-    readonly payee?: string | null;
-    readonly payeeId?: string | null;
-    readonly date?: string;
-    readonly time?: string | null;
-    readonly total?: number;
-    readonly notes?: string | null;
-    readonly externalId?: string | null;
-  },
-) => {
+export const updateReceipt = (book: Book, input: BookInput<"update_receipt">) => {
   const { db } = book;
   receiptRow(book, input.id);
   const change: Partial<typeof r.receipts.$inferInsert> = {};
@@ -363,14 +349,7 @@ export const deleteReceipt = (book: Book, id: string) => {
   return { deleted: id };
 };
 
-export const addLines = (
-  book: Book,
-  input: {
-    readonly receipt: string;
-    readonly lines: readonly ReceiptLineInput[];
-    readonly before?: string | null;
-  },
-) => {
+export const addLines = (book: Book, input: BookInput<"add_receipt_lines">) => {
   insertLines(book, input.receipt, input.lines, input.before ?? null);
   return getReceipt(book, input.receipt);
 };
@@ -379,10 +358,7 @@ export const lineRow = (db: Db, id: string): LineRow =>
   db.select().from(r.receiptLines).where(eq(r.receiptLines.id, id)).get() ??
   notFound("receipt line", id);
 
-export const updateLine = (
-  book: Book,
-  input: Partial<Omit<ReceiptLineInput, "text">> & { readonly id: string; readonly text?: string },
-) => {
+export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) => {
   const { db } = book;
   const row = lineRow(db, input.id);
   const receipt = receiptRow(book, row.receiptId);
@@ -416,10 +392,7 @@ export const updateLine = (
   return getReceipt(book, row.receiptId);
 };
 
-export const deleteLines = (
-  book: Book,
-  input: { readonly receipt: string; readonly ids: readonly string[] },
-) => {
+export const deleteLines = (book: Book, input: BookInput<"delete_receipt_lines">) => {
   const { db } = book;
   receiptRow(book, input.receipt);
   for (const id of input.ids) {
@@ -437,10 +410,7 @@ export const deleteLines = (
   return getReceipt(book, input.receipt);
 };
 
-export const reorderLines = (
-  book: Book,
-  input: { readonly receipt: string; readonly ids: readonly string[] },
-) => {
+export const reorderLines = (book: Book, input: BookInput<"reorder_receipt_lines">) => {
   const { db } = book;
   receiptRow(book, input.receipt);
   const existing = lineIds(db, input.receipt);
@@ -453,15 +423,7 @@ export const reorderLines = (
   return getReceipt(book, input.receipt);
 };
 
-export const addAdjustment = (
-  book: Book,
-  input: {
-    readonly receipt: string;
-    readonly kind: AdjustmentKind;
-    readonly amount: number;
-    readonly description?: string | null;
-  },
-) => {
+export const addAdjustment = (book: Book, input: BookInput<"add_receipt_adjustment">) => {
   receiptRow(book, input.receipt);
   insertAdjustment(book.db, input.receipt, input);
   return getReceipt(book, input.receipt);
@@ -471,15 +433,7 @@ const adjustmentRow = (db: Db, id: string) =>
   db.select().from(r.receiptAdjustments).where(eq(r.receiptAdjustments.id, id)).get() ??
   notFound("receipt adjustment", id);
 
-export const updateAdjustment = (
-  book: Book,
-  input: {
-    readonly id: string;
-    readonly kind?: AdjustmentKind;
-    readonly amount?: number;
-    readonly description?: string | null;
-  },
-) => {
+export const updateAdjustment = (book: Book, input: BookInput<"update_receipt_adjustment">) => {
   const { db } = book;
   const row = adjustmentRow(db, input.id);
   const change: Partial<typeof r.receiptAdjustments.$inferInsert> = {};

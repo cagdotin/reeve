@@ -1,14 +1,9 @@
 import type { Book } from "../book.ts";
-import type { TimeFrameMode } from "./dates.ts";
-import type { Condition, ConditionsOp } from "./lines.ts";
+import type { BookInput } from "../handler.ts";
 
-export interface FormulaQuery {
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-  readonly timeFrame?: { start?: string; end?: string; mode?: TimeFrameMode };
-}
+export type FormulaQuery = FormulaQueries[string];
 
-export type FormulaQueries = Readonly<Record<string, FormulaQuery>>;
+export type FormulaQueries = NonNullable<BookInput<"evaluate_formula">["queries"]>;
 
 export class FormulaContext {
   readonly book: Book;

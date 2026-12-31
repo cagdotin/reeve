@@ -30,6 +30,7 @@ import {
   isScheduleOccurrencePosted,
 } from "./status.ts";
 import { eq } from "drizzle-orm";
+import type { BookInput } from "../handler.ts";
 
 export const FORECAST_UNASSIGNED_ACCOUNT_ID = "__unassigned_schedule__";
 
@@ -52,6 +53,8 @@ export interface ForecastFilters {
   readonly conditions?: readonly Condition[] | undefined;
   readonly conditionsOp?: "and" | "or" | undefined;
 }
+
+type ForecastInput = Omit<BookInput<"forecast_balances">, keyof ForecastFilters> & ForecastFilters;
 
 const canRestrictAccounts = (conditions: readonly Condition[], op: "and" | "or") =>
   conditions.some((condition) => condition.field === "account") &&
@@ -473,14 +476,7 @@ const lowestOf = (
     : lowest;
 };
 
-const scheduleForecast = (
-  book: Book,
-  context: DateContext,
-  input: {
-    readonly accounts?: readonly string[];
-    readonly includeAccountless?: boolean;
-  } & ForecastFilters,
-): Forecast => {
+const scheduleForecast = (book: Book, context: DateContext, input: ForecastInput): Forecast => {
   const conditions = input.conditions ?? [];
   const op = input.conditionsOp ?? "and";
   let accounts = restrictAccounts(accountsOf(book, input.accounts), conditions, op);
@@ -615,13 +611,7 @@ const trackingForecast = (book: Book, context: DateContext): Forecast => {
 
 export const forecastBalances = (
   book: Book,
-  input: {
-    readonly accounts?: readonly string[];
-    readonly from?: string;
-    readonly to?: string;
-    readonly includeAccountless?: boolean;
-    readonly source?: "schedules" | "tracking-budget";
-  } & ForecastFilters,
+  input: ForecastInput,
   today: string = currentDay(),
 ): Forecast => {
   const context = dateContext(input.from, input.to, today);

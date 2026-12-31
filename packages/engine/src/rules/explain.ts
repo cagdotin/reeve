@@ -16,6 +16,7 @@ import { runRulesOn } from "./run.ts";
 import { loadRules, entityOf } from "./store.ts";
 import { toRuleTransaction, useBookFormulaPreferences } from "./transaction.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 type Value = RuleChange["from"];
 
@@ -159,7 +160,7 @@ const arrival = (db: Db, current: EntryDraft, origin: TransactionRules["origin"]
 
 export const transactionRules = (
   book: Book,
-  input: { readonly id: string; readonly account?: string },
+  input: BookInput<"transaction_rules">,
 ): TransactionRules => {
   const { db } = book;
   const transaction = getTransaction(db, input.id);

@@ -12,7 +12,6 @@ import {
   monthToInt,
   today,
 } from "@reeve/contract/rules";
-import type { AccountScope } from "@reeve/contract/catalog";
 import { Match, Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
@@ -20,15 +19,9 @@ import { listRegister } from "../ledger/register.ts";
 import { budgetedRows, categoryRows, filterCategoriesByConditions } from "./context.ts";
 import { dayRange } from "./dates.ts";
 import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
-import type { Condition, ConditionsOp, Where } from "./lines.ts";
+import type { Where } from "./lines.ts";
 import { defined } from "../defined.ts";
-
-export type AverageRange =
-  | "last-3-months"
-  | "last-6-months"
-  | "last-12-months"
-  | "year-to-date"
-  | "all-time";
+import type { BookInput } from "../handler.ts";
 
 const AccountLine = rowReader(
   Schema.Struct({ tid: Schema.String, account_id: Schema.String, amount: Schema.Finite }),
@@ -42,17 +35,8 @@ const CategoryMonth = rowReader(
   Schema.Struct({ category_id: Schema.String, month: Schema.Finite, amount: Schema.Finite }),
 );
 
-export interface SpendingInput {
-  readonly compare?: string;
-  readonly compareTo?: string;
-  readonly averageRange?: AverageRange;
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-  readonly scope?: AccountScope;
-}
-
 export const resolveAverageRange = (
-  range: AverageRange | undefined,
+  range: BookInput<"spending_report">["averageRange"],
   compare: string,
   earliestMonth: string | null,
 ): SpendingReport["averageRange"] => {
@@ -71,17 +55,14 @@ export const resolveAverageRange = (
   return { startMonth, endMonth, months: monthRange(startMonth, endMonth) };
 };
 
-type SpendingFilters = Pick<SpendingInput, "conditions" | "conditionsOp" | "scope">;
+type SpendingFilters = Pick<BookInput<"spending_report">, "conditions" | "conditionsOp" | "scope">;
 
 const spendingLines = (book: Book, input: SpendingFilters): Where =>
   allOf(reportFilters(book, input), sqlOf("l.on_budget = 1 AND l.category_income = 0"));
 
 export const spendingTransactions = (
   book: Book,
-  input: SpendingFilters & {
-    readonly category: string;
-    readonly month: string;
-  },
+  input: BookInput<"spending_transactions">,
 ): FigureRecords => {
   const counted = readLines(
     book,
@@ -116,7 +97,7 @@ const inRange = (from: string, to: string): Where =>
 
 const DAYS = Array.from({ length: 28 }, (_, i) => String(i + 1).padStart(2, "0"));
 
-export const spendingReport = (book: Book, input: SpendingInput): SpendingReport => {
+export const spendingReport = (book: Book, input: BookInput<"spending_report">): SpendingReport => {
   const compare = input.compare ?? currentMonth();
   const compareTo = input.compareTo ?? addMonths(compare, -1);
   const endDate = lastDay(compare);

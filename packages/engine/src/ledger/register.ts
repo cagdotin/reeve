@@ -4,22 +4,9 @@ import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import { defined } from "../defined.ts";
 import { inList } from "./sql.ts";
+import type { BookInput } from "../handler.ts";
 
-export interface RegisterQuery {
-  readonly account?: string;
-  readonly accounts?: readonly string[];
-  readonly categories?: readonly string[];
-  readonly payees?: readonly string[];
-  readonly status?: readonly ("uncleared" | "cleared" | "reconciled")[];
-  readonly from?: string;
-  readonly to?: string;
-  readonly query?: string;
-  readonly uncategorized?: boolean;
-  readonly onBudget?: boolean;
-  readonly ids?: readonly string[];
-  readonly limit?: number;
-  readonly offset?: number;
-}
+type RegisterQuery = BookInput<"list_transactions"> & { readonly ids?: readonly string[] };
 
 interface Row {
   readonly transaction_id: string;

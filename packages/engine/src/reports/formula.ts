@@ -19,8 +19,9 @@ import { categoryRows, filterCategoriesByConditions } from "./context.ts";
 import { endDay, resolveTimeFrame, startDay } from "./dates.ts";
 import { allOf, readLines, sqlOf, whereOf } from "./lines.ts";
 import { FormulaContext } from "./formula-context.ts";
-import type { FormulaQueries, FormulaQuery } from "./formula-context.ts";
+import type { FormulaQuery } from "./formula-context.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const NullableTotal = rowReader(Schema.Struct({ amount: Schema.NullOr(Schema.Finite) }));
 
@@ -370,11 +371,7 @@ export interface FormulaResult {
 
 export const evaluateFormula = (
   book: Book,
-  input: {
-    readonly formula: string;
-    readonly queries?: FormulaQueries;
-    readonly namedExpressions?: Readonly<Record<string, number | string>>;
-  },
+  input: BookInput<"evaluate_formula">,
 ): FormulaResult => {
   if (!input.formula.startsWith("=")) {
     return { result: null, error: "Formula must start with =" };

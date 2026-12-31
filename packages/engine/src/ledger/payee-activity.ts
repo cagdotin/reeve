@@ -7,11 +7,11 @@ import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { currentDay, subDays } from "../rules/dates.ts";
 import { accountsInScope, hasScope } from "./account-scope.ts";
-import type { AccountScope } from "./account-scope.ts";
 import { daysBetween, latestPriceChange, quietFor, ruleDisagrees } from "./payee-insights.ts";
 import { listPayees, payeesNamedBy } from "./payees.ts";
 import { ruleItems } from "./rule-references.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const TREND_MONTHS = 12;
 
@@ -156,10 +156,7 @@ const moversOf = (
     )
     .slice(0, LISTED);
 
-export const payeeActivity = (
-  book: Book,
-  input: AccountScope & { readonly since?: string },
-): PayeeOverview => {
+export const payeeActivity = (book: Book, input: BookInput<"payee_activity">): PayeeOverview => {
   const today = currentDay();
   const { since } = input;
   const inRange = (day: string) => since === undefined || day >= since;

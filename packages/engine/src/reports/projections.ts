@@ -4,6 +4,6 @@ import { balanceForecastReport } from "./balance-forecast.ts";
 import { monteCarloReport } from "./monte-carlo.ts";
 
 export const projectionHandlers = {
-  balance_forecast_report: (book, input) => balanceForecastReport(book, input),
-  monte_carlo_report: (book, input) => monteCarloReport(book, input),
+  balance_forecast_report: balanceForecastReport,
+  monte_carlo_report: monteCarloReport,
 } satisfies DomainHandlers<typeof projections>;

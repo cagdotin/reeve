@@ -60,19 +60,19 @@ const all = (): Touched => "all";
 export const receiptHandlers = {
   create_receipt: autoApplying(
     () => [],
-    (book, input) => createReceipt(book, input),
+    createReceipt,
     holdsReceipt,
     (result) => [result.receipt.id],
   ),
   import_receipts: autoApplying(
     () => [],
-    (book, input) => importReceipts(book, input),
+    importReceipts,
     eachHoldsReceipt,
     (results) => results.map((result) => result.receipt.id),
   ),
   get_receipt: (book, input) => getReceipt(book, input.id),
-  list_receipts: (book, input) => receiptPage(book, input),
-  receipt_activity: (book, input) => receiptActivity(book, input),
+  list_receipts: receiptPage,
+  receipt_activity: receiptActivity,
   update_receipt: autoApplying((_, input) => [input.id], updateReceipt, isReceipt),
   delete_receipt: (book, input) => deleteReceipt(book, input.id),
   add_receipt_lines: autoApplying((_, input) => [input.receipt], addLines, isReceipt),
@@ -82,7 +82,7 @@ export const receiptHandlers = {
     isReceipt,
   ),
   delete_receipt_lines: autoApplying((_, input) => [input.receipt], deleteLines, isReceipt),
-  reorder_receipt_lines: (book, input) => reorderLines(book, input),
+  reorder_receipt_lines: reorderLines,
   add_receipt_adjustment: autoApplying((_, input) => [input.receipt], addAdjustment, isReceipt),
   update_receipt_adjustment: autoApplying(
     (book, input) => adjustmentReceipt(book, input.id),
@@ -105,10 +105,10 @@ export const receiptHandlers = {
     (result) => result.linked.map((link) => link.receiptId),
   ),
   list_transaction_receipts: (book, input) => transactionReceipts(book, input.transaction),
-  transactions_with_receipts: (book, input) => transactionsWithReceipts(book, input),
+  transactions_with_receipts: transactionsWithReceipts,
 
-  receipt_split_preview: (book, input) => splitPreview(book, input),
-  apply_receipt_to_transaction: (book, input) => applyReceipt(book, input),
+  receipt_split_preview: splitPreview,
+  apply_receipt_to_transaction: applyReceipt,
 
   attach_receipt_photo: (book, input) => {
     receiptRow(book, input.receipt);
@@ -121,8 +121,8 @@ export const receiptHandlers = {
   get_receipt_photo: (book, input) => photoContent(book, input.id, input.content ?? false),
   delete_receipt_photo: (book, input) => deletePhoto(book, input.id),
 
-  list_item_categories: (book) => listItemCategories(book),
-  create_item_category: (book, input) => createItemCategory(book, input),
+  list_item_categories: listItemCategories,
+  create_item_category: createItemCategory,
   update_item_category: autoApplying(all, updateItemCategory, holdsNoReceipt),
   move_item_category: autoApplying(all, moveItemCategory, holdsNoReceipt),
   delete_item_category: autoApplying(
@@ -131,13 +131,13 @@ export const receiptHandlers = {
     holdsNoReceipt,
   ),
 
-  list_products: (book, input) => listProducts(book, input),
+  list_products: listProducts,
   get_product: (book, input) => getProduct(book, input.id),
-  create_product: (book, input) => createProduct(book, input),
+  create_product: createProduct,
   update_product: autoApplying(all, updateProduct, holdsNoReceipt),
   delete_product: autoApplying(all, (book, input) => deleteProduct(book, input.id), holdsNoReceipt),
   merge_products: autoApplying(all, mergeProducts, holdsNoReceipt),
-  list_aliases: (book, input) => listAliases(book, input),
+  list_aliases: listAliases,
   create_alias: (book, input) => upsertAlias(book, { ...input, rejected: false }),
   delete_alias: (book, input) => deleteAlias(book, input.id),
   reject_alias: (book, input) => upsertAlias(book, { ...input, rejected: true }),
@@ -147,12 +147,12 @@ export const receiptHandlers = {
     holdsReceipt,
   ),
   suggest_products: (book, input) => suggestProducts(book.db, input),
-  list_unassigned_lines: (book, input) => unassignedLines(book, input),
+  list_unassigned_lines: unassignedLines,
 
-  product_price_history: (book, input) => priceHistory(book, input),
-  price_changes: (book, input) => priceChanges(book, input),
+  product_price_history: priceHistory,
+  price_changes: priceChanges,
   cheapest_stores: (book, input) => cheapestStores(book, input.id),
-  item_spending: (book, input) => itemSpending(book, input),
-  product_activity: (book, input) => productActivity(book, input),
+  item_spending: itemSpending,
+  product_activity: productActivity,
   product_summary: (book, input) => productSummary(book, input.id),
 } satisfies DomainHandlers<typeof receipts>;

@@ -1,13 +1,12 @@
-import type { CashFlowReport, TimeFrameMode } from "./types.ts";
+import type { CashFlowReport } from "./types.ts";
 import { daysBetween, dayToInt, firstDay, intToDay, lastDay, today } from "@reeve/contract/rules";
-import type { AccountScope } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import { intervalRange, resolveTimeFrame } from "./dates.ts";
 import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
-import type { Condition, ConditionsOp } from "./lines.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const Total = rowReader(Schema.Struct({ amount: Schema.NullOr(Schema.Finite) }));
 
@@ -20,17 +19,10 @@ const Flow = rowReader(
   }),
 );
 
-export interface CashFlowInput {
-  readonly start?: string;
-  readonly end?: string;
-  readonly mode?: TimeFrameMode;
-  readonly interval?: "Daily" | "Monthly";
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-  readonly scope?: AccountScope;
-}
-
-export const cashFlowReport = (book: Book, input: CashFlowInput): CashFlowReport => {
+export const cashFlowReport = (
+  book: Book,
+  input: BookInput<"cash_flow_report">,
+): CashFlowReport => {
   const { latest } = transactionBounds(book);
   const range = resolveTimeFrame(
     input.start,

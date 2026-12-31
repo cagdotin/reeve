@@ -44,6 +44,7 @@ import {
 import type { StoredAmount, TypedCondition } from "./status.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 type ScheduleRow = typeof t.schedules.$inferSelect;
 
@@ -233,10 +234,7 @@ export const toSchedule = (
   };
 };
 
-export const listSchedules = (
-  book: Book,
-  input: { readonly completed?: boolean; readonly upcomingLength?: string },
-): Schedule[] => {
+export const listSchedules = (book: Book, input: BookInput<"list_schedules">): Schedule[] => {
   const upcoming = upcomingOf(input.upcomingLength);
   const today = currentDay();
   return loadAll(book.db)
@@ -250,10 +248,8 @@ export const listSchedules = (
     );
 };
 
-export const getSchedule = (
-  book: Book,
-  input: { readonly id: string; readonly upcomingLength?: string },
-): Schedule => toSchedule(book.db, loadById(book.db, input.id), upcomingOf(input.upcomingLength));
+export const getSchedule = (book: Book, input: BookInput<"get_schedule">): Schedule =>
+  toSchedule(book.db, loadById(book.db, input.id), upcomingOf(input.upcomingLength));
 
 const normalizeName = (name: string | null | undefined) => {
   const trimmed = name?.trim();
@@ -531,7 +527,7 @@ const advanceRecurring = (db: Db, schedule: LoadedSchedule, today: string) => {
 
 export const postScheduleTransaction = (
   book: Book,
-  input: { readonly id: string; readonly today?: boolean },
+  input: BookInput<"post_schedule_transaction">,
 ): Transaction => {
   const schedule = loadById(book.db, input.id);
   const today = currentDay();
@@ -637,12 +633,12 @@ export const advanceSchedules = (
   return result;
 };
 
-export const runSchedules = (book: Book, input: { readonly upcomingLength?: string }) =>
+export const runSchedules = (book: Book, input: BookInput<"run_schedules">) =>
   advanceSchedules(book, currentDay(), upcomingOf(input.upcomingLength));
 
 export const listScheduledTransactions = (
   book: Book,
-  input: { readonly account?: string; readonly upcomingLength?: string },
+  input: BookInput<"list_scheduled_transactions">,
 ): ScheduledTransaction[] => {
   const { db } = book;
   const upcoming = upcomingOf(input.upcomingLength);
@@ -688,27 +684,7 @@ export const listScheduledTransactions = (
   });
 };
 
-export interface ScheduleFieldsInput {
-  readonly name?: string | null;
-  readonly payee?: string | null;
-  readonly account?: string | null;
-  readonly amount?: number;
-  readonly amountOp?: "is" | "isapprox" | "isbetween";
-  readonly amountTo?: number;
-  readonly postsTransaction?: boolean;
-  readonly category?: string | null;
-  readonly notes?: string | null;
-  readonly date?: string;
-  readonly dateOp?: "is" | "isapprox";
-  readonly frequency?: Recurrence["frequency"] | null;
-  readonly interval?: number;
-  readonly patterns?: Recurrence["patterns"];
-  readonly skipWeekend?: boolean;
-  readonly weekendSolveMode?: "before" | "after";
-  readonly endMode?: "never" | "after_n_occurrences" | "on_date";
-  readonly endOccurrences?: number;
-  readonly endDate?: string;
-}
+type ScheduleFieldsInput = Partial<BookInput<"update_schedule">>;
 
 const RECURRENCE_KEYS = [
   "frequency",
@@ -891,10 +867,7 @@ const conditionsOf = (db: Db, input: ScheduleFieldsInput, current: LoadedSchedul
   return conditions;
 };
 
-export const createSchedule = (
-  book: Book,
-  input: ScheduleFieldsInput & { readonly amount: number; readonly date: string },
-): Schedule => {
+export const createSchedule = (book: Book, input: BookInput<"create_schedule">): Schedule => {
   const id = createScheduleRow(book.db, {
     name: input.name ?? null,
     postsTransaction: input.postsTransaction ?? false,
@@ -904,14 +877,7 @@ export const createSchedule = (
   return toSchedule(book.db, loadById(book.db, id));
 };
 
-export const updateSchedule = (
-  book: Book,
-  input: ScheduleFieldsInput & {
-    readonly id: string;
-    readonly completed?: boolean;
-    readonly resetNextDate?: boolean;
-  },
-): Schedule => {
+export const updateSchedule = (book: Book, input: BookInput<"update_schedule">): Schedule => {
   const { db } = book;
   const current = loadById(db, input.id);
   const conditions = conditionsOf(db, input, current);

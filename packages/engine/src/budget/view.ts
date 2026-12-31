@@ -17,6 +17,7 @@ import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { listCategories } from "../ledger/categories.ts";
+import type { BookInput } from "../handler.ts";
 
 export const IN_BUDGET = `EXISTS (
   SELECT 1 FROM postings q JOIN accounts b ON b.id = q.account_id
@@ -177,10 +178,7 @@ export const computeMonths = (book: Book, until?: string): Computed => {
 export const monthOf = (computed: Computed, month: string): MonthResult | undefined =>
   computed.months.get(month);
 
-export const getBudget = (
-  book: Book,
-  input: { readonly month?: string; readonly count?: number },
-): BudgetView => {
+export const getBudget = (book: Book, input: BookInput<"get_budget">): BudgetView => {
   const first = input.month ?? currentMonth();
   const count = Math.min(12, Math.max(1, input.count ?? 1));
   const months = monthRange(first, addMonths(first, count - 1));

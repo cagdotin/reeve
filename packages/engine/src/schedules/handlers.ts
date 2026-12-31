@@ -61,7 +61,7 @@ export const scheduleHandlers = {
     };
   },
   list_scheduled_transactions: listScheduledTransactions,
-  find_schedules: (book, input) => findSchedules(book, input),
+  find_schedules: findSchedules,
   run_schedules: runSchedules,
-  forecast_balances: (book, input) => forecastBalances(book, input),
+  forecast_balances: forecastBalances,
 } satisfies DomainHandlers<typeof schedules>;

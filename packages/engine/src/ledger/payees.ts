@@ -6,6 +6,7 @@ import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { dropFromRules, moveInRules, namedInRule } from "./rule-references.ts";
 import { blankToNull } from "./text.ts";
+import type { BookInput } from "../handler.ts";
 
 const payeeRows = (db: Db, where?: ReturnType<typeof eq>) =>
   db
@@ -45,10 +46,7 @@ export const payeeIdFor = (db: Db, name: string | null | undefined): string | nu
   return id;
 };
 
-export const createPayee = (
-  book: Book,
-  input: { readonly name: string; readonly description?: string | null },
-): Payee => {
+export const createPayee = (book: Book, input: BookInput<"create_payee">): Payee => {
   const id = payeeIdFor(book.db, input.name) ?? invalid("A payee needs a name");
   if (input.description !== undefined) {
     book.db
@@ -71,16 +69,7 @@ const refuseTakenName = (db: Db, id: string, name: string) => {
   }
 };
 
-export const updatePayee = (
-  book: Book,
-  input: {
-    readonly id: string;
-    readonly name?: string;
-    readonly description?: string | null;
-    readonly favorite?: boolean;
-    readonly learnCategories?: boolean;
-  },
-): Payee => {
+export const updatePayee = (book: Book, input: BookInput<"update_payee">): Payee => {
   getPayee(book.db, input.id);
   const change: Partial<typeof t.payees.$inferInsert> = {};
   if (input.name !== undefined) {
@@ -109,10 +98,7 @@ export const updatePayee = (
 export const payeesNamedBy = (rule: typeof t.rules.$inferSelect): ReadonlySet<string> =>
   namedInRule(rule, "payee");
 
-export const mergePayees = (
-  book: Book,
-  input: { readonly target: string; readonly merge: readonly string[] },
-): Payee => {
+export const mergePayees = (book: Book, input: BookInput<"merge_payees">): Payee => {
   const target = getPayee(book.db, input.target);
   const others = input.merge.filter((id) => id !== input.target);
   if (others.length === 0) {

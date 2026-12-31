@@ -14,6 +14,7 @@ import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
 import { categoryRow } from "../ledger/categories.ts";
 import { budgetRow, computeMonths, rangeOf } from "./view.ts";
+import type { BookInput } from "../handler.ts";
 
 const typeOf = (book: Book): BudgetType => readSettings(book.db).budgetType;
 
@@ -76,10 +77,7 @@ const assignableCategory = (book: Book, id: string) => {
   return row;
 };
 
-export const setBudget = (
-  book: Book,
-  input: { readonly month: string; readonly category: string; readonly amount: number },
-) => {
+export const setBudget = (book: Book, input: BookInput<"set_budget">) => {
   assignableCategory(book, input.category);
   upsert(book, typeOf(book), input.month, input.category, { amount: input.amount });
   return { month: input.month };
@@ -98,10 +96,7 @@ const addToBudget = (
   upsert(book, type, month, category, { amount: budgetedOf(book, type, month, category) + delta });
 };
 
-export const setCarryover = (
-  book: Book,
-  input: { readonly month: string; readonly category: string; readonly carryover: boolean },
-) => {
+export const setCarryover = (book: Book, input: BookInput<"set_carryover">) => {
   categoryRow(book.db, input.category);
   const type = typeOf(book);
   const { end } = rangeOf(book, type);
@@ -146,15 +141,7 @@ const noteMovement = (book: Book, month: string, amount: number, from: string, t
   setNote(book.db, id, existing === undefined ? line : `${existing}\n${line}`);
 };
 
-export const moveBudget = (
-  book: Book,
-  input: {
-    readonly month: string;
-    readonly from: string;
-    readonly to: string;
-    readonly amount: number;
-  },
-) => {
+export const moveBudget = (book: Book, input: BookInput<"move_budget">) => {
   if (input.from === input.to) {
     invalid("Move money between two different places");
   }
@@ -192,15 +179,7 @@ const balanceIn = (result: ReturnType<typeof computedMonth>, category: string) =
 const toBudgetIn = (result: ReturnType<typeof computedMonth>) =>
   result.summary.type === "envelope" ? result.summary.toBudget : 0;
 
-export const coverOverspending = (
-  book: Book,
-  input: {
-    readonly month: string;
-    readonly category: string;
-    readonly from: string;
-    readonly amount?: number;
-  },
-) => {
+export const coverOverspending = (book: Book, input: BookInput<"cover_overspending">) => {
   assignableCategory(book, input.category);
   if (input.from !== "to-budget") {
     assignableCategory(book, input.from);
@@ -221,10 +200,7 @@ export const coverOverspending = (
   return { month: input.month };
 };
 
-export const coverOverbudgeted = (
-  book: Book,
-  input: { readonly month: string; readonly category: string; readonly amount?: number },
-) => {
+export const coverOverbudgeted = (book: Book, input: BookInput<"cover_overbudgeted">) => {
   assignableCategory(book, input.category);
   const result = computedMonth(book, input.month);
   const toCover = input.amount === undefined ? toBudgetIn(result) : -input.amount;
@@ -248,10 +224,7 @@ const setHold = (book: Book, month: string, hold: number) =>
     })
     .run();
 
-export const holdForNextMonth = (
-  book: Book,
-  input: { readonly month: string; readonly amount: number },
-) => {
+export const holdForNextMonth = (book: Book, input: BookInput<"hold_for_next_month">) => {
   if (typeOf(book) !== "envelope") {
     invalid("Only an envelope budget holds money for next month");
   }
@@ -264,7 +237,7 @@ export const holdForNextMonth = (
   return { month: input.month };
 };
 
-export const resetHold = (book: Book, input: { readonly month: string }) => {
+export const resetHold = (book: Book, input: BookInput<"reset_hold">) => {
   setHold(book, input.month, 0);
   return { month: input.month };
 };
@@ -285,15 +258,6 @@ const expenseIds = (book: Book) =>
     })
     .map((row) => row.id);
 
-export type BudgetAction =
-  | "copy-last"
-  | "set-zero"
-  | "average-3"
-  | "average-6"
-  | "average-12"
-  | "copy-until-year-end"
-  | "set-to-spent";
-
 const copyUntilYearEnd = (book: Book, type: BudgetType, month: string, category: string) => {
   const amount = budgetedOf(book, type, month, category);
   const yearEnd = `${month.slice(0, 4)}-12`;
@@ -302,14 +266,7 @@ const copyUntilYearEnd = (book: Book, type: BudgetType, month: string, category:
   }
 };
 
-export const applyBudgetAction = (
-  book: Book,
-  input: {
-    readonly month: string;
-    readonly action: BudgetAction;
-    readonly category?: string;
-  },
-) => {
+export const applyBudgetAction = (book: Book, input: BookInput<"apply_budget_action">) => {
   const type = typeOf(book);
   const categories =
     input.category === undefined ? expenseIds(book) : [assignableCategory(book, input.category).id];

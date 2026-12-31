@@ -106,20 +106,20 @@ export const handlers = {
     return { id: input.id, note: setNote(book.db, input.id, input.note) };
   },
 
-  list_accounts: (book, input) => listAccounts(book, input),
-  account_activity: (book, input) => accountActivity(book, input),
-  list_ledger_accounts: (book) => listLedgerAccounts(book),
-  create_account: (book, input) => createAccount(book, input),
-  update_account: (book, input) => updateAccount(book, input),
-  move_account: (book, input) => moveAccount(book, input),
-  close_account: (book, input) => closeAccount(book, input),
+  list_accounts: listAccounts,
+  account_activity: accountActivity,
+  list_ledger_accounts: listLedgerAccounts,
+  create_account: createAccount,
+  update_account: updateAccount,
+  move_account: moveAccount,
+  close_account: closeAccount,
   reopen_account: (book, input) => reopenAccount(book, input.id),
-  reconcile_account: (book, input) => reconcileAccount(book, input),
+  reconcile_account: reconcileAccount,
 
-  list_categories: (book) => listCategories(book),
-  create_category_group: (book, input) => createCategoryGroup(book, input),
-  update_category_group: (book, input) => updateCategoryGroup(book, input),
-  move_category_group: (book, input) => moveCategoryGroup(book, input),
+  list_categories: listCategories,
+  create_category_group: createCategoryGroup,
+  update_category_group: updateCategoryGroup,
+  move_category_group: moveCategoryGroup,
   delete_category_group: (book, input) => {
     if (input.transferCategory !== undefined) {
       categoryRow(book.db, input.transferCategory);
@@ -132,9 +132,9 @@ export const handlers = {
     }
     return deleteCategoryGroup(book, input);
   },
-  create_category: (book, input) => createCategory(book, input),
-  update_category: (book, input) => updateCategory(book, input),
-  move_category: (book, input) => moveCategory(book, input),
+  create_category: createCategory,
+  update_category: updateCategory,
+  move_category: moveCategory,
   delete_category: (book, input) => {
     if (input.transferCategory !== undefined && input.transferCategory !== input.id) {
       categoryRow(book.db, input.transferCategory);
@@ -142,9 +142,9 @@ export const handlers = {
     }
     return deleteCategory(book, input);
   },
-  list_payees: (book) => listPayees(book),
-  payee_activity: (book, input) => payeeActivity(book, input),
-  create_payee: (book, input) => createPayee(book, input),
+  list_payees: listPayees,
+  payee_activity: payeeActivity,
+  create_payee: createPayee,
   update_payee: (book, { renameImports, ...input }) => {
     const before = getPayee(book.db, input.id);
     const payee = updatePayee(book, input);
@@ -175,13 +175,13 @@ export const handlers = {
   suggest_payee_merges: (book, input) => ({ groups: suggestPayeeMerges(book, input) }),
   keep_payees_apart: (book, input) => ({ pairs: keepPayeesApart(book, input.payees) }),
 
-  list_transactions: (book, input) => listRegister(book, input),
+  list_transactions: listRegister,
   get_transaction: (book, input) => transactions.getTransaction(book.db, input.id),
-  create_transaction: (book, input) => transactions.createTransaction(book, input),
-  create_journal_entry: (book, input) => transactions.createJournalEntry(book, input),
-  update_transaction: (book, input) => transactions.updateTransaction(book, input),
-  update_transactions: (book, input) => transactions.updateTransactions(book, input),
-  delete_transactions: (book, input) => transactions.deleteConfirmed(book, input),
+  create_transaction: transactions.createTransaction,
+  create_journal_entry: transactions.createJournalEntry,
+  update_transaction: transactions.updateTransaction,
+  update_transactions: transactions.updateTransactions,
+  delete_transactions: transactions.deleteConfirmed,
   duplicate_transactions: (book, input) => transactions.duplicateTransactions(book, input.ids),
   merge_transactions: (book, input) => {
     if (input.keep !== input.drop) {
@@ -198,16 +198,16 @@ export const handlers = {
     return transactions.makeTransfer(book, input);
   },
 
-  get_budget: (book, input) => getBudget(book, input),
-  budget_transactions: (book, input) => budgetTransactions(book, input),
-  set_budget: (book, input) => setBudget(book, input),
-  set_carryover: (book, input) => setCarryover(book, input),
-  move_budget: (book, input) => moveBudget(book, input),
-  cover_overspending: (book, input) => coverOverspending(book, input),
-  cover_overbudgeted: (book, input) => coverOverbudgeted(book, input),
-  hold_for_next_month: (book, input) => holdForNextMonth(book, input),
-  reset_hold: (book, input) => resetHold(book, input),
-  apply_budget_action: (book, input) => applyBudgetAction(book, input),
+  get_budget: getBudget,
+  budget_transactions: budgetTransactions,
+  set_budget: setBudget,
+  set_carryover: setCarryover,
+  move_budget: moveBudget,
+  cover_overspending: coverOverspending,
+  cover_overbudgeted: coverOverbudgeted,
+  hold_for_next_month: holdForNextMonth,
+  reset_hold: resetHold,
+  apply_budget_action: applyBudgetAction,
   ...ruleHandlers,
   ...scheduleHandlers,
   ...importHandlers,

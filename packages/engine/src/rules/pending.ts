@@ -9,6 +9,7 @@ import {
   toRuleTransaction,
   useBookFormulaPreferences,
 } from "./transaction.ts";
+import type { BookInput } from "../handler.ts";
 
 export interface PendingCategory {
   readonly id: string;
@@ -16,12 +17,10 @@ export interface PendingCategory {
   readonly category: string;
 }
 
-export interface PendingScope {
+type PendingScope = BookInput<"pending_rule_categories"> & {
   readonly ids?: readonly string[];
   readonly payee?: string;
-  readonly account?: string;
-  readonly onBudget?: boolean;
-}
+};
 
 interface Candidate {
   readonly transaction_id: string;

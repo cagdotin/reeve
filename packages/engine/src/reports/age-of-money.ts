@@ -1,5 +1,5 @@
 import { Predicate, Schema } from "effect";
-import type { AgeOfMoneyReport, TimeFrameMode } from "./types.ts";
+import type { AgeOfMoneyReport } from "./types.ts";
 import {
   addDays,
   daysBetween,
@@ -11,7 +11,6 @@ import {
   monthRange,
   today as todayOf,
 } from "@reeve/contract/rules";
-import type { AccountScope } from "@reeve/contract/catalog";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import { resolveTimeFrame, weekOf } from "./dates.ts";
@@ -26,6 +25,7 @@ import {
 } from "./lines.ts";
 import type { Condition, ConditionsOp, Where } from "./lines.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 export type Granularity = "daily" | "weekly" | "monthly";
 
@@ -239,17 +239,7 @@ export const transferInclusion = (
   };
 };
 
-export interface AgeOfMoneyInput {
-  readonly start?: string;
-  readonly end?: string;
-  readonly mode?: TimeFrameMode;
-  readonly granularity?: Granularity;
-  readonly conditions?: readonly Condition[];
-  readonly conditionsOp?: ConditionsOp;
-  readonly scope?: AccountScope;
-}
-
-const scopedTransfers = (book: Book, input: AgeOfMoneyInput): Where => {
+const scopedTransfers = (book: Book, input: BookInput<"age_of_money_report">): Where => {
   const inclusion = transferInclusion(input.conditions ?? [], input.conditionsOp);
   const ids = scopeIds(book, input.scope);
   if (ids === undefined) {
@@ -262,7 +252,10 @@ const scopedTransfers = (book: Book, input: AgeOfMoneyInput): Where => {
   };
 };
 
-export const ageOfMoneyReport = (book: Book, input: AgeOfMoneyInput): AgeOfMoneyReport => {
+export const ageOfMoneyReport = (
+  book: Book,
+  input: BookInput<"age_of_money_report">,
+): AgeOfMoneyReport => {
   const granularity = input.granularity ?? "monthly";
   const { latest } = transactionBounds(book);
   const range = resolveTimeFrame(

@@ -6,6 +6,7 @@ import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
+import type { BookInput } from "../handler.ts";
 
 const TaggedNote = rowReader(Schema.Struct({ id: Schema.String, notes: Schema.String }));
 
@@ -52,10 +53,7 @@ const validName = (name: string): string => {
   return /^[^#\s]+$/u.test(trimmed) ? trimmed : invalid("Invalid tag name");
 };
 
-export const createTag = (
-  book: Book,
-  input: { tag: string; color?: string | null; description?: string | null },
-): Tag => {
+export const createTag = (book: Book, input: BookInput<"create_tag">): Tag => {
   const tag = validName(input.tag);
   const existing = book.db.select().from(t.tags).where(eq(t.tags.tag, tag)).get();
   const values = {
@@ -75,16 +73,7 @@ export const createTag = (
   return tagOf(book, id);
 };
 
-export const updateTag = (
-  book: Book,
-  input: {
-    id: string;
-    tag?: string;
-    color?: string | null;
-    description?: string | null;
-    hidden?: boolean;
-  },
-): Tag => {
+export const updateTag = (book: Book, input: BookInput<"update_tag">): Tag => {
   const existing = tagOf(book, input.id);
   if (input.tag !== undefined) {
     const name = validName(input.tag);

@@ -8,6 +8,7 @@ import * as t from "../db/schema.ts";
 import { dropFromRules, namedInRule } from "./rule-references.ts";
 import { insertTransaction } from "./transactions.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 const BALANCE_ACCOUNTS = ["asset", "liability"] as const;
 
@@ -57,10 +58,7 @@ const toAccount = (
   };
 };
 
-export const listAccounts = (
-  book: Book,
-  options: { readonly closed?: boolean } = {},
-): Account[] => {
+export const listAccounts = (book: Book, options: BookInput<"list_accounts"> = {}): Account[] => {
   const rows = book.db
     .select()
     .from(t.accounts)
@@ -109,16 +107,7 @@ const nextSortOrder = (db: Db) =>
     .where(inArray(t.accounts.type, [...BALANCE_ACCOUNTS]))
     .get()?.max ?? 0) + 1;
 
-export const createAccount = (
-  book: Book,
-  input: {
-    readonly name: string;
-    readonly type?: "asset" | "liability";
-    readonly onBudget?: boolean;
-    readonly balance?: number;
-    readonly date?: string;
-  },
-): Account => {
+export const createAccount = (book: Book, input: BookInput<"create_account">): Account => {
   const id = newId();
   book.db
     .insert(t.accounts)
@@ -146,10 +135,7 @@ export const createAccount = (
   return getAccount(book, id);
 };
 
-export const updateAccount = (
-  book: Book,
-  input: { readonly id: string; readonly name?: string; readonly onBudget?: boolean },
-): Account => {
+export const updateAccount = (book: Book, input: BookInput<"update_account">): Account => {
   balanceAccount(book.db, input.id);
   const change: Partial<AccountRow> = {};
   if (input.name !== undefined) {
@@ -175,10 +161,7 @@ export const reorder = (ids: readonly string[], id: string, before: string | nul
   return rest;
 };
 
-export const moveAccount = (
-  book: Book,
-  input: { readonly id: string; readonly before: string | null },
-) => {
+export const moveAccount = (book: Book, input: BookInput<"move_account">) => {
   balanceAccount(book.db, input.id);
   const ids = listAccounts(book, { closed: true }).map((account) => account.id);
   for (const [index, id] of reorder(ids, input.id, input.before).entries()) {
@@ -206,13 +189,7 @@ const namedBySchedule = (db: Db, accountId: string) =>
     .all()
     .some(({ rule }) => namedInRule(rule, "account").has(accountId));
 
-interface Closing {
-  readonly id: string;
-  readonly transferAccount?: string;
-  readonly category?: string;
-}
-
-const closingTarget = (db: Db, name: string, input: Closing): string => {
+const closingTarget = (db: Db, name: string, input: BookInput<"close_account">): string => {
   if (input.transferAccount !== undefined) {
     return balanceAccount(db, input.transferAccount).id;
   }
@@ -222,7 +199,7 @@ const closingTarget = (db: Db, name: string, input: Closing): string => {
   return invalid(`${name} still holds a balance: name transferAccount or category to move it to`);
 };
 
-export const closeAccount = (book: Book, input: Closing) => {
+export const closeAccount = (book: Book, input: BookInput<"close_account">) => {
   const row = balanceAccount(book.db, input.id);
   if (!hasPostings(book.db, input.id) && !namedBySchedule(book.db, input.id)) {
     dropFromRules(book.db, "account", new Set([input.id]));
@@ -256,15 +233,7 @@ export const reopenAccount = (book: Book, id: string): Account => {
   return getAccount(book, id);
 };
 
-export const reconcileAccount = (
-  book: Book,
-  input: {
-    readonly id: string;
-    readonly balance: number;
-    readonly adjust?: boolean;
-    readonly date?: string;
-  },
-) => {
+export const reconcileAccount = (book: Book, input: BookInput<"reconcile_account">) => {
   const account = getAccount(book, input.id);
   const difference = input.balance - account.cleared;
   if (difference !== 0 && input.adjust !== true) {

@@ -15,8 +15,8 @@ import { effectiveItemCategory, itemSubtree, loadContext } from "./context.ts";
 import type { Context } from "./context.ts";
 import * as r from "./schema.ts";
 import { listReceipts, summaries } from "./view.ts";
-import type { ReceiptQuery } from "./view.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 const TREND_MONTHS = 12;
 
@@ -93,17 +93,7 @@ const receiptsInCategory = (book: Book, id: string | null): Set<string> => {
   );
 };
 
-export interface ReceiptPageQuery extends ReceiptQuery {
-  readonly noStore?: boolean;
-  readonly stage?: ReceiptStage | "unfinished";
-  readonly check?: ReceiptCheck;
-  readonly itemCategoryId?: string;
-  readonly noItemCategory?: boolean;
-  readonly sort?: ReceiptSort;
-  readonly descending?: boolean;
-}
-
-export const receiptPage = (book: Book, input: ReceiptPageQuery) => {
+export const receiptPage = (book: Book, input: BookInput<"list_receipts">) => {
   const {
     noStore = false,
     stage,

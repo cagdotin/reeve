@@ -8,6 +8,7 @@ import { forecastBalances } from "../schedules/forecast.ts";
 import { listScheduledTransactions } from "../schedules/schedules.ts";
 import { defined } from "../defined.ts";
 import { inList } from "./sql.ts";
+import type { BookInput } from "../handler.ts";
 
 type AccountActivity = (typeof catalog)["account_activity"]["success"]["Type"];
 
@@ -34,13 +35,7 @@ const monthOfInt = (value: number) => {
   return `${text.slice(0, 4)}-${text.slice(4, 6)}`;
 };
 
-interface Input {
-  readonly account?: string;
-  readonly onBudget?: boolean;
-  readonly uncategorized?: boolean;
-  readonly months?: number;
-  readonly month?: string;
-}
+type Input = BookInput<"account_activity">;
 
 const scopeOf = (book: Book, input: Input): string[] =>
   accountsInScope(book, input.uncategorized === true ? { ...input, onBudget: true } : input);

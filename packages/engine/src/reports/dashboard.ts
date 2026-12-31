@@ -29,10 +29,11 @@ import {
 } from "./widget-config.ts";
 import type { DraftDefinition, DraftSettings } from "./widget-config.ts";
 import { defined } from "../defined.ts";
+import type { BookInput } from "../handler.ts";
 
 type WidgetRow = typeof t.widgets.$inferSelect;
 
-type WidgetType = Widget["type"];
+type WidgetType = BookInput<"add_widget">["type"];
 
 const widgetRow = (book: Book, id: string): WidgetRow => {
   const row = book.db.select().from(t.widgets).where(eq(t.widgets.id, id)).get();
@@ -385,12 +386,7 @@ const newReport = (book: Book, type: WidgetType, report: ReportDraft) => {
   });
 };
 
-interface NewWidget {
-  readonly type: WidgetType;
-  readonly reportId?: string;
-  readonly report?: ReportDraft;
-  readonly config?: WidgetConfig;
-}
+type NewWidget = Pick<BookInput<"add_widget">, "type" | "reportId" | "report" | "config">;
 
 const insertWidget = (
   book: Book,
@@ -432,14 +428,7 @@ export const addWidget = (
   );
 };
 
-export interface WidgetChange {
-  readonly id: string;
-  readonly x?: number;
-  readonly y?: number;
-  readonly width?: number;
-  readonly height?: number;
-  readonly config?: WidgetConfig;
-}
+type WidgetChange = BookInput<"update_widget">;
 
 export const updateWidget = (book: Book, change: WidgetChange): Widget => {
   const row = widgetRow(book, change.id);
@@ -526,10 +515,7 @@ export const duplicateDashboardPage = (book: Book, id: string, name: string) => 
   return pageOf(book, page.id);
 };
 
-export const repairWidget = (
-  book: Book,
-  input: { id: string; type: WidgetType; reportId?: string; config: WidgetConfig },
-) => {
+export const repairWidget = (book: Book, input: BookInput<"repair_widget">) => {
   const row = widgetRow(book, input.id);
   if (toWidget(book, row).availability === "available") {
     invalid("Only unavailable widgets can be repaired");

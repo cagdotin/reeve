@@ -8,6 +8,7 @@ import * as t from "../db/schema.ts";
 import * as r from "./schema.ts";
 import type { ProductAlias } from "./types.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 type AliasRow = typeof r.productAliases.$inferSelect;
 
@@ -39,10 +40,7 @@ const aliasRows = (db: Db, where?: SQL) =>
 export const getAlias = (db: Db, id: string): ProductAlias =>
   aliasRows(db, eq(r.productAliases.id, id))[0] ?? notFound("product alias", id);
 
-export const listAliases = (
-  book: Book,
-  input: { readonly productId?: string; readonly payeeId?: string; readonly rejected?: boolean },
-): ProductAlias[] =>
+export const listAliases = (book: Book, input: BookInput<"list_aliases">): ProductAlias[] =>
   aliasRows(
     book.db,
     and(

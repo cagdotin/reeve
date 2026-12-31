@@ -17,6 +17,7 @@ import {
 } from "./widget-config.ts";
 import type { DraftSettings } from "./widget-config.ts";
 import { nowMillis } from "../clock.ts";
+import type { BookInput } from "../handler.ts";
 
 const decodeDefinition = Schema.decodeUnknownSync(SavedReportDefinition);
 
@@ -154,7 +155,7 @@ export const updateSavedReport = (
 
 export const duplicateSavedReport = (
   book: Book,
-  input: { id: string; name: string },
+  input: BookInput<"duplicate_saved_report">,
 ): SavedReport =>
   createSavedReport(book, {
     name: input.name,
@@ -193,10 +194,7 @@ export const savedReportUsage = (book: Book, id: string) => {
   };
 };
 
-export const deleteSavedReport = (
-  book: Book,
-  input: { id: string; expectedPlacementIds: readonly string[] },
-) => {
+export const deleteSavedReport = (book: Book, input: BookInput<"delete_saved_report">) => {
   const usage = savedReportUsage(book, input.id);
   const actual = usage.placements.map((p) => p.id).toSorted();
   const expected = [...input.expectedPlacementIds].toSorted();
