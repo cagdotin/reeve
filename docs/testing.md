@@ -72,7 +72,9 @@ steps never do.
 Rule 4 also refuses a posting whose category is a system account. The dump for rules 5 and 6 is every table, rowids included. Rule 6 leaves out `undo_log` and
 `undo_state`, which undoing has to change, and the tables undo must not touch: `seen_imports`,
 `bank_connections` and `bank_links` ([bank rules](rules/bank.md)). A separate test checks that every other table but
-`__migrations` has undo triggers, covering tables no step writes.
+`__migrations` has undo triggers, covering tables no step writes. One write changes the book
+without an undo step: an import of only duplicates files its rows in `imported_rows` ([ledger rules](rules/ledger.md)).
+Rule 6 allows that and nothing else, and expects each filed row wherever undo or redo leaves its transaction and account.
 
 Separately, an operation may refuse with `InvalidRequest` or `NotFound`, but any other failure, `StorageError` included, fails the run. `StorageError` means a handler hit something it did not expect.
 

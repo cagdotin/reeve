@@ -4,7 +4,7 @@ import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { runSequence } from "./run.ts";
 import type { Tally } from "./run.ts";
-import { coverage, stepArbitrary } from "./steps.ts";
+import { coverage, STEP_KINDS, stepArbitrary } from "./steps.ts";
 import { DEFAULT_RUNS, runsOr, SEED as seed } from "./budget.ts";
 import { BEYOND_UNDO, freezeOnlyDate, NOW, openWorld, thawClock, THIS_MONTH } from "./world.ts";
 import { checkProperty, present } from "../helpers.ts";
@@ -84,6 +84,35 @@ describe("the harness", () => {
       const [first, second] = [yield* runSequence(drawn), yield* runSequence(drawn)];
       expect(second).toEqual(first);
       expect(first.trace).toHaveLength(30);
+    }),
+  );
+  it.effect("knows that an import of only duplicates files its rows past undo", () =>
+    Effect.gen(function* knowsWhatIsFiledPastUndo() {
+      const day = "2026-06-01";
+      const entered = STEP_KINDS.create_transaction.of({
+        date: day,
+        account: 0,
+        payee: undefined,
+        cleared: false,
+        entry: { amount: -777, line: { to: "nothing" } },
+      });
+      const imported = STEP_KINDS.import_transactions.of({
+        account: 0,
+        reconcile: true,
+        rows: [
+          { date: day, amount: -777, payee: undefined, importedId: undefined, cleared: false },
+        ],
+      });
+      const [undo, redo] = [STEP_KINDS.undo.of({}), STEP_KINDS.redo.of({})];
+      const { trace } = yield* runSequence([entered, imported, undo, redo, undo, redo]);
+      expect(trace).toEqual([
+        "create_transaction ok",
+        "import_transactions ok",
+        "undo true",
+        "redo true",
+        "undo true",
+        "redo true",
+      ]);
     }),
   );
   it("only draws write operations of the catalog", () => {

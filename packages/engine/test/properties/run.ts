@@ -17,8 +17,10 @@ import {
   rolloverAsSaid,
   ruleBodies,
   RuleBroken,
+  rowsFiledBy,
   transactionsBalance,
   transferCategoriesStay,
+  withFiled,
   writeOf,
 } from "./rules.ts";
 import type { Postings, Reconciled, Rollover, RuleBodies, Write } from "./rules.ts";
@@ -150,7 +152,12 @@ const afterWrite = Effect.fnUntraced(function* afterWrite(
   yield* rolloverAsSaid(world, after.rollover);
   const recorded = world.latestUndoStep() !== stepBefore;
   if (!recorded) {
-    restored(before.dump, after.dump, `${op} recorded no undo step`);
+    const filed = rowsFiledBy(write, before.dump, after.dump);
+    timeline.states = timeline.states.map((state) => ({
+      ...state,
+      dump: withFiled(state.dump, filed),
+    }));
+    restored(withFiled(before.dump, filed), after.dump, `${op} recorded no undo step`);
     return;
   }
   timeline.states.length = timeline.at + 1;
