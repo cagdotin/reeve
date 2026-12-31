@@ -2,8 +2,13 @@ import type {
   BankLink,
   DashboardPage,
   DiscoveredSchedule,
+  ProductOverview,
+  ReceiptOverview,
   RuleActivity,
+  RuleOverview,
   ScheduleActivity,
+  ScheduleOverview,
+  Tag,
   Widget,
 } from "@reeve/contract/catalog";
 import type {
@@ -17,6 +22,7 @@ import type {
   EnvelopeSummary,
   Payee,
   PayeeActivity,
+  PayeeOverview,
   Posting,
   RegisterRow,
   Transaction,
@@ -316,5 +322,91 @@ export const dashboard = (id: string, fields: Partial<DashboardPage> = {}): Dash
   sortOrder: 0,
   isDefault: false,
   widgets: [],
+  ...fields,
+});
+
+export const ruleOverview = (rules: readonly RuleActivity[]): RuleOverview => ({
+  rules,
+  unreadable: [],
+  summary: { active: 0, transactions: 0, covered: 0, uncategorized: 0, previous: null },
+  months: [],
+  suggestions: [],
+  suggestionCount: 0,
+  uncategorizedPayees: 0,
+});
+
+export const payeeOverview = (payees: readonly PayeeActivity[]): PayeeOverview => ({
+  payees,
+  total: payees.length,
+  earliest: null,
+  summary: { payees: 0, newPayees: 0, transactions: 0, spent: 0, previous: null },
+  months: [],
+  movers: [],
+  priceChanges: [],
+  quiet: [],
+  attention: { unused: 0, repeatWithoutRule: 0, duplicateRules: 0, ruleDisagrees: 0 },
+});
+
+export const scheduleOverview = (schedules: readonly ScheduleActivity[]): ScheduleOverview => ({
+  today: "2026-11-01",
+  until: "2027-01-30",
+  schedules,
+  noAccount: 0,
+  months: [],
+});
+
+const receiptPeriod = { receipts: 0, spent: 0, refunds: 0, purchases: 0, average: 0 };
+
+export const receiptOverview = (): ReceiptOverview => ({
+  total: 0,
+  earliest: null,
+  summary: { ...receiptPeriod, previous: null },
+  months: [],
+  pipeline: { balance: 0, match: 0, categorize: 0, apply: 0, finished: 0 },
+  unfinished: 0,
+  stores: [],
+  storeChoices: [],
+  categories: [],
+  unitemized: 0,
+  coverage: { recorded: 0, covered: 0, unlinked: 0 },
+  attention: {
+    off: 0,
+    offAmount: 0,
+    noLines: 0,
+    noPayment: 0,
+    uncategorizedLines: 0,
+    uncategorizedLineCount: 0,
+    unapplied: 0,
+    lineMismatch: 0,
+    old: 0,
+    oldDays: 30,
+  },
+});
+
+export const productOverview = (): ProductOverview => ({
+  products: [],
+  earliest: null,
+  summary: {
+    products: 0,
+    spent: 0,
+    purchases: 0,
+    unassignedSpent: 0,
+    archivedSpent: 0,
+    archivedProducts: 0,
+    previous: null,
+  },
+  months: [],
+  movers: { dearer: [], cheaper: [], dearerCount: 0, cheaperCount: 0 },
+  categories: [],
+  attention: { unassigned: 0, named: 0, uncategorized: 0, duplicates: 0, unmeasured: 0 },
+});
+
+export const tag = (name: string, fields: Partial<Tag> = {}): Tag => ({
+  id: name,
+  tag: name,
+  color: null,
+  description: null,
+  hidden: false,
+  count: 0,
   ...fields,
 });
