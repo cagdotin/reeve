@@ -495,6 +495,8 @@ export const syncAccounts = Effect.fnUntraced(function* syncAccounts(
           book.db
             .select({ id: bankLinks.accountId })
             .from(bankLinks)
+            .innerJoin(t.accounts, eq(t.accounts.id, bankLinks.accountId))
+            .where(eq(t.accounts.closed, false))
             .all()
             .map((row) => row.id),
         )

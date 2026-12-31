@@ -56,6 +56,9 @@ account at once. The scheduler is off by default (book setting `bankAutoSync`); 
 minutes and fetches an account 6 hours after its last fetch, read from the link, and after a
 failure rests 6 hours so an outage cannot use up the day. A person may fetch sooner.
 
+A closed account keeps its link, so the bank account that fed it is not offered again, also after a
+renewed consent. It is fetched only when it is named: the scheduler and a sync of all accounts skip it.
+
 In the web app one button on Transactions syncs the linked accounts the scope shows, closed ones only
 when shown alone. `BankSync` (`accounts/components/BankSync.ts`) runs it from the shell, one at a
 time, so leaving the page does not cut it short. One toast sums it up, and its "Sync anyway" passes

@@ -113,8 +113,9 @@ Postings, transactions, budgets, notes, and rules' conditions and actions name o
 - Deleting a category into another repoints its rules; deleting it outright takes it out of them, as
   deleting a payee does; a deleted group takes the rules that need it.
 - A transfer or journal entry cannot count against Uncategorized or any system account.
-- Closing an empty account takes it out of the rules that name it and removes its note. An empty
-  account a schedule names stays, closed.
+- Closing an account never deletes it, not even an empty one: its rules, note, schedules, bank link and
+  memory of seen lines stay, so undo and `reopen_account` bring all of it back. Departure from Actual,
+  which deletes an empty account when it is closed.
 - `set_note` needs an account, a category, a group or a budget month. Deleting a group takes its note.
 - `delete_schedule` unlinks the transactions it posted. `move_budget` answers `NotFound` for a missing
   category.

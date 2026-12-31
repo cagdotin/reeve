@@ -138,11 +138,11 @@ export const KNOWN_BUGS: readonly KnownBug[] = [
   },
   {
     id: "K19",
-    bug: "closing an empty account leaves its rules and note behind",
+    bug: "closing deletes an empty account and leaves its rules and note behind",
     patch: "k19-closing-leaves-rules-and-note.patch",
     proof: {
       file: `${FOUND}/closing-an-empty-account.test.ts`,
-      test: "takes the account out of the rules that name it",
+      test: "keeps the account, its note and the rules that name it",
     },
   },
   {

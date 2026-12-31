@@ -1071,6 +1071,49 @@ describe("what a person did stays done", () => {
   );
 });
 
+describe("a linked account that is closed", () => {
+  beforeEach(setUp);
+
+  it.effect("keeps its link and what it has seen, closed and after undo", () =>
+    Effect.gen(function* keepsItsLinkAndWhatIt() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      erste.lines = [line("E1", day(3), -500, "Shop")];
+      yield* sync(giro);
+      yield* call("delete_transactions", {
+        ids: [present((yield* rows(present(giro)))[0]).transactionId],
+      });
+      yield* call("close_account", { id: present(giro) });
+      expect((yield* call("bank_status")).links).toMatchObject([
+        { account: giro, providerAccount: "erste-1" },
+      ]);
+      const begun = yield* call("begin_bank_link", { bank: "Erste Bank", country: "AT" });
+      const renewed = yield* call("complete_bank_link", {
+        redirectUrl: `${REDIRECT}?code=good-code&state=${new URL(begun.url).searchParams.get("state")}`,
+      });
+      expect((yield* call("bank_status")).links).toMatchObject([
+        { account: giro, providerAccount: "erste-1", connection: renewed.id },
+      ]);
+      yield* call("undo");
+      expect((yield* call("list_accounts")).map((each) => each.id)).toEqual([giro]);
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 0, dismissed: 1 });
+    }),
+  );
+
+  it.live("is fetched only when it is named", () =>
+    Effect.gen(function* isFetchedOnlyWhenItIs() {
+      const [giro, main] = yield* connect("Erste Bank", [erste, revolut], ["Giro", "Main"]);
+      yield* call("update_book", { bankAutoSync: true });
+      erste.lines = [line("E1", day(3), -500, "Shop")];
+      yield* call("close_account", { id: present(giro) });
+      const all = yield* call("sync_bank_accounts");
+      expect(all.map((each) => each.account)).toEqual([main]);
+      yield* pass((yield* Clock.currentTimeMillis) + 7 * 3_600_000);
+      expect(yield* rows(present(giro))).toEqual([]);
+      expect(yield* sync(giro)).toMatchObject({ added: 1 });
+    }),
+  );
+});
+
 describe("what a review of the fetch found", () => {
   beforeEach(setUp);
   it.effect("survives a bank repeating one id on two lines that both match", () =>

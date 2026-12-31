@@ -154,7 +154,7 @@ the rules and setup below it existed. The last two are today's suite with a budg
 | K16 | A rule can name what does not exist                                          | 4, 7                   | 4                | 72                 | 72                 |
 | K17 | A transfer can count against Uncategorized                                   | 2, 284                 | 4                | 3                  | 20                 |
 | K18 | A merge loses a reconciled posting                                           | 3, 7                   | 3                | 1                  | 4                  |
-| K19 | Closing an empty account leaves its rules and note                           | 4, 121                 | 4                | 10                 | 26                 |
+| K19 | Closing deletes an empty account and leaves its rules and note               | 4, 121                 | 4                | 10                 | 26                 |
 | K20 | `set_note` writes a note on nothing                                          | missed                 | 4                | 6                  | 11                 |
 | K21 | `delete_schedule` leaves its transactions linked to nothing                  | 4, 89                  | 4                | 6                  | 7                  |
 | K22 | `move_budget` fails in storage for a missing category                        | failure, 133           | a `StorageError` | 14                 | 14                 |

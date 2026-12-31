@@ -97,7 +97,7 @@ export const CloseDialog = Html.component({
     if (!holds) {
       return Dialog(h, {
         ...shared,
-        description: "A closed account keeps its transactions; one without any is deleted.",
+        description: "A closed account keeps its transactions, and you can reopen it.",
       });
     }
 
