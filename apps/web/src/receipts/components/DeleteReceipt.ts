@@ -1,13 +1,13 @@
-import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
+import { whenDone } from "#api/operation";
+import { DeleteReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { deleteConsequences, DeleteTargetSchema } from "../deletion.ts";
-import { DeleteReceipt } from "#api/operations";
 
 const DeleteReceiptMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},

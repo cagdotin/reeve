@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { cn } from "@reeve/ui/cn";
 import { inBook } from "#api/book-data";
+import { ListTransactions } from "#api/operations";
 import { day, money } from "#books/format";
 import { FlowBar } from "#figures/components/figure-records";
 import { flowOf } from "#figures/records";
-import { ListTransactions } from "#api/operations";
 import { counterpartWords, LISTED } from "../worklists.ts";
 import { widget } from "./widget.ts";
 import { TargetSchema } from "./widget-result.ts";

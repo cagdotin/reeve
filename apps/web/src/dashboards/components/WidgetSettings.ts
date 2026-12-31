@@ -1,17 +1,16 @@
-import { writeAt } from "#api/book-data";
-import { whenDone } from "#api/operation";
 import { Widget, WidgetConfig } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { TextArea } from "@reeve/ui/textarea";
-import { OpenBook } from "#books/components/OpenBook";
+import { writeAt } from "#api/book-data";
+import { whenDone } from "#api/operation";
 import { UpdateWidget } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 import {
   ALIGNMENTS,
   configFrom,
@@ -90,32 +89,26 @@ export const WidgetSettings = Html.component({
       children: [
         isText
           ? null
-          : LabeledField(h, "Title", (id) =>
-              TextInput(h, {
-                id,
-                autofocus: true,
-                placeholder: usualTitle,
-                value: draft.title,
-                onUpdate: (title) => WidgetSettingsMessage.UpdatedTitle({ title }),
-              }),
-            ),
+          : TextField(h, "Title", {
+              autofocus: true,
+              placeholder: usualTitle,
+              value: draft.title,
+              onUpdate: (title) => WidgetSettingsMessage.UpdatedTitle({ title }),
+            }),
         ...(spec?.fields ?? []).map(({ key, label, max, min }) =>
           h.div
             .key(key)
             .class("contents")
             .children(
-              LabeledField(h, label, (id) =>
-                TextInput(h, {
-                  id,
-                  type: "number",
-                  required: true,
-                  min,
-                  max,
-                  step: 1,
-                  value: draft.fields[key] ?? "",
-                  onUpdate: (value) => WidgetSettingsMessage.UpdatedField({ key, value }),
-                }),
-              ),
+              TextField(h, label, {
+                type: "number",
+                required: true,
+                min,
+                max,
+                step: 1,
+                value: draft.fields[key] ?? "",
+                onUpdate: (value) => WidgetSettingsMessage.UpdatedField({ key, value }),
+              }),
             ),
         ),
         spec?.fontSize === undefined

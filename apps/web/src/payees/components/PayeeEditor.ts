@@ -1,13 +1,13 @@
-import { writeAt, writeTo } from "#api/book-data";
 import { Payee, PayeeActivity } from "@reeve/contract";
 import { Match, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { TextArea } from "@reeve/ui/textarea";
+import { writeAt, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
+import { TryCreatePayee, TryMergePayees, TryUpdatePayee } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { Pane, PaneMessage } from "#pane/components/Pane";
@@ -17,7 +17,6 @@ import { PayeeRules } from "#rules/components/PayeeRules";
 import { draftForPayee, RuleDraftSchema } from "#rules/draft";
 import { payeePane, PayeeRequestSchema } from "../request.ts";
 import { draftOf, isEdited, namesake, planSave } from "../save-plan.ts";
-import { TryCreatePayee, TryMergePayees, TryUpdatePayee } from "#api/operations";
 import { FollowImports, SwitchRow } from "./FollowImports.ts";
 
 export const PayeeEditorMessage = UiSchema.TaggedEnum({
@@ -169,15 +168,13 @@ export const PayeeEditor = PayeeEditorDefinition.make({
             .class("grid gap-4")
             .on("submit", PayeeEditorMessage.SubmittedForm())
             .children(
-              LabeledField(
+              TextField(
                 h,
                 "Name",
-                (id) =>
-                  TextInput(h, {
-                    id,
-                    value: draft.name,
-                    onUpdate: (next) => PayeeEditorMessage.UpdatedName({ name: next }),
-                  }),
+                {
+                  value: draft.name,
+                  onUpdate: (next) => PayeeEditorMessage.UpdatedName({ name: next }),
+                },
                 hint(),
               ),
               payee !== null && name !== "" && name !== payee.name

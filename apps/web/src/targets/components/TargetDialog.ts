@@ -1,11 +1,11 @@
-import { allOfBook } from "#api/book-data";
 import { CategoryGroup } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { OpenBook } from "#books/components/OpenBook";
+import { allOfBook } from "#api/book-data";
 import { GetCategoryTargets, ListSchedules } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 import { TargetRequestSchema } from "../request.ts";
 import { TargetEditor } from "./TargetEditor.ts";
 

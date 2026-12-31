@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Story } from "effect/ui/testing";
+import { TryCreateTransaction, TryUpdateTransaction } from "#api/operations";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { draftForPayee } from "#rules/draft";
 import {
@@ -14,9 +15,8 @@ import {
   transaction,
 } from "#testing/fixtures";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
-import { TryCreateTransaction, TryUpdateTransaction } from "#api/operations";
-import { EntryEditor, EntryEditorEvents, EntryEditorMessage } from "./EntryEditor.ts";
 import type { EntryChange } from "../entry.ts";
+import { EntryEditor, EntryEditorEvents, EntryEditorMessage } from "./EntryEditor.ts";
 
 const row = registerRow("t", { payee: "Spar", payeeId: "spar", amount: -1234 });
 

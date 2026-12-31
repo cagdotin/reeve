@@ -1,11 +1,11 @@
-import { ofBook } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Picker } from "@reeve/ui/picker";
-import { OpenBook } from "#books/components/OpenBook";
+import { ofBook } from "#api/book-data";
 import { ListPayees } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 
 const StorePickerMessage = UiSchema.TaggedEnum({ UpdatedStore: { text: Schema.String } });
 

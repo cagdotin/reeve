@@ -2,13 +2,13 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { Story } from "effect/ui/testing";
+import { PostSchedule } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { book, discovered, pane, scheduleActivity } from "#testing/fixtures";
 import { draftOf } from "../draft.ts";
 import { schedulePane, ScheduleRequestSchema } from "../request.ts";
-import { PostSchedule } from "#api/operations";
 import { SaveDismissed } from "../services/SaveDismissed.ts";
 import { SchedulesPageMessage, SchedulesPageNoDeps } from "./SchedulesPage.ts";
 

@@ -9,6 +9,7 @@ import { Icon } from "@reeve/ui/icon";
 import { ExternalLink, Sparkles } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
 import { inBook } from "#api/book-data";
+import { AssignProduct, ListUnassignedLines } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
@@ -17,7 +18,6 @@ import { AppRoute } from "#routes";
 import { isLoaded } from "#shell/components/Page";
 import { groupLines, matchesLine } from "../lines.ts";
 import type { LineGroup } from "../lines.ts";
-import { AssignProduct, ListUnassignedLines } from "#api/operations";
 import { ProductPicker } from "./ProductPicker.ts";
 
 type UnassignedLine = Output<"list_unassigned_lines">["lines"][number];

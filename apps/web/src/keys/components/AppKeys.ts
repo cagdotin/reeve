@@ -2,12 +2,12 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { whenDone } from "#api/operation";
+import { Redo, Undo } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goTo } from "#navigation";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
 import { Trail } from "#shell/components/Trail";
 import { Notify } from "#toasts/services/Notify";
-import { Redo, Undo } from "#api/operations";
 import { onKey, PLACE_KEYS } from "../keys.ts";
 import { ShortcutsDialog } from "./ShortcutsDialog.ts";
 

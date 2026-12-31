@@ -1,5 +1,3 @@
-import { inBook, ofBook, writeAt } from "#api/book-data";
-import { DeleteSelected, SelectedCount } from "#components/selection";
 import type { Payee } from "@reeve/contract";
 import { PayeeActivity } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
@@ -12,6 +10,8 @@ import { Icon } from "@reeve/ui/icon";
 import { Merge, Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { rescoped, scopeAt, scopeInput } from "#accounts/scope";
+import { inBook, ofBook, writeAt } from "#api/book-data";
+import { ListPayees, PayeeActivity as PayeeActivityQuery, UpdatePayee } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
@@ -19,6 +19,7 @@ import { facetCount, FacetValueSchema, sameFilters } from "#components/facet-val
 import { Facets } from "#components/Facets";
 import { nextSort, rangeStart, toggled } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
+import { DeleteSelected, SelectedCount } from "#components/selection";
 import { FilterBar, TableEmpty } from "#components/table";
 import { goToRoute } from "#navigation";
 import { Pane } from "#pane/components/Pane";
@@ -35,7 +36,6 @@ import {
   payeeFilterGroups,
   sortPayees,
 } from "../payees.ts";
-import { ListPayees, PayeeActivity as PayeeActivityQuery, UpdatePayee } from "#api/operations";
 import { payeePane, PayeeRequestSchema } from "../request.ts";
 import type { PayeeRequest } from "../request.ts";
 import { DeleteDialog } from "./DeleteDialog.ts";

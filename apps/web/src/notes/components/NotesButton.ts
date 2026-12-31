@@ -1,4 +1,3 @@
-import { writeAt } from "#api/book-data";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -8,8 +7,9 @@ import { Icon } from "@reeve/ui/icon";
 import { StickyNote } from "@reeve/ui/icons";
 import { ControlledPopover } from "@reeve/ui/popover";
 import { TextArea } from "@reeve/ui/textarea";
-import { OpenBook } from "#books/components/OpenBook";
+import { writeAt } from "#api/book-data";
 import { SetNote } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 
 const NotesButtonMessage = UiSchema.TaggedEnum({
   OpenedNote: {},

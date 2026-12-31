@@ -1,4 +1,3 @@
-import { writeAt } from "#api/book-data";
 import type { PricePoint, Product } from "@reeve/contract/catalog";
 import type { Unit } from "@reeve/contract/receipts";
 import { today } from "@reeve/contract/rules";
@@ -9,6 +8,8 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, Ellipsis, Merge, Trash2 } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
+import { writeAt } from "#api/book-data";
+import { AssignProduct, UpdateProduct } from "#api/operations";
 import { InsightPanel } from "#components/insight-card";
 import { nextSort, rangeStart } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
@@ -24,7 +25,6 @@ import {
   sortPurchases,
 } from "../prices.ts";
 import type { StoreLike } from "../prices.ts";
-import { AssignProduct, UpdateProduct } from "#api/operations";
 import { refOf } from "../request.ts";
 import { DeleteProducts } from "../services/DeleteProducts.ts";
 import { DeleteProductsDialog } from "./DeleteProducts.ts";

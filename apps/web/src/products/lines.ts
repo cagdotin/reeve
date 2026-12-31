@@ -1,5 +1,5 @@
-import { mentions } from "#components/rows";
 import { normalizeText } from "@reeve/contract/receipts";
+import { mentions } from "#components/rows";
 
 interface LineLike {
   readonly id: string;

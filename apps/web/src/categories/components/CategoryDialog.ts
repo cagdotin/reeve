@@ -5,16 +5,11 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { TextArea } from "@reeve/ui/textarea";
-import { whenDone } from "#api/operation";
 import { writeTo } from "#api/book-data";
-import { OpenBook } from "#books/components/OpenBook";
-import { choosesGroup, draftFor, planCategory, transferTargets, wordsFor } from "../dialog-plan.ts";
-import type { CategoryPlan } from "../dialog-plan.ts";
-import { CategoryRequestSchema } from "../request.ts";
+import { whenDone } from "#api/operation";
 import {
   CreateCategory,
   CreateCategoryGroup,
@@ -23,6 +18,10 @@ import {
   UpdateCategory,
   UpdateCategoryGroup,
 } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
+import { choosesGroup, draftFor, planCategory, transferTargets, wordsFor } from "../dialog-plan.ts";
+import type { CategoryPlan } from "../dialog-plan.ts";
+import { CategoryRequestSchema } from "../request.ts";
 import { CategorySelect } from "./CategorySelect.ts";
 
 const CategoryDialogMessage = UiSchema.TaggedEnum({
@@ -106,14 +105,11 @@ export const CategoryDialog = Html.component({
       }),
     );
 
-    const nameField = LabeledField(h, "Name", (id) =>
-      TextInput(h, {
-        id,
-        autofocus: true,
-        value: model.name,
-        onUpdate: (name) => CategoryDialogMessage.UpdatedName({ name }),
-      }),
-    );
+    const nameField = TextField(h, "Name", {
+      autofocus: true,
+      value: model.name,
+      onUpdate: (name) => CategoryDialogMessage.UpdatedName({ name }),
+    });
 
     return Dialog(h, {
       key: "category",

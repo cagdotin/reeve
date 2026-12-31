@@ -4,10 +4,10 @@ import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
+import { TryApplyReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
-import { TryApplyReceipt } from "#api/operations";
 import { SplitPreview } from "./SplitPreview.ts";
 
 const payment = {

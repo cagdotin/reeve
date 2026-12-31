@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { CategoryGroup } from "@reeve/contract";
 import { CategoryTargets, Schedule } from "@reeve/contract/catalog";
 import {
@@ -20,6 +19,8 @@ import { Disclosure } from "@reeve/ui/disclosure";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck, Plus, Trash2, TriangleAlert } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { whenDone } from "#api/operation";
+import { ApplyCategoryTemplates, PreviewTargets, SetCategoryTargets } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { Screen } from "#shell/components/Screen";
@@ -38,7 +39,6 @@ import {
 import type { DraftCheck, EditorContext, Entry, TargetDraft } from "../draft.ts";
 import { TARGET_ICONS } from "../icons.ts";
 import { previewLine } from "../preview-line.ts";
-import { ApplyCategoryTemplates, PreviewTargets, SetCategoryTargets } from "#api/operations";
 import { TargetRequestSchema } from "../request.ts";
 import type { TargetRequest } from "../request.ts";
 import { appliedToast } from "../toasts.ts";

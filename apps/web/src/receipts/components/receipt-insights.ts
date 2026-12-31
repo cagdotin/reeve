@@ -9,6 +9,7 @@ import { Icon } from "@reeve/ui/icon";
 import { Sparkles } from "@reeve/ui/icons";
 import { HelpCard } from "@reeve/ui/preview-card";
 import { SegmentedToggle } from "@reeve/ui/segmented-toggle";
+import { AutoMatch } from "#api/operations";
 import { money } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
 import { InsightCard, InsightEmpty, InsightGrid, InsightPanel } from "#components/insight-card";
@@ -34,7 +35,6 @@ import {
 } from "../overview.ts";
 import { pipelineFlow, STEPS } from "../progress.ts";
 import type { FlowStage } from "../progress.ts";
-import { AutoMatch } from "#api/operations";
 import { ReceiptsPageDefinition, ReceiptsPageMessage } from "./receipts-page.ts";
 
 interface Insights {

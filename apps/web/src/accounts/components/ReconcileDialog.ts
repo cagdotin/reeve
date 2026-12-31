@@ -1,5 +1,3 @@
-import { writeAt } from "#api/book-data";
-import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -7,13 +5,14 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { Dialog } from "@reeve/ui/dialog";
-import { Label, LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { Label, TextField } from "@reeve/ui/field";
+import { writeAt } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { ReconcileAccount } from "#api/operations";
+import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { Money } from "#books/components/Money";
 import { reckon } from "../reconcile.ts";
-import { ReconcileAccount } from "#api/operations";
 
 const ReconcileDialogMessage = UiSchema.TaggedEnum({
   UpdatedStatement: { text: Schema.String },
@@ -73,15 +72,12 @@ export const ReconcileDialog = Html.component({
       onClose: ReconcileDialogMessage.Closed(),
       onSubmit: ReconcileDialogMessage.Submitted(),
       children: [
-        LabeledField(h, "Statement balance", (id) =>
-          TextInput(h, {
-            id,
-            autofocus: true,
-            inputMode: "decimal",
-            value: model.typed ?? money(book, account.cleared),
-            onUpdate: (text) => ReconcileDialogMessage.UpdatedStatement({ text }),
-          }),
-        ),
+        TextField(h, "Statement balance", {
+          autofocus: true,
+          inputMode: "decimal",
+          value: model.typed ?? money(book, account.cleared),
+          onUpdate: (text) => ReconcileDialogMessage.UpdatedStatement({ text }),
+        }),
         figure("Cleared balance", account.cleared),
         difference === 0 ? null : figure("Difference", difference),
         difference === 0

@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { DashboardPage } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -8,12 +7,13 @@ import { Icon } from "@reeve/ui/icon";
 import { ChevronDown } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { CreateDashboard } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
 import { NEW_DASHBOARD, selectorMenu, SHOW } from "../dashboard-menus.ts";
-import { CreateDashboard } from "#api/operations";
 import { showsFresh } from "../services/shows-fresh.ts";
 
 const DashboardSelectorMessage = UiSchema.TaggedEnum({

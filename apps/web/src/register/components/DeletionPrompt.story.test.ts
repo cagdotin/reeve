@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Story } from "effect/ui/testing";
+import { DeleteTransactions, MergeTransactions } from "#api/operations";
 import { book, transaction } from "#testing/fixtures";
 import type { Deletion } from "../deletion.ts";
-import { DeleteTransactions, MergeTransactions } from "#api/operations";
 import { InspectDeletion } from "../services/InspectDeletion.ts";
 import { DeletionPrompt, DeletionPromptEvents, DeletionPromptMessage } from "./DeletionPrompt.ts";
 

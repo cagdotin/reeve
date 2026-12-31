@@ -1,15 +1,15 @@
-import { whenDone } from "#api/operation";
 import { ScheduleActivity } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
+import { whenDone } from "#api/operation";
+import { DeleteSchedule as DeleteScheduleCommand } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { deletionText } from "../deletion.ts";
 import { displayName } from "../schedules.ts";
-import { DeleteSchedule as DeleteScheduleCommand } from "#api/operations";
 
 const DeleteScheduleMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},

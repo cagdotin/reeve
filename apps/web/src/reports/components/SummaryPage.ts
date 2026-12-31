@@ -1,4 +1,3 @@
-import { pickFrom } from "./pick-from.ts";
 import type { Book } from "@reeve/contract";
 import type { SummaryReport as SummaryData } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -6,6 +5,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { writeTo } from "#api/book-data";
+import { SummaryReport as SummaryQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import {
@@ -20,12 +20,12 @@ import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { summaryInput } from "../inputs.ts";
 import { hundredths, rangeLabel } from "../labels.ts";
-import { SummaryReport as SummaryQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { SummarySettings } from "../settings.ts";
 import type { SummaryMeta } from "../settings.ts";
 import { CONTENTS, DIVISOR_LABELS } from "../summary.ts";
 import type { SummaryContent } from "../summary.ts";
+import { pickFrom } from "./pick-from.ts";
 import { FilterButton, Filters, RangePicker } from "./filter-controls.ts";
 import { Figure, Stack, SummaryValue } from "./report-parts.ts";
 import { ReportShell } from "./ReportShell.ts";

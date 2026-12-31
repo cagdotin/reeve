@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -6,14 +5,14 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { Dialog } from "@reeve/ui/dialog";
-import { Label, LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { Label, LabeledField, TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { CreateAccount } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
 import { Navigation } from "#navigation";
-import { CreateAccount } from "#api/operations";
 
 const TYPES = [
   { value: "asset", label: "Asset: checking, savings, cash, investments" },
@@ -96,14 +95,11 @@ export const AccountDialog = Html.component({
       onClose: AccountDialogMessage.Closed(),
       onSubmit: AccountDialogMessage.Submitted(),
       children: [
-        LabeledField(h, "Name", (id) =>
-          TextInput(h, {
-            id,
-            value: model.name,
-            autofocus: true,
-            onUpdate: (name) => AccountDialogMessage.UpdatedName({ name }),
-          }),
-        ),
+        TextField(h, "Name", {
+          value: model.name,
+          autofocus: true,
+          onUpdate: (name) => AccountDialogMessage.UpdatedName({ name }),
+        }),
         LabeledField(h, "Type", () =>
           ChoiceSelect(h, {
             key: "type",
@@ -113,15 +109,12 @@ export const AccountDialog = Html.component({
             onPick: (type) => AccountDialogMessage.PickedType({ type }),
           }),
         ),
-        LabeledField(h, "Balance today", (id) =>
-          TextInput(h, {
-            id,
-            value: model.balance,
-            inputMode: "decimal",
-            placeholder: model.type === "liability" ? "-1,200.00 owed" : "0.00",
-            onUpdate: (balance) => AccountDialogMessage.UpdatedBalance({ balance }),
-          }),
-        ),
+        TextField(h, "Balance today", {
+          value: model.balance,
+          inputMode: "decimal",
+          placeholder: model.type === "liability" ? "-1,200.00 owed" : "0.00",
+          onUpdate: (balance) => AccountDialogMessage.UpdatedBalance({ balance }),
+        }),
         Label(h, "font-normal").children(
           Checkbox(h, {
             key: "off-budget",

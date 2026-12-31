@@ -3,6 +3,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { writeTo } from "#api/book-data";
+import { CashFlowReport as CashFlowQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import {
@@ -17,7 +18,6 @@ import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { cashFlowInput } from "../inputs.ts";
 import { intervalLabel, rangeLabel } from "../labels.ts";
-import { CashFlowReport as CashFlowQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { CashFlowSettings } from "../settings.ts";
 import type { CashFlowMeta } from "../settings.ts";

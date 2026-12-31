@@ -3,8 +3,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Checkbox } from "@reeve/ui/checkbox";
-import { Label, LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { Label, TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { ChoiceSchema, LEAVE_OUT, NEW_ACCOUNT, offerName } from "../linking.ts";
 
@@ -55,14 +54,11 @@ export const OfferFields = Html.component({
           })
         : h.div.class("text-sm").children(`Feeds ${feeds}`),
       choice.target === NEW_ACCOUNT && feeds === null
-        ? LabeledField(h, "Account name", (id) =>
-            TextInput(h, {
-              id,
-              required: true,
-              value: choice.name,
-              onUpdate: (next) => change({ name: next }),
-            }),
-          )
+        ? TextField(h, "Account name", {
+            required: true,
+            value: choice.name,
+            onUpdate: (next) => change({ name: next }),
+          })
         : null,
       choice.target === NEW_ACCOUNT && feeds === null
         ? Label(h, "flex").children(
@@ -75,14 +71,11 @@ export const OfferFields = Html.component({
           )
         : null,
       choice.target !== LEAVE_OUT && feeds === null
-        ? LabeledField(h, "First day to take (optional)", (id) =>
-            TextInput(h, {
-              id,
-              type: "date",
-              value: choice.historyStart,
-              onUpdate: (historyStart) => change({ historyStart }),
-            }),
-          )
+        ? TextField(h, "First day to take (optional)", {
+            type: "date",
+            value: choice.historyStart,
+            onUpdate: (historyStart) => change({ historyStart }),
+          })
         : null,
     );
   },

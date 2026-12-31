@@ -3,12 +3,12 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { Story } from "effect/ui/testing";
+import { ApplyCategoryTemplates, SetCategoryTargets } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Screen } from "#shell/components/Screen";
 import { book, category, categoryGroup } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
 import { withChoice } from "../draft.ts";
-import { ApplyCategoryTemplates, SetCategoryTargets } from "#api/operations";
 import { TargetEditor, TargetEditorEvents, TargetEditorMessage } from "./TargetEditor.ts";
 
 const food = category("food", "usual");

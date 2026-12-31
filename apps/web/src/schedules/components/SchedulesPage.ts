@@ -11,8 +11,6 @@ import { Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { rescoped, scopeAt, scopedAccount, scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
-import { OpenBook } from "#books/components/OpenBook";
-import { money } from "#books/format";
 import {
   CompleteSchedule,
   FindSchedules,
@@ -21,6 +19,8 @@ import {
   ScheduleActivity as ScheduleActivityQuery,
   SkipScheduleDate,
 } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
+import { money } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
 import { facetCount, FacetValueSchema, sameFilters, withFacet } from "#components/facet-values";
 import { Facets } from "#components/Facets";

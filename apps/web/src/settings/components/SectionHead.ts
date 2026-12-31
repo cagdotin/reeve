@@ -1,7 +1,7 @@
-import { ofBook } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
+import { ofBook } from "#api/book-data";
 import { BankStatus, ListBooks } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { SETTINGS_IDS } from "#routes";

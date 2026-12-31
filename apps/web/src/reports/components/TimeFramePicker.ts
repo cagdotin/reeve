@@ -1,4 +1,3 @@
-import { pickFrom } from "./pick-from.ts";
 import { TimeFrameMode } from "@reeve/contract/catalog";
 import { currentMonth } from "@reeve/contract/rules";
 import { Schema } from "effect";
@@ -21,6 +20,7 @@ import {
   withEnd,
   withStart,
 } from "../frames.ts";
+import { pickFrom } from "./pick-from.ts";
 
 export const WholeFrame = Schema.Struct({
   start: Schema.String,

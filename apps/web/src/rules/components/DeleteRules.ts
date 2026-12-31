@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { RuleActivity } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -6,13 +5,14 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { DeleteRules as DeleteRulesCommand } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { deletionOf } from "../deletion.ts";
 import { namesOf } from "../names.ts";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { ruleSentence } from "../sentence.ts";
-import { DeleteRules as DeleteRulesCommand } from "#api/operations";
 
 const DeleteRulesMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},

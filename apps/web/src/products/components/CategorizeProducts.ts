@@ -1,5 +1,3 @@
-import { ofBook } from "#api/book-data";
-import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -7,9 +5,11 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { ChoiceSelect } from "@reeve/ui/select";
+import { ofBook } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { ListItemCategories } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { itemCategoryItems } from "#receipts/measures";
-import { ListItemCategories } from "#api/operations";
 import { countOf, ProductRefsSchema } from "../request.ts";
 import { ChangeProducts } from "../services/ChangeProducts.ts";
 

@@ -1,4 +1,3 @@
-import { ofBook } from "#api/book-data";
 import type { Book } from "@reeve/contract";
 import type { BankLink } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -9,13 +8,14 @@ import { Button, ButtonLink } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { RefreshCw } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { ofBook } from "#api/book-data";
+import { BankStatus } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { AppRoute } from "#routes";
 import { PageAlert } from "#shell/components/PageAlert";
 import { bankProblem } from "../bank-problem.ts";
 import { bankDifference, lastFetched } from "../bank.ts";
-import { BankStatus } from "#api/operations";
 import { FetchFromBank } from "../services/FetchFromBank.ts";
 
 const AccountBankStatusMessage = UiSchema.TaggedEnum({ ClickedFetch: {} });

@@ -4,10 +4,10 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { AlertDialog } from "@reeve/ui/dialog";
-import { whenDone } from "#api/operation";
 import { writeTo } from "#api/book-data";
-import { DeletionSchema, deletionTitle, deletionWords, needsConfirming } from "../deletion.ts";
+import { whenDone } from "#api/operation";
 import { DeleteTransactions, MergeTransactions } from "#api/operations";
+import { DeletionSchema, deletionTitle, deletionWords, needsConfirming } from "../deletion.ts";
 import { InspectDeletion } from "../services/InspectDeletion.ts";
 
 export const DeletionPromptMessage = UiSchema.TaggedEnum({

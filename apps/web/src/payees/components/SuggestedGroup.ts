@@ -8,10 +8,10 @@ import { Label } from "@reeve/ui/field";
 import { Picker } from "@reeve/ui/picker";
 import { RadioGroup } from "@reeve/ui/radio-group";
 import { writeTo } from "#api/book-data";
+import { KeepPayeesApart, MergePayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { describeMerge, planMerge } from "../merge-plan.ts";
-import { KeepPayeesApart, MergePayees } from "#api/operations";
 
 const SuggestedGroupMessage = UiSchema.TaggedEnum({
   PickedKept: { payee: Schema.String },

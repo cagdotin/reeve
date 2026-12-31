@@ -5,13 +5,13 @@ import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
+import { ApplyRules, TryCreateRule, TryUpdateRule } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
-import { Notify } from "#toasts/services/Notify";
 import { book, pane, payee } from "#testing/fixtures";
+import { Notify } from "#toasts/services/Notify";
 import type { RuleDraft } from "../draft.ts";
 import { draftForPayee } from "../draft.ts";
-import { ApplyRules, TryCreateRule, TryUpdateRule } from "#api/operations";
 import { RuleEditor } from "./RuleEditor.ts";
 
 const FOOD = {

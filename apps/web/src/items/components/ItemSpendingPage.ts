@@ -7,6 +7,7 @@ import { RowsChart, rowsHeight } from "@reeve/ui/charts/rows";
 import { seriesColor } from "@reeve/ui/charts/theme";
 import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { inBook } from "#api/book-data";
+import { ItemSpending } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import {
@@ -21,7 +22,6 @@ import { ReportSelector } from "#reports/components/ReportSelector";
 import { TimeFramePicker, WholeFrame } from "#reports/components/TimeFramePicker";
 import { liveFrame } from "#reports/frames";
 import { compactMoney } from "#reports/labels";
-import { ItemSpending } from "#api/operations";
 import { AppRoute } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
 import {

@@ -1,5 +1,3 @@
-import { writeAt } from "#api/book-data";
-import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -7,8 +5,10 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
-import { OpenBook } from "#books/components/OpenBook";
+import { writeAt } from "#api/book-data";
+import { whenDone } from "#api/operation";
 import { UpdateAccount } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 
 const RenameDialogMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },

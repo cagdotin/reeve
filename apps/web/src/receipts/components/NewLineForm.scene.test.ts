@@ -2,9 +2,9 @@ import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { AddLines } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
-import { AddLines } from "#api/operations";
 import { NewLineForm } from "./NewLineForm.ts";
 
 const field = (name: string) => HtmlLocator.role("textbox", { name });

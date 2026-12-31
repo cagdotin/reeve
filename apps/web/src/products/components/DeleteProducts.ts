@@ -1,15 +1,15 @@
-import { allOfBook, ofBook } from "#api/book-data";
-import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
+import { allOfBook, ofBook } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { ListAliases, ListItemCategories, ProductActivity } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { isLoaded } from "#shell/components/Page";
 import { deleteConsequences, deleteFacts } from "../deletion.ts";
-import { ListAliases, ListItemCategories, ProductActivity } from "#api/operations";
 import { countOf, ProductRefsSchema } from "../request.ts";
 import { DeleteProducts } from "../services/DeleteProducts.ts";
 

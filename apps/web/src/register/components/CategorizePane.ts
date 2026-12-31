@@ -7,6 +7,7 @@ import { Icon } from "@reeve/ui/icon";
 import { Check } from "@reeve/ui/icons";
 import { writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
+import { TryUpdateTransactions } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { CategorySelect } from "#categories/components/CategorySelect";
 import { plural } from "#components/plural";
@@ -14,7 +15,6 @@ import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { PaneActions } from "#pane/form";
 import { selectionInput, SelectionSchema } from "../selection.ts";
-import { TryUpdateTransactions } from "#api/operations";
 
 export const CategorizePaneMessage = UiSchema.TaggedEnum({
   PickedCategory: { category: Schema.NullOr(Schema.String) },

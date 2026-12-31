@@ -6,9 +6,9 @@ import { Button } from "@reeve/ui/button";
 import { bankDifference, lastFetched } from "#accounts/bank";
 import { bankProblem } from "#accounts/bank-problem";
 import { FetchFromBank } from "#accounts/services/FetchFromBank";
+import { UnlinkBankAccount } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { UnlinkBankAccount } from "#api/operations";
 import { LeftOutDialog } from "./LeftOutDialog.ts";
 
 const LinkRowMessage = UiSchema.TaggedEnum({

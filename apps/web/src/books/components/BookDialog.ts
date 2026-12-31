@@ -1,12 +1,11 @@
-import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { TextInput } from "@reeve/ui/input";
-import { LabeledField } from "@reeve/ui/field";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
+import { whenDone } from "#api/operation";
 import { CreateBook } from "#api/operations";
 import { SwitchBook } from "../services/SwitchBook.ts";
 
@@ -78,21 +77,15 @@ export const BookDialog = Html.component({
       onClose: BookDialogMessage.Closed(),
       onSubmit: BookDialogMessage.Submitted(),
       children: [
-        LabeledField(h, "Name", (id) =>
-          TextInput(h, {
-            id,
-            value: model.name,
-            autofocus: true,
-            onUpdate: (name) => BookDialogMessage.UpdatedName({ name }),
-          }),
-        ),
-        LabeledField(h, "Currency", (id) =>
-          TextInput(h, {
-            id,
-            value: model.currency,
-            onUpdate: (currency) => BookDialogMessage.UpdatedCurrency({ currency }),
-          }),
-        ),
+        TextField(h, "Name", {
+          value: model.name,
+          autofocus: true,
+          onUpdate: (name) => BookDialogMessage.UpdatedName({ name }),
+        }),
+        TextField(h, "Currency", {
+          value: model.currency,
+          onUpdate: (currency) => BookDialogMessage.UpdatedCurrency({ currency }),
+        }),
         LabeledField(h, "Budget", () =>
           ChoiceSelect(h, {
             key: "budget",

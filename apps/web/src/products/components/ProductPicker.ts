@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -17,7 +16,7 @@ import { TextInput } from "@reeve/ui/input";
 import { ControlledPopover } from "@reeve/ui/popover";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { inBook, writeTo } from "#api/book-data";
-import { OpenBook } from "#books/components/OpenBook";
+import { whenDone } from "#api/operation";
 import {
   AssignProduct,
   CreateProduct,
@@ -25,6 +24,7 @@ import {
   RejectAlias,
   SuggestProducts,
 } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 
 const SUGGESTED = 6;
 

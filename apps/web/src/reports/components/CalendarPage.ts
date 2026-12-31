@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import { ChartLegend } from "@reeve/ui/charts/parts";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { writeTo } from "#api/book-data";
+import { CalendarReport as CalendarQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import {
@@ -17,7 +18,6 @@ import type { ReportSpec } from "../exploration.ts";
 import { exploring } from "../explore.ts";
 import { frameOf } from "../frames.ts";
 import { calendarFrame, calendarInput } from "../inputs.ts";
-import { CalendarReport as CalendarQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { CalendarSettings } from "../settings.ts";
 import type { CalendarMeta } from "../settings.ts";

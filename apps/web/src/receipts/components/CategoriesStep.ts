@@ -1,11 +1,11 @@
-import { writeAt } from "#api/book-data";
 import { CategoryGroup } from "@reeve/contract";
 import { Receipt } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { OpenBook } from "#books/components/OpenBook";
+import { writeAt } from "#api/book-data";
 import { UpdateLine } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 import { BudgetCategorySelect } from "./line-selects.ts";
 
 const CategoriesStepMessage = UiSchema.TaggedEnum({

@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -6,11 +5,12 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { scopeInput } from "#accounts/scope";
 import { inBook, writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { ApplyRuleCategories, PendingRuleCategories } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { PageAlert } from "#shell/components/PageAlert";
 import { Notify } from "#toasts/services/Notify";
-import { ApplyRuleCategories, PendingRuleCategories } from "#api/operations";
 
 const PendingRulesMessage = UiSchema.TaggedEnum({
   ClickedApply: {},

@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -7,12 +6,13 @@ import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { inBook, writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { ListProducts, MergeProducts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { UNIT_LABELS } from "#receipts/measures";
 import { AppRoute } from "#routes";
 import { ALL_PRODUCTS } from "../products.ts";
-import { ListProducts, MergeProducts } from "#api/operations";
 import { ProductRefsSchema } from "../request.ts";
 import { mergeClash, withKinds } from "../tree.ts";
 

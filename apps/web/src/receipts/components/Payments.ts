@@ -9,12 +9,12 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Check, Link, Search, Unlink } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { LinkPayment, SuggestMatches, UnlinkPayment } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { AppRoute } from "#routes";
 import { PageAlert } from "#shell/components/PageAlert";
-import { LinkPayment, SuggestMatches, UnlinkPayment } from "#api/operations";
 
 const MATCHES = 6;
 

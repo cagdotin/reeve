@@ -1,4 +1,3 @@
-import { writeAt } from "#api/book-data";
 import { Receipt } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { constUndefined } from "effect/Function";
@@ -7,11 +6,12 @@ import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { TextInput } from "@reeve/ui/input";
+import { writeAt } from "#api/book-data";
+import { UpdateReceipt } from "#api/operations";
 import { AmountInput } from "#books/components/AmountInput";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
 import { textOrNull } from "../measures.ts";
-import { UpdateReceipt } from "#api/operations";
 import { StorePicker } from "./StorePicker.ts";
 
 const ReceiptHeaderMessage = UiSchema.TaggedEnum({

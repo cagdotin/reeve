@@ -3,12 +3,12 @@ import { Effect } from "effect";
 import { HttpApiClientError } from "effect/http-api";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
+import { TryUpdateSchedule } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { book, pane, scheduleActivity } from "#testing/fixtures";
 import { openedFields } from "../form.ts";
-import { TryUpdateSchedule } from "#api/operations";
 import { ScheduleEditor } from "./ScheduleEditor.ts";
 
 const rent = scheduleActivity("Rent", {

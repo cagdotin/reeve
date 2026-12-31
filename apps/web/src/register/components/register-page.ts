@@ -1,10 +1,11 @@
-import { inBook, ofBook } from "#api/book-data";
 import { RegisterRow } from "@reeve/contract";
 import { FEATURES } from "@reeve/contract/features";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { UNCATEGORIZED } from "#accounts/scope";
+import { inBook, ofBook } from "#api/book-data";
 import {
   AccountActivity,
   ListAccounts,
@@ -13,7 +14,6 @@ import {
   ListTransactions,
   TransactionsWithReceipts,
 } from "#api/operations";
-import { UNCATEGORIZED } from "#accounts/scope";
 import { OpenBook } from "#books/components/OpenBook";
 import { FacetValueSchema } from "#components/facet-values";
 import { Pane } from "#pane/components/Pane";

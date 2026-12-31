@@ -1,6 +1,6 @@
-import { toggled } from "#components/insights";
 import { describe, expect, it } from "@effect/vitest";
 import * as fc from "fast-check";
+import { toggled } from "#components/insights";
 import { lineOf } from "#register/phone-line";
 import { book, budgetCell, budgetMonth, category, categoryGroup } from "#testing/fixtures";
 import { AmountRequestSchema, amountForm, amountWrite } from "./amounts.ts";

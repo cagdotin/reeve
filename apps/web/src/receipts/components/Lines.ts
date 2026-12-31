@@ -3,9 +3,9 @@ import { ItemCategory, Receipt } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { DeleteLines, ReorderLines } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { movedIds } from "../live-line.ts";
-import { DeleteLines, ReorderLines } from "#api/operations";
 import { LineRow } from "./LineRow.ts";
 import { NewLineForm } from "./NewLineForm.ts";
 

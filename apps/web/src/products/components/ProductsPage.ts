@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import type { ItemCategory, ProductOverview } from "@reeve/contract/catalog";
 import { Layer } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -6,6 +5,7 @@ import { Command, Component } from "effect/ui";
 import { Button, buttonClass } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, ArchiveRestore, ChartColumn, FolderTree, Merge, Plus } from "@reeve/ui/icons";
+import { whenDone } from "#api/operation";
 import { facetCount, sameFilters } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { nextSort, toggled } from "#components/insights";

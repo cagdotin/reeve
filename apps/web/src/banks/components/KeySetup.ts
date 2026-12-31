@@ -1,13 +1,13 @@
-import { whenDone } from "#api/operation";
 import { Redacted, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
-import { LabeledField } from "@reeve/ui/field";
-import { FileInput, TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
+import { FileInput } from "@reeve/ui/input";
+import { whenDone } from "#api/operation";
+import { RemoveBankCredentials, SetBankCredentials } from "#api/operations";
 import { Group, Row } from "#settings/components/layout";
 import { FileSchema, ReadKeyFile } from "../services/ReadKeyFile.ts";
-import { RemoveBankCredentials, SetBankCredentials } from "#api/operations";
 
 const CONTROL_PANEL = "https://enablebanking.com/cp/applications";
 
@@ -116,14 +116,11 @@ export const KeySetup = KeySetupDefinition.make({
                 .children("Enable Banking"),
               ". Register it for production, link your own accounts to it there, and give reeve the key it downloads. The key stays in this computer's reeve folder and never leaves it.",
             ),
-          LabeledField(h, "Application ID", (id) =>
-            TextInput(h, {
-              id,
-              required: true,
-              value: model.applicationId,
-              onUpdate: (applicationId) => KeySetupMessage.UpdatedApplication({ applicationId }),
-            }),
-          ),
+          TextField(h, "Application ID", {
+            required: true,
+            value: model.applicationId,
+            onUpdate: (applicationId) => KeySetupMessage.UpdatedApplication({ applicationId }),
+          }),
           LabeledField(h, "Private key (.pem file)", (id) =>
             FileInput(h, {
               id,
@@ -132,14 +129,11 @@ export const KeySetup = KeySetupDefinition.make({
               onChoose: (files) => KeySetupMessage.ChoseKeyFile({ files }),
             }),
           ),
-          LabeledField(h, "Redirect address", (id) =>
-            TextInput(h, {
-              id,
-              required: true,
-              value: model.redirectUrl,
-              onUpdate: (redirectUrl) => KeySetupMessage.UpdatedRedirect({ redirectUrl }),
-            }),
-          ),
+          TextField(h, "Redirect address", {
+            required: true,
+            value: model.redirectUrl,
+            onUpdate: (redirectUrl) => KeySetupMessage.UpdatedRedirect({ redirectUrl }),
+          }),
           h.p
             .class("text-xs text-muted-foreground")
             .children(

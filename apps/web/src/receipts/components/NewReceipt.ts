@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import type { Book } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
@@ -6,14 +5,14 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { CreateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, parseMoney } from "#books/format";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { CreateReceipt } from "#api/operations";
 import { ReceiptSourceSchema } from "../source.ts";
 import type { ReceiptSource } from "../source.ts";
 import { StorePicker } from "./StorePicker.ts";
@@ -108,24 +107,18 @@ export const NewReceiptDialog = Html.component({
           }),
         ),
         h.div.class("grid grid-cols-2 gap-3").children(
-          LabeledField(h, "Date", (id) =>
-            TextInput(h, {
-              id,
-              type: "date",
-              value: model.date,
-              onUpdate: (date) => NewReceiptMessage.UpdatedDate({ date }),
-            }),
-          ),
-          LabeledField(h, "Total paid", (id) =>
-            TextInput(h, {
-              id,
-              inputMode: "decimal",
-              placeholder: "0.00",
-              value: text,
-              invalid: text !== "" && !payable,
-              onUpdate: (typed) => NewReceiptMessage.UpdatedTotal({ total: typed }),
-            }),
-          ),
+          TextField(h, "Date", {
+            type: "date",
+            value: model.date,
+            onUpdate: (date) => NewReceiptMessage.UpdatedDate({ date }),
+          }),
+          TextField(h, "Total paid", {
+            inputMode: "decimal",
+            placeholder: "0.00",
+            value: text,
+            invalid: text !== "" && !payable,
+            onUpdate: (typed) => NewReceiptMessage.UpdatedTotal({ total: typed }),
+          }),
         ),
       ],
       footer: [

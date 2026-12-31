@@ -1,4 +1,3 @@
-import { failureOf } from "#shell/components/Page";
 import { Option, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type { View } from "effect/ui";
@@ -6,6 +5,7 @@ import type { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { RotateCw } from "@reeve/ui/icons";
+import { failureOf } from "#shell/components/Page";
 import type { Loaded } from "#shell/components/Page";
 
 export const TargetSchema = Schema.Struct({ href: Schema.String, label: Schema.String });

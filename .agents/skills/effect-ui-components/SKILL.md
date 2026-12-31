@@ -154,7 +154,7 @@ The endpoint's name gives the input, the answer and the errors, and `app-layer.t
 
 **Kit pieces** come in two forms:
 
-- View functions take options and Messages: `Button`, `Checkbox`, `Switch`, `TextInput`, `TextArea`, `LabeledField`, `Dialog`, `AlertDialog`, `BottomSheet`, `Menu`, `ChoiceSelect` (a short list; `onPick` gets the value typed as in `items`), `ChoicesSelect` (several of a short list), `Popover`, `Tooltip`, `HelpCard`, `RadioGroup`, `Segments`, `Badge`, `Empty`, `ScrollArea`.
+- View functions take options and Messages: `Button`, `Checkbox`, `Switch`, `TextInput`, `TextArea`, `TextField` (a labelled `TextInput`), `LabeledField`, `Dialog` and `AlertDialog` (they draw their own Cancel; `leave` renames it, `null` drops it), `BottomSheet`, `Menu`, `ChoiceSelect` (a short list; `onPick` gets the value typed as in `items`), `ChoicesSelect` (several of a short list), `Popover`, `Tooltip`, `HelpCard`, `RadioGroup`, `Segments`, `Badge`, `Empty`, `ScrollArea`.
 - Components keep their own open state and take `props` and `onEmit`: `ChoicePicker` (a searchable list, answers a value or `null`), `Picker` (free text with suggestions), `ChoicesCombobox` (several, as chips).
 
 A `Menu`, `Dialog`, `Checkbox` or `RadioGroup` needs a `key` that is unique in the component that draws it. Elements between do not count, so a row's checkbox is `select-${row.id}`, never `select`. Two under one key share their state.

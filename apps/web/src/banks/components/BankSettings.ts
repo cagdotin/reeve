@@ -1,10 +1,10 @@
-import { ofBook, writeTo } from "#api/book-data";
 import type { BankStatus as Status } from "@reeve/contract/catalog";
 import { Layer, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Switch } from "@reeve/ui/switch";
+import { ofBook, writeTo } from "#api/book-data";
 import { BankStatus, UpdateBook } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Group, Groups, Row } from "#settings/components/layout";

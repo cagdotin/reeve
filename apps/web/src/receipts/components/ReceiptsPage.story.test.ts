@@ -3,11 +3,11 @@ import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { writeTo } from "#api/book-data";
+import { AutoMatch } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
-import { AutoMatch } from "#api/operations";
 import { ReceiptsPageMessage } from "./receipts-page.ts";
 import { ReceiptsPage } from "./ReceiptsPage.ts";
 

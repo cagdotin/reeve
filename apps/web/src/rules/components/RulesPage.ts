@@ -1,4 +1,3 @@
-import { DeleteSelected, SelectedCount } from "#components/selection";
 import { RuleActivity } from "@reeve/contract/catalog";
 import type { RuleOverview } from "@reeve/contract/catalog";
 import { today } from "@reeve/contract/rules";
@@ -11,6 +10,7 @@ import { Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { scopeAt, scopedAccount, scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
+import { RuleActivity as RuleActivityQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { chosen, facetCount, FacetValueSchema, withFacet } from "#components/facet-values";
@@ -18,6 +18,7 @@ import { Facets } from "#components/Facets";
 import { FacetSelect } from "#components/FacetSelect";
 import { nextSort, rangeStart, toggled } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
+import { DeleteSelected, SelectedCount } from "#components/selection";
 import { FilterBar, TableEmpty } from "#components/table";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
@@ -26,7 +27,6 @@ import { Notify } from "#toasts/services/Notify";
 import { choicesOf } from "../choices.ts";
 import { draftForAccount, draftForPayee, duplicateDraft } from "../draft.ts";
 import { namesOf } from "../names.ts";
-import { RuleActivity as RuleActivityQuery } from "#api/operations";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { rulePane, RuleRequestSchema } from "../request.ts";
 import {

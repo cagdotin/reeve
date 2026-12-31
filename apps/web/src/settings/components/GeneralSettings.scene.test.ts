@@ -2,8 +2,8 @@ import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { OpenBook } from "#books/components/OpenBook";
 import { UpdateBook } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
 import { GeneralSettings } from "./GeneralSettings.ts";
 

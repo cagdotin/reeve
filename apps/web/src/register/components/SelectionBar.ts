@@ -4,11 +4,11 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowLeftRight, Merge, Tag, Trash2 } from "@reeve/ui/icons";
-import { whenDone } from "#api/operation";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { MakeTransfer, MergeTransactions, UpdateTransactions } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { TableToolbar } from "#components/table";
-import { MakeTransfer, MergeTransactions, UpdateTransactions } from "#api/operations";
 
 const PairSchema = Schema.Struct({ first: Schema.String, second: Schema.String });
 

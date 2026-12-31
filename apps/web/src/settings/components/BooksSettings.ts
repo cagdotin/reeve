@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { BookInfo } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -9,9 +8,10 @@ import { Button } from "@reeve/ui/button";
 import { AlertDialog } from "@reeve/ui/dialog";
 import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
+import { whenDone } from "#api/operation";
+import { DeleteBook, ListBooks, SetDefaultBook } from "#api/operations";
 import { BookDialog } from "#books/components/BookDialog";
 import { OpenBook } from "#books/components/OpenBook";
-import { DeleteBook, ListBooks, SetDefaultBook } from "#api/operations";
 import { SwitchBook } from "#books/services/SwitchBook";
 import { Group, Groups } from "./layout.ts";
 

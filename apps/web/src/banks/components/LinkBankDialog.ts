@@ -1,6 +1,3 @@
-import { failureOf } from "#shell/components/Page";
-import { allOfBook, ofBook, writeTo } from "#api/book-data";
-import { whenDone } from "#api/operation";
 import { BankConnection } from "@reeve/contract/catalog";
 import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -8,11 +5,14 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button, ButtonLink } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
+import { TextField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
+import { allOfBook, ofBook, writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
 import { BankStatus, BeginBankLink, CompleteBankLink, ListAccounts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
+import { failureOf } from "#shell/components/Page";
 import { COUNTRIES } from "../countries.ts";
 import {
   approving,
@@ -144,15 +144,12 @@ const approve = LinkBankDialogDefinition.fragment((h, { address, bank, url }: Ap
       ButtonLink(h, url, { variant: "outline" })
         .attrs({ target: "_blank", rel: "noreferrer" })
         .children(`Open ${bank}`),
-      LabeledField(h, "Address you landed on", (id) =>
-        TextInput(h, {
-          id,
-          required: true,
-          placeholder: "https://localhost/reeve?code=…",
-          value: address,
-          onUpdate: (next) => LinkBankDialogMessage.UpdatedAddress({ address: next }),
-        }),
-      ),
+      TextField(h, "Address you landed on", {
+        required: true,
+        placeholder: "https://localhost/reeve?code=…",
+        value: address,
+        onUpdate: (next) => LinkBankDialogMessage.UpdatedAddress({ address: next }),
+      }),
     ],
     footer: [
       Button(h, {

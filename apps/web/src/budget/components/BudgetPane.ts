@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { inBook } from "#api/book-data";
+import { BudgetTransactions } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { FigureRecordsList } from "#figures/components/figure-records";
@@ -13,7 +14,6 @@ import { AppRoute } from "#routes";
 import { QueryBody } from "#shell/components/Page";
 import type { BudgetFigure } from "../figure.ts";
 import { figureLead, figureNote, figureTitle } from "../figure.ts";
-import { BudgetTransactions } from "#api/operations";
 import { budgetPane, BudgetRequestSchema } from "../request.ts";
 
 const BudgetPaneMessage = UiSchema.TaggedEnum({

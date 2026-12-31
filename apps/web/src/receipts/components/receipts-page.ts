@@ -5,6 +5,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { inBook } from "#api/book-data";
+import { ListReceipts, ReceiptActivity } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { FacetValueSchema } from "#components/facet-values";
 import { AppRoute } from "#routes";
@@ -16,7 +17,6 @@ import {
   ReceiptSortKeySchema,
   spanOf,
 } from "../list.ts";
-import { ListReceipts, ReceiptActivity } from "#api/operations";
 
 const DialogSchema = UiSchema.TaggedEnum({
   Creating: {},

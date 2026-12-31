@@ -1,4 +1,3 @@
-import { writeAt } from "#api/book-data";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -8,10 +7,11 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { X } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
+import { writeAt } from "#api/book-data";
+import { UpdateProduct } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { AppRoute } from "#routes";
-import { UpdateProduct } from "#api/operations";
 
 const KindsMessage = UiSchema.TaggedEnum({
   MovedKind: { id: Schema.String, parentId: Schema.NullOr(Schema.String) },

@@ -4,9 +4,9 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { writeTo } from "#api/book-data";
+import { AcceptAccountSuggestion, DismissAccountSuggestion } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
-import { AcceptAccountSuggestion, DismissAccountSuggestion } from "#api/operations";
 
 const SuggestedAccountMessage = UiSchema.TaggedEnum({
   ClickedDismiss: {},

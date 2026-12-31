@@ -1,4 +1,3 @@
-import { writeAt } from "#api/book-data";
 import { CategoryGroup } from "@reeve/contract";
 import { ItemCategory, ReceiptLine } from "@reeve/contract/catalog";
 import type { ReceiptUnit } from "@reeve/contract/catalog";
@@ -11,6 +10,8 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowDown, ArrowUp, EllipsisVertical, Trash2, TriangleAlert } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
+import { writeAt } from "#api/book-data";
+import { UpdateLine } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, moneyOf, parseMoney } from "#books/format";
 import { CellInput } from "#components/CellInput";
@@ -18,7 +19,6 @@ import { ProductPicker } from "#products/components/ProductPicker";
 import { LiveLineSchema, mismatchOf, typedLine } from "../live-line.ts";
 import type { LiveLine } from "../live-line.ts";
 import { formatPrice, parsePrice, parseQuantity, textOrNull } from "../measures.ts";
-import { UpdateLine } from "#api/operations";
 import { BudgetCategorySelect, ItemCategorySelect, UnitSelect } from "./line-selects.ts";
 
 const FigureSchema = Schema.Literals(["quantity", "unitPrice", "lineTotal"]);

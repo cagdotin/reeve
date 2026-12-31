@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { Payee, PayeeActivity } from "@reeve/contract";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -9,10 +8,11 @@ import { Label } from "@reeve/ui/field";
 import { Picker } from "@reeve/ui/picker";
 import { RadioGroup } from "@reeve/ui/radio-group";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { MergePayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { Pane, PaneMessage } from "#pane/components/Pane";
-import { MergePayees } from "#api/operations";
 import { FollowImports } from "./FollowImports.ts";
 
 const MergeDialogMessage = UiSchema.TaggedEnum({

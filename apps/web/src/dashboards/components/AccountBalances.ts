@@ -1,6 +1,6 @@
-import { allOfBook } from "#api/book-data";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
+import { allOfBook } from "#api/book-data";
 import { ListAccounts } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";

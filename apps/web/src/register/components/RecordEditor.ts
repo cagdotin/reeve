@@ -1,9 +1,9 @@
-import { inBook, ofBook } from "#api/book-data";
 import { RegisterRow } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { inBook, ofBook } from "#api/book-data";
 import { ListAccounts, ListCategories, ListPayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";

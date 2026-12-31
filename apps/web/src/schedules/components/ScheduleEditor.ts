@@ -1,4 +1,3 @@
-import { allOfBook, ofBook, writeAt, writeTo } from "#api/book-data";
 import { today } from "@reeve/contract/rules";
 import { Option, Schema, Struct } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -8,6 +7,8 @@ import { Button } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { Label } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
+import { allOfBook, ofBook, writeAt, writeTo } from "#api/book-data";
+import { describeFailure } from "#api/failure";
 import {
   TryCreateSchedule,
   ListAccounts,
@@ -15,7 +16,6 @@ import {
   PreviewRecurrence,
   TryUpdateSchedule,
 } from "#api/operations";
-import { describeFailure } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
 import { Pane, PaneMessage } from "#pane/components/Pane";

@@ -7,10 +7,10 @@ import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { FileText, ImagePlus, Trash2 } from "@reeve/ui/icons";
+import { DeletePhoto } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { photoUrl } from "../measures.ts";
 import { AttachPhotos } from "../services/AttachPhotos.ts";
-import { DeletePhoto } from "#api/operations";
 import { PhotoZoom } from "./PhotoZoom.ts";
 
 const PhotosMessage = UiSchema.TaggedEnum({

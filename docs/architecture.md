@@ -92,7 +92,7 @@ on `engine`, and `ui` ← `apps/web`
 
 Each dashboard widget of Actual is an operation in `contract/src/catalog/reports.ts` with its engine
 code in `engine/src/reports/`, so agents get the same numbers as the web app's cards
-(`apps/web/src/dashboards/components/reports/`) and full pages (`apps/web/src/reports/components/`). Saved
+(`apps/web/src/dashboards/components/report-bodies.ts`) and full pages (`apps/web/src/reports/components/`). Saved
 definitions live in `custom_reports`; placements in `widgets` link through `report_id` and keep
 typed `config` for title, presentation and scope. A report widget renders its saved report's
 settings, and a full report page opened from it (`?report=`) saves back to that definition, so

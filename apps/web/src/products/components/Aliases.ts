@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -11,8 +10,9 @@ import { TextInput } from "@reeve/ui/input";
 import { ControlledPopover } from "@reeve/ui/popover";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
-import { OpenBook } from "#books/components/OpenBook";
+import { whenDone } from "#api/operation";
 import { CreateAlias, DeleteAlias, RejectAlias } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 
 const ANY = "any";
 

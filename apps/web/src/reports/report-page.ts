@@ -4,11 +4,11 @@ import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { GetSavedReport } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { ReportLoading } from "./components/ReportShell.ts";
 import { ReportRoute } from "./exploration.ts";
 import type { ReportPropsValue, ReportSpec } from "./exploration.ts";
-import { GetSavedReport } from "#api/operations";
 
 const isNotFound = Schema.is(NotFound);
 

@@ -1,4 +1,3 @@
-import { inBook, ofBook } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
@@ -7,10 +6,11 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronDown } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
+import { inBook, ofBook } from "#api/book-data";
+import { BankStatus, ListAccounts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { BankStatus, ListAccounts } from "#api/operations";
 import { ADD_ACCOUNT, BANK_CONNECTIONS, scopeMenu } from "../scope-menu.ts";
 import { rescoped, scopeTitle, shownAt } from "../scope.ts";
 import { AccountDialog } from "./AccountDialog.ts";

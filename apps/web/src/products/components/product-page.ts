@@ -1,11 +1,7 @@
-import { inBook, ofBook } from "#api/book-data";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Schema } from "effect";
-import { OpenBook } from "#books/components/OpenBook";
-import { AppRoute } from "#routes";
-import { PURCHASE_SORTS } from "../prices.ts";
-import { ALL_PRODUCTS } from "../products.ts";
+import { inBook, ofBook } from "#api/book-data";
 import {
   CheapestStores,
   GetProduct,
@@ -14,6 +10,10 @@ import {
   PriceHistory,
   ProductSummary,
 } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
+import { AppRoute } from "#routes";
+import { PURCHASE_SORTS } from "../prices.ts";
+import { ALL_PRODUCTS } from "../products.ts";
 
 const SortKeySchema = Schema.Literals(PURCHASE_SORTS);
 

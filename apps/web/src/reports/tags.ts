@@ -1,5 +1,5 @@
-import { mentions } from "#components/rows";
 import type { Tag } from "@reeve/contract/catalog";
+import { mentions } from "#components/rows";
 
 export const NO_COLOR = "#66635d";
 

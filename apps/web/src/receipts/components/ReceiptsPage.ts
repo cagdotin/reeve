@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { today } from "@reeve/contract/rules";
 import type { ReceiptOverview } from "@reeve/contract/catalog";
 import { AsyncResult } from "effect/reactivity";
@@ -9,16 +8,17 @@ import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
-import { FacetSelect } from "#components/FacetSelect";
+import { whenDone } from "#api/operation";
+import { AutoMatch } from "#api/operations";
 import { Facets } from "#components/Facets";
+import { FacetSelect } from "#components/FacetSelect";
 import { ALL_TIME, CUSTOM_RANGE, RANGE_PRESETS, rangeItems } from "#components/insights";
+import { plural } from "#components/plural";
 import { DateSpan } from "#components/selection";
 import { FilterBar, FilterChip } from "#components/table";
 import { onKey } from "#keys/keys";
-import { AutoMatch } from "#api/operations";
 import { FailureNote, isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { Notify } from "#toasts/services/Notify";
-import { plural } from "#components/plural";
 import { summaryTarget } from "../deletion.ts";
 import {
   customFrom,

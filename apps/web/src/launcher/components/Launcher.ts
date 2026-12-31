@@ -1,4 +1,3 @@
-import { allOfBook } from "#api/book-data";
 import { Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -10,6 +9,7 @@ import { ChevronRight, CornerDownLeft, History, Search } from "@reeve/ui/icons";
 import { Kbd, KbdGroup } from "@reeve/ui/kbd";
 import { RevealNearest } from "@reeve/ui/reveal";
 import { ScrollArea } from "@reeve/ui/scroll-area";
+import { allOfBook } from "#api/book-data";
 import {
   ListAccounts,
   ListBooks,

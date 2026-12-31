@@ -3,11 +3,11 @@ import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { ReturnFocus } from "@reeve/ui/return-focus";
+import { BeginBankLink, CompleteBankLink } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
 import { approving, choosing, mapping } from "../linking.ts";
 import type { LinkStep } from "../linking.ts";
-import { BeginBankLink, CompleteBankLink } from "#api/operations";
 import { connection, link } from "../testing/fixtures.ts";
 import { LinkBankDialog, LinkBankDialogEvents } from "./LinkBankDialog.ts";
 

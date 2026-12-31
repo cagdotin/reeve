@@ -1,5 +1,3 @@
-import { allOfBook, ofBook, writeAt } from "#api/book-data";
-import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -9,10 +7,12 @@ import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { LabeledField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { OpenBook } from "#books/components/OpenBook";
-import { CategorySelect } from "#categories/components/CategorySelect";
+import { allOfBook, ofBook, writeAt } from "#api/book-data";
+import { whenDone } from "#api/operation";
 import { CloseAccount, ListAccounts, ListCategories } from "#api/operations";
 import { Money } from "#books/components/Money";
+import { OpenBook } from "#books/components/OpenBook";
+import { CategorySelect } from "#categories/components/CategorySelect";
 
 const DestinationSchema = UiSchema.TaggedEnum({
   Account: { id: Schema.String },

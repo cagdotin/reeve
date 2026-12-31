@@ -1,9 +1,9 @@
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { inBook } from "#api/book-data";
+import { ListScheduledTransactions } from "#api/operations";
 import { day, money } from "#books/format";
 import { FlowBar } from "#figures/components/figure-records";
-import { ListScheduledTransactions } from "#api/operations";
 import { UPCOMING_DAYS } from "../widget-specs.ts";
 import { dueWithin, LISTED, nothingDue } from "../worklists.ts";
 import { widget } from "./widget.ts";

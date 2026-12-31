@@ -1,4 +1,3 @@
-import { inBook, writeAt } from "#api/book-data";
 import { Schema } from "effect";
 import { constUndefined } from "effect/Function";
 import { AsyncResult } from "effect/reactivity";
@@ -10,12 +9,13 @@ import { isUnit } from "@reeve/contract/receipts";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
+import { inBook, writeAt } from "#api/book-data";
+import { ListProducts, UpdateProduct } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
 import { UnitSelect } from "#receipts/components/line-selects";
 import { itemCategoryItems, parseQuantity, textOrNull } from "#receipts/measures";
 import { ALL_PRODUCTS } from "../products.ts";
-import { ListProducts, UpdateProduct } from "#api/operations";
 import { withKinds } from "../tree.ts";
 import { UNIT_ITEMS } from "./NewProduct.ts";
 

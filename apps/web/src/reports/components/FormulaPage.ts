@@ -7,6 +7,7 @@ import { Plus, Trash2 } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { TextArea } from "@reeve/ui/textarea";
 import { writeTo } from "#api/book-data";
+import { EvaluateFormula } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import { ReportProps, definitionOf, explorationOf, shellProps } from "../exploration.ts";
@@ -21,7 +22,6 @@ import {
 } from "../formula.ts";
 import type { FormulaQueries, FormulaQuery } from "../formula.ts";
 import { frameOf, liveFrame } from "../frames.ts";
-import { EvaluateFormula } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { FormulaSettings } from "../settings.ts";
 import { Filters } from "./filter-controls.ts";

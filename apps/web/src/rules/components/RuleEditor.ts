@@ -1,4 +1,3 @@
-import { allOfBook, writeAt, writeTo } from "#api/book-data";
 import {
   RuleAction,
   RuleCondition,
@@ -17,15 +16,9 @@ import { CalendarClock, Globe, Plus, Wallet } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { ToggleGroup } from "@reeve/ui/toggle-group";
 import { scopeInput, scopePhrase, scopeSearch } from "#accounts/scope";
+import { allOfBook, writeAt, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
 import { whenDone } from "#api/operation";
-import { OpenBook } from "#books/components/OpenBook";
-import { money } from "#books/format";
-import { added, changed, without } from "#components/keyed-rows";
-import { Pane, PaneMessage } from "#pane/components/Pane";
-import { PaneFrame } from "#pane/components/PaneFrame";
-import { PaneActions, PaneSection } from "#pane/form";
-import { AppRoute } from "#routes";
 import {
   ApplyRules,
   TryCreateRule,
@@ -34,6 +27,13 @@ import {
   PreviewRule,
   TryUpdateRule,
 } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
+import { money } from "#books/format";
+import { added, changed, without } from "#components/keyed-rows";
+import { Pane, PaneMessage } from "#pane/components/Pane";
+import { PaneFrame } from "#pane/components/PaneFrame";
+import { PaneActions, PaneSection } from "#pane/form";
+import { AppRoute } from "#routes";
 import { Notify } from "#toasts/services/Notify";
 import { choicesOf } from "../choices.ts";
 import { RuleDraftSchema, scheduleConditions } from "../draft.ts";

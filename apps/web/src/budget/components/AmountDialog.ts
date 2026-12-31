@@ -5,8 +5,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, parseMoney } from "#books/format";
 import { CategorySelect } from "#categories/components/CategorySelect";
@@ -81,16 +80,13 @@ export const AmountDialog = Html.component({
       children: [
         suggested === null
           ? null
-          : LabeledField(h, "Amount", (id) =>
-              TextInput(h, {
-                id,
-                autofocus: true,
-                inputMode: "decimal",
-                invalid: text !== "" && amount === null,
-                value: text,
-                onUpdate: (next) => AmountDialogMessage.UpdatedAmount({ text: next }),
-              }),
-            ),
+          : TextField(h, "Amount", {
+              autofocus: true,
+              inputMode: "decimal",
+              invalid: text !== "" && amount === null,
+              value: text,
+              onUpdate: (next) => AmountDialogMessage.UpdatedAmount({ text: next }),
+            }),
         category === null
           ? null
           : LabeledField(h, category.label, () =>

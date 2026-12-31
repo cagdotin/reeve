@@ -1,10 +1,10 @@
-import { pickFrom } from "./pick-from.ts";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { writeTo } from "#api/book-data";
+import { NetWorthReport as NetWorthQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import {
@@ -19,10 +19,10 @@ import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { netWorthInput } from "../inputs.ts";
 import { intervalLabel, rangeLabel } from "../labels.ts";
-import { NetWorthReport as NetWorthQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { NetWorthSettings } from "../settings.ts";
 import type { NetWorthMeta } from "../settings.ts";
+import { pickFrom } from "./pick-from.ts";
 import { FilterButton, Filters, RangePicker } from "./filter-controls.ts";
 import { NetWorthGraph } from "./graphs/NetWorthGraph.ts";
 import { DataTable, Figures, HEADLINE, MoneyFigure, Stack } from "./report-parts.ts";

@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { BankConnection } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -6,10 +5,11 @@ import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
 import { Button } from "@reeve/ui/button";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { BeginBankLink, RemoveBankConnection } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { consentLabel, currentMillis, hasUnlinked, isRenewable } from "../consent.ts";
 import { approving, LinkStepSchema, mapping } from "../linking.ts";
-import { BeginBankLink, RemoveBankConnection } from "#api/operations";
 
 const ConsentRowMessage = UiSchema.TaggedEnum({
   ClickedLink: {},

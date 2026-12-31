@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { DashboardPage } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -9,12 +8,7 @@ import { Icon } from "@reeve/ui/icon";
 import { Ellipsis } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { writeTo } from "#api/book-data";
-import { OpenBook } from "#books/components/OpenBook";
-import { NameDialog } from "#components/NameDialog";
-import { goToRoute } from "#navigation";
-import { AppRoute } from "#routes";
-import { movedBy } from "../choose.ts";
-import { actionsMenu, questionOf } from "../dashboard-menus.ts";
+import { whenDone } from "#api/operation";
 import {
   DeleteDashboard,
   DuplicateDashboard,
@@ -23,6 +17,12 @@ import {
   ResetDashboard,
   SetDefaultDashboard,
 } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
+import { NameDialog } from "#components/NameDialog";
+import { goToRoute } from "#navigation";
+import { AppRoute } from "#routes";
+import { movedBy } from "../choose.ts";
+import { actionsMenu, questionOf } from "../dashboard-menus.ts";
 import { showsFresh } from "../services/shows-fresh.ts";
 import { dashboardAt } from "./DashboardSelector.ts";
 

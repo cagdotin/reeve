@@ -1,5 +1,3 @@
-import { failureOf } from "#shell/components/Page";
-import { writeAt } from "#api/book-data";
 import { ReceiptPayment } from "@reeve/contract/catalog";
 import type { SplitPreview as SplitPreviewResult } from "@reeve/contract/catalog";
 import { Option, Schema } from "effect";
@@ -13,13 +11,15 @@ import { seriesColor } from "@reeve/ui/charts/theme";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck, Split } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { writeAt } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
+import { TryApplyReceipt, SplitPreview as SplitPreviewQuery } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
+import { failureOf } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
-import { TryApplyReceipt, SplitPreview as SplitPreviewQuery } from "#api/operations";
 
 const SplitPreviewMessage = UiSchema.TaggedEnum({
   ClickedApply: {},

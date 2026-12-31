@@ -1,4 +1,3 @@
-import { ofBook } from "#api/book-data";
 import type { CategoryGroup } from "@reeve/contract";
 import type { Receipt, ReceiptStatus } from "@reeve/contract/catalog";
 import { receiptStage } from "@reeve/contract/receipts";
@@ -12,10 +11,11 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Circle, CircleCheck, CircleDot, Ellipsis, Trash2 } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
+import { ofBook } from "#api/book-data";
+import { GetReceipt, ListCategories, ListItemCategories } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
-import { GetReceipt, ListCategories, ListItemCategories } from "#api/operations";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";

@@ -1,12 +1,12 @@
-import { InspectDeletion } from "#register/services/InspectDeletion";
 import { currentMonth } from "@reeve/contract/rules";
 import { Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { InspectDeletion } from "#register/services/InspectDeletion";
+import { AppRoute } from "#routes";
 import { CheckTemplates } from "#targets/services/CheckTemplates";
 import { SavedView } from "../queries/SavedView.ts";
-import { AppRoute } from "#routes";
 import { BudgetMonths } from "./BudgetMonths.ts";
 
 export const BudgetPageNoDeps = Html.component({

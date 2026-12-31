@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { ReceiptUnit } from "@reeve/contract/catalog";
 import { isUnit, UNITS } from "@reeve/contract/receipts";
 import { Schema } from "effect";
@@ -6,15 +5,15 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { LabeledField } from "@reeve/ui/field";
-import { TextInput } from "@reeve/ui/input";
+import { LabeledField, TextField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { CreateProduct } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { UNIT_LABELS } from "#receipts/measures";
 import { AppRoute } from "#routes";
-import { CreateProduct } from "#api/operations";
 
 export const UNIT_ITEMS = UNITS.map((unit) => ({ value: unit, label: UNIT_LABELS[unit] }));
 
@@ -63,14 +62,11 @@ export const NewProductDialog = Html.component({
       onClose: NewProductMessage.Closed(),
       onSubmit: NewProductMessage.Submitted(),
       children: [
-        LabeledField(h, "Name", (id) =>
-          TextInput(h, {
-            id,
-            autofocus: true,
-            value: name,
-            onUpdate: (text) => NewProductMessage.UpdatedName({ name: text }),
-          }),
-        ),
+        TextField(h, "Name", {
+          autofocus: true,
+          value: name,
+          onUpdate: (text) => NewProductMessage.UpdatedName({ name: text }),
+        }),
         LabeledField(h, "Compare prices per", () =>
           ChoiceSelect(h, {
             items: UNIT_ITEMS,

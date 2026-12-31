@@ -1,5 +1,3 @@
-import { ofBook, writeTo } from "#api/book-data";
-import { whenDone } from "#api/operation";
 import type { CategoryGroup } from "@reeve/contract";
 import type { ItemCategory } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -22,7 +20,8 @@ import {
 } from "@reeve/ui/icons";
 import { Input, inputClass } from "@reeve/ui/input";
 import { Menu } from "@reeve/ui/menu";
-import { OpenBook } from "#books/components/OpenBook";
+import { ofBook, writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
 import {
   CreateItemCategory,
   DeleteItemCategory,
@@ -31,6 +30,7 @@ import {
   MoveItemCategory,
   UpdateItemCategory,
 } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
 import { BudgetCategorySelect } from "#receipts/components/line-selects";
 import { categoryMoves } from "../category-moves.ts";

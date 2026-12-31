@@ -1,14 +1,14 @@
-import { allOfBook } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
+import { allOfBook } from "#api/book-data";
+import { SuggestAccountRules } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { PageAlert } from "#shell/components/PageAlert";
-import { SuggestAccountRules } from "#api/operations";
 import { SuggestedAccount } from "./SuggestedAccount.ts";
 
 const AccountSuggestionsMessage = UiSchema.TaggedEnum({ ClickedReview: {}, Closed: {} });

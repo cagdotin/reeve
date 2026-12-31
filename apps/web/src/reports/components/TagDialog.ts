@@ -1,4 +1,3 @@
-import { writeAt, writeTo } from "#api/book-data";
 import { Tag } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -8,9 +7,10 @@ import { cn } from "@reeve/ui/cn";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
 import { Switch } from "@reeve/ui/switch";
+import { writeAt, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
-import { OpenBook } from "#books/components/OpenBook";
 import { CreateTag, UpdateTag } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 import { newTag, NO_COLOR, SWATCHES, tagChange, tagDraftOf, tagName } from "../tags.ts";
 
 const TagDialogMessage = UiSchema.TaggedEnum({

@@ -1,4 +1,3 @@
-import { whenDone } from "#api/operation";
 import { Payee, PayeeActivity } from "@reeve/contract";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -6,10 +5,11 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { writeTo } from "#api/book-data";
+import { whenDone } from "#api/operation";
+import { DeletePayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { deletionOf } from "../deletion.ts";
-import { DeletePayees } from "#api/operations";
 
 const DeleteDialogMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
