@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/node-sqlite";
 import type { NodeSQLiteDatabase } from "drizzle-orm/node-sqlite";
 import { Schema } from "effect";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 import { migrations } from "./migrations.gen.ts";
 import { nowMillis } from "../clock.ts";
 import { rowReader } from "./rows.ts";
@@ -197,10 +198,16 @@ const bringUpToDate = (client: DatabaseSync, copyBeforeMigrating?: () => void) =
   });
 };
 
-const connect = (file: string) => new DatabaseSync(file, { timeout: 10_000 });
+const connect = (file: string | URL) => new DatabaseSync(file, { timeout: 10_000 });
+
+const existing = (file: string): URL => {
+  const url = pathToFileURL(file);
+  url.searchParams.set("mode", "rw");
+  return url;
+};
 
 export const openWriter = (file: string): Database => {
-  const client = connect(file);
+  const client = connect(existing(file));
   client.exec("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;");
   return {
     db: drizzle({ client }),

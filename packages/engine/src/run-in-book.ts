@@ -16,35 +16,41 @@ export const failure = (cause: unknown): DomainError =>
     ? cause
     : new StorageError({ message: cause instanceof Error ? cause.message : String(cause), cause });
 
-const inTurn = <A, E>(books: Books["Service"], book: Book, write: Effect.Effect<A, E>) =>
-  books
-    .inTurn(book.id)(write)
-    .pipe(Effect.tap(() => books.changed(book.id)));
+export const inTurn = <A>(
+  books: Books["Service"],
+  id: string,
+  write: (book: Book) => Effect.Effect<A, DomainError>,
+): Effect.Effect<A, DomainError> =>
+  books.inTurn(id)(
+    books.open(id).pipe(
+      Effect.flatMap(write),
+      Effect.tap(() => books.changed(id)),
+      Effect.uninterruptible,
+    ),
+  );
 
 export const runInBook = <A>(
   books: Books["Service"],
-  book: Book,
+  { id }: Pick<Book, "id">,
   readonly: boolean,
-  run: () => A,
+  run: (book: Book) => A,
 ): Effect.Effect<A, DomainError> =>
   readonly
-    ? Effect.try({ try: run, catch: failure })
-    : inTurn(
-        books,
-        book,
-        Effect.try({ try: () => inTransaction(book.client, run), catch: failure }),
+    ? books
+        .open(id)
+        .pipe(Effect.flatMap((book) => Effect.try({ try: () => run(book), catch: failure })))
+    : inTurn(books, id, (book) =>
+        Effect.try({ try: () => inTransaction(book.client, () => run(book)), catch: failure }),
       );
 
 export const runQuietly = <A>(
   books: Books["Service"],
-  book: Book,
-  run: () => A,
+  { id }: Pick<Book, "id">,
+  run: (book: Book) => A,
 ): Effect.Effect<A, DomainError> =>
-  inTurn(
-    books,
-    book,
+  inTurn(books, id, (book) =>
     Effect.try({
-      try: () => inTransaction(book.client, run, { record: false }),
+      try: () => inTransaction(book.client, () => run(book), { record: false }),
       catch: failure,
     }),
   );
@@ -63,12 +69,10 @@ const nextSlice = <A>(slices: Slices<A>): IteratorResult<undefined, A> => {
 
 export const runInSlices = <A>(
   books: Books["Service"],
-  book: Book,
+  { id }: Pick<Book, "id">,
   run: (writer: Book) => Slices<A>,
 ): Effect.Effect<A, DomainError> =>
-  inTurn(
-    books,
-    book,
+  inTurn(books, id, (book) =>
     Effect.acquireUseRelease(
       Effect.try({ try: () => openWriter(book.file), catch: failure }),
       ({ db, client }) =>
@@ -83,5 +87,5 @@ export const runInSlices = <A>(
           }
         }),
       ({ close }) => Effect.sync(close),
-    ).pipe(Effect.uninterruptible),
+    ),
   );

@@ -11,7 +11,8 @@ import { importRows } from "../imports/reconcile.ts";
 import type { RowToImport } from "../imports/reconcile.ts";
 import type { ImportResult } from "../imports/types.ts";
 import { postStartingBalance } from "../ledger/accounts.ts";
-import { runInBook, runQuietly } from "../run-in-book.ts";
+import { inTransaction } from "../db/open.ts";
+import { failure, inTurn, runInBook, runQuietly } from "../run-in-book.ts";
 import type { DomainError } from "../run-in-book.ts";
 import { bankClient, ProviderTransaction } from "./client.ts";
 import type { FetchedLine, ProviderBalance } from "./client.ts";
@@ -290,8 +291,8 @@ const failLink = (
   status: BankLinkStatus,
   message: string,
 ) =>
-  runQuietly(books, book, () => {
-    setLink(book, link.accountId, {
+  runQuietly(books, book, (current) => {
+    setLink(current, link.accountId, {
       syncStartedAt: null,
       status,
       statusMessage: message,
@@ -328,7 +329,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
   force: boolean,
 ): Effect.fn.Return<BankSyncResult, DomainError> {
   const now = nowMillis();
-  const claimed = yield* runQuietly(books, book, () => claim(book, account, force, now));
+  const claimed = yield* runQuietly(books, book, (current) => claim(current, account, force, now));
   if (claimed.kind === "refused") {
     return claimed.result;
   }
@@ -375,67 +376,74 @@ const syncOne = Effect.fnUntraced(function* syncOne(
     });
     const balance = pickBalance(balances, link.currency);
     const options = { reconcile: true, titleCase: true, linked: true };
-    const preview = yield* runInBook(books, book, true, () =>
-      importRows(book, account, rows, { ...options, dryRun: true }),
-    );
-    const previewOf = (status: string) => countOf(preview.rows, status);
-    const startingFrom =
-      first && balance !== null && isBookedBalance(balance.type) ? balance : null;
-    const writes =
-      previewOf("new") + previewOf("update") > 0 ||
-      startingFrom !== null ||
-      takesUnseen(book, account, rows, preview);
-    const finish = (result: Pick<ImportResult, "rows">, setsStart: boolean) => {
-      const conflicts = countOf(result.rows, "conflict") + leftOut.length;
-      keepLeftOut(book, account, leftOut);
-      const reason = `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`;
-      const startsOff = setsStart
-        ? ". The starting balance counts what was left out, so correct it if that comes in later"
-        : "";
-      const problems = [
-        ...(conflicts > 0 ? [`${reason}${startsOff}`] : []),
-        ...doubtsOf(book, account, from),
-      ];
-      const message = problems.length > 0 ? problems.join(". ") : null;
-      const status: BankLinkStatus = message === null ? "ok" : "attention";
+    const save = (current: Book) => {
+      const preview = importRows(current, account, rows, { ...options, dryRun: true });
+      const previewOf = (status: string) => countOf(preview.rows, status);
+      const startingFrom =
+        first && balance !== null && isBookedBalance(balance.type) ? balance : null;
+      const writes =
+        previewOf("new") + previewOf("update") > 0 ||
+        startingFrom !== null ||
+        takesUnseen(current, account, rows, preview);
+      const finish = (result: Pick<ImportResult, "rows">, setsStart: boolean) => {
+        const conflicts = countOf(result.rows, "conflict") + leftOut.length;
+        keepLeftOut(current, account, leftOut);
+        const reason = `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`;
+        const startsOff = setsStart
+          ? ". The starting balance counts what was left out, so correct it if that comes in later"
+          : "";
+        const problems = [
+          ...(conflicts > 0 ? [`${reason}${startsOff}`] : []),
+          ...doubtsOf(current, account, from),
+        ];
+        const message = problems.length > 0 ? problems.join(". ") : null;
+        const status: BankLinkStatus = message === null ? "ok" : "attention";
 
-      const synced = {
-        syncStartedAt: null,
-        retryAfter: null,
-        status,
-        statusMessage: message,
-        lastSyncedAt: nowMillis(),
+        const synced = {
+          syncStartedAt: null,
+          retryAfter: null,
+          status,
+          statusMessage: message,
+          lastSyncedAt: nowMillis(),
+        };
+
+        setLink(
+          current,
+          account,
+          balance === null
+            ? synced
+            : {
+                ...synced,
+                bankBalance: balance.amount,
+                bankBalanceType: balance.type,
+                bankBalanceAt: nowMillis(),
+              },
+        );
+        return { status, message, conflicts };
       };
 
-      setLink(
-        book,
-        account,
-        balance === null
-          ? synced
-          : {
-              ...synced,
-              bankBalance: balance.amount,
-              bankBalanceType: balance.type,
-              bankBalanceAt: nowMillis(),
+      return writes
+        ? inTransaction(current.client, () => {
+            const start = noPosting(current, account) ? startingFrom : null;
+            const result = importRows(current, account, rows, { ...options, dryRun: false });
+            keepLines(current, account, rows, result);
+            if (start !== null) {
+              addStartingBalance(current, account, rows, start.amount, leftOut.length);
+            }
+            return { result, ...finish(result, start !== null) };
+          })
+        : inTransaction(
+            current.client,
+            () => {
+              keepLines(current, account, rows, preview);
+              return { result: preview, ...finish(preview, false) };
             },
-      );
-      return { status, message, conflicts };
+            { record: false },
+          );
     };
-
-    const applied = yield* writes
-      ? runInBook(books, book, false, () => {
-          const start = noPosting(book, account) ? startingFrom : null;
-          const result = importRows(book, account, rows, { ...options, dryRun: false });
-          keepLines(book, account, rows, result);
-          if (start !== null) {
-            addStartingBalance(book, account, rows, start.amount, leftOut.length);
-          }
-          return { result, ...finish(result, start !== null) };
-        })
-      : runQuietly(books, book, () => {
-          keepLines(book, account, rows, preview);
-          return { result: preview, ...finish(preview, false) };
-        });
+    const applied = yield* inTurn(books, book.id, (current) =>
+      Effect.try({ try: () => save(current), catch: failure }),
+    );
     const { result, status, message, conflicts } = applied;
     return {
       account,
@@ -498,8 +506,8 @@ export const syncAccounts = Effect.fnUntraced(function* syncAccounts(
 ) {
   const accounts =
     input.account === undefined
-      ? yield* runInBook(books, book, true, () =>
-          book.db
+      ? yield* runInBook(books, book, true, (current) =>
+          current.db
             .select({ id: bankLinks.accountId })
             .from(bankLinks)
             .innerJoin(t.accounts, eq(t.accounts.id, bankLinks.accountId))

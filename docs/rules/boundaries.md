@@ -71,8 +71,13 @@ SQLite file, as in Actual.
   `runInSlices` runs it as one transaction on a connection of its own and lets the server answer
   others every 20 ms; they read the book as it was before. Other writes in the process wait in
   `Books.inTurn`: never write to a book outside it, since waiting for SQLite's lock would stop the
-  server, and the slices with it. A started one finishes even when its caller is gone.
-  Enforced by: `packages/engine/test/large-writes.test.ts`
+  server, and the slices with it. A started one finishes, and is announced, even when its caller is
+  gone.
+- A write opens the book again after its turn comes (`inTurn` in `engine/src/run-in-book.ts`), since
+  the book may have been deleted or its file replaced meanwhile. Use the book the callback is given,
+  never one opened before the wait. `openWriter` never makes a file.
+  Enforced by: `packages/engine/test/large-writes.test.ts`,
+  `packages/engine/test/waiting-writes.test.ts`
 - A backup is a consistent copy of the file (`export_book`); `restore_book` opens it as a new book.
   `writeCheckedCopy` (`engine/src/db/copy.ts`) writes every copy of a book: it runs SQLite's
   integrity check on the copy and flushes it to disk. `export_book` writes the copy and its photos

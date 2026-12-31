@@ -13,7 +13,7 @@ import type { Slices } from "./slices.ts";
 import { importHandlers, importTransactions } from "./imports/handlers.ts";
 import { bankHandlers } from "./bank/handlers.ts";
 import { receiptHandlers } from "./receipts/handlers.ts";
-import { runInBook, runInSlices } from "./run-in-book.ts";
+import { failure, inTurn, runInBook, runInSlices } from "./run-in-book.ts";
 import type { DomainError } from "./run-in-book.ts";
 import {
   moveBudgetCategoryReceipts,
@@ -285,15 +285,12 @@ export const runOperation: (
       return yield* runInSlices(books, book, (writer) => sliced(writer, rest));
     }
     if (name === "undo" || name === "redo") {
-      return yield* books
-        .inTurn(book.id)(runInBook(books, book, true, () => handler(book, rest)))
-        .pipe(
-          Effect.flatMap(answered),
-          Effect.tap(() => books.changed(book.id)),
-        );
+      return yield* inTurn(books, book.id, (current) =>
+        Effect.try({ try: () => handler(current, rest), catch: failure }),
+      ).pipe(Effect.flatMap(answered));
     }
-    return yield* runInBook(books, book, operation.readonly, () => handler(book, rest)).pipe(
-      Effect.flatMap(answered),
-    );
+    return yield* runInBook(books, book, operation.readonly, (current) =>
+      handler(current, rest),
+    ).pipe(Effect.flatMap(answered));
   },
 );

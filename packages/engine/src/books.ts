@@ -82,6 +82,11 @@ const tryRefusable = <A>(message: string, run: () => A) =>
     catch: (error) => (Schema.is(InvalidRequest)(error) ? error : storage(message)(error)),
   });
 
+interface Turn {
+  readonly lock: Semaphore.Semaphore;
+  waiting: number;
+}
+
 export class Books extends Context.Service<
   Books,
   {
@@ -111,14 +116,29 @@ export class Books extends Context.Service<
         const runHere = Effect.runSyncWith(yield* Effect.context());
         const open = new Map<string, OpenBook>();
         const backupProblems = new Map<string, string>();
-        const turns = new Map<string, Semaphore.Semaphore>();
+        const turns = new Map<string, Turn>();
+        const joinTurn = (id: string) =>
+          Effect.sync(() => {
+            const turn = turns.get(id) ?? { lock: Semaphore.makeUnsafe(1), waiting: 0 };
+            turn.waiting += 1;
+            turns.set(id, turn);
+            return turn;
+          });
+        const leaveTurn = (id: string, turn: Turn) =>
+          Effect.sync(() => {
+            turn.waiting -= 1;
+            if (turn.waiting === 0) {
+              turns.delete(id);
+            }
+          });
         const inTurn =
           (id: string) =>
-          <A, E, R>(write: Effect.Effect<A, E, R>) => {
-            const turn = turns.get(id) ?? Semaphore.makeUnsafe(1);
-            turns.set(id, turn);
-            return turn.withPermit(write);
-          };
+          <A, E, R>(write: Effect.Effect<A, E, R>) =>
+            Effect.acquireUseRelease(
+              joinTurn(id),
+              ({ lock }) => lock.withPermit(write),
+              (turn) => leaveTurn(id, turn),
+            );
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             for (const book of open.values()) {
@@ -228,7 +248,7 @@ export class Books extends Context.Service<
           const failed = `Could not run the schedules of ${id}`;
           const book = yield* tryStorage(failed, () => handle(id));
           yield* backUp(book);
-          if (yield* inTurn(id)(tryStorage(failed, () => advance(book)))) {
+          if (yield* tryStorage(failed, () => advance(book))) {
             yield* PubSub.publish(pubsub, { book: id });
           }
         });
@@ -236,7 +256,7 @@ export class Books extends Context.Service<
         yield* Effect.forkScoped(
           Effect.suspend(() =>
             Effect.forEach([...open.keys()], (id) =>
-              runHourly(id).pipe(
+              inTurn(id)(runHourly(id)).pipe(
                 Effect.catch((error) => Effect.logError(error.message, error.cause)),
               ),
             ),
@@ -364,8 +384,8 @@ export class Books extends Context.Service<
             ),
           ),
           remove: Effect.fn("Books.remove")((id: string) =>
-            Effect.flatMap(resolve(id), (resolved) =>
-              inTurn(resolved)(
+            inTurn(id)(
+              Effect.flatMap(resolve(id), (resolved) =>
                 tryStorage("Could not delete the book", () => {
                   forget(resolved);
                   backupProblems.delete(resolved);
