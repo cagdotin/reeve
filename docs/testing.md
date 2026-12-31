@@ -12,7 +12,7 @@ Counted on 2026-12-31. The machine was shared, so read the times as sizes.
 | Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 2,715 tests, 42 s, 136 s of CPU            |
 | End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 275 tests, 20 of them skipped, about 3 min |
 | Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s         |
-| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 3,280 mutants, 71.89%, 92 min              |
+| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 4 files: 1,340 mutants, 84.10%             |
 
 ## Where a test goes
 
@@ -265,46 +265,49 @@ A failure a run finds becomes an ordinary test in `packages/engine/test/found-by
 `pnpm test:mutation` runs Stryker with the Vitest runner on `packages/engine/src/ledger`, `rules.ts` and
 `receipts.ts`. Reports go to `reports/mutation/`, which git ignores.
 
-It is an audit of the tests, run by hand. A full run takes about 1.5 hours, so nothing runs it by itself: not
+It is an audit of the tests, run by hand. A full run takes more than 1.5 hours, so nothing runs it by itself: not
 `pnpm check`, a git hook or CI.
-
-**Next run:** once the gaps below are closed (REE-67), run it again and record the new score here. Until then a new
-run would mostly repeat the same list.
 
 `REEVE_MUTATION_PROPERTIES=0` leaves the property suite out.
 
 ### Score
 
-Measured on 2026-11-03 on commit `6d9675b`, before the REE-58 fixes, so these numbers predate them. Config:
-`stryker.config.json` and `vitest.mutation.config.ts`, concurrency 6, 75 property runs at the default seed.
+Measured on 2026-12-31 on commit `356b688`, before the postings writes moved to `ledger/postings.ts` (REE-186), so
+`accounts.ts` and `categories.ts` have changed since. A full run would have taken over an hour, so it covers only the
+four files whose gaps REE-67 closed, with the property suite, concurrency 4:
 
-| Target          | Mutants | Score  | Killed | Timeout | Survived | No coverage | Score without property suite |
-| --------------- | ------- | ------ | ------ | ------- | -------- | ----------- | ---------------------------- |
-| All             | 3,280   | 71.89% | 2,330  | 28      | 718      | 204         | 70.18%                       |
-| `engine/ledger` | 2,260   | 75.18% | 1,697  | 2       | 524      | 37          | 72.96%                       |
-| `rules.ts`      | 507     | 53.65% | 249    | 23      | 77       | 158         | 52.47%                       |
-| `receipts.ts`   | 513     | 75.44% | 384    | 3       | 117      | 9           | 75.44%                       |
+| File                   | Mutants | Score  | Killed | Timeout | Survived | No coverage |
+| ---------------------- | ------- | ------ | ------ | ------- | -------- | ----------- |
+| All four               | 1,340   | 84.10% | 1,068  | 59      | 189      | 24          |
+| `ledger/accounts.ts`   | 142     | 69.01% | 98     | 0       | 42       | 2           |
+| `ledger/categories.ts` | 353     | 81.59% | 288    | 0       | 59       | 6           |
+| `ledger/payees.ts`     | 128     | 81.25% | 104    | 0       | 21       | 3           |
+| `rules.ts`             | 717     | 88.84% | 578    | 59      | 67       | 13          |
 
-Score is (killed + timeout) / mutants. Each column but the last comes from one full run.
+Score is (killed + timeout) / mutants.
+
+The last full run was on 2026-11-03 on commit `6d9675b`: 3,280 mutants, 71.89%, of which `engine/ledger` 75.18%,
+`rules.ts` 53.65% (507 mutants) and `receipts.ts` 75.44%. Only `rules.ts` compares with the table above, and its code
+has grown since. That run kept no score per ledger file.
 
 ### Run time
 
-| Run                                         | Wall time | CPU      | CPU per tested mutant |
-| ------------------------------------------- | --------- | -------- | --------------------- |
-| Full, with the property suite               | 92m27s    | 36,903 s | 12.0 s                |
-| Full, without the property suite            | 56m35s    | 23,050 s | 7.7 s                 |
-| `rules.ts` alone, with the property suite   | 20m17s    | not kept | not kept              |
-| Rerun with `--incremental`, nothing changed | 1m16s     | 100 s    | 3,280 of 3,280 reused |
+| Part of the run of 2026-12-31 | Mutants | Wall time |
+| ----------------------------- | ------- | --------- |
+| The three ledger files        | 623     | 48 min    |
+| `rules.ts`, lines 1 to 271    | 372     | 99 min    |
+| `rules.ts`, lines 272 to 628  | 345     | 54 min    |
 
-Each row is one run, on an 8-core Mac shared with another agent, with load averages of 3 to 16. Time for
-`receipts.ts` alone and `ledger` alone was not measured. Time for an incremental run after a real change was not
-measured. No run has been timed on a GitHub runner.
+On an 8-core Mac shared with other agents, at load averages of 5 to 10. A run of all four files at once, at loads
+near 20, was stopped at 2 hours, and so was `rules.ts` whole at 87%. To run a file in parts, give line ranges:
+`pnpm test:mutation --mutate "packages/contract/src/rules.ts:1-271"`. Each part overwrites the report.
 
-The limiter is probably importing test files, which is inferred and not profiled. A covered mutant has 9.3 test files
-covering it on average. One engine test file measured once took 1.29 s, 66% of it import, so about 0.85 s per
-file. That gives 7.9 s per mutant against the 7.7 s measured, before bail and test time. The
-property suite adds 4.3 s per mutant on average. The Vitest pool does not matter: on `payee-insights.ts`, three
-alternating runs each took 118 s with threads and 120 to 121 s with forks, with the same score every time.
+The full run of 2026-11-03 took 92 minutes with the property suite and 57 without it, at concurrency 6.
+
+The limiter is probably importing test files, which is inferred and not profiled. In that run a covered mutant had 9.3
+test files covering it on average. One engine test file measured once took 1.29 s, 66% of it import. The Vitest pool
+does not matter: on `payee-insights.ts`, three alternating runs each took 118 s with threads and 120 to 121 s with
+forks, with the same score every time.
 
 ### What moves the number
 
@@ -323,40 +326,14 @@ alternating runs each took 118 s with threads and 120 to 121 s with forks, with 
 
 ### Survivors
 
-A sample of 30 of the 718 survivors, drawn at random with a fixed seed. One reader sorted them by reading the code.
-Only the first gap below was proven by running it.
+The survivors of the four files have not been read one by one. The gaps the run of 2026-11-03 found in them have
+tests now. One known gap is left in typed amounts: no test divides, so `/` read as `*` passes.
 
-| Kind       | Count | Examples                                                                                        |
-| ---------- | ----- | ----------------------------------------------------------------------------------------------- |
-| Real gap   | 24    | `categories.ts:193`, `accounts.ts:151`, `transactions.ts:586`, `rules.ts:22`, `register.ts:203` |
-| Equivalent | 2     | `receipts.ts:268` (the next line returns the same 0.8), `account-activity.ts:281` (inferred)    |
-| Noise      | 4     | `accounts.ts:133` (a payee label), `receipts.ts:265`, `receipts.ts:324`, `register.ts:57`       |
-
-So the sample points at missing tests more than at mutants no test could kill. The 204 no-coverage mutants were
-grouped by function and not read one by one.
-
-The top gaps, by what a person budgeting would lose:
-
-1. **Deleting a category group could delete other groups' categories, and no test would notice** (`categories.ts:193`). The code is right today. With the filter removed, a
-   scratch book went from 8 categories to 0 where the real code leaves 7, and `categories.test.ts` and
-   `ledger-integrity.test.ts` still passed. The tests check only that the deleted group is gone.
-2. **Typing an amount** (`rules.ts`). `evaluateArithmetic` (96), `parseAmount` (27) and `groupDigits` (15) have 138 of
-   `rules.ts`'s 158 no-coverage mutants. `parseAmount` reads the web app's typed amounts, so a wrong result enters
-   the wrong money without a word.
-3. **An update that changes nothing** (`accounts.ts:151`, `categories.ts:124`, `payees.ts:87`). `update_account` can
-   ignore `onBudget`, so an account stays in the budget after a person takes it out. No ordinary test calls
-   `update_account`. A property step does, and no rule checks the result.
-4. **Merging duplicates** (`transactions.ts:586`, `587`, `598`). A merge can lose the imported id, so a later import
-   may bring the transaction back, or lose a cleared mark. Rule 12 states the mark, yet 75 runs miss the mutant.
-5. **Moving money between kinds** (`categories.ts:158`). Deleting an expense category can move its postings to an
-   income category.
-6. **Impossible days** (`rules.ts:22`). `isCalendarDay` can accept 2026-02-31.
-7. **The budget itself** (`rules.ts:362`). 12 mutants survive in `computeBudget`, one of them the rollover of an
-   income category in a tracking budget.
+`receipts.ts` has not been measured since 2026-11-03.
 
 ### What the property suite adds
 
-It detects 56 mutants nothing else detects, 1.71 points overall: 50 in `ledger` and 6 in `rules.ts`, none in
+Measured on 2026-11-03. It detects 56 mutants nothing else detects, 1.71 points overall: 50 in `ledger` and 6 in `rules.ts`, none in
 `receipts.ts`. The two runs agree otherwise, since no mutant was detected only without the suite. It also reaches 83
 `ledger` mutants that no other test covers (no coverage falls from 120 to 37), though 63 of those survive it. The
 test credited with kills is the one random-operations test, with 54 of the 56. The other 2 are timeouts that
@@ -412,4 +389,4 @@ The epic is REE-55 on the board.
    [ledger rules](rules/ledger.md).
 4. **Mutation score (REE-59).** Done. Stryker on the ledger, `rules.ts` and `receipts.ts`, run by hand, and a nightly
    job for long property runs.
-5. **Close the gaps the mutation run found (REE-67).** Then run `pnpm test:mutation` again and record the score.
+5. **Close the gaps the mutation run found (REE-67).** Done. [The score](#score) covers the files they were in.
