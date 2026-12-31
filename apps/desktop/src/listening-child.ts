@@ -2,7 +2,13 @@
 import { createServer } from "node:http";
 
 const server = createServer((_request, response) => {
-  response.end(JSON.stringify({ version: process.env.REEVE_TEST_VERSION, pid: process.pid }));
+  response.end(
+    JSON.stringify({
+      version: process.env.REEVE_TEST_VERSION,
+      contract: process.env.REEVE_TEST_CONTRACT,
+      pid: process.pid,
+    }),
+  );
 });
 
 server.listen(Number(process.env.REEVE_PORT), "127.0.0.1", () => {

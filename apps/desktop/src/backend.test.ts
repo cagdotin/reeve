@@ -1,8 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, expect, layer } from "@effect/vitest";
-import { findServer } from "@reeve/client";
-import { writeServerInfo } from "@reeve/engine";
-import { Deferred, Duration, Effect, FileSystem, Predicate, Queue, Schema } from "effect";
+import { CONTRACT, VERSION, writeServerInfo } from "@reeve/engine";
+import { Deferred, Duration, Effect, FileSystem, Queue, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- the server the app did not start is a real process the test freezes with signals.
 import { spawn } from "node:child_process";
@@ -78,35 +77,35 @@ const pidAt = (url: string) =>
     Effect.provide(FetchHttpClient.layer),
   );
 
-const listeningServer = (version: string) =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      spawn(process.execPath, [LISTENING_CHILD], {
-        env: { ...process.env, REEVE_PORT: "0", REEVE_TEST_VERSION: version },
-        stdio: ["ignore", "inherit", "inherit", "ipc"],
-      }),
+const listeningServer = Effect.acquireRelease(
+  Effect.sync(() =>
+    spawn(process.execPath, [LISTENING_CHILD], {
+      env: {
+        ...process.env,
+        REEVE_PORT: "0",
+        REEVE_TEST_VERSION: VERSION,
+        REEVE_TEST_CONTRACT: CONTRACT,
+      },
+      stdio: ["ignore", "inherit", "inherit", "ipc"],
+    }),
+  ),
+  (child) => Effect.sync(() => child.kill("SIGKILL")),
+).pipe(
+  Effect.flatMap((child) =>
+    Effect.callback<unknown>((resume) => {
+      child.once("message", (message) => {
+        resume(Effect.succeed(message));
+      });
+    }).pipe(
+      Effect.flatMap(decodeListening),
+      Effect.map(({ listening }) => ({ child, url: listening, pid: child.pid ?? 0 })),
     ),
-    (child) => Effect.sync(() => child.kill("SIGKILL")),
-  ).pipe(
-    Effect.flatMap((child) =>
-      Effect.callback<unknown>((resume) => {
-        child.once("message", (message) => {
-          resume(Effect.succeed(message));
-        });
-      }).pipe(
-        Effect.flatMap(decodeListening),
-        Effect.map(({ listening }) => ({ child, url: listening, pid: child.pid ?? 0 })),
-      ),
-    ),
-  );
+  ),
+);
 
 const attachableServer = Effect.fnUntraced(function* attachableServer(home: string) {
-  const other = yield* listeningServer("another version");
-  yield* writeServerInfo(home, { url: other.url, pid: other.pid, version: "another version" });
-  const mismatch = yield* Effect.flip(findServer(home));
-  assert(Predicate.isTagged(mismatch, "ServerMismatch"), "the client names the version it expects");
-  const server = yield* listeningServer(mismatch.expected);
-  yield* writeServerInfo(home, { url: server.url, pid: server.pid, version: mismatch.expected });
+  const server = yield* listeningServer;
+  yield* writeServerInfo(home, { url: server.url, pid: server.pid, version: VERSION });
   return server;
 });
 
