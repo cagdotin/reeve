@@ -10,6 +10,7 @@ import * as r from "./schema.ts";
 import type { ItemCategory } from "./types.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 type Row = typeof r.itemCategories.$inferSelect;
 
@@ -67,10 +68,7 @@ const siblingIds = (db: Db, parentId: string | null) =>
 
 const renumber = (db: Db, ids: readonly string[]) => {
   for (const [index, id] of ids.entries()) {
-    db.update(r.itemCategories)
-      .set({ sortOrder: index + 1 })
-      .where(eq(r.itemCategories.id, id))
-      .run();
+    changeRow(db, r.itemCategories, id, { sortOrder: index + 1 });
   }
 };
 
@@ -107,23 +105,16 @@ export const updateItemCategory = (
   input: BookInput<"update_item_category">,
 ): ItemCategory => {
   itemCategoryRow(book.db, input.id);
-  const change: Partial<Row> = {};
-  if (input.name !== undefined) {
-    if (input.name.trim() === "") {
-      invalid("An item category needs a name");
-    }
-    change.name = input.name.trim();
+  const name = input.name?.trim();
+  if (name === "") {
+    invalid("An item category needs a name");
   }
-  if (input.hidden !== undefined) {
-    change.hidden = input.hidden;
-  }
-  if (input.budgetCategoryId !== undefined) {
-    checkBudgetCategory(book.db, input.budgetCategoryId);
-    change.budgetCategoryId = input.budgetCategoryId;
-  }
-  if (Object.keys(change).length > 0) {
-    book.db.update(r.itemCategories).set(change).where(eq(r.itemCategories.id, input.id)).run();
-  }
+  checkBudgetCategory(book.db, input.budgetCategoryId);
+  changeRow(book.db, r.itemCategories, input.id, {
+    name,
+    hidden: input.hidden,
+    budgetCategoryId: input.budgetCategoryId,
+  });
   return findItemCategory(book, input.id);
 };
 
@@ -153,7 +144,7 @@ export const moveItemCategory = (
     }
   }
   const former = siblingIds(book.db, row.parentId).filter((id) => id !== row.id);
-  book.db.update(r.itemCategories).set({ parentId }).where(eq(r.itemCategories.id, row.id)).run();
+  changeRow(book.db, r.itemCategories, row.id, { parentId });
   renumber(book.db, former);
   renumber(book.db, reorder(siblingIds(book.db, parentId), row.id, input.before));
   return listItemCategories(book);

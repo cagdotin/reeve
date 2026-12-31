@@ -5,8 +5,9 @@ import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { dropFromRules, moveInRules, namedInRule } from "./rule-references.ts";
-import { blankToNull } from "./text.ts";
+import { blankToNull, givenText } from "./text.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 const payeeRows = (db: Db, where?: ReturnType<typeof eq>) =>
   db
@@ -28,33 +29,31 @@ export const listPayees = (book: Book): Payee[] => payeeRows(book.db);
 export const getPayee = (db: Db, id: string): Payee =>
   payeeRows(db, eq(t.payees.id, id))[0] ?? notFound("payee", id);
 
+export const payeeNamed = (db: Db, name: string | null | undefined): string | null => {
+  const wanted = blankToNull(name);
+  return wanted === null
+    ? null
+    : (db
+        .select({ id: t.payees.id })
+        .from(t.payees)
+        .where(sql`lower(${t.payees.name}) = lower(${wanted})`)
+        .get()?.id ?? null);
+};
+
 export const payeeIdFor = (db: Db, name: string | null | undefined): string | null => {
-  const trimmed = name?.trim() ?? "";
-  if (trimmed === "") {
-    return null;
-  }
-  const found = db
-    .select({ id: t.payees.id })
-    .from(t.payees)
-    .where(sql`lower(${t.payees.name}) = lower(${trimmed})`)
-    .get();
-  if (found !== undefined) {
-    return found.id;
+  const wanted = blankToNull(name);
+  const found = payeeNamed(db, wanted);
+  if (wanted === null || found !== null) {
+    return found;
   }
   const id = newId();
-  db.insert(t.payees).values({ id, name: trimmed }).run();
+  db.insert(t.payees).values({ id, name: wanted }).run();
   return id;
 };
 
 export const createPayee = (book: Book, input: BookInput<"create_payee">): Payee => {
   const id = payeeIdFor(book.db, input.name) ?? invalid("A payee needs a name");
-  if (input.description !== undefined) {
-    book.db
-      .update(t.payees)
-      .set({ description: blankToNull(input.description) })
-      .where(eq(t.payees.id, id))
-      .run();
-  }
+  changeRow(book.db, t.payees, id, { description: givenText(input.description) });
   return getPayee(book.db, id);
 };
 
@@ -71,27 +70,19 @@ const refuseTakenName = (db: Db, id: string, name: string) => {
 
 export const updatePayee = (book: Book, input: BookInput<"update_payee">): Payee => {
   getPayee(book.db, input.id);
-  const change: Partial<typeof t.payees.$inferInsert> = {};
-  if (input.name !== undefined) {
-    const name = input.name.trim();
+  const name = input.name?.trim();
+  if (name !== undefined) {
     if (name === "") {
       invalid("A payee needs a name");
     }
     refuseTakenName(book.db, input.id, name);
-    change.name = name;
   }
-  if (input.description !== undefined) {
-    change.description = blankToNull(input.description);
-  }
-  if (input.favorite !== undefined) {
-    change.favorite = input.favorite;
-  }
-  if (input.learnCategories !== undefined) {
-    change.learnCategories = input.learnCategories;
-  }
-  if (Object.keys(change).length > 0) {
-    book.db.update(t.payees).set(change).where(eq(t.payees.id, input.id)).run();
-  }
+  changeRow(book.db, t.payees, input.id, {
+    name,
+    description: givenText(input.description),
+    favorite: input.favorite,
+    learnCategories: input.learnCategories,
+  });
   return getPayee(book.db, input.id);
 };
 
@@ -115,7 +106,7 @@ export const mergePayees = (book: Book, input: BookInput<"merge_payees">): Payee
     (each) => each.description !== null && each.description !== "",
   )?.description;
   if (target.description === null && description !== undefined) {
-    book.db.update(t.payees).set({ description }).where(eq(t.payees.id, input.target)).run();
+    changeRow(book.db, t.payees, input.target, { description });
   }
   book.db.delete(t.payees).where(inArray(t.payees.id, others)).run();
   return getPayee(book.db, input.target);

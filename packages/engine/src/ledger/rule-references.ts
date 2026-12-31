@@ -2,6 +2,7 @@ import { Predicate, Schema } from "effect";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
+import { changeRow } from "../db/change.ts";
 
 const RuleItems = Schema.Array(Schema.Record(Schema.String, Schema.Json));
 
@@ -43,10 +44,10 @@ export const moveInRules = (db: Db, field: string, from: ReadonlySet<string>, to
     if (![...namedInRule(rule, field)].some((id) => from.has(id))) {
       continue;
     }
-    db.update(t.rules)
-      .set({ conditions: fix(ruleItems(rule.conditions)), actions: fix(ruleItems(rule.actions)) })
-      .where(eq(t.rules.id, rule.id))
-      .run();
+    changeRow(db, t.rules, rule.id, {
+      conditions: fix(ruleItems(rule.conditions)),
+      actions: fix(ruleItems(rule.actions)),
+    });
   }
 };
 
@@ -81,16 +82,13 @@ export const dropFromRules = (db: Db, field: string, gone: ReadonlySet<string>) 
     if ((hopeless || actions.length === 0) && !scheduled.has(rule.id)) {
       db.delete(t.rules).where(eq(t.rules.id, rule.id)).run();
     } else {
-      db.update(t.rules)
-        .set({
-          conditions: conditions.filter(
-            (item) =>
-              item.field !== field || !Predicate.isString(item.value) || !gone.has(item.value),
-          ),
-          actions,
-        })
-        .where(eq(t.rules.id, rule.id))
-        .run();
+      changeRow(db, t.rules, rule.id, {
+        conditions: conditions.filter(
+          (item) =>
+            item.field !== field || !Predicate.isString(item.value) || !gone.has(item.value),
+        ),
+        actions,
+      });
     }
   }
 };

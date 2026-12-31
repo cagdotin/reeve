@@ -15,6 +15,7 @@ import type { ReceiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 const paidByReceipt = (book: Book, receiptId: string) =>
   book.db.select().from(r.receiptPayments).where(eq(r.receiptPayments.receiptId, receiptId)).all();
@@ -166,7 +167,7 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
       })
       .run();
   } else if (existing.amount !== amount) {
-    db.update(r.receiptPayments).set({ amount }).where(eq(r.receiptPayments.id, existing.id)).run();
+    changeRow(db, r.receiptPayments, existing.id, { amount });
   }
   return getReceipt(book, receipt.id);
 };
@@ -302,15 +303,9 @@ export const movePayments = (book: Book, from: string, to: string) => {
       .get();
 
     if (existing === undefined) {
-      db.update(r.receiptPayments)
-        .set({ transactionId: to })
-        .where(eq(r.receiptPayments.id, payment.id))
-        .run();
+      changeRow(db, r.receiptPayments, payment.id, { transactionId: to });
     } else {
-      db.update(r.receiptPayments)
-        .set({ amount: existing.amount + payment.amount })
-        .where(eq(r.receiptPayments.id, existing.id))
-        .run();
+      changeRow(db, r.receiptPayments, existing.id, { amount: existing.amount + payment.amount });
       db.delete(r.receiptPayments).where(eq(r.receiptPayments.id, payment.id)).run();
     }
   }

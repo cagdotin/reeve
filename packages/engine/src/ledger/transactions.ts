@@ -14,6 +14,7 @@ import { payeeIdFor } from "./payees.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 type AccountRow = typeof t.accounts.$inferSelect;
 
@@ -478,20 +479,12 @@ const linesKey = (draft: EntryDraft) =>
 
 const sameLines = (a: EntryDraft, b: EntryDraft) => linesKey(a) === linesKey(b);
 
-const updateHeader = (db: Db, change: TransactionChange) => {
-  const header: Partial<typeof t.transactions.$inferInsert> = {};
-  if (change.date !== undefined) {
-    header.date = dayToInt(change.date);
-  }
-  if (change.payee !== undefined) {
-    header.payeeId = payeeIdFor(db, change.payee);
-  }
-  if (change.notes !== undefined) {
-    header.notes = change.notes;
-  }
-  if (Object.keys(header).length > 0) {
-    db.update(t.transactions).set(header).where(eq(t.transactions.id, change.id)).run();
-  }
+const updateHeader = (db: Db, { id, date, payee, notes }: TransactionChange) => {
+  changeRow(db, t.transactions, id, {
+    date: date === undefined ? undefined : dayToInt(date),
+    payeeId: payee === undefined ? undefined : payeeIdFor(db, payee),
+    notes,
+  });
 };
 
 const nextCategory = (draft: EntryDraft, change: TransactionChange): string | null => {
@@ -543,15 +536,12 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
   const next = nextDraft(draft, change);
   if (sameLines(next, draft)) {
     if (next.cleared !== draft.cleared) {
-      db.update(t.postings)
-        .set({ cleared: next.cleared })
-        .where(
-          eq(
-            t.postings.id,
-            defined(current.postings.find((p) => p.accountId === change.account)).id,
-          ),
-        )
-        .run();
+      changeRow(
+        db,
+        t.postings,
+        defined(current.postings.find((p) => p.accountId === change.account)).id,
+        { cleared: next.cleared },
+      );
     }
     return getTransaction(db, change.id);
   }
@@ -673,15 +663,12 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
   if (lost) {
     invalid("Merging would lose a reconciled posting: delete that transaction instead");
   }
-  db.update(t.transactions)
-    .set({
-      payeeId: keep.payeeId ?? drop.payeeId,
-      notes: keep.notes ?? drop.notes,
-      importedPayee: keep.importedPayee ?? drop.importedPayee,
-      scheduleId: keep.scheduleId ?? drop.scheduleId,
-    })
-    .where(eq(t.transactions.id, keep.id))
-    .run();
+  changeRow(db, t.transactions, keep.id, {
+    payeeId: keep.payeeId ?? drop.payeeId,
+    notes: keep.notes ?? drop.notes,
+    importedPayee: keep.importedPayee ?? drop.importedPayee,
+    scheduleId: keep.scheduleId ?? drop.scheduleId,
+  });
 
   for (const posting of drop.postings) {
     const shared = posting.id === dropped.id;
@@ -689,13 +676,10 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
       ? kept
       : keep.postings.find((each) => each.accountId === posting.accountId);
     if (match !== undefined && (posting.cleared || posting.reconciled)) {
-      db.update(t.postings)
-        .set({
-          cleared: match.cleared || posting.cleared,
-          reconciled: match.reconciled || (shared && posting.reconciled),
-        })
-        .where(eq(t.postings.id, match.id))
-        .run();
+      changeRow(db, t.postings, match.id, {
+        cleared: match.cleared || posting.cleared,
+        reconciled: match.reconciled || (shared && posting.reconciled),
+      });
     }
   }
 
@@ -724,10 +708,7 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
   }
   db.delete(t.transactions).where(eq(t.transactions.id, drop.id)).run();
   if (kept.importedId === null && dropped.importedId !== null) {
-    db.update(t.postings)
-      .set({ importedId: dropped.importedId })
-      .where(eq(t.postings.id, kept.id))
-      .run();
+    changeRow(db, t.postings, kept.id, { importedId: dropped.importedId });
   }
   return getTransaction(db, keep.id);
 };
@@ -776,26 +757,17 @@ export const makeTransfer = (book: Book, input: BookInput<"make_transfer">): Tra
   db.delete(t.postings)
     .where(inArray(t.postings.id, [from.counter.id, to.counter.id]))
     .run();
-  db.update(t.postings)
-    .set({ transactionId: from.tx.id, sortOrder: 1 })
-    .where(eq(t.postings.id, to.own.id))
-    .run();
+  changeRow(db, t.postings, to.own.id, { transactionId: from.tx.id, sortOrder: 1 });
 
   if (offBudgetSide !== null) {
-    db.update(t.postings)
-      .set({ categoryId: category })
-      .where(eq(t.postings.id, offBudgetSide.own.id))
-      .run();
+    changeRow(db, t.postings, offBudgetSide.own.id, { categoryId: category });
   }
 
-  db.update(t.transactions)
-    .set({
-      payeeId: from.tx.payeeId ?? to.tx.payeeId,
-      notes: from.tx.notes ?? to.tx.notes,
-      importedPayee: from.tx.importedPayee ?? to.tx.importedPayee,
-    })
-    .where(eq(t.transactions.id, from.tx.id))
-    .run();
+  changeRow(db, t.transactions, from.tx.id, {
+    payeeId: from.tx.payeeId ?? to.tx.payeeId,
+    notes: from.tx.notes ?? to.tx.notes,
+    importedPayee: from.tx.importedPayee ?? to.tx.importedPayee,
+  });
   db.delete(t.transactions).where(eq(t.transactions.id, to.tx.id)).run();
   return getTransaction(db, from.tx.id);
 };

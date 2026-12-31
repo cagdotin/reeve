@@ -18,6 +18,7 @@ import {
 import type { DraftSettings } from "./widget-config.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 const decodeDefinition = Schema.decodeUnknownSync(SavedReportDefinition);
 
@@ -144,11 +145,7 @@ export const updateSavedReport = (
   });
 
   if (name !== current.name || !same(definition, current.definition)) {
-    book.db
-      .update(t.customReports)
-      .set({ name, definition })
-      .where(eq(t.customReports.id, input.id))
-      .run();
+    changeRow(book.db, t.customReports, input.id, { name, definition });
   }
   return savedReportOf(book, input.id);
 };

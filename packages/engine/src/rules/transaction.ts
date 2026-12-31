@@ -6,6 +6,8 @@ import { readSettings } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
+import { payeeNamed } from "../ledger/payees.ts";
+import { blankToNull } from "../ledger/text.ts";
 import type { Action } from "./action.ts";
 import {
   extractBalanceOfLiterals,
@@ -16,20 +18,6 @@ import type { EntryTransaction, RuleTransaction, RuleValue } from "./value.ts";
 import type { EntryContext } from "./run.ts";
 
 const NEW_PAYEE = "new:";
-
-const payeeByName = (db: Db, name: string | null): string | null => {
-  const trimmed = name?.trim() ?? "";
-  if (trimmed === "") {
-    return null;
-  }
-  return (
-    db
-      .select({ id: t.payees.id })
-      .from(t.payees)
-      .where(sql`lower(${t.payees.name}) = lower(${trimmed})`)
-      .get()?.id ?? null
-  );
-};
 
 const payeeName = (db: Db, id: string | null): string | null =>
   id === null
@@ -138,9 +126,8 @@ export const toRuleTransaction = (
   entry: EntryDraft,
   extra: EntryContext = {},
 ): EntryTransaction => {
-  const trimmed = entry.payee?.trim() ?? "";
-  const name = trimmed === "" ? null : trimmed;
-  const found = payeeByName(db, name);
+  const name = blankToNull(entry.payee);
+  const found = payeeNamed(db, name);
   const payee = found ?? (name === null ? null : `${NEW_PAYEE}${name}`);
   const trans: EntryTransaction = {
     date: entry.date,
@@ -168,8 +155,8 @@ export const toRuleTransaction = (
 
 export const settle = (db: Db, trans: RuleTransaction) => {
   if (trans.payee === "new") {
-    const name = Predicate.isString(trans.payee_name) ? trans.payee_name.trim() : "";
-    trans.payee = name === "" ? null : (payeeByName(db, name) ?? `${NEW_PAYEE}${name}`);
+    const name = Predicate.isString(trans.payee_name) ? blankToNull(trans.payee_name) : null;
+    trans.payee = name === null ? null : (payeeNamed(db, name) ?? `${NEW_PAYEE}${name}`);
   }
   const category = categoryInfo(db, trans.category ?? null);
   if (category === undefined) {

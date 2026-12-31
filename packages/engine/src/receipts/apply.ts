@@ -18,6 +18,7 @@ import type { SplitPreview } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 const REMAINDER_MEMO = "Not on the receipt";
 
@@ -183,7 +184,7 @@ export const applyReceipt = (book: Book, input: BookInput<"apply_receipt_to_tran
   const transactions = linkedTransactions(book, input.id, input.transaction).map((id) =>
     write(book, planTransaction(book, context, id, remainderCategory)),
   );
-  markApplied(book, input.id, false);
+  changeRow(book.db, r.receipts, input.id, { autoApplied: false });
   return { receipt: getReceipt(book, input.id), transactions };
 };
 
@@ -209,9 +210,6 @@ const write = (book: Book, { transaction, plan: split }: Planned) =>
     { learn: false },
   );
 
-const markApplied = (book: Book, id: string, automatically: boolean) =>
-  book.db.update(r.receipts).set({ autoApplied: automatically }).where(eq(r.receipts.id, id)).run();
-
 export const autoApply = (book: Book, id: string, transactionId: string): boolean => {
   let planned: Planned;
   try {
@@ -223,6 +221,6 @@ export const autoApply = (book: Book, id: string, transactionId: string): boolea
     throw error;
   }
   write(book, planned);
-  markApplied(book, id, true);
+  changeRow(book.db, r.receipts, id, { autoApplied: true });
   return true;
 };

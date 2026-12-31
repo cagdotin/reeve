@@ -1,5 +1,4 @@
-import { isUnit, normalizeText } from "@reeve/contract/receipts";
-import type { Unit } from "@reeve/contract/receipts";
+import { normalizeText } from "@reeve/contract/receipts";
 import { eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -12,6 +11,7 @@ import * as r from "./schema.ts";
 import type { Product } from "./types.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 type Purchases = ReturnType<typeof lastPurchases>;
 
@@ -111,26 +111,11 @@ export const getProduct = (book: Book, id: string) => {
   };
 };
 
-interface ProductFields {
-  readonly name?: string;
-  readonly parentId?: string | null;
-  readonly itemCategoryId?: string | null;
-  readonly unit?: Unit;
-  readonly size?: number | null;
-  readonly sizeUnit?: Unit | null;
-  readonly notes?: string | null;
-  readonly archived?: boolean;
-}
+type ProductFields = Partial<BookInput<"update_product">>;
 
 const checkFields = (book: Book, id: string | null, fields: ProductFields) => {
   if (fields.name !== undefined && fields.name.trim() === "") {
     invalid("A product needs a name");
-  }
-  if (fields.unit !== undefined && !isUnit(fields.unit)) {
-    invalid(`Unknown unit ${fields.unit}`);
-  }
-  if (fields.sizeUnit !== undefined && fields.sizeUnit !== null && !isUnit(fields.sizeUnit)) {
-    invalid(`Unknown unit ${fields.sizeUnit}`);
   }
   if (fields.size !== undefined && fields.size !== null && !(fields.size > 0)) {
     invalid("A size is more than zero");
@@ -176,38 +161,12 @@ export const createProduct = (book: Book, input: BookInput<"create_product">): P
 export const updateProduct = (book: Book, input: BookInput<"update_product">): Product => {
   const row = productRow(book, input.id);
   checkFields(book, row.id, input);
-  const change: Partial<ProductRow> = {};
-  if (input.name !== undefined) {
-    change.name = input.name.trim();
-  }
-  if (input.parentId !== undefined) {
-    change.parentId = input.parentId;
-  }
-  if (input.itemCategoryId !== undefined) {
-    change.itemCategoryId = input.itemCategoryId;
-  }
-  if (input.unit !== undefined) {
-    change.unit = input.unit;
-  }
-  if (input.size !== undefined) {
-    change.size = input.size;
-  }
-  if (input.sizeUnit !== undefined) {
-    change.sizeUnit = input.sizeUnit;
-  }
-  if (input.notes !== undefined) {
-    change.notes = input.notes;
-  }
-  if (input.archived !== undefined) {
-    change.archived = input.archived;
-  }
   sizeOk(
-    change.size === undefined ? row.size : change.size,
-    change.sizeUnit === undefined ? row.sizeUnit : change.sizeUnit,
+    input.size === undefined ? row.size : input.size,
+    input.sizeUnit === undefined ? row.sizeUnit : input.sizeUnit,
   );
-  if (Object.keys(change).length > 0) {
-    book.db.update(r.products).set(change).where(eq(r.products.id, row.id)).run();
-  }
+  const { id, ...fields } = input;
+  changeRow(book.db, r.products, id, { ...fields, name: fields.name?.trim() });
   return productView(book, row.id);
 };
 

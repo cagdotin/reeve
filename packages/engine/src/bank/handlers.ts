@@ -33,6 +33,7 @@ import {
 import { restoreLines, syncAccounts } from "./sync.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
+import { changeRow } from "../db/change.ts";
 
 const NO_KEY = new BankError({
   message: "No Enable Banking key is set up on this computer: run set_bank_credentials first",
@@ -269,17 +270,13 @@ export const bankHandlers = {
 
     return yield* runQuietly(books, book, () => {
       const accounts = JSON.stringify(session.accounts);
-      book.db
-        .update(bankConnections)
-        .set({
-          status: "active",
-          state: null,
-          sessionId: session.sessionId,
-          validUntil: session.validUntil,
-          accounts,
-        })
-        .where(eq(bankConnections.id, connection.id))
-        .run();
+      changeRow(book.db, bankConnections, connection.id, {
+        status: "active",
+        state: null,
+        sessionId: session.sessionId,
+        validUntil: session.validUntil,
+        accounts,
+      });
       const row = connectionRow(book, connection.id);
       carryLinks(book, row, session.accounts);
       return connectionResult(row);

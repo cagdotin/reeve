@@ -1,8 +1,8 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -635,7 +635,7 @@ export const deleteConfirmed = (
-   input: { readonly ids: readonly string[]; readonly confirmReconciled?: boolean },
- ) => {
+@@ -593,7 +593,7 @@ export const reconciledTransactions = (db: Db, ids: readonly string[]): Readonly
+ 
+ export const deleteConfirmed = (book: Book, input: BookInput<"delete_transactions">) => {
    const reconciled = reconciledTransactions(book.db, input.ids).size;
 -  if (reconciled > 0 && input.confirmReconciled !== true) {
 +  if (reconciled < 0 && input.confirmReconciled !== true) {

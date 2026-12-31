@@ -13,6 +13,7 @@ import type { ProductSuggestion } from "./types.ts";
 import { getReceipt, lineView, receiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 const MIN_OVERLAP = 0.34;
 
@@ -92,10 +93,7 @@ export const assignLineProduct = (book: Book, input: BookInput<"assign_line_prod
   if (input.productId !== null) {
     productRow(book, input.productId);
   }
-  db.update(r.receiptLines)
-    .set({ productId: input.productId })
-    .where(eq(r.receiptLines.id, line.id))
-    .run();
+  changeRow(db, r.receiptLines, line.id, { productId: input.productId });
 
   const alias =
     input.remember === true && input.productId !== null

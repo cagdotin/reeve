@@ -9,6 +9,7 @@ import { dropFromRules, namedInRule } from "./rule-references.ts";
 import { insertTransaction } from "./transactions.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 const BALANCE_ACCOUNTS = ["asset", "liability"] as const;
 
@@ -137,16 +138,10 @@ export const createAccount = (book: Book, input: BookInput<"create_account">): A
 
 export const updateAccount = (book: Book, input: BookInput<"update_account">): Account => {
   balanceAccount(book.db, input.id);
-  const change: Partial<AccountRow> = {};
-  if (input.name !== undefined) {
-    change.name = input.name.trim();
-  }
-  if (input.onBudget !== undefined) {
-    change.onBudget = input.onBudget;
-  }
-  if (Object.keys(change).length > 0) {
-    book.db.update(t.accounts).set(change).where(eq(t.accounts.id, input.id)).run();
-  }
+  changeRow(book.db, t.accounts, input.id, {
+    name: input.name?.trim(),
+    onBudget: input.onBudget,
+  });
   return getAccount(book, input.id);
 };
 
@@ -165,11 +160,7 @@ export const moveAccount = (book: Book, input: BookInput<"move_account">) => {
   balanceAccount(book.db, input.id);
   const ids = listAccounts(book, { closed: true }).map((account) => account.id);
   for (const [index, id] of reorder(ids, input.id, input.before).entries()) {
-    book.db
-      .update(t.accounts)
-      .set({ sortOrder: index + 1 })
-      .where(eq(t.accounts.id, id))
-      .run();
+    changeRow(book.db, t.accounts, id, { sortOrder: index + 1 });
   }
   return listAccounts(book);
 };
@@ -223,13 +214,13 @@ export const closeAccount = (book: Book, input: BookInput<"close_account">) => {
       ],
     });
   }
-  book.db.update(t.accounts).set({ closed: true }).where(eq(t.accounts.id, input.id)).run();
+  changeRow(book.db, t.accounts, input.id, { closed: true });
   return { id: input.id, deleted: false };
 };
 
 export const reopenAccount = (book: Book, id: string): Account => {
   balanceAccount(book.db, id);
-  book.db.update(t.accounts).set({ closed: false }).where(eq(t.accounts.id, id)).run();
+  changeRow(book.db, t.accounts, id, { closed: false });
   return getAccount(book, id);
 };
 

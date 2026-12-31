@@ -30,6 +30,7 @@ import {
 import type { DraftDefinition, DraftSettings } from "./widget-config.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 type WidgetRow = typeof t.widgets.$inferSelect;
 
@@ -177,7 +178,7 @@ export const renameDashboardPage = (book: Book, id: string, value: string): Dash
   const page = pageRow(book, id);
   const name = pageName(value);
   if (page.name !== name) {
-    book.db.update(t.dashboardPages).set({ name }).where(eq(t.dashboardPages.id, id)).run();
+    changeRow(book.db, t.dashboardPages, id, { name });
   }
   return pageOf(book, id);
 };
@@ -201,7 +202,7 @@ export const reorderDashboardPages = (book: Book, ids: readonly string[]) => {
 
   for (const [sortOrder, id] of ids.entries()) {
     if (pages.find((p) => p.id === id)?.sortOrder !== sortOrder) {
-      book.db.update(t.dashboardPages).set({ sortOrder }).where(eq(t.dashboardPages.id, id)).run();
+      changeRow(book.db, t.dashboardPages, id, { sortOrder });
     }
   }
   return listDashboardPages(book);
@@ -459,11 +460,7 @@ export const updateWidget = (book: Book, change: WidgetChange): Widget => {
     !same(layout, { x: row.x, y: row.y, width: row.width, height: row.height }) ||
     !same(active.config, row.config)
   ) {
-    book.db
-      .update(t.widgets)
-      .set({ ...layout, ...active })
-      .where(eq(t.widgets.id, row.id))
-      .run();
+    changeRow(book.db, t.widgets, row.id, { ...layout, ...active });
   }
   return toWidget(book, widgetRow(book, row.id));
 };
@@ -528,11 +525,7 @@ export const repairWidget = (book: Book, input: BookInput<"repair_widget">) => {
     hostOf(book, row.pageId),
   );
 
-  book.db
-    .update(t.widgets)
-    .set({ type: input.type, ...active })
-    .where(eq(t.widgets.id, row.id))
-    .run();
+  changeRow(book.db, t.widgets, row.id, { type: input.type, ...active });
   return toWidget(book, widgetRow(book, row.id));
 };
 
@@ -554,11 +547,7 @@ const stackOf = (book: Book, pageId: string) =>
 const stack = (book: Book, pageId: string, order = stackOf(book, pageId)) => {
   for (const [y, row] of order.entries()) {
     if (row.x !== 0 || row.y !== y || row.width !== 12 || row.height !== 1) {
-      book.db
-        .update(t.widgets)
-        .set({ x: 0, y, width: 12, height: 1 })
-        .where(eq(t.widgets.id, row.id))
-        .run();
+      changeRow(book.db, t.widgets, row.id, { x: 0, y, width: 12, height: 1 });
     }
   }
 };

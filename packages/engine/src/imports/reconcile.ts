@@ -5,7 +5,8 @@ import { invalid, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
-import { payeeIdFor } from "../ledger/payees.ts";
+import { payeeIdFor, payeeNamed } from "../ledger/payees.ts";
+import { blankToNull } from "../ledger/text.ts";
 import {
   addEntry,
   draftFrom,
@@ -20,6 +21,7 @@ import { titleCase } from "./title.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import { filled } from "./filled.ts";
+import { changeRow } from "../db/change.ts";
 
 export interface RowToImport {
   readonly index: number;
@@ -95,26 +97,9 @@ export const compareFuzzyMatchCandidates = (
   daysApart(date, a) - daysApart(date, b) ||
   Number(a.importedId !== null) - Number(b.importedId !== null);
 
-const existingPayeeId = (db: Db, name: string | null): string | null => {
-  const trimmed = name?.trim() ?? "";
-  if (trimmed === "") {
-    return null;
-  }
-  return (
-    db
-      .select({ id: t.payees.id })
-      .from(t.payees)
-      .where(sql`lower(${t.payees.name}) = lower(${trimmed})`)
-      .get()?.id ?? null
-  );
-};
-
 const normalizedPayee = (name: string | null | undefined, title: boolean): string | null => {
-  const trimmed = name?.trim() ?? "";
-  if (trimmed === "") {
-    return null;
-  }
-  return title ? titleCase(trimmed) : trimmed;
+  const payee = blankToNull(name);
+  return payee !== null && title ? titleCase(payee) : payee;
 };
 
 const draftOf = (account: string, row: RowToImport, title: boolean): EntryDraft => {
@@ -251,7 +236,7 @@ const matchRows = (
     }
   };
   const payeeIds = new Map(
-    matchedSteps.map((step) => [step, existingPayeeId(db, step.ruled?.payee ?? null)]),
+    matchedSteps.map((step) => [step, payeeNamed(db, step.ruled?.payee ?? null)]),
   );
   claimClosest((step, row) => row.payeeId === payeeIds.get(step));
   claimClosest(() => true);
@@ -302,18 +287,12 @@ const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: bo
   if (!changed || !write) {
     return changed;
   }
-  db.update(t.transactions)
-    .set({
-      importedPayee,
-      notes,
-      ...(takesPayee && { payeeId: payeeIdFor(db, ruled.payee) }),
-    })
-    .where(eq(t.transactions.id, existing.id))
-    .run();
-  db.update(t.postings)
-    .set({ importedId, cleared })
-    .where(eq(t.postings.id, existing.postingId))
-    .run();
+  changeRow(db, t.transactions, existing.id, {
+    importedPayee,
+    notes,
+    ...(takesPayee && { payeeId: payeeIdFor(db, ruled.payee) }),
+  });
+  changeRow(db, t.postings, existing.postingId, { importedId, cleared });
 
   if (transferAccount !== null) {
     updateTransaction(book, { id: existing.id, account, transferAccount, cleared });

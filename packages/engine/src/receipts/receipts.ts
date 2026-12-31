@@ -1,5 +1,6 @@
-import { AdjustmentKind, ReceiptInput } from "@reeve/contract/catalog";
-import { isUnit, lineAmount } from "@reeve/contract/receipts";
+import { ReceiptInput } from "@reeve/contract/catalog";
+import type { AdjustmentKind } from "@reeve/contract/catalog";
+import { lineAmount } from "@reeve/contract/receipts";
 import { dayToInt } from "@reeve/contract/rules";
 import { Schema } from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
@@ -12,6 +13,7 @@ import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { payeeIdFor } from "../ledger/payees.ts";
+import { blankToNull } from "../ledger/text.ts";
 import { aliasMatch } from "./aliases.ts";
 import { checkBudgetCategory, itemCategoryRow } from "./categories.ts";
 import { linkPayment, suggestMatches } from "./matching.ts";
@@ -21,22 +23,17 @@ import type { ReceiptLineInput } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 type LineRow = typeof r.receiptLines.$inferSelect;
 
-const ADJUSTMENT_KINDS = new Set(AdjustmentKind.literals);
+type Text = string | null | undefined;
 
-const blankToNull = (value: string | null | undefined) =>
-  value === undefined || value === null || value.trim() === "" ? null : value;
+const textOrNull = (text: Text) => (blankToNull(text) === null ? null : (text ?? null));
 
-const checkAmount = (value: number, what: string) => {
-  if (!Number.isSafeInteger(value)) {
-    invalid(`${what} is a whole number of minor units`);
-  }
-};
+const givenText = (text: Text) => (text === undefined ? undefined : textOrNull(text));
 
 const checkTotal = (total: number) => {
-  checkAmount(total, "The total");
   if (total === 0) {
     invalid("A receipt's total can't be zero: enter what was paid");
   }
@@ -73,9 +70,6 @@ const lineAmounts = (input: ReceiptLineInput, label: string) => {
     invalid(`${label}: quantity is a number`);
   }
   const unit = input.unit ?? null;
-  if (unit !== null && !isUnit(unit)) {
-    invalid(`${label}: unknown unit ${unit}`);
-  }
   const unitPrice = input.unitPrice ?? null;
   if (unitPrice !== null && !Number.isFinite(unitPrice)) {
     invalid(`${label}: unitPrice is a number`);
@@ -85,7 +79,9 @@ const lineAmounts = (input: ReceiptLineInput, label: string) => {
     (unitPrice === null
       ? invalid(`${label} "${input.text}" needs lineTotal or unitPrice`)
       : lineAmount(quantity, unitPrice));
-  checkAmount(lineTotal, `${label}'s total`);
+  if (!Number.isSafeInteger(lineTotal)) {
+    invalid(`${label}'s total is a whole number of minor units`);
+  }
   return { quantity, unit, unitPrice, lineTotal };
 };
 
@@ -116,7 +112,7 @@ const lineValues = (
   label: string,
 ): Omit<LineRow, "id" | "receiptId" | "position"> => {
   const amounts = lineAmounts(input, label);
-  const code = blankToNull(input.code);
+  const code = textOrNull(input.code);
   const { productId, packSize } = lineProduct(db, payeeId, input, code);
   if (packSize !== null && !(packSize > 0)) {
     invalid(`${label}: packSize is more than zero`);
@@ -133,7 +129,7 @@ const lineValues = (
     productId,
     itemCategoryId: input.itemCategoryId ?? null,
     budgetCategoryId: input.budgetCategoryId ?? null,
-    notes: blankToNull(input.notes),
+    notes: textOrNull(input.notes),
   };
 };
 
@@ -148,10 +144,7 @@ const lineIds = (db: Db, receiptId: string) =>
 
 const renumberLines = (db: Db, ids: readonly string[]) => {
   for (const [index, id] of ids.entries()) {
-    db.update(r.receiptLines)
-      .set({ position: index + 1 })
-      .where(eq(r.receiptLines.id, id))
-      .run();
+    changeRow(db, r.receiptLines, id, { position: index + 1 });
   }
 };
 
@@ -195,10 +188,6 @@ const insertAdjustment = (
     readonly description?: string | null;
   },
 ) => {
-  if (!ADJUSTMENT_KINDS.has(input.kind)) {
-    invalid(`Unknown adjustment kind ${input.kind}`);
-  }
-  checkAmount(input.amount, "An adjustment");
   const position =
     (db
       .select({ max: sql<number | null>`max(${r.receiptAdjustments.position})` })
@@ -213,7 +202,7 @@ const insertAdjustment = (
       position,
       kind: input.kind,
       amount: input.amount,
-      description: blankToNull(input.description),
+      description: textOrNull(input.description),
     })
     .run();
 };
@@ -227,17 +216,20 @@ const createResult = (book: Book, id: string, created: boolean) => {
   };
 };
 
+const receiptNamed = (db: Db, externalId: string) =>
+  db
+    .select({ id: r.receipts.id })
+    .from(r.receipts)
+    .where(eq(r.receipts.externalId, externalId))
+    .get()?.id;
+
 export const createReceipt = (book: Book, input: ReceiptInput) => {
   const { db } = book;
-  const externalId = blankToNull(input.externalId);
+  const externalId = textOrNull(input.externalId);
   if (externalId !== null) {
-    const existing = db
-      .select({ id: r.receipts.id })
-      .from(r.receipts)
-      .where(eq(r.receipts.externalId, externalId))
-      .get();
+    const existing = receiptNamed(db, externalId);
     if (existing !== undefined) {
-      return createResult(book, existing.id, false);
+      return createResult(book, existing, false);
     }
   }
   checkTotal(input.total);
@@ -247,9 +239,9 @@ export const createReceipt = (book: Book, input: ReceiptInput) => {
       id,
       payeeId: storeOf(db, input) ?? null,
       date: dayToInt(input.date),
-      time: blankToNull(input.time),
+      time: textOrNull(input.time),
       total: input.total,
-      notes: blankToNull(input.notes),
+      notes: textOrNull(input.notes),
       externalId,
       createdAt: nowMillis(),
     })
@@ -304,41 +296,25 @@ export const importReceipts = (book: Book, input: BookInput<"import_receipts">) 
 export const updateReceipt = (book: Book, input: BookInput<"update_receipt">) => {
   const { db } = book;
   receiptRow(book, input.id);
-  const change: Partial<typeof r.receipts.$inferInsert> = {};
-  const store = storeOf(db, input);
-  if (store !== undefined) {
-    change.payeeId = store;
-  }
-  if (input.date !== undefined) {
-    change.date = dayToInt(input.date);
-  }
-  if (input.time !== undefined) {
-    change.time = blankToNull(input.time);
-  }
+  const payeeId = storeOf(db, input);
   if (input.total !== undefined) {
     checkTotal(input.total);
-    change.total = input.total;
   }
-  if (input.notes !== undefined) {
-    change.notes = blankToNull(input.notes);
-  }
-  if (input.externalId !== undefined) {
-    const externalId = blankToNull(input.externalId);
-    if (externalId !== null) {
-      const other = db
-        .select({ id: r.receipts.id })
-        .from(r.receipts)
-        .where(eq(r.receipts.externalId, externalId))
-        .get();
-      if (other !== undefined && other.id !== input.id) {
-        invalid(`Receipt ${other.id} already has externalId ${externalId}`);
-      }
+  const externalId = givenText(input.externalId);
+  if (externalId !== undefined && externalId !== null) {
+    const other = receiptNamed(db, externalId);
+    if (other !== undefined && other !== input.id) {
+      invalid(`Receipt ${other} already has externalId ${externalId}`);
     }
-    change.externalId = externalId;
   }
-  if (Object.keys(change).length > 0) {
-    db.update(r.receipts).set(change).where(eq(r.receipts.id, input.id)).run();
-  }
+  changeRow(db, r.receipts, input.id, {
+    payeeId,
+    date: input.date === undefined ? undefined : dayToInt(input.date),
+    time: givenText(input.time),
+    total: input.total,
+    notes: givenText(input.notes),
+    externalId,
+  });
   return getReceipt(book, input.id);
 };
 
@@ -385,10 +361,12 @@ export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) 
       ? kept
       : { ...kept, lineTotal: input.lineTotal ?? row.lineTotal };
 
-  db.update(r.receiptLines)
-    .set(lineValues(db, receipt.payeeId, merged, `Line ${row.position}`))
-    .where(eq(r.receiptLines.id, row.id))
-    .run();
+  changeRow(
+    db,
+    r.receiptLines,
+    row.id,
+    lineValues(db, receipt.payeeId, merged, `Line ${row.position}`),
+  );
   return getReceipt(book, row.receiptId);
 };
 
@@ -436,24 +414,11 @@ const adjustmentRow = (db: Db, id: string) =>
 export const updateAdjustment = (book: Book, input: BookInput<"update_receipt_adjustment">) => {
   const { db } = book;
   const row = adjustmentRow(db, input.id);
-  const change: Partial<typeof r.receiptAdjustments.$inferInsert> = {};
-  if (input.kind !== undefined) {
-    if (!ADJUSTMENT_KINDS.has(input.kind)) {
-      invalid(`Unknown adjustment kind ${input.kind}`);
-    }
-    change.kind = input.kind;
-  }
-
-  if (input.amount !== undefined) {
-    checkAmount(input.amount, "An adjustment");
-    change.amount = input.amount;
-  }
-  if (input.description !== undefined) {
-    change.description = blankToNull(input.description);
-  }
-  if (Object.keys(change).length > 0) {
-    db.update(r.receiptAdjustments).set(change).where(eq(r.receiptAdjustments.id, row.id)).run();
-  }
+  changeRow(db, r.receiptAdjustments, row.id, {
+    kind: input.kind,
+    amount: input.amount,
+    description: givenText(input.description),
+  });
   return getReceipt(book, row.receiptId);
 };
 

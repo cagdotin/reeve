@@ -7,6 +7,7 @@ import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 const TaggedNote = rowReader(Schema.Struct({ id: Schema.String, notes: Schema.String }));
 
@@ -62,7 +63,7 @@ export const createTag = (book: Book, input: BookInput<"create_tag">): Tag => {
   };
 
   if (existing !== undefined) {
-    book.db.update(t.tags).set(values).where(eq(t.tags.id, existing.id)).run();
+    changeRow(book.db, t.tags, existing.id, values);
     return tagOf(book, existing.id);
   }
   const id = newId();
@@ -82,7 +83,7 @@ export const updateTag = (book: Book, input: BookInput<"update_tag">): Tag => {
       if (taken !== undefined) {
         invalid("A tag with that name already exists");
       }
-      book.db.update(t.tags).set({ tag: name }).where(eq(t.tags.id, input.id)).run();
+      changeRow(book.db, t.tags, input.id, { tag: name });
       const update = book.client.prepare("UPDATE transactions SET notes = ? WHERE id = ?");
       for (const { id, notes } of taggedNotes(book)) {
         const renamed = renameTagInNotes(notes, existing.tag, name);
@@ -93,9 +94,7 @@ export const updateTag = (book: Book, input: BookInput<"update_tag">): Tag => {
     }
   }
   const { color, description, hidden } = input;
-  if (color !== undefined || description !== undefined || hidden !== undefined) {
-    book.db.update(t.tags).set({ color, description, hidden }).where(eq(t.tags.id, input.id)).run();
-  }
+  changeRow(book.db, t.tags, input.id, { color, description, hidden });
   return tagOf(book, input.id);
 };
 

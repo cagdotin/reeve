@@ -45,6 +45,7 @@ import {
 } from "./store.ts";
 import type { RuleColumns } from "./store.ts";
 import { defined } from "../defined.ts";
+import { changeRow } from "../db/change.ts";
 
 const listRules = (book: Book, payee: string | undefined) => {
   const loaded = loadRules(book.db);
@@ -157,16 +158,10 @@ const writeBack = (book: Book, id: string, before: EntryDraft, after: EntryDraft
   if (JSON.stringify(before) === JSON.stringify(after)) {
     return false;
   }
-  const header: Partial<typeof t.transactions.$inferInsert> = {};
-  if (after.scheduleId !== before.scheduleId) {
-    header.scheduleId = after.scheduleId;
-  }
-  if (after.importedPayee !== before.importedPayee) {
-    header.importedPayee = after.importedPayee;
-  }
-  if (Object.keys(header).length > 0) {
-    db.update(t.transactions).set(header).where(eq(t.transactions.id, id)).run();
-  }
+  changeRow(db, t.transactions, id, {
+    scheduleId: after.scheduleId === before.scheduleId ? undefined : after.scheduleId,
+    importedPayee: after.importedPayee === before.importedPayee ? undefined : after.importedPayee,
+  });
   updateTransaction(book, transactionChange(book, id, before, after), { learn: false });
   return true;
 };

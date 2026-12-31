@@ -19,6 +19,7 @@ import type { ActionData, ConditionData, Stage } from "./rule.ts";
 import type { ConditionOptions } from "./condition.ts";
 import { idsIn, ruleValueOf } from "./value.ts";
 import { nowMillis } from "../clock.ts";
+import { changeRow } from "../db/change.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -293,15 +294,12 @@ export const insertRule = (db: Db, rule: RuleDefinition): RuleEntity => {
 export const updateRule = (db: Db, id: string, change: Partial<RuleColumns>): RuleEntity => {
   const next = { ...getRuleRow(db, id), ...change, id };
   validRule(next);
-  db.update(t.rules)
-    .set({
-      stage: next.stage,
-      conditionsOp: next.conditionsOp,
-      conditions: next.conditions,
-      actions: next.actions,
-    })
-    .where(eq(t.rules.id, id))
-    .run();
+  changeRow(db, t.rules, id, {
+    stage: next.stage,
+    conditionsOp: next.conditionsOp,
+    conditions: next.conditions,
+    actions: next.actions,
+  });
   return entityOf(getRuleRow(db, id));
 };
 

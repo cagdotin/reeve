@@ -1,6 +1,6 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -701,13 +701,6 @@ export const mergeTransactions = (
+@@ -656,13 +656,6 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
    );
    const counter = keep.postings.filter((posting) => posting.id !== kept.id);
    const takesCounter = counter.every((posting) => isUncategorized(db, posting));
@@ -11,11 +11,11 @@
 -  if (lost) {
 -    invalid("Merging would lose a reconciled posting: delete that transaction instead");
 -  }
-   db.update(t.transactions)
-     .set({
-       payeeId: keep.payeeId ?? drop.payeeId,
-@@ -719,15 +712,12 @@ export const mergeTransactions = (
-     .run();
+   changeRow(db, t.transactions, keep.id, {
+     payeeId: keep.payeeId ?? drop.payeeId,
+     notes: keep.notes ?? drop.notes,
+@@ -671,14 +664,11 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
+   });
  
    for (const posting of drop.postings) {
 -    const shared = posting.id === dropped.id;
@@ -24,11 +24,10 @@
 -      : keep.postings.find((each) => each.accountId === posting.accountId);
 +    const match = keep.postings.find((each) => each.accountId === posting.accountId);
      if (match !== undefined && (posting.cleared || posting.reconciled)) {
-       db.update(t.postings)
-         .set({
-           cleared: match.cleared || posting.cleared,
--          reconciled: match.reconciled || (shared && posting.reconciled),
-+          reconciled: match.reconciled || posting.reconciled,
-         })
-         .where(eq(t.postings.id, match.id))
-         .run();
+       changeRow(db, t.postings, match.id, {
+         cleared: match.cleared || posting.cleared,
+-        reconciled: match.reconciled || (shared && posting.reconciled),
++        reconciled: match.reconciled || posting.reconciled,
+       });
+     }
+   }

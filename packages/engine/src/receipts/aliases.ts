@@ -5,15 +5,14 @@ import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
+import { blankToNull } from "../ledger/text.ts";
 import * as r from "./schema.ts";
 import type { ProductAlias } from "./types.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 type AliasRow = typeof r.productAliases.$inferSelect;
-
-const blankToNull = (value: string | null | undefined) =>
-  value === undefined || value === null || value.trim() === "" ? null : value.trim();
 
 const aliasRows = (db: Db, where?: SQL) =>
   db
@@ -96,11 +95,11 @@ export const upsertAlias = (
     .get();
 
   if (existing !== undefined) {
-    const change: Partial<AliasRow> = { rejected: input.rejected, text: input.text.trim() };
-    if (input.packSize !== undefined) {
-      change.packSize = input.packSize;
-    }
-    db.update(r.productAliases).set(change).where(eq(r.productAliases.id, existing.id)).run();
+    changeRow(db, r.productAliases, existing.id, {
+      rejected: input.rejected,
+      text: input.text.trim(),
+      packSize: input.packSize,
+    });
     return getAlias(db, existing.id);
   }
   const id = newId();
@@ -227,10 +226,7 @@ export const moveAliases = (db: Db, from: readonly string[], to: string) => {
       db.delete(r.productAliases).where(eq(r.productAliases.id, alias.id)).run();
     } else {
       kept.add(scope);
-      db.update(r.productAliases)
-        .set({ productId: to })
-        .where(eq(r.productAliases.id, alias.id))
-        .run();
+      changeRow(db, r.productAliases, alias.id, { productId: to });
     }
   }
 };

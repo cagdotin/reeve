@@ -8,8 +8,9 @@ import { reorder } from "./accounts.ts";
 import { dropFromRules, moveInRules } from "./rule-references.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
-import { blankToNull } from "./text.ts";
+import { blankToNull, givenText } from "./text.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 type GroupRow = typeof t.categoryGroups.$inferSelect;
 
@@ -108,7 +109,7 @@ export const createCategoryGroup = (
       name: input.name.trim(),
       isIncome: input.isIncome ?? false,
       sortOrder: max + 1,
-      description: blankToNull(input.description ?? null),
+      description: blankToNull(input.description),
     })
     .run();
   return findGroup(book, id);
@@ -119,19 +120,11 @@ export const updateCategoryGroup = (
   input: BookInput<"update_category_group">,
 ): CategoryGroup => {
   groupRow(book.db, input.id);
-  const change: Partial<GroupRow> = {};
-  if (input.name !== undefined) {
-    change.name = input.name.trim();
-  }
-  if (input.hidden !== undefined) {
-    change.hidden = input.hidden;
-  }
-  if (input.description !== undefined) {
-    change.description = blankToNull(input.description);
-  }
-  if (Object.keys(change).length > 0) {
-    book.db.update(t.categoryGroups).set(change).where(eq(t.categoryGroups.id, input.id)).run();
-  }
+  changeRow(book.db, t.categoryGroups, input.id, {
+    name: input.name?.trim(),
+    hidden: input.hidden,
+    description: givenText(input.description),
+  });
   return findGroup(book, input.id);
 };
 
@@ -142,11 +135,7 @@ export const moveCategoryGroup = (
   groupRow(book.db, input.id);
   const ids = listCategories(book).map((group) => group.id);
   for (const [index, id] of reorder(ids, input.id, input.before).entries()) {
-    book.db
-      .update(t.categoryGroups)
-      .set({ sortOrder: index + 1 })
-      .where(eq(t.categoryGroups.id, id))
-      .run();
+    changeRow(book.db, t.categoryGroups, id, { sortOrder: index + 1 });
   }
   return listCategories(book);
 };
@@ -214,10 +203,7 @@ export const deleteCategoryGroup = (book: Book, input: BookInput<"delete_categor
 
 const renumber = (db: Db, ids: readonly string[]) => {
   for (const [index, id] of ids.entries()) {
-    db.update(t.accounts)
-      .set({ sortOrder: index + 1 })
-      .where(eq(t.accounts.id, id))
-      .run();
+    changeRow(db, t.accounts, id, { sortOrder: index + 1 });
   }
 };
 
@@ -306,7 +292,7 @@ export const createCategory = (book: Book, input: BookInput<"create_category">):
       type: group.isIncome ? "income" : "expense",
       groupId: group.id,
       parentId: parent?.id ?? null,
-      description: blankToNull(input.description ?? null),
+      description: blankToNull(input.description),
       createdAt: nowMillis(),
     })
     .run();
@@ -316,19 +302,11 @@ export const createCategory = (book: Book, input: BookInput<"create_category">):
 
 export const updateCategory = (book: Book, input: BookInput<"update_category">): Category => {
   categoryRow(book.db, input.id);
-  const change: Partial<AccountRow> = {};
-  if (input.name !== undefined) {
-    change.name = input.name.trim();
-  }
-  if (input.hidden !== undefined) {
-    change.hidden = input.hidden;
-  }
-  if (input.description !== undefined) {
-    change.description = blankToNull(input.description);
-  }
-  if (Object.keys(change).length > 0) {
-    book.db.update(t.accounts).set(change).where(eq(t.accounts.id, input.id)).run();
-  }
+  changeRow(book.db, t.accounts, input.id, {
+    name: input.name?.trim(),
+    hidden: input.hidden,
+    description: givenText(input.description),
+  });
   return toCategory(categoryRow(book.db, input.id), notesOf(book.db));
 };
 
@@ -373,11 +351,7 @@ export const moveCategory = (book: Book, input: BookInput<"move_category">): Cat
     tooDeep(maxDepth(book));
   }
   const formerSiblings = siblingIds(book.db, defined(category.groupId), category.parentId);
-  book.db
-    .update(t.accounts)
-    .set({ parentId: parent?.id ?? null })
-    .where(eq(t.accounts.id, category.id))
-    .run();
+  changeRow(book.db, t.accounts, category.id, { parentId: parent?.id ?? null });
 
   if (group.id !== category.groupId) {
     book.db

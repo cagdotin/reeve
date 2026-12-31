@@ -16,6 +16,7 @@ import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { addEntry, getTransaction } from "../ledger/transactions.ts";
 import { payeeIdFor } from "../ledger/payees.ts";
+import { blankToNull, givenText } from "../ledger/text.ts";
 import { readableItems, readRule } from "../rules/store.ts";
 import type { StoredAction, StoredCondition, StoredRule } from "../rules/types.ts";
 import { ruleValueOf } from "../rules/value.ts";
@@ -45,6 +46,7 @@ import type { StoredAmount, TypedCondition } from "./status.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 type ScheduleRow = typeof t.schedules.$inferSelect;
 
@@ -251,11 +253,6 @@ export const listSchedules = (book: Book, input: BookInput<"list_schedules">): S
 export const getSchedule = (book: Book, input: BookInput<"get_schedule">): Schedule =>
   toSchedule(book.db, loadById(book.db, input.id), upcomingOf(input.upcomingLength));
 
-const normalizeName = (name: string | null | undefined) => {
-  const trimmed = name?.trim();
-  return trimmed === undefined || trimmed === "" ? null : trimmed;
-};
-
 const nameTaken = (db: Db, name: string, scheduleId: string | null) => {
   const found = db
     .select({ id: t.schedules.id })
@@ -284,13 +281,6 @@ const insertRule = (
   return id;
 };
 
-const writeNextDate = (db: Db, id: string, nextDate: string | null) =>
-  db
-    .update(t.schedules)
-    .set({ nextDate: nextDate === null ? null : dayToInt(nextDate) })
-    .where(eq(t.schedules.id, id))
-    .run();
-
 export const createScheduleRow = (
   db: Db,
   input: {
@@ -311,7 +301,7 @@ export const createScheduleRow = (
     return invalid("Date is required");
   }
   const dateValue = { op: dateCond.op, value: dateCond.value };
-  const name = normalizeName(input.name);
+  const name = blankToNull(input.name);
   if (name !== null && nameTaken(db, name, id)) {
     invalid("Cannot create schedules with the same name");
   }
@@ -345,7 +335,7 @@ const fixRuleForSchedule = (db: Db, id: string, today: string): string => {
     ],
     [{ op: "link-schedule", value: id }],
   );
-  db.update(t.schedules).set({ ruleId }).where(eq(t.schedules.id, id)).run();
+  changeRow(db, t.schedules, id, { ruleId });
   db.delete(t.rules).where(eq(t.rules.id, row.ruleId)).run();
   return ruleId;
 };
@@ -372,7 +362,7 @@ export const setNextDate = (
   const next =
     input.advance === true ? dateAfter(date, schedule.nextDate) : getNextDateFrom(date, today);
   if (next !== null && next !== schedule.nextDate) {
-    writeNextDate(db, input.id, next);
+    changeRow(db, t.schedules, input.id, { nextDate: dayToInt(next) });
   }
 };
 
@@ -426,10 +416,7 @@ const updateScheduleRule = (
       ? rule.actions
       : [...input.actions, { op: "link-schedule" as const, value: input.id }];
   const actions = updateActions(conditions, baseActions) ?? baseActions;
-  db.update(t.rules)
-    .set({ conditions: [...conditions], actions: [...actions] })
-    .where(eq(t.rules.id, rule.id))
-    .run();
+  changeRow(db, t.rules, rule.id, { conditions: [...conditions], actions: [...actions] });
   if (input.resetNextDate === true || movesNextDate(rule.conditions, conditions)) {
     setNextDate(db, { id: input.id, conditions }, today);
   }
@@ -437,27 +424,20 @@ const updateScheduleRule = (
 
 export const updateScheduleRow = (db: Db, input: ScheduleChange, today: string = currentDay()) => {
   const row = scheduleRow(db, input.id);
-  const change: Partial<typeof t.schedules.$inferInsert> = {};
-  if (input.name !== undefined) {
-    change.name = normalizeName(input.name);
-    if (change.name !== null && nameTaken(db, change.name, input.id)) {
-      invalid("Cannot update schedules with the same name");
-    }
-  }
-  if (input.postsTransaction !== undefined) {
-    change.postsTransaction = input.postsTransaction;
-  }
-  if (input.completed !== undefined) {
-    change.completed = input.completed;
+  const name = givenText(input.name);
+  if (name !== undefined && name !== null && nameTaken(db, name, input.id)) {
+    invalid("Cannot update schedules with the same name");
   }
   if (input.conditions !== undefined || input.actions !== undefined) {
     updateScheduleRule(db, row, input, today);
   } else if (input.resetNextDate === true) {
     setNextDate(db, { id: input.id }, today);
   }
-  if (Object.keys(change).length > 0) {
-    db.update(t.schedules).set(change).where(eq(t.schedules.id, input.id)).run();
-  }
+  changeRow(db, t.schedules, input.id, {
+    name,
+    postsTransaction: input.postsTransaction,
+    completed: input.completed,
+  });
 };
 
 export const deleteSchedule = (book: Book, id: string) => {
@@ -892,7 +872,7 @@ export const updateSchedule = (book: Book, input: BookInput<"update_schedule">):
 
   if (cleared.length !== current.conditions.length) {
     editableRule(current.row, defined(ruleRow(db, current.row.ruleId)));
-    db.update(t.rules).set({ conditions: cleared }).where(eq(t.rules.id, current.row.ruleId)).run();
+    changeRow(db, t.rules, current.row.ruleId, { conditions: cleared });
   }
 
   updateScheduleRow(db, {

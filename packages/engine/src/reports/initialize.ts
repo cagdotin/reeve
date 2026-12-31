@@ -21,6 +21,7 @@ import {
   reportLabels,
   validateConfig,
 } from "./widget-config.ts";
+import { changeRow } from "../db/change.ts";
 
 const StoredReports = rowReader(Schema.Struct({ id: Schema.String, definition: Schema.String }));
 
@@ -157,7 +158,7 @@ const migrateWidget = (book: Book, widget: StoredWidget) => {
   }
   const migrated = migratedWidget(book, widget, recordOf(raw));
   if (migrated !== undefined) {
-    book.db.update(t.widgets).set(migrated).where(eq(t.widgets.id, widget.id)).run();
+    changeRow(book.db, t.widgets, widget.id, migrated);
   }
 };
 

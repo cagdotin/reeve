@@ -33,6 +33,7 @@ import { bankConnections, bankLinks } from "./schema.ts";
 import { defined } from "../defined.ts";
 import { nowMillis, isoOfMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { changeRow } from "../db/change.ts";
 
 export const FETCHES_PER_DAY = 4;
 
@@ -101,11 +102,7 @@ const claim = (book: Book, account: string, force: boolean, now: number): Claim 
     connection.status !== "active" ||
     (connection.validUntil !== null && connection.validUntil <= now)
   ) {
-    book.db
-      .update(bankConnections)
-      .set({ status: "expired" })
-      .where(eq(bankConnections.id, connection.id))
-      .run();
+    changeRow(book.db, bankConnections, connection.id, { status: "expired" });
     return refuse(book, link, "reauth_required", `The consent at ${connection.aspspName} ended`);
   }
   if (link.syncStartedAt !== null && now - link.syncStartedAt < CLAIM_MS) {
@@ -307,11 +304,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       });
 
       if (status === "reauth_required") {
-        book.db
-          .update(bankConnections)
-          .set({ status: "expired" })
-          .where(eq(bankConnections.id, link.connectionId))
-          .run();
+        changeRow(book.db, bankConnections, link.connectionId, { status: "expired" });
       }
     });
     return untouched(link, status, error.message);
