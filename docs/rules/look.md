@@ -16,8 +16,8 @@ Fey's: near black with a faint cool tint.
   never `bg-muted`.
 
 Enforced by: `packages/ui/test/tokens.test.ts` (surfaces neutral, text readable on every
-surface, composited over the page), `packages/e2e/test/page-looks.e2e.ts` (every word on every page
-reads at 4.5:1 in both themes), `packages/e2e/test/theme.e2e.ts`
+surface, composited over the page), `packages/e2e/test/page-looks*.e2e.ts` (the words on every page
+read at 4.5:1, in both themes on a computer and in dark on a phone), `packages/e2e/test/theme.e2e.ts`
 
 ## Surfaces stay neutral; color only says something
 

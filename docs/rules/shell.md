@@ -117,8 +117,8 @@ one `<main>`. `ReportShell` is `Page` plus a report's controls.
   overrides. Not a title or actions kept in `routes.ts` either: both depend on what the page has read.
 
 Enforced by: `apps/web/src/shell/pages.test.ts` (every page goes through `Page` or `ReportShell`, none draws
-`main`), `oxlint.config.ts` (a `*Page.ts` imports neither the spinner nor `scroll-area`), `packages/e2e/test/page-looks.e2e.ts` (exactly one `main`, same
-content width, no padding added inside it), `packages/e2e/test/page.e2e.ts`
+`main`), `oxlint.config.ts` (a `*Page.ts` imports neither the spinner nor `scroll-area`), `packages/e2e/test/page-looks*.e2e.ts` (exactly one `main`, same
+content width, no padding on the wrappers around a `column` page's first content; it follows first children only), `packages/e2e/test/page.e2e.ts`
 
 ## A page has one scroller
 
@@ -128,7 +128,7 @@ sheets) scroll themselves, and a wide table or code block scrolls sideways throu
 
 What sticks uses `top-(--sticky-top)`, which clears a phone's tabs (0 elsewhere).
 
-Enforced by: `packages/e2e/test/page-looks.e2e.ts` (one scroller and no scroll bar on every page
+Enforced by: `packages/e2e/test/page-looks*.e2e.ts` (one scroller and no scroll bar on every page
 at both widths), `packages/e2e/test/findability.e2e.ts` (the page scrolls under the header), `oxlint.config.ts` (no `scroll-area` in a `*Page.ts`)
 
 ## Settings and Docs replace the sidebar with their own list
