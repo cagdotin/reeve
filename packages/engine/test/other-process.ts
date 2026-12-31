@@ -18,6 +18,8 @@ const OPENS = 40;
 
 const NEW_BOOKS = 20;
 
+const NEW_BOOK_OPENERS = 3;
+
 const UNDOERS = 3;
 
 const TOGETHER = 2;
@@ -64,18 +66,6 @@ const openAgainAndAgain = () => {
   return failed;
 };
 
-const openNewBooks = () => {
-  let failed = 0;
-  for (let n = 0; n < NEW_BOOKS; n += 1) {
-    try {
-      openDatabase(`${file}-${n}`).close();
-    } catch {
-      failed += 1;
-    }
-  }
-  return failed;
-};
-
 const waitForTheOthers = (at: string, processes: number) => {
   const started = `${at}.started`;
   mkdirSync(started, { recursive: true });
@@ -84,6 +74,19 @@ const waitForTheOthers = (at: string, processes: number) => {
   while (found < processes) {
     found = readdirSync(started).length;
   }
+};
+
+const openNewBooks = () => {
+  let failed = 0;
+  for (let n = 0; n < NEW_BOOKS; n += 1) {
+    waitForTheOthers(`${file}-${n}`, NEW_BOOK_OPENERS);
+    try {
+      openDatabase(`${file}-${n}`).close();
+    } catch {
+      failed += 1;
+    }
+  }
+  return failed;
 };
 
 const addPayeesToEveryBook = () =>

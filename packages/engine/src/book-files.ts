@@ -15,7 +15,7 @@ import {
 import { DatabaseSync } from "node:sqlite";
 import { newId } from "./book.ts";
 import { isoOfMillis, nowMillis } from "./clock.ts";
-import { openDatabase } from "./db/open.ts";
+import { isBusy, openDatabase } from "./db/open.ts";
 import { writeFileAtomic } from "./home.ts";
 
 const statOf = (file: string) => statSync(file, { bigint: true, throwIfNoEntry: false });
@@ -26,8 +26,6 @@ export const fileIdentity = (file: string): string | null => {
 };
 
 const LOCK_WAIT_MS = 10_000;
-
-const BUSY = 5;
 
 export const whileLocked = <A>(file: string, run: () => A, wait = LOCK_WAIT_MS): A => {
   const path = `${file}-opened.lock`;
@@ -43,7 +41,7 @@ export const whileLocked = <A>(file: string, run: () => A, wait = LOCK_WAIT_MS):
         if (wasDeleted()) {
           continue;
         }
-        if (Predicate.hasProperty(error, "errcode") && error.errcode === BUSY) {
+        if (isBusy(error)) {
           throw new Error(
             `another reeve process has been opening or deleting ${file} for ${wait / 1000} s. Try again, or stop that process`,
             { cause: error },
