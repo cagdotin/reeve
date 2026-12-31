@@ -133,6 +133,11 @@ Enforced by: `packages/engine/test/transaction-rules.test.ts`,
   was its last action. Undo brings payee and rules back.
 - A payee a schedule's rule names cannot be deleted, completed schedules included: change the
   schedule's payee first.
+- A name finds one payee whatever its case, in every alphabet (`payeeNamed`, the only lookup). A
+  payee spelled exactly so wins, then the oldest one that differs only in case. Accents differ: ä
+  is not a.
+- Payees already doubled by case stay apart, each with its transactions, until the person merges
+  them. Each can still be saved under its own name.
 - `update_payee` refuses a name another payee has, ignoring case. An agent calls `merge_payees`;
   the page offers to merge.
 - Payees have a `description`, as categories do.

@@ -17,6 +17,12 @@ export const writeOlderRule = (file: string, rule: string, actions: readonly unk
   client.close();
 };
 
+export const writeDoubledPayee = (file: string, id: string, name: string) => {
+  const client = new DatabaseSync(file);
+  client.prepare("INSERT INTO payees (id, name) VALUES (?, ?)").run(id, name);
+  client.close();
+};
+
 export const present = <A>(value: A): NonNullable<A> => {
   assert.exists(value);
   return value;
