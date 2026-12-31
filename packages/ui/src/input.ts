@@ -1,6 +1,7 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cn } from "./cn.ts";
+import { onceLeft } from "./leaving.ts";
 import { SelectOnFocus } from "./select-on-focus.ts";
 
 export const inputFrameClass = (className?: string) =>
@@ -87,7 +88,8 @@ export const TextInput = <M>(h: Html.H<M>, options: TextInputOptions<M>) => {
     .disabled(options.disabled === true)
     .value(options.value)
     .on("input", ({ value }) => options.onUpdate(value));
-  const left = options.onLeave === undefined ? control : control.on("blur", options.onLeave);
+  const left =
+    options.onLeave === undefined ? control : control.on("blur", onceLeft(options.onLeave));
   return Input(
     h,
     options.selectsOnFocus === true ? left.onMount(SelectOnFocus()) : left,

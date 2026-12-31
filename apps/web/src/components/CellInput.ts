@@ -3,6 +3,7 @@ import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { cellClass } from "@reeve/ui/input";
+import { onceLeft } from "@reeve/ui/leaving";
 
 const CellInputMessage = UiSchema.TaggedEnum({
   FocusedCell: {},
@@ -38,6 +39,9 @@ export const CellInput = Html.component({
   init: () => null,
   update: {
     FocusedCell: ($) => {
+      if ($.model !== null) {
+        return $.model;
+      }
       const { value } = $.props;
       return $.set({ draft: value, opened: value }).run(
         HtmlCommand.Select.make({ ref: Cell }).pipe(Command.asNoop),
@@ -73,7 +77,7 @@ export const CellInput = Html.component({
       .value(model?.draft ?? value)
       .on("focus", CellInputMessage.FocusedCell())
       .on("input", (input) => CellInputMessage.UpdatedDraft({ text: input.value }))
-      .on("blur", CellInputMessage.LeftCell())
+      .on("blur", onceLeft(CellInputMessage.LeftCell()))
       .on("keydown", ({ key }) => {
         if (key === "Enter") {
           return CellInputMessage.PressedEnter();

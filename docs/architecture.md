@@ -30,7 +30,7 @@ flowchart LR
   that does not answer, is reported instead
   ([boundaries rules](rules/boundaries.md)).
 - The desktop app attaches to the server `server.json` names, or spawns one as a child, restarts it
-  when it crashes, and loads the web app from the server's origin. Quitting stops the child; an
+  when it crashes, says so when it stops answering, and loads the web app from the server's origin. Quitting stops the child; an
   attached server keeps running
   ([scope rules](rules/scope.md)).
 - The web app calls operations by name over HTTP and refreshes a book's queries when the change

@@ -29,7 +29,7 @@ export const problemPage = (problem: Problem): string => {
   <h1>${escape(problem.title)}</h1>
   <p>${escape(lead)}</p>
   ${log.length > 0 ? `<pre>${escape(log.join("\n"))}</pre>` : ""}
-  <nav><a class="primary" href="${ANSWERS.retry}">Try Again</a><a href="${ANSWERS.quit}">Quit</a></nav>
+  <nav>${problem.retry === null ? "" : `<a class="primary" href="${ANSWERS.retry}">${problem.retry}</a>`}<a href="${ANSWERS.quit}">Quit</a></nav>
 </main></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 };

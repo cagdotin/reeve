@@ -72,11 +72,29 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
 - A child that exits, or does not listen within 20 s, is replaced after a backoff from 0.5 s,
   doubling. One that ran 30 s counts as healthy. After five failures in a row the window shows "The
   reeve server keeps stopping" with the child's last stderr lines.
+- A child the system cannot spawn (a missing binary, no permission) is not retried: the window says
+  so at once, with the system's reason.
+- The app asks its server for `/api/health` every 5 s, attached or child (`apps/desktop/src/silence.ts`).
+  After 24 misses in a row, two minutes, the window says "The reeve server does not answer". When the
+  server answers again, the message goes away by itself.
+  - Nothing outside the process tells a busy server from a hung one: the engine is synchronous, so a
+    long write answers nobody (rules on 20,000 rows once took 82 s), and a wait for a lock uses no CPU
+    either. So the app never stops a silent server by itself.
+  - For its own child the page offers Restart Server, which ends the job the server is doing. For an
+    attached server it names the pid and offers only Quit.
+  - Keep the wait well above the longest job known.
 - The window loads the web app from the server's own origin, so every request is same-origin. In
   development it loads Vite (`REEVE_DEV_URL`).
-- Show a problem as a page in the window, never a native dialog. Replace or stop nothing without
-  the person.
-- Quitting stops the child the app spawned (SIGTERM, then SIGKILL after 5 s). An attached server
+- Show a problem in a view over the window's page (`apps/desktop/src/problem-view.ts`), never a
+  native dialog and never in place of the page: what the person typed is still there when the server
+  answers, or after Restart Server. Replace or stop nothing without the person.
+  - The message takes the keyboard only while reeve is the active app, and otherwise when the person
+    comes back to the window. History's Back and Forward do nothing under it.
+- A page loads again only when its server's address changed or its last load failed. If it holds
+  unsaved edits the person is asked, and a refused load leaves the page as it is.
+- Quitting asks every window first. Once all have closed (`will-quit`, `apps/desktop/src/quit.ts`),
+  it stops the child the app spawned (SIGTERM, then SIGKILL after 5 s). "Keep editing" cancels the
+  quit and leaves the server running. An attached server
   keeps running.
 - The app ships the `reeve` CLI; installed in an Applications folder, it links `~/.local/bin/reeve`
   to it when no working `reeve` is there (`apps/desktop/src/cli-link.ts`).
@@ -86,4 +104,6 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
 The app runs bundles, not the TypeScript sources the tests run, so a bundle that loads a module it
 does not carry would only fail in the app.
 
-Enforced by: `scripts/check-desktop.ts` (the last step of `pnpm check`)
+Enforced by: `apps/desktop/src/backend.test.ts`, `apps/desktop/src/silence.test.ts`,
+`apps/desktop/src/quit.test.ts`, `scripts/check-desktop.ts` (the last step of
+`pnpm check`)
