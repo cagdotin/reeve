@@ -347,8 +347,24 @@ the repeats above do.
 
 ## Nightly
 
-`.github/workflows/nightly.yml` runs `pnpm test:properties` every night at a random seed, and prints the seed first. It
-also runs `pnpm benchmark:properties` and `pnpm test:e2e`. It does not run mutation. The workflow has not run on GitHub yet.
+`.github/workflows/nightly.yml` runs four jobs every night on `master`:
+
+| Job          | Runs                                                                | Proves                                             |
+| ------------ | ------------------------------------------------------------------- | -------------------------------------------------- |
+| `properties` | `pnpm test:properties` at a random seed, which it prints first      | The properties hold at 2,000 runs                  |
+| `known-bugs` | `pnpm benchmark:properties`                                         | The suite still catches every known bug            |
+| `browser`    | `pnpm test:e2e`                                                     | The browser tests pass on Linux                    |
+| `desktop`    | `pnpm check:desktop`, on Linux: it needs neither Electron nor a Mac | The bundles are complete, and server and CLI start |
+
+It does not run mutation, nor `pnpm package`, which needs a Mac.
+
+**A failure is reported** in one GitHub issue, "The nightly run fails", assigned to the owner. The `report` job opens it
+with each failed job's seed, rule and counterexample, or the end of its log. The next failure is a comment on it while it
+is open. Close it when the causes are fixed: a green night does not, as another seed may pass by luck. Only that job may
+write, and only to issues.
+
+A run started by hand is not reported unless asked: `gh workflow run nightly.yml -f report=true`. To replay a seed at full
+length without using this machine: `gh workflow run nightly.yml --ref <branch> -f seed=<seed>`.
 
 Long runs find what the 75 runs of `pnpm test` do not. `REEVE_PROPERTY_SEED=734219 pnpm test:properties` broke rule 7 at
 run 1440 on `6d9675b`: a merge took a cleared mark off the line it replaced. The same seed then passed after the REE-58
@@ -368,5 +384,5 @@ The epic is REE-55 on the board.
 3. **Round trips and pure functions (REE-58).** Done. They found eleven bugs, in decision
    [ledger rules](rules/ledger.md).
 4. **Mutation score (REE-59).** Done. Stryker on the ledger, `rules.ts` and `receipts.ts`, run by hand, and a nightly
-   job for long property runs, which has not run on GitHub yet.
+   job for long property runs.
 5. **Close the gaps the mutation run found (REE-67).** Then run `pnpm test:mutation` again and record the score.
