@@ -108,9 +108,6 @@ export const BooksSettings = BooksSettingsDefinition.make({
             "Its file is removed with every account, transaction and budget in it. This cannot be undone.",
           onClose: BooksSettingsMessage.ClosedDelete(),
           footer: [
-            Button(h, { variant: "ghost" })
-              .on("click", BooksSettingsMessage.ClosedDelete())
-              .children("Cancel"),
             Button(h, { variant: "destructive", loading: h.isRunning(DeleteBook) })
               .on("click", () =>
                 deleting === null

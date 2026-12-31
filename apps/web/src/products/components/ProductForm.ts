@@ -6,7 +6,6 @@ import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ItemCategory, Product, ReceiptUnit } from "@reeve/contract/catalog";
 import { isUnit } from "@reeve/contract/receipts";
-import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
@@ -179,9 +178,7 @@ export const EditProductDialog = Html.component({
           ),
         ),
       ],
-      footer: [
-        Button(h, { variant: "ghost" }).on("click", ProductFormMessage.Closed()).children("Done"),
-      ],
+      leave: "Done",
     });
   },
 });

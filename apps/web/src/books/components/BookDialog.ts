@@ -104,7 +104,6 @@ export const BookDialog = Html.component({
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", BookDialogMessage.Closed()).children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: model.name.trim() === "",

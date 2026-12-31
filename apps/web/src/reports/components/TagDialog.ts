@@ -163,10 +163,7 @@ export const TagDialog = Html.component({
             TagChip(h, { name: name === "" ? "tag" : name, color: draft.color }),
           ),
       ],
-      footer: [
-        Button(h, { variant: "ghost" }).on("click", TagDialogMessage.Closed()).children("Cancel"),
-        Button(h, { type: "submit", disabled: name === "" }).children("Save"),
-      ],
+      footer: [Button(h, { type: "submit", disabled: name === "" }).children("Save")],
     });
   },
 });

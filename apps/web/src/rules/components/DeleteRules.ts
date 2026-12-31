@@ -66,7 +66,6 @@ export const DeleteRules = Html.component({
       ),
       onClose: DeleteRulesMessage.Closed(),
       footer: [
-        Button(h, { variant: "ghost" }).on("click", DeleteRulesMessage.Closed()).children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: ids.length === 0,

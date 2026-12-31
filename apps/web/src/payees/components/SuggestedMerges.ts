@@ -71,11 +71,7 @@ export const SuggestedMerges = Html.component({
                 ],
           ),
         ],
-        footer: [
-          Button(h, { variant: "ghost" })
-            .on("click", SuggestedMergesMessage.Closed())
-            .children("Done"),
-        ],
+        leave: "Done",
       }),
     );
   },

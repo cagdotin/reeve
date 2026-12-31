@@ -129,7 +129,6 @@ export const NewReceiptDialog = Html.component({
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", NewReceiptMessage.Closed()).children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: !payable,

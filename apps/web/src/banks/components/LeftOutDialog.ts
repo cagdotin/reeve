@@ -73,11 +73,7 @@ export const LeftOutDialog = Html.component({
             ),
         ),
       ],
-      footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", LeftOutDialogMessage.Closed())
-          .children("Close"),
-      ],
+      leave: "Close",
     });
   },
 });

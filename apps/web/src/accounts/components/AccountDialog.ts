@@ -132,9 +132,6 @@ export const AccountDialog = Html.component({
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", AccountDialogMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: model.name.trim() === "" || unreadable,

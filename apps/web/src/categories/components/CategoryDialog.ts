@@ -149,9 +149,6 @@ export const CategoryDialog = Html.component({
             ),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", CategoryDialogMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           type: "submit",
           variant: deleting ? "destructive" : "default",

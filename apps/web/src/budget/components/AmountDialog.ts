@@ -105,9 +105,6 @@ export const AmountDialog = Html.component({
             ),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", AmountDialogMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: amountWrite(request, { amount, category: model.category }) === null,

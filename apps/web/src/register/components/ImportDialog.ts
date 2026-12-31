@@ -284,9 +284,6 @@ export const ImportDialog = ImportDialogDefinition.make({
             ),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", ImportDialogMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           disabled: count === 0,
           loading: h.isRunning(ImportTransactions),

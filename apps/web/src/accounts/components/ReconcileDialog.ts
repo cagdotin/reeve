@@ -95,12 +95,7 @@ export const ReconcileDialog = Html.component({
               "Add an adjustment transaction for the difference",
             ),
       ],
-      footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", ReconcileDialogMessage.Closed())
-          .children("Cancel"),
-        Button(h, { type: "submit", disabled: !ready }).children("Reconcile"),
-      ],
+      footer: [Button(h, { type: "submit", disabled: !ready }).children("Reconcile")],
     });
   },
 });

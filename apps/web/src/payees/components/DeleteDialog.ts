@@ -46,9 +46,6 @@ export const DeleteDialog = Html.component({
       description: consequence,
       onClose: DeleteDialogMessage.Closed(),
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteDialogMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: blocked,

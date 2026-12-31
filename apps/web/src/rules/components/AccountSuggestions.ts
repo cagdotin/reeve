@@ -61,11 +61,7 @@ export const AccountSuggestions = Html.component({
             SuggestedAccount(h, { key: suggestion.accountNumber, props: { suggestion } }),
           ),
         ],
-        footer: [
-          Button(h, { variant: "ghost" })
-            .on("click", AccountSuggestionsMessage.Closed())
-            .children("Done"),
-        ],
+        leave: "Done",
       }),
     );
   },

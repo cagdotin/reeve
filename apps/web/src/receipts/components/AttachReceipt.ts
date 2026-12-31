@@ -132,6 +132,7 @@ export const AttachReceipt = Html.component({
               ),
           ),
       ],
+      leave: null,
       footer: [
         Button(h, { variant: "outline" })
           .on("click", AttachReceiptMessage.ClickedNew())

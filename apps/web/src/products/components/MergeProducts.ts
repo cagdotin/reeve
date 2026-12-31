@@ -116,9 +116,6 @@ export const MergeProductsDialog = Html.component({
           : null,
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", MergeProductsMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: target === null,

@@ -52,9 +52,6 @@ export const NameDialog = Html.component({
           onUpdate: (name) => NameDialogMessage.UpdatedName({ name }),
         }),
       ],
-      footer: [
-        Button(h, { variant: "ghost" }).on("click", NameDialogMessage.Closed()).children("Cancel"),
-        Button(h, { type: "submit" }).children("Save"),
-      ],
+      footer: [Button(h, { type: "submit" }).children("Save")],
     }),
 });

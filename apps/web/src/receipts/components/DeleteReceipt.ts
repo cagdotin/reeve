@@ -48,9 +48,6 @@ export const DeleteReceiptDialog = Html.component({
         .children(deleteConsequences(target).map((line) => h.span.key(line).children(line))),
       onClose: DeleteReceiptMessage.Closed(),
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteReceiptMessage.Closed())
-          .children("Cancel"),
         Button(h, { variant: "destructive", loading: h.isRunning(DeleteReceipt) })
           .on("click", DeleteReceiptMessage.ClickedDelete())
           .children("Delete receipt"),

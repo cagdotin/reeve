@@ -159,7 +159,6 @@ export const DashboardActions = Html.component({
         description,
         onClose: close,
         footer: [
-          Button(h, { variant: "ghost" }).on("click", close).children("Cancel"),
           Button(h, { variant: "destructive" })
             .on("click", DashboardActionsMessage.ClickedConfirm())
             .children(action),

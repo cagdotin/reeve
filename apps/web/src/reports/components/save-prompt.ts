@@ -30,7 +30,6 @@ export const SavePrompt = <M>(h: Html.H<M>, options: SavePromptOptions<M>) =>
         ),
     ],
     footer: [
-      Button(h, { variant: "ghost" }).on("click", options.onClose).children("Cancel"),
       Button(h, { variant: "outline" })
         .on("click", options.onSaveAs)
         .children("Save as new report"),

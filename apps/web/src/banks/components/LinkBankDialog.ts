@@ -82,10 +82,6 @@ const DIALOG = {
   onClose: CLOSED,
 } as const;
 
-const cancel = LinkBankDialogDefinition.fragment((h, label: string) =>
-  Button(h, { variant: "ghost" }).on("click", LinkBankDialogMessage.Closed()).children(label),
-);
-
 const chooseBank = LinkBankDialogDefinition.fragment((h, { country, filter }: Choosing) => {
   const { banks } = h.queries;
   const wanted = filter.trim().toLowerCase();
@@ -161,7 +157,6 @@ const approve = LinkBankDialogDefinition.fragment((h, { address, bank, url }: Ap
       ),
     ],
     footer: [
-      cancel(h, "Cancel"),
       Button(h, {
         type: "submit",
         disabled: address.trim() === "" || h.isRunning(CompleteBankLink),
@@ -196,8 +191,8 @@ const mapAccounts = LinkBankDialogDefinition.fragment((h, { choices, connection 
         },
       }),
     ),
+    leave: "Done",
     footer: [
-      cancel(h, "Done"),
       Button(h, {
         type: "submit",
         disabled: requests.length === 0 || h.isRunning(LinkAccounts),

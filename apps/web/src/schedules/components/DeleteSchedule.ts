@@ -42,9 +42,6 @@ export const DeleteSchedule = Html.component({
       description: deletionText(h.props.schedule),
       onClose: DeleteScheduleMessage.Closed(),
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteScheduleMessage.Closed())
-          .children("Cancel"),
         Button(h, { variant: "destructive", loading: h.isRunning(DeleteScheduleCommand) })
           .on("click", DeleteScheduleMessage.ClickedDelete())
           .children("Delete"),

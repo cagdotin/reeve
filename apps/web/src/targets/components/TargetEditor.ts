@@ -525,6 +525,7 @@ export const TargetEditor = TargetEditorDefinition.make({
           class: "max-w-xl",
           panelClass: "grid gap-4",
           children: [body],
+          leave: null,
           footer: [h.div.class("contents").children(footer)],
         });
   },

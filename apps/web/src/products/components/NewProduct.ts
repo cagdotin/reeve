@@ -81,7 +81,6 @@ export const NewProductDialog = Html.component({
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", NewProductMessage.Closed()).children("Cancel"),
         Button(h, {
           type: "submit",
           disabled: name.trim() === "",

@@ -89,9 +89,6 @@ export const DeleteProductsDialog = Html.component({
           .children(consequences.map((line) => h.li.key(line).children(line))),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteProductsMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: !isLoaded(activity),

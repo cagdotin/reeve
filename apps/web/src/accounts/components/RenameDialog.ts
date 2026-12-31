@@ -57,11 +57,6 @@ export const RenameDialog = Html.component({
           onUpdate: (next) => RenameDialogMessage.UpdatedName({ name: next }),
         }),
       ],
-      footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", RenameDialogMessage.Closed())
-          .children("Cancel"),
-        Button(h, { type: "submit", disabled: name.trim() === "" }).children("Rename"),
-      ],
+      footer: [Button(h, { type: "submit", disabled: name.trim() === "" }).children("Rename")],
     }),
 });

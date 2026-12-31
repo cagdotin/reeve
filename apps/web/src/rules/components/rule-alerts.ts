@@ -96,7 +96,7 @@ export const RuleAlerts = <M>(h: Html.H<M>, options: RuleAlertsOptions<M>) => {
               .map((payee) => SuggestionRow(h, payee, options)),
           ),
       ],
-      footer: [Button(h, { variant: "ghost" }).on("click", onListing(null)).children("Close")],
+      leave: "Close",
     }),
   );
 };

@@ -75,7 +75,6 @@ export const CategorizeProductsDialog = Html.component({
         }),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", CategorizeMessage.Closed()).children("Cancel"),
         Button(h, { disabled: category === null, loading: h.isRunning(ChangeProducts) })
           .on("click", CategorizeMessage.ClickedSet())
           .children("Set"),

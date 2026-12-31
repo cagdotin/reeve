@@ -151,12 +151,7 @@ export const WidgetSettings = Html.component({
             )
           : null,
       ],
-      footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", WidgetSettingsMessage.Closed())
-          .children("Cancel"),
-        Button(h, { type: "submit" }).children("Save"),
-      ],
+      footer: [Button(h, { type: "submit" }).children("Save")],
     });
   },
 });

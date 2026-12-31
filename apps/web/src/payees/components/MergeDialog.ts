@@ -124,7 +124,6 @@ export const MergeDialog = Html.component({
         ),
       ],
       footer: [
-        Button(h, { variant: "ghost" }).on("click", MergeDialogMessage.Closed()).children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: target === undefined,

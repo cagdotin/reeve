@@ -35,6 +35,7 @@ export const PanePrompt = Html.component({
       title: "Save your changes?",
       description: "This editor has changes that are not saved yet.",
       onClose: PanePromptMessage.KeptEditing(),
+      leave: null,
       footer: [
         Button(h, { variant: "ghost", disabled: saving })
           .on("click", PanePromptMessage.KeptEditing())

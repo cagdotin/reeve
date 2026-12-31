@@ -66,9 +66,6 @@ export const DeletionPrompt = Html.component({
         description: deletionWords(h.props.book, deletion),
         onClose: DeletionPromptMessage.Closed(),
         footer: [
-          Button(h, { variant: "ghost" })
-            .on("click", DeletionPromptMessage.Closed())
-            .children("Cancel"),
           copy === null
             ? null
             : Button(h, { variant: "outline" })

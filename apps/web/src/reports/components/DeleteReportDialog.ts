@@ -90,9 +90,6 @@ export const DeleteReportDialog = Html.component({
               ),
       ],
       footer: [
-        Button(h, { variant: "ghost" })
-          .on("click", DeleteReportMessage.Closed())
-          .children("Cancel"),
         Button(h, {
           variant: "destructive",
           disabled: placements === null || pending || failed,
