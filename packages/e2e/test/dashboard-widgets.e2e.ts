@@ -3,6 +3,7 @@ import { today } from "@reeve/contract/rules";
 import type { Page } from "playwright-core";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { expectNothingCutOff, expectWordsReadIn } from "./looks.ts";
 import { storageFailureBody } from "../src/steps.ts";
 
 const placement = { version: 1, title: null, presentation: {} } as const;
@@ -41,27 +42,20 @@ const seedDashboard = async ({ page, run, url }: App) => {
 const card = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
 for (const viewport of ["desktop", "phone"] as const) {
-  for (const theme of ["light", "dark"] as const) {
-    test(`report, summary and work-list widgets render on ${viewport} in ${theme}`, async ({
-      app,
-    }) => {
-      const { page } = app;
-      await page.setViewportSize(
-        viewport === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 },
-      );
-      await page.emulateMedia({ colorScheme: theme });
-      const { netWorth } = await seedDashboard(app);
-      await expectVisible(card(page, "Net Worth").getByText("2,500.00").first());
-      await expectVisible(card(page, "All money").getByText("2,500.00"));
-      await expectVisible(card(page, "Latest transactions").getByText("Starting Balance"));
-      await expectEventually(
-        () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        true,
-      );
-      await card(page, "Net Worth").getByRole("link", { name: "Net Worth", exact: true }).click();
-      await page.waitForURL(`${app.url}/reports/net-worth?widget=${netWorth.id}`);
-    });
-  }
+  test(`report, summary and work-list widgets render on ${viewport}`, async ({ app }) => {
+    const { page } = app;
+    await page.setViewportSize(
+      viewport === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    );
+    const { netWorth } = await seedDashboard(app);
+    await expectVisible(card(page, "Net Worth").getByText("2,500.00").first());
+    await expectVisible(card(page, "All money").getByText("2,500.00"));
+    await expectVisible(card(page, "Latest transactions").getByText("Starting Balance"));
+    await expectNothingCutOff(page);
+    await expectWordsReadIn(page, "dark");
+    await card(page, "Net Worth").getByRole("link", { name: "Net Worth", exact: true }).click();
+    await page.waitForURL(`${app.url}/reports/net-worth?widget=${netWorth.id}`);
+  });
 }
 
 test("a failed widget keeps its neighbours and recovers on retry", async ({ app }) => {

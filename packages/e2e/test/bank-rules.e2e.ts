@@ -123,7 +123,9 @@ test("an account number's suggested rule takes one click, and dismissing it stay
   await expectVisible(dialog.getByText("Nothing left to review."));
   await dialog.getByRole("button", { name: "Done" }).click();
   await expectVisible(page.getByRole("button", { name: /AT611904300234573201/u }));
+  const answered = page.waitForResponse(/\/bank\/account-suggestions/u);
   await page.reload();
+  await answered;
   await expectVisible(page.getByRole("button", { name: /AT611904300234573201/u }));
   await expectHidden(page.getByText(/account numbers? worth a rule/u));
 });

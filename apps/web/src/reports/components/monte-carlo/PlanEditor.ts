@@ -59,16 +59,20 @@ export const PlanEditor = Html.component({
       tax: () => TaxBands(h, options),
     };
 
-    return h.section.class(surfaceClass("card", "grid min-w-0 gap-4 p-4")).children(
-      OutlineToggles(h, {
-        key: "tab",
-        label: "Configuration",
-        items: TABS,
-        value: tab,
-        onPick: (picked) => PlanEditorMessage.PickedTab({ tab: picked }),
-      }),
-      h.p.class("text-sm text-muted-foreground").children(TAB_HELP[tab]),
-      h.div.key(tab).class("contents").children(shown[tab]()),
-    );
+    return h.section
+      .class(surfaceClass("card", "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 p-4"))
+      .children(
+        h.div.class("no-scrollbar -m-1 overflow-x-auto p-1").children(
+          OutlineToggles(h, {
+            key: "tab",
+            label: "Configuration",
+            items: TABS,
+            value: tab,
+            onPick: (picked) => PlanEditorMessage.PickedTab({ tab: picked }),
+          }),
+        ),
+        h.p.class("text-sm text-muted-foreground").children(TAB_HELP[tab]),
+        h.div.key(tab).class("contents").children(shown[tab]()),
+      );
   },
 });
