@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { contrast } from "#contrast";
+import { seriesColor, MAX_SERIES } from "#charts/theme";
 
 const readStyles = Effect.gen(function* readStyles() {
   const files = yield* FileSystem.FileSystem;
@@ -11,6 +11,25 @@ const readStyles = Effect.gen(function* readStyles() {
     yield* path.fromFileUrl(new URL("../src/styles.css", import.meta.url)),
   );
 });
+
+const channelsOf = (hex: string) =>
+  [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+const luminance = (hex: string) => {
+  const [red = 0, green = 0, blue = 0] = channelsOf(hex).map((channel) => {
+    const value = channel / 255;
+
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+};
+
+const contrast = (a: string, b: string) => {
+  const [first, second] = [luminance(a), luminance(b)];
+
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+};
 
 const AA_TEXT = 4.5;
 
@@ -26,9 +45,6 @@ const SURFACES = [
   "band",
   "row-hover",
 ];
-
-const channelsOf = (hex: string) =>
-  [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
 
 const lean = (hex: string) => Math.max(...channelsOf(hex)) - Math.min(...channelsOf(hex));
 
@@ -107,6 +123,18 @@ layer(NodeServices.layer)("each theme", (it) => {
         const token = yield* themed;
 
         assert.isAtLeast(contrast(token(text), token(under)), AA_TEXT);
+      }),
+    );
+
+    it.effect(`${name} has a color for every chart series, none twice`, () =>
+      Effect.gen(function* seriesColors() {
+        const token = yield* themed;
+
+        const hues = Array.from({ length: MAX_SERIES }, (_, slot) =>
+          token(seriesColor(slot).replace(/^var\(--(?<name>.+)\)$/u, "$<name>")),
+        );
+
+        assert.strictEqual(new Set(hues).size, MAX_SERIES);
       }),
     );
   }

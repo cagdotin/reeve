@@ -7,7 +7,6 @@ import { Option, Schema } from "effect";
 import { markdown } from "effect/ui/html/MarkdownVite";
 import { defineConfig } from "vite";
 import type { Plugin, ProxyOptions } from "vite";
-import { BrandBlocks } from "./src/docs/brand/vocabulary.ts";
 
 const DEFAULT_SERVER = "http://127.0.0.1:4620";
 
@@ -73,7 +72,7 @@ const docTitles = (): Plugin => ({
 
 const DOCUMENT = "?doc";
 
-const compiler = markdown({ islands: BrandBlocks });
+const compiler = markdown();
 
 const documents = (): Plugin => ({
   name: "reeve-documents",

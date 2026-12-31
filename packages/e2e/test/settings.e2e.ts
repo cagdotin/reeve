@@ -52,22 +52,19 @@ test("a book is deleted only after a confirmation", async ({ app }) => {
 
 test("a link to a heading scrolls there, within a document and on arrival", async ({ app }) => {
   const { page } = app;
-  await page.goto(`${app.url}/docs/brand`);
-  const typography = page.getByRole("heading", { name: "Typography", level: 2 });
+  await page.goto(`${app.url}/docs/testing`);
+  const bugs = page.getByRole("heading", { name: "Known bugs caught" });
 
   const isNearTop = async () => {
-    const box = await typography.boundingBox();
+    const box = await bugs.boundingBox();
 
     return box !== null && box.y > 0 && box.y < 300;
   };
 
   await expectEventually(isNearTop, false);
-  await page
-    .getByRole("navigation", { name: "On this page" })
-    .getByRole("link", { name: "Typography" })
-    .click();
+  await page.getByRole("link", { name: "the known-bug table" }).click();
   await expectEventually(isNearTop, true);
   await page.goto("about:blank");
-  await page.goto(`${app.url}/docs/brand#typography`);
+  await page.goto(`${app.url}/docs/testing#known-bugs-caught`);
   await expectEventually(isNearTop, true);
 });

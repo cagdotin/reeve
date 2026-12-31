@@ -1,5 +1,5 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
-import { expectCount, expectEventually, expectVisible, test } from "../src/fixtures.ts";
+import { expectEventually, expectVisible, test } from "../src/fixtures.ts";
 
 test("the footer opens the docs, whose links stay in the app, and leads back", async ({ app }) => {
   const { page } = app;
@@ -109,35 +109,7 @@ test("on a phone, Docs lists its documents in a sheet", async ({ app }) => {
   await page.getByRole("button", { name: "Contents" }).click();
   await page
     .getByRole("dialog", { name: "Documentation" })
-    .getByRole("link", { name: /reeve brand/u })
+    .getByRole("link", { name: "Testing" })
     .click();
-  await expectVisible(page.getByRole("heading", { name: "reeve brand", level: 1 }));
-});
-
-test("the brand page copies a color and offers the whole kit, file by file and as a zip", async ({
-  app,
-}) => {
-  const { page } = app;
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto(`${app.url}/docs/brand`);
-  await expectVisible(page.getByRole("heading", { name: "reeve brand", level: 1 }));
-  await expectCount(page.getByRole("heading", { level: 1 }), 1);
-
-  const forest = page.getByRole("button", { name: "Copy Forest #0B3A2E" });
-  await forest.click();
-  await expectVisible(forest.getByText("Copied"));
-  await expectEventually(() => page.evaluate(() => navigator.clipboard.readText()), "#0B3A2E");
-
-  await expectVisible(page.getByRole("link", { name: "Download logo-light.svg" }));
-  await expectVisible(page.getByRole("link", { name: "Download icon-dark-1024.png" }));
-
-  await expectVisible(page.getByRole("link", { name: "Download colors.css" }));
-
-  await expectEventually(async () => {
-    const zip = await page.request.get(`${app.url}/reeve-brand-kit.zip`);
-
-    const value = await zip.body();
-
-    return value.subarray(0, 2).toString();
-  }, "PK");
+  await expectVisible(page.getByRole("heading", { name: "Testing", level: 1 }));
 });

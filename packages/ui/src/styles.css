@@ -11,13 +11,6 @@
 @custom-variant desktop-mac (&:where([data-desktop="mac"] *));
 @custom-variant windowed-mac (&:where([data-desktop="mac"]:not([data-fullscreen]) *));
 
-@font-face {
-  font-family: "Geist Serif Variable";
-  src: url("./fonts/GeistSerif-Variable.woff2") format("woff2");
-  font-weight: 400;
-  font-display: swap;
-}
-
 @theme inline {
   --color-band: var(--band);
   --color-row-hover: var(--row-hover);
@@ -28,7 +21,6 @@
   --ease-fey: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --font-heading: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Geist Serif Variable", ui-serif, Georgia, serif;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --shadow-card: var(--card-shadow);
   --text-sm: 0.8125rem;

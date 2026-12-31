@@ -1,9 +1,7 @@
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { Component } from "effect/ui";
 import { Html, Markdown } from "effect/ui/html";
-import { cn } from "@reeve/ui/cn";
 import { Empty } from "@reeve/ui/empty";
-import { CopyText } from "#components/services/CopyText";
 import { AppRoute } from "#routes";
 import { Page } from "#shell/components/Page";
 import { Screen } from "#shell/components/Screen";
@@ -30,7 +28,6 @@ const DocsPageDefinition = Html.component({
 });
 
 const shownDocument = DocsPageDefinition.fragment((h, { file, title }: DocEntry) => {
-  const wide = file === "brand/README.md";
   const document = documentOf(file);
 
   return h.div
@@ -42,18 +39,11 @@ const shownDocument = DocsPageDefinition.fragment((h, { file, title }: DocEntry)
         title: h.span.id(headingId(title)).class("block scroll-mt-6").children(title),
         subtitle: file,
       }),
-      h.div
-        .class(
-          cn(
-            "px-(--page-gutter) pt-5 pb-9",
-            wide ? "max-w-[calc(64rem+4rem)]" : "max-w-[calc(48rem+4rem)]",
-          ),
-        )
-        .children(
-          DocArticle(h, {
-            props: { file, document: Markdown.decodeDocument(document), wide },
-          }),
-        ),
+      h.div.class("max-w-[calc(48rem+4rem)] px-(--page-gutter) pt-5 pb-9").children(
+        DocArticle(h, {
+          props: { file, document: Markdown.decodeDocument(document) },
+        }),
+      ),
     );
 });
 
@@ -98,6 +88,4 @@ const DocsPageNoDeps = DocsPageDefinition.make({
   },
 });
 
-const docsLayer = Layer.mergeAll(CopyText.layerBrowser, DrawDiagram.layerBrowser);
-
-export const DocsPage = DocsPageNoDeps.pipe(Component.provide(docsLayer));
+export const DocsPage = DocsPageNoDeps.pipe(Component.provide(DrawDiagram.layerBrowser));

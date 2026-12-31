@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import mark from "../../../../../docs/brand/svg/mark.svg?url";
+import mark from "./mark.svg?url";
 
 export const AppMark = <M>(h: Html.H<M>) =>
   h.span

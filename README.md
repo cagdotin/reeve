@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/png/logo-dark.png">
-  <img alt="reeve" src="docs/brand/png/logo-light.png" height="64">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+  <img alt="reeve" src="docs/logo-light.svg" height="64">
 </picture>
 
 **Your financial steward.**
