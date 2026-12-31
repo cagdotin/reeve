@@ -263,7 +263,7 @@ export const transactionsWithReceipts = (
   const rows = book.db.all<{ transaction_id: string; receipt_id: string }>(
     sql`SELECT rp.transaction_id, rp.receipt_id FROM receipt_payments rp
        JOIN transactions t ON t.id = rp.transaction_id
-       WHERE ${sql.join(where, sql` AND `)} ORDER BY t.date DESC, rp.created_at`,
+       WHERE ${sql.join(where, sql` AND `)} ORDER BY t.date DESC, rp.created_at, rp.rowid`,
   );
   const ids = [...new Set(rows.map((row) => row.transaction_id))];
   const transactions = ledgerTransactions(book, ids);

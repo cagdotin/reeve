@@ -84,7 +84,7 @@ const payeeLines = (db: Db, accounts: readonly string[] | null): PayeeLine[] =>
              WHERE p.transaction_id = t.id) AS spent
           FROM transactions t
           WHERE t.payee_id IS NOT NULL ${onAccounts(accounts)}
-          ORDER BY t.date, t.created_at`,
+          ORDER BY t.date, t.created_at, t.rowid`,
     )
     .map((row) => ({ ...row, date: intToDay(row.date), spent: row.spent ?? 0 }));
 
@@ -96,7 +96,7 @@ const payeeCategories = (db: Db, accounts: readonly string[] | null) => {
         JOIN accounts a ON a.id = p.account_id
           AND a.type IN ('expense', 'income') AND a.system IS NULL
         WHERE t.payee_id IS NOT NULL ${onAccounts(accounts)}
-        ORDER BY t.date DESC, t.created_at DESC`,
+        ORDER BY t.date DESC, t.created_at DESC, t.rowid DESC`,
   );
   const names = new Map(rows.map((row) => [row.id, row.name]));
   const byPayee = new Map<string, Map<string, string[]>>();

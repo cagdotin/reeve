@@ -32,23 +32,17 @@ export const runningBalance = (
   transactionId: string | null,
 ): number => {
   const day = dayToInt(date);
-  const created =
-    transactionId === null
-      ? undefined
-      : db
-          .select({ createdAt: t.transactions.createdAt })
-          .from(t.transactions)
-          .where(eq(t.transactions.id, transactionId))
-          .get()?.createdAt;
-
   const row = db
     .select({ total: sql<number | null>`sum(${t.postings.amount})` })
     .from(t.postings)
     .innerJoin(t.transactions, eq(t.transactions.id, t.postings.transactionId))
     .where(
-      created === undefined
+      transactionId === null
         ? sql`${t.postings.accountId} = ${account} AND ${t.transactions.date} <= ${day}`
-        : sql`${t.postings.accountId} = ${account} AND ${t.transactions.id} <> ${transactionId} AND (${t.transactions.date} < ${day} OR (${t.transactions.date} = ${day} AND ${t.transactions.createdAt} < ${created}))`,
+        : sql`${t.postings.accountId} = ${account} AND ${t.transactions.id} <> ${transactionId}
+            AND (${t.transactions.date} < ${day} OR (${t.transactions.date} = ${day}
+              AND (${t.transactions.createdAt}, ${t.transactions}.rowid)
+                < (SELECT created_at, rowid FROM transactions WHERE id = ${transactionId})))`,
     )
     .get();
   return row?.total ?? 0;

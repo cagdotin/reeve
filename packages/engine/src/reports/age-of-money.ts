@@ -261,7 +261,8 @@ export const ageOfMoneyReport = (
       scopedTransfers(book, input),
     ),
     `ORDER BY l.date, (l.category_id IS NULL AND l.category_income = 1),
-       (SELECT created_at FROM transactions WHERE id = l.tid) DESC, l.tid`,
+       (SELECT created_at FROM transactions WHERE id = l.tid) DESC,
+       (SELECT rowid FROM transactions WHERE id = l.tid) DESC`,
   ).map((row) => ({ date: intToDay(row.date), amount: row.amount }));
   const { income, expenses } = classifyFlows(flows);
   const { ages, insufficientData } = calculateAgeOfMoney(income, expenses);

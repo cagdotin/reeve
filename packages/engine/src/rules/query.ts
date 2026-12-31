@@ -84,7 +84,7 @@ export const registerTransactions = (
        LEFT JOIN category_groups g ON g.id = a.group_id
        LEFT JOIN payees pe ON pe.id = t.payee_id
        WHERE ${transaction === undefined ? sql`1` : sql`t.id = ${transaction}`}
-       ORDER BY t.date DESC, t.created_at DESC, p.id DESC, p.sort_order`,
+       ORDER BY t.date DESC, t.created_at DESC, t.rowid DESC, p.sort_order DESC, p.rowid DESC`,
   );
   const byTransaction = Map.groupBy(postings, (row) => row.transaction_id);
   const result: { match: RegisterMatch; rows: RuleTransaction[] }[] = [];

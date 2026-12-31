@@ -9,7 +9,7 @@ import type {
 } from "./types.ts";
 import type { Transaction } from "@reeve/contract";
 import { dayToInt, intToDay, today as currentDay } from "@reeve/contract/rules";
-import { and, asc, eq, gte } from "drizzle-orm";
+import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { invalid, newId, notFound, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
@@ -139,7 +139,7 @@ export const loadAll = (db: Db): LoadedSchedule[] =>
   db
     .select()
     .from(t.schedules)
-    .orderBy(asc(t.schedules.createdAt))
+    .orderBy(asc(t.schedules.createdAt), sql`rowid`)
     .all()
     .map((row) => loadSchedule(db, row));
 

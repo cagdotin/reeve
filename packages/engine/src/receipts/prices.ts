@@ -51,7 +51,7 @@ const purchases = (
        FROM receipt_lines l JOIN receipts r ON r.id = l.receipt_id
        LEFT JOIN payees p ON p.id = r.payee_id
        WHERE ${sql.join(where, sql` AND `)}
-       ORDER BY r.date, r.created_at, l.position`,
+       ORDER BY r.date, r.created_at, r.rowid, l.position`,
   );
 };
 

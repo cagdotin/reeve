@@ -216,7 +216,7 @@ export const restoreInto = (book: Book, backupFile: string, name: string | undef
           .join(", ");
         client.exec(`DELETE FROM main.${quoteId(table)}`);
         client.exec(
-          `INSERT INTO main.${quoteId(table)} (${columns}) SELECT ${columns} FROM backup.${quoteId(table)}`,
+          `INSERT INTO main.${quoteId(table)} (${columns}) SELECT ${columns} FROM backup.${quoteId(table)} ORDER BY rowid`,
         );
       }
       if (name !== undefined) {

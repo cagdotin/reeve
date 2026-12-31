@@ -94,7 +94,7 @@ const linesSince = (book: Book, since: string) =>
          JOIN postings p ON p.transaction_id = t.id
          JOIN accounts a ON a.id = p.account_id AND a.type IN ('asset', 'liability')
          WHERE t.date >= ? AND (t.schedule_id IS NOT NULL OR t.payee_id IS NOT NULL)
-         ORDER BY t.date, t.created_at`,
+         ORDER BY t.date, t.created_at, t.rowid`,
     ),
     dayToInt(since),
   ).map((row) => ({ ...row, date: intToDay(row.date) }));

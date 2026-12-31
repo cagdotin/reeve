@@ -141,7 +141,7 @@ export const listRegister = (book: Book, query: RegisterQuery): RegisterPage => 
   const filtered = where.length > 2 || query.account === undefined;
   const balance =
     query.account !== undefined && !filtered
-      ? sql`sum(p.amount) OVER (ORDER BY t.date, t.created_at, p.id ROWS UNBOUNDED PRECEDING)`
+      ? sql`sum(p.amount) OVER (ORDER BY t.date, t.created_at, t.rowid, p.sort_order, p.rowid ROWS UNBOUNDED PRECEDING)`
       : sql`NULL`;
 
   const base = sql`
@@ -157,9 +157,11 @@ export const listRegister = (book: Book, query: RegisterQuery): RegisterPage => 
     sql`SELECT * FROM (
         SELECT t.id AS transaction_id, p.id AS posting_id, p.account_id, a.name AS account_name,
           t.date, t.payee_id, pe.name AS payee, t.notes, p.amount, p.cleared, p.reconciled,
-          t.schedule_id, ${balance} AS balance, t.created_at
+          t.schedule_id, ${balance} AS balance, t.created_at,
+          t.rowid AS written, p.sort_order AS place, p.rowid AS posting
         ${base}
-      ) ORDER BY date DESC, created_at DESC, posting_id DESC LIMIT ${limit} OFFSET ${offset}`,
+      ) ORDER BY date DESC, created_at DESC, written DESC, place DESC, posting DESC
+        LIMIT ${limit} OFFSET ${offset}`,
   );
   const transactionIds = [...new Set(rows.map((row) => row.transaction_id))];
   const others = Map.groupBy(

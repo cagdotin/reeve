@@ -52,7 +52,7 @@ const learningLines = (db: Db, from: string, to: string): RegisterLine[] =>
        JOIN postings q ON q.transaction_id = t.id AND q.id <> p.id
        JOIN accounts c ON c.id = q.account_id
        WHERE t.date >= ${dayToInt(from)} AND t.date <= ${dayToInt(to)}
-       ORDER BY t.date DESC, t.created_at DESC, q.sort_order`,
+       ORDER BY t.date DESC, t.created_at DESC, t.rowid DESC, q.sort_order`,
   );
 
 interface SingleSetter {

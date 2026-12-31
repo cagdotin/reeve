@@ -102,7 +102,7 @@ const load = (book: Book, rows: readonly ReceiptRow[], context = loadContext(boo
           .select()
           .from(r.receiptPayments)
           .where(inArray(r.receiptPayments.receiptId, ids))
-          .orderBy(asc(r.receiptPayments.createdAt))
+          .orderBy(asc(r.receiptPayments.createdAt), sql`rowid`)
           .all();
   const transactionIds = payments.map((payment) => payment.transactionId);
   const claims = claimsOn(book, transactionIds);
@@ -298,7 +298,7 @@ export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
   const ids = book.db
     .all<{ id: string }>(
       sql`SELECT r.id FROM receipts r LEFT JOIN payees p ON p.id = r.payee_id
-         WHERE ${sql.join(where, sql` AND `)} ORDER BY r.date DESC, r.created_at DESC, r.id`,
+         WHERE ${sql.join(where, sql` AND `)} ORDER BY r.date DESC, r.created_at DESC, r.rowid DESC`,
     )
     .map((row) => row.id);
   if (ids.length === 0) {

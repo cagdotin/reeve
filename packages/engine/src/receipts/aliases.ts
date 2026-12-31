@@ -1,5 +1,5 @@
 import { normalizeText } from "@reeve/contract/receipts";
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -23,7 +23,11 @@ const aliasRows = (db: Db, where?: SQL) =>
     .innerJoin(r.products, eq(r.products.id, r.productAliases.productId))
     .leftJoin(t.payees, eq(t.payees.id, r.productAliases.payeeId))
     .where(where)
-    .orderBy(asc(r.productAliases.key), asc(r.productAliases.createdAt))
+    .orderBy(
+      asc(r.productAliases.key),
+      asc(r.productAliases.createdAt),
+      sql`${r.productAliases}.rowid`,
+    )
     .all()
     .map(({ alias, product, payee }): ProductAlias => ({
       id: alias.id,

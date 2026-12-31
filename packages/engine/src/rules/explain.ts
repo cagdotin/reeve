@@ -154,7 +154,7 @@ export const transactionRules = (
   const sides = registerTransactions(db, { transaction: input.id });
   const side =
     input.account === undefined
-      ? sides[0]
+      ? sides.at(-1)
       : sides.find((each) => each.match.accountId === input.account);
 
   if (side === undefined) {

@@ -82,7 +82,7 @@ const pendingConnection = (book: Book, state: string | null): ConnectionRow => {
     .select()
     .from(bankConnections)
     .where(eq(bankConnections.status, "pending"))
-    .orderBy(desc(bankConnections.createdAt))
+    .orderBy(desc(bankConnections.createdAt), sql`rowid DESC`)
     .all();
   const found = state === null ? rows[0] : rows.find((row) => row.state === state);
   return found ?? invalid("No bank consent is waiting for this address: start one again");

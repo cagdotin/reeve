@@ -25,6 +25,14 @@ register line, so a register edit of it from that account is refused; `postings`
 
 Enforced by: `packages/engine/test/properties/register.test.ts`
 
+## Rows of one day go in the order they were written
+
+Several transactions can share a day and a millisecond: an import or an agent writes them at once.
+Order by day, `created_at`, then `rowid`, never by an id, which is random. Undo, redo, a backup and
+its restore keep that order. An import's first row of a day is its oldest.
+
+Enforced by: `packages/engine/test/same-millisecond.test.ts`
+
 ## A starting balance stays on Opening Balances until a person names a category
 
 The register reads it as a category nobody can pick, and the web app's editor shows it and sends it

@@ -148,7 +148,7 @@ export const unassignedLines = (book: Book, input: BookInput<"list_unassigned_li
     sql`SELECT l.id, l.text, l.code, r.date, r.payee_id, p.name AS payee FROM receipt_lines l
        JOIN receipts r ON r.id = l.receipt_id LEFT JOIN payees p ON p.id = r.payee_id
        WHERE l.product_id IS NULL ${where}
-       ORDER BY r.date DESC, r.created_at DESC, l.position`,
+       ORDER BY r.date DESC, r.created_at DESC, r.rowid DESC, l.position`,
   );
   const context = loadContext(book);
   const rows =

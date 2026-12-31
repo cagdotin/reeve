@@ -44,7 +44,7 @@ interface LineRow {
 const LINE_COLUMNS = sql`l.id AS line_id, l.receipt_id, r.total, r.date, r.payee_id, l.text, l.code, l.quantity,
   l.unit, l.line_total, l.pack_size, l.product_id, l.item_category_id, l.budget_category_id`;
 
-const LINE_ORDER = sql`ORDER BY r.date, r.created_at, r.id, l.position`;
+const LINE_ORDER = sql`ORDER BY r.date, r.created_at, r.rowid, l.position`;
 
 const pricedLine = (line: LineRow): PricedLine => ({
   quantity: line.quantity,

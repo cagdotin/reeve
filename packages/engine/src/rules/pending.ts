@@ -39,7 +39,7 @@ const candidates = (book: Book, scope: PendingScope): Candidate[] => {
        WHERE c.system = 'uncategorized'
          AND a.type IN ('asset', 'liability') AND a.on_budget = 1 AND ${ids} AND ${account} AND ${payee}
          AND (SELECT count(*) FROM postings q WHERE q.transaction_id = t.id) = 2
-       ORDER BY t.date DESC, t.created_at DESC`,
+       ORDER BY t.date DESC, t.created_at DESC, t.rowid DESC`,
   );
 };
 

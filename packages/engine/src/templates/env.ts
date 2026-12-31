@@ -119,7 +119,7 @@ export const bookSchedules = (book: Book): ScheduleStore => ({
       .select({ id: t.schedules.id, name: t.schedules.name })
       .from(t.schedules)
       .where(isNotNull(t.schedules.name))
-      .orderBy(t.schedules.createdAt)
+      .orderBy(t.schedules.createdAt, sql`rowid`)
       .all(),
   find: (ref) => {
     const key = ref.scheduleId ?? ref.name;
