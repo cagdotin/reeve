@@ -80,7 +80,10 @@ SQLite file, as in Actual.
 - Without a `before-update` copy no migration runs: the book stays as it was and opening it says why.
   A failed `daily` copy does not stop the book: it is logged and told as `backupProblem` in
   `list_books`, `check_book` and Settings.
-- A book with a migration this reeve does not know is refused before anything is written to it.
+- A book with a migration this reeve does not know is refused before anything is written to it. The
+  three `ABANDONED_MIGRATIONS` in `db/open.ts` are accepted: an experiment added them to real books
+  and never landed. reeve leaves their table `steward_proposals` alone. Backups and exports carry
+  it; `restore_book` copies only the tables reeve has.
 - `check_book` (`engine/src/integrity.ts`) reports damage and unbalanced transactions, and lists the
   automatic backups. It answers for a book that cannot be opened too.
 - `Books` keeps a book's connection and compares its file with the one on disk before each

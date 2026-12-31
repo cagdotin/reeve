@@ -116,6 +116,64 @@ describe("a book a newer reeve wrote", () => {
   );
 });
 
+describe("a book with the three updates of an abandoned experiment", () => {
+  const PROPOSALS = "SELECT id, conversation, body FROM steward_proposals ORDER BY id";
+
+  const seed = `
+    INSERT INTO accounts (id, name, type, on_budget, created_at) VALUES ('giro', 'Giro', 'asset', 1, 0);
+    CREATE TABLE steward_proposals (id TEXT PRIMARY KEY, conversation TEXT NOT NULL, body TEXT);
+    CREATE INDEX steward_proposals_conversation ON steward_proposals (conversation);
+    INSERT INTO steward_proposals VALUES ('p1', 'c1', 'move 5'), ('p2', 'c1', NULL);
+    INSERT INTO __migrations VALUES
+      ('20261109231458_chemical_marvex', 0),
+      ('20261110080611_tired_magus', 0),
+      ('20261110081823_clumsy_miracleman', 0);`;
+
+  const proposalsIn = (file: string) =>
+    inSql(file, (client) =>
+      client
+        .prepare(PROPOSALS)
+        .all()
+        .map((row) => ({ ...row })),
+    );
+
+  const PROPOSED = [
+    { id: "p1", conversation: "c1", body: "move 5" },
+    { id: "p2", conversation: "c1", body: null },
+  ];
+
+  it.effect("opens, is updated, backed up, exported and restored, and keeps its rows", () =>
+    Effect.gen(function* isAccepted() {
+      yield* s.files.makeDirectory(s.path.join(s.home, "books"));
+      writeOlderBook(bookFile("real"), APPLIED, seed);
+      const names = (book: string) =>
+        s
+          .call("list_accounts", { book })
+          .pipe(Effect.map((accounts) => accounts.map(({ name }) => name)));
+      expect(yield* names("real")).toEqual(["Giro"]);
+      expect(migrationsIn(bookFile("real"))).toBe(migrations.length + 3);
+      expect(proposalsIn(bookFile("real"))).toEqual(PROPOSED);
+      const check = yield* s.call("check_book", { id: "real" });
+      expect(check).toMatchObject({ ok: true, problems: [], backupProblem: null });
+      expect(check.backups.map(({ kind }) => kind).toSorted()).toEqual(["before-update", "daily"]);
+      const folder = yield* s.files.makeTempDirectoryScoped({ prefix: "reeve-export-" });
+      const { path } = yield* s.call("export_book", {
+        book: "real",
+        path: s.path.join(folder, "real.sqlite"),
+      });
+      for (const copy of [path, ...check.backups.map((backup) => backup.path)]) {
+        expect(proposalsIn(copy)).toEqual(PROPOSED);
+        const { id } = yield* s.call("restore_book", { path: copy });
+        expect(yield* names(id)).toEqual(["Giro"]);
+        expect(yield* s.call("check_book", { id })).toMatchObject({ ok: true });
+      }
+      const later = yield* reopen(s.home);
+      expect(yield* later.call("list_accounts", { book: "real" })).toHaveLength(1);
+      expect(proposalsIn(bookFile("real"))).toEqual(PROPOSED);
+    }),
+  );
+});
+
 const atNoonOn = (day: number) => {
   vi.setSystemTime(Date.UTC(2026, 0, day, 12));
 };

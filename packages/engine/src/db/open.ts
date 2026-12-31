@@ -78,8 +78,17 @@ const pendingMigrations = (client: DatabaseSync) => {
   return migrations.filter((migration) => !applied.has(migration.name));
 };
 
+const ABANDONED_MIGRATIONS = [
+  "20261109231458_chemical_marvex",
+  "20261110080611_tired_magus",
+  "20261110081823_clumsy_miracleman",
+];
+
 const refuseNewerBook = (client: DatabaseSync) => {
-  const known = new Set(migrations.map((migration) => migration.name));
+  const known = new Set([
+    ...migrations.map((migration) => migration.name),
+    ...ABANDONED_MIGRATIONS,
+  ]);
   const unknown = [...appliedMigrations(client)].filter((name) => !known.has(name));
   if (unknown.length > 0) {
     throw new Error(
