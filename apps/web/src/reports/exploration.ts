@@ -1,5 +1,5 @@
 import { SavedReport } from "@reeve/contract/catalog";
-import type { SavedReportDefinition } from "@reeve/contract/catalog";
+import type { AccountScope, ReportType, SavedReportDefinition } from "@reeve/contract/catalog";
 import { Equal, Option, Schema } from "effect";
 import { AppRoute } from "#routes";
 import { reportScope } from "./scope.ts";
@@ -36,6 +36,7 @@ interface Named {
 
 export interface ReportSpec<S extends Named> {
   readonly title: string;
+  readonly type: ReportType;
   readonly schema: Schema.Codec<S, unknown>;
   readonly defaults: () => S;
   readonly held: (definition: SavedReportDefinition) => S | null;
@@ -78,6 +79,20 @@ export const explorationOf = <S extends Named>(
     dirty: !Equal.equals(settings, base),
   };
 };
+
+export const scopedInput = <S extends Named, Input>(
+  spec: ReportSpec<S>,
+  props: Pick<ReportPropsValue, "route" | "saved">,
+  inputOf: (settings: S) => Input,
+): Input & { readonly scope: AccountScope } => {
+  const { scope, settings } = explorationOf(spec, props);
+  return { ...inputOf(settings), scope };
+};
+
+export const definitionOf = <Type extends ReportType, S>(
+  type: Type,
+  { scope, unnamed }: Pick<Exploration<S>, "scope" | "unnamed">,
+) => ({ version: 1, type, settings: unnamed, scope: { accounts: scope } }) as const;
 
 export const shellProps = <S>(
   { missing, route, saved }: ReportPropsValue,

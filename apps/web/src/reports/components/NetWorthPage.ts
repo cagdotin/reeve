@@ -7,9 +7,15 @@ import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import {
+  ReportProps,
+  definitionOf,
+  explorationOf,
+  scopedInput,
+  shellProps,
+} from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { netWorthInput } from "../inputs.ts";
 import { intervalLabel, rangeLabel } from "../labels.ts";
@@ -24,6 +30,7 @@ import { ReportShell } from "./ReportShell.ts";
 
 const netWorthSpec: ReportSpec<NetWorthMeta> = {
   title: "Net Worth",
+  type: "net-worth",
   schema: NetWorthSettings,
   defaults: () => ({ timeFrame: liveFrame() }),
   held: (definition) => (definition.type === "net-worth" ? definition.settings : null),
@@ -49,31 +56,23 @@ export const NetWorthReport = Html.component({
   queries: {
     report: {
       query: NetWorthQuery,
-      args: ({ props, reads }) => {
-        const { scope, settings } = explorationOf(netWorthSpec, props);
-        return writeTo(reads.book, { ...netWorthInput(settings), scope });
-      },
+      args: ({ props, reads }) =>
+        writeTo(reads.book, scopedInput(netWorthSpec, props, netWorthInput)),
     },
   },
 }).make({
   init: () => null,
-  update: ($, { change }) =>
-    $.run(explore($.props.route, explorationOf(netWorthSpec, $.props), change)),
+  update: ($, { change }) => $.run(exploring(netWorthSpec, $.props, change)),
   view: (h) => {
     const { book } = h.reads;
     const { report } = h.queries;
     const exploration = explorationOf(netWorthSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     const { mode = "trend" } = settings;
     const interval =
       settings.interval ?? AsyncResult.getOrElse(report, () => null)?.interval ?? "Monthly";
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "net-worth",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
+      props: shellProps(h.props, exploration, definitionOf("net-worth", exploration)),
       onEmit: { Renamed: changed },
       slots: {
         controls: [
@@ -117,25 +116,11 @@ export const NetWorthReport = Html.component({
               rows: data.points.toReversed(),
               rowKey: ({ date }) => date,
               columns: [
-                { key: "date", label: "Date", value: ({ date }) => intervalLabel(date) },
-                {
-                  key: "assets",
-                  label: "Assets",
-                  tone: "none",
-                  money: ({ assets }) => assets,
-                },
-                { key: "debt", label: "Debt", money: ({ debt }) => -debt },
-                {
-                  key: "net",
-                  label: "Net worth",
-                  money: ({ netWorth }) => netWorth,
-                },
-                {
-                  key: "change",
-                  label: "Change",
-                  tone: "balance",
-                  money: ({ change }) => change,
-                },
+                { label: "Date", value: ({ date }) => intervalLabel(date) },
+                { label: "Assets", tone: "none", money: ({ assets }) => assets },
+                { label: "Debt", money: ({ debt }) => -debt },
+                { label: "Net worth", money: ({ netWorth }) => netWorth },
+                { label: "Change", tone: "balance", money: ({ change }) => change },
               ],
             }),
           ),
@@ -145,9 +130,4 @@ export const NetWorthReport = Html.component({
   },
 });
 
-export const NetWorthPage = reportPage({
-  name: "NetWorthPage",
-  title: netWorthSpec.title,
-  type: "net-worth",
-  report: (h, placed) => NetWorthReport(h, placed),
-});
+export const NetWorthPage = reportPage(netWorthSpec, NetWorthReport);

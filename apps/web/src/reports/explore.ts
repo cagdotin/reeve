@@ -1,8 +1,14 @@
 import type { AccountScope } from "@reeve/contract/catalog";
 import { Command, Router } from "effect/ui";
 import { AppRoute } from "#routes";
-import { exploredSearch } from "./exploration.ts";
-import type { Exploration, Explore, ReportRouteValue } from "./exploration.ts";
+import { explorationOf, exploredSearch } from "./exploration.ts";
+import type {
+  Exploration,
+  Explore,
+  ReportPropsValue,
+  ReportRouteValue,
+  ReportSpec,
+} from "./exploration.ts";
 
 export interface SearchChange {
   readonly report?: string | undefined;
@@ -18,3 +24,9 @@ export const explore = <S extends object>(
   exploration: Pick<Exploration<S>, "base" | "settings">,
   change: Partial<S>,
 ) => changeSearch(route, { explore: exploredSearch(exploration, change) });
+
+export const exploring = <S extends { readonly name?: string }>(
+  spec: ReportSpec<S>,
+  props: Pick<ReportPropsValue, "route" | "saved">,
+  change: Partial<S>,
+) => explore(props.route, explorationOf(spec, props), change);

@@ -10,9 +10,9 @@ import { OpenBook } from "#books/components/OpenBook";
 import { recordQueries, recordsOf } from "#rules/record-queries";
 import { QueryBody } from "#shell/components/Page";
 import { expenseChoices, openAccountChoices } from "../assumptions.ts";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import { ReportProps, definitionOf, explorationOf, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { frameOf } from "../frames.ts";
 import { crossoverFrame, crossoverInput } from "../inputs.ts";
 import { longMonth, tenths } from "../labels.ts";
@@ -28,6 +28,7 @@ import { ReportShell } from "./ReportShell.ts";
 
 const crossoverSpec: ReportSpec<CrossoverMeta> = {
   title: "Crossover Point",
+  type: "crossover",
   schema: CrossoverSettings,
   defaults: () => ({ timeFrame: crossoverFrame() }),
   held: (definition) => (definition.type === "crossover" ? definition.settings : null),
@@ -142,22 +143,16 @@ export const CrossoverReport = Html.component({
   },
 }).make({
   init: () => null,
-  update: ($, { change }) =>
-    $.run(explore($.props.route, explorationOf(crossoverSpec, $.props), change)),
+  update: ($, { change }) => $.run(exploring(crossoverSpec, $.props, change)),
   view: (h) => {
     const { book } = h.reads;
     const { report } = h.queries;
     const { accounts, groups } = recordsOf(h.queries);
     const exploration = explorationOf(crossoverSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "crossover",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("crossover", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           RangePicker(h, {
@@ -195,9 +190,4 @@ export const CrossoverReport = Html.component({
   },
 });
 
-export const CrossoverPage = reportPage({
-  name: "CrossoverPage",
-  title: crossoverSpec.title,
-  type: "crossover",
-  report: (h, placed) => CrossoverReport(h, placed),
-});
+export const CrossoverPage = reportPage(crossoverSpec, CrossoverReport);

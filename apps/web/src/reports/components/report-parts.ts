@@ -65,7 +65,7 @@ export const MoneyFigure = <M>(
 export const HEADLINE = "text-2xl";
 
 interface ColumnHead {
-  readonly key: string;
+  readonly key?: string;
   readonly label: string;
   readonly class?: string;
 }
@@ -103,7 +103,7 @@ export const DataTable = <M, Row>(
   const cells = (row: Row) =>
     columns.map((column) =>
       h.td
-        .key(column.key)
+        .key(column.key ?? column.label)
         .class(cn(CELL, isEnd(column) && END, column.class))
         .children(
           "money" in column
@@ -118,7 +118,7 @@ export const DataTable = <M, Row>(
         h.tr.children(
           columns.map((column) =>
             h.th
-              .key(column.key)
+              .key(column.key ?? column.label)
               .class(
                 cn(
                   "h-8 px-3 font-normal whitespace-nowrap",

@@ -23,7 +23,7 @@ import { QueryBody } from "#shell/components/Page";
 import { earliestMonth, earliestQuery } from "../earliest.ts";
 import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { explore, exploring } from "../explore.ts";
 import {
   basisNote,
   contentNote,
@@ -54,6 +54,7 @@ import { ReportShell } from "./ReportShell.ts";
 
 const balanceForecastSpec: ReportSpec<BalanceForecastMeta> = {
   title: "Balance Forecast",
+  type: "balance-forecast",
   schema: BalanceForecastSettings,
   defaults: () => ({ timeFrame: forecastFrame() }),
   held: (definition) =>
@@ -208,8 +209,7 @@ export const BalanceForecastReport = Html.component({
 }).make({
   init: () => ({ editingLines: false }),
   update: {
-    Changed: ($, { change }) =>
-      $.run(explore($.props.route, explorationOf(balanceForecastSpec, $.props), change)),
+    Changed: ($, { change }) => $.run(exploring(balanceForecastSpec, $.props, change)),
     PickedAccounts: ($, { accounts }) => {
       const exploration = explorationOf(balanceForecastSpec, $.props);
       const { accounts: _accounts, ...settings } = exploration.settings;
@@ -295,7 +295,7 @@ export const BalanceForecastReport = Html.component({
         settings: savedForecast(unnamed, trackingBook),
         scope: { accounts: scope },
       }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      onEmit: { Renamed: changed },
       slots: {
         controls: [
           forecastRange(h, {
@@ -390,9 +390,4 @@ export const BalanceForecastReport = Html.component({
   },
 });
 
-export const BalanceForecastPage = reportPage({
-  name: "BalanceForecastPage",
-  title: balanceForecastSpec.title,
-  type: "balance-forecast",
-  report: (h, placed) => BalanceForecastReport(h, placed),
-});
+export const BalanceForecastPage = reportPage(balanceForecastSpec, BalanceForecastReport);

@@ -9,9 +9,9 @@ import { TextArea } from "@reeve/ui/textarea";
 import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import { ReportProps, definitionOf, explorationOf, shellProps } from "../exploration.ts";
 import type { ReportPropsValue, ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { explore, exploring } from "../explore.ts";
 import {
   FORMULA_FUNCTIONS,
   formulaText,
@@ -35,6 +35,7 @@ const NamedFormula = Schema.Struct({
 
 const formulaSpec: ReportSpec<typeof NamedFormula.Type> = {
   title: "Formula",
+  type: "formula",
   schema: NamedFormula,
   defaults: () => ({ formula: "=1+1", queries: {} }),
   held: (definition) => (definition.type === "formula" ? definition.settings : null),
@@ -99,8 +100,7 @@ const FormulaReport = Html.component({
 }).make({
   init: () => ({ typed: null, queryName: "" }),
   update: {
-    Changed: ($, { change }) =>
-      $.run(explore($.props.route, explorationOf(formulaSpec, $.props), change)),
+    Changed: ($, { change }) => $.run(exploring(formulaSpec, $.props, change)),
     UpdatedFormula: ($, { text }) =>
       $.evolve({ typed: text }).run(
         explore($.props.route, explorationOf(formulaSpec, $.props), { formula: text }),
@@ -118,16 +118,11 @@ const FormulaReport = Html.component({
   },
   view: (h, { queryName, typed }) => {
     const exploration = explorationOf(formulaSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { settings } = exploration;
     const { formula = "", queries = {} } = settings;
     return ReportShell(h, {
       props: {
-        ...shellProps(h.props, exploration, {
-          version: 1,
-          type: "formula",
-          settings: unnamed,
-          scope: { accounts: scope },
-        }),
+        ...shellProps(h.props, exploration, definitionOf("formula", exploration)),
         bare: true,
       },
       onEmit: { Renamed: ({ name }) => FormulaMessage.Changed({ change: { name } }) },
@@ -191,9 +186,4 @@ const FormulaReport = Html.component({
   },
 });
 
-export const FormulaPage = reportPage({
-  name: "FormulaPage",
-  title: formulaSpec.title,
-  type: "formula",
-  report: (h, placed) => FormulaReport(h, placed),
-});
+export const FormulaPage = reportPage(formulaSpec, FormulaReport);

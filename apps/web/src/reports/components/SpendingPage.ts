@@ -18,9 +18,15 @@ import { Pane } from "#pane/components/Pane";
 import { categoryChoices } from "#rules/choices";
 import { QueryBody } from "#shell/components/Page";
 import { earliestMonth, earliestQuery } from "../earliest.ts";
-import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
+import {
+  ReportProps,
+  definitionOf,
+  explorationOf,
+  scopedInput,
+  shellProps,
+} from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { exploring } from "../explore.ts";
 import { monthChoices } from "../frames.ts";
 import { spendingInput } from "../inputs.ts";
 import { shortMonth } from "../labels.ts";
@@ -37,6 +43,7 @@ import { SpendingRecords } from "./SpendingRecords.ts";
 
 const spendingSpec: ReportSpec<SpendingMeta> = {
   title: "Monthly Spending",
+  type: "spending",
   schema: SpendingSettings,
   defaults: () => ({ isLive: true, mode: "single-month" }),
   held: (definition) => (definition.type === "spending" ? definition.settings : null),
@@ -139,17 +146,14 @@ export const SpendingReport = Html.component({
     earliest: earliestQuery,
     report: {
       query: SpendingQuery,
-      args: ({ props, reads }) => {
-        const { scope, settings } = explorationOf(spendingSpec, props);
-        return writeTo(reads.book, { ...spendingInput(settings), scope });
-      },
+      args: ({ props, reads }) =>
+        writeTo(reads.book, scopedInput(spendingSpec, props, spendingInput)),
     },
   },
 }).make({
   init: () => null,
   update: {
-    Changed: ($, { change }) =>
-      $.run(explore($.props.route, explorationOf(spendingSpec, $.props), change)),
+    Changed: ($, { change }) => $.run(exploring(spendingSpec, $.props, change)),
     ClickedFigure: ($, { figure }) =>
       $.send(Pane, spendingPane.open(SpendingRequestSchema.Listing({ figure }))),
   },
@@ -157,7 +161,7 @@ export const SpendingReport = Html.component({
     const { book } = h.reads;
     const { report } = h.queries;
     const exploration = explorationOf(spendingSpec, h.props);
-    const { scope, settings, unnamed } = exploration;
+    const { scope, settings } = exploration;
     const { conditions = [], conditionsOp = "and", mode = "single-month" } = settings;
     const request = spendingPane.shown(h.reads.pane);
     const depths = new Map(
@@ -190,13 +194,8 @@ export const SpendingReport = Html.component({
             .children(Amount(h, book, amount));
 
     return ReportShell(h, {
-      props: shellProps(h.props, exploration, {
-        version: 1,
-        type: "spending",
-        settings: unnamed,
-        scope: { accounts: scope },
-      }),
-      onEmit: { Renamed: ({ name }) => changed({ name }) },
+      props: shellProps(h.props, exploration, definitionOf("spending", exploration)),
+      onEmit: { Renamed: changed },
       slots: {
         controls: controls(
           h,
@@ -237,29 +236,21 @@ export const SpendingReport = Html.component({
                 rowKey: ({ id }) => id,
                 columns: [
                   {
-                    key: "name",
                     label: "Category",
                     value: ({ id, name }) => h.span.style(indent(depths.get(id))).children(name),
                   },
                   {
-                    key: "compare",
                     label: shortMonth(data.compare),
                     end: true,
                     value: (category) => figureCell(category, category.compare, data.compare),
                   },
                   {
-                    key: "compareTo",
                     label: shortMonth(data.compareTo),
                     end: true,
                     value: (category) => figureCell(category, category.compareTo, data.compareTo),
                   },
-                  { key: "average", label: "Average", money: ({ average }) => average },
-                  {
-                    key: "budgeted",
-                    label: "Budgeted",
-                    tone: "none",
-                    money: ({ budgeted }) => budgeted,
-                  },
+                  { label: "Average", money: ({ average }) => average },
+                  { label: "Budgeted", tone: "none", money: ({ budgeted }) => budgeted },
                 ],
               }),
             );
@@ -270,9 +261,6 @@ export const SpendingReport = Html.component({
   },
 });
 
-export const SpendingPage = reportPage({
-  name: "SpendingPage",
-  title: spendingSpec.title,
-  type: "spending",
-  report: (h, placed) => SpendingReport(h, placed),
-}).pipe(Component.provide(InspectDeletion.layer));
+export const SpendingPage = reportPage(spendingSpec, SpendingReport).pipe(
+  Component.provide(InspectDeletion.layer),
+);

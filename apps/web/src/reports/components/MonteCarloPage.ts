@@ -11,7 +11,7 @@ import { QueryBody } from "#shell/components/Page";
 import { openAccountChoices } from "../assumptions.ts";
 import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
-import { explore } from "../explore.ts";
+import { explore, exploring } from "../explore.ts";
 import { monteCarloInput } from "../inputs.ts";
 import { editPlan, PlanEdit, withBalances } from "../monte-carlo/plan.ts";
 import { reportPage } from "../report-page.ts";
@@ -30,6 +30,7 @@ const NamedPlan = Schema.Struct({
 
 const monteCarloSpec: ReportSpec<typeof NamedPlan.Type> = {
   title: "Monte Carlo Analysis",
+  type: "monte-carlo",
   schema: NamedPlan,
   defaults: () => monteCarloConfigFromMeta(null),
   held: (definition) =>
@@ -60,8 +61,7 @@ export const MonteCarloReport = Html.component({
 }).make({
   init: () => ({ todaysMoney: true }),
   update: {
-    Renamed: ($, { name }) =>
-      $.run(explore($.props.route, explorationOf(monteCarloSpec, $.props), { name })),
+    Renamed: ($, { name }) => $.run(exploring(monteCarloSpec, $.props, { name })),
     EditedPlan: ($, { edit }) => {
       const exploration = explorationOf(monteCarloSpec, $.props);
       const plan = monteCarloConfigFromMeta(exploration.unnamed);
@@ -125,9 +125,4 @@ export const MonteCarloReport = Html.component({
   },
 });
 
-export const MonteCarloPage = reportPage({
-  name: "MonteCarloPage",
-  title: monteCarloSpec.title,
-  type: "monte-carlo",
-  report: (h, placed) => MonteCarloReport(h, placed),
-});
+export const MonteCarloPage = reportPage(monteCarloSpec, MonteCarloReport);
