@@ -85,6 +85,7 @@ export interface FakeBank {
   oddLines: readonly Loose[];
   repeatedKey: string | null;
   failure: { readonly status: number; readonly body: Loose } | null;
+  balancesFail: boolean;
   auths: AuthRequest[];
 }
 
@@ -146,6 +147,7 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
       oddLines: [],
       repeatedKey: null,
       failure: null,
+      balancesFail: false,
       auths: [],
     };
 
@@ -163,6 +165,10 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
         return;
       }
 
+      if (asked.resource === "balances" && bank.balancesFail) {
+        answer(response, 500, { error: "ASPSP_ERROR", message: "No balance now" });
+        return;
+      }
       if (asked.resource === "balances") {
         answer(response, 200, {
           balances: (account.balances ?? []).map((each) => ({

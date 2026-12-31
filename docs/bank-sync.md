@@ -55,6 +55,10 @@ you approve.
 - Two sides of one movement that arrived apart: select both under **All accounts**, then **Make
   transfer**, or write a rule that sets **Transfer to**.
 - A warning that the balance is off means your cleared balance differs from what the bank says.
+- When the bank's balance cannot be fetched the first time, the sync says the account has no starting
+  balance. A later fetch sets it, unless you added transactions to the account first.
+- After more than 89 days without a fetch, reeve asks for all the days since. Many banks give only
+  about 90 days, so the sync names the days it got nothing for: import a file from the bank for those.
 - A consent ends after the bank's maximum, about 180 days. **Renew…** appears two weeks before.
   Your accounts stay linked.
 

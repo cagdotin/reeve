@@ -160,12 +160,26 @@ of booked money, dated the day before the oldest line, so the running balance re
 out of that fetch is inside the starting balance: its notes and the sync's message say so. A fetch
 follows 100 pages (`MAX_PAGES`); when the bank has more, or repeats a page, it fails and saves nothing, since a starting
 balance over some of the lines would be invented. The default first day is the day after the latest
-transaction up to today (one dated ahead says nothing about what the bank gave). The consent asks for the longest the bank allows
+transaction up to today (one dated ahead says nothing about what the bank gave).
+
+When the balance request fails on that first fetch, the lines come in and the sync says the account has
+no starting balance, on every fetch until one gets the balance (`awaits_start`). That fetch asks for the
+whole history again and sets it, but only while the account holds the bank's own lines alone: beside a
+person's or a file's transactions the difference would be a guess, so it stays with the balance check.
+
+A later fetch asks for the last 89 days. When the last one is longer ago, it asks from the latest line
+taken before it with `strategy=longest`: the provider then answers with what the bank has, where a plain
+request for more than the bank gives fails (`WRONG_TRANSACTIONS_PERIOD`). When no line reaches back to
+the last fetch, the sync names the days without one for a week (`bank/gaps.ts`), and sets no starting
+balance over them.
+
+The consent asks for the longest the bank allows
 (`maximum_consent_validity`); accounts carry over a renewed consent by `identification_hash`.
 
 Departures from Actual: Actual imports pending lines and replaces them later, and asks for 90 days.
 
-Enforced by: `packages/engine/test/bank-sync.test.ts` (booked only)
+Enforced by: `packages/engine/test/bank-sync.test.ts` (booked only, "a first fetch that got
+no balance", "an account not fetched for longer")
 
 ## A payee is derived from the bank's text
 

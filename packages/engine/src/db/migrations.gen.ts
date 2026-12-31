@@ -63,5 +63,9 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
   {
     "name": "20261231120226_greedy_rafael_vega",
     "sql": "CREATE TABLE `left_out_lines` (\n\t`account_id` text NOT NULL,\n\t`line` text NOT NULL,\n\t`first_seen_at` integer NOT NULL,\n\tCONSTRAINT `left_out_lines_pk` PRIMARY KEY(`account_id`, `line`),\n\tCONSTRAINT `fk_left_out_lines_account_id_accounts_id_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts`(`id`) ON DELETE CASCADE\n);\n"
+  },
+  {
+    "name": "20261231133009_majestic_nico_minoru",
+    "sql": "ALTER TABLE `bank_links` ADD `awaits_start` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `bank_links` ADD `missed_from` integer;--> statement-breakpoint\nALTER TABLE `bank_links` ADD `missed_to` integer;--> statement-breakpoint\nALTER TABLE `bank_links` ADD `missed_at` integer;"
   }
 ];

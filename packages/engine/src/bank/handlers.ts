@@ -343,7 +343,15 @@ export const bankHandlers = {
       currency: offer.currency,
       historyStart,
     };
-    const fresh = { status: "new", statusMessage: null, lastSyncedAt: null } as const;
+    const fresh = {
+      status: "new",
+      statusMessage: null,
+      lastSyncedAt: null,
+      awaitsStart: false,
+      missedFrom: null,
+      missedTo: null,
+      missedAt: null,
+    } as const;
     book.db
       .insert(bankLinks)
       .values({ accountId: account, ...linked })

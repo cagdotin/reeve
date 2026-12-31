@@ -999,6 +999,170 @@ describe("syncing", () => {
   );
 });
 
+const lastFetched = (back: number) => {
+  const file = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
+  file
+    .prepare("UPDATE bank_links SET last_synced_at = ?, history_start = ?")
+    .run(Date.parse(`${day(back)}T12:00:00Z`), Number(day(300).replaceAll("-", "")));
+  file.close();
+};
+
+describe("a first fetch that got no balance", () => {
+  let giro: string;
+
+  const firstFetch = Effect.gen(function* firstFetch() {
+    yield* setUp();
+    erste.balances = [{ type: "CLBD", amount: "1000.00" }];
+    erste.lines = [line("E1", day(30), -500, "Shop")];
+    [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+    fake.balancesFail = true;
+    return present(yield* sync(giro));
+  });
+
+  const started = Effect.fnUntraced(function* started() {
+    return (yield* rows(giro)).filter((row) => row.payee === "Starting Balance");
+  });
+
+  it.effect("says so on every fetch, until one brings the balance and sets the start", () =>
+    Effect.gen(function* saysSoUntilOneBringsIt() {
+      const first = yield* firstFetch;
+      expect(first).toMatchObject({ status: "attention", added: 1 });
+      expect(first.message).toContain("no starting balance");
+      expect(yield* started()).toEqual([]);
+      expect(present(yield* sync(giro)).message).toBe(first.message);
+      expect(
+        present(fake.requests.findLast((each) => each.path.includes("/transactions"))).path,
+        "it asks for the whole history again",
+      ).toContain("strategy=longest");
+
+      fake.balancesFail = false;
+      erste.lines.push(line("E2", day(1), -700, "Shop"));
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", message: null, added: 1 });
+      expect(yield* started()).toMatchObject([{ amount: 101_200, date: day(31) }]);
+      expect(yield* balance(giro)).toBe(100_000);
+
+      erste.balances = [{ type: "CLBD", amount: "900.00" }];
+      yield* sync(giro);
+      expect(yield* balance(giro), "it is set once").toBe(100_000);
+    }),
+  );
+
+  it.effect("sets it when the later fetch brings no new line", () =>
+    Effect.gen(function* setsItWithNoNewLine() {
+      yield* firstFetch;
+      fake.balancesFail = false;
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 0 });
+      expect(yield* balance(giro)).toBe(100_000);
+    }),
+  );
+
+  it.effect("dates it before the oldest line, though the bank no longer sends that one", () =>
+    Effect.gen(function* datesItBeforeTheOldest() {
+      yield* firstFetch;
+      fake.balancesFail = false;
+      erste.lines = [line("E2", day(1), -700, "Shop")];
+      yield* sync(giro);
+      expect(yield* started()).toMatchObject([{ amount: 101_200, date: day(31) }]);
+    }),
+  );
+
+  it.effect("leaves the account alone once it holds what the bank did not send", () =>
+    Effect.gen(function* leavesAPersonsOwnAlone() {
+      yield* firstFetch;
+      yield* call("create_transaction", {
+        account: giro,
+        date: day(0),
+        amount: -4000,
+        payee: "Not booked yet",
+      });
+      fake.balancesFail = false;
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", bankBalance: 100_000 });
+      expect(yield* started()).toEqual([]);
+      expect(yield* balance(giro)).toBe(-4500);
+    }),
+  );
+
+  it.effect("leaves the account alone once a file brought it rows with ids of their own", () =>
+    Effect.gen(function* leavesAFilesRowsAlone() {
+      yield* firstFetch;
+      yield* call("import_transactions", {
+        account: giro,
+        rows: [{ date: day(50), amount: -300, payee: "Filed", importedId: "F1" }],
+      });
+      fake.balancesFail = false;
+      yield* sync(giro);
+      expect(yield* started()).toEqual([]);
+    }),
+  );
+
+  it.effect("does not set it over days the bank did not give", () =>
+    Effect.gen(function* doesNotSetItOverAGap() {
+      yield* firstFetch;
+      lastFetched(200);
+      fake.balancesFail = false;
+      erste.lines = [line("E2", day(1), -700, "Shop")];
+      const result = present(yield* sync(giro));
+      expect(result.message).toContain("The bank gave nothing from");
+      expect(yield* started()).toEqual([]);
+    }),
+  );
+
+  it.effect("says nothing for an account that held transactions before", () =>
+    Effect.gen(function* saysNothingForAnAccountWithItsOwn() {
+      yield* setUp();
+      [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      yield* call("create_transaction", { account: giro, date: day(9), amount: 100, payee: "A" });
+      fake.balancesFail = true;
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", message: null });
+    }),
+  );
+});
+
+describe("an account not fetched for longer than a bank gives by default", () => {
+  beforeEach(setUp);
+  let giro: string;
+
+  const fetchedLongAgo = Effect.gen(function* fetchedLongAgo() {
+    [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+    lastFetched(201);
+    erste.lines = [line("E1", day(205), -500, "Shop")];
+    yield* sync(giro, { force: true });
+    lastFetched(200);
+  });
+
+  it.effect("is asked for every day since, and says nothing when the bank gives them", () =>
+    Effect.gen(function* isAskedForEveryDay() {
+      yield* fetchedLongAgo;
+      erste.lines.push(line("E2", day(150), -700, "Shop"), line("E3", day(2), -900, "Shop"));
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", message: null, added: 2 });
+      const { path } = present(
+        fake.requests.findLast((each) => each.path.includes("/transactions")),
+      );
+      expect(path).toContain(`date_from=${day(205)}`);
+      expect(path, "a bank that gives less answers with what it has").toContain("strategy=longest");
+      yield* sync(giro);
+      expect(present(fake.requests.at(-2)).path).toContain(`date_from=${day(89)}`);
+    }),
+  );
+
+  it.effect("names the days the bank did not give, for a week", () =>
+    Effect.gen(function* namesTheDays() {
+      yield* fetchedLongAgo;
+      erste.lines = [line("E3", day(80), -900, "Shop")];
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 1 });
+      expect(result.message).toContain(`from ${day(200)} to ${day(90)}`);
+      expect(present(yield* sync(giro)).message, "the next fetch still says so").toBe(
+        result.message,
+      );
+      const file = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
+      file.exec(`UPDATE bank_links SET missed_at = missed_at - ${8 * 86_400_000}`);
+      file.close();
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", message: null });
+    }),
+  );
+});
+
 describe("what a person did stays done", () => {
   beforeEach(setUp);
   it.effect("leaves out a deleted line until it is restored", () =>

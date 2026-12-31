@@ -1,7 +1,7 @@
 import type { BankError } from "@reeve/contract";
 import type { BankLinkStatus, BankSyncResult } from "@reeve/contract/catalog";
 import { addDays, dayToInt, intToDay, today } from "@reeve/contract/rules";
-import { and, eq, inArray, isNull, notInArray, sql, sum } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, notInArray, sql, sum } from "drizzle-orm";
 import { DateTime, Effect, Option, pipe, Result, Schema } from "effect";
 import type { Book } from "../book.ts";
 import type { Books } from "../books.ts";
@@ -15,7 +15,7 @@ import { inTransaction } from "../db/open.ts";
 import { failure, inTurn, runInBook, runQuietly } from "../run-in-book.ts";
 import type { DomainError } from "../run-in-book.ts";
 import { bankClient, ProviderTransaction } from "./client.ts";
-import type { FetchedLine, ProviderBalance } from "./client.ts";
+import type { FetchedLine } from "./client.ts";
 import { readCredentials } from "./credentials.ts";
 import type { BankOfLine } from "../imports/payee-text.ts";
 import { connectionRow, fetchesToday, linkRow, todayNumber } from "./links.ts";
@@ -35,10 +35,10 @@ import { nowMillis, isoOfMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 import { doubtsOf } from "./doubts.ts";
+import { missedAfter, missedMessage, reachOf } from "./gaps.ts";
+import type { Reach } from "./gaps.ts";
 
 const FETCHES_PER_DAY = 4;
-
-const WINDOW_DAYS = 89;
 
 const RETRY_WAIT_MS = 6 * 60 * 60 * 1000;
 
@@ -89,6 +89,7 @@ type Claim =
       readonly link: LinkRow;
       readonly bank: BankOfLine;
       readonly first: boolean;
+      readonly reach: Reach;
     };
 
 const refuse = (book: Book, link: LinkRow, status: BankLinkStatus, message: string): Claim => {
@@ -142,6 +143,7 @@ const claim = (book: Book, account: string, force: boolean, now: number): Claim 
     link,
     bank: { name: connection.aspspName, country: connection.aspspCountry },
     first: link.lastSyncedAt === null,
+    reach: reachOf(book, link),
   };
 };
 
@@ -152,6 +154,24 @@ const noPosting = (book: Book, account: string) =>
     .where(eq(t.postings.accountId, account))
     .limit(1)
     .get() === undefined;
+
+const onlyBankLines = (book: Book, account: string) =>
+  book.db
+    .select({ id: t.postings.id })
+    .from(t.postings)
+    .leftJoin(
+      t.seenImports,
+      and(
+        eq(t.seenImports.accountId, t.postings.accountId),
+        eq(t.seenImports.importedId, t.postings.importedId),
+      ),
+    )
+    .where(and(eq(t.postings.accountId, account), isNull(t.seenImports.line)))
+    .limit(1)
+    .get() === undefined;
+
+const NO_START =
+  "The bank's balance could not be fetched, so the account has no starting balance and its balance is off. The next fetch that gets it sets one, unless you add transactions to the account first";
 
 const countOf = (rows: readonly { readonly status: string }[], status: string) =>
   rows.filter((row) => row.status === status).length;
@@ -333,7 +353,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
   if (claimed.kind === "refused") {
     return claimed.result;
   }
-  const { link, bank, first } = claimed;
+  const { link, bank, first, reach } = claimed;
   const credentials = readCredentials(homeOfBook(book.file));
   if (credentials === null) {
     return yield* failLink(
@@ -345,20 +365,15 @@ const syncOne = Effect.fnUntraced(function* syncOne(
     );
   }
   const client = bankClient(credentials);
-  const latest = today();
-  const window = dayToInt(addDays(latest, -WINDOW_DAYS));
-  const from = first ? link.historyStart : Math.max(link.historyStart, window);
   const fetched = yield* Effect.result(
     Effect.all({
       lines: client.transactions({
         account: link.providerAccountId,
-        from: intToDay(from),
-        to: latest,
-        longest: first,
+        from: intToDay(reach.from),
+        to: today(),
+        longest: reach.longest,
       }),
-      balances: client
-        .balances(link.providerAccountId)
-        .pipe(Effect.orElseSucceed((): readonly ProviderBalance[] => [])),
+      balances: client.balances(link.providerAccountId).pipe(Effect.orElseSucceed(() => null)),
     }),
   );
 
@@ -374,27 +389,38 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       currency: link.currency,
       start: link.historyStart,
     });
-    const balance = pickBalance(balances, link.currency);
+    const missed = missedAfter(reach, link, rows.map(lineDay));
+    const balance = pickBalance(balances ?? [], link.currency);
     const options = { reconcile: true, titleCase: true, linked: true };
     const save = (current: Book) => {
       const preview = importRows(current, account, rows, { ...options, dryRun: true });
       const previewOf = (status: string) => countOf(preview.rows, status);
+      const waits = first || link.awaitsStart;
+      const isWhole = missed.missedFrom === null;
       const startingFrom =
-        first && balance !== null && isBookedBalance(balance.type) ? balance : null;
+        waits && isWhole && balance !== null && isBookedBalance(balance.type) ? balance : null;
+      const mayStart = () =>
+        waits && (first ? noPosting(current, account) : onlyBankLines(current, account));
       const writes =
         previewOf("new") + previewOf("update") > 0 ||
         startingFrom !== null ||
         takesUnseen(current, account, rows, preview);
-      const finish = (result: Pick<ImportResult, "rows">, setsStart: boolean) => {
+      const finish = (
+        result: Pick<ImportResult, "rows">,
+        { mayHave, sets }: { readonly mayHave: boolean; readonly sets: boolean },
+      ) => {
+        const awaitsStart = balances === null && isWhole && mayHave;
         const conflicts = countOf(result.rows, "conflict") + leftOut.length;
         keepLeftOut(current, account, leftOut);
         const reason = `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`;
-        const startsOff = setsStart
+        const startsOff = sets
           ? ". The starting balance counts what was left out, so correct it if that comes in later"
           : "";
         const problems = [
           ...(conflicts > 0 ? [`${reason}${startsOff}`] : []),
-          ...doubtsOf(current, account, from),
+          ...(awaitsStart ? [NO_START] : []),
+          ...missedMessage(missed),
+          ...doubtsOf(current, account, reach.from),
         ];
         const message = problems.length > 0 ? problems.join(". ") : null;
         const status: BankLinkStatus = message === null ? "ok" : "attention";
@@ -405,6 +431,8 @@ const syncOne = Effect.fnUntraced(function* syncOne(
           status,
           statusMessage: message,
           lastSyncedAt: nowMillis(),
+          awaitsStart,
+          ...missed,
         };
 
         setLink(
@@ -424,19 +452,21 @@ const syncOne = Effect.fnUntraced(function* syncOne(
 
       return writes
         ? inTransaction(current.client, () => {
-            const start = noPosting(current, account) ? startingFrom : null;
+            const mayHave = mayStart();
+            const start = mayHave ? startingFrom : null;
             const result = importRows(current, account, rows, { ...options, dryRun: false });
             keepLines(current, account, rows, result);
             if (start !== null) {
               addStartingBalance(current, account, rows, start.amount, leftOut.length);
             }
-            return { result, ...finish(result, start !== null) };
+            return { result, ...finish(result, { mayHave, sets: start !== null }) };
           })
         : inTransaction(
             current.client,
             () => {
+              const mayHave = mayStart();
               keepLines(current, account, rows, preview);
-              return { result: preview, ...finish(preview, false) };
+              return { result: preview, ...finish(preview, { mayHave, sets: false }) };
             },
             { record: false },
           );
@@ -481,7 +511,15 @@ const addStartingBalance = (
   if (amount === 0) {
     return;
   }
-  let oldest = today();
+  const earliest = book.db
+    .select({ day: t.transactions.date })
+    .from(t.postings)
+    .innerJoin(t.transactions, eq(t.transactions.id, t.postings.transactionId))
+    .where(and(eq(t.postings.accountId, account), lt(t.transactions.date, dayToInt(today()))))
+    .orderBy(asc(t.transactions.date))
+    .limit(1)
+    .get();
+  let oldest = earliest === undefined ? today() : intToDay(earliest.day);
   for (const row of rows) {
     if (row.date < oldest) {
       oldest = row.date;
