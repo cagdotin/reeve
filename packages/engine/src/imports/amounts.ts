@@ -10,7 +10,8 @@ const BESIDE_A_NUMBER = /^[\p{L}\p{Sc}\p{Pd}−\s.,/'"=*+()]*$/u;
 
 const MINUS = /[\p{Pd}−]/gu;
 
-const DEBIT_OR_CREDIT_WORD = /^[^\p{L}/]*(?:c|cr|credit|d|db|debit|dr|h|haben|s|soll)[^\p{L}/]*$/iu;
+const DIRECTION_WORD =
+  /(?<!\p{L})(?:abbuchung|ausgang|belastung|c|cr|credit|d|db|debit|deposit|dr|eingang|gutschrift|h|haben|in|lastschrift|minus|negative?|out|plus|s|soll|withdrawal)(?![\p{L}/])/iu;
 
 const PRICE_WITHOUT_CENTS = /^\s*[.,]\s*[\p{Pd}−]/u;
 
@@ -24,8 +25,7 @@ const isNegative = (before: string, after: string): boolean | null => {
   const opens = before.includes("(");
   const isUnclear =
     !BESIDE_A_NUMBER.test(beside) ||
-    DEBIT_OR_CREDIT_WORD.test(before) ||
-    DEBIT_OR_CREDIT_WORD.test(after) ||
+    DIRECTION_WORD.test(beside) ||
     PRICE_WITHOUT_CENTS.test(after) ||
     minuses > 1 ||
     (minuses === 1 && beside.includes("+")) ||
