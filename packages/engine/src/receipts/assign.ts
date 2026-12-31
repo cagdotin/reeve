@@ -4,9 +4,8 @@ import { intToDay } from "@reeve/contract/rules";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import { aliasMatch, aliasTexts, rejectedProducts, upsertAlias } from "./aliases.ts";
-import { loadContext } from "./context.ts";
+import { loadContext, productRow } from "./context.ts";
 import { namedBy } from "./product-activity.ts";
-import { productRow } from "./products.ts";
 import { lineRow } from "./receipts.ts";
 import * as r from "./schema.ts";
 import type { ProductSuggestion } from "./types.ts";
@@ -91,7 +90,7 @@ export const assignLineProduct = (book: Book, input: BookInput<"assign_line_prod
   const line = lineRow(db, input.line);
   const receipt = receiptRow(book, line.receiptId);
   if (input.productId !== null) {
-    productRow(book, input.productId);
+    productRow(db, input.productId);
   }
   changeRow(db, r.receiptLines, line.id, { productId: input.productId });
 

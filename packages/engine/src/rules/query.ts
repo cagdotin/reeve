@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { intToDay } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
 import { RawLine } from "../bank/client.ts";
+import { isBalance, isCategory } from "../ledger/account-row.ts";
 import { counterpartyAccount } from "../bank/rows.ts";
 import type { Db } from "../db/open.ts";
 import { patternFits } from "./condition.ts";
@@ -21,7 +22,7 @@ interface PostingRow {
   readonly transaction_id: string;
   readonly posting_id: string;
   readonly account_id: string;
-  readonly account_type: string;
+  readonly type: string;
   readonly account_name: string;
   readonly on_budget: number;
   readonly system: string | null;
@@ -55,17 +56,9 @@ export const keptCounterparty = (db: Db, account: string, importedId: string | n
         )?.line ?? null,
       );
 
-const isBalance = (row: PostingRow) =>
-  row.account_type === "asset" || row.account_type === "liability";
-
 const lineOf = (row: PostingRow) => {
   const balance = isBalance(row);
-  const category =
-    !balance &&
-    row.system === null &&
-    (row.account_type === "expense" || row.account_type === "income")
-      ? row
-      : null;
+  const category = isCategory(row) ? row : null;
 
   return {
     amount: -row.amount,
@@ -84,7 +77,7 @@ export const registerTransactions = (
 ): { readonly match: RegisterMatch; readonly rows: RuleTransaction[] }[] => {
   const { account, transaction } = only;
   const postings = db.all<PostingRow>(
-    sql`SELECT p.transaction_id, p.id AS posting_id, p.account_id, a.type AS account_type,
+    sql`SELECT p.transaction_id, p.id AS posting_id, p.account_id, a.type,
          a.name AS account_name, a.on_budget, a.system, a.group_id, g.name AS group_name,
          p.amount, p.memo, p.cleared, p.reconciled, t.date, t.created_at, t.payee_id,
          pe.name AS payee_name, t.imported_payee, t.notes, t.schedule_id, s.line AS kept_line

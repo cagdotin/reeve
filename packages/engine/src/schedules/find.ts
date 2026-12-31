@@ -5,6 +5,7 @@ import * as d from "date-fns";
 import { readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
+import * as t from "../db/schema.ts";
 import { accountsInScope } from "../ledger/account-scope.ts";
 import type { AccountScope } from "../ledger/account-scope.ts";
 import {
@@ -16,6 +17,7 @@ import {
 } from "./recurrence.ts";
 import type { RecurConfig } from "./recurrence.ts";
 import { defined } from "../defined.ts";
+import { namesOf } from "../ledger/account-row.ts";
 
 interface Line {
   readonly date: string;
@@ -230,9 +232,7 @@ export const findSchedules = (book: Book, scope: AccountScope = {}): DiscoveredS
          ORDER BY sort_order`,
     ),
   ).filter((row) => inScope.has(row.id));
-  const payeeNames = new Map(
-    Names.all(book.client.prepare("SELECT id, name FROM payees")).map((row) => [row.id, row.name]),
-  );
+  const payeeNames = namesOf(book.db, t.payees);
   const accountNames = new Map(accounts.map((row) => [row.id, row.name]));
   const linesByAccount = new Map<string, Line[]>();
   const all: Candidate[] = [];

@@ -17,6 +17,8 @@ import { idsIn, isList, ruleValueOf } from "./value.ts";
 import type { RuleTransaction, RuleValue } from "./value.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
+import { namesOf } from "../ledger/account-row.ts";
+import { byId } from "../db/rows.ts";
 
 const TREND_MONTHS = 12;
 
@@ -157,30 +159,9 @@ type Stale = RuleOverview["rules"][number]["problems"]["stale"][number];
 const staleField = Schema.is(Schema.Literals(["account", "category", "category_group", "payee"]));
 
 const staleLookup = (db: Db) => {
-  const groups = new Map(
-    db
-      .select()
-      .from(t.categoryGroups)
-      .all()
-      .map((row) => [row.id, row]),
-  );
-
-  const accounts = new Map(
-    db
-      .select()
-      .from(t.accounts)
-      .all()
-      .map((row) => [row.id, row]),
-  );
-
-  const payees = new Set(
-    db
-      .select({ id: t.payees.id })
-      .from(t.payees)
-      .all()
-      .map((row) => row.id),
-  );
-
+  const groups = byId(db.select().from(t.categoryGroups).all());
+  const accounts = byId(db.select().from(t.accounts).all());
+  const payees = namesOf(db, t.payees);
   return (field: Stale["field"], id: string): Stale | null => {
     if (field === "payee") {
       return payees.has(id) ? null : { state: "deleted", field, name: null };
@@ -302,22 +283,8 @@ const suggestionsFrom = (
     }
   }
 
-  const payees = new Map(
-    db
-      .select({ id: t.payees.id, name: t.payees.name })
-      .from(t.payees)
-      .all()
-      .map((row) => [row.id, row.name]),
-  );
-
-  const categories = new Map(
-    db
-      .select({ id: t.accounts.id, name: t.accounts.name })
-      .from(t.accounts)
-      .all()
-      .map((row) => [row.id, row.name]),
-  );
-
+  const payees = namesOf(db, t.payees);
+  const categories = namesOf(db, t.accounts);
   return [...tally]
     .flatMap(([id, own]) => {
       if (own.unmatched < REPEAT && own.uncategorized < UNCATEGORIZED_REPEAT) {

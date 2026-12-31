@@ -7,6 +7,9 @@ export interface RowReader<Row> {
   readonly one: (statement: StatementSync, ...params: readonly SQLInputValue[]) => Row;
 }
 
+export const byId = <Row extends { readonly id: string }>(rows: readonly Row[]) =>
+  new Map(rows.map((row) => [row.id, row]));
+
 export const rowReader = <Row>(row: Schema.ConstraintDecoder<Row>): RowReader<Row> => {
   const decode: (cause: unknown) => Row = Schema.decodeUnknownSync(row);
   return {

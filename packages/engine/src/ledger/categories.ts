@@ -1,5 +1,5 @@
 import type { Category, CategoryGroup } from "@reeve/contract";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound, notesOf, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
@@ -11,18 +11,13 @@ import { nowMillis } from "../clock.ts";
 import { blankToNull, givenText } from "./text.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
+import { categoryAccounts, categoryRow, findAccount } from "./account-row.ts";
+import type { AccountRow } from "./account-row.ts";
 
 type GroupRow = typeof t.categoryGroups.$inferSelect;
 
-type AccountRow = typeof t.accounts.$inferSelect;
-
 const categoryRows = (db: Db) =>
-  db
-    .select()
-    .from(t.accounts)
-    .where(and(inArray(t.accounts.type, ["income", "expense"]), sql`${t.accounts.system} IS NULL`))
-    .orderBy(asc(t.accounts.sortOrder))
-    .all();
+  db.select().from(t.accounts).where(categoryAccounts).orderBy(asc(t.accounts.sortOrder)).all();
 
 const toCategory = (row: AccountRow, notes: Map<string, string>): Category => ({
   id: row.id,
@@ -48,7 +43,7 @@ const treeOrder = (rows: readonly AccountRow[]): AccountRow[] => {
 
 export const listCategories = (book: Book): CategoryGroup[] => {
   const notes = notesOf(book.db);
-  const categories = new Map(
+  const members = new Map(
     [...Map.groupBy(categoryRows(book.db), (row) => row.groupId)].map(([id, rows]) => [
       id,
       treeOrder(rows),
@@ -68,25 +63,13 @@ export const listCategories = (book: Book): CategoryGroup[] => {
       sortOrder: group.sortOrder,
       notes: notes.get(group.id) ?? null,
       description: group.description,
-      categories: (categories.get(group.id) ?? []).map((row) => toCategory(row, notes)),
+      categories: (members.get(group.id) ?? []).map((row) => toCategory(row, notes)),
     }));
 };
 
 const groupRow = (db: Db, id: string): GroupRow =>
   db.select().from(t.categoryGroups).where(eq(t.categoryGroups.id, id)).get() ??
   notFound("category group", id);
-
-export const categoryRow = (db: Db, id: string): AccountRow => {
-  const row = db.select().from(t.accounts).where(eq(t.accounts.id, id)).get();
-  if (
-    row === undefined ||
-    row.system !== null ||
-    (row.type !== "expense" && row.type !== "income")
-  ) {
-    return notFound("category", id);
-  }
-  return row;
-};
 
 const findGroup = (book: Book, id: string) =>
   listCategories(book).find((group) => group.id === id) ?? notFound("category group", id);
@@ -259,8 +242,8 @@ export const checkCategoryDepth = (book: Book, depth: number) => {
 };
 
 const parentRow = (db: Db, id: string): AccountRow => {
-  const row = db.select().from(t.accounts).where(eq(t.accounts.id, id)).get();
-  if (row !== undefined && row.system !== null) {
+  const system = findAccount(db, id)?.system ?? null;
+  if (system !== null) {
     invalid("A system account cannot hold subcategories");
   }
   return categoryRow(db, id);

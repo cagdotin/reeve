@@ -1,6 +1,6 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -371,6 +371,7 @@ const postingsOf = (db: Db, id: string): PostingRow[] =>
+@@ -347,6 +347,7 @@ const postingsOf = (db: Db, id: string): PostingRow[] =>
  const continuedPostings = (
    old: readonly PostingRow[],
    postings: readonly PostingInput[],
@@ -8,7 +8,7 @@
  ): (PostingRow | undefined)[] => {
    const free = old.toSorted((a, b) => Number(b.reconciled) - Number(a.reconciled));
    const take = (matches: (row: PostingRow) => boolean) => {
-@@ -380,7 +381,7 @@ const continuedPostings = (
+@@ -356,7 +357,7 @@ const continuedPostings = (
    const same = postings.map((posting) =>
      take((row) => row.accountId === posting.account && row.amount === posting.amount),
    );
@@ -17,7 +17,7 @@
      invalid("The posting is reconciled: its amount and account cannot change");
    }
    return postings.map(
-@@ -388,9 +389,14 @@ const continuedPostings = (
+@@ -364,9 +365,14 @@ const continuedPostings = (
    );
  };
  
@@ -34,9 +34,9 @@
    db.delete(t.postings).where(eq(t.postings.transactionId, id)).run();
    for (const [index, posting] of postings.entries()) {
      const before = continued[index];
-@@ -555,7 +561,7 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
+@@ -511,7 +517,7 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
      for (const posting of change.postings) {
-       account(db, posting.account);
+       accountRow(db, posting.account);
      }
 -    replacePostings(db, change.id, change.postings);
 +    replacePostings(db, change.id, change.postings, true);

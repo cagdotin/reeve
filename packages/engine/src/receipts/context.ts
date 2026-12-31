@@ -1,14 +1,21 @@
 import { nearestInTree } from "@reeve/contract/receipts";
-import { and, inArray, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
+import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import * as r from "./schema.ts";
+import { categoryAccounts } from "../ledger/account-row.ts";
+import { byId } from "../db/rows.ts";
 
 export type ItemCategoryRow = typeof r.itemCategories.$inferSelect;
 
 export type ProductRow = typeof r.products.$inferSelect;
 
 export type LineRow = typeof r.receiptLines.$inferSelect;
+
+export const productRow = (db: Db, id: string): ProductRow =>
+  db.select().from(r.products).where(eq(r.products.id, id)).get() ?? notFound("product", id);
 
 export interface Context {
   readonly itemCategories: ReadonlyMap<string, ItemCategoryRow>;
@@ -17,25 +24,13 @@ export interface Context {
 }
 
 export const loadContext = (book: Book): Context => ({
-  itemCategories: new Map(
-    book.db
-      .select()
-      .from(r.itemCategories)
-      .all()
-      .map((row) => [row.id, row]),
-  ),
-  products: new Map(
-    book.db
-      .select()
-      .from(r.products)
-      .all()
-      .map((row) => [row.id, row]),
-  ),
+  itemCategories: byId(book.db.select().from(r.itemCategories).all()),
+  products: byId(book.db.select().from(r.products).all()),
   budgetCategories: new Map(
     book.db
       .select({ id: t.accounts.id, name: t.accounts.name })
       .from(t.accounts)
-      .where(and(inArray(t.accounts.type, ["expense", "income"]), isNull(t.accounts.system)))
+      .where(categoryAccounts)
       .all()
       .map((row) => [row.id, row.name]),
   ),

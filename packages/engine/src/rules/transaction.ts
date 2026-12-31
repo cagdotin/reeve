@@ -16,17 +16,9 @@ import {
 } from "./formula.ts";
 import type { EntryTransaction, RuleTransaction, RuleValue } from "./value.ts";
 import type { EntryContext } from "./run.ts";
+import { findAccount, isBalance, nameOf } from "../ledger/account-row.ts";
 
 const NEW_PAYEE = "new:";
-
-const payeeName = (db: Db, id: string | null): string | null =>
-  id === null
-    ? null
-    : (db.select({ name: t.payees.name }).from(t.payees).where(eq(t.payees.id, id)).get()?.name ??
-      null);
-
-const accountRow = (db: Db, id: string | null) =>
-  id === null ? undefined : db.select().from(t.accounts).where(eq(t.accounts.id, id)).get();
 
 export const useBookFormulaPreferences = (db: Db) => {
   const settings = readSettings(db);
@@ -92,7 +84,7 @@ export const prefetchBalanceOf = (
         continue;
       }
       const account =
-        accountRow(db, literal) ??
+        findAccount(db, literal) ??
         db.select().from(t.accounts).where(eq(t.accounts.name, literal)).get();
       map.set(
         literal,
@@ -104,12 +96,12 @@ export const prefetchBalanceOf = (
 };
 
 const categoryInfo = (db: Db, id: string | null) => {
-  const row = accountRow(db, id);
+  const row = findAccount(db, id);
   return row === undefined ? undefined : { name: row.name, group: row.groupId };
 };
 
 const enrich = (db: Db, trans: EntryTransaction) => {
-  const account = accountRow(db, trans.account);
+  const account = findAccount(db, trans.account);
   if (account !== undefined) {
     trans._account = { offbudget: account.onBudget ? 0 : 1 };
     trans._account_name = account.name;
@@ -134,7 +126,7 @@ export const toRuleTransaction = (
     account: entry.account,
     amount: entry.amount,
     payee,
-    payee_name: found === null ? name : payeeName(db, found),
+    payee_name: found === null ? name : nameOf(db, t.payees, found),
     imported_payee: entry.importedPayee,
     counterparty_account: extra.counterpartyAccount ?? null,
     notes: entry.notes,
@@ -167,21 +159,17 @@ export const settle = (db: Db, trans: RuleTransaction) => {
 };
 
 const existingCategory = (db: Db, id: string | null): string | null =>
-  accountRow(db, id) === undefined ? null : id;
+  findAccount(db, id) === undefined ? null : id;
 
 const transferTakesNoCategory = (db: Db, entry: EntryDraft): boolean => {
-  const from = accountRow(db, entry.account);
-  const to = accountRow(db, entry.transferAccount);
+  const from = findAccount(db, entry.account);
+  const to = findAccount(db, entry.transferAccount);
   return from !== undefined && to !== undefined && !(from.onBudget && !to.onBudget);
 };
 
 const ruledTransfer = (db: Db, entry: EntryDraft, id: RuleValue): string | null => {
-  const to = accountRow(db, Predicate.isString(id) ? id : null);
-  return to !== undefined &&
-    (to.type === "asset" || to.type === "liability") &&
-    to.id !== entry.account
-    ? to.id
-    : null;
+  const to = findAccount(db, Predicate.isString(id) ? id : null);
+  return isBalance(to) && to.id !== entry.account ? to.id : null;
 };
 
 const splitsOf = (
@@ -210,7 +198,7 @@ const ruledPayee = (
   if (Predicate.isString(payeeId) && payeeId.startsWith(NEW_PAYEE)) {
     return payeeId.slice(NEW_PAYEE.length);
   }
-  return unchanged ? entry.payee : payeeName(db, payeeId ?? null);
+  return unchanged ? entry.payee : nameOf(db, t.payees, payeeId ?? null);
 };
 
 const ruledCategory = (

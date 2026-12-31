@@ -15,8 +15,8 @@ import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
-
-type AccountRow = typeof t.accounts.$inferSelect;
+import { accountRow, balanceAccount, isBalance, isCategory } from "./account-row.ts";
+import type { AccountRow } from "./account-row.ts";
 
 type PostingRow = typeof t.postings.$inferSelect;
 
@@ -47,14 +47,6 @@ export interface NewTransaction {
   readonly importedPayee?: string | null;
 }
 
-const account = (db: Db, id: string): AccountRow =>
-  db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ?? notFound("account", id);
-
-const isBalanceAccount = (row: AccountRow) => row.type === "asset" || row.type === "liability";
-
-const isCategory = (row: AccountRow) =>
-  (row.type === "expense" || row.type === "income") && row.system === null;
-
 const checkPostings = (db: Db, postings: readonly PostingInput[]) => {
   if (postings.length < 2) {
     invalid("A transaction needs at least two postings");
@@ -62,16 +54,16 @@ const checkPostings = (db: Db, postings: readonly PostingInput[]) => {
   if (!isBalanced(postings.map((posting) => posting.amount))) {
     invalid("The postings of a transaction must sum to zero");
   }
-  const rows = postings.map((posting) => account(db, posting.account));
-  const touchesBudget = rows.some((row) => isBalanceAccount(row) && row.onBudget);
+  const rows = postings.map((posting) => accountRow(db, posting.account));
+  const touchesBudget = rows.some((row) => isBalance(row) && row.onBudget);
   for (const [index, posting] of postings.entries()) {
     const row = defined(rows[index]);
     if (posting.category !== undefined && posting.category !== null) {
-      const category = account(db, posting.category);
+      const category = accountRow(db, posting.category);
       if (!isCategory(category)) {
         invalid(`${category.name} is not a category`);
       }
-      if (!isBalanceAccount(row) || row.onBudget) {
+      if (!isBalance(row) || row.onBudget) {
         invalid("Only an off-budget account's posting can name a category");
       }
       if (!touchesBudget) {
@@ -129,8 +121,8 @@ const counterPosting = (
   const amount = -line.amount;
   const memo = line.memo === undefined ? {} : { memo: line.memo };
   if (line.transferAccount !== undefined && line.transferAccount !== null) {
-    const to = account(db, line.transferAccount);
-    if (!isBalanceAccount(to)) {
+    const to = accountRow(db, line.transferAccount);
+    if (!isBalance(to)) {
       invalid(`${to.name} is not an account to transfer to`);
     }
     if (to.id === from.id) {
@@ -147,7 +139,7 @@ const counterPosting = (
   }
 
   if (line.category !== undefined && line.category !== null) {
-    const category = account(db, line.category);
+    const category = accountRow(db, line.category);
     if (!isCategory(category) && !held.has(category.id)) {
       invalid(`${category.name} is not a category`);
     }
@@ -162,10 +154,7 @@ export const entryPostings = (
   held: ReadonlySet<string> = new Set(),
   uncategorized: () => string = () => systemAccount(db, "uncategorized"),
 ): PostingInput[] => {
-  const own = account(db, draft.account);
-  if (!isBalanceAccount(own)) {
-    invalid(`${own.name} is not an asset or liability account`);
-  }
+  const own = balanceAccount(db, draft.account);
   const lines =
     draft.splits !== null && draft.splits.length > 0
       ? draft.splits
@@ -401,7 +390,7 @@ const replacePostings = (db: Db, id: string, postings: readonly PostingInput[]) 
 export const heldAccounts = (db: Db, id: string): ReadonlySet<string> =>
   new Set(
     postingsOf(db, id)
-      .map((posting) => account(db, posting.accountId))
+      .map((posting) => accountRow(db, posting.accountId))
       .filter((row) => row.system !== null)
       .map((row) => row.id),
   );
@@ -414,8 +403,8 @@ export const draftFrom = (db: Db, id: string, accountId: string): EntryDraft => 
   }
   const others = tx.postings.filter((posting) => posting !== own);
   const lines = others.map((posting) => {
-    const row = account(db, posting.accountId);
-    if (isBalanceAccount(row)) {
+    const row = accountRow(db, posting.accountId);
+    if (isBalance(row)) {
       return {
         transferAccount: row.id,
         category: posting.categoryId,
@@ -520,7 +509,7 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
   updateHeader(db, change);
   if (change.postings !== undefined) {
     for (const posting of change.postings) {
-      account(db, posting.account);
+      accountRow(db, posting.account);
     }
     replacePostings(db, change.id, change.postings);
     return getTransaction(db, change.id);
@@ -553,8 +542,8 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
   const own = defined(postings[position]);
   const [ownPosting, ...lines] = entryPostings(db, next, heldAccounts(db, change.id));
   const fromBudget = lines.some((line) => {
-    const row = account(db, line.account);
-    return isBalanceAccount(row) && row.onBudget;
+    const row = accountRow(db, line.account);
+    return isBalance(row) && row.onBudget;
   });
   const ownCategory =
     next.transferAccount === draft.transferAccount && fromBudget ? own.categoryId : null;
@@ -632,7 +621,7 @@ export const duplicateTransactions = (book: Book, ids: readonly string[]): Trans
   });
 
 const isUncategorized = (db: Db, posting: { readonly accountId: string }) =>
-  account(db, posting.accountId).system === "uncategorized";
+  accountRow(db, posting.accountId).system === "uncategorized";
 
 export const mergeTransactions = (book: Book, input: BookInput<"merge_transactions">) => {
   const { db } = book;
@@ -643,7 +632,7 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
   const drop = getTransaction(db, input.drop);
   const kept = keep.postings.find(
     (posting) =>
-      isBalanceAccount(account(db, posting.accountId)) &&
+      isBalance(accountRow(db, posting.accountId)) &&
       drop.postings.some(
         (each) => each.accountId === posting.accountId && each.amount === posting.amount,
       ),
@@ -722,16 +711,16 @@ export const makeTransfer = (book: Book, input: BookInput<"make_transfer">): Tra
     const tx = getTransaction(db, id);
     const [own, counter, ...rest] = tx.postings.toSorted(
       (a, b) =>
-        Number(isBalanceAccount(account(db, b.accountId))) -
-        Number(isBalanceAccount(account(db, a.accountId))),
+        Number(isBalance(accountRow(db, b.accountId))) -
+        Number(isBalance(accountRow(db, a.accountId))),
     );
 
     if (
       own === undefined ||
       counter === undefined ||
       rest.length > 0 ||
-      !isBalanceAccount(account(db, own.accountId)) ||
-      isBalanceAccount(account(db, counter.accountId))
+      !isBalance(accountRow(db, own.accountId)) ||
+      isBalance(accountRow(db, counter.accountId))
     ) {
       return invalid("A transfer needs two plain transactions, neither a split nor a transfer");
     }
@@ -745,10 +734,10 @@ export const makeTransfer = (book: Book, input: BookInput<"make_transfer">): Tra
   if (from.own.amount + to.own.amount !== 0) {
     invalid("A transfer needs two transactions whose amounts cancel");
   }
-  const fromRow = account(db, from.own.accountId);
-  const toRow = account(db, to.own.accountId);
+  const fromRow = accountRow(db, from.own.accountId);
+  const toRow = accountRow(db, to.own.accountId);
   const named = ({ counter }: typeof from) =>
-    account(db, counter.accountId).system === null ? counter.accountId : null;
+    accountRow(db, counter.accountId).system === null ? counter.accountId : null;
   const crossesBudget = fromRow.onBudget !== toRow.onBudget;
   const unbudgeted = fromRow.onBudget ? to : from;
   const offBudgetSide = crossesBudget ? unbudgeted : null;

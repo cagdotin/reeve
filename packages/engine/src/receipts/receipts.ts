@@ -11,11 +11,11 @@ import { asc, eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
-import * as t from "../db/schema.ts";
-import { payeeIdFor } from "../ledger/payees.ts";
+import { getPayee, payeeIdFor } from "../ledger/payees.ts";
 import { blankToNull } from "../ledger/text.ts";
 import { aliasMatch } from "./aliases.ts";
 import { checkBudgetCategory, itemCategoryRow } from "./categories.ts";
+import { productRow } from "./context.ts";
 import { linkPayment, suggestMatches } from "./matching.ts";
 import { trashReceiptFolder } from "./photos.ts";
 import * as r from "./schema.ts";
@@ -39,20 +39,12 @@ const checkTotal = (total: number) => {
   }
 };
 
-const checkPayee = (db: Db, id: string) =>
-  db.select({ id: t.payees.id }).from(t.payees).where(eq(t.payees.id, id)).get() ??
-  notFound("payee", id);
-
-const checkProduct = (db: Db, id: string) =>
-  db.select({ id: r.products.id }).from(r.products).where(eq(r.products.id, id)).get() ??
-  notFound("product", id);
-
 const storeOf = (
   db: Db,
   input: { readonly payee?: string | null; readonly payeeId?: string | null },
 ): string | null | undefined => {
   if (input.payeeId !== undefined && input.payeeId !== null) {
-    checkPayee(db, input.payeeId);
+    getPayee(db, input.payeeId);
     return input.payeeId;
   }
   if (input.payee !== undefined) {
@@ -100,7 +92,7 @@ const lineProduct = (
     };
   }
   if (input.productId !== null) {
-    checkProduct(db, input.productId);
+    productRow(db, input.productId);
   }
   return { productId: input.productId, packSize };
 };

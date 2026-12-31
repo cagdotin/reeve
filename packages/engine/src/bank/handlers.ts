@@ -34,6 +34,7 @@ import { restoreLines, syncAccounts } from "./sync.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import { changeRow } from "../db/change.ts";
+import { findAccount, isBalance } from "../ledger/account-row.ts";
 
 const NO_KEY = new BankError({
   message: "No Enable Banking key is set up on this computer: run set_bank_credentials first",
@@ -315,8 +316,8 @@ export const bankHandlers = {
       return invalid("That bank account already feeds another account: unlink it first");
     }
     const account = input.account ?? accountNamed(book, defined(input.name), input.onBudget);
-    const row = book.db.select().from(t.accounts).where(eq(t.accounts.id, account)).get();
-    if (row === undefined || (row.type !== "asset" && row.type !== "liability")) {
+    const row = findAccount(book.db, account);
+    if (!isBalance(row)) {
       return invalid("Only an asset or liability account can be linked");
     }
     const historyStart =

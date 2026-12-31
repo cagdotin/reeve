@@ -3,6 +3,7 @@ import { dayToInt, intToDay, formatAmount } from "@reeve/contract/rules";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
+import { byId } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { inList } from "../ledger/sql.ts";
 import { effectiveBudgetCategory, effectiveItemCategory, loadContext } from "./context.ts";
@@ -303,14 +304,7 @@ export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
   if (ids.length === 0) {
     return [];
   }
-  const rows = new Map(
-    book.db
-      .select()
-      .from(r.receipts)
-      .where(inArray(r.receipts.id, ids))
-      .all()
-      .map((row) => [row.id, row]),
-  );
+  const rows = byId(book.db.select().from(r.receipts).where(inArray(r.receipts.id, ids)).all());
   return ids.map((id) => defined(rows.get(id)));
 };
 

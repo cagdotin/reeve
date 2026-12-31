@@ -17,6 +17,7 @@ import { loadRules, entityOf } from "./store.ts";
 import { toRuleTransaction, useBookFormulaPreferences } from "./transaction.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
+import { nameOf } from "../ledger/account-row.ts";
 
 type Value = RuleChange["from"];
 
@@ -40,10 +41,7 @@ const isSplit = (trans: RuleTransaction) =>
 
 const fieldsOf = (db: Db): readonly Field[] => {
   const accountName = (value: Value) =>
-    Predicate.isString(value)
-      ? (db.select({ name: t.accounts.name }).from(t.accounts).where(eq(t.accounts.id, value)).get()
-          ?.name ?? null)
-      : value;
+    Predicate.isString(value) ? nameOf(db, t.accounts, value) : value;
 
   const scheduleName = (value: Value) =>
     Predicate.isString(value)
@@ -54,18 +52,10 @@ const fieldsOf = (db: Db): readonly Field[] => {
           .get()?.name ?? "a schedule")
       : value;
 
-  const payeeName = (id: string | null | undefined): string | null => {
-    if (Predicate.isString(id)) {
-      if (id.startsWith(NEW_PAYEE)) {
-        return id.slice(NEW_PAYEE.length);
-      }
-      return (
-        db.select({ name: t.payees.name }).from(t.payees).where(eq(t.payees.id, id)).get()?.name ??
-        null
-      );
-    }
-    return null;
-  };
+  const payeeName = (id: string | null | undefined): string | null =>
+    id?.startsWith(NEW_PAYEE) === true
+      ? id.slice(NEW_PAYEE.length)
+      : nameOf(db, t.payees, id ?? null);
 
   return [
     {

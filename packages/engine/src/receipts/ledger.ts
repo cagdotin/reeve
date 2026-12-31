@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import { inList } from "../ledger/sql.ts";
 import { defined } from "../defined.ts";
+import { isBalance, isIncomeOrExpense } from "../ledger/account-row.ts";
 
 export interface LedgerTransaction {
   readonly id: string;
@@ -38,16 +39,14 @@ interface HeaderRow {
   readonly imported_payee: string | null;
 }
 
-const isBalance = (type: string) => type === "asset" || type === "liability";
-
 const counterKey = (posting: PostingRow): string | null => {
   if (posting.system === "uncategorized") {
     return null;
   }
-  if (posting.type === "expense" || posting.type === "income") {
+  if (isIncomeOrExpense(posting)) {
     return posting.account_id;
   }
-  if (isBalance(posting.type)) {
+  if (isBalance(posting)) {
     return `transfer:${posting.account_id}`;
   }
   return `other:${posting.account_id}`;
@@ -79,7 +78,7 @@ export const ledgerTransactions = (
   return new Map(
     headers.map((header) => {
       const rows = postings.get(header.id) ?? [];
-      const balance = rows.filter((row) => isBalance(row.type));
+      const balance = rows.filter((row) => isBalance(row));
       const own = balance.length === 1 ? defined(balance[0]) : null;
       const others = rows.filter((row) => row !== own);
       const counter = new Map<string | null, number>();

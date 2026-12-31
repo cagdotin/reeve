@@ -11,12 +11,11 @@ import {
 import type { ReportType, WidgetConfig } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
 import { followsScope, SCOPED_REPORTS } from "@reeve/contract/rules";
-import { eq } from "drizzle-orm";
 import { invalid, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
-import * as t from "../db/schema.ts";
 import type { Definition } from "./custom.ts";
 import { whereOf } from "./lines.ts";
+import { accountRow, findAccount, isBalance } from "../ledger/account-row.ts";
 
 export const reportCards = {
   "net-worth-card": "net-worth",
@@ -127,10 +126,7 @@ export const validateAccountScope = (book: Book, scope: NamedAccounts): void => 
     invalid("Account scope must contain distinct account ids");
   }
   for (const id of ids) {
-    const account =
-      book.db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ??
-      notFound("account", id);
-    if (account.type !== "asset" && account.type !== "liability") {
+    if (!isBalance(accountRow(book.db, id))) {
       invalid("Scope requires asset or liability accounts");
     }
   }
@@ -233,9 +229,7 @@ const validateMonteCarlo = (book: Book, { pots }: MonteCarloSettings) => {
 const validateCrossoverNames = (book: Book, settings: CrossoverSettings) => {
   validateAccountScope(book, { mode: "selected", ids: settings.incomeAccountIds ?? [] });
   for (const id of settings.expenseCategoryIds ?? []) {
-    const category =
-      book.db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ??
-      notFound("category", id);
+    const category = findAccount(book.db, id) ?? notFound("category", id);
     if (category.type !== "expense") {
       invalid("Crossover expense categories must be expense accounts");
     }

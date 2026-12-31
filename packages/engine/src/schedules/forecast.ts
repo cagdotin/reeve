@@ -13,7 +13,7 @@ import {
 import { addMonths } from "date-fns";
 import { invalid, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
-import { rowReader } from "../db/rows.ts";
+import { rowReader, byId } from "../db/rows.ts";
 import { computeMonths } from "../budget/view.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
 import { prepare, readLines, whereOf } from "../reports/lines.ts";
@@ -31,6 +31,7 @@ import {
 } from "./status.ts";
 import { eq } from "drizzle-orm";
 import type { BookInput } from "../handler.ts";
+import { namesOf } from "../ledger/account-row.ts";
 
 export const FORECAST_UNASSIGNED_ACCOUNT_ID = "__unassigned_schedule__";
 
@@ -295,29 +296,20 @@ const futureOccurrences = (
     ).map((row) => ({ schedule: row.schedule, date: intToDay(row.date) })),
   );
 
-  const payeeNames = new Map(
-    book.db
-      .select({ id: t.payees.id, name: t.payees.name })
-      .from(t.payees)
-      .all()
-      .map((row) => [row.id, row.name]),
-  );
+  const payeeNames = namesOf(book.db, t.payees);
   const payeeIds = new Map([...payeeNames].map(([id, name]) => [name, id]));
-  const accounts = new Map(
-    Accounts.all(book.client.prepare("SELECT id, name, on_budget FROM accounts")).map((row) => [
-      row.id,
-      row,
-    ]),
+  const accounts = byId(
+    Accounts.all(book.client.prepare("SELECT id, name, on_budget FROM accounts")),
   );
 
-  const categories = new Map(
+  const categories = byId(
     Categories.all(
       book.client.prepare(
         `SELECT c.id, c.name, g.id AS group_id, g.name AS group_name
            FROM accounts c LEFT JOIN category_groups g ON g.id = c.group_id
            WHERE c.type IN ('expense', 'income') AND c.system IS NULL`,
       ),
-    ).map((row) => [row.id, row]),
+    ),
   );
 
   const rowOf = (fields: {

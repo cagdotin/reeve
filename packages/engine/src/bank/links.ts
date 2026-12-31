@@ -11,6 +11,7 @@ import { readCredentials } from "./credentials.ts";
 import { isBookedBalance } from "./rows.ts";
 import { bankConnections, bankLinks } from "./schema.ts";
 import { nowMillis, nowDate, isoOfMillis } from "../clock.ts";
+import { accountRow } from "../ledger/account-row.ts";
 
 export type ConnectionRow = typeof bankConnections.$inferSelect;
 
@@ -55,9 +56,7 @@ export const todayNumber = (now: Date = nowDate()) =>
 
 export const linkValue = (book: Book, link: LinkRow): BankLink => {
   const connection = connectionRow(book, link.connectionId);
-  const account =
-    book.db.select().from(t.accounts).where(eq(t.accounts.id, link.accountId)).get() ??
-    notFound("account", link.accountId);
+  const account = accountRow(book.db, link.accountId);
   return {
     account: link.accountId,
     accountName: account.name,

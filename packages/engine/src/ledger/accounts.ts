@@ -1,7 +1,7 @@
 import type { Account, LedgerAccount } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { invalid, newId, notFound, notesOf, systemAccount } from "../book.ts";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { invalid, newId, notesOf, systemAccount } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
@@ -10,8 +10,8 @@ import { insertTransaction } from "./transactions.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
-
-const BALANCE_ACCOUNTS = ["asset", "liability"] as const;
+import { balanceAccount, balanceAccounts, isBalance, accountRow } from "./account-row.ts";
+import type { BalanceAccountRow } from "./account-row.ts";
 
 interface Totals {
   readonly balance: number;
@@ -31,13 +31,6 @@ const totalsByAccount = (db: Db): Map<string, Totals> =>
       .all()
       .map((row) => [row.id, { balance: row.balance, cleared: row.cleared }]),
   );
-
-type AccountRow = typeof t.accounts.$inferSelect;
-
-type BalanceAccountRow = AccountRow & Pick<Account, "type">;
-
-const isBalanceAccount = (row: AccountRow): row is BalanceAccountRow =>
-  row.type === "asset" || row.type === "liability";
 
 const toAccount = (
   row: BalanceAccountRow,
@@ -63,23 +56,15 @@ export const listAccounts = (book: Book, options: BookInput<"list_accounts"> = {
   const rows = book.db
     .select()
     .from(t.accounts)
-    .where(inArray(t.accounts.type, [...BALANCE_ACCOUNTS]))
+    .where(balanceAccounts)
     .orderBy(asc(t.accounts.closed), asc(t.accounts.onBudget), asc(t.accounts.sortOrder))
     .all()
-    .filter(isBalanceAccount)
+    .filter(isBalance)
     .filter((row) => options.closed === true || !row.closed)
     .toSorted((a, b) => Number(b.onBudget) - Number(a.onBudget) || a.sortOrder - b.sortOrder);
   const totals = totalsByAccount(book.db);
   const notes = notesOf(book.db);
   return rows.map((row) => toAccount(row, totals, notes));
-};
-
-export const accountRow = (db: Db, id: string): AccountRow =>
-  db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ?? notFound("account", id);
-
-export const balanceAccount = (db: Db, id: string): BalanceAccountRow => {
-  const row = accountRow(db, id);
-  return isBalanceAccount(row) ? row : invalid(`${row.name} is not an asset or liability account`);
 };
 
 export const getAccount = (book: Book, id: string): Account =>
@@ -105,7 +90,7 @@ const nextSortOrder = (db: Db) =>
   (db
     .select({ max: sql<number | null>`max(${t.accounts.sortOrder})` })
     .from(t.accounts)
-    .where(inArray(t.accounts.type, [...BALANCE_ACCOUNTS]))
+    .where(balanceAccounts)
     .get()?.max ?? 0) + 1;
 
 export const createAccount = (book: Book, input: BookInput<"create_account">): Account => {

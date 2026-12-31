@@ -2,7 +2,7 @@ import { eq, inArray, isNull } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
-import { categoryRow } from "../ledger/categories.ts";
+import { categoryRow } from "../ledger/account-row.ts";
 import { reorder } from "../ledger/accounts.ts";
 import { itemBudgetCategory, itemSubtree, loadContext } from "./context.ts";
 import type { ItemCategoryRow } from "./context.ts";

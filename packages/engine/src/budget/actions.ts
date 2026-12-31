@@ -12,7 +12,7 @@ import { and, desc, eq, gt, lt } from "drizzle-orm";
 import { invalid, notesOf, readSettings, setNote } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
-import { categoryRow } from "../ledger/categories.ts";
+import { categoryRow, isCategory } from "../ledger/account-row.ts";
 import { budgetRow, computeMonths, rangeOf } from "./view.ts";
 import type { BookInput } from "../handler.ts";
 
@@ -244,18 +244,11 @@ export const resetHold = (book: Book, input: BookInput<"reset_hold">) => {
 
 const expenseIds = (book: Book) =>
   book.db
-    .select({ id: t.accounts.id })
+    .select()
     .from(t.accounts)
-    .where(and(eq(t.accounts.type, "expense")))
+    .where(eq(t.accounts.type, "expense"))
     .all()
-    .filter((row) => {
-      try {
-        categoryRow(book.db, row.id);
-        return true;
-      } catch {
-        return false;
-      }
-    })
+    .filter(isCategory)
     .map((row) => row.id);
 
 const copyUntilYearEnd = (book: Book, type: BudgetType, month: string, category: string) => {

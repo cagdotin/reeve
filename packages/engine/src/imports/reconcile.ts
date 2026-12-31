@@ -1,7 +1,6 @@
 import type { ImportResult, ImportStatus } from "./types.ts";
 import { addDays, dayToInt } from "@reeve/contract/rules";
 import { and, eq, sql } from "drizzle-orm";
-import { invalid, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
@@ -22,6 +21,7 @@ import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import { filled } from "./filled.ts";
 import { changeRow } from "../db/change.ts";
+import { balanceAccount } from "../ledger/account-row.ts";
 
 export interface RowToImport {
   readonly index: number;
@@ -348,14 +348,6 @@ const rememberLine = (db: Db, account: string, ruled: EntryDraft) => {
     .run();
 };
 
-const checkAccount = (db: Db, id: string) => {
-  const row =
-    db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ?? notFound("account", id);
-  if (row.type !== "asset" && row.type !== "liability") {
-    invalid(`${row.name} is not an asset or liability account`);
-  }
-};
-
 export const importRows = (
   book: Book,
   account: string,
@@ -363,7 +355,7 @@ export const importRows = (
   options: ImportOptions,
 ): ImportResult => {
   const { db } = book;
-  checkAccount(db, account);
+  balanceAccount(db, account);
   const write = !options.dryRun;
   const added: string[] = [];
   const updated: string[] = [];

@@ -5,7 +5,9 @@ import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
+import { getPayee } from "../ledger/payees.ts";
 import { blankToNull } from "../ledger/text.ts";
+import { productRow } from "./context.ts";
 import * as r from "./schema.ts";
 import type { ProductAlias } from "./types.ts";
 import { nowMillis } from "../clock.ts";
@@ -74,15 +76,10 @@ export const upsertAlias = (
   if (key === "") {
     invalid("An alias needs text");
   }
-  if (db.select().from(r.products).where(eq(r.products.id, input.productId)).get() === undefined) {
-    notFound("product", input.productId);
-  }
+  productRow(db, input.productId);
   const payeeId = input.payeeId ?? null;
-  if (
-    payeeId !== null &&
-    db.select().from(t.payees).where(eq(t.payees.id, payeeId)).get() === undefined
-  ) {
-    notFound("payee", payeeId);
+  if (payeeId !== null) {
+    getPayee(db, payeeId);
   }
   if (input.packSize !== undefined && input.packSize !== null && !(input.packSize > 0)) {
     invalid("A pack size is more than zero");

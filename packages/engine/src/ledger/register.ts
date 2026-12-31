@@ -5,6 +5,7 @@ import type { Book } from "../book.ts";
 import { defined } from "../defined.ts";
 import { inList } from "./sql.ts";
 import type { BookInput } from "../handler.ts";
+import { isBalance, isIncomeOrExpense } from "./account-row.ts";
 
 type RegisterQuery = BookInput<"list_transactions"> & { readonly ids?: readonly string[] };
 
@@ -41,10 +42,10 @@ const kindOf = (other: OtherPosting): SplitLine["kind"] => {
   if (other.system === "uncategorized") {
     return "uncategorized";
   }
-  if (other.type === "expense" || other.type === "income") {
+  if (isIncomeOrExpense(other)) {
     return "category";
   }
-  if (other.type === "asset" || other.type === "liability") {
+  if (isBalance(other)) {
     return "transfer";
   }
   return "other";

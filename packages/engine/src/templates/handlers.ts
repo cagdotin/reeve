@@ -1,7 +1,8 @@
 import type { templates } from "@reeve/contract/catalog";
 import { notFound } from "../book.ts";
 import type { DomainHandlers } from "../handler.ts";
-import { categoryRow, listCategories } from "../ledger/categories.ts";
+import { listCategories } from "../ledger/categories.ts";
+import { categoryRow } from "../ledger/account-row.ts";
 import { applyTemplates, checkTemplates, cleanupTemplates } from "./apply.ts";
 import {
   getCategoryTargets,

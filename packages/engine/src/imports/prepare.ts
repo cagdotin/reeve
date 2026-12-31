@@ -1,6 +1,5 @@
 import { Predicate } from "effect";
 import type { ImportDateFormat, ImportFileType, ImportMapping } from "./types.ts";
-import { and, isNull, or, eq } from "drizzle-orm";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
 import { readFileSync } from "node:fs";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
@@ -22,6 +21,7 @@ import type { FileContent, ParseOptions } from "./parse/file.ts";
 import { filled } from "./filled.ts";
 import { payeeFromText } from "./payee-text.ts";
 import type { BookInput } from "../handler.ts";
+import { categoryAccounts } from "../ledger/account-row.ts";
 
 type FileInput = Omit<BookInput<"preview_import">, "account">;
 
@@ -87,19 +87,14 @@ const text = (value: RawCell): string | null => {
 const nonEmpty = (value: RawCell): string | null => filled(text(value));
 
 const categoryNamed = (book: Book) => {
-  const categories = book.db
+  const rows = book.db
     .select({ id: t.accounts.id, name: t.accounts.name })
     .from(t.accounts)
-    .where(
-      and(
-        or(eq(t.accounts.type, "expense"), eq(t.accounts.type, "income")),
-        isNull(t.accounts.system),
-      ),
-    )
+    .where(categoryAccounts)
     .orderBy(t.accounts.sortOrder)
     .all();
   return (name: string | null) =>
-    name === null ? null : (categories.find((category) => category.name === name)?.id ?? null);
+    name === null ? null : (rows.find((category) => category.name === name)?.id ?? null);
 };
 
 const derivedPayee = (filed: string | null): string | null => {

@@ -54,7 +54,6 @@ import {
 import {
   createCategory,
   createCategoryGroup,
-  categoryRow,
   deleteCategory,
   deleteCategoryGroup,
   listCategories,
@@ -64,6 +63,7 @@ import {
   updateCategory,
   updateCategoryGroup,
 } from "./ledger/categories.ts";
+import { categoryRow } from "./ledger/account-row.ts";
 import {
   createPayee,
   deletePayees,

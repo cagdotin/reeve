@@ -1,8 +1,8 @@
-import { and, eq, inArray } from "drizzle-orm";
-import type { SQL } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
+import { balanceAccounts } from "./account-row.ts";
 
 export interface AccountScope {
   readonly account?: string;
@@ -13,14 +13,15 @@ export const hasScope = (scope: AccountScope) =>
   scope.account !== undefined || scope.onBudget !== undefined;
 
 export const accountsInScope = (book: Book, scope: AccountScope): string[] => {
-  const where: SQL[] = [inArray(t.accounts.type, ["asset", "liability"])];
-  if (scope.account !== undefined) {
-    where.push(eq(t.accounts.id, scope.account));
-  }
   const named = book.db
     .select({ id: t.accounts.id, onBudget: t.accounts.onBudget })
     .from(t.accounts)
-    .where(and(...where))
+    .where(
+      and(
+        balanceAccounts,
+        scope.account === undefined ? undefined : eq(t.accounts.id, scope.account),
+      ),
+    )
     .all();
   if (scope.account !== undefined && named.length === 0) {
     notFound("account", scope.account);

@@ -4,7 +4,13 @@ import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import { listAliases, moveAliases } from "./aliases.ts";
 import { itemCategoryRow } from "./categories.ts";
-import { itemSubtree, loadContext, productItemCategory, productSubtree } from "./context.ts";
+import {
+  productRow,
+  itemSubtree,
+  loadContext,
+  productItemCategory,
+  productSubtree,
+} from "./context.ts";
 import type { Context, ProductRow } from "./context.ts";
 import { lastPurchases } from "./prices.ts";
 import * as r from "./schema.ts";
@@ -44,12 +50,9 @@ const toProduct = (context: Context, purchases: Purchases, row: ProductRow): Pro
   };
 };
 
-export const productRow = (book: Book, id: string): ProductRow =>
-  book.db.select().from(r.products).where(eq(r.products.id, id)).get() ?? notFound("product", id);
-
 export const productView = (book: Book, id: string): Product => {
   const context = loadContext(book);
-  return toProduct(context, lastPurchases(book, context), productRow(book, id));
+  return toProduct(context, lastPurchases(book, context), productRow(book.db, id));
 };
 
 export const listProducts = (book: Book, input: BookInput<"list_products">) => {
@@ -124,7 +127,7 @@ const checkFields = (book: Book, id: string | null, fields: ProductFields) => {
     itemCategoryRow(book.db, fields.itemCategoryId);
   }
   if (fields.parentId !== undefined && fields.parentId !== null) {
-    productRow(book, fields.parentId);
+    productRow(book.db, fields.parentId);
     if (id !== null && productSubtree(loadContext(book), id).has(fields.parentId)) {
       invalid("A product cannot be under itself or a product under it");
     }
@@ -159,7 +162,7 @@ export const createProduct = (book: Book, input: BookInput<"create_product">): P
 };
 
 export const updateProduct = (book: Book, input: BookInput<"update_product">): Product => {
-  const row = productRow(book, input.id);
+  const row = productRow(book.db, input.id);
   checkFields(book, row.id, input);
   sizeOk(
     input.size === undefined ? row.size : input.size,
@@ -171,7 +174,7 @@ export const updateProduct = (book: Book, input: BookInput<"update_product">): P
 };
 
 export const deleteProduct = (book: Book, id: string) => {
-  const row = productRow(book, id);
+  const row = productRow(book.db, id);
   book.db
     .update(r.products)
     .set({ parentId: row.parentId })
@@ -182,10 +185,10 @@ export const deleteProduct = (book: Book, id: string) => {
 };
 
 export const mergeProducts = (book: Book, input: BookInput<"merge_products">): Product => {
-  const target = productRow(book, input.target);
+  const target = productRow(book.db, input.target);
   const others = [...new Set(input.merge)].filter((id) => id !== target.id);
   for (const id of others) {
-    productRow(book, id);
+    productRow(book.db, id);
   }
   if (others.length === 0) {
     return productView(book, target.id);

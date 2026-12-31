@@ -20,6 +20,7 @@ import type { ConditionOptions } from "./condition.ts";
 import { idsIn, ruleValueOf } from "./value.ts";
 import { nowMillis } from "../clock.ts";
 import { changeRow } from "../db/change.ts";
+import { findAccount, isBalance, isIncomeOrExpense, nameOf } from "../ledger/account-row.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -225,22 +226,13 @@ export const getRuleRow = (db: Db, id: string): RuleRow =>
 
 const ID_OPS = new Set(["is", "isNot", "oneOf", "notOneOf"]);
 
-const TARGETS = new Map<string, (db: Db) => readonly { readonly id: string }[]>(
+const EXISTS = new Map<string, (db: Db, id: string) => boolean>(
   Object.entries({
-    account: (db) =>
-      db
-        .select({ id: t.accounts.id })
-        .from(t.accounts)
-        .where(inArray(t.accounts.type, ["asset", "liability"]))
-        .all(),
-    category: (db) =>
-      db
-        .select({ id: t.accounts.id })
-        .from(t.accounts)
-        .where(inArray(t.accounts.type, ["expense", "income"]))
-        .all(),
-    category_group: (db) => db.select({ id: t.categoryGroups.id }).from(t.categoryGroups).all(),
-    payee: (db) => db.select({ id: t.payees.id }).from(t.payees).all(),
+    account: (db, id) => isBalance(findAccount(db, id)),
+    category: (db, id) => isIncomeOrExpense(findAccount(db, id)),
+    category_group: (db, id) =>
+      db.select().from(t.categoryGroups).where(eq(t.categoryGroups.id, id)).get() !== undefined,
+    payee: (db, id) => nameOf(db, t.payees, id) !== null,
   }),
 );
 
@@ -263,11 +255,8 @@ const namedIds = (rule: RuleItems) =>
 export const refuseMissingNames = (db: Db, rule: RuleItems, kept?: RuleItems) => {
   const known = new Set(kept === undefined ? [] : namedIds(kept).map((each) => each.id));
   for (const { field, id } of namedIds(rule)) {
-    const targets = TARGETS.get(field);
-    if (targets === undefined || known.has(id)) {
-      continue;
-    }
-    if (!targets(db).some((row) => row.id === id)) {
+    const exists = EXISTS.get(field);
+    if (exists?.(db, id) === false && !known.has(id)) {
       notFound(field.replace("_", " "), id);
     }
   }

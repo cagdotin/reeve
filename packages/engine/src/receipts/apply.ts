@@ -5,7 +5,7 @@ import { InvalidRequest } from "@reeve/contract";
 import { eq, sql } from "drizzle-orm";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
-import { categoryRow } from "../ledger/categories.ts";
+import { categoryRow } from "../ledger/account-row.ts";
 import { getTransaction, updateTransaction } from "../ledger/transactions.ts";
 import { effectiveBudgetCategory, loadContext } from "./context.ts";
 import type { Context } from "./context.ts";

@@ -47,6 +47,7 @@ import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
+import { balanceAccount, findAccount, isCategory, nameOf } from "../ledger/account-row.ts";
 
 type ScheduleRow = typeof t.schedules.$inferSelect;
 
@@ -193,11 +194,6 @@ const statusOf = (db: Db, schedule: LoadedSchedule, upcomingLength: string, toda
 
 const normalized = (date: DateValue): string | Recurrence =>
   isRecurrence(date) ? { ...date, interval: date.interval ?? 1 } : date;
-
-const nameOf = (db: Db, table: typeof t.payees | typeof t.accounts, id: string | null) =>
-  id === null
-    ? null
-    : (db.select({ name: table.name }).from(table).where(eq(table.id, id)).get()?.name ?? null);
 
 const answeredAmount = (amount: StoredAmount): ScheduleAmount =>
   // SAFETY: op and value are both readable, but not checked to fit each other: a rule can hold a range under `is`, and the answer shows it as it is stored.
@@ -452,8 +448,6 @@ export const deleteSchedule = (book: Book, id: string) => {
   return { deleted: id };
 };
 
-const payeeName = (db: Db, id: string | null) => nameOf(db, t.payees, id);
-
 export const postTransactionForSchedule = (db: Db, id: string, date?: string): string | null => {
   const schedule = loadById(db, id);
   if (schedule.accountId === null) {
@@ -482,7 +476,7 @@ export const postTransactionForSchedule = (db: Db, id: string, date?: string): s
       Predicate.isNumber(amount.value)
         ? amount.value
         : getScheduledAmount(schedule.amount?.value),
-    payee: payeeName(db, schedule.payeeId),
+    payee: nameOf(db, t.payees, schedule.payeeId),
     category: Predicate.isString(category) ? category : null,
     transferAccount: null,
     splits: null,
@@ -530,10 +524,7 @@ export interface AdvanceResult {
 }
 
 const accountClosed = (db: Db, id: string | null) =>
-  id !== null &&
-  (db.select({ closed: t.accounts.closed }).from(t.accounts).where(eq(t.accounts.id, id)).get()
-    ?.closed ??
-    true);
+  id !== null && (findAccount(db, id)?.closed ?? true);
 
 const postsAndOpen = (schedule: LoadedSchedule, status: ScheduleStatus) =>
   schedule.row.postsTransaction &&
@@ -654,7 +645,7 @@ export const listScheduledTransactions = (
       date: preview.date,
       accountId: schedule.accountId,
       payeeId: schedule.payeeId,
-      payee: payeeName(db, schedule.payeeId),
+      payee: nameOf(db, t.payees, schedule.payeeId),
       categoryId: Predicate.isString(category) ? category : null,
       notes: Predicate.isString(notes) ? notes : null,
       amount: preview.amount,
@@ -774,18 +765,9 @@ const amountCondition = (
   return { op, field: "amount", value: { num1, num2: to } };
 };
 
-const checkAccount = (db: Db, id: string) => {
-  const row =
-    db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ?? notFound("account", id);
-  if (row.type !== "asset" && row.type !== "liability") {
-    invalid(`${row.name} is not an asset or liability account`);
-  }
-};
-
 const checkCategory = (db: Db, id: string) => {
-  const row =
-    db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ?? notFound("category", id);
-  if ((row.type !== "expense" && row.type !== "income") || row.system !== null) {
+  const row = findAccount(db, id) ?? notFound("category", id);
+  if (!isCategory(row)) {
     invalid(`${row.name} is not a category`);
   }
 };
@@ -826,7 +808,7 @@ const conditionsOf = (db: Db, input: ScheduleFieldsInput, current: LoadedSchedul
   }
 
   if (input.account !== undefined && input.account !== null) {
-    checkAccount(db, input.account);
+    balanceAccount(db, input.account);
     conditions.push({ op: "is", field: "account", value: input.account });
   }
 

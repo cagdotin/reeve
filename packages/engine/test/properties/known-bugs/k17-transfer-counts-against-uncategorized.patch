@@ -1,11 +1,11 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -66,7 +66,7 @@ const checkPostings = (db: Db, postings: readonly PostingInput[]) => {
+@@ -60,7 +60,7 @@ const checkPostings = (db: Db, postings: readonly PostingInput[]) => {
      const row = defined(rows[index]);
      if (posting.category !== undefined && posting.category !== null) {
-       const category = account(db, posting.category);
+       const category = accountRow(db, posting.category);
 -      if (!isCategory(category)) {
 +      if (category.type !== "expense" && category.type !== "income") {
          invalid(`${category.name} is not a category`);
        }
-       if (!isBalanceAccount(row) || row.onBudget) {
+       if (!isBalance(row) || row.onBudget) {

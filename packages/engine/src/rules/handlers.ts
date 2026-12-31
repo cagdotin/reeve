@@ -46,6 +46,7 @@ import {
 import type { RuleColumns } from "./store.ts";
 import { defined } from "../defined.ts";
 import { changeRow } from "../db/change.ts";
+import { isBalance } from "../ledger/account-row.ts";
 
 const listRules = (book: Book, payee: string | undefined) => {
   const loaded = loadRules(book.db);
@@ -97,7 +98,7 @@ const selectRows = (book: Book, selection: Selection): RegisterMatch[] => {
       .filter(
         (row) =>
           ids.has(row.transactionId) &&
-          (row.type === "asset" || row.type === "liability") &&
+          isBalance(row) &&
           (selection.account === undefined || row.accountId === selection.account),
       );
   }

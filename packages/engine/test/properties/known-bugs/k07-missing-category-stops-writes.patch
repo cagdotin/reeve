@@ -1,12 +1,11 @@
 --- a/packages/engine/src/rules/transaction.ts
 +++ b/packages/engine/src/rules/transaction.ts
-@@ -179,8 +179,7 @@ export const settle = (db: Db, trans: RuleTransaction) => {
-   }
+@@ -159,7 +159,7 @@ export const settle = (db: Db, trans: RuleTransaction) => {
  };
  
--const existingCategory = (db: Db, id: string | null): string | null =>
--  accountRow(db, id) === undefined ? null : id;
-+const existingCategory = (db: Db, id: string | null): string | null => id;
+ const existingCategory = (db: Db, id: string | null): string | null =>
+-  findAccount(db, id) === undefined ? null : id;
++  id;
  
  const transferTakesNoCategory = (db: Db, entry: EntryDraft): boolean => {
-   const from = accountRow(db, entry.account);
+   const from = findAccount(db, entry.account);
