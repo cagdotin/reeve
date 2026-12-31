@@ -95,7 +95,7 @@ const actions = HomePageDefinition.fragment(
 );
 
 const waitingSelector = HomePageDefinition.fragment((h) =>
-  Button(h, { variant: "outline", disabled: true }).children("Dashboard", Icon(h, ChevronDown)),
+  Button(h, { variant: "ghost", disabled: true }).children("Dashboard", Icon(h, ChevronDown)),
 );
 
 export const HomePageNoDeps = HomePageDefinition.make({

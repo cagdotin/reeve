@@ -47,10 +47,6 @@ for (const viewport of [
     await page.goto(`${app.url}/reports`);
     await expectVisible(page.getByRole("heading", { level: 1, name: "All reports", exact: true }));
     await expectCount(page.getByRole("link", { name: /^Item spending/u }), 0);
-    await page.getByRole("combobox", { name: "Report: All reports" }).click();
-    await page.getByRole("combobox", { name: "Search reports" }).fill("Item");
-    await expectVisible(page.getByText("No report matches"));
-    await page.keyboard.press("Escape");
     await inOrder(
       ["/receipts", "/receipts/old", "/products", "/products/old", "/reports/items"],
       async (path) => {

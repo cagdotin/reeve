@@ -17,4 +17,13 @@ contextBridge.exposeInMainWorld("reeve", {
       ipcRenderer.removeListener("reeve:full-screen", handler);
     };
   },
+  onStep: (listener: (step: "back" | "forward") => void) => {
+    const handler = (_event: IpcRendererEvent, step: "back" | "forward") => {
+      listener(step);
+    };
+    ipcRenderer.on("reeve:step", handler);
+    return () => {
+      ipcRenderer.removeListener("reeve:step", handler);
+    };
+  },
 });

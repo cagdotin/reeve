@@ -10,12 +10,11 @@ import { inBook } from "#api/book-data";
 import { ListAccounts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
-import type { AppRouteValue } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
 import type { Loaded } from "#shell/components/Page";
 import { ReportRoute } from "../exploration.ts";
 import { changeSearch } from "../explore.ts";
-import { ReportSelector } from "./ReportSelector.ts";
+import { ReportName } from "./ReportName.ts";
 import { ScopeAlert } from "./scope-alert.ts";
 import { SaveReportActions } from "./SaveReportActions.ts";
 
@@ -65,7 +64,7 @@ export const ReportShell = Html.component({
     const { bare = false, definition, dirty, explored, missing, name, route, saved } = h.props;
     return Page(h, {
       title: name,
-      context: ReportSelector(h, { props: { name, route } }),
+      context: ReportName(h, name),
       actions: h.div.class("contents").children(
         h.slots.actions,
         saved === null
@@ -109,18 +108,17 @@ export const ReportShell = Html.component({
 
 interface ReportLoadingOptions<M, R> {
   readonly name: string;
-  readonly route: AppRouteValue;
   readonly result: Loaded<unknown>;
   readonly actions?: View.Content<M, R>;
 }
 
 export const ReportLoading = <M, R = never>(
   h: Html.H<M>,
-  { actions, name, result, route }: ReportLoadingOptions<M, R>,
+  { actions, name, result }: ReportLoadingOptions<M, R>,
 ) =>
   Page(h, {
     title: name,
-    context: ReportSelector(h, { props: { name, route } }),
+    context: ReportName(h, name),
     actions: h.div
       .class("contents")
       .children(

@@ -18,7 +18,7 @@ import { TableEmpty } from "#components/table";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { matchingTags } from "../tags.ts";
-import { ReportSelector } from "./ReportSelector.ts";
+import { ReportName } from "./ReportName.ts";
 import { TagChip, TagDialog } from "./TagDialog.ts";
 
 const TagsMessage = UiSchema.TaggedEnum({
@@ -95,7 +95,7 @@ export const TagsPage = Html.component({
 
     return Page(h, {
       title: "Tags",
-      context: ReportSelector(h, { props: { name: "Tags", route: h.props.route } }),
+      context: ReportName(h, "Tags"),
       actions: h.div.class("contents").children(
         Button(h, {
           variant: "ghost",

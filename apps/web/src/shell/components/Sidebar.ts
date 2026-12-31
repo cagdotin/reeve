@@ -10,7 +10,7 @@ import { Kbd } from "@reeve/ui/kbd";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { Tooltip } from "@reeve/ui/tooltip";
 import { BookMenu } from "#books/components/BookMenu";
-import { goTo } from "#navigation";
+import { returnToApp } from "#navigation";
 import { AppRoute } from "#routes";
 import { destinationOf, DESTINATIONS, STEWARD } from "../nav.ts";
 import { pathOf } from "../place.ts";
@@ -69,7 +69,7 @@ export const Sidebar = Html.component({
   reads: { trail: Trail },
 }).make({
   init: () => null,
-  update: ($) => $.run(goTo($.reads.trail.returnTo)),
+  update: ($) => $.run(returnToApp($.reads.trail)),
   view: (h) => {
     const { collapsed, layered, route } = h.props;
     const here = destinationOf(pathOf(route));

@@ -63,7 +63,6 @@ export const reportPage = <S extends object, R>(
         onNone: () =>
           ReportLoading(h, {
             name: title,
-            route,
             result,
             ...(waiting !== undefined && { actions: waiting(h) }),
           }),
