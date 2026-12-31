@@ -8,11 +8,9 @@ import {
   today as currentDay,
 } from "@reeve/contract/rules";
 import { addMonths } from "date-fns";
-import { asc } from "drizzle-orm";
 import { Predicate, Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
-import * as t from "../db/schema.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
 import { latestPriceChange } from "../ledger/payee-insights.ts";
 import { getApproxNumberThreshold, sortNumbers } from "../rules/fields.ts";
@@ -25,9 +23,9 @@ import {
   parseDay,
 } from "./recurrence.ts";
 import type { DateValue, RecurConfig } from "./recurrence.ts";
-import { loadSchedule, toSchedule } from "./schedules.ts";
+import { loadAll, toSchedule } from "./schedules.ts";
 import type { LoadedSchedule } from "./schedules.ts";
-import { DEFAULT_UPCOMING_SCHEDULE_DAYS, getScheduledAmount } from "./status.ts";
+import { datesFrom, DEFAULT_UPCOMING_SCHEDULE_DAYS, getScheduledAmount } from "./status.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 
@@ -281,17 +279,7 @@ const openDates = (schedule: LoadedSchedule, status: ScheduleStatus, end: string
   if (schedule.row.completed || schedule.nextDate === null || schedule.date === null) {
     return [];
   }
-  const dates = [schedule.nextDate];
-  for (const day of getOccurrencesBetween(
-    { op: "is", value: schedule.date },
-    schedule.nextDate,
-    addDays(end, 1),
-  )) {
-    if (!dates.includes(day)) {
-      dates.push(day);
-    }
-  }
-  return (status === "paid" ? dates.slice(1) : dates).filter((day) => day <= end);
+  return datesFrom(schedule.nextDate, schedule.date, status, end).filter((day) => day <= end);
 };
 
 const stillRuns = (schedule: LoadedSchedule, status: ScheduleStatus, today: string) => {
@@ -315,12 +303,7 @@ export const scheduleActivity = (
   const closed = new Set(
     Ids.all(book.client.prepare("SELECT id FROM accounts WHERE closed = 1")).map((row) => row.id),
   );
-  const everySchedule = book.db
-    .select()
-    .from(t.schedules)
-    .orderBy(asc(t.schedules.createdAt))
-    .all()
-    .map((row) => loadSchedule(book.db, row));
+  const everySchedule = loadAll(book.db);
   const postsTo = new Set(
     accountsInScope(book, input).filter((id) => input.account !== undefined || !closed.has(id)),
   );

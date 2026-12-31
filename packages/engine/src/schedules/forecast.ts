@@ -23,16 +23,12 @@ import type { DateValue } from "./recurrence.ts";
 import { loadSchedule } from "./schedules.ts";
 import type { LoadedSchedule } from "./schedules.ts";
 import * as t from "../db/schema.ts";
-import {
-  getScheduledAmount,
-  indexPostedScheduleTransactions,
-  isScheduleOccurrencePosted,
-} from "./status.ts";
+import { getScheduledAmount, isScheduleOccurrencePosted } from "./status.ts";
 import { eq } from "drizzle-orm";
 import type { BookInput } from "../handler.ts";
 import { namesOf } from "../ledger/account-row.ts";
 
-export const FORECAST_UNASSIGNED_ACCOUNT_ID = "__unassigned_schedule__";
+const FORECAST_UNASSIGNED_ACCOUNT_ID = "__unassigned_schedule__";
 
 const TRACKING_BUDGET_ID = "tracking-budget";
 
@@ -49,7 +45,7 @@ interface ForecastAccount {
   readonly balance: number;
 }
 
-export interface ForecastFilters {
+interface ForecastFilters {
   readonly conditions?: readonly Condition[] | undefined;
   readonly conditionsOp?: "and" | "or" | undefined;
 }
@@ -223,11 +219,7 @@ const emptyForecast = (context: DateContext): Forecast => ({
   forecastEndDate: context.end,
 });
 
-export const getFutureOccurrenceDates = (
-  nextDate: string,
-  date: DateValue,
-  end: string,
-): string[] => {
+const getFutureOccurrenceDates = (nextDate: string, date: DateValue, end: string): string[] => {
   if (!isRecurrence(date)) {
     return date <= end ? [date] : [];
   }
@@ -273,12 +265,13 @@ const futureOccurrences = (
   schedules: readonly LoadedSchedule[],
   end: string,
 ): Occurrence[] => {
-  const posted = indexPostedScheduleTransactions(
+  const posted = Map.groupBy(
     Posted.all(
       book.client.prepare(
         "SELECT schedule_id AS schedule, date FROM transactions WHERE schedule_id IS NOT NULL",
       ),
     ).map((row) => ({ schedule: row.schedule, date: intToDay(row.date) })),
+    (row) => row.schedule,
   );
 
   const payeeNames = namesOf(book.db, t.payees);
@@ -323,19 +316,10 @@ const futureOccurrences = (
     }
     const amount = getScheduledAmount(schedule.amount.value);
     const payee = schedule.payeeId === null ? null : (payeeNames.get(schedule.payeeId) ?? null);
-    const { notes, categoryId: category } = schedule;
+    const { notes, categoryId: category, conditions } = schedule;
+    const matched = { postsTransaction: schedule.row.postsTransaction, conditions };
     for (const date of getFutureOccurrenceDates(schedule.nextDate, schedule.date, end)) {
-      if (
-        isScheduleOccurrencePosted({
-          schedule: {
-            postsTransaction: schedule.row.postsTransaction,
-            conditions: schedule.conditions,
-          },
-          scheduleId: schedule.row.id,
-          occurrenceDate: date,
-          postedTransactions: posted.get(schedule.row.id) ?? [],
-        })
-      ) {
+      if (isScheduleOccurrencePosted(matched, date, posted.get(schedule.row.id) ?? [])) {
         continue;
       }
 

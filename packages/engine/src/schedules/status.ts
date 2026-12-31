@@ -6,28 +6,9 @@ import type { ScheduleAmount, ScheduleStatus } from "./types.ts";
 import { addDays, daysBetween, lastDay, monthOf, today as currentDay } from "@reeve/contract/rules";
 import { addMonths } from "date-fns";
 import { dayOf, getOccurrencesBetween, isRecurrence, parseDay } from "./recurrence.ts";
-import type { DateCondition } from "./recurrence.ts";
-import { defined } from "../defined.ts";
+import type { DateValue } from "./recurrence.ts";
 
 export const DEFAULT_UPCOMING_SCHEDULE_DAYS = "7";
-
-export const UPCOMING_LENGTH_PRESET_VALUES = ["1", "7", "14", "oneMonth", "currentMonth"] as const;
-
-export const UPCOMING_LENGTH_PRESET_LABELS: Record<
-  (typeof UPCOMING_LENGTH_PRESET_VALUES)[number],
-  string
-> = {
-  "1": "1 day",
-  "7": "1 week",
-  "14": "2 weeks",
-  oneMonth: "1 month",
-  currentMonth: "End of the current month",
-};
-
-export const isCustomUpcomingLength = (value: string | null | undefined): boolean =>
-  value !== null &&
-  value !== undefined &&
-  !UPCOMING_LENGTH_PRESET_VALUES.some((preset) => preset === value);
 
 export const isUpcomingLength = (value: string): boolean =>
   value === "oneMonth" ||
@@ -106,7 +87,7 @@ export const getStatus = (
   return "scheduled";
 };
 
-export interface ScheduleOccurrenceMatchInput {
+interface ScheduleOccurrenceMatchInput {
   readonly postsTransaction?: boolean;
   readonly conditions?: readonly { readonly field: string; readonly op: string }[];
 }
@@ -122,69 +103,37 @@ export const getScheduleOccurrenceMatchStartDate = (
   return addDays(occurrenceDate, -2);
 };
 
-export interface PostedScheduleTransaction {
-  readonly schedule?: string | null;
-  readonly date: string;
-}
-
-export const indexPostedScheduleTransactions = (
-  transactions: readonly PostedScheduleTransaction[],
-): Map<string, PostedScheduleTransaction[]> => {
-  const bySchedule = new Map<string, PostedScheduleTransaction[]>();
-  for (const transaction of transactions) {
-    if (
-      transaction.schedule === undefined ||
-      transaction.schedule === null ||
-      transaction.schedule === ""
-    ) {
-      continue;
-    }
-    const existing = bySchedule.get(transaction.schedule);
-    if (existing === undefined) {
-      bySchedule.set(transaction.schedule, [transaction]);
-    } else {
-      existing.push(transaction);
-    }
-  }
-  return bySchedule;
-};
-
-export const isScheduleOccurrencePosted = (input: {
-  readonly schedule: ScheduleOccurrenceMatchInput;
-  readonly scheduleId: string;
-  readonly occurrenceDate: string;
-  readonly postedTransactions: readonly PostedScheduleTransaction[];
-}): boolean => {
-  const start = getScheduleOccurrenceMatchStartDate(input.schedule, input.occurrenceDate);
-  return input.postedTransactions.some(
-    (tx) => tx.schedule === input.scheduleId && tx.date >= start && tx.date <= input.occurrenceDate,
-  );
+export const isScheduleOccurrencePosted = (
+  schedule: ScheduleOccurrenceMatchInput,
+  occurrenceDate: string,
+  posted: readonly { readonly date: string }[],
+): boolean => {
+  const start = getScheduleOccurrenceMatchStartDate(schedule, occurrenceDate);
+  return posted.some(({ date }) => date >= start && date <= occurrenceDate);
 };
 
 export const getScheduledAmount = (
   amount: number | { readonly num1: number; readonly num2: number } | null | undefined,
-  inverse = false,
 ): number => {
   if (amount === null || amount === undefined) {
     return 0;
   }
   if (Predicate.isNumber(amount)) {
-    return inverse ? -amount : amount;
+    return amount;
   }
-  const avg = Math.round((amount.num1 + amount.num2) / 2);
-  return inverse ? -avg : avg;
+  return Math.round((amount.num1 + amount.num2) / 2);
 };
 
 export type Condition = StoredCondition;
 
-export interface ScheduleConditions<Cond extends Condition = Condition> {
+interface ScheduleConditions<Cond extends Condition = Condition> {
   readonly payee: Cond | null;
   readonly account: Cond | null;
   readonly amount: Cond | null;
   readonly date: Cond | null;
 }
 
-const SCHEDULE_PARTS = ["payee", "account", "amount", "date"] as const;
+export const SCHEDULE_PARTS = ["payee", "account", "amount", "date"] as const;
 
 export const extractScheduleConds = <Cond extends Condition>(
   conditions: readonly Cond[],
@@ -304,68 +253,42 @@ export const updateActions = (
   return changed ? updated : null;
 };
 
-const isRecurringCondition = (cond: Condition): cond is Condition & DateCondition =>
-  isRecurrence(cond.value);
+export const datesFrom = (
+  nextDate: string,
+  date: DateValue | null,
+  status: ScheduleStatus,
+  end: string,
+): string[] => {
+  const later =
+    date === null
+      ? []
+      : getOccurrencesBetween({ op: "is", value: date }, nextDate, addDays(end, 1));
+  const dates = [...new Set([nextDate, ...later])];
+  return status === "paid" ? dates.slice(1) : dates;
+};
 
-export interface PreviewSchedule {
-  readonly id: string;
-  readonly nextDate: string | null;
-  readonly completed: boolean;
-  readonly conditions: readonly Condition[];
-  readonly amount: number;
-}
-
-export interface PreviewTransaction {
-  readonly id: string;
-  readonly schedule: string;
+interface PreviewDate {
   readonly date: string;
-  readonly amount: number;
   readonly forceUpcoming: boolean;
 }
 
-export const isForPreview = (
-  schedule: PreviewSchedule,
-  statuses: ReadonlyMap<string, ScheduleStatus>,
-): boolean => {
-  const status = statuses.get(schedule.id);
-  return (
-    !schedule.completed &&
-    status !== undefined &&
-    ["due", "upcoming", "missed", "paid"].includes(status)
-  );
-};
+const PREVIEWED: ReadonlySet<ScheduleStatus> = new Set(["due", "upcoming", "missed", "paid"]);
 
-export const computeSchedulePreviewTransactions = (
-  schedules: readonly PreviewSchedule[],
-  statuses: ReadonlyMap<string, ScheduleStatus>,
-  upcomingLength: string = DEFAULT_UPCOMING_SCHEDULE_DAYS,
-  today: string = currentDay(),
-): PreviewTransaction[] =>
-  schedules
-    .filter((schedule) => isForPreview(schedule, statuses) && schedule.nextDate !== null)
-    .flatMap((schedule) => {
-      const nextDate = defined(schedule.nextDate);
-      const periodEnd = addDays(today, getUpcomingDays(upcomingLength, today));
-      const { date: dateCond } = extractScheduleConds(schedule.conditions);
-      const status = statuses.get(schedule.id);
-      const dates = [nextDate];
-      if (dateCond !== null && isRecurringCondition(dateCond)) {
-        const occurrences = getOccurrencesBetween(dateCond, nextDate, addDays(periodEnd, 1));
-        for (const occurrence of occurrences) {
-          if (!dates.includes(occurrence)) {
-            dates.push(occurrence);
-          }
-        }
-      }
-      if (status === "paid") {
-        dates.shift();
-      }
-      return dates.map((date) => ({
-        id: `preview/${schedule.id}/${date}`,
-        schedule: schedule.id,
-        amount: schedule.amount,
-        date,
-        forceUpcoming: (date !== nextDate || status === "paid") && date >= today,
-      }));
-    })
-    .toSorted((a, b) => b.date.localeCompare(a.date) || a.amount - b.amount);
+export const previewDates = (
+  schedule: { readonly nextDate: string | null; readonly conditions: readonly Condition[] },
+  status: ScheduleStatus,
+  upcomingLength: string,
+  today: string,
+): PreviewDate[] => {
+  const { nextDate } = schedule;
+  if (nextDate === null || !PREVIEWED.has(status)) {
+    return [];
+  }
+  const { date: dateCond } = extractScheduleConds(schedule.conditions);
+  const recurrence = isRecurrence(dateCond?.value) ? dateCond.value : null;
+  const periodEnd = addDays(today, getUpcomingDays(upcomingLength, today));
+  return datesFrom(nextDate, recurrence, status, periodEnd).map((date) => ({
+    date,
+    forceUpcoming: (date !== nextDate || status === "paid") && date >= today,
+  }));
+};

@@ -91,7 +91,7 @@ const conditionOptions = ({ options }: StoredCondition): ConditionOptions => ({
   outflow: Predicate.hasProperty(options, "outflow") && options.outflow === true,
 });
 
-export const conditionData = (condition: StoredCondition): ConditionData => {
+const conditionData = (condition: StoredCondition): ConditionData => {
   const { op, field, value } = condition;
   if (field === "amount_inflow") {
     return { op, field: "amount", value, options: { inflow: true } };
@@ -131,7 +131,7 @@ const actionParts = (action: StoredAction): ActionParts => {
 export const categorySetBy = (actions: readonly StoredAction[]): string | null =>
   ruleCategory(actions.map(actionParts));
 
-export const actionData = (action: StoredAction): ActionData => {
+const actionData = (action: StoredAction): ActionData => {
   const { op, field, value, ...options } = actionParts(action);
   if (op === "set") {
     assert(
@@ -152,7 +152,7 @@ export const actionData = (action: StoredAction): ActionData => {
   return { op, value };
 };
 
-export const toStage = (stage: string): Stage => {
+const toStage = (stage: string): Stage => {
   if (stage === "pre") {
     return "pre";
   }
@@ -162,7 +162,7 @@ export const toStage = (stage: string): Stage => {
   return null;
 };
 
-export interface RuleDefinition {
+interface RuleDefinition {
   readonly id?: string;
   readonly stage: RuleStage;
   readonly conditionsOp: "and" | "or";
@@ -170,7 +170,7 @@ export interface RuleDefinition {
   readonly actions: readonly RuleAction[];
 }
 
-export const makeRule = (rule: RuleColumns): Rule => {
+const makeRule = (rule: RuleColumns): Rule => {
   const data = {
     stage: toStage(rule.stage),
     conditionsOp: rule.conditionsOp,
@@ -264,8 +264,11 @@ export const refuseMissingNames = (db: Db, rule: RuleItems, kept?: RuleItems) =>
 
 export const storedRule = (db: Db, id: string): StoredRule => readableItems(getRuleRow(db, id));
 
-export const insertRule = (db: Db, rule: RuleDefinition): RuleEntity => {
-  validRule(rule);
+type NewRule = Pick<StoredRule, "stage" | "conditionsOp" | "conditions" | "actions"> & {
+  readonly id?: string;
+};
+
+export const addRule = (db: Db, rule: NewRule): string => {
   const id = rule.id ?? newId();
   db.insert(t.rules)
     .values({
@@ -277,7 +280,12 @@ export const insertRule = (db: Db, rule: RuleDefinition): RuleEntity => {
       createdAt: nowMillis(),
     })
     .run();
-  return entityOf(getRuleRow(db, id));
+  return id;
+};
+
+export const insertRule = (db: Db, rule: RuleDefinition): RuleEntity => {
+  validRule(rule);
+  return entityOf(getRuleRow(db, addRule(db, rule)));
 };
 
 export const updateRule = (db: Db, id: string, change: Partial<RuleColumns>): RuleEntity => {

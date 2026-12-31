@@ -20,7 +20,11 @@ import {
   updateTransaction,
 } from "../ledger/transactions.ts";
 import type { EntryDraft, TransactionChange } from "../ledger/transactions.ts";
-import { areScheduleConditionsEqual, extractScheduleConds } from "../schedules/status.ts";
+import {
+  areScheduleConditionsEqual,
+  extractScheduleConds,
+  SCHEDULE_PARTS,
+} from "../schedules/status.ts";
 import type { Action } from "./action.ts";
 import { ruleActivity } from "./activity.ts";
 import { stopLearning, updatePayeeRenameRule } from "./learn.ts";
@@ -248,7 +252,7 @@ const applyRules = (book: Book, input: BookInput<"apply_rules">) => {
   };
 };
 
-export type HeldTransactions = (book: Book, ids: readonly string[]) => ReadonlySet<string>;
+type HeldTransactions = (book: Book, ids: readonly string[]) => ReadonlySet<string>;
 
 const noneHeld: HeldTransactions = () => new Set();
 
@@ -304,8 +308,6 @@ const categorizeRenamed = (book: Book, rule: StoredRule) =>
       })
     : [];
 
-const SCHEDULE_FIELDS = ["payee", "account", "amount", "date"] as const;
-
 const refuseScheduleChange = (book: Book, before: StoredRule, after: Partial<StoredRule>) => {
   const schedule = book.db
     .select({ id: t.schedules.id, name: t.schedules.name })
@@ -318,7 +320,7 @@ const refuseScheduleChange = (book: Book, before: StoredRule, after: Partial<Sto
   const was = extractScheduleConds(before.conditions);
   const now = extractScheduleConds(after.conditions ?? before.conditions);
   const named = schedule.name === null ? "a schedule" : `schedule "${schedule.name}"`;
-  const changed = SCHEDULE_FIELDS.filter(
+  const changed = SCHEDULE_PARTS.filter(
     (field) => !areScheduleConditionsEqual(was[field], now[field]),
   );
   if (changed.length > 0) {

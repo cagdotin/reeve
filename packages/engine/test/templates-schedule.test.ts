@@ -4,7 +4,7 @@ import {
   buildMonthlyOutflow,
   createScheduleList,
   runScheduleForecast,
-  solveMonthlyContribution,
+  solveForecast,
 } from "../src/templates/schedule.ts";
 import type {
   ScheduledTransaction,
@@ -14,6 +14,9 @@ import type {
 } from "../src/templates/schedule.ts";
 import type { ScheduleTemplate } from "../src/templates/types.ts";
 import { present } from "./helpers.ts";
+
+const solveMonthlyContribution = (...given: Parameters<typeof solveForecast>) =>
+  solveForecast(...given).contribution;
 
 const outflowFrom = (month: number) =>
   Array.from({ length: 60 }, (_, i) => (month + i >= 2 ? 19_000 : 0));

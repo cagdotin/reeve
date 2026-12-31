@@ -8,18 +8,12 @@ import {
 } from "../src/schedules/recurrence.ts";
 import type { DateCondition, RecurConfig } from "../src/schedules/recurrence.ts";
 import {
-  computeSchedulePreviewTransactions,
   getScheduleOccurrenceMatchStartDate,
   getStatus,
   getUpcomingDays,
-  indexPostedScheduleTransactions,
-  isCustomUpcomingLength,
   isScheduleOccurrencePosted,
-  UPCOMING_LENGTH_PRESET_LABELS,
-  UPCOMING_LENGTH_PRESET_VALUES,
+  previewDates,
 } from "../src/schedules/status.ts";
-import type { PreviewSchedule } from "../src/schedules/status.ts";
-import type { ScheduleStatus } from "../src/schedules/types.ts";
 import { addDays } from "@reeve/contract/rules";
 import { present } from "./helpers.ts";
 
@@ -67,12 +61,6 @@ const weeklyOnSaturday = (extra: Partial<RecurConfig> = {}): DateCondition => ({
   op: "isapprox",
   value: { start: "2020-12-05", frequency: "weekly", patterns: [], ...extra },
 });
-
-const statuses = (status: ScheduleStatus) => new Map([["sched-1", status]]);
-
-const makeSchedule = (
-  overrides: Partial<PreviewSchedule> & Pick<PreviewSchedule, "id" | "nextDate" | "conditions">,
-): PreviewSchedule => ({ completed: false, amount: -10_000, ...overrides });
 
 const describeMonthlyPatterns = (patterns: NonNullable<RecurConfig["patterns"]>) =>
   describeIt({ start: "2021-04-25", frequency: "monthly", patterns });
@@ -135,14 +123,14 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     });
   });
 
-  describe("computeSchedulePreviewTransactions", () => {
+  describe("previewDates", () => {
     const weekly = [
       { field: "date", op: "isapprox", value: { start: "2016-12-01", frequency: "weekly" } },
     ];
     it("sets forceUpcoming=false for past dates of a missed recurring schedule", () => {
-      const result = computeSchedulePreviewTransactions(
-        [makeSchedule({ id: "sched-1", nextDate: "2016-12-19", conditions: weekly })],
-        statuses("missed"),
+      const result = previewDates(
+        { nextDate: "2016-12-19", conditions: weekly },
+        "missed",
         "7",
         today,
       );
@@ -152,9 +140,9 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     });
 
     it("sets forceUpcoming=true for future dates that differ from next_date", () => {
-      const result = computeSchedulePreviewTransactions(
-        [makeSchedule({ id: "sched-1", nextDate: "2016-12-19", conditions: weekly })],
-        statuses("missed"),
+      const result = previewDates(
+        { nextDate: "2016-12-19", conditions: weekly },
+        "missed",
         "7",
         today,
       );
@@ -164,15 +152,12 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     });
 
     it("sets forceUpcoming=false for next_date when not paid", () => {
-      const result = computeSchedulePreviewTransactions(
-        [
-          makeSchedule({
-            id: "sched-1",
-            nextDate: "2017-01-03",
-            conditions: [{ field: "date", op: "is", value: "2017-01-03" }],
-          }),
-        ],
-        statuses("upcoming"),
+      const result = previewDates(
+        {
+          nextDate: "2017-01-03",
+          conditions: [{ field: "date", op: "is", value: "2017-01-03" }],
+        },
+        "upcoming",
         "7",
         today,
       );
@@ -181,9 +166,9 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     });
 
     it("shifts next_date and forces upcoming for paid schedules", () => {
-      const result = computeSchedulePreviewTransactions(
-        [makeSchedule({ id: "sched-1", nextDate: "2017-01-02", conditions: weekly })],
-        statuses("paid"),
+      const result = previewDates(
+        { nextDate: "2017-01-02", conditions: weekly },
+        "paid",
         "7",
         today,
       );
@@ -192,26 +177,23 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     });
 
     it("does not crash when a recurring schedule has an end date in the past", () => {
-      const result = computeSchedulePreviewTransactions(
-        [
-          makeSchedule({
-            id: "sched-1",
-            nextDate: "2016-08-25",
-            conditions: [
-              {
-                field: "date",
-                op: "isapprox",
-                value: {
-                  start: "2016-01-25",
-                  frequency: "monthly",
-                  endMode: "on_date",
-                  endDate: "2016-08-25",
-                },
+      const result = previewDates(
+        {
+          nextDate: "2016-08-25",
+          conditions: [
+            {
+              field: "date",
+              op: "isapprox",
+              value: {
+                start: "2016-01-25",
+                frequency: "monthly",
+                endMode: "on_date",
+                endDate: "2016-08-25",
               },
-            ],
-          }),
-        ],
-        statuses("missed"),
+            },
+          ],
+        },
+        "missed",
         "7",
         today,
       );
@@ -252,24 +234,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     });
   });
 
-  describe("indexPostedScheduleTransactions", () => {
-    it("groups schedule-linked transactions by schedule id", () => {
-      const indexed = indexPostedScheduleTransactions([
-        { schedule: "sched-1", date: "2024-03-09" },
-        { schedule: "sched-2", date: "2024-03-10" },
-        { schedule: "sched-1", date: "2024-04-10" },
-        { date: "2024-03-11" },
-      ]);
-
-      expect(indexed.get("sched-1")).toEqual([
-        { schedule: "sched-1", date: "2024-03-09" },
-        { schedule: "sched-1", date: "2024-04-10" },
-      ]);
-      expect(indexed.get("sched-2")).toEqual([{ schedule: "sched-2", date: "2024-03-10" }]);
-      expect(indexed.has("missing")).toBe(false);
-    });
-  });
-
   describe("isScheduleOccurrencePosted", () => {
     const occurrenceDate = "2024-03-10";
     const manual = { postsTransaction: false };
@@ -287,14 +251,9 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
       ["one-time day before due", oneTime, "2024-03-09", false],
       ["later month tx does not satisfy earlier occurrence", manual, "2024-04-10", false],
     ] as const)("%s", (_label, schedule, txDate, expected) => {
-      expect(
-        isScheduleOccurrencePosted({
-          schedule,
-          scheduleId: "sched-1",
-          occurrenceDate,
-          postedTransactions: [{ schedule: "sched-1", date: txDate }],
-        }),
-      ).toBe(expected);
+      expect(isScheduleOccurrencePosted(schedule, occurrenceDate, [{ date: txDate }])).toBe(
+        expected,
+      );
     });
   });
 
@@ -402,26 +361,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
       const cond = weeklyOnSaturday({ endMode: "after_n_occurrences", endOccurrences: 2 });
       expect(getNextDateAfter(cond, "2020-12-05")).toBe("2020-12-12");
       expect(getNextDateAfter(cond, "2020-12-12")).toBeNull();
-    });
-  });
-
-  describe("upcoming length presets", () => {
-    it("every preset has a label entry", () => {
-      for (const value of UPCOMING_LENGTH_PRESET_VALUES) {
-        expect(UPCOMING_LENGTH_PRESET_LABELS[value]).toBeTypeOf("string");
-      }
-    });
-
-    it("isCustomUpcomingLength recognizes presets and custom values", () => {
-      for (const value of UPCOMING_LENGTH_PRESET_VALUES) {
-        expect(isCustomUpcomingLength(value)).toBe(false);
-      }
-      expect(isCustomUpcomingLength("1-day")).toBe(true);
-      expect(isCustomUpcomingLength("2-week")).toBe(true);
-      expect([null, undefined].map((absent) => isCustomUpcomingLength(absent))).toEqual([
-        false,
-        false,
-      ]);
     });
   });
 

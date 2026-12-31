@@ -8,16 +8,12 @@ import {
   isRecurrence,
 } from "./recur.ts";
 import type { DateCondition, Recurrence } from "./recur.ts";
+import { extractScheduleConds } from "../schedules/status.ts";
+import type { StoredCondition } from "../rules/types.ts";
 import { parseBetweenAmount } from "../rules/condition.ts";
 import { isRuleValue } from "../rules/value.ts";
 import type { ScheduleTemplate, Template } from "./types.ts";
 import { defined } from "../defined.ts";
-
-export interface StoredCondition {
-  readonly field: string;
-  readonly op: string;
-  readonly value: unknown;
-}
 
 export interface StoredSchedule {
   readonly id: string;
@@ -52,21 +48,6 @@ export interface ScheduleStore {
   }) => StoredSchedule | undefined;
   readonly transactions: (query: TransactionQuery) => readonly ScheduledTransaction[];
 }
-
-export const extractScheduleConds = (conditions: readonly StoredCondition[]) => ({
-  payee: conditions.find((cond) => cond.op === "is" && cond.field === "payee") ?? null,
-  account: conditions.find((cond) => cond.op === "is" && cond.field === "account") ?? null,
-  amount:
-    conditions.find(
-      (cond) =>
-        (cond.op === "is" || cond.op === "isapprox" || cond.op === "isbetween") &&
-        cond.field === "amount",
-    ) ?? null,
-  date:
-    conditions.find(
-      (cond) => (cond.op === "is" || cond.op === "isapprox") && cond.field === "date",
-    ) ?? null,
-});
 
 interface ScheduleAction {
   readonly op?: unknown;
@@ -156,10 +137,7 @@ const splitChildren = (parentAmount: number, childActions: readonly ScheduleActi
   return [...children].toSorted(([a], [b]) => a - b).map(([, child]) => child);
 };
 
-export const execScheduleActions = (
-  amount: number,
-  stored: readonly unknown[],
-): ExecutedSchedule => {
+const execScheduleActions = (amount: number, stored: readonly unknown[]): ExecutedSchedule => {
   const actions = stored.filter(isScheduleAction);
   let parentAmount = amount;
   for (const action of actions) {
@@ -173,7 +151,7 @@ export const execScheduleActions = (
     : { amount: parentAmount, subtransactions: splitChildren(parentAmount, childActions) };
 };
 
-export interface ScheduleTemplateTarget {
+interface ScheduleTemplateTarget {
   readonly template: ScheduleTemplate;
   readonly name: string;
   target: number;
@@ -250,7 +228,7 @@ const targetInMonth = (
   return -monthlyTarget;
 };
 
-export interface ScheduleList {
+interface ScheduleList {
   readonly t: ScheduleTemplateTarget[];
 }
 
@@ -668,7 +646,7 @@ const getMonthlyRate = (entry: ScheduleTemplateTarget) => {
   return (entry.perOccurrenceAmount * occurrences) / span;
 };
 
-const solveForecast = (
+export const solveForecast = (
   startingBalance: number,
   monthlyOutflow: readonly number[],
   steadyRate: number,
@@ -714,13 +692,7 @@ const solveForecast = (
   return best.contribution < Infinity ? best : fallback;
 };
 
-export const solveMonthlyContribution = (
-  startingBalance: number,
-  monthlyOutflow: readonly number[],
-  steadyRate: number,
-): number => solveForecast(startingBalance, monthlyOutflow, steadyRate).contribution;
-
-export interface ScheduleForecast {
+interface ScheduleForecast {
   readonly toBudget: number;
   readonly perScheduleMonthly: Map<ScheduleTemplate, number>;
 }

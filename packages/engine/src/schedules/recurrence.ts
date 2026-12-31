@@ -199,15 +199,6 @@ export const getOccurrencesBetween = (
   return raw.filter((day) => day >= startDay && day < endDay);
 };
 
-export const occursOn = (config: RecurConfig, day: string): boolean =>
-  recurring(config).schedule.occursOn({ date: parseDay(day) });
-
-export const occursNear = (config: RecurConfig, day: string): boolean =>
-  recurring(config).schedule.occursBetween(
-    d.subDays(parseDay(day), 2),
-    d.addDays(parseDay(day), 2),
-  );
-
 export const getScheduleDates = (
   date: DateValue,
   options: { readonly start: string; readonly end?: string; readonly count?: number },
