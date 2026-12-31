@@ -51,6 +51,7 @@ import {
 import type { RuleColumns } from "./store.ts";
 import { changeRow } from "../db/change.ts";
 import { isBalance } from "../ledger/account-row.ts";
+import { defined } from "../defined.ts";
 
 const listRules = (book: Book, payee: string | undefined) =>
   rankedRules(book.db).flatMap(({ rule, entity }) =>
@@ -108,9 +109,21 @@ const selectRows = (book: Book, selection: Selection): RegisterMatch[] => {
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
+const movedPostings = (
+  { db }: Book,
+  id: string,
+  before: EntryDraft,
+  after: EntryDraft,
+): NonNullable<TransactionChange["postings"]> => {
+  const [own, ...lines] = entryPostings(db, after, heldAccounts(db, id));
+  const { cleared: _cleared, ...unsaid } = defined(own);
+  const saysCleared = after.cleared || before.cleared;
+  return [saysCleared ? { ...unsaid, cleared: after.cleared } : unsaid, ...lines];
+};
+
 const lineChange = (book: Book, id: string, before: EntryDraft, after: EntryDraft) => {
   if (after.account !== before.account) {
-    return { postings: entryPostings(book.db, after, heldAccounts(book.db, id)) };
+    return { postings: movedPostings(book, id, before, after) };
   }
   const isSame =
     after.amount === before.amount &&
