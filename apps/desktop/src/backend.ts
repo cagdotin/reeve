@@ -1,6 +1,16 @@
 import { findServer } from "@reeve/client";
 import { isRunning, readServerInfo } from "@reeve/engine";
-import { Clock, Duration, Effect, Fiber, Option, Result, Schedule, Schema } from "effect";
+import {
+  Clock,
+  Duration,
+  Effect,
+  Fiber,
+  Option,
+  Predicate,
+  Result,
+  Schedule,
+  Schema,
+} from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- the server child reports that it listens over Node IPC, which effect/process does not carry.
 import { spawn } from "node:child_process";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- the type of the child spawned above.
@@ -40,6 +50,7 @@ interface BackendOptions {
   readonly home: string;
   readonly port: number;
   readonly webDir: string;
+  readonly binary: string;
   readonly script: string;
   readonly onServer: (url: string) => Effect.Effect<void>;
   readonly onProblem: (problem: Problem) => Effect.Effect<boolean>;
@@ -90,7 +101,14 @@ const stillNames = (home: string, server: { readonly url: string; readonly pid: 
     Effect.orElseSucceed(() => true),
   );
 
-const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null;
+const cannotStart = (reason: string) =>
+  new NoServer({
+    title: "The reeve server cannot be started",
+    detail: `The system did not run it: ${reason}. If reeve was moved, updated or deleted while it was open, quit it and open it again.`,
+  });
+
+const hasExited = (child: ChildProcess) =>
+  child.pid === undefined || child.exitCode !== null || child.signalCode !== null;
 
 const exitOf = (child: ChildProcess) =>
   Effect.callback((resume: (exited: Effect.Effect<void>) => void) => {
@@ -121,7 +139,7 @@ const terminate = Effect.fnUntraced(function* terminate(child: ChildProcess) {
 });
 
 const listeningUrl = (child: ChildProcess) =>
-  Effect.callback<string, SpawnFailed>((resume) => {
+  Effect.callback<string, SpawnFailed | NoServer>((resume) => {
     const exited = (code: number | null, signal: string | null) => {
       resume(
         new SpawnFailed({
@@ -143,9 +161,14 @@ const listeningUrl = (child: ChildProcess) =>
           : new SpawnFailed({ reason: message.message, inUse: message.failed === "EADDRINUSE" }),
       );
     };
+    const neverRan = (error: Error) => {
+      resume(cannotStart(error.message));
+    };
+    child.once("error", neverRan);
     child.once("exit", exited);
     child.once("message", told);
     return Effect.sync(() => {
+      child.off("error", neverRan);
       child.off("exit", exited);
       child.off("message", told);
     });
@@ -174,7 +197,7 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
   };
 
   const start = (listenOn: number) => {
-    const child = spawn(process.execPath, [options.script], {
+    const child = spawn(options.binary, [options.script], {
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: "1",
@@ -183,6 +206,9 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
         REEVE_WEB_DIR: options.webDir,
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
+    });
+    child.on("error", (error) => {
+      log.push(error.message);
     });
     child.stdout?.on("data", (chunk: Buffer) => {
       process.stdout.write(chunk);
@@ -196,7 +222,10 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
 
   const spawnChild = Effect.fnUntraced(function* spawnChild(listenOn: number) {
     const child = yield* Effect.acquireRelease(
-      Effect.sync(() => start(listenOn)),
+      Effect.try({
+        try: () => start(listenOn),
+        catch: (error) => cannotStart(Predicate.isError(error) ? error.message : String(error)),
+      }),
       terminate,
     );
     const url = yield* listeningUrl(child);
@@ -211,7 +240,7 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
     }
     return yield* spawnChild(port).pipe(
       Effect.catchIf(
-        (error) => error.inUse,
+        (error) => !isNoServer(error) && error.inUse,
         () =>
           locate(options.home).pipe(
             Effect.flatMap(

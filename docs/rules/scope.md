@@ -71,6 +71,8 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
 - A child that exits, or does not listen within 20 s, is replaced after a backoff from 0.5 s,
   doubling. One that ran 30 s counts as healthy. After five failures in a row the window shows "The
   reeve server keeps stopping" with the child's last stderr lines.
+- A child the system cannot spawn (a missing binary, no permission) is not retried: the window says
+  so at once, with the system's reason.
 - The window loads the web app from the server's own origin, so every request is same-origin. In
   development it loads Vite (`REEVE_DEV_URL`).
 - Show a problem as a page in the window, never a native dialog. Replace or stop nothing without
@@ -85,4 +87,5 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
 The app runs bundles, not the TypeScript sources the tests run, so a bundle that loads a module it
 does not carry would only fail in the app.
 
-Enforced by: `scripts/check-desktop.ts` (the last step of `pnpm check`)
+Enforced by: `apps/desktop/src/backend.test.ts`, `scripts/check-desktop.ts` (the last step of
+`pnpm check`)

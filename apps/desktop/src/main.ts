@@ -213,6 +213,7 @@ const serve = Effect.fnUntraced(function* serve(windows: Windows) {
     webDir: app.isPackaged
       ? path.join(process.resourcesPath, "web")
       : fileURLToPath(new URL("../../web/dist", import.meta.url)),
+    binary: process.execPath,
     script: fileURLToPath(new URL("server.mjs", import.meta.url)),
     onServer: (url) =>
       Console.log(`reeve server on ${url}`).pipe(
