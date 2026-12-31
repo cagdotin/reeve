@@ -63,6 +63,9 @@ describe("a request another website makes", () => {
       ["a frame of the app", "/accounts", fromPageOf("cross-site", "navigate", "iframe")],
       ["a link into the API", "/api/books", LINK],
       ["a link into MCP", "/mcp", LINK],
+      ["a link with a doubled slash", "//api/books", LINK],
+      ["a link in capitals", "/API/books", LINK],
+      ["a link with an encoded letter", "/%61pi/books", LINK],
     ] as const)("cannot load %s, which a browser sends without an Origin", ([, path, headers]) =>
       Effect.gen(function* refusesSubresource() {
         expect(yield* open(path, headers)).toBe(403);

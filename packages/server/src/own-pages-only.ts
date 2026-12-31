@@ -5,12 +5,19 @@ import { invalidRequest } from "./failures.ts";
 
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/u;
 
-const SERVED_TO_PROGRAMS = /^\/(?:api|mcp)(?:[/?]|$)/u;
+const SERVED_TO_PROGRAMS = /^\/+(?:api|mcp)(?:[/?;#]|$)/iu;
+
+const PLAIN_PATH = /^[^%\\]*$/u;
+
+const opensPage = (url: string) => {
+  const [path = ""] = url.split("?");
+  return PLAIN_PATH.test(path) && !SERVED_TO_PROGRAMS.test(path);
+};
 
 const followsLinkToPage = (headers: Headers.Headers, url: string) =>
   headers["sec-fetch-mode"] === "navigate" &&
   headers["sec-fetch-dest"] === "document" &&
-  !SERVED_TO_PROGRAMS.test(url);
+  opensPage(url);
 
 const comesFromAnotherSite = ({ headers, url }: HttpServerRequest.HttpServerRequest) => {
   const { origin } = headers;
