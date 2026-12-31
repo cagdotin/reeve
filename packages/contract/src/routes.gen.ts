@@ -5,6 +5,7 @@ export const routes = {
   get_book: ["GET", "/api/books/:book"],
   update_book: ["PATCH", "/api/books/:book"],
   set_default_book: ["PUT", "/api/default-book/:id"],
+  check_book: ["GET", "/api/books/:id/check"],
   delete_book: ["DELETE", "/api/books/:id"],
   undo: ["POST", "/api/books/:book/undo"],
   redo: ["POST", "/api/books/:book/redo"],

@@ -12,23 +12,16 @@ import { present } from "../src/steps.ts";
 
 const PHONE = { width: 390, height: 844 };
 
-const pathAndQuery = (page: Page) => {
-  const url = new URL(page.url());
-  return `${url.pathname}${url.search}`;
-};
-
 const tabs = (page: Page) => page.getByRole("navigation", { name: "Section" });
 
 const currentTab = (page: Page) => tabs(page).locator('[aria-current="page"]');
 
 const dashboardSelector = (page: Page) => page.getByRole("button", { name: /^Dashboard: /u });
 
-const reportSelector = (page: Page) => page.getByRole("combobox", { name: /^Report: /u });
+const allReports = (page: Page) => page.getByRole("link", { name: "All reports" });
 
-const pickReport = async (page: Page, search: string, name: string) => {
-  await reportSelector(page).click();
-  await page.getByRole("combobox", { name: "Search reports" }).fill(search);
-  await page.getByRole("option", { name, exact: true }).click();
+const openReport = async (page: Page, path: string) => {
+  await page.getByRole("main").locator(`a[href="${path}"]`).click();
 };
 
 test("Home opens Today under the Dashboards and Reports tabs, with no Reports destination", async ({
@@ -50,7 +43,7 @@ test("Home opens Today under the Dashboards and Reports tabs, with no Reports de
   );
 });
 
-test("Home and its tabs return to the dashboard and report last shown, a reload starts over", async ({
+test("Home returns to the dashboard last shown and Reports to the whole list, a reload starts over", async ({
   app,
 }) => {
   const { page, run } = app;
@@ -62,7 +55,7 @@ test("Home and its tabs return to the dashboard and report last shown, a reload 
   await tabs(page).getByRole("link", { name: "Reports" }).click();
   await page.waitForURL(`${app.url}/reports`);
   await expectText(currentTab(page), "Reports");
-  await pickReport(page, "spend", "Spending");
+  await openReport(page, "/reports/spending");
   await page.waitForURL(`${app.url}/reports/spending`);
   await expectText(currentTab(page), "Reports");
   const rail = page.getByRole("navigation", { name: "Pages" });
@@ -70,11 +63,15 @@ test("Home and its tabs return to the dashboard and report last shown, a reload 
   await page.waitForURL(`${app.url}/?dashboard=${bills.id}`);
   await expectVisible(dashboardSelector(page).getByText("Bills"));
   await tabs(page).getByRole("link", { name: "Reports" }).click();
+  await page.waitForURL(`${app.url}/reports`);
+  await openReport(page, "/reports/spending");
   await page.waitForURL(`${app.url}/reports/spending`);
+  await tabs(page).getByRole("link", { name: "Reports" }).click();
+  await page.waitForURL(`${app.url}/reports`);
   await rail.getByRole("link", { name: "Budget", exact: true }).click();
   await page.waitForURL(`${app.url}/budget`);
   await page.keyboard.press("r");
-  await page.waitForURL(`${app.url}/reports/spending`);
+  await page.waitForURL(`${app.url}/reports`);
   await page.keyboard.press("h");
   await page.waitForURL(`${app.url}/?dashboard=${bills.id}`);
   await page.goto(`${app.url}/reports/net-worth`);
@@ -83,12 +80,12 @@ test("Home and its tabs return to the dashboard and report last shown, a reload 
   await expectVisible(dashboardSelector(page).getByText("Today"));
 });
 
-test("a direct link to a report opens it with Reports current, nothing to go back to and no arrow", async ({
+test("a direct link to a report opens it with Reports current and nothing to go back to", async ({
   app,
 }) => {
   const { page } = app;
   await page.goto(`${app.url}/reports/cash-flow`);
-  await expectVisible(reportSelector(page));
+  await expectVisible(allReports(page));
   await expectText(currentTab(page), "Reports");
   await expectText(page.getByRole("heading", { level: 1 }), "Cash Flow");
   await expectEventually(() => page.getByRole("button", { name: "Go back" }).isDisabled(), true);
@@ -99,7 +96,7 @@ test("a direct link to a report opens it with Reports current, nothing to go bac
   await page.waitForURL(`${app.url}/reports/cash-flow`);
   await page.reload();
   await expectText(currentTab(page), "Reports");
-  await expectVisible(reportSelector(page));
+  await expectVisible(allReports(page));
 });
 
 test("old addresses land on All reports and on the dashboard they named", async ({ app }) => {
@@ -113,7 +110,7 @@ test("old addresses land on All reports and on the dashboard they named", async 
   await expectVisible(dashboardSelector(page).getByText("Bills"));
 });
 
-test("the report selector finds a report by name and opens it with its own settings", async ({
+test("All reports opens with the saved reports, and a report names itself beside the way back", async ({
   app,
 }) => {
   const { page, run } = app;
@@ -124,25 +121,17 @@ test("the report selector finds a report by name and opens it with its own setti
     type: "net-worth-card",
     report: { name: "Family net worth" },
   });
-  await page.goto(`${app.url}/reports/cash-flow`);
-  await reportSelector(page).click();
-  const search = page.getByRole("combobox", { name: "Search reports" });
-  await expectVisible(page.getByRole("option", { name: "All reports" }));
-  await expectVisible(page.getByRole("group", { name: "Saved reports" }));
-  await search.fill("no such report");
-  await expectVisible(page.getByText("No report matches"));
-  await search.fill("net");
-  await page.getByRole("option", { name: "Net worth", exact: true }).click();
-  await expectEventually(() => Promise.resolve(pathAndQuery(page)), "/reports/net-worth");
-  await reportSelector(page).click();
-  await page.getByRole("combobox", { name: "Search reports" }).fill("family");
-  await page.getByRole("option", { name: /^Family net worth/u }).click();
-  await expectEventually(
-    () => Promise.resolve(pathAndQuery(page)),
-    `/reports/net-worth?report=${widget.reportId}`,
+  await page.goto(`${app.url}/reports`);
+  await expectText(
+    page.getByRole("main").getByRole("heading", { level: 2 }).first(),
+    "Saved reports",
   );
-  await expectVisible(reportSelector(page).getByText("Family net worth"));
-  await pickReport(page, "all", "All reports");
+  await expectCount(allReports(page), 0);
+  const saved = page.getByRole("region", { name: "Saved reports" });
+  await saved.getByRole("link", { name: /^Family net worth/u }).click();
+  await page.waitForURL(`${app.url}/reports/net-worth?report=${widget.reportId}`);
+  await expectText(page.locator('[data-slot="report-name"]'), "Family net worth");
+  await allReports(page).click();
   await page.waitForURL(`${app.url}/reports`);
 });
 
@@ -166,14 +155,14 @@ test("opening a widget's report makes Reports the current tab, and Back returns 
   await expectText(currentTab(page), "Dashboards");
 });
 
-test("on a phone, a report keeps Home's tabs and its selector, and the shortcuts list Reports", async ({
+test("on a phone, a report keeps Home's tabs and its way back, and the shortcuts list Reports", async ({
   app,
 }) => {
   const { page } = app;
   await page.setViewportSize(PHONE);
   await page.goto(`${app.url}/reports/spending`);
   await expectText(currentTab(page), "Reports");
-  await expectVisible(reportSelector(page));
+  await expectVisible(allReports(page));
   await expectEventually(
     () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     true,

@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Account, Amount, Day, Id, LedgerAccount, Month } from "../domain.ts";
+import { Account, Amount, Day, EnteredDay, Id, LedgerAccount, Month } from "../domain.ts";
 import { AccountScopeFields, BookField, IdField, cli, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
 
@@ -149,7 +149,7 @@ export const accounts = {
         description: "Whether the budget covers it; true by default",
       }),
       balance: Schema.optionalKey(Amount).annotate({ description: "Starting balance in cents" }),
-      date: Schema.optionalKey(Day).annotate({
+      date: Schema.optionalKey(EnteredDay).annotate({
         description: "Day of the starting balance; today by default",
       }),
     }),
@@ -236,7 +236,7 @@ export const accounts = {
         description:
           "Add an adjustment transaction for a difference; without it a difference is refused",
       }),
-      date: Schema.optionalKey(Day),
+      date: Schema.optionalKey(EnteredDay),
     }),
     success: Schema.Struct({
       reconciled: Schema.Int,

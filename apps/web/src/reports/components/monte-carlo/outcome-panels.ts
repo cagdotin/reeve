@@ -3,6 +3,7 @@ import type { MonteCarloReport } from "@reeve/contract/catalog";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
+import { surfaceClass } from "@reeve/ui/surface";
 import {
   depletionText,
   HOW_IT_WORKS,
@@ -15,7 +16,7 @@ import { DepletionGraph } from "../graphs/RunGraphs.ts";
 import { Amount } from "../report-parts.ts";
 
 export const Panel = <M>(h: Html.H<M>, className?: string) =>
-  h.section.class(cn("grid min-w-0 gap-3 rounded-xl border p-4", className));
+  h.section.class(cn(surfaceClass("card", "grid min-w-0 gap-3 p-4"), className));
 
 const Stat = <M, R>(h: Html.H<M>, label: string, content: View.Content<M, R>) =>
   h.div

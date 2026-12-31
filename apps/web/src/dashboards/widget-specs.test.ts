@@ -1,6 +1,7 @@
 import type { SavedReport } from "@reeve/contract/catalog";
 import { describe, expect, it } from "@effect/vitest";
 import { widget } from "#testing/fixtures";
+import { COLUMNS } from "./grid-layout.ts";
 import { configFrom, draftOf } from "./widget-draft.ts";
 import {
   additionOf,
@@ -9,6 +10,7 @@ import {
   widgetName,
   widgetScopes,
   widgetTarget,
+  WIDGETS,
 } from "./widget-specs.ts";
 
 const placement = { version: 1 as const, title: null, presentation: {} };
@@ -92,11 +94,13 @@ describe("adding a widget", () => {
       type: "formula-card",
       config: { ...placement, scope: inherit },
       report: { settings: { formula: "=1+1" } },
+      width: 3,
       height: 2,
     });
     expect(additionOf("home-insight")).toEqual({
       type: "home-insight",
       config: { ...placement, scope: inherit, settings: {} },
+      width: 6,
       height: 3,
     });
     expect(additionOf("markdown-card").config).toEqual({
@@ -105,6 +109,15 @@ describe("adding a widget", () => {
         content: "### Text Widget\n\nEdit this widget to change the **markdown** content.",
       },
     });
+  });
+});
+
+describe("the size a widget is added with", () => {
+  it("fits the grid and is never below what the widget can be resized to", () => {
+    const misfits = Object.values(WIDGETS).filter(
+      ({ min, size }) => size.w < min.w || size.h < min.h || size.w > COLUMNS,
+    );
+    expect(misfits).toEqual([]);
   });
 });
 

@@ -31,8 +31,8 @@ export const Balances = <M>(h: Html.H<M>, options: BalancesOptions) => {
     .attr("aria-label", "Balances")
     .children(
       figure("Balance", "balance", "text-base font-medium"),
-      figure("Cleared", "cleared", "text-[13px]"),
-      figure("Uncleared", "uncleared", "text-[13px]"),
+      figure("Cleared", "cleared", "text-sm"),
+      figure("Uncleared", "uncleared", "text-sm"),
       reconciledThrough === null
         ? null
         : h.div

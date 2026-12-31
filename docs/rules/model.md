@@ -80,6 +80,13 @@ Enforced by: `packages/engine/test/categories.test.ts`, `packages/engine/src/led
 Money is an integer of minor units. A day is `YYYY-MM-DD` in the contract and the integer
 `YYYYMMDD` in the database; a month is `YYYY-MM` / `YYYYMM`.
 
+A year before 1000 is a typing slip, such as `0026`. A day or month that will be stored is an
+`EnteredDay` or `EnteredMonth` in the operation's input, which refuses it, and the ledger refuses one
+a rule or a file made. What is read out is a `Day` or a `Month`, which take any year, so a book that
+already holds one still lists.
+
+Enforced by: `packages/engine/test/short-years.test.ts`
+
 ## The register shows postings on balance accounts
 
 `list_transactions` shows each posting on an asset or liability account, with the transaction's

@@ -39,26 +39,44 @@ const BooksSettingsDefinition = Html.component({
   queries: { books: { query: ListBooks, args: () => ({}) } },
 });
 
+const troubleOf = ({ backupProblem, problem }: BookInfo): string | null => {
+  if (problem !== undefined) {
+    return `Cannot be opened: ${problem}`;
+  }
+  return backupProblem ?? null;
+};
+
 const bookRow = BooksSettingsDefinition.fragment((h, book: BookInfo) => {
   const isOpen = book.id === h.reads.book.id;
+  const damaged = book.problem !== undefined;
+  const trouble = troubleOf(book);
   return h.div
     .key(book.id)
     .class("flex items-center gap-2 py-3 text-sm")
     .children(
-      h.span
+      h.div
         .class("flex min-w-0 flex-1 items-center gap-2")
         .children(
-          h.span.class("truncate").children(book.name),
+          h.div
+            .class("flex min-w-0 flex-col")
+            .children(
+              h.span.class("truncate").children(book.name),
+              trouble === null
+                ? null
+                : h.p.class("text-xs text-destructive-foreground").children(trouble),
+            ),
           isOpen ? Badge(h, { variant: "secondary" }).children("Open") : null,
         ),
-      isOpen
+      isOpen || damaged
         ? null
         : Button(h, { variant: "outline" })
             .on("click", BooksSettingsMessage.ClickedOpen({ book: book.id }))
             .children("Open"),
-      Button(h, { variant: "outline" })
-        .on("click", BooksSettingsMessage.ClickedDefault({ book: book.id }))
-        .children("Make default"),
+      damaged
+        ? null
+        : Button(h, { variant: "outline" })
+            .on("click", BooksSettingsMessage.ClickedDefault({ book: book.id }))
+            .children("Make default"),
       Button(h, { variant: "destructive-outline", disabled: isOpen })
         .on("click", BooksSettingsMessage.ClickedDelete({ book }))
         .children("Delete"),
@@ -105,7 +123,7 @@ export const BooksSettings = BooksSettingsDefinition.make({
           open: confirming,
           title: `Delete ${deleting?.name ?? ""}?`,
           description:
-            "Its file is removed with every account, transaction and budget in it. This cannot be undone.",
+            "Its file is removed with every account, transaction and budget in it. This cannot be undone. Its automatic backups stay on this computer.",
           onClose: BooksSettingsMessage.ClosedDelete(),
           footer: [
             Button(h, { variant: "destructive", loading: h.isRunning(DeleteBook) })

@@ -1,8 +1,9 @@
 import { KIND_INFO, TARGET_KINDS } from "@reeve/contract/targets";
 import type { TargetKind } from "@reeve/contract/targets";
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
+import { surfaceClass } from "@reeve/ui/surface";
 import { TARGET_ICONS } from "../icons.ts";
 
 interface KindPickerOptions<M> {
@@ -11,12 +12,12 @@ interface KindPickerOptions<M> {
 }
 
 const kindButton = <M>(h: Html.H<M>, kind: TargetKind, onPick: (kind: TargetKind) => M) =>
-  h.button
+  Pressable(
+    h,
+    "bare",
+    surfaceClass("card", "flex items-start gap-3 p-3 text-left hover:bg-row-hover"),
+  )
     .key(kind)
-    .class(
-      "flex cursor-pointer items-start gap-3 rounded-xl border bg-background p-3 text-left outline-none transition-colors hover:border-primary/40 hover:bg-primary/4 focus-visible:ring-2 focus-visible:ring-ring",
-    )
-    .attr("type", "button")
     .on("click", onPick(kind))
     .children(
       h.span
@@ -55,7 +56,7 @@ const others = TARGET_KINDS.filter((kind) => !KIND_INFO[kind].common);
 export const KindPicker = <M>(h: Html.H<M>, { onCancel, onPick }: KindPickerOptions<M>) =>
   h.div
     .key("kinds")
-    .class("grid gap-4 rounded-xl border border-dashed p-3")
+    .class(surfaceClass("placeholder", "grid gap-4 p-3"))
     .children(
       h.div
         .class("flex items-center justify-between gap-2")

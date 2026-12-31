@@ -1,6 +1,12 @@
 import { Schema } from "effect";
 import type { PostingInput, SplitInput, Transaction } from "@reeve/contract";
-import { dayToInt, intToDay, isBalanced } from "@reeve/contract/rules";
+import {
+  dayToInt,
+  FULL_YEAR_NEEDED,
+  hasFullYear,
+  intToDay,
+  isBalanced,
+} from "@reeve/contract/rules";
 import { InvalidRequest, NotFound } from "@reeve/contract";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { invalid, newId, notFound, systemAccount } from "../book.ts";
@@ -101,12 +107,15 @@ const checkPostings = (db: Db, postings: readonly PostingInput[]) => {
   }
 };
 
+const storedDay = (day: string) =>
+  hasFullYear(day) ? dayToInt(day) : invalid(`${day}: ${FULL_YEAR_NEEDED}`);
+
 export const insertTransaction = (db: Db, input: NewTransaction, id: string = newId()): string => {
   checkPostings(db, input.postings);
   db.insert(t.transactions)
     .values({
       id,
-      date: dayToInt(input.date),
+      date: storedDay(input.date),
       payeeId: payeeIdFor(db, input.payee),
       notes: input.notes,
       scheduleId: input.scheduleId ?? null,
@@ -476,7 +485,7 @@ const sameLines = (a: EntryDraft, b: EntryDraft) => linesKey(a) === linesKey(b);
 
 const updateHeader = (db: Db, { id, date, payee, notes }: TransactionChange) => {
   changeRow(db, t.transactions, id, {
-    date: date === undefined ? undefined : dayToInt(date),
+    date: date === undefined ? undefined : storedDay(date),
     payeeId: payee === undefined ? undefined : payeeIdFor(db, payee),
     notes,
   });

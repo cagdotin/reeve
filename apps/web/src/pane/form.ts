@@ -57,7 +57,7 @@ interface PaneFact<M> {
 
 export const PaneFacts = <M>(h: Html.H<M>, facts: readonly PaneFact<M>[]) =>
   h.dl
-    .class("grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]")
+    .class("grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm")
     .children(
       facts.map(({ term, value }) =>
         h.div

@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { inputClass, Input } from "@reeve/ui/input";
+import { onceLeft } from "@reeve/ui/leaving";
 
 const NameFieldMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { text: Schema.String },
@@ -47,7 +48,7 @@ export const NameField = Html.component({
         .attrs({ "aria-label": label, placeholder, "data-slot": "input" })
         .value(draft ?? value)
         .on("input", (input) => NameFieldMessage.UpdatedDraft({ text: input.value }))
-        .on("blur", NameFieldMessage.LeftField())
+        .on("blur", onceLeft(NameFieldMessage.LeftField()))
         .on("keydown", ({ key }) =>
           key === "Enter" ? NameFieldMessage.PressedEnter() : undefined,
         ),

@@ -6,11 +6,10 @@ import {
   wireErrorsOf,
 } from "@reeve/contract";
 import type { DomainError } from "@reeve/contract";
-import { VERSION } from "@reeve/contract/api";
 import { availableCatalog, successSchemaOf } from "@reeve/contract/catalog";
 import type { Operation, OperationInput } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
-import { Books, runOperation } from "@reeve/engine";
+import { Books, runOperation, VERSION } from "@reeve/engine";
 import { Effect, Layer, Logger, Schema } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
 

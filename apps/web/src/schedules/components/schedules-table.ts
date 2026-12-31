@@ -1,7 +1,7 @@
 import type { Book } from "@reeve/contract";
 import type { ScheduleActivity, ScheduleStatus } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { TrendLine } from "@reeve/ui/charts/sparkline";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { cn } from "@reeve/ui/cn";
@@ -255,9 +255,8 @@ export const ScheduleRow = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => 
         .class(DOT)
         .attrs({ "aria-label": status, title: status })
         .children(h.span.class(cn("size-1.5 rounded-full", DOTS[row.status]))),
-      h.button
-        .class(cn(NAME, "cursor-pointer truncate text-left hover:underline"))
-        .attrs({ type: "button", title: row.notes === null ? name : `${name}\n${row.notes}` })
+      Pressable(h, "name", cn(NAME, "truncate"))
+        .attrs({ title: row.notes === null ? name : `${name}\n${row.notes}` })
         .on("click", onEdit)
         .children(name),
       h.span

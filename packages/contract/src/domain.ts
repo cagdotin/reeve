@@ -7,7 +7,7 @@ import { RouteNotFound } from "./errors/route-not-found.ts";
 import { ServerMismatch } from "./errors/server-mismatch.ts";
 import { ServerUnavailable } from "./errors/server-unavailable.ts";
 import { StorageError } from "./errors/storage-error.ts";
-import { BUDGET_TYPES, isCalendarDay } from "./rules.ts";
+import { BUDGET_TYPES, FULL_YEAR_NEEDED, hasFullYear, isCalendarDay } from "./rules.ts";
 
 const DaySchema = Schema.String.pipe(
   Schema.check(
@@ -21,6 +21,16 @@ export type Day = typeof DaySchema.Type;
 
 export { DaySchema as Day };
 
+const fullYear = Schema.makeFilter(hasFullYear, { message: FULL_YEAR_NEEDED });
+
+const EnteredDaySchema = DaySchema.pipe(Schema.check(fullYear)).annotate({
+  description: "A calendar day to store, `YYYY-MM-DD`, its year 1000 or later.",
+});
+
+export type EnteredDay = typeof EnteredDaySchema.Type;
+
+export { EnteredDaySchema as EnteredDay };
+
 const MonthSchema = Schema.String.pipe(
   Schema.check(
     Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])$/u, { message: "Use a month such as 2026-11" }),
@@ -30,6 +40,14 @@ const MonthSchema = Schema.String.pipe(
 export type Month = typeof MonthSchema.Type;
 
 export { MonthSchema as Month };
+
+const EnteredMonthSchema = MonthSchema.pipe(Schema.check(fullYear)).annotate({
+  description: "A month to budget, `YYYY-MM`, its year 1000 or later.",
+});
+
+export type EnteredMonth = typeof EnteredMonthSchema.Type;
+
+export { EnteredMonthSchema as EnteredMonth };
 
 const AmountSchema = Schema.Int.annotate({
   description: "Money in minor units (cents), e.g. 1234 for 12.34; negative for money going out",
@@ -112,11 +130,57 @@ export type Book = typeof BookSchema.Type;
 
 export { BookSchema as Book };
 
-const BookInfoSchema = Schema.Struct({ id: Id, name: Schema.String, file: Schema.String });
+const BookInfoSchema = Schema.Struct({
+  id: Id,
+  name: Schema.String,
+  file: Schema.String,
+  problem: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "Why the book cannot be opened: damaged, locked by another process, or from a newer reeve. Its name is then its id.",
+  }),
+  backupProblem: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "What is wrong with the book's automatic backups: the latest failed, the book is damaged so no older one is deleted, or the book holds far less than one of them.",
+  }),
+});
 
 export type BookInfo = typeof BookInfoSchema.Type;
 
 export { BookInfoSchema as BookInfo };
+
+const BookBackupSchema = Schema.Struct({
+  path: Schema.String,
+  takenAt: Schema.String.annotate({ description: "When it was taken, in ISO 8601 and UTC." }),
+  kind: Schema.Literals(["daily", "before-update"]).annotate({
+    description: "Taken once a day, or before a newer reeve changed how the book is stored.",
+  }),
+  bytes: Schema.Int,
+}).annotate({ description: "A copy of a book reeve took by itself, which restore_book reads." });
+
+export type BookBackup = typeof BookBackupSchema.Type;
+
+export { BookBackupSchema as BookBackup };
+
+const BookCheckSchema = Schema.Struct({
+  id: Id,
+  file: Schema.String,
+  ok: Schema.Boolean,
+  problems: Schema.Array(Schema.String).annotate({
+    description: "What is wrong with the book, one sentence each; empty when ok.",
+  }),
+  backups: Schema.Array(BookBackupSchema).annotate({
+    description:
+      "The book's automatic backups, newest first. To bring one back, give its path to restore_book, which makes a new book of it. Never copy or move it over the book's own file.",
+  }),
+  backupProblem: Schema.NullOr(Schema.String).annotate({
+    description:
+      "What is wrong with the automatic backups: the latest failed, the book is damaged so no older one is deleted, or the book holds far less than one of them. Null when nothing is.",
+  }),
+});
+
+export type BookCheck = typeof BookCheckSchema.Type;
+
+export { BookCheckSchema as BookCheck };
 
 const AccountSchema = Schema.Struct({
   id: Id,
@@ -375,7 +439,7 @@ export type SplitInput = typeof SplitInputSchema.Type;
 export { SplitInputSchema as SplitInput };
 
 export const EntryFields = {
-  date: DaySchema,
+  date: EnteredDaySchema,
   account: Id.annotate({ description: "The asset or liability account it happens in" }),
   amount: AmountSchema.annotate({
     description: "Signed as the account sees it: negative for a payment, positive for a deposit",

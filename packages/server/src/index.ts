@@ -1,10 +1,10 @@
 // @effect-diagnostics asyncFunction:off -- startServer is the Promise API the desktop app, the CLI and the e2e fixtures start a server with.
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { InvalidRequest, RouteNotFound, wireError } from "@reeve/contract";
-import { makeApi, Validation, VERSION } from "@reeve/contract/api";
+import { makeApi, Validation } from "@reeve/contract/api";
 import { availableCatalog } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
-import { bankAutoSync, Books, removeServerInfo, writeServerInfo } from "@reeve/engine";
+import { bankAutoSync, Books, removeServerInfo, VERSION, writeServerInfo } from "@reeve/engine";
 import { httpLayer } from "@reeve/mcp";
 import { Cause, Effect, Exit, FileSystem, Layer, Path, Predicate, Schema, Scope } from "effect";
 import {
@@ -18,8 +18,10 @@ import { HttpApiBuilder, HttpApiMiddleware } from "effect/http-api";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- stopping closes every open connection on the Node server itself, since event streams never end on their own.
 import { createServer } from "node:http";
 import { appLive } from "./app.ts";
+import { invalidRequest, ReadableServerErrors } from "./failures.ts";
 import { claimHome } from "./home-claim.ts";
 import { operationsLive } from "./operations.ts";
+import { OwnPagesOnly } from "./own-pages-only.ts";
 import { receiptPhotoRoute } from "./receipt-photos.ts";
 
 export { HomeTaken } from "./home-claim.ts";
@@ -56,11 +58,6 @@ const apiLive = () => {
 
 const encodeRouteNotFound = Schema.encodeSync(wireError(RouteNotFound));
 
-const encodeInvalidRequest = Schema.encodeSync(wireError(InvalidRequest));
-
-const invalidRequest = (message: string, status: number) =>
-  HttpServerResponse.jsonUnsafe(encodeInvalidRequest(new InvalidRequest({ message })), { status });
-
 const UnknownApiRoute = HttpRouter.addAll(
   [...HttpMethod.all].flatMap((method) =>
     method === "HEAD"
@@ -96,20 +93,6 @@ const UnsupportedMediaTypeAsJson = HttpRouter.middleware(
         `Unsupported content type ${request.headers["content-type"] ?? "(none)"}; send application/json`,
         415,
       );
-    }),
-  { global: true },
-);
-
-const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/u;
-
-const LoopbackHostOnly = HttpRouter.middleware(
-  (httpEffect) =>
-    Effect.gen(function* loopbackHostOnly() {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      if (LOOPBACK_HOST.test(request.headers.host ?? "")) {
-        return yield* httpEffect;
-      }
-      return invalidRequest("reeve only answers requests to a loopback address", 403);
     }),
   { global: true },
 );
@@ -154,7 +137,8 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     FEATURES.purchases ? receiptPhotoRoute : Layer.empty,
     UnknownApiRoute,
     UnsupportedMediaTypeAsJson,
-    LoopbackHostOnly,
+    ReadableServerErrors,
+    OwnPagesOnly,
     webApp(options.webDir),
     Layer.effectDiscard(Effect.forkScoped(bankAutoSync)),
   );

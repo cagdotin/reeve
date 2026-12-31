@@ -33,11 +33,13 @@ export interface Frame {
   readonly height: number;
 }
 
+export const heightOf = (rows: number) => rows * ROW + (rows - 1) * GAP;
+
 export const frameOf = (box: Box, column: number): Frame => ({
   left: box.x * (column + GAP),
   top: box.y * (ROW + GAP),
   width: box.w * column + (box.w - 1) * GAP,
-  height: box.h * ROW + (box.h - 1) * GAP,
+  height: heightOf(box.h),
 });
 
 export const gridHeight = (layout: readonly Box[]) =>

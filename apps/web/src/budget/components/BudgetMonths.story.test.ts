@@ -4,7 +4,7 @@ import { Component, Router } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { ApplyTemplates, MoveBudget, UpdateCategory } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { goToRoute } from "#navigation";
+import { replaceWith } from "#navigation";
 import { Pane } from "#pane/components/Pane";
 import { SavePreference } from "#preferences/services/SavePreference";
 import { AppRoute } from "#routes";
@@ -43,7 +43,7 @@ const asked = (ask: BudgetAsk) => BudgetMonthsMessage.Asked({ ask });
 
 const picked = (choice: string) => BudgetMonthsMessage.PickedView({ choice });
 
-const toMonth = (month: string) => goToRoute(AppRoute.Budget({ search: { month } }));
+const toMonth = (month: string) => replaceWith(AppRoute.Budget({ search: { month } }));
 
 const saved = (name: "collapsedGroups" | "collapsedCategories" | "budgetMonths", value: string) =>
   SavePreference.make({ name, value });
@@ -55,12 +55,15 @@ describe("the budget's months", () => {
       story
         .send(BudgetMonthsMessage.PressedMonthKey({ choice: "next" }))
         .expectExact(toMonth("2026-08"))
-        .resolve(Router.Push, "navigated");
+        .resolve(Router.Replace, "navigated");
       const last = yield* opened(false, "2027-11");
       last.send(picked("next"));
       assert.lengthOf(last.pending, 0);
       const phone = yield* opened(true, "2027-11");
-      phone.send(picked("next")).expectExact(toMonth("2027-12")).resolve(Router.Push, "navigated");
+      phone
+        .send(picked("next"))
+        .expectExact(toMonth("2027-12"))
+        .resolve(Router.Replace, "navigated");
     }),
   );
 

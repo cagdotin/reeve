@@ -25,12 +25,12 @@ flowchart LR
   it closes ([boundaries rules](rules/boundaries.md),
   [boundaries rules](rules/boundaries.md)).
 - `reeve <command>` and `reeve mcp` go through `connect()`. A server that `server.json` names and
-  that answers `/api/health` with the same version runs every call over HTTP. With no server, a
-  dead pid or a refused connection, the engine runs in-process; a server of another version, or one
+  that answers `/api/health` with the same contract runs every call over HTTP. With no server, a
+  dead pid or a refused connection, the engine runs in-process; a server with another contract, or one
   that does not answer, is reported instead
   ([boundaries rules](rules/boundaries.md)).
 - The desktop app attaches to the server `server.json` names, or spawns one as a child, restarts it
-  when it crashes, and loads the web app from the server's origin. Quitting stops the child; an
+  when it crashes, says so when it stops answering, and loads the web app from the server's origin. Quitting stops the child; an
   attached server keeps running
   ([scope rules](rules/scope.md)).
 - The web app calls operations by name over HTTP and refreshes a book's queries when the change
@@ -58,14 +58,16 @@ include retained source, not a claim that purchase functionality is enabled. See
 
 ## The home
 
-| Path                                | What                                                                                      |
-| ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| `<home>/books/<id>.sqlite`          | One book: its ledger, budget, rules, schedules, reports, receipts and undo log            |
-| `<home>/bank/`                      | The bank provider's private key (mode 0600) and application id, never in a book           |
-| `<home>/receipts/<book>/<receipt>/` | The book's receipt photos, one folder per receipt ([purchases rules](rules/purchases.md)) |
-| `<home>/config.json`                | `defaultBook`, the book an operation uses when `book` is left out                         |
-| `<home>/server.json`                | `url`, `pid` and `version` of the running server                                          |
-| `<home>/.server-lock`               | The lock a running server holds                                                           |
+| Path                                | What                                                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `<home>/books/<id>.sqlite`          | One book: its ledger, budget, rules, schedules, reports, receipts and undo log                              |
+| `<home>/books/<id>.sqlite-opened`   | Which `-wal` belongs to that file ([boundaries rules](rules/boundaries.md))                                 |
+| `<home>/backups/<id>/`              | Automatic copies of a book: daily ones and one before each update ([boundaries rules](rules/boundaries.md)) |
+| `<home>/bank/`                      | The bank provider's private key (mode 0600) and application id, never in a book                             |
+| `<home>/receipts/<book>/<receipt>/` | The book's receipt photos, one folder per receipt ([purchases rules](rules/purchases.md))                   |
+| `<home>/config.json`                | `defaultBook`, the book an operation uses when `book` is left out                                           |
+| `<home>/server.json`                | `url`, `pid` and `version` of the running server                                                            |
+| `<home>/.server-lock`               | The lock a running server holds                                                                             |
 
 `<home>` is `REEVE_HOME`, else `$XDG_CONFIG_HOME/reeve`, else `~/.config/reeve`.
 
@@ -125,10 +127,10 @@ container the grid is one column in reading order (row, column, id), and Move up
 exchange a card with its neighbour (`swapWithNeighbour`).
 
 Home holds Dashboards and Reports as two tabs ([reports rules](rules/reports.md)).
-`/reports` is All reports, and every report keeps the tabs, with the report selector
-(`reports/components/ReportSelector.ts`) in the bar's `context` slot after them. A tab marked
+`/reports` is All reports, and every report keeps the tabs, with a link to All
+reports and the report's name (`reports/components/ReportName.ts`) in the bar's `context` slot after them. A tab marked
 `resumes` in `shell/nav.ts` links to the page of it this window showed last in the book
-(`shell/trail.ts`, memory only), and so do the sidebar's Home, the phone bar, `h` and `r`.
+(`shell/trail.ts`, memory only), and so do the sidebar's Home, the phone bar and `h`; Reports always opens the list.
 `/reports/library` and `/reports?page=` redirect to `/reports` and `/?dashboard=`.
 A report page keeps its unsaved settings in the address as `explore`, replacing the history entry
 on each change, and its Save menu writes them over the saved report or into a new one

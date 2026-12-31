@@ -39,7 +39,7 @@ export const PageAlert = <M, R = never>(h: Html.H<M>, options: PageAlertOptions<
     h,
     options.inPane === true ? "pane-alerts" : "alerts",
     h.div
-      .class(cn("flex min-h-9 items-center gap-2 border-b px-4 py-1 text-[13px]", tone))
+      .class(cn("flex min-h-9 items-center gap-2 border-b px-4 py-1 text-sm", tone))
       .attrs({ role, "data-variant": options.variant })
       .children(
         Icon(h, icon, "size-3.5 shrink-0"),

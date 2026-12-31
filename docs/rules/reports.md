@@ -8,29 +8,30 @@ Report figures drill down to their exact transactions, and reports can follow an
 
 Home's tabs are Dashboards (`/`, `/?dashboard=<id>`) and Reports (`/reports` and every
 `/reports/<type>` under it). Budget and Accounts are peers of Home; Reports is not a destination
-of its own. Individual reports keep the tabs: there is no back arrow or breadcrumb, the history
-buttons go back.
+of its own. Individual reports keep the tabs, followed by a link to All reports and the report's name.
+The link always leads to the list; Back leads to wherever the report was opened from.
 
 - `/` is always the book's default dashboard, and `/?dashboard=<id>` any other, so a history entry
   keeps the dashboard it showed. An unknown id shows the default under an info alert.
 - Home, `h` and the Dashboards tab carry the last dashboard shown in the address. The Reports tab,
-  `r` and the launcher's Reports entry return to the last report address, filters included. Tabs
-  that return this way say `resumes` in `shell/nav.ts`; `shell/trail.ts` remembers the place
+  `r` and the launcher's Reports entry always open All reports: a tab that led to the last report
+  did nothing on that report. A tab that returns to its last place says `resumes` in `shell/nav.ts`; `shell/trail.ts` remembers the place
   per window and book, in memory, so a launch or reload starts on the default dashboard. It never
   becomes a persisted preference.
 - A report page goes through `ReportShell`, which is `Page` with the report's controls and the
-  report selector. A page under Reports that is not a `ReportShell` passes `ReportSelector` as its
+  link to All reports. A page under Reports that is not a `ReportShell` passes `ReportName` as its
   `context`.
-- The bar's `context` slot holds the dashboard menu or the searchable report selector: All
-  reports, saved reports by name with their type, then the built-in reports in the library's
-  groups. Picking one opens its own address with no carried filters.
-- Built-in reports rename through a Rename action, since their name shows in the selector.
+- The bar's `context` slot holds the dashboard menu, or on a report the link and its name. A report
+  has no menu of the others: it hid the way out and repeated the list. The launcher jumps to one.
+- All reports lists the saved reports by name with their type, then the built-in reports in the
+  library's groups. Opening one carries no filters.
+- Built-in reports rename through a Rename action.
 - A book with no accounts shows its default dashboard under a "Start with an account" alert.
 - Keep old addresses working: `/reports/library` redirects to `/reports`, `/reports?dashboard=`
   to that dashboard, and custom-report links still open. A direct link opens its report with
   nothing to go back to.
 
-Enforced by: `apps/web/src/shell/pages.test.ts` (`ReportShell` or `ReportSelector` on every
+Enforced by: `apps/web/src/shell/pages.test.ts` (`ReportShell` or `ReportName` on every
 page under Reports), `apps/web/src/shell/shell.test.ts`, `packages/e2e/test/home-navigation.e2e.ts`,
 `packages/e2e/test/dashboards.e2e.ts`
 
@@ -47,6 +48,11 @@ coming up, latest transactions) have local settings without being reports.
 - Before deleting a saved report in use, disclose its usage (`get_saved_report_usage`). Deleting
   it removes the definition and its placements in one undo step. Removing a widget never deletes
   its saved report.
+- Add widget opens the gallery, a dialog with a tab per question, opening on Your money. Each
+  widget is drawn as the dashboard draws it: the real component over the book's own data, in the
+  settings and size it is added with (`size` in `widget-specs.ts`), its name and a line on what it
+  does below. A preview cannot be clicked or focused, and reads nothing until it is near the screen.
+  Picking one adds it, closes the gallery and scrolls to it.
 - Each completed layout change saves, with undo. A phone arranges widgets with move controls, not
   drag.
 - Each book has a default dashboard. A new book starts with Today alone, an ordinary editable
@@ -61,7 +67,7 @@ Departure from Actual: Actual's widgets carry their own filters. reeve's report 
 saved report, so one edit reaches every dashboard showing it.
 
 Enforced by: `packages/engine/test/dashboard-persistence.test.ts`,
-`packages/e2e/test/dashboards.e2e.ts`, `packages/e2e/test/dashboard-widgets.e2e.ts`,
+`apps/web/src/dashboards/gallery.test.ts`, `packages/e2e/test/dashboards.e2e.ts`, `packages/e2e/test/dashboard-widgets.e2e.ts`,
 `packages/e2e/test/dashboard-persistence.e2e.ts`
 
 ## Exploration lives in the address and never writes
@@ -75,7 +81,7 @@ type (the path), so `explore` holds only settings and has no version number.
 - Build a report page with `reportPage` (`reports/report-page.ts`) and `ReportShell`; a new report page needs
   nothing more.
 - A control change replaces the history entry, so Back leaves the report rather than undoing a
-  filter. Opening a report from a widget, the selector or the tabs pushes.
+  filter. Opening a report from a widget, All reports or the launcher pushes.
 - `explore` must be an object; anything else is dropped, and the operations reject settings they
   do not know. It has no size limit.
 - Only the Save menu writes. Save report writes the settings over the saved report and, when

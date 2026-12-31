@@ -60,7 +60,7 @@ export const DashboardSelector = Html.component({
         onPick: (value) => DashboardSelectorMessage.PickedItem({ value }),
         trigger: (trigger) =>
           trigger({
-            element: Button(h, { variant: "outline", class: "max-w-56" })
+            element: Button(h, { variant: "ghost", class: "max-w-56" })
               .attr("aria-label", `Dashboard: ${shown.name}`)
               .children(h.span.class("truncate").children(shown.name), Icon(h, ChevronDown)),
           }),

@@ -1,7 +1,9 @@
 import { Effect } from "effect";
 import { parse as csvParse } from "csv-parse/sync";
+import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
-import { scratch, present } from "./helpers.ts";
+import { replaceBackup } from "../src/imports/export.ts";
+import { damageTable, reopen, scratch, present } from "./helpers.ts";
 import type { BookInput, Scratch } from "./helpers.ts";
 
 let s: Scratch;
@@ -187,6 +189,125 @@ describe("book backup", () => {
       expect((yield* s.fails("export_book", { book, path }))._tag).toBe("InvalidRequest");
       yield* s.call("export_book", { book, path, overwrite: true });
       expect(yield* s.files.exists(path)).toBe(true);
+    }),
+  );
+
+  const backUpWithPhoto = Effect.fnUntraced(function* backUpWithPhoto() {
+    const path = s.path.join(folder, "backup.sqlite");
+    const receipt = s.path.join(s.home, "receipts", book, "r1");
+    yield* s.files.makeDirectory(receipt, { recursive: true });
+    const photo = s.path.join(receipt, "1-photo.jpg");
+    yield* s.files.writeFileString(photo, "the first photo");
+    yield* s.call("export_book", { book, path });
+    const read = Effect.gen(function* read() {
+      return {
+        beside: (yield* s.files.readDirectory(folder)).toSorted(),
+        bytes: yield* s.files.readFile(path),
+        photo: yield* s.files.readFileString(s.path.join(`${path}.receipts`, "r1", "1-photo.jpg")),
+      };
+    });
+    return { path, photo, read, before: yield* read };
+  });
+
+  it.effect("keeps the old backup when the book cannot be copied", () =>
+    Effect.gen(function* keepsTheOldBackupWhenTheBookCannotBeCopied() {
+      const { path, read, before } = yield* backUpWithPhoto();
+      damageTable(yield* s.call("get_book", { book }), "tags");
+      const damaged = yield* reopen(s.home);
+      yield* damaged.fails("export_book", { book, path, overwrite: true });
+      expect(yield* read).toEqual(before);
+    }),
+  );
+
+  it.effect("keeps the old backup when a photo cannot be copied", () =>
+    Effect.gen(function* keepsTheOldBackupWhenAPhotoCannotBeCopied() {
+      const { path, photo, read, before } = yield* backUpWithPhoto();
+      yield* s.files.chmod(photo, 0o000);
+      yield* s.fails("export_book", { book, path, overwrite: true });
+      expect(yield* read).toEqual(before);
+    }),
+  );
+
+  it.effect("puts the old photos back when the new file cannot take its place", () =>
+    Effect.gen(function* putsTheOldPhotosBack() {
+      const { path, read, before } = yield* backUpWithPhoto();
+      const staging = yield* s.files.makeTempDirectoryScoped({ prefix: "reeve-staged-" });
+      const photos = s.path.join(staging, "receipts");
+      yield* s.files.makeDirectory(photos);
+      expect(() => {
+        replaceBackup(
+          { file: s.path.join(staging, "missing.sqlite"), photos },
+          { file: path, photos: `${path}.receipts` },
+          s.path.join(staging, "replaced"),
+        );
+      }).toThrow(/ENOENT/u);
+      expect(yield* read).toEqual(before);
+    }),
+  );
+
+  it.effect("replaces a backup and its photos, and leaves nothing else beside them", () =>
+    Effect.gen(function* replacesABackupAndItsPhotos() {
+      const { path, photo, read, before } = yield* backUpWithPhoto();
+      yield* s.files.writeFileString(photo, "the second photo");
+      yield* s.call("create_payee", { book, name: "Written later" });
+      yield* s.call("export_book", { book, path, overwrite: true });
+      const after = yield* read;
+      expect(after).toMatchObject({ beside: before.beside, photo: "the second photo" });
+      const { id } = yield* s.call("restore_book", { path });
+      expect((yield* s.call("list_payees", { book: id })).map((payee) => payee.name)).toContain(
+        "Written later",
+      );
+    }),
+  );
+
+  it.effect("says where the photos are when an export was killed while replacing a backup", () =>
+    Effect.gen(function* saysWhereThePhotosAre() {
+      const path = s.path.join(folder, "interrupted.sqlite");
+      yield* s.call("export_book", { book, path });
+      const left = `${path}.partial-abc123`;
+      yield* s.files.makeDirectory(s.path.join(left, "replaced-receipts"), { recursive: true });
+      const { message } = yield* s.fails("restore_book", { path });
+      expect(message).toContain(s.path.join(left, "replaced-receipts"));
+      expect(message).toContain(`${path}.receipts`);
+      yield* s.call("export_book", { book, path, overwrite: true });
+      yield* s.call("restore_book", { path });
+      expect(yield* s.files.exists(`${path}.interrupted-abc123/replaced-receipts`)).toBe(true);
+    }),
+  );
+
+  it.effect("refuses to write inside reeve's home, by any name", () =>
+    Effect.gen(function* refusesToWriteInsideReevesHome() {
+      const { file } = yield* s.call("get_book", { book });
+      const link = s.path.join(folder, "home");
+      yield* s.files.symlink(s.home, link);
+      const linkToBook = s.path.join(folder, "book.sqlite");
+      yield* s.files.symlink(file, linkToBook);
+      for (const path of [
+        file,
+        s.path.join(link, "books", "test.sqlite"),
+        linkToBook,
+        s.path.join(s.home, "backup.sqlite"),
+      ]) {
+        const refused = yield* s.fails("export_book", { book, path, overwrite: true });
+        expect(refused._tag).toBe("InvalidRequest");
+        expect(refused.message).toContain("Give a path outside that folder");
+      }
+      yield* s.call("create_payee", { book, name: "Written after" });
+      const later = yield* reopen(s.home);
+      expect((yield* later.call("list_payees", { book })).map((payee) => payee.name)).toContain(
+        "Written after",
+      );
+    }),
+  );
+
+  it.effect("refuses to replace a database another program has open", () =>
+    Effect.gen(function* refusesToReplaceADatabaseInUse() {
+      const path = s.path.join(folder, "other.sqlite");
+      const other = new DatabaseSync(path);
+      other.exec("PRAGMA journal_mode = WAL; CREATE TABLE t (x); INSERT INTO t VALUES (1)");
+      const refused = yield* s.fails("export_book", { book, path, overwrite: true });
+      expect(refused._tag).toBe("InvalidRequest");
+      other.close();
     }),
   );
 

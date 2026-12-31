@@ -46,7 +46,7 @@ export const Markdown = <M>(
   align: "left" | "right" | "center" = "left",
 ) =>
   h.div
-    .class("grid gap-2 text-[13px] leading-relaxed")
+    .class("grid gap-2 text-sm leading-relaxed")
     .style({ textAlign: align })
     .children(
       keyed(blocksOf(source), (each) => JSON.stringify(each)).map(({ key, value }) =>

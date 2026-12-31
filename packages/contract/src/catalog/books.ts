@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import {
   Book,
+  BookCheck,
   BookInfo,
   BookSettings,
   BudgetType,
@@ -15,7 +16,7 @@ import type { Operation } from "../operation.ts";
 export const books = {
   list_books: {
     description:
-      "List the books on this computer. Each book is one SQLite file with its own accounts and budget.",
+      "List the books on this computer. Each book is one SQLite file with its own accounts and budget. A book that cannot be opened is listed with its problem.",
     readonly: true,
     input: Schema.Struct({}),
     success: Schema.Array(BookInfo),
@@ -111,8 +112,21 @@ export const books = {
     http: { method: "PUT", path: "/default-book/:id" },
     cli: { command: ["books", "use"], description: "Make a book the default" },
   },
+  check_book: {
+    description:
+      "Check a book for damage: SQLite's integrity check, references to missing rows, and transactions that do not balance. Works on a book that cannot be opened too, and lists the automatic backups. Bring one back with restore_book, never by replacing the book's file.",
+    readonly: true,
+    input: Schema.Struct({
+      id: Schema.String.annotate({ description: "Book id", ...cli({ positional: true }) }),
+    }),
+    success: BookCheck,
+    error: inBook(),
+    http: { method: "GET", path: "/books/:id/check" },
+    cli: { command: ["books", "check"], description: "Check a book for damage" },
+  },
   delete_book: {
-    description: "Delete a book and its file. It cannot be undone.",
+    description:
+      "Delete a book and its file. It cannot be undone; its automatic backups stay, and check_book still lists them for its id.",
     readonly: false,
     destructive: true,
     input: Schema.Struct({

@@ -3,6 +3,7 @@ import {
   checkInput,
   inOneBook,
   isOperationEnabled,
+  DEFAULT_BOOK,
 } from "@reeve/contract/catalog";
 import type { OperationName } from "@reeve/contract/catalog";
 import { Effect, Predicate } from "effect";
@@ -91,6 +92,7 @@ export const handlers = {
     return readSettings(book.db);
   },
   set_default_book: (books, input) => books.setDefault(input.id),
+  check_book: (books, input) => books.check(input.id),
   delete_book: (books, input) => Effect.as(books.remove(input.id), { deleted: input.id }),
   undo: (book) => {
     const done = reverseLatest(book.client, "undo");
@@ -240,8 +242,6 @@ const answered = (
   answer: ReturnType<AnyHandler>,
 ): Effect.Effect<AnyOperationSuccess, AnyOperationError> =>
   Effect.isEffect(answer) ? answer : Effect.succeed(answer);
-
-export const DEFAULT_BOOK = "~";
 
 export const runOperation: (
   name: string,

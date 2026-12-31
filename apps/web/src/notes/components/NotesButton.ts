@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { StickyNote } from "@reeve/ui/icons";
@@ -66,14 +66,8 @@ export const NotesButton = Html.component({
         trigger({
           element:
             onlyMark === true
-              ? h.button
-                  .class(
-                    cn(
-                      "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-                      className,
-                    ),
-                  )
-                  .attrs({ type: "button", ...look })
+              ? Pressable(h, "icon", className)
+                  .attrs({ ...look })
                   .children(Icon(h, StickyNote, cn("size-3", hasNote && "fill-current/20")))
               : Button(h, {
                   size: "icon-xs",

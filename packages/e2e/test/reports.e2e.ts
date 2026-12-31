@@ -101,11 +101,11 @@ test("a report is saved under a name, renamed, changed and reverted", async ({ a
   const name = page.getByRole("dialog").getByRole("textbox");
   await name.fill("My flow");
   await name.press("Enter");
-  await expectVisible(page.getByRole("combobox", { name: "Report: My flow" }));
+  await expectVisible(page.getByRole("heading", { level: 1, name: "My flow" }));
   await named(page, "button", "Rename").click();
   await name.fill("Our flow");
   await name.press("Enter");
-  await expectVisible(page.getByRole("combobox", { name: "Report: Our flow" }));
+  await expectVisible(page.getByRole("heading", { level: 1, name: "Our flow" }));
   await named(page, "button", "Save report").click();
   await expectEventually(async () => {
     const reports = await run("list_saved_reports", {});

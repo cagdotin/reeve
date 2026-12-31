@@ -1,9 +1,11 @@
 import { Schema } from "effect";
-import { Day, Month } from "../domain.ts";
+import { Day, EnteredMonth, Month } from "../domain.ts";
 import { BookField, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
 
 const MonthField = Month.annotate({ description: "Month, YYYY-MM" });
+
+const EnteredMonthField = EnteredMonth.annotate({ description: "Month, YYYY-MM" });
 
 const TemplatesAppliedSchema = Schema.Struct({
   month: Month,
@@ -289,7 +291,7 @@ export const templates = {
   apply_templates: {
     description: `Apply the targets (templates) of every category that has nothing budgeted in a month yet, priority by priority within To Budget, then remainders; also sets each category's goal. ${SYNTAX} ${TARGETS}`,
     readonly: false,
-    input: Schema.Struct({ book: BookField, month: MonthField }),
+    input: Schema.Struct({ book: BookField, month: EnteredMonthField }),
     success: TemplatesAppliedSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/budget/:month/templates/apply" },
@@ -303,7 +305,7 @@ export const templates = {
     description:
       "Apply the templates of every category in a month, replacing what is budgeted already.",
     readonly: false,
-    input: Schema.Struct({ book: BookField, month: MonthField }),
+    input: Schema.Struct({ book: BookField, month: EnteredMonthField }),
     success: TemplatesAppliedSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/budget/:month/templates/overwrite" },
@@ -317,7 +319,7 @@ export const templates = {
     readonly: false,
     input: Schema.Struct({
       book: BookField,
-      month: MonthField,
+      month: EnteredMonthField,
       category: Schema.String.annotate({ description: "Category id" }),
     }),
     success: TemplatesAppliedSchema,
@@ -331,7 +333,7 @@ export const templates = {
     readonly: false,
     input: Schema.Struct({
       book: BookField,
-      month: MonthField,
+      month: EnteredMonthField,
       group: Schema.String.annotate({ description: "Category group id" }),
     }),
     success: TemplatesAppliedSchema,
@@ -343,7 +345,7 @@ export const templates = {
     description:
       "End-of-month cleanup of an envelope budget from #cleanup lines in category notes: `#cleanup source` gives a category's leftover back to To Budget, overspent categories are covered, and `#cleanup sink [weight]` categories share what To Budget then holds; `#cleanup <group> source`, `#cleanup <group> sink [weight]` and `#cleanup <group>` (cover overspending) do the same within a named group first.",
     readonly: false,
-    input: Schema.Struct({ book: BookField, month: MonthField }),
+    input: Schema.Struct({ book: BookField, month: EnteredMonthField }),
     success: CleanupAppliedSchema,
     error: inBook(),
     http: { method: "POST", path: "/books/:book/budget/:month/templates/cleanup" },
