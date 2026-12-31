@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Option, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
@@ -44,9 +44,7 @@ interface WidgetResultOptions<M, A, R> {
   readonly result: Loaded<A>;
   readonly target: Target | null;
   readonly onRetry: M;
-  readonly isEmpty?: (value: A) => boolean;
-  readonly empty?: string;
-  readonly children: (value: A) => View.Children<M, R>;
+  readonly children: (value: A) => View.Children<M, R> | string;
 }
 
 const LINKED =
@@ -71,14 +69,10 @@ export const WidgetResult = <M, A, R = never>(
     );
   }
 
-  const content =
-    options.isEmpty?.(value.value) === true
-      ? [
-          h.p
-            .class("flex flex-1 items-center text-xs text-muted-foreground")
-            .children(options.empty ?? "Nothing to show yet."),
-        ]
-      : options.children(value.value);
+  const answered = options.children(value.value);
+  const content = Predicate.isString(answered)
+    ? [h.p.class("flex flex-1 items-center text-xs text-muted-foreground").children(answered)]
+    : answered;
 
   return h.div
     .class("contents")

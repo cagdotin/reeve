@@ -1,19 +1,21 @@
 import { AccountScope, SavedReport } from "@reeve/contract/catalog";
 import { Match, Schema } from "effect";
 import { Html } from "effect/ui/html";
-import { AgeOfMoneyBody } from "./reports/AgeOfMoneyBody.ts";
-import { BalanceForecastBody } from "./reports/BalanceForecastBody.ts";
-import { BudgetAnalysisBody } from "./reports/BudgetAnalysisBody.ts";
-import { CalendarBody } from "./reports/CalendarBody.ts";
-import { CashFlowBody } from "./reports/CashFlowBody.ts";
-import { CrossoverBody } from "./reports/CrossoverBody.ts";
-import { CustomBody } from "./reports/CustomBody.ts";
-import { FormulaBody } from "./reports/FormulaBody.ts";
-import { MonteCarloBody } from "./reports/MonteCarloBody.ts";
-import { NetWorthBody } from "./reports/NetWorthBody.ts";
-import { SankeyBody } from "./reports/SankeyBody.ts";
-import { SpendingBody } from "./reports/SpendingBody.ts";
-import { SummaryBody } from "./reports/SummaryBody.ts";
+import {
+  AgeOfMoneyBody,
+  BalanceForecastBody,
+  BudgetAnalysisBody,
+  CalendarBody,
+  CashFlowBody,
+  CrossoverBody,
+  CustomBody,
+  FormulaBody,
+  MonteCarloBody,
+  NetWorthBody,
+  SpendingBody,
+  SummaryBody,
+} from "./report-bodies.ts";
+import { SankeyBody } from "./SankeyBody.ts";
 import { TargetSchema } from "./widget-result.ts";
 
 const SUMMARY_SIZE = 20;

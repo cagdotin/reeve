@@ -16,7 +16,7 @@ import { AppRoute } from "#routes";
 import { monthInsight } from "../insight.ts";
 import type { Part } from "../insight.ts";
 import { keyed } from "../markdown.ts";
-import { RetryMessage } from "./retrying.ts";
+import { RetryMessage } from "./widget.ts";
 import { WidgetResult } from "./widget-result.ts";
 
 export const TONES = {
