@@ -56,7 +56,12 @@ account at once. The scheduler is off by default (book setting `bankAutoSync`); 
 minutes and fetches an account 6 hours after its last fetch, read from the link, and after a
 failure rests 6 hours so an outage cannot use up the day. A person may fetch sooner.
 
-Enforced by: `packages/engine/test/bank-sync.test.ts`
+In the web app one button on Transactions syncs the linked accounts the scope shows, closed ones only
+when shown alone. `BankSync` (`accounts/components/BankSync.ts`) runs it from the shell, one at a
+time, so leaving the page does not cut it short. One toast sums it up, and its "Sync anyway" passes
+the limit only for the accounts it held back.
+
+Enforced by: `packages/engine/test/bank-sync.test.ts`, `packages/e2e/test/bank.e2e.ts`
 
 ## A bank line names a posting
 

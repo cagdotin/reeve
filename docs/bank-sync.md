@@ -33,7 +33,8 @@ you approve.
 
 ## Day to day
 
-- **Fetch from bank** in an account's toolbar fetches it. **Fetch by itself** in Settings → Banks
+- The sync button in the Transactions bar fetches every linked account the page shows: all of them
+  under **All accounts**, or the one account you are in. **Fetch by itself** in Settings → Banks
   fetches every 6 hours while reeve runs.
 - Your rules run on what arrives, and existing transactions are matched, as with a bank file. A
   rule can also match the other party's account number: **Counterparty account** in the rule

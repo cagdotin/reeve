@@ -75,13 +75,13 @@ test("a person sets up the key, links a bank and fetches through the settings pa
   await page.goto(`${app.url}/accounts/${giro?.id}`);
   await expectVisible(page.getByRole("button", { name: "Corner Grocer", exact: true }));
   present(fake.sessionAccounts[0]).lines.push(line("e3", "2026-10-22", -100, "Kiosk"));
-  await page.getByRole("button", { name: "Fetch from bank" }).click();
-  await expectVisible(page.getByText("Fetched: 1 new, 0 updated"));
+  await page.getByRole("button", { name: "Sync Giro" }).click();
+  await expectVisible(page.getByText("Synced: 1 new, 0 updated"));
   await expectVisible(page.getByRole("button", { name: "Kiosk", exact: true }));
   await expectVisible(page.getByText("-1.00 off the bank"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${app.url}/settings/banks`);
-  await expectVisible(page.getByRole("button", { name: "Fetch Giro" }));
+  await expectVisible(page.getByRole("button", { name: "Sync Giro" }));
   await expectEventually(
     () => page.evaluate(() => document.documentElement.scrollWidth <= 390),
     true,
@@ -114,7 +114,7 @@ test("an ended consent shows on the account, and renewing it keeps the link", as
     body: { error: "EXPIRED_SESSION", message: "Session expired" },
   };
   await page.goto(`${app.url}/accounts/${link.account}`);
-  await page.getByRole("button", { name: "Fetch from bank" }).click();
+  await page.getByRole("button", { name: "Sync Revolut" }).click();
   const alerts = page.locator('[data-slot="page-alerts"]');
   await expectVisible(alerts.getByRole("status").getByText("The consent at Revolut has ended"));
   await page.getByRole("button", { name: /^Accounts shown: /u }).click();
@@ -139,6 +139,65 @@ test("an ended consent shows on the account, and renewing it keeps the link", as
     const status = await run("bank_status", {});
     return [status.connections.length, status.links[0]?.status];
   }, [1, "ok"]);
+});
+
+test("one button syncs every linked account the scope shows, and names what failed", async ({
+  app,
+}) => {
+  const { page, run } = app;
+  fake.sessionAccounts = [
+    { uid: "g-1", name: "Giro", currency: "EUR", identification_hash: "giro", lines: [] },
+    { uid: "s-1", name: "Savings", currency: "EUR", identification_hash: "savings", lines: [] },
+  ];
+  await run("set_bank_credentials", {
+    applicationId: TEST_APP,
+    key: TEST_KEY,
+    redirectUrl: REDIRECT,
+  });
+  await run("create_account", { name: "Cash", balance: 10_000 });
+  await page.goto(`${app.url}/accounts/all`);
+  const syncAll = page.getByRole("button", { name: "Sync all accounts" });
+  await expectVisible(page.getByRole("button", { name: "Add transaction" }));
+  await expectHidden(syncAll);
+
+  const begun = await run("begin_bank_link", { bank: "Erste Bank", country: "AT" });
+  const state = new URL(begun.url).searchParams.get("state");
+  const connection = await run("complete_bank_link", {
+    redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
+  });
+  await inOrder(connection.accounts, async ({ id, name }) => {
+    await run("link_bank_account", {
+      connection: connection.id,
+      providerAccount: id,
+      name: present(name),
+      historyStart: "2026-10-01",
+    });
+  });
+  present(fake.sessionAccounts[0]).lines.push(line("g1", "2026-10-22", -500, "Kiosk"));
+  present(fake.sessionAccounts[1]).lines.push(line("s1", "2026-10-23", 900, "Interest"));
+
+  await syncAll.hover();
+  await expectVisible(page.locator('[data-slot="tooltip-popup"]').getByText("Sync all accounts"));
+  await syncAll.click();
+  await expectVisible(page.getByText("Synced 2 accounts: 2 new, 0 updated"));
+  await expectVisible(page.getByRole("button", { name: "Kiosk", exact: true }));
+  await expectVisible(page.getByRole("button", { name: "Interest", exact: true }));
+
+  fake.failure = {
+    status: 429,
+    body: { error: "ASPSP_RATE_LIMIT_EXCEEDED", message: "Slow down" },
+  };
+  await syncAll.click();
+  await expectVisible(page.getByText("2 of 2 accounts had a problem: 0 new, 0 updated"));
+  await expectVisible(page.getByText(/^Giro, Savings: /u));
+  fake.failure = null;
+  await page.getByRole("button", { name: "Sync anyway" }).click();
+  await expectVisible(page.getByText("Synced 2 accounts: 0 new, 0 updated"));
+
+  await page.getByRole("button", { name: /^Accounts shown: /u }).click();
+  await page.getByRole("menuitemradio", { name: /^Savings/u }).click();
+  await page.getByRole("button", { name: "Sync Savings" }).click();
+  await expectVisible(page.getByText("Synced: 0 new, 0 updated"));
 });
 
 test("two banks' sides of one movement become one transfer from the register", async ({ app }) => {
@@ -212,7 +271,7 @@ test("a fetch that brings a look-alike payee points at it from the account", asy
   const review = page.getByRole("button", { name: "Review" });
   await expectHidden(review);
   present(fake.sessionAccounts[0]).lines.push(line("g1", "2026-10-22", -500, "Spar Dankt"));
-  await page.getByRole("button", { name: "Fetch from bank" }).click();
+  await page.getByRole("button", { name: "Sync Giro" }).click();
   await expectVisible(page.getByText("1 group of payees look like one"));
   await review.click();
   await page

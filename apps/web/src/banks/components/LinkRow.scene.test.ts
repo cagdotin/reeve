@@ -40,9 +40,9 @@ describe("a linked account", () => {
     Effect.gen(function* fetches() {
       const scene = yield* row();
       scene
-        .click(HtmlLocator.role("button", { name: "Fetch Everyday" }))
-        .expectExact(FetchFromBank.make({ book: "b1", account: "a1", force: false }))
-        .expect(HtmlLocator.role("button", { name: "Fetch Everyday" }))
+        .click(HtmlLocator.role("button", { name: "Sync Everyday" }))
+        .expectExact(FetchFromBank.make({ book: "b1", accounts: ["a1"], force: false }))
+        .expect(HtmlLocator.role("button", { name: "Sync Everyday" }))
         .toBeDisabled()
         .resolve(FetchFromBank, Component.noop);
     }),

@@ -43,7 +43,7 @@ What already exists, so look before you build:
 | A phone's list of transactions             | `TransactionList` (`#register/components/transaction-list`)                                                     |
 | A transaction opened from a figure         | `RecordEditor` (`#register/components/RecordEditor`) with `InspectDeletion.layer`; a schedule: `ScheduleRecord` |
 | A pane's form                              | `PaneSection`, `PaneField`, `PaneFacts`, `Ident`, `PaneActions` (`#pane/form`)                                  |
-| Fetch from a bank, with its toasts         | the `FetchFromBank` command (`#accounts/services/FetchFromBank`)                                                |
+| Fetch from a bank, with its toasts         | `BankSync` (`#accounts/components/BankSync`), or the `FetchFromBank` command it runs                            |
 | A date range and its presets               | `#components/RangeChoice`, `#components/insights`                                                               |
 | Sort, search and filter the rows of a list | `#components/rows`: `sortRows`, `mentions`, `flags`, `among`, `named`, `facetGroups`, `passesFacets`            |
 | A dashboard card that asks one question    | `widget({ name, props, query, input, view })` in `dashboards/components/widget.ts`                              |

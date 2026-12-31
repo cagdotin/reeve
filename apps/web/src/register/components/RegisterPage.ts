@@ -22,7 +22,7 @@ import { Page, QueryBody } from "#shell/components/Page";
 import { toggleNarrowing } from "../checks.ts";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
 import type { TransactionRequest } from "../request.ts";
-import { accountAt, filterFrom, PAGE, searchFrom } from "../search.ts";
+import { accountAt, filterFrom, PAGE, searchFrom, summedAccounts } from "../search.ts";
 import type { RegisterFilter } from "../search.ts";
 import { isSelected, selectRows, toggleRows } from "../selection.ts";
 import type { Selection } from "../selection.ts";
@@ -63,7 +63,8 @@ const canAddTo = (param: string, account: Account | undefined) =>
   param !== UNCATEGORIZED && account?.closed !== true;
 
 const actions = RegisterPageDefinition.fragment(
-  (h, account: Account | undefined, canAdd: boolean) => {
+  (h, accounts: readonly Account[], account: Account | undefined, canAdd: boolean) => {
+    const scope = scopeAt(h.props.route);
     const single = accountAt(h.props.route.params.account) !== null;
     const unloaded = [
       Button(h, {
@@ -87,6 +88,9 @@ const actions = RegisterPageDefinition.fragment(
             .on("click", RegisterPageMessage.RequestedNew())
             .children(Icon(h, Plus), "Add transaction")
         : null,
+      AccountBankStatus(h, {
+        props: { scope, accounts: summedAccounts(scope, accounts).map(({ id }) => id) },
+      }),
       single && account === undefined ? unloaded : null,
       account === undefined
         ? null
@@ -94,7 +98,6 @@ const actions = RegisterPageDefinition.fragment(
             .key(account.id)
             .class("contents")
             .children(
-              AccountBankStatus(h, { props: { account: account.id } }),
               NotesButton(h, {
                 props: { id: account.id, note: account.notes, class: "opacity-100" },
               }),
@@ -259,7 +262,7 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
     return Page(h, {
       title: only === null ? scopeTitle(param, "") : (account?.name ?? "Transactions"),
       width: "window",
-      actions: actions(h, account, canAdd),
+      actions: actions(h, accounts, account, canAdd),
       children: [
         SuggestedMerges(h, { props: { scope: scopeAt(route), everyone: payees } }),
         PendingRules(h, { props: { scope: scopeAt(route) } }),

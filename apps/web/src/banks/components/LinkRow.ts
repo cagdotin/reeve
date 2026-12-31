@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
-import { bankDifference, lastFetched } from "#accounts/bank";
+import { bankDifference, lastSynced } from "#accounts/bank";
 import { bankProblem } from "#accounts/bank-problem";
 import { FetchFromBank } from "#accounts/services/FetchFromBank";
 import { UnlinkBankAccount } from "#api/operations";
@@ -12,7 +12,7 @@ import { money } from "#books/format";
 import { LeftOutDialog } from "./LeftOutDialog.ts";
 
 const LinkRowMessage = UiSchema.TaggedEnum({
-  ClickedFetch: {},
+  ClickedSync: {},
   ClickedLeftOut: {},
   ClosedLeftOut: {},
   ClickedUnlink: {},
@@ -27,11 +27,11 @@ export const LinkRow = Html.component({
 }).make({
   init: () => ({ leftOut: false }),
   update: {
-    ClickedFetch: ($) =>
+    ClickedSync: ($) =>
       $.run(
         FetchFromBank.make({
           book: $.reads.book.id,
-          account: $.props.link.account,
+          accounts: [$.props.link.account],
           force: false,
         }),
       ),
@@ -62,7 +62,7 @@ export const LinkRow = Html.component({
             ),
           h.div
             .class("text-xs text-muted-foreground")
-            .children(`${lastFetched(link)}, from ${link.historyStart}`),
+            .children(`${lastSynced(link)}, from ${link.historyStart}`),
           link.bankBalance === null
             ? null
             : h.div
@@ -81,9 +81,9 @@ export const LinkRow = Html.component({
         ),
       h.div.class("flex flex-wrap gap-2").children(
         Button(h, { variant: "outline", disabled: h.isRunning(FetchFromBank) })
-          .attr("aria-label", `Fetch ${link.accountName}`)
-          .on("click", LinkRowMessage.ClickedFetch())
-          .children("Fetch"),
+          .attr("aria-label", `Sync ${link.accountName}`)
+          .on("click", LinkRowMessage.ClickedSync())
+          .children("Sync"),
         Button(h, { variant: "ghost" })
           .on("click", LinkRowMessage.ClickedLeftOut())
           .children("Left out…"),

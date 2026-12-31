@@ -8,6 +8,7 @@ import { Button, ButtonLink } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { RefreshCw } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { Tooltip } from "@reeve/ui/tooltip";
 import { ofBook } from "#api/book-data";
 import { BankStatus } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
@@ -15,10 +16,13 @@ import { money } from "#books/format";
 import { AppRoute } from "#routes";
 import { PageAlert } from "#shell/components/PageAlert";
 import { bankProblem } from "../bank-problem.ts";
-import { bankDifference, lastFetched } from "../bank.ts";
-import { FetchFromBank } from "../services/FetchFromBank.ts";
+import { bankDifference, lastSynced } from "../bank.ts";
+import { scopedAccount, scopeTitle } from "../scope.ts";
+import { BankSync, BankSyncMessage } from "./BankSync.ts";
 
-const AccountBankStatusMessage = UiSchema.TaggedEnum({ ClickedFetch: {} });
+const AccountBankStatusMessage = UiSchema.TaggedEnum({
+  ClickedSync: { accounts: Schema.Array(Schema.String) },
+});
 
 const standing = <M>(h: Html.H<M>, book: Book, link: BankLink) => {
   const problem = bankProblem(link);
@@ -46,39 +50,51 @@ const standing = <M>(h: Html.H<M>, book: Book, link: BankLink) => {
 
 export const AccountBankStatus = Html.component({
   name: "AccountBankStatus",
-  props: Schema.Struct({ account: Schema.String }),
+  props: Schema.Struct({ scope: Schema.String, accounts: Schema.Array(Schema.String) }),
   model: Schema.Null,
   message: AccountBankStatusMessage,
-  reads: { book: OpenBook },
+  reads: { book: OpenBook, sync: BankSync },
   queries: {
     banks: { query: BankStatus, args: ofBook },
   },
 }).make({
   init: () => null,
-  update: ($) =>
-    $.run(FetchFromBank.make({ book: $.reads.book.id, account: $.props.account, force: false })),
+  update: ($, { accounts }) =>
+    $.send(BankSync, BankSyncMessage.RequestedSync({ book: $.reads.book.id, accounts })),
   view: (h) => {
+    const { accounts, scope } = h.props;
+    const { book, sync } = h.reads;
     const banks = AsyncResult.getOrElse(h.queries.banks, () => null);
-    const link = banks?.links.find(({ account }) => account === h.props.account);
-    const fetching = h.isRunning(FetchFromBank);
+    const links = banks?.links.filter(({ account }) => accounts.includes(account)) ?? [];
+    const only = scopedAccount(scope) === null ? undefined : links[0];
+    const label = `Sync ${only?.accountName ?? scopeTitle(scope, "").toLowerCase()}`;
     return h.div.class("contents").children(
-      link === undefined
+      only === undefined
         ? null
         : [
-            standing(h, h.reads.book, link),
+            standing(h, book, only),
             h.span
-              .key("fetched")
+              .key("synced")
               .class("text-xs text-muted-foreground md:hidden")
-              .children(lastFetched(link)),
-            Button(h, { variant: "ghost", disabled: fetching })
-              .key("fetch")
-              .attr("title", lastFetched(link))
-              .on("click", AccountBankStatusMessage.ClickedFetch())
-              .children(
-                fetching ? Spinner(h) : Icon(h, RefreshCw),
-                h.span.class("max-md:sr-only").children("Fetch from bank"),
-              ),
+              .children(lastSynced(only)),
           ],
+      links.length === 0
+        ? null
+        : Tooltip(h, {
+            key: "sync",
+            text: only === undefined ? label : [label, lastSynced(only)],
+            side: "bottom",
+            view: (trigger) =>
+              trigger(Button(h, { variant: "ghost", disabled: sync.syncing }))
+                .attr("aria-label", label)
+                .on(
+                  "click",
+                  AccountBankStatusMessage.ClickedSync({
+                    accounts: links.map(({ account }) => account),
+                  }),
+                )
+                .children(sync.syncing ? Spinner(h) : Icon(h, RefreshCw), "Sync"),
+          }),
     );
   },
 });

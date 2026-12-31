@@ -2,6 +2,7 @@ import { Book } from "@reeve/contract";
 import { Schema } from "effect";
 import { Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { BankSync } from "#accounts/components/BankSync";
 import { OpenBook } from "#books/components/OpenBook";
 import { BootSchema } from "#boot";
 import { Connection } from "#connection/components/Connection";
@@ -77,6 +78,7 @@ export const Shell = ShellInside.pipe(
     { provider: Connection, props: ({ book }: ShellProps) => ({ book: book.id }) },
     { provider: Trail, props: ({ arrival }: ShellProps) => ({ start: arrival.visit }) },
     Overlays,
+    BankSync,
     Pane,
   ]),
 );

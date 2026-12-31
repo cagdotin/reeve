@@ -8,7 +8,7 @@ import { Icon } from "@reeve/ui/icon";
 import { RefreshCw, ServerOff } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
 import { ToasterRelay, ToastProvider, Toasts } from "@reeve/ui/toasts";
-import { accountToRetry } from "#accounts/bank";
+import { accountsToRetry } from "#accounts/bank";
 import { FetchFromBank } from "#accounts/services/FetchFromBank";
 import { LastBook } from "#books/queries/LastBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
@@ -80,11 +80,11 @@ const AppInside = Html.component({
     ChangedRoute: ($, { arrival, route }) => $.evolve({ arrival, route }),
     ClickedRetry: ($) => $.run(RefreshBook.make()),
     ClickedToastAction: ($, { toast }) => {
-      const account = accountToRetry(toast);
+      const accounts = accountsToRetry(toast);
       const book = Option.getOrNull(AsyncResult.value($.queries.book));
-      return account === null || book === null
+      return accounts === null || book === null
         ? $.model
-        : $.run(FetchFromBank.make({ book: book.id, account, force: true }));
+        : $.run(FetchFromBank.make({ book: book.id, accounts, force: true }));
     },
   },
   subscriptions: ({ model }) => [
@@ -130,10 +130,10 @@ const AppInside = Html.component({
           }),
           ToasterRelay(h, {}),
           Toasts(h, toasts, (toast) =>
-            accountToRetry(toast) === null
+            accountsToRetry(toast) === null
               ? null
               : {
-                  label: "Fetch anyway",
+                  label: "Sync anyway",
                   message: AppMessage.ClickedToastAction({ toast }),
                 },
           ),
