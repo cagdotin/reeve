@@ -1,16 +1,9 @@
-import {
-  addMonths,
-  currentMonth,
-  firstDay,
-  intToDay,
-  lastDay,
-  monthOf,
-} from "@reeve/contract/rules";
+import { addMonths, currentMonth, firstDay, lastDay, monthOf } from "@reeve/contract/rules";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { forecastBalances } from "../schedules/forecast.ts";
-import { dayRange, resolveTimeFrame } from "./dates.ts";
-import { scopeIds, transactionBounds } from "./lines.ts";
+import { dayRange } from "./dates.ts";
+import { scopeIds, reportFrame } from "./lines.ts";
 import type { Condition } from "./lines.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
@@ -407,13 +400,11 @@ const scheduleRequests = (
 
 export const balanceForecastReport = (book: Book, input: BookInput<"balance_forecast_report">) => {
   const now = currentMonth();
-  const { latest } = transactionBounds(book);
-  const { start, end } = resolveTimeFrame(
-    input.start ?? now,
-    input.end ?? addMonths(now, 11),
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
+  const { start, end } = reportFrame(book, {
+    ...input,
+    start: input.start ?? now,
+    end: input.end ?? addMonths(now, 11),
+  });
   const tracking = input.source === "tracking-budget";
   const granularity: Granularity = tracking ? "Monthly" : (input.granularity ?? "Monthly");
   const from = firstDay(monthOf(start));

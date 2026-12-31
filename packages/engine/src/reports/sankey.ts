@@ -2,9 +2,7 @@ import { Predicate, Schema } from "effect";
 import type { SankeyReport } from "./types.ts";
 import type { MonthResult } from "@reeve/contract/rules";
 import {
-  dayToInt,
   firstDay,
-  intToDay,
   lastDay,
   monthOf,
   monthRange,
@@ -17,8 +15,7 @@ import { rowReader } from "../db/rows.ts";
 import { computeMonths } from "../budget/view.ts";
 import { categoryRows } from "./context.ts";
 import type { CategoryRow } from "./context.ts";
-import { resolveTimeFrame } from "./dates.ts";
-import { allOf, readLines, sqlOf, transactionBounds, whereOf } from "./lines.ts";
+import { allOf, readLines, sqlOf, whereOf, between, reportFrame, namesRow } from "./lines.ts";
 import type { Condition, ConditionsOp } from "./lines.ts";
 import {
   aggregateTransferPairs,
@@ -110,47 +107,27 @@ interface BudgetGroup {
   readonly categories: readonly BudgetCategory[];
 }
 
-const matchesString = (id: string, name: string, condition: Condition): boolean => {
-  const { op, value } = condition;
-  switch (op) {
-    case "is": {
-      return id === value;
-    }
-    case "isNot": {
-      return id !== value;
-    }
-    case "oneOf": {
-      return Array.isArray(value) && value.includes(id);
-    }
-    case "notOneOf": {
-      return !Array.isArray(value) || !value.includes(id);
-    }
-    case "contains": {
-      return Predicate.isString(value) && name.toLowerCase().includes(value.toLowerCase());
-    }
-    case "doesNotContain": {
-      return Predicate.isString(value) && !name.toLowerCase().includes(value.toLowerCase());
-    }
-    case "matches": {
-      if (!Predicate.isString(value) || value.length > 256) {
-        return false;
-      }
-      try {
-        const regex =
-          value.startsWith("/") && value.lastIndexOf("/") > 0
-            ? // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
-              new RegExp(value.slice(1, value.lastIndexOf("/")), "i")
-            : // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
-              new RegExp(value, "i");
-        return regex.test(name);
-      } catch {
-        return false;
-      }
-    }
-    default: {
-      return false;
-    }
+const matchesPattern = (name: string, { value }: Condition): boolean => {
+  if (!Predicate.isString(value) || value.length > 256) {
+    return false;
   }
+  const last = value.lastIndexOf("/");
+  const pattern = value.startsWith("/") && last > 0 ? value.slice(1, last) : value;
+  try {
+    // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
+    return new RegExp(pattern, "i").test(name);
+  } catch {
+    return false;
+  }
+};
+
+const matchesNamed = (named: BudgetCategory, condition: Condition): boolean => {
+  const { op, value } = condition;
+  if (op === "matches") {
+    return matchesPattern(named.name, condition);
+  }
+  const needsText = op === "contains" || op === "doesNotContain";
+  return (!needsText || Predicate.isString(value)) && (namesRow(named, condition) ?? false);
 };
 
 export const filterCategoryGroups = <G extends BudgetGroup>(
@@ -164,8 +141,8 @@ export const filterCategoryGroups = <G extends BudgetGroup>(
     return [...groups];
   }
   const keeps = (category: BudgetCategory, group: G) => {
-    const cat = (condition: Condition) => matchesString(category.id, category.name, condition);
-    const grp = (condition: Condition) => matchesString(group.id, group.name, condition);
+    const cat = (condition: Condition) => matchesNamed(category, condition);
+    const grp = (condition: Condition) => matchesNamed(group, condition);
     if (op === "or") {
       return byCategory.some(cat) || byGroup.some(grp);
     }
@@ -282,11 +259,7 @@ const spentEntries = (
   groupAccounts: boolean,
 ): CategoryEntry[] => {
   const filters = whereOf(conditions, op);
-  const inRange = sqlOf(
-    "l.date >= ? AND l.date <= ?",
-    dayToInt(firstDay(start)),
-    dayToInt(lastDay(end)),
-  );
+  const inRange = between(firstDay(start), lastDay(end));
 
   const amounts = readLines(
     book,
@@ -359,11 +332,8 @@ const transfers = (
       "l.tid, l.account_id, l.account_name, l.transfer_account, l.amount",
       allOf(
         whereOf(conditions, op),
-        sqlOf(
-          "l.date >= ? AND l.date <= ? AND l.transfer_account IS NOT NULL AND l.on_budget = 1",
-          dayToInt(firstDay(start)),
-          dayToInt(lastDay(end)),
-        ),
+        between(firstDay(start), lastDay(end)),
+        sqlOf("l.transfer_account IS NOT NULL AND l.on_budget = 1"),
       ),
     ).map((row) => ({
       id: `${row.tid}:${row.account_id}`,
@@ -376,17 +346,10 @@ const transfers = (
 
 export const sankeyReport = (book: Book, input: BookInput<"sankey_report">): SankeyReport => {
   const view = input.view ?? "spent";
-  const { earliest, latest } = transactionBounds(book);
-  const range = resolveTimeFrame(
-    input.start,
-    input.end,
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
-
+  const range = reportFrame(book, input);
   const [start, end] = boundMonthRange(
-    monthOf(earliest === null ? today() : intToDay(earliest)),
-    monthOf(latest === null ? today() : intToDay(latest)),
+    monthOf(range.earliest ?? today()),
+    monthOf(range.latest ?? today()),
     monthOf(range.start),
     monthOf(range.end),
   );

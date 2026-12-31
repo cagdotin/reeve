@@ -10,6 +10,7 @@ import {
   monthOf,
   monthToInt,
   today,
+  intToMonth,
 } from "@reeve/contract/rules";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -24,7 +25,15 @@ import {
 import type { CategoryRow } from "./context.ts";
 import { intervalKey, intervalRange, keyStart, liveRange, quarterOf } from "./dates.ts";
 import type { DateSpan } from "./dates.ts";
-import { allOf, readLines, reportFilters, sqlOf, transactionBounds } from "./lines.ts";
+import {
+  allOf,
+  readLines,
+  reportFilters,
+  sqlOf,
+  transactionDays,
+  MONEY_IN,
+  MONEY_OUT,
+} from "./lines.ts";
 import { extractTags } from "./tags.ts";
 import { defined } from "../defined.ts";
 
@@ -327,13 +336,11 @@ export const reportRange = (book: Book, definition: Definition) => {
   if (definition.isDateStatic) {
     return { start: definition.startDate, end: definition.endDate };
   }
-  const bounds = transactionBounds(book);
-  const earliest = bounds.earliest === null ? today() : intToDay(bounds.earliest);
-  const latest = bounds.latest === null ? today() : intToDay(bounds.latest);
+  const { earliest, latest } = transactionDays(book);
   return liveRange(
     definition.dateRange,
-    earliest,
-    latest,
+    earliest ?? today(),
+    latest ?? today(),
     definition.includeCurrentInterval,
     firstDayOfWeek(book),
   );
@@ -363,7 +370,7 @@ const budgetedReportRows = (
     if (category === undefined) {
       return [];
     }
-    const month = `${String(row.month).slice(0, 4)}-${String(row.month).slice(4)}`;
+    const month = intToMonth(row.month);
     return [
       {
         date: budgetKey(month, definition.interval),
@@ -405,8 +412,7 @@ const transactionReportRows = (
     DayLine,
     `l.date, l.category_id, l.category_hidden, l.group_id, l.group_hidden, l.account_id,
        l.on_budget, l.payee_id, l.transfer_account, l.notes,
-       sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS assets,
-       sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS debts`,
+       ${MONEY_IN} AS assets, ${MONEY_OUT} AS debts`,
     allOf(
       sqlOf("l.date >= ? AND l.date <= ?", ...dayBounds(interval, span).map(Number)),
       reportFilters(book, { ...definition, scope }),

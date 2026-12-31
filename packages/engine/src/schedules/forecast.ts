@@ -15,7 +15,7 @@ import type { Book } from "../book.ts";
 import { rowReader, byId } from "../db/rows.ts";
 import { computeMonths } from "../budget/view.ts";
 import { entryOf } from "../ledger/transactions.ts";
-import { prepare, readLines, whereOf } from "../reports/lines.ts";
+import { prepare, readLines, whereOf, namesRow } from "../reports/lines.ts";
 import type { Condition } from "../reports/lines.ts";
 import { runRules } from "../rules/run.ts";
 import { dayOf, getNextDate, isRecurrence, parseDay } from "./recurrence.ts";
@@ -61,31 +61,12 @@ const canRestrictAccounts = (conditions: readonly Condition[], op: "and" | "or")
   (conditions.every((condition) => condition.field === "account") || op === "and");
 
 const matchesAccountCondition = (account: ForecastAccount, condition: Condition) => {
-  const name = account.name.toLowerCase();
   const { value } = condition;
   switch (condition.op) {
-    case "is": {
-      return account.id === value;
-    }
-    case "isNot": {
-      return account.id !== value;
-    }
-    case "oneOf": {
-      return Array.isArray(value) && value.includes(account.id);
-    }
-    case "notOneOf": {
-      return !(Array.isArray(value) && value.includes(account.id));
-    }
-    case "contains": {
-      return name.includes(String(value).toLowerCase());
-    }
-    case "doesNotContain": {
-      return !name.includes(String(value).toLowerCase());
-    }
     case "matches": {
       try {
         // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
-        return new RegExp(String(value)).test(name);
+        return new RegExp(String(value)).test(account.name.toLowerCase());
       } catch {
         return false;
       }
@@ -97,7 +78,7 @@ const matchesAccountCondition = (account: ForecastAccount, condition: Condition)
       return !account.onBudget;
     }
     default: {
-      return false;
+      return namesRow(account, condition) ?? false;
     }
   }
 };

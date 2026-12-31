@@ -13,16 +13,8 @@ import {
 } from "@reeve/contract/rules";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
-import { resolveTimeFrame, weekOf } from "./dates.ts";
-import {
-  allOf,
-  inIds,
-  readLines,
-  reportFilters,
-  scopeIds,
-  sqlOf,
-  transactionBounds,
-} from "./lines.ts";
+import { weekOf } from "./dates.ts";
+import { allOf, isIn, readLines, reportFilters, scopeIds, sqlOf, reportFrame } from "./lines.ts";
 import type { Condition, ConditionsOp, Where } from "./lines.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
@@ -245,7 +237,7 @@ const scopedTransfers = (book: Book, input: BookInput<"age_of_money_report">): W
   if (ids === undefined) {
     return inclusion;
   }
-  const outside = inIds("l.transfer_account", ids);
+  const outside = isIn("l.transfer_account", ids);
   return {
     sql: `(${inclusion.sql} OR (${TRANSFER_ON_BUDGET} = 1 AND NOT ${outside.sql}))`,
     params: [...inclusion.params, ...outside.params],
@@ -257,13 +249,7 @@ export const ageOfMoneyReport = (
   input: BookInput<"age_of_money_report">,
 ): AgeOfMoneyReport => {
   const granularity = input.granularity ?? "monthly";
-  const { latest } = transactionBounds(book);
-  const range = resolveTimeFrame(
-    input.start,
-    input.end,
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
+  const range = reportFrame(book, input);
   const start = monthOf(range.start);
   const end = monthOf(range.end);
   const day = todayOf();

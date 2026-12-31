@@ -3,9 +3,7 @@ import {
   currentMonth,
   daysBetween,
   daysInMonth,
-  dayToInt,
   firstDay,
-  intToDay,
   lastDay,
   monthOf,
   monthRange,
@@ -14,16 +12,16 @@ import {
 import { Match, Schema } from "effect";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
-import { resolveTimeFrame } from "./dates.ts";
 import { rowReader } from "../db/rows.ts";
 import {
   allOf,
   readLines,
   sqlOf,
-  transactionBounds,
   reportFilters,
   scopeWhere,
   whereOf,
+  between,
+  reportFrame,
 } from "./lines.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
@@ -35,19 +33,13 @@ const TotalAndCount = rowReader(
 );
 
 export const summaryReport = (book: Book, input: BookInput<"summary_report">): SummaryReport => {
-  const { latest } = transactionBounds(book);
-  const range = resolveTimeFrame(
-    input.start,
-    input.end,
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
+  const range = reportFrame(book, input);
   const start = firstDay(monthOf(range.start));
   const end = monthOf(range.end) === currentMonth() ? today() : lastDay(monthOf(range.end));
   if (start > end) {
     return invalid("Start date must be before or equal to end date.");
   }
-  const dates = sqlOf("l.date >= ? AND l.date <= ?", dayToInt(start), dayToInt(end));
+  const dates = between(start, end);
   const { amount, count } = defined(
     readLines(
       book,

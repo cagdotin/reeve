@@ -3,7 +3,6 @@ import {
   addMonths,
   currentMonth,
   daysInMonth,
-  dayToInt,
   firstDay,
   intToDay,
   lastDay,
@@ -18,7 +17,17 @@ import { rowReader } from "../db/rows.ts";
 import { listRegister } from "../ledger/register.ts";
 import { budgetedRows, categoryRows, filterCategoriesByConditions } from "./context.ts";
 import { dayRange } from "./dates.ts";
-import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
+import {
+  allOf,
+  readLines,
+  sqlOf,
+  reportFilters,
+  between,
+  transactionDays,
+  MONEY_IN,
+  MONEY_OUT,
+  isIn,
+} from "./lines.ts";
 import type { Where } from "./lines.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
@@ -92,9 +101,6 @@ export const spendingTransactions = (
   return { total: rows.reduce((sum, each) => sum + each.counted, 0), rows };
 };
 
-const inRange = (from: string, to: string): Where =>
-  sqlOf("l.date >= ? AND l.date <= ?", dayToInt(from), dayToInt(to));
-
 const DAYS = Array.from({ length: 28 }, (_, i) => String(i + 1).padStart(2, "0"));
 
 export const spendingReport = (book: Book, input: BookInput<"spending_report">): SpendingReport => {
@@ -103,11 +109,11 @@ export const spendingReport = (book: Book, input: BookInput<"spending_report">):
   const endDate = lastDay(compare);
   const startDateTo = firstDay(compareTo);
   const endDateTo = lastDay(compareTo);
-  const { earliest } = transactionBounds(book);
+  const { earliest } = transactionDays(book);
   const averageRange = resolveAverageRange(
     input.averageRange,
     compare,
-    earliest === null ? null : monthOf(intToDay(earliest)),
+    earliest === null ? null : monthOf(earliest),
   );
   const averageMonths = new Set(averageRange.months);
   const startDate = firstDay(averageRange.startMonth ?? compare);
@@ -117,15 +123,14 @@ export const spendingReport = (book: Book, input: BookInput<"spending_report">):
     readLines(
       book,
       DayTotals,
-      `l.date, sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS assets,
-       sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS debts`,
+      `l.date, ${MONEY_IN} AS assets, ${MONEY_OUT} AS debts`,
       where,
       "GROUP BY l.date",
     );
   const totalsByDate = new Map<string, { assets: number; debts: number }>();
   for (const row of [
-    ...byDay(allOf(spending, inRange(startDate, endDate))),
-    ...(separate ? byDay(allOf(spending, inRange(startDateTo, endDateTo))) : []),
+    ...byDay(allOf(spending, between(startDate, endDate))),
+    ...(separate ? byDay(allOf(spending, between(startDateTo, endDateTo))) : []),
   ]) {
     totalsByDate.set(intToDay(row.date), { assets: row.assets, debts: row.debts });
   }
@@ -240,10 +245,8 @@ const categorySpending = (
     "l.category_id, l.date / 100 AS month, sum(l.amount) AS amount",
     allOf(
       options.filters,
-      sqlOf(
-        `l.category_id IS NOT NULL AND l.date / 100 IN (${months.map(() => "?").join(", ")})`,
-        ...months.map(monthToInt),
-      ),
+      sqlOf("l.category_id IS NOT NULL"),
+      isIn("l.date / 100", months.map(monthToInt)),
     ),
     "GROUP BY 1, 2",
   );

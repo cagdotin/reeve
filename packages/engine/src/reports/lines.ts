@@ -1,12 +1,14 @@
 import { Match, Predicate, Schema } from "effect";
 import type { SQLInputValue } from "node:sqlite";
 import type { AccountScope } from "@reeve/contract/catalog";
-import { addDays, dayToInt, isCalendarDay } from "@reeve/contract/rules";
+import { addDays, dayToInt, intToDay, isCalendarDay } from "@reeve/contract/rules";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import type { RowReader } from "../db/rows.ts";
 import { defined } from "../defined.ts";
+import { resolveTimeFrame } from "./dates.ts";
+import type { TimeFrameMode } from "./types.ts";
 
 export interface Condition {
   readonly field: string;
@@ -415,7 +417,7 @@ export const scopeIds = (
 
 export const scopeWhere = (book: Book, scope: AccountScope | undefined): Where => {
   const ids = scopeIds(book, scope);
-  return ids === undefined ? sqlOf("1") : inIds("l.account_id", ids);
+  return ids === undefined ? sqlOf("1") : isIn("l.account_id", ids);
 };
 
 export const reportFilters = (
@@ -427,8 +429,45 @@ export const reportFilters = (
   },
 ): Where => allOf(whereOf(input.conditions, input.conditionsOp), scopeWhere(book, input.scope));
 
-export const inIds = (column: string, ids: readonly string[]): Where =>
-  sqlOf(`${column} IN (${ids.map(() => "?").join(", ") || "NULL"})`, ...ids);
+export const isIn = (column: string, values: readonly SQLInputValue[]): Where =>
+  sqlOf(`${column} IN (${values.map(() => "?").join(", ") || "NULL"})`, ...values);
+
+export const between = (from: string, to: string): Where =>
+  sqlOf("l.date >= ? AND l.date <= ?", dayToInt(from), dayToInt(to));
+
+export const MONEY_IN = "sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END)";
+
+export const MONEY_OUT = "sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END)";
+
+export const namesRow = (
+  { id, name }: { readonly id: string; readonly name: string },
+  { op, value }: Condition,
+): boolean | undefined => {
+  const holds = () => name.toLowerCase().includes(String(value).toLowerCase());
+  switch (op) {
+    case "is": {
+      return id === value;
+    }
+    case "isNot": {
+      return id !== value;
+    }
+    case "oneOf": {
+      return Array.isArray(value) && value.includes(id);
+    }
+    case "notOneOf": {
+      return !(Array.isArray(value) && value.includes(id));
+    }
+    case "contains": {
+      return holds();
+    }
+    case "doesNotContain": {
+      return !holds();
+    }
+    default: {
+      return undefined;
+    }
+  }
+};
 
 export const readLines = <Row>(
   book: Book,
@@ -444,7 +483,26 @@ export const readLines = <Row>(
   );
 };
 
-export const transactionBounds = (book: Book) =>
-  Bounds.one(
+export const transactionDays = (book: Book) => {
+  const { earliest, latest } = Bounds.one(
     book.client.prepare("SELECT min(date) AS earliest, max(date) AS latest FROM transactions"),
   );
+  return {
+    earliest: earliest === null ? null : intToDay(earliest),
+    latest: latest === null ? null : intToDay(latest),
+  };
+};
+
+export const reportFrame = (
+  book: Book,
+  asked: { readonly start?: string; readonly end?: string; readonly mode?: TimeFrameMode },
+) => {
+  const days = transactionDays(book);
+  const { start, end } = resolveTimeFrame(
+    asked.start,
+    asked.end,
+    asked.mode ?? "static",
+    days.latest,
+  );
+  return { ...days, start, end };
+};

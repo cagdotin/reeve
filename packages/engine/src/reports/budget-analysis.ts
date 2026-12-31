@@ -1,6 +1,6 @@
 import type { BudgetAnalysisReport } from "./types.ts";
 import type { CategoryMonthResult } from "@reeve/contract/rules";
-import { firstDay, intToDay, lastDay, monthOf, monthRange, prevMonth } from "@reeve/contract/rules";
+import { firstDay, lastDay, monthOf, monthRange, prevMonth } from "@reeve/contract/rules";
 import type { Book } from "../book.ts";
 import { computeMonths } from "../budget/view.ts";
 import {
@@ -9,8 +9,7 @@ import {
   isSupportedCategoryCondition,
 } from "./context.ts";
 import type { CategoryRow } from "./context.ts";
-import { resolveTimeFrame } from "./dates.ts";
-import { transactionBounds } from "./lines.ts";
+import { reportFrame } from "./lines.ts";
 import type { Condition, ConditionsOp } from "./lines.ts";
 import type { BookInput } from "../handler.ts";
 
@@ -90,13 +89,7 @@ export const budgetAnalysisReport = (
   book: Book,
   input: BookInput<"budget_analysis_report">,
 ): BudgetAnalysisReport => {
-  const { latest } = transactionBounds(book);
-  const range = resolveTimeFrame(
-    input.start,
-    input.end,
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
+  const range = reportFrame(book, input);
   const start = monthOf(range.start);
   const end = monthOf(range.end);
   const categories = categoriesOf(

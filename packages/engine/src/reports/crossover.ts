@@ -3,17 +3,16 @@ import {
   addMonths,
   dayToInt,
   firstDay,
-  intToDay,
   lastDay,
   monthRange,
+  intToMonth,
 } from "@reeve/contract/rules";
 import { differenceInMonths, parseISO } from "date-fns";
 import { Match, Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import { categoryRows } from "./context.ts";
-import { resolveTimeFrame } from "./dates.ts";
-import { readLines, sqlOf, transactionBounds } from "./lines.ts";
+import { allOf, readLines, between, reportFrame, isIn } from "./lines.ts";
 import { defined } from "../defined.ts";
 import { nowDate } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
@@ -50,8 +49,6 @@ export const hampelMedian = (values: readonly number[]): number => {
 
 type CrossoverPoint = CrossoverReport["points"][number];
 
-const monthKey = (month: number) => `${String(month).slice(0, 4)}-${String(month).slice(4)}`;
-
 const monthlyExpenses = (
   book: Book,
   categories: readonly string[],
@@ -65,15 +62,10 @@ const monthlyExpenses = (
     book,
     MonthAmount,
     "l.date / 100 AS month, sum(l.amount) AS amount",
-    sqlOf(
-      `l.category_id IN (${categories.map(() => "?").join(", ")}) AND l.date >= ? AND l.date <= ?`,
-      ...categories,
-      dayToInt(firstDay(start)),
-      dayToInt(lastDay(end)),
-    ),
+    allOf(isIn("l.category_id", categories), between(firstDay(start), lastDay(end))),
     "GROUP BY 1",
   );
-  return new Map(rows.map((row) => [monthKey(row.month), -row.amount]));
+  return new Map(rows.map((row) => [intToMonth(row.month), -row.amount]));
 };
 
 const monthlyBalances = (
@@ -105,7 +97,7 @@ const monthlyBalances = (
       ...accounts,
       dayToInt(lastDay(start)),
       dayToInt(lastDay(end)),
-    ).map((row) => [monthKey(row.month), row.amount]),
+    ).map((row) => [intToMonth(row.month), row.amount]),
   );
   let running = starting;
   return months.map((month) => (running += deltas.get(month) ?? 0));
@@ -183,13 +175,7 @@ export const crossoverReport = (
   book: Book,
   input: BookInput<"crossover_report">,
 ): CrossoverReport => {
-  const { latest } = transactionBounds(book);
-  const { start, end } = resolveTimeFrame(
-    input.start,
-    input.end,
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
+  const { start, end } = reportFrame(book, input);
   const swr = input.safeWithdrawalRate ?? 0.04;
   const accounts = input.accounts ?? ownAccounts(book);
   const categories = input.expenseCategories ?? expenseCategories(book);

@@ -1,5 +1,7 @@
 import { Predicate, Schema } from "effect";
 import { readSettings } from "../book.ts";
+import { namesRow } from "./lines.ts";
+import type { Condition } from "./lines.ts";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 
@@ -67,16 +69,10 @@ export const groupRows = (book: Book) =>
     ),
   );
 
-interface CategoryCondition {
-  readonly field: string;
-  readonly op: string;
-  readonly value?: unknown;
-}
-
-const isCategoryCondition = (condition: CategoryCondition) =>
+const isCategoryCondition = (condition: Condition) =>
   condition.field === "category" || condition.field === "category_group";
 
-export const isSupportedCategoryCondition = (condition: CategoryCondition): boolean => {
+export const isSupportedCategoryCondition = (condition: Condition): boolean => {
   if (!isCategoryCondition(condition)) {
     return false;
   }
@@ -91,47 +87,27 @@ export const isSupportedCategoryCondition = (condition: CategoryCondition): bool
 
 export const filterCategoriesByConditions = <C extends CategoryRow>(
   categories: readonly C[],
-  conditions: readonly CategoryCondition[] | undefined,
+  conditions: readonly Condition[] | undefined,
   op: "and" | "or" | undefined,
 ): C[] => {
   const relevant = (conditions ?? []).filter(isCategoryCondition);
   if (relevant.length === 0 || !relevant.every(isSupportedCategoryCondition)) {
     return [...categories];
   }
-  const matches = (category: C, condition: CategoryCondition) => {
-    const key = condition.field === "category_group" ? category.group_id : category.id;
-    const text = condition.field === "category_group" ? category.group_name : category.name;
-    const { value } = condition;
-    switch (condition.op) {
-      case "is": {
-        return key === value;
-      }
-      case "isNot": {
-        return key !== value;
-      }
-      case "oneOf": {
-        return Array.isArray(value) && value.includes(key);
-      }
-      case "notOneOf": {
-        return !(Array.isArray(value) && value.includes(key));
-      }
-      case "contains": {
-        return text.toLowerCase().includes(String(value).toLowerCase());
-      }
-      case "doesNotContain": {
-        return !text.toLowerCase().includes(String(value).toLowerCase());
-      }
-      case "matches": {
-        try {
-          // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
-          return String(value).length <= 256 && new RegExp(String(value), "i").test(text);
-        } catch {
-          return false;
-        }
-      }
-      default: {
-        return true;
-      }
+  const matches = (category: C, condition: Condition) => {
+    const named =
+      condition.field === "category_group"
+        ? { id: category.group_id, name: category.group_name }
+        : category;
+    if (condition.op !== "matches") {
+      return namesRow(named, condition) ?? true;
+    }
+    const pattern = String(condition.value);
+    try {
+      // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
+      return pattern.length <= 256 && new RegExp(pattern, "i").test(named.name);
+    } catch {
+      return false;
     }
   };
 

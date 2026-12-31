@@ -1,19 +1,19 @@
 import type { CalendarReport } from "./types.ts";
-import {
-  addDays,
-  dayToInt,
-  firstDay,
-  intToDay,
-  lastDay,
-  monthOf,
-  monthRange,
-} from "@reeve/contract/rules";
+import { addDays, firstDay, intToDay, lastDay, monthOf, monthRange } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import { firstDayOfWeek } from "./context.ts";
-import { resolveTimeFrame, weekOf } from "./dates.ts";
-import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
+import { weekOf } from "./dates.ts";
+import {
+  allOf,
+  readLines,
+  reportFilters,
+  between,
+  reportFrame,
+  MONEY_IN,
+  MONEY_OUT,
+} from "./lines.ts";
 import type { BookInput } from "../handler.ts";
 
 const DayFlow = rowReader(
@@ -26,24 +26,14 @@ const share = (value: number, total: number) => {
 };
 
 export const calendarReport = (book: Book, input: BookInput<"calendar_report">): CalendarReport => {
-  const { latest } = transactionBounds(book);
-  const range = resolveTimeFrame(
-    input.start,
-    input.end,
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
+  const range = reportFrame(book, input);
   const start = firstDay(monthOf(range.start));
   const end = lastDay(monthOf(range.end));
   const rows = readLines(
     book,
     DayFlow,
-    `l.date, sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS income,
-     sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS expense`,
-    allOf(
-      sqlOf("l.date >= ? AND l.date <= ?", dayToInt(start), dayToInt(end)),
-      reportFilters(book, input),
-    ),
+    `l.date, ${MONEY_IN} AS income, ${MONEY_OUT} AS expense`,
+    allOf(between(start, end), reportFilters(book, input)),
     "GROUP BY l.date",
   );
   const byDay = new Map(rows.map((row) => [intToDay(row.date), row]));

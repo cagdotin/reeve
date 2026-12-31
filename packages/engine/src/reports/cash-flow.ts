@@ -1,10 +1,27 @@
 import type { CashFlowReport } from "./types.ts";
-import { daysBetween, dayToInt, firstDay, intToDay, lastDay, today } from "@reeve/contract/rules";
+import {
+  daysBetween,
+  dayToInt,
+  firstDay,
+  intToDay,
+  lastDay,
+  today,
+  intToMonth,
+} from "@reeve/contract/rules";
 import { Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
-import { intervalRange, resolveTimeFrame } from "./dates.ts";
-import { allOf, readLines, sqlOf, transactionBounds, reportFilters } from "./lines.ts";
+import { intervalRange } from "./dates.ts";
+import {
+  allOf,
+  readLines,
+  sqlOf,
+  reportFilters,
+  between,
+  reportFrame,
+  MONEY_IN,
+  MONEY_OUT,
+} from "./lines.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 
@@ -23,13 +40,7 @@ export const cashFlowReport = (
   book: Book,
   input: BookInput<"cash_flow_report">,
 ): CashFlowReport => {
-  const { latest } = transactionBounds(book);
-  const range = resolveTimeFrame(
-    input.start,
-    input.end,
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
+  const range = reportFrame(book, input);
   const start = firstDay(range.start);
   const end = lastDay(range.end);
   const fixedEnd = end > today() ? today() : end;
@@ -50,21 +61,13 @@ export const cashFlowReport = (
     book,
     Flow,
     `${key} AS key, l.transfer_account IS NOT NULL AS transfer,
-     sum(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END) AS income,
-     sum(CASE WHEN l.amount < 0 THEN l.amount ELSE 0 END) AS expense`,
-    allOf(
-      filters,
-      onBudget,
-      sqlOf("l.date >= ? AND l.date <= ?", dayToInt(start), dayToInt(fixedEnd)),
-    ),
+     ${MONEY_IN} AS income, ${MONEY_OUT} AS expense`,
+    allOf(filters, onBudget, between(start, fixedEnd)),
     "GROUP BY 1, 2",
   );
   const flows = new Map<string, { income: number; expense: number; transfers: number }>();
   for (const row of rows) {
-    const date =
-      interval === "Monthly"
-        ? `${String(row.key).slice(0, 4)}-${String(row.key).slice(4)}`
-        : intToDay(row.key);
+    const date = interval === "Monthly" ? intToMonth(row.key) : intToDay(row.key);
     const flow = flows.get(date) ?? { income: 0, expense: 0, transfers: 0 };
     if (row.transfer === 1) {
       flow.transfers += row.income + row.expense;

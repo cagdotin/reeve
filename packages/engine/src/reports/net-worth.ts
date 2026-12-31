@@ -12,8 +12,8 @@ import { Schema } from "effect";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import { firstDayOfWeek } from "./context.ts";
-import { intervalKey, intervalRange, resolveTimeFrame, weekOf } from "./dates.ts";
-import { allOf, inIds, readLines, sqlOf, transactionBounds, whereOf, scopeIds } from "./lines.ts";
+import { intervalKey, intervalRange, weekOf } from "./dates.ts";
+import { allOf, isIn, readLines, sqlOf, whereOf, scopeIds, between, reportFrame } from "./lines.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 
@@ -45,17 +45,12 @@ export const netWorthReport = (
 ): NetWorthReport => {
   const interval = input.interval ?? "Monthly";
   const weekStart = firstDayOfWeek(book);
-  const { latest, earliest } = transactionBounds(book);
-  const range = resolveTimeFrame(
-    input.start,
-    input.end,
-    input.mode ?? "static",
-    latest === null ? null : intToDay(latest),
-  );
+  const range = reportFrame(book, input);
+  const { earliest } = range;
   const rangeStart = firstDay(range.start);
   const startDate =
-    earliest !== null && intToDay(earliest) >= rangeStart
-      ? startOf(interval, intToDay(earliest), range.start, weekStart)
+    earliest !== null && earliest >= rangeStart
+      ? startOf(interval, earliest, range.start, weekStart)
       : startOf(interval, addDays(rangeStart, -1), prevMonth(range.start), weekStart);
   let endDate = lastDay(range.end);
   if ((interval === "Daily" || interval === "Weekly") && endDate > today()) {
@@ -73,7 +68,7 @@ export const netWorthReport = (
       (scoped === undefined || scoped.includes(account.id)),
   );
 
-  const inAccounts = inIds(
+  const inAccounts = isIn(
     "l.account_id",
     chosen.map((account) => account.id),
   );
@@ -92,11 +87,7 @@ export const netWorthReport = (
     book,
     AccountDay,
     "l.account_id, l.date, sum(l.amount) AS amount",
-    allOf(
-      inAccounts,
-      filters,
-      sqlOf("l.date >= ? AND l.date <= ?", dayToInt(startDate), dayToInt(endDate)),
-    ),
+    allOf(inAccounts, filters, between(startDate, endDate)),
     "GROUP BY l.account_id, l.date",
   )) {
     const key = intervalKey(intToDay(row.date), interval, weekStart);

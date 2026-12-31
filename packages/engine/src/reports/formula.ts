@@ -1,5 +1,5 @@
 import { Predicate, Schema } from "effect";
-import { currentMonth, dayToInt } from "@reeve/contract/rules";
+import { currentMonth, monthRange, prevMonth } from "@reeve/contract/rules";
 import {
   ArraySize,
   CellError,
@@ -17,7 +17,7 @@ import { computeMonths } from "../budget/view.ts";
 import { rowReader } from "../db/rows.ts";
 import { categoryRows, filterCategoriesByConditions } from "./context.ts";
 import { endDay, resolveTimeFrame, startDay } from "./dates.ts";
-import { allOf, readLines, sqlOf, whereOf } from "./lines.ts";
+import { allOf, readLines, whereOf, between } from "./lines.ts";
 import { FormulaContext } from "./formula-context.ts";
 import type { FormulaQuery } from "./formula-context.ts";
 import { defined } from "../defined.ts";
@@ -47,10 +47,7 @@ const queryWhere = (query: FormulaQuery) => {
     return filters;
   }
   const { start, end } = monthsOf(query);
-  return allOf(
-    filters,
-    sqlOf("l.date >= ? AND l.date <= ?", dayToInt(startDay(start)), dayToInt(endDay(end))),
-  );
+  return allOf(filters, between(startDay(start), endDay(end)));
 };
 
 const queryCategories = (book: Book, query: FormulaQuery | undefined): string[] => {
@@ -87,12 +84,7 @@ const budgetValue = (
     return new CellError(ErrorType.VALUE, "BUDGET_QUERY takes months, YYYY-MM");
   }
   const computed = computeMonths(book, endMonth);
-  const months: string[] = [];
-  for (let month = startMonth; month <= endMonth;) {
-    months.push(month);
-    const [year, index] = [Number(month.slice(0, 4)), Number(month.slice(5, 7))];
-    month = index === 12 ? `${year + 1}-01` : `${year}-${String(index + 1).padStart(2, "0")}`;
-  }
+  const months = monthRange(startMonth, endMonth);
   const cell = (month: string, id: string) =>
     computed.months.get(month)?.categories.find((category) => category.id === id);
   const sum = (value: (month: string, id: string) => number) => {
@@ -120,11 +112,7 @@ const budgetValue = (
   };
   const carried = (month: string) =>
     categories.reduce((total, id) => total + carriedBy(month, id), 0);
-  const previous = (() => {
-    const [year, index] = [Number(startMonth.slice(0, 4)), Number(startMonth.slice(5, 7))];
-    return index === 1 ? `${year - 1}-12` : `${year}-${String(index - 1).padStart(2, "0")}`;
-  })();
-  let running = carried(previous);
+  let running = carried(prevMonth(startMonth));
   let first: number | null = null;
   let last = 0;
   for (const month of months) {
