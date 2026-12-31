@@ -9,6 +9,8 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  realpathSync,
+  renameSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -16,6 +18,7 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { invalid, readSettings, writeSettings } from "../book.ts";
 import type { Book } from "../book.ts";
+import { flushToDisk, writeCheckedCopy } from "../db/copy.ts";
 import { atomically, openDatabase, quoteId } from "../db/open.ts";
 import { rowReader } from "../db/rows.ts";
 import { homeOfBook, receiptsDir } from "../home.ts";
@@ -134,27 +137,100 @@ const copyPhotos = (from: string, to: string) => {
 const hasPhotos = (folder: string) =>
   existsSync(folder) && readdirSync(folder).some((name) => name !== ".trash");
 
+interface BackupFiles {
+  readonly file: string;
+  readonly photos: string;
+}
+
+const isInside = (folder: string, path: string) => {
+  const between = nodePath.relative(folder, path);
+  return between !== ".." && !between.startsWith(`..${nodePath.sep}`);
+};
+
+const refuseUnsafeTarget = ({ file, photos }: BackupFiles, home: string, overwrite: boolean) => {
+  const folder = nodePath.dirname(file);
+  if (!existsSync(folder)) {
+    invalid(`The folder ${folder} does not exist`);
+  }
+  const realHome = realpathSync.native(home);
+  const places = [nodePath.join(realpathSync.native(folder), nodePath.basename(file))];
+  if (existsSync(file)) {
+    places.push(realpathSync.native(file));
+  }
+  if (places.some((place) => isInside(realHome, place))) {
+    invalid(
+      `${file} is inside ${home}, where reeve keeps its own files. Give a path outside that folder`,
+    );
+  }
+  const taken = [file, photos].find((path) => existsSync(path));
+  if (taken !== undefined && !overwrite) {
+    invalid(`${taken} already exists`);
+  }
+  if (existsSync(file) && !statSync(file).isFile()) {
+    invalid(`${file} is not a file`);
+  }
+  for (const journal of [`${file}-wal`, `${file}-journal`]) {
+    if (existsSync(journal)) {
+      invalid(`${file} is a database in use: ${journal} belongs to it. Give another path`);
+    }
+  }
+};
+
+export const replaceBackup = (staged: BackupFiles, target: BackupFiles, replaced: string) => {
+  const hadPhotos = existsSync(target.photos);
+  if (hadPhotos) {
+    renameSync(target.photos, replaced);
+  }
+  try {
+    if (existsSync(staged.photos)) {
+      renameSync(staged.photos, target.photos);
+    }
+    renameSync(staged.file, target.file);
+  } catch (error) {
+    rmSync(target.photos, { recursive: true, force: true });
+    if (hadPhotos) {
+      renameSync(replaced, target.photos);
+    }
+    throw error;
+  }
+  rmSync(replaced, { recursive: true, force: true });
+};
+
+const flushFolder = (folder: string) => {
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      flushToDisk(nodePath.join(entry.parentPath, entry.name));
+    }
+  }
+};
+
 export const exportBook = (book: Book, input: BookInput<"export_book">) => {
   const path = nodePath.resolve(input.path);
-  const photos = backupPhotosDir(path);
-  if (existsSync(path) || existsSync(photos)) {
-    if (input.overwrite !== true) {
-      invalid(`${existsSync(path) ? path : photos} already exists`);
-    }
-    rmSync(path, { force: true });
-    rmSync(photos, { recursive: true, force: true });
-  }
-  if (!existsSync(nodePath.dirname(path))) {
-    invalid(`The folder ${nodePath.dirname(path)} does not exist`);
-  }
+  const home = homeOfBook(book.file);
+  const target = { file: path, photos: backupPhotosDir(path) };
+  refuseUnsafeTarget(target, home, input.overwrite === true);
   restoreLegacyPhotos(book);
-  book.client.prepare("VACUUM INTO ?").run(path);
-  const source = receiptsDir(homeOfBook(book.file), book.id);
+  const source = receiptsDir(home, book.id);
   const withPhotos = hasPhotos(source);
-  if (withPhotos) {
-    copyPhotos(source, photos);
+  const staging = mkdtempSync(`${path}.partial-`);
+  const staged = {
+    file: nodePath.join(staging, "book.sqlite"),
+    photos: nodePath.join(staging, "receipts"),
+  };
+  const replaced = nodePath.join(staging, "replaced-receipts");
+  try {
+    writeCheckedCopy(book.client, staged.file);
+    if (withPhotos) {
+      copyPhotos(source, staged.photos);
+      flushFolder(staged.photos);
+    }
+    replaceBackup(staged, target, replaced);
+  } finally {
+    if (!existsSync(replaced)) {
+      rmSync(staging, { recursive: true, force: true });
+    }
   }
-  return { path, bytes: statSync(path).size, photos: withPhotos ? photos : null };
+  return { path, bytes: statSync(path).size, photos: withPhotos ? target.photos : null };
 };
 
 export const restorePhotos = (book: Book, backupPath: string) => {

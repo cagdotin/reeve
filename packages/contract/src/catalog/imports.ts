@@ -296,7 +296,7 @@ export const imports = {
   },
   export_book: {
     description:
-      "Write a consistent copy of the whole book (its SQLite file) to a path on this computer, as a backup that restore_book reads. Receipt photos, if any, are copied into the folder <path>.receipts beside it, which restore_book reads too.",
+      "Write a consistent copy of the whole book (its SQLite file) to a path on this computer, as a backup that restore_book reads. Receipt photos, if any, are copied into the folder <path>.receipts beside it, which restore_book reads too. The path must be outside reeve's own folder.",
     readonly: true,
     input: Schema.Struct({
       book: BookField,
@@ -304,7 +304,9 @@ export const imports = {
         description: "Where to write the backup",
         ...cli({ positional: true }),
       }),
-      overwrite: optionalFlag("Replace a file already at path"),
+      overwrite: optionalFlag(
+        "Replace the backup already at path, once the new one is written and checked",
+      ),
     }),
     success: Schema.Struct({
       path: Schema.String,

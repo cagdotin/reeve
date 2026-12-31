@@ -64,6 +64,10 @@ SQLite file, as in Actual.
   gets none: it opens one around each write so no HTTP call holds the lock. Two processes on one
   book take turns through SQLite's lock.
 - A backup is a consistent copy of the file (`export_book`); `restore_book` opens it as a new book.
+  `writeCheckedCopy` (`engine/src/db/copy.ts`) writes every copy of a book: it runs SQLite's
+  integrity check on the copy and flushes it to disk. `export_book` writes the copy and its photos
+  into a folder beside the target and moves them into place last, so a failure leaves the old
+  backup. It refuses a path inside the home and a database with a journal beside it.
   Deleting a book removes the file and its `-wal` and `-shm` siblings.
 
 ## Undo records the reverse SQL of every write

@@ -1576,7 +1576,8 @@ describe("backups", () => {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [line("E1", day(3), -500, "Shop")];
       yield* sync(giro);
-      const path = s.path.join(s.home, "backup.sqlite");
+      const folder = yield* s.files.makeTempDirectoryScoped({ prefix: "reeve-backup-" });
+      const path = s.path.join(folder, "backup.sqlite");
       yield* call("export_book", { path });
       const restored = yield* s.call("restore_book", { path, name: "Copy" });
       const { id } = restored;

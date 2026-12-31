@@ -706,7 +706,8 @@ describe("dashboard persistence", () => {
       expect(inspect(file, "SELECT meta FROM widgets WHERE id = 'malformed'")).toEqual([
         { meta: "not json" },
       ]);
-      const path = s.path.join(s.home, "backup.sqlite");
+      const folder = yield* s.files.makeTempDirectoryScoped({ prefix: "reeve-backup-" });
+      const path = s.path.join(folder, "backup.sqlite");
       yield* s.call("export_book", { book: "old", path });
       const restored = yield* s.call("restore_book", { path, name: "Restored" });
       const restoredPages = yield* pages(restored.id);
