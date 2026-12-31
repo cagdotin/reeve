@@ -87,11 +87,17 @@ export const listLedgerAccounts = (book: Book): LedgerAccount[] =>
       groupId: row.groupId,
     }));
 
-export const postStartingBalance = (db: Db, account: string, amount: number, date: string) =>
+export const postStartingBalance = (
+  db: Db,
+  account: string,
+  amount: number,
+  date: string,
+  notes: string | null = null,
+) =>
   insertTransaction(db, {
     date,
     payee: "Starting Balance",
-    notes: null,
+    notes,
     postings: [
       { account, amount, cleared: true },
       { account: systemAccount(db, "opening"), amount: -amount, cleared: true },

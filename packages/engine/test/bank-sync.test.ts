@@ -659,7 +659,7 @@ describe("syncing", () => {
   it.effect("gives a line no number when it cannot be imported", () =>
     Effect.gen(function* givesALineNoNumberWhen() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
-      const valid = line(null, day(3), -500, "Shop", { transaction_date: day(4) });
+      const valid = line(null, day(3), -500, "Shop", { transaction_date: "0001-01-01" });
       erste.lines = [{ ...valid, booking_date: "26/08/2026" }, valid];
       expect(yield* sync(giro)).toMatchObject({ added: 1, conflicts: 1 });
       erste.lines = [valid];
@@ -682,6 +682,73 @@ describe("syncing", () => {
         expect(yield* sync(giro)).toMatchObject({ status: "attention", added: 1, conflicts: 1 });
         expect(yield* balance(present(giro))).toBe(-700);
       }),
+  );
+
+  it.effect("keeps a line's id when the bank corrects the day of another with its reference", () =>
+    Effect.gen(function* keepsALineSIdWhen() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const good = line("R1", day(3), -500, "Shop");
+      const corrected = line("R1", day(2), -700, "Cafe");
+      for (const extra of [{}, { value_date: day(4) }]) {
+        erste.lines = [good, { ...corrected, ...extra, booking_date: "0001-01-01" }];
+        expect(yield* sync(giro, { force: true })).toMatchObject({ conflicts: 1 });
+      }
+      erste.lines = [good, corrected];
+      expect(yield* sync(giro, { force: true })).toMatchObject({ added: 1, conflicts: 0 });
+      expect(yield* balance(present(giro))).toBe(-1200);
+    }),
+  );
+
+  it.effect("keeps a line's id beside one in another currency with its reference", () =>
+    Effect.gen(function* keepsALineSIdBeside() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const dollars = {
+        ...line("R1", day(3), -700, "Shop"),
+        transaction_amount: { amount: "7.00", currency: "USD" },
+      };
+      erste.lines = [line("R1", day(3), -500, "Shop")];
+      yield* sync(giro);
+      erste.lines = [line("R1", day(3), -500, "Shop"), dollars];
+      expect(yield* sync(giro)).toMatchObject({ added: 0, unchanged: 1, conflicts: 1 });
+    }),
+  );
+
+  it.effect("takes a line without a real booking day on its value day, and keeps it once", () =>
+    Effect.gen(function* takesALineWithoutAReal() {
+      erste.balances = [{ type: "CLBD", amount: "1000.00" }];
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const late = line("E1", "0001-01-01", -500, "Shop", { value_date: day(5) });
+      const unnamed = line(null, "0001-01-01", -300, "Cafe", { value_date: day(6) });
+      erste.lines = [late, unnamed];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 2, message: null });
+      const held = yield* rows(present(giro));
+      expect(held.map((row) => [row.date, row.amount, row.notes])).toEqual([
+        [day(5), -500, null],
+        [day(6), -300, null],
+        [day(7), 100_800, null],
+      ]);
+      erste.lines = [
+        { ...late, booking_date: day(4) },
+        { ...unnamed, booking_date: day(4) },
+      ];
+      expect(yield* sync(giro)).toMatchObject({ added: 0, unchanged: 2 });
+    }),
+  );
+
+  it.effect("says that the starting balance counts a line it had to leave out", () =>
+    Effect.gen(function* saysThatTheStartingBalanceCounts() {
+      erste.balances = [{ type: "CLBD", amount: "1000.00" }];
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      erste.lines = [line("E1", "0001-01-01", -500, "Shop"), line("E2", day(2), -700, "Shop")];
+      const result = present(yield* sync(giro));
+      expect(result.message).toContain("The starting balance counts what was left out");
+      const start = (yield* rows(present(giro))).find((row) => row.payee === "Starting Balance");
+      expect(start).toMatchObject({
+        amount: 100_700,
+        notes: "Counts 1 line the bank sent that could not be taken",
+      });
+      expect(present(yield* sync(giro)).message).not.toContain("starting balance");
+    }),
   );
 
   it.effect("takes a line the bank sends twice once", () =>

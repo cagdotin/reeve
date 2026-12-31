@@ -77,7 +77,11 @@ reference plus a digest of its content; a line sent twice whole keeps one id. A 
 reference takes `derived-` plus a digest of its day (the purchase's own day first), amount,
 currency, direction, parties and remittance (`lineIds`, Actual's `deriveTransactionId`); identical
 lines in one fetch are separate purchases and take `-1`, `-2` in the bank's order, and a line that
-cannot be imported takes no number.
+cannot be imported takes no number. It still counts when `lineIds` looks for a shared reference, so the
+other lines keep their ids once the bank corrects it. Lines in another currency never count.
+
+A line without a real booking day comes in on its value day, else its purchase day, unless its id is made
+from the day that is wrong: that id changes with the correction, so the line is left out until then.
 
 Departures from Actual: Actual stores a transfer as two rows, each with an `imported_id`; reeve has
 one transaction, so the id sits on the posting. Actual takes one id per reference.
@@ -136,7 +140,8 @@ Enforced by: `packages/engine/test/bank-sync.test.ts`
 
 Fetch booked lines only: banks change or drop pending lines, which would be the one thing a fetch
 had to take back. The first fetch of an empty account sets a starting balance only from a balance
-of booked money, dated the day before the oldest line, so the running balance reads true. The
+of booked money, dated the day before the oldest line, so the running balance reads true. A line left
+out of that fetch is inside the starting balance: its notes and the sync's message say so. The
 default first day is the day after the latest transaction up to today (one dated ahead says nothing
 about what the bank gave). The consent asks for the longest the bank allows
 (`maximum_consent_validity`); accounts carry over a renewed consent by `identification_hash`.

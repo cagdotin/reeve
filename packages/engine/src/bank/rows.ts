@@ -34,6 +34,11 @@ const signed = (line: ProviderTransaction, cents: number) => {
   return cents;
 };
 
+const isRealDay = (day: string) => parseDate(day, "yyyy mm dd") === day;
+
+const firstRealDay = (...days: readonly (string | null | undefined)[]) =>
+  days.map((day) => filled(day)).find((day) => day !== null && isRealDay(day)) ?? null;
+
 const firstDay = (...days: readonly (string | null | undefined)[]) =>
   days.map((day) => filled(day)).find((day) => day !== null) ?? "";
 
@@ -85,9 +90,9 @@ export interface LineContext {
 }
 
 export const mapLine = (line: ProviderTransaction, context: LineContext): MappedLine => {
-  const date = firstDay(line.booking_date, line.value_date, line.transaction_date);
+  const date = firstRealDay(line.booking_date, line.value_date, line.transaction_date);
   const cents = parseCents(line.transaction_amount.amount);
-  if (parseDate(date, "yyyy mm dd") !== date || cents === null) {
+  if (date === null || cents === null) {
     return { kind: "unreadable" };
   }
   if (context.currency !== null && line.transaction_amount.currency !== context.currency) {
@@ -136,41 +141,57 @@ const contentOf = (line: ProviderTransaction, date: string) =>
 const digest = (content: string, length: number) =>
   createHash("sha256").update(content).digest("hex").slice(0, length);
 
-const bookingContent = (line: ProviderTransaction) =>
-  contentOf(line, line.booking_date ?? line.value_date ?? line.transaction_date ?? "");
+const bookingDay = (line: ProviderTransaction) =>
+  line.booking_date ?? line.value_date ?? line.transaction_date ?? "";
 
-const derivedBase = (line: ProviderTransaction) => {
-  const date = firstDay(line.transaction_date, line.value_date, line.booking_date);
-  return `derived-${digest(contentOf(line, date), 32)}`;
+const purchaseDay = (line: ProviderTransaction) =>
+  firstDay(line.transaction_date, line.value_date, line.booking_date);
+
+const bookingContent = (line: ProviderTransaction) => contentOf(line, bookingDay(line));
+
+const derivedBase = (line: ProviderTransaction) =>
+  `derived-${digest(contentOf(line, purchaseDay(line)), 32)}`;
+
+const reusedReferences = (lines: readonly ProviderTransaction[]): ReadonlySet<string> => {
+  const contents = new Map<string, string>();
+  const reused = new Set<string>();
+  for (const line of lines) {
+    const reference = filled(line.entry_reference);
+    const content = bookingContent(line);
+    if (reference !== null && (contents.get(reference) ?? content) !== content) {
+      reused.add(reference);
+    }
+    if (reference !== null) {
+      contents.set(reference, content);
+    }
+  }
+  return reused;
 };
 
-export const lineIds = (lines: readonly ProviderTransaction[]): string[] => {
-  const contents = new Map<string, Set<string>>();
-  for (const line of lines) {
-    if (
-      line.entry_reference === undefined ||
-      line.entry_reference === null ||
-      line.entry_reference === ""
-    ) {
-      continue;
-    }
-    const seen = contents.get(line.entry_reference) ?? new Set();
-    contents.set(line.entry_reference, seen.add(bookingContent(line)));
-  }
+export const lineIds = (lines: readonly ProviderTransaction[]) => {
+  const reused = reusedReferences(lines);
   const repeats = new Map<string, number>();
-  return lines.map((line) => {
-    const reference = filled(line.entry_reference);
-    if (reference === null) {
-      const base = derivedBase(line);
-      const count = repeats.get(base) ?? 0;
-      repeats.set(base, count + 1);
-      return count === 0 ? base : `${base}-${count}`;
-    }
-    if (defined(contents.get(reference)).size === 1) {
-      return reference;
-    }
-    return `${reference}:${digest(bookingContent(line), 16)}`;
-  });
+  return {
+    changesWithItsDay: (line: ProviderTransaction): boolean => {
+      const reference = filled(line.entry_reference);
+      if (isRealDay(firstDay(line.booking_date, line.value_date, line.transaction_date))) {
+        return false;
+      }
+      return reference === null
+        ? !isRealDay(purchaseDay(line))
+        : reused.has(reference) && !isRealDay(bookingDay(line));
+    },
+    next: (line: ProviderTransaction): string => {
+      const reference = filled(line.entry_reference);
+      if (reference === null) {
+        const base = derivedBase(line);
+        const count = repeats.get(base) ?? 0;
+        repeats.set(base, count + 1);
+        return count === 0 ? base : `${base}-${count}`;
+      }
+      return reused.has(reference) ? `${reference}:${digest(bookingContent(line), 16)}` : reference;
+    },
+  };
 };
 
 const BOOKED_TYPES = ["CLBD", "ITBD", "OPBD", "PRCD"];
