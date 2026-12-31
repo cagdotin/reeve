@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import type { Book } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
@@ -8,12 +9,10 @@ import { Dialog } from "@reeve/ui/dialog";
 import { LabeledField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, parseMoney } from "#books/format";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
 import { CreateReceipt } from "#api/operations";
 import { ReceiptSourceSchema } from "../source.ts";
 import type { ReceiptSource } from "../source.ts";
@@ -26,7 +25,6 @@ const NewReceiptMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Closed: {},
   SucceededCreate: { receipt: Schema.String },
-  FailedCreate: FailureSchema.fields,
 });
 
 export const NewReceiptEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -74,18 +72,17 @@ export const NewReceiptDialog = Html.component({
                 ...(source !== null && { payments: [{ transactionId: source.transactionId }] }),
               }),
             ).pipe(
-              Command.match({
-                onSuccess: ({ receipt }) =>
+              Command.map(
+                whenDone(({ receipt }) =>
                   NewReceiptMessage.SucceededCreate({ receipt: receipt.id }),
-                onFailure: (problem) => NewReceiptMessage.FailedCreate(describeFailure(problem)),
-              }),
+                ),
+              ),
             ),
           );
     },
     Closed: ($) => $.emit(NewReceiptEvents.Closed()),
     SucceededCreate: ($, { receipt }) =>
       $.emit(NewReceiptEvents.Closed()).run(goToRoute(AppRoute.Receipt({ params: { receipt } }))),
-    FailedCreate: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const text = totalText(h.reads.book, h.props.source, model.typed);

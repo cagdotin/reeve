@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { AccountScope, SavedReport } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -9,12 +10,10 @@ import { ChevronDown } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import type { MenuGroup } from "@reeve/ui/menu";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
 import { goToRoute, replaceWith } from "#navigation";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
 import { CustomSettings } from "../custom-options.ts";
 import { changeCustomSearch, CustomRoute } from "../explore-custom.ts";
 import { CreateSavedReport, SavedReportUsage, UpdateSavedReport } from "#api/operations";
@@ -34,7 +33,6 @@ export const SaveCustomMessage = UiSchema.TaggedEnum({
   SucceededUpdate: {},
   SucceededRename: {},
   SucceededCreate: { id: Schema.String },
-  FailedSave: FailureSchema.fields,
 });
 
 const SaveCustomDefinition = Html.component({
@@ -64,9 +62,6 @@ const SaveCustomDefinition = Html.component({
 
 const handles = SaveCustomDefinition.update(($) => $.model);
 
-const failed = (problem: { readonly message: string }) =>
-  SaveCustomMessage.FailedSave(describeFailure(problem));
-
 const revert = ($: Parameters<typeof handles>[0]) =>
   $.run(changeCustomSearch($.props.route, { explore: undefined }));
 
@@ -79,12 +74,7 @@ const update = ($: Parameters<typeof handles>[0]) => {
         UpdateSavedReport.make({
           params: { book: $.reads.book.id, id: saved.id },
           payload: { settings },
-        }).pipe(
-          Command.match({
-            onSuccess: () => SaveCustomMessage.SucceededUpdate(),
-            onFailure: failed,
-          }),
-        ),
+        }).pipe(Command.map(whenDone(() => SaveCustomMessage.SucceededUpdate()))),
       );
 };
 
@@ -96,12 +86,7 @@ const name = ($: Parameters<typeof handles>[0], picked: string) => {
         UpdateSavedReport.make({
           params: { book: $.reads.book.id, id: saved.id },
           payload: { name: picked },
-        }).pipe(
-          Command.match({
-            onSuccess: () => SaveCustomMessage.SucceededRename(),
-            onFailure: failed,
-          }),
-        ),
+        }).pipe(Command.map(whenDone(() => SaveCustomMessage.SucceededRename()))),
       )
     : closed.run(
         CreateSavedReport.make(
@@ -109,12 +94,7 @@ const name = ($: Parameters<typeof handles>[0], picked: string) => {
             name: picked,
             definition: { version: 1, type: "custom", settings, scope: { accounts: scope } },
           }),
-        ).pipe(
-          Command.match({
-            onSuccess: ({ id }) => SaveCustomMessage.SucceededCreate({ id }),
-            onFailure: failed,
-          }),
-        ),
+        ).pipe(Command.map(whenDone(({ id }) => SaveCustomMessage.SucceededCreate({ id })))),
       );
 };
 
@@ -176,7 +156,6 @@ export const SaveCustomReport = SaveCustomDefinition.make({
       SucceededUpdate: () => revert($),
       SucceededRename: () => $.model,
       SucceededCreate: ({ id }) => $.run(replaceWith(AppRoute.ReportCustom({ search: { id } }))),
-      FailedSave: (problem) => $.run(notifyFailure(problem)),
     }),
   view: (h, { dialog }) => {
     const { dirty, saved } = h.props;

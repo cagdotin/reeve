@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { writeTo } from "#api/book-data";
@@ -33,16 +32,6 @@ describe("ReceiptsPage", () => {
             description: "0 ambiguous, 0 without a sure match",
           }),
         )
-        .resolve(Notify, Component.noop);
-    }),
-  );
-
-  it.effect("says why auto-match failed", () =>
-    Effect.gen(function* refuses() {
-      const story = yield* opened;
-      story
-        .send(ReceiptsPageMessage.ClickedAutoMatch())
-        .fail(AutoMatch, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
         .resolve(Notify, Component.noop);
     }),
   );

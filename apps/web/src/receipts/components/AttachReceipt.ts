@@ -10,11 +10,10 @@ import { Icon } from "@reeve/ui/icon";
 import { Link, Plus } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { Money } from "#books/components/Money";
+import { whenDone } from "#api/operation";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
-import { notifyFailure } from "#toasts/services/Notify";
 import { LinkPayment, ListReceipts } from "#api/operations";
 import { ReceiptSourceSchema } from "../source.ts";
 import { NewReceiptDialog } from "./NewReceipt.ts";
@@ -26,7 +25,7 @@ const AttachReceiptMessage = UiSchema.TaggedEnum({
   ClickedLink: { receipt: Schema.String },
   ClickedNew: {},
   Closed: {},
-  FailedLink: FailureSchema.fields,
+  FailedLink: {},
 });
 
 export const AttachReceiptEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -62,15 +61,17 @@ export const AttachReceipt = Html.component({
           params: { book: $.reads.book.id, receipt },
           payload: { transaction: $.props.source.transactionId },
         }).pipe(
-          Command.match({
-            onSuccess: () => AttachReceiptMessage.Closed(),
-            onFailure: (problem) => AttachReceiptMessage.FailedLink(describeFailure(problem)),
-          }),
+          Command.map(
+            whenDone(
+              () => AttachReceiptMessage.Closed(),
+              () => AttachReceiptMessage.FailedLink(),
+            ),
+          ),
         ),
       ),
     ClickedNew: ($) => $.evolve({ creating: true }),
     Closed: ($) => $.emit(AttachReceiptEvents.Closed()),
-    FailedLink: ($, problem) => $.evolve({ linking: null }).run(notifyFailure(problem)),
+    FailedLink: ($) => $.evolve({ linking: null }),
   },
   view: (h, model) => {
     const { source } = h.props;

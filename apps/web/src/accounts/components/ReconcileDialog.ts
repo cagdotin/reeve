@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -7,11 +8,9 @@ import { Checkbox } from "@reeve/ui/checkbox";
 import { Dialog } from "@reeve/ui/dialog";
 import { Label, LabeledField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { Money } from "#books/components/Money";
-import { notifyFailure } from "#toasts/services/Notify";
 import { reckon } from "../reconcile.ts";
 import { ReconcileAccount } from "#api/operations";
 
@@ -20,7 +19,6 @@ const ReconcileDialogMessage = UiSchema.TaggedEnum({
   ToggledAdjust: { adjust: Schema.Boolean },
   Submitted: {},
   Closed: {},
-  FailedReconcile: FailureSchema.fields,
 });
 
 export const ReconcileDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -47,17 +45,10 @@ export const ReconcileDialog = Html.component({
             ReconcileAccount.make({
               params: { book: $.reads.book.id, id: account.id },
               payload: { balance, adjust },
-            }).pipe(
-              Command.match({
-                onSuccess: () => ReconcileDialogMessage.Closed(),
-                onFailure: (problem) =>
-                  ReconcileDialogMessage.FailedReconcile(describeFailure(problem)),
-              }),
-            ),
+            }).pipe(Command.map(whenDone(() => ReconcileDialogMessage.Closed()))),
           );
     },
     Closed: ($) => $.emit(ReconcileDialogEvents.Closed()),
-    FailedReconcile: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { account } = h.props;

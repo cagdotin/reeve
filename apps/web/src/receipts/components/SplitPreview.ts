@@ -17,7 +17,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
 import { PageAlert } from "#shell/components/PageAlert";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
-import { ApplyReceipt, SplitPreview as SplitPreviewQuery } from "#api/operations";
+import { TryApplyReceipt, SplitPreview as SplitPreviewQuery } from "#api/operations";
 
 const SplitPreviewMessage = UiSchema.TaggedEnum({
   ClickedApply: {},
@@ -54,7 +54,7 @@ const SplitPreviewDefinition = Html.component({
 const HINT = "text-xs text-muted-foreground";
 
 const ApplyButton = SplitPreviewDefinition.fragment((h, variant: "default" | "outline") =>
-  Button(h, { variant, class: "justify-self-start", loading: h.isRunning(ApplyReceipt) })
+  Button(h, { variant, class: "justify-self-start", loading: h.isRunning(TryApplyReceipt) })
     .on("click", SplitPreviewMessage.ClickedApply())
     .children(Icon(h, Split), "Apply to transaction"),
 );
@@ -118,7 +118,7 @@ export const SplitPreview = SplitPreviewDefinition.make({
   update: {
     ClickedApply: ($) =>
       $.evolve({ refused: null }).run(
-        ApplyReceipt.make({
+        TryApplyReceipt.make({
           params: { book: $.reads.book.id, id: $.props.receipt },
           payload: { transaction: $.props.payment.transactionId },
         }).pipe(

@@ -11,7 +11,6 @@ import { AccountMenu } from "#accounts/components/AccountMenu";
 import { scopeAt, scopeTitle, UNCATEGORIZED } from "#accounts/scope";
 import { UpdateTransaction } from "#api/operations";
 import { ExportTransactions } from "#accounts/services/ExportTransactions";
-import { describeFailure } from "#api/failure";
 import { loadPart } from "#load-part";
 import { goToRoute, replaceWith } from "#navigation";
 import { NotesButton } from "#notes/components/NotesButton";
@@ -211,12 +210,7 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
           UpdateTransaction.make({
             params: { book: $.reads.book.id, id: row.transactionId },
             payload: { account: row.accountId, cleared: !row.cleared },
-          }).pipe(
-            Command.match({
-              onSuccess: () => Component.noop,
-              onFailure: (problem) => RegisterPageMessage.FailedUpdate(describeFailure(problem)),
-            }),
-          ),
+          }).pipe(Command.asNoop),
         ),
       ToggledRows: ({ rows }) => select($, toggleRows($.model.selection, rows)),
       ToggledAll: ({ rows }) => select($, selectRows(rows)),

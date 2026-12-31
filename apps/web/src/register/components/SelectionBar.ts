@@ -1,14 +1,13 @@
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowLeftRight, Merge, Tag, Trash2 } from "@reeve/ui/icons";
+import { whenDone } from "#api/operation";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { TableToolbar } from "#components/table";
-import { notifyFailure } from "#toasts/services/Notify";
 import { MakeTransfer, MergeTransactions, UpdateTransactions } from "#api/operations";
 
 const PairSchema = Schema.Struct({ first: Schema.String, second: Schema.String });
@@ -21,7 +20,6 @@ const SelectionBarMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   ClickedClear: {},
   SucceededJoin: {},
-  FailedChange: FailureSchema.fields,
 });
 
 export const SelectionBarEvents = UiSchema.TaggedEnum({
@@ -30,10 +28,7 @@ export const SelectionBarEvents = UiSchema.TaggedEnum({
   RequestedClear: {},
 });
 
-const onFailure = (problem: { readonly message: string }) =>
-  SelectionBarMessage.FailedChange(describeFailure(problem));
-
-const joined = { onSuccess: () => SelectionBarMessage.SucceededJoin(), onFailure };
+const joined = Command.map(whenDone(() => SelectionBarMessage.SucceededJoin()));
 
 export const SelectionBar = Html.component({
   name: "SelectionBar",
@@ -54,24 +49,17 @@ export const SelectionBar = Html.component({
       $.run(
         UpdateTransactions.make(
           writeTo($.reads.book, { ids: $.props.ids, account, cleared: true }),
-        ).pipe(Command.match({ onSuccess: () => Component.noop, onFailure })),
+        ).pipe(Command.asNoop),
       ),
     ClickedMerge: ($, { first, second }) =>
       $.run(
-        MergeTransactions.make(writeTo($.reads.book, { keep: first, drop: second })).pipe(
-          Command.match(joined),
-        ),
+        MergeTransactions.make(writeTo($.reads.book, { keep: first, drop: second })).pipe(joined),
       ),
     ClickedMakeTransfer: ($, { first, second }) =>
-      $.run(
-        MakeTransfer.make(writeTo($.reads.book, { from: first, to: second })).pipe(
-          Command.match(joined),
-        ),
-      ),
+      $.run(MakeTransfer.make(writeTo($.reads.book, { from: first, to: second })).pipe(joined)),
     ClickedDelete: ($) => $.emit(SelectionBarEvents.RequestedDelete()),
     ClickedClear: ($) => $.emit(SelectionBarEvents.RequestedClear()),
     SucceededJoin: ($) => $.emit(SelectionBarEvents.RequestedClear()),
-    FailedChange: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { account, ids } = h.props;

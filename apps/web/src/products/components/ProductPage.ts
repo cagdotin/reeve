@@ -9,7 +9,6 @@ import { Icon } from "@reeve/ui/icon";
 import { Archive, Ellipsis, Merge, Trash2 } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { describeFailure } from "#api/failure";
-import { reported } from "#api/reported";
 import { InsightPanel } from "#components/insight-card";
 import { nextSort, rangeStart } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
@@ -176,8 +175,6 @@ const Dialogs = ProductPageDefinition.fragment(
   },
 );
 
-const failed = Command.match(reported(ProductPageMessage.FailedWrite));
-
 export const ProductPageNoDeps = ProductPageDefinition.make({
   init: () => ({
     dialog: null,
@@ -194,7 +191,7 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
         UpdateProduct.make({
           params: { book: $.reads.book.id, id: $.props.route.params.product },
           payload: { archived },
-        }).pipe(failed),
+        }).pipe(Command.asNoop),
       ),
     DeletedProduct: ($) => $.run(goToRoute(AppRoute.Products())),
     ToggledStore: ($, { store }) =>
@@ -213,7 +210,7 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
         AssignProduct.make({
           params: { book: $.reads.book.id, line },
           payload: { productId: null },
-        }).pipe(failed),
+        }).pipe(Command.asNoop),
       ),
     FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },

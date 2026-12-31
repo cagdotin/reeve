@@ -9,10 +9,9 @@ import { LabeledField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { TextArea } from "@reeve/ui/textarea";
+import { whenDone } from "#api/operation";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { choosesGroup, draftFor, planCategory, transferTargets, wordsFor } from "../dialog-plan.ts";
 import type { CategoryPlan } from "../dialog-plan.ts";
 import { CategoryRequestSchema } from "../request.ts";
@@ -33,16 +32,11 @@ const CategoryDialogMessage = UiSchema.TaggedEnum({
   PickedTransfer: { category: Schema.NullOr(Schema.String) },
   SubmittedForm: {},
   Closed: {},
-  FailedWrite: FailureSchema.fields,
 });
 
 export const CategoryDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
 
-const outcome = {
-  onSuccess: () => CategoryDialogMessage.Closed(),
-  onFailure: (problem: { readonly message: string }) =>
-    CategoryDialogMessage.FailedWrite(describeFailure(problem)),
-};
+const closed = Command.map(whenDone(() => CategoryDialogMessage.Closed()));
 
 const commandFor = (book: Pick<Book, "id">, plan: CategoryPlan) => {
   const at = (id: string) => ({ params: { book: book.id, id } });
@@ -50,23 +44,19 @@ const commandFor = (book: Pick<Book, "id">, plan: CategoryPlan) => {
     Match.discriminatorsExhaustive("kind")({
       incomplete: () => null,
       "create-group": ({ description, name }) =>
-        CreateCategoryGroup.make(writeTo(book, { name, description })).pipe(Command.match(outcome)),
+        CreateCategoryGroup.make(writeTo(book, { name, description })).pipe(closed),
       "create-category": ({ description, name, place }) =>
         CreateCategory.make(writeTo(book, { name, description, ...place, before: null })).pipe(
-          Command.match(outcome),
+          closed,
         ),
       "update-group": ({ description, id, name }) =>
-        UpdateCategoryGroup.make({ ...at(id), payload: { name, description } }).pipe(
-          Command.match(outcome),
-        ),
+        UpdateCategoryGroup.make({ ...at(id), payload: { name, description } }).pipe(closed),
       "update-category": ({ description, id, name }) =>
-        UpdateCategory.make({ ...at(id), payload: { name, description } }).pipe(
-          Command.match(outcome),
-        ),
+        UpdateCategory.make({ ...at(id), payload: { name, description } }).pipe(closed),
       "delete-group": ({ id, payload }) =>
-        DeleteCategoryGroup.make({ ...at(id), payload }).pipe(Command.match(outcome)),
+        DeleteCategoryGroup.make({ ...at(id), payload }).pipe(closed),
       "delete-category": ({ id, payload }) =>
-        DeleteCategory.make({ ...at(id), payload }).pipe(Command.match(outcome)),
+        DeleteCategory.make({ ...at(id), payload }).pipe(closed),
     }),
   );
 };
@@ -100,7 +90,6 @@ export const CategoryDialog = Html.component({
       return command === null ? $.model : $.run(command);
     },
     Closed: ($) => $.emit(CategoryDialogEvents.Closed()),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { groups, request } = h.props;

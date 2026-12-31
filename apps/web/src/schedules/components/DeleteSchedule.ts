@@ -1,13 +1,12 @@
+import { whenDone } from "#api/operation";
 import { ScheduleActivity } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deletionText } from "../deletion.ts";
 import { displayName } from "../schedules.ts";
 import { DeleteSchedule as DeleteScheduleCommand } from "#api/operations";
@@ -15,7 +14,6 @@ import { DeleteSchedule as DeleteScheduleCommand } from "#api/operations";
 const DeleteScheduleMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
-  FailedDelete: FailureSchema.fields,
 });
 
 export const DeleteSchedule = Html.component({
@@ -31,15 +29,9 @@ export const DeleteSchedule = Html.component({
       $.run(
         DeleteScheduleCommand.make({
           params: { book: $.reads.book.id, id: $.props.schedule.id },
-        }).pipe(
-          Command.match({
-            onSuccess: () => DeleteScheduleMessage.Closed(),
-            onFailure: (problem) => DeleteScheduleMessage.FailedDelete(describeFailure(problem)),
-          }),
-        ),
+        }).pipe(Command.map(whenDone(() => DeleteScheduleMessage.Closed()))),
       ),
     Closed: ($) => $.send(Pane, PaneMessage.RequestedClose()),
-    FailedDelete: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) =>
     Dialog(h, {

@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import type { CategoryGroup } from "@reeve/contract";
 import type { ItemCategory } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -21,8 +22,6 @@ import {
 import { Input, inputClass } from "@reeve/ui/input";
 import { Menu } from "@reeve/ui/menu";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
 import {
   CreateItemCategory,
@@ -34,7 +33,6 @@ import {
 } from "#api/operations";
 import { CellInput } from "#components/CellInput";
 import { BudgetCategorySelect } from "#receipts/components/line-selects";
-import { notifyFailure } from "#toasts/services/Notify";
 import { categoryMoves } from "../category-moves.ts";
 import type { CategoryMove } from "../category-moves.ts";
 
@@ -52,7 +50,6 @@ const ItemCategoriesMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
   Submitted: {},
   SucceededCreate: {},
-  FailedWrite: FailureSchema.fields,
   Closed: {},
 });
 
@@ -219,8 +216,6 @@ const NewCategory = ItemCategoriesDefinition.fragment(
       ),
 );
 
-const failed = Command.match(reported(ItemCategoriesMessage.FailedWrite));
-
 export const ItemCategoriesDialog = ItemCategoriesDefinition.make({
   init: () => ({ parent: null, name: "" }),
   update: ($, message) => {
@@ -232,7 +227,7 @@ export const ItemCategoriesDialog = ItemCategoriesDefinition.make({
           ? $.model
           : $.run(
               UpdateItemCategory.make({ params: at(id), payload: { name: name.trim() } }).pipe(
-                failed,
+                Command.asNoop,
               ),
             ),
       PickedBudgetCategory: ({ category, id }) =>
@@ -240,15 +235,18 @@ export const ItemCategoriesDialog = ItemCategoriesDefinition.make({
           UpdateItemCategory.make({
             params: at(id),
             payload: { budgetCategoryId: category },
-          }).pipe(failed),
+          }).pipe(Command.asNoop),
         ),
       ClickedAddInside: ({ id }) =>
         $.evolve({ parent: id }).run(HtmlCommand.focus(NewName, () => Component.noop)),
       ClickedMove: ({ before, id, parentId }) =>
         $.run(
-          MoveItemCategory.make({ params: at(id), payload: { parentId, before } }).pipe(failed),
+          MoveItemCategory.make({ params: at(id), payload: { parentId, before } }).pipe(
+            Command.asNoop,
+          ),
         ),
-      ClickedDelete: ({ id }) => $.run(DeleteItemCategory.make({ params: at(id) }).pipe(failed)),
+      ClickedDelete: ({ id }) =>
+        $.run(DeleteItemCategory.make({ params: at(id) }).pipe(Command.asNoop)),
       ClearedParent: () => $.evolve({ parent: null }),
       UpdatedName: ({ name }) => $.evolve({ name }),
       Submitted: () => {
@@ -257,16 +255,11 @@ export const ItemCategoriesDialog = ItemCategoriesDefinition.make({
           ? $.model
           : $.run(
               CreateItemCategory.make(writeTo(book, { name, parentId: $.model.parent })).pipe(
-                Command.match({
-                  onSuccess: () => ItemCategoriesMessage.SucceededCreate(),
-                  onFailure: (problem) =>
-                    ItemCategoriesMessage.FailedWrite(describeFailure(problem)),
-                }),
+                Command.map(whenDone(() => ItemCategoriesMessage.SucceededCreate())),
               ),
             );
       },
       SucceededCreate: () => $.evolve({ name: "" }),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
       Closed: () => $.emit(ItemCategoriesEvents.Closed()),
     });
   },

@@ -1,7 +1,6 @@
 import type { SavedReport } from "@reeve/contract/catalog";
 import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component, Router } from "effect/ui";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
@@ -9,7 +8,6 @@ import { ReturnFocus } from "@reeve/ui/return-focus";
 import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
-import { Notify } from "#toasts/services/Notify";
 import { UpdateSavedReport } from "#api/operations";
 import { SaveReportActions } from "./SaveReportActions.ts";
 
@@ -83,12 +81,7 @@ describe("saving a report", () => {
         .toHaveText(/The 2 widgets that show/u)
         .click(button("Save report").pipe(Locator.inside(dialog)))
         .expectExact(UpdateSavedReport)
-        .fail(
-          UpdateSavedReport,
-          new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }),
-        )
-        .expectHas(Notify)
-        .resolve(Notify, Component.noop);
+        .resolve(UpdateSavedReport, Component.noop);
     }),
   );
 });

@@ -1,7 +1,6 @@
 import type { CategoryTargets } from "@reeve/contract/catalog";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { OpenBook } from "#books/components/OpenBook";
@@ -83,12 +82,7 @@ describe("the target editor", () => {
         .send(TargetEditorMessage.RemovedTarget({ key: "saved-0" }))
         .send(TargetEditorMessage.ClickedSave())
         .expectExact(written({ targets: [] }))
-        .fail(
-          SetCategoryTargets,
-          new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }),
-        )
-        .expectExact(Notify.make({ title: "Can't reach reeve", type: "error" }))
-        .resolve(Notify, Component.noop);
+        .resolve(SetCategoryTargets, Component.noop);
     }),
   );
 

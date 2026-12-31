@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component, Router } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { ApplyTemplates, MoveBudget, UpdateCategory } from "#api/operations";
@@ -110,7 +109,7 @@ describe("what a row asks for", () => {
     }),
   );
 
-  it.effect("hides a category, and says so when it cannot", () =>
+  it.effect("hides a category", () =>
     Effect.gen(function* hides() {
       const story = yield* opened();
       const write = BudgetWriteSchema.HideCategory({ category: "food", hidden: true });
@@ -119,9 +118,7 @@ describe("what a row asks for", () => {
         .expectExact(
           UpdateCategory.make({ params: { book: "b1", id: "food" }, payload: { hidden: true } }),
         )
-        .fail(UpdateCategory, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
-        .expectExact(Notify.make({ type: "error", title: "Can't reach reeve" }))
-        .resolve(Notify, Component.noop);
+        .resolve(UpdateCategory, Component.noop);
     }),
   );
 

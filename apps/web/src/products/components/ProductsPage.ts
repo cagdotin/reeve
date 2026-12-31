@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import type { ItemCategory, ProductOverview } from "@reeve/contract/catalog";
 import { Layer } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -5,8 +6,6 @@ import { Command, Component } from "effect/ui";
 import { Button, buttonClass } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, ArchiveRestore, ChartColumn, FolderTree, Merge, Plus } from "@reeve/ui/icons";
-import { describeFailure } from "#api/failure";
-import { reported } from "#api/reported";
 import { facetCount, sameFilters } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { nextSort, toggled } from "#components/insights";
@@ -224,7 +223,7 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
   }),
   update: ($, message) => {
     const tab = $.props.route.search.tab ?? null;
-    const failed = Command.match(reported(ProductsPageMessage.FailedWrite));
+    const failed = Command.asNoop;
     return ProductsPageMessage.match(message, {
       Requested: ({ request }) => $.evolve({ request }),
       ClosedRequest: () => $.evolve({ request: null }),
@@ -278,10 +277,7 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
       ClickedArchiveSelected: ({ archived, ids }) =>
         $.run(
           ChangeProducts.make({ book: $.reads.book.id, ids, change: { archived } }).pipe(
-            Command.match({
-              onSuccess: () => ProductsPageMessage.ArchivedSelected(),
-              onFailure: (problem) => ProductsPageMessage.FailedWrite(describeFailure(problem)),
-            }),
+            Command.map(whenDone(() => ProductsPageMessage.ArchivedSelected())),
           ),
         ),
       ArchivedSelected: () => $.evolve({ chosen: [] }),

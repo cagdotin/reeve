@@ -10,12 +10,10 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowDown, ArrowUp, EllipsisVertical, Trash2, TriangleAlert } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, moneyOf, parseMoney } from "#books/format";
 import { CellInput } from "#components/CellInput";
 import { ProductPicker } from "#products/components/ProductPicker";
-import { notifyFailure } from "#toasts/services/Notify";
 import { LiveLineSchema, mismatchOf, typedLine } from "../live-line.ts";
 import type { LiveLine } from "../live-line.ts";
 import { formatPrice, parsePrice, parseQuantity, textOrNull } from "../measures.ts";
@@ -44,7 +42,6 @@ const LineRowMessage = UiSchema.TaggedEnum({
   PickedBudgetCategory: { category: Schema.NullOr(Schema.String) },
   PickedAction: { action: Schema.String },
   SettledSave: {},
-  FailedSave: FailureSchema.fields,
 });
 
 export const LineRowEvents = UiSchema.TaggedEnum({
@@ -146,10 +143,7 @@ export const LineRow = LineRowDefinition.make({
     const save = (payload: LineChange) =>
       $.run(
         UpdateLine.make({ params: { book: book.id, id: line.id }, payload }).pipe(
-          Command.match({
-            onSuccess: () => LineRowMessage.SettledSave(),
-            onFailure: (problem) => LineRowMessage.FailedSave(describeFailure(problem)),
-          }),
+          Command.map(() => LineRowMessage.SettledSave()),
         ),
       );
 
@@ -178,7 +172,6 @@ export const LineRow = LineRowDefinition.make({
       PickedBudgetCategory: ({ category }) => save({ budgetCategoryId: category }),
       PickedAction: ({ action }) => (isAction(action) ? $.emit(ACTIONS[action]) : $.model),
       SettledSave: settle,
-      FailedSave: (problem) => settle().run(notifyFailure(problem)),
     });
   },
   view: (h, { live }) => {

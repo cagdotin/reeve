@@ -8,11 +8,11 @@ import { Checkbox } from "@reeve/ui/checkbox";
 import { Label } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import {
-  CreateSchedule,
+  TryCreateSchedule,
   ListAccounts,
   ListCategories,
   PreviewRecurrence,
-  UpdateSchedule,
+  TryUpdateSchedule,
 } from "#api/operations";
 import { inBook, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
@@ -101,8 +101,8 @@ const save = ($: Parameters<typeof handles>[0]) => {
   const { schedule } = $.props;
   return $.send(Pane, PaneMessage.StartedSave()).run(
     schedule === null
-      ? CreateSchedule.make(writeTo(book, payload)).pipe(Command.match(outcome))
-      : UpdateSchedule.make({ params: { book: book.id, id: schedule }, payload }).pipe(
+      ? TryCreateSchedule.make(writeTo(book, payload)).pipe(Command.match(outcome))
+      : TryUpdateSchedule.make({ params: { book: book.id, id: schedule }, payload }).pipe(
           Command.match(outcome),
         ),
   );

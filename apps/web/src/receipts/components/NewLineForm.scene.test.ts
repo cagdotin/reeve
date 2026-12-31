@@ -1,11 +1,9 @@
 import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
-import { Notify } from "#toasts/services/Notify";
 import { AddLines } from "#api/operations";
 import { NewLineForm } from "./NewLineForm.ts";
 
@@ -33,8 +31,7 @@ describe("NewLineForm", () => {
             payload: { lines: [{ text: "Milk", quantity: 2, unitPrice: 165 }] },
           }),
         )
-        .fail(AddLines, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
-        .resolve(Notify, Component.noop)
+        .resolve(AddLines, Component.noop)
         .expect(field("New line text"))
         .toHaveValue("Milk");
     }),

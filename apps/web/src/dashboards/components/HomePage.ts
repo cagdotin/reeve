@@ -12,7 +12,6 @@ import { Toggle } from "@reeve/ui/toggle";
 import { AccountDialog } from "#accounts/components/AccountDialog";
 import { AddWidget, ListAccounts, ListDashboards, ListSavedReports } from "#api/operations";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { BudgetPane } from "#budget/components/BudgetPane";
 import { budgetPane } from "#budget/request";
@@ -21,7 +20,6 @@ import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
-import { notifyFailure } from "#toasts/services/Notify";
 import { chooseDashboard } from "../choose.ts";
 import { addMenu, additionAt } from "../dashboard-menus.ts";
 import { ArrangeWidgets } from "../services/ArrangeWidgets.ts";
@@ -35,14 +33,7 @@ const HomePageMessage = UiSchema.TaggedEnum({
   PickedWidget: { page: Schema.String, value: Schema.String },
   ClickedAddAccount: {},
   ClosedAccount: {},
-  FailedAddWidget: FailureSchema.fields,
 });
-
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    HomePageMessage.FailedAddWidget(describeFailure(problem)),
-};
 
 const HomePageDefinition = Html.component({
   name: "HomePage",
@@ -135,12 +126,11 @@ export const HomePageNoDeps = HomePageDefinition.make({
                 addition.kind === "saved"
                   ? { type: "custom-report", reportId: addition.reportId }
                   : additionOf(addition.type),
-            }).pipe(Command.match(reported)),
+            }).pipe(Command.asNoop),
           );
     },
     ClickedAddAccount: ($) => $.evolve({ addingAccount: true }),
     ClosedAccount: ($) => $.evolve({ addingAccount: false }),
-    FailedAddWidget: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const dashboards = AsyncResult.getOrElse(h.queries.dashboards, () => []);

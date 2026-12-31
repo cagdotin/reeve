@@ -49,7 +49,7 @@ import {
 } from "../entry.ts";
 import type { EntryDraft, Line } from "../entry.ts";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
-import { CreateTransaction, UpdateTransaction } from "#api/operations";
+import { TryCreateTransaction, TryUpdateTransaction } from "#api/operations";
 import { SubmitKey } from "../services/SubmitKey.ts";
 import { EntryDetails } from "./EntryDetails.ts";
 
@@ -235,12 +235,12 @@ export const EntryEditor = EntryEditorDefinition.make({
         const saving = $.send(Pane, PaneMessage.StartedSave());
         return row === null
           ? saving.run(
-              CreateTransaction.make(writeTo(book, createInput(plan.value))).pipe(
+              TryCreateTransaction.make(writeTo(book, createInput(plan.value))).pipe(
                 Command.match(saved),
               ),
             )
           : saving.run(
-              UpdateTransaction.make({
+              TryUpdateTransaction.make({
                 params: { book: book.id, id: row.transactionId },
                 payload: updateInput(plan.value),
               }).pipe(Command.match(saved)),

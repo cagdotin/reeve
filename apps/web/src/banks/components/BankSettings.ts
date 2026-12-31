@@ -6,11 +6,9 @@ import { Button } from "@reeve/ui/button";
 import { Switch } from "@reeve/ui/switch";
 import { BankStatus, UpdateBook } from "#api/operations";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { Group, Groups, Row } from "#settings/components/layout";
 import { QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import { choosing, LinkStepSchema } from "../linking.ts";
 import { ListBanks } from "../queries/ListBanks.ts";
 import { LinkAccounts } from "../services/LinkAccounts.ts";
@@ -23,7 +21,6 @@ const BankSettingsMessage = UiSchema.TaggedEnum({
   RequestedStep: { step: LinkStepSchema },
   ClosedDialog: {},
   ToggledAutoFetch: { bankAutoSync: Schema.Boolean },
-  FailedSetting: FailureSchema.fields,
 });
 
 const BankSettingsDefinition = Html.component({
@@ -96,13 +93,9 @@ const BankSettingsNoDeps = BankSettingsDefinition.make({
     ToggledAutoFetch: ($, change) =>
       $.run(
         UpdateBook.make(writeTo($.reads.book, { bankAutoSync: change.bankAutoSync })).pipe(
-          Command.match({
-            onSuccess: () => Component.noop,
-            onFailure: (problem) => BankSettingsMessage.FailedSetting(describeFailure(problem)),
-          }),
+          Command.asNoop,
         ),
       ),
-    FailedSetting: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { open, opened, start }) =>
     QueryBody(h, h.queries.status, (status) =>

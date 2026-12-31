@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -5,10 +6,8 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { notifyFailure } from "#toasts/services/Notify";
 import { EMPTY_LINE, NewLineSchema, readLine } from "../new-line.ts";
 import type { NewLine } from "../new-line.ts";
 import { AddLines } from "#api/operations";
@@ -17,7 +16,6 @@ const NewLineFormMessage = UiSchema.TaggedEnum({
   UpdatedLine: { line: NewLineSchema },
   Submitted: {},
   SucceededAdd: {},
-  FailedAdd: FailureSchema.fields,
 });
 
 const FIGURE =
@@ -41,16 +39,10 @@ export const NewLineForm = Html.component({
             AddLines.make({
               params: { book: $.reads.book.id, receipt: $.props.receipt },
               payload: { lines: [line] },
-            }).pipe(
-              Command.match({
-                onSuccess: () => NewLineFormMessage.SucceededAdd(),
-                onFailure: (problem) => NewLineFormMessage.FailedAdd(describeFailure(problem)),
-              }),
-            ),
+            }).pipe(Command.map(whenDone(() => NewLineFormMessage.SucceededAdd()))),
           );
     },
     SucceededAdd: ($) => $.set(EMPTY_LINE),
-    FailedAdd: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { book } = h.reads;

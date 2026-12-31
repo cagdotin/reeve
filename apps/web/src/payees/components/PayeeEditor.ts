@@ -17,7 +17,7 @@ import { PayeeRules } from "#rules/components/PayeeRules";
 import { draftForPayee, RuleDraftSchema } from "#rules/draft";
 import { payeePane, PayeeRequestSchema } from "../request.ts";
 import { draftOf, isEdited, namesake, planSave } from "../save-plan.ts";
-import { CreatePayee, MergePayees, UpdatePayee } from "#api/operations";
+import { TryCreatePayee, TryMergePayees, TryUpdatePayee } from "#api/operations";
 import { FollowImports, SwitchRow } from "./FollowImports.ts";
 
 export const PayeeEditorMessage = UiSchema.TaggedEnum({
@@ -78,17 +78,19 @@ const save = ($: Parameters<typeof handles>[0], merging: boolean) => {
       refuse: ({ reason }) => $.send(Pane, PaneMessage.FailedSave({ message: reason })),
       create: ({ description, name }) =>
         saving.run(
-          CreatePayee.make(writeTo(book, { name, description })).pipe(Command.match(outcome(name))),
+          TryCreatePayee.make(writeTo(book, { name, description })).pipe(
+            Command.match(outcome(name)),
+          ),
         ),
       update: ({ id, kind: _kind, ...payload }) =>
         saving.run(
-          UpdatePayee.make({ params: { book: book.id, id }, payload }).pipe(
+          TryUpdatePayee.make({ params: { book: book.id, id }, payload }).pipe(
             Command.match(outcome(null)),
           ),
         ),
       merge: ({ merge, renameImports, target }) =>
         saving.run(
-          MergePayees.make(writeTo(book, { target, merge: [merge], renameImports })).pipe(
+          TryMergePayees.make(writeTo(book, { target, merge: [merge], renameImports })).pipe(
             Command.match(outcome(null)),
           ),
         ),

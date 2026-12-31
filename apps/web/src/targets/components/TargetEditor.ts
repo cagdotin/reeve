@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { CategoryGroup } from "@reeve/contract";
 import { CategoryTargets, Schedule } from "@reeve/contract/catalog";
 import {
@@ -19,11 +20,10 @@ import { Disclosure } from "@reeve/ui/disclosure";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck, Plus, Trash2, TriangleAlert } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { Screen } from "#shell/components/Screen";
-import { Notify, notifyFailure, ToastSchema } from "#toasts/services/Notify";
+import { Notify, ToastSchema } from "#toasts/services/Notify";
 import {
   checkDraft,
   contextOf,
@@ -59,14 +59,10 @@ export const TargetEditorMessage = UiSchema.TaggedEnum({
   SucceededSave: { saved: CategoryTargets },
   ClickedApply: {},
   SucceededApply: { toast: ToastSchema },
-  FailedWrite: FailureSchema.fields,
   Closed: {},
 });
 
 export const TargetEditorEvents = UiSchema.TaggedEnum({ Closed: {} });
-
-const failed = (problem: { readonly message: string }) =>
-  TargetEditorMessage.FailedWrite(describeFailure(problem));
 
 const TargetEditorModel = Schema.Struct({
   draft: Schema.NullOr(TargetDraftSchema),
@@ -464,12 +460,7 @@ export const TargetEditor = TargetEditorDefinition.make({
           SetCategoryTargets.make({
             params: { book: reads.book.id, category: category.id },
             payload: leftovers === null ? { targets } : { targets, leftovers },
-          }).pipe(
-            Command.match({
-              onSuccess: (saved) => TargetEditorMessage.SucceededSave({ saved }),
-              onFailure: failed,
-            }),
-          ),
+          }).pipe(Command.map(whenDone((saved) => TargetEditorMessage.SucceededSave({ saved })))),
         );
       },
       SucceededSave: ({ saved }) => $.evolve({ done: saved }),
@@ -478,15 +469,14 @@ export const TargetEditor = TargetEditorDefinition.make({
           ApplyCategoryTemplates.make({
             params: { book: reads.book.id, month, category: category.id },
           }).pipe(
-            Command.match({
-              onSuccess: (result) =>
+            Command.map(
+              whenDone((result) =>
                 TargetEditorMessage.SucceededApply({ toast: appliedToast(result) }),
-              onFailure: failed,
-            }),
+              ),
+            ),
           ),
         ),
       SucceededApply: ({ toast }) => $.run(Notify.make(toast)).emit(TargetEditorEvents.Closed()),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
       Closed: () => $.emit(TargetEditorEvents.Closed()),
     });
   },

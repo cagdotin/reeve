@@ -11,7 +11,7 @@ import { Notify } from "#toasts/services/Notify";
 import { book, pane, payee } from "#testing/fixtures";
 import type { RuleDraft } from "../draft.ts";
 import { draftForPayee } from "../draft.ts";
-import { ApplyRules, CreateRule, UpdateRule } from "#api/operations";
+import { ApplyRules, TryCreateRule, TryUpdateRule } from "#api/operations";
 import { RuleEditor } from "./RuleEditor.ts";
 
 const FOOD = {
@@ -131,7 +131,7 @@ describe("RuleEditor", () => {
         .click(button("Save rule"))
         .sent(Pane, PaneMessage.StartedSave())
         .expectExact(
-          CreateRule.make({
+          TryCreateRule.make({
             params: { book: "b1" },
             payload: {
               stage: "default",
@@ -142,7 +142,7 @@ describe("RuleEditor", () => {
             },
           }),
         )
-        .resolve(CreateRule, saved(["t1"]))
+        .resolve(TryCreateRule, saved(["t1"]))
         .expectExact(Notify.make({ title: "Set Food on 1 transaction", type: "success" }))
         .resolve(Notify, Component.noop)
         .sent(Pane, PaneMessage.SucceededSave());
@@ -155,7 +155,7 @@ describe("RuleEditor", () => {
       scene
         .click(button("Save and apply"))
         .sent(Pane, PaneMessage.StartedSave())
-        .resolve(CreateRule, saved([]))
+        .resolve(TryCreateRule, saved([]))
         .resolve(ApplyRules, { updated: [], deleted: ["t1"] })
         .expectExact(Notify.make({ title: "Applied the rule to 1 transaction", type: "success" }))
         .resolve(Notify, Component.noop)
@@ -175,8 +175,8 @@ describe("RuleEditor", () => {
       scene
         .click(button("Delete 3 transactions"))
         .sent(Pane, PaneMessage.StartedSave())
-        .expectExact(CreateRule)
-        .fail(CreateRule, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
+        .expectExact(TryCreateRule)
+        .fail(TryCreateRule, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
         .sent(Pane, PaneMessage.FailedSave({ message: "Can't reach reeve" }));
     }),
   );
@@ -197,8 +197,8 @@ describe("RuleEditor", () => {
       scene
         .click(button("Save rule"))
         .sent(Pane, PaneMessage.StartedSave())
-        .expectExact(UpdateRule)
-        .resolve(UpdateRule, saved([]))
+        .expectExact(TryUpdateRule)
+        .resolve(TryUpdateRule, saved([]))
         .sent(Pane, PaneMessage.SucceededSave());
     }),
   );

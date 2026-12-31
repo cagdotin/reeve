@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -9,11 +10,9 @@ import { Label, LabeledField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
 import { Navigation } from "#navigation";
-import { notifyFailure } from "#toasts/services/Notify";
 import { CreateAccount } from "#api/operations";
 
 const TYPES = [
@@ -33,7 +32,6 @@ const AccountDialogMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Closed: {},
   SucceededCreateAccount: { account: Schema.String },
-  FailedCreateAccount: FailureSchema.fields,
 });
 
 export const AccountDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -74,11 +72,9 @@ export const AccountDialog = Html.component({
                 date: today(),
               }),
             ).pipe(
-              Command.match({
-                onSuccess: ({ id }) => AccountDialogMessage.SucceededCreateAccount({ account: id }),
-                onFailure: (problem) =>
-                  AccountDialogMessage.FailedCreateAccount(describeFailure(problem)),
-              }),
+              Command.map(
+                whenDone(({ id }) => AccountDialogMessage.SucceededCreateAccount({ account: id })),
+              ),
             ),
           );
     },
@@ -87,7 +83,6 @@ export const AccountDialog = Html.component({
       $.set(BLANK)
         .emit(AccountDialogEvents.Closed())
         .run(Navigation.Register.push({ params: { account } }).pipe(Command.asNoop)),
-    FailedCreateAccount: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const unreadable =

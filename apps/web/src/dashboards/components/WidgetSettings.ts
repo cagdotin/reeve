@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { Widget, WidgetConfig } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -8,9 +9,7 @@ import { LabeledField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { TextArea } from "@reeve/ui/textarea";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { UpdateWidget } from "#api/operations";
 import {
   ALIGNMENTS,
@@ -31,7 +30,6 @@ const WidgetSettingsMessage = UiSchema.TaggedEnum({
   PickedAlign: { align: Schema.String },
   Submitted: {},
   Closed: {},
-  FailedUpdateWidget: FailureSchema.fields,
 });
 
 export const WidgetSettingsEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -70,17 +68,10 @@ export const WidgetSettings = Html.component({
         UpdateWidget.make({
           params: { book: $.reads.book.id, id: widget.id },
           payload: { config: configFrom(config, specOf(widget.type), $.model) },
-        }).pipe(
-          Command.match({
-            onSuccess: () => WidgetSettingsMessage.Closed(),
-            onFailure: (problem) =>
-              WidgetSettingsMessage.FailedUpdateWidget(describeFailure(problem)),
-          }),
-        ),
+        }).pipe(Command.map(whenDone(() => WidgetSettingsMessage.Closed()))),
       );
     },
     Closed: ($) => $.emit(WidgetSettingsEvents.Closed()),
-    FailedUpdateWidget: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, draft) => {
     const { open, usualTitle, widget } = h.props;

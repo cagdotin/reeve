@@ -1,19 +1,18 @@
+import { whenDone } from "#api/operation";
 import { BookInfo } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
 import { Button } from "@reeve/ui/button";
 import { AlertDialog } from "@reeve/ui/dialog";
 import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { BookDialog } from "#books/components/BookDialog";
 import { OpenBook } from "#books/components/OpenBook";
 import { DeleteBook, ListBooks, SetDefaultBook } from "#api/operations";
 import { SwitchBook } from "#books/services/SwitchBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { Group, Groups } from "./layout.ts";
 
 const LANDS_ON = "/budget";
@@ -26,7 +25,6 @@ const BooksSettingsMessage = UiSchema.TaggedEnum({
   ClosedDelete: {},
   ClickedNew: {},
   ClosedNew: {},
-  FailedWrite: FailureSchema.fields,
 });
 
 const BooksSettingsDefinition = Html.component({
@@ -67,33 +65,22 @@ const bookRow = BooksSettingsDefinition.fragment((h, book: BookInfo) => {
     );
 });
 
-const failed = (problem: { readonly message: string }) =>
-  BooksSettingsMessage.FailedWrite(describeFailure(problem));
-
 export const BooksSettings = BooksSettingsDefinition.make({
   init: () => ({ creating: false, confirming: false, deleting: null }),
   update: {
     ClickedOpen: ($, { book }) => $.run(SwitchBook.make({ book, to: LANDS_ON })),
     ClickedDefault: ($, { book }) =>
-      $.run(
-        SetDefaultBook.make({ params: { id: book } }).pipe(
-          Command.match({ onSuccess: () => Component.noop, onFailure: failed }),
-        ),
-      ),
+      $.run(SetDefaultBook.make({ params: { id: book } }).pipe(Command.asNoop)),
     ClickedDelete: ($, { book }) => $.evolve({ confirming: true, deleting: book }),
     ConfirmedDelete: ($, { book }) =>
       $.run(
         DeleteBook.make({ params: { id: book } }).pipe(
-          Command.match({
-            onSuccess: () => BooksSettingsMessage.ClosedDelete(),
-            onFailure: failed,
-          }),
+          Command.map(whenDone(() => BooksSettingsMessage.ClosedDelete())),
         ),
       ),
     ClosedDelete: ($) => $.evolve({ confirming: false }),
     ClickedNew: ($) => $.evolve({ creating: true }),
     ClosedNew: ($) => $.evolve({ creating: false }),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { confirming, creating, deleting }) => {
     const books = AsyncResult.getOrElse(h.queries.books, () => []);

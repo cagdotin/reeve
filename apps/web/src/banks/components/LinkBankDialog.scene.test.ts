@@ -1,12 +1,10 @@
 import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { ReturnFocus } from "@reeve/ui/return-focus";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
-import { Notify } from "#toasts/services/Notify";
 import { approving, choosing, mapping } from "../linking.ts";
 import type { LinkStep } from "../linking.ts";
 import { BeginBankLink, CompleteBankLink } from "#api/operations";
@@ -31,8 +29,6 @@ const opened = Effect.fnUntraced(function* opened(start: LinkStep) {
     })
     .expectMount(ReturnFocus({ open: true }));
 });
-
-const lost = new HttpApiClientError.HttpApiClientError({ kind: "TransportError" });
 
 describe("linking a bank", () => {
   it.effect("goes from the bank to its approval to its accounts in one dialog", () =>
@@ -66,14 +62,13 @@ describe("linking a bank", () => {
     }),
   );
 
-  it.effect("stays on the step and says why when the bank refuses", () =>
+  it.effect("stays on the step when the bank refuses", () =>
     Effect.gen(function* refuses() {
       const scene = yield* opened(approving("Erste Bank", "https://bank.test"));
       scene
         .type(HtmlLocator.label("Address you landed on"), "nonsense")
         .click(button("Continue"))
-        .fail(CompleteBankLink, lost)
-        .resolve(Notify, Component.noop)
+        .resolve(CompleteBankLink, Component.noop)
         .expect(dialog("Approve at Erste Bank"))
         .toExist();
     }),

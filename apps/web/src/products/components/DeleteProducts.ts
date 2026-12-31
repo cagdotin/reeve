@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -5,10 +6,8 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { isLoaded } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deleteConsequences, deleteFacts } from "../deletion.ts";
 import { ListAliases, ListItemCategories, ProductActivity } from "#api/operations";
 import { countOf, ProductRefsSchema } from "../request.ts";
@@ -18,7 +17,6 @@ const DeleteProductsMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
   SucceededDelete: {},
-  FailedDelete: FailureSchema.fields,
 });
 
 export const DeleteProductsEvents = UiSchema.TaggedEnum({ Closed: {}, Deleted: {} });
@@ -46,16 +44,10 @@ export const DeleteProductsDialog = Html.component({
         DeleteProducts.make({
           book: $.reads.book.id,
           ids: $.props.products.map(({ id }) => id),
-        }).pipe(
-          Command.match({
-            onSuccess: () => DeleteProductsMessage.SucceededDelete(),
-            onFailure: (problem) => DeleteProductsMessage.FailedDelete(describeFailure(problem)),
-          }),
-        ),
+        }).pipe(Command.map(whenDone(() => DeleteProductsMessage.SucceededDelete()))),
       ),
     Closed: ($) => $.emit(DeleteProductsEvents.Closed()),
     SucceededDelete: ($) => $.emit(DeleteProductsEvents.Deleted()),
-    FailedDelete: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { products } = h.props;

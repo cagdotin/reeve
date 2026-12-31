@@ -4,11 +4,10 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { AlertDialog } from "@reeve/ui/dialog";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deletionNotice } from "../deletion.ts";
 import { DeleteCustomReport, SavedReportUsage } from "#api/operations";
 
@@ -17,7 +16,7 @@ export const DeleteReportMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
   SucceededDelete: {},
-  FailedDelete: FailureSchema.fields,
+  FailedDelete: {},
 });
 
 export const DeleteReportEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -54,16 +53,18 @@ export const DeleteReportDialog = Html.component({
               params: { book: $.reads.book.id, id: $.props.report.id },
               payload: { expectedPlacementIds: usage.placements.map(({ id }) => id) },
             }).pipe(
-              Command.match({
-                onSuccess: () => DeleteReportMessage.SucceededDelete(),
-                onFailure: (problem) => DeleteReportMessage.FailedDelete(describeFailure(problem)),
-              }),
+              Command.map(
+                whenDone(
+                  () => DeleteReportMessage.SucceededDelete(),
+                  () => DeleteReportMessage.FailedDelete(),
+                ),
+              ),
             ),
           );
     },
     Closed: ($) => $.emit(DeleteReportEvents.Closed()),
     SucceededDelete: ($) => $.emit(DeleteReportEvents.Closed()).run(goToRoute(AppRoute.Reports())),
-    FailedDelete: ($, problem) => $.evolve({ failed: true }).run(notifyFailure(problem)),
+    FailedDelete: ($) => $.evolve({ failed: true }),
   },
   view: (h, model) => {
     const { open, report } = h.props;

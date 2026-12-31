@@ -1,6 +1,7 @@
+import { whenDone } from "#api/operation";
 import { Tag } from "@reeve/contract/catalog";
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
 import { Button } from "@reeve/ui/button";
@@ -10,12 +11,10 @@ import { Icon } from "@reeve/ui/icon";
 import { Plus, Search, Sparkles, Trash2 } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { TableEmpty } from "#components/table";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import { DeleteTags, DiscoverTags, ListTags } from "#api/operations";
 import { matchingTags } from "../tags.ts";
 import { ReportSelector } from "./ReportSelector.ts";
@@ -30,11 +29,7 @@ const TagsMessage = UiSchema.TaggedEnum({
   ClickedDiscover: {},
   ClickedDelete: {},
   SucceededDelete: {},
-  FailedWrite: FailureSchema.fields,
 });
-
-const failed = (problem: { readonly message: string }) =>
-  TagsMessage.FailedWrite(describeFailure(problem));
 
 export const TagsPage = Html.component({
   name: "TagsPage",
@@ -62,22 +57,14 @@ export const TagsPage = Html.component({
     ClickedNew: ($) => $.set({ ...$.model, editing: true, tag: null }),
     ClosedDialog: ($) => $.evolve({ editing: false }),
     ClickedDiscover: ($) =>
-      $.run(
-        DiscoverTags.make({ params: { book: $.reads.book.id } }).pipe(
-          Command.match({ onSuccess: () => Component.noop, onFailure: failed }),
-        ),
-      ),
+      $.run(DiscoverTags.make({ params: { book: $.reads.book.id } }).pipe(Command.asNoop)),
     ClickedDelete: ($) =>
       $.run(
         DeleteTags.make(writeTo($.reads.book, { ids: $.model.chosen })).pipe(
-          Command.match({
-            onSuccess: () => TagsMessage.SucceededDelete(),
-            onFailure: failed,
-          }),
+          Command.map(whenDone(() => TagsMessage.SucceededDelete())),
         ),
       ),
     SucceededDelete: ($) => $.evolve({ chosen: [] }),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { chosen, editing, query, tag: edited }) => {
     const { tags } = h.queries;

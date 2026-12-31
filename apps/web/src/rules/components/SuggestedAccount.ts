@@ -1,26 +1,17 @@
 import { AccountSuggestion } from "@reeve/contract/catalog";
 import { Match, Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
-import { notifyFailure } from "#toasts/services/Notify";
 import { AcceptAccountSuggestion, DismissAccountSuggestion } from "#api/operations";
 
 const SuggestedAccountMessage = UiSchema.TaggedEnum({
   ClickedDismiss: {},
   ClickedAccept: {},
-  FailedChange: FailureSchema.fields,
 });
-
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    SuggestedAccountMessage.FailedChange(describeFailure(problem)),
-};
 
 const offerOf = (suggestion: AccountSuggestion) => {
   const lines = plural(suggestion.lines, "line");
@@ -50,10 +41,8 @@ export const SuggestedAccount = Html.component({
     const { accountNumber } = $.props.suggestion;
     const input = writeTo($.reads.book, { accountNumber });
     return SuggestedAccountMessage.match(message, {
-      ClickedDismiss: () =>
-        $.run(DismissAccountSuggestion.make(input).pipe(Command.match(reported))),
-      ClickedAccept: () => $.run(AcceptAccountSuggestion.make(input).pipe(Command.match(reported))),
-      FailedChange: (problem) => $.run(notifyFailure(problem)),
+      ClickedDismiss: () => $.run(DismissAccountSuggestion.make(input).pipe(Command.asNoop)),
+      ClickedAccept: () => $.run(AcceptAccountSuggestion.make(input).pipe(Command.asNoop)),
     });
   },
   view: (h) => {

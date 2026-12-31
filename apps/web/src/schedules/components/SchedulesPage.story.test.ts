@@ -1,13 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { book, discovered, pane, scheduleActivity } from "#testing/fixtures";
-import { Notify } from "#toasts/services/Notify";
 import { draftOf } from "../draft.ts";
 import { schedulePane, ScheduleRequestSchema } from "../request.ts";
 import { PostSchedule } from "#api/operations";
@@ -86,7 +84,7 @@ describe("the Schedules page", () => {
     }),
   );
 
-  it.effect("posts on its date or today, and says when that fails", () =>
+  it.effect("posts on its date or today", () =>
     Effect.gen(function* posts() {
       const story = yield* page;
       story
@@ -94,9 +92,7 @@ describe("the Schedules page", () => {
         .expectExact(
           PostSchedule.make({ params: { book: "b1", id: "Rent" }, payload: { today: true } }),
         )
-        .fail(PostSchedule, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
-        .expectExact(Notify.make({ title: "Can't reach reeve", type: "error" }))
-        .resolve(Notify, Component.noop);
+        .resolve(PostSchedule, Component.noop);
     }),
   );
 });

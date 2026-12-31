@@ -9,15 +9,12 @@ import { Icon } from "@reeve/ui/icon";
 import { ExternalLink, Sparkles } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
 import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { FilterBar, FilterChip, TableEmpty, TableHeader, TableRow } from "#components/table";
 import { AppRoute } from "#routes";
 import { isLoaded } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import { groupLines, matchesLine } from "../lines.ts";
 import type { LineGroup } from "../lines.ts";
 import { AssignProduct, ListUnassignedLines } from "#api/operations";
@@ -50,7 +47,6 @@ const UnassignedMessage = UiSchema.TaggedEnum({
   UpdatedQuery: { query: Schema.String },
   ClickedMore: {},
   ClickedAssign: { line: Schema.String, product: Schema.String, remember: Schema.Boolean },
-  FailedAssign: FailureSchema.fields,
   ClearedNamed: {},
   ClickedLeave: {},
 });
@@ -169,9 +165,8 @@ export const UnassignedLines = UnassignedDefinition.make({
         AssignProduct.make({
           params: { book: $.reads.book.id, line },
           payload: { productId: product, remember, applyToSimilar: true },
-        }).pipe(Command.match(reported(UnassignedMessage.FailedAssign))),
+        }).pipe(Command.asNoop),
       ),
-    FailedAssign: ($, problem) => $.run(notifyFailure(problem)),
     ClearedNamed: ($) => $.emit(UnassignedLinesEvents.ClearedNamed()),
     ClickedLeave: ($) => $.emit(UnassignedLinesEvents.Left()),
   },

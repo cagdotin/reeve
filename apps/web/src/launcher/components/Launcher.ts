@@ -1,6 +1,6 @@
 import { Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { CommandDialog } from "@reeve/ui/command-dialog";
@@ -18,7 +18,6 @@ import {
   Undo,
 } from "#api/operations";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { SwitchBook } from "#books/services/SwitchBook";
 import { DOCS } from "#docs/doc-list";
@@ -27,7 +26,6 @@ import { SavePreference } from "#preferences/services/SavePreference";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
 import { Trail } from "#shell/components/Trail";
 import { Theme, ThemeMessage } from "#theme/components/Theme";
-import { notifyFailure } from "#toasts/services/Notify";
 import { launcherPages, topActions } from "../actions.ts";
 import type { LauncherSources } from "../actions.ts";
 import {
@@ -60,7 +58,6 @@ const LauncherMessage = UiSchema.TaggedEnum({
   SteppedBack: {},
   RequestedClose: { byEscape: Schema.Boolean },
   PressedLauncherKey: {},
-  FailedStep: FailureSchema.fields,
 });
 
 const TOP = { page: null, query: "", active: 0, byKeyboard: false } as const;
@@ -152,18 +149,13 @@ export const Launcher = Html.component({
         .run(SavePreference.make({ name: "launcherRecent", value: writeRecent(recent) }))
         .send(Overlays, OverlaysMessage.ClosedOverlay());
       const params = { book: $.reads.book.id };
-      const reported = {
-        onSuccess: () => Component.noop,
-        onFailure: (problem: { readonly message: string }) =>
-          LauncherMessage.FailedStep(describeFailure(problem)),
-      };
 
       return Match.value(deed).pipe(
         Match.discriminatorsExhaustive("kind")({
           go: ({ to }) => done.run(goTo(to)),
           book: ({ book }) => done.run(SwitchBook.make({ book })),
-          undo: () => done.run(Undo.make({ params }).pipe(Command.match(reported))),
-          redo: () => done.run(Redo.make({ params }).pipe(Command.match(reported))),
+          undo: () => done.run(Undo.make({ params }).pipe(Command.asNoop)),
+          redo: () => done.run(Redo.make({ params }).pipe(Command.asNoop)),
           theme: () =>
             done.send(
               Theme,
@@ -192,7 +184,6 @@ export const Launcher = Html.component({
         open
           ? closed()
           : $.evolve(TOP).send(Overlays, OverlaysMessage.RequestedOverlay({ overlay: "launcher" })),
-      FailedStep: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, model) => {

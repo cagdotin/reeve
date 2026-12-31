@@ -11,7 +11,6 @@ import { Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { rescoped, scopeAt, scopedAccount, scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import {
@@ -32,7 +31,6 @@ import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
-import { notifyFailure } from "#toasts/services/Notify";
 import { draftOf } from "../draft.ts";
 import { openedFields } from "../form.ts";
 import type { ScheduleDraft } from "../form.ts";
@@ -84,14 +82,7 @@ export const SchedulesPageMessage = UiSchema.TaggedEnum({
   ClickedRestore: {},
   ClickedAllAccounts: {},
   RequestedAction: { id: Schema.String, action: RowActionSchema },
-  FailedAction: FailureSchema.fields,
 });
-
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    SchedulesPageMessage.FailedAction(describeFailure(problem)),
-};
 
 export const SchedulesPageDefinition = Html.component({
   name: "SchedulesPage",
@@ -298,18 +289,14 @@ export const SchedulesPageNoDeps = SchedulesPageDefinition.make({
       RequestedAction: ({ action, id }) => {
         const params = { book: book.id, id };
         return {
-          post: () =>
-            $.run(PostSchedule.make({ params, payload: {} }).pipe(Command.match(reported))),
+          post: () => $.run(PostSchedule.make({ params, payload: {} }).pipe(Command.asNoop)),
           postToday: () =>
-            $.run(
-              PostSchedule.make({ params, payload: { today: true } }).pipe(Command.match(reported)),
-            ),
-          skip: () => $.run(SkipScheduleDate.make({ params }).pipe(Command.match(reported))),
-          complete: () => $.run(CompleteSchedule.make({ params }).pipe(Command.match(reported))),
-          restore: () => $.run(RestoreSchedule.make({ params }).pipe(Command.match(reported))),
+            $.run(PostSchedule.make({ params, payload: { today: true } }).pipe(Command.asNoop)),
+          skip: () => $.run(SkipScheduleDate.make({ params }).pipe(Command.asNoop)),
+          complete: () => $.run(CompleteSchedule.make({ params }).pipe(Command.asNoop)),
+          restore: () => $.run(RestoreSchedule.make({ params }).pipe(Command.asNoop)),
         }[action]();
       },
-      FailedAction: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, model) => {

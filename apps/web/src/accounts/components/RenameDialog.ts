@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -5,16 +6,13 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { UpdateAccount } from "#api/operations";
 
 const RenameDialogMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
   Submitted: {},
   Closed: {},
-  FailedRename: FailureSchema.fields,
 });
 
 export const RenameDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -38,16 +36,10 @@ export const RenameDialog = Html.component({
             UpdateAccount.make({
               params: { book: $.reads.book.id, id: $.props.account.id },
               payload: { name },
-            }).pipe(
-              Command.match({
-                onSuccess: () => RenameDialogMessage.Closed(),
-                onFailure: (problem) => RenameDialogMessage.FailedRename(describeFailure(problem)),
-              }),
-            ),
+            }).pipe(Command.map(whenDone(() => RenameDialogMessage.Closed()))),
           );
     },
     Closed: ($) => $.emit(RenameDialogEvents.Closed()),
-    FailedRename: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { name }) =>
     Dialog(h, {

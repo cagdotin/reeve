@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { Payee, PayeeActivity } from "@reeve/contract";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -8,11 +9,9 @@ import { Label } from "@reeve/ui/field";
 import { Picker } from "@reeve/ui/picker";
 import { RadioGroup } from "@reeve/ui/radio-group";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { Pane, PaneMessage } from "#pane/components/Pane";
-import { notifyFailure } from "#toasts/services/Notify";
 import { MergePayees } from "#api/operations";
 import { FollowImports } from "./FollowImports.ts";
 
@@ -22,7 +21,6 @@ const MergeDialogMessage = UiSchema.TaggedEnum({
   ToggledFollow: { follow: Schema.Boolean },
   ClickedMerge: { target: Schema.String },
   Closed: {},
-  FailedMerge: FailureSchema.fields,
 });
 
 const countIn = (everyone: readonly Payee[]) => {
@@ -62,15 +60,9 @@ export const MergeDialog = Html.component({
             merge: $.props.payees.flatMap(({ id }) => (id === target ? [] : [id])),
             renameImports: $.model.follow,
           }),
-        ).pipe(
-          Command.match({
-            onSuccess: () => MergeDialogMessage.Closed(),
-            onFailure: (problem) => MergeDialogMessage.FailedMerge(describeFailure(problem)),
-          }),
-        ),
+        ).pipe(Command.map(whenDone(() => MergeDialogMessage.Closed()))),
       ),
     Closed: ($) => $.send(Pane, PaneMessage.RequestedClose()),
-    FailedMerge: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { everyone, payees } = h.props;

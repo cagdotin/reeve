@@ -147,7 +147,7 @@ MCP at `/mcp` and the built web app, with OpenAPI at `/api/openapi.json`.
 The catalog already says each operation's method, path and the split of its input, so the web app
 never repeats them.
 
-- Call an operation in `apps/web` only through `ReeveClient` (`api/services/ReeveClient.ts`), the client the contract's `Api` gives. A read is a `UiHttpApi.QueryService` in the slice's `queries/`, a write a `UiHttpApi.CommandService` in its `services/`, one operation to a file. Never fetch a route by hand, and never fetch in a component.
+- Call an operation in `apps/web` only through `ReeveClient` (`api/services/ReeveClient.ts`), the client the contract's `Api` gives. A read or a write is one line of `api/operations.ts`. Never fetch a route by hand, and never fetch in a component.
 - Tag every read of a book with `BookData` (`api/book-data.ts`). A write names `invalidates: refreshesBook`.
 - The change feed (`/api/events`) sends `{ book }` after each write and a `ping` every 25 s; `connection/` refreshes that book's queries, and every query after a reconnect. So a change
   from anywhere, undo from the CLI included, refreshes every view of that book and no other.

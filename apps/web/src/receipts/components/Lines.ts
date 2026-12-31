@@ -3,10 +3,7 @@ import { ItemCategory, Receipt } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { movedIds } from "../live-line.ts";
 import { DeleteLines, ReorderLines } from "#api/operations";
 import { LineRow } from "./LineRow.ts";
@@ -16,14 +13,11 @@ const LinesMessage = UiSchema.TaggedEnum({
   Retotaled: { line: Schema.String, total: Schema.NullOr(Schema.Finite) },
   Moved: { line: Schema.String, by: Schema.Literals([-1, 1]) },
   Deleted: { line: Schema.String },
-  FailedWrite: FailureSchema.fields,
 });
 
 export const LinesEvents = UiSchema.TaggedEnum({
   Retotaled: { line: Schema.String, total: Schema.NullOr(Schema.Finite) },
 });
-
-const failed = Command.match(reported(LinesMessage.FailedWrite));
 
 export const Lines = Html.component({
   name: "Lines",
@@ -49,11 +43,10 @@ export const Lines = Html.component({
           line,
           by,
         );
-        return $.run(ReorderLines.make({ params, payload: { ids } }).pipe(failed));
+        return $.run(ReorderLines.make({ params, payload: { ids } }).pipe(Command.asNoop));
       },
       Deleted: ({ line }) =>
-        $.run(DeleteLines.make({ params, payload: { ids: [line] } }).pipe(failed)),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
+        $.run(DeleteLines.make({ params, payload: { ids: [line] } }).pipe(Command.asNoop)),
     });
   },
   view: (h) => {

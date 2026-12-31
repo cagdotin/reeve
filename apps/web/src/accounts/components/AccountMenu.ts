@@ -1,15 +1,13 @@
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Ellipsis } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { ImportDialog } from "#register/components/ImportDialog";
-import { notifyFailure } from "#toasts/services/Notify";
 import { AccountActionSchema, accountMenu } from "../account-menu.ts";
 import { ExportTransactions } from "../services/ExportTransactions.ts";
 import { ReopenAccount, UpdateAccount } from "#api/operations";
@@ -20,16 +18,9 @@ import { RenameDialog } from "./RenameDialog.ts";
 const AccountMenuMessage = UiSchema.TaggedEnum({
   PickedAction: { action: AccountActionSchema },
   ClosedDialog: {},
-  FailedChange: FailureSchema.fields,
 });
 
 const isAction = Schema.is(AccountActionSchema);
-
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    AccountMenuMessage.FailedChange(describeFailure(problem)),
-};
 
 const DIALOGS = {
   import: ImportDialog,
@@ -58,12 +49,12 @@ export const AccountMenu = Html.component({
       const { account } = $.props;
       const params = { book: $.reads.book.id, id: account.id };
       if (action === "reopen") {
-        return $.run(ReopenAccount.make({ params }).pipe(Command.match(reported)));
+        return $.run(ReopenAccount.make({ params }).pipe(Command.asNoop));
       }
       if (action === "move") {
         return $.run(
           UpdateAccount.make({ params, payload: { onBudget: !account.onBudget } }).pipe(
-            Command.match(reported),
+            Command.asNoop,
           ),
         );
       }
@@ -74,12 +65,11 @@ export const AccountMenu = Html.component({
               book: params.book,
               account: account.id,
               name: account.name,
-            }).pipe(Command.match(reported)),
+            }).pipe(Command.asNoop),
           )
         : $.evolve({ dialog: action, open: true, opened: (opened) => opened + 1 });
     },
     ClosedDialog: ($) => $.evolve({ open: false }),
-    FailedChange: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { dialog, open, opened }) => {
     const { account } = h.props;

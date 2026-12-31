@@ -6,10 +6,8 @@ import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { Switch } from "@reeve/ui/switch";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { UpdateBook } from "#api/operations";
-import { notifyFailure } from "#toasts/services/Notify";
 import {
   BUDGET_TYPES,
   changeOf,
@@ -30,9 +28,7 @@ const GeneralSettingsMessage = UiSchema.TaggedEnum({
   ChangedSetting: { change: SettingsChangeSchema },
   UpdatedText: { setting: TextSettingSchema, text: Schema.String },
   LeftText: { setting: TextSettingSchema },
-  SucceededText: { setting: TextSettingSchema },
-  FailedText: { setting: TextSettingSchema, ...FailureSchema.fields },
-  FailedSetting: FailureSchema.fields,
+  SettledText: { setting: TextSettingSchema, saved: Schema.Boolean },
 });
 
 const changed = (change: SettingsChange) => GeneralSettingsMessage.ChangedSetting({ change });
@@ -62,15 +58,7 @@ export const GeneralSettings = GeneralSettingsDefinition.make({
   init: () => ({ name: null, currency: null, categoryDepth: null }),
   update: {
     ChangedSetting: ($, { change }) =>
-      $.run(
-        UpdateBook.make(writeTo($.reads.book, change)).pipe(
-          Command.match({
-            onSuccess: () => Component.noop,
-            onFailure: (problem) => GeneralSettingsMessage.FailedSetting(describeFailure(problem)),
-          }),
-        ),
-      ),
-    FailedSetting: ($, problem) => $.run(notifyFailure(problem)),
+      $.run(UpdateBook.make(writeTo($.reads.book, change)).pipe(Command.asNoop)),
     UpdatedText: ($, { setting, text }) => $.evolve({ [setting]: text }),
     LeftText: ($, { setting }) => {
       const text = $.model[setting];
@@ -81,20 +69,17 @@ export const GeneralSettings = GeneralSettingsDefinition.make({
       if (typed.kind === "save") {
         return $.run(
           UpdateBook.make(writeTo($.reads.book, typed.change)).pipe(
-            Command.match({
-              onSuccess: () => GeneralSettingsMessage.SucceededText({ setting }),
-              onFailure: (problem) =>
-                GeneralSettingsMessage.FailedText({ setting, ...describeFailure(problem) }),
-            }),
+            Command.map((done) =>
+              GeneralSettingsMessage.SettledText({ setting, saved: !Component.isNoop(done) }),
+            ),
             Command.afterRefetch("5 seconds"),
           ),
         );
       }
       return typed.kind === "reset" ? $.evolve({ [setting]: null }) : $.model;
     },
-    SucceededText: ($, { setting }) => $.evolve({ [setting]: null }),
-    FailedText: ($, { setting, ...failure }) =>
-      (resetsOnFailure(setting) ? $.evolve({ [setting]: null }) : $).run(notifyFailure(failure)),
+    SettledText: ($, { saved, setting }) =>
+      saved || resetsOnFailure(setting) ? $.evolve({ [setting]: null }) : $.model,
   },
   view: (h, model) => {
     const { file, settings } = h.reads.book;

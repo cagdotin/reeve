@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -6,12 +7,10 @@ import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { UNIT_LABELS } from "#receipts/measures";
 import { AppRoute } from "#routes";
-import { notifyFailure } from "#toasts/services/Notify";
 import { ALL_PRODUCTS } from "../products.ts";
 import { ListProducts, MergeProducts } from "#api/operations";
 import { ProductRefsSchema } from "../request.ts";
@@ -22,7 +21,6 @@ const MergeProductsMessage = UiSchema.TaggedEnum({
   ClickedMerge: {},
   Closed: {},
   SucceededMerge: { product: Schema.String },
-  FailedMerge: FailureSchema.fields,
 });
 
 export const MergeProductsEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -60,10 +58,9 @@ export const MergeProductsDialog = Html.component({
                 merge: $.props.products.flatMap(({ id }) => (id === target ? [] : [id])),
               }),
             ).pipe(
-              Command.match({
-                onSuccess: ({ id }) => MergeProductsMessage.SucceededMerge({ product: id }),
-                onFailure: (problem) => MergeProductsMessage.FailedMerge(describeFailure(problem)),
-              }),
+              Command.map(
+                whenDone(({ id }) => MergeProductsMessage.SucceededMerge({ product: id })),
+              ),
             ),
           );
     },
@@ -72,7 +69,6 @@ export const MergeProductsDialog = Html.component({
       $.emit(MergeProductsEvents.Closed()).run(
         goToRoute(AppRoute.Product({ params: { product } })),
       ),
-    FailedMerge: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { target }) => {
     const { products } = h.props;

@@ -17,6 +17,7 @@ import { ChoiceSelect } from "@reeve/ui/select";
 import { Spinner } from "@reeve/ui/spinner";
 import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { Money } from "#books/components/Money";
@@ -211,14 +212,14 @@ export const ImportDialog = ImportDialogDefinition.make({
                   rows: rowsToImport(preview, skipped),
                 }),
               ).pipe(
-                Command.match({
-                  onSuccess: ({ added, updated }) =>
+                Command.map(
+                  whenDone(({ added, updated }) =>
                     ImportDialogMessage.SucceededImport({
                       added: added.length,
                       updated: updated.length,
                     }),
-                  onFailure: failed,
-                }),
+                  ),
+                ),
               ),
             );
       },

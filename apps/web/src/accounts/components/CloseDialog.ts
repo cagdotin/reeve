@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -8,12 +9,10 @@ import { Dialog } from "@reeve/ui/dialog";
 import { LabeledField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { CategorySelect } from "#categories/components/CategorySelect";
 import { CloseAccount, ListAccounts, ListCategories } from "#api/operations";
 import { Money } from "#books/components/Money";
-import { notifyFailure } from "#toasts/services/Notify";
 
 const DestinationSchema = UiSchema.TaggedEnum({
   Account: { id: Schema.String },
@@ -25,7 +24,6 @@ const CloseDialogMessage = UiSchema.TaggedEnum({
   PickedCategory: { category: Schema.NullOr(Schema.String) },
   ClickedClose: {},
   Closed: {},
-  FailedClose: FailureSchema.fields,
 });
 
 export const CloseDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -71,16 +69,10 @@ export const CloseDialog = Html.component({
         CloseAccount.make({
           params: { book: $.reads.book.id, id: $.props.account.id },
           payload,
-        }).pipe(
-          Command.match({
-            onSuccess: () => CloseDialogMessage.Closed(),
-            onFailure: (problem) => CloseDialogMessage.FailedClose(describeFailure(problem)),
-          }),
-        ),
+        }).pipe(Command.map(whenDone(() => CloseDialogMessage.Closed()))),
       );
     },
     Closed: ($) => $.emit(CloseDialogEvents.Closed()),
-    FailedClose: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { destination }) => {
     const { account } = h.props;

@@ -1,55 +1,4 @@
-import { Api } from "@reeve/contract/api";
-import type { Layer, Schema } from "effect";
-import type { Command, Query } from "effect/ui";
-import { UiHttpApi } from "effect/ui";
-import { BookData, FRESH, refreshesBook } from "./book-data.ts";
-import { ReeveClient } from "./services/ReeveClient.ts";
-
-type Groups = (typeof Api)["groups"][keyof (typeof Api)["groups"]];
-type Name = UiHttpApi.Supported<Groups, "operations">;
-type Endpoint<E extends Name> = UiHttpApi.Endpoint<Groups, "operations", E>;
-type Input<E extends Name> = Schema.Struct<UiHttpApi.ArgsFields<Endpoint<E>>>;
-type Success<E extends Name> = Schema.Codec<UiHttpApi.Success<Endpoint<E>>>;
-type Failure<E extends Name> = Schema.Codec<UiHttpApi.Error<Endpoint<E>>>;
-
-interface Operation<E extends Name> {
-  readonly operation: E;
-}
-
-interface Live<Self> {
-  readonly layer: Layer.Layer<Self, never, ReeveClient>;
-}
-
-type Read<E extends Name> = Query.Service<Operation<E>, E, Input<E>, Success<E>, Failure<E>>;
-type Write<E extends Name> = Command.Service<
-  Operation<E>,
-  E,
-  Command.ArgsOf<Input<E>>,
-  Success<E>,
-  false,
-  Failure<E>
->;
-
-const target = { api: Api, client: ReeveClient, group: "operations" } as const;
-
-function read<const E extends Name>(endpoint: E): Read<E> & Live<Operation<E>>;
-function read(endpoint: Name) {
-  return UiHttpApi.QueryService<Operation<Name>>()(endpoint, {
-    ...target,
-    endpoint,
-    staleTime: FRESH,
-    tags: [BookData],
-  });
-}
-
-function write<const E extends Name>(endpoint: E): Write<E> & Live<Operation<E>>;
-function write(endpoint: Name) {
-  return UiHttpApi.CommandService<Operation<Name>>()(endpoint, {
-    ...target,
-    endpoint,
-    invalidates: refreshesBook,
-  });
-}
+import { attempt, read, write } from "./operation.ts";
 
 export const AccountActivity = read("account_activity");
 export const AgeOfMoneyReport = read("age_of_money_report");
@@ -227,3 +176,15 @@ export const UpdateTag = write("update_tag");
 export const UpdateTransaction = write("update_transaction");
 export const UpdateTransactions = write("update_transactions");
 export const UpdateWidget = write("update_widget");
+
+export const TryApplyReceipt = attempt("apply_receipt_to_transaction");
+export const TryCreatePayee = attempt("create_payee");
+export const TryCreateRule = attempt("create_rule");
+export const TryCreateSchedule = attempt("create_schedule");
+export const TryCreateTransaction = attempt("create_transaction");
+export const TryMergePayees = attempt("merge_payees");
+export const TryUpdatePayee = attempt("update_payee");
+export const TryUpdateRule = attempt("update_rule");
+export const TryUpdateSchedule = attempt("update_schedule");
+export const TryUpdateTransaction = attempt("update_transaction");
+export const TryUpdateTransactions = attempt("update_transactions");

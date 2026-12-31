@@ -123,14 +123,20 @@ One operation, one line in `#api/operations`:
 ```ts
 export const PayeeActivity = read("payee_activity");
 export const UpdatePayee = write("update_payee");
+export const TryUpdatePayee = attempt("update_payee");
 ```
 
-The endpoint's name gives the input, the answer and the errors. `read` is fresh for a while and refreshes with the book; `write` refreshes the book. `app-layer.ts` provides them all. A read or write that must behave otherwise (`PreviewImport`, `ArrangeWidgets`, `ListBanks`) is a class of its own in its slice, with its own layer.
+The endpoint's name gives the input, the answer and the errors, and `app-layer.ts` provides them all.
+
+- `read` stays fresh for a while and refreshes with the book.
+- `write` refreshes the book and says its own failure in a toast. It answers what the operation answers, or `Component.noop` when it was refused.
+- `attempt` leaves the failure to the caller: `$.run` does not compile until `Command.match` has mapped it. Use it where the words belong beside a form, as in the pane.
+- A read or write that must behave otherwise (`PreviewImport`, `ArrangeWidgets`, `ListBanks`) is a class of its own in its slice, with its own layer. `orToast` gives a composed one a toast.
 
 - Declare a read under `queries:` with its `args`. `inBook(book, query)` builds a read's input, `writeTo(book, payload)` a write's; an operation with an `id` in its address spells out `params`.
 - The `BookData` tag is what makes a change from the CLI, an agent or undo appear by itself. A read of a book without it goes stale.
-- Run a write with `$.run(X.make(input).pipe(Command.match({ onSuccess, onFailure })))`. Map both outcomes to Messages. A success that changes nothing here is `() => Component.noop`.
-- A failure's Message holds `FailureSchema.fields` and is made with `describeFailure(problem)`, whose words are for a person; `notifyFailure` takes nothing else. In a pane send it to `FailedSave`; elsewhere run `notifyFailure(problem)`.
+- Run a write with `$.run(X.make(input).pipe(Command.asNoop))`, or with `Command.map(whenDone((done) => Message, () => Message))` to hear how it went; the second function, for a refusal, is optional.
+- An attempt's failure is described with `describeFailure(problem)`, whose words are for a person. In a pane send it to `FailedSave`.
 - `h.isRunning(X)` says a write is running, for a button's `loading`.
 - Components never fetch. The contract and server are not edited to suit a page: say what is missing.
 

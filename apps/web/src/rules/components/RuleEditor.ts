@@ -17,7 +17,8 @@ import { ChoiceSelect } from "@reeve/ui/select";
 import { ToggleGroup } from "@reeve/ui/toggle-group";
 import { scopeInput, scopePhrase, scopeSearch } from "#accounts/scope";
 import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { describeFailure } from "#api/failure";
+import { whenDone } from "#api/operation";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { added, changed, without } from "#components/keyed-rows";
@@ -27,13 +28,13 @@ import { PaneActions, PaneSection } from "#pane/form";
 import { AppRoute } from "#routes";
 import {
   ApplyRules,
-  CreateRule,
+  TryCreateRule,
   ListRules,
   ListSchedules,
   PreviewRule,
-  UpdateRule,
+  TryUpdateRule,
 } from "#api/operations";
-import { Notify, notifyFailure } from "#toasts/services/Notify";
+import { Notify } from "#toasts/services/Notify";
 import { choicesOf } from "../choices.ts";
 import { RuleDraftSchema, scheduleConditions } from "../draft.ts";
 import {
@@ -68,7 +69,6 @@ export const RuleEditorMessage = UiSchema.TaggedEnum({
   RequestedSave: {},
   SucceededSave: { saved: SavedRule },
   SucceededApply: { changed: Schema.Int },
-  FailedApply: FailureSchema.fields,
   AnnouncedSave: {},
   FailedSave: { message: Schema.String },
 });
@@ -157,8 +157,10 @@ const save = ($: Step, applying: boolean) => {
     .send(Pane, PaneMessage.StartedSave())
     .run(
       id === undefined
-        ? CreateRule.make(writeTo(book, payload)).pipe(Command.match(outcome))
-        : UpdateRule.make({ params: { book: book.id, id }, payload }).pipe(Command.match(outcome)),
+        ? TryCreateRule.make(writeTo(book, payload)).pipe(Command.match(outcome))
+        : TryUpdateRule.make({ params: { book: book.id, id }, payload }).pipe(
+            Command.match(outcome),
+          ),
     );
 };
 
@@ -219,11 +221,13 @@ export const RuleEditor = RuleEditorDefinition.make({
         if ($.model.applying) {
           return $.run(
             ApplyRules.make(writeTo($.reads.book, { rule: saved.id })).pipe(
-              Command.match({
-                onSuccess: ({ deleted, updated }) =>
-                  RuleEditorMessage.SucceededApply({ changed: updated.length + deleted.length }),
-                onFailure: (problem) => RuleEditorMessage.FailedApply(describeFailure(problem)),
-              }),
+              Command.map(
+                whenDone(
+                  ({ deleted, updated }) =>
+                    RuleEditorMessage.SucceededApply({ changed: updated.length + deleted.length }),
+                  () => RuleEditorMessage.AnnouncedSave(),
+                ),
+              ),
             ),
           );
         }
@@ -233,8 +237,6 @@ export const RuleEditor = RuleEditorDefinition.make({
       },
       SucceededApply: ({ changed: count }) =>
         announce($, `Applied the rule to ${transactions(count)}`),
-      FailedApply: (problem) =>
-        $.run(notifyFailure(problem).pipe(Command.as(RuleEditorMessage.AnnouncedSave()))),
       AnnouncedSave: () => $.send(Pane, PaneMessage.SucceededSave()),
       FailedSave: (problem) => $.send(Pane, PaneMessage.FailedSave(problem)),
     }),

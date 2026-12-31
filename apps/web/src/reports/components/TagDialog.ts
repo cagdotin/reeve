@@ -7,10 +7,9 @@ import { cn } from "@reeve/ui/cn";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
 import { Switch } from "@reeve/ui/switch";
+import { whenDone } from "#api/operation";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { CreateTag, UpdateTag } from "#api/operations";
 import { newTag, NO_COLOR, SWATCHES, tagChange, tagDraftOf, tagName } from "../tags.ts";
 
@@ -23,7 +22,6 @@ const TagDialogMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Closed: {},
   SucceededSave: {},
-  FailedSave: FailureSchema.fields,
 });
 
 export const TagDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
@@ -42,11 +40,7 @@ export const TagChip = <M>(
       `#${name}`,
     );
 
-const saved = {
-  onSuccess: () => TagDialogMessage.SucceededSave(),
-  onFailure: (problem: { readonly message: string }) =>
-    TagDialogMessage.FailedSave(describeFailure(problem)),
-};
+const saved = Command.map(whenDone(() => TagDialogMessage.SucceededSave()));
 
 export const TagDialog = Html.component({
   name: "TagDialog",
@@ -78,16 +72,15 @@ export const TagDialog = Html.component({
       }
       return $.run(
         tag === null
-          ? CreateTag.make(writeTo(book, newTag($.model))).pipe(Command.match(saved))
+          ? CreateTag.make(writeTo(book, newTag($.model))).pipe(saved)
           : UpdateTag.make({
               params: { book: book.id, id: tag.id },
               payload: tagChange(tag, $.model),
-            }).pipe(Command.match(saved)),
+            }).pipe(saved),
       );
     },
     Closed: ($) => $.emit(TagDialogEvents.Closed()),
     SucceededSave: ($) => $.emit(TagDialogEvents.Closed()),
-    FailedSave: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, draft) => {
     const { open, tag } = h.props;

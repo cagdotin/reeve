@@ -3,7 +3,7 @@ import { PayeeActivity } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
@@ -11,7 +11,6 @@ import { Merge, Plus, Trash2 } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { rescoped, scopeAt, scopeInput } from "#accounts/scope";
 import { inBook } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
@@ -25,7 +24,6 @@ import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { RuleEditor } from "#rules/components/RuleEditor";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import {
   attentionItems,
   DEFAULT_MONTHS,
@@ -75,18 +73,11 @@ export const PayeesPageMessage = UiSchema.TaggedEnum({
   ToggledPayee: { id: Schema.String },
   ClickedFavorite: { payee: PayeeActivity },
   ToggledLearn: { payee: Schema.String, learn: Schema.Boolean },
-  FailedUpdatePayee: FailureSchema.fields,
   CreatedPayee: { name: Schema.String },
 });
 
 const sinceOf = (months: number | null) =>
   months === null ? undefined : rangeStart(today(), months);
-
-const reported = {
-  onSuccess: () => Component.noop,
-  onFailure: (problem: { readonly message: string }) =>
-    PayeesPageMessage.FailedUpdatePayee(describeFailure(problem)),
-};
 
 const editing = (payee: PayeeActivity) =>
   PayeesPageMessage.RequestedPane({ request: PayeeRequestSchema.Editing({ payee }) });
@@ -179,16 +170,15 @@ export const PayeesPage = PayeesPageDefinition.make({
         UpdatePayee.make({
           params: { book: $.reads.book.id, id: payee.id },
           payload: { favorite: !payee.favorite },
-        }).pipe(Command.match(reported)),
+        }).pipe(Command.asNoop),
       ),
     ToggledLearn: ($, { learn, payee }) =>
       $.run(
         UpdatePayee.make({
           params: { book: $.reads.book.id, id: payee },
           payload: { learnCategories: learn },
-        }).pipe(Command.match(reported)),
+        }).pipe(Command.asNoop),
       ),
-    FailedUpdatePayee: ($, problem) => $.run(notifyFailure(problem)),
     CreatedPayee: ($, { name }) =>
       $.evolve({ months: null, filters: {}, query: name }).run(
         goToRoute(rescoped($.props.route, "all")),

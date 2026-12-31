@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { BankConnection } from "@reeve/contract/catalog";
 import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -10,9 +11,8 @@ import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { BankStatus, BeginBankLink, CompleteBankLink, ListAccounts } from "#api/operations";
 import { inBook, writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { describeFailure } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { COUNTRIES } from "../countries.ts";
 import {
   approving,
@@ -51,7 +51,6 @@ const LinkBankDialogMessage = UiSchema.TaggedEnum({
   SucceededComplete: { connection: BankConnection },
   ChangedChoice: { offer: Schema.String, choice: ChoiceSchema },
   SubmittedAccounts: { requests: Schema.Array(LinkRequestSchema) },
-  FailedStep: FailureSchema.fields,
   Closed: {},
 });
 
@@ -74,9 +73,6 @@ const LinkBankDialogDefinition = Html.component({
     status: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
   },
 });
-
-const failed = (problem: { readonly message: string }) =>
-  LinkBankDialogMessage.FailedStep(describeFailure(problem));
 
 const CLOSED: typeof LinkBankDialogMessage.Type = LinkBankDialogMessage.Closed();
 
@@ -218,10 +214,7 @@ export const LinkBankDialog = LinkBankDialogDefinition.make({
     ClickedBank: ($, { bank, country }) =>
       $.run(
         BeginBankLink.make(writeTo($.reads.book, { bank, country })).pipe(
-          Command.match({
-            onSuccess: ({ url }) => LinkBankDialogMessage.SucceededBegin({ bank, url }),
-            onFailure: failed,
-          }),
+          Command.map(whenDone(({ url }) => LinkBankDialogMessage.SucceededBegin({ bank, url }))),
         ),
       ),
     SucceededBegin: ($, { bank, url }) => $.set(approving(bank, url)),
@@ -233,10 +226,9 @@ export const LinkBankDialog = LinkBankDialogDefinition.make({
             CompleteBankLink.make(
               writeTo($.reads.book, { redirectUrl: $.model.address.trim() }),
             ).pipe(
-              Command.match({
-                onSuccess: (connection) => LinkBankDialogMessage.SucceededComplete({ connection }),
-                onFailure: failed,
-              }),
+              Command.map(
+                whenDone((connection) => LinkBankDialogMessage.SucceededComplete({ connection })),
+              ),
             ),
           )
         : $.model,
@@ -250,13 +242,9 @@ export const LinkBankDialog = LinkBankDialogDefinition.make({
         ? $.model
         : $.run(
             LinkAccounts.make({ book: $.reads.book.id, requests }).pipe(
-              Command.match({
-                onSuccess: () => LinkBankDialogMessage.Closed(),
-                onFailure: failed,
-              }),
+              Command.map(whenDone(() => LinkBankDialogMessage.Closed())),
             ),
           ),
-    FailedStep: ($, problem) => $.run(notifyFailure(problem)),
     Closed: ($) => $.emit(LinkBankDialogEvents.Closed()),
   },
   view: (h, step) =>

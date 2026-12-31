@@ -1,12 +1,12 @@
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { describeFailure, FailureSchema } from "#api/failure";
+import { whenDone } from "#api/operation";
 import { OpenBook } from "#books/components/OpenBook";
 import { goTo } from "#navigation";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
 import { Trail } from "#shell/components/Trail";
-import { Notify, notifyFailure } from "#toasts/services/Notify";
+import { Notify } from "#toasts/services/Notify";
 import { Redo, Undo } from "#api/operations";
 import { onKey, PLACE_KEYS } from "../keys.ts";
 import { ShortcutsDialog } from "./ShortcutsDialog.ts";
@@ -19,7 +19,6 @@ const AppKeysMessage = UiSchema.TaggedEnum({
   PressedUndo: {},
   PressedRedo: {},
   SucceededStep: { done: Schema.Boolean, name: Schema.String },
-  FailedStep: FailureSchema.fields,
 });
 
 export const AppKeysEvents = UiSchema.TaggedEnum({ ToggledSidebar: {} });
@@ -29,11 +28,12 @@ const PLACES = PLACE_KEYS.map(({ key, to }) => ({
   message: AppKeysMessage.PressedPlace({ to }),
 }));
 
-const stepped = (name: string) => ({
-  onSuccess: ({ done }: { readonly done: boolean }) => AppKeysMessage.SucceededStep({ done, name }),
-  onFailure: (problem: { readonly message: string }) =>
-    AppKeysMessage.FailedStep(describeFailure(problem)),
-});
+const stepped = (name: string) =>
+  Command.map(
+    whenDone(({ done }: { readonly done: boolean }) =>
+      AppKeysMessage.SucceededStep({ done, name }),
+    ),
+  );
 
 export const AppKeys = Html.component({
   name: "AppKeys",
@@ -63,11 +63,10 @@ export const AppKeys = Html.component({
       PressedShortcuts: () =>
         $.send(Overlays, OverlaysMessage.RequestedOverlay({ overlay: "shortcuts" })),
       PressedSidebar: () => $.emit(AppKeysEvents.ToggledSidebar()),
-      PressedUndo: () => $.run(Undo.make({ params }).pipe(Command.match(stepped("undo")))),
-      PressedRedo: () => $.run(Redo.make({ params }).pipe(Command.match(stepped("redo")))),
+      PressedUndo: () => $.run(Undo.make({ params }).pipe(stepped("undo"))),
+      PressedRedo: () => $.run(Redo.make({ params }).pipe(stepped("redo"))),
       SucceededStep: ({ done, name }) =>
         done ? $.model : $.run(Notify.make({ title: `Nothing to ${name}` })),
-      FailedStep: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h) => ShortcutsDialog(h, {}),

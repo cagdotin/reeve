@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { today } from "@reeve/contract/rules";
 import type { ReceiptOverview } from "@reeve/contract/catalog";
 import { Option } from "effect";
@@ -231,15 +232,15 @@ export const ReceiptsPage = ReceiptsPageDefinition.make({
       ClickedAutoMatch: () =>
         $.run(
           AutoMatch.make(writeTo($.reads.book, {})).pipe(
-            Command.match({
-              onSuccess: ({ ambiguous, linked, unmatched }) =>
+            Command.map(
+              whenDone(({ ambiguous, linked, unmatched }) =>
                 ReceiptsPageMessage.SucceededAutoMatch({
                   linked: linked.length,
                   ambiguous: ambiguous.length,
                   unmatched: unmatched.length,
                 }),
-              onFailure: (problem) => ReceiptsPageMessage.FailedAutoMatch(describeFailure(problem)),
-            }),
+              ),
+            ),
           ),
         ),
       SucceededAutoMatch: ({ ambiguous, linked, unmatched }) =>

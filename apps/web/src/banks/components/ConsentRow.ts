@@ -1,13 +1,12 @@
+import { whenDone } from "#api/operation";
 import { BankConnection } from "@reeve/contract/catalog";
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
 import { Button } from "@reeve/ui/button";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { consentLabel, currentMillis, hasUnlinked, isRenewable } from "../consent.ts";
 import { approving, LinkStepSchema, mapping } from "../linking.ts";
 import { BeginBankLink, RemoveBankConnection } from "#api/operations";
@@ -17,13 +16,9 @@ const ConsentRowMessage = UiSchema.TaggedEnum({
   ClickedRenew: {},
   SucceededBegin: { url: Schema.String },
   ClickedRemove: {},
-  FailedWrite: FailureSchema.fields,
 });
 
 export const ConsentRowEvents = UiSchema.TaggedEnum({ RequestedStep: { step: LinkStepSchema } });
-
-const failed = (problem: { readonly message: string }) =>
-  ConsentRowMessage.FailedWrite(describeFailure(problem));
 
 export const ConsentRow = Html.component({
   name: "ConsentRow",
@@ -41,10 +36,7 @@ export const ConsentRow = Html.component({
       const { bank, country } = $.props.connection;
       return $.run(
         BeginBankLink.make(writeTo($.reads.book, { bank, country })).pipe(
-          Command.match({
-            onSuccess: ({ url }) => ConsentRowMessage.SucceededBegin({ url }),
-            onFailure: failed,
-          }),
+          Command.map(whenDone(({ url }) => ConsentRowMessage.SucceededBegin({ url }))),
         ),
       );
     },
@@ -54,9 +46,8 @@ export const ConsentRow = Html.component({
       $.run(
         RemoveBankConnection.make({
           params: { book: $.reads.book.id, id: $.props.connection.id },
-        }).pipe(Command.match({ onSuccess: () => Component.noop, onFailure: failed })),
+        }).pipe(Command.asNoop),
       ),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, { now }) => {
     const { connection, linked } = h.props;

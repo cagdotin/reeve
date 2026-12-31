@@ -11,13 +11,10 @@ import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
 import { UnitSelect } from "#receipts/components/line-selects";
 import { itemCategoryItems, parseQuantity, textOrNull } from "#receipts/measures";
-import { notifyFailure } from "#toasts/services/Notify";
 import { ALL_PRODUCTS } from "../products.ts";
 import { ListProducts, UpdateProduct } from "#api/operations";
 import { withKinds } from "../tree.ts";
@@ -36,7 +33,6 @@ const ProductFormMessage = UiSchema.TaggedEnum({
   PickedSizeUnit: { unit: Schema.NullOr(ReceiptUnit) },
   UpdatedSize: { size: Schema.String },
   LeftSize: {},
-  FailedWrite: FailureSchema.fields,
   Closed: {},
 });
 
@@ -69,7 +65,7 @@ export const EditProductDialog = Html.component({
       UpdateProduct.make({
         params: { book: $.reads.book.id, id: product.id },
         payload: change,
-      }).pipe(Command.match(reported(ProductFormMessage.FailedWrite)));
+      }).pipe(Command.asNoop);
 
     return ProductFormMessage.match(message, {
       CommittedName: ({ name }) =>
@@ -88,7 +84,6 @@ export const EditProductDialog = Html.component({
         const left = $.evolve({ size: null });
         return size === product.size ? left : left.run(save({ size }));
       },
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
       Closed: () => $.emit(ProductFormEvents.Closed()),
     });
   },

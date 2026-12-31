@@ -7,10 +7,7 @@ import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { FileText, ImagePlus, Trash2 } from "@reeve/ui/icons";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
-import { notifyFailure } from "#toasts/services/Notify";
 import { photoUrl } from "../measures.ts";
 import { AttachPhotos } from "../services/AttachPhotos.ts";
 import { DeletePhoto } from "#api/operations";
@@ -23,7 +20,6 @@ const PhotosMessage = UiSchema.TaggedEnum({
   ClickedPhoto: {},
   ClosedZoom: {},
   ClickedDelete: { id: Schema.String },
-  FailedWrite: FailureSchema.fields,
 });
 
 const PhotosDefinition = Html.component({
@@ -112,8 +108,6 @@ const Thumbnail = PhotosDefinition.fragment(
       ),
 );
 
-const failed = Command.match(reported(PhotosMessage.FailedWrite));
-
 export const Photos = PhotosDefinition.make({
   init: () => ({ shown: 0, zoomed: false }),
   update: {
@@ -126,14 +120,13 @@ export const Photos = PhotosDefinition.make({
               book: $.reads.book.id,
               receipt: $.props.receipt.id,
               files,
-            }).pipe(failed),
+            }).pipe(Command.asNoop),
           ),
     ClickedThumbnail: ($, { index }) => $.evolve({ shown: index }),
     ClickedPhoto: ($) => $.evolve({ zoomed: true }),
     ClosedZoom: ($) => $.evolve({ zoomed: false }),
     ClickedDelete: ($, { id }) =>
-      $.run(DeletePhoto.make({ params: { book: $.reads.book.id, id } }).pipe(failed)),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
+      $.run(DeletePhoto.make({ params: { book: $.reads.book.id, id } }).pipe(Command.asNoop)),
   },
   view: (h, model) => {
     const { photos } = h.props.receipt;

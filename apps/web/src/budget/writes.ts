@@ -2,6 +2,7 @@ import type { Book } from "@reeve/contract";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { describeFailure } from "#api/failure";
+import { whenDone } from "#api/operation";
 import {
   ApplyBudgetAction,
   ApplyCategoryTemplates,
@@ -23,6 +24,7 @@ import {
 } from "#api/operations";
 import { CheckTemplates } from "#targets/services/CheckTemplates";
 import { appliedToast, checkToast, cleanupToast } from "#targets/toasts";
+import { failureToast } from "#toasts/services/Notify";
 import type { Toast } from "#toasts/services/Notify";
 import { BudgetActionSchema } from "./actions.ts";
 
@@ -58,94 +60,91 @@ export const BudgetWriteSchema = UiSchema.TaggedEnum({
 
 export type BudgetWrite = typeof BudgetWriteSchema.Type;
 
-type Problem = Parameters<typeof describeFailure>[0];
-
 export const commandFor = <M>(
   book: Pick<Book, "id">,
   write: BudgetWrite,
   finished: (toast: Toast | null) => M,
 ) => {
   const params = { book: book.id };
-  const onFailure = (problem: Problem) =>
-    finished({ type: "error", title: describeFailure(problem).message });
-  const silently = { onSuccess: () => finished(null), onFailure };
-  const telling = <A>(toast: (result: A) => Toast) => ({
-    onSuccess: (result: A) => finished(toast(result)),
-    onFailure,
-  });
+  const silently = Command.map(() => finished(null));
+  const telling = <A>(toast: (result: A) => Toast) =>
+    Command.map(
+      whenDone(
+        (result: A) => finished(toast(result)),
+        () => finished(null),
+      ),
+    );
 
   return BudgetWriteSchema.match(write, {
     SetAmount: ({ amount, category: id, month: at }) =>
       SetBudget.make({ params: { ...params, month: at, category: id }, payload: { amount } }).pipe(
-        Command.match(silently),
+        silently,
       ),
     RunAction: ({ action, category: id, month: at }) =>
       ApplyBudgetAction.make({
         params: { ...params, month: at },
         payload: id === null ? { action } : { action, category: id },
-      }).pipe(Command.match(silently)),
+      }).pipe(silently),
     RollOver: ({ carryover, category: id, month: at }) =>
       SetCarryover.make({
         params: { ...params, month: at, category: id },
         payload: { carryover },
-      }).pipe(Command.match(silently)),
+      }).pipe(silently),
     Move: ({ amount, from, month: at, to }) =>
       MoveBudget.make({ params: { ...params, month: at }, payload: { from, to, amount } }).pipe(
-        Command.match(silently),
+        silently,
       ),
     CoverSpending: ({ category: id, from, month: at }) =>
       CoverOverspending.make({
         params: { ...params, month: at },
         payload: { category: id, from },
-      }).pipe(Command.match(silently)),
+      }).pipe(silently),
     CoverBudgeting: ({ category: id, month: at }) =>
       CoverOverbudgeted.make({
         params: { ...params, month: at },
         payload: { category: id },
-      }).pipe(Command.match(silently)),
+      }).pipe(silently),
     Hold: ({ amount, month: at }) =>
       HoldForNextMonth.make({ params: { ...params, month: at }, payload: { amount } }).pipe(
-        Command.match(silently),
+        silently,
       ),
     ReleaseHold: ({ month: at }) =>
-      ResetHold.make({ params: { ...params, month: at } }).pipe(Command.match(silently)),
+      ResetHold.make({ params: { ...params, month: at } }).pipe(silently),
     ApplyTargets: ({ month: at }) =>
-      ApplyTemplates.make({ params: { ...params, month: at } }).pipe(
-        Command.match(telling(appliedToast)),
-      ),
+      ApplyTemplates.make({ params: { ...params, month: at } }).pipe(telling(appliedToast)),
     OverwriteWithTargets: ({ month: at }) =>
-      OverwriteTemplates.make({ params: { ...params, month: at } }).pipe(
-        Command.match(telling(appliedToast)),
-      ),
+      OverwriteTemplates.make({ params: { ...params, month: at } }).pipe(telling(appliedToast)),
     ApplyCategoryTargets: ({ category: id, month: at }) =>
       ApplyCategoryTemplates.make({ params: { ...params, month: at, category: id } }).pipe(
-        Command.match(telling(appliedToast)),
+        telling(appliedToast),
       ),
     ApplyGroupTargets: ({ group, month: at }) =>
       ApplyGroupTemplates.make({ params: { ...params, month: at, group } }).pipe(
-        Command.match(telling(appliedToast)),
+        telling(appliedToast),
       ),
     CleanUp: ({ month: at }) =>
-      CleanupTemplates.make({ params: { ...params, month: at } }).pipe(
-        Command.match(telling(cleanupToast)),
+      CleanupTemplates.make({ params: { ...params, month: at } }).pipe(telling(cleanupToast)),
+    CheckTargets: () =>
+      CheckTemplates.make({ params }).pipe(
+        Command.match({
+          onSuccess: (result) => finished(checkToast(result)),
+          onFailure: (problem) => finished(failureToast(describeFailure(problem))),
+        }),
       ),
-    CheckTargets: () => CheckTemplates.make({ params }).pipe(Command.match(telling(checkToast))),
     HideCategory: ({ category: id, hidden }) =>
-      UpdateCategory.make({ params: { ...params, id }, payload: { hidden } }).pipe(
-        Command.match(silently),
-      ),
+      UpdateCategory.make({ params: { ...params, id }, payload: { hidden } }).pipe(silently),
     HideGroup: ({ group, hidden }) =>
       UpdateCategoryGroup.make({ params: { ...params, id: group }, payload: { hidden } }).pipe(
-        Command.match(silently),
+        silently,
       ),
     PlaceGroup: ({ before, group }) =>
       MoveCategoryGroup.make({ params: { ...params, id: group }, payload: { before } }).pipe(
-        Command.match(silently),
+        silently,
       ),
     PlaceCategory: ({ before, category: id, groupId, parent }) =>
       MoveCategory.make({
         params: { ...params, id },
         payload: { groupId, parent, before },
-      }).pipe(Command.match(silently)),
+      }).pipe(silently),
   });
 };

@@ -1,3 +1,4 @@
+import { whenDone } from "#api/operation";
 import { RuleActivity } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -5,10 +6,8 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { writeTo } from "#api/book-data";
-import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { notifyFailure } from "#toasts/services/Notify";
 import { deletionOf } from "../deletion.ts";
 import { namesOf } from "../names.ts";
 import { recordQueries, recordsOf } from "../record-queries.ts";
@@ -19,7 +18,6 @@ const DeleteRulesMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
   Closed: {},
   SucceededDelete: { count: Schema.Int },
-  FailedDelete: FailureSchema.fields,
 });
 
 export const DeleteRulesEvents = UiSchema.TaggedEnum({
@@ -41,16 +39,15 @@ export const DeleteRules = Html.component({
     ClickedDelete: ($) =>
       $.run(
         DeleteRulesCommand.make(writeTo($.reads.book, { ids: deletionOf($.props.rules).ids })).pipe(
-          Command.match({
-            onSuccess: ({ deleted }) =>
+          Command.map(
+            whenDone(({ deleted }) =>
               DeleteRulesMessage.SucceededDelete({ count: deleted.length }),
-            onFailure: (problem) => DeleteRulesMessage.FailedDelete(describeFailure(problem)),
-          }),
+            ),
+          ),
         ),
       ),
     Closed: ($) => $.emit(DeleteRulesEvents.Closed()),
     SucceededDelete: ($, { count }) => $.emit(DeleteRulesEvents.Deleted({ count })),
-    FailedDelete: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h) => {
     const { consequence, ids, only, title } = deletionOf(h.props.rules);

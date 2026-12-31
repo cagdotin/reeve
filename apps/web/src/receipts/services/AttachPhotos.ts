@@ -4,7 +4,8 @@ import { Command } from "effect/ui";
 import { HtmlFiles } from "effect/ui/html";
 import { refreshesBook } from "#api/book-data";
 import { ReeveClient } from "#api/services/ReeveClient";
-import { PhotoRefused, refused } from "./PhotoRefused.ts";
+import { orToast } from "#api/operation";
+import { Toaster } from "@reeve/ui/toasts";
 
 export class AttachPhotos extends Command.Service<AttachPhotos>()("receipts/AttachPhotos", {
   args: {
@@ -12,12 +13,12 @@ export class AttachPhotos extends Command.Service<AttachPhotos>()("receipts/Atta
     receipt: Schema.String,
     files: Schema.Array(Schema.instanceOf(File)),
   },
-  error: PhotoRefused,
   invalidates: refreshesBook,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* attachPhotosLayer() {
       const client = yield* ReeveClient;
+      const toaster = yield* Toaster;
       return ({ book, files, receipt }) =>
         Effect.forEach(
           files,
@@ -33,7 +34,7 @@ export class AttachPhotos extends Command.Service<AttachPhotos>()("receipts/Atta
             });
           }),
           { discard: true },
-        ).pipe(Effect.mapError(refused));
+        ).pipe(orToast(toaster));
     }),
   );
 }

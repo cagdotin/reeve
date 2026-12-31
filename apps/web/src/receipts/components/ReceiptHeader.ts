@@ -6,12 +6,9 @@ import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { TextInput } from "@reeve/ui/input";
-import { FailureSchema } from "#api/failure";
-import { reported } from "#api/reported";
 import { AmountInput } from "#books/components/AmountInput";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
-import { notifyFailure } from "#toasts/services/Notify";
 import { textOrNull } from "../measures.ts";
 import { UpdateReceipt } from "#api/operations";
 import { StorePicker } from "./StorePicker.ts";
@@ -24,7 +21,6 @@ const ReceiptHeaderMessage = UiSchema.TaggedEnum({
   LeftTime: {},
   CommittedTotal: { total: Schema.Finite },
   CommittedNotes: { text: Schema.String },
-  FailedWrite: FailureSchema.fields,
 });
 
 const Labelled = <M, R>(
@@ -58,7 +54,7 @@ export const ReceiptHeader = Html.component({
       readonly notes?: string | null;
     }) =>
       UpdateReceipt.make({ params: { book: $.reads.book.id, id: receipt.id }, payload }).pipe(
-        Command.match(reported(ReceiptHeaderMessage.FailedWrite)),
+        Command.asNoop,
       );
 
     const saveStore = (store: string) => {
@@ -83,7 +79,6 @@ export const ReceiptHeader = Html.component({
       },
       CommittedTotal: ({ total }) => $.run(change({ total })),
       CommittedNotes: ({ text }) => $.run(change({ notes: textOrNull(text) })),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, model) => {

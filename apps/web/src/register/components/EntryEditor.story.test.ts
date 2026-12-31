@@ -14,7 +14,7 @@ import {
   transaction,
 } from "#testing/fixtures";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
-import { CreateTransaction, UpdateTransaction } from "#api/operations";
+import { TryCreateTransaction, TryUpdateTransaction } from "#api/operations";
 import { EntryEditor, EntryEditorEvents, EntryEditorMessage } from "./EntryEditor.ts";
 import type { EntryChange } from "../entry.ts";
 
@@ -47,7 +47,7 @@ describe("the entry editor", () => {
         .send(EntryEditorMessage.SubmittedEntry())
         .sent(Pane, PaneMessage.StartedSave())
         .expectExact(
-          CreateTransaction.make({
+          TryCreateTransaction.make({
             params: { book: "b1" },
             payload: {
               account: "card",
@@ -60,7 +60,7 @@ describe("the entry editor", () => {
             },
           }),
         )
-        .resolve(CreateTransaction, transaction("new"))
+        .resolve(TryCreateTransaction, transaction("new"))
         .sent(Pane, PaneMessage.SucceededSave());
     }),
   );
@@ -86,7 +86,7 @@ describe("the entry editor", () => {
         .send(EntryEditorMessage.SubmittedEntry())
         .sent(Pane, PaneMessage.StartedSave())
         .expectExact(
-          UpdateTransaction.make({
+          TryUpdateTransaction.make({
             params: { book: "b1", id: "t" },
             payload: {
               account: "checking",
@@ -100,7 +100,7 @@ describe("the entry editor", () => {
             },
           }),
         )
-        .resolve(UpdateTransaction, transaction("t"))
+        .resolve(TryUpdateTransaction, transaction("t"))
         .sent(Pane, PaneMessage.SucceededSave());
     }),
   );
