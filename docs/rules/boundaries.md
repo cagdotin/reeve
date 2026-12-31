@@ -144,10 +144,15 @@ MCP at `/mcp` and the built web app, with OpenAPI at `/api/openapi.json`.
 - A request that fails its schema is an `InvalidRequest`. An `/api` path with no endpoint is a JSON
   404 `{ _tag: "RouteNotFound", message }`, never the web app. A body of a content type the route
   does not take is a 415 with an `InvalidRequest` body.
+- Every 500 is a `StorageError` body that says what failed, and is logged with its request
+  (`ReadableServerErrors` in `packages/server/src/failures.ts`). An answer the operation's schema
+  cannot write is one too: the message names the field.
 - A query `null` is an empty value (`?field=`), read back as null for a field that takes it.
 - The typed client uses each schema's `Type` as the wire type, so keep domain schemas free of
   transforms.
 - Pin `effect` to an exact version in every `package.json`: the HttpApi modules are unstable.
+
+Enforced by: `packages/cli/test/server-failures.test.ts`
 
 ## The browser calls operations by name
 

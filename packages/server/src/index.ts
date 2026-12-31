@@ -18,7 +18,7 @@ import { HttpApiBuilder, HttpApiMiddleware } from "effect/http-api";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- stopping closes every open connection on the Node server itself, since event streams never end on their own.
 import { createServer } from "node:http";
 import { appLive } from "./app.ts";
-import { invalidRequest } from "./failures.ts";
+import { invalidRequest, ReadableServerErrors } from "./failures.ts";
 import { claimHome } from "./home-claim.ts";
 import { operationsLive } from "./operations.ts";
 import { OwnPagesOnly } from "./own-pages-only.ts";
@@ -137,6 +137,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     FEATURES.purchases ? receiptPhotoRoute : Layer.empty,
     UnknownApiRoute,
     UnsupportedMediaTypeAsJson,
+    ReadableServerErrors,
     OwnPagesOnly,
     webApp(options.webDir),
     Layer.effectDiscard(Effect.forkScoped(bankAutoSync)),
