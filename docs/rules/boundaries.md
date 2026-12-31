@@ -75,9 +75,12 @@ SQLite file, as in Actual.
 reeve has many write paths, and a hand-written inverse for each would be large and easy to get
 wrong. So triggers do it, after the SQLite documentation's undo/redo technique.
 
-- `installUndoTriggers` makes insert, update and delete triggers on every table in `UNDONE_TABLES`
-  that write the reversing SQL into `undo_log` while `undo_state.active` is set. They are rebuilt
-  at each open from the tables' current columns, so a migration never leaves one stale.
+- `undoTriggers` (`engine/src/db/open.ts`) makes insert, update and delete triggers on every table in `UNDONE_TABLES`
+  that write the reversing SQL into `undo_log` while `undo_state.active` is set. An open compares
+  them with what the tables' current columns ask for and rebuilds them only when they differ.
+- An open changes the schema in one `BEGIN IMMEDIATE` transaction: pending migrations and the
+  triggers together. Another process never writes to a book whose triggers are half there.
+- Undo picks its step inside its own transaction, so two undos at once reverse two steps.
 - Each write operation is one undo step; a new step clears the redo stack; undo keeps 100 steps
   (`UNDO_DEPTH`). `undo` and `redo` are operations.
 - Never hand-write an inverse for an operation.
