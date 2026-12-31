@@ -86,6 +86,8 @@ export interface FakeBank {
   auths: AuthRequest[];
 }
 
+const tracingHeaders = ["traceparent", "b3"];
+
 const checkToken = (request: IncomingMessage, key: KeyObject): boolean => {
   const token = /^Bearer (?<token>.+)$/u.exec(request.headers.authorization ?? "")?.groups?.token;
   if (token === undefined) {
@@ -232,6 +234,10 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
     const server: Server = createServer((request, response) => {
       const url = new URL(request.url ?? "/", "http://fake");
       bank.requests.push({ method: request.method ?? "", path: `${url.pathname}${url.search}` });
+      if (tracingHeaders.some((name) => name in request.headers)) {
+        answer(response, 400, { error: "TRACED", message: "reeve sent the bank a tracing header" });
+        return;
+      }
       if (!checkToken(request, key)) {
         answer(response, 401, { error: "UNAUTHORIZED", message: "Bad token" });
         return;

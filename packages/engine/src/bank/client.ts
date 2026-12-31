@@ -170,6 +170,7 @@ export const bankClient = (credentials: BankCredentials) => {
         ),
         Effect.timeout(Duration.millis(TIMEOUT_MS)),
         Effect.provide(FetchHttpClient.layer),
+        Effect.provideService(HttpClient.TracerPropagationEnabled, false),
         // oxlint-disable-next-line anti-slop-effect/require-cause-when-narrowing -- A provider request carries the signed token, so only a fixed sentence may leave this client.
         Effect.mapError(
           (error) =>
