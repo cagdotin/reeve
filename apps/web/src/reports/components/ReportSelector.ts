@@ -1,3 +1,4 @@
+import { ofBook } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
@@ -18,10 +19,7 @@ export const ReportSelector = Html.component({
   message: ReportSelectorMessage,
   reads: { book: OpenBook },
   queries: {
-    saved: {
-      query: ListSavedReports,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    saved: { query: ListSavedReports, args: ofBook },
   },
 }).make({
   init: () => null,

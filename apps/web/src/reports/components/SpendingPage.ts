@@ -1,3 +1,4 @@
+import { ofBook, writeTo } from "#api/book-data";
 import { pickFrom } from "./pick-from.ts";
 import type { SpendingReport as SpendingData } from "@reeve/contract/catalog";
 import { addMonths, currentMonth } from "@reeve/contract/rules";
@@ -8,7 +9,6 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { indent } from "@reeve/ui/choice";
 import { OutlineToggles } from "@reeve/ui/toggle-group";
-import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { ListCategories, SpendingReport as SpendingQuery } from "#api/operations";
@@ -139,10 +139,7 @@ export const SpendingReport = Html.component({
   message: SpendingMessage,
   reads: { book: OpenBook, pane: Pane },
   queries: {
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    categories: { query: ListCategories, args: ofBook },
     earliest: earliestQuery,
     report: {
       query: SpendingQuery,

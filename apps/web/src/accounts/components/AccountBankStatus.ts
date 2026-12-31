@@ -1,3 +1,4 @@
+import { ofBook } from "#api/book-data";
 import type { Book } from "@reeve/contract";
 import type { BankLink } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -50,7 +51,7 @@ export const AccountBankStatus = Html.component({
   message: AccountBankStatusMessage,
   reads: { book: OpenBook },
   queries: {
-    banks: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    banks: { query: BankStatus, args: ofBook },
   },
 }).make({
   init: () => null,

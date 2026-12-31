@@ -5,7 +5,6 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { FacetValueSchema } from "#components/facet-values";
 import { AppRoute } from "#routes";
@@ -53,7 +52,6 @@ export const ReceiptsPageMessage = UiSchema.TaggedEnum({
     ambiguous: Schema.Finite,
     unmatched: Schema.Finite,
   },
-  FailedAutoMatch: FailureSchema.fields,
 });
 
 export const ReceiptsPageDefinition = Html.component({

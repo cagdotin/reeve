@@ -1,3 +1,4 @@
+import { ofBook, writeTo } from "#api/book-data";
 import type { BankStatus as Status } from "@reeve/contract/catalog";
 import { Layer, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
@@ -5,7 +6,6 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Switch } from "@reeve/ui/switch";
 import { BankStatus, UpdateBook } from "#api/operations";
-import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { Group, Groups, Row } from "#settings/components/layout";
 import { QueryBody } from "#shell/components/Page";
@@ -29,7 +29,7 @@ const BankSettingsDefinition = Html.component({
   message: BankSettingsMessage,
   reads: { book: OpenBook },
   queries: {
-    status: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    status: { query: BankStatus, args: ofBook },
   },
 });
 

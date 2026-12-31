@@ -1,3 +1,4 @@
+import { writeAt, writeTo } from "#api/book-data";
 import { Payee, PayeeActivity } from "@reeve/contract";
 import { Match, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -6,7 +7,6 @@ import { Button } from "@reeve/ui/button";
 import { LabeledField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { TextArea } from "@reeve/ui/textarea";
-import { writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
@@ -84,9 +84,7 @@ const save = ($: Parameters<typeof handles>[0], merging: boolean) => {
         ),
       update: ({ id, kind: _kind, ...payload }) =>
         saving.run(
-          TryUpdatePayee.make({ params: { book: book.id, id }, payload }).pipe(
-            Command.match(outcome(null)),
-          ),
+          TryUpdatePayee.make(writeAt(book, id, payload)).pipe(Command.match(outcome(null))),
         ),
       merge: ({ merge, renameImports, target }) =>
         saving.run(

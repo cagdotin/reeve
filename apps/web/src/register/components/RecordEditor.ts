@@ -1,10 +1,10 @@
+import { inBook, ofBook } from "#api/book-data";
 import { RegisterRow } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ListAccounts, ListCategories, ListPayees } from "#api/operations";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
@@ -29,8 +29,8 @@ export const RecordEditor = Html.component({
   reads: { book: OpenBook },
   queries: {
     accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, { closed: true }) },
-    groups: { query: ListCategories, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
-    payees: { query: ListPayees, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    groups: { query: ListCategories, args: ofBook },
+    payees: { query: ListPayees, args: ofBook },
   },
 }).make({
   init: () => ({ deletions: 0 }),

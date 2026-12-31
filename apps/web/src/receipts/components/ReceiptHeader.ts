@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { Receipt } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { constUndefined } from "effect/Function";
@@ -52,10 +53,7 @@ export const ReceiptHeader = Html.component({
       readonly time?: string | null;
       readonly total?: number;
       readonly notes?: string | null;
-    }) =>
-      UpdateReceipt.make({ params: { book: $.reads.book.id, id: receipt.id }, payload }).pipe(
-        Command.asNoop,
-      );
+    }) => UpdateReceipt.make(writeAt($.reads.book, receipt.id, payload)).pipe(Command.asNoop);
 
     const saveStore = (store: string) => {
       const settled = $.evolve({ store: null });

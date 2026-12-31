@@ -1,3 +1,4 @@
+import { allOfBook, ofBook, writeAt } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
@@ -8,7 +9,6 @@ import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { LabeledField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { CategorySelect } from "#categories/components/CategorySelect";
 import { CloseAccount, ListAccounts, ListCategories } from "#api/operations";
@@ -40,11 +40,8 @@ export const CloseDialog = Html.component({
   events: CloseDialogEvents,
   reads: { book: OpenBook },
   queries: {
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    accounts: { query: ListAccounts, args: allOfBook },
+    categories: { query: ListCategories, args: ofBook },
   },
 }).make({
   init: () => ({ destination: null }),
@@ -66,10 +63,9 @@ export const CloseDialog = Html.component({
             });
 
       return $.run(
-        CloseAccount.make({
-          params: { book: $.reads.book.id, id: $.props.account.id },
-          payload,
-        }).pipe(Command.map(whenDone(() => CloseDialogMessage.Closed()))),
+        CloseAccount.make(writeAt($.reads.book, $.props.account.id, payload)).pipe(
+          Command.map(whenDone(() => CloseDialogMessage.Closed())),
+        ),
       );
     },
     Closed: ($) => $.emit(CloseDialogEvents.Closed()),

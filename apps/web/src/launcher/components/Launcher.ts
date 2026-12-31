@@ -1,3 +1,4 @@
+import { allOfBook } from "#api/book-data";
 import { Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -17,7 +18,6 @@ import {
   Redo,
   Undo,
 } from "#api/operations";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { SwitchBook } from "#books/services/SwitchBook";
 import { DOCS } from "#docs/doc-list";
@@ -111,7 +111,7 @@ export const Launcher = Html.component({
   message: LauncherMessage,
   reads: { book: OpenBook, overlays: Overlays, theme: Theme, trail: Trail },
   queries: {
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
+    accounts: { query: ListAccounts, args: allOfBook },
     books: { query: ListBooks, args: () => ({}) },
     dashboards: {
       query: ListDashboards,

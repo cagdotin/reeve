@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { Widget, WidgetConfig } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -65,10 +66,11 @@ export const WidgetSettings = Html.component({
     Submitted: ($) => {
       const { config, widget } = $.props;
       return $.emit(WidgetSettingsEvents.Closed()).run(
-        UpdateWidget.make({
-          params: { book: $.reads.book.id, id: widget.id },
-          payload: { config: configFrom(config, specOf(widget.type), $.model) },
-        }).pipe(Command.map(whenDone(() => WidgetSettingsMessage.Closed()))),
+        UpdateWidget.make(
+          writeAt($.reads.book, widget.id, {
+            config: configFrom(config, specOf(widget.type), $.model),
+          }),
+        ).pipe(Command.map(whenDone(() => WidgetSettingsMessage.Closed()))),
       );
     },
     Closed: ($) => $.emit(WidgetSettingsEvents.Closed()),

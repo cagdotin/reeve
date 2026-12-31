@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
@@ -33,10 +34,9 @@ export const RenameDialog = Html.component({
       return name === ""
         ? $.model
         : $.run(
-            UpdateAccount.make({
-              params: { book: $.reads.book.id, id: $.props.account.id },
-              payload: { name },
-            }).pipe(Command.map(whenDone(() => RenameDialogMessage.Closed()))),
+            UpdateAccount.make(writeAt($.reads.book, $.props.account.id, { name })).pipe(
+              Command.map(whenDone(() => RenameDialogMessage.Closed())),
+            ),
           );
     },
     Closed: ($) => $.emit(RenameDialogEvents.Closed()),

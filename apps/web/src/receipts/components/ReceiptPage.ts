@@ -1,3 +1,4 @@
+import { ofBook } from "#api/book-data";
 import type { CategoryGroup } from "@reeve/contract";
 import type { Receipt, ReceiptStatus } from "@reeve/contract/catalog";
 import { receiptStage } from "@reeve/contract/receipts";
@@ -65,11 +66,8 @@ const ReceiptPageDefinition = Html.component({
         params: { book: reads.book.id, id: props.route.params.receipt },
       }),
     },
-    groups: { query: ListCategories, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
-    itemCategories: {
-      query: ListItemCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    groups: { query: ListCategories, args: ofBook },
+    itemCategories: { query: ListItemCategories, args: ofBook },
   },
 });
 

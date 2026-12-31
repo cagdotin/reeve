@@ -1,3 +1,4 @@
+import { writeAt, writeTo } from "#api/book-data";
 import { Account, Book, CategoryGroup, Payee, RegisterRow } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
@@ -14,7 +15,6 @@ import { ArrowLeft, Check, Plus, Split, Trash2, X } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { Picker } from "@reeve/ui/picker";
 import { TextArea } from "@reeve/ui/textarea";
-import { writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
 import { money } from "#books/format";
 import { Pane, PaneMessage } from "#pane/components/Pane";
@@ -240,10 +240,9 @@ export const EntryEditor = EntryEditorDefinition.make({
               ),
             )
           : saving.run(
-              TryUpdateTransaction.make({
-                params: { book: book.id, id: row.transactionId },
-                payload: updateInput(plan.value),
-              }).pipe(Command.match(saved)),
+              TryUpdateTransaction.make(
+                writeAt(book, row.transactionId, updateInput(plan.value)),
+              ).pipe(Command.match(saved)),
             );
       },
       ClickedCancel: () => $.send(Pane, PaneMessage.CancelledEditor()),

@@ -1,3 +1,4 @@
+import { inBook, ofBook } from "#api/book-data";
 import { toggled } from "#components/insights";
 import type { BudgetView, CategoryGroup } from "@reeve/contract";
 import { addMonths, currentMonth } from "@reeve/contract/rules";
@@ -11,7 +12,6 @@ import { ChevronDown, Plus } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import type { MenuGroup } from "@reeve/ui/menu";
 import { ReturnFocus } from "@reeve/ui/return-focus";
-import { inBook } from "#api/book-data";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { CategoryDialog } from "#categories/components/CategoryDialog";
@@ -89,10 +89,7 @@ export const BudgetMonthsDefinition = Html.component({
           count: reads.screen.phone ? 1 : model.count,
         }),
     },
-    targets: {
-      query: ListTargets,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    targets: { query: ListTargets, args: ofBook },
   },
 });
 

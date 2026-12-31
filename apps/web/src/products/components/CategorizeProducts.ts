@@ -1,3 +1,4 @@
+import { ofBook } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -31,10 +32,7 @@ export const CategorizeProductsDialog = Html.component({
   events: CategorizeEvents,
   reads: { book: OpenBook },
   queries: {
-    categories: {
-      query: ListItemCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    categories: { query: ListItemCategories, args: ofBook },
   },
 }).make({
   init: () => ({ category: null }),

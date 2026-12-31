@@ -1,3 +1,4 @@
+import { writeAt, writeTo } from "#api/book-data";
 import { Tag } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
@@ -8,7 +9,6 @@ import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
 import { Switch } from "@reeve/ui/switch";
 import { whenDone } from "#api/operation";
-import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { CreateTag, UpdateTag } from "#api/operations";
 import { newTag, NO_COLOR, SWATCHES, tagChange, tagDraftOf, tagName } from "../tags.ts";
@@ -73,10 +73,7 @@ export const TagDialog = Html.component({
       return $.run(
         tag === null
           ? CreateTag.make(writeTo(book, newTag($.model))).pipe(saved)
-          : UpdateTag.make({
-              params: { book: book.id, id: tag.id },
-              payload: tagChange(tag, $.model),
-            }).pipe(saved),
+          : UpdateTag.make(writeAt(book, tag.id, tagChange(tag, $.model))).pipe(saved),
       );
     },
     Closed: ($) => $.emit(TagDialogEvents.Closed()),

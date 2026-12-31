@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import type { PricePoint, Product } from "@reeve/contract/catalog";
 import type { Unit } from "@reeve/contract/receipts";
 import { today } from "@reeve/contract/rules";
@@ -8,16 +9,13 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, Ellipsis, Merge, Trash2 } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { describeFailure } from "#api/failure";
 import { InsightPanel } from "#components/insight-card";
 import { nextSort, rangeStart } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
 import { FilterBar, FilterChip, TableEmpty } from "#components/table";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { QueryFailure } from "#shell/components/QueryFailure";
-import { notifyFailure } from "#toasts/services/Notify";
+import { FailureNote, isLoaded, Page, QueryBody } from "#shell/components/Page";
 import {
   buyAdvice,
   matchesPurchase,
@@ -188,10 +186,9 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
     OpenedDialog: ($, { dialog }) => $.evolve({ dialog }),
     ClickedArchive: ($, { archived }) =>
       $.run(
-        UpdateProduct.make({
-          params: { book: $.reads.book.id, id: $.props.route.params.product },
-          payload: { archived },
-        }).pipe(Command.asNoop),
+        UpdateProduct.make(writeAt($.reads.book, $.props.route.params.product, { archived })).pipe(
+          Command.asNoop,
+        ),
       ),
     DeletedProduct: ($) => $.run(goToRoute(AppRoute.Products())),
     ToggledStore: ($, { store }) =>
@@ -212,7 +209,6 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
           payload: { productId: null },
         }).pipe(Command.asNoop),
       ),
-    FailedWrite: ($, problem) => $.run(notifyFailure(problem)),
   },
   view: (h, model) => {
     const { history, product: result } = h.queries;
@@ -236,15 +232,7 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
           const ranged = points.filter(({ date }) => since === null || date >= since);
           const advice = buyAdvice(stores, today());
           return h.div.class("contents").children(
-            AsyncResult.isFailure(history)
-              ? Option.match(AsyncResult.error(history), {
-                  onNone: () => null,
-                  onSome: (problem) =>
-                    QueryFailure(h, {
-                      props: { failure: describeFailure(problem), kept: isLoaded(history) },
-                    }),
-                })
-              : null,
+            FailureNote(h, history),
             InsightPanel(h).children(
               ProductHero(h, { product, points, ranged, unit, advice, summary, names }),
               ProductStats(h, summary, unit),

@@ -15,7 +15,6 @@ import { FilterBar, FilterChip, TableEmpty } from "#components/table";
 import { replaceWith } from "#navigation";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import {
   archiveTargets,
   boughtEarlier,
@@ -221,7 +220,6 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
   }),
   update: ($, message) => {
     const tab = $.props.route.search.tab ?? null;
-    const failed = Command.asNoop;
     return ProductsPageMessage.match(message, {
       Requested: ({ request }) => $.evolve({ request }),
       ClosedRequest: () => $.evolve({ request: null }),
@@ -270,7 +268,7 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
             book: $.reads.book.id,
             ids: [id],
             change: { archived },
-          }).pipe(failed),
+          }).pipe(Command.asNoop),
         ),
       ClickedArchiveSelected: ({ archived, ids }) =>
         $.run(
@@ -279,7 +277,6 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
           ),
         ),
       ArchivedSelected: () => $.evolve({ chosen: [] }),
-      FailedWrite: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, model) => {

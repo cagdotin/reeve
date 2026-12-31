@@ -1,3 +1,4 @@
+import { inBook, ofBook, writeAt } from "#api/book-data";
 import { DeleteSelected, SelectedCount } from "#components/selection";
 import type { Payee } from "@reeve/contract";
 import { PayeeActivity } from "@reeve/contract";
@@ -11,7 +12,6 @@ import { Icon } from "@reeve/ui/icon";
 import { Merge, Plus } from "@reeve/ui/icons";
 import { ScopeNote } from "#accounts/components/ScopeNote";
 import { rescoped, scopeAt, scopeInput } from "#accounts/scope";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
@@ -104,7 +104,7 @@ export const PayeesPageDefinition = Html.component({
         return inBook(reads.book, since === undefined ? scope : { ...scope, since });
       },
     },
-    everyone: { query: ListPayees, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    everyone: { query: ListPayees, args: ofBook },
   },
 });
 
@@ -165,17 +165,15 @@ export const PayeesPage = PayeesPageDefinition.make({
     ToggledPayee: ($, { id }) => $.evolve({ chosen: (ids) => toggled(ids, id) }),
     ClickedFavorite: ($, { payee }) =>
       $.run(
-        UpdatePayee.make({
-          params: { book: $.reads.book.id, id: payee.id },
-          payload: { favorite: !payee.favorite },
-        }).pipe(Command.asNoop),
+        UpdatePayee.make(writeAt($.reads.book, payee.id, { favorite: !payee.favorite })).pipe(
+          Command.asNoop,
+        ),
       ),
     ToggledLearn: ($, { learn, payee }) =>
       $.run(
-        UpdatePayee.make({
-          params: { book: $.reads.book.id, id: payee },
-          payload: { learnCategories: learn },
-        }).pipe(Command.asNoop),
+        UpdatePayee.make(writeAt($.reads.book, payee, { learnCategories: learn })).pipe(
+          Command.asNoop,
+        ),
       ),
     CreatedPayee: ($, { name }) =>
       $.evolve({ months: null, filters: {}, query: name }).run(

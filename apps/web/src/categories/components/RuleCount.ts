@@ -1,10 +1,10 @@
+import { allOfBook } from "#api/book-data";
 import { CategoryGroup } from "@reeve/contract";
 import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { Icon } from "@reeve/ui/icon";
 import { WandSparkles } from "@reeve/ui/icons";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { ListRules } from "#api/operations";
 import { categoryRuleCount, groupRuleCount, rulesLine } from "../rule-counts.ts";
@@ -16,7 +16,7 @@ export const RuleCount = Html.component({
   message: Schema.Never,
   reads: { book: OpenBook },
   queries: {
-    rules: { query: ListRules, args: ({ reads }) => inBook(reads.book, {}) },
+    rules: { query: ListRules, args: allOfBook },
   },
 }).make({
   init: () => null,

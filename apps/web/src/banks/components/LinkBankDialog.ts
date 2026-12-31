@@ -1,3 +1,5 @@
+import { failureOf } from "#shell/components/Page";
+import { allOfBook, ofBook, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { BankConnection } from "@reeve/contract/catalog";
 import { Option, Schema } from "effect";
@@ -10,8 +12,6 @@ import { LabeledField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { BankStatus, BeginBankLink, CompleteBankLink, ListAccounts } from "#api/operations";
-import { inBook, writeTo } from "#api/book-data";
-import { describeFailure } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { COUNTRIES } from "../countries.ts";
 import {
@@ -69,8 +69,8 @@ const LinkBankDialogDefinition = Html.component({
       args: ({ model, props }) =>
         props.open && isChoosing(model) ? { query: { country: model.country } } : undefined,
     },
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
-    status: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    accounts: { query: ListAccounts, args: allOfBook },
+    status: { query: BankStatus, args: ofBook },
   },
 });
 
@@ -85,7 +85,7 @@ const DIALOG = {
 const chooseBank = LinkBankDialogDefinition.fragment((h, { country, filter }: Choosing) => {
   const { banks } = h.queries;
   const wanted = filter.trim().toLowerCase();
-  const failure = AsyncResult.isFailure(banks) ? AsyncResult.error(banks) : Option.none();
+  const failure = failureOf(banks);
   const shown = AsyncResult.getOrElse(banks, () => []).filter(
     (bank) => bank.country === country && bank.name.toLowerCase().includes(wanted),
   );
@@ -112,9 +112,7 @@ const chooseBank = LinkBankDialogDefinition.fragment((h, { country, filter }: Ch
       Option.match(failure, {
         onNone: () => null,
         onSome: (problem) =>
-          h.p
-            .class("text-sm text-destructive-foreground")
-            .children(describeFailure(problem).message),
+          h.p.class("text-sm text-destructive-foreground").children(problem.message),
       }),
       h.ul.class("flex flex-col").children(
         shown.map(({ name }) =>

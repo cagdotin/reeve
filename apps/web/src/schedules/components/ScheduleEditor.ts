@@ -1,3 +1,4 @@
+import { allOfBook, ofBook, writeAt, writeTo } from "#api/book-data";
 import { today } from "@reeve/contract/rules";
 import { Option, Schema, Struct } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -14,7 +15,6 @@ import {
   PreviewRecurrence,
   TryUpdateSchedule,
 } from "#api/operations";
-import { inBook, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
@@ -70,11 +70,8 @@ const ScheduleEditorDefinition = Html.component({
     },
   },
   queries: {
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    accounts: { query: ListAccounts, args: allOfBook },
+    categories: { query: ListCategories, args: ofBook },
     preview: {
       query: PreviewRecurrence,
       args: ({ model, reads }) => {
@@ -102,9 +99,7 @@ const save = ($: Parameters<typeof handles>[0]) => {
   return $.send(Pane, PaneMessage.StartedSave()).run(
     schedule === null
       ? TryCreateSchedule.make(writeTo(book, payload)).pipe(Command.match(outcome))
-      : TryUpdateSchedule.make({ params: { book: book.id, id: schedule }, payload }).pipe(
-          Command.match(outcome),
-        ),
+      : TryUpdateSchedule.make(writeAt(book, schedule, payload)).pipe(Command.match(outcome)),
   );
 };
 

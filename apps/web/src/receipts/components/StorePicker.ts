@@ -1,3 +1,4 @@
+import { ofBook } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
@@ -20,7 +21,7 @@ export const StorePicker = Html.component({
   events: StorePickerEvents,
   reads: { book: OpenBook },
   queries: {
-    payees: { query: ListPayees, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    payees: { query: ListPayees, args: ofBook },
   },
 }).make({
   init: () => null,

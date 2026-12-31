@@ -1,7 +1,7 @@
+import { allOfBook } from "#api/book-data";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 import { ListAccounts } from "#api/operations";
-import { inBook } from "#api/book-data";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
@@ -14,7 +14,7 @@ export const AccountBalances = Html.component({
   model: Schema.Null,
   message: RetryMessage,
   reads: { book: OpenBook },
-  queries: { accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) } },
+  queries: { accounts: { query: ListAccounts, args: allOfBook } },
 }).make({
   init: () => null,
   update: { ClickedRetry: ($) => $.run(RefreshBook.make()) },

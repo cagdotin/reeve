@@ -1,3 +1,4 @@
+import { ofBook, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import type { CategoryGroup } from "@reeve/contract";
 import type { ItemCategory } from "@reeve/contract/catalog";
@@ -21,7 +22,6 @@ import {
 } from "@reeve/ui/icons";
 import { Input, inputClass } from "@reeve/ui/input";
 import { Menu } from "@reeve/ui/menu";
-import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import {
   CreateItemCategory,
@@ -62,11 +62,8 @@ const ItemCategoriesDefinition = Html.component({
   events: ItemCategoriesEvents,
   reads: { book: OpenBook },
   queries: {
-    categories: {
-      query: ListItemCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
-    groups: { query: ListCategories, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    categories: { query: ListItemCategories, args: ofBook },
+    groups: { query: ListCategories, args: ofBook },
   },
 });
 

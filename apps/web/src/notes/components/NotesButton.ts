@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -42,12 +43,7 @@ export const NotesButton = Html.component({
       const closed = $.set({ open: false, draft: null }).emit(NotesButtonEvents.Closed());
       return draft === null || draft === (note ?? "")
         ? closed
-        : closed.run(
-            SetNote.make({
-              params: { book: $.reads.book.id, id },
-              payload: { note: draft },
-            }).pipe(Command.asNoop),
-          );
+        : closed.run(SetNote.make(writeAt($.reads.book, id, { note: draft })).pipe(Command.asNoop));
     },
     UpdatedNote: ($, { note }) => $.evolve({ draft: note }),
   },

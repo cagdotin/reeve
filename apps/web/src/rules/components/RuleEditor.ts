@@ -1,3 +1,4 @@
+import { allOfBook, writeAt, writeTo } from "#api/book-data";
 import {
   RuleAction,
   RuleCondition,
@@ -16,7 +17,6 @@ import { CalendarClock, Globe, Plus, Wallet } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { ToggleGroup } from "@reeve/ui/toggle-group";
 import { scopeInput, scopePhrase, scopeSearch } from "#accounts/scope";
-import { inBook, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
 import { whenDone } from "#api/operation";
 import { OpenBook } from "#books/components/OpenBook";
@@ -103,11 +103,8 @@ const RuleEditorDefinition = Html.component({
   },
   queries: {
     ...recordQueries,
-    rules: { query: ListRules, args: ({ reads }) => inBook(reads.book, {}) },
-    schedules: {
-      query: ListSchedules,
-      args: ({ reads }) => inBook(reads.book, {}),
-    },
+    rules: { query: ListRules, args: allOfBook },
+    schedules: { query: ListSchedules, args: allOfBook },
     preview: {
       query: PreviewRule,
       args: ({ model, props, reads }) => {
@@ -154,9 +151,7 @@ const save = ($: Step, applying: boolean) => {
     .run(
       id === undefined
         ? TryCreateRule.make(writeTo(book, payload)).pipe(Command.match(outcome))
-        : TryUpdateRule.make({ params: { book: book.id, id }, payload }).pipe(
-            Command.match(outcome),
-          ),
+        : TryUpdateRule.make(writeAt(book, id, payload)).pipe(Command.match(outcome)),
     );
 };
 

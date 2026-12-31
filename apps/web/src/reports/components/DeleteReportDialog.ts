@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -49,10 +50,11 @@ export const DeleteReportDialog = Html.component({
       return usage === null
         ? $.model
         : $.run(
-            DeleteCustomReport.make({
-              params: { book: $.reads.book.id, id: $.props.report.id },
-              payload: { expectedPlacementIds: usage.placements.map(({ id }) => id) },
-            }).pipe(
+            DeleteCustomReport.make(
+              writeAt($.reads.book, $.props.report.id, {
+                expectedPlacementIds: usage.placements.map(({ id }) => id),
+              }),
+            ).pipe(
               Command.map(
                 whenDone(
                   () => DeleteReportMessage.SucceededDelete(),

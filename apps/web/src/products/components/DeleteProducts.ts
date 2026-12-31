@@ -1,3 +1,4 @@
+import { allOfBook, ofBook } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -5,7 +6,6 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { isLoaded } from "#shell/components/Page";
 import { deleteConsequences, deleteFacts } from "../deletion.ts";
@@ -29,12 +29,9 @@ export const DeleteProductsDialog = Html.component({
   events: DeleteProductsEvents,
   reads: { book: OpenBook },
   queries: {
-    aliases: { query: ListAliases, args: ({ reads }) => inBook(reads.book, {}) },
-    activity: { query: ProductActivity, args: ({ reads }) => inBook(reads.book, {}) },
-    categories: {
-      query: ListItemCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    aliases: { query: ListAliases, args: allOfBook },
+    activity: { query: ProductActivity, args: allOfBook },
+    categories: { query: ListItemCategories, args: ofBook },
   },
 }).make({
   init: () => null,

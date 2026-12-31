@@ -1,3 +1,4 @@
+import { inBook, ofBook } from "#api/book-data";
 import { RegisterRow } from "@reeve/contract";
 import { FEATURES } from "@reeve/contract/features";
 import { today } from "@reeve/contract/rules";
@@ -13,8 +14,6 @@ import {
   TransactionsWithReceipts,
 } from "#api/operations";
 import { UNCATEGORIZED } from "#accounts/scope";
-import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { FacetValueSchema } from "#components/facet-values";
 import { Pane } from "#pane/components/Pane";
@@ -49,7 +48,6 @@ export const RegisterPageMessage = UiSchema.TaggedEnum({
   ClosedFirstAccount: {},
   ClickedAttach: { source: ReceiptSourceSchema },
   ClosedAttach: {},
-  FailedUpdate: FailureSchema.fields,
 });
 
 export const RegisterPageModel = Schema.Struct({
@@ -80,11 +78,8 @@ export const RegisterPageDefinition = Html.component({
   },
   queries: {
     accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, { closed: true }) },
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
-    payees: { query: ListPayees, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    categories: { query: ListCategories, args: ofBook },
+    payees: { query: ListPayees, args: ofBook },
     register: {
       query: ListTransactions,
       args: ({ model, props, reads }) =>

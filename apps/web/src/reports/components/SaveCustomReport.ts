@@ -1,3 +1,4 @@
+import { writeAt, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { AccountScope, SavedReport } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -9,7 +10,6 @@ import { Icon } from "@reeve/ui/icon";
 import { ChevronDown } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import type { MenuGroup } from "@reeve/ui/menu";
-import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
 import { goToRoute, replaceWith } from "#navigation";
@@ -31,7 +31,6 @@ export const SaveCustomMessage = UiSchema.TaggedEnum({
   NamedReport: { name: Schema.String },
   ClosedDialog: {},
   SucceededUpdate: {},
-  SucceededRename: {},
   SucceededCreate: { id: Schema.String },
 });
 
@@ -71,10 +70,9 @@ const update = ($: Parameters<typeof handles>[0]) => {
   return saved === null
     ? closed
     : closed.run(
-        UpdateSavedReport.make({
-          params: { book: $.reads.book.id, id: saved.id },
-          payload: { settings },
-        }).pipe(Command.map(whenDone(() => SaveCustomMessage.SucceededUpdate()))),
+        UpdateSavedReport.make(writeAt($.reads.book, saved.id, { settings })).pipe(
+          Command.map(whenDone(() => SaveCustomMessage.SucceededUpdate())),
+        ),
       );
 };
 
@@ -83,10 +81,9 @@ const name = ($: Parameters<typeof handles>[0], picked: string) => {
   const closed = $.evolve({ dialog: null });
   return $.model.dialog === "rename" && saved !== null
     ? closed.run(
-        UpdateSavedReport.make({
-          params: { book: $.reads.book.id, id: saved.id },
-          payload: { name: picked },
-        }).pipe(Command.map(whenDone(() => SaveCustomMessage.SucceededRename()))),
+        UpdateSavedReport.make(writeAt($.reads.book, saved.id, { name: picked })).pipe(
+          Command.asNoop,
+        ),
       )
     : closed.run(
         CreateSavedReport.make(
@@ -154,7 +151,6 @@ export const SaveCustomReport = SaveCustomDefinition.make({
       NamedReport: ({ name: picked }) => name($, picked),
       ClosedDialog: () => $.evolve({ dialog: null }),
       SucceededUpdate: () => revert($),
-      SucceededRename: () => $.model,
       SucceededCreate: ({ id }) => $.run(replaceWith(AppRoute.ReportCustom({ search: { id } }))),
     }),
   view: (h, { dialog }) => {

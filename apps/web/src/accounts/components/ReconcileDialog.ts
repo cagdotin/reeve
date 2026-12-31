@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { Account } from "@reeve/contract";
 import { Schema } from "effect";
@@ -42,10 +43,9 @@ export const ReconcileDialog = Html.component({
       return balance === null || !ready
         ? $.model
         : $.run(
-            ReconcileAccount.make({
-              params: { book: $.reads.book.id, id: account.id },
-              payload: { balance, adjust },
-            }).pipe(Command.map(whenDone(() => ReconcileDialogMessage.Closed()))),
+            ReconcileAccount.make(writeAt($.reads.book, account.id, { balance, adjust })).pipe(
+              Command.map(whenDone(() => ReconcileDialogMessage.Closed())),
+            ),
           );
     },
     Closed: ($) => $.emit(ReconcileDialogEvents.Closed()),

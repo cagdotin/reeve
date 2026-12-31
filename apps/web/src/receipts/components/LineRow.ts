@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { CategoryGroup } from "@reeve/contract";
 import { ItemCategory, ReceiptLine } from "@reeve/contract/catalog";
 import type { ReceiptUnit } from "@reeve/contract/catalog";
@@ -142,7 +143,7 @@ export const LineRow = LineRowDefinition.make({
       $.evolve({ live: () => ({}) }).emit(LineRowEvents.Retotaled({ total: null }));
     const save = (payload: LineChange) =>
       $.run(
-        UpdateLine.make({ params: { book: book.id, id: line.id }, payload }).pipe(
+        UpdateLine.make(writeAt(book, line.id, payload)).pipe(
           Command.map(() => LineRowMessage.SettledSave()),
         ),
       );

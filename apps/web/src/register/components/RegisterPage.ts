@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import type { Account } from "@reeve/contract";
 import { Layer } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -18,7 +19,6 @@ import { Pane, PaneMessage } from "#pane/components/Pane";
 import { SuggestedMerges } from "#payees/components/SuggestedMerges";
 import { AppRoute } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
-import { notifyFailure } from "#toasts/services/Notify";
 import { toggleNarrowing } from "../checks.ts";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
 import type { TransactionRequest } from "../request.ts";
@@ -201,10 +201,12 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
       ClickedAccount: ({ account }) => $.run(goToRoute(AppRoute.Register({ params: { account } }))),
       ToggledCleared: ({ row }) =>
         $.run(
-          UpdateTransaction.make({
-            params: { book: $.reads.book.id, id: row.transactionId },
-            payload: { account: row.accountId, cleared: !row.cleared },
-          }).pipe(Command.asNoop),
+          UpdateTransaction.make(
+            writeAt($.reads.book, row.transactionId, {
+              account: row.accountId,
+              cleared: !row.cleared,
+            }),
+          ).pipe(Command.asNoop),
         ),
       ToggledRows: ({ rows }) => select($, toggleRows($.model.selection, rows)),
       ToggledAll: ({ rows }) => select($, selectRows(rows)),
@@ -228,7 +230,6 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
       ClosedFirstAccount: () => $.evolve({ addingAccount: false }),
       ClickedAttach: ({ source }) => $.evolve({ attaching: source }),
       ClosedAttach: () => $.evolve({ attaching: null }),
-      FailedUpdate: (problem) => $.run(notifyFailure(problem)),
     }),
   view: (h, model) => {
     const { route } = h.props;

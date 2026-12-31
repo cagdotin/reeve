@@ -135,7 +135,7 @@ The endpoint's name gives the input, the answer and the errors, and `app-layer.t
 - `attempt` leaves the failure to the caller: `$.run` does not compile until `Command.match` has mapped it. Use it where the words belong beside a form, as in the pane.
 - A read or write that must behave otherwise (`PreviewImport`, `ArrangeWidgets`, `ListBanks`) is a class of its own in its slice, with its own layer. `orToast` gives a composed one a toast.
 
-- Declare a read under `queries:` with its `args`. `inBook(book, query)` builds a read's input, `writeTo(book, payload)` a write's; an operation with an `id` in its address spells out `params`.
+- Declare a read under `queries:` with its `args`: `ofBook` when the book is all it takes, `allOfBook` for an empty query, `inBook(book, query)` otherwise. `writeTo(book, payload)` builds a write's input and `writeAt(book, id, payload)` that of a write with an `id` in its address.
 - The `BookData` tag is what makes a change from the CLI, an agent or undo appear by itself. A read of a book without it goes stale.
 - Run a write with `$.run(X.make(input).pipe(Command.asNoop))`, or with `Command.map(whenDone((done) => Message, () => Message))` to hear how it went; the second function, for a refusal, is optional.
 - An attempt's failure is described with `describeFailure(problem)`, whose words are for a person. In a pane send it to `FailedSave`.

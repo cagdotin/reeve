@@ -1,3 +1,4 @@
+import { ofBook, writeTo } from "#api/book-data";
 import { toggled } from "#components/insights";
 import { whenDone } from "#api/operation";
 import { Tag } from "@reeve/contract/catalog";
@@ -11,7 +12,6 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Plus, Search, Sparkles, Trash2 } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
-import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { TableEmpty } from "#components/table";
 import { AppRoute } from "#routes";
@@ -44,7 +44,7 @@ export const TagsPage = Html.component({
   message: TagsMessage,
   reads: { book: OpenBook },
   queries: {
-    tags: { query: ListTags, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    tags: { query: ListTags, args: ofBook },
   },
 }).make({
   init: () => ({ query: "", chosen: [], editing: false, tag: null }),

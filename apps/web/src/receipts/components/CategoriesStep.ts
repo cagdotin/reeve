@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { CategoryGroup } from "@reeve/contract";
 import { Receipt } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -31,10 +32,9 @@ export const CategoriesStep = Html.component({
   update: {
     PickedCategory: ($, { category, line }) =>
       $.run(
-        UpdateLine.make({
-          params: { book: $.reads.book.id, id: line },
-          payload: { budgetCategoryId: category },
-        }).pipe(Command.asNoop),
+        UpdateLine.make(writeAt($.reads.book, line, { budgetCategoryId: category })).pipe(
+          Command.asNoop,
+        ),
       ),
   },
   view: (h) => {

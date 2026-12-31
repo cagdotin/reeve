@@ -1,8 +1,7 @@
+import { inBook, ofBook } from "#api/book-data";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Schema } from "effect";
-import { inBook } from "#api/book-data";
-import { FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { PURCHASE_SORTS } from "../prices.ts";
@@ -35,7 +34,6 @@ export const ProductPageMessage = UiSchema.TaggedEnum({
   UpdatedQuery: { query: Schema.String },
   ClickedSort: { key: SortKeySchema },
   ClickedUnassign: { line: Schema.String },
-  FailedWrite: FailureSchema.fields,
 });
 
 const ProductPageModel = Schema.Struct({
@@ -85,9 +83,6 @@ export const ProductPageDefinition = Html.component({
       query: ListProducts,
       args: ({ reads }) => inBook(reads.book, { limit: ALL_PRODUCTS, archived: true }),
     },
-    categories: {
-      query: ListItemCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    categories: { query: ListItemCategories, args: ofBook },
   },
 });

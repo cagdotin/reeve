@@ -1,3 +1,4 @@
+import { writeAt, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { SavedReport, SavedReportDefinition } from "@reeve/contract/catalog";
 import { Schema } from "effect";
@@ -8,7 +9,6 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronDown, Save } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
 import { ReportRoute } from "../exploration.ts";
@@ -65,10 +65,9 @@ const update = ($: Parameters<typeof handles>[0]) => {
   return saved === null
     ? $.evolve({ asking: false })
     : $.evolve({ asking: false }).run(
-        UpdateSavedReport.make({
-          params: { book: $.reads.book.id, id: saved.id },
-          payload: updatePayload(definition, name),
-        }).pipe(Command.map(whenDone(() => SaveReportMessage.SucceededUpdate()))),
+        UpdateSavedReport.make(
+          writeAt($.reads.book, saved.id, updatePayload(definition, name)),
+        ).pipe(Command.map(whenDone(() => SaveReportMessage.SucceededUpdate()))),
       );
 };
 

@@ -1,7 +1,6 @@
 import { whenDone } from "#api/operation";
 import { today } from "@reeve/contract/rules";
 import type { ReceiptOverview } from "@reeve/contract/catalog";
-import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command } from "effect/ui";
 import { HtmlSubscription } from "effect/ui/html";
@@ -10,7 +9,6 @@ import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
-import { describeFailure } from "#api/failure";
 import { FacetSelect } from "#components/FacetSelect";
 import { Facets } from "#components/Facets";
 import { ALL_TIME, CUSTOM_RANGE, RANGE_PRESETS, rangeItems } from "#components/insights";
@@ -18,9 +16,8 @@ import { DateSpan } from "#components/selection";
 import { FilterBar, FilterChip } from "#components/table";
 import { onKey } from "#keys/keys";
 import { AutoMatch } from "#api/operations";
-import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { QueryFailure } from "#shell/components/QueryFailure";
-import { Notify, notifyFailure } from "#toasts/services/Notify";
+import { FailureNote, isLoaded, Page, QueryBody } from "#shell/components/Page";
+import { Notify } from "#toasts/services/Notify";
 import { plural } from "#components/plural";
 import { summaryTarget } from "../deletion.ts";
 import {
@@ -149,15 +146,8 @@ const Rows = ReceiptsPageDefinition.fragment((h, list: ReceiptList, overview: Re
   const { receipts, total } = AsyncResult.getOrElse(result, () => ({ receipts: [], total: 0 }));
   const empty = emptyTable(list, overview.total > 0);
   const left = total - receipts.length;
-  const failure = AsyncResult.isFailure(result) ? AsyncResult.error(result) : Option.none();
   return h.div.class("contents").children(
-    Option.match(failure, {
-      onNone: () => null,
-      onSome: (problem) =>
-        QueryFailure(h, {
-          props: { failure: describeFailure(problem), kept: isLoaded(result) },
-        }),
-    }),
+    FailureNote(h, result),
     Bar(h, list, overview, { shown: receipts.length, total }),
     receipts.map((receipt) =>
       ReceiptRow(h, {
@@ -249,7 +239,6 @@ export const ReceiptsPage = ReceiptsPageDefinition.make({
             description: `${ambiguous} ambiguous, ${unmatched} without a sure match`,
           }),
         ),
-      FailedAutoMatch: (problem) => $.run(notifyFailure(problem)),
     });
   },
   view: (h, { byMonth, dialog, list }) => {

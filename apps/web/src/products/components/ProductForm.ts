@@ -1,3 +1,4 @@
+import { inBook, writeAt } from "#api/book-data";
 import { Schema } from "effect";
 import { constUndefined } from "effect/Function";
 import { AsyncResult } from "effect/reactivity";
@@ -9,7 +10,6 @@ import { isUnit } from "@reeve/contract/receipts";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
 import { UnitSelect } from "#receipts/components/line-selects";
@@ -61,10 +61,7 @@ export const EditProductDialog = Html.component({
   update: ($, message) => {
     const { product } = $.props;
     const save = (change: Parameters<typeof UpdateProduct.make>[0]["payload"]) =>
-      UpdateProduct.make({
-        params: { book: $.reads.book.id, id: product.id },
-        payload: change,
-      }).pipe(Command.asNoop);
+      UpdateProduct.make(writeAt($.reads.book, product.id, change)).pipe(Command.asNoop);
 
     return ProductFormMessage.match(message, {
       CommittedName: ({ name }) =>

@@ -17,30 +17,34 @@ export type Loaded<A> = AsyncResult.AsyncResult<A, { readonly message: string }>
 
 export const isLoaded = (result: Loaded<unknown>) => Option.isSome(AsyncResult.value(result));
 
+export const failureOf = (result: Loaded<unknown>) =>
+  AsyncResult.isFailure(result)
+    ? Option.map(AsyncResult.error(result), describeFailure)
+    : Option.none();
+
+export const FailureNote = <M>(h: Html.H<M>, result: Loaded<unknown>) =>
+  Option.match(failureOf(result), {
+    onNone: () => null,
+    onSome: (failure) => QueryFailure(h, { props: { failure, kept: isLoaded(result) } }),
+  });
+
 export const QueryBody = <M, A, R>(
   h: Html.H<M>,
   result: Loaded<A>,
   content: (value: A) => View.Content<M, R>,
-) => {
-  const value = AsyncResult.value(result);
-  const failure = AsyncResult.isFailure(result) ? AsyncResult.error(result) : Option.none();
-  return h.div.class("flex min-w-0 flex-1 flex-col").children(
-    Option.isNone(failure)
-      ? null
-      : QueryFailure(h, {
-          props: { failure: describeFailure(failure.value), kept: Option.isSome(value) },
-        }),
-    Option.match(value, {
+) =>
+  h.div.class("flex min-w-0 flex-1 flex-col").children(
+    FailureNote(h, result),
+    Option.match(AsyncResult.value(result), {
       onSome: content,
       onNone: () =>
-        Option.isSome(failure)
+        Option.isSome(failureOf(result))
           ? null
           : h.div
               .class("flex flex-1 items-center justify-center p-10")
               .children(Spinner(h, "size-6")),
     }),
   );
-};
 
 interface PageOptions<M, C, R, A> {
   readonly title: string;

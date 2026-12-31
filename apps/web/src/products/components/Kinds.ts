@@ -1,3 +1,4 @@
+import { writeAt } from "#api/book-data";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -30,11 +31,7 @@ export const Kinds = Html.component({
   init: () => null,
   update: {
     MovedKind: ($, { id, parentId }) =>
-      $.run(
-        UpdateProduct.make({ params: { book: $.reads.book.id, id }, payload: { parentId } }).pipe(
-          Command.asNoop,
-        ),
-      ),
+      $.run(UpdateProduct.make(writeAt($.reads.book, id, { parentId })).pipe(Command.asNoop)),
   },
   view: (h) => {
     const { candidates, kinds, product } = h.props;

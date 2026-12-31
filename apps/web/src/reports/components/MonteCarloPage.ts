@@ -1,3 +1,4 @@
+import { allOfBook, writeTo } from "#api/book-data";
 import type { MonteCarloReport as Simulation } from "@reeve/contract/catalog";
 import { monteCarloConfigFromMeta } from "@reeve/contract/monte-carlo";
 import { Option, Schema } from "effect";
@@ -5,7 +6,6 @@ import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ListAccounts, MonteCarloReport as MonteCarloQuery } from "#api/operations";
-import { inBook, writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import { openAccountChoices } from "../assumptions.ts";
@@ -50,7 +50,7 @@ export const MonteCarloReport = Html.component({
   message: MonteCarloMessage,
   reads: { book: OpenBook },
   queries: {
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
+    accounts: { query: ListAccounts, args: allOfBook },
     report: {
       query: MonteCarloQuery,
       args: ({ model, props, reads }) =>

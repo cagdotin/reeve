@@ -1,3 +1,4 @@
+import { inBook, ofBook } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
@@ -6,7 +7,6 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronDown } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
@@ -28,7 +28,7 @@ export const ScopeMenu = Html.component({
   reads: { book: OpenBook },
   queries: {
     accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, { closed: true }) },
-    banks: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    banks: { query: BankStatus, args: ofBook },
   },
 }).make({
   init: () => ({ adding: false }),

@@ -1,10 +1,10 @@
+import { inBook, ofBook } from "#api/book-data";
 import { RegisterRow } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
 import { GetTransaction, ListAccounts, ListCategories } from "#api/operations";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { Ident, PaneFacts, PaneSection } from "#pane/form";
@@ -26,10 +26,7 @@ export const EntryDetails = Html.component({
       }),
     },
     accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, { closed: true }) },
-    categories: {
-      query: ListCategories,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    categories: { query: ListCategories, args: ofBook },
   },
 }).make({
   init: () => null,

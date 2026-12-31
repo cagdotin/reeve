@@ -1,3 +1,5 @@
+import { failureOf } from "#shell/components/Page";
+import { writeAt } from "#api/book-data";
 import { ReceiptPayment } from "@reeve/contract/catalog";
 import type { SplitPreview as SplitPreviewResult } from "@reeve/contract/catalog";
 import { Option, Schema } from "effect";
@@ -118,10 +120,9 @@ export const SplitPreview = SplitPreviewDefinition.make({
   update: {
     ClickedApply: ($) =>
       $.evolve({ refused: null }).run(
-        TryApplyReceipt.make({
-          params: { book: $.reads.book.id, id: $.props.receipt },
-          payload: { transaction: $.props.payment.transactionId },
-        }).pipe(
+        TryApplyReceipt.make(
+          writeAt($.reads.book, $.props.receipt, { transaction: $.props.payment.transactionId }),
+        ).pipe(
           Command.match({
             onSuccess: () => SplitPreviewMessage.SucceededApply(),
             onFailure: (problem) => SplitPreviewMessage.FailedApply(describeFailure(problem)),
@@ -134,10 +135,8 @@ export const SplitPreview = SplitPreviewDefinition.make({
   view: (h, { refused }) => {
     const { payment, ready, several } = h.props;
     const { preview } = h.queries;
-    const problem = AsyncResult.isFailure(preview)
-      ? Option.map(AsyncResult.error(preview), (failure) => describeFailure(failure).message)
-      : Option.none();
-    const said = ready ? Option.getOrNull(problem) : refused;
+    const problem = failureOf(preview);
+    const said = ready ? (Option.getOrNull(problem)?.message ?? null) : refused;
     return h.div.class("grid gap-2 text-[13px]").children(
       several
         ? h.span

@@ -1,3 +1,4 @@
+import { allOfBook, ofBook } from "#api/book-data";
 import type { DashboardPage } from "@reeve/contract/catalog";
 import { Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -11,7 +12,6 @@ import { Menu } from "@reeve/ui/menu";
 import { Toggle } from "@reeve/ui/toggle";
 import { AccountDialog } from "#accounts/components/AccountDialog";
 import { AddWidget, ListAccounts, ListDashboards, ListSavedReports } from "#api/operations";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { BudgetPane } from "#budget/components/BudgetPane";
 import { budgetPane } from "#budget/request";
@@ -42,15 +42,9 @@ const HomePageDefinition = Html.component({
   message: HomePageMessage,
   reads: { book: OpenBook, pane: Pane },
   queries: {
-    dashboards: {
-      query: ListDashboards,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
-    accounts: { query: ListAccounts, args: ({ reads }) => inBook(reads.book, {}) },
-    reports: {
-      query: ListSavedReports,
-      args: ({ reads }) => ({ params: { book: reads.book.id } }),
-    },
+    dashboards: { query: ListDashboards, args: ofBook },
+    accounts: { query: ListAccounts, args: allOfBook },
+    reports: { query: ListSavedReports, args: ofBook },
   },
 });
 

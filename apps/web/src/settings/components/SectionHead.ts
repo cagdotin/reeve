@@ -1,3 +1,4 @@
+import { ofBook } from "#api/book-data";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
@@ -31,7 +32,7 @@ export const SectionHead = Html.component({
   reads: { book: OpenBook, theme: Theme },
   queries: {
     books: { query: ListBooks, args: () => ({}) },
-    banks: { query: BankStatus, args: ({ reads }) => ({ params: { book: reads.book.id } }) },
+    banks: { query: BankStatus, args: ofBook },
   },
 }).make({
   init: () => null,
