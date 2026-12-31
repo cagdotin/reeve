@@ -26,7 +26,6 @@ describe("the books on this computer", () => {
   it.effect("asks before deleting a book, and closes once it is gone", () =>
     Effect.gen(function* deletes() {
       const scene = yield* second;
-
       scene
         .click(button("Delete"))
         .expectNone()
@@ -41,7 +40,6 @@ describe("the books on this computer", () => {
   it.effect("opens another book on its budget", () =>
     Effect.gen(function* opens() {
       const scene = yield* second;
-
       scene
         .click(button("Open"))
         .expectExact(SwitchBook.make({ book: "b2", to: "/budget" }))

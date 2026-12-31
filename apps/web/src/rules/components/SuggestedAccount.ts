@@ -25,7 +25,6 @@ const reported = {
 
 const offerOf = (suggestion: AccountSuggestion) => {
   const lines = plural(suggestion.lines, "line");
-
   return Match.value(suggestion).pipe(
     Match.discriminatorsExhaustive("kind")({
       transfer: ({ account }) => ({
@@ -51,7 +50,6 @@ export const SuggestedAccount = Html.component({
   update: ($, message) => {
     const { accountNumber } = $.props.suggestion;
     const input = writeTo($.reads.book, { accountNumber });
-
     return SuggestedAccountMessage.match(message, {
       ClickedDismiss: () =>
         $.run(DismissAccountSuggestion.make(input).pipe(Command.match(reported))),
@@ -62,7 +60,6 @@ export const SuggestedAccount = Html.component({
   view: (h) => {
     const { suggestion } = h.props;
     const { about, accept } = offerOf(suggestion);
-
     return h.section
       .class("grid grid-cols-1 gap-2 rounded-lg border p-3")
       .attr("aria-label", `Account ${suggestion.accountNumber}`)

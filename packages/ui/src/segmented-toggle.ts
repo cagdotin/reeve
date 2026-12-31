@@ -13,7 +13,6 @@ interface SegmentedToggleOptions<M> {
 
 export const SegmentedToggle = <M>(h: Html.H<M>, options: SegmentedToggleOptions<M>) => {
   const { items, value } = options;
-
   return ToggleGroup(h, {
     key: options.key,
     props: { value: [value], items: items.map((item) => ({ value: item.value })) },

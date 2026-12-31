@@ -45,19 +45,16 @@ describe("priceMove", () => {
       point("2026-03-01", null),
       point("2026-04-01", 300),
     ]);
-
     expect(move).toMatchObject({ previous: 200, average: 150 });
     expect(move?.latest.pricePerBase).toBe(300);
   });
   it("compares a kind only with itself", () => {
     const oat = { productId: "oat" };
-
     const move = priceMove([
       point("2026-01-01", 100, "h", oat),
       point("2026-02-01", 200),
       point("2026-03-01", 150, "h", oat),
     ]);
-
     expect(move).toMatchObject({ previous: 100, average: 100 });
   });
   it("has nothing to say without a price, and no comparison with one", () => {
@@ -86,7 +83,6 @@ describe("buyAdvice", () => {
       ],
       now,
     );
-
     expect(advice?.store.payee).toBe("Near");
     expect(advice?.next?.payee).toBe("Far");
     expect(advice?.older?.payee).toBe("Old");
@@ -100,7 +96,6 @@ describe("buyAdvice", () => {
   it("has nothing without stores", () => {
     expect(buyAdvice([], now)).toBeNull();
   });
-
   it("says Only bought from the stores, not from which is fresh", () => {
     const june = "2026-06-01";
     const fresh = store("Fresh", 100, "2026-05-22");
@@ -122,7 +117,6 @@ describe("priceSeries", () => {
       ],
       "g",
     );
-
     expect(dates).toEqual(["2026-01-01", "2026-01-05"]);
     expect(stores).toEqual([
       { key: "b", name: "b", prices: [3000, 2500] },
@@ -133,7 +127,6 @@ describe("priceSeries", () => {
     const points = Array.from({ length: 9 }, (_, index) =>
       point(`2026-01-0${index + 1}`, 100, `s${index}`),
     );
-
     const { stores } = priceSeries(points, "piece");
     expect(stores).toHaveLength(8);
     expect(stores.at(-1)).toMatchObject({
@@ -151,7 +144,6 @@ describe("latestAt", () => {
       point("2026-02-01", 6, "a"),
       point("2026-03-01", null, "a"),
     ];
-
     expect(latestAt(rows, "a")?.date).toBe("2026-02-01");
     expect(latestAt(rows, "b")).toBeUndefined();
   });

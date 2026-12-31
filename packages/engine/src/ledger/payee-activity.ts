@@ -25,25 +25,20 @@ const payeeRuleFacts = (db: Db) => {
       .all()
       .map((row) => row.rule),
   );
-
   const counts = new Map<string, number>();
   const scheduled = new Set<string>();
   const setters = new Set<string>();
   const duplicated = new Set<string>();
   const sets = new Map<string, Set<string>>();
-
   for (const rule of db.select().from(t.rules).all()) {
     for (const id of payeesNamedBy(rule)) {
       counts.set(id, (counts.get(id) ?? 0) + 1);
-
       if (scheduledRules.has(rule.id)) {
         scheduled.add(id);
       }
     }
-
     const [condition, ...moreConditions] = ruleItems(rule.conditions);
     const [action, ...moreActions] = ruleItems(rule.actions);
-
     if (
       rule.stage === "default" &&
       moreConditions.length === 0 &&
@@ -56,16 +51,13 @@ const payeeRuleFacts = (db: Db) => {
       Predicate.isString(action.value)
     ) {
       const key = JSON.stringify([condition.value, action.value]);
-
       if (setters.has(key)) {
         duplicated.add(condition.value);
       }
-
       setters.add(key);
       sets.set(condition.value, (sets.get(condition.value) ?? new Set<string>()).add(action.value));
     }
   }
-
   return { counts, scheduled, duplicated, sets };
 };
 
@@ -107,16 +99,13 @@ const payeeCategories = (db: Db, accounts: readonly string[] | null) => {
         WHERE t.payee_id IS NOT NULL ${onAccounts(accounts)}
         ORDER BY t.date DESC, t.created_at DESC`,
   );
-
   const names = new Map(rows.map((row) => [row.id, row.name]));
   const byPayee = new Map<string, Map<string, string[]>>();
-
   for (const { payee, tx, id } of rows) {
     const transactions = byPayee.get(payee) ?? new Map<string, string[]>();
     transactions.set(tx, [...(transactions.get(tx) ?? []), id]);
     byPayee.set(payee, transactions);
   }
-
   return { names, byPayee };
 };
 
@@ -127,7 +116,6 @@ const totalsOf = (
 ) => {
   const within = lines.filter((line) => isIn(line.date));
   const payees = new Set(within.map((line) => line.payee));
-
   return {
     payees: payees.size,
     newPayees: [...payees].filter((id) => isIn(defined(firsts.get(id)))).length,
@@ -138,13 +126,11 @@ const totalsOf = (
 
 const spentByPayee = (lines: readonly PayeeLine[], isIn: (day: string) => boolean) => {
   const spent = new Map<string, number>();
-
   for (const line of lines) {
     if (isIn(line.date)) {
       spent.set(line.payee, (spent.get(line.payee) ?? 0) + line.spent);
     }
   }
-
   return spent;
 };
 
@@ -161,7 +147,6 @@ const moversOf = (
         spent: spent.get(id) ?? 0,
         previousSpent: before.get(id) ?? 0,
       };
-
       return mover.spent === mover.previousSpent ? [] : [mover];
     })
     .toSorted(
@@ -186,14 +171,11 @@ export const payeeActivity = (
   const { names: categoryNames, byPayee: categoriesOf } = payeeCategories(book.db, accounts);
   const { counts, scheduled, duplicated, sets } = payeeRuleFacts(book.db);
   const spent = spentByPayee(lines, inRange);
-
   const listed = listPayees(book).filter((payee) => !scoped || linesOf.has(payee.id));
-
   const all = listed.map((payee) => {
     const own = linesOf.get(payee.id) ?? [];
     const transactions = [...(categoriesOf.get(payee.id)?.values() ?? [])];
     const uses = new Map<string, number>();
-
     for (const ids of transactions) {
       for (const id of new Set(ids)) {
         uses.set(id, (uses.get(id) ?? 0) + 1);
@@ -216,25 +198,18 @@ export const payeeActivity = (
       newInRange: since !== undefined && own[0] !== undefined && own[0].date >= since,
     };
   });
-
   const named = new Map(all.map((payee) => [payee.id, payee.name]));
-
   const previousSince = since === undefined ? null : subDays(since, daysBetween(since, today) + 1);
-
   const inPrevious = (day: string) =>
     previousSince !== null && since !== undefined && day >= previousSince && day < since;
-
   const thisMonth = monthOf(today);
-
   const months = Array.from({ length: TREND_MONTHS }, (_, index) => {
     const month = addMonths(thisMonth, index + 1 - TREND_MONTHS);
-
     return { month, ...totalsOf(lines, firsts, (day) => monthOf(day) === month) };
   });
 
   const priceChanges = [...linesOf].flatMap(([id, own]) => {
     const change = latestPriceChange(own.map(({ date, spent: amount }) => ({ date, amount })));
-
     return change === null ? [] : [{ id, name: defined(named.get(id)), ...change }];
   });
 

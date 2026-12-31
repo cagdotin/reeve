@@ -64,12 +64,9 @@ export const commandFor = <M>(
   finished: (toast: Toast | null) => M,
 ) => {
   const params = { book: book.id };
-
   const onFailure = (problem: Problem) =>
     finished({ type: "error", title: describeFailure(problem).message });
-
   const silently = { onSuccess: () => finished(null), onFailure };
-
   const telling = <A>(toast: (result: A) => Toast) => ({
     onSuccess: (result: A) => finished(toast(result)),
     onFailure,

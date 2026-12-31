@@ -43,7 +43,6 @@ export const CashFlowReport = Html.component({
       query: CashFlowQuery,
       args: ({ props, reads }) => {
         const { scope, settings } = explorationOf(cashFlowSpec, props);
-
         return writeTo(reads.book, { ...cashFlowInput(settings), scope });
       },
     },
@@ -58,7 +57,6 @@ export const CashFlowReport = Html.component({
     const exploration = explorationOf(cashFlowSpec, h.props);
     const { scope, settings, unnamed } = exploration;
     const { showBalance = true } = settings;
-
     return ReportShell(h, {
       props: shellProps(h.props, exploration, {
         version: 1,

@@ -39,10 +39,8 @@ const seedMonth = async ({ run }: App) => {
       amountOp: "is",
       date: addDays(today(), days),
     });
-
   await schedule("Phone bill", 5);
   await schedule("Car insurance", 60);
-
   return { checking, groceries };
 };
 
@@ -73,19 +71,14 @@ for (const viewport of ["desktop", "phone"] as const) {
       const { summary } = present(budget.months[0]);
       const accounts = await run("list_accounts", {});
       const net = accounts.reduce((sum, account) => sum + account.balance, 0);
-
       if (summary.type !== "envelope") {
         throw new Error("The book should budget in envelopes");
       }
-
       await page.goto(app.url);
-
       const text = (name: RegExp) => async () => {
         const shown = await page.getByRole("link", { name }).first().textContent();
-
         return shown?.replaceAll(/\s+/gu, " ");
       };
-
       await expectEventually(text(/^To budget/u), `To budget ${money(summary.toBudget)}`);
       await expectEventually(
         text(/^Uncategorized/u),
@@ -103,7 +96,6 @@ for (const viewport of ["desktop", "phone"] as const) {
         () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         true,
       );
-
       await card(page, "Categories")
         .getByRole("button", { name: /Groceries/u })
         .click();
@@ -151,21 +143,18 @@ test("the Today dashboard shows every Home widget and its settings", async ({ ap
   await seedMonth(app);
   const [todayPage] = await run("list_dashboard_pages", {});
   await page.goto(`${app.url}/?dashboard=${present(todayPage).id}`);
-
   await inOrder(
     ["This month", "Categories", "Accounts", "Coming up", "Latest transactions"],
     async (name) => {
       await expectHidden(card(page, name).getByText("This widget cannot be shown in reeve yet."));
     },
   );
-
   await expectVisible(card(page, "This month").getByRole("link", { name: /^To budget/u }));
   await expectVisible(card(page, "Categories").getByRole("button", { name: /Groceries 15%/u }));
   await expectVisible(card(page, "Accounts").getByRole("link", { name: /Checking/u }));
   const coming = card(page, "Coming up");
   await expectVisible(coming.getByText("Phone bill"));
   await expectHidden(coming.getByText("Car insurance"));
-
   await coming.hover();
   await page.getByRole("button", { name: "Actions for Coming up" }).click();
   await page.getByRole("menuitem", { name: "Widget settings…" }).click();
@@ -176,11 +165,9 @@ test("the Today dashboard shows every Home widget and its settings", async ({ ap
   await expectEventually(
     async () => {
       const dashboardPages = await run("list_dashboard_pages", {});
-
       const config = present(dashboardPages[0]).widgets.find(
         (widget) => widget.type === "upcoming-transactions",
       )?.config;
-
       return config && "settings" in config ? config.settings : undefined;
     },
     { daysAhead: 90 },
@@ -195,12 +182,10 @@ test("Home widgets can be added to and removed from any dashboard", async ({ app
   const dashboard = await run("create_dashboard_page", { name: "Mine" });
   await page.goto(`${app.url}/?dashboard=${dashboard.id}`);
   const added = ["This month", "Category pace", "Account balances", "Coming up"];
-
   await inOrder(added, async (label) => {
     await page.getByRole("button", { name: "Add widget" }).click();
     await page.getByRole("menuitem", { name: label, exact: true }).click();
   });
-
   await expectVisible(card(page, "Categories").getByRole("button", { name: /Groceries/u }));
   await expectVisible(card(page, "Accounts").getByRole("link", { name: /Checking/u }));
   await card(page, "Accounts").hover();
@@ -210,7 +195,6 @@ test("Home widgets can be added to and removed from any dashboard", async ({ app
   await expectVisible(card(page, "Categories"));
   await expectEventually(async () => {
     const dashboardPages = await run("list_dashboard_pages", {});
-
     return dashboardPages
       .find((each) => each.id === dashboard.id)
       ?.widgets.map((widget) => widget.type)

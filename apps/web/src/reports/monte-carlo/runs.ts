@@ -46,7 +46,6 @@ export const runAt = (rankedRuns: readonly number[], percentile: number): number
 export const rankOf = (percentile: number, count: number, order: SortOrder) => {
   const place = placeOf(percentile, count);
   const rank = order === "worst-first" ? place : count - 1 - place;
-
   return { rank, page: Math.floor(rank / PAGE_SIZE) };
 };
 
@@ -71,7 +70,6 @@ export const outcomeOf = (
   startAge: number,
 ): { readonly survived: boolean; readonly outcome: string } => {
   const year = depletionYears[run] ?? SURVIVED;
-
   return year === SURVIVED
     ? { survived: true, outcome: "Survived" }
     : { survived: false, outcome: `Ran out at age ${startAge + year - 1}` };
@@ -83,16 +81,13 @@ export const runsPage = (
 ) => {
   const { depletionYearBySimulation, endingBalances, rankedRuns, totalWithdrawnBySimulation } =
     runs;
-
   const count = rankedRuns.length;
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const page = Math.min(options.page, pages - 1);
   const first = page * PAGE_SIZE;
   const ordered = options.order === "worst-first" ? rankedRuns : rankedRuns.toReversed();
-
   const rows = ordered.slice(first, first + PAGE_SIZE).map((run, offset): RankedRun => {
     const { outcome, survived } = outcomeOf(depletionYearBySimulation, run, options.startAge);
-
     return {
       rank: first + offset,
       run,
@@ -116,6 +111,5 @@ export const runAbout = (
   startAge: number,
 ): string => {
   const { outcome } = outcomeOf(depletionYearBySimulation, run, startAge);
-
   return `Run ${run + 1} of ${simulationCount} - ${outcome.toLowerCase()}`;
 };

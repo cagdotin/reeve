@@ -13,14 +13,12 @@ export const intervalLabel = (key: string) => {
   if (DAY.test(key)) {
     return format(parseISO(key), "MMM d");
   }
-
   return MONTH.test(key) ? format(parseISO(key), "MMM yy") : key;
 };
 
 export const rangeLabel = (start: string, end: string) => {
   const from = shortMonth(monthOf(start));
   const to = shortMonth(monthOf(end));
-
   return from === to ? from : `${from} – ${to}`;
 };
 
@@ -33,7 +31,6 @@ const WRITTEN_OUT = 10_000;
 
 export const compactMoney = (amount: number) => {
   const units = amount / 100;
-
   return Math.abs(units) < WRITTEN_OUT
     ? Math.round(units).toLocaleString()
     : compactFormat.format(units);

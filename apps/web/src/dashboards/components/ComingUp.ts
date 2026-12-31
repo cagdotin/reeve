@@ -36,7 +36,6 @@ export const ComingUp = Html.component({
     const { book } = h.reads;
     const days = h.props.daysAhead ?? UPCOMING_DAYS;
     const upcoming = { days, limit: h.props.limit ?? LISTED, today: today() };
-
     return WidgetResult(h, {
       result: h.queries.scheduled,
       target: h.props.target,

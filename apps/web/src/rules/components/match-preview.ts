@@ -50,7 +50,6 @@ export const MatchPreview = <M>(h: Html.H<M>, options: MatchPreviewOptions) => {
   const { book, category, conditions, deletes, error, here, preview, similar } = options;
   const total = preview?.transactions ?? null;
   const hint = unfilledCondition(conditions);
-
   const saving =
     preview?.recategorizes === undefined
       ? null
@@ -60,7 +59,6 @@ export const MatchPreview = <M>(h: Html.H<M>, options: MatchPreviewOptions) => {
     if (error !== null) {
       return h.p.class("text-muted-foreground").children(error);
     }
-
     return total === null ? null : h.p.children(matchingText(total));
   };
 

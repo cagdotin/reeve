@@ -49,7 +49,6 @@ export const withColumn = (
   column: string,
 ): ImportOptions => {
   const { [field]: _replaced, ...rest } = options;
-
   return column === NO_COLUMN ? rest : { ...rest, [field]: column };
 };
 

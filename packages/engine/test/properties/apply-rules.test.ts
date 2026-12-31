@@ -92,17 +92,13 @@ interface Book {
 
 const openBook = Effect.fnUntraced(function* openBook() {
   const world = yield* openWorld;
-
   const make = Effect.fnUntraced(function* make(name: string, onBudget: boolean) {
     return (yield* world.call("create_account", { name, onBudget })).id;
   });
-
   const payees = [];
-
   for (const name of ["Rewe", "Aldi", "Shell"]) {
     payees.push((yield* world.call("create_payee", { name })).id);
   }
-
   return {
     world,
     checking: yield* make("Checking", true),
@@ -121,7 +117,6 @@ const addTransaction = Effect.fnUntraced(function* addTransaction(
   category: number,
 ) {
   const { world, checking, savings, card, categories } = book;
-
   const base = {
     date: DAY,
     account: checking,
@@ -129,9 +124,7 @@ const addTransaction = Effect.fnUntraced(function* addTransaction(
     payee: each.payee,
     cleared: each.cleared,
   };
-
   const pick = (index: number) => present(categories[index % categories.length]);
-
   if (each.kind === "opening") {
     return yield* world.call("create_account", {
       name: `Opened ${each.amount}`,
@@ -152,7 +145,6 @@ const addTransaction = Effect.fnUntraced(function* addTransaction(
       ],
     },
   }[each.kind];
-
   return yield* world.call("create_transaction", { ...base, ...entry });
 });
 
@@ -176,7 +168,6 @@ const writeRule = (
     recategorize: false,
     actions: drawn.actions.map((action) => {
       const from = action.op === "set" ? named.get(action.field) : undefined;
-
       return from === undefined || action.op !== "set"
         ? action
         : { ...action, value: from[Number(action.value) % from.length] };
@@ -204,15 +195,12 @@ describe("apply_rules", () => {
           Effect.gen(function* twiceIsOnceForRulesThat() {
             const book = yield* openBook();
             const { world } = book;
-
             for (const [each, category] of transactions) {
               yield* addTransaction(book, each, category);
             }
-
             for (const each of rules) {
               yield* writeRule(book, each);
             }
-
             const ids = allIds(world);
             yield* world.call("apply_rules", { ids });
             const once = world.dump();
@@ -254,11 +242,9 @@ describe("apply_rules", () => {
           Effect.gen(function* aRuleNeverMakesItRefuse() {
             const book = yield* openBook();
             const { world } = book;
-
             for (const [each, category] of transactions) {
               yield* addTransaction(book, each, category);
             }
-
             if (reconcile) {
               yield* world.call("reconcile_account", {
                 id: book.checking,
@@ -266,11 +252,9 @@ describe("apply_rules", () => {
                 adjust: true,
               });
             }
-
             for (const each of rules) {
               yield* writeRule(book, each);
             }
-
             const ids = allIds(world);
             const { updated, deleted } = yield* world.call("apply_rules", { ids });
             expect(updated.length + deleted.length).toBeLessThanOrEqual(ids.length);
@@ -287,7 +271,6 @@ describe("apply_rules", () => {
     Effect.gen(function* aRuleSNotesGrowEvery() {
       const book = yield* openBook();
       const { world } = book;
-
       const { id } = yield* world.call("create_transaction", {
         date: DAY,
         account: book.checking,
@@ -311,7 +294,6 @@ describe("apply_rules", () => {
       Effect.gen(function* aRuleFeedingAnotherRuleS() {
         const book = yield* openBook();
         const { world } = book;
-
         const { id } = yield* world.call("create_transaction", {
           date: DAY,
           account: book.checking,
@@ -336,7 +318,6 @@ describe("apply_rules", () => {
             ),
           ).cleared;
         });
-
         yield* world.call("apply_rules", { ids: [id] });
         expect(yield* cleared()).toBe(false);
         yield* world.call("apply_rules", { ids: [id] });

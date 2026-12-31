@@ -32,14 +32,12 @@ export const AssumptionInput = Html.component({
     UpdatedText: ($, { text }) => {
       const value = readNumber($.reads.book, $.props.kind, text);
       const next = $.evolve({ typed: text });
-
       return value === undefined ? next : next.emit(AssumptionEvents.Changed({ value }));
     },
     LeftField: ($) => $.evolve({ typed: null }),
   },
   view: (h, { typed }) => {
     const { kind, label, placeholder, value } = h.props;
-
     return h.label
       .class("flex items-center gap-1.5 text-sm text-muted-foreground")
       .on("focusout", AssumptionMessage.LeftField())

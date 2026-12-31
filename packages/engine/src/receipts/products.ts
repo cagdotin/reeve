@@ -16,7 +16,6 @@ type Purchases = ReturnType<typeof lastPurchases>;
 
 const toProduct = (context: Context, purchases: Purchases, row: ProductRow): Product => {
   const last = purchases.last.get(row.id);
-
   return {
     id: row.id,
     name: row.name,
@@ -49,7 +48,6 @@ export const productRow = (book: Book, id: string): ProductRow =>
 
 export const productView = (book: Book, id: string): Product => {
   const context = loadContext(book);
-
   return toProduct(context, lastPurchases(book, context), productRow(book, id));
 };
 
@@ -67,20 +65,16 @@ export const listProducts = (
   const context = loadContext(book);
   const purchases = lastPurchases(book, context);
   let rows = [...context.products.values()];
-
   if (input.archived !== true) {
     rows = rows.filter((row) => !row.archived);
   }
-
   if (input.query !== undefined && input.query.trim() !== "") {
     const query = normalizeText(input.query);
-
     const aliased = new Set(
       listAliases(book, {})
         .filter((alias) => !alias.rejected && alias.key.includes(query))
         .map((alias) => alias.productId),
     );
-
     rows = rows.filter((row) => normalizeText(row.name).includes(query) || aliased.has(row.id));
   }
 
@@ -88,7 +82,6 @@ export const listProducts = (
     const subtree = itemSubtree(context, input.itemCategoryId);
     rows = rows.filter((row) => {
       const category = productItemCategory(context, row.id);
-
       return category !== null && subtree.has(category);
     });
   }
@@ -101,13 +94,10 @@ export const listProducts = (
         )
         .map((row) => row.product_id),
     );
-
     rows = rows.filter((row) => bought.has(row.id));
   }
-
   rows.sort((a, b) => a.name.localeCompare(b.name));
   const offset = input.offset ?? 0;
-
   return {
     products: rows
       .slice(offset, offset + (input.limit ?? 100))
@@ -120,7 +110,6 @@ export const getProduct = (book: Book, id: string) => {
   const context = loadContext(book);
   const purchases = lastPurchases(book, context);
   const row = context.products.get(id) ?? notFound("product", id);
-
   return {
     ...toProduct(context, purchases, row),
     aliases: listAliases(book, { productId: id }),
@@ -146,26 +135,20 @@ const checkFields = (book: Book, id: string | null, fields: ProductFields) => {
   if (fields.name !== undefined && fields.name.trim() === "") {
     invalid("A product needs a name");
   }
-
   if (fields.unit !== undefined && !isUnit(fields.unit)) {
     invalid(`Unknown unit ${fields.unit}`);
   }
-
   if (fields.sizeUnit !== undefined && fields.sizeUnit !== null && !isUnit(fields.sizeUnit)) {
     invalid(`Unknown unit ${fields.sizeUnit}`);
   }
-
   if (fields.size !== undefined && fields.size !== null && !(fields.size > 0)) {
     invalid("A size is more than zero");
   }
-
   if (fields.itemCategoryId !== undefined && fields.itemCategoryId !== null) {
     itemCategoryRow(book.db, fields.itemCategoryId);
   }
-
   if (fields.parentId !== undefined && fields.parentId !== null) {
     productRow(book, fields.parentId);
-
     if (id !== null && productSubtree(loadContext(book), id).has(fields.parentId)) {
       invalid("A product cannot be under itself or a product under it");
     }
@@ -200,7 +183,6 @@ export const createProduct = (
       createdAt: nowMillis(),
     })
     .run();
-
   return productView(book, id);
 };
 
@@ -211,48 +193,37 @@ export const updateProduct = (
   const row = productRow(book, input.id);
   checkFields(book, row.id, input);
   const change: Partial<ProductRow> = {};
-
   if (input.name !== undefined) {
     change.name = input.name.trim();
   }
-
   if (input.parentId !== undefined) {
     change.parentId = input.parentId;
   }
-
   if (input.itemCategoryId !== undefined) {
     change.itemCategoryId = input.itemCategoryId;
   }
-
   if (input.unit !== undefined) {
     change.unit = input.unit;
   }
-
   if (input.size !== undefined) {
     change.size = input.size;
   }
-
   if (input.sizeUnit !== undefined) {
     change.sizeUnit = input.sizeUnit;
   }
-
   if (input.notes !== undefined) {
     change.notes = input.notes;
   }
-
   if (input.archived !== undefined) {
     change.archived = input.archived;
   }
-
   sizeOk(
     change.size === undefined ? row.size : change.size,
     change.sizeUnit === undefined ? row.sizeUnit : change.sizeUnit,
   );
-
   if (Object.keys(change).length > 0) {
     book.db.update(r.products).set(change).where(eq(r.products.id, row.id)).run();
   }
-
   return productView(book, row.id);
 };
 
@@ -264,7 +235,6 @@ export const deleteProduct = (book: Book, id: string) => {
     .where(eq(r.products.parentId, id))
     .run();
   book.db.delete(r.products).where(eq(r.products.id, id)).run();
-
   return { deleted: id };
 };
 
@@ -274,23 +244,18 @@ export const mergeProducts = (
 ): Product => {
   const target = productRow(book, input.target);
   const others = [...new Set(input.merge)].filter((id) => id !== target.id);
-
   for (const id of others) {
     productRow(book, id);
   }
-
   if (others.length === 0) {
     return productView(book, target.id);
   }
-
   const context = loadContext(book);
-
   for (const id of others) {
     if (productSubtree(context, id).has(target.id)) {
       invalid("Merge a product into one above it, not into one under it");
     }
   }
-
   const { db } = book;
   db.update(r.receiptLines)
     .set({ productId: target.id })
@@ -302,6 +267,5 @@ export const mergeProducts = (
     .where(inArray(r.products.parentId, others))
     .run();
   db.delete(r.products).where(inArray(r.products.id, others)).run();
-
   return productView(book, target.id);
 };

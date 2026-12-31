@@ -35,7 +35,6 @@ export const SuggestedMerges = Html.component({
   },
   view: (h, model) => {
     const { groups } = AsyncResult.getOrElse(h.queries.suggested, () => ({ groups: [] }));
-
     return h.div.class("contents").children(
       groups.length === 0
         ? null

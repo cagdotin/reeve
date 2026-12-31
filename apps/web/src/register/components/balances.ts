@@ -15,7 +15,6 @@ interface BalancesOptions {
 
 export const Balances = <M>(h: Html.H<M>, options: BalancesOptions) => {
   const { accounts, allClear, book, closed, reconciledThrough } = options;
-
   const figure = (label: string, key: "balance" | "cleared" | "uncleared", look: string) =>
     h.div.class("flex items-baseline gap-1.5").children(
       h.dt.class("text-xs text-muted-foreground").children(label),

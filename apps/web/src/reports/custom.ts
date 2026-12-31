@@ -91,7 +91,6 @@ export const timeSeries = (
 export const donutParts = (rows: readonly TotalRow[]): readonly TotalRow[] => {
   const shown = rows.filter(({ value }) => value > 0);
   const amounts = new Map(shown.map(({ key, value }) => [key, value]));
-
   return foldSeries(shown.map(({ key, name, value }) => ({ id: key, name, size: value }))).map(
     ({ id, members, name }) => ({
       key: id,

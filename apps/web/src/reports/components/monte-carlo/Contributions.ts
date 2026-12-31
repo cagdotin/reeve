@@ -38,10 +38,8 @@ const ContributionRow = <M>(
 ) => {
   const { id, sourceIncomeStreamId } = contribution;
   const label = contributionLabel(contribution, at);
-
   const edited = (change: (typeof PlanEdit.cases.ChangedContribution.Type)["change"]) =>
     onEdit(PlanEdit.ChangedContribution({ id, change }));
-
   return h.tr.key(id).children(
     h.td.children(
       NameInput(h, {
@@ -120,7 +118,6 @@ const ContributionRow = <M>(
 
 export const Contributions = <M>(h: Html.H<M>, options: PlanOptions<M>) => {
   const { onEdit, plan } = options;
-
   return h.div.class("grid gap-4").children(
     plan.contributions.length === 0
       ? null

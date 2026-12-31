@@ -114,12 +114,10 @@ describe("resolveDrop for categories", () => {
 const moved = (drop: Extract<Drop, { kind: "category" }>): readonly CategoryGroup[] => {
   const home = groups.find(({ categories }) => categories.some(({ id }) => id === drop.id));
   const family = categorySubtree(home?.categories ?? [], drop.id);
-
   const moving = (home?.categories ?? []).flatMap((each) => {
     if (!family.has(each.id)) {
       return [];
     }
-
     return [
       {
         ...each,
@@ -131,7 +129,6 @@ const moved = (drop: Extract<Drop, { kind: "category" }>): readonly CategoryGrou
 
   return groups.map((each) => {
     const staying = each.categories.filter(({ id }) => !family.has(id));
-
     return {
       ...each,
       categories: each.id === drop.groupId ? [...staying, ...moving] : staying,
@@ -158,20 +155,16 @@ describe("every category drop", () => {
         fc.integer({ min: 1, max: 4 }),
         (id, target, fraction, maxDepth) => {
           const drop = drag(id, target, fraction, maxDepth);
-
           if (drop?.kind !== "category") {
             return;
           }
-
           const after = moved(drop);
           const landed = after.find((each) => each.id === drop.groupId)?.categories ?? [];
           const family = categorySubtree(landed, id);
           const levels = categoryLevels(landed);
-
           const siblings = landed.flatMap((each) =>
             each.parentId === drop.parent && each.id !== id ? [each.id] : [],
           );
-
           expect(after.flatMap(({ categories }) => categories)).toHaveLength(ids.length);
           expect(drop.parent === null || !family.has(drop.parent)).toBe(true);
           expect(Math.max(...[...family].map((each) => levels.get(each) ?? 0))).toBeLessThan(

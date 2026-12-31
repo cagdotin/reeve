@@ -21,9 +21,7 @@ const Compared = <M>(h: Html.H<M>, label: string, before: number | null, now: nu
   if (before === null || before === 0) {
     return null;
   }
-
   const percent = percentFrom(before, now);
-
   return h.div
     .key(label)
     .class("flex items-baseline justify-between gap-2 text-xs")
@@ -49,7 +47,6 @@ const NextTime = ProductPageDefinition.fragment(
     const { book } = h.reads;
     const price = (amount: number) => priceText(amount, unit, (each) => money(book, each));
     const rhythm = summary === undefined ? null : rhythmText(summary, today());
-
     const notes = [
       ...adviceNotes(advice, { price, day: (date) => day(book, date) }, kind),
       ...(rhythm === null ? [] : [rhythm]),
@@ -87,10 +84,8 @@ const PriceChart = ProductPageDefinition.fragment(
     const { dates, stores } = priceSeries(points, unit);
     const lone = stores.length === 1;
     const best = advice === null ? null : (advice.store.payeeId ?? "none");
-
     const series = stores.map(({ key, name, prices }, index): LineSeries => {
       const strong = lone || key === best;
-
       return {
         kind: "line",
         key,
@@ -198,12 +193,9 @@ export const ProductHero = ProductPageDefinition.fragment((h, options: HeroOptio
   const { advice, names, points, product, ranged, summary, unit } = options;
   const move = priceMove(points);
   const shown = displayUnit(unit);
-
   const kindOf = (id: string | undefined) =>
     id === undefined || id === product.id ? undefined : names.get(id);
-
   const latestKind = kindOf(move?.latest.productId);
-
   return h.section
     .class(
       "grid divide-border overflow-hidden rounded-xl border bg-card @3xl:grid-cols-[17rem_minmax(0,1fr)] @3xl:divide-x max-@3xl:divide-y",

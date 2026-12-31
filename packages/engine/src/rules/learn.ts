@@ -13,19 +13,15 @@ export const getProbableCategory = (
   transactions: readonly { readonly category: string | null }[],
 ): string | null => {
   const scores = new Map<string, number>();
-
   for (const trans of transactions) {
     if (trans.category !== null && trans.category !== "") {
       scores.set(trans.category, (scores.get(trans.category) ?? 0) + 1);
     }
   }
-
   let winner: { score: number | undefined; category: string | null } | null = null;
-
   for (const trans of transactions) {
     const score =
       trans.category !== null && trans.category !== "" ? scores.get(trans.category) : undefined;
-
     if (
       winner === null ||
       (score !== undefined && (winner.score === undefined || score > winner.score))
@@ -33,7 +29,6 @@ export const getProbableCategory = (
       winner = { score, category: trans.category };
     }
   }
-
   return winner !== null && winner.score !== undefined && winner.score >= 3
     ? winner.category
     : null;
@@ -74,7 +69,6 @@ const singleSetters = (
   rules.flatMap(({ entity }) => {
     const [condition, ...moreConditions] = entity.conditions;
     const [action, ...moreActions] = entity.actions;
-
     return entity.stage === stage &&
       condition !== undefined &&
       moreConditions.length === 0 &&
@@ -96,52 +90,39 @@ export const updateCategoryRules = (
   if (changed.length === 0) {
     return;
   }
-
   const ids = new Set(changed.map((trans) => trans.id));
-
   let oldest = defined(changed[0]).date;
-
   for (const { date } of changed) {
     if (date < oldest) {
       oldest = date;
     }
   }
-
   const lines = learningLines(db, subDays(oldest, 180), addDays(currentDay(), 180));
   const byPayee = Map.groupBy(lines, (line) => line.payee_id);
   const categories = new Map<string, string>();
-
   for (const payee of new Set(changed.map((trans) => trans.payee))) {
     if (payee === null || payee === "") {
       continue;
     }
-
     const latest = (byPayee.get(payee) ?? []).slice(0, 5);
-
     if (!latest.some((line) => ids.has(line.transaction_id))) {
       continue;
     }
-
     const category = getProbableCategory(latest);
-
     if (category !== null && category !== "") {
       categories.set(payee, category);
     }
   }
-
   if (categories.size === 0) {
     return;
   }
-
   const payeeSetters = singleSetters(loadRules(db), "default", "category").filter(
     ({ condition }) => condition.field === "payee",
   );
-
   for (const [payee, category] of categories) {
     const setters = payeeSetters.filter(
       ({ condition }) => condition.op === "is" && condition.value === payee,
     );
-
     const isCovered = payeeSetters.some(
       ({ condition, action }) =>
         action.value === category &&
@@ -170,7 +151,6 @@ export const learnCategories = (db: Db, ids: readonly string[]) => {
   if (ids.length === 0) {
     return;
   }
-
   const rows = db.all<{ id: string; payee: string; date: number }>(
     sql`SELECT t.id, t.payee_id AS payee, t.date FROM transactions t
        WHERE t.id IN (${sql.join(
@@ -206,13 +186,10 @@ export const updatePayeeRenameRule = (
       actions: [{ op: "set", field: "payee", value: to }],
     });
   }
-
   const { id, condition } = existing;
-
   const names = [
     ...new Set([...idsIn(ruleValueOf(condition)), ...fromNames.filter((name) => name !== "")]),
   ];
-
   return updateRule(db, id, { conditions: [{ ...condition, value: names }] });
 };
 
@@ -227,18 +204,14 @@ export const renameFutureImports = (
     .where(and(inArray(t.transactions.payeeId, [to.id]), isNotNull(t.transactions.importedPayee)))
     .all()
     .map((row) => defined(row.name));
-
   const own = to.name.trim().toLowerCase();
   const names = new Map<string, string>();
-
   for (const name of [...formerNames, ...imported]) {
     const key = name.trim().toLowerCase();
-
     if (key !== "" && key !== own && !names.has(key)) {
       names.set(key, name.trim());
     }
   }
-
   return names.size === 0 ? null : updatePayeeRenameRule(db, [...names.values()], to.id);
 };
 
@@ -246,11 +219,9 @@ export const stopLearning = (db: Db, rule: Pick<StoredRule, "conditions" | "acti
   if (!rule.actions.some((action) => action.op === "set" && action.field === "category")) {
     return;
   }
-
   const payees = rule.conditions
     .filter(({ field, op }) => field === "payee" && (op === "is" || op === "oneOf"))
     .flatMap((condition) => idsIn(ruleValueOf(condition)));
-
   if (payees.length > 0) {
     db.update(t.payees).set({ learnCategories: false }).where(inArray(t.payees.id, payees)).run();
   }

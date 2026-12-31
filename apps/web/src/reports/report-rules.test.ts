@@ -34,7 +34,6 @@ describe("a report's conditions", () => {
   it("keep the operator a new field allows, and clear the value", () => {
     const some = withOp(BLANK_CONDITION, "oneOf");
     const account = withField(withValue(some, ["c"]), "account");
-
     assert.deepStrictEqual(account, { field: "account", op: "oneOf", value: [] });
     assert.deepStrictEqual(withField(account, "amount"), { field: "amount", op: "is", value: 0 });
     assert.strictEqual(text(withValue(BLANK_CONDITION, "c")), "Category is Food");
@@ -43,7 +42,6 @@ describe("a report's conditions", () => {
 
   it("get their own keys even when two are alike", () => {
     const keys = keyedConditions([BLANK_CONDITION, BLANK_CONDITION]).map(({ key }) => key);
-
     assert.lengthOf(new Set(keys), 2);
   });
 });
@@ -69,10 +67,8 @@ describe("the sankey's columns", () => {
     ([view, from, to, changed]) => {
       const layers = layersOf(view);
       const range = layerRange(view, { from, to }, changed);
-
       assert.include(layers, range.from);
       assert.isBelow(layers.indexOf(range.from), layers.indexOf(range.to));
-
       if (changed === "from" && from !== undefined && layers.indexOf(from) < layers.length - 1) {
         assert.strictEqual(range.from, layers.includes(from) ? from : range.from);
       }
@@ -86,7 +82,6 @@ describe("a report's figures", () => {
     [Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 900 })))],
     ([ages]) => {
       const ticks = ageTicks(ages);
-
       assert.strictEqual(ticks[0], 0);
       assert.isAbove(ticks.at(-1) ?? 0, Math.max(TARGET_AGE, ...ages));
       assert.isAtMost(ticks.length, 13);
@@ -100,9 +95,7 @@ describe("a report's figures", () => {
 
   it("only a percentage sends its divisor", () => {
     const divisor = { divisorConditions: [BLANK_CONDITION], divisorAllTimeDateRange: true };
-
     assert.notProperty(summaryInput({ content: { type: "sum", ...divisor } }), "divisorConditions");
-
     assert.deepInclude(summaryInput({ content: { type: "percentage", ...divisor } }), {
       divisorConditions: [BLANK_CONDITION],
       divisorConditionsOp: "and",
@@ -133,7 +126,6 @@ describe("a report's figures", () => {
       budgetCsv({ intervals }),
       "Month,Budgeted,Spent,Overspending Adjustment,Balance\n2026-01,500.00,-410.05,0.00,89.95",
     );
-
     assert.strictEqual(csvFileName("Food & fun: 2026"), "Food  fun 2026.csv");
   });
 });
@@ -158,13 +150,10 @@ describe("the report selector", () => {
     const route = AppRoute.ReportSpending({
       search: { report: "r2", explore: { mode: "budget" } },
     });
-
     const choice = reportChoices(saved).find(({ value }) => value === reportAt(route));
-
     assert.deepInclude(choice, { label: "Rent", group: "Saved reports", hint: "Spending" });
     assert.strictEqual(reportAt(AppRoute.ReportTags()), "/reports/tags");
   });
-
   it("leaves out what cannot be opened", () => {
     assert.isFalse(reportChoices(saved).some(({ label }) => label === "Broken"));
   });
@@ -173,7 +162,6 @@ describe("the report selector", () => {
 describe("saving a report", () => {
   it("names the widgets it changes", () => {
     const placement = { id: "w", pageId: "p", host: null, pageName: "Today", title: "Pace" };
-
     assert.match(saveConsequence(null), /^Every widget/u);
     assert.match(saveConsequence([placement]), /^The widget that/u);
     assert.match(saveConsequence([placement, placement]), /^The 2 widgets/u);
@@ -198,11 +186,9 @@ describe("tags", () => {
 
   it("send a name only when it changed, without its #", () => {
     const draft = tagDraftOf(tag);
-
     assert.notProperty(tagChange(tag, { ...draft, description: " " }), "tag");
     assert.deepInclude(tagChange(tag, { ...draft, description: " " }), { description: null });
     assert.deepInclude(tagChange(tag, { ...draft, name: " #travel " }), { tag: "travel" });
-
     assert.deepStrictEqual(newTag({ ...draft, name: "#new" }), {
       tag: "new",
       color: null,

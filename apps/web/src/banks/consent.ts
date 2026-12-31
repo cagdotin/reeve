@@ -17,17 +17,13 @@ export const consentLabel = (
   if (status === "pending") {
     return "Waiting for your approval";
   }
-
   if (status === "expired") {
     return "Consent ended";
   }
-
   if (validUntil === null) {
     return "Consent active";
   }
-
   const days = Math.ceil(millisLeft(validUntil, now) / DAY);
-
   return `Consent ends ${parseISO(validUntil).toLocaleDateString()} (${days} days)`;
 };
 

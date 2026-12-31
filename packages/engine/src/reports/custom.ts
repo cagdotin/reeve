@@ -116,16 +116,13 @@ const rowsOf = (item: Item, rows: readonly Row[], label: Label, byCategory: bool
   rows.filter((row) => {
     if (byCategory) {
       const categorized = row.category !== null && !row.accountOffBudget;
-
       if (item.uncategorized !== undefined) {
         return !categorized && IN_BUCKET[item.uncategorized](row);
       }
-
       if (!categorized) {
         return false;
       }
     }
-
     return row[label] === (item.id === "" ? null : item.id);
   });
 
@@ -157,23 +154,19 @@ const recalculate = (
   const mine = rowsOf(item, rows, label, byCategory);
   const assets = new Map<string, number>();
   const debts = new Map<string, number>();
-
   for (const row of mine) {
     const target = row.amount > 0 ? assets : debts;
     target.set(row.date, (target.get(row.date) ?? 0) + row.amount);
   }
-
   let totalAssets = 0;
   let totalDebts = 0;
   let last: GroupInterval | null = null;
-
   const perInterval = intervals.map((date, index): GroupInterval => {
     const intervalAssets = assets.get(date) ?? 0;
     const intervalDebts = debts.get(date) ?? 0;
     totalAssets += intervalAssets;
     totalDebts += intervalDebts;
     const total = intervalAssets + intervalDebts;
-
     const entry = {
       date,
       totalAssets: intervalAssets,
@@ -183,14 +176,10 @@ const recalculate = (
       change: last === null ? 0 : total - last.totalTotals,
       ...bounds(index),
     };
-
     last = entry;
-
     return entry;
   });
-
   const totalTotals = totalAssets + totalDebts;
-
   const group = {
     id: item.id,
     name: item.name,
@@ -201,7 +190,6 @@ const recalculate = (
     totalTotals,
     intervals: perInterval,
   };
-
   return item.tagNames === undefined ? group : { ...group, tagNames: [...item.tagNames] };
 };
 
@@ -209,9 +197,7 @@ const shows = (group: Totals, definition: Definition) => {
   if (definition.showEmpty) {
     return true;
   }
-
   const key = BALANCE[definition.balanceType];
-
   return key === "totalTotals"
     ? group.totalDebts !== 0 || group.totalAssets !== 0 || group.totalTotals !== 0
     : group[key] !== 0;
@@ -221,7 +207,6 @@ const flipped = (sort: Definition["sortBy"]): Definition["sortBy"] => {
   if (sort === "asc") {
     return "desc";
   }
-
   return sort === "desc" ? "asc" : sort;
 };
 
@@ -229,20 +214,16 @@ const comparator = (definition: Definition) => {
   const key = BALANCE[definition.balanceType];
   const { sortBy } = definition;
   const sort = key === "totalDebts" || key === "netDebts" ? flipped(sortBy) : sortBy;
-
   return (a: Group, b: Group) => {
     if (sort === "asc") {
       return a[key] - b[key];
     }
-
     if (sort === "desc") {
       return b[key] - a[key];
     }
-
     if (sort === "name") {
       return a.name.localeCompare(b.name);
     }
-
     return 0;
   };
 };
@@ -260,28 +241,21 @@ const intervalBounds = (
   if (!definition.trimIntervals || length === 0) {
     return { start: 0, end: length - 1 };
   }
-
   const key = BALANCE[definition.balanceType];
   let start = length;
   let end = -1;
-
   for (const intervals of series) {
     const first = intervals.findIndex((interval) => interval[key] !== 0);
-
     if (first === -1) {
       continue;
     }
-
     start = Math.min(start, first);
     let last = intervals.length - 1;
-
     while (last >= 0 && defined(intervals[last])[key] === 0) {
       last -= 1;
     }
-
     end = Math.max(end, last);
   }
-
   return start === length || end === -1 ? { start: 0, end: -1 } : { start, end };
 };
 
@@ -316,11 +290,9 @@ const bucketOf = (matching: readonly TagRow[]): Item => {
   if (matching.length === 0) {
     return { id: "tag-group:untagged", name: "Untagged", tagNames: [] };
   }
-
   const sorted = [...matching].toSorted(
     (a, b) => tagCollator.compare(a.tag, b.tag) || a.id.localeCompare(b.id),
   );
-
   return {
     id: `tag-group:${sorted.map((tag) => tag.id).join(":")}`,
     name: sorted.map((tag) => `#${tag.tag}`).join(" + "),
@@ -331,12 +303,10 @@ const bucketOf = (matching: readonly TagRow[]): Item => {
 const bucketByTags = (rows: Row[], tags: readonly TagRow[], showEmpty: boolean): Item[] => {
   const byName = new Map(tags.map((tag) => [tag.tag, tag]));
   const buckets = new Map<string, Item>();
-
   if (showEmpty) {
     for (const tag of tags) {
       buckets.set(bucketOf([tag]).id, bucketOf([tag]));
     }
-
     buckets.set("tag-group:untagged", bucketOf([]));
   }
 
@@ -344,15 +314,12 @@ const bucketByTags = (rows: Row[], tags: readonly TagRow[], showEmpty: boolean):
     const bucket = bucketOf(
       extractTags(row.notes ?? "").flatMap((name) => {
         const tag = byName.get(name);
-
         return tag === undefined ? [] : [tag];
       }),
     );
-
     buckets.set(bucket.id, bucket);
     row.tagBucket = bucket.id;
   }
-
   return [...buckets.values()];
 };
 
@@ -360,11 +327,9 @@ export const reportRange = (book: Book, definition: Definition) => {
   if (definition.isDateStatic) {
     return { start: definition.startDate, end: definition.endDate };
   }
-
   const bounds = transactionBounds(book);
   const earliest = bounds.earliest === null ? today() : intToDay(bounds.earliest);
   const latest = bounds.latest === null ? today() : intToDay(bounds.latest);
-
   return liveRange(
     definition.dateRange,
     earliest,
@@ -378,7 +343,6 @@ const budgetKey = (month: string, interval: Definition["interval"]): string => {
   if (interval === "Yearly") {
     return month.slice(0, 4);
   }
-
   return interval === "Quarterly" ? quarterOf(month) : month;
 };
 
@@ -393,18 +357,13 @@ const budgetedReportRows = (
     definition.conditions,
     definition.conditionsOp,
   ).filter((category) => category.is_income === 0);
-
   const byId = new Map(kept.map((category) => [category.id, category]));
-
   return budgetedRows(book, monthToInt(monthOf(start)), monthToInt(monthOf(end))).flatMap((row) => {
     const category = byId.get(row.category_id);
-
     if (category === undefined) {
       return [];
     }
-
     const month = `${String(row.month).slice(0, 4)}-${String(row.month).slice(4)}`;
-
     return [
       {
         date: budgetKey(month, definition.interval),
@@ -427,11 +386,9 @@ const dayBounds = (interval: Definition["interval"], { start, end }: DateSpan) =
   if (interval === "Yearly") {
     return [`${start.slice(0, 4)}0000`, `${end.slice(0, 4)}9999`];
   }
-
   if (interval === "Monthly" || interval === "Quarterly") {
     return [`${monthOf(start).replace("-", "")}00`, `${monthOf(end).replace("-", "")}99`];
   }
-
   return [String(dayToInt(start)), String(dayToInt(end))];
 };
 
@@ -443,7 +400,6 @@ const transactionReportRows = (
 ): Row[] => {
   const { interval } = definition;
   const weekStart = firstDayOfWeek(book);
-
   const lines = readLines(
     book,
     DayLine,
@@ -492,7 +448,6 @@ const categoryItems = (categories: readonly CategoryRow[]): Item[] => [
 
 const groupItems = (book: Book, categories: readonly CategoryRow[]): Item[] => {
   const byGroup = Map.groupBy(categories, (category) => category.group_id);
-
   return [
     ...groupRows(book).map((group) => ({
       id: group.id,
@@ -522,7 +477,6 @@ const payeeItems = (book: Book): Item[] => [
 
 const scopedTags = (book: Book, scope: Definition["tagScope"]): readonly TagRow[] => {
   const tags = Tags.all(book.client.prepare("SELECT id, tag FROM tags"));
-
   return scope === undefined || scope.mode === "all" || scope.tagIds.length === 0
     ? tags
     : scope.tagIds.flatMap((id) => tags.filter((tag) => tag.id === id));
@@ -574,52 +528,42 @@ export const runCustomReport = (
   if (definition.groupBy === "Tag" && definition.balanceType === "Budgeted") {
     return invalid("Budgeted reports cannot be split by tags.");
   }
-
   if (definition.balanceType === "Budgeted" && scope.mode !== "all") {
     return invalid("A budgeted report is budget-wide and cannot follow an account scope.");
   }
-
   const span = reportRange(book, definition);
   const { start, end } = span;
   const { interval } = definition;
   const weekStart = firstDayOfWeek(book);
   const categories = categoryRows(book);
   const groupList = groupItems(book, categories);
-
   const rows =
     definition.balanceType === "Budgeted"
       ? budgetedReportRows(book, definition, span, categories)
       : transactionReportRows(book, definition, span, scope);
-
   const shown = visible(rows, definition);
   const { items, label } = groupingOf(book, definition, shown, categories, groupList);
   const intervals = intervalRange(start, end, interval, weekStart);
-
   const bounds = (index: number) => ({
     intervalStartDate: index === 0 ? start : keyStart(defined(intervals[index])),
     intervalEndDate:
       index + 1 === intervals.length ? end : addDays(keyStart(defined(intervals[index + 1])), -1),
   });
-
   const byCategory = label === "category" || label === "categoryGroup";
   const key = BALANCE[definition.balanceType];
-
   const calculated = items.map((item) =>
     recalculate(item, shown, label, byCategory, intervals, bounds),
   );
-
   const intervalData = intervals.map((date, index) => {
     let totalAssets = 0;
     let totalDebts = 0;
     let totalTotals = 0;
     const stacked: Record<string, number> = {};
-
     for (const [i, group] of calculated.entries()) {
       const entry = defined(group.intervals[index]);
       totalAssets += entry.totalAssets;
       totalDebts += entry.totalDebts;
       totalTotals += entry.totalTotals;
-
       const amount = stackedAmount(key, entry);
       stacked[defined(items[i]).id || defined(items[i]).name] = amount;
     }
@@ -634,24 +578,18 @@ export const runCustomReport = (
       stacked,
     };
   });
-
   const filtered = calculated.filter((group) => shows(group, definition));
-
   const range = intervalBounds(
     [...filtered.map((group) => group.intervals), intervalData],
     intervalData.length,
     definition,
   );
-
   const trim = <T>(list: readonly T[]): T[] =>
     definition.trimIntervals ? list.slice(range.start, range.end + 1) : [...list];
-
   const sort = comparator(definition);
-
   const shownGroups = (list: readonly Item[], level: Label) =>
     list.flatMap((item) => {
       const group = recalculate(item, shown, level, true, intervals, bounds);
-
       return shows(group, definition) ? [{ item, group }] : [];
     });
 
@@ -670,13 +608,10 @@ export const runCustomReport = (
     groupedData[0]?.intervals.length ?? 0,
     definition,
   );
-
   const trimGrouped = <T>(list: readonly T[]): T[] =>
     definition.trimIntervals ? list.slice(groupedRange.start, groupedRange.end + 1) : [...list];
-
   const totalAssets = intervalData.reduce((sum, each) => sum + each.totalAssets, 0);
   const totalDebts = intervalData.reduce((sum, each) => sum + each.totalDebts, 0);
-
   return {
     start,
     end,

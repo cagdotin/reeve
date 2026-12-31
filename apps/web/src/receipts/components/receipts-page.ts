@@ -72,7 +72,6 @@ export const ReceiptsPageDefinition = Html.component({
       query: ReceiptActivity,
       args: ({ model, reads }) => {
         const { since, until } = spanOf(model.list, today());
-
         return inBook(reads.book, {
           ...(since !== undefined && { since }),
           ...(until !== undefined && { until }),

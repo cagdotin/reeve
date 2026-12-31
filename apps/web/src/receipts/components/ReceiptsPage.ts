@@ -60,7 +60,6 @@ const rangeAt = ({ custom, months }: ReceiptList) => {
   if (custom !== null) {
     return CUSTOM_RANGE;
   }
-
   return months === null ? ALL_TIME : String(months);
 };
 
@@ -91,7 +90,6 @@ const Range = ReceiptsPageDefinition.fragment((h, list: ReceiptList) =>
 const Bar = ReceiptsPageDefinition.fragment(
   (h, list: ReceiptList, overview: ReceiptOverview, counts: { shown: number; total: number }) => {
     const { category, filters, focus, month, query, sort } = list;
-
     return FilterBar(h, {
       testId: "receipt-filters",
       search: "Search lines, notes, stores",
@@ -158,7 +156,6 @@ const Rows = ReceiptsPageDefinition.fragment((h, list: ReceiptList, overview: Re
   const empty = emptyTable(list, overview.total > 0);
   const left = total - receipts.length;
   const failure = AsyncResult.isFailure(result) ? AsyncResult.error(result) : Option.none();
-
   return h.div.class("contents").children(
     Option.match(failure, {
       onNone: () => null,
@@ -209,7 +206,6 @@ export const ReceiptsPageNoDeps = ReceiptsPageDefinition.make({
   update: ($, message) => {
     const { list } = $.model;
     const show = (next: ReceiptList) => $.evolve({ list: next });
-
     return ReceiptsPageMessage.match(message, {
       RequestedNew: () => $.evolve({ dialog: receiptsDialog.Creating() }),
       RequestedDelete: ({ receipt }) =>
@@ -264,7 +260,6 @@ export const ReceiptsPageNoDeps = ReceiptsPageDefinition.make({
   },
   view: (h, { byMonth, dialog, list }) => {
     const { overview } = h.queries;
-
     const Dialogs = () =>
       dialog === null
         ? null

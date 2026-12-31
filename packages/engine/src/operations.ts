@@ -88,26 +88,21 @@ export const handlers = {
     if (input.categoryDepth !== undefined) {
       checkCategoryDepth(book, input.categoryDepth);
     }
-
     writeSettings(book.db, input);
-
     return readSettings(book.db);
   },
   set_default_book: (books, input) => books.setDefault(input.id),
   delete_book: (books, input) => Effect.as(books.remove(input.id), { deleted: input.id }),
   undo: (book) => {
     const done = reverseLatest(book.client, "undo");
-
     if (done) {
       restoreLegacyPhotos(book);
     }
-
     return { done };
   },
   redo: (book) => ({ done: reverseLatest(book.client, "redo") }),
   set_note: (book, input) => {
     refuseNoteOnNothing(book.db, input.id);
-
     return { id: input.id, note: setNote(book.db, input.id, input.note) };
   },
 
@@ -135,7 +130,6 @@ export const handlers = {
         input.transferCategory,
       );
     }
-
     return deleteCategoryGroup(book, input);
   },
   create_category: (book, input) => createCategory(book, input),
@@ -146,7 +140,6 @@ export const handlers = {
       categoryRow(book.db, input.transferCategory);
       moveBudgetCategoryReceipts(book, [input.id], input.transferCategory);
     }
-
     return deleteCategory(book, input);
   },
   list_payees: (book) => listPayees(book),
@@ -155,15 +148,12 @@ export const handlers = {
   update_payee: (book, { renameImports, ...input }) => {
     const before = getPayee(book.db, input.id);
     const payee = updatePayee(book, input);
-
     if (renameImports === true) {
       renameFutureImports(book.db, payee, [before.name]);
     }
-
     if (payee.name !== before.name) {
       fillRuleCategories(book, { payee: payee.id });
     }
-
     return payee;
   },
   merge_payees: (book, { renameImports, name, ...input }) => {
@@ -171,18 +161,14 @@ export const handlers = {
     const formerNames = input.merge.map((id) => getPayee(book.db, id).name);
     movePayeeReceipts(book, input.merge, input.target);
     const merged = mergePayees(book, input);
-
     const payee =
       name === undefined || name === merged.name
         ? merged
         : updatePayee(book, { id: input.target, name });
-
     if (renameImports === true) {
       renameFutureImports(book.db, payee, [...formerNames, before.name]);
     }
-
     fillRuleCategories(book, { payee: payee.id });
-
     return payee;
   },
   delete_payees: (book, input) => deletePayees(book, input.ids),
@@ -202,7 +188,6 @@ export const handlers = {
       transactions.getTransaction(book.db, input.keep);
       moveTransactionReceipts(book, input.drop, input.keep);
     }
-
     return transactions.mergeTransactions(book, input);
   },
   make_transfer: (book, input) => {
@@ -210,7 +195,6 @@ export const handlers = {
       transactions.getTransaction(book.db, input.from);
       moveTransactionReceipts(book, input.to, input.from);
     }
-
     return transactions.makeTransfer(book, input);
   },
 
@@ -271,31 +255,23 @@ export const runOperation: (
     if (!isOperationEnabled(name)) {
       return yield* new InvalidRequest({ message: "Purchases is frozen and unavailable." });
     }
-
     const books = yield* Books;
     const operation = availableCatalog()[name];
-
     if (operation === undefined || !isOperationName(name)) {
       return yield* Effect.die(`No operation ${name}`);
     }
-
     const handler = handlerOf(name);
     const input = yield* checkInput(operation, given);
-
     if (!inOneBook(operation)) {
       return yield* answered(handler(books, input));
     }
-
     const { book: named, ...rest } = input;
     const bookId = Predicate.isString(named) && named !== DEFAULT_BOOK ? named : undefined;
     const book = yield* books.open(bookId);
-
     if (operation.network === true) {
       return yield* answered(handler(book, rest, books));
     }
-
     const ownTransaction = name === "undo" || name === "redo";
-
     return yield* runInBook(books, book, operation.readonly || ownTransaction, () =>
       handler(book, rest),
     ).pipe(

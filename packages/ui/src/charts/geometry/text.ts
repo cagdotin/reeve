@@ -21,11 +21,9 @@ const widths = new Map(
 
 export const textWidth = (text: string, size = LABEL_SIZE) => {
   let total = 0;
-
   for (const letter of text) {
     total += widths.get(letter) ?? OTHER_WIDTH;
   }
-
   return (total / 100) * size;
 };
 
@@ -33,23 +31,18 @@ export const shorten = (text: string, width: number) => {
   if (textWidth(text) <= width) {
     return text;
   }
-
   let length = text.length - 1;
-
   while (length > 1 && textWidth(`${text.slice(0, length)}…`) > width) {
     length -= 1;
   }
-
   return `${text.slice(0, length).trimEnd()}…`;
 };
 
 export const wrapped = (text: string, width: number, most: number): readonly string[] => {
   const lines: string[] = [];
   let line = "";
-
   for (const word of text.split(" ")) {
     const longer = line === "" ? word : `${line} ${word}`;
-
     if (line !== "" && textWidth(longer) > width) {
       lines.push(line);
       line = word;
@@ -57,10 +50,8 @@ export const wrapped = (text: string, width: number, most: number): readonly str
       line = longer;
     }
   }
-
   const all = [...lines, line];
   const kept = all.length > most ? [...all.slice(0, most - 1), all.slice(most - 1).join(" ")] : all;
-
   return kept.map((each) => shorten(each, width));
 };
 
@@ -76,18 +67,14 @@ export const thinned = <Label extends Placed>(
 ): readonly Label[] => {
   const shown: Label[] = [];
   let limit = end;
-
   for (const label of labels.toReversed()) {
     const half = label.size / 2;
-
     const at =
       shown.length === 0 && label === labels.at(-1) ? Math.min(label.at, end - half) : label.at;
-
     if (at - half >= 0 && at + half <= limit) {
       shown.push({ ...label, at });
       limit = at - half - gap;
     }
   }
-
   return shown.toReversed();
 };

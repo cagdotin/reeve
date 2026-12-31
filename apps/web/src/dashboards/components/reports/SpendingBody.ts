@@ -32,14 +32,12 @@ export const SpendingBody = Html.component({
   view: (h) => {
     const { book } = h.reads;
     const { settings, target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,
       onRetry: RetryMessage.ClickedRetry(),
       children: (report) => {
         const { mode = "single-month" } = settings;
-
         return [
           Headline(
             h,

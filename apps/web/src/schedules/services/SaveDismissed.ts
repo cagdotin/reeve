@@ -10,7 +10,6 @@ export class SaveDismissed extends Command.Service<SaveDismissed>()("schedules/S
   static readonly layer = this.toLayer(
     Effect.gen(function* saveDismissed() {
       const { write } = yield* Dismissed;
-
       return ({ book, keys }) => write(book, keys);
     }),
   );

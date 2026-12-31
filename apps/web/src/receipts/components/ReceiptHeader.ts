@@ -50,7 +50,6 @@ export const ReceiptHeader = Html.component({
   init: () => ({ store: null, time: null }),
   update: ($, message) => {
     const { receipt } = $.props;
-
     const change = (payload: {
       readonly payee?: string | null;
       readonly date?: string;
@@ -64,7 +63,6 @@ export const ReceiptHeader = Html.component({
 
     const saveStore = (store: string) => {
       const settled = $.evolve({ store: null });
-
       return store.trim() === (receipt.payee ?? "")
         ? settled
         : settled.run(change({ payee: textOrNull(store) }));
@@ -79,7 +77,6 @@ export const ReceiptHeader = Html.component({
       LeftTime: () => {
         const { time } = $.model;
         const settled = $.evolve({ time: null });
-
         return time === null || textOrNull(time) === receipt.time
           ? settled
           : settled.run(change({ time: textOrNull(time) }));
@@ -91,7 +88,6 @@ export const ReceiptHeader = Html.component({
   },
   view: (h, model) => {
     const { receipt } = h.props;
-
     return h.div
       .class("grid grid-cols-2 gap-2 border-t pt-3 @2xl:grid-cols-[minmax(0,2fr)_9rem_6rem_8rem]")
       .children(

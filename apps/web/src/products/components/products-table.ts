@@ -47,7 +47,6 @@ interface ProductsHeaderOptions<M> {
 
 export const ProductsHeader = <M>(h: Html.H<M>, shared: ProductsHeaderOptions<M>) => {
   const last = { ...shared, end: true };
-
   return TableHeader(h).children(
     h.span.class(SELECT),
     h.span
@@ -108,10 +107,8 @@ export const ProductsHeader = <M>(h: Html.H<M>, shared: ProductsHeaderOptions<M>
 const changeTitle = (book: Book, { change, kinds, unit }: ProductActivity) => {
   if (change !== null) {
     const price = (amount: number) => priceText(amount, unit, (each) => money(book, each));
-
     return `${price(change.before)} before, ${price(change.latest)} at ${change.payee ?? "no store"} on ${day(book, change.date)}`;
   }
-
   return kinds > 0
     ? "A product with kinds shows only its own purchases moving: a mix of kinds is not a price change"
     : undefined;
@@ -180,7 +177,6 @@ export const ProductRow = <M>(h: Html.H<M>, options: ProductRowOptions<M>) => {
   const { change, name, rollup, unit, unmeasured } = row;
   const price = latestPrice(row);
   const products = [refOf(row)];
-
   const picks = new Map([
     ["category", onRequest(ProductRequestSchema.Categorizing({ products }))],
     ["merge", onRequest(ProductRequestSchema.Merging({ products }))],

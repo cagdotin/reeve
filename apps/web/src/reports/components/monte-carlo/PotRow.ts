@@ -35,7 +35,6 @@ const Returns = <M>(
   },
 ) => {
   const { edited, historical, label, pot } = options;
-
   if (historical && pot.allocationPreset === "custom-mix") {
     return h.span.class("flex items-center gap-1").children(
       SHARES.map(({ field, name }) =>
@@ -52,11 +51,9 @@ const Returns = <M>(
         : null,
     );
   }
-
   if (historical && pot.allocationPreset !== "custom") {
     return h.span.class("text-muted-foreground").children("Historical");
   }
-
   return h.span.class("flex items-center gap-1").children(
     PercentInput(h, {
       key: `${pot.id}:return`,
@@ -85,7 +82,6 @@ const TaxShare = <M>(
   },
 ) => {
   const { edited, flat, label, pot } = options;
-
   return flat
     ? PercentInput(h, {
         key: `${pot.id}:tax`,
@@ -129,11 +125,9 @@ export const PotRow = <M>(h: Html.H<M>, { accounts, at, onEdit, plan, pot }: Pot
   const { id } = pot;
   const label = potLabel(plan.pots, at);
   const edited = (change: PotChange) => onEdit(PlanEdit.ChangedPot({ id, change }));
-
   if (pot.isSurplus) {
     return SurplusRow(h, pot, label, edited);
   }
-
   return h.tr.key(id).children(
     h.td.children(
       NameInput(h, {

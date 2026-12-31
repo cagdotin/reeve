@@ -44,15 +44,12 @@ const counterKey = (posting: PostingRow): string | null => {
   if (posting.system === "uncategorized") {
     return null;
   }
-
   if (posting.type === "expense" || posting.type === "income") {
     return posting.account_id;
   }
-
   if (isBalance(posting.type)) {
     return `transfer:${posting.account_id}`;
   }
-
   return `other:${posting.account_id}`;
 };
 
@@ -61,11 +58,9 @@ export const ledgerTransactions = (
   ids: readonly string[],
 ): Map<string, LedgerTransaction> => {
   const unique = [...new Set(ids)];
-
   if (unique.length === 0) {
     return new Map();
   }
-
   const headers = book.db.all<HeaderRow>(
     sql`SELECT t.id, t.date, t.payee_id, p.name AS payee, t.imported_payee
        FROM transactions t LEFT JOIN payees p ON p.id = t.payee_id
@@ -88,14 +83,11 @@ export const ledgerTransactions = (
       const own = balance.length === 1 ? defined(balance[0]) : null;
       const others = rows.filter((row) => row !== own);
       const counter = new Map<string | null, number>();
-
       for (const row of others) {
         const key = counterKey(row);
         counter.set(key, (counter.get(key) ?? 0) + row.amount);
       }
-
       const single = others.length === 1 ? counterKey(defined(others[0])) : undefined;
-
       return [
         header.id,
         {
@@ -130,11 +122,9 @@ export interface Claim {
 
 export const claimsOn = (book: Book, transactionIds: readonly string[]): Claim[] => {
   const unique = [...new Set(transactionIds)];
-
   if (unique.length === 0) {
     return [];
   }
-
   return book.db
     .all<{ receipt_id: string; transaction_id: string; amount: number }>(
       sql`SELECT receipt_id, transaction_id, amount FROM receipt_payments

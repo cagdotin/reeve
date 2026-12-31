@@ -39,7 +39,6 @@ const root = Command.make("reeve").pipe(
 
 const takesBook = (name: string): boolean => {
   const operation = operations[name];
-
   return operation !== undefined && inOneBook(operation);
 };
 
@@ -47,7 +46,6 @@ const runInBook = Effect.fnUntraced(function* runInChosenBook(name: string, inpu
   const connection = yield* Connection;
   const flags = yield* root;
   const book = Option.getOrUndefined(flags.book);
-
   return yield* connection.run(
     name,
     takesBook(name) && book !== undefined ? { ...input, book } : input,
@@ -104,7 +102,6 @@ const startProblem = (port: number, cause: unknown): InvalidRequest | undefined 
       message: `Port ${port} is in use. Pass another with --port, or stop what listens there.`,
     });
   }
-
   return isHomeTaken(cause) ? new InvalidRequest({ message: cause.message }) : undefined;
 };
 
@@ -119,7 +116,6 @@ const serveCommand = Command.make(
   },
   Effect.fn(function* serveCommand(options) {
     const running = yield* findServer(home);
-
     if (Option.isSome(running)) {
       return yield* new InvalidRequest({
         message: `reeve already runs at ${running.value.url} (pid ${running.value.pid}). Use it, or stop it first.`,
@@ -140,18 +136,14 @@ const serveCommand = Command.make(
     ).pipe(
       Effect.catchDefect((defect) => {
         const problem = startProblem(options.port, defect);
-
         return problem === undefined ? Effect.die(defect) : Effect.fail(problem);
       }),
     );
-
     const server = yield* Effect.acquireRelease(start, (started) =>
       Effect.promise(() => started.close()),
     );
-
     yield* Console.log(`reeve on ${server.url}`);
     yield* Console.log(`MCP: ${server.mcpUrl}`);
-
     return yield* Effect.never;
   }, Effect.scoped),
 ).pipe(
@@ -167,7 +159,6 @@ const mcpCommand = Command.make(
     const flags = yield* root;
     const connection = yield* connect({ home });
     const book = Option.getOrUndefined(flags.book);
-
     return yield* Layer.launch(
       stdioLayer({
         operations: connection.operations,

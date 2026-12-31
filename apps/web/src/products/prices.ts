@@ -23,7 +23,6 @@ export const priceText = (
   format: (amount: number) => string,
 ): string => {
   const shown = displayUnit(unit);
-
   return `${format(Math.round(price * shown.factor))} / ${shown.label}`;
 };
 
@@ -41,13 +40,10 @@ const priced = (points: readonly PricePoint[]) =>
 export const priceMove = (points: readonly PricePoint[]): PriceMove | null => {
   const all = priced(points);
   const latest = all.at(-1);
-
   if (latest === undefined) {
     return null;
   }
-
   const earlier = all.slice(0, -1).filter((point) => point.productId === latest.productId);
-
   return {
     latest,
     previous: earlier.at(-1)?.pricePerBase ?? null,
@@ -85,16 +81,13 @@ export const buyAdvice = <Store extends StoreLike>(
   today: string,
 ): BuyAdvice<Store> | null => {
   const [first] = stores;
-
   if (first === undefined) {
     return null;
   }
-
   const fresh = (store: Store) => daysBetween(store.latestDate, today) <= FRESH_DAYS;
   const recent = stores.filter(fresh);
   const store = recent[0] ?? first;
   const pool = recent.length > 0 ? recent : stores;
-
   return {
     store,
     stale: recent.length === 0,
@@ -119,25 +112,20 @@ export const priceSeries = (points: readonly PricePoint[], unit: Unit): PriceSer
   const { factor } = displayUnit(unit);
   const all = priced(points);
   const uses = Map.groupBy(all, (point) => point.payeeId ?? NO_STORE);
-
   const ranked = [...uses]
     .map(([key, bought]) => ({ key, name: bought[0]?.payee ?? "No store", count: bought.length }))
     .toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-
   const drawn = ranked.slice(0, CHART_STORES).map(({ key, name }) => ({ key, name }));
   const named = new Set(drawn.map(({ key }) => key));
   const days = new Map<string, Map<string, number>>();
-
   for (const { date, payeeId, pricePerBase } of all) {
     const own = payeeId ?? NO_STORE;
     const prices = days.get(date) ?? new Map<string, number>();
     prices.set(named.has(own) ? own : OTHER_STORES, Math.round(pricePerBase * factor));
     days.set(date, prices);
   }
-
   const stores =
     ranked.length > CHART_STORES ? [...drawn, { key: OTHER_STORES, name: "Other stores" }] : drawn;
-
   return {
     dates: [...days.keys()],
     stores: stores.map(({ key, name }) => ({
@@ -176,17 +164,14 @@ export const sortPurchases = (points: readonly PricePoint[], { key, descending }
     const valueOf = PURCHASE_VALUES[key];
     const left = valueOf(a);
     const right = valueOf(b);
-
     if (left === null || right === null) {
       return Number(left === null) - Number(right === null);
     }
-
     return (descending ? -1 : 1) * compareValues(left, right);
   });
 
 export const matchesPurchase = (point: PricePoint, query: string) => {
   const q = query.trim().toLowerCase();
-
   return q === "" || (point.payee ?? "No store").toLowerCase().includes(q);
 };
 
@@ -194,6 +179,5 @@ export const quantityText = (quantity: number, unit: Unit) => {
   const shown = displayUnit(unit);
   const amount = quantity / shown.factor;
   const rounded = Math.round(amount * 10) / 10;
-
   return `${rounded.toLocaleString()} ${dimensionOf(unit) === "count" ? UNIT_LABELS[unit] : shown.label}`;
 };

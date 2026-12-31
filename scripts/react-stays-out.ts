@@ -81,10 +81,8 @@ export const reactIn = (source: Source): readonly string[] => {
   if (source.file === "pnpm-lock.yaml") {
     return inLockfile(source);
   }
-
   if (source.file.endsWith("package.json")) {
     return inManifest(source);
   }
-
   return [...(/\.[jt]sx$/u.test(source.file) ? inJsx(source) : []), ...inCode(source)];
 };

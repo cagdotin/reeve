@@ -96,12 +96,10 @@ export const checkInput = (
   input: unknown,
 ): Effect.Effect<OperationInput, InvalidRequest> => {
   let check = inputChecks.get(operation);
-
   if (check === undefined) {
     check = compileInputCheck(operation);
     inputChecks.set(operation, check);
   }
-
   return check(input, INPUT_PARSE_OPTIONS).pipe(
     Effect.mapError((issue) => new InvalidRequest({ message: issue.message })),
   );

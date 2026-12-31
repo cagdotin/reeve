@@ -147,8 +147,6 @@ export const savedReportHref = (type: string, id: string, scope?: AccountScope):
   if (type === "custom") {
     return AppRoute.ReportCustom.href({ search: { id, scope } });
   }
-
   const search = scope === undefined ? {} : { scope: JSON.stringify(scope) };
-
   return `/reports/${type}?${new URLSearchParams({ report: id, ...search }).toString()}`;
 };

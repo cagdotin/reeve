@@ -41,7 +41,6 @@ const NO_KEY = new BankError({
 
 const credentialsOf = (home: string): Effect.Effect<BankCredentials, BankError> => {
   const credentials = readCredentials(home);
-
   return credentials === null ? Effect.fail(NO_KEY) : Effect.succeed(credentials);
 };
 
@@ -58,24 +57,20 @@ interface Redirect {
 
 const parseRedirect = (text: string): Redirect => {
   const trimmed = text.trim();
-
   try {
     const url = new URL(trimmed);
     const error = url.searchParams.get("error");
-
     if (error !== null) {
       const description = url.searchParams.get("error_description");
       throw new InvalidRequest({
         message: `The bank did not give consent: ${description ?? error}`,
       });
     }
-
     return { code: url.searchParams.get("code"), state: url.searchParams.get("state") };
   } catch (error) {
     if (Schema.is(InvalidRequest)(error)) {
       throw error;
     }
-
     return { code: trimmed === "" ? null : trimmed, state: null };
   }
 };
@@ -87,9 +82,7 @@ const pendingConnection = (book: Book, state: string | null): ConnectionRow => {
     .where(eq(bankConnections.status, "pending"))
     .orderBy(desc(bankConnections.createdAt))
     .all();
-
   const found = state === null ? rows[0] : rows.find((row) => row.state === state);
-
   return found ?? invalid("No bank consent is waiting for this address: start one again");
 };
 
@@ -99,11 +92,9 @@ const carryLinks = (book: Book, connection: ConnectionRow, offers: ReturnType<ty
       (each) =>
         link.identificationHash !== null && each.identificationHash === link.identificationHash,
     );
-
     if (offer === undefined) {
       continue;
     }
-
     book.db
       .update(bankLinks)
       .set({
@@ -151,7 +142,6 @@ const defaultHistoryStart = (book: Book, account: string | null): number => {
           .orderBy(desc(t.transactions.date))
           .limit(1)
           .get();
-
   return dayToInt(latest === undefined ? addDays(today(), -89) : addDays(intToDay(latest.date), 1));
 };
 
@@ -186,32 +176,25 @@ export const bankHandlers = {
   set_bank_credentials: Effect.fnUntraced(function* set_bank_credentials(books, input) {
     const applicationId = input.applicationId.trim();
     const redirectUrl = input.redirectUrl.trim();
-
     const key = yield* asFailure(() => {
       if (redirectUrl === "" || !redirectUrl.startsWith("https://")) {
         invalid("The redirect address must start with https://, as the provider requires");
       }
-
       if (applicationId === "") {
         invalid("Give the application id");
       }
-
       if ((input.keyPath === undefined) === (input.key === undefined)) {
         invalid("Give keyPath or key");
       }
-
       const text = input.key ?? readFileSync(defined(input.keyPath), "utf-8");
       checkKey(text);
-
       return text;
     });
-
     const credentials = { applicationId, redirectUrl, key };
     yield* bankClient(credentials).check;
     yield* asFailure(() => {
       saveCredentials(books.home, credentials);
     });
-
     return { applicationId, redirectUrl };
   }),
 
@@ -230,24 +213,20 @@ export const bankHandlers = {
     const country = input.country.toUpperCase();
     const known = yield* client.banks(country);
     const bank = known.find((each) => each.name === input.bank);
-
     if (bank === undefined) {
       return yield* new InvalidRequest({
         message: `The provider has no bank named ${input.bank} in ${country}: list_banks names them`,
       });
     }
-
     const days = bank.maximumConsentDays ?? FALLBACK_CONSENT_DAYS;
     const state = newId();
     const now = nowMillis();
-
     const { url } = yield* client.begin({
       bank: bank.name,
       country,
       state,
       validUntil: DateTime.toDate(DateTime.makeUnsafe(now + days * DAY_MS - CONSENT_MARGIN_MS)),
     });
-
     const connection = newId();
     yield* runQuietly(books, book, () => {
       book.db.delete(bankConnections).where(eq(bankConnections.status, "pending")).run();
@@ -264,28 +243,22 @@ export const bankHandlers = {
         })
         .run();
     });
-
     return { connection, url };
   }),
 
   complete_bank_link: Effect.fnUntraced(function* complete_bank_link(book, input, books) {
     const credentials = yield* credentialsOf(homeOfBook(book.file));
-
     const { code, connection } = yield* runInBook(books, book, true, () => {
       const redirect = parseRedirect(input.redirectUrl);
-
       if (redirect.code === null) {
         invalid("That address has no code from the bank");
       }
-
       return {
         code: defined(redirect.code),
         connection: pendingConnection(book, redirect.state),
       };
     });
-
     const session = yield* bankClient(credentials).openSession(code);
-
     if (session.accounts.length === 0) {
       return yield* new BankError({
         message:
@@ -309,7 +282,6 @@ export const bankHandlers = {
         .run();
       const row = connectionRow(book, connection.id);
       carryLinks(book, row, session.accounts);
-
       return connectionResult(row);
     });
   }),
@@ -317,50 +289,39 @@ export const bankHandlers = {
   remove_bank_connection: Effect.fnUntraced(function* remove_bank_connection(book, input, books) {
     const row = yield* runInBook(books, book, true, () => connectionRow(book, input.id));
     const credentials = readCredentials(homeOfBook(book.file));
-
     if (credentials !== null && row.sessionId !== null) {
       yield* Effect.ignore(bankClient(credentials).closeSession(row.sessionId));
     }
-
     yield* runQuietly(books, book, () => {
       book.db.delete(bankLinks).where(eq(bankLinks.connectionId, input.id)).run();
       book.db.delete(bankConnections).where(eq(bankConnections.id, input.id)).run();
     });
-
     return { removed: true };
   }),
 
   link_bank_account: (book, input) => {
     const connection = connectionRow(book, input.connection);
     const offer = offersOf(connection).find((each) => each.id === input.providerAccount);
-
     if (offer === undefined) {
       return invalid("That consent does not cover that account");
     }
-
     if ((input.account === undefined) === (input.name === undefined)) {
       return invalid("Give account to link or name to create one");
     }
-
     const feeding = book.db
       .select()
       .from(bankLinks)
       .where(eq(bankLinks.providerAccountId, offer.id))
       .all()
       .find((link) => link.accountId !== input.account);
-
     if (feeding !== undefined) {
       return invalid("That bank account already feeds another account: unlink it first");
     }
-
     const account = input.account ?? accountNamed(book, defined(input.name), input.onBudget);
-
     const row = book.db.select().from(t.accounts).where(eq(t.accounts.id, account)).get();
-
     if (row === undefined || (row.type !== "asset" && row.type !== "liability")) {
       return invalid("Only an asset or liability account can be linked");
     }
-
     const historyStart =
       input.historyStart === undefined
         ? defaultHistoryStart(book, account)
@@ -390,14 +351,12 @@ export const bankHandlers = {
         },
       })
       .run();
-
     return linkValue(book, linkRow(book, account));
   },
 
   unlink_bank_account: (book, input) => {
     linkRow(book, input.account);
     book.db.delete(bankLinks).where(eq(bankLinks.accountId, input.account)).run();
-
     return { removed: true };
   },
 
@@ -413,14 +372,11 @@ export const bankHandlers = {
     if (input.importedIds.length === 0) {
       return { restored: 0 };
     }
-
     const gone = new Set(dismissed(book, input.account).map((row) => row.importedId));
     const restorable = input.importedIds.filter((id) => gone.has(id));
-
     if (restorable.length > 0) {
       restoreLines(book, input.account, restorable);
     }
-
     return { restored: restorable.length };
   },
 } satisfies DomainHandlers<typeof bank>;

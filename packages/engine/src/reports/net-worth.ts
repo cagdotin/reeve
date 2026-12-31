@@ -48,7 +48,6 @@ const startOf = (
   if (interval === "Daily") {
     return day;
   }
-
   return interval === "Weekly" ? weekOf(day, weekStart) : firstDay(month);
 };
 
@@ -56,35 +55,27 @@ export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport
   const interval = input.interval ?? "Monthly";
   const weekStart = firstDayOfWeek(book);
   const { latest, earliest } = transactionBounds(book);
-
   const range = resolveTimeFrame(
     input.start,
     input.end,
     input.mode ?? "static",
     latest === null ? null : intToDay(latest),
   );
-
   const rangeStart = firstDay(range.start);
-
   const startDate =
     earliest !== null && intToDay(earliest) >= rangeStart
       ? startOf(interval, intToDay(earliest), range.start, weekStart)
       : startOf(interval, addDays(rangeStart, -1), prevMonth(range.start), weekStart);
-
   let endDate = lastDay(range.end);
-
   if ((interval === "Daily" || interval === "Weekly") && endDate > today()) {
     endDate = today();
   }
-
   const accounts = Account.all(
     book.client.prepare(
       `SELECT id, name FROM accounts WHERE type IN ('asset', 'liability') ORDER BY sort_order, name`,
     ),
   );
-
   const scoped = scopeIds(book, input.scope);
-
   const chosen = accounts.filter(
     (account) =>
       (input.accounts === undefined || input.accounts.includes(account.id)) &&
@@ -95,9 +86,7 @@ export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport
     "l.account_id",
     chosen.map((account) => account.id),
   );
-
   const filters = whereOf(input.conditions, input.conditionsOp);
-
   const starting = new Map(
     readLines(
       book,
@@ -107,9 +96,7 @@ export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport
       "GROUP BY l.account_id",
     ).map((row) => [row.account_id, row.amount]),
   );
-
   const changes = new Map<string, Map<string, number>>();
-
   for (const row of readLines(
     book,
     AccountDay,
@@ -126,55 +113,41 @@ export const netWorthReport = (book: Book, input: NetWorthInput): NetWorthReport
     byKey.set(key, (byKey.get(key) ?? 0) + row.amount);
     changes.set(row.account_id, byKey);
   }
-
   const intervals = intervalRange(startDate, endDate, interval, weekStart);
-
   const balances = chosen.map((account) => {
     let balance = starting.get(account.id) ?? 0;
-
     return intervals.map((key) => (balance += changes.get(account.id)?.get(key) ?? 0));
   });
-
   const prior = chosen.reduce((sum, account) => sum + (starting.get(account.id) ?? 0), 0);
-
   let lowest: number | null = null;
   let highest: number | null = null;
   let previous = prior;
-
   const points = intervals.map((date, index) => {
     let assets = 0;
     let debt = 0;
     const perAccount: Record<string, number> = {};
-
     for (const [i, account] of chosen.entries()) {
       const balance = defined(defined(balances[i])[index]);
       perAccount[account.id] = balance;
-
       if (balance < 0) {
         debt += -balance;
       } else {
         assets += balance;
       }
     }
-
     const netWorth = assets - debt;
     const change = netWorth - previous;
     previous = netWorth;
-
     if (lowest === null || netWorth < lowest) {
       lowest = netWorth;
     }
-
     if (highest === null || netWorth > highest) {
       highest = netWorth;
     }
-
     return { date, assets, debt, netWorth, change, balances: perAccount };
   });
-
   const startNetWorth = points[0]?.netWorth ?? 0;
   const endNetWorth = points.at(-1)?.netWorth ?? 0;
-
   return {
     start: startDate,
     end: endDate,

@@ -38,12 +38,10 @@ const importFile = Effect.fnUntraced(function* importFile(
     ...options,
   });
   const page = yield* s.call("list_transactions", { book, account });
-
   return yield* Effect.forEach(
     page.rows,
     Effect.fnUntraced(function* importedRow(row) {
       const tx = yield* s.call("get_transaction", { book, id: row.transactionId });
-
       return {
         date: row.date,
         amount: row.amount,
@@ -128,11 +126,9 @@ describe("date parsing", () => {
     ["2011 31 2020", "mm dd yy"],
     ["2020", "mm dd yy"],
   ];
-
   it.each(invalidInputs)("does not parse %j as %s", (value, order) => {
     expect(parseDate(value, order)).toBe(null);
   });
-
   const validInputs: [Parameters<typeof parseDate>[1], [string, string][]][] = [
     [
       "yyyy mm dd",
@@ -434,7 +430,6 @@ describe("file import", () => {
         payeeField: "0",
         amountField: "3",
       });
-
       expect(result.columns[0]).toBe("0");
       expect(result.rows.length + result.errors.length).toBe(2);
     }),
@@ -460,7 +455,6 @@ describe("file import", () => {
         path: fixture("windows-1252-euro.csv"),
         encoding: "iso-8859-1",
       });
-
       expect(result.rows).toMatchObject([{ payee: "Café €Rémy", amount: 10_025 }]);
     }),
   );
@@ -479,7 +473,6 @@ describe("file import", () => {
         path: fixture("utf-8-bom.csv"),
         encoding: "not-an-encoding",
       });
-
       expect(error.message).toContain("Failed parsing");
     }),
   );
@@ -498,12 +491,10 @@ describe("file import", () => {
         [null, null],
       ]);
       const ofx = yield* preview({ path: fixture("data-payee-memo.ofx") });
-
       const noFallback = yield* preview({
         path: fixture("data-payee-memo.ofx"),
         fallbackMissingPayeeToMemo: false,
       });
-
       expect(ofx.rows.filter((row) => row.payee === null).length).toBeLessThan(
         noFallback.rows.filter((row) => row.payee === null).length,
       );
@@ -570,7 +561,6 @@ describe("CSV options", () => {
         flipAmount: true,
         multiplier: 2,
       });
-
       expect(result.rows.map((row) => row.amount)).toEqual([-200_000, 16_000, 8500]);
     }),
   );
@@ -578,7 +568,6 @@ describe("CSV options", () => {
   it.effect("reads separate inflow and outflow columns", () =>
     Effect.gen(function* readsSeparateInflowAndOutflowColumns() {
       const content = ["Date;Payee;In;Out", "2024-01-02;A;;12,50", "2024-01-03;B;100;"].join("\n");
-
       const result = yield* preview({
         content,
         fileName: "bank.csv",
@@ -586,7 +575,6 @@ describe("CSV options", () => {
         inflowField: "In",
         outflowField: "Out",
       });
-
       expect(result.dateFormat).toBe("yyyy mm dd");
       expect(result.rows.map((row) => [row.payee, row.amount])).toEqual([
         ["B", 10_000],
@@ -600,14 +588,12 @@ describe("CSV options", () => {
       const content = ["Date,Payee,Amount,Type", "2024-01-02,A,10,DR", "2024-01-03,B,20,CR"].join(
         "\n",
       );
-
       const result = yield* preview({
         content,
         fileType: "csv",
         inOutField: "Type",
         outValue: "DR",
       });
-
       expect(result.rows.map((row) => row.amount)).toEqual([2000, -1000]);
     }),
   );
@@ -615,7 +601,6 @@ describe("CSV options", () => {
   it.effect("maps columns by index without a header row", () =>
     Effect.gen(function* mapsColumnsByIndexWithoutA() {
       const content = ["24.12.2020;Shop;-5,00", "25.12.2020;Gift;20,00"].join("\n");
-
       const result = yield* preview({
         content,
         fileType: "csv",
@@ -626,7 +611,6 @@ describe("CSV options", () => {
         amountField: "2",
         dateFormat: "dd mm yyyy",
       });
-
       expect(result.columns).toEqual(["0", "1", "2"]);
       expect(result.rows.map((row) => [row.date, row.payee, row.amount])).toEqual([
         ["2020-12-25", "Gift", 2000],
@@ -643,14 +627,12 @@ describe("CSV options", () => {
       expect(result.errors).toEqual([
         { index: 1, message: "Unable to parse date nope with given date format" },
       ]);
-
       const error = yield* s.fails("import_transactions", {
         book,
         account,
         content,
         fileType: "csv",
       });
-
       expect(error.message).toContain("Unable to parse date nope");
     }),
   );
@@ -667,7 +649,6 @@ describe("CSV options", () => {
 
 describe("payees from card text", () => {
   const cardFiles = ["erste-card.csv", "camt/camt.053.erste-card.xml"];
-
   const imported = Effect.fnUntraced(function* imported(
     into: string,
     name: string,
@@ -675,22 +656,18 @@ describe("payees from card text", () => {
   ) {
     yield* s.call("import_transactions", { book, account: into, path: fixture(name), ...options });
     const page = yield* s.call("list_transactions", { book, account: into });
-
     return yield* Effect.forEach(
       page.rows,
       Effect.fnUntraced(function* importedRow(row) {
         const tx = yield* s.call("get_transaction", { book, id: row.transactionId });
-
         return { payee: row.payee, importedPayee: tx.importedPayee, notes: tx.notes };
       }),
       { concurrency: "unbounded" },
     );
   });
-
   const payeeNames = Effect.fnUntraced(function* payeeNames() {
     return (yield* s.call("list_payees", { book })).map((payee) => payee.name);
   });
-
   it.effect.each(cardFiles)("%s gives every purchase at one shop one payee", (name) =>
     Effect.gen(function* givesEveryPurchaseAtOneShop() {
       const rows = yield* imported(account, name);
@@ -727,11 +704,9 @@ describe("payees from card text", () => {
   it.effect("lets a rename hold for the shop's later files", () =>
     Effect.gen(function* letsARenameHoldForThe() {
       yield* imported(account, "erste-card.csv");
-
       const payee = (yield* s.call("list_payees", { book })).find(
         (found) => found.name === "Tabak Trafik",
       );
-
       yield* s.call("update_payee", {
         book,
         id: present(payee).id,

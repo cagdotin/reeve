@@ -18,7 +18,6 @@ interface DonutOptions<M, R> extends ChartFrameOptions {
 
 export const DonutChart = <M, R>(h: Html.H<M>, options: DonutOptions<M, R>) => {
   const { parts, tooltip } = options;
-
   const ringAt = remembered((width, height) =>
     ringSlices(
       parts.map((part) => part.value),
@@ -35,7 +34,6 @@ export const DonutChart = <M, R>(h: Html.H<M>, options: DonutOptions<M, R>) => {
       const index = view.pointer === null ? view.index : sliceAt(ring, view.pointer);
       const slice = index === null ? undefined : ring.slices[index];
       const content = index === null ? null : tooltip(index);
-
       return {
         drawn: h.g
           .attrs({ stroke: CHROME.surface, "stroke-width": "2" })

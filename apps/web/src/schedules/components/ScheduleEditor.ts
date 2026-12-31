@@ -77,7 +77,6 @@ const ScheduleEditorDefinition = Html.component({
       query: PreviewRecurrence,
       args: ({ model, reads }) => {
         const recurring = previewOf(model.fields);
-
         return recurring === null ? undefined : writeTo(reads.book, recurring);
       },
     },
@@ -91,16 +90,13 @@ const save = ($: Parameters<typeof handles>[0]) => {
   const parse = (text: string) => parseMoney(book, text);
   const refusal = refusalOf($.model.fields, parse);
   const payload = saveBody($.model.fields, parse);
-
   if (refusal !== null || payload === null) {
     return $.send(
       Pane,
       PaneMessage.FailedSave({ message: refusal ?? "The amount is not a number." }),
     );
   }
-
   const { schedule } = $.props;
-
   return $.send(Pane, PaneMessage.StartedSave()).run(
     schedule === null
       ? CreateSchedule.make(writeTo(book, payload)).pipe(Command.match(outcome))
@@ -126,7 +122,6 @@ export const ScheduleEditor = ScheduleEditorDefinition.make({
     const { book, pane } = h.reads;
     const formId = h.id("form");
     const parse = (text: string) => parseMoney(book, text);
-
     const line = {
       fields,
       parse,

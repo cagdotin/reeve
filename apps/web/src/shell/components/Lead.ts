@@ -26,10 +26,8 @@ export const Lead = Html.component({
   view: (h) => {
     const { route } = h.props;
     const lead = leadOf(pathOf(route));
-
     const tabbed =
       lead.kind === "tabs" && (lead.destination.sidebar !== true || h.reads.screen.phone);
-
     return h.div.class("contents").children(
       h.div
         .key("title")

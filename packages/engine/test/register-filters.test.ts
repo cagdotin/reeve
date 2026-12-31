@@ -21,7 +21,6 @@ const setup = Effect.fnUntraced(function* setup() {
   const bills = present(present(groups[0]).categories.find((c) => c.name === "Bills")).id;
   const checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
   const card = (yield* s.call("create_account", { book, name: "Card", type: "liability" })).id;
-
   const add = (account: string, payee: string, category: string, cleared = false) =>
     s.call("create_transaction", {
       book,
@@ -32,15 +31,12 @@ const setup = Effect.fnUntraced(function* setup() {
       category,
       cleared,
     });
-
   yield* add(checking, "Grocer", food, true);
   yield* add(checking, "Power Co", bills);
   yield* add(card, "Bakery", food);
-
   const payees = new Map(
     (yield* s.call("list_payees", { book })).map((p) => [p.name, p.id] as const),
   );
-
   const payeesOf = Effect.fnUntraced(function* payeesOf(
     input: Partial<BookInput<"list_transactions">>,
   ) {
@@ -48,7 +44,6 @@ const setup = Effect.fnUntraced(function* setup() {
       .map((r) => r.payee)
       .toSorted((a, b) => String(a).localeCompare(String(b)));
   });
-
   return { book, food, bills, checking, card, payees, payeesOf };
 });
 

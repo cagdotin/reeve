@@ -25,10 +25,8 @@ interface BandRowOptions<M> extends PlanOptions<M> {
 
 const BandRow = <M>(h: Html.H<M>, { band, first, onEdit }: BandRowOptions<M>) => {
   const { id } = band;
-
   const edited = (change: (typeof PlanEdit.cases.ChangedBand.Type)["change"]) =>
     onEdit(PlanEdit.ChangedBand({ id, change }));
-
   return h.tr.key(id).children(
     h.td.children(
       first
@@ -56,7 +54,6 @@ const BandRow = <M>(h: Html.H<M>, { band, first, onEdit }: BandRowOptions<M>) =>
 export const TaxBands = <M>(h: Html.H<M>, options: PlanOptions<M>) => {
   const { onEdit, plan } = options;
   const flat = plan.taxModel === "flat";
-
   return h.div.class("grid gap-4").children(
     OutlineToggles(h, {
       key: "tax-model",

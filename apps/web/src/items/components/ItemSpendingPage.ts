@@ -65,7 +65,6 @@ const ItemSpendingDefinition = Html.component({
 
 const Graph = ItemSpendingDefinition.fragment((h, groups: readonly SpendingGroup[]) => {
   const { book } = h.reads;
-
   const rows = groups.slice(0, CHARTED).map(({ amount, id, name }) => ({
     key: id ?? "none",
     label: name,
@@ -83,7 +82,6 @@ const Graph = ItemSpendingDefinition.fragment((h, groups: readonly SpendingGroup
       busy: h.queries.report.waiting,
       tooltip: (index) => {
         const row = rows[index];
-
         return row === undefined
           ? null
           : TooltipCard(h, {
@@ -113,7 +111,6 @@ export const ItemSpendingPageNoDeps = ItemSpendingDefinition.make({
   view: (h, { allocate, frame, groupBy }) => {
     const { book } = h.reads;
     const words = groupWords(groupBy);
-
     return Page(h, {
       title: NAME,
       context: ReportSelector(h, { props: { name: NAME, route: h.props.route } }),
@@ -143,7 +140,6 @@ export const ItemSpendingPageNoDeps = ItemSpendingDefinition.make({
         h.div.class("grid grid-cols-[minmax(0,1fr)] gap-5").children(
           QueryBody(h, h.queries.report, ({ groups, total }) => {
             const ranked = largestFirst(groups);
-
             return ranked.length === 0
               ? h.p
                   .class("p-10 text-center text-sm text-muted-foreground")

@@ -19,7 +19,6 @@ export const ConnectionAlert = Html.component({
   view: (h) => {
     const { status } = h.reads.connection;
     const offline = status === "offline";
-
     return h.div.class("contents").children(
       isDown(status)
         ? PageAlert(h, {

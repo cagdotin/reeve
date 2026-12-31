@@ -1,21 +1,20 @@
 --- a/packages/engine/src/ledger/categories.ts
 +++ b/packages/engine/src/ledger/categories.ts
-@@ -242,7 +242,6 @@
+@@ -218,7 +218,6 @@ export const deleteCategoryGroup = (
+     removeCategory(book.db, member.id, input.transferCategory);
    }
- 
    dropFromRules(book.db, "category_group", new Set([input.id]));
 -  book.db.delete(t.notes).where(eq(t.notes.id, input.id)).run();
    book.db.delete(t.categoryGroups).where(eq(t.categoryGroups.id, input.id)).run();
- 
    return { deleted: input.id };
+ };
 --- a/packages/engine/src/operations.ts
 +++ b/packages/engine/src/operations.ts
-@@ -106,8 +106,6 @@
+@@ -102,7 +102,6 @@ export const handlers = {
    },
    redo: (book) => ({ done: reverseLatest(book.client, "redo") }),
    set_note: (book, input) => {
 -    refuseNoteOnNothing(book.db, input.id);
--
      return { id: input.id, note: setNote(book.db, input.id, input.note) };
    },
  

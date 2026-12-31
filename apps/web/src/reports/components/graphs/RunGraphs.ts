@@ -31,7 +31,6 @@ export const DepletionGraph = <M>(
 ) => {
   const ages = histogram.map(({ year }) => startAge + year - 1);
   const slot = histogram.findIndex(({ year }) => year === median);
-
   return CartesianChart(h, {
     key: "depletion",
     label: "When the pot ran out",
@@ -89,15 +88,12 @@ interface YearTipOptions {
 
 const YearTip = <M>(h: Html.H<M>, options: YearTipOptions) => {
   const { at, book, depleted, groups, year, zeros } = options;
-
   if (year === undefined) {
     return null;
   }
-
   const sections = yearGroups(groups, at, { zeros }).map(
     ({ heading, key, listed, members, total }) => {
       const [first] = members;
-
       return h.div
         .key(key)
         .class("grid gap-0.5")
@@ -154,7 +150,6 @@ interface RunGraphOptions {
 
 export const CashflowGraph = <M>(h: Html.H<M>, { book, plan, rows }: RunGraphOptions) => {
   const { groups, inflow, outflow, unfunded, years } = runCashflow(rows, plan);
-
   return h.div.key("cashflow").children(
     CartesianChart(h, {
       key: "cashflow",
@@ -190,7 +185,6 @@ export const CashflowGraph = <M>(h: Html.H<M>, { book, plan, rows }: RunGraphOpt
 
 export const PotBalancesGraph = <M>(h: Html.H<M>, { book, plan, rows }: RunGraphOptions) => {
   const { groups, series, years } = runPotBalances(rows, plan);
-
   return h.div.key("pots").children(
     CartesianChart(h, {
       key: "pots",

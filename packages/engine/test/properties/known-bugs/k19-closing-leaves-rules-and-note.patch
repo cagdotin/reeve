@@ -1,13 +1,13 @@
 --- a/packages/engine/src/ledger/accounts.ts
 +++ b/packages/engine/src/ledger/accounts.ts
-@@ -240,9 +240,7 @@
+@@ -224,9 +224,7 @@ const closingTarget = (db: Db, name: string, input: Closing): string => {
+ 
  export const closeAccount = (book: Book, input: Closing) => {
    const row = balanceAccount(book.db, input.id);
- 
 -  if (!hasPostings(book.db, input.id) && !namedBySchedule(book.db, input.id)) {
 -    dropFromRules(book.db, "account", new Set([input.id]));
 -    book.db.delete(t.notes).where(eq(t.notes.id, input.id)).run();
 +  if (!hasPostings(book.db, input.id)) {
      book.db.delete(t.accounts).where(eq(t.accounts.id, input.id)).run();
- 
      return { id: input.id, deleted: true };
+   }

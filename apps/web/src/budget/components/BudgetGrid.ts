@@ -180,7 +180,6 @@ const dropMark = (h: H, { drop }: Grid, row: string, start: (level: number) => n
 
 const groupName = (h: H, section: Section, movable: boolean) => {
   const { collapsed, describedBy, group, months } = section;
-
   return h.div
     .class(cn(NAME, "flex h-9 items-center gap-1 pe-1"))
     .style({ paddingInlineStart: rem(GUTTER) })
@@ -207,7 +206,6 @@ const categoryName = (h: H, options: Row, movable: boolean) => {
   const own = targetsOf(targets, category.id);
   const month = targetMonth(months);
   const place = `${movable ? "row" : "lifted"}:${category.id}`;
-
   return h.div
     .class(cn(NAME, "flex items-center gap-1 pe-1", hasChildren ? "h-12" : "h-9"))
     .style({ paddingInlineStart: rem(nameInset(level) - (hasChildren ? STEP : 0)) })
@@ -267,7 +265,6 @@ const groupCell = (h: H, section: Section, { groups, month }: Column) => {
   const { book, group, tracking } = section;
   const { isIncome } = group;
   const sum = groups.get(group.id);
-
   return monthCell(h, month.month, "grid-cols-3").children(
     isIncome && !tracking ? null : total(h, book, sum?.budgeted ?? 0),
     recordsButton(h, {
@@ -289,7 +286,6 @@ const groupCell = (h: H, section: Section, { groups, month }: Column) => {
 const groupRow = (h: H, section: Section) => {
   const { columns, group } = section;
   const name = `group:${group.id}`;
-
   return h.div
     .key(name)
     .class("group/row relative flex border-b hover:bg-row-hover")
@@ -373,7 +369,6 @@ const balanceCell = (h: H, { book, category, cell, month, tracking }: CellFacts)
 const spentCell = (h: H, facts: CellFacts) => {
   const { book, category, cell, group, hasChildren, month, tracking } = facts;
   const income = group.isIncome;
-
   return recordsButton(h, {
     class: income && tracking ? "col-span-2" : "",
     onOpen: openRecords(categoryFigure(group, category, month)),
@@ -406,7 +401,6 @@ const categoryCell = (
   const facts: CellFacts = { book, group, category, hasChildren, month, cell, tracking };
   const { isIncome } = group;
   const withoutBudget = isIncome && !tracking;
-
   return monthCell(h, month, withoutBudget ? "grid-cols-1" : "grid-cols-3").children(
     withoutBudget
       ? null
@@ -427,7 +421,6 @@ const categoryRow = (h: H, options: Row) => {
   const { book, columns, dragging, group, row, tracking } = options;
   const { category, hasChildren } = row;
   const name = `category:${category.id}`;
-
   return h.div
     .key(name)
     .class(
@@ -442,7 +435,6 @@ const categoryRow = (h: H, options: Row) => {
       categoryName(h, options, true),
       columns.map(({ categories, month }) => {
         const cell = categories.get(category.id);
-
         return cell === undefined
           ? monthCell(h, month.month, "")
           : h.lazy(categoryCell, cell, month.month, category, group, hasChildren, tracking, book);
@@ -475,7 +467,6 @@ const incomeHeader = (h: H, { columns, tracking }: Grid) =>
 
 const groupSection = (h: H, section: Section) => {
   const { collapsed, dragging, group, rows } = section;
-
   return h.div
     .key(group.id)
     .class(
@@ -530,16 +521,13 @@ export const BudgetGrid = BudgetGridDefinition.make({
       const { dragged, drop } = $.model;
       const { groups } = view;
       const name = dragged === null ? "" : nameOf(groups, dragged);
-
       const targetAt = (over: Dragged): Target | null => {
         const group = groups.find(({ categories, id }) =>
           over.kind === "group" ? id === over.id : categories.some((each) => each.id === over.id),
         );
-
         if (group === undefined) {
           return null;
         }
-
         return over.kind === "group"
           ? { kind: "group", id: over.id }
           : {
@@ -555,7 +543,6 @@ export const BudgetGrid = BudgetGridDefinition.make({
       return RowDragFact.match(fact, {
         LiftedRow: ({ row }) => {
           const lifted = rowNamed(row);
-
           return lifted === null
             ? $.model
             : $.set({
@@ -567,7 +554,6 @@ export const BudgetGrid = BudgetGridDefinition.make({
         HoveredRow: ({ fraction, row }) => {
           const over = row === null ? null : rowNamed(row);
           const target = over === null ? null : targetAt(over);
-
           return $.evolve({
             drop:
               dragged === null || target === null
@@ -586,7 +572,6 @@ export const BudgetGrid = BudgetGridDefinition.make({
           if (drop === null) {
             return $.set({ ...NOWHERE, announced: `${name} stays where it was.` });
           }
-
           const write =
             drop.kind === "group"
               ? BudgetWriteSchema.PlaceGroup({ group: drop.id, before: drop.before })
@@ -596,7 +581,6 @@ export const BudgetGrid = BudgetGridDefinition.make({
                   parent: drop.parent,
                   before: drop.before,
                 });
-
           return $.set({ ...NOWHERE, announced: `Moved ${name}.` }).emit(
             BudgetAskEvents.Asked({ ask: BudgetAskSchema.Write({ write }) }),
           );
@@ -609,7 +593,6 @@ export const BudgetGrid = BudgetGridDefinition.make({
     const { folding, showHidden, targets, view } = h.props;
     const { book } = h.reads;
     const groups = shownGroups(view.groups, showHidden);
-
     const grid: Grid = {
       book,
       targets,
@@ -632,19 +615,14 @@ export const BudgetGrid = BudgetGridDefinition.make({
       const group = groups.find((each) =>
         kind === "group" ? each.id === id : each.categories.some((category) => category.id === id),
       );
-
       if (group === undefined) {
         return null;
       }
-
       const section = sectionOf(group);
-
       if (kind === "group") {
         return groupName(h, section, false);
       }
-
       const row = section.rows.find(({ category }) => category.id === id);
-
       return row === undefined ? null : categoryName(h, { ...section, row }, false);
     };
 

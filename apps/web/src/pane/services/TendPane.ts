@@ -12,12 +12,10 @@ const wrapTab = (pane: HTMLElement, event: KeyboardEvent) => {
   const stops = [...pane.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (stop) => stop.offsetParent !== null,
   );
-
   const active = document.activeElement;
   const edge = event.shiftKey ? stops[0] : stops.at(-1);
   const across = event.shiftKey ? stops.at(-1) : stops[0];
   const strayed = event.shiftKey && !stops.some((stop) => stop === active);
-
   if (across === undefined || active === edge || strayed) {
     event.preventDefault();
     across?.focus();
@@ -31,18 +29,14 @@ const isResizeHandle = (element: Element | null) => element?.getAttribute("role"
 const enter = (pane: HTMLElement, framesLeft = FRAMES_UNTIL_FILLED): Effect.Effect<void> =>
   Effect.suspend(() => {
     const title = pane.querySelector<HTMLElement>("[data-slot=pane-title]");
-
     if (title === null) {
       return framesLeft === 0
         ? Effect.void
         : nextFrame.pipe(Effect.andThen(enter(pane, framesLeft - 1)));
     }
-
     const first = pane.querySelector<HTMLElement>("[autofocus]") ?? title;
-
     return Effect.sync(() => {
       const active = document.activeElement;
-
       if (!pane.contains(active) && !isResizeHandle(active)) {
         first.focus({ preventScroll: true });
       }
@@ -52,7 +46,6 @@ const enter = (pane: HTMLElement, framesLeft = FRAMES_UNTIL_FILLED): Effect.Effe
 const leave = (pane: HTMLElement, openers: readonly HTMLElement[]) => {
   const active = document.activeElement;
   const opener = openers.findLast((each) => each.isConnected && !pane.contains(each));
-
   if (active === null || active === document.body || pane.contains(active)) {
     opener?.focus({ preventScroll: true });
   }
@@ -66,7 +59,6 @@ export const TendPane = Mount.makeStream(
       Effect.gen(function* tendPane() {
         const now = { ...first };
         const openers: HTMLElement[] = [];
-
         const remembering = Stream.fromEventListener<FocusEvent>(document, "focusin").pipe(
           Stream.tap(({ target }) =>
             Effect.sync(() => {
@@ -88,7 +80,6 @@ export const TendPane = Mount.makeStream(
           Stream.switchMap((next) => {
             const { open, opened } = now;
             Object.assign(now, next);
-
             if (open && !next.open) {
               return Stream.fromEffectDrain(
                 Effect.sync(() => {
@@ -96,13 +87,11 @@ export const TendPane = Mount.makeStream(
                 }),
               );
             }
-
             return next.open && (!open || next.opened !== opened)
               ? Stream.fromEffectDrain(enter(pane))
               : Stream.empty;
           }),
         );
-
         return Stream.merge(Stream.drain(remembering), following);
       }),
     ),

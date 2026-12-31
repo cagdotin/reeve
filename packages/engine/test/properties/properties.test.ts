@@ -38,7 +38,6 @@ describe("the ledger under random operations", () => {
           [sequence],
           (drawn) => {
             steps += drawn.length;
-
             return Effect.asVoid(runSequence(drawn, tally));
           },
           {
@@ -48,11 +47,9 @@ describe("the ledger under random operations", () => {
             includeErrorInReport: true,
           },
         );
-
         if (report) {
           printReport();
         }
-
         expect(runs >= LONG_ENOUGH_FOR_EVERY_STEP_KIND_TO_SUCCEED ? neverRan() : []).toEqual([]);
       }),
     {
@@ -68,13 +65,10 @@ describe("the harness", () => {
       expect(today()).toBe(`${THIS_MONTH}-15`);
       expect(currentMonth()).toBe(THIS_MONTH);
       const world = yield* openWorld;
-
       yield* world.call("create_account", { name: "Checking", balance: 100 });
-
       const [row] = world.db.all<{ date: number; created_at: number }>(
         "SELECT date, created_at FROM transactions",
       );
-
       expect(row).toEqual({ date: 20_260_615, created_at: NOW });
     }),
   );
@@ -87,21 +81,17 @@ describe("the harness", () => {
           numRuns: 1,
         })[0],
       );
-
       const [first, second] = [yield* runSequence(drawn), yield* runSequence(drawn)];
       expect(second).toEqual(first);
       expect(first.trace).toHaveLength(30);
     }),
   );
-
   it("only draws write operations of the catalog", () => {
     expect(coverage().notWrites).toEqual([]);
   });
-
   it.effect("records undo for every table but the bookkeeping, generated or not", () =>
     Effect.gen(function* recordsUndoForEveryTableBut() {
       const world = yield* openWorld;
-
       const unrecorded = world.db.all<{ name: string }>(
         `SELECT name FROM sqlite_master WHERE type = 'table'
          AND name NOT LIKE 'sqlite_%'
@@ -109,7 +99,6 @@ describe("the harness", () => {
          AND 'undo_' || name || '_delete' NOT IN
            (SELECT name FROM sqlite_master WHERE type = 'trigger')`,
       );
-
       expect(unrecorded).toEqual([]);
     }),
   );
@@ -121,13 +110,11 @@ const printReport = () => {
   const { writes, covered, notCovered } = coverage();
   const refused = [...tally.values()].reduce((sum, each) => sum + each.refused, 0);
   const ok = [...tally.values()].reduce((sum, each) => sum + each.ok, 0);
-
   const lines = [
     `seed ${seed}, ${runs} runs, ${steps} drawn steps: ${ok} ran, ${refused} refused`,
     `write operations: ${covered.length} of ${writes.length} covered`,
     ...covered.map((name) => {
       const each = tally.get(name);
-
       return `  ${name}: ${each?.ok ?? 0} ok, ${each?.refused ?? 0} refused`;
     }),
     `not covered (${notCovered.length}): ${notCovered.join(", ")}`,
@@ -135,6 +122,5 @@ const printReport = () => {
       [...each.reasons].map(([why, times]) => `refused ${name} x${times}: ${why}`),
     ),
   ];
-
   process.stdout.write(`${lines.join("\n")}\n`);
 };

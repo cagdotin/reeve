@@ -8,7 +8,6 @@ export const PassEscapeOn = Command.make("PassEscapeOn", {}, () =>
       ?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
       );
-
     return Component.noop;
   }),
 );

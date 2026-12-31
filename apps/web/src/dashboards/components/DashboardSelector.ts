@@ -40,7 +40,6 @@ export const DashboardSelector = Html.component({
       if (value === NEW_DASHBOARD) {
         return $.evolve({ naming: true });
       }
-
       return value.startsWith(SHOW) ? $.run(dashboardAt(value.slice(SHOW.length))) : $.model;
     },
     SavedName: ($, { name }) =>
@@ -59,7 +58,6 @@ export const DashboardSelector = Html.component({
   },
   view: (h, { naming }) => {
     const { dashboards, shown } = h.props;
-
     return h.div.class("contents").children(
       Menu(h, {
         key: "dashboards",

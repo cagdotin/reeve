@@ -25,7 +25,6 @@ const buildWeb = Effect.fn("E2E.buildWeb")(function* buildWebIntoTemporaryFolder
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const webDir = yield* fs.makeTempDirectory({ prefix: "reeve-e2e-web-" });
-
   const exitCode = yield* spawner.exitCode(
     ChildProcess.make(
       "pnpm",
@@ -44,11 +43,9 @@ const buildWeb = Effect.fn("E2E.buildWeb")(function* buildWebIntoTemporaryFolder
       { stdin: "ignore", stdout: "ignore", stderr: "inherit" },
     ),
   );
-
   if (exitCode !== 0) {
     return yield* new WebBuildFailed({ exitCode });
   }
-
   return webDir;
 });
 
@@ -63,15 +60,11 @@ export default async function setup(project: TestProject) {
   const given = await Effect.runPromise(
     Config.String("REEVE_E2E_WEB_DIR").pipe(Config.withDefault("")),
   );
-
   const webDir =
     given === ""
       ? await Effect.runPromise(buildWeb().pipe(Effect.provide(NodeServices.layer)))
       : given;
-
   project.provide("webDir", webDir);
-
   const teardown = given === "" ? removeWebDir(webDir) : keepWebDir;
-
   return () => Effect.runPromise(teardown.pipe(Effect.provide(NodeServices.layer)));
 }

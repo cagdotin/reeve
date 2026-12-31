@@ -5,7 +5,6 @@ import { Served } from "./served.ts";
 const statusWith = Effect.fnUntraced(function* statusWith(host: string) {
   const { send } = yield* Served;
   const response = yield* send("GET", "/api/openapi.json", { headers: { host } });
-
   return response.status;
 });
 

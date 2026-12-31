@@ -25,7 +25,6 @@ export const AgentsSettings = Html.component({
   },
   view: (h, { copied }) => {
     const url = Option.getOrNull(AsyncResult.value(h.queries.address))?.mcpUrl;
-
     return Groups(h, [
       Group(h, "Connect", [
         Row(h, {

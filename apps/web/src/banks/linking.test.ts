@@ -8,7 +8,6 @@ describe("linking a consent's accounts", () => {
   it("asks for nothing until an account has a place to go", () => {
     assert.deepStrictEqual(linkRequests(connection, [], {}), []);
   });
-
   it("creates a new account by name, and links an existing one by id", () => {
     assert.deepStrictEqual(
       linkRequests(connection, [], {
@@ -26,11 +25,9 @@ describe("linking a consent's accounts", () => {
       ],
     );
   });
-
   it("never links an account twice", () => {
     assert.deepStrictEqual(linkRequests(connection, [link], { giro: choice }), []);
   });
-
   it("offers open accounts no bank feeds yet", () => {
     const accounts = [
       { id: "a1", name: "Everyday", closed: false },

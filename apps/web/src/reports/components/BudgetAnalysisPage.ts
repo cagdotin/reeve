@@ -80,7 +80,6 @@ export const BudgetAnalysisReport = Html.component({
     ClickedExport: ($) => {
       const report = AsyncResult.getOrElse($.queries.report, () => null);
       const { name } = explorationOf(budgetAnalysisSpec, $.props);
-
       return report === null
         ? $.model
         : $.run(DownloadCsv.make({ name: csvFileName(name), text: budgetCsv(report) }));
@@ -91,7 +90,6 @@ export const BudgetAnalysisReport = Html.component({
     const { report } = h.queries;
     const exploration = explorationOf(budgetAnalysisSpec, h.props);
     const { scope, settings, unnamed } = exploration;
-
     const {
       balanceOnly = false,
       graphType = "Bar",
@@ -153,7 +151,6 @@ export const BudgetAnalysisReport = Html.component({
               ],
               onPick: (value) => {
                 const option = options.find(({ label }) => label === value);
-
                 return option === undefined ? undefined : changed(option.change);
               },
               trigger: (trigger) =>

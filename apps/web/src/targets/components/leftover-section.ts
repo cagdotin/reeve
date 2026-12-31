@@ -87,7 +87,6 @@ const poolRule = <M>(
 const choiceCards = <M>(h: Helper<M>, options: LeftoverSectionOptions<M>) => {
   const { category, form, groups, onChange } = options;
   const { choice } = form;
-
   return ChoiceCards(h, {
     scope: SCOPE,
     label: "Leftover money",
@@ -131,7 +130,6 @@ const choiceCards = <M>(h: Helper<M>, options: LeftoverSectionOptions<M>) => {
 
 export const LeftoverSection = <M>(h: Helper<M>, options: LeftoverSectionOptions<M>) => {
   const { category, form, onAddPool, onChange } = options;
-
   return h.section
     .key("leftovers")
     .class("grid gap-3 border-t pt-4")

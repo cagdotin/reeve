@@ -26,14 +26,12 @@ export const CustomTable = <M>(h: Html.H<M>, options: CustomTableOptions) => {
   const { balanceType, book, groupBy, report } = options;
   const { intervals, split } = shownColumns(report, options);
   const totalOf = ({ totals }: CustomRow) => signedAmount(totals, balanceType);
-
   const overTime = intervals.map(({ at, date }): Column<M, CustomRow> => ({
     key: date,
     label: intervalLabel(date),
     end: true,
     value: (row) => {
       const figures = row.intervals[at];
-
       return figures === undefined ? "" : Amount(h, book, signedAmount(figures, balanceType));
     },
   }));

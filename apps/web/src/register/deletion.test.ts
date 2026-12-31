@@ -27,10 +27,8 @@ describe("deleting transactions", () => {
   it("asks nothing for one entered by hand", () => {
     assert.isFalse(needsConfirming(deletion([byHand("a", "2026-11-02")])));
   });
-
   it("says how far a linked account ends up from the bank", () => {
     const one = deletion([fromBank("a")]);
-
     assert.strictEqual(deletionTitle(one), "Delete a transaction from the bank?");
     assert.strictEqual(
       deletionWords(book, one)[0],
@@ -40,7 +38,6 @@ describe("deleting transactions", () => {
 
   it("adds the gaps up by account", () => {
     const some = deletion([fromBank("a"), fromBank("b", 250), byHand("c", "2026-11-02")]);
-
     assert.strictEqual(deletionTitle(some), "Delete 3 transactions?");
     assert.strictEqual(
       deletionWords(book, some)[0],
@@ -50,7 +47,6 @@ describe("deleting transactions", () => {
 
   it("counts an imported line of an account no longer linked as by hand", () => {
     const lines = bankLines([fromBank("a")], []);
-
     assert.deepStrictEqual(lines, []);
   });
 
@@ -58,7 +54,6 @@ describe("deleting transactions", () => {
     const reconciled = deletion([
       transaction("a", { postings: [posting("cash", { reconciled: true })] }),
     ]);
-
     assert.strictEqual(deletionTitle(reconciled), "Delete a reconciled transaction?");
     assert.deepStrictEqual(deletionWords(book, reconciled), [
       "One of these transactions is reconciled. Deleting changes a balance you already agreed with your statement.",
@@ -68,9 +63,7 @@ describe("deleting transactions", () => {
 
 describe("the copy entered by hand", () => {
   const imported = fromBank("bank");
-
   const line: BankLine = { transaction: imported, link, amount: -1250 };
-
   it("is the nearest in time with the same amount, never the line itself", () => {
     const copy = copyOf(line, [
       imported,
@@ -79,13 +72,11 @@ describe("the copy entered by hand", () => {
       byHand("other", "2026-11-02", -1200),
       fromBank("another"),
     ]);
-
     assert.deepInclude(copy, { keep: "near", drop: "bank" });
   });
 
   it("is offered in words", () => {
     const copy = copyOf(line, [byHand("near", "2026-11-01")]);
-
     assert.include(
       deletionWords(book, deletion([imported], copy)),
       "It looks like Grocer by hand on 11/01/2026, entered by hand. Merge them to keep yours with the bank's line.",

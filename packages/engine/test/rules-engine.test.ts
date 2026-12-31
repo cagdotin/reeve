@@ -54,7 +54,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         type: "year",
         date: "2020",
       });
-
       expect(parseDateString("2020-0"), "Invalid dates").toBe(null);
       expect(parseDateString("2020-14-01")).toBe(null);
       expect(parseDateString("2020-05-53")).toBe(null);
@@ -63,21 +62,16 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
     test("ops handles null fields", () => {
       let cond: Condition = new Condition("contains", "notes", "foo", null);
       expect(cond.eval({ notes: null })).toBe(false);
-
       cond = new Condition("matches", "notes", "^fo*$", null);
       expect(cond.eval({ notes: null })).toBe(false);
-
       cond = new Condition("oneOf", "imported_payee", ["foo"], null);
       expect(cond.eval({ imported_payee: null })).toBe(false);
-
       for (const op of ["gt", "gte", "lt", "lte", "isapprox"]) {
         cond = new Condition(op, "date", "2020-01-01", null);
         expect(cond.eval({ date: null })).toBe(false);
       }
-
       cond = new Condition("is", "payee", null, null);
       expect(cond.eval({ payee: null })).toBe(true);
-
       cond = new Condition("is", "notes", "", null);
       expect(cond.eval({ notes: null })).toBe(true);
     });
@@ -85,10 +79,8 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
     test("ops handles undefined fields", () => {
       let cond = new Condition("is", "payee", null, null);
       expect(cond.eval({ notes: "James" }), "null is strict and won't match undefined").toBe(false);
-
       cond = new Condition("contains", "notes", "foo", null);
       expect(cond.eval({ date: "2020-01-01" })).toBe(false);
-
       cond = new Condition("matches", "notes", "^fo*$", null);
       expect(cond.eval({ date: "2020-01-01" })).toBe(false);
     });
@@ -107,18 +99,15 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       let cond = new Condition("is", "date", "2020-08-10", null);
       expect(cond.eval({ date: "2020-08-05" })).toBe(false);
       expect(cond.eval({ date: "2020-08-10" })).toBe(true);
-
       cond = new Condition("is", "date", "2020-08", null);
       expect(cond.eval({ date: "2020-08-05" })).toBe(true);
       expect(cond.eval({ date: "2020-08-10" })).toBe(true);
       expect(cond.eval({ date: "2020-09-10" })).toBe(false);
-
       cond = new Condition("is", "date", "2020", null);
       expect(cond.eval({ date: "2020-08-05" })).toBe(true);
       expect(cond.eval({ date: "2020-08-10" })).toBe(true);
       expect(cond.eval({ date: "2020-09-10" })).toBe(true);
       expect(cond.eval({ date: "2019-09-10" })).toBe(false);
-
       cond = new Condition("isapprox", "date", "2020-08-07", null);
       expect(cond.eval({ date: "2020-08-04" }), "Approximate dates").toBe(false);
       expect(cond.eval({ date: "2020-08-05" })).toBe(true);
@@ -137,13 +126,11 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         },
         null,
       );
-
       expect(cond.eval({ date: "2018-03-15" })).toBe(false);
       expect(cond.eval({ date: "2019-03-15" })).toBe(true);
       expect(cond.eval({ date: "2020-05-15" })).toBe(true);
       expect(cond.eval({ date: "2020-06-15" })).toBe(true);
       expect(cond.eval({ date: "2020-06-10" })).toBe(false);
-
       cond = new Condition(
         "is",
         "date",
@@ -158,7 +145,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       expect(cond.eval({ date: "2019-04-12" })).toBe(true);
       expect(cond.eval({ date: "2020-07-12" })).toBe(true);
       expect(cond.eval({ date: "2020-06-12" })).toBe(false);
-
       cond = new Condition(
         "isapprox",
         "date",
@@ -183,16 +169,13 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       let cond = new Condition("gt", "date", "2020-08-10", null);
       expect(cond.eval({ date: "2020-08-11" })).toBe(true);
       expect(cond.eval({ date: "2020-08-10" })).toBe(false);
-
       cond = new Condition("gte", "date", "2020-08-10", null);
       expect(cond.eval({ date: "2020-08-11" })).toBe(true);
       expect(cond.eval({ date: "2020-08-10" })).toBe(true);
       expect(cond.eval({ date: "2020-08-09" })).toBe(false);
-
       cond = new Condition("lt", "date", "2020-08-10", null);
       expect(cond.eval({ date: "2020-08-09" })).toBe(true);
       expect(cond.eval({ date: "2020-08-10" })).toBe(false);
-
       cond = new Condition("lte", "date", "2020-08-10", null);
       expect(cond.eval({ date: "2020-08-09" })).toBe(true);
       expect(cond.eval({ date: "2020-08-10" })).toBe(true);
@@ -204,7 +187,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       expect(cond.eval({ payee: "foo" })).toBe(true);
       expect(cond.eval({ payee: "FOO" })).toBe(true);
       expect(cond.eval({ payee: "foo2" })).toBe(false);
-
       cond = new Condition("oneOf", "payee", ["foo", "bar"], null);
       expect(cond.eval({ payee: "foo" })).toBe(true);
       expect(cond.eval({ payee: "FOO" })).toBe(true);
@@ -217,13 +199,11 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       expect(cond.eval({ notes: "foo" })).toBe(true);
       expect(cond.eval({ notes: "FOO" })).toBe(true);
       expect(cond.eval({ notes: "foo2" })).toBe(false);
-
       cond = new Condition("oneOf", "imported_payee", ["foo", "bar"], null);
       expect(cond.eval({ imported_payee: "foo" })).toBe(true);
       expect(cond.eval({ imported_payee: "FOO" })).toBe(true);
       expect(cond.eval({ imported_payee: "Bar" })).toBe(true);
       expect(cond.eval({ imported_payee: "bar2" })).toBe(false);
-
       cond = new Condition("contains", "notes", "foo", null);
       expect(cond.eval({ notes: "bar foo baz" })).toBe(true);
       expect(cond.eval({ notes: "bar FOOb" })).toBe(true);
@@ -232,7 +212,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       expect(cond.eval({ notes: "bfoo" })).toBe(true);
       expect(cond.eval({ notes: "bfo" })).toBe(false);
       expect(cond.eval({ notes: "f o o" })).toBe(false);
-
       cond = new Condition("matches", "notes", "^fo*$", null);
       expect(cond.eval({ notes: "bar foo baz" })).toBe(false);
       expect(cond.eval({ notes: "bar FOOb" })).toBe(false);
@@ -251,17 +230,13 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
 
     test("number validates value", () => {
       expect(() => new Condition("isapprox", "amount", 34, null)).not.toThrow();
-
       expect(() => new Condition("isapprox", "amount", "hello", null)).toThrow(
         "Value must be a number or between amount",
       );
-
       expect(() => new Condition("is", "amount", { num1: 0, num2: 10 }, null)).toThrow(
         "Invalid number value for",
       );
-
       expect(() => new Condition("isbetween", "amount", { num1: 0, num2: 10 }, null)).not.toThrow();
-
       expect(() => new Condition("isbetween", "amount", 34.22, null)).toThrow(
         "Invalid between value for",
       );
@@ -274,39 +249,32 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       let cond = new Condition("is", "amount", 155, null);
       expect(cond.eval({ amount: 155 })).toBe(true);
       expect(cond.eval({ amount: 167 })).toBe(false);
-
       cond = new Condition("isapprox", "amount", 1535, null);
       expect(cond.eval({ amount: 1540 })).toBe(true);
       expect(cond.eval({ amount: 1300 })).toBe(false);
       expect(cond.eval({ amount: 1650 })).toBe(true);
       expect(cond.eval({ amount: 1800 })).toBe(false);
-
       cond = new Condition("isbetween", "amount", { num1: 32, num2: 86 }, null);
       expect(cond.eval({ amount: 30 })).toBe(false);
       expect(cond.eval({ amount: 32 })).toBe(true);
       expect(cond.eval({ amount: 80 })).toBe(true);
       expect(cond.eval({ amount: 86 })).toBe(true);
       expect(cond.eval({ amount: 90 })).toBe(false);
-
       cond = new Condition("isbetween", "amount", { num1: -16, num2: -20 }, null);
       expect(cond.eval({ amount: -18 })).toBe(true);
       expect(cond.eval({ amount: -12 })).toBe(false);
-
       cond = new Condition("gt", "amount", 1.55, null);
       expect(cond.eval({ amount: 1.55 })).toBe(false);
       expect(cond.eval({ amount: 1.67 })).toBe(true);
       expect(cond.eval({ amount: 1.5 })).toBe(false);
-
       cond = new Condition("gte", "amount", 1.55, null);
       expect(cond.eval({ amount: 1.55 })).toBe(true);
       expect(cond.eval({ amount: 1.67 })).toBe(true);
       expect(cond.eval({ amount: 1.5 })).toBe(false);
-
       cond = new Condition("lt", "amount", 1.55, null);
       expect(cond.eval({ amount: 1.55 })).toBe(false);
       expect(cond.eval({ amount: 1.67 })).toBe(false);
       expect(cond.eval({ amount: 1.5 })).toBe(true);
-
       cond = new Condition("lte", "amount", 1.55, null);
       expect(cond.eval({ amount: 1.55 })).toBe(true);
       expect(cond.eval({ amount: 1.67 })).toBe(false);
@@ -315,9 +283,7 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
 
     test("boolean validates value", () => {
       expect(() => new Condition("is", "cleared", true, null)).not.toThrow();
-
       expect(() => new Condition("is", "cleared", "true", null)).toThrow("Value must be a boolean");
-
       expect(() => new Condition("is", "cleared", null, null)).toThrow("Field cannot be empty");
     });
 
@@ -326,7 +292,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       expect(cond.eval({ cleared: true })).toBe(true);
       expect(cond.eval({ cleared: false })).toBe(false);
       expect(cond.eval({})).toBe(false);
-
       cond = new Condition("is", "cleared", false, null);
       expect(cond.eval({ cleared: false })).toBe(true);
       expect(cond.eval({ cleared: true })).toBe(false);
@@ -339,23 +304,19 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       const item = { notes: "Sarah" };
       action.exec(item);
       expect(item.notes).toBe("James");
-
       expect(() => new Action("set", "foo", "James", null)).toThrow(/invalid field/iu);
 
       // @ts-expect-error -- A stored rule can lack its operation, which the type forbids.
       expect(() => new Action(null, "notes", "James", null)).toThrow(/invalid action operation/iu);
     });
-
     test("empty account values result in error", () => {
       expect(() => new Action("set", "account", "", null)).toThrow(/Field cannot be empty/iu);
     });
-
     describe("templating", () => {
       test("should use available fields", () => {
         const action = new Action("set", "notes", "", {
           template: "Hey {{notes}}! You just payed {{amount}}",
         });
-
         const item = { notes: "Sarah", amount: 10 };
         action.exec(item);
         expect(item.notes).toBe("Hey Sarah! You just payed 10");
@@ -375,7 +336,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         const action = new Action("set", "notes", "", {
           template: "{{notes}}",
         });
-
         const note = "Sarah !@#$%^&*()<> Special";
         const item = { notes: note };
         action.exec(item);
@@ -384,7 +344,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
 
       describe("regex helper", () => {
         const testHelper = testsNotesTemplate("Sarah Condition");
-
         testHelper('{{regex notes "/[aeuio]/g" "a"}}', "Sarah Candataan");
         testHelper('{{regex notes "/[aeuio]/" ""}}', "Srah Condition");
         testHelper('{{regex notes "/^.+ (.+)$/" "$1"}}', "Condition", "capture groups");
@@ -450,7 +409,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
 
       describe("date helpers", () => {
         const testHelper = testsNotesTemplate("");
-
         testHelper('{{day "2002-07-25"}}', "25");
         testHelper('{{month "2002-07-25"}}', "7");
         testHelper('{{year "2002-07-25"}}', "2002");
@@ -487,7 +445,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
 
       describe("other helpers", () => {
         const testHelper = testsNotesTemplate("");
-
         testHelper('{{concat "Sarah" "Trops"}}', "SarahTrops");
         testHelper('{{concat "Sarah" "Trops" 12 "Wow"}}', "SarahTrops12Wow");
       });
@@ -496,7 +453,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         const action = new Action("set", "notes", "", {
           template: "Balance: {{balance}}, Amount: {{amount}}",
         });
-
         const item = { notes: "", amount: 5000, balance: 100_000 };
         action.exec(item);
         expect(item.notes).toBe("Balance: 100000, Amount: 5000");
@@ -506,7 +462,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         const action = new Action("set", "notes", "", {
           template: "New balance: {{add balance amount}}",
         });
-
         const item = { notes: "", amount: 5000, balance: 100_000 };
         action.exec(item);
         expect(item.notes).toBe("New balance: 105000");
@@ -516,7 +471,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         const action = new Action("set", "amount", "", {
           template: "{{ floor (div (mul balance (div 7.99 100)) 12) }}",
         });
-
         const itemWithoutABalanceField = { amount: 0 };
         action.exec(itemWithoutABalanceField);
         expect(
@@ -529,7 +483,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         const action = new Action("set", "amount", "", {
           template: "{{ floor (div (mul balance (div 7.99 100)) 12) }}",
         });
-
         const item = { amount: 0, balance: 1200 };
         action.exec(item);
         expect(item.amount, "(1200 * 7.99) / 12 = 7.99 -> floor = 7").toBe(7);
@@ -539,7 +492,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         const action = new Action("set", "notes", "", {
           template: "{{debug notes}}",
         });
-
         const item = { notes: "Sarah" };
         const spy = vi.spyOn(console, "log");
         action.exec(item);
@@ -556,7 +508,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         conditions: [{ op: "is", field: "notes", value: "James" }],
         actions: [{ op: "set", field: "notes", value: "Sarah" }],
       });
-
       expect(rule.exec({ notes: "James" }), "This matches").toEqual({ notes: "Sarah" });
       expect(
         rule.exec({ notes: "James", date: "2018-10-01" }),
@@ -566,7 +517,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       });
       expect(rule.exec({ notes: "James2" }), "This does not match").toEqual(null);
       expect(rule.apply({ notes: "James2" })).toEqual({ notes: "James2" });
-
       rule = new Rule({
         conditionsOp: "and",
         conditions: [{ op: "is", field: "notes", value: "James" }],
@@ -590,7 +540,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         conditions: [{ op: "is", field: "cleared", value: true }],
         actions: [{ op: "set", field: "notes", value: "Sarah" }],
       });
-
       expect(rule.exec({ cleared: true })).toEqual({ notes: "Sarah" });
       expect(rule.exec({ cleared: false })).toEqual(null);
       expect(rule.exec({})).toEqual(null);
@@ -613,7 +562,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         ],
         actions: [{ op: "set", field: "notes", value: "Sarah" }],
       });
-
       expect(rule.exec({ notes: "James", date: "2018-01-12" })).toEqual({
         notes: "Sarah",
       });
@@ -641,7 +589,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         ],
         actions: [{ op: "set", field: "notes", value: "Sarah" }],
       });
-
       expect(rule.exec({ notes: "James", date: "2018-01-12" })).toEqual({
         notes: "Sarah",
       });
@@ -676,7 +623,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
             },
           ],
         });
-
         expect(rule.exec({ payee: "123" })).toMatchObject({
           subtransactions: [{ payee: "456" }],
         });
@@ -726,7 +672,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
             },
           ],
         });
-
         expect(rule.exec({ imported_payee: "James", amount: 200 })).toMatchObject({
           subtransactions: [{ amount: 100 }, { amount: 100 }],
         });
@@ -749,7 +694,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
             },
           ],
         });
-
         expect(rule.exec({ imported_payee: "James", amount: 200 })).toMatchObject({
           subtransactions: [{ amount: 100 }, { amount: 100 }],
         });
@@ -821,7 +765,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
             },
           ],
         });
-
         expect(rule.exec({ imported_payee: "James", amount: 150 })).toMatchObject({
           subtransactions: [{ amount: 100 }, { amount: 50 }, { amount: 0 }],
         });
@@ -844,15 +787,12 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
             },
           ],
         });
-
         expect(rule.exec({ imported_payee: "James", amount: -2397 })).toMatchObject({
           subtransactions: [{ amount: -1198 }, { amount: -1199 }],
         });
-
         expect(rule.exec({ imported_payee: "James", amount: 123 })).toMatchObject({
           subtransactions: [{ amount: 62 }, { amount: 61 }],
         });
-
         expect(rule.exec({ imported_payee: "James", amount: 100 })).toMatchObject({
           subtransactions: [{ amount: 50 }, { amount: 50 }],
         });
@@ -983,9 +923,7 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
         conditionRule("id2", [{ op: "contains", field: "notes", value: "jim" }]),
         conditionRule("id3", [{ op: "is", field: "notes", value: "James" }]),
       ];
-
       expectOrder(rankRules(rules), ["id1", "id2", "id3"]);
-
       rules = [
         conditionRule("id1", [{ op: "contains", field: "notes", value: "sar" }]),
         conditionRule("id2", [{ op: "oneOf", field: "imported_payee", value: ["jim", "sar"] }]),
@@ -1026,7 +964,6 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
           { op: "lt", field: "amount", value: 10 },
         ]),
       ];
-
       const foundRules: (string | undefined)[] = [];
       iterateIds(rules, "payee", (found) => {
         foundRules.push(found.getId());

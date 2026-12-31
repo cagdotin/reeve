@@ -58,7 +58,6 @@ export const LeftOutDialog = Html.component({
   },
   view: (h) => {
     const lines = AsyncResult.getOrElse(h.queries.lines, () => []);
-
     return Dialog(h, {
       key: "left-out",
       open: h.props.open,

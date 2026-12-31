@@ -17,7 +17,6 @@ describe("the list of runs", () => {
   it.effect("shows what each run left and paid out, and opens the one clicked", () =>
     Effect.gen(function* lists() {
       const scene = yield* HtmlScene.make(RunsTable, { runs, startAge: 60 });
-
       scene
         .shared(OpenBook, book)
         .expect(Locator.text("Ran out at age 64"))

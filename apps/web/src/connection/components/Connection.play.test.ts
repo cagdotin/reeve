@@ -31,17 +31,13 @@ layer(refusingServer.pipe(Layer.provideMerge(TestHost.layer())), { buildPerTest:
       Effect.gen(function* retries() {
         const requests = yield* Requests;
         const play = yield* HtmlPlay.make(Status, {});
-
         yield* play.expect(Locator.text("reconnecting")).toExist();
         assert.strictEqual(yield* Ref.get(requests), 1);
-
         yield* TestClock.adjust("1 second");
         yield* play.expect(Locator.text("reconnecting")).toExist();
         assert.strictEqual(yield* Ref.get(requests), 2);
-
         yield* TestClock.adjust("1 second");
         assert.strictEqual(yield* Ref.get(requests), 2);
-
         yield* TestClock.adjust("1 second");
         yield* play.expect(Locator.text("reconnecting")).toExist();
         assert.strictEqual(yield* Ref.get(requests), 3);

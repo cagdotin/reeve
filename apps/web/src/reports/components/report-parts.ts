@@ -12,11 +12,9 @@ const toneOf = (amount: number, tone: MoneyTone) => {
   if (tone !== "none" && amount < 0) {
     return "text-destructive-foreground";
   }
-
   if (tone !== "balance") {
     return "";
   }
-
   return amount > 0 ? "text-success-foreground" : "text-muted-foreground";
 };
 

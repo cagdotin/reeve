@@ -42,15 +42,12 @@ const decodeSettings = Schema.decodeUnknownSync(BookSettings);
 
 export const readSettings = (db: Db): Settings => {
   const rows = db.select().from(t.settings).all();
-
   const stored = Object.fromEntries(
     rows.map((row) => {
       const value: unknown = JSON.parse(row.value);
-
       return [row.key, value];
     }),
   );
-
   return decodeSettings({ ...DEFAULT_SETTINGS, ...stored });
 };
 
@@ -59,7 +56,6 @@ export const writeSettings = (db: Db, change: Partial<Settings>) => {
     if (value === undefined) {
       continue;
     }
-
     db.insert(t.settings)
       .values({ key, value: JSON.stringify(value) })
       .onConflictDoUpdate({ target: t.settings.key, set: { value: JSON.stringify(value) } })
@@ -80,10 +76,8 @@ export const refuseNoteOnNothing = (db: Db, id: string) => {
   if (/^budget-\d{4}-\d{2}$/u.test(id)) {
     return;
   }
-
   const account = db.select().from(t.accounts).where(eq(t.accounts.id, id)).get();
   const group = db.select().from(t.categoryGroups).where(eq(t.categoryGroups.id, id)).get();
-
   if (account === undefined && group === undefined) {
     notFound("account, category or group", id);
   }
@@ -92,7 +86,6 @@ export const refuseNoteOnNothing = (db: Db, id: string) => {
 export const setNote = (db: Db, id: string, note: string | null) => {
   if (note === null || note.trim() === "") {
     db.delete(t.notes).where(eq(t.notes.id, id)).run();
-
     return null;
   }
 
@@ -100,7 +93,6 @@ export const setNote = (db: Db, id: string, note: string | null) => {
     .values({ id, note })
     .onConflictDoUpdate({ target: t.notes.id, set: { note } })
     .run();
-
   return note;
 };
 
@@ -110,11 +102,9 @@ export const systemAccount = (db: Db, system: "opening" | "uncategorized"): stri
     .from(t.accounts)
     .where(eq(t.accounts.system, system))
     .get();
-
   if (found !== undefined) {
     return found.id;
   }
-
   const id = newId();
   db.insert(t.accounts)
     .values({
@@ -126,6 +116,5 @@ export const systemAccount = (db: Db, system: "opening" | "uncategorized"): stri
       createdAt: nowMillis(),
     })
     .run();
-
   return id;
 };

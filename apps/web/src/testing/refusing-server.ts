@@ -10,7 +10,6 @@ const refusing = Layer.effect(
   HttpClient.HttpClient,
   Effect.gen(function* refusing() {
     const requests = yield* Requests;
-
     return HttpClient.make((request) =>
       Ref.update(requests, (count) => count + 1).pipe(
         Effect.as(HttpClientResponse.fromWeb(request, new Response(null, { status: 502 }))),

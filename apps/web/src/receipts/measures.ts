@@ -13,9 +13,7 @@ export const parsePrice = (text: string, money: MoneyFormat): number | null => {
   if (text.trim() === "") {
     return null;
   }
-
   const scaled = parseAmount(`(${text})*${PRICE_SCALE}`, money);
-
   return scaled === null ? null : scaled / PRICE_SCALE;
 };
 
@@ -23,16 +21,13 @@ export const formatPrice = (amount: number, formatMoney: (amount: number) => str
   if (Number.isInteger(amount)) {
     return formatMoney(amount);
   }
-
   const decimal = formatMoney(1).replaceAll(/\d/gu, "").at(-1) ?? ".";
   const text = (amount / 100).toFixed(4).replace(/0+$/u, "");
-
   return text.replace(".", decimal);
 };
 
 export const parseQuantity = (text: string): number | null => {
   const value = Number(text.trim().replace(",", "."));
-
   return text.trim() === "" || !Number.isFinite(value) ? null : value;
 };
 
@@ -57,11 +52,9 @@ export const displayUnit = (unit: Unit): ShownUnit => {
   if (unit === "g") {
     return { label: "kg", factor: 1000 };
   }
-
   if (unit === "ml") {
     return { label: "L", factor: 1000 };
   }
-
   return { label: UNIT_LABELS[unit], factor: 1 };
 };
 
@@ -74,6 +67,5 @@ export const itemCategoryItems = (categories: readonly ItemCategory[]): Choice[]
 
 export const textOrNull = (text: string) => {
   const trimmed = text.trim();
-
   return trimmed === "" ? null : trimmed;
 };

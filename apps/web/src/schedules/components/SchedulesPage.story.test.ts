@@ -37,7 +37,6 @@ describe("the Schedules page", () => {
   it.effect("hides a found one beside those hidden before, and brings all back", () =>
     Effect.gen(function* hides() {
       const story = yield* page;
-
       story
         .send(SchedulesPageMessage.HidFound({ key: "a:adobe" }))
         .expectExact(SaveDismissed.make({ book: "b1", keys: ["a:gym", "a:adobe"] }))
@@ -52,7 +51,6 @@ describe("the Schedules page", () => {
     Effect.gen(function* picks() {
       const story = yield* page;
       const found = discovered("adobe");
-
       story.send(SchedulesPageMessage.ClickedReview());
       assert.isTrue(story.model.reviewing);
       story
@@ -66,7 +64,6 @@ describe("the Schedules page", () => {
     Effect.gen(function* checks() {
       const story = yield* page;
       const filters = { status: ["missed"] };
-
       story
         .send(SchedulesPageMessage.UpdatedQuery({ query: "x" }))
         .send(SchedulesPageMessage.ClickedCheck({ filters }));
@@ -80,7 +77,6 @@ describe("the Schedules page", () => {
     Effect.gen(function* rescopes() {
       const story = yield* page;
       const filters = { account: ["a"], payee: ["p"] };
-
       story
         .send(SchedulesPageMessage.ChangedFilters({ filters }))
         .props({ route: AppRoute.Schedules({ search: { account: "savings" } }) })
@@ -93,7 +89,6 @@ describe("the Schedules page", () => {
   it.effect("posts on its date or today, and says when that fails", () =>
     Effect.gen(function* posts() {
       const story = yield* page;
-
       story
         .send(SchedulesPageMessage.RequestedAction({ id: "Rent", action: "postToday" }))
         .expectExact(

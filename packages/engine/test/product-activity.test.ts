@@ -24,7 +24,6 @@ const product = (name: string, input: Partial<BookInput<"create_product">> = {})
 const archivedProduct = Effect.fnUntraced(function* archivedProduct(name: string) {
   const { id } = yield* product(name);
   yield* s.call("update_product", { book, id, archived: true });
-
   return { id };
 });
 
@@ -75,13 +74,11 @@ describe("product_activity", () => {
       expect(overview.summary.unassignedSpent).toBe(
         present(report.groups.find((group) => group.id === null)).amount,
       );
-
       const categories = yield* s.call("item_spending", {
         book,
         from: since,
         groupBy: "item_category",
       });
-
       expect(overview.categories.map((each) => [each.id, each.spent])).toEqual(
         categories.groups.map((each) => [each.id, each.amount]),
       );
@@ -424,14 +421,12 @@ describe("delete_product", () => {
       yield* buy(dayBefore(2), "Hofer", [{ text: "MILCH", lineTotal: 120 }]);
       const before = yield* activity();
       expect(rowOf(before, milk.id).totalPurchases).toBe(1);
-
       yield* s.call("delete_product", { book, id: milk.id });
       const after = yield* activity();
       expect(after.attention.unassigned).toBe(1);
       expect(after.summary.spent).toBe(120);
       expect(rowOf(after, oat.id).parentId).toBe(top.id);
       expect(yield* s.call("list_aliases", { book })).toEqual([]);
-
       yield* s.call("undo", { book });
       const restored = yield* activity();
       expect(rowOf(restored, milk.id).totalPurchases).toBe(1);

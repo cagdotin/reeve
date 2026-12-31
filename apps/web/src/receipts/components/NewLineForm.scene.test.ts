@@ -17,7 +17,6 @@ describe("NewLineForm", () => {
   it.effect("shows what a line comes to, and keeps it when adding fails", () =>
     Effect.gen(function* adds() {
       const form = yield* HtmlScene.make(NewLineForm, { receipt: "r1" });
-
       form
         .shared(OpenBook, book)
         .expect(add)

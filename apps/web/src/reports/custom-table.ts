@@ -84,6 +84,5 @@ export const shownColumns = (
   const { balanceType, groupBy, mode } = options;
   const overTime = mode === "time" && groupBy !== "Interval";
   const shown = overTime ? intervals.map(({ date }, at) => ({ date, at })) : [];
-
   return { intervals: shown, split: balanceType === "Net" && shown.length === 0 };
 };

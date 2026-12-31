@@ -26,7 +26,6 @@ export const frameOf = (held: HeldFrame | undefined, fallback: TimeFrame): TimeF
 
 const quarterOf = (month: string) => {
   const number = Number(month.slice(5, 7));
-
   return addMonths(month, -((number - 1) % 3));
 };
 
@@ -41,7 +40,6 @@ export const spanOf = ({ end, mode, start }: TimeFrame): MonthSpan => {
   const to = monthOf(end);
   const year = Number(now.slice(0, 4));
   const quarter = quarterOf(now);
-
   return {
     static: { start: from, end: to },
     full: { start: from, end: now },

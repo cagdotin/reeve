@@ -13,7 +13,6 @@ export class DismissedKeys extends Query.Service<DismissedKeys>()("schedules/Dis
   static readonly layer = this.toLayer(
     Effect.gen(function* dismissedKeys() {
       const { read } = yield* Dismissed;
-
       return ({ book }) => read(book);
     }),
   );

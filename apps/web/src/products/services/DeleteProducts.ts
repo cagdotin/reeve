@@ -14,7 +14,6 @@ export class DeleteProducts extends Command.Service<DeleteProducts>()("products/
   static readonly layer = this.toLayer(
     Effect.gen(function* deleteProductsLayer() {
       const client = yield* ReeveClient;
-
       return ({ book, ids }) =>
         Effect.forEach(ids, (id) => client.operations.delete_product({ params: { book, id } }), {
           discard: true,

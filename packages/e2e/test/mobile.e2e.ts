@@ -16,11 +16,9 @@ test("on a phone, a transaction added from an account's list counts in the budge
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 100_000 });
   await page.setViewportSize(PHONE);
-
   await page.goto(`${app.url}/budget`);
   const tabs = page.getByRole("navigation", { name: "Pages" });
   await openAccount(page, "Checking", "1,000.00");
-
   await page.getByRole("button", { name: "Add transaction" }).click();
   const sheet = page.getByRole("region", { name: "Panel" });
   await sheet.getByRole("combobox", { name: "Payee" }).fill("Corner Grocer");
@@ -29,11 +27,9 @@ test("on a phone, a transaction added from an account's list counts in the budge
   await page.getByRole("option", { name: "Food" }).click();
   await sheet.getByRole("textbox", { name: "Payment" }).fill("12.34");
   await sheet.getByRole("button", { name: "Add", exact: true }).click();
-
   await expectHidden(sheet);
   await expectVisible(page.getByRole("button", { name: /Corner Grocer/u }));
   await expectVisible(page.getByText("987.66").first());
-
   await tabs.getByRole("link", { name: "Budget" }).click();
   await expectVisible(
     page.getByRole("button", { name: "Food: budgeted 0.00, spent -12.34, balance -12.34" }),
@@ -44,10 +40,8 @@ test("on a phone, a category's sheet budgets it and To Budget follows", async ({
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 100_000 });
   await page.setViewportSize(PHONE);
-
   await page.goto(`${app.url}/budget`);
   await expectVisible(page.getByRole("button", { name: "To Budget 1,000.00" }));
-
   await page.getByRole("button", { name: /^Food: budgeted/u }).click();
   const sheet = page.getByRole("dialog", { name: "Food" });
   await sheet.getByRole("textbox", { name: "Food budgeted" }).fill("250");
@@ -55,7 +49,6 @@ test("on a phone, a category's sheet budgets it and To Budget follows", async ({
   await expectVisible(sheet.getByText("250.00").first());
   await page.keyboard.press("Escape");
   await expectHidden(sheet);
-
   await expectVisible(
     page.getByRole("button", { name: "Food: budgeted 250.00, spent 0.00, balance 250.00" }),
   );
@@ -65,14 +58,12 @@ test("on a phone, a category's sheet budgets it and To Budget follows", async ({
 test("a phone's tabs stay at the top of the screen while the page scrolls", async ({ app }) => {
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 100_000 });
-
   await inOrder(["Grocer", "Bakery", "Cinema", "Pharmacy", "Garage", "Florist"], async (payee) => {
     await run("create_rule", {
       conditions: [{ field: "payee", op: "contains", value: payee }],
       actions: [{ op: "set", field: "notes", value: payee }],
     });
   });
-
   await page.setViewportSize({ width: 390, height: 300 });
   await page.goto(`${app.url}/rules`);
   const tabs = page.getByRole("navigation", { name: "Section" });
@@ -98,7 +89,6 @@ test("a phone's tabs stay at the top of the screen while the page scrolls", asyn
   );
   await expectEventually(async () => {
     const box2 = await tabs.boundingBox();
-
     return box2?.y;
   }, top);
 });

@@ -16,7 +16,6 @@ export const draftOf = (payee: PayeeActivity | null): PayeeDraft => ({
 
 export const isEdited = (draft: PayeeDraft, payee: PayeeActivity | null) => {
   const opened = draftOf(payee);
-
   return (
     draft.name !== opened.name ||
     draft.description !== opened.description ||
@@ -30,7 +29,6 @@ export const namesake = (
   name: string,
 ): Payee | undefined => {
   const wanted = name.trim().toLowerCase();
-
   return everyone.find((each) => each.id !== payee?.id && each.name.toLowerCase() === wanted);
 };
 
@@ -62,11 +60,9 @@ interface SaveInput {
 export const planSave = ({ draft, everyone, merging, payee }: SaveInput): SavePlan => {
   const name = draft.name.trim();
   const taken = namesake(everyone, payee, name);
-
   if (name === "") {
     return { kind: "refuse", reason: "A payee needs a name." };
   }
-
   if (payee === null) {
     return taken === undefined
       ? { kind: "create", name, description: draft.description }

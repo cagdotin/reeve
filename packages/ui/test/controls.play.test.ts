@@ -78,16 +78,13 @@ const log = role("status", { name: "Heard" });
 layer(TestHost.layer(), { buildPerTest: true })("the styled kit", (it) => {
   const bench = Effect.gen(function* bench() {
     const play = yield* HtmlPlay.make(Bench, {});
-
     yield* play.click(role("button", { name: "Close" }));
-
     return play;
   });
 
   it.effect("a dialog is named by its title and asks its owner to close", () =>
     Effect.gen(function* dialog() {
       const play = yield* HtmlPlay.make(Bench, {});
-
       yield* play.expect(role("dialog", { name: "Merge" })).toExist();
       yield* play.click(role("button", { name: "Close" }));
       yield* play.expect(role("dialog", { name: "Merge" })).toBeAbsent();
@@ -97,7 +94,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the styled kit", (it) => {
   it.effect("a select opens by itself and reports the pick", () =>
     Effect.gen(function* select() {
       const play = yield* bench;
-
       yield* play.click(role("combobox", { name: "Kind" }));
       yield* play.click(role("option", { name: "Bills" }));
       yield* play.expect(log).toHaveText("select f2");
@@ -108,7 +104,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the styled kit", (it) => {
     Effect.gen(function* picker() {
       const play = yield* bench;
       const field = role("combobox", { name: "Category" });
-
       yield* play.expect(field).toHaveValue("Food");
       yield* play.type(field, "bil");
       yield* play.expect(log).toHaveText("");
@@ -122,7 +117,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the styled kit", (it) => {
   it.effect("a menu reports the item picked", () =>
     Effect.gen(function* menu() {
       const play = yield* bench;
-
       yield* play.click(role("button", { name: "Options" }));
       yield* play
         .expect(role("menuitemradio", { name: "First book" }))
@@ -135,7 +129,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the styled kit", (it) => {
   it.effect("several choices show as chips that can be removed", () =>
     Effect.gen(function* choices() {
       const play = yield* bench;
-
       yield* play.click(role("button", { name: "Remove Food" }));
       yield* play.expect(log).toHaveText("choices f2");
     }),

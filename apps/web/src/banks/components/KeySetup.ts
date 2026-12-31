@@ -94,7 +94,6 @@ export const KeySetup = KeySetupDefinition.make({
     CompletedRead: ($, { key }) => $.evolve({ key }),
     Submitted: ($) => {
       const { applicationId, key, redirectUrl } = $.model;
-
       return key === null
         ? $.model
         : $.run(
@@ -119,7 +118,6 @@ export const KeySetup = KeySetupDefinition.make({
     if (!model.editing) {
       return Group(h, "Enable Banking", [savedKey(h)]);
     }
-
     return Group(h, "Enable Banking", [
       h.form
         .class("flex max-w-xl flex-col gap-4 py-4")

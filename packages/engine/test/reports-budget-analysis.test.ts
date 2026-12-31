@@ -22,7 +22,6 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
     const hiddenExpense = { is_income: 0, hidden: 1 };
     const income = { is_income: 1, hidden: 0 };
     const hiddenIncome = { is_income: 1, hidden: 1 };
-
     it("keeps visible expense categories, hidden ones only when asked", () => {
       expect(isBaseCategory(visibleExpense, false)).toBe(true);
       expect(isBaseCategory(hiddenExpense, false)).toBe(false);
@@ -39,7 +38,6 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
 
   describe("summarizeMonthCategories", () => {
     const c1 = [{ id: "c1" }];
-
     it("reports no budget data for an empty or never-budgeted month", () => {
       const empty = {
         budgeted: 0,
@@ -48,7 +46,6 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
         overspendingThisMonth: 0,
         hasBudgetData: false,
       };
-
       expect(summarizeMonthCategories([], c1)).toEqual(empty);
       expect(summarizeMonthCategories([row("c1", 0, 0, 0)], c1)).toEqual(empty);
     });
@@ -103,7 +100,6 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
 
     it("passes the running balance through a run of months with no budget data", () => {
       let runningBalance = 15_000;
-
       for (let i = 0; i < 6; i += 1) {
         runningBalance = getNextRunningBalance({
           hasBudgetData: false,
@@ -111,7 +107,6 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
           runningBalance,
         });
       }
-
       expect(runningBalance).toBe(15_000);
     });
 
@@ -129,7 +124,6 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
           runningBalance,
         });
       }
-
       expect(runningBalance).toBe(0);
     });
   });
@@ -145,23 +139,18 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
     const setup = Effect.fnUntraced(function* setup() {
       const book = (yield* s.call("create_book", { name: "Analysis" })).id;
       const groups = yield* s.call("list_categories", { book });
-
       const category = (name: string) =>
         groups.flatMap((g) => g.categories).find((c) => c.name === name);
-
       const checking = yield* s.call("create_account", {
         book,
         name: "Checking",
         balance: 500_000,
         date: "2026-01-01",
       });
-
       const tx = (input: Overrides<"create_transaction", "account">) =>
         s.call("create_transaction", { book, account: checking.id, ...input });
-
       const budget = (month: string, id: string, amount: number) =>
         s.call("set_budget", { book, month, category: id, amount });
-
       return {
         book,
         tx,
@@ -185,13 +174,11 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
           yield* tx({ date: "2026-01-06", amount: -25_000, category: bills });
           yield* budget("2026-02", food, 10_000);
           yield* tx({ date: "2026-02-05", amount: -3000, category: food });
-
           const report = yield* s.call("budget_analysis_report", {
             book,
             start: "2026-01",
             end: "2026-03",
           });
-
           expect(report.start).toBe("2026-01-01");
           expect(report.end).toBe("2026-03-31");
           expect(
@@ -229,7 +216,6 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
         const { book, tx, food } = yield* setup();
         yield* s.call("set_carryover", { book, month: "2026-01", category: food, carryover: true });
         yield* tx({ date: "2026-01-05", amount: -4000, category: food });
-
         const report = yield* s.call("budget_analysis_report", {
           book,
           start: "2026-01",
@@ -248,13 +234,11 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
       Effect.gen(function* startsFromWhatTheMonthBefore() {
         const { book, budget, food } = yield* setup();
         yield* budget("2026-01", food, 10_000);
-
         const report = yield* s.call("budget_analysis_report", {
           book,
           start: "2026-02",
           end: "2026-02",
         });
-
         expect(report.intervals[0]).toMatchObject({ budgeted: 0, balance: 10_000 });
       }),
     );
@@ -267,20 +251,15 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
           yield* budget("2026-01", food, 10_000);
           yield* budget("2026-01", bills, 20_000);
           yield* budget("2026-01", savings, 40_000);
-
           const run = (input: Partial<BookInput<"budget_analysis_report">>) =>
             s.call("budget_analysis_report", { book, start: "2026-01", end: "2026-01", ...input });
-
           expect((yield* run({})).totalBudgeted).toBe(70_000);
           const one = yield* run({ conditions: [{ field: "category", op: "is", value: food }] });
           expect(one.totalBudgeted).toBe(10_000);
-
           const group = yield* run({
             conditions: [{ field: "category_group", op: "is", value: usual }],
           });
-
           expect(group.totalBudgeted).toBe(30_000);
-
           const either = yield* run({
             conditions: [
               { field: "category", op: "is", value: food },
@@ -288,20 +267,16 @@ describe("Actual's `budget-analysis-spreadsheet.test.ts` on the engine's budget 
             ],
             conditionsOp: "or",
           });
-
           expect(either.totalBudgeted).toBe(50_000);
-
           const both = yield* run({
             conditions: [
               { field: "category", op: "is", value: food },
               { field: "category", op: "contains", value: "sav" },
             ],
           });
-
           expect(both.totalBudgeted).toBe(0);
           const payee = yield* run({ conditions: [{ field: "payee", op: "is", value: "x" }] });
           expect(payee.totalBudgeted, "Conditions on other fields do not apply.").toBe(70_000);
-
           yield* s.call("update_category", { book, id: savings, hidden: true });
           expect((yield* run({})).totalBudgeted).toBe(30_000);
           expect((yield* run({ showHiddenCategories: true })).totalBudgeted).toBe(70_000);

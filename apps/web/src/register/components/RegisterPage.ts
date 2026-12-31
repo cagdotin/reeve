@@ -77,7 +77,6 @@ const isCategorizing = ({ reads }: Step) =>
 
 const narrow = ($: Step, change: (filter: RegisterFilter) => RegisterFilter) => {
   const { params, search } = $.props.route;
-
   return $.run(
     replaceWith(AppRoute.Register({ params, search: searchFrom(change(filterFrom(search))) })),
   );
@@ -96,7 +95,6 @@ const canAddTo = (param: string, account: Account | undefined) =>
 const actions = RegisterPageDefinition.fragment(
   (h, account: Account | undefined, canAdd: boolean) => {
     const single = accountAt(h.props.route.params.account) !== null;
-
     const unloaded = [
       Button(h, {
         size: "icon-xs",
@@ -209,7 +207,6 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
         if (!$.model.clearing || asking) {
           return $.model;
         }
-
         return closed
           ? $.evolve({ clearing: false, selection: [] })
           : $.evolve({ clearing: false });
@@ -254,11 +251,9 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
         const gone = $.model.deletion?.ids ?? [];
         const request = transactionPane.shown($.reads.pane);
         const editsGone = request?._tag === "Editing" && gone.includes(request.row.transactionId);
-
         const next = $.evolve({
           selection: (selection) => selection.filter(({ id }) => !gone.includes(id)),
         });
-
         return editsGone || isCategorizing($)
           ? next.send(Pane, PaneMessage.CancelledEditor())
           : next;
@@ -280,11 +275,9 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
     const payees = AsyncResult.getOrElse(h.queries.payees, () => []);
     const request = transactionPane.shown(h.reads.pane);
     const canAdd = canAddTo(param, account);
-
     if (listed?.length === 0) {
       return noAccounts(h, model.addingAccount);
     }
-
     if (only !== null && listed !== null && account === undefined) {
       return Page(h, {
         title: "Transactions",
@@ -308,7 +301,6 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
           const { query, selection } = model;
           const { rows, total } = page;
           const data = { accounts, groups, payees, query, rows, selection, total };
-
           return h.div
             .class("contents")
             .children(

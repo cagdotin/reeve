@@ -11,17 +11,13 @@ const usage = (operation: Operation) => {
   if (operation.cli === undefined) {
     return "no command";
   }
-
   const positionals = Object.entries(operation.input.fields).flatMap(([key, field]) => {
     const annotation = decodeCliField(SchemaAST.resolve(field.ast)?.[CLI_ANNOTATION]);
-
     if (Option.isNone(annotation) || annotation.value.positional !== true) {
       return [];
     }
-
     return [SchemaAST.isOptional(field.ast) ? `[<${key}>]` : `<${key}>`];
   });
-
   return `\`${["reeve", ...operation.cli.command, ...positionals].join(" ")}\``;
 };
 

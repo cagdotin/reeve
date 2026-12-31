@@ -30,10 +30,8 @@ for (const [name, viewport] of [
     await page.goto(`${app.url}/`);
     const rail = page.getByRole("navigation", { name: "Pages" });
     const tabs = page.getByRole("navigation", { name: "Section" });
-
     const leaveLayer = async () => {
       const back = page.getByRole("button", { name: "Back to app" });
-
       if ((await back.count()) > 0) {
         await back.click();
       }
@@ -41,7 +39,6 @@ for (const [name, viewport] of [
 
     await inOrder(DESTINATIONS, async (destination) => {
       await leaveLayer();
-
       if (destination.id === "settings" && viewport.width >= 768) {
         await page.getByRole("button", { name: /^Book: /u }).click();
         await page.getByRole("menuitem", { name: /^Settings/u }).click();
@@ -53,18 +50,14 @@ for (const [name, viewport] of [
       } else {
         await rail.getByRole("link", { name: destination.label, exact: true }).click();
       }
-
       await expectEventually(() => pathOf(page.url()), destination.to);
-
       await inOrder(destination.tabs, async (tab) => {
         await tabs.getByRole("link", { name: tab.label, exact: true }).click();
         await expectEventually(() => pathOf(page.url()), tab.to);
         await expectVisible(page.getByRole("heading", { level: 1 }));
       });
     });
-
     await leaveLayer();
-
     await inOrder(REPORTS, async (report) => {
       await rail.getByRole("link", { name: "Home", exact: true }).click();
       await tabs.getByRole("link", { name: "Reports", exact: true }).click();
@@ -86,13 +79,11 @@ test("these tests know every page and report the app's search offers", async ({ 
   await page.goto(`${app.url}/`);
   await page.getByRole("button", { name: "Search and commands" }).click();
   const input = page.getByRole("combobox", { name: "Search", exact: true });
-
   const offeredIn = (group: string) => async () => {
     const texts = await page
       .getByRole("group", { name: group, exact: true })
       .getByRole("option")
       .allInnerTexts();
-
     return texts.map((text) => text.trim().replace(/\n.*$/su, "")).toSorted();
   };
 
@@ -105,7 +96,6 @@ test("these tests know every page and report the app's search offers", async ({ 
       ...SEARCH_SHORTCUTS_INTO_A_PAGE,
     ].toSorted(),
   );
-
   const browse = page.getByRole("group", { name: "Browse", exact: true });
   await browse.getByRole("option", { name: "Reports", exact: true }).click();
   await expectEventually(
@@ -125,11 +115,8 @@ test("every page and report is also a search away", async ({ app }) => {
   await run("create_account", { name: "Checking", balance: 100_000 });
   await page.goto(`${app.url}/`);
   const input = page.getByPlaceholder(/Search pages, accounts/u);
-
   const targets = [...DESTINATIONS.flatMap(pagesOf), ...REPORTS];
-
   await expectVisible(page.getByRole("button", { name: "Search and commands" }));
-
   await inOrder(targets, async (target) => {
     await page.keyboard.press("ControlOrMeta+k");
     await expectVisible(input);
@@ -147,13 +134,10 @@ const PAGES = [...DESTINATIONS.flatMap(pagesOf), ...REPORTS].map((each) => each.
 
 const seedPages = async (run: App["run"]) => {
   const account = await run("create_account", { name: "Checking", balance: 100_000 });
-
   if (!FEATURES.purchases) {
     return [...PAGES, `/accounts/${account.id}`];
   }
-
   const product = await run("create_product", { name: "Milk" });
-
   const { receipt } = await run("create_receipt", {
     date: today(),
     payee: "Corner Grocer",
@@ -173,12 +157,9 @@ const nestedScrollers = () => {
   const frame = document
     .querySelector('[data-slot="page"]')
     ?.closest('[data-slot="scroll-area-viewport"]');
-
   const sidebar = document.querySelector('aside[aria-label="Sidebar"]');
-
   return [...document.querySelectorAll<HTMLElement>("body *")].filter((element) => {
     const scrolls = ["auto", "scroll"].includes(getComputedStyle(element).overflowY);
-
     return (
       element !== frame &&
       sidebar?.contains(element) !== true &&
@@ -190,24 +171,18 @@ const nestedScrollers = () => {
 
 const offEdges = () => {
   const main = document.querySelector("main");
-
   if (main === null) {
     throw new Error("Expected the page to have a main element");
   }
-
   const style = getComputedStyle(main);
   const frame = main.getBoundingClientRect();
-
   const boxes = [...main.children].flatMap((child) => {
     const box = child.getBoundingClientRect();
-
     return box.width > 1 ? [box] : [];
   });
-
   const left = Math.min(...boxes.map((box) => box.left)) - frame.left;
   const right = frame.right - Math.max(...boxes.map((box) => box.right));
   const top = Math.min(...boxes.map((box) => box.top)) - frame.top;
-
   return [
     left - Number(style.paddingLeft.replace(/px$/u, "")),
     right - Number(style.paddingRight.replace(/px$/u, "")),
@@ -225,7 +200,6 @@ const offScale = () =>
   ]
     .flatMap((control) => {
       const { height } = control.getBoundingClientRect();
-
       return height > 0 && ![32, 24].includes(height)
         ? [`${height} ${control.getAttribute("data-slot")} ${control.textContent?.slice(0, 24)}`]
         : [];
@@ -245,7 +219,6 @@ for (const [name, viewport] of [
     const { page, run } = app;
     const pages = await seedPages(run);
     await page.setViewportSize(viewport);
-
     await inOrder(pages, async (to) => {
       await page.goto(`${app.url}${to}`);
       await expectVisible(page.getByRole("heading", { level: 1 }));
@@ -255,11 +228,9 @@ for (const [name, viewport] of [
         `${to} 0`,
       );
       await expectCount(page.locator('[data-slot="scroll-area-scrollbar"]'), 0);
-
       if (to !== "/budget") {
         await expectEventually(async () => `${to} ${await page.evaluate(offEdges)}`, `${to} 0 0 0`);
       }
-
       if (viewport === PHONE) {
         await expectEventually(
           async () => `${to} ${await page.evaluate(scrollsSideways)}`,
@@ -280,20 +251,17 @@ test("the whole page scrolls under the header, wherever the pointer is", async (
   const tabs = page.getByRole("navigation", { name: "Section" });
   await expectVisible(tabs);
   const before = await tabs.boundingBox();
-
   const scrollTop = () =>
     page.evaluate(
       () =>
         document.querySelector('[data-slot="page"]')?.closest('[data-slot="scroll-area-viewport"]')
           ?.scrollTop ?? -1,
     );
-
   await page.mouse.move(1400, 300);
   await page.mouse.wheel(0, 300);
   await expectEventually(async () => (await scrollTop()) > 0, true);
   await expectEventually(async () => {
     const box = await tabs.boundingBox();
-
     return box?.y === before?.y;
   }, true);
   await page.getByRole("button", { name: "Back to app" }).click();

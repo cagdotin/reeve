@@ -15,7 +15,6 @@ const plainChoices = (records: readonly { readonly id: string; readonly name: st
 export const categoryChoices = (groups: NamedRecords["groups"]): readonly Choice[] =>
   groups.flatMap((group) => {
     const levels = categoryLevels(group.categories);
-
     return group.categories.map(({ id, name }) => ({
       value: id,
       label: name,

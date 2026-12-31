@@ -50,7 +50,6 @@ export const TimeFramePicker = Html.component({
   update: ($, message) => {
     const { frame } = $.props;
     const span = spanOf(frame);
-
     const picked = TimeFramePickerMessage.match(message, {
       ClickedMode: () => heldOrLive(frame),
       PickedStart: ({ month }) => withStart(span, month),
@@ -60,14 +59,12 @@ export const TimeFramePicker = Html.component({
           earliestMonth($.queries.earliest) ?? span.start,
         ) ?? frame,
     });
-
     return $.emit(TimeFramePickerEvents.Picked({ frame: picked }));
   },
   view: (h) => {
     const { frame, latest = currentMonth() } = h.props;
     const { end, start } = spanOf(frame);
     const live = frame.mode !== "static";
-
     const items = monthChoices(
       earlier(earliestMonth(h.queries.earliest), start),
       later(end, latest),

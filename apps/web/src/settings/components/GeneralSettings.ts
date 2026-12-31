@@ -54,7 +54,6 @@ const textField = GeneralSettingsDefinition.fragment(
       onUpdate: (text: string) => GeneralSettingsMessage.UpdatedText({ setting, text }),
       onLeave: GeneralSettingsMessage.LeftText({ setting }),
     };
-
     return TextInput(h, setting === "categoryDepth" ? { ...field, ...DEPTH_INPUT } : field);
   },
 );
@@ -75,13 +74,10 @@ export const GeneralSettings = GeneralSettingsDefinition.make({
     UpdatedText: ($, { setting, text }) => $.evolve({ [setting]: text }),
     LeftText: ($, { setting }) => {
       const text = $.model[setting];
-
       if (text === null) {
         return $.model;
       }
-
       const typed = readTyped(setting, text, $.reads.book.settings);
-
       if (typed.kind === "save") {
         return $.run(
           UpdateBook.make(writeTo($.reads.book, typed.change)).pipe(
@@ -94,7 +90,6 @@ export const GeneralSettings = GeneralSettingsDefinition.make({
           ),
         );
       }
-
       return typed.kind === "reset" ? $.evolve({ [setting]: null }) : $.model;
     },
     SucceededText: ($, { setting }) => $.evolve({ [setting]: null }),
@@ -103,7 +98,6 @@ export const GeneralSettings = GeneralSettingsDefinition.make({
   },
   view: (h, model) => {
     const { file, settings } = h.reads.book;
-
     const choice = (label: string, choices: typeof WEEKDAYS, value: string) =>
       ChoiceSelect(h, {
         key: label,

@@ -99,20 +99,13 @@ const halfRange = '"op":"is","field":"amount","value":{"num1":-1000}';
 
 describe("a schedule whose stored rule is odd, beside a healthy one", () => {
   let s: Scratch;
-
   let book: string;
-
   let checking: string;
-
   let healthy: string;
-
   let odd: string;
-
   let oddRule: string;
-
   const inFile = <A>(run: (db: DatabaseSync) => A): A => {
     const db = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
-
     try {
       return run(db);
     } finally {
@@ -124,7 +117,6 @@ describe("a schedule whose stored rule is odd, beside a healthy one", () => {
     const row = present(
       inFile((db) => db.prepare("SELECT conditions, actions FROM rules WHERE id = ?").get(oddRule)),
     );
-
     return { conditions: String(row.conditions), actions: String(row.actions) };
   };
 
@@ -145,7 +137,6 @@ describe("a schedule whose stored rule is odd, beside a healthy one", () => {
 
   const posted = Effect.fnUntraced(function* posted(schedule: string) {
     const { rows } = yield* s.call("list_transactions", { book, account: checking });
-
     return rows.filter((row) => row.scheduleId === schedule).map((row) => row.amount);
   });
 
@@ -156,7 +147,6 @@ describe("a schedule whose stored rule is odd, beside a healthy one", () => {
       s = yield* scratch;
       book = (yield* s.call("create_book", { name: "Test" })).id;
       checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
-
       const monthly = {
         book,
         account: checking,
@@ -171,19 +161,15 @@ describe("a schedule whose stored rule is odd, beside a healthy one", () => {
         payee: "Carrier",
         amount: -1500,
       });
-
       const rent = yield* s.call("create_schedule", { ...monthly, name: "Rent", amount: -5000 });
-
       odd = phone.id;
       oddRule = phone.ruleId;
       healthy = rent.id;
     }),
   );
-
   afterEach(() => {
     vi.useRealTimers();
   });
-
   it.effect.each(oddRules)("still lists both: $name", (rule) =>
     Effect.gen(function* stillListsBoth() {
       makeOdd(rule);
@@ -228,13 +214,11 @@ describe("a schedule whose stored rule is odd, beside a healthy one", () => {
       Effect.gen(function* refusesToStoreAFilteredRule() {
         makeOdd(rule);
         const before = stored();
-
         for (const change of [{ amount: -1600 }, { notes: "n" }, { date: "2024-06-20" }]) {
           const error = yield* s.fails("update_schedule", { book, id: odd, ...change });
           expect(error._tag).toBe("InvalidRequest");
           expect(error.message).toContain('"Phone"');
         }
-
         expect(stored()).toEqual(before);
         const rent = yield* s.call("update_schedule", { book, id: healthy, amount: -5100 });
         expect(rent.amount).toEqual({ op: "isapprox", value: -5100 });

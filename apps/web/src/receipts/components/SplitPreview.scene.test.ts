@@ -43,7 +43,6 @@ describe("SplitPreview", () => {
   it.effect("shows each category's money, what stays, and applies it", () =>
     Effect.gen(function* applies() {
       const scene = yield* HtmlScene.make(SplitPreview, props);
-
       scene
         .shared(OpenBook, book)
         .loaded("preview", preview)
@@ -68,7 +67,6 @@ describe("SplitPreview", () => {
   it.effect("offers nothing to apply once the transaction carries it", () =>
     Effect.gen(function* applied() {
       const scene = yield* HtmlScene.make(SplitPreview, props);
-
       scene
         .shared(OpenBook, book)
         .loaded("preview", { ...preview, applied: true })

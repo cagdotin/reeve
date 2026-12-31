@@ -30,7 +30,6 @@ export const SummaryBody = Html.component({
   update: { ClickedRetry: ($) => $.run(RefreshBook.make()) },
   view: (h) => {
     const { fontSize, settings, target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,

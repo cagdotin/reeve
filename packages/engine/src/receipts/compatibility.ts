@@ -10,11 +10,9 @@ export { restorePhotoFiles as restoreLegacyPhotos } from "./photos.ts";
 
 export const movePayeeReceipts = (book: Book, from: readonly string[], to: string) => {
   const others = from.filter((id) => id !== to);
-
   if (others.length === 0) {
     return;
   }
-
   book.db.update(r.receipts).set({ payeeId: to }).where(inArray(r.receipts.payeeId, others)).run();
   book.db
     .update(r.productAliases)

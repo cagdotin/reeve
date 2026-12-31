@@ -31,10 +31,8 @@ export const OfferFields = Html.component({
   view: (h) => {
     const { choice, feeds, offer, targets } = h.props;
     const name = offerName(offer);
-
     const change = (next: Partial<typeof choice>) =>
       OfferFieldsMessage.ChangedChoice({ choice: { ...choice, ...next } });
-
     return h.fieldset.class("flex flex-col gap-2 border-b pb-4 last:border-b-0").children(
       h.legend
         .class("text-sm font-medium")

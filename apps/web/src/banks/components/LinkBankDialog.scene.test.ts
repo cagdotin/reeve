@@ -20,7 +20,6 @@ const dialog = (name: string) => HtmlLocator.role("dialog", { name });
 
 const opened = Effect.fnUntraced(function* opened(start: LinkStep) {
   const scene = yield* HtmlScene.make(LinkBankDialog, { open: true, start });
-
   return scene
     .shared(OpenBook, book)
     .loaded("accounts", [])
@@ -40,7 +39,6 @@ describe("linking a bank", () => {
   it.effect("goes from the bank to its approval to its accounts in one dialog", () =>
     Effect.gen(function* links() {
       const scene = yield* opened(choosing());
-
       scene
         .loaded("banks", [
           { name: "Erste Bank", country: "AT", maximumConsentDays: 180 },
@@ -72,7 +70,6 @@ describe("linking a bank", () => {
   it.effect("stays on the step and says why when the bank refuses", () =>
     Effect.gen(function* refuses() {
       const scene = yield* opened(approving("Erste Bank", "https://bank.test"));
-
       scene
         .type(HtmlLocator.label("Address you landed on"), "nonsense")
         .click(button("Continue"))
@@ -86,7 +83,6 @@ describe("linking a bank", () => {
   it.effect("cannot link before an account has a place, and Done closes it", () =>
     Effect.gen(function* waits() {
       const scene = yield* opened(mapping(connection));
-
       scene
         .expect(button("Link and fetch"))
         .toBeDisabled()

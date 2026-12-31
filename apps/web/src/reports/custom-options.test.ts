@@ -28,7 +28,6 @@ const Settings = Schema.Struct({
 
 const fits = (settings: CustomMeta) => {
   const graph = graphOf(settings);
-
   assert.isTrue(splitAllowed(settings.mode, graph, settings.groupBy));
   assert.isTrue(typeAllowed(settings.mode, graph, settings.balanceType));
 };
@@ -48,7 +47,6 @@ const saved: SavedReport = {
 describe("a custom report's choices", () => {
   it.prop("always fit the graph and the mode that was picked", [Settings], ([picked]) => {
     const settings = { ...newCustomReport(), ...picked };
-
     for (const next of [
       ...GRAPHS[settings.mode].map((graph) => withGraph(settings, graph)),
       withMode(settings, "total"),
@@ -60,7 +58,6 @@ describe("a custom report's choices", () => {
 
   it("keep the split and type a graph allows, and the table through a change of mode", () => {
     const payees: CustomMeta = { ...newCustomReport(), groupBy: "Payee", balanceType: "Deposit" };
-
     assert.deepInclude(withGraph(payees, "DonutGraph"), {
       groupBy: "Payee",
       balanceType: "Deposit",
@@ -71,16 +68,12 @@ describe("a custom report's choices", () => {
       graphType: "TableGraph",
     });
   });
-
   it("draw a graph the mode does not have as a table", () => {
     assert.strictEqual(graphOf({ mode: "time", graphType: "DonutGraph" }), "TableGraph");
   });
-
   it("end a static range on the month's last day, and offer months out of the usual ones", () => {
     assert.deepStrictEqual(toMonth("2024-02"), { endDate: "2024-02-29" });
-
     const months = staticMonths({ ...newCustomReport(), startDate: "2001-05-01" });
-
     assert.deepStrictEqual(months.at(-1), { value: "2001-05", label: "May 2001" });
   });
 });
@@ -88,7 +81,6 @@ describe("a custom report's choices", () => {
 describe("exploring a custom report", () => {
   it("starts from the saved settings and scope, filled as the engine fills them", () => {
     const { dirty, scope, settings } = customExploration(AppRoute.ReportCustom(), saved);
-
     assert.isFalse(dirty);
     assert.deepStrictEqual(scope, { mode: "budgeted" });
     assert.deepInclude(settings, { groupBy: "Payee", showHiddenCategories: true });
@@ -98,10 +90,8 @@ describe("exploring a custom report", () => {
     const exploring = AppRoute.ReportCustom({
       search: { explore: { ...newCustomReport(), groupBy: "Tag" } },
     });
-
     const unreadable = AppRoute.ReportCustom({ search: { explore: { groupBy: 4 } } });
     const { dirty, settings } = customExploration(exploring, saved);
-
     assert.isTrue(dirty);
     assert.strictEqual(settings.groupBy, "Tag");
     assert.isFalse(customExploration(unreadable, saved).dirty);

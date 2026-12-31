@@ -7,7 +7,6 @@ const PHONE = { width: 390, height: 844 };
 
 const pathAndQuery = (page: Page) => {
   const url = new URL(page.url());
-
   return `${url.pathname}${url.search}`;
 };
 
@@ -53,19 +52,16 @@ test("Home and its tabs return to the dashboard and report last shown, a reload 
   await dashboardSelector(page).click();
   await page.getByRole("menuitem", { name: /Bills/u }).click();
   await page.waitForURL(`${app.url}/?dashboard=${bills.id}`);
-
   await tabs(page).getByRole("link", { name: "Reports" }).click();
   await page.waitForURL(`${app.url}/reports`);
   await expectText(currentTab(page), "Reports");
   await pickReport(page, "spend", "Spending");
   await page.waitForURL(`${app.url}/reports/spending`);
   await expectText(currentTab(page), "Reports");
-
   const rail = page.getByRole("navigation", { name: "Pages" });
   await rail.getByRole("link", { name: "Home", exact: true }).click();
   await page.waitForURL(`${app.url}/?dashboard=${bills.id}`);
   await expectVisible(dashboardSelector(page).getByText("Bills"));
-
   await tabs(page).getByRole("link", { name: "Reports" }).click();
   await page.waitForURL(`${app.url}/reports/spending`);
   await rail.getByRole("link", { name: "Budget", exact: true }).click();
@@ -74,7 +70,6 @@ test("Home and its tabs return to the dashboard and report last shown, a reload 
   await page.waitForURL(`${app.url}/reports/spending`);
   await page.keyboard.press("h");
   await page.waitForURL(`${app.url}/?dashboard=${bills.id}`);
-
   await page.goto(`${app.url}/reports/net-worth`);
   await tabs(page).getByRole("link", { name: "Dashboards" }).click();
   await page.waitForURL(`${app.url}/`);
@@ -91,7 +86,6 @@ test("a direct link to a report opens it with Reports current, nothing to go bac
   await expectText(page.getByRole("heading", { level: 1 }), "Cash Flow");
   await expectEventually(() => page.getByRole("button", { name: "Go back" }).isDisabled(), true);
   await expectCount(page.getByRole("button", { name: "Back", exact: true }), 0);
-
   await tabs(page).getByRole("link", { name: "Dashboards" }).click();
   await expectVisible(dashboardSelector(page).getByText("Today"));
   await page.getByRole("button", { name: "Go back" }).click();
@@ -118,13 +112,11 @@ test("the report selector finds a report by name and opens it with its own setti
   const { page, run } = app;
   const dashboardPages = await run("list_dashboard_pages", {});
   const pageId = present(dashboardPages[0]).id;
-
   const widget = await run("add_widget", {
     pageId,
     type: "net-worth-card",
     report: { name: "Family net worth" },
   });
-
   await page.goto(`${app.url}/reports/cash-flow`);
   await reportSelector(page).click();
   const search = page.getByRole("combobox", { name: "Search reports" });
@@ -135,7 +127,6 @@ test("the report selector finds a report by name and opens it with its own setti
   await search.fill("net");
   await page.getByRole("option", { name: "Net worth", exact: true }).click();
   await expectEventually(() => Promise.resolve(pathAndQuery(page)), "/reports/net-worth");
-
   await reportSelector(page).click();
   await page.getByRole("combobox", { name: "Search reports" }).fill("family");
   await page.getByRole("option", { name: /^Family net worth/u }).click();
@@ -194,32 +185,25 @@ test("leaving a report for Dashboards slides the pill, since the tabs stay mount
   const { page } = app;
   await page.goto(`${app.url}/reports/cash-flow`);
   await expectVisible(tabs(page).locator(".bg-primary").last());
-
   const positions = await page.evaluate(() => {
     const { promise, resolve } = Promise.withResolvers<readonly number[]>();
     const seen = new Set<number>();
     const started = performance.now();
-
     const tick = () => {
       const pill = [...document.querySelectorAll('nav[aria-label="Section"] .bg-primary')].pop();
-
       if (pill !== undefined) {
         seen.add(Math.round(new DOMMatrix(getComputedStyle(pill).transform).m41));
       }
-
       if (performance.now() - started < 1500) {
         requestAnimationFrame(tick);
       } else {
         resolve([...seen]);
       }
     };
-
     tick();
     document.querySelector<HTMLElement>('nav[aria-label="Section"] a')?.click();
-
     return promise;
   });
-
   await expectEventually(() => positions.length > 5, true);
   await expectText(currentTab(page), "Dashboards");
 });

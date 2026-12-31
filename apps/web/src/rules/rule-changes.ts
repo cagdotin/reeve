@@ -12,15 +12,12 @@ const valueText = (
   if (value === null || value === "") {
     return "none";
   }
-
   if (field === "amount" && Predicate.isNumber(value)) {
     return format(value);
   }
-
   if (field === "cleared") {
     return value === true ? "cleared" : "not cleared";
   }
-
   return String(value);
 };
 
@@ -28,12 +25,9 @@ export const changeText = ({ field, from, to }: RuleChange, format: Format): str
   if (field === "split") {
     return "Split into lines";
   }
-
   if (field === "deleted") {
     return "Deleted";
   }
-
   const label = field === "schedule" ? "Schedule" : fieldLabel(field);
-
   return `${label}: ${valueText(field, from, format)} → ${valueText(field, to, format)}`;
 };

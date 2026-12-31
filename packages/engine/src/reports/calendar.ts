@@ -32,23 +32,19 @@ export interface CalendarInput {
 
 const share = (value: number, total: number) => {
   const result = total > 0 ? (Math.abs(value) / total) * 100 : 0;
-
   return Number.isFinite(result) ? result : 0;
 };
 
 export const calendarReport = (book: Book, input: CalendarInput): CalendarReport => {
   const { latest } = transactionBounds(book);
-
   const range = resolveTimeFrame(
     input.start,
     input.end,
     input.mode ?? "static",
     latest === null ? null : intToDay(latest),
   );
-
   const start = firstDay(monthOf(range.start));
   const end = lastDay(monthOf(range.end));
-
   const rows = readLines(
     book,
     DayFlow,
@@ -60,10 +56,8 @@ export const calendarReport = (book: Book, input: CalendarInput): CalendarReport
     ),
     "GROUP BY l.date",
   );
-
   const byDay = new Map(rows.map((row) => [intToDay(row.date), row]));
   const weekStart = firstDayOfWeek(book);
-
   return {
     months: monthRange(monthOf(start), monthOf(end)).map((month) => {
       const inMonth = rows.filter((row) => monthOf(intToDay(row.date)) === month);
@@ -73,7 +67,6 @@ export const calendarReport = (book: Book, input: CalendarInput): CalendarReport
       const begin = weekOf(first, weekStart);
       const lead = Math.round((Date.parse(first) - Date.parse(begin)) / 86_400_000);
       const count = Math.ceil((lead + Number(lastDay(month).slice(8))) / 7) * 7;
-
       return {
         month,
         start: first,
@@ -83,7 +76,6 @@ export const calendarReport = (book: Book, input: CalendarInput): CalendarReport
         days: Array.from({ length: count }, (_, i) => {
           const date = addDays(begin, i);
           const row = monthOf(date) === month ? byDay.get(date) : undefined;
-
           return {
             date,
             inMonth: monthOf(date) === month,

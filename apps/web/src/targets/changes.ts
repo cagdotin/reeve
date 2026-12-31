@@ -30,7 +30,6 @@ export const withCadence = (
 ): FixedTarget => {
   const { amount, every, unit } = { ...cadenceOf(target), ...change };
   const { cap, priority } = target;
-
   return unit === "month" && every === 1
     ? { type: "simple", priority, monthly: amount, cap }
     : {
@@ -69,7 +68,6 @@ const directionOf = (by: number): Direction => {
   if (by === 0) {
     return "none";
   }
-
   return by > 0 ? "up" : "down";
 };
 
@@ -88,9 +86,7 @@ export const withDirection = (
   if (direction === "none") {
     return null;
   }
-
   const size = form.size > 0 ? form.size : FIRST_SIZE[form.unit];
-
   return { by: direction === "up" ? size : -size, unit: form.unit };
 };
 
@@ -113,7 +109,6 @@ export const withHistory = (
 ): Target => {
   const { priority } = target;
   const months = historyMonths(target);
-
   return type === "average"
     ? { type, priority, months, adjustment: null }
     : { type, priority, monthsAgo: months };

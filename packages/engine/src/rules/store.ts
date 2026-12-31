@@ -38,26 +38,20 @@ export interface RuleColumns extends Pick<StoredRule, "stage" | "conditionsOp"> 
 
 const storedConditions = ({ conditions }: RuleColumns): readonly StoredCondition[] => {
   assert(Array.isArray(conditions), "internal", "The rule's stored conditions are not a list");
-
   const items: readonly unknown[] = conditions;
-
   return items.map((item) => {
     const field = Predicate.hasProperty(item, "field") ? item.field : undefined;
     assert(isStoredCondition(item), "internal", `Invalid condition field: ${String(field)}`);
-
     return item;
   });
 };
 
 const storedActions = ({ actions }: RuleColumns): readonly StoredAction[] => {
   assert(Array.isArray(actions), "internal", "The rule's stored actions are not a list");
-
   const items: readonly unknown[] = actions;
-
   return items.map((item) => {
     const op = Predicate.hasProperty(item, "op") ? item.op : undefined;
     assert(isStoredAction(item), "internal", `Invalid action operation: ${String(op)}`);
-
     return item;
   });
 };
@@ -69,7 +63,6 @@ const orNull = <A>(read: () => A): A | null => {
     if (Schema.is(RuleError)(error)) {
       return null;
     }
-
     throw error;
   }
 };
@@ -98,15 +91,12 @@ const conditionOptions = ({ options }: StoredCondition): ConditionOptions => ({
 
 export const conditionData = (condition: StoredCondition): ConditionData => {
   const { op, field, value } = condition;
-
   if (field === "amount_inflow") {
     return { op, field: "amount", value, options: { inflow: true } };
   }
-
   if (field === "amount_outflow") {
     return { op, field: "amount", value, options: { outflow: true } };
   }
-
   return { op, field, value, options: conditionOptions(condition) };
 };
 
@@ -121,23 +111,18 @@ interface ActionParts {
 
 const actionParts = (action: StoredAction): ActionParts => {
   const parts: Mutable<ActionParts> = { op: action.op, value: action.value };
-
   if (Predicate.isString(action.field)) {
     parts.field = action.field;
   }
-
   if (action.template !== undefined) {
     parts.template = String(action.template);
   }
-
   if (action.formula !== undefined) {
     parts.formula = String(action.formula);
   }
-
   if (Predicate.isNumber(action.splitIndex)) {
     parts.splitIndex = action.splitIndex;
   }
-
   return parts;
 };
 
@@ -146,27 +131,22 @@ export const categorySetBy = (actions: readonly StoredAction[]): string | null =
 
 export const actionData = (action: StoredAction): ActionData => {
   const { op, field, value, ...options } = actionParts(action);
-
   if (op === "set") {
     assert(
       action.template === undefined || Predicate.isString(action.template),
       "invalid-template",
       "Invalid Handlebars template",
     );
-
     assert(field !== undefined, "internal", `Invalid field for action: ${String(action.field)}`);
-
     return { op, field, value, options };
   }
 
   if (op === "set-split-amount") {
     const { template: _template, ...split } = options;
-
     return Predicate.isString(action.method)
       ? { op, value, options: { ...split, method: action.method } }
       : { op, value, options: split };
   }
-
   return { op, value };
 };
 
@@ -174,11 +154,9 @@ export const toStage = (stage: string): Stage => {
   if (stage === "pre") {
     return "pre";
   }
-
   if (stage === "post") {
     return "post";
   }
-
   return null;
 };
 
@@ -197,7 +175,6 @@ export const makeRule = (rule: RuleColumns): Rule => {
     conditions: storedConditions(rule).map(conditionData),
     actions: storedActions(rule).map(actionData),
   };
-
   return new Rule(rule.id === undefined ? data : { ...data, id: rule.id });
 };
 
@@ -208,7 +185,6 @@ export const validRule = (rule: RuleColumns): Rule => {
     if (Schema.is(RuleError)(error)) {
       return invalid(error.message);
     }
-
     throw error;
   }
 };
@@ -232,7 +208,6 @@ export interface LoadedRule {
 const loadRule = (row: RuleRow): LoadedRule | null =>
   orNull(() => {
     const entity = readRule(row);
-
     return entity === null ? null : { entity, rule: makeRule(entity) };
   });
 
@@ -286,14 +261,11 @@ const namedIds = (rule: RuleItems) =>
 
 export const refuseMissingNames = (db: Db, rule: RuleItems, kept?: RuleItems) => {
   const known = new Set(kept === undefined ? [] : namedIds(kept).map((each) => each.id));
-
   for (const { field, id } of namedIds(rule)) {
     const targets = TARGETS.get(field);
-
     if (targets === undefined || known.has(id)) {
       continue;
     }
-
     if (!targets(db).some((row) => row.id === id)) {
       notFound(field.replace("_", " "), id);
     }
@@ -315,7 +287,6 @@ export const insertRule = (db: Db, rule: RuleDefinition): RuleEntity => {
       createdAt: nowMillis(),
     })
     .run();
-
   return entityOf(getRuleRow(db, id));
 };
 
@@ -331,7 +302,6 @@ export const updateRule = (db: Db, id: string, change: Partial<RuleColumns>): Ru
     })
     .where(eq(t.rules.id, id))
     .run();
-
   return entityOf(getRuleRow(db, id));
 };
 
@@ -339,7 +309,6 @@ export const deleteRules = (db: Db, ids: readonly string[]) => {
   for (const id of ids) {
     getRuleRow(db, id);
   }
-
   const linked = new Set(
     ids.length === 0
       ? []
@@ -350,12 +319,9 @@ export const deleteRules = (db: Db, ids: readonly string[]) => {
           .all()
           .map((row) => row.ruleId),
   );
-
   const deleted = ids.filter((id) => !linked.has(id));
-
   if (deleted.length > 0) {
     db.delete(t.rules).where(inArray(t.rules.id, deleted)).run();
   }
-
   return { deleted, kept: ids.filter((id) => linked.has(id)) };
 };

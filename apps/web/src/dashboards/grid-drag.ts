@@ -51,7 +51,6 @@ const draggedBox = (drag: Drag, origin: Box, column: number, min: Size): Box => 
   const { dx, dy } = shiftOf(drag);
   const columns = dx / (column + GAP);
   const rows = dy / (ROW + GAP);
-
   return drag.kind === "move"
     ? {
         ...origin,
@@ -72,14 +71,12 @@ export const layoutDuring = (
   min: Size,
 ): readonly Box[] => {
   const origin = layout.find(({ id }) => id === drag.id);
-
   return origin === undefined ? layout : placeBox(layout, draggedBox(drag, origin, column, min));
 };
 
 export const heldFrame = (origin: Box, drag: Drag, column: number): Frame => {
   const frame = frameOf(origin, column);
   const { dx, dy } = shiftOf(drag);
-
   return drag.kind === "move"
     ? { ...frame, left: frame.left + dx, top: frame.top + dy }
     : {
@@ -94,7 +91,6 @@ export const layoutOf = (
   pending: readonly Box[] | null,
 ): readonly Box[] => {
   const saved = widgets.map(boxOf);
-
   return pending === null
     ? compact(saved)
     : compact(saved.map((box) => pending.find(({ id }) => id === box.id) ?? box));
@@ -102,11 +98,9 @@ export const layoutOf = (
 
 export const describeBox = (layout: readonly Box[], id: string, narrow: boolean): string => {
   const box = layout.find((each) => each.id === id);
-
   if (box === undefined) {
     return "";
   }
-
   return narrow
     ? `Position ${readingOrder(layout).findIndex((each) => each.id === id) + 1} of ${layout.length}`
     : `Row ${box.y + 1}, column ${box.x + 1}, ${box.w} columns wide, ${box.h} rows tall`;

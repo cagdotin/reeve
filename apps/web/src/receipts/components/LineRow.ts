@@ -71,7 +71,6 @@ const LineRowDefinition = Html.component({
 
 const Actions = LineRowDefinition.fragment((h) => {
   const { first, last } = h.props;
-
   return Menu(h, {
     key: "actions",
     align: "start",
@@ -134,22 +133,16 @@ export const LineRow = LineRowDefinition.make({
   update: ($, message) => {
     const { book } = $.reads;
     const { line } = $.props;
-
     const read = (figure: Figure, text: string): LiveLine | null => {
       if (figure === "unitPrice") {
         const unitPrice = parsePrice(text, moneyOf(book));
-
         return text.trim() !== "" && unitPrice === null ? null : { unitPrice };
       }
-
       const typed = figure === "quantity" ? parseQuantity(text) : parseMoney(book, text);
-
       return typed === null ? null : { [figure]: typed };
     };
-
     const settle = () =>
       $.evolve({ live: () => ({}) }).emit(LineRowEvents.Retotaled({ total: null }));
-
     const save = (payload: LineChange) =>
       $.run(
         UpdateLine.make({ params: { book: book.id, id: line.id }, payload }).pipe(
@@ -165,22 +158,17 @@ export const LineRow = LineRowDefinition.make({
         if (text === null) {
           return settle();
         }
-
         const typed = read(figure, text);
-
         if (typed === null) {
           return $.model;
         }
-
         const live = { ...$.model.live, ...typed };
-
         return $.set({ live }).emit(
           LineRowEvents.Retotaled({ total: typedLine(line, live).lineTotal }),
         );
       },
       CommittedFigure: ({ figure, text }) => {
         const typed = read(figure, text);
-
         return typed === null ? settle() : save(typed);
       },
       CommittedText: ({ text }) => save({ text }),
@@ -198,10 +186,8 @@ export const LineRow = LineRowDefinition.make({
     const { book } = h.reads;
     const { lineTotal } = typedLine(line, live);
     const mismatch = mismatchOf(line, live);
-
     const differs =
       mismatch === null ? "" : `Differs from quantity × price by ${money(book, mismatch)}`;
-
     return h.fieldset
       .class("group/line min-w-0 border-b px-1.5 py-1 hover:bg-muted/30")
       .attr("aria-label", line.text === "" ? "Line" : line.text)

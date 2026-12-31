@@ -34,7 +34,6 @@ const payeesOn = (book: Book, accounts: readonly string[]): ReadonlySet<string> 
 
 export const suggestPayeeMerges = (book: Book, scope: AccountScope): Payee[][] => {
   const scoped = hasScope(scope) ? payeesOn(book, accountsInScope(book, scope)) : null;
-
   const apart = new Set(
     book.db
       .select()
@@ -50,10 +49,8 @@ export const suggestPayeeMerges = (book: Book, scope: AccountScope): Payee[][] =
       (a, b) =>
         a.words.length - b.words.length || b.payee.transactionCount - a.payee.transactionCount,
     );
-
   const roots = new Map<string, string[]>();
   const groups = new Map<string, Payee[]>();
-
   for (const { payee, words } of payees) {
     const root = words
       .map((_, end) => words.slice(0, end + 1).join(" "))
@@ -62,7 +59,6 @@ export const suggestPayeeMerges = (book: Book, scope: AccountScope): Payee[][] =
 
     if (root === undefined) {
       groups.set(payee.id, [payee]);
-
       if (canLead(words)) {
         const key = words.join(" ");
         roots.set(key, [...(roots.get(key) ?? []), payee.id]);
@@ -91,20 +87,15 @@ export const suggestPayeeMerges = (book: Book, scope: AccountScope): Payee[][] =
 
 export const keepPayeesApart = (book: Book, ids: readonly string[]): number => {
   const unique = [...new Set(ids)].toSorted();
-
   if (unique.length < 2) {
     invalid("Keeping payees apart takes two or more");
   }
-
   for (const id of unique) {
     getPayee(book.db, id);
   }
-
   const pairs = unique.flatMap((payeeId, index) =>
     unique.slice(index + 1).map((otherId) => ({ payeeId, otherId })),
   );
-
   book.db.insert(t.payeesApart).values(pairs).onConflictDoNothing().run();
-
   return pairs.length;
 };

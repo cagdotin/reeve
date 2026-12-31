@@ -32,11 +32,9 @@ describe("nudge", () => {
       box("a", 0, 2, 12, 2),
     ]);
   });
-
   it("moves a box down past the next one, though one row would float back", () => {
     expect(ids(nudge(stacked, "a", "move", "down", min))).toEqual(["b", "a"]);
   });
-
   it("leaves the layout alone at an edge", () => {
     expect(nudge(stacked, "a", "move", "up", min)).toBe(stacked);
     expect(nudge(square, "b", "move", "right", min)).toBe(square);
@@ -73,11 +71,9 @@ describe("swapWithNeighbour", () => {
     expect(moved).toContainEqual(box("d", 0, 3, 6, 3));
     expect(moved).toContainEqual(box("c", 6, 3, 6, 3));
   });
-
   it("exchanges a box with the one after it in reading order", () => {
     expect(ids(swapWithNeighbour(square, "b", "down"))).toEqual(["a", "c", "b", "d"]);
   });
-
   it("leaves the first box first and the last box last", () => {
     expect(swapWithNeighbour(square, "a", "up")).toBe(square);
     expect(swapWithNeighbour(square, "d", "down")).toBe(square);

@@ -17,7 +17,6 @@ export const DesktopWindow = Html.component({
       Stream.unwrap(
         Effect.gen(function* followFullScreen() {
           const { fullScreen } = yield* Desktop;
-
           return fullScreen.pipe(
             Stream.map((on) => DesktopWindowMessage.ChangedFullScreen({ on })),
           );

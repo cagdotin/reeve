@@ -76,7 +76,6 @@ const typedAmount = (book: Book, typed: string | null, budgeted: number) => {
   if (typed === null) {
     return budgeted;
   }
-
   return typed.trim() === "" ? 0 : parseMoney(book, typed);
 };
 
@@ -116,7 +115,6 @@ const figures = CategorySheetDefinition.fragment((h, canBudget: boolean) => {
   const { book } = h.reads;
   const plain = (amount: number) => Money(h, book, { amount, tone: "none" });
   const total = (amount: number) => (hasChildren ? amount : null);
-
   return h.dl.class("grid grid-cols-2 gap-3 rounded-xl border bg-background p-3").children(
     canBudget && hasChildren
       ? figure(h, book, {
@@ -149,7 +147,6 @@ const budgetForm = CategorySheetDefinition.fragment((h, typed: string | null) =>
   const id = h.id("budgeted");
   const amount = typedAmount(book, typed, cell.budgeted);
   const shown = cell.budgeted === 0 ? "" : money(book, cell.budgeted);
-
   return h.form
     .class("grid gap-1.5")
     .on("submit", CategorySheetMessage.SubmittedBudgeted())
@@ -179,7 +176,6 @@ const budgetForm = CategorySheetDefinition.fragment((h, typed: string | null) =>
 
 const targetSummary = CategorySheetDefinition.fragment((h) => {
   const { category, month, targets } = h.props;
-
   return h.section
     .class("flex items-start gap-3 rounded-xl border bg-background p-3")
     .attr("aria-label", "Targets")
@@ -216,7 +212,6 @@ const targetSummary = CategorySheetDefinition.fragment((h) => {
 
 const envelopeActions = CategorySheetDefinition.fragment((h) => {
   const { category, cell, month } = h.props;
-
   return h.div.class("grid gap-2").children(
     balanceMoves({ category, cell, month }).map(({ ask, label }) =>
       ask === null
@@ -272,7 +267,6 @@ export const CategorySheet = CategorySheetDefinition.make({
       SubmittedBudgeted: () => {
         const { category, cell, month } = $.props;
         const amount = typedAmount($.reads.book, $.model.typed, cell.budgeted);
-
         return amount === null || amount === cell.budgeted
           ? $.model
           : $.run(
@@ -298,7 +292,6 @@ export const CategorySheet = CategorySheetDefinition.make({
   view: (h, { typed }) => {
     const { category, income, month, tracking } = h.props;
     const canBudget = !income || tracking;
-
     return BottomSheet(h, {
       key: "category",
       open: h.props.open,

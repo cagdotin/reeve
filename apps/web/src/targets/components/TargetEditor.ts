@@ -99,15 +99,12 @@ const editingOf = (
   if (saved === null || schedules === null) {
     return null;
   }
-
   const draft = model.draft ?? draftOf(saved);
   const context = contextOf({ groups, month: request.month, schedules });
-
   const check = checkDraft(
     draft.entries.map(({ target }) => target),
     context,
   );
-
   return { saved, draft, context, check };
 };
 
@@ -128,7 +125,6 @@ const TargetEditorDefinition = Html.component({
       args: ({ model, props, reads }) => {
         const editing = editingOf(props, model);
         const { category, month } = props.request;
-
         return editing === null ||
           editing.draft.entries.length === 0 ||
           !isReady(editing, reads.book.settings.budgetType === "envelope")
@@ -150,7 +146,6 @@ const problemText = (h: Html.H<Message>, key: string, text: string) =>
 
 const priorityField = (h: Html.H<Message>, entry: Entry) => {
   const { key, target } = entry;
-
   return "priority" in target
     ? Disclosure(h, {
         key: `more:${key}`,
@@ -191,11 +186,9 @@ const targetCard = TargetEditorDefinition.fragment(
     const { key, target } = entry;
     const { book } = h.reads;
     const kind = kindOf(target);
-
     const names = new Map(
       h.props.groups.flatMap(({ categories }) => categories.map(({ id, name }) => [id, name])),
     );
-
     return h.section
       .key(key)
       .class(
@@ -288,7 +281,6 @@ const previewText = TargetEditorDefinition.fragment((h, ready: boolean) => {
   const { preview } = h.queries;
   const { book } = h.reads;
   const said = previewLine(ready, Option.getOrNull(AsyncResult.value(preview)));
-
   return h.p
     .key("preview")
     .class("flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground")
@@ -313,10 +305,8 @@ const editorBody = TargetEditorDefinition.fragment(
     const { groups, request } = h.props;
     const { preview } = h.queries;
     const isFirst = draft.entries.length === 0;
-
     const amounts =
       AsyncResult.isSuccess(preview) && !preview.waiting ? preview.value.perTarget : [];
-
     return h.div.class("contents").children(
       saved.unreadable.length === 0 ? null : unreadable(h, saved.unreadable),
       draft.entries.map((entry, index) =>
@@ -389,7 +379,6 @@ const DESCRIPTION =
 const footerButtons = TargetEditorDefinition.fragment(
   (h, done: CategoryTargets | null, editing: Editing | null, ready: boolean) => {
     const wide = "max-md:flex-1";
-
     if (done !== null) {
       return [
         Button(h, { variant: "ghost", class: wide })
@@ -427,10 +416,8 @@ export const TargetEditor = TargetEditorDefinition.make({
     const { category, month } = props.request;
     const envelope = reads.book.settings.budgetType === "envelope";
     const editing = editingOf(props, $.model);
-
     const change = (next: (draft: TargetDraft, now: Editing) => TargetDraft) =>
       editing === null ? $.model : $.evolve({ draft: next(editing.draft, editing) });
-
     return TargetEditorMessage.match(message, {
       ChangedTarget: ({ entry }) =>
         change((draft) => ({
@@ -473,10 +460,8 @@ export const TargetEditor = TargetEditorDefinition.make({
         if (editing === null || !isReady(editing, envelope)) {
           return $.model;
         }
-
         const targets = editing.draft.entries.map(({ target }) => target);
         const leftovers = envelope ? leftoverRules(editing.draft.leftovers) : null;
-
         return $.run(
           SetCategoryTargets.make({
             params: { book: reads.book.id, category: category.id },
@@ -511,12 +496,9 @@ export const TargetEditor = TargetEditorDefinition.make({
     const { request } = h.props;
     const { done, picking } = model;
     const editing = editingOf(h.props, model);
-
     const ready =
       editing !== null && isReady(editing, h.reads.book.settings.budgetType === "envelope");
-
     const footer = footerButtons(h, done, editing, ready);
-
     const shared = {
       key: "targets",
       open: h.props.open,

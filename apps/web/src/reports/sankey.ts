@@ -41,31 +41,24 @@ export const layerRange = (
   const layers = layersOf(view);
   const whole = wholeRange(view);
   const placeOf = (layer: Layer) => layers.indexOf(layer);
-
   const kept = (layer: Layer | undefined, fallback: Layer) =>
     layer !== undefined && layers.includes(layer) ? layer : fallback;
-
   const from = kept(wanted.from, whole.from);
   const to = kept(wanted.to, whole.to);
-
   if (placeOf(from) < placeOf(to)) {
     return { from, to };
   }
-
   const at = (place: number, fallback: Layer) => layers[place] ?? fallback;
-
   const moved = {
     from: { from, to: at(Math.max(placeOf(from) + 1, placeOf(whole.to)), whole.to) },
     to: { from: at(Math.min(placeOf(to) - 1, placeOf(whole.from)), whole.from), to },
     none: whole,
   }[changed ?? "none"];
-
   return placeOf(moved.from) < placeOf(moved.to) ? moved : whole;
 };
 
 export const fromChoices = (view: SankeyView, { to }: LayerRange) => {
   const layers = layersOf(view);
-
   return layers
     .slice(0, layers.indexOf(to))
     .map((layer) => ({ value: layer, label: `From ${labelOf(layer)}` }));
@@ -73,7 +66,6 @@ export const fromChoices = (view: SankeyView, { to }: LayerRange) => {
 
 export const toChoices = (view: SankeyView, { from }: LayerRange) => {
   const layers = layersOf(view);
-
   return layers
     .slice(layers.indexOf(from) + 1)
     .map((layer) => ({ value: layer, label: `To ${labelOf(layer)}` }));
@@ -97,7 +89,6 @@ const HEX_DIGITS = 3;
 
 const slotOf = (key: string) => {
   const digits = key.replaceAll(/[^0-9a-f]/giu, "").slice(0, HEX_DIGITS);
-
   return Number.parseInt(digits === "" ? "0" : digits, 16) % MAX_SERIES;
 };
 

@@ -15,14 +15,11 @@ export const syncDueBankAccounts = Effect.fnUntraced(function* syncDueBankAccoun
   now: number = nowMillis(),
 ) {
   const books = yield* Books;
-
   for (const id of bookIds(books.home)) {
     const book = yield* books.open(id);
-
     if (!readSettings(book.db).bankAutoSync) {
       continue;
     }
-
     const due = book.db
       .select({ link: bankLinks, consent: bankConnections.status })
       .from(bankLinks)
@@ -34,7 +31,6 @@ export const syncDueBankAccounts = Effect.fnUntraced(function* syncDueBankAccoun
           (link.retryAfter === null || link.retryAfter <= now) &&
           (link.lastSyncedAt === null || now - link.lastSyncedAt >= SPACING_MS),
       );
-
     for (const { link } of due) {
       yield* syncAccounts(book, books, { account: link.accountId });
     }

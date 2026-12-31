@@ -88,20 +88,16 @@ const readContent = (input: FileInput): NamedContent => {
   if (input.path !== undefined) {
     const file = nodePath.resolve(input.path);
     let bytes: Uint8Array;
-
     try {
       bytes = readFileSync(file);
     } catch {
       return invalid(`Cannot read the file ${file}`);
     }
-
     return { content: { bytes }, name: input.fileName ?? file };
   }
-
   if (input.content !== undefined) {
     return { content: { text: input.content }, name: input.fileName ?? "" };
   }
-
   return invalid("Give the file's path or its content");
 };
 
@@ -109,11 +105,9 @@ const text = (value: RawCell): string | null => {
   if (Predicate.isString(value)) {
     return value;
   }
-
   if (Predicate.isNumber(value)) {
     return String(value);
   }
-
   return null;
 };
 
@@ -131,27 +125,22 @@ const categoryNamed = (book: Book) => {
     )
     .orderBy(t.accounts.sortOrder)
     .all();
-
   return (name: string | null) =>
     name === null ? null : (categories.find((category) => category.name === name)?.id ?? null);
 };
 
 const derivedPayee = (filed: string | null): string | null => {
   const trimmed = filed?.trim();
-
   if (trimmed === undefined || trimmed === "") {
     return null;
   }
-
   const payee = payeeFromText(trimmed, null);
-
   return payee === trimmed ? null : payee;
 };
 
 const mappingOf = (input: FileInput, rows: readonly RawRow[]): ImportMapping => {
   const guessed = initialMapping(rows);
   const split = input.inflowField !== undefined || input.outflowField !== undefined;
-
   return {
     date: input.dateField ?? guessed.date,
     payee: input.payeeField ?? guessed.payee,
@@ -179,7 +168,6 @@ const dateFieldOf = (fileType: ImportFileType, mapping: ImportMapping | null) =>
   if (mapping !== null) {
     return { column: mapping.date };
   }
-
   return fileType === "qif" ? { column: "date" } : null;
 };
 
@@ -196,12 +184,10 @@ const rowPreparer = (book: Book, input: FileInput, mapping: ImportMapping | null
   const findCategory = categoryNamed(book);
   const importNotes = input.importNotes ?? true;
   const derivePayees = input.derivePayees ?? true;
-
   return (cells: RawRow, index: number, date: string): PreparedRow => {
     const categoryName = nonEmpty(cells.category);
     const filed = text(cells.payee_name);
     const derived = derivePayees ? derivedPayee(filed) : null;
-
     return {
       index,
       date,
@@ -221,7 +207,6 @@ const latestFirst = (a: PreparedRow, b: PreparedRow) => {
   if (a.date < b.date) {
     return 1;
   }
-
   return a.date === b.date ? 0 : -1;
 };
 
@@ -231,18 +216,14 @@ export const prepareFile = (book: Book, input: FileInput): Prepared => {
   const raw = parseFile(fileType, content, parseOptionsOf(input, name));
   const mapping = fileType === "csv" ? mappingOf(input, raw) : null;
   const dateField = dateFieldOf(fileType, mapping);
-
   const dateFormat =
     dateField === null ? null : (input.dateFormat ?? initialDateFormat(raw, dateField.column));
-
   const preparedRow = rowPreparer(book, input, mapping);
   const rows: PreparedRow[] = [];
   const errors: { index: number; message: string }[] = [];
-
   for (const [index, row] of raw.entries()) {
     const cells = mapping === null ? row : applyFieldMappings(row, mapping);
     const date = dateFormat === null ? text(cells.date) : parseDate(cells.date, dateFormat);
-
     if (date === null) {
       errors.push({
         index,

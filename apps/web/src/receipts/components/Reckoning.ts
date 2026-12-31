@@ -54,7 +54,6 @@ const paymentLine = ({ matched }: ReceiptStatus, total: number) => {
   if (matched) {
     return "Fully paid by its transactions.";
   }
-
   return total === 0 ? "Nothing to match." : "Not fully matched yet.";
 };
 
@@ -78,7 +77,6 @@ export const Reckoning = ReckoningDefinition.make({
     const { receipt, status } = h.props;
     const { difference } = status;
     const { total } = receipt;
-
     const sums: readonly Sum[] = [
       { label: "Lines", amount: status.itemsTotal },
       { label: "Adjustments", amount: status.adjustmentsTotal },

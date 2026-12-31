@@ -80,11 +80,9 @@ const readers: Record<TextSetting, (text: string, saved: Settings) => Typed> = {
       : { kind: "save", change: { currency: text.trim().toUpperCase() } },
   categoryDepth: (text, saved) => {
     const categoryDepth = Number(text);
-
     if (!Number.isInteger(categoryDepth) || categoryDepth < 1) {
       return { kind: "reset" };
     }
-
     return categoryDepth === saved.categoryDepth
       ? KEEP
       : { kind: "save", change: { categoryDepth } };

@@ -77,10 +77,8 @@ const daysFromCivil = ({ year, month, day }: CivilDay): number => {
   const era = Math.floor(shifted / 400);
   const yearOfEra = shifted - era * 400;
   const dayOfYear = Math.floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + day - 1;
-
   const dayOfEra =
     yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
-
   return era * DAYS_PER_ERA + dayOfEra - EPOCH_SHIFT;
 };
 
@@ -88,7 +86,6 @@ const civilFromDays = (days: number): CivilDay => {
   const shifted = days + EPOCH_SHIFT;
   const era = Math.floor(shifted / DAYS_PER_ERA);
   const dayOfEra = shifted - era * DAYS_PER_ERA;
-
   const yearOfEra = Math.floor(
     (dayOfEra -
       Math.floor(dayOfEra / 1460) +
@@ -96,13 +93,10 @@ const civilFromDays = (days: number): CivilDay => {
       Math.floor(dayOfEra / 146_096)) /
       365,
   );
-
   const dayOfYear =
     dayOfEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100));
-
   const monthIndex = Math.floor((5 * dayOfYear + 2) / 153);
   const month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9;
-
   return {
     year: yearOfEra + era * 400 + (month <= 2 ? 1 : 0),
     month,
@@ -112,13 +106,10 @@ const civilFromDays = (days: number): CivilDay => {
 
 export const isCalendarDay = (value: string): boolean => {
   const groups = DAY.exec(value)?.groups;
-
   if (groups === undefined) {
     return false;
   }
-
   const [year, month, day] = [Number(groups.year), Number(groups.month), Number(groups.day)];
-
   return month >= 1 && month <= 12 && day >= 1 && day <= monthLength(year, month);
 };
 
@@ -126,7 +117,6 @@ export const dayToInt = (day: string): number => Number(day.replaceAll("-", ""))
 
 export const intToDay = (value: number): string => {
   const text = String(value);
-
   return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
 };
 
@@ -134,7 +124,6 @@ export const monthToInt = (month: string): number => Number(month.replace("-", "
 
 export const intToMonth = (value: number): string => {
   const text = String(value);
-
   return `${text.slice(0, 4)}-${text.slice(4, 6)}`;
 };
 
@@ -152,7 +141,6 @@ export const currentMonth = (now: Date = currentDate()): string => monthOf(today
 export const addMonths = (month: string, count: number): string => {
   const [year, index] = [Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + count];
   const total = year * 12 + index;
-
   return `${pad(Math.floor(total / 12), 4)}-${pad((total % 12) + 1)}`;
 };
 
@@ -162,11 +150,9 @@ export const nextMonth = (month: string): string => addMonths(month, 1);
 
 export const monthRange = (start: string, end: string): string[] => {
   const months: string[] = [];
-
   for (let month = start; month <= end; month = nextMonth(month)) {
     months.push(month);
   }
-
   return months;
 };
 
@@ -186,7 +172,6 @@ const dayNumber = (day: string): number =>
 
 const fromDayNumber = (days: number): string => {
   const { year, month, day } = civilFromDays(days);
-
   return `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
 };
 
@@ -212,16 +197,13 @@ export const budgetRange = (
   const first = earliest > latest ? latest : earliest;
   const start = addMonths(first, -3);
   let end = addMonths(latest, 12);
-
   if (latestAllocated !== null) {
     const planned = addMonths(latestAllocated, 3);
     const cap = addMonths(latest, 60);
-
     if (planned > end) {
       end = planned < cap ? planned : cap;
     }
   }
-
   return { start, end };
 };
 
@@ -251,10 +233,8 @@ const groupDigits = (digits: string, group: string, indian: boolean) => {
   if (!indian) {
     return digits.replaceAll(/\B(?=(?:\d{3})+(?!\d))/gu, group);
   }
-
   const last = digits.slice(-3);
   const rest = digits.slice(0, -3);
-
   return rest === ""
     ? last
     : `${rest.replaceAll(/\B(?=(?:\d{2})+(?!\d))/gu, group)}${group}${last}`;
@@ -270,7 +250,6 @@ export const formatAmount = (
   const units = format.hideFraction ? Math.round(absolute / 100) : Math.floor(absolute / 100);
   const whole = groupDigits(String(units), group, format.numberFormat === "comma-dot-in");
   const text = format.hideFraction ? whole : `${whole}${decimal}${pad(absolute % 100)}`;
-
   return negative ? `-${text}` : text;
 };
 
@@ -280,61 +259,47 @@ export const parseAmount = (
 ): number | null => {
   const { group, decimal } = SEPARATORS[format.numberFormat];
   let normalized = text.trim().replaceAll(" ", "").replaceAll(" ", "");
-
   if (normalized === "") {
     return null;
   }
-
   if (group !== " ") {
     normalized = normalized.replaceAll(group, "");
   }
-
   if (decimal !== ".") {
     normalized = normalized.replaceAll(decimal, ".");
   }
-
   const value = evaluateArithmetic(normalized);
-
   return value === null || !Number.isFinite(value) ? null : Math.round(value * 100);
 };
 
 export const evaluateArithmetic = (text: string): number | null => {
   let position = 0;
   const peek = () => text[position];
-
   const expression = (): number | null => {
     let left = term();
-
     while (left !== null && (peek() === "+" || peek() === "-")) {
       const op = text[position];
       position += 1;
       const right = term();
-
       if (right === null) {
         return null;
       }
-
       left = op === "+" ? left + right : left - right;
     }
-
     return left;
   };
 
   const term = (): number | null => {
     let left = factor();
-
     while (left !== null && (peek() === "*" || peek() === "/")) {
       const op = text[position];
       position += 1;
       const right = factor();
-
       if (right === null) {
         return null;
       }
-
       left = op === "*" ? left * right : left / right;
     }
-
     return left;
   };
 
@@ -342,42 +307,31 @@ export const evaluateArithmetic = (text: string): number | null => {
     if (peek() === "-") {
       position += 1;
       const value = factor();
-
       return value === null ? null : -value;
     }
 
     if (peek() === "+") {
       position += 1;
-
       return factor();
     }
 
     if (peek() === "(") {
       position += 1;
       const value = expression();
-
       if (peek() !== ")") {
         return null;
       }
-
       position += 1;
-
       return value;
     }
-
     const match = /^\d*\.?\d+|^\d+\.?/u.exec(text.slice(position));
-
     if (match === null) {
       return null;
     }
-
     position += match[0].length;
-
     return Number(match[0]);
   };
-
   const value = expression();
-
   return position === text.length ? value : null;
 };
 
@@ -449,11 +403,9 @@ export interface MonthResult {
 
 const sum = (values: Iterable<number>) => {
   let total = 0;
-
   for (const value of values) {
     total += value;
   }
-
   return total;
 };
 
@@ -469,44 +421,33 @@ export const computeBudget = (inputs: BudgetInputs): readonly MonthResult[] => {
   const expenses = categories.filter((category) => !category.isIncome);
   const incomes = categories.filter((category) => category.isIncome);
   const results: MonthResult[] = [];
-
   let previous: CarriedMonth = { month: null, balances: new Map(), toBudget: 0, held: 0 };
-
   for (const month of inputs.months) {
     const last = previous;
     const prevBalance = (id: string) => last.balances.get(id) ?? 0;
-
     const prevCarry = (id: string) =>
       last.month === null ? false : inputs.carryover(last.month, id);
-
     const rows = new Map<string, CategoryMonthResult>();
-
     const rowOf = (id: string): CategoryMonthResult => {
       const row = rows.get(id);
-
       if (row === undefined) {
         throw new RangeError(`No budget row for category ${id}`);
       }
-
       return row;
     };
 
     for (const category of categories) {
       const spent = inputs.activity(month, category.id);
       const carryover = inputs.carryover(month, category.id);
-
       if (inputs.type === "envelope") {
         if (category.isIncome) {
           rows.set(category.id, { id: category.id, budgeted: 0, spent, balance: spent, carryover });
           continue;
         }
-
         const budgeted = inputs.budgeted(month, category.id);
-
         const carried = prevCarry(category.id)
           ? prevBalance(category.id)
           : Math.max(0, prevBalance(category.id));
-
         rows.set(category.id, {
           id: category.id,
           budgeted,
@@ -524,7 +465,6 @@ export const computeBudget = (inputs: BudgetInputs): readonly MonthResult[] => {
 
     const groups = inputs.groups.map((group) => {
       const own = group.categories.map((category) => rowOf(category.id));
-
       return {
         id: group.id,
         budgeted: sum(own.map((row) => row.budgeted)),
@@ -532,7 +472,6 @@ export const computeBudget = (inputs: BudgetInputs): readonly MonthResult[] => {
         balance: sum(own.map((row) => row.balance)),
       };
     });
-
     const expenseRows = expenses.map((category) => rowOf(category.id));
     const incomeRows = incomes.map((category) => rowOf(category.id));
     const categoryIncome = sum(incomeRows.map((row) => row.spent));
@@ -541,16 +480,13 @@ export const computeBudget = (inputs: BudgetInputs): readonly MonthResult[] => {
     let summary: BudgetSummaryResult;
     let toBudget = 0;
     let held = 0;
-
     if (inputs.type === "envelope") {
       const fromLastMonth = previous.toBudget + previous.held;
-
       const lastMonthOverspent = sum(
         expenses.map((category) =>
           prevCarry(category.id) ? 0 : Math.min(0, prevBalance(category.id)),
         ),
       );
-
       const totalBudgeted = -sum(expenseRows.map((row) => row.budgeted));
       const autoHold = sum(incomeRows.filter((row) => row.carryover).map((row) => row.spent));
       const manualHold = inputs.hold(month);
@@ -580,7 +516,6 @@ export const computeBudget = (inputs: BudgetInputs): readonly MonthResult[] => {
         saved: income + totalSpent,
       };
     }
-
     results.push({ month, categories: [...rows.values()], groups, summary });
     previous = {
       month,
@@ -589,7 +524,6 @@ export const computeBudget = (inputs: BudgetInputs): readonly MonthResult[] => {
       held,
     };
   }
-
   return results;
 };
 
@@ -601,28 +535,20 @@ interface TreeNode {
 export const categoryLevels = (categories: readonly TreeNode[]): Map<string, number> => {
   const parents = new Map(categories.map((category) => [category.id, category.parentId]));
   const levels = new Map<string, number>();
-
   const level = (id: string): number => {
     const known = levels.get(id);
-
     if (known !== undefined) {
       return known;
     }
-
     const parent = parents.get(id);
-
     const value =
       parent === undefined || parent === null || !parents.has(parent) ? 0 : level(parent) + 1;
-
     levels.set(id, value);
-
     return value;
   };
-
   for (const category of categories) {
     level(category.id);
   }
-
   return levels;
 };
 
@@ -631,35 +557,28 @@ export const hiddenCategories = (
 ): Set<string> => {
   const byId = new Map(categories.map((category) => [category.id, category]));
   const hidden = new Set<string>();
-
   for (const category of categories) {
     for (let at: (typeof categories)[number] | undefined = category; at;) {
       if (at.hidden) {
         hidden.add(category.id);
         break;
       }
-
       at = at.parentId === null ? undefined : byId.get(at.parentId);
     }
   }
-
   return hidden;
 };
 
 export const categorySubtree = (categories: readonly TreeNode[], id: string): Set<string> => {
   const children = Map.groupBy(categories, (category) => category.parentId);
   const ids = new Set<string>();
-
   const visit = (at: string) => {
     ids.add(at);
-
     for (const child of children.get(at) ?? []) {
       visit(child.id);
     }
   };
-
   visit(id);
-
   return ids;
 };
 
@@ -675,37 +594,27 @@ export const rollUpCategories = (
 ): Map<string, RolledUp> => {
   const children = Map.groupBy(categories, (category) => category.parentId);
   const totals = new Map<string, RolledUp>();
-
   const visit = (id: string): RolledUp => {
     const known = totals.get(id);
-
     if (known !== undefined) {
       return known;
     }
-
     const base = own(id) ?? { budgeted: 0, spent: 0, balance: 0 };
-
     let total: RolledUp = { budgeted: base.budgeted, spent: base.spent, balance: base.balance };
-
     for (const child of children.get(id) ?? []) {
       const row = visit(child.id);
-
       total = {
         budgeted: total.budgeted + row.budgeted,
         spent: total.spent + row.spent,
         balance: total.balance + row.balance,
       };
     }
-
     totals.set(id, total);
-
     return total;
   };
-
   for (const category of categories) {
     visit(category.id);
   }
-
   return totals;
 };
 
@@ -732,17 +641,13 @@ export const ruleCategory = (
   if (actions.some((action) => "splitIndex" in action && (action.splitIndex ?? 0) > 0)) {
     return null;
   }
-
   const last = actions.findLast((action) => action.op === "set" && action.field === "category");
-
   if (last === undefined || last.op !== "set") {
     return null;
   }
-
   if (last.template !== undefined || last.formula !== undefined) {
     return null;
   }
-
   return Predicate.isString(last.value) && last.value !== "" ? last.value : null;
 };
 
@@ -754,6 +659,5 @@ export const accountLimits = <C extends { readonly field: string }>({
   readonly conditionsOp: string;
 }): C[] => {
   const limits = conditions.filter((condition) => condition.field === "account");
-
   return conditionsOp === "and" || limits.length === conditions.length ? limits : [];
 };

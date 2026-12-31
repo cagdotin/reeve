@@ -96,7 +96,6 @@ export const Adjustments = AdjustmentsDefinition.make({
   init: () => null,
   update: ($, message) => {
     const book = $.reads.book.id;
-
     const change = (
       id: string,
       payload: {
@@ -124,7 +123,6 @@ export const Adjustments = AdjustmentsDefinition.make({
   },
   view: (h) => {
     const { adjustments } = h.props.receipt;
-
     return h.div.class("min-w-0").children(
       h.div
         .class("flex h-7 items-center gap-2 text-xs text-muted-foreground")

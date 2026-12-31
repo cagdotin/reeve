@@ -102,13 +102,11 @@ export const prepare = (book: Book) => {
   if (registered.has(book.client)) {
     return;
   }
-
   registered.add(book.client);
   book.client.function("reeve_regexp", { deterministic: true }, (pattern, text) => {
     if (!Predicate.isString(pattern)) {
       return 0;
     }
-
     try {
       // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
       return new RegExp(pattern).test(text === null || text === undefined ? "" : String(text))
@@ -163,34 +161,28 @@ const listed = ({ value }: Condition) => {
   if (Array.isArray(value)) {
     return value.map((each: Condition["value"]) => bindable({ value: each }));
   }
-
   return value === undefined || value === null ? [] : [bindable({ value })];
 };
 
 const dateBound = ({ value }: Condition) => {
   const text = Predicate.isString(value) ? value : "";
-
   if (/^\d{4}$/u.test(text)) {
     return { low: Number(`${text}0000`), high: Number(`${text}9999`) };
   }
-
   if (/^\d{4}-\d{2}$/u.test(text)) {
     return {
       low: Number(`${text.replace("-", "")}00`),
       high: Number(`${text.replace("-", "")}99`),
     };
   }
-
   if (isCalendarDay(text)) {
     return { low: dayToInt(text), high: dayToInt(text) };
   }
-
   return invalid(`A date filter takes a day, month or year, not ${JSON.stringify(value)}`);
 };
 
 const numberOf = ({ value }: Operand): number => {
   const number = Predicate.isNumber(value) ? value : Number(value);
-
   return Number.isFinite(number) ? number : invalid(`Not an amount: ${JSON.stringify(value)}`);
 };
 
@@ -211,49 +203,38 @@ const signedAmount = (field: string, column: string) => {
   if (field === "amount_outflow") {
     return { amount: "-l.amount", sign: "l.amount < 0 AND " };
   }
-
   if (field === "amount_inflow") {
     return { amount: "l.amount", sign: "l.amount > 0 AND " };
   }
-
   return { amount: column, sign: "" };
 };
 
 const numberSql = (column: Column, condition: Condition): Where | null => {
   const { field, op } = condition;
   const c = column.sql;
-
   if (op === "isbetween") {
     const [low, high] = [
       numberOf(boundOf(condition, "num1")),
       numberOf(boundOf(condition, "num2")),
     ].toSorted((a, b) => a - b);
-
     return { sql: `(${c} >= ? AND ${c} <= ?)`, params: [defined(low), defined(high)] };
   }
-
   const { amount, sign } = signedAmount(field, c);
   const number = numberOf(condition);
-
   if (op === "is") {
     return { sql: `(${sign}${amount} = ?)`, params: [number] };
   }
-
   if (op === "isNot") {
     return { sql: `(${sign}${amount} != ?)`, params: [number] };
   }
-
   if (op === "isapprox") {
     const threshold = approxThreshold(number);
-
     return {
       sql: `(${sign}${amount} >= ? AND ${sign}${amount} <= ?)`,
       params: [number - threshold, number + threshold],
     };
   }
-
   const comparison = COMPARE.get(op);
-
   return comparison === undefined
     ? null
     : { sql: `(${sign}${amount} ${comparison} ?)`, params: [number] };
@@ -262,40 +243,31 @@ const numberSql = (column: Column, condition: Condition): Where | null => {
 const dateSql = (column: Column, condition: Condition): Where | null => {
   const { op, value } = condition;
   const c = column.sql;
-
   if (op === "isapprox") {
     if (!Predicate.isString(value) || !isCalendarDay(value)) {
       return invalid("isapprox on a date takes a day");
     }
-
     return {
       sql: `(${c} >= ? AND ${c} <= ?)`,
       params: [dayToInt(addDays(value, -2)), dayToInt(addDays(value, 2))],
     };
   }
-
   const { low, high } = dateBound(condition);
-
   if (op === "is") {
     return { sql: `(${c} >= ? AND ${c} <= ?)`, params: [low, high] };
   }
-
   if (op === "isNot") {
     return { sql: `(${c} < ? OR ${c} > ?)`, params: [low, high] };
   }
-
   const comparison = COMPARE.get(op);
-
   return comparison === undefined ? null : { sql: `(${c} ${comparison} ?)`, params: [low] };
 };
 
 const booleanSql = (column: Column, { op, value }: Condition): Where | null => {
   const flag = Number(Boolean(value));
-
   if (op === "is") {
     return { sql: `(${column.sql} = ?)`, params: [flag] };
   }
-
   return op === "isNot" ? { sql: `(${column.sql} != ?)`, params: [flag] } : null;
 };
 
@@ -305,13 +277,11 @@ const blankSql = (column: Column, field: string): Where => {
   const c = column.sql;
   const orEmpty = column.type === "string" ? ` OR ${c} = ''` : "";
   const notTransfer = field === "category" ? " AND l.transfer_account IS NULL" : "";
-
   return { sql: `((${c} IS NULL${orEmpty})${notTransfer})`, params: [] };
 };
 
 const tagsSql = (column: Column, value: string): Where => {
   const tags = tagsForFilter(value);
-
   return tags.length === 0
     ? NOTHING
     : {
@@ -325,27 +295,22 @@ const textSql = (column: Column, condition: Condition): Where | null => {
   const c = column.sql;
   const compared = column.type === "id" ? c : `lower(${c})`;
   const searched = column.name ?? c;
-
   const param = (operand: SQLInputValue) =>
     column.type === "string" && Predicate.isString(operand) ? operand.toLowerCase() : operand;
-
   switch (op) {
     case "is": {
       return isBlank(condition)
         ? blankSql(column, field)
         : { sql: `(${compared} = ?)`, params: [param(bindable(condition))] };
     }
-
     case "isNot": {
       return {
         sql: `(${compared} IS NOT ?)`,
         params: [param(bindable({ value: value ?? null }))],
       };
     }
-
     case "oneOf": {
       const values = listed(condition);
-
       return values.length === 0
         ? NOTHING
         : {
@@ -353,10 +318,8 @@ const textSql = (column: Column, condition: Condition): Where | null => {
             params: values.map(param),
           };
     }
-
     case "notOneOf": {
       const values = listed(condition);
-
       return values.length === 0
         ? NOTHING
         : {
@@ -364,31 +327,25 @@ const textSql = (column: Column, condition: Condition): Where | null => {
             params: values.map(param),
           };
     }
-
     case "contains": {
       return {
         sql: `(lower(${searched}) LIKE ?)`,
         params: [`%${String(value ?? "").toLowerCase()}%`],
       };
     }
-
     case "doesNotContain": {
       return {
         sql: `(lower(coalesce(${searched}, '')) NOT LIKE ?)`,
         params: [`%${String(value ?? "").toLowerCase()}%`],
       };
     }
-
     case "matches": {
       const text = column.type === "id" ? searched : compared;
-
       return { sql: `(reeve_regexp(?, ${text}) = 1)`, params: [String(value ?? "")] };
     }
-
     case "hasTags": {
       return tagsSql(column, String(value ?? ""));
     }
-
     default: {
       return null;
     }
@@ -398,19 +355,15 @@ const textSql = (column: Column, condition: Condition): Where | null => {
 const conditionSql = (condition: Condition): Where => {
   const { field, op } = condition;
   const column = COLUMNS.get(field);
-
   if (column === undefined) {
     return invalid(`Reports cannot filter on ${field}`);
   }
-
   if (op === "onBudget") {
     return { sql: "l.on_budget = 1", params: [] };
   }
-
   if (op === "offBudget") {
     return { sql: "l.on_budget = 0", params: [] };
   }
-
   const where = Match.value(column.type).pipe(
     Match.when("number", () => numberSql(column, condition)),
     Match.when("date", () => dateSql(column, condition)),
@@ -418,7 +371,6 @@ const conditionSql = (condition: Condition): Where => {
     Match.whenOr("id", "string", () => textSql(column, condition)),
     Match.exhaustive,
   );
-
   return where ?? invalid(`Reports cannot filter ${field} with ${op}`);
 };
 
@@ -429,9 +381,7 @@ export const whereOf = (
   if (conditions === undefined || conditions.length === 0) {
     return { sql: "1", params: [] };
   }
-
   const parts = conditions.map(conditionSql);
-
   return {
     sql: `(${parts.map((part) => part.sql).join(op === "or" ? " OR " : " AND ")})`,
     params: parts.flatMap((part) => part.params),
@@ -452,11 +402,9 @@ export const scopeIds = (
   if (scope === undefined || scope.mode === "all") {
     return undefined;
   }
-
   if (scope.mode === "selected") {
     return scope.ids;
   }
-
   return AccountId.all(
     book.client.prepare(
       "SELECT id FROM accounts WHERE type IN ('asset', 'liability') AND on_budget = ?",
@@ -467,7 +415,6 @@ export const scopeIds = (
 
 export const scopeWhere = (book: Book, scope: AccountScope | undefined): Where => {
   const ids = scopeIds(book, scope);
-
   return ids === undefined ? sqlOf("1") : inIds("l.account_id", ids);
 };
 
@@ -491,7 +438,6 @@ export const readLines = <Row>(
   rest = "",
 ): Row[] => {
   prepare(book);
-
   return reader.all(
     book.client.prepare(`WITH ${LINES} SELECT ${select} FROM lines l WHERE ${where.sql} ${rest}`),
     ...where.params,

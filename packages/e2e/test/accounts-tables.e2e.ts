@@ -33,7 +33,6 @@ for (const width of [1440, 390]) {
           () =>
             page.getByRole("main").evaluate((main) => {
               const style = getComputedStyle(main);
-
               return [style.paddingLeft, style.paddingRight, style.paddingTop, style.maxWidth];
             }),
           ["0px", "0px", "0px", "none"],
@@ -44,7 +43,6 @@ for (const width of [1440, 390]) {
             () =>
               page.getByLabel("Balances", { exact: true }).evaluate((balances) => {
                 const style = getComputedStyle(balances);
-
                 return [style.paddingLeft, style.paddingRight];
               }),
             ["12px", "12px"],
@@ -63,7 +61,6 @@ for (const width of [1440, 390]) {
             search.evaluate((input) => {
               const main = input.closest("main")?.getBoundingClientRect();
               const box = input.getBoundingClientRect();
-
               return (
                 main !== undefined && box.left - main.left >= 12 && main.right - box.right >= 12
               );
@@ -90,7 +87,6 @@ for (const width of [1440, 390]) {
         await expectHidden(panel);
       },
     );
-
     await page.goto(`${app.url}/payees`);
     await page.getByRole("button", { name: "Grocer", exact: true }).click();
     await expectVisible(

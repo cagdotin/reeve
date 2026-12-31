@@ -9,12 +9,10 @@ export interface RowReader<Row> {
 
 export const rowReader = <Row>(row: Schema.ConstraintDecoder<Row>): RowReader<Row> => {
   const decode: (cause: unknown) => Row = Schema.decodeUnknownSync(row);
-
   return {
     all: (statement, ...params) => statement.all(...params).map((found) => decode(found)),
     get: (statement, ...params) => {
       const found = statement.get(...params);
-
       return found === undefined ? undefined : decode(found);
     },
     one: (statement, ...params) => decode(statement.get(...params)),

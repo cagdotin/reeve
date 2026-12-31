@@ -21,7 +21,6 @@ const sortKey = ({ file }: { readonly file: string }) => file.replace(/README\.m
 export const DOCS: readonly DocEntry[] = Object.entries(titles)
   .map(([key, title]) => {
     const file = key.slice(ROOT.length);
-
     return { file, path: docPath(docSlug(file)), title };
   })
   .toSorted((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
@@ -45,7 +44,6 @@ const DOC_TREE = {
   top: folders.filter((folder) => !isSection(folder)).flatMap(([, docs]) => docs),
   sections: folders.flatMap((folder): readonly DocSection[] => {
     const [name, docs] = folder;
-
     return isSection(folder) ? [{ label: docs[0]?.title ?? name, docs }] : [];
   }),
 };

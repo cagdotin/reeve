@@ -10,13 +10,10 @@ const TRAIL_WIDTH = 0.8;
 
 const place = (track: HTMLElement, active: number) => {
   const segment = track.querySelectorAll<HTMLElement>("[data-segment]")[active];
-
   if (segment === undefined || segment.offsetWidth === 0) {
     return;
   }
-
   const { offsetLeft: x, offsetWidth: width } = segment;
-
   const sizes = {
     "--segment-x": x,
     "--segment-w": width,
@@ -24,11 +21,9 @@ const place = (track: HTMLElement, active: number) => {
     "--segment-trail-w": width * TRAIL_WIDTH,
     "--segment-end": track.offsetWidth - x - width,
   };
-
   for (const [name, value] of Object.entries(sizes)) {
     track.style.setProperty(name, `${value}px`);
   }
-
   if (!("placed" in track.dataset)) {
     track.getBoundingClientRect();
     track.dataset.placed = "";
@@ -42,23 +37,17 @@ const TrackSegments = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* trackSegments() {
         const current = { ...first };
-
         const measure = () => {
           place(track, current.active);
         };
-
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const observer = new ResizeObserver(measure);
-
             observer.observe(track);
-
             for (const segment of track.querySelectorAll("[data-segment]")) {
               observer.observe(segment);
             }
-
             measure();
-
             return observer;
           }),
           (observer) =>
@@ -113,7 +102,6 @@ export const Segments = <M, R, S extends Segment>(
   options: SegmentsOptions<M, R, S>,
 ) => {
   const shown = options.items[options.active] !== undefined;
-
   return h.div
     .key(options.name)
     .class(cn("relative isolate inline-flex select-none rounded-lg bg-muted p-0.5", options.class))

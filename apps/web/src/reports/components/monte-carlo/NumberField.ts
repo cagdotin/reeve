@@ -44,20 +44,16 @@ export const NumberField = Html.component({
     PressedEscape: ($) => $.set({ draft: null }),
     LeftField: ($) => {
       const { draft } = $.model;
-
       if (draft === null) {
         return $.model;
       }
-
       const value = typedNumber(draft, $.props);
       const left = $.set({ draft: null });
-
       return value === $.props.value ? left : left.emit(NumberFieldEvents.Committed({ value }));
     },
   },
   view: (h, { draft }) => {
     const { class: className, disabled, label, placeholder } = h.props;
-
     return Input(
       h,
       h.input
@@ -72,7 +68,6 @@ export const NumberField = Html.component({
           if (key === "Enter") {
             return NumberFieldMessage.PressedEnter();
           }
-
           return key === "Escape" ? NumberFieldMessage.PressedEscape() : undefined;
         }),
       cn("w-20", className),

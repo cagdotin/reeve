@@ -25,7 +25,6 @@ const FoundRow = <M>(
   { book, onHide, onPick }: FoundDialogOptions<M>,
 ) => {
   const amount = money(book, Math.abs(each.amount));
-
   return h.div
     .key(foundKey(each))
     .class("flex items-center hover:bg-muted/40")
@@ -62,7 +61,6 @@ const FoundRow = <M>(
 
 export const FoundDialog = <M>(h: Html.H<M>, options: FoundDialogOptions<M>) => {
   const { found, hidden, onClose, onRestore, open } = options;
-
   return Dialog(h, {
     key: "found",
     open,

@@ -35,7 +35,6 @@ export const NewLineForm = Html.component({
     UpdatedLine: ($, { line }) => $.set(line),
     Submitted: ($) => {
       const { line } = readLine($.reads.book, $.model);
-
       return line === null
         ? $.model
         : $.run(
@@ -56,10 +55,8 @@ export const NewLineForm = Html.component({
   view: (h, model) => {
     const { book } = h.reads;
     const { computed, line } = readLine(book, model);
-
     const updated = (field: keyof NewLine) => (text: string) =>
       NewLineFormMessage.UpdatedLine({ line: { ...model, [field]: text } });
-
     return h.form
       .class("flex items-center gap-1 bg-muted/20 px-1.5 py-1.5 max-md:flex-wrap")
       .on("submit", NewLineFormMessage.Submitted())

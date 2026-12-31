@@ -53,7 +53,6 @@ export const ChoicesCombobox = Html.component({
     const value = items.flatMap((item) => (h.props.value.includes(item.value) ? [item.value] : []));
     const depths = new Map(items.map((item) => [item.value, item.depth]));
     const labels = new Map(items.map((item) => [item.value, item.label]));
-
     return Combobox(h, {
       props: {
         open: model.open,
@@ -79,11 +78,9 @@ export const ChoicesCombobox = Html.component({
           if (event.reason === "escape-key") {
             return ChoicesComboboxMessage.PressedEscape();
           }
-
           if (isTexts(event.value)) {
             return ChoicesComboboxMessage.PickedValues({ values: event.value });
           }
-
           return isText(event.value)
             ? ChoicesComboboxMessage.PickedValues({ values: [event.value] })
             : undefined;

@@ -146,11 +146,9 @@ export interface MonteCarloMeta {
 
 const itemAt = <A>(items: ArrayLike<A>, index: number): A => {
   const item = items[index];
-
   if (item === undefined) {
     throw new RangeError(`Monte Carlo read index ${index} of ${items.length} items`);
   }
-
   return item;
 };
 
@@ -200,20 +198,16 @@ export const getPotAssetWeights = (
   if (pot.allocationPreset === "custom") {
     return null;
   }
-
   if (pot.allocationPreset === "custom-mix") {
     const stocks = positiveShare(pot.allocationStocks);
     const bonds = positiveShare(pot.allocationBonds);
     const cash = positiveShare(pot.allocationCash);
     const total = stocks + bonds + cash;
-
     if (Math.abs(total - 1) >= 1e-9) {
       return null;
     }
-
     return { stocks: stocks / total, bonds: bonds / total, cash: cash / total };
   }
-
   return PRESET_ASSET_WEIGHTS[pot.allocationPreset];
 };
 
@@ -229,14 +223,11 @@ export const getHistoricalMixStats = (
   const blended = history.map(
     (year) => weights.stocks * year.stocks + weights.bonds * year.bonds + weights.cash * year.cash,
   );
-
   const mean = blended.reduce((sum, value) => sum + value, 0) / blended.length;
-
   const variance =
     blended.length > 1
       ? blended.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (blended.length - 1)
       : 0;
-
   return { mean, stdDev: Math.sqrt(variance) };
 };
 
@@ -245,21 +236,16 @@ export const getHistoricalPresetStats = (
   history: HistoricalAnnualReturn[] = HISTORICAL_ANNUAL_RETURNS,
 ): { mean: number; stdDev: number } => {
   const isDefaultHistory = history === HISTORICAL_ANNUAL_RETURNS;
-
   if (isDefaultHistory) {
     const cached = historicalPresetStatsCache.get(preset);
-
     if (cached !== undefined) {
       return cached;
     }
   }
-
   const stats = getHistoricalMixStats(PRESET_ASSET_WEIGHTS[preset], history);
-
   if (isDefaultHistory) {
     historicalPresetStatsCache.set(preset, stats);
   }
-
   return stats;
 };
 
@@ -288,11 +274,9 @@ export const getAllocationChange = (
   if (preset === "custom") {
     return { allocationPreset: preset };
   }
-
   if (preset === "custom-mix") {
     const presetWeights =
       current.allocationPreset === "custom-mix" ? null : getPotAssetWeights(current);
-
     return {
       allocationPreset: preset,
       ...(presetWeights !== null && {
@@ -366,12 +350,9 @@ export const getPotInvestmentAtAge = (
   const reached = pot.investmentPhases
     .filter((phase) => Number.isFinite(phase.fromAge) && phase.fromAge <= currentAge)
     .toSorted((phaseA, phaseB) => phaseA.fromAge - phaseB.fromAge);
-
   const base: MonteCarloInvestmentFields = reached.at(-1) ?? pot;
   const phases = resolveInvestmentPhases(pot, currentAge);
-
   let activeIndex = -1;
-
   for (let index = 0; index < phases.length; index += 1) {
     if (itemAt(phases, index).fromAge <= age) {
       activeIndex = index;
@@ -379,17 +360,13 @@ export const getPotInvestmentAtAge = (
       break;
     }
   }
-
   const active = getInvestment(activeIndex < 0 ? base : itemAt(phases, activeIndex));
   const activeStart = activeIndex < 0 ? currentAge : itemAt(phases, activeIndex).fromAge;
   const next = phases[activeIndex + 1];
-
   if (next === undefined || next.transition !== "gradual" || next.fromAge <= activeStart) {
     return active;
   }
-
   const fraction = clamp((age - activeStart) / (next.fromAge - activeStart), 0, 1);
-
   return lerpInvestment(active, getInvestment(next), fraction);
 };
 
@@ -453,7 +430,6 @@ export const getActiveSpendingPhase = (
   age: number,
 ): MonteCarloSpendingPhase => {
   let active = itemAt(resolvedPhases, 0);
-
   for (const phase of resolvedPhases) {
     if (phase.fromAge === null || phase.fromAge <= age) {
       active = phase;
@@ -461,7 +437,6 @@ export const getActiveSpendingPhase = (
       break;
     }
   }
-
   return active;
 };
 
@@ -621,17 +596,13 @@ export const getMonteCarloPotLabel = (
   translate: MonteCarloTranslate,
 ): string => {
   const pot = itemAt(pots, potIndex);
-
   if (pot.name) {
     return pot.name;
   }
-
   if (pot.isSurplus) {
     return translate("Surplus cash");
   }
-
   const ordinal = pots.slice(0, potIndex + 1).filter((other) => !other.isSurplus).length;
-
   return translate("Pot {{number}}", { number: ordinal });
 };
 
@@ -640,7 +611,6 @@ export const getMonteCarloSurplusPotLabel = (
   translate: MonteCarloTranslate,
 ): string => {
   const surplusPotIndex = pots.findIndex((pot) => pot.isSurplus);
-
   return surplusPotIndex === -1
     ? translate("Surplus cash")
     : getMonteCarloPotLabel(pots, surplusPotIndex, translate);
@@ -746,7 +716,6 @@ const investmentPhaseFromMeta = (
 
 const potFromMeta = (potMeta: MonteCarloPotMeta, index: number): MonteCarloPot => {
   const defaults = createMonteCarloPot(potMeta.id || `pot-${index + 1}`);
-
   const pot: MonteCarloPot = {
     ...defaults,
     name: potMeta.name ?? defaults.name,
@@ -777,7 +746,6 @@ const potFromMeta = (potMeta: MonteCarloPotMeta, index: number): MonteCarloPot =
 
 const taxBandFromMeta = (bandMeta: MonteCarloTaxBandMeta, index: number): MonteCarloTaxBand => {
   const defaults = createMonteCarloTaxBand(bandMeta.id || `band-${index + 1}`);
-
   return {
     ...defaults,
     from: bandMeta.from ?? defaults.from,
@@ -790,7 +758,6 @@ const spendingPhaseFromMeta = (
   index: number,
 ): MonteCarloSpendingPhase => {
   const defaults = createMonteCarloSpendingPhase(phaseMeta.id || `phase-${index + 1}`);
-
   return {
     ...defaults,
     name: phaseMeta.name ?? defaults.name,
@@ -825,7 +792,6 @@ const incomeStreamFromMeta = (
   index: number,
 ): MonteCarloIncomeStream => {
   const defaults = createMonteCarloIncomeStream(incomeStreamMeta.id || `income-${index + 1}`);
-
   return {
     ...defaults,
     name: incomeStreamMeta.name ?? defaults.name,
@@ -848,7 +814,6 @@ export const monteCarloConfigFromMeta = (
   meta: MonteCarloMeta | null | undefined,
 ): MonteCarloConfig => {
   const saved: MonteCarloMeta = meta ?? {};
-
   return {
     pots: fromSavedList(saved.pots, potFromMeta, () => MONTE_CARLO_DEFAULTS.pots),
     withdrawalStrategy: saved.withdrawalStrategy ?? MONTE_CARLO_DEFAULTS.withdrawalStrategy,
@@ -978,7 +943,6 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const mulberry32 = (seed: number) => {
   // oxlint-disable-next-line no-bitwise -- mulberry32 is defined in 32-bit integer arithmetic; the seeded results depend on it bit for bit
   let state = seed >>> 0;
-
   return function next() {
     // oxlint-disable-next-line no-bitwise, unicorn/prefer-math-trunc -- mulberry32 is defined in 32-bit integer arithmetic; the seeded results depend on it bit for bit
     state = (state + 0x6d_2b_79_f5) | 0;
@@ -996,7 +960,6 @@ const makeNormalSampler = (random: () => number) =>
   function nextNormal() {
     const uniform1 = 1 - random();
     const uniform2 = random();
-
     return Math.sqrt(-2 * Math.log(uniform1)) * Math.cos(2 * Math.PI * uniform2);
   };
 
@@ -1004,13 +967,10 @@ const percentileOfSorted = (sorted: Float64Array, percentile: number): number =>
   const position = (sorted.length - 1) * percentile;
   const lower = Math.floor(position);
   const upper = Math.ceil(position);
-
   if (lower === upper) {
     return itemAt(sorted, lower);
   }
-
   const weight = position - lower;
-
   return itemAt(sorted, lower) * (1 - weight) + itemAt(sorted, upper) * weight;
 };
 
@@ -1021,31 +981,24 @@ export const rankSimulationsWorstFirst = (
   const rankedIndices = Array.from({ length: endingBalances.length }, (_, index) => index);
   rankedIndices.sort((runA, runB) => {
     const balanceDiff = itemAt(endingBalances, runA) - itemAt(endingBalances, runB);
-
     if (balanceDiff !== 0) {
       return balanceDiff;
     }
-
     const runADepletionYear = itemAt(depletionYearBySimulation, runA);
     const runBDepletionYear = itemAt(depletionYearBySimulation, runB);
     const runASurvived = runADepletionYear === -1;
     const runBSurvived = runBDepletionYear === -1;
-
     if (runASurvived && runBSurvived) {
       return 0;
     }
-
     if (runASurvived) {
       return 1;
     }
-
     if (runBSurvived) {
       return -1;
     }
-
     return runADepletionYear - runBDepletionYear;
   });
-
   return rankedIndices;
 };
 
@@ -1073,36 +1026,28 @@ const resolveTaxBands = (bands: MonteCarloTaxBand[] | undefined): MonteCarloTaxB
       rate: clamp(band.rate, 0, MAX_TAX_BAND_RATE),
     }))
     .toSorted((bandA, bandB) => bandA.from - bandB.from);
-
   const [first] = sorted;
-
   return first === undefined || first.from > 0 ? [{ from: 0, rate: 0 }, ...sorted] : sorted;
 };
 
 const resolveTaxSetup = (params: MonteCarloParams, pots: MonteCarloPot[]): MonteCarloTaxSetup => {
   const taxModel: MonteCarloTaxModel = params.taxModel ?? "flat";
   const isBands = taxModel === "bands";
-
   const potTaxRates = pots.map((pot) =>
     clamp(pot.withdrawalTaxRate ?? 0, 0, MAX_WITHDRAWAL_TAX_RATE),
   );
-
   const potTaxableFractions = pots.map((pot) => clamp(pot.taxableFraction ?? 1, 0, 1));
   const taxBands = resolveTaxBands(params.taxBands);
   const bandsTaxSomething = taxBands.some((band) => band.rate > 0);
-
   const incomeTaxRates = params.incomeStreams.map((incomeStream) =>
     clamp(incomeStream.taxRate, 0, MAX_WITHDRAWAL_TAX_RATE),
   );
-
   const incomeTaxableFractions = params.incomeStreams.map((incomeStream) =>
     clamp(incomeStream.taxableFraction, 0, 1),
   );
-
   const maxTaxRate = isBands
     ? Math.max(0, ...taxBands.map((band) => band.rate))
     : Math.max(0, ...potTaxRates);
-
   return {
     taxModel,
     potTaxRates,
@@ -1122,16 +1067,13 @@ const resolveTaxSetup = (params: MonteCarloParams, pots: MonteCarloPot[]): Monte
 
 const bandTax = (taxBands: MonteCarloTaxBandRate[], taxableIncome: number) => {
   let tax = 0;
-
   for (const [bandIndex, band] of taxBands.entries()) {
     if (taxableIncome <= band.from) {
       break;
     }
-
     const upper = taxBands[bandIndex + 1]?.from ?? Infinity;
     tax += band.rate * (Math.min(taxableIncome, upper) - band.from);
   }
-
   return tax;
 };
 
@@ -1167,38 +1109,31 @@ const resolveInvestmentTables = (
       { length: horizonYears + 1 },
       (): MonteCarloAssetWeights | null => null,
     );
-
     const means = new Float64Array(horizonYears + 1);
     const stdDevs = new Float64Array(horizonYears + 1);
     const feeRates = new Float64Array(horizonYears + 1);
     const feeFixeds = new Float64Array(horizonYears + 1);
     const feeAdjusts = new Uint8Array(horizonYears + 1);
-
     for (let year = 1; year <= horizonYears; year += 1) {
       const investment = getPotInvestmentAtAge(
         pot,
         params.currentAge,
         params.currentAge + year - 1,
       );
-
       const yearWeights = params.returnModel === "normal" ? null : investment.weights;
       weights[year] = yearWeights;
-
       if (yearWeights === null) {
         tables.hasNormalDrawPotByYear[year] = 1;
       }
-
       means[year] = investment.mean;
       stdDevs[year] = investment.stdDev;
       feeRates[year] = investment.feeRate;
       feeFixeds[year] = investment.feeFixed;
       feeAdjusts[year] = investment.feeAdjusts ? 1 : 0;
-
       if (investment.feeRate > 0 || investment.feeFixed > 0) {
         tables.hasFees = true;
       }
     }
-
     tables.potWeightsByYear.push(weights);
     tables.potMeanByYear.push(means);
     tables.potStdDevByYear.push(stdDevs);
@@ -1206,7 +1141,6 @@ const resolveInvestmentTables = (
     tables.potFeeFixedByYear.push(feeFixeds);
     tables.potFeeAdjustsByYear.push(feeAdjusts);
   }
-
   return tables;
 };
 
@@ -1231,7 +1165,6 @@ const scheduleByYear = (
   horizonYears: number,
 ): MonteCarloSchedule => {
   const flatByYear = Array.from({ length: horizonYears + 1 }, () => new Float64Array(items.length));
-
   const adjustedByYear = Array.from(
     { length: horizonYears + 1 },
     () => new Float64Array(items.length),
@@ -1240,14 +1173,12 @@ const scheduleByYear = (
   for (const [itemIndex, item] of items.entries()) {
     const amount = clamp(item.annualAmount, 0, MAX_AMOUNT);
     const target = item.adjustsWithInflation ? adjustedByYear : flatByYear;
-
     for (let year = 1; year <= horizonYears; year += 1) {
       if (isWithinAges(item, currentAge + year - 1)) {
         itemAt(target, year)[itemIndex] = amount;
       }
     }
   }
-
   return { flatByYear, adjustedByYear };
 };
 
@@ -1276,7 +1207,6 @@ const resolveContributionPlan = (
   const potIndex = params.contributions.map((contribution) =>
     pots.findIndex((pot) => pot.id === contribution.potId),
   );
-
   const sourceIndex = params.contributions.map((contribution) =>
     contribution.sourceIncomeStreamId === null
       ? -1
@@ -1312,7 +1242,6 @@ const resolveContributionPlan = (
 const plannedTodaySchedule = (params: MonteCarloParams, horizonYears: number) => {
   const spendingPhases = resolveSpendingPhases(params.spendingPhases);
   const plannedTodayByYear = new Float64Array(horizonYears + 1);
-
   for (let year = 1; year <= horizonYears; year += 1) {
     plannedTodayByYear[year] = clamp(
       getActiveSpendingPhase(spendingPhases, params.currentAge + year - 1).annualWithdrawal,
@@ -1320,7 +1249,6 @@ const plannedTodaySchedule = (params: MonteCarloParams, horizonYears: number) =>
       MAX_AMOUNT,
     );
   }
-
   return plannedTodayByYear;
 };
 
@@ -1334,11 +1262,9 @@ const emitParts = (values: ArrayLike<number>, deflator: number, target: number) 
   const scaled = Array.from(values, (value) => value * deflator);
   const parts = scaled.map(Math.floor);
   const shortfall = target - parts.reduce((sum, part) => sum + part, 0);
-
   if (shortfall < 0 || shortfall > parts.length) {
     return Array.from(values, (value) => emit(value, deflator));
   }
-
   const byLargestRemainder = parts
     .map((_, partIndex) => partIndex)
     .toSorted(
@@ -1352,7 +1278,6 @@ const emitParts = (values: ArrayLike<number>, deflator: number, target: number) 
     const partIndex = itemAt(byLargestRemainder, centIndex);
     parts[partIndex] = itemAt(parts, partIndex) + 1;
   }
-
   return parts.map(toSafeAmount);
 };
 
@@ -1360,11 +1285,9 @@ const clampSide = (value: number, floor: number, ceiling: number) => {
   if (value < floor) {
     return "floor";
   }
-
   if (value > ceiling) {
     return "ceiling";
   }
-
   return "rate";
 };
 
@@ -1390,26 +1313,20 @@ const depletionYearsOf = (
   let medianDepletionYear: number | null = null;
   const medianTargetIndex = Math.floor((totalDepleted - 1) / 2);
   let seenDepleted = 0;
-
   for (let year = 1; year <= horizonYears; year += 1) {
     const count = itemAt(depletionCounts, year);
-
     if (count === 0) {
       continue;
     }
-
     earliestDepletionYear ??= year;
     latestDepletionYear = year;
-
     if (medianDepletionYear === null) {
       seenDepleted += count;
-
       if (seenDepleted > medianTargetIndex) {
         medianDepletionYear = year;
       }
     }
   }
-
   return { earliestDepletionYear, latestDepletionYear, medianDepletionYear };
 };
 
@@ -1462,7 +1379,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   const pots = (params.pots.length > 0 ? params.pots : MONTE_CARLO_DEFAULTS.pots).map((pot) =>
     pot.isSurplus ? { ...createMonteCarloSurplusPot(pot.id), name: pot.name } : pot,
   );
-
   const potCount = pots.length;
   const potStartBalances = pots.map((pot) => clamp(pot.startingBalance, 0, MAX_AMOUNT));
   const isSequential = params.withdrawalStrategy === "sequential";
@@ -1472,11 +1388,9 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   const potIdealBalances = new Float64Array(potCount);
   const potTakes = new Float64Array(potCount);
   const potBalances = new Float64Array(potCount);
-
   const potAccessFromYear = pots.map((pot) =>
     pot.accessAge === null ? 1 : Math.max(1, Math.round(pot.accessAge - params.currentAge) + 1),
   );
-
   const {
     taxModel,
     potTaxRates,
@@ -1488,22 +1402,16 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     hasIncomeTax,
     minNetFactor,
   } = resolveTaxSetup(params, pots);
-
   const { incomeStreams, returnModel, inflationMean } = params;
   const incomeCount = incomeStreams.length;
-
   const takenTax = (potIndex: number) => itemAt(potTakes, potIndex) * itemAt(potTaxRates, potIndex);
-
   const takenTaxable = (potIndex: number) =>
     itemAt(potTakes, potIndex) * itemAt(potTaxableFractions, potIndex);
-
   const sumOverPots = (valueOf: (potIndex: number) => number) => {
     let sum = 0;
-
     for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
       sum += valueOf(potIndex);
     }
-
     return sum;
   };
 
@@ -1511,14 +1419,11 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (!hasTax) {
       return 0;
     }
-
     if (taxModel === "flat") {
       return sumOverPots(takenTax);
     }
-
     const taxable = sumOverPots(takenTaxable);
     const baseToday = taxableIncomeBase / cumulativeInflationNow;
-
     return (
       (bandTax(taxBands, baseToday + taxable / cumulativeInflationNow) -
         bandTax(taxBands, baseToday)) *
@@ -1530,7 +1435,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (taxModel === "bands") {
       return takenTaxable(potIndex);
     }
-
     return itemAt(potTaxRates, potIndex) > 0 ? itemAt(potTakes, potIndex) : 0;
   };
 
@@ -1544,45 +1448,33 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (totalTax <= 0) {
       return;
     }
-
     if (taxModel === "flat") {
       for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
         into[potIndex] = takenTax(potIndex);
       }
-
       return;
     }
-
     const taxableTotal = sumOverPots(takenTaxable);
-
     if (taxableTotal <= 0) {
       return;
     }
-
     for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
       into[potIndex] = totalTax * (takenTaxable(potIndex) / taxableTotal);
     }
   };
-
   const surplusPotIndex = pots.findIndex((pot) => pot.isSurplus);
-
   const canDrain = (potIndex: number, year: number) =>
     year >= itemAt(potAccessFromYear, potIndex) && potIndex !== surplusPotIndex;
-
   const drainInOrder = (grossTotal: number, year: number) => {
     const potOrder = pots.map((_, potIndex) => potIndex);
-
     const drainOrder = isBestPerformer
       ? potOrder.toSorted(
           (potA, potB) => itemAt(previousReturns, potB) - itemAt(previousReturns, potA),
         )
       : potOrder;
-
     let remaining = grossTotal;
-
     for (let orderIndex = 0; orderIndex < potCount && remaining > 0; orderIndex += 1) {
       const potIndex = itemAt(drainOrder, orderIndex);
-
       if (canDrain(potIndex, year)) {
         const take = Math.min(itemAt(potBalances, potIndex), remaining);
         potTakes[potIndex] = take;
@@ -1593,68 +1485,54 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
 
   const drainResidue = (remainingAfterExcess: number, year: number) => {
     let remaining = remainingAfterExcess;
-
     for (let potIndex = 0; potIndex < potCount && remaining > 0; potIndex += 1) {
       if (canDrain(potIndex, year)) {
         const take = Math.min(
           itemAt(potBalances, potIndex) - itemAt(potTakes, potIndex),
           remaining,
         );
-
         potTakes[potIndex] = itemAt(potTakes, potIndex) + take;
         remaining -= take;
       }
     }
   };
-
   const excessOf = (potIndex: number) =>
     itemAt(potBalances, potIndex) - itemAt(potIdealBalances, potIndex);
-
   const drainTowardTargetMix = (grossTotal: number, year: number, accessibleTotal: number) => {
     const targetAccessible = sumOverPots((potIndex) =>
       canDrain(potIndex, year) ? itemAt(potStartBalances, potIndex) : 0,
     );
-
     const remainingTotal = accessibleTotal - grossTotal;
-
     for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
       potIdealBalances[potIndex] =
         canDrain(potIndex, year) && targetAccessible > 0
           ? (itemAt(potStartBalances, potIndex) / targetAccessible) * remainingTotal
           : 0;
     }
-
     const drainOrder = pots
       .map((_, potIndex) => potIndex)
       .toSorted((potA, potB) => excessOf(potB) - excessOf(potA));
-
     let remaining = grossTotal;
-
     for (let orderIndex = 0; orderIndex < potCount && remaining > 0; orderIndex += 1) {
       const potIndex = itemAt(drainOrder, orderIndex);
       const excess = excessOf(potIndex);
-
       if (canDrain(potIndex, year) && excess > 0) {
         const take = Math.min(remaining, itemAt(potBalances, potIndex), excess);
         potTakes[potIndex] = take;
         remaining -= take;
       }
     }
-
     drainResidue(remaining, year);
   };
 
   const drainProportionally = (grossTotal: number, year: number, accessibleTotal: number) => {
     let lastDrainableIndex = -1;
-
     for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
       if (canDrain(potIndex, year)) {
         lastDrainableIndex = potIndex;
       }
     }
-
     let remaining = grossTotal;
-
     for (let potIndex = 0; potIndex < lastDrainableIndex; potIndex += 1) {
       if (canDrain(potIndex, year)) {
         const take = grossTotal * (itemAt(potBalances, potIndex) / accessibleTotal);
@@ -1662,7 +1540,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
         remaining -= take;
       }
     }
-
     if (lastDrainableIndex >= 0) {
       potTakes[lastDrainableIndex] = remaining;
     }
@@ -1680,21 +1557,17 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
 
   const computeTakes = (grossTotal: number, year: number, accessibleTotal: number) => {
     potTakes.fill(0);
-
     if (grossTotal <= 0 || accessibleTotal <= 0) {
       return;
     }
-
     let remainingGross = grossTotal;
     let remainingAccessible = accessibleTotal;
-
     if (surplusPotIndex !== -1 && year >= itemAt(potAccessFromYear, surplusPotIndex)) {
       const take = Math.min(itemAt(potBalances, surplusPotIndex), remainingGross);
       potTakes[surplusPotIndex] = take;
       remainingGross -= take;
       remainingAccessible -= itemAt(potBalances, surplusPotIndex);
     }
-
     if (remainingGross > 0 && remainingAccessible > 0) {
       splitAcrossPots(remainingGross, year, remainingAccessible);
     }
@@ -1704,11 +1577,9 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     params.historicalReturns !== undefined && params.historicalReturns.length > 0
       ? params.historicalReturns
       : HISTORICAL_ANNUAL_RETURNS;
-
   const historyCount = history.length;
   const inflationStdDev = inflationMean === null ? 0 : Math.max(0, params.inflationStdDev);
   const horizonYears = clamp(Math.round(params.horizonYears), MIN_HORIZON_YEARS, MAX_HORIZON_YEARS);
-
   const {
     potWeightsByYear,
     potMeanByYear,
@@ -1719,7 +1590,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     hasNormalDrawPotByYear,
     hasFees,
   } = resolveInvestmentTables(pots, params, horizonYears);
-
   const plannedTodayByYear = plannedTodaySchedule(params, horizonYears);
   const contributionCount = params.contributions.length;
   const contributionPlan = resolveContributionPlan(params, pots, horizonYears);
@@ -1727,7 +1597,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   const yearContributionAmounts = new Float64Array(contributionCount);
   const yearIncomeGross = new Float64Array(incomeCount);
   const yearIncomeRemaining = new Float64Array(incomeCount);
-
   const payFromIncome = (contributionIndex: number, scheduled: number) => {
     const sourceIndex = itemAt(contributionPlan.sourceIndex, contributionIndex);
     const amount = Math.min(scheduled, itemAt(yearIncomeRemaining, sourceIndex));
@@ -1737,14 +1606,12 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
 
   const settleIncome = (year: number, cumulativeInflationNow: number) => {
     let grossIncome = 0;
-
     for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
       const gross = scheduledAmount(incomeSchedule, year, incomeIndex, cumulativeInflationNow);
       yearIncomeGross[incomeIndex] = gross;
       yearIncomeRemaining[incomeIndex] = gross;
       grossIncome += gross;
     }
-
     return grossIncome;
   };
 
@@ -1760,10 +1627,8 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
         contributionIndex,
         cumulativeInflationNow,
       );
-
       const fromOutside = itemAt(contributionPlan.sourceIndex, contributionIndex) === -1;
       const isBeforeTax = itemAt(contributionPlan.beforeTax, contributionIndex);
-
       if (beforeTax && fromOutside) {
         yearContributionAmounts[contributionIndex] = scheduled;
       } else if (!fromOutside && isBeforeTax === beforeTax) {
@@ -1771,46 +1636,35 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
       }
     }
   };
-
   const taxableOf = (incomeIndex: number) =>
     itemAt(yearIncomeRemaining, incomeIndex) * itemAt(incomeTaxableFractions, incomeIndex);
-
   const taxIncome = (cumulativeInflationNow: number) => {
     if (hasIncomeTax && taxModel === "flat") {
       let incomeTax = 0;
-
       for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
         const tax = itemAt(yearIncomeRemaining, incomeIndex) * itemAt(incomeTaxRates, incomeIndex);
         yearIncomeRemaining[incomeIndex] = itemAt(yearIncomeRemaining, incomeIndex) - tax;
         incomeTax += tax;
       }
-
       return { incomeTax, taxableIncomeBase: 0 };
     }
-
     if (taxModel !== "bands") {
       return { incomeTax: 0, taxableIncomeBase: 0 };
     }
-
     let taxableIncomeBase = 0;
-
     for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
       taxableIncomeBase += taxableOf(incomeIndex);
     }
-
     if (!hasIncomeTax || taxableIncomeBase <= 0) {
       return { incomeTax: 0, taxableIncomeBase };
     }
-
     const incomeTax =
       bandTax(taxBands, taxableIncomeBase / cumulativeInflationNow) * cumulativeInflationNow;
-
     for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
       yearIncomeRemaining[incomeIndex] =
         itemAt(yearIncomeRemaining, incomeIndex) -
         incomeTax * (taxableOf(incomeIndex) / taxableIncomeBase);
     }
-
     return { incomeTax, taxableIncomeBase };
   };
 
@@ -1821,41 +1675,30 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   ) => {
     const grossIncome = settleIncome(year, cumulativeInflationNow);
     yearContributionAmounts.fill(0);
-
     if (withContributions) {
       settleContributions(year, cumulativeInflationNow, true);
     }
-
     const { incomeTax, taxableIncomeBase } = taxIncome(cumulativeInflationNow);
-
     if (withContributions) {
       settleContributions(year, cumulativeInflationNow, false);
     }
-
     let spendableIncome = 0;
-
     for (let incomeIndex = 0; incomeIndex < incomeCount; incomeIndex += 1) {
       spendableIncome += itemAt(yearIncomeRemaining, incomeIndex);
     }
-
     return { grossIncome, incomeTax, taxableIncomeBase, spendableIncome };
   };
-
   const potFundedPlannedTodayByYear = new Float64Array(horizonYears + 1);
   let firstSpendingYear = Infinity;
-
   for (let year = 1; year <= horizonYears; year += 1) {
     const { spendableIncome } = settleYearFlows(year, 1, true);
     const potFunded = Math.max(0, itemAt(plannedTodayByYear, year) - spendableIncome);
     potFundedPlannedTodayByYear[year] = potFunded;
-
     if (potFunded > 0 && year < firstSpendingYear) {
       firstSpendingYear = year;
     }
   }
-
   const deflate = params.deflateToTodaysMoney === true && inflationMean !== null;
-
   const simulationCount =
     returnModel === "historical-sequence"
       ? historyCount
@@ -1865,15 +1708,12 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     1 -
     1 /
       clamp(params.historicalBlockLength, MIN_HISTORICAL_BLOCK_LENGTH, MAX_HISTORICAL_BLOCK_LENGTH);
-
   const random = mulberry32(params.seed ?? DEFAULT_SIMULATION_SEED);
   const nextNormal = makeNormalSampler(random);
-
   const balancesByYear = Array.from(
     { length: horizonYears + 1 },
     () => new Float64Array(simulationCount),
   );
-
   const depletionCounts = zeros(horizonYears + 1);
   let survivedCount = 0;
   let worstSimIndex = 0;
@@ -1882,22 +1722,18 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   const startingTotal = potStartBalances.reduce((sum, balance) => sum + balance, 0);
   const rule = params.withdrawalRule;
   const minimumSpending = clamp(params.minimumSpending, 0, MAX_AMOUNT);
-
   const accessibleSum = (balances: ArrayLike<number>, year: number) =>
     sumOverPots((potIndex) =>
       year >= itemAt(potAccessFromYear, potIndex) ? itemAt(balances, potIndex) : 0,
     );
-
   const accessibleStartByYear = Float64Array.from({ length: horizonYears + 1 }, (_, year) =>
     year === 0 ? 0 : accessibleSum(potStartBalances, year),
   );
-
   const withdrawnTotals = new Float64Array(simulationCount);
   const depletionYearBySimulation = new Int32Array(simulationCount).fill(-1);
   const captureIndex = params.captureRunDetail ?? -1;
   const capturing = captureIndex >= 0 && captureIndex < simulationCount;
   const runDetail: MonteCarloRunDetailRow[] = [];
-
   let total = 0;
   let adjustmentFactor = 1;
   let floorCeilingAnchorRate = 0;
@@ -1907,33 +1743,26 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   let withdrawnSum = 0;
   let depleted = false;
   let simulationDepletionYear = Infinity;
-
   const depositContributions = (capture: MonteCarloYearCapture | null) => {
     let contributionsThisYear = 0;
-
     if (!contributionPlan.hasContributions) {
       return contributionsThisYear;
     }
-
     if (capture !== null) {
       capture.potStartBalances = [...potBalances];
     }
-
     for (let contributionIndex = 0; contributionIndex < contributionCount; contributionIndex += 1) {
       const deposit = itemAt(yearContributionAmounts, contributionIndex);
-
       if (deposit > 0) {
         const potIndex = itemAt(contributionPlan.potIndex, contributionIndex);
         potBalances[potIndex] = itemAt(potBalances, potIndex) + deposit;
         total += deposit;
         contributionsThisYear += deposit;
-
         if (capture !== null) {
           capture.potContributions[potIndex] = itemAt(capture.potContributions, potIndex) + deposit;
         }
       }
     }
-
     return contributionsThisYear;
   };
 
@@ -1941,20 +1770,16 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (returnModel === "historical-bootstrap") {
       return Math.floor(random() * historyCount);
     }
-
     if (returnModel === "historical-block-bootstrap") {
       previousHistoryIndex =
         previousHistoryIndex >= 0 && random() < blockContinueProbability
           ? (previousHistoryIndex + 1) % historyCount
           : Math.floor(random() * historyCount);
-
       return previousHistoryIndex;
     }
-
     if (returnModel === "historical-sequence") {
       return (simulationIndex + year - 1) % historyCount;
     }
-
     return -1;
   };
 
@@ -1968,25 +1793,20 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (year === firstSpendingYear) {
       floorCeilingAnchorRate = accessibleTotal > 0 ? planned / accessibleTotal : 0;
     }
-
     const anchor: MonteCarloRuleExplanation | null =
       isCapturedRun && year === firstSpendingYear
         ? { kind: "anchor", rate: floorCeilingAnchorRate }
         : null;
-
     if (planned <= 0 || year <= firstSpendingYear) {
       return { withdrawal: planned, explanation: anchor };
     }
-
     const unclamped = floorCeilingAnchorRate * accessibleTotal;
     const floorAmount = planned * (1 - rule.floorPct);
     const ceilingAmount = planned * (1 + rule.ceilingPct);
     const withdrawal = clamp(unclamped, floorAmount, ceilingAmount);
-
     if (!isCapturedRun) {
       return { withdrawal, explanation: null };
     }
-
     return {
       withdrawal,
       explanation: {
@@ -1999,60 +1819,46 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
       },
     };
   };
-
   const referenceRateOf = (year: number) =>
     itemAt(potFundedPlannedTodayByYear, year) / itemAt(accessibleStartByYear, year);
-
   const guardrailsAction = (year: number, currentRate: number) => {
     const referenceRate = referenceRateOf(year);
-
     if (currentRate > referenceRate * (1 + rule.preservationTriggerPct)) {
       adjustmentFactor *= 1 - rule.preservationCutPct;
-
       return "cut";
     }
 
     if (currentRate < referenceRate * (1 - rule.prosperityTriggerPct)) {
       adjustmentFactor *= 1 + rule.prosperityIncreasePct;
-
       return "raise";
     }
-
     return "none";
   };
 
   const ratchetingAction = (year: number, accessibleTotal: number) => {
     if (accessibleTotal <= itemAt(accessibleStartByYear, year) * rule.balanceThresholdMultiple) {
       ratchetStreak = 0;
-
       return "none";
     }
-
     ratchetStreak += 1;
-
     if (ratchetStreak < rule.consecutiveYears) {
       return "none";
     }
-
     adjustmentFactor *= 1 + rule.ratchetIncreasePct;
     ratchetStreak = 0;
-
     return "raise";
   };
 
   const boundariesAction = (currentRate: number) => {
     if (currentRate > rule.upperRateThreshold) {
       adjustmentFactor *= 1 - rule.upperCutPct;
-
       return "cut";
     }
 
     if (currentRate < rule.lowerRateThreshold) {
       adjustmentFactor *= 1 + rule.lowerIncreasePct;
-
       return "raise";
     }
-
     return "none";
   };
 
@@ -2065,11 +1871,9 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (factorRule === "guardrails") {
       return guardrailsAction(year, currentRate);
     }
-
     if (factorRule === "ratcheting") {
       return ratchetingAction(year, accessibleTotal);
     }
-
     return boundariesAction(currentRate);
   };
 
@@ -2081,7 +1885,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     isCapturedRun: boolean,
   ): MonteCarloWithdrawalDecision => {
     const factorRule = rule.type;
-
     if (
       factorRule === "none" ||
       factorRule === "floor-ceiling" ||
@@ -2092,16 +1895,13 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     ) {
       return { withdrawal: planned * adjustmentFactor, explanation: null };
     }
-
     const currentRate = (planned * adjustmentFactor) / accessibleTotal;
     const previousFactor = adjustmentFactor;
     const action = factorRuleAction(factorRule, year, currentRate, accessibleTotal);
     const withdrawal = planned * adjustmentFactor;
-
     if (!isCapturedRun) {
       return { withdrawal, explanation: null };
     }
-
     return {
       withdrawal,
       explanation: {
@@ -2140,31 +1940,24 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     withdrawnSum = toSafeAmount(withdrawnSum + accessibleTotal * startDeflator);
     const netDelivered = Math.max(0, accessibleNetCapacity);
     let failurePotSnapshot: number[] = [];
-
     if (capture !== null) {
       const isAccessible = (potIndex: number) => year >= itemAt(potAccessFromYear, potIndex);
-
       failurePotSnapshot = Array.from(potBalances, (balance, potIndex) =>
         isAccessible(potIndex) ? 0 : Math.round(balance),
       );
-
       capture.potWithdrawals = Array.from(potBalances, (balance, potIndex) =>
         isAccessible(potIndex) ? balance : 0,
       );
-
       attributeTaxToPots(accessibleTotal - netDelivered, capture.potTaxes);
-
       if (hasTax) {
         captureTaxables(capture.potTaxables);
       }
     }
-
     potBalances.fill(0);
     total = 0;
     depleted = true;
     simulationDepletionYear = year;
     depletionCounts[year] = itemAt(depletionCounts, year) + 1;
-
     return { withdrawalTaken: accessibleTotal, netDelivered, surplusSaved: 0, failurePotSnapshot };
   };
 
@@ -2177,20 +1970,16 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (!hasTax) {
       return netRequired;
     }
-
     let grossTotal = netRequired;
-
     for (let iteration = 0; iteration < 40; iteration += 1) {
       computeTakes(grossTotal, year, accessibleTotal);
       const next = netRequired + taxForTakes(cumulativeInflation, taxableIncomeBase);
       const converged = Math.abs(next - grossTotal) <= 1e-7 * Math.max(1, next);
       grossTotal = next;
-
       if (converged) {
         break;
       }
     }
-
     return Math.min(grossTotal, accessibleTotal);
   };
 
@@ -2201,10 +1990,8 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     marketShock: number,
   ) => {
     const weights = itemAt(itemAt(potWeightsByYear, potIndex), year);
-
     if (weights !== null && historyIndex >= 0) {
       const historicalYear = itemAt(history, historyIndex);
-
       return (
         weights.stocks * historicalYear.stocks +
         weights.bonds * historicalYear.bonds +
@@ -2221,19 +2008,15 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   const growPots = (year: number, historyIndex: number, capture: MonteCarloYearCapture | null) => {
     const marketShock = itemAt(hasNormalDrawPotByYear, year) === 1 ? nextNormal() : 0;
     total = 0;
-
     for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
       if (itemAt(potBalances, potIndex) > 0) {
         const yearReturn = potYearReturn(potIndex, year, historyIndex, marketShock);
-
         if (capture !== null) {
           capture.potReturns[potIndex] = yearReturn;
         }
-
         previousReturns[potIndex] = yearReturn;
         potBalances[potIndex] = Math.max(0, itemAt(potBalances, potIndex) * (1 + yearReturn));
       }
-
       total += itemAt(potBalances, potIndex);
     }
   };
@@ -2248,22 +2031,17 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   ) => {
     const grossTotal = grossForNet(netRequired, year, accessibleTotal, taxableIncomeBase);
     computeTakes(grossTotal, year, accessibleTotal);
-
     for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
       potBalances[potIndex] = itemAt(potBalances, potIndex) - itemAt(potTakes, potIndex);
     }
-
     withdrawnSum = toSafeAmount(withdrawnSum + grossTotal * startDeflator);
-
     if (capture !== null) {
       capture.potWithdrawals = [...potTakes];
       attributeTaxToPots(grossTotal - netRequired, capture.potTaxes);
-
       if (hasTax) {
         captureTaxables(capture.potTaxables);
       }
     }
-
     return grossTotal;
   };
 
@@ -2271,9 +2049,7 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (surplusPotIndex === -1) {
       return 0;
     }
-
     potBalances[surplusPotIndex] = itemAt(potBalances, surplusPotIndex) + unspentIncome;
-
     return unspentIncome;
   };
 
@@ -2281,17 +2057,13 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     if (inflationMean === null) {
       return null;
     }
-
     let rate = inflationMean;
-
     if (historyIndex >= 0) {
       rate = itemAt(history, historyIndex).inflation;
     } else if (inflationStdDev > 0) {
       rate = Math.max(-0.9, inflationMean + inflationStdDev * nextNormal());
     }
-
     cumulativeInflation *= 1 + rate;
-
     return rate;
   };
 
@@ -2302,23 +2074,18 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
 
   const chargeFees = (year: number, capture: MonteCarloYearCapture | null) => {
     let feesThisYear = 0;
-
     for (let potIndex = 0; potIndex < potCount; potIndex += 1) {
       if (itemAt(potBalances, potIndex) <= 0) {
         continue;
       }
-
       const charged = Math.min(itemAt(potBalances, potIndex), potFeeOf(potIndex, year));
       potBalances[potIndex] = itemAt(potBalances, potIndex) - charged;
       feesThisYear += charged;
-
       if (capture !== null) {
         capture.potFees[potIndex] = charged;
       }
     }
-
     total = sumOverPots((potIndex) => itemAt(potBalances, potIndex));
-
     return feesThisYear;
   };
 
@@ -2329,7 +2096,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     const withdrawal = emit(captured.withdrawalTaken, startDeflator);
     const taxPaid = emit(captured.withdrawalTaken - captured.netDelivered, startDeflator);
     const income = emit(captured.grossIncome, startDeflator);
-
     const base = {
       year: captured.year,
       startBalance,
@@ -2356,7 +2122,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
 
     if (captured.fundingShortfall) {
       const locked = emit(captured.yearStartTotal - captured.withdrawalTaken, startDeflator);
-
       runDetail.push({
         ...base,
         growth: 0,
@@ -2367,13 +2132,10 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
         potReturns: capture.potReturns,
         ...(locked > 0 && { inaccessibleBalance: locked }),
       });
-
       return;
     }
-
     const feesPaid = emit(captured.fees, endDeflator);
     const endBalance = emit(total, endDeflator);
-
     runDetail.push({
       ...base,
       growth: toSafeAmount(
@@ -2412,10 +2174,8 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
   ) => {
     if (hasTax && accessibleTotal * minNetFactor <= netRequired) {
       computeTakes(accessibleTotal, year, accessibleTotal);
-
       return accessibleTotal - taxForTakes(cumulativeInflation, taxableIncomeBase);
     }
-
     return accessibleTotal;
   };
 
@@ -2425,18 +2185,15 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     const flows = settleYearFlows(year, cumulativeInflation, true);
     const capture = isCapturedRun ? startCapture() : null;
     const contributionsThisYear = depositContributions(capture);
-
     if (capture !== null) {
       capture.contributionAmounts = [...yearContributionAmounts];
     }
-
     const totalPlanned = itemAt(plannedTodayByYear, year) * cumulativeInflation;
     const incomeTowardsSpending = Math.min(flows.spendableIncome, totalPlanned);
     const planned = totalPlanned - incomeTowardsSpending;
     const historyIndex = pickHistoryIndex(simulationIndex, year);
     const accessibleTotal = accessibleSum(potBalances, year);
     const decision = withdrawalFor(year, planned, accessibleTotal, startDeflator, isCapturedRun);
-
     const minimumFromPots = Math.max(
       0,
       minimumSpending * cumulativeInflation - incomeTowardsSpending,
@@ -2447,23 +2204,18 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
       minimumSpending > 0 &&
       planned > 0 &&
       decision.withdrawal < minimumFromPots;
-
     const netRequired = minimumApplied ? minimumFromPots : decision.withdrawal;
     const yearStartTotal = total;
-
     if (capture !== null && capture.potStartBalances.length === 0) {
       capture.potStartBalances = [...potBalances];
     }
-
     const accessibleNetCapacity = netCapacityOf(
       year,
       accessibleTotal,
       netRequired,
       flows.taxableIncomeBase,
     );
-
     const fundingShortfall = netRequired > 0 && accessibleNetCapacity < netRequired;
-
     const funded = fundingShortfall
       ? failYear(year, accessibleTotal, accessibleNetCapacity, startDeflator, capture)
       : {
@@ -2479,15 +2231,12 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
           surplusSaved: saveSurplus(flows.spendableIncome - incomeTowardsSpending),
           failurePotSnapshot: [],
         };
-
     if (!fundingShortfall) {
       growPots(year, historyIndex, capture);
     }
-
     const inflation = realizeInflation(historyIndex);
     const fees = hasFees && !fundingShortfall && total > 0 ? chargeFees(year, capture) : 0;
     const endDeflator = deflate ? 1 / cumulativeInflation : 1;
-
     if (capture !== null) {
       recordCapturedYear(
         {
@@ -2514,24 +2263,20 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
         capture,
       );
     }
-
     itemAt(balancesByYear, year)[simulationIndex] = toSafeAmount(total * endDeflator);
   };
 
   const captureTail = (year: number) => {
     const frozenDeflator = deflate ? 1 / cumulativeInflation : 1;
     const emitFrozen = (value: number) => emit(value, frozenDeflator);
-
     const {
       grossIncome: tailGrossIncome,
       incomeTax: tailIncomeTax,
       spendableIncome: tailSpendableIncome,
     } = settleYearFlows(year, cumulativeInflation, false);
-
     const tailTotalPlanned = itemAt(plannedTodayByYear, year) * cumulativeInflation;
     const tailIncomeTowardsSpending = Math.min(tailSpendableIncome, tailTotalPlanned);
     const tailPotFundedPlan = tailTotalPlanned - tailIncomeTowardsSpending;
-
     const tailAdjustedPlan =
       rule.type !== "none" && minimumSpending > 0 && tailPotFundedPlan > 0
         ? Math.max(
@@ -2572,15 +2317,12 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
 
   const recordOutcome = (simulationIndex: number) => {
     withdrawnTotals[simulationIndex] = withdrawnSum;
-
     if (simulationDepletionYear !== Infinity) {
       depletionYearBySimulation[simulationIndex] = simulationDepletionYear;
     }
-
     if (!depleted) {
       survivedCount += 1;
     }
-
     if (
       simulationDepletionYear < worstDepletionYear ||
       (simulationDepletionYear === worstDepletionYear && total < worstFinalBalance)
@@ -2604,7 +2346,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     depleted = false;
     simulationDepletionYear = Infinity;
     itemAt(balancesByYear, 0)[simulationIndex] = toSafeAmount(total);
-
     for (let year = 1; year <= horizonYears; year += 1) {
       if (!depleted) {
         simulateYear(simulationIndex, year);
@@ -2612,19 +2353,15 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
         captureTail(year);
       }
     }
-
     recordOutcome(simulationIndex);
   };
-
   for (let simulationIndex = 0; simulationIndex < simulationCount; simulationIndex += 1) {
     runSimulation(simulationIndex);
   }
-
   const sortedByYear = balancesByYear.map((balances) => balances.toSorted());
   const finalBalances = itemAt(balancesByYear, horizonYears);
   const depletionByYear = depletionCounts.slice(1);
   let cumulativeDepleted = 0;
-
   const summary: MonteCarloResult = {
     successRate: survivedCount / simulationCount,
     percentileBands: sortedByYear.map((sorted, year) => percentileBandOf(year, sorted)),
@@ -2633,7 +2370,6 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
       0,
       ...depletionByYear.map((count) => {
         cumulativeDepleted += count;
-
         return cumulativeDepleted / simulationCount;
       }),
     ],
@@ -2647,6 +2383,5 @@ export const runMonteCarloSimulation = (params: MonteCarloParams): MonteCarloRes
     simulationCount,
     horizonYears,
   };
-
   return capturing ? { ...summary, runDetail } : summary;
 };

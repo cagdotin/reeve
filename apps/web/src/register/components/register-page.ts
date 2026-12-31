@@ -100,7 +100,6 @@ export const RegisterPageDefinition = Html.component({
       query: AccountActivity,
       args: ({ props, reads }) => {
         const { account } = props.route.params;
-
         return account === UNCATEGORIZED
           ? undefined
           : inBook(reads.book, { ...scopeOf(account), months: 1 });
@@ -110,7 +109,6 @@ export const RegisterPageDefinition = Html.component({
       query: TransactionsWithReceipts,
       args: ({ props, reads }) => {
         const account = accountAt(props.route.params.account);
-
         return FEATURES.purchases
           ? inBook(reads.book, account === null ? {} : { account })
           : undefined;

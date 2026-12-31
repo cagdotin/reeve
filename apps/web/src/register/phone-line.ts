@@ -14,7 +14,6 @@ export const lineOf = (
   severalAccounts: boolean,
 ): PhoneLine => {
   const what = otherSide(row);
-
   return {
     title: row.payee ?? (row.counterpart.kind === "transfer" && what !== null ? what : "No payee"),
     what,

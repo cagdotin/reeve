@@ -23,10 +23,8 @@ beforeEach(() =>
     book = (yield* s.call("create_book", { name: "Test" })).id;
     checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     const groups = yield* s.call("list_categories", { book });
-
     const named = (name: string) =>
       present(present(groups[0]).categories.find((c) => c.name === name)).id;
-
     food = named("Food");
     general = named("General");
   }),
@@ -64,10 +62,8 @@ const get = (id: string) => s.call("get_receipt", { book, id });
 
 describe("what deleting a product does to its kinds' lines, as the dialog says it", () => {
   const DAY = "2026-10-10";
-
   const spent = Effect.fnUntraced(function* spent(category: string) {
     const view = yield* s.call("get_budget", { book, month: "2026-10" });
-
     return Math.abs(
       present(present(view.months[0]).categories.find((c) => c.id === category)).spent,
     );
@@ -81,7 +77,6 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
     if (options.auto) {
       yield* s.call("update_book", { book, autoApplyReceipts: true });
     }
-
     const foodItems = yield* s.call("create_item_category", {
       book,
       name: "Food items",
@@ -93,20 +88,16 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
       name: "General items",
       budgetCategoryId: general,
     });
-
     const grand = options.grand
       ? yield* product("Grand", { itemCategoryId: generalItems.id })
       : null;
-
     const mid = yield* product(
       "Mid",
       grand === null
         ? { itemCategoryId: foodItems.id }
         : { itemCategoryId: foodItems.id, parentId: grand.id },
     );
-
     const kind = yield* product("Kind", { parentId: mid.id });
-
     const tx = yield* s.call("create_transaction", {
       book,
       account: checking,
@@ -125,17 +116,14 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
       ],
       payments: [{ transactionId: tx.id }],
     });
-
     if (!options.auto) {
       yield* s.call("apply_receipt_to_transaction", { book, id: receipt.id });
     }
-
     expect(
       (yield* get(receipt.id)).status.applied,
       "Mid (Food) with Kind under it, optionally under Grand (General), a line on `on`, applied.",
     ).toBe(true);
     expect(yield* spent(food)).toBe(1000);
-
     return { mid, kind, receipt };
   });
 
@@ -177,17 +165,14 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
     Effect.gen(function* withAutoApplyOnAReceipt() {
       yield* s.call("update_book", { book, autoApplyReceipts: true });
       const noBudget = yield* s.call("create_item_category", { book, name: "No budget" });
-
       const generalItems = yield* s.call("create_item_category", {
         book,
         name: "General items",
         budgetCategoryId: general,
       });
-
       const grand = yield* product("Grand", { itemCategoryId: generalItems.id });
       const mid = yield* product("Mid", { itemCategoryId: noBudget.id, parentId: grand.id });
       const kind = yield* product("Kind", { parentId: mid.id });
-
       const tx = yield* s.call("create_transaction", {
         book,
         account: checking,
@@ -204,7 +189,6 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
         lines: [{ text: "Thing", lineTotal: 1000, productId: kind.id }],
         payments: [{ transactionId: tx.id }],
       });
-
       expect(receipt.status.applied).toBe(false);
       yield* s.call("delete_product", { book, id: mid.id });
       expect((yield* get(receipt.id)).status.applied).toBe(true);
@@ -251,7 +235,6 @@ describe("price changes skip free and discount lines", () => {
     yield* buy(dayBefore(30), "Shop", tea.id, 200);
     yield* buy(dayBefore(20), "Shop", tea.id, 0);
     yield* buy(dayBefore(10), "Shop", tea.id, 200);
-
     return tea;
   });
 
@@ -260,7 +243,6 @@ describe("price changes skip free and discount lines", () => {
     yield* buy(dayBefore(30), "Shop", soap.id, 300);
     yield* buy(dayBefore(20), "Shop", soap.id, 400);
     yield* buy(dayBefore(10), "Shop", soap.id, -50);
-
     return soap;
   });
 

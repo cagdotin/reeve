@@ -20,7 +20,6 @@ const siblingsOf = (categories: readonly ItemCategory[], { parentId }: ItemCateg
 const after = (categories: readonly ItemCategory[], category: ItemCategory, steps: number) => {
   const siblings = siblingsOf(categories, category);
   const index = siblings.findIndex(({ id }) => id === category.id);
-
   return siblings[index + steps];
 };
 
@@ -32,7 +31,6 @@ export const categoryMoves = (
   const parent = categories.find(({ id }) => id === parentId);
   const siblings = siblingsOf(categories, category);
   const above = siblings[siblings.findIndex(({ id }) => id === category.id) - 1];
-
   return {
     parent,
     above,

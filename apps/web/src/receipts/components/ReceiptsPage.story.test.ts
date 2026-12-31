@@ -22,7 +22,6 @@ describe("ReceiptsPage", () => {
   it.effect("says how many receipts auto-match linked and why others stayed", () =>
     Effect.gen(function* matches() {
       const story = yield* opened;
-
       story
         .send(ReceiptsPageMessage.ClickedAutoMatch())
         .expectExact(AutoMatch.make(writeTo(book, {})))
@@ -41,7 +40,6 @@ describe("ReceiptsPage", () => {
   it.effect("says why auto-match failed", () =>
     Effect.gen(function* refuses() {
       const story = yield* opened;
-
       story
         .send(ReceiptsPageMessage.ClickedAutoMatch())
         .fail(AutoMatch, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
@@ -53,7 +51,6 @@ describe("ReceiptsPage", () => {
     Effect.gen(function* narrows() {
       const story = yield* opened;
       const { limit } = story.model.list;
-
       story.send(ReceiptsPageMessage.ClickedMore()).keepPending("receipts");
       assert.isAbove(story.model.list.limit, limit);
       story.send(ReceiptsPageMessage.UpdatedQuery({ query: "milk" })).keepPending("receipts");

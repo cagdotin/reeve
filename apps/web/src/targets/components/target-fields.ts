@@ -56,7 +56,6 @@ interface CapOptions<M> {
 
 const capFields = <M>(h: Html.H<M>, { cap, context, label, onChange, scope }: CapOptions<M>) => {
   const start = startOf(context);
-
   return h.div
     .key("cap")
     .class(FIELDS)
@@ -136,7 +135,6 @@ const fixedFields = <M>(
 ) => {
   const { amount, every, unit } = cadenceOf(target);
   const start = startOf(context);
-
   return h.div.class(FIELDS).children(
     Numbered(h, {
       scope,
@@ -200,7 +198,6 @@ const REPEATS: readonly Option<"once" | "month" | "year">[] = [
 
 const saveByFields = <M>(h: Html.H<M>, { onChange, scope, target }: Fields<ByTarget, M>) => {
   const { repeat, spendFrom } = target;
-
   return h.div.class(FIELDS).children(
     h.div.class(GRID).children(
       Numbered(h, {
@@ -283,7 +280,6 @@ const adjustmentFields = <M>(
 ) => {
   const form = adjustmentForm(adjustment);
   const isPercent = form.unit === "percent";
-
   return h.div
     .key("adjustment")
     .class(FIELDS)
@@ -323,7 +319,6 @@ const scheduleFields = <M>(
   const bills = context.schedules.flatMap(({ completed, name }) =>
     completed && name !== target.schedule ? [] : [{ value: name, label: name }],
   );
-
   return h.div.class(FIELDS).children(
     bills.length === 0
       ? h.p
@@ -367,11 +362,9 @@ const percentageFields = <M>(
       group: "Income categories",
     })),
   ];
-
   const sources = known.some(({ value }) => value === target.of)
     ? known
     : [...known, { value: target.of, label: target.of }];
-
   return h.div.class(FIELDS).children(
     h.div.class(GRID).children(
       Numbered(h, {
@@ -403,7 +396,6 @@ const historyFields = <M>(
   { onChange, scope, target }: Fields<AverageTarget | CopyTarget, M>,
 ) => {
   const months = historyMonths(target);
-
   return ChoiceCards(h, {
     scope,
     label: "Based on",
@@ -451,7 +443,6 @@ const historyFields = <M>(
 
 export const TargetFields = <M>(h: Html.H<M>, fields: Fields<Target, M>) => {
   const { context, onChange, scope } = fields;
-
   return Match.value(fields.target).pipe(
     Match.discriminatorsExhaustive("type")({
       simple: (target) =>

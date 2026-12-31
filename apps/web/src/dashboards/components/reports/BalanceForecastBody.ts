@@ -22,7 +22,6 @@ const headline = <M>(
   { end, lines, start }: BalanceForecastReport,
 ) => {
   const range = rangeLabel(start, end);
-
   if (lines.some(({ name }) => name !== "")) {
     return h.div
       .class("min-h-0 shrink overflow-hidden")
@@ -31,10 +30,8 @@ const headline = <M>(
         SeriesSummary(h, { book, lines, compact: true }),
       );
   }
-
   const ending = lines[0]?.endingPoint ?? null;
   const lowest = lines[0]?.lowestPoint ?? null;
-
   return Headline(
     h,
     ending === null ? "—" : Money(h, book, { amount: ending.balance, class: PLAIN }),
@@ -69,7 +66,6 @@ export const BalanceForecastBody = Html.component({
   view: (h) => {
     const { book } = h.reads;
     const { settings, target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,

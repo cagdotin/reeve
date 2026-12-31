@@ -13,13 +13,10 @@ const receiptHref = (receipt: string) => AppRoute.Receipt.href({ params: { recei
 
 export const ReceiptMark = <M>(h: Html.H<M>, receipts: RowReceipts | undefined) => {
   const first = receipts?.receiptIds[0];
-
   if (receipts === undefined || first === undefined) {
     return h.span.class("w-5 shrink-0");
   }
-
   const label = receipts.applied ? "Receipt, applied" : "Receipt, not applied yet";
-
   return h.a
     .class(
       "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -41,7 +38,6 @@ export const ReceiptMenu = <M>(
   onAttach: M,
 ) => {
   const ids = receipts?.receiptIds ?? [];
-
   return RowMenu(h, {
     key: `receipts-${row.postingId}`,
     label: "Transaction actions",

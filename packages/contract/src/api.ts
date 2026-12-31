@@ -49,16 +49,13 @@ const nullAsEmpty = (field: Schema.Constraint): Schema.Constraint => {
   if (!isNullable(field.ast)) {
     return field;
   }
-
   const optional = field.ast.context?.isOptional === true;
-
   const inner =
     optional && "schema" in field && Schema.isSchema(field.schema) ? field.schema : field;
 
   // SAFETY: isNullable checked that the field is a union with null, and query fields are strings, so its encoded side is string | null.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a catalog field is typed Schema.Top, which cannot carry the string | null encoding isNullable checked.
   const value = inner as Schema.Codec<string | null, string | null>;
-
   const query = Schema.String.pipe(
     Schema.decodeTo(
       value,
@@ -68,7 +65,6 @@ const nullAsEmpty = (field: Schema.Constraint): Schema.Constraint => {
       }),
     ),
   ).annotate(field.ast.annotations ?? {});
-
   return optional ? Schema.optionalKey(query) : query;
 };
 
@@ -84,29 +80,23 @@ type MakeEndpoint = (name: string, path: string, options: EndpointOptions) => Ht
 
 const endpointOptions = (operation: Operation, inPath: readonly string[]): EndpointOptions => {
   const entries = Object.entries(operation.input.fields);
-
   const params = Object.fromEntries(
     entries
       .filter(([key]) => inPath.includes(key))
       .map(([key, field]) => [key, field.ast.context?.isOptional === true ? Schema.String : field]),
   );
-
   const rest = entries.filter(([key]) => !inPath.includes(key));
   const isGet = operation.http.method === "GET";
-
   const options: EndpointOptions = {
     success: Schema.isSchema(operation.success)
       ? operation.success
       : HttpApiSchema.StreamUint8Array(),
     error: wireErrorsOf(operation.error),
   };
-
   const withParams = inPath.length === 0 ? options : { ...options, params };
-
   if (rest.length === 0) {
     return withParams;
   }
-
   if (isGet) {
     return {
       ...withParams,
@@ -115,7 +105,6 @@ const endpointOptions = (operation: Operation, inPath: readonly string[]): Endpo
       ),
     };
   }
-
   return { ...withParams, payload: Schema.Struct(Object.fromEntries(rest)) };
 };
 
@@ -123,7 +112,6 @@ const operationEndpoint = (name: string, operation: Operation) => {
   // SAFETY: every catalog operation names an HTTP method and a `/`-rooted path, and endpointOptions builds the options make takes.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- make is generic in each endpoint's literal path and schemas, which a catalog walked at runtime cannot name.
   const make = HttpApiEndpoint.make(operation.http.method) as unknown as MakeEndpoint;
-
   return make(name, operation.http.path, endpointOptions(operation, pathParams(operation.http)));
 };
 
@@ -137,7 +125,6 @@ export const operationsGroup = <const Ops extends Record<string, Operation>>(
   const endpoints = Object.entries(operations).map(([name, operation]) =>
     operationEndpoint(name, operation),
   );
-
   if (!Arr.isArrayNonEmpty(endpoints)) {
     throw new RangeError("operationsGroup needs at least one operation");
   }

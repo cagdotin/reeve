@@ -43,7 +43,6 @@ export const GroupCard = Html.component({
     const { group, months, named } = h.props;
     const { afterNote, beforeNote } = groupActions(group, months);
     const hasNote = group.notes !== null && group.notes !== "";
-
     const nameTrigger = h.button
       .class(
         cn(

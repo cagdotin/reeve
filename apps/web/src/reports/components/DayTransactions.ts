@@ -38,7 +38,6 @@ export const DayTransactions = Html.component({
   update: ($) => $.emit(DayTransactionsEvents.Closed()),
   view: (h) => {
     const { book } = h.reads;
-
     return h.div.class("rounded-xl border").children(
       h.div
         .class("flex h-9 items-center border-b px-3 text-sm font-medium")

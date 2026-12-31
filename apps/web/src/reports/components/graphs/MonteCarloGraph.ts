@@ -47,17 +47,13 @@ export const MonteCarloGraph = <M>(h: Html.H<M>, options: MonteCarloGraphOptions
     scenario = "all",
     startAge,
   } = options;
-
   const color = seriesColor(0);
   const at = (level: Exclude<keyof Band, "year">) => bands.map((band) => band[level]);
-
   const single = () => {
     if (scenario === "all") {
       return null;
     }
-
     const { label, level } = SINGLE[scenario];
-
     return {
       label,
       values:
@@ -66,9 +62,7 @@ export const MonteCarloGraph = <M>(h: Html.H<M>, options: MonteCarloGraphOptions
           : bands.map((band) => band[level]),
     };
   };
-
   const chosen = single();
-
   const fan: readonly Series[] = [
     {
       kind: "range",
@@ -108,7 +102,6 @@ export const MonteCarloGraph = <M>(h: Html.H<M>, options: MonteCarloGraphOptions
     series: chosen === null ? fan : [{ kind: "area", key: scenario, color, fill: 0.08, ...chosen }],
     tooltip: (index) => {
       const band = bands[index];
-
       return band === undefined
         ? null
         : TooltipCard(h, {

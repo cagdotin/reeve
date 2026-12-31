@@ -32,7 +32,6 @@ export const RenameDialog = Html.component({
     UpdatedName: ($, { name }) => $.evolve({ name }),
     Submitted: ($) => {
       const name = $.model.name.trim();
-
       return name === ""
         ? $.model
         : $.run(

@@ -27,14 +27,11 @@ export const budgetTransactions = (
   if ((input.category === undefined) === (input.group === undefined)) {
     invalid("Give either a category or a group");
   }
-
   const [scope, id] =
     input.category === undefined
       ? [SCOPE.group, defined(input.group)]
       : [SCOPE.category, input.category];
-
   const month = monthToInt(input.month);
-
   const counted = CountedLine.all(
     book.client.prepare(
       `SELECT tid, sum(amount) AS amount FROM (
@@ -55,23 +52,17 @@ export const budgetTransactions = (
     id,
     month,
   );
-
   const amounts = new Map(counted.map((line) => [line.tid, line.amount]));
-
   const onBudget = new Set(
     AccountId.all(book.client.prepare("SELECT id FROM accounts WHERE on_budget = 1")).map(
       (account) => account.id,
     ),
   );
-
   const register = listRegister(book, { ids: [...amounts.keys()], limit: Number.MAX_SAFE_INTEGER });
   const sides = Map.groupBy(register.rows, (row) => row.transactionId);
-
   const rows = [...sides.values()].map((each) => {
     const row = each.find((side) => onBudget.has(side.accountId)) ?? defined(each[0]);
-
     return { counted: defined(amounts.get(row.transactionId)), row };
   });
-
   return { total: rows.reduce((sum, each) => sum + each.counted, 0), rows };
 };

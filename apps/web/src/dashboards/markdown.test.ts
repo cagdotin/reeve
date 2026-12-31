@@ -17,7 +17,6 @@ describe("spansOf", () => {
 
   it.prop("loses nothing of a text without marks", [Schema.String], ([raw]) => {
     const text = raw.replaceAll(/[*`]/gu, "");
-
     expect(
       spansOf(text)
         .map((span) => span.text)
@@ -51,7 +50,6 @@ describe("keyed", () => {
     [Schema.Array(Schema.String)],
     ([texts]) => {
       const keys = keyed(texts, (text) => text).map(({ key }) => key);
-
       expect(new Set(keys).size).toBe(texts.length);
     },
   );

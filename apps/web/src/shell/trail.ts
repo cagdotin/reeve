@@ -22,7 +22,6 @@ export type Trail = typeof TrailSchema.Type;
 
 const placesAfter = (places: Trail["places"], { href, path }: Visit): Trail["places"] => {
   const tab = destinationOf(path)?.tabs.find((each) => isTabAt(each, path));
-
   return tab?.resumes === true ? { ...places, [tab.to]: href } : places;
 };
 
@@ -47,7 +46,6 @@ export const tabHref = ({ places }: Trail, tab: Tab): string => places[tab.to] ?
 
 export const destinationHref = (trail: Trail, destination: Destination): string => {
   const [first] = destination.tabs;
-
   return first?.to === destination.to ? tabHref(trail, first) : destination.to;
 };
 

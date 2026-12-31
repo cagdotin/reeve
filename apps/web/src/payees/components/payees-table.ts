@@ -149,7 +149,6 @@ const menuOf = (payee: PayeeActivity, scope: string): readonly MenuGroup[] => [
 export const PayeeRow = <M>(h: Html.H<M>, options: PayeeRowOptions<M>) => {
   const { book, payee, scope, selected } = options;
   const summary = categorySummary(payee.categories);
-
   const picks = new Map([
     ["edit", options.onEdit],
     ["merge", options.onMerge],

@@ -16,10 +16,8 @@ export class FetchFromBank extends Command.Service<FetchFromBank>()("accounts/Fe
     Effect.gen(function* fetchFromBank() {
       const client = yield* ReeveClient;
       const toaster = yield* Toaster;
-
       return ({ account, book, force }) => {
         const id = `bank:${account}`;
-
         return toaster.close(retryToast(account)).pipe(
           Effect.andThen(
             client.operations.sync_bank_accounts({
@@ -34,7 +32,6 @@ export class FetchFromBank extends Command.Service<FetchFromBank>()("accounts/Fe
               if (result === undefined) {
                 return Effect.void;
               }
-
               if (result.status === "ok") {
                 return toaster.add({
                   id,

@@ -23,7 +23,6 @@ export const childrenOf = (value: XmlValue | undefined): readonly XmlValue[] => 
   if (value === undefined) {
     return [];
   }
-
   return isXmlList(value) ? value : [value];
 };
 
@@ -31,7 +30,6 @@ export const descendants = (value: XmlValue | null | undefined, name: string): X
   if (value === undefined || value === null || Predicate.isString(value)) {
     return [];
   }
-
   return Object.entries(value).flatMap(([key, inner]) => [
     ...(key === name ? childrenOf(inner) : []),
     ...descendants(inner, name),
@@ -48,20 +46,15 @@ export const parseXml = (text: string, options: ParserOptions): XmlValue | null 
   new Parser({ ...options, async: false }).parseString(text, (cause, root) => {
     answers.push({ cause, root });
   });
-
   const [first] = answers;
-
   if (first === undefined) {
     throw new Error("The XML parser did not finish");
   }
-
   if (first.cause !== null) {
     throw first.cause;
   }
-
   if (first.root !== null && !isXmlValue(first.root)) {
     throw new Error("The XML parser gave something other than elements and text");
   }
-
   return first.root;
 };

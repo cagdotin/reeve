@@ -38,7 +38,6 @@ export const ScopeMenu = Html.component({
       if (value === ADD_ACCOUNT) {
         return $.evolve({ adding: true });
       }
-
       return value === BANK_CONNECTIONS
         ? $.model
         : $.run(goToRoute(rescoped($.props.route, value)));
@@ -48,7 +47,6 @@ export const ScopeMenu = Html.component({
   view: (h, model) => {
     const accounts = AsyncResult.getOrElse(h.queries.accounts, () => []);
     const shown = shownAt(h.props.route);
-
     const links = AsyncResult.match(h.queries.banks, {
       onInitial: () => [],
       onFailure: () => [],

@@ -35,40 +35,31 @@ export const readingOrder = (layout: readonly Box[]) => layout.toSorted(byPositi
 
 export const placeBox = (layout: readonly Box[], moved: Box): readonly Box[] => {
   const placed: Box[] = [moved];
-
   for (const box of layout.filter((each) => each.id !== moved.id).toSorted(byPosition)) {
     let { y } = box;
-
     while (placed.some((other) => collides({ ...box, y }, other))) {
       y += 1;
     }
-
     placed.push({ ...box, y });
   }
-
   return compact(placed);
 };
 
 export const compact = (layout: readonly Box[]): readonly Box[] => {
   const done: Box[] = [];
-
   for (const box of layout.toSorted(byPosition)) {
     let { y } = box;
-
     while (y > 0 && !done.some((other) => collides({ ...box, y: y - 1 }, other))) {
       y -= 1;
     }
-
     done.push({ ...box, y });
   }
-
   return done;
 };
 
 export const changedBoxes = (before: readonly Box[], after: readonly Box[]) =>
   after.filter((box) => {
     const old = before.find((each) => each.id === box.id);
-
     return (
       old === undefined || old.x !== box.x || old.y !== box.y || old.w !== box.w || old.h !== box.h
     );
@@ -93,14 +84,11 @@ export const nudge = (
   min: Size,
 ): readonly Box[] => {
   const box = layout.find((each) => each.id === id);
-
   if (box === undefined) {
     return layout;
   }
-
   const { dx, dy } = STEPS[direction];
   const reach = Math.max(COLUMNS, ...layout.map((each) => each.y + each.h));
-
   for (let step = 1; step <= reach; step += 1) {
     const next: Box =
       kind === "move"
@@ -114,18 +102,14 @@ export const nudge = (
             w: Math.min(Math.max(box.w + dx * step, min.w), COLUMNS - box.x),
             h: Math.max(box.h + dy * step, min.h),
           };
-
     if (sameBox(next, box)) {
       return layout;
     }
-
     const placed = placeBox(layout, next);
-
     if (changedBoxes(layout, placed).length > 0) {
       return placed;
     }
   }
-
   return layout;
 };
 
@@ -138,11 +122,9 @@ export const swapWithNeighbour = (
   const index = order.findIndex((each) => each.id === id);
   const box = order[index];
   const other = order[index + (direction === "up" ? -1 : 1)];
-
   if (box === undefined || other === undefined) {
     return layout;
   }
-
   const to = (from: Box, place: Box): Box => ({
     ...from,
     x: Math.min(place.x, COLUMNS - from.w),

@@ -43,7 +43,6 @@ export const NotesButton = Html.component({
       const { draft } = $.model;
       const { id, note } = $.props;
       const closed = $.set({ open: false, draft: null }).emit(NotesButtonEvents.Closed());
-
       return draft === null || draft === (note ?? "")
         ? closed
         : closed.run(
@@ -66,11 +65,9 @@ export const NotesButton = Html.component({
     const open = model.open || opened === true;
     const hasNote = note !== null && note !== "";
     const look = { "aria-label": hasNote ? "Edit note" : "Add note", title: note ?? undefined };
-
     if (onlyMark === true && !hasNote && !open) {
       return h.span.attr("hidden", "");
     }
-
     return ControlledPopover(h, {
       key: "note",
       align: "start",

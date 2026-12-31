@@ -64,7 +64,6 @@ export const DeleteProductsDialog = Html.component({
     const { activity } = h.queries;
     const ids = products.map(({ id }) => id);
     const them = products.length === 1 ? "it" : "them";
-
     const consequences = AsyncResult.match(activity, {
       onInitial: () => [],
       onFailure: () => [],

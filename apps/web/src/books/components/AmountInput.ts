@@ -38,7 +38,6 @@ export const AmountInput = Html.component({
   update: {
     FocusedField: ($) => {
       const { value } = $.props;
-
       return $.set({ draft: value === 0 ? "" : money($.reads.book, value) }).run(
         HtmlCommand.Select.make({ ref: Field }).pipe(Command.asNoop),
       );
@@ -48,14 +47,11 @@ export const AmountInput = Html.component({
     PressedEscape: ($) => $.set({ draft: null }).run(blur),
     LeftField: ($) => {
       const { draft } = $.model;
-
       if (draft === null) {
         return $.model;
       }
-
       const amount = draft.trim() === "" ? 0 : parseMoney($.reads.book, draft);
       const left = $.set({ draft: null });
-
       return amount === null || amount === $.props.value
         ? left
         : left.emit(AmountInputEvents.Committed({ amount }));
@@ -65,7 +61,6 @@ export const AmountInput = Html.component({
     const { book } = h.reads;
     const { class: className, disabled, label, value, zeroAsBlank } = h.props;
     const blank = zeroAsBlank === true;
-
     return h.input
       .ref(Field)
       .class(
@@ -88,7 +83,6 @@ export const AmountInput = Html.component({
         if (key === "Enter") {
           return AmountInputMessage.PressedEnter();
         }
-
         return key === "Escape" ? AmountInputMessage.PressedEscape() : undefined;
       });
   },

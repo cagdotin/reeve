@@ -73,7 +73,6 @@ export const ProductsPageDefinition = Html.component({
       args: ({ model, reads }) => {
         const { compareTo } = model;
         const since = sinceOf(model.months);
-
         return inBook(reads.book, since === undefined ? { compareTo } : { since, compareTo });
       },
     },

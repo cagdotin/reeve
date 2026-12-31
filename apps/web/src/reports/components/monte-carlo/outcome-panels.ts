@@ -45,9 +45,7 @@ interface OutcomeOptions {
 
 export const OutcomePanel = <M>(h: Html.H<M>, { book, busy, report, startAge }: OutcomeOptions) => {
   const { depletion, standing, success, summary, typicalFailure } = outcomeText(report, startAge);
-
   const amount = (value: number) => Amount(h, book, Math.round(value), { class: LARGE });
-
   return Panel(h, cn("transition-opacity", busy && "opacity-60")).children(
     h.div
       .class("flex flex-wrap items-start gap-x-10 gap-y-4")
@@ -79,7 +77,6 @@ const QUIET = "text-sm text-muted-foreground";
 export const DepletionPanel = <M>(h: Html.H<M>, report: MonteCarloReport, startAge: number) => {
   const text = depletionText(report, startAge);
   const heading = h.h2.class("text-sm font-semibold").children("When did the pot run out?");
-
   return text === null
     ? Panel(h).children(
         heading,

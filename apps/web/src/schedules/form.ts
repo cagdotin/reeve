@@ -70,7 +70,6 @@ const endsOf = (amount: ScheduleAmount) =>
 
 const amountFields = (amount: ScheduleAmount, format: Opening["format"]) => {
   const { first, second } = endsOf(amount);
-
   return {
     amountText: format(Math.abs(first)),
     amountToText: format(Math.abs(second)),
@@ -148,7 +147,6 @@ export const magnitudesOf = (
   parse: Parse,
 ) => {
   const magnitude = parse(amountText);
-
   return { magnitude, magnitudeTo: amountOp === "isbetween" ? parse(amountToText) : magnitude };
 };
 
@@ -162,7 +160,6 @@ const endFields = ({ endDate, endMode, endOccurrences }: ScheduleFields) => {
   if (endMode === "after_n_occurrences") {
     return { endMode, endOccurrences: wholeNumber(endOccurrences) };
   }
-
   return endMode === "on_date" && endDate !== "" ? { endMode, endDate } : { endMode };
 };
 
@@ -174,15 +171,12 @@ const recurs = (fields: ScheduleFields) => ({
 
 export const refusalOf = (fields: ScheduleFields, parse: Parse): string | null => {
   const { magnitude, magnitudeTo } = magnitudesOf(fields, parse);
-
   if (magnitude === null || magnitudeTo === null) {
     return "The amount is not a number.";
   }
-
   if (fields.date === "") {
     return "The schedule needs a date.";
   }
-
   return fields.repeats && fields.endMode === "on_date" && fields.endDate === ""
     ? "The schedule needs the day it ends."
     : null;
@@ -192,14 +186,11 @@ const orNull = (text: string) => (text.trim() === "" ? null : text.trim());
 
 export const saveBody = (fields: ScheduleFields, parse: Parse) => {
   const { magnitude, magnitudeTo } = magnitudesOf(fields, parse);
-
   if (magnitude === null || magnitudeTo === null) {
     return null;
   }
-
   const sign = fields.outflow ? -1 : 1;
   const amount = { amount: sign * magnitude, amountOp: fields.amountOp };
-
   return {
     name: orNull(fields.name),
     payee: orNull(fields.payee),
@@ -222,14 +213,12 @@ export const previewOf = (fields: ScheduleFields) => {
   if (!fields.repeats || fields.date === "") {
     return null;
   }
-
   const recurring = {
     start: fields.date,
     frequency: fields.frequency,
     ...recurs(fields),
     count: PREVIEWED_DATES,
   };
-
   return fields.endMode === "on_date" && fields.endDate === ""
     ? recurring
     : { ...recurring, ...endFields(fields) };
@@ -237,7 +226,6 @@ export const previewOf = (fields: ScheduleFields) => {
 
 export const monthlyCost = (fields: ScheduleFields, parse: Parse): number | null => {
   const { magnitude, magnitudeTo } = magnitudesOf(fields, parse);
-
   if (
     fields.frequency === "monthly" ||
     fields.date === "" ||
@@ -246,22 +234,18 @@ export const monthlyCost = (fields: ScheduleFields, parse: Parse): number | null
   ) {
     return null;
   }
-
   const middle = Math.round((magnitude + magnitudeTo) / 2);
-
   const times = timesPerYear({
     frequency: fields.frequency,
     interval: intervalOf(fields),
     start: fields.date,
   });
-
   return Math.round((middle * times) / 12);
 };
 
 export const ordinal = (value: number): string => {
   const tens = value % 100;
   const teens = tens >= 11 && tens <= 13;
-
   return `${value}${teens ? "th" : (["th", "st", "nd", "rd"][value % 10] ?? "th")}`;
 };
 

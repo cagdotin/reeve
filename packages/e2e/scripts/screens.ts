@@ -30,7 +30,6 @@ const shootViewport = Effect.fn("Screens.shootViewport")(function* shootOneViewp
   width: number,
 ) {
   const path = yield* Path.Path;
-
   const context = yield* Effect.acquireRelease(
     Effect.promise(() =>
       browser.newContext({
@@ -41,7 +40,6 @@ const shootViewport = Effect.fn("Screens.shootViewport")(function* shootOneViewp
     ),
     (opened) => Effect.promise(() => opened.close()),
   );
-
   const page = yield* Effect.promise(() => context.newPage());
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => {
@@ -54,7 +52,6 @@ const shootViewport = Effect.fn("Screens.shootViewport")(function* shootOneViewp
       yield* Effect.promise(() => page.goto(`${shot.url}${address}`));
       yield* Effect.promise(() => page.waitForLoadState("networkidle")).pipe(Effect.ignore);
       yield* Effect.sleep(shot.settle);
-
       const sideways = yield* Effect.promise(() =>
         page.evaluate(
           () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -67,11 +64,9 @@ const shootViewport = Effect.fn("Screens.shootViewport")(function* shootOneViewp
           fullPage: shot.full,
         }),
       );
-
       yield* Effect.forEach(pageErrors.splice(0), (pageError) => Effect.logError(pageError), {
         discard: true,
       });
-
       return sideways ? [`${address} at ${width}`] : [];
     }),
   ).pipe(
@@ -106,11 +101,9 @@ const readOptions = Effect.fn("Screens.readOptions")(function* readScreensOption
       full: { type: "boolean", default: false },
     },
   });
-
   if (values.url === undefined || values.out === undefined) {
     return yield* new ScreensUsage({ argv });
   }
-
   return { ...values, url: values.url, out: values.out, paths: positionals };
 });
 
@@ -119,7 +112,6 @@ const shootScreens = Effect.fn("Screens.run")(function* shootAllScreens(argv: re
   const fs = yield* FileSystem.FileSystem;
   yield* fs.makeDirectory(options.out, { recursive: true });
   const executablePath = yield* browserPath();
-
   const browser = yield* Effect.acquireRelease(
     Effect.promise(() => chromium.launch({ executablePath, headless: true })),
     (launched) => Effect.promise(() => launched.close()),
@@ -132,7 +124,6 @@ const shootScreens = Effect.fn("Screens.run")(function* shootAllScreens(argv: re
     full: options.full,
     paths: options.paths.length > 0 ? options.paths : ["/"],
   };
-
   const widths = options.widths.split(",").map(Number);
   const themes = options.themes.split(",").filter(isTheme);
 
@@ -141,13 +132,10 @@ const shootScreens = Effect.fn("Screens.run")(function* shootAllScreens(argv: re
     themes.flatMap((theme) => widths.map((width) => ({ theme, width }))),
     ({ theme, width }) => shootViewport(browser, shot, theme, width),
   );
-
   const sideways = overflow.flat();
-
   if (sideways.length > 0) {
     yield* Console.log(`scrolls sideways: ${sideways.join(", ")}`);
   }
-
   yield* Console.log("done");
 }, Effect.scoped);
 

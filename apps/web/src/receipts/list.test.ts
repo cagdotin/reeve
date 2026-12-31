@@ -112,11 +112,9 @@ describe("narrowing the list", () => {
     fc.assert(
       fc.property(fc.array(fc.constantFrom(...steps), { minLength: 1 }), (picked) => {
         let list: ReceiptList = { ...base, limit: 200 };
-
         for (const step of picked) {
           list = step(list);
         }
-
         expect(list.limit).toBe(PAGE_SIZE);
       }),
     );

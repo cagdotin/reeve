@@ -32,7 +32,6 @@ export const LatestTransactions = Html.component({
   update: { ClickedRetry: ($) => $.run(RefreshBook.make()) },
   view: (h) => {
     const { book } = h.reads;
-
     return WidgetResult(h, {
       result: h.queries.latest,
       target: h.props.target,

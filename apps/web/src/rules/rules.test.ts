@@ -142,7 +142,6 @@ describe("attention", () => {
         2,
       ),
     );
-
     const byId = new Map(items.map((item) => [item.id, item]));
     expect(byId.get("conflict")?.count).toBe(2);
     expect(byId.get("duplicate")?.count).toBe(1);
@@ -155,7 +154,6 @@ describe("attention", () => {
 
   it("explains a rule's problems plainly", () => {
     expect(problemsOf(rule("a"), names)).toEqual([]);
-
     const problems = problemsOf(
       rule("a", {
         categorized: 5,
@@ -174,7 +172,6 @@ describe("attention", () => {
       }),
       names,
     );
-
     expect(problems.join(" ")).toContain("sets a different category");
     expect(problems.join(" ")).toContain("only 1 of its 5");
     expect(problems.join(" ")).toContain("Old stuff, which is hidden");
@@ -194,7 +191,6 @@ describe("filters and search", () => {
       },
       names,
     );
-
     const status = groups.find((group) => group.id === "status")?.options;
     expect(status?.map(({ value, count }) => [value, count])).toEqual([
       ["duplicate", 1],
@@ -251,14 +247,11 @@ describe("sorting", () => {
       actions: [{ op: "set", field: "category", value: "bills" }],
     }),
   ];
-
   const ids = (sort: Parameters<typeof sortRules>[1]) =>
     sortRules(rows, sort, names, format).map((each) => each.id);
-
   it("starts in run order", () => {
     expect(ids(DEFAULT_SORT)).toEqual(["b", "a", "c"]);
   });
-
   it("puts rules that never matched last in either direction", () => {
     expect(ids({ key: "last", descending: true })).toEqual(["c", "a", "b"]);
     expect(ids({ key: "last", descending: false })).toEqual(["a", "c", "b"]);
@@ -309,7 +302,6 @@ describe("drafts", () => {
         ],
       }),
     );
-
     expect(copy.id).toBeUndefined();
     expect(copy.stage).toBe("post");
     expect(copy.actions).toEqual([{ op: "set", field: "notes", value: "x" }]);
@@ -327,7 +319,6 @@ describe("drafts", () => {
       { field: "notes", op: "contains", value: "x" },
       { field: "amount", op: "lt", value: 0 },
     ] as const;
-
     const locked = scheduleConditions(conditions);
     expect(locked.size).toBe(4);
     expect(locked.has(conditions[4])).toBe(false);
@@ -346,7 +337,6 @@ describe("drafts", () => {
       { field: "amount", op: "lt", value: 0 },
       { field: "notes", op: "contains", value: "shop" },
     ] as const;
-
     expect(ruleWithConditions([other], { conditions: same, conditionsOp: "and" })?.id).toBe(
       "other",
     );
@@ -360,18 +350,15 @@ describe("drafts", () => {
 
 describe("finding a rule with the same conditions", () => {
   const Notes = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMinLength(1)));
-
   it.prop("does not mind their order", [Notes, Schema.Literals(["and", "or"])], ([texts, op]) => {
     const other = rule("other", { conditions: said(texts), conditionsOp: op });
     const wanted = { conditions: said(texts.toReversed()), conditionsOp: op };
-
     expect(ruleWithConditions([other], wanted)?.id).toBe("other");
   });
 
   it.prop("tells one more condition apart", [Notes, Schema.String], ([texts, extra]) => {
     const other = rule("other", { conditions: said(texts) });
     const wanted = { conditions: said([...texts, extra]), conditionsOp: "and" } as const;
-
     expect(ruleWithConditions([other], wanted)).toBeUndefined();
   });
 });
@@ -379,7 +366,6 @@ describe("finding a rule with the same conditions", () => {
 describe("a rule's reach", () => {
   const onChecking = { field: "account", op: "is", value: "checking" } as const;
   const noted = { field: "notes", op: "contains", value: "x" } as const;
-
   it("names the accounts that limit it, and no or limits it unless every condition is one", () => {
     expect(reachText({ conditions: [onChecking, noted], conditionsOp: "and" }, names, format)).toBe(
       "Applies only where account is Checking.",
@@ -399,7 +385,6 @@ describe("the month bars", () => {
     [Schema.Array(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 900 }))))],
     ([counts]) => {
       const heights = barHeights(counts, 20);
-
       expect(heights.every((height) => height >= 1 && height <= 20)).toBe(true);
       expect(heights.every((height, index) => counts[index] === 0 || height >= 2)).toBe(true);
     },

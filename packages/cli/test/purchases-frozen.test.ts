@@ -17,7 +17,6 @@ const tagOf = Effect.fnUntraced(function* tagOf(
   answer: Effect.Success<ReturnType<Served["Service"]["send"]>>,
 ) {
   const { _tag } = yield* Schema.decodeUnknownEffect(FailureBody)(yield* answer.json);
-
   return _tag;
 });
 
@@ -25,7 +24,6 @@ const runCli = Effect.fnUntraced(function* runCli(args: readonly string[]) {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const { home } = yield* Served;
-
   const handle = yield* spawner.spawn(
     ChildProcess.make(
       process.execPath,
@@ -42,7 +40,6 @@ const runCli = Effect.fnUntraced(function* runCli(args: readonly string[]) {
     ],
     { concurrency: "unbounded" },
   );
-
   return { stdout, stderr, status };
 }, Effect.scoped);
 
@@ -50,11 +47,9 @@ describe("purchases is frozen in the normal build", () => {
   it("is source-controlled off, with no public operations or automation setting", () => {
     expect(FEATURES.purchases).toBe(false);
     const operations = availableCatalog();
-
     for (const name of Object.keys(receipts)) {
       expect(operations).not.toHaveProperty(name);
     }
-
     expect(operations).toHaveProperty("update_book");
     expect(operations.update_book?.input.fields).not.toHaveProperty("autoApplyReceipts");
     expect(SKILL).not.toMatch(/create_receipt|create_product|item_spending|autoApplyReceipts/u);
@@ -68,11 +63,9 @@ describe("purchases is frozen in the normal build", () => {
         const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-no-purchases-" });
         const connection = yield* connect({ home: scratch });
         expect(connection.operations).not.toHaveProperty("create_receipt");
-
         const failure = yield* connection
           .run("create_receipt", receiptInput)
           .pipe(Effect.asVoid, Effect.flip);
-
         expect(failure._tag).toBe("InvalidRequest");
         expect(yield* fs.readDirectory(scratch)).toEqual([]);
       }).pipe(Effect.provide(NodeServices.layer)),
@@ -83,13 +76,10 @@ describe("purchases is frozen in the normal build", () => {
       Effect.gen(function* openApiWithoutPurchases() {
         const { send } = yield* Served;
         const response = yield* send("GET", "/api/openapi.json");
-
         const document = yield* Schema.decodeUnknownEffect(
           Schema.Struct({ paths: Schema.Record(Schema.String, Schema.Json) }),
         )(yield* response.json);
-
         expect(yield* response.text).not.toMatch(/receipt-photos/u);
-
         for (const operation of Object.values(receipts)) {
           expect(document.paths).not.toHaveProperty([
             `/api${operation.http.path.replaceAll(/:(?<key>\w+)/gu, "{$<key>}")}`,
@@ -103,22 +93,18 @@ describe("purchases is frozen in the normal build", () => {
       () =>
         Effect.gen(function* frozenRoutes() {
           const { send } = yield* Served;
-
           for (const { http } of Object.values(receipts)) {
             const path = http.path.replaceAll(/:(?<key>\w+)/gu, (_, key: string) =>
               key === "book" ? "~" : "missing",
             );
-
             const response = yield* send(
               http.method,
               `/api${path}`,
               http.method === "GET" ? {} : { body: {} },
             );
-
             expect({ path, status: response.status }).toEqual({ path, status: 404 });
             expect(yield* tagOf(response)).toBe("RouteNotFound");
           }
-
           const response = yield* send("GET", "/api/books/~/receipt-photos/missing/file");
           expect(response.status).toBe(404);
           expect(yield* tagOf(response)).toBe("RouteNotFound");
@@ -128,11 +114,9 @@ describe("purchases is frozen in the normal build", () => {
     served.effect("rejects the old automation input rather than silently dropping it", () =>
       Effect.gen(function* oldAutomationInput() {
         const { send } = yield* Served;
-
         const response = yield* send("PATCH", "/api/books/~", {
           body: { autoApplyReceipts: true },
         });
-
         expect(response.status).toBe(400);
         expect(yield* tagOf(response)).toBe("InvalidRequest");
       }),
@@ -143,20 +127,16 @@ describe("purchases is frozen in the normal build", () => {
         const { initialized, call } = yield* mcpSession;
         expect(initialized.result?.instructions).toContain("create_transaction");
         expect(initialized.result?.instructions).not.toContain("create_receipt");
-
         const listed = yield* call("tools/list", {});
         const names = listed.result?.tools?.map((tool) => tool.name);
         expect(names).toContain("create_transaction");
-
         for (const name of Object.keys(receipts)) {
           expect(names).not.toContain(name);
         }
-
         const called = yield* call("tools/call", {
           name: "create_receipt",
           arguments: receiptInput,
         });
-
         expect(called.error).toBeDefined();
       }),
     );

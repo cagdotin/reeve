@@ -31,14 +31,12 @@ export const MonteCarloBody = Html.component({
   view: (h) => {
     const { book } = h.reads;
     const { target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,
       onRetry: RetryMessage.ClickedRetry(),
       children: (report) => {
         const { currentAge = 60 } = report.config;
-
         return [
           Headline(
             h,

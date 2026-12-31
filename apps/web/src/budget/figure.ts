@@ -43,7 +43,6 @@ const scopeWords = ({ categories, kind, name }: BudgetFigure): string => {
   if (kind === "group") {
     return `the ${name} group`;
   }
-
   return categories.length > 1 ? `${name} and its subcategories` : name;
 };
 

@@ -107,13 +107,10 @@ export const seriesRows = (
 ): readonly TooltipRow[] =>
   series.flatMap((each) => {
     const value = each.kind === "range" ? null : (each.values[index] ?? null);
-
     if (value === null) {
       return [];
     }
-
     const below = each.kind === "line" && value < 0 ? each.belowZero : undefined;
-
     return [
       { key: each.key, label: each.label, text: format(value), color: below ?? each.color, mark },
     ];

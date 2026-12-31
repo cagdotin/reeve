@@ -5,27 +5,19 @@ import type { BookInput, Scratch } from "./helpers.ts";
 
 describe("After a rename, merge or rename rule, today's category rules fill in uncategorized transactions; pending_rule_categories and apply_rule_categories do the same on request (docs/rules/rules-and-payees.md).", () => {
   let s: Scratch;
-
   let book: string;
-
   let checking: string;
-
   let food: string;
-
   let general: string;
-
   let spar: string;
-
   beforeEach(() =>
     Effect.gen(function* setUp() {
       s = yield* scratch;
       book = (yield* s.call("create_book", { name: "Test" })).id;
       checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
       const groups = yield* s.call("list_categories", { book });
-
       const named = (name: string) =>
         present(present(groups[0]).categories.find((c) => c.name === name)).id;
-
       food = named("Food");
       general = named("General");
       spar = (yield* s.call("create_payee", { book, name: "Spar" })).id;
@@ -45,11 +37,9 @@ describe("After a rename, merge or rename rule, today's category rules fill in u
     const tx = yield* call("get_transaction", { id });
     const other = tx.postings.find((p) => p.accountId !== checking);
     const groups = yield* call("list_categories");
-
     const known = groups
       .flatMap((g) => g.categories)
       .some((c) => c.id === present(other).accountId);
-
     return known ? present(other).accountId : null;
   });
 
@@ -62,14 +52,11 @@ describe("After a rename, merge or rename rule, today's category rules fill in u
       rows: [{ date: "2026-11-10", amount, payee: "Spar Dankt 4802", importedId }],
     });
     const page = yield* call("list_transactions", { account: checking });
-
     return present(page.rows.find((row) => row.amount === amount)).transactionId;
   });
-
   const payeeId = Effect.fnUntraced(function* payeeId(name: string) {
     return present((yield* call("list_payees")).find((p) => p.name === name)).id;
   });
-
   describe("following a payee rename", () => {
     it.effect("categorizes a renamed payee's uncategorized transactions by its rules", () =>
       Effect.gen(function* categorizesARenamedPayeeSUncategorized() {
@@ -112,12 +99,10 @@ describe("After a rename, merge or rename rule, today's category rules fill in u
         const id = yield* imported("a");
         const byHand = yield* imported("b", -500);
         yield* call("update_transaction", { id: byHand, account: checking, category: general });
-
         const rule = yield* call("create_payee_rename_rule", {
           fromNames: ["Spar Dankt 4802"],
           to: spar,
         });
-
         expect(rule.categorized).toEqual([id]);
         expect(yield* categoryOf(id), "the category rule holds once renamed").toBe(food);
         expect(yield* categoryOf(byHand), "a category set by hand stays").toBe(general);
@@ -134,12 +119,10 @@ describe("After a rename, merge or rename rule, today's category rules fill in u
     it.effect("categorizes what the rule renames", () =>
       Effect.gen(function* categorizesWhatTheRuleRenames() {
         const id = yield* imported("a");
-
         const applied = yield* call("apply_rules", {
           ids: [id],
           actions: [{ op: "set", field: "payee", value: spar }],
         });
-
         expect(applied.updated.map((tx) => tx.id)).toEqual([id]);
         expect((yield* call("get_transaction", { id })).payee).toBe("Spar");
         expect(yield* categoryOf(id), "the renamed payee's category rule holds").toBe(food);
@@ -158,19 +141,16 @@ describe("After a rename, merge or rename rule, today's category rules fill in u
           yield* call("update_transaction", { id: byHand, account: checking, category: general });
           yield* call("update_transactions", { ids: [one, two, byHand], payee: "Spar" });
           expect(yield* categoryOf(one), "a bulk payee edit does not run rules").toBe(null);
-
           const pending = yield* call("pending_rule_categories", { account: checking });
           expect(pending.transactions.map((each) => each.id).toSorted()).toEqual(
             [one, two].toSorted(),
           );
           expect(pending.transactions.every((each) => each.category === food)).toBe(true);
-
           const applied = yield* call("apply_rule_categories", { account: checking });
           expect(applied.categorized.toSorted()).toEqual([one, two].toSorted());
           expect(yield* categoryOf(one)).toBe(food);
           expect(yield* categoryOf(byHand)).toBe(general);
           expect((yield* call("pending_rule_categories", {})).transactions).toEqual([]);
-
           expect((yield* call("undo")).done).toBe(true);
           expect(yield* categoryOf(one)).toBe(null);
           expect(yield* categoryOf(two), "applying is one undo step").toBe(null);

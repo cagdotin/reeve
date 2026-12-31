@@ -40,12 +40,9 @@ describe("the categories to choose from", () => {
 
 describe("the category dialog", () => {
   const creating = CategoryRequestSchema.CreatingCategory({ group: null, parent: null });
-
   const typed = { name: " Bike ", description: "Repairs", groupId: "usual", transfer: null };
-
   it("names what it is about", () => {
     const under = CategoryRequestSchema.CreatingCategory({ group: usual, parent: food });
-
     expect(wordsFor(creating).title).toBe("New category");
     expect(wordsFor(under).title).toBe("New subcategory of food");
     expect(wordsFor(CategoryRequestSchema.EditingGroup({ group: usual })).title).toBe("Edit usual");
@@ -53,7 +50,6 @@ describe("the category dialog", () => {
 
   it("asks for a group only when the request has none, starting on the first expense group", () => {
     const inGroup = CategoryRequestSchema.CreatingCategory({ group: usual, parent: null });
-
     expect(choosesGroup(creating)).toBe(true);
     expect(choosesGroup(inGroup)).toBe(false);
     expect(draftFor(creating, [income, usual]).groupId).toBe("usual");
@@ -61,7 +57,6 @@ describe("the category dialog", () => {
 
   it("creates in the group chosen, or under the parent alone", () => {
     const under = CategoryRequestSchema.CreatingCategory({ group: usual, parent: food });
-
     expect(planCategory(creating, typed)).toStrictEqual({
       kind: "create-category",
       name: "Bike",
@@ -78,12 +73,10 @@ describe("the category dialog", () => {
 
   it("moves what a deleted category holds within its own section, never to itself", () => {
     const deleting = CategoryRequestSchema.DeletingCategory({ category: food, group: usual });
-
     const deletingIncome = CategoryRequestSchema.DeletingCategory({
       category: category("salary", "income"),
       group: income,
     });
-
     expect(valuesOf(transferTargets(deleting, groups))).toStrictEqual(["snacks", "rainy"]);
     expect(valuesOf(transferTargets(deletingIncome, groups))).toStrictEqual([]);
     expect(
@@ -105,7 +98,6 @@ const rule = (values: readonly string[], set: string) => ({
 describe("the rules that name a category", () => {
   it("count once each, in a condition or an action", () => {
     const rules = [rule(["food", "fun"], "food"), rule([], "fun")];
-
     expect(categoryRuleCount(rules, "food")).toBe(1);
     expect(categoryRuleCount(rules, "fun")).toBe(2);
     expect(categoryRuleCount(rules, "rent")).toBe(0);
@@ -117,7 +109,6 @@ describe("the rules that name a category", () => {
       { conditions: [{ field: "category_group", op: "is", value: "usual" }], actions: [] } as const,
       rule([], "rainy"),
     ];
-
     expect(groupRuleCount(rules, usual)).toBe(2);
     expect([0, 1, 2].map(rulesLine)).toStrictEqual(["No rules", "1 rule", "2 rules"]);
   });
@@ -126,7 +117,6 @@ describe("the rules that name a category", () => {
 describe("scrolling while a row is dragged", () => {
   it("starts in the outer fifths, faster nearer the edge, and rests in the middle", () => {
     const edges = { top: 0, bottom: 500 };
-
     expect(scrollStep(edges, 250)).toBe(0);
     expect(scrollStep(edges, 50)).toBe(-12);
     expect(scrollStep(edges, 490)).toBeGreaterThan(scrollStep(edges, 410));

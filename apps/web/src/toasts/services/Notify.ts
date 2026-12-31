@@ -19,10 +19,8 @@ export class Notify extends Command.Service<Notify>()("toasts/Notify", {
   static readonly layer = this.toLayer(
     Effect.gen(function* notifyLayer() {
       const toaster = yield* Toaster;
-
       return Effect.fnUntraced(function* notify({ description, title, type }) {
         const id = `toast-${yield* Random.nextInt}`;
-
         yield* toaster.add({ id, title, type, description });
       });
     }),

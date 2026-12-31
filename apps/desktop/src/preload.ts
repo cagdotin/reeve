@@ -12,9 +12,7 @@ contextBridge.exposeInMainWorld("reeve", {
     const handler = (_event: IpcRendererEvent, fullScreen: boolean) => {
       listener(fullScreen);
     };
-
     ipcRenderer.on("reeve:full-screen", handler);
-
     return () => {
       ipcRenderer.removeListener("reeve:full-screen", handler);
     };

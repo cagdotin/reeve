@@ -35,7 +35,6 @@ const nonEmpty = (source: Readonly<Record<string, readonly string[] | undefined>
   Object.fromEntries(
     FILTERS.flatMap((key) => {
       const values = source[key];
-
       return values === undefined || values.length === 0 ? [] : [[key, values]];
     }),
   );
@@ -94,53 +93,41 @@ export const registerInput = ({
 }: RegisterQuestion): RegisterInput => {
   const input: RegisterInput = scopeOf(param);
   const status = chosen(filters, "status")?.filter(isStatus);
-
   if (query.trim() !== "") {
     input.query = query.trim();
   }
-
   for (const key of ["accounts", "categories", "payees"] as const) {
     const values = chosen(filters, key);
-
     if (values !== undefined) {
       input[key] = values;
     }
   }
-
   if (status !== undefined) {
     input.status = status;
   }
-
   if (month !== undefined) {
     Object.assign(input, monthDays(month));
   }
-
   if (check === "uncategorized") {
     input.uncategorized = true;
   }
-
   if (check === "stale") {
     const staleTo = addDays(today, -(STALE_DAYS + 1));
-
     input.status = ["uncleared"];
     input.to = input.to !== undefined && input.to < staleTo ? input.to : staleTo;
   }
-
   return input;
 };
 
 export const summedAccounts = (param: string, accounts: readonly Account[]): readonly Account[] => {
   const only = accountAt(param);
-
   if (only !== null) {
     return accounts.filter(({ id }) => id === only);
   }
-
   return accounts.filter(({ closed, onBudget }) => {
     if (closed) {
       return false;
     }
-
     return param === "budgeted" ? onBudget : param !== "offbudget" || !onBudget;
   });
 };
@@ -175,6 +162,5 @@ export const emptyWords = (param: string, filtered: boolean): string => {
   if (filtered) {
     return "No transaction matches.";
   }
-
   return param === UNCATEGORIZED ? "Nothing to categorize." : "No transactions.";
 };

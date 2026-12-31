@@ -24,7 +24,6 @@ export const arrivalAt = (
     index,
     pushed: action === "push",
   };
-
   return { visit, popped: action === "pop" };
 };
 
@@ -36,6 +35,5 @@ export const scrollPlace = (route: AppRouteValue): string => {
   if (isRegister(route)) {
     return "/accounts";
   }
-
   return isHome(route) ? `/?${route.search.dashboard ?? ""}` : pathOf(route);
 };

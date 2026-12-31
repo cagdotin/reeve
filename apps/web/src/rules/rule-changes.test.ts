@@ -6,7 +6,6 @@ const format = (amount: number) => (amount / 100).toFixed(2);
 describe("what a rule changed", () => {
   it("reads from and to, with money and marks in words", () => {
     const holds = true;
-
     expect(changeText({ field: "category", from: null, to: "Food", holds }, format)).toBe(
       "Category: none → Food",
     );

@@ -50,9 +50,7 @@ describe("a tracking book", () => {
         (entries, budgets, opening) =>
           Effect.gen(function* savedInAMonthIsWhat() {
             const world = yield* openWorld;
-
             yield* world.call("update_book", { budgetType: "tracking" });
-
             const make = Effect.fnUntraced(function* make(
               name: string,
               onBudget: boolean,
@@ -65,23 +63,18 @@ describe("a tracking book", () => {
                 date: "2026-05-01",
               })).id;
             });
-
             const checking = yield* make("Checking", true, opening);
             const card = yield* make("Card", true, 0);
             const savings = yield* make("Savings", false, 5000);
             const brokerage = yield* make("Brokerage", false, 0);
             const groups = yield* world.call("list_categories");
-
             const inGroups = (income: boolean) =>
               groups
                 .filter((group) => group.isIncome === income)
                 .flatMap((group) => group.categories.map((each) => each.id));
-
             const [expenses, incomes] = [inGroups(false), inGroups(true)];
-
             for (const each of entries) {
               const base = { date: each.day, account: checking, amount: each.amount };
-
               const lines = {
                 category: { category: of(expenses, each.category) },
                 income: { category: of(incomes, each.category) },
@@ -95,7 +88,6 @@ describe("a tracking book", () => {
                 intoBudget: { account: savings, transferAccount: checking },
                 offBudgetOnly: { account: savings, transferAccount: brokerage },
               }[each.kind];
-
               yield* world.call("create_transaction", { ...base, ...lines });
             }
 
@@ -109,7 +101,6 @@ describe("a tracking book", () => {
 
             for (const month of ["2026-05", THIS_MONTH]) {
               const budget = yield* world.call("get_budget", { month });
-
               const [gains] = world.db.all<{ gained: number | null }>(
                 `SELECT sum(p.amount) AS gained
                    FROM postings p JOIN transactions t ON t.id = p.transaction_id
@@ -125,7 +116,6 @@ describe("a tracking book", () => {
                    WHERE a.system = 'uncategorized'
                      AND t.date / 100 = ${Number(month.replace("-", ""))}`,
               );
-
               const summary = trackingOf(budget.months[0]);
               expect([month, summary.saved + (present(waiting).uncategorized ?? 0)]).toEqual([
                 month,

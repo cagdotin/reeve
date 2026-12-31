@@ -34,7 +34,6 @@ export type Tally = Map<string, { ok: number; refused: number; reasons: Map<stri
 const count = (tally: Tally, op: string) => {
   const entry = tally.get(op) ?? { ok: 0, refused: 0, reasons: new Map() };
   tally.set(op, entry);
-
   return entry;
 };
 
@@ -89,11 +88,9 @@ const reverse = Effect.fnUntraced(function* reverse(
   what: string,
 ) {
   const { done } = yield* world.call(op);
-
   if (!done) {
     throw new RuleBroken({ rule: "Rule 6: undo and redo", detail: `${op} found nothing ${what}` });
   }
-
   restored(expected, world.dump(), `${op} ${what}`);
 });
 
@@ -106,7 +103,6 @@ const walk = Effect.fnUntraced(function* walk(
   const now = present(timeline.states[timeline.at]);
   const target = op === "undo" ? timeline.at - 1 : timeline.at + 1;
   const expected = timeline.states[target];
-
   if (!done) {
     if (expected !== undefined) {
       throw new RuleBroken({
@@ -114,9 +110,7 @@ const walk = Effect.fnUntraced(function* walk(
         detail: `${op} did nothing with a step to reverse`,
       });
     }
-
     restored(now.dump, world.dump(), `${op} with nothing to reverse`);
-
     return;
   }
 
@@ -126,7 +120,6 @@ const walk = Effect.fnUntraced(function* walk(
       detail: `${op} reversed a step no write recorded`,
     });
   }
-
   restored(expected.dump, world.dump(), `${op} to state ${target}`);
   const opposite = op === "undo" ? "redo" : "undo";
   yield* reverse(world, opposite, now.dump, `after the ${op}`);
@@ -147,26 +140,19 @@ const afterWrite = Effect.fnUntraced(function* afterWrite(
   reconciledPostingsStay(before.reconciled, after.reconciled, write);
   clearedMarksStay(before.postings, after.postings, before.rules, write);
   transferCategoriesStay(before.postings, after.postings, before.rules, write);
-
   if (created !== null) {
     pickedCategoryStays(world, write, created);
   }
-
   onlyLearningRewritesRules(before.rules, after.rules, op);
-
   if (op === "merge_transactions") {
     mergeKeepsBothCopies(before.postings, after.postings, write);
   }
-
   yield* rolloverAsSaid(world, after.rollover);
   const recorded = world.latestUndoStep() !== stepBefore;
-
   if (!recorded) {
     restored(before.dump, after.dump, `${op} recorded no undo step`);
-
     return;
   }
-
   timeline.states.length = timeline.at + 1;
   yield* reverse(world, "undo", before.dump, `of ${op}`);
   yield* reverse(world, "redo", after.dump, `of ${op}`);
@@ -192,43 +178,33 @@ const runStep = Effect.fnUntraced(function* runStep(
   const stepBefore = world.latestUndoStep();
   const outcome = yield* attempt(world, step.op, input);
   const counts = count(tally, step.op);
-
   if (!outcome.ok) {
     counts.refused += 1;
     const reason = outcome.why.replaceAll(/[0-9a-f-]{36}|-?\d+/gu, "#");
     counts.reasons.set(reason, (counts.reasons.get(reason) ?? 0) + 1);
     refusalChangedNothing(whole, world.fullDump(), step.op, outcome.why);
     yield* noRuleRefuses(world, step.op, input, outcome.why);
-
     return `${step.op} refused: ${outcome.why}`;
   }
-
   counts.ok += 1;
-
   if (step.made !== undefined) {
     const { value } = outcome;
-
     for (const made of madeRows(Array.isArray(value) ? value : [value])) {
       step.made(made, pools);
     }
   }
-
   if (refreshTransactionsAfter.has(step.op)) {
     yield* allTransactions(context);
   }
-
   if (step.op === "undo" || step.op === "redo") {
     const { done } = decodeDone(outcome.value);
     yield* walk(world, timeline, step.op, done);
     yield* checkInvariants(world);
-
     return `${step.op} ${done}`;
   }
-
   yield* checkInvariants(world);
   const created = step.op === "create_transaction" ? decodeTransaction(outcome.value) : null;
   yield* afterWrite(world, timeline, writeOf(step.op, input), created, before, stepBefore);
-
   return `${step.op} ok`;
 });
 
@@ -238,24 +214,18 @@ export const runSequence = Effect.fnUntraced(function* runSequence(
   finish: (world: World) => Effect.Effect<void, OperationFailure> = () => Effect.void,
 ) {
   const world = yield* openWorld;
-
   const pools = emptyPools();
-
   for (const group of yield* world.call("list_categories")) {
     pools.groups.push(group.id);
-
     for (const category of group.categories) {
       pools.categories.push(category.id);
     }
   }
-
   const context: Context = { world, pools };
   const timeline: Timeline = { states: [stateOf(world, new Map())], at: 0 };
   const trace: string[] = [];
-
   for (const step of SETUP) {
     const outcome = yield* runStep(context, timeline, tally, step);
-
     if (outcome.includes(" refused: ")) {
       throw new Error(`The setup was refused: ${outcome}`);
     }
@@ -277,12 +247,9 @@ export const runSequence = Effect.fnUntraced(function* runSequence(
         ),
       ),
     );
-
     trace.push(outcome);
   }
-
   yield* finish(world);
   const final = yield* sha256(new TextEncoder().encode(JSON.stringify(world.fullDump())));
-
   return { trace, final };
 }, Effect.scoped);

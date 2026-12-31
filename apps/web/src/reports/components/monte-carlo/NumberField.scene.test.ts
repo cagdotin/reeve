@@ -11,7 +11,6 @@ describe("a number of the plan", () => {
   it.effect("is committed when the field is left, within its limits", () =>
     Effect.gen(function* commits() {
       const scene = yield* fee;
-
       scene
         .expect(field)
         .toHaveValue("1")
@@ -24,7 +23,6 @@ describe("a number of the plan", () => {
   it.effect("goes back on Escape, and then commits nothing", () =>
     Effect.gen(function* resets() {
       const scene = yield* fee;
-
       scene.type(field, "4").keydown(field, "Escape").expect(field).toHaveValue("1").blur(field);
     }),
   );

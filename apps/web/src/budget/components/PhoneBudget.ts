@@ -93,7 +93,6 @@ const twoFigures = (
 
 const groupFigures = (h: H, phone: Phone, income: boolean, total: BudgetGroupMonth | undefined) => {
   const shown = total ?? { budgeted: 0, spent: 0, balance: 0 };
-
   return [
     ...twoFigures(h, phone, income, shown, "font-medium"),
     income
@@ -116,7 +115,6 @@ const totals = (
 ) => {
   const plain = (amount: number, className?: string) =>
     Money(h, book, { amount, tone: "none", class: cn(NUMBER, className) });
-
   return h.span
     .class("flex items-center gap-1 text-[11px] text-muted-foreground")
     .children(
@@ -174,7 +172,6 @@ const categoryItem = (h: H, phone: Phone, group: CategoryGroup, row: TreeRow) =>
   const { isIncome } = group;
   const cell = month.categories.find(({ id }) => id === category.id);
   const own = targetsOf(targets, category.id);
-
   return cell === undefined
     ? null
     : h.div
@@ -240,7 +237,6 @@ const groupSection = (
 ) => {
   const { collapsed, group, rows } = options;
   const { month } = phone;
-
   return h.section
     .key(group.id)
     .attr("aria-label", group.name)
@@ -293,28 +289,23 @@ export const PhoneBudget = Html.component({
     const { folding, showHidden, targets, view } = h.props;
     const { book } = h.reads;
     const [month] = view.months;
-
     if (month === undefined) {
       return h.div;
     }
-
     const tracking = view.budgetType === "tracking";
     const phone: Phone = { book, month, tracking, targets };
     const groups = shownGroups(view.groups, showHidden);
     const spending = groups.filter(({ isIncome }) => !isIncome);
     const earning = groups.filter(({ isIncome }) => isIncome);
-
     const sectionOf = (group: CategoryGroup) =>
       groupSection(h, phone, {
         group,
         collapsed: folding.groups.includes(group.id),
         rows: treeRows(group, showHidden, folding.rows),
       });
-
     const home = view.groups.find(({ categories }) => categories.some(({ id }) => id === shown));
     const opened = home?.categories.find(({ id }) => id === shown);
     const cell = month.categories.find(({ id }) => id === shown);
-
     return h.div.children(
       h.div
         .key("summary")

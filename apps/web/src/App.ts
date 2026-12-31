@@ -70,12 +70,10 @@ const AppInside = Html.component({
   init: ($) => {
     const { boot, route } = $.props;
     const moved = movedTo(route);
-
     const model = {
       route,
       arrival: arrivalAt(route, { action: "initial", index: boot.historyIndex }),
     };
-
     return moved === null ? model : $.set(model).run(replaceWith(moved));
   },
   update: {
@@ -84,7 +82,6 @@ const AppInside = Html.component({
     ClickedToastAction: ($, { toast }) => {
       const account = accountToRetry(toast);
       const book = Option.getOrNull(AsyncResult.value($.queries.book));
-
       return account === null || book === null
         ? $.model
         : $.run(FetchFromBank.make({ book: book.id, account, force: true }));
@@ -97,7 +94,6 @@ const AppInside = Html.component({
   ],
   head: ({ reads }) => {
     const { shown } = reads.theme;
-
     return [
       HtmlHead.htmlClass(shown === "dark" ? "dark" : ""),
       HtmlHead.meta({ name: "theme-color", content: PAGE_COLORS[shown] }),

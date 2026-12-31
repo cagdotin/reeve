@@ -20,7 +20,6 @@ interface SpendingGraphOptions extends GraphLook {
 export const SpendingGraph = <M>(h: Html.H<M>, options: SpendingGraphOptions) => {
   const { book, busy, compact = false, mode, report } = options;
   const days = spendingDays(report, mode);
-
   const compared: LineSeries = {
     kind: "line",
     key: "compare",
@@ -39,9 +38,7 @@ export const SpendingGraph = <M>(h: Html.H<M>, options: SpendingGraphOptions) =>
     width: 1.5,
     dotted: true,
   };
-
   const series = [other, compared];
-
   return GraphFrame(
     h,
     options,

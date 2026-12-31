@@ -14,7 +14,6 @@ export const describeFailure = (problem: { readonly message: string }): Failure 
   if (!isClientError(problem)) {
     return { message: problem.message, reachedServer: true };
   }
-
   return problem.status === undefined
     ? { message: "Can't reach reeve", reachedServer: false }
     : { message: `reeve's answer could not be read: ${problem.message}`, reachedServer: true };

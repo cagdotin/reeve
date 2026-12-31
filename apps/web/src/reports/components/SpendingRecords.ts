@@ -39,7 +39,6 @@ export const SpendingRecords = Html.component({
       args: ({ props, reads }) => {
         const { conditions, conditionsOp, request, scope } = props;
         const { category, month } = request.figure;
-
         return writeTo(reads.book, {
           category: category.id,
           month,
@@ -55,7 +54,6 @@ export const SpendingRecords = Html.component({
   update: ($, message) => {
     const { figure } = $.props.request;
     const listing = SpendingRequestSchema.Listing({ figure });
-
     return $.send(
       Pane,
       SpendingRecordsMessage.match(message, {
@@ -70,7 +68,6 @@ export const SpendingRecords = Html.component({
     const { book } = h.reads;
     const { category, month } = request.figure;
     const title = `${category.name} · ${monthLabel(month)}`;
-
     return SpendingRequestSchema.match(request, {
       Showing: ({ row }) =>
         RecordEditor(h, {

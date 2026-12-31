@@ -23,7 +23,6 @@ describe("attentionItems", () => {
     old: 4,
     oldDays: 30,
   };
-
   const items = attentionItems(attention, format);
   it("says how much is off and how many lines are left", () => {
     expect(items.find((each) => each.id === "off")?.open).toContain("3.40 off");
@@ -62,7 +61,6 @@ const category = (name: string, spent: number) => ({
 describe("the cards", () => {
   it("rank what was spent and leave out refunds on balance", () => {
     expect(topStores([store("a", 10), store("b", -5)]).map((each) => each.name)).toEqual(["a"]);
-
     expect(topCategories([category("x", 0), category("y", 3)]).map((each) => each.name)).toEqual([
       "y",
     ]);
@@ -100,7 +98,6 @@ describe("categoryStack", () => {
         ["g", 10],
       ]),
     ]);
-
     expect(legend.map((each) => each.name)).toEqual(["A", "B", "C", "D", "E", "Other"]);
     expect(months[0]?.parts.at(-1)).toMatchObject({ name: "Other", spent: 30 });
     expect(months[0]?.total).toBe(280);
@@ -120,7 +117,6 @@ describe("categoryStack", () => {
         ["a", -5],
       ]),
     ]);
-
     expect(months[1]?.parts).toEqual([{ key: "b", name: "B", slot: 1, spent: 20 }]);
     expect(months[0]?.parts.map((each) => each.slot)).toEqual([0, 1]);
   });

@@ -55,7 +55,6 @@ export const DeleteRules = Html.component({
   view: (h) => {
     const { consequence, ids, only, title } = deletionOf(h.props.rules);
     const names = namesOf(recordsOf(h.queries));
-
     return Dialog(h, {
       key: "delete",
       open: h.props.open,

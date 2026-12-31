@@ -54,15 +54,12 @@ const kindOf = (other: OtherPosting): SplitLine["kind"] => {
   if (other.system === "uncategorized") {
     return "uncategorized";
   }
-
   if (other.type === "expense" || other.type === "income") {
     return "category";
   }
-
   if (other.type === "asset" || other.type === "liability") {
     return "transfer";
   }
-
   return "other";
 };
 
@@ -70,14 +67,11 @@ const counterpartOf = (others: readonly OtherPosting[]): Counterpart => {
   if (others.length !== 1) {
     return { kind: "split", count: others.length };
   }
-
   const other = defined(others[0]);
   const kind = kindOf(other);
-
   if (kind === "uncategorized") {
     return { kind };
   }
-
   return { kind, id: other.account_id, name: other.name };
 };
 
@@ -111,54 +105,43 @@ const splitsOf = (others: readonly OtherPosting[]): SplitLine[] => {
 
 export const listRegister = (book: Book, query: RegisterQuery): RegisterPage => {
   const where = [sql`a.type IN ('asset', 'liability')`];
-
   if (query.account !== undefined) {
     where.push(sql`p.account_id = ${query.account}`);
   }
-
   if (query.accounts !== undefined) {
     where.push(sql`p.account_id IN (${inList(query.accounts)})`);
   }
-
   if (query.categories !== undefined) {
     const list = inList(query.categories);
     where.push(
       sql`EXISTS (SELECT 1 FROM postings q WHERE q.transaction_id = t.id AND (q.account_id IN (${list}) OR q.category_id IN (${list})))`,
     );
   }
-
   if (query.payees !== undefined) {
     where.push(sql`t.payee_id IN (${inList(query.payees)})`);
   }
-
   if (query.from !== undefined) {
     where.push(sql`t.date >= ${dayToInt(query.from)}`);
   }
-
   if (query.to !== undefined) {
     where.push(sql`t.date <= ${dayToInt(query.to)}`);
   }
-
   if (query.status !== undefined) {
     where.push(
       sql`(CASE WHEN p.reconciled = 1 THEN 'reconciled' WHEN p.cleared = 1 THEN 'cleared' ELSE 'uncleared' END) IN (${inList(query.status)})`,
     );
   }
-
   if (query.onBudget !== undefined) {
     where.push(sql`a.on_budget = ${query.onBudget ? 1 : 0}`);
   }
-
   if (query.uncategorized === true) {
     where.push(
       sql`a.on_budget = 1 AND t.id IN (SELECT q.transaction_id FROM postings q JOIN accounts c ON c.id = q.account_id WHERE c.system = 'uncategorized')`,
     );
   }
-
   if (query.ids !== undefined) {
     where.push(sql`t.id IN (${inList(query.ids)})`);
   }
-
   if (query.query !== undefined && query.query.trim() !== "") {
     const like = `%${query.query.trim().toLowerCase()}%`;
     where.push(
@@ -167,9 +150,7 @@ export const listRegister = (book: Book, query: RegisterQuery): RegisterPage => 
          WHERE q.transaction_id = t.id AND (lower(c.name) LIKE ${like} OR lower(coalesce(q.memo, '')) LIKE ${like})))`,
     );
   }
-
   const filtered = where.length > 2 || query.account === undefined;
-
   const balance =
     query.account !== undefined && !filtered
       ? sql`sum(p.amount) OVER (ORDER BY t.date, t.created_at, p.id ROWS UNBOUNDED PRECEDING)`
@@ -181,12 +162,9 @@ export const listRegister = (book: Book, query: RegisterQuery): RegisterPage => 
     JOIN accounts a ON a.id = p.account_id
     LEFT JOIN payees pe ON pe.id = t.payee_id
     WHERE ${sql.join(where, sql` AND `)}`;
-
   const total = defined(book.db.get<{ n: number }>(sql`SELECT count(*) AS n ${base}`)).n;
-
   const limit = query.limit ?? 200;
   const offset = query.offset ?? 0;
-
   const rows = book.db.all<Row>(
     sql`SELECT * FROM (
         SELECT t.id AS transaction_id, p.id AS posting_id, p.account_id, a.name AS account_name,
@@ -195,9 +173,7 @@ export const listRegister = (book: Book, query: RegisterQuery): RegisterPage => 
         ${base}
       ) ORDER BY date DESC, created_at DESC, posting_id DESC LIMIT ${limit} OFFSET ${offset}`,
   );
-
   const transactionIds = [...new Set(rows.map((row) => row.transaction_id))];
-
   const others = Map.groupBy(
     transactionIds.length === 0
       ? []
@@ -218,7 +194,6 @@ export const listRegister = (book: Book, query: RegisterQuery): RegisterPage => 
       const rest = (others.get(row.transaction_id) ?? []).filter(
         (posting) => posting.id !== row.posting_id,
       );
-
       return {
         transactionId: row.transaction_id,
         postingId: row.posting_id,

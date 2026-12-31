@@ -49,21 +49,16 @@ const deterministicDepletionYear = (
 ) => {
   let balance = startingBalance;
   let currentWithdrawal = withdrawal;
-
   for (let year = 1; year <= horizonYears; year += 1) {
     balance -= currentWithdrawal;
-
     if (balance <= 0) {
       return year;
     }
-
     balance *= 1 + annualReturn;
-
     if (inflationRate !== null) {
       currentWithdrawal *= 1 + inflationRate;
     }
   }
-
   return null;
 };
 
@@ -123,7 +118,6 @@ const makeParams = (
   potOverrides: Partial<MonteCarloPot> = {},
 ): MonteCarloParams => {
   const { annualWithdrawal = 2_000_000, ...rest } = overrides;
-
   return {
     pots: [makePot(potOverrides)],
     withdrawalStrategy: "proportional",
@@ -176,7 +170,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ],
       });
-
       const [pot] = config.pots;
       expect(present(pot).investmentPhases.map((phase) => phase.id)).toEqual(["at-70"]);
       expect(
@@ -189,7 +182,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       const config = monteCarloConfigFromMeta({
         pots: [{ id: "saved-pot", startingBalance: 500_000 }],
       });
-
       expect(config.pots.map((pot) => pot.isSurplus)).toEqual([false]);
     });
 
@@ -226,17 +218,13 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           returnStdDev: 0,
         },
       );
-
       const expectedYear = deterministicDepletionYear(100_000, 10_000, 0.05, null, 30);
       expect(expectedYear).not.toBeNull();
-
       const result = runMonteCarloSimulation(params);
-
       expect(result.successRate).toBe(0);
       expect(result.medianDepletionYear).toBe(expectedYear);
       expect(result.earliestDepletionYear).toBe(expectedYear);
       expect(result.latestDepletionYear).toBe(expectedYear);
-
       const histogramEntry = result.depletionHistogram.find((entry) => entry.count > 0);
       expect(histogramEntry?.year).toBe(expectedYear);
       expect(histogramEntry?.count).toBe(result.simulationCount);
@@ -253,7 +241,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ),
       );
-
       expect(result.successRate).toBe(1);
       expect(result.medianDepletionYear).toBeNull();
       expect(result.earliestDepletionYear).toBeNull();
@@ -268,7 +255,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       const result = runMonteCarloSimulation(
         makeParams({ annualWithdrawal: 0 }, { returnStdDev: 0.2 }),
       );
-
       expect(result.successRate).toBe(1);
     });
 
@@ -276,7 +262,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       const result = runMonteCarloSimulation(
         makeParams({ annualWithdrawal: 20_000 }, { startingBalance: 10_000 }),
       );
-
       expect(result.successRate).toBe(0);
       expect(result.medianDepletionYear).toBe(1);
       expect(result.depletionHistogram[0]).toEqual({
@@ -323,14 +308,12 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       const firstRun = runMonteCarloSimulation(makeParams({ seed: 7 }));
       const secondRun = runMonteCarloSimulation(makeParams({ seed: 7 }));
       expect(firstRun).toEqual(secondRun);
-
       const differentSeedRun = runMonteCarloSimulation(makeParams({ seed: 8 }));
       expect(differentSeedRun.successRate).not.toBe(firstRun.successRate);
     });
 
     it("produces ordered percentile bands", () => {
       const result = runMonteCarloSimulation(makeParams({}, { returnStdDev: 0.15 }));
-
       for (const band of result.percentileBands) {
         expect(band.p5).toBeLessThanOrEqual(band.p10);
         expect(band.p10).toBeLessThanOrEqual(band.p25);
@@ -340,7 +323,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         expect(band.p70).toBeLessThanOrEqual(band.p75);
         expect(band.p75).toBeLessThanOrEqual(band.p90);
       }
-
       expect(result.percentileBands).toHaveLength(result.horizonYears + 1);
       expect(present(result.percentileBands[0]).p10).toBe(50_000_000);
       expect(present(result.percentileBands[0]).p90).toBe(50_000_000);
@@ -353,14 +335,11 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 30_000_000, returnStdDev: 0.15 },
         ),
       );
-
       const probabilities = result.depletionProbabilityByYear;
       expect(probabilities[0]).toBe(0);
-
       for (let year = 1; year < probabilities.length; year += 1) {
         expect(probabilities[year]).toBeGreaterThanOrEqual(present(probabilities[year - 1]));
       }
-
       expect(probabilities[result.horizonYears]).toBeCloseTo(1 - result.successRate, 10);
     });
 
@@ -371,16 +350,13 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 30_000_000, returnStdDev: 0.15 },
         ),
       );
-
       expect(result.worstRunPath).toHaveLength(result.horizonYears + 1);
       expect(result.worstRunPath[0]).toBe(30_000_000);
-
       const firstZeroYear = result.worstRunPath.indexOf(0);
       expect(
         firstZeroYear,
         "The worst run is the one that depletes earliest: its path hits zero exactly at the earliest depletion year and stays there",
       ).toBe(result.earliestDepletionYear);
-
       for (let year = firstZeroYear; year < result.worstRunPath.length; year += 1) {
         expect(result.worstRunPath[year]).toBe(0);
       }
@@ -391,7 +367,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         const singlePot = runMonteCarloSimulation(
           makeParams({}, { startingBalance: 50_000_000, returnStdDev }),
         );
-
         for (const strategy of ["proportional", "sequential"] as const) {
           const twoPots = runMonteCarloSimulation(
             makeParams({
@@ -431,10 +406,8 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           ],
         }),
       );
-
       const rows = present(result.runDetail);
       expect(rows.length).toBeGreaterThan(0);
-
       for (const row of rows) {
         if (
           Predicate.isNotNullish(row.potReturns[0]) &&
@@ -561,13 +534,10 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       const getContinuationShare = (historicalBlockLength: number) => {
         let continued = 0;
         let steps = 0;
-
         for (let runIndex = 0; runIndex < 5; runIndex += 1) {
           const years = captureHistoryIndices(historicalBlockLength, runIndex);
-
           for (let position = 1; position < years.length; position += 1) {
             steps += 1;
-
             if (
               present(years[position]).historyIndex ===
               (present(years[position - 1]).historyIndex + 1) % encodedHistory.length
@@ -576,7 +546,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             }
           }
         }
-
         return continued / steps;
       };
 
@@ -596,14 +565,12 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
 
       it("wraps from the last historical year back to the first", () => {
         const years = captureHistoryIndices(30, 0);
-
         const hasWrapped = years.some(
           (year, position) =>
             position > 0 &&
             present(years[position - 1]).historyIndex === encodedHistory.length - 1 &&
             year.historyIndex === 0,
         );
-
         expect(hasWrapped).toBe(true);
       });
 
@@ -621,7 +588,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             simulationCount: 1500,
           }),
         );
-
         expect(result.simulationCount).toBe(1500);
       });
 
@@ -672,11 +638,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
           { startingBalance: 1_000_000, allocationPreset: "equity-60" },
         );
-
         const first = runMonteCarloSimulation(params);
         const second = runMonteCarloSimulation(params);
         expect(second.endingBalances).toEqual(first.endingBalances);
-
         const captured = runMonteCarloSimulation({
           ...params,
           captureRunDetail: 7,
@@ -735,9 +699,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         },
         { startingBalance: 100_000, allocationPreset: "equity-100" },
       );
-
       const result = runMonteCarloSimulation(jointInflationParams);
-
       expect(
         present(result.runDetail).map((row) => row.endBalance),
         "Two flat-return years with very different inflation; in today's money the untouched balance shrinks by exactly each year's rate; 100,000 / 1.1 then / (1.1 x 1.25)",
@@ -797,7 +759,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       expect(present(result.runDetail).map((row) => row.inflation)).toEqual([0.025, 0.025, 0.025]);
     });
 
@@ -814,7 +775,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 1_000_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(rows.map((row) => row.plannedSpending)).toEqual([10_000, 11_000, 12_100]);
       expect(
@@ -849,7 +809,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(
         rows.map((row) => row.contributionAmounts),
@@ -902,17 +861,14 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 100_000, expectedReturnMean: -0.5, returnStdDev: 0 },
         ),
       );
-
       const cutYear = present(present(result.runDetail)[1]);
       expect(
         cutYear.minimumApplied,
         "A crash pushes the withdrawal rate above the guardrails trigger, so the rule cuts spending - but the minimum spending floor pulls the plan back up: the floor is what the household lives on, so both the plan and the withdrawal sit at it, and the rule's cut amount is only kept in the explanation",
       ).toBe(true);
-
       if (cutYear.ruleExplanation?.kind !== "factor") {
         throw new Error("expected a factor rule explanation");
       }
-
       expect(cutYear.ruleExplanation.adjusted).toBeLessThan(4000);
       expect(cutYear.withdrawal).toBe(4000);
       expect(present(cutYear).plannedSpending).toBe(4000);
@@ -930,12 +886,10 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 5000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const [shortfallYear, unfundedYear] = present(result.runDetail);
       expect(present(shortfallYear).plannedSpending).toBe(10_000);
       expect(present(shortfallYear).withdrawal).toBe(5000);
       expect(present(shortfallYear).endBalance).toBe(0);
-
       expect(
         present(unfundedYear).afterDepletion,
         "The year after the failure is still captured - as a synthetic unfunded row for the cashflow chart",
@@ -958,7 +912,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 15_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(
         rows,
@@ -991,7 +944,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 100_000, expectedReturnMean: -0.5, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       const fundedRows = rows.filter((row) => row.afterDepletion !== true);
       const failureRow = fundedRows.at(-1);
@@ -1004,7 +956,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         present(failureRow).plannedSpending,
         "The failure year's plan already carried several compounded cuts",
       ).toBeLessThan(4000);
-
       for (const row of unfundedRows) {
         expect(row.plannedSpending).toBe(present(failureRow).plannedSpending);
       }
@@ -1017,7 +968,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       expect(present(result.runDetail)).toHaveLength(5);
       expect(present(result.runDetail).every((row) => row.afterDepletion === undefined)).toBe(true);
     });
@@ -1032,11 +982,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { expectedReturnMean: 0.05, returnStdDev: 0 },
         ),
       );
-
       const normal = runMonteCarloSimulation(
         makeParams({}, { expectedReturnMean: 0.05, returnStdDev: 0 }),
       );
-
       expect(
         historical.percentileBands,
         "An absurd history that would explode the balance if it were used",
@@ -1047,7 +995,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       const preset = runMonteCarloSimulation(
         makeParams({ returnModel: "historical-sequence" }, { allocationPreset: "equity-80" }),
       );
-
       const customMix = runMonteCarloSimulation(
         makeParams(
           { returnModel: "historical-sequence" },
@@ -1084,11 +1031,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ),
       );
-
       const normal = runMonteCarloSimulation(
         makeParams({}, { expectedReturnMean: 0.05, returnStdDev: 0 }),
       );
-
       expect(
         incomplete.percentileBands,
         "An incomplete mix is treated like a Custom pot: an absurd history must not leak into its returns until the shares total 100%",
@@ -1112,11 +1057,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ),
       );
-
       const normal = runMonteCarloSimulation(
         makeParams({}, { expectedReturnMean: 0.05, returnStdDev: 0 }),
       );
-
       expect(
         historical.percentileBands,
         "With no usable mix the pot behaves like a Custom pot: an absurd history must not leak into its returns",
@@ -1137,11 +1080,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ),
       );
-
       const custom = runMonteCarloSimulation(
         makeParams({}, { expectedReturnMean: 0.05, returnStdDev: 0 }),
       );
-
       expect(
         customMix.percentileBands,
         "The mix only drives historical models; random draws still come from the pot's own expected return and volatility",
@@ -1153,9 +1094,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         { annualWithdrawal: 4000, horizonYears: 20 },
         { startingBalance: 100_000, expectedReturnMean: 0.2, returnStdDev: 0 },
       );
-
       const withoutRule = runMonteCarloSimulation(base);
-
       const withRule = runMonteCarloSimulation({
         ...base,
         withdrawalRule: { ...WITHDRAWAL_RULE_DEFAULTS, type: "guardrails" },
@@ -1189,7 +1128,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 1_000_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(
         rows.map((row) => row.withdrawal),
@@ -1202,7 +1140,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         { annualWithdrawal: 10_000, horizonYears: 30 },
         { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
       );
-
       const withoutRule = runMonteCarloSimulation(base);
       expect(
         withoutRule.medianDepletionYear,
@@ -1213,7 +1150,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         ...base,
         withdrawalRule: { ...WITHDRAWAL_RULE_DEFAULTS, type: "boundaries" },
       });
-
       expect(withRule.medianDepletionYear ?? Infinity).toBeGreaterThan(11);
       expect(
         withRule.medianTotalWithdrawn,
@@ -1250,24 +1186,19 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ),
       );
-
       const rows = present(result.runDetail);
-
       for (const row of rows.slice(0, 10)) {
         expect(row.withdrawal, "Accumulation years take nothing").toBe(0);
       }
-
       expect(
         present(rows[10]).withdrawal,
         "The first retirement year withdraws exactly the planned amount",
       ).toBe(60_000);
       const anchorRate = 60_000 / (1_000_000 * 1.05 ** 10);
       const anchorExplanation = present(rows[10]).ruleExplanation;
-
       if (anchorExplanation?.kind !== "anchor") {
         throw new Error("expected an anchor explanation on the first spending year");
       }
-
       expect(
         anchorExplanation.rate,
         "...and explains that it anchored the rule's rate there",
@@ -1282,11 +1213,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       ).toBeGreaterThan(60_000);
       const year12Balance = (1_000_000 * 1.05 ** 10 - 60_000) * 1.05;
       const clampExplanation = present(rows[11]).ruleExplanation;
-
       if (clampExplanation?.kind !== "floor-ceiling") {
         throw new Error("expected a floor-ceiling explanation");
       }
-
       expect(clampExplanation, "The following year explains the clamp arithmetic").toMatchObject({
         unclamped: Math.round(anchorRate * year12Balance),
         floor: 51_000,
@@ -1433,9 +1362,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         { annualWithdrawal: 1000, horizonYears: 20 },
         { startingBalance: 100_000, expectedReturnMean: 0.3, returnStdDev: 0 },
       );
-
       const withoutRule = runMonteCarloSimulation(base);
-
       const withRule = runMonteCarloSimulation({
         ...base,
         withdrawalRule: {
@@ -1446,7 +1373,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           ratchetIncreasePct: 0.5,
         },
       });
-
       expect(withoutRule.medianTotalWithdrawn).toBe(20 * 1000);
       expect(withRule.medianTotalWithdrawn).toBeGreaterThan(withoutRule.medianTotalWithdrawn);
     });
@@ -1465,7 +1391,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 5000, expectedReturnMean: -0.5, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       const tailRows = rows.filter((row) => row.afterDepletion === true);
       expect(
@@ -1480,15 +1405,12 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         { annualWithdrawal: 10_000, horizonYears: 30 },
         { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
       );
-
       const withoutRule = runMonteCarloSimulation(base);
-
       const cutsFloored = runMonteCarloSimulation({
         ...base,
         withdrawalRule: { ...WITHDRAWAL_RULE_DEFAULTS, type: "boundaries" },
         minimumSpending: 10_000,
       });
-
       expect(cutsFloored.percentileBands).toEqual(withoutRule.percentileBands);
       expect(cutsFloored.medianTotalWithdrawn).toBe(withoutRule.medianTotalWithdrawn);
     });
@@ -1509,9 +1431,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 500_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
-
       for (const row of rows.slice(0, 5)) {
         expect(
           row.withdrawal,
@@ -1548,7 +1468,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(
         rows,
@@ -1573,7 +1492,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       expect(present(rows[1]).minimumApplied).toBe(true);
       expect(present(rows[0]).ruleExplanation, "The anchor year has neither").toBeUndefined();
       expect(present(rows[0]).minimumApplied).toBeUndefined();
-
       for (const row of rows.slice(1)) {
         expect(row.withdrawal).toBeGreaterThanOrEqual(8000);
       }
@@ -1763,15 +1681,12 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         makePot({ id: "a", startingBalance: 25_000_000 }),
         makePot({ id: "b", startingBalance: 25_000_000 }),
       ];
-
       const sequential = runMonteCarloSimulation(
         makeParams({ withdrawalStrategy: "sequential", pots }),
       );
-
       const bestPerformer = runMonteCarloSimulation(
         makeParams({ withdrawalStrategy: "best-performer", pots }),
       );
-
       expect(
         bestPerformer.successRate,
         "Identical pots share every market shock, so their returns always tie and best-performer must behave exactly like draining in order",
@@ -1827,15 +1742,12 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         makePot({ id: "a", startingBalance: 30_000_000 }),
         makePot({ id: "b", startingBalance: 20_000_000 }),
       ];
-
       const proportional = runMonteCarloSimulation(
         makeParams({ withdrawalStrategy: "proportional", pots }),
       );
-
       const targetMix = runMonteCarloSimulation(
         makeParams({ withdrawalStrategy: "target-mix", pots }),
       );
-
       expect(
         targetMix.successRate,
         "Identical returns keep every pot exactly at its target share, so pulling toward the mix and splitting proportionally take the same amounts from the same pots",
@@ -1917,13 +1829,10 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 30_000_000, returnStdDev: 0.15 },
         ),
       );
-
       expect(result.endingBalances).toHaveLength(result.simulationCount);
       expect(result.depletionYearBySimulation).toHaveLength(result.simulationCount);
       expect(result.totalWithdrawnBySimulation).toHaveLength(result.simulationCount);
-
       let survived = 0;
-
       for (
         let simulationIndex = 0;
         simulationIndex < result.simulationCount;
@@ -1935,7 +1844,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           expect(result.endingBalances[simulationIndex], "Depleted runs end at zero").toBe(0);
         }
       }
-
       expect(survived / result.simulationCount).toBe(result.successRate);
     });
 
@@ -1948,18 +1856,14 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           returnStdDev: 0,
         },
       );
-
       const result = runMonteCarloSimulation(params);
       const rows = result.runDetail;
       expect(rows).toBeDefined();
-
       let balance = 100_000;
-
       for (const row of present(rows)) {
         expect(row.startBalance, "Replicate the recurrence independently").toBe(
           Math.round(balance),
         );
-
         if (balance <= 10_000) {
           expect(row.withdrawal, "Depletion year: only the remainder could be withdrawn").toBe(
             Math.round(balance),
@@ -1967,14 +1871,12 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           expect(row.endBalance).toBe(0);
           break;
         }
-
         expect(row.withdrawal).toBe(10_000);
         const afterWithdrawal = balance - 10_000;
         balance = afterWithdrawal * 1.05;
         expect(row.endBalance).toBe(Math.round(balance));
         expect(row.growth).toBe(Math.round(balance - afterWithdrawal));
       }
-
       const fundedRows = present(rows).filter((row) => row.afterDepletion !== true);
       const lastFundedRow = fundedRows.at(-1);
       expect(
@@ -1988,20 +1890,14 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
     it("replays a volatile run identically to the original", () => {
       const base = makeParams({}, { returnStdDev: 0.15 });
       const original = runMonteCarloSimulation(base);
-
       const simulationIndex = 123;
-
       const replay = runMonteCarloSimulation({
         ...base,
         captureRunDetail: simulationIndex,
       });
-
       const rows = present(replay.runDetail);
-
       const depletionYear = original.depletionYearBySimulation[simulationIndex];
-
       expect(rows).toHaveLength(original.horizonYears);
-
       if (depletionYear === -1) {
         expect(present(rows.at(-1)).endBalance).toBe(
           Math.round(present(original.endingBalances[simulationIndex])),
@@ -2036,7 +1932,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           captureRunDetail: 0,
         }),
       );
-
       const rows = present(result.runDetail);
       const fundedRows = rows.filter((row) => row.afterDepletion !== true);
       const failureRow = fundedRows.at(-1);
@@ -2180,7 +2075,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
     it("deflated results match an equivalent real-return simulation", () => {
       const nominalReturn = 1.1;
       const realReturn = (1 + nominalReturn) / 2 - 1;
-
       const deflated = runMonteCarloSimulation(
         makeParams(
           {
@@ -2216,7 +2110,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           "Deflating a nominal simulation must equal simulating directly with the real return: (1 + nominal) / (1 + inflation) - 1",
         ).toBeLessThanOrEqual(1);
       }
-
       expect(Math.abs(deflated.medianEndingBalance - real.medianEndingBalance)).toBeLessThanOrEqual(
         1,
       );
@@ -2227,17 +2120,13 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         { inflationMean: 0.025, inflationStdDev: 0.04 },
         { returnStdDev: 0.15 },
       );
-
       const firstRun = runMonteCarloSimulation(volatileParams);
       const secondRun = runMonteCarloSimulation(volatileParams);
       expect(firstRun).toEqual(secondRun);
-
       const fixed = runMonteCarloSimulation(
         makeParams({ inflationMean: 0.025, inflationStdDev: 0 }, { returnStdDev: 0.15 }),
       );
-
       expect(firstRun.successRate).not.toBe(fixed.successRate);
-
       for (const band of firstRun.percentileBands) {
         expect(
           band.p10,
@@ -2276,7 +2165,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       const result = runMonteCarloSimulation(
         makeParams({ simulationCount: 50, horizonYears: 500 }),
       );
-
       expect(result.simulationCount).toBe(MIN_SIMULATION_COUNT);
       expect(result.horizonYears).toBe(MAX_HORIZON_YEARS);
     });
@@ -2304,12 +2192,10 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         12,
       );
       expect(rows.filter((row) => row.afterDepletion !== true)).toHaveLength(10);
-
       for (const row of rows.slice(0, 9)) {
         expect(row.withdrawal).toBe(10_000);
         expect(row.taxPaid).toBe(2000);
       }
-
       expect(present(rows[9]).withdrawal).toBe(5000);
       expect(present(rows[9]).taxPaid).toBe(1000);
       expect(present(rows[9]).endBalance).toBe(0);
@@ -2339,7 +2225,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           ],
         }),
       );
-
       const rows = present(result.runDetail);
       expect(
         rows.map((row) => row.withdrawal),
@@ -2372,7 +2257,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 200_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(
         rows.map((row) => row.withdrawal),
@@ -2410,7 +2294,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           ],
         }),
       );
-
       const [row] = present(result.runDetail);
       expect(
         present(row).withdrawal,
@@ -2450,7 +2333,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 500_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(
         rows.map((row) => row.withdrawal),
@@ -2461,7 +2343,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
 
     it("a single tax band behaves like the same flat rate", () => {
       const flat = runMonteCarloSimulation(makeParams({}, { withdrawalTaxRate: 0.25 }));
-
       const bands = runMonteCarloSimulation(
         makeParams(
           {
@@ -2471,7 +2352,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { taxableFraction: 1 },
         ),
       );
-
       expect(bands.successRate).toBe(flat.successRate);
       expect(Math.abs(bands.medianEndingBalance - flat.medianEndingBalance)).toBeLessThanOrEqual(1);
       expect(Math.abs(bands.medianTotalWithdrawn - flat.medianTotalWithdrawn)).toBeLessThanOrEqual(
@@ -2481,14 +2361,12 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
 
     it("zero-rate tax configurations match the untaxed engine exactly", () => {
       const untaxed = runMonteCarloSimulation(makeParams());
-
       const zeroBands = runMonteCarloSimulation(
         makeParams({
           taxModel: "bands",
           taxBands: [{ id: "a", from: 0, rate: 0 }],
         }),
       );
-
       expect(zeroBands.percentileBands).toEqual(untaxed.percentileBands);
       expect(zeroBands.successRate).toBe(untaxed.successRate);
     });
@@ -2505,7 +2383,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(rows.map((row) => row.endBalance)).toEqual([99_000, 98_000, 97_000]);
       expect(rows.map((row) => row.feesPaid)).toEqual([1000, 1000, 1000]);
@@ -2527,7 +2404,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(rows.map((row) => row.endBalance)).toEqual([99_000, 98_010, 97_030]);
       expect(rows.map((row) => row.feesPaid)).toEqual([1000, 990, 980]);
@@ -2563,7 +2439,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           ],
         }),
       );
-
       const rows = present(result.runDetail);
       expect(
         present(rows[0]).potFees,
@@ -2578,7 +2453,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         "Each year opens with the previous year's post-fee balances",
       ).toEqual([100_000, 200_000, 50_000]);
       expect(present(rows[1]).potStartBalances).toEqual([99_000, 198_000, 50_000]);
-
       for (const row of rows) {
         expect(row.potFees.reduce((sum, fee) => sum + fee, 0)).toBe(row.feesPaid);
         expect(row.potStartBalances.reduce((sum, balance) => sum + balance, 0)).toBe(
@@ -2612,7 +2486,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           ],
         }),
       );
-
       const [row] = present(result.runDetail);
       expect(
         present(row).feesPaid,
@@ -2642,9 +2515,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           feeAdjustsWithInflation: true,
         }),
       );
-
       expect(present(adjusted.runDetail).map((row) => row.feesPaid)).toEqual([1000, 1000, 1000]);
-
       const flat = runMonteCarloSimulation(
         makeParams(base, {
           startingBalance: 100_000,
@@ -2653,7 +2524,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           annualFeeFixed: 1000,
         }),
       );
-
       const flatFees = present(flat.runDetail).map((row) => row.feesPaid);
       expect(flatFees[0], "A non-adjusted fee shrinks in real terms as prices rise").toBeLessThan(
         1000,
@@ -2673,7 +2543,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(
         present(rows[0]).ruleExplanation,
@@ -2714,11 +2583,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           potSettings,
         ),
       );
-
       expect(present(adjusted.runDetail).map((row) => row.contributions)).toEqual([
         10_000, 10_000, 10_000,
       ]);
-
       const flat = runMonteCarloSimulation(
         makeParams(
           {
@@ -2728,7 +2595,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           potSettings,
         ),
       );
-
       const flatContributions = present(flat.runDetail).map((row) => row.contributions);
       expect(flatContributions[0], "A flat contribution buys less each year as prices rise").toBe(
         10_000,
@@ -2780,7 +2646,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           ],
         }),
       );
-
       const rows = present(result.runDetail);
       expect(present(rows[0]).potContributions).toEqual([0, 10_000]);
       expect(present(rows[1]).potBalances).toEqual([50_000, 40_000]);
@@ -2817,7 +2682,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           "currentAge 60 with a 5-year horizon simulates ages 60-64. A reversed window can never match an age, and a window starting at the final age (65) is past the last simulated year - both must contribute nothing rather than misbehave.",
         ).toBe(0);
       }
-
       expect(present(present(result.runDetail)[4]).endBalance).toBe(50_000);
     });
 
@@ -2875,7 +2739,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       expect(present(result.runDetail).map((row) => row.endBalance)).toEqual([
         10_000, 20_000, 30_000, 40_000, 50_000,
       ]);
-
       for (
         let simulationIndex = 0;
         simulationIndex < result.simulationCount;
@@ -2943,10 +2806,8 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
           },
         ),
       );
-
       const rows = present(result.runDetail);
       expect(rows.map((row) => row.endBalance)).toEqual([101_000, 102_000, 103_000]);
-
       for (const row of rows) {
         expect(
           row.startBalance + row.contributions - row.withdrawal + row.growth - row.feesPaid,
@@ -2983,11 +2844,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         "A 400 fee drains 1,000 by year 3; nothing is spent until age 64 (year 5), so the plan only fails there, when the first bill can't be paid",
       ).toBe(0);
       expect(result.medianDepletionYear).toBe(5);
-
       const nothingToFund = runMonteCarloSimulation(
         makeParams({ annualWithdrawal: 0, horizonYears: 5 }, feeDrainedPot),
       );
-
       expect(nothingToFund.successRate, "With nothing to fund, empty pots are not a failure").toBe(
         1,
       );
@@ -3007,7 +2866,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const rows = present(result.runDetail);
         expect(rows.map((row) => row.withdrawal)).toEqual([2800, 2800, 2800]);
         expect(rows.map((row) => row.income)).toEqual([1200, 1200, 1200]);
@@ -3039,7 +2897,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const rows = present(result.runDetail);
         expect(
           rows.map((row) => row.income),
@@ -3069,7 +2926,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const [row] = present(result.runDetail);
         expect(
           present(row).incomeTax,
@@ -3098,7 +2954,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 0, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const rows = present(result.runDetail);
         expect(
           rows.map((row) => row.contributions),
@@ -3111,7 +2966,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
 
       it("a before-tax contribution reduces the income tax; an after-tax one does not", () => {
         const income = makeIncomeStream({ annualAmount: 1000, taxRate: 0.2 });
-
         const sourced = (beforeTax: boolean) =>
           present(
             runMonteCarloSimulation(
@@ -3133,7 +2987,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
               ),
             ).runDetail,
           )[0];
-
         const beforeTax = sourced(true);
         expect(
           present(beforeTax).contributions,
@@ -3174,7 +3027,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 0, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const [row] = present(result.runDetail);
         expect(present(row).incomeTax, "1,500 - 600 = 900 taxable, below the 1,000 threshold").toBe(
           0,
@@ -3195,7 +3047,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 5000, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const rows = present(result.runDetail);
         expect(rows.map((row) => row.withdrawal)).toEqual([0, 0]);
         expect(rows.map((row) => row.unspentIncome)).toEqual([600, 600]);
@@ -3213,7 +3064,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 0, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         expect(result.successRate).toBe(1);
         expect(result.medianEndingBalance).toBe(0);
       });
@@ -3231,13 +3081,10 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const explanation = present(present(result.runDetail)[1]).ruleExplanation;
-
         if (explanation?.kind !== "factor") {
           throw new Error("expected a factor rule explanation");
         }
-
         expect(
           explanation.planned,
           "4,000 planned, 2,000 covered by income: the rule sees a 2,000 withdrawal, not the household's 4,000",
@@ -3264,7 +3111,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             },
           ),
         );
-
         const rows = present(result.runDetail);
         expect(
           rows.map((row) => row.withdrawal),
@@ -3289,7 +3135,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 100_000, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const rows = present(result.runDetail);
         expect(rows.map((row) => row.withdrawal)).toEqual([0, 0]);
         expect(rows.every((row) => row.minimumApplied === undefined)).toBe(true);
@@ -3307,7 +3152,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 500, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const rows = present(result.runDetail);
         expect(
           rows.map((row) => row.afterDepletion ?? false),
@@ -3330,7 +3174,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 5000, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         const rows = present(result.runDetail);
         expect(
           rows.map((row) => row.plannedSpending),
@@ -3369,7 +3212,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             captureRunDetail: 0,
           }),
         );
-
         const rows = present(result.runDetail);
         expect(
           rows.map((row) => row.surplusSaved),
@@ -3428,7 +3270,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             captureRunDetail: 0,
           }),
         );
-
         const rows = present(result.runDetail);
         expect(
           rows.map((row) => row.withdrawal),
@@ -3498,7 +3339,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             { startingBalance: 0, expectedReturnMean: 0, returnStdDev: 0 },
           ),
         );
-
         for (const row of present(result.runDetail)) {
           expect(row.incomeAmounts.reduce((sum, amount) => sum + amount, 0)).toBe(row.income);
         }
@@ -3525,9 +3365,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         present(result.percentileBands[0]).p50,
         "Over-cap input: clamped to MAX_AMOUNT before simulating. A trillion at 100% yearly growth over a century overflows the safe integer range many times over; the engine must clamp instead of producing values the app's formatter refuses to render",
       ).toBe(MAX_AMOUNT);
-
       const maxFormattable = 2 ** 50;
-
       for (const band of result.percentileBands) {
         expect(
           band.p5,
@@ -3571,9 +3409,7 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       expectedReturnMean: ALLOCATION_PRESETS["equity-100"].mean,
       returnStdDev: ALLOCATION_PRESETS["equity-100"].stdDev,
     });
-
     const flatHistory = [{ year: 2000, stocks: 0.1, bonds: 0, cash: 0, inflation: 0 }];
-
     const phase = (
       overrides: Partial<MonteCarloInvestmentPhase> & { fromAge: number },
     ): MonteCarloInvestmentPhase => ({
@@ -3657,7 +3493,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             }),
           ],
         });
-
         const halfway = getPotInvestmentAtAge(pot, 60, 65);
         expect(halfway.weights).toBeNull();
         expect(halfway.mean).toBeCloseTo(0.05, 10);
@@ -3690,7 +3525,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             phase({ fromAge: 70, allocationPreset: "equity-40" }),
           ],
         });
-
         expect(getPotInvestmentAtAge(pot, 60, 75).weights).toEqual(
           getPotAssetWeights(makePot({ allocationPreset: "equity-40" })),
         );
@@ -3714,7 +3548,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             }),
           ],
         });
-
         const halfway = getPotInvestmentAtAge(pot, 60, 65);
         expect(halfway.feeRate).toBeCloseTo(0.005, 10);
         expect(halfway.feeFixed).toBe(500);
@@ -3804,7 +3637,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             },
           ),
         );
-
         expect(result.percentileBands.map((band) => band.p50)).toEqual([
           100_000, 105_000, 110_250, 112_455, 114_704,
         ]);
@@ -3835,7 +3667,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
             },
           ),
         );
-
         expect(result.percentileBands.map((band) => band.p50)).toEqual([
           100_000, 100_000, 100_000, 90_000, 81_000,
         ]);
@@ -3893,11 +3724,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
         cash: 0,
       });
     });
-
     it("returns null for custom pots", () => {
       expect(getPotAssetWeights(makePot({ allocationPreset: "custom" }))).toBeNull();
     });
-
     it("returns a complete custom mix as-is", () => {
       expect(getPotAssetWeights(mixPot(0.85, 0.15, 0))).toEqual({
         stocks: 0.85,
@@ -3909,11 +3738,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
     it("tolerates float dust in a complete mix and returns exact weights", () => {
       const weights = getPotAssetWeights(mixPot(0.7, 0.3, 0));
       expect(weights, "0.7 + 0.3 = 0.9999999999999999 in floating point").not.toBeNull();
-
       if (weights === null) {
         throw new Error("expected weights");
       }
-
       expect(weights.stocks).toBeCloseTo(0.7, 12);
       expect(weights.bonds).toBeCloseTo(0.3, 12);
       expect(weights.stocks + weights.bonds + weights.cash).toBe(1);

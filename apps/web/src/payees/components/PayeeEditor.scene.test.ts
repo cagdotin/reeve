@@ -23,7 +23,6 @@ describe("PayeeEditor", () => {
   it.effect("saves what was typed, and tells the pane it is saving and saved", () =>
     Effect.gen(function* saves() {
       const scene = yield* editor;
-
       scene
         .type(HtmlLocator.role("textbox", { name: "Description" }), "The baker")
         .click(button("Save"))
@@ -47,7 +46,6 @@ describe("PayeeEditor", () => {
   it.effect("a taken name turns Save into a merge, and a failure goes to the pane", () =>
     Effect.gen(function* merges() {
       const scene = yield* editor;
-
       scene
         .type(name, "billa")
         .expect(HtmlLocator.role("status"))
@@ -63,7 +61,6 @@ describe("PayeeEditor", () => {
   it.effect("the guard's save never merges, and says so", () =>
     Effect.gen(function* refuses() {
       const scene = yield* editor;
-
       scene.type(name, "Billa").shared(Pane, { ...pane, saveAsked: true });
       scene.sent(
         Pane,

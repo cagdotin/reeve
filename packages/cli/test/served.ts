@@ -8,7 +8,6 @@ const makeServed = Effect.gen(function* makeServed() {
   const fs = yield* FileSystem.FileSystem;
   const http = yield* HttpClient.HttpClient;
   const home = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-served-" });
-
   const server = yield* Effect.acquireRelease(
     Effect.promise(() => startServer({ home, port: 0 })),
     (started) => Effect.promise(() => started.close()),
@@ -25,14 +24,12 @@ const makeServed = Effect.gen(function* makeServed() {
     const request = HttpClientRequest.make(method)(`${server.url}${path}`, {
       headers: options.headers,
     });
-
     return http.execute(
       options.body === undefined
         ? request
         : HttpClientRequest.bodyJsonUnsafe(request, options.body),
     );
   };
-
   return { home, send };
 });
 
@@ -72,7 +69,6 @@ const ACCEPT = { accept: "application/json, text/event-stream" };
 
 export const mcpSession = Effect.gen(function* mcpSession() {
   const { send } = yield* Served;
-
   const rpc = Effect.fnUntraced(function* rpc(
     id: number,
     method: string,
@@ -83,9 +79,7 @@ export const mcpSession = Effect.gen(function* mcpSession() {
       headers: { ...ACCEPT, ...headers },
       body: { jsonrpc: "2.0", id, method, params },
     });
-
     const answer = yield* Schema.decodeUnknownEffect(RpcAnswer)(yield* response.json);
-
     return { answer, session: response.headers["mcp-session-id"] };
   });
 
@@ -99,17 +93,13 @@ export const mcpSession = Effect.gen(function* mcpSession() {
     },
     {},
   );
-
   let id = 0;
-
   const call = (method: string, params: Schema.JsonObject) => {
     id += 1;
-
     return rpc(id, method, params, {
       "mcp-session-id": session,
       "mcp-protocol-version": PROTOCOL,
     }).pipe(Effect.map(({ answer }) => answer));
   };
-
   return { initialized, call };
 });

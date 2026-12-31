@@ -52,7 +52,6 @@ const statusOf = (row: RegisterRow) => {
   if (row.reconciled) {
     return "Reconciled";
   }
-
   return row.cleared ? "Cleared" : "Not cleared";
 };
 
@@ -60,9 +59,7 @@ const categoryOf = (row: RegisterRow) => {
   if (row.counterpart.kind === "category") {
     return { id: row.counterpart.id, name: row.counterpart.name };
   }
-
   const [line, ...others] = row.splits;
-
   return line?.kind === "category" && others.length === 0
     ? { id: line.accountId, name: line.name }
     : null;
@@ -77,13 +74,10 @@ export const exportTransactionsCsv = (book: Book, query: Omit<RegisterQuery, "li
       .all()
       .map((row) => [row.id, row.group]),
   );
-
   const { rows } = listRegister(book, { ...query, limit: Number.MAX_SAFE_INTEGER });
-
   return toCsv(
     rows.flatMap((row) => {
       const category = categoryOf(row);
-
       if (row.counterpart.kind !== "split") {
         return [
           {
@@ -99,9 +93,7 @@ export const exportTransactionsCsv = (book: Book, query: Omit<RegisterQuery, "li
           },
         ];
       }
-
       const count = row.splits.length;
-
       return [
         {
           Account: row.accountName,
@@ -145,35 +137,28 @@ export const exportBook = (
 ) => {
   const path = nodePath.resolve(input.path);
   const photos = backupPhotosDir(path);
-
   if (existsSync(path) || existsSync(photos)) {
     if (input.overwrite !== true) {
       invalid(`${existsSync(path) ? path : photos} already exists`);
     }
-
     rmSync(path, { force: true });
     rmSync(photos, { recursive: true, force: true });
   }
-
   if (!existsSync(nodePath.dirname(path))) {
     invalid(`The folder ${nodePath.dirname(path)} does not exist`);
   }
-
   restoreLegacyPhotos(book);
   book.client.prepare("VACUUM INTO ?").run(path);
   const source = receiptsDir(homeOfBook(book.file), book.id);
   const withPhotos = hasPhotos(source);
-
   if (withPhotos) {
     copyPhotos(source, photos);
   }
-
   return { path, bytes: statSync(path).size, photos: withPhotos ? photos : null };
 };
 
 export const restorePhotos = (book: Book, backupPath: string) => {
   const photos = backupPhotosDir(backupPath);
-
   if (hasPhotos(photos)) {
     copyPhotos(photos, receiptsDir(homeOfBook(book.file), book.id));
   }
@@ -189,29 +174,23 @@ const SKIPPED_TABLES = new Set([
 
 export const openBackup = (path: string) => {
   const file = nodePath.resolve(path);
-
   if (!existsSync(file)) {
     invalid(`${file} does not exist`);
   }
-
   const folder = mkdtempSync(nodePath.join(tmpdir(), "reeve-restore-"));
   const copy = nodePath.join(folder, "backup.sqlite");
   copyFileSync(file, copy);
-
   const cleanup = () => {
     rmSync(folder, { recursive: true, force: true });
   };
-
   try {
     const database = openDatabase(copy);
     const settings = readSettings(drizzle({ client: database.client }));
     database.client.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;");
     database.close();
-
     return { file: copy, settings, cleanup };
   } catch (error) {
     cleanup();
-
     return invalid(
       `${file} is not a reeve backup: ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -225,34 +204,27 @@ const Named = rowReader(Schema.Struct({ name: Schema.String }));
 export const restoreInto = (book: Book, backupFile: string, name: string | undefined) => {
   const { client } = book;
   client.prepare("ATTACH DATABASE ? AS backup").run(backupFile);
-
   try {
     const tables = Named.all(
       client.prepare(
         "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
       ),
     ).flatMap(({ name: table }) => (SKIPPED_TABLES.has(table) ? [] : [table]));
-
     client.exec("BEGIN IMMEDIATE");
-
     try {
       client.exec("PRAGMA defer_foreign_keys = ON");
-
       for (const table of tables) {
         const columns = Named.all(client.prepare(`PRAGMA main.table_info(${quoteId(table)})`))
           .map((column) => quoteId(column.name))
           .join(", ");
-
         client.exec(`DELETE FROM main.${quoteId(table)}`);
         client.exec(
           `INSERT INTO main.${quoteId(table)} (${columns}) SELECT ${columns} FROM backup.${quoteId(table)}`,
         );
       }
-
       if (name !== undefined) {
         writeSettings(book.db, { name });
       }
-
       client.exec("COMMIT");
     } catch (error) {
       client.exec("ROLLBACK");

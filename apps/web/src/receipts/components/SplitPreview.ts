@@ -67,7 +67,6 @@ const remainderLine = (
   if (spread) {
     return "What the receipt does not cover (a tip, a fee) is spread over its categories, so the splits add up to the bank's amount.";
   }
-
   return remainder === null
     ? "Tax and discounts are spread over the categories in proportion to their lines."
     : `${format(Math.abs(remainder.amount))} is on no receipt and stays on its current category.`;
@@ -76,7 +75,6 @@ const remainderLine = (
 const Shown = SplitPreviewDefinition.fragment((h, preview: SplitPreviewResult) => {
   const { book } = h.reads;
   const { applied, splits } = preview;
-
   return h.div.class("contents").children(
     SplitBar(
       h,
@@ -137,13 +135,10 @@ export const SplitPreview = SplitPreviewDefinition.make({
   view: (h, { refused }) => {
     const { payment, ready, several } = h.props;
     const { preview } = h.queries;
-
     const problem = AsyncResult.isFailure(preview)
       ? Option.map(AsyncResult.error(preview), (failure) => describeFailure(failure).message)
       : Option.none();
-
     const said = ready ? Option.getOrNull(problem) : refused;
-
     return h.div.class("grid gap-2 text-[13px]").children(
       several
         ? h.span

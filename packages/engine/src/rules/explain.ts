@@ -58,13 +58,11 @@ const fieldsOf = (db: Db): readonly Field[] => {
       if (id.startsWith(NEW_PAYEE)) {
         return id.slice(NEW_PAYEE.length);
       }
-
       return (
         db.select({ name: t.payees.name }).from(t.payees).where(eq(t.payees.id, id)).get()?.name ??
         null
       );
     }
-
     return null;
   };
 
@@ -123,11 +121,9 @@ const changesOf = (
   fields.flatMap(({ field, read, now, name = (value) => value, same = (a, b) => a === b }) => {
     const from = read(before);
     const to = read(after);
-
     if (same(from, to)) {
       return [];
     }
-
     return [{ field, from: name(from), to: name(to), holds: same(to, now(current)) }];
   });
 
@@ -135,7 +131,6 @@ const arrival = (db: Db, current: EntryDraft, origin: TransactionRules["origin"]
   if (origin === "entered") {
     return { ...current, category: null };
   }
-
   const seen =
     current.importedId === null
       ? undefined
@@ -169,7 +164,6 @@ export const transactionRules = (
   const { db } = book;
   const transaction = getTransaction(db, input.id);
   const sides = registerTransactions(db, { transaction: input.id });
-
   const side =
     input.account === undefined
       ? sides[0]
@@ -182,16 +176,13 @@ export const transactionRules = (
         : "The transaction has no posting in that account",
     );
   }
-
   const { accountId, postingId } = side.match;
   const current = draftFrom(db, input.id, accountId);
   const loaded = loadRules(db);
   const entities = new Map(loaded.map(({ entity, rule }) => [rule, entity]));
   const ranked = rankRules(loaded.map(({ rule }) => rule));
-
   const origin =
     current.importedId === null && current.importedPayee === null ? "entered" : "imported";
-
   useBookFormulaPreferences(db);
   const fields = fieldsOf(db);
   const applied: TransactionRules["applied"][number][] = [];
@@ -205,7 +196,6 @@ export const transactionRules = (
     ranked,
     (rule: Rule, before, after) => {
       const changes = changesOf(fields, before, after, current);
-
       if (changes.length > 0) {
         applied.push({ rule: entityOf(defined(entities.get(rule))), changes });
       }

@@ -28,9 +28,7 @@ describe("movedIds", () => {
         const index = seed % all.length;
         const id = all[index] ?? "";
         const moved = movedIds(all, id, by);
-
         expect(moved.filter((each) => each !== id)).toEqual(all.filter((each) => each !== id));
-
         if (index + by >= 0 && index + by < all.length) {
           expect(moved.indexOf(id)).toBe(index + by);
         }

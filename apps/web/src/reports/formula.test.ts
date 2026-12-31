@@ -11,7 +11,6 @@ describe("a formula", () => {
 
   it("adds a query under a trimmed new name only", () => {
     const queries = withNewQuery({}, " food ") ?? {};
-
     assert.deepStrictEqual(Object.keys(queries), ["food"]);
     assert.isNull(withNewQuery(queries, "food"));
     assert.isNull(withNewQuery(queries, "  "));
@@ -20,7 +19,6 @@ describe("a formula", () => {
 
   it("changes and deletes one query, leaving the others", () => {
     const queries = { a: { conditionsOp: "and" }, b: {} } as const;
-
     assert.deepStrictEqual(withQuery(queries, "a", { conditions: [] }), {
       a: { conditionsOp: "and", conditions: [] },
       b: {},

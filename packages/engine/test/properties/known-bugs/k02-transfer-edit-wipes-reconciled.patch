@@ -1,15 +1,15 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -400,7 +400,7 @@
+@@ -380,7 +380,7 @@ const continuedPostings = (
+   const same = postings.map((posting) =>
      take((row) => row.accountId === posting.account && row.amount === posting.amount),
    );
- 
 -  if (free.some((row) => row.reconciled)) {
 +  if (free.some((row) => row.reconciled && row.accountId === postings[0]?.account)) {
      invalid("The posting is reconciled: its amount and account cannot change");
    }
- 
-@@ -418,14 +418,14 @@
+   return postings.map(
+@@ -396,14 +396,14 @@ const replacePostings = (db: Db, id: string, postings: readonly PostingInput[])
      const before = continued[index];
      db.insert(t.postings)
        .values({

@@ -1,24 +1,24 @@
---- a/packages/engine/src/rules/transaction.ts
-+++ b/packages/engine/src/rules/transaction.ts
-@@ -269,7 +269,7 @@
-   const ruled = existingCategory(db, category);
-   const namesNone = ruled === null && category !== null;
- 
--  return namesNone || transferTakesNoCategory(db, entry) ? entry.category : ruled;
-+  return namesNone ? entry.category : ruled;
- };
- 
- export const fromRuleTransaction = (
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -261,9 +261,7 @@
- 
+@@ -242,9 +242,7 @@ export const moneyLeftUndone = (
+     }
      return ruled;
    } catch (error) {
 -    if (!Schema.is(InvalidRequest)(error)) {
 -      throw error;
 -    }
 +    throw error;
- 
      return {
        ...ruled,
+       account: entry.account,
+--- a/packages/engine/src/rules/transaction.ts
++++ b/packages/engine/src/rules/transaction.ts
+@@ -241,7 +241,7 @@ const ruledCategory = (
+   const category = trans.category ?? null;
+   const ruled = existingCategory(db, category);
+   const namesNone = ruled === null && category !== null;
+-  return namesNone || transferTakesNoCategory(db, entry) ? entry.category : ruled;
++  return namesNone ? entry.category : ruled;
+ };
+ 
+ export const fromRuleTransaction = (

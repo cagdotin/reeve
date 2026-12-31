@@ -45,7 +45,6 @@ const status = <M>(h: HtmlTypes.H<M>, book: Book, view: BudgetView, month: Budge
   const uncategorized = view.uncategorized.count;
   const tone = TONES[insight.tone];
   const chip = { variant: "secondary", class: "gap-1.5" } as const;
-
   return h.div.class("flex min-h-0 flex-1 flex-col justify-between gap-6").children(
     h.div.class("flex flex-wrap items-center gap-2").children(
       ButtonLink(h, AppRoute.Budget.href(), {

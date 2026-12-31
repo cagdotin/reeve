@@ -42,16 +42,12 @@ const linesByNumber = (book: Book): Map<string, LineOnLedger[]> => {
        LEFT JOIN payees pe ON pe.id = t.payee_id
        WHERE s.line IS NOT NULL`,
   );
-
   const byNumber = new Map<string, LineOnLedger[]>();
-
   for (const row of rows) {
     const number = counterpartyAccount(decodeKept(row.line).line);
-
     if (number === null) {
       continue;
     }
-
     const lines = byNumber.get(number) ?? [];
     lines.push({
       account: row.account_id,
@@ -64,7 +60,6 @@ const linesByNumber = (book: Book): Map<string, LineOnLedger[]> => {
     });
     byNumber.set(number, lines);
   }
-
   return byNumber;
 };
 
@@ -85,7 +80,6 @@ const ownAccounts = (book: Book): Map<string, { readonly id: string; readonly na
   return new Map(
     links.flatMap((link) => {
       const number = normalAccountNumber(offers.get(link.provider_account_id)?.iban);
-
       return number === null ? [] : [[number, { id: link.account_id, name: link.name }] as const];
     }),
   );
@@ -95,7 +89,6 @@ const coveredByRule = (book: Book) => {
   const conditions = loadRules(book.db).flatMap(({ rule }) =>
     rule.conditions.filter((condition) => condition.field === "counterparty_account"),
   );
-
   return (number: string) =>
     conditions.some((condition) => condition.eval({ counterparty_account: number }));
 };
@@ -111,18 +104,15 @@ const dismissed = (book: Book) =>
 
 const onePayee = (lines: readonly LineOnLedger[]) => {
   const [first] = lines;
-
   if (lines.length < 2 || first?.payee === undefined || first?.payee === null) {
     return null;
   }
-
   const same = lines.every(
     (line) =>
       line.transferTo === null &&
       line.payee?.id === defined(first.payee).id &&
       line.importedPayee === first.importedPayee,
   );
-
   return same ? first.payee : null;
 };
 
@@ -131,33 +121,25 @@ export const suggestAccountRules = (book: Book): AccountSuggestion[] => {
   const covered = coveredByRule(book);
   const left = dismissed(book);
   const suggestions: AccountSuggestion[] = [];
-
   for (const [accountNumber, lines] of linesByNumber(book)) {
     if (covered(accountNumber) || left.has(accountNumber)) {
       continue;
     }
-
     const mine = own.get(accountNumber);
-
     if (mine !== undefined) {
       const pending = lines.filter(
         (line) => line.account !== mine.id && line.transferTo !== mine.id,
       ).length;
-
       if (pending > 0) {
         suggestions.push({ kind: "transfer", accountNumber, lines: pending, account: mine });
       }
-
       continue;
     }
-
     const payee = onePayee(lines);
-
     if (payee !== null) {
       suggestions.push({ kind: "payee", accountNumber, lines: lines.length, payee });
     }
   }
-
   return suggestions.toSorted(
     (a, b) => b.lines - a.lines || a.accountNumber.localeCompare(b.accountNumber),
   );
@@ -166,15 +148,12 @@ export const suggestAccountRules = (book: Book): AccountSuggestion[] => {
 export const acceptAccountSuggestion = (book: Book, accountNumber: string) => {
   const number = normalAccountNumber(accountNumber);
   const suggestion = suggestAccountRules(book).find((each) => each.accountNumber === number);
-
   if (suggestion === undefined) {
     return invalid("No rule is suggested for that account number");
   }
-
   const conditions = [
     { field: "counterparty_account" as const, op: "is" as const, value: suggestion.accountNumber },
   ];
-
   if (suggestion.kind === "payee") {
     const rule = insertRule(book.db, {
       stage: "pre",
@@ -182,7 +161,6 @@ export const acceptAccountSuggestion = (book: Book, accountNumber: string) => {
       conditions,
       actions: [{ op: "set", field: "payee", value: suggestion.payee.id }],
     });
-
     return { rule, transfers: [] };
   }
 
@@ -192,24 +170,19 @@ export const acceptAccountSuggestion = (book: Book, accountNumber: string) => {
     conditions,
     actions: [{ op: "set", field: "transfer_account", value: suggestion.account.id }],
   });
-
   const applied = ruleHandlers.apply_rules(book, { rule: rule.id });
-
   return { rule, transfers: applied.updated.map((transaction) => transaction.id) };
 };
 
 export const dismissAccountSuggestion = (book: Book, accountNumber: string) => {
   const number = normalAccountNumber(accountNumber);
-
   if (number === null) {
     return invalid("Name an account number");
   }
-
   book.db
     .insert(t.dismissedAccountSuggestions)
     .values({ accountNumber: number })
     .onConflictDoNothing()
     .run();
-
   return { dismissed: true };
 };

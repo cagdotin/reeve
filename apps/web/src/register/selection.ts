@@ -14,13 +14,11 @@ export const isSelected = (selection: Selection, { transactionId }: Selectable):
 
 const added = (selection: Selection, rows: readonly Selectable[]): Selection => {
   const next = new Map(selection.map((each) => [each.id, each]));
-
   for (const { accountId, transactionId } of rows) {
     if (!next.has(transactionId)) {
       next.set(transactionId, { id: transactionId, account: accountId });
     }
   }
-
   return [...next.values()];
 };
 
@@ -28,7 +26,6 @@ export const selectRows = (rows: readonly Selectable[]): Selection => added([], 
 
 export const toggleRows = (selection: Selection, rows: readonly Selectable[]): Selection => {
   const ids = new Set(rows.map(({ transactionId }) => transactionId));
-
   return rows.every((row) => isSelected(selection, row))
     ? selection.filter(({ id }) => !ids.has(id))
     : added(selection, rows);

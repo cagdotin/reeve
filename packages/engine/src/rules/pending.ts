@@ -33,11 +33,9 @@ const candidates = (book: Book, scope: PendingScope): Candidate[] => {
   if (scope.ids?.length === 0 || scope.onBudget === false) {
     return [];
   }
-
   const ids = scope.ids === undefined ? sql`1` : sql`t.id IN ${scope.ids}`;
   const account = scope.account === undefined ? sql`1` : sql`p.account_id = ${scope.account}`;
   const payee = scope.payee === undefined ? sql`1` : sql`t.payee_id = ${scope.payee}`;
-
   return book.db.all<Candidate>(
     sql`SELECT p.transaction_id, p.account_id, p.reconciled
        FROM accounts c
@@ -55,30 +53,22 @@ const candidates = (book: Book, scope: PendingScope): Candidate[] => {
 export const pendingCategories = (book: Book, scope: PendingScope): PendingCategory[] => {
   const { db } = book;
   const found = candidates(book, scope);
-
   if (found.length === 0) {
     return [];
   }
-
   const rules = loadRules(db).map((each) => each.rule);
-
   if (rules.length === 0) {
     return [];
   }
-
   useBookFormulaPreferences(db);
-
   return found.flatMap((row) => {
     const entry = draftFrom(db, row.transaction_id, row.account_id);
-
     const original = toRuleTransaction(db, entry, {
       id: row.transaction_id,
       reconciled: row.reconciled === 1,
       counterpartyAccount: keptCounterparty(db, row.account_id, entry.importedId),
     });
-
     const after = fromRuleTransaction(db, entry, runRulesOn(db, original, rules), original);
-
     return after === null ||
       after.category === null ||
       after.splits !== null ||
@@ -91,6 +81,5 @@ export const pendingCategories = (book: Book, scope: PendingScope): PendingCateg
 export const fillRuleCategories = (book: Book, scope: PendingScope): string[] =>
   pendingCategories(book, scope).map(({ id, account, category }) => {
     updateTransaction(book, { id, account, category }, { learn: false });
-
     return id;
   });

@@ -14,7 +14,6 @@ export const appLive = (api: ServedApi) =>
     Effect.fnUntraced(function* appHandlers(handlers) {
       const books = yield* Books;
       const url = HttpServer.formatAddress((yield* HttpServer.HttpServer).address);
-
       return handlers
         .handle("health", () =>
           Effect.succeed({

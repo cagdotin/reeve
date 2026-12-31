@@ -37,7 +37,6 @@ const NEVER = {
 export const ProductStats = ProductPageDefinition.fragment(
   (h, summary: ProductSummary | undefined, unit: Unit) => {
     const { book } = h.reads;
-
     const {
       firstBought: first,
       intervalDays: interval,
@@ -103,7 +102,6 @@ const Stores = ProductPageDefinition.fragment((h, { best, model, stores, unit }:
   const { book } = h.reads;
   const price = (amount: number) => priceText(amount, unit, (each) => money(book, each));
   const most = Math.max(1, ...stores.flatMap(({ average, latest }) => [latest, average]));
-
   return InsightCard(h, {
     title: "Cheapest stores",
     aside: `latest and average, per ${displayUnit(unit).label}`,
@@ -116,7 +114,6 @@ const Stores = ProductPageDefinition.fragment((h, { best, model, stores, unit }:
               const name = store.payee ?? "No store";
               const active = model.store !== null && model.store.payeeId === payeeId;
               const old = daysBetween(latestDate, today()) > FRESH_DAYS;
-
               return h.li.key(payeeId ?? "none").children(
                 h.button
                   .class(
@@ -169,7 +166,6 @@ const Details = ProductPageDefinition.fragment(
     const { archived, effectiveItemCategoryId, itemCategoryId, notes, size, sizeUnit } = product;
     const category = categories.find(({ id }) => id === effectiveItemCategoryId)?.name;
     const parent = everyone.find(({ id }) => id === product.parentId);
-
     return InsightCard(h, {
       title: "Details",
       aside: Button(h, { variant: "ghost" })
@@ -213,7 +209,6 @@ const Names = ProductPageDefinition.fragment(
     const tab = model.names ?? (product.children.length > 0 ? "kinds" : "aliases");
     const under = withKinds(everyone, product.id);
     const above = parentsOf(everyone, product.id);
-
     return InsightCard(h, {
       title: "Names",
       aside: SegmentedToggle(h, {

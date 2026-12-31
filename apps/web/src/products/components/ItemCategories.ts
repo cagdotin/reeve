@@ -82,14 +82,11 @@ const Row = ItemCategoriesDefinition.fragment(
     const { id, name } = category;
     const moves = categoryMoves(all.categories, category);
     const { above, parent } = moves;
-
     const effective = all.groups
       .flatMap((group) => group.categories)
       .find((each) => each.id === category.effectiveBudgetCategoryId);
-
     const moved = (move: CategoryMove | null) =>
       move === null ? undefined : ItemCategoriesMessage.ClickedMove({ id, ...move });
-
     const picks = new Map<string, typeof ItemCategoriesMessage.Type | undefined>([
       ["add", ItemCategoriesMessage.ClickedAddInside({ id })],
       ["up", moved(moves.up)],
@@ -227,7 +224,6 @@ export const ItemCategoriesDialog = ItemCategoriesDefinition.make({
   update: ($, message) => {
     const { book } = $.reads;
     const at = (id: string) => ({ book: book.id, id });
-
     return ItemCategoriesMessage.match(message, {
       CommittedName: ({ id, name }) =>
         name.trim() === ""
@@ -255,7 +251,6 @@ export const ItemCategoriesDialog = ItemCategoriesDefinition.make({
       UpdatedName: ({ name }) => $.evolve({ name }),
       Submitted: () => {
         const name = $.model.name.trim();
-
         return name === ""
           ? $.model
           : $.run(
@@ -276,7 +271,6 @@ export const ItemCategoriesDialog = ItemCategoriesDefinition.make({
   view: (h, model) => {
     const categories = AsyncResult.getOrElse(h.queries.categories, () => []);
     const groups = AsyncResult.getOrElse(h.queries.groups, () => []);
-
     return Dialog(h, {
       key: "item-categories",
       open: true,

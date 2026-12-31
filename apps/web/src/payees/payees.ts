@@ -43,27 +43,21 @@ const compareValues = (a: string | number, b: string | number) =>
 export const sortPayees = (rows: readonly PayeeActivity[], { key, descending }: PayeeSort) =>
   rows.toSorted((a, b) => {
     const [left, right] = [SORT_VALUE[key](a), SORT_VALUE[key](b)];
-
     if (left === null || right === null) {
       return Number(left === null) - Number(right === null) || byName(a, b);
     }
-
     return (descending ? -1 : 1) * compareValues(left, right) || byName(a, b);
   });
 
 export const categorySummary = (categories: PayeeActivity["categories"]) => {
   const [top] = categories;
-
   if (top === undefined) {
     return null;
   }
-
   const total = categories.reduce((sum, each) => sum + each.transactions, 0);
-
   if (categories.length > 1 && top.transactions * 2 <= total) {
     return { label: "Mixed", others: 0, mixed: true };
   }
-
   return { label: top.name, others: categories.length - 1, mixed: false };
 };
 
@@ -131,7 +125,6 @@ const STATIC_GROUPS = [
 
 export const payeeFilterGroups = (rows: readonly PayeeActivity[]): FacetGroup[] => {
   const categories = new Map<string, { label: string; count: number }>();
-
   for (const row of rows) {
     for (const { id, name } of row.categories) {
       categories.set(id, { label: name, count: (categories.get(id)?.count ?? 0) + 1 });
@@ -162,21 +155,17 @@ export const payeeFilterGroups = (rows: readonly PayeeActivity[]): FacetGroup[] 
 
 export const passesFilters = (row: PayeeActivity, filters: FacetValue) => {
   const categories = new Set(chosen(filters, "category"));
-
   if (categories.size > 0 && !row.categories.some((each) => categories.has(each.id))) {
     return false;
   }
-
   return STATIC_GROUPS.every(({ id, options }) => {
     const values = new Set(chosen(filters, id));
-
     return values.size === 0 || options.some((o) => values.has(o.value) && o.passes(row));
   });
 };
 
 export const matchesSearch = (row: PayeeActivity, query: string) => {
   const q = query.trim().toLowerCase();
-
   return (
     q === "" ||
     row.name.toLowerCase().includes(q) ||

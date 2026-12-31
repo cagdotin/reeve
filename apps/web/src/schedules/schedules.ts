@@ -47,7 +47,6 @@ export const amountIsOutflow = (amount: ScheduleAmount | null): boolean => {
   if (amount === null) {
     return true;
   }
-
   return amount.op === "isbetween" ? amount.value.num1 + amount.value.num2 <= 0 : amount.value <= 0;
 };
 
@@ -55,16 +54,12 @@ export const amountLabel = (amount: ScheduleAmount | null, format: Format): stri
   if (amount === null) {
     return "";
   }
-
   if (amount.op === "isbetween") {
     const [one, other] = [Math.abs(amount.value.num1), Math.abs(amount.value.num2)];
     const sign = amountIsOutflow(amount) ? "" : "+";
-
     return `${sign}${format(Math.min(one, other))}–${format(Math.max(one, other))}`;
   }
-
   const sign = amount.value > 0 ? "+" : "";
-
   return `${amount.op === "isapprox" ? "~" : ""}${sign}${format(Math.abs(amount.value))}`;
 };
 
@@ -79,13 +74,11 @@ export const amountMeaning = (amount: ScheduleAmount | null) =>
 
 export const relativeDay = (day: string, today: string): string => {
   const days = daysBetween(today, day);
-
   const near = new Map([
     [0, "today"],
     [1, "tomorrow"],
     [-1, "yesterday"],
   ]).get(days);
-
   return near ?? (days > 0 ? `in ${days} days` : `${-days} days ago`);
 };
 
@@ -97,16 +90,12 @@ export const lastChargeTitle = (
   if (drift !== null) {
     return `Charged about ${format(Math.abs(drift.actual))} since ${formatDay(drift.since)}; this schedule expects ${amountLabel(amount, format)}`;
   }
-
   if (quiet !== null) {
     const last =
       quiet.lastCharge === null ? "" : `; the last was on ${formatDay(quiet.lastCharge)}`;
-
     return `${quiet.dates} dates passed with no charge${last}`;
   }
-
   const last = charges.at(-1);
-
   return last === undefined ? undefined : formatDay(last.date);
 };
 
@@ -116,17 +105,13 @@ const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 const patternDay = (month: string, { type, value }: Pattern): number | null => {
   const length = daysInMonth(month);
-
   if (type === "day") {
     const day = value < 0 ? length + value + 1 : value;
-
     return day >= 1 && day <= length ? day : null;
   }
-
   const offset = (WEEKDAYS.indexOf(type) - weekday(firstDay(month)) + 7) % 7;
   const count = Math.floor((length - offset - 1) / 7) + 1;
   const nth = value < 0 ? count + value + 1 : value;
-
   return nth >= 1 && nth <= count ? offset + 1 + (nth - 1) * 7 : null;
 };
 
@@ -134,11 +119,8 @@ const datesIn = (month: string, start: string, patterns: readonly Pattern[]) => 
   if (patterns.length === 0) {
     return Number(start.slice(8, 10)) <= daysInMonth(month) ? 1 : 0;
   }
-
   const days = new Set(patterns.map((pattern) => patternDay(month, pattern)));
-
   days.delete(null);
-
   return days.size;
 };
 
@@ -151,24 +133,19 @@ export const timesPerYear = ({
   start,
 }: Pick<Recurrence, "frequency" | "interval" | "start" | "patterns">): number => {
   const every = Math.max(1, interval);
-
   if (frequency === "daily") {
     return 365 / every;
   }
-
   if (frequency === "weekly") {
     return 52 / every;
   }
-
   const yearly = frequency === "yearly";
   const step = yearly ? 12 * every : every;
   const steps = yearly ? CYCLE_YEARS : CYCLE_YEARS * 12;
   let dates = 0;
-
   for (let at = 0; at < steps; at += 1) {
     dates += datesIn(addMonths(monthOf(start), at * step), start, yearly ? [] : patterns);
   }
-
   return dates / ((steps * step) / 12);
 };
 
@@ -201,7 +178,6 @@ const nullsLast =
   <A>(value: (row: Row) => A | null, compare: (a: A, b: A) => number) =>
   (a: Row, b: Row, direction: number) => {
     const [left, right] = [value(a), value(b)];
-
     return left === null || right === null
       ? { settled: Number(left === null) - Number(right === null), missing: true }
       : { settled: direction * compare(left, right), missing: false };
@@ -226,7 +202,6 @@ export const sortSchedules = (
   rows.toSorted((a, b) => {
     const { missing, settled } = COMPARE[key](a, b, descending ? -1 : 1);
     const byNext = missing ? 0 : (a.nextDate ?? "").localeCompare(b.nextDate ?? "");
-
     return settled || byNext || compareText(displayName(a), displayName(b));
   });
 
@@ -239,17 +214,14 @@ interface UrgencyGroup {
 export const groupByUrgency = (rows: readonly Row[]): readonly UrgencyGroup[] =>
   URGENCY.flatMap(({ label, status }) => {
     const members = rows.filter((row) => row.status === status);
-
     return members.length === 0 ? [] : [{ status, label, rows: members }];
   });
 
 export const netLabel = ({ rows, status }: UrgencyGroup, format: Format): string => {
   const net = rows.reduce((sum, { expected }) => sum + expected, 0);
-
   if (net === 0 || status === "completed") {
     return "";
   }
-
   return `${net > 0 ? "+" : ""}${format(Math.abs(net))}`;
 };
 
@@ -285,15 +257,12 @@ const countBy = (
   read: (row: Row) => { readonly id: string | null; readonly name: string | null },
 ) => {
   const found = new Map<string, { readonly label: string; readonly count: number }>();
-
   for (const row of rows) {
     const { id, name } = read(row);
-
     if (id !== null) {
       found.set(id, { label: name ?? "", count: (found.get(id)?.count ?? 0) + 1 });
     }
   }
-
   return [...found]
     .map(([value, { count, label }]) => ({ value, label, count }))
     .toSorted((a, b) => a.label.localeCompare(b.label));
@@ -347,14 +316,12 @@ export const scheduleFilterGroups = (rows: readonly Row[], today: string): reado
     },
   ].flatMap((group) => {
     const options = group.options.filter(({ count }) => count > 0);
-
     return options.length === 0 ? [] : [{ ...group, options }];
   });
 
 export const passesFilters = (row: Row, filters: FacetValue, today: string): boolean => {
   const passes = (group: string, holds: (value: string) => boolean) =>
     chosen(filters, group)?.some(holds) ?? true;
-
   return (
     (chosen(filters, "status")?.includes(row.status) ?? isActive(row)) &&
     passes("direction", (direction) => direction === (row.expected < 0 ? "out" : "in")) &&
@@ -367,7 +334,6 @@ export const passesFilters = (row: Row, filters: FacetValue, today: string): boo
 
 export const matchesSearch = (row: Row, query: string): boolean => {
   const wanted = query.trim().toLowerCase();
-
   return (
     wanted === "" ||
     [row.name, row.payee, row.account, row.categoryName, row.notes].some((text) =>
@@ -426,13 +392,11 @@ export const newCandidates = (
   dismissed: readonly string[],
 ): readonly DiscoveredSchedule[] => {
   const scheduled = rows.filter(isActive);
-
   const isCovered = ({ accountId, payeeId }: DiscoveredSchedule) =>
     payeeId !== null &&
     scheduled.some(
       (row) => row.payeeId === payeeId && (row.accountId === null || row.accountId === accountId),
     );
-
   return found
     .filter((each) => !isCovered(each) && !dismissed.includes(foundKey(each)))
     .toSorted((a, b) => Math.abs(b.amount) - Math.abs(a.amount));

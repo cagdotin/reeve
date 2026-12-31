@@ -73,7 +73,6 @@ export const Picked = <M, T extends string>(
         onEmit: {
           Picked: (event) => {
             const picked = optionNamed(items, event.value);
-
             return picked === undefined ? undefined : onChange(picked);
           },
         },
@@ -128,7 +127,6 @@ export const ChoiceCards = <M, T extends string, R = never>(
     children: (radio) =>
       options.map((option) => {
         const chosen = option.value === value;
-
         return h.div
           .key(option.value)
           .class(

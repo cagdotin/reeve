@@ -16,7 +16,6 @@ const monthsAgo = (months: number, day: number) =>
 
 const seedAccount = async (run: App["run"]) => {
   const account2 = await run("create_account", { name: "Checking", balance: 500_000 });
-
   return account2.id;
 };
 
@@ -48,30 +47,24 @@ test("the table lists schedules by urgency, and post and skip move them on", asy
     date: addDays(today(), 20),
     frequency: "monthly",
   });
-
   await page.goto(`${app.url}/schedules`);
   await expectVisible(page.getByText("Missed", { exact: true }).first());
   await expectVisible(page.getByText("~35.00"));
   await expectVisible(page.getByRole("button", { name: "2 of 3" }).or(page.getByText("3 of 3")));
-
   await page.getByRole("button", { name: "Rent", exact: true }).hover();
   await page.getByRole("button", { name: "Skip Rent" }).click();
   await expectEventually(async () => {
     const schedule = await run("get_schedule", { id: rent.id });
-
     return schedule.nextDate !== rent.nextDate;
   }, true);
-
   await page.getByRole("button", { name: "Gym", exact: true }).hover();
   await page.getByRole("button", { name: "Post Gym" }).click();
   await expectEventually(async () => {
     const schedule2 = await run("get_schedule", { id: gym.id });
-
     return schedule2.nextDate !== gym.nextDate;
   }, true);
   await expectEventually(async () => {
     const transactions = await run("list_transactions", { account });
-
     return transactions.rows.filter((row: { amount: number }) => row.amount === -3500).length;
   }, 1);
 });
@@ -94,7 +87,6 @@ test("a check filters the table, and clicking it again clears", async ({ app }) 
     date: addDays(today(), 3),
     frequency: "monthly",
   });
-
   await page.goto(`${app.url}/schedules`);
   const check = page.getByRole("button", { name: "1 missed", exact: true });
   await check.click();
@@ -107,7 +99,6 @@ test("a check filters the table, and clicking it again clears", async ({ app }) 
 test("charges that settled elsewhere show as charged differently", async ({ app }) => {
   const { page, run } = app;
   const account = await seedAccount(run);
-
   await inOrder(
     [
       [3, -1299],
@@ -141,7 +132,6 @@ test("charges that settled elsewhere show as charged differently", async ({ app 
     date: addDays(today(), 3),
     frequency: "monthly",
   });
-
   await page.goto(`${app.url}/schedules`);
   await page.getByRole("button", { name: "1 charged differently" }).click();
   await expectVisible(page.getByRole("button", { name: "Netflix", exact: true }));
@@ -169,19 +159,16 @@ test("a sortable header replaces the urgency groups, and a third click brings th
     date: addDays(today(), 3),
     frequency: "monthly",
   });
-
   await page.goto(`${app.url}/schedules`);
   const group = page.getByText("Upcoming", { exact: true });
   await expectVisible(group);
   const header = page.getByRole("button", { name: "Sort by Expected amount" });
   await header.click();
   await expectHidden(group);
-
   const names = () =>
     page
       .getByRole("button", { name: /^(?:Car tax|Rent)$/u })
       .evaluateAll((items) => items.map((item) => item.textContent));
-
   await expectEventually(names, ["Rent", "Car tax"]);
   await header.click();
   await expectEventually(names, ["Car tax", "Rent"]);
@@ -192,7 +179,6 @@ test("a sortable header replaces the urgency groups, and a third click brings th
 test("a filter narrows to one payee", async ({ app }) => {
   const { page, run } = app;
   const account = await seedAccount(run);
-
   await inOrder(
     [
       ["Rent", "Landlord"],
@@ -210,7 +196,6 @@ test("a filter narrows to one payee", async ({ app }) => {
       });
     },
   );
-
   await page.goto(`${app.url}/schedules`);
   await page.getByRole("button", { name: "Filter" }).click();
   await page.getByLabel("Search filters").fill("Gym Club");
@@ -224,7 +209,6 @@ test("a filter narrows to one payee", async ({ app }) => {
 test("completed schedules wait behind the status filter, and can be restored", async ({ app }) => {
   const { page, run } = app;
   const account = await seedAccount(run);
-
   const done = await run("create_schedule", {
     name: "Old magazine",
     account,
@@ -243,7 +227,6 @@ test("completed schedules wait behind the status filter, and can be restored", a
     frequency: "monthly",
   });
   await run("complete_schedule", { id: done.id });
-
   await page.goto(`${app.url}/schedules`);
   await expectVisible(page.getByRole("button", { name: "Rent", exact: true }));
   await expectHidden(page.getByRole("button", { name: "Old magazine", exact: true }));
@@ -255,7 +238,6 @@ test("completed schedules wait behind the status filter, and can be restored", a
   await page.getByRole("menuitem", { name: "Restore" }).click();
   await expectEventually(async () => {
     const schedule = await run("get_schedule", { id: done.id });
-
     return schedule.completed;
   }, false);
 });
@@ -263,7 +245,6 @@ test("completed schedules wait behind the status filter, and can be restored", a
 test("deleting asks first and says what stays", async ({ app }) => {
   const { page, run } = app;
   const account = await seedAccount(run);
-
   const rent = await run("create_schedule", {
     name: "Rent",
     payee: "Landlord",
@@ -280,7 +261,6 @@ test("deleting asks first and says what stays", async ({ app }) => {
     amount: -120_000,
     payee: "Landlord",
   });
-
   await page.goto(`${app.url}/schedules`);
   await page.getByRole("button", { name: "Rent options" }).click();
   await page.getByRole("menuitem", { name: "Delete…" }).click();
@@ -290,22 +270,18 @@ test("deleting asks first and says what stays", async ({ app }) => {
   await expectVisible(page.getByRole("button", { name: "Rent", exact: true }));
   await expectEventually(async () => {
     const schedules2 = await run("list_schedules", {});
-
     return schedules2.some((each) => each.id === rent.id);
   }, true);
-
   await page.getByRole("button", { name: "Rent options" }).click();
   await page.getByRole("menuitem", { name: "Delete…" }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expectEventually(async () => {
     const schedules3 = await run("list_schedules", {});
-
     return schedules3.length;
   }, 0);
   await expectHidden(page.getByRole("button", { name: "Rent", exact: true }));
   await expectEventually(async () => {
     const transactions = await run("list_transactions", { account });
-
     return transactions.rows.length >= 1;
   }, true);
 });
@@ -318,12 +294,10 @@ test("the editor reads as a sentence, previews dates and keeps every field", asy
   const dialog = page.getByRole("region", { name: "Panel" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Power");
   await dialog.getByRole("textbox", { name: "Payee" }).fill("Wien Energie");
-
   const choose = async (label: string, option: string) => {
     await dialog.getByRole("combobox", { name: label, exact: true }).click();
     await page.getByRole("option", { name: option, exact: true }).click();
   };
-
   await choose("Amount type", "between");
   await dialog.getByRole("textbox", { name: "Amount", exact: true }).fill("90");
   await dialog.getByRole("textbox", { name: "Amount to" }).fill("120");
@@ -331,7 +305,6 @@ test("the editor reads as a sentence, previews dates and keeps every field", asy
   await dialog.getByRole("textbox", { name: "Starting" }).fill("2030-01-15");
   await expectVisible(dialog.getByText("Every month on the 15th"));
   await expectVisible(dialog.getByRole("list", { name: "Next dates" }).getByText("Jan 15"));
-
   await choose("Weekends", "moves to the Friday before");
   await choose("Ends", "after");
   await dialog.getByRole("textbox", { name: "Times" }).fill("6");
@@ -341,7 +314,6 @@ test("the editor reads as a sentence, previews dates and keeps every field", asy
   await dialog.getByRole("checkbox", { name: /automatically/u }).click();
   await dialog.getByRole("button", { name: "Create schedule" }).click();
   await expectHidden(dialog);
-
   const [made] = await run("list_schedules", {});
   await expectEventually(
     () => ({
@@ -372,7 +344,6 @@ test("the editor reads as a sentence, previews dates and keeps every field", asy
       },
     },
   );
-
   await page.getByRole("button", { name: "Power", exact: true }).click();
   const edit = page.getByRole("region", { name: "Panel" });
   await expectText(edit.getByRole("combobox", { name: "Amount type" }), "between");
@@ -394,7 +365,6 @@ test("the editor reads as a sentence, previews dates and keeps every field", asy
 test("what repeats in the history becomes a schedule from its alert, or hides", async ({ app }) => {
   const { page, run } = app;
   const account = await seedAccount(run);
-
   await inOrder([4, 3, 2, 1], async (months) => {
     await run("create_transaction", {
       account,
@@ -403,22 +373,17 @@ test("what repeats in the history becomes a schedule from its alert, or hides", 
       payee: "Adobe",
     });
   });
-
   await page.goto(`${app.url}/schedules`);
-
   const alert = page
     .getByRole("status")
     .filter({ hasText: "1 repeating transaction has no schedule" });
-
   const found = page.getByRole("dialog", { name: "Found in your history" });
-
   await alert.getByRole("button", { name: "Review" }).click();
   await found.getByRole("button", { name: "Hide Adobe" }).click();
   await expectHidden(alert);
   await expectVisible(found.getByRole("button", { name: "Show 1 hidden" }));
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Show them" }).click();
-
   await alert.getByRole("button", { name: "Review" }).click();
   await found.getByRole("button", { name: /Make a schedule for Adobe/u }).click();
   const dialog = page.getByRole("region", { name: "Panel" });
@@ -428,7 +393,6 @@ test("what repeats in the history becomes a schedule from its alert, or hides", 
   await expectEventually(
     async () => {
       const [made] = await run("list_schedules", {});
-
       return { payee: made?.payee, amount: made?.amount };
     },
     { payee: "Adobe", amount: { op: "is", value: -2199 } },

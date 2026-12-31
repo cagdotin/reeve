@@ -30,7 +30,6 @@ const asking = (request: Parameters<typeof BudgetAskSchema.Category>[0]["request
 
 export const categoryActions = (facts: CategoryCardFacts): readonly CardAction[] => {
   const { canTarget, category, group, level, maxDepth, month, months, targeted } = facts;
-
   const nesting: readonly CardAction[] =
     level + 1 < maxDepth
       ? [

@@ -56,7 +56,6 @@ export const RuleMatches = Html.component({
     const search = registerSearchFor(rule);
     const { rows, total } = AsyncResult.getOrElse(matches, () => NOTHING);
     const failure = AsyncResult.isFailure(matches) ? AsyncResult.error(matches) : Option.none();
-
     const found = () => {
       if (Option.isSome(failure)) {
         return h.p

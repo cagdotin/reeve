@@ -18,7 +18,6 @@ export const Money = <M>(
   { amount, class: className, label, tone = "sign" }: MoneyOptions,
 ) => {
   const text = money(book, amount);
-
   return h.span
     .class(
       cn(

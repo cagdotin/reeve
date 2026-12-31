@@ -20,10 +20,8 @@ beforeEach(() =>
     book = (yield* s.call("create_book", { name: "Test" })).id;
     checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     const groups = yield* s.call("list_categories", { book });
-
     const named = (name: string) =>
       present(present(groups[0]).categories.find((c) => c.name === name)).id;
-
     food = named("Food");
     bills = named("Bills");
   }),
@@ -111,13 +109,11 @@ describe("deleting a payee", () => {
       yield* setter(id);
       yield* call("delete_payees", { ids: [id] });
       expect(yield* call("list_rules")).toEqual([]);
-
       const created = yield* call("create_transaction", {
         account: checking,
         date: "2026-10-10",
         amount: -1000,
       });
-
       const { rows } = yield* call("list_transactions", { account: checking });
       expect(
         present(rows.find((each) => each.transactionId === created.id)).counterpart,
@@ -253,17 +249,14 @@ describe("payee_activity", () => {
       const dup = yield* payee("Dup");
       yield* setter(dup);
       yield* setter(dup);
-
       for (const day of ["01", "02", "03"]) {
         yield* spend("Friend", `2026-01-${day}`);
       }
-
       yield* call("update_payee", {
         id: present((yield* call("list_payees")).find((each) => each.name === "Friend")).id,
         learnCategories: false,
       });
       const friend = yield* row("Friend");
-
       for (const rule of yield* call("list_rules")) {
         if (present(rule.conditions[0]).value === present(friend).id) {
           yield* call("delete_rules", { ids: [rule.id] });
@@ -332,15 +325,12 @@ describe("payee_activity's patterns", () => {
       for (const [i, amount] of [-1599, -1599, -1799, -1799].entries()) {
         yield* spend("Plan", `2026-0${i + 1}-06`, amount);
       }
-
       for (const [i, amount] of [-340, -3300, -3300].entries()) {
         yield* spend("Tickets", `2026-0${i + 1}-07`, amount);
       }
-
       for (const [i, amount] of [-7000, -7000, -13_000, -7000, -7000].entries()) {
         yield* spend("Phone", `2026-0${i + 1}-08`, amount);
       }
-
       expect((yield* activity()).priceChanges).toMatchObject([
         { name: "Plan", from: 1599, to: 1799, date: "2026-03-06" },
       ]);
@@ -352,11 +342,9 @@ describe("payee_activity's patterns", () => {
       for (const month of ["01", "02", "03", "04", "05", "06"]) {
         yield* spend("Regular", `2025-${month}-10`);
       }
-
       for (const day of ["01", "02", "03", "04"]) {
         yield* spend("Trip", `2025-06-${day}`);
       }
-
       const [quiet, ...others] = (yield* activity()).quiet;
       expect(others).toEqual([]);
       expect(quiet).toMatchObject({ name: "Regular", lastTransaction: "2025-06-10" });
@@ -369,21 +357,17 @@ describe("payee_activity's patterns", () => {
       const id = yield* payee("Drugstore");
       yield* setter(id, bills);
       yield* call("update_payee", { id, learnCategories: false });
-
       for (const day of ["01", "02", "03"]) {
         const created = yield* spend("Drugstore", `2026-09-${day}`);
         yield* call("update_transaction", { id: created.id, account: checking, category: food });
       }
-
       expect(present(yield* row("Drugstore")).ruleDisagrees).toBe(true);
       expect((yield* activity()).attention.ruleDisagrees).toBe(1);
       const other = yield* payee("Agrees");
       yield* setter(other, food);
-
       for (const day of ["01", "02", "03"]) {
         yield* spend("Agrees", `2026-09-${day}`);
       }
-
       expect(present(yield* row("Agrees")).ruleDisagrees).toBe(false);
     }),
   );
@@ -410,7 +394,6 @@ describe("payees that look like one", () => {
       ]) {
         yield* payee(name);
       }
-
       yield* spend("Spar Dankt", today());
       yield* spend("Spar Dankt", today());
       expect(yield* names()).toEqual([["Spar Dankt", "Spar", "Spar 4824"]]);
@@ -450,11 +433,9 @@ describe("payees that look like one", () => {
   it.effect("scoped to an account, keeps the groups with a payee on it, whole", () =>
     Effect.gen(function* scopedToAnAccountKeepsThe() {
       const savings = (yield* call("create_account", { name: "Savings" })).id;
-
       for (const name of ["Billa", "Hofer", "Hofer Wien"]) {
         yield* payee(name);
       }
-
       yield* spend("Billa 1234", today());
       yield* call("create_transaction", {
         account: savings,

@@ -18,7 +18,6 @@ const setup = Effect.fnUntraced(function* setup() {
   const { id: book } = yield* s.call("create_book", { name: "Test" });
   const expenses = (yield* s.call("list_categories", { book })).find((g) => !g.isIncome);
   const [food, other] = present(expenses).categories;
-
   const checking = yield* s.call("create_account", {
     book,
     name: "Checking",
@@ -28,7 +27,6 @@ const setup = Effect.fnUntraced(function* setup() {
 
   for (let i = -4; i <= 2; i += 1) {
     const at = addMonths(month, i);
-
     for (const category of [food, other]) {
       yield* s.call("set_budget", {
         book,
@@ -51,12 +49,10 @@ const setup = Effect.fnUntraced(function* setup() {
 
   const budgeted = Effect.fnUntraced(function* budgeted(category: string) {
     const view = yield* s.call("get_budget", { book, month: addMonths(month, -4), count: 7 });
-
     return view.months.map(
       (each) => present(each.categories.find((row) => row.id === category)).budgeted,
     );
   });
-
   return { book, food, other, budgeted };
 });
 
@@ -66,15 +62,12 @@ describe("an income category in an envelope budget", () => {
       present((yield* s.call("list_categories", { book })).find((g) => g.isIncome)).categories[0],
     ).id;
   });
-
   const REFUSED = /envelope budget/u;
-
   it.effect("refuses an amount, on every operation that assigns one", () =>
     Effect.gen(function* refusesAnAmountOnEveryOperation() {
       const { book, food } = yield* setup();
       const salary = yield* income(book);
       const budgetBefore = yield* s.call("get_budget", { book, month, count: 1 });
-
       const writes = [
         () => s.call("set_budget", { book, month, category: salary, amount: 300_000 }),
         () => s.call("move_budget", { book, month, from: "to-budget", to: salary, amount: 100 }),
@@ -85,11 +78,9 @@ describe("an income category in an envelope budget", () => {
           s.call("cover_overspending", { book, month, category: present(food).id, from: salary }),
         () => s.call("cover_overbudgeted", { book, month, category: salary }),
       ];
-
       for (const write of writes) {
         expect((yield* Effect.flip(write())).message).toMatch(REFUSED);
       }
-
       expect(yield* s.call("get_budget", { book, month, count: 1 })).toEqual(budgetBefore);
     }),
   );
@@ -108,15 +99,11 @@ describe("an income category in an envelope budget", () => {
         category: present(food).id,
         leftovers: [{ kind: "send", to: present(other).id }],
       });
-
       const result = yield* s.call("cleanup_templates", { book, month });
-
       expect(result.warnings.join(",")).toMatch(/income category/u);
       const budget = yield* s.call("get_budget", { book, month, count: 1 });
-
       const budgeted = (id: string) =>
         present(present(budget.months[0]).categories.find((row) => row.id === id)).budgeted;
-
       expect(budgeted(present(food).id), "Food's leftovers leave it").toBeLessThan(10_000);
       expect(budgeted(present(other).id), "the receiving category gets them").toBeGreaterThan(
         10_000,
@@ -164,7 +151,6 @@ describe("budget actions", () => {
   it.effect("change only the category given", () =>
     Effect.gen(function* changeOnlyTheCategoryGiven() {
       const { book, food, other, budgeted } = yield* setup();
-
       for (const action of ["set-zero", "average-6", "copy-last", "set-to-spent"] as const) {
         yield* s.call("apply_budget_action", { book, month, action, category: present(food).id });
         expect(yield* budgeted(present(other).id)).toEqual(Array.from({ length: 7 }, () => 10_000));
@@ -191,13 +177,10 @@ describe("budget actions", () => {
         category: present(food).id,
       });
       const year = month.slice(0, 4);
-
       const expected = Array.from({ length: 7 }, (_, i) => {
         const at = addMonths(month, i - 4);
-
         return at >= month && at.slice(0, 4) === year ? 5000 : 10_000;
       });
-
       expect(yield* budgeted(present(food).id)).toEqual(expected);
     }),
   );

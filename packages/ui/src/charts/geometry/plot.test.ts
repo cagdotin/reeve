@@ -99,7 +99,6 @@ describe("a plot", () => {
   it.prop("draws no line, area, range or bar outside its box", [Rows, Room], ([rows, room]) => {
     const series = seriesOf(rows);
     const plot = plotOf(optionsFor(series, rows.length, room), room.width, room.height);
-
     const edges = ["area", "otherArea"].flatMap((key, index) =>
       areaEdges(
         plot,
@@ -136,9 +135,7 @@ describe("a plot", () => {
         ]),
       ),
     ];
-
     assert.isAtMost(plot.bottom + (room.compact ? 0 : 30), room.height);
-
     for (const point of drawn) {
       assert.isTrue(holds(plot.box, point), `${JSON.stringify(point)} in the plot`);
     }
@@ -153,20 +150,15 @@ describe("a plot", () => {
         room.width,
         room.height,
       );
-
       const perUnit = plot.box.height / (plot.domain[1] - plot.domain[0]);
       const boxes = [...barBoxes(plot, "bar"), ...barBoxes(plot, "otherBar")];
-
       for (const [index, row] of rows.entries()) {
         const stack = boxes.filter((bar) => bar.index === index);
         const heights = sum(stack.map(({ box }) => box.height));
-
         assert.closeTo(heights, (Math.abs(row.bar) + Math.abs(row.otherBar)) * perUnit, 1e-3);
-
         for (const up of [true, false]) {
           const side = stack.filter((bar) => bar.up === up);
           const foot = side.map(({ box }) => (up ? box.y + box.height : box.y));
-
           if (foot.length > 0) {
             assert.closeTo(up ? Math.max(...foot) : Math.min(...foot), plot.y(0), 1e-3);
           }
@@ -177,7 +169,6 @@ describe("a plot", () => {
 
   it.prop("rests all-positive values on the baseline", [Rows, Room], ([rows, room]) => {
     const values = rows.map((row) => Math.abs(row.bar));
-
     const plot = plotOf(
       optionsFor(
         [{ kind: "line", key: "line", label: "Line", color: "red", values }],
@@ -190,7 +181,6 @@ describe("a plot", () => {
       room.width,
       room.height,
     );
-
     if (values.some((value) => value > 0)) {
       assert.closeTo(plot.y(0), plot.bottom, 1e-6);
     }
@@ -208,12 +198,10 @@ describe("a plot", () => {
       [plot.valueLabels.toReversed(), room.height],
     ] as const) {
       let from = 0;
-
       for (const { at, size } of labels) {
         assert.isAtLeast(at - size / 2, from - SLACK);
         from = at + size / 2;
       }
-
       assert.isAtMost(from, end + SLACK);
     }
   });
@@ -226,12 +214,9 @@ describe("a plot", () => {
       color: "red",
       values: [200, 210],
     } as const;
-
     const options = optionsFor([line], 2, { compact: true, from: "data" });
     const mark = { at: "value", value: 100, color: "red" } as const;
-
     assert.isAbove(plotOf({ ...options, marks: [mark] }, 200, 100).domain[0], 100);
-
     assert.isAtMost(
       plotOf({ ...options, marks: [{ ...mark, stretches: true }] }, 200, 100).domain[0],
       100,
@@ -240,7 +225,6 @@ describe("a plot", () => {
 
   it("shortens names that would run into each other when every slot is named", () => {
     const labels = ["Groceries", "Rent & utilities", "Subscriptions"];
-
     const named = (width: number) =>
       plotOf(
         {
@@ -251,7 +235,6 @@ describe("a plot", () => {
         width,
         200,
       ).slotLabels.map((label) => label.text);
-
     assert.deepStrictEqual(named(600), labels);
     assert.deepStrictEqual(named(240), ["Groceries", "Rent & uti…", "Subscript…"]);
   });
@@ -259,7 +242,6 @@ describe("a plot", () => {
 
 const reach = (all: readonly (Point | null)[]) => {
   const ys = all.flatMap((point) => (point === null ? [] : [point.y]));
-
   return [Math.min(...ys), Math.max(...ys)];
 };
 
@@ -274,21 +256,16 @@ describe("a long line", () => {
     [Heights],
     ([heights]) => {
       const width = 60;
-
       const points = heights.map((y, index) =>
         y === null ? null : { x: (index / heights.length) * width, y },
       );
-
       const kept = drawnIndices(points, width);
       const drawn = kept.map((index) => points[index] ?? null);
-
       assert.deepStrictEqual(reach(drawn), reach(points));
-
       assert.strictEqual(
         drawn.filter((point) => point === null).length,
         points.filter((point) => point === null).length,
       );
-
       assert.strictEqual(kept[0], 0);
       assert.strictEqual(kept.at(-1), points.length - 1);
     },

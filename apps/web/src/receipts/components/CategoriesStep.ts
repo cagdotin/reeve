@@ -19,7 +19,6 @@ const allCategorized = (lines: number) => {
   if (lines === 0) {
     return "No lines to categorize yet.";
   }
-
   return lines === 1
     ? "Its line has a budget category."
     : `All ${lines} lines have a budget category.`;
@@ -45,11 +44,9 @@ export const CategoriesStep = Html.component({
   },
   view: (h) => {
     const { lines } = h.props.receipt;
-
     const unresolved = lines.filter(
       ({ effectiveBudgetCategoryId }) => effectiveBudgetCategoryId === null,
     );
-
     return unresolved.length === 0
       ? h.p.class("text-xs text-muted-foreground").children(allCategorized(lines.length))
       : h.div.class("grid gap-1").children(

@@ -40,10 +40,8 @@ export const readCredentials = (home: string): BankCredentials | null => {
   if (!existsSync(keyFile(home)) || !existsSync(appFile(home))) {
     return null;
   }
-
   try {
     const app = decodeStored(readFileSync(appFile(home), "utf-8"));
-
     return { ...app, key: readFileSync(keyFile(home), "utf-8") };
   } catch {
     return null;
@@ -76,6 +74,5 @@ export const removeCredentials = (home: string): boolean => {
   const had = existsSync(keyFile(home)) || existsSync(appFile(home));
   rmSync(keyFile(home), { force: true });
   rmSync(appFile(home), { force: true });
-
   return had;
 };

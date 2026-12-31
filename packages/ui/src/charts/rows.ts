@@ -47,13 +47,11 @@ const rowsLayout = (
     width: Math.max(0, width - LABELS - RIGHT),
     height: Math.max(0, height - TOP - AXIS),
   };
-
   const [low, high] = extent([0, ...rows.map((row) => row.value)]) ?? [0, 0];
   const ticks = niceTicks(low, high);
   const x = linear([ticks[0] ?? 0, ticks.at(-1) ?? 0], [box.x, box.x + box.width]);
   const { band, centers } = bandSlots(rows.length, box.y, box.y + box.height);
   const [slot = { offset: 0, width: 0 }] = barSlots(1, band, { most: THICKEST });
-
   return {
     box,
     ticks,
@@ -91,11 +89,9 @@ const Grid = <M>(h: Html.H<M>, { layout: { box, ticks, x } }: Scene) =>
 
 const Marks = <M>(h: Html.H<M>, { rows, color, format, layout, width }: Scene) => {
   const { box, ticks, x, bars, centers } = layout;
-
   const labels = thinned(
     ticks.map((tick) => {
       const text = format(tick);
-
       return { key: `value-${tick}`, text, at: x(tick), size: textWidth(text) };
     }),
     width,
@@ -135,7 +131,6 @@ const Marks = <M>(h: Html.H<M>, { rows, color, format, layout, width }: Scene) =
         rows.flatMap(({ key, label }, index) => {
           const lines = wrapped(label, LABELS - 8, LINE_KEYS.length);
           const top = (centers[index] ?? 0) - ((lines.length - 1) * LINE) / 2;
-
           return lines.map((line, place) =>
             h.svgText
               .key(`${key}-${LINE_KEYS[place] ?? line}`)
@@ -155,15 +150,12 @@ const pointedAt = ({ layout: { box, centers } }: Scene, { pointer, index }: Char
   if (pointer === null) {
     return index === null ? null : { index, x: box.x + box.width / 2 };
   }
-
   const found = inside(box, pointer) ? nearest(centers, pointer.y) : null;
-
   return found === null ? null : { index: found, x: pointer.x };
 };
 
 export const RowsChart = <M, R>(h: Html.H<M>, options: RowsOptions<M, R>) => {
   const { rows, color, format, tooltip } = options;
-
   const sceneAt = remembered((width, height): Scene => ({
     rows,
     color,
@@ -181,7 +173,6 @@ export const RowsChart = <M, R>(h: Html.H<M>, options: RowsOptions<M, R>) => {
       const pointed = pointedAt(scene, view);
       const y = pointed === null ? 0 : (centers[pointed.index] ?? 0);
       const content = pointed === null ? null : tooltip(pointed.index);
-
       return {
         drawn: h.g(
           h.lazy(Grid, scene),

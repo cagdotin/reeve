@@ -32,7 +32,6 @@ export const AgeOfMoneyBody = Html.component({
   update: { ClickedRetry: ($) => $.run(RefreshBook.make()) },
   view: (h) => {
     const { target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,
@@ -40,7 +39,6 @@ export const AgeOfMoneyBody = Html.component({
       children: (report) => {
         const { currentAge, end, insufficientData, start, trend } = report;
         const range = rangeLabel(start, end);
-
         return [
           h.div
             .class("flex items-end justify-between gap-2")

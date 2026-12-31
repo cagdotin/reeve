@@ -33,7 +33,6 @@ describe("a report's exploration", () => {
   it("starts from the defaults, or from the saved report over them", () => {
     const fresh = explorationOf(spec, { route: at(), saved: null });
     const kept = explorationOf(spec, { route: at(), saved });
-
     assert.deepInclude(fresh, { name: "Cash Flow", dirty: false, scope: { mode: "all" } });
     assert.isTrue(fresh.settings.showBalance);
     assert.deepInclude(kept, { name: "Salary months", dirty: false });
@@ -45,7 +44,6 @@ describe("a report's exploration", () => {
     const explore = { showBalance: true, conditionsOp: "or", name: "Mine" };
     const explored = explorationOf(spec, { route: at({ explore }), saved });
     const broken = explorationOf(spec, { route: at({ explore: { showBalance: 4 } }), saved });
-
     assert.deepInclude(explored, { name: "Mine", dirty: true });
     assert.strictEqual(explored.settings.conditionsOp, "or");
     assert.isFalse(broken.dirty);
@@ -60,7 +58,6 @@ describe("a report's exploration", () => {
       const changed = exploredSearch(start, { showBalance, conditionsOp });
       const there = explorationOf(spec, { route: at({ explore: changed }), saved });
       const back = exploredSearch(there, { showBalance: false, conditionsOp: "and" });
-
       assert.strictEqual(there.dirty, changed !== undefined);
       assert.strictEqual(there.settings.showBalance, showBalance);
       assert.isUndefined(back);
@@ -75,18 +72,14 @@ describe("a report's accounts", () => {
     { id: "a", name: "Checking" },
     { id: "b", name: "Visa" },
   ];
-
   const label = (ids: readonly [string, ...string[]]) =>
     scopeLabel({ mode: "selected", ids }, accounts);
-
   it("say when the widget's differ from the saved report's", () => {
     const offBudget = { mode: "offbudget" } as const;
-
     assert.deepStrictEqual(opened(offBudget), {
       scope: offBudget,
       explored: offBudget,
     });
-
     assert.isNull(opened({ mode: "all" }).explored);
     assert.isNull(opened(offBudget, offBudget).explored);
     assert.strictEqual(

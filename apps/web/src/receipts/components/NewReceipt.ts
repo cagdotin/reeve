@@ -48,7 +48,6 @@ export const NewReceiptDialog = Html.component({
 }).make({
   init: ($) => {
     const { source } = $.props;
-
     return {
       store: source?.payee ?? "",
       date: source?.date ?? today(),
@@ -64,7 +63,6 @@ export const NewReceiptDialog = Html.component({
       const { date } = $.model;
       const store = $.model.store.trim();
       const total = parseMoney($.reads.book, totalText($.reads.book, source, $.model.typed));
-
       return total === null || total === 0
         ? $.model
         : $.run(
@@ -93,7 +91,6 @@ export const NewReceiptDialog = Html.component({
     const text = totalText(h.reads.book, h.props.source, model.typed);
     const total = parseMoney(h.reads.book, text);
     const payable = total !== null && total !== 0;
-
     return Dialog(h, {
       key: "new-receipt",
       open: true,

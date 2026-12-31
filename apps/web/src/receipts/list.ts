@@ -67,11 +67,9 @@ export const sameFocus = (a: ReceiptFocus | null, b: ReceiptFocus | null) => {
   if (a === null || b === null) {
     return a === b;
   }
-
   if (a.kind === "stage") {
     return b.kind === "stage" && a.stage === b.stage;
   }
-
   return b.kind === "check" && a.check === b.check;
 };
 
@@ -100,7 +98,6 @@ export const inCustomRange = (list: ReceiptList, custom: CustomDates) =>
 
 export const customFrom = (list: ReceiptList, today: string) => {
   const { since, until } = spanOf(list, today);
-
   return inCustomRange(list, { from: since ?? "", to: until ?? today });
 };
 
@@ -125,7 +122,6 @@ export const storesOf = ({ filters }: Pick<ReceiptList, "filters">) =>
 export const toggleStore = (list: ReceiptList, id: string | null) => {
   const store = id ?? NO_STORE;
   const stores = storesOf(list);
-
   return narrowBy(list, {
     filters: { ...list.filters, store: stores.length === 1 && stores[0] === store ? [] : [store] },
   });
@@ -157,17 +153,13 @@ export const focusName = (focus: ReceiptFocus) => {
   if (focus.kind === "check") {
     return CHECK_NAMES[focus.check];
   }
-
   if (focus.stage === "unfinished") {
     return "Still to finish";
   }
-
   if (focus.stage === "finished") {
     return "Finished";
   }
-
   const words = STEPS.find((step) => step.stage === focus.stage)?.waiting ?? focus.stage;
-
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
@@ -207,13 +199,10 @@ const datesOf = (list: ReceiptList, today: string) => {
   if (list.month !== null) {
     return monthDays(list.month);
   }
-
   if (list.query.trim() !== "") {
     return {};
   }
-
   const { since, until } = spanOf(list, today);
-
   return {
     ...(since !== undefined && { from: since }),
     ...(until !== undefined && { to: until }),
@@ -224,7 +213,6 @@ const categoryInput = (category: CategoryFocus | null) => {
   if (category === null) {
     return {};
   }
-
   return category.id === null ? { noItemCategory: true } : { itemCategoryId: category.id };
 };
 
@@ -234,7 +222,6 @@ export const listInput = (list: ReceiptList, today: string) => {
   const payeeIds = stores.filter((each) => each !== NO_STORE);
   const { category, focus, limit, sort } = list;
   const query = list.query.trim();
-
   return {
     ...(query !== "" && { query }),
     ...(payeeIds.length !== 0 && { payeeIds }),
@@ -278,19 +265,15 @@ export const emptyTable = (list: ReceiptList, anyReceipts: boolean): EmptyTable 
       offerAllTime: false,
     };
   }
-
   if (list.month !== null) {
     return { text: `No receipt matches in ${monthLabel(list.month)}.`, offerAllTime: true };
   }
-
   if (list.query.trim() !== "") {
     return { text: "No receipt matches, in all time.", offerAllTime: false };
   }
-
   if (!isRanged(list)) {
     return { text: "No receipt matches.", offerAllTime: false };
   }
-
   return {
     text: isNarrowed(list) ? "No receipt matches in this range." : "No receipt in this range.",
     offerAllTime: true,

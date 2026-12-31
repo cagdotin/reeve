@@ -11,25 +11,19 @@ const setToday = (day: string) => vi.setSystemTime(localNoon(day));
 
 describe("Actual's `server/schedules/app.test.ts`, through the schedule operations. Actual's tests run on 2017-01-01; the clock is set to that day unless a test moves it.", () => {
   let s: Scratch;
-
   let book: string;
-
   let checking: string;
-
   const sql = (statement: string, ...params: (string | number | null)[]) => {
     const db = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
-
     try {
       db.prepare(statement).run(...params);
     } finally {
       db.close();
     }
   };
-
   const setNextDate = (id: string, day: string) => {
     sql("UPDATE schedules SET next_date = ? WHERE id = ?", Number(day.replaceAll("-", "")), id);
   };
-
   const linkedTransaction = Effect.fnUntraced(function* linkedTransaction(
     schedule: string,
     date: string,
@@ -37,7 +31,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
   ) {
     const tx = yield* s.call("create_transaction", { book, date, account: checking, amount });
     sql("UPDATE transactions SET schedule_id = ? WHERE id = ?", schedule, tx.id);
-
     return tx;
   });
 
@@ -66,11 +59,9 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
       checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     }),
   );
-
   afterEach(() => {
     vi.useRealTimers();
   });
-
   describe("schedule conditions", () => {
     it("updates conditions when they exist", () => {
       const updated = updateConditions(
@@ -93,7 +84,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
         { op: "contains", field: "payee", value: "FOO" },
         { op: "contains", field: "notes", value: "dflksjdflskdjf" },
       ];
-
       expect(updateConditions(conds, [{ op: "is", field: "payee", value: "bar" }])).toHaveLength(3);
     });
 
@@ -144,7 +134,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           amount: 250_000,
           ...twiceAMonth,
         });
-
         expect(schedule.nextDate).toBe("2020-12-30");
         expect(schedule.ruleId).toBeTruthy();
         expect(schedule.payee).toBe("Employer");
@@ -172,15 +161,12 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           amount: -1,
           date: "2020-12-20",
         });
-
         expect(created.name).toBe("Rent");
-
         const updated = yield* s.call("update_schedule", {
           book,
           id: created.id,
           name: "  Mortgage  ",
         });
-
         expect(updated.name).toBe("Mortgage");
       }),
     );
@@ -188,14 +174,12 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
     it.effect("treats names as duplicates after trimming whitespace", () =>
       Effect.gen(function* treatsNamesAsDuplicatesAfterTrimming() {
         yield* s.call("create_schedule", { book, name: "Rent", amount: -1, date: "2020-12-20" });
-
         const error = yield* s.fails("create_schedule", {
           book,
           name: "  Rent  ",
           amount: -1,
           date: "2020-12-20",
         });
-
         expect(error.message).toMatch(/same name/u);
       }),
     );
@@ -208,11 +192,9 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           amount: -1,
           ...twiceAMonth,
         });
-
         expect(created.nextDate).toBe("2020-12-30");
         expect(created.postsTransaction).toBe(false);
         setToday("2021-05-17");
-
         const updated = yield* s.call("update_schedule", {
           book,
           id: created.id,
@@ -222,7 +204,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
             { type: "day", value: 29 },
           ],
         });
-
         expect(updated.nextDate).toBe("2021-05-18");
         expect(updated.postsTransaction).toBe(true);
       }),
@@ -236,7 +217,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           amount: -1,
           ...twiceAMonth,
         });
-
         setToday("2021-05-17");
         const updated = yield* s.call("update_schedule", { book, id: created.id, payee: "bar" });
         expect(updated.nextDate).toBe("2020-12-30");
@@ -257,7 +237,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
       Effect.gen(function* preservesSkippedDatesOnRenameBut() {
         setToday("2021-05-17");
         const savings = (yield* s.call("create_account", { book, name: "Savings" })).id;
-
         const created = yield* s.call("create_schedule", {
           book,
           account: checking,
@@ -266,16 +245,13 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           frequency: "monthly",
           patterns: [{ type: "day", value: 17 }],
         });
-
         yield* s.call("skip_schedule_date", { book, id: created.id });
-
         const renamed = yield* s.call("update_schedule", {
           book,
           id: created.id,
           name: "Broadband",
           account: checking,
         });
-
         expect(renamed.nextDate).toBe("2021-06-17");
         const moved = yield* s.call("update_schedule", { book, id: created.id, account: savings });
         expect(moved.nextDate).toBe("2021-05-17");
@@ -297,13 +273,11 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
       Effect.gen(function* computesTheNextDateAgainFrom() {
         const created = yield* s.call("create_schedule", { book, amount: -1, ...twiceAMonth });
         setToday("2021-05-17");
-
         const reset = yield* s.call("update_schedule", {
           book,
           id: created.id,
           resetNextDate: true,
         });
-
         expect(reset.nextDate).toBe("2021-05-30");
       }),
     );
@@ -321,7 +295,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           frequency: "weekly",
           ...weekend,
         });
-
         expect(created.nextDate, "December 2020: Saturdays are the 5th, 12th, 19th and 26th.").toBe(
           first,
         );
@@ -341,7 +314,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           skipWeekend: true,
           weekendSolveMode: "before",
         });
-
         expect(created.nextDate).toBe("2020-12-04");
         expect((yield* s.call("skip_schedule_date", { book, id: created.id })).nextDate).toBe(
           "2020-12-07",
@@ -374,7 +346,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
       Effect.gen(function* keepsAnOccurrenceMovedAfterThe() {
         const created = yield* s.call("create_schedule", { book, amount: -1, date: "2020-12-20" });
         setToday("2021-05-23");
-
         const updated = yield* s.call("update_schedule", {
           book,
           id: created.id,
@@ -383,7 +354,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           skipWeekend: true,
           weekendSolveMode: "after",
         });
-
         expect(updated.nextDate, "Sunday 23 May: Saturday 22 May moves to Monday 24 May.").toBe(
           "2021-05-24",
         );
@@ -400,7 +370,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           endMode: "after_n_occurrences",
           endOccurrences: 2,
         });
-
         expect(created.nextDate).toBe("2016-11-14");
       }),
     );
@@ -413,7 +382,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           date: "2016-12-05",
           frequency: "weekly",
         });
-
         expect(created.nextDate).toBe("2017-01-02");
         const completed = yield* s.call("complete_schedule", { book, id: created.id });
         expect(completed.status).toBe("completed");
@@ -431,7 +399,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
         Effect.gen(function* makesAScheduleOneOffWith() {
           const groups = yield* s.call("list_categories", { book });
           const food = present(present(groups[0]).categories[0]).id;
-
           const created = yield* s.call("create_schedule", {
             book,
             amount: -1,
@@ -440,17 +407,14 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
             category: food,
             notes: "groceries",
           });
-
           expect(created.categoryId).toBe(food);
           expect(created.notes).toBe("groceries");
-
           const updated = yield* s.call("update_schedule", {
             book,
             id: created.id,
             frequency: null,
             notes: null,
           });
-
           expect(updated.date).toBe("2017-02-01");
           expect(updated.notes).toBeNull();
           expect(updated.categoryId).toBe(food);
@@ -467,7 +431,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           amount: -1000,
           date: "2017-01-03",
         });
-
         expect(created.status).toBe("upcoming");
         yield* linkedTransaction(created.id, "2017-01-03", -1000);
         expect((yield* s.call("get_schedule", { book, id: created.id })).status).toBe("paid");
@@ -483,7 +446,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           date: "2017-01-03",
           frequency: "monthly",
         });
-
         yield* linkedTransaction(created.id, "2017-01-01", -1000);
         expect((yield* s.call("get_schedule", { book, id: created.id })).status).toBe("paid");
       }),
@@ -494,16 +456,13 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
         const status = Effect.fnUntraced(function* status(date: string) {
           return (yield* s.call("create_schedule", { book, amount: -1, date })).id;
         });
-
         const due = yield* status("2017-01-01");
         const missed = yield* status("2016-12-20");
         const upcoming = yield* status("2017-01-05");
         const later = yield* status("2017-02-05");
-
         const byId = new Map(
           (yield* s.call("list_schedules", { book })).map((each) => [each.id, each.status]),
         );
-
         expect([byId.get(due), byId.get(missed), byId.get(upcoming), byId.get(later)]).toEqual([
           "due",
           "missed",
@@ -517,7 +476,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
             each.status,
           ]),
         );
-
         expect(month.get(later)).toBe("upcoming");
       }),
     );
@@ -541,7 +499,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           amount: -120_000,
           payee: "Landlord",
         });
-
         expect(tx.scheduleId).toBe(created.id);
         expect((yield* s.call("get_schedule", { book, id: created.id })).status).toBe("paid");
       }),
@@ -553,7 +510,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
       Effect.gen(function* postsAScheduleSTransactionOn() {
         const groups = yield* s.call("list_categories", { book });
         const food = present(present(groups[0]).categories[0]).id;
-
         const created = yield* s.call("create_schedule", {
           book,
           payee: "Grocer",
@@ -566,7 +522,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           category: food,
           notes: "weekly shop",
         });
-
         const tx = yield* s.call("post_schedule_transaction", { book, id: created.id });
         expect(tx.scheduleId).toBe(created.id);
         expect(tx.date).toBe("2017-01-03");
@@ -596,7 +551,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           id: created.id,
           today: true,
         });
-
         expect(tx.date).toBe("2017-01-01");
         expect((yield* s.call("get_schedule", { book, id: created.id })).status).toBe("paid");
       }),
@@ -609,7 +563,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           amount: -100,
           date: "2017-01-01",
         });
-
         const error = yield* s.fails("post_schedule_transaction", { book, id: created.id });
         expect(error._tag).toBe("InvalidRequest");
       }),
@@ -670,7 +623,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           skipWeekend: true,
           weekendSolveMode: "before",
         });
-
         setNextDate(created.id, "2016-12-23");
         yield* linkedTransaction(created.id, "2016-12-23", -10_000);
         yield* s.call("run_schedules", { book });
@@ -726,11 +678,9 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
     it.effect("keeps a `set amount` action in sync when the amount is edited", () =>
       Effect.gen(function* keepsASetAmountActionIn() {
         const created = yield* autoPost({ date: "2016-12-31", amount: -6000 });
-
         const rule = (yield* s.call("list_rules", { book })).find(
           (each) => each.id === created.ruleId,
         );
-
         sql(
           "UPDATE rules SET actions = ? WHERE id = ?",
           JSON.stringify([{ op: "set", field: "amount", value: -6000 }, ...present(rule).actions]),
@@ -751,7 +701,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
           date: "2016-12-20",
           frequency: "weekly",
         });
-
         setNextDate(created.id, "2016-12-27");
         yield* linkedTransaction(created.id, "2016-12-27", -100);
         const result = yield* s.call("run_schedules", { book });
@@ -827,7 +776,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
     it.effect("previews the schedules' coming transactions for a register", () =>
       Effect.gen(function* previewsTheSchedulesComingTransactionsFor() {
         const savings = (yield* s.call("create_account", { book, name: "Savings" })).id;
-
         const weekly = yield* s.call("create_schedule", {
           book,
           payee: "Cafe",
@@ -878,10 +826,8 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
     it.effect("finds a monthly payment and a weekly one in the history", () =>
       Effect.gen(function* findsAMonthlyPaymentAndA() {
         setToday("2017-06-20");
-
         const add = (date: string, amount: number, payee: string) =>
           s.call("create_transaction", { book, date, account: checking, amount, payee });
-
         for (const date of [
           "2017-01-05",
           "2017-02-06",
@@ -903,7 +849,6 @@ describe("Actual's `server/schedules/app.test.ts`, through the schedule operatio
         ]) {
           yield* add(date, date === "2017-05-16" ? -1250 : -1200, "Bakery");
         }
-
         yield* add("2017-06-01", -5000, "One-off");
         const found = yield* s.call("find_schedules", { book });
         const byPayee = new Map(found.map((each) => [each.payee, each]));

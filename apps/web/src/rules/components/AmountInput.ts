@@ -21,7 +21,6 @@ export const AmountInput = Html.component({
   update: ($, { text }) => {
     const amount = parseMoney($.reads.book, text);
     const next = $.evolve({ typed: text });
-
     return amount === null ? next : next.emit(AmountInputEvents.Updated({ amount }));
   },
   view: (h, { typed }) =>

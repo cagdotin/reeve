@@ -60,7 +60,6 @@ const isBalance = (row: PostingRow) =>
 
 const lineOf = (row: PostingRow) => {
   const balance = isBalance(row);
-
   const category =
     !balance &&
     row.system === null &&
@@ -84,7 +83,6 @@ export const registerTransactions = (
   only: { readonly account?: string; readonly transaction?: string } = {},
 ): { readonly match: RegisterMatch; readonly rows: RuleTransaction[] }[] => {
   const { account, transaction } = only;
-
   const postings = db.all<PostingRow>(
     sql`SELECT p.transaction_id, p.id AS posting_id, p.account_id, a.type AS account_type,
          a.name AS account_name, a.on_budget, a.system, a.group_id, g.name AS group_name,
@@ -99,18 +97,14 @@ export const registerTransactions = (
        WHERE ${transaction === undefined ? sql`1` : sql`t.id = ${transaction}`}
        ORDER BY t.date DESC, t.created_at DESC, p.id DESC, p.sort_order`,
   );
-
   const byTransaction = Map.groupBy(postings, (row) => row.transaction_id);
   const result: { match: RegisterMatch; rows: RuleTransaction[] }[] = [];
-
   for (const own of postings) {
     if (!isBalance(own) || (account !== undefined && own.account_id !== account)) {
       continue;
     }
-
     const others = defined(byTransaction.get(own.transaction_id)).filter((row) => row !== own);
     const lines = others.map(lineOf);
-
     const base = {
       id: own.transaction_id,
       date: intToDay(own.date),
@@ -165,7 +159,6 @@ export const registerTransactions = (
       rows,
     });
   }
-
   return result;
 };
 
@@ -173,17 +166,13 @@ const NAME_OPS = new Set(["contains", "doesNotContain", "matches"]);
 
 const nameMatches = ({ field, op, value }: Condition, row: RuleTransaction): boolean => {
   const name = row._names?.[field] ?? null;
-
   if (name === null) {
     return false;
   }
-
   if (op === "matches") {
     return patternFits(value, name);
   }
-
   const found = name.toLowerCase().includes(String(value).toLowerCase());
-
   return op === "contains" ? found : !found;
 };
 
@@ -191,7 +180,6 @@ const namesNothing = ({ op, value }: Condition): boolean => {
   if (op === "oneOf" || op === "notOneOf") {
     return isList(value) && value.length === 0;
   }
-
   return (
     (op === "hasTags" || op === "hasAnyTag") && extractTagsForFilter(String(value)).length === 0
   );
@@ -199,23 +187,18 @@ const namesNothing = ({ op, value }: Condition): boolean => {
 
 const matchesInQuery = (condition: Condition, row: RuleTransaction): boolean => {
   const { field, op, type, value } = condition;
-
   if (type === "id" && NAME_OPS.has(op)) {
     return nameMatches(condition, row);
   }
-
   if (namesNothing(condition)) {
     return false;
   }
-
   if (field === "category" && value === null && row.parent !== false) {
     return op !== "is" && op !== "isNot" && condition.eval(row);
   }
-
   if (field === "category" && value === null && op === "is" && row.transfer !== false) {
     return false;
   }
-
   return condition.eval(row);
 };
 
@@ -239,7 +222,6 @@ export const matchingRows = (
   if (conditions.length === 0) {
     return [];
   }
-
   return registerTransactions(db, account === undefined ? {} : { account })
     .filter(({ rows }) => rowMatches(rows, conditions, conditionsOp))
     .map(({ match }) => match);

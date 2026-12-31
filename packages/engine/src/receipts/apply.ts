@@ -32,20 +32,16 @@ const linkedTransactions = (book: Book, receiptId: string, transaction: string |
     if (!linked.includes(transaction)) {
       invalid("The transaction does not pay this receipt: link it first");
     }
-
     return [transaction];
   }
-
   if (linked.length === 0) {
     invalid("No transaction pays this receipt yet: link one first");
   }
-
   return linked;
 };
 
 const failure = (book: Book, context: Context, transactionId: string, reason: string) => {
   const receipts = claimsOn(book, [transactionId]).map((claim) => claim.receiptId);
-
   const lines = receipts.flatMap((id) =>
     book.db
       .select()
@@ -74,15 +70,12 @@ const earlierRemainder = (book: Book, transactionId: string): string | null | un
   const row = book.db.get<{ id: string; system: string | null }>(
     sql`SELECT a.id, a.system FROM postings q JOIN accounts a ON a.id = q.account_id WHERE q.transaction_id = ${transactionId} AND q.memo = ${REMAINDER_MEMO}`,
   );
-
   if (row === undefined) {
     return undefined;
   }
-
   if (row.system === "uncategorized") {
     return null;
   }
-
   return row.id;
 };
 
@@ -93,14 +86,11 @@ const planTransaction = (
   remainderCategory: string | null,
 ): Planned => {
   const found = defined(ledgerTransactions(book, [transactionId]).get(transactionId));
-
   const transaction =
     found.currentCategory === undefined
       ? { ...found, currentCategory: earlierRemainder(book, transactionId) }
       : found;
-
   const claims = claimsOn(book, [transactionId]);
-
   const result = planFor(
     transaction,
     claims,
@@ -111,18 +101,15 @@ const planTransaction = (
     ),
     remainderCategory,
   );
-
   if (!result.ok) {
     return failure(book, context, transactionId, result.reason);
   }
-
   return { transaction, plan: result, receiptIds: claims.map((claim) => claim.receiptId) };
 };
 
 const preview = (context: Context, { transaction, plan, receiptIds }: Planned): SplitPreview => {
   const name = (id: string | null) =>
     id === null ? "Uncategorized" : (context.budgetCategories.get(id) ?? "");
-
   return {
     transactionId: transaction.id,
     accountId: defined(transaction.side).accountId,
@@ -155,7 +142,6 @@ const checkRemainder = (book: Book, remainderCategory: string | null | undefined
   if (remainderCategory !== undefined && remainderCategory !== null) {
     categoryRow(book.db, remainderCategory);
   }
-
   return remainderCategory ?? null;
 };
 
@@ -169,13 +155,10 @@ export const splitPreview = (
 ): SplitPreview => {
   receiptRow(book, input.id);
   const linked = linkedTransactions(book, input.id, input.transaction);
-
   if (linked.length > 1) {
     invalid("Several transactions pay this receipt: name one");
   }
-
   const context = loadContext(book);
-
   return preview(
     context,
     planTransaction(
@@ -197,27 +180,20 @@ export const applyReceipt = (
 ) => {
   receiptRow(book, input.id);
   const remainderCategory = checkRemainder(book, input.remainderCategory);
-
   if (input.transaction !== undefined) {
     getTransaction(book.db, input.transaction);
-
     const linked = claimsOn(book, [input.transaction]).some(
       (claim) => claim.receiptId === input.id,
     );
-
     if (!linked) {
       linkPayment(book, { receipt: input.id, transaction: input.transaction });
     }
   }
-
   const context = loadContext(book);
-
   const transactions = linkedTransactions(book, input.id, input.transaction).map((id) =>
     write(book, planTransaction(book, context, id, remainderCategory)),
   );
-
   markApplied(book, input.id, false);
-
   return { receipt: getReceipt(book, input.id), transactions };
 };
 
@@ -248,19 +224,15 @@ const markApplied = (book: Book, id: string, automatically: boolean) =>
 
 export const autoApply = (book: Book, id: string, transactionId: string): boolean => {
   let planned: Planned;
-
   try {
     planned = planTransaction(book, loadContext(book), transactionId, null);
   } catch (error) {
     if (Schema.is(InvalidRequest)(error)) {
       return false;
     }
-
     throw error;
   }
-
   write(book, planned);
   markApplied(book, id, true);
-
   return true;
 };

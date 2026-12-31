@@ -10,18 +10,13 @@ const pick = (below: number) => Random.nextIntBetween(0, below, { halfOpen: true
 
 describe("The promise of a fetch: whatever a person does between fetches, fetching again adds nothing and each account's cleared balance stays what the book's own postings say.", () => {
   let s: Scratch;
-
   let fake: FakeBank;
-
   let book: string;
-
   const call = inBook(
     () => s,
     () => book,
   );
-
   const REDIRECT = "https://localhost/reeve";
-
   beforeEach(() =>
     Effect.gen(function* setUp() {
       s = yield* scratch;
@@ -40,17 +35,13 @@ describe("The promise of a fetch: whatever a person does between fetches, fetchi
       { uid: "a", name: "A", identification_hash: "a", lines: [] },
       { uid: "b", name: "B", identification_hash: "b", lines: [] },
     ];
-
     fake.sessionAccounts = accounts;
     const begun = yield* call("begin_bank_link", { bank: "Erste Bank", country: "AT" });
     const state = new URL(begun.url).searchParams.get("state");
-
     const connection = yield* call("complete_bank_link", {
       redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
     });
-
     const ids: string[] = [];
-
     for (const account of accounts) {
       const link = yield* call("link_bank_account", {
         connection: connection.id,
@@ -58,16 +49,13 @@ describe("The promise of a fetch: whatever a person does between fetches, fetchi
         name: present(account.name),
         historyStart: addDays(today(), -60),
       });
-
       ids.push(link.account);
     }
-
     return { accounts, ids };
   });
 
   const registerOf = Effect.fnUntraced(function* registerOf(account: string) {
     const { rows } = yield* call("list_transactions", { account });
-
     return rows
       .map((row) => `${row.date} ${row.amount} ${row.cleared}`)
       .toSorted()
@@ -80,12 +68,10 @@ describe("The promise of a fetch: whatever a person does between fetches, fetchi
         const { accounts, ids } = yield* linkTwoAccounts();
         let serial = 0;
         let undoableFetchesNotTheAccountsBeneath = 0;
-
         for (let round = 0; round < 12; round += 1) {
           const move = yield* pick(5);
           const index = yield* pick(accounts.length);
           const account = present(ids[index]);
-
           if (move <= 1) {
             serial += 1;
             present(accounts[index]).lines.push(
@@ -99,7 +85,6 @@ describe("The promise of a fetch: whatever a person does between fetches, fetchi
           } else if (move === 2) {
             const { rows } = yield* call("list_transactions", { account });
             const row = rows[yield* pick(rows.length)];
-
             if (row !== undefined) {
               yield* call("delete_transactions", { ids: [row.transactionId] });
               undoableFetchesNotTheAccountsBeneath += 1;
@@ -108,13 +93,10 @@ describe("The promise of a fetch: whatever a person does between fetches, fetchi
             yield* call("undo");
             undoableFetchesNotTheAccountsBeneath -= 1;
           }
-
           const [fetched] = yield* call("sync_bank_accounts", { account, force: true });
-
           if (present(fetched).added + present(fetched).updated > 0) {
             undoableFetchesNotTheAccountsBeneath += 1;
           }
-
           const before = yield* Effect.forEach(ids, registerOf, { concurrency: "unbounded" });
           const again = yield* call("sync_bank_accounts", { force: true });
           expect(
@@ -126,9 +108,7 @@ describe("The promise of a fetch: whatever a person does between fetches, fetchi
             `round ${round}: nor changes a line`,
           ).toEqual(before);
         }
-
         const listed = yield* call("list_accounts");
-
         for (const id of ids) {
           const { rows } = yield* call("list_transactions", { account: id });
           const sum = rows.reduce((total, row) => total + row.amount, 0);

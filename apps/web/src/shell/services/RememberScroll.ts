@@ -9,7 +9,6 @@ const TAKES_OVER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 const reach = (scroller: HTMLElement, top: number) =>
   Effect.sync(() => {
     scroller.scrollTop = top;
-
     return Math.abs(scroller.scrollTop - top) <= 1;
   });
 
@@ -21,19 +20,15 @@ const personTakesOver = (scroller: HTMLElement) =>
 
 const scrollBack = Effect.fnUntraced(function* scrollBack(scroller: HTMLElement, top: number) {
   const started = yield* Clock.currentTimeMillis;
-
   const attempt: Effect.Effect<void> = Effect.gen(function* attemptScroll() {
     const reached = yield* reach(scroller, top);
     const now = yield* Clock.currentTimeMillis;
-
     if (reached || now - started > Duration.toMillis(PATIENCE)) {
       return;
     }
-
     yield* nextFrame;
     yield* attempt;
   });
-
   yield* Effect.raceFirst(attempt, personTakesOver(scroller));
 });
 
@@ -45,7 +40,6 @@ export const RememberScroll = Mount.makeStream(
       Effect.sync(() => {
         const tops = new Map<number, number>();
         const at = { ...first, restoring: false };
-
         const recording = Stream.fromEventListener(scroller, "scroll").pipe(
           Stream.tap(() =>
             Effect.sync(() => {
@@ -62,9 +56,7 @@ export const RememberScroll = Mount.makeStream(
               Effect.gen(function* follow() {
                 const moved = next.place !== at.place;
                 const known = next.popped && next.entry !== at.entry ? tops.get(next.entry) : null;
-
                 Object.assign(at, next, { restoring: false });
-
                 if (known !== null && known !== undefined) {
                   at.restoring = true;
                   yield* scrollBack(scroller, known);
@@ -76,7 +68,6 @@ export const RememberScroll = Mount.makeStream(
             ),
           ),
         );
-
         return Stream.merge(recording, following).pipe(Stream.drain);
       }),
     ),

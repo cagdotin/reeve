@@ -42,7 +42,6 @@ describe("ScheduleEditor", () => {
   it.effect("shows its next dates and what it costs a month", () =>
     Effect.gen(function* previews() {
       const scene = yield* editor;
-
       scene
         .expect(Locator.text("Every year on Jan 5th"))
         .toExist()
@@ -60,7 +59,6 @@ describe("ScheduleEditor", () => {
     () =>
       Effect.gen(function* saves() {
         const scene = yield* editor;
-
         scene
           .type(field("Amount"), "1,300.50")
           .click(save)
@@ -98,7 +96,6 @@ describe("ScheduleEditor", () => {
   it.effect("the guard's save says why it cannot save", () =>
     Effect.gen(function* refuses() {
       const scene = yield* editor;
-
       scene
         .type(field("Amount"), "x")
         .expect(save)

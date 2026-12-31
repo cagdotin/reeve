@@ -32,7 +32,6 @@ const amountText = (
   book: Book,
 ): string => {
   const { amount } = amountForm(request);
-
   return typed ?? (amount === null ? "" : money(book, amount));
 };
 
@@ -60,7 +59,6 @@ export const AmountDialog = Html.component({
       const { category } = $.model;
       const amount = parseMoney($.reads.book, amountText($.props.request, $.model, $.reads.book));
       const write = amountWrite($.props.request, { amount, category });
-
       return write === null ? $.model : $.emit(AmountDialogEvents.Answered({ write }));
     },
     Closed: ($) => $.emit(AmountDialogEvents.Closed()),
@@ -71,7 +69,6 @@ export const AmountDialog = Html.component({
     const text = amountText(request, model, book);
     const { amount: suggested, category, description, submit, title } = amountForm(request);
     const amount = parseMoney(book, text);
-
     return Dialog(h, {
       key: "amount",
       open: h.props.open,

@@ -13,7 +13,6 @@ describe("deleteConsequences", () => {
       count: 1,
       parent: "Dairy things",
     }).join(" ");
-
     expect(text).toContain("3 purchase lines stay on their receipts");
     expect(text).toContain("back to the unassigned lines");
     expect(text).toContain("price history goes");
@@ -32,7 +31,6 @@ describe("deleteConsequences", () => {
       count: 1,
       parent: null,
     }).join(" ");
-
     expect(text).toContain("No receipt line uses it");
     expect(text).not.toContain("alias");
   });
@@ -80,7 +78,6 @@ describe("deleteConsequences follows the engine", () => {
 
   it("says a kind loses the category with nothing above", () => {
     const rows = [row("Mid", null, "food", 0), row("Kind", "Mid", "food", 2)];
-
     for (const auto of [true, false]) {
       const text = say(rows, ["Mid"], auto);
       expect(text).toContain("loses Food");
@@ -96,7 +93,6 @@ describe("deleteConsequences follows the engine", () => {
       row("Kind", "Mid", "food", 2),
       row("Own", "Mid", "general", 3),
     ];
-
     const text = say(rows, ["Mid"], true);
     expect(text).toContain("5 purchase lines on its kinds");
     expect(text).not.toContain("changes from");
@@ -118,7 +114,6 @@ describe("deleteConsequences follows the engine", () => {
     expect(text).toContain("4 purchase lines stay on their receipts");
     expect(text).toContain("its transaction stays as it is");
   });
-
   it("says no line uses it only when none does", () => {
     expect(say([row("Bare", null, null, 0)], ["Bare"], true)).toContain("No receipt line uses it");
   });

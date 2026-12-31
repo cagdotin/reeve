@@ -51,7 +51,6 @@ describe("the rows of a group", () => {
       category("snacks", "usual", "food"),
       category("rent", "usual"),
     ]);
-
     expect(treeRows(hidden, false, []).map((row) => row.category.id)).toStrictEqual(["rent"]);
     expect(treeRows(hidden, true, [])).toHaveLength(3);
   });
@@ -84,10 +83,8 @@ describe("the months shown", () => {
   it("are one to three, and one for anything else saved", () => {
     expect([null, "2", "3", "0", "4", "x"].map(savedMonthCount)).toStrictEqual([1, 2, 3, 1, 1, 1]);
   });
-
   it("stop at the ends of the budget's range", () => {
     const range = { start: "2026-01", end: "2026-12" };
-
     expect(reachOf(range, "2026-01", 1)).toStrictEqual({ canGoBack: false, canGoForward: true });
     expect(reachOf(range, "2026-10", 3)).toStrictEqual({ canGoBack: true, canGoForward: false });
     expect(reachOf(undefined, "2026-10", 3).canGoForward).toBe(true);
@@ -112,7 +109,6 @@ describe("the months shown", () => {
       canGoBack: true,
       canGoForward: true,
     };
-
     expect(labels(viewMenu(facts))).toContain("2 months");
     expect(labels(viewMenu({ ...facts, phone: true }))).toStrictEqual([
       "Previous month",
@@ -127,7 +123,6 @@ describe("the months shown", () => {
 describe("a figure's records", () => {
   it("cover a category with all its subcategories, and a group with all of its own", () => {
     const parent = categoryFigure(usual, food, MONTH);
-
     expect(parent.categories).toStrictEqual(["food", "snacks", "chips"]);
     expect(groupFigure(usual, MONTH).categories).toHaveLength(4);
     expect(figureTitle(parent)).toBe("food · July 2026");
@@ -167,7 +162,6 @@ describe("the month's menus", () => {
         saved: 0,
       },
     });
-
     expect(labels(monthMenu(budgetMonth(MONTH)))).toContain("End of month cleanup");
     expect(labels(monthMenu(tracked))).not.toContain("End of month cleanup");
   });
@@ -185,9 +179,7 @@ describe("the month's menus", () => {
 
 describe("moving money", () => {
   const named = { month: MONTH, category: "food", name: "Food" };
-
   const transfer = AmountRequestSchema.Transferring({ ...named, balance: 500 });
-
   it("suggests the balance and leaves the category itself out", () => {
     expect(amountForm(transfer)).toStrictEqual({
       title: "Transfer from Food",
@@ -208,7 +200,6 @@ describe("moving money", () => {
 
   it("moves To Budget's money, holds it, and covers what is missing", () => {
     const toBudget = 900;
-
     const assigned = amountWrite(AmountRequestSchema.Assigning({ month: MONTH, toBudget }), {
       amount: 900,
       category: "rent",
@@ -223,7 +214,6 @@ describe("moving money", () => {
       amount: null,
       category: "rent",
     });
-
     expect(assigned).toStrictEqual(
       BudgetWriteSchema.Move({ month: MONTH, from: "to-budget", to: "rent", amount: 900 }),
     );
@@ -245,10 +235,8 @@ describe("a row's card", () => {
     canTarget: true,
     targeted: false,
   };
-
   const namesOf = (changes: Partial<typeof facts>) =>
     categoryActions({ ...facts, ...changes }).map(({ label }) => label);
-
   it("nests down to the book's depth and applies targets to every month shown", () => {
     expect(namesOf({})).toStrictEqual([
       "Edit…",
@@ -281,7 +269,6 @@ describe("a row's card", () => {
 describe("a phone's lines", () => {
   it("say a category's figures in one breath", () => {
     const cell = budgetCell("food", { budgeted: 25_000, spent: -1234, balance: 23_766 });
-
     expect(categoryLine(book, { name: "Food", income: false, cell })).toBe(
       "Food: budgeted 250.00, spent -12.34, balance 237.66",
     );
@@ -292,7 +279,6 @@ describe("a phone's lines", () => {
 
   it("name a transaction by its payee, a transfer by its account", () => {
     const row = { accountName: "Checking", notes: "", payee: null } as const;
-
     expect(
       lineOf({ ...row, counterpart: { kind: "transfer", id: "s", name: "Savings" } }, true).title,
     ).toBe("Transfer: Savings");

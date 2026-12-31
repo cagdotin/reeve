@@ -49,16 +49,13 @@ export const ForecastContributors = Html.component({
     const { busy, contributors } = h.props;
     const { book } = h.reads;
     const headingId = h.id("heading");
-
     const note = (text: string) =>
       h.div.key(text).class("text-xs text-muted-foreground").children(text);
-
     const table = (direction: typeof DirectionSchema.Type) => {
       const rows = contributors[direction];
       const showsAll = whole.includes(direction);
       const visible = showsAll ? rows : rows.slice(0, CONTRIBUTORS_SHOWN);
       const rest = rows.slice(visible.length);
-
       return h.div
         .key(direction)
         .class("min-w-0 flex-[1_1_22rem]")
@@ -151,9 +148,7 @@ export const ForecastContributors = Html.component({
       { label: "Scheduled changes (net)", amount: contributors.scheduledNet },
       { label: "Ending balance", amount: contributors.endingBalance },
     ];
-
     const transfers = contributors.internalTransferCount;
-
     return h.section
       .class(cn("grid gap-3 transition-opacity", busy && "opacity-60"))
       .attrs({ "aria-labelledby": headingId, "aria-busy": busy ? "true" : "false" })

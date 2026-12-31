@@ -80,7 +80,6 @@ const controls = (
 ) => {
   const { isLive = true, mode = "single-month" } = settings;
   const items = monthChoices(earliest ?? addMonths(currentMonth(), -YEAR), currentMonth());
-
   const monthSelect = (
     key: string,
     label: string,
@@ -94,10 +93,8 @@ const controls = (
         Picked: ({ value: picked }) => changed({ isLive: false, ...months, [change]: picked }),
       },
     });
-
   const said = (text: string) =>
     h.span.key(text).class("text-sm text-muted-foreground").children(text);
-
   return [
     Button(h, { variant: isLive ? "secondary" : "outline" })
       .on("click", changed(isLive ? { isLive: false, ...months } : { isLive: true }))
@@ -127,7 +124,6 @@ const controls = (
           onEmit: {
             Picked: ({ value }) => {
               const picked = AVERAGES.find((each) => each.value === value);
-
               return picked === undefined ? undefined : changed({ averageRange: picked.range });
             },
           },
@@ -153,7 +149,6 @@ export const SpendingReport = Html.component({
       query: SpendingQuery,
       args: ({ props, reads }) => {
         const { scope, settings } = explorationOf(spendingSpec, props);
-
         return writeTo(reads.book, { ...spendingInput(settings), scope });
       },
     },
@@ -173,7 +168,6 @@ export const SpendingReport = Html.component({
     const { scope, settings, unnamed } = exploration;
     const { conditions = [], conditionsOp = "and", mode = "single-month" } = settings;
     const request = spendingPane.shown(h.reads.pane);
-
     const depths = new Map(
       categoryChoices(AsyncResult.getOrElse(h.queries.categories, () => [])).map(
         ({ depth, value }) => [value, depth],
@@ -232,7 +226,6 @@ export const SpendingReport = Html.component({
           QueryBody(h, report, (data) => {
             const figures = spendingFigures(data, mode);
             const toDate = data.compare === currentMonth() ? " MTD" : "";
-
             return Stack(h).children(
               Figures(h).children(
                 MoneyFigure(

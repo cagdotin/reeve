@@ -30,14 +30,12 @@ export const CrossoverBody = Html.component({
   view: (h) => {
     const { book } = h.reads;
     const { target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,
       onRetry: RetryMessage.ClickedRetry(),
       children: (report) => {
         const { away, month } = crossoverWords(report);
-
         return [
           Headline(h, away, month),
           CrossoverGraph(h, { book, report, compact: true, class: CHART }),

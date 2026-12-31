@@ -86,14 +86,11 @@ describe("productTable", () => {
   const oat = product("Oat", { parentId: "Milk", ...bought(100) });
   const soy = product("Soy", { parentId: "Milk" });
   const rice = product("Rice", bought(200));
-
   const old = product("Old", {
     totalPurchases: 2,
     rollup: { ...product("x").rollup, totalPurchases: 2 },
   });
-
   const rows = [milk, oat, soy, rice, old];
-
   it("shows what was bought in the range, folded, spent first", () => {
     const result = table(rows);
     expect(namesIn(result)).toEqual(["Milk", "Rice"]);
@@ -134,10 +131,8 @@ describe("productTable", () => {
       ...bought(1),
       change: { before: 100, latest: 110, changePct: 10, date: "2026-10-01", payee: null },
     });
-
     expect(namesIn(table([...rows, moved], { moved: true }))).toEqual(["Moved"]);
   });
-
   it("counts only matches: a fold or a parent for context does not add one", () => {
     expect(table(rows).matched).toBe(3);
   });
@@ -159,7 +154,6 @@ describe("sortProducts", () => {
       ["x", "Zed"],
       ["y", "Alpha"],
     ]);
-
     const rows = [product("A", { itemCategoryId: "x" }), product("B", { itemCategoryId: "y" })];
     expect(sortProducts(rows, { key: "category", descending: false }, names)[0]?.name).toBe("B");
     const parent = product("P", { spent: 1, rollup: { ...product("x").rollup, spent: 90 } });
@@ -170,7 +164,6 @@ describe("sortProducts", () => {
 
 describe("filters", () => {
   const categories = [category("Food"), category("Dairy", "Food", 1), category("Home")];
-
   it("a category takes in those under it", () => {
     expect([...categorySubtree(categories, "Food")]).toEqual(["Food", "Dairy"]);
     const row = product("Milk", { itemCategoryId: "Dairy" });
@@ -184,7 +177,6 @@ describe("filters", () => {
     const dearer = product("A", {
       change: { before: 1, latest: 2, changePct: 100, date: "2026-01-01", payee: null },
     });
-
     expect(passesFilters(dearer, { price: ["dearer"] }, [])).toBe(true);
     expect(passesFilters(dearer, { price: ["cheaper"] }, [])).toBe(false);
     expect(passesFilters(dearer, { price: ["cheaper", "dearer"] }, [])).toBe(true);
@@ -196,7 +188,6 @@ describe("filters", () => {
       [product("Milk", { itemCategoryId: "Dairy", ...bought(1) }), product("Bare", bought(1))],
       categories,
     );
-
     expect(groups.map((group) => group.id)).toEqual(["category", "status"]);
     expect(groups[0]?.options.find((each) => each.value === "Dairy")).toMatchObject({
       count: 1,
@@ -216,7 +207,6 @@ describe("top lists", () => {
       product("Gone", { archived: true, rollup: { ...product("x").rollup, spent: 500 } }),
       product("Unbought"),
     ];
-
     expect(topProducts(rows).map((row) => row.name)).toEqual(["Milk", "Rice"]);
   });
 
@@ -265,7 +255,6 @@ describe("finding and ranking", () => {
       product("Gone", { id: "gone", parentId: "top", archived: true, rollup: rollup(40) }),
       product("Under", { id: "under", parentId: "gone", rollup: rollup(40) }),
     ];
-
     expect(topProducts(rows).map((row) => row.name)).toEqual(["New", "Top"]);
   });
 
@@ -290,7 +279,6 @@ describe("finding and ranking", () => {
         rollup: rollup(0, { purchases: 0, totalPurchases: 2 }),
       }),
     ];
-
     expect(boughtEarlier(rows)).toBe(1);
   });
 

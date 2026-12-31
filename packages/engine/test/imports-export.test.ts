@@ -45,7 +45,6 @@ describe("CSV export", () => {
     amount: BookInput<"create_transaction">["amount"] = 10_000,
   ) {
     yield* s.call("create_transaction", { book, account, date: "2026-01-01", amount, payee });
-
     return present((yield* exported())[0]);
   });
 
@@ -167,7 +166,6 @@ describe("book backup", () => {
       const written = yield* s.call("export_book", { book, path });
       expect(written.path).toBe(path);
       expect(written.bytes).toBeGreaterThan(0);
-
       const restored = yield* s.call("restore_book", { path });
       expect(restored.id).toBe("test-2");
       expect(restored.settings.name).toBe("Test");
@@ -177,7 +175,6 @@ describe("book backup", () => {
       const copy = yield* s.call("get_budget", { book: restored.id, month: "2026-01" });
       expect(copy).toEqual(original);
       expect((yield* s.call("undo", { book: restored.id })).done).toBe(false);
-
       const renamed = yield* s.call("restore_book", { path, name: "Copy" });
       expect(renamed).toMatchObject({ id: "copy", settings: { name: "Copy" } });
     }),

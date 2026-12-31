@@ -7,21 +7,17 @@ export const inside = ({ x, y, width, height }: Box, point: Point) =>
 export const nearest = (centers: readonly number[], at: number): number | null => {
   let low = 0;
   let high = centers.length - 1;
-
   if (high < 0) {
     return null;
   }
-
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
-
     if ((centers[middle] ?? 0) <= at) {
       low = middle;
     } else {
       high = middle;
     }
   }
-
   return at - (centers[low] ?? 0) <= (centers[high] ?? 0) - at ? low : high;
 };
 
@@ -34,7 +30,6 @@ const placed = (at: number, start: number, length: number) => {
   const end = `${Math.round(start + length)}px`;
   const back = `100% + ${2 * TIP_GAP}px`;
   const shift = `clamp(-1 * (${back}), (${end} - ${after} - 100%) * ${FLIP}, 0px)`;
-
   return `max(${Math.round(start)}px, ${after} + ${shift})`;
 };
 

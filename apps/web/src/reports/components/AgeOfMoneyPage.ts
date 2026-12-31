@@ -52,7 +52,6 @@ export const AgeOfMoneyReport = Html.component({
       query: AgeOfMoneyQuery,
       args: ({ props, reads }) => {
         const { scope, settings } = explorationOf(ageOfMoneySpec, props);
-
         return writeTo(reads.book, { ...ageOfMoneyInput(settings), scope });
       },
     },
@@ -65,7 +64,6 @@ export const AgeOfMoneyReport = Html.component({
     const { report } = h.queries;
     const exploration = explorationOf(ageOfMoneySpec, h.props);
     const { scope, settings, unnamed } = exploration;
-
     return ReportShell(h, {
       props: shellProps(h.props, exploration, {
         version: 1,

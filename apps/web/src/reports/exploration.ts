@@ -51,7 +51,6 @@ export interface Exploration<S> extends ReportScope {
 
 export const baseOf = <S extends Named>(spec: ReportSpec<S>, saved: SavedReport | null): S => {
   const held = saved === null ? null : spec.held(saved.definition);
-
   return saved === null || held === null
     ? spec.defaults()
     : { ...spec.defaults(), ...held, name: saved.name };
@@ -65,14 +64,11 @@ export const explorationOf = <S extends Named>(
   { route, saved }: Pick<ReportPropsValue, "route" | "saved">,
 ): Exploration<S> => {
   const base = baseOf(spec, saved);
-
   const settings = Option.getOrElse(
     Schema.decodeOption(spec.schema)(route.search.explore),
     () => base,
   );
-
   const { name, ...unnamed } = settings;
-
   return {
     ...reportScope(route.search.scope, saved?.definition.scope.accounts),
     name: named(name, spec.title),
@@ -98,6 +94,5 @@ export const exploredSearch = <S extends object>(
   const next = Object.fromEntries(
     Object.entries({ ...settings, ...change }).filter(([, value]) => value !== undefined),
   );
-
   return Equal.equals(next, base) ? undefined : next;
 };

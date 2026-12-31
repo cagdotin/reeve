@@ -30,13 +30,11 @@ export type World = Effect.Success<typeof openWorld>;
 
 export const openWorld = Effect.gen(function* openWorld() {
   let nextId = 0;
-
   yield* Effect.acquireRelease(
     Effect.sync(() =>
       // oxlint-disable-next-line landmines/no-test-doubles -- newId draws from the global crypto inside a node:sqlite transaction, and a seed replays to the same database only when ids count up
       vi.spyOn(crypto, "randomUUID").mockImplementation(() => {
         nextId += 1;
-
         return `00000000-0000-4000-8000-${String(nextId).padStart(12, "0")}`;
       }),
     ),
@@ -45,10 +43,8 @@ export const openWorld = Effect.gen(function* openWorld() {
         ids.mockRestore();
       }),
   );
-
   const home = yield* scratch;
   const { file, id: bookId } = yield* Effect.orDie(home.call("get_book"));
-
   const client = yield* Effect.acquireRelease(
     Effect.sync(() => new DatabaseSync(file, { readOnly: true })),
     (opened) =>
@@ -56,9 +52,7 @@ export const openWorld = Effect.gen(function* openWorld() {
         opened.close();
       }),
   );
-
   const db = drizzle({ client });
-
   const tables = db
     .all<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
@@ -100,7 +94,6 @@ export const openWorld = Effect.gen(function* openWorld() {
       const editor = new DatabaseSync(copy);
       editor.exec("DELETE FROM rules WHERE id NOT IN (SELECT rule_id FROM schedules)");
       editor.close();
-
       return yield* other.run(op, { ...input, book: bookId }).pipe(
         Effect.as(true),
         Effect.catchIf(isRefusal, () => Effect.succeed(false)),
@@ -111,7 +104,6 @@ export const openWorld = Effect.gen(function* openWorld() {
 
 const onlyIn = (rows: string[], other: string[]) => {
   const seen = new Set(other);
-
   return rows.filter((row) => !seen.has(row));
 };
 
@@ -122,18 +114,15 @@ export const dumpedRows = Schema.decodeUnknownSync(DumpedRows);
 export const dumpDifference = (a: Dump, b: Dump): string | null => {
   const rows = (dump: Dump, table: string) =>
     dumpedRows(dump[table] ?? "[]").map((row) => JSON.stringify(row));
-
   const differences = Object.keys({ ...a, ...b })
     .filter((table) => a[table] !== b[table])
     .map((table) => {
       const [left, right] = [rows(a, table), rows(b, table)];
-
       return [
         `${table}:`,
         ...onlyIn(left, right).map((row) => `  - ${row}`),
         ...onlyIn(right, left).map((row) => `  + ${row}`),
       ].join("\n");
     });
-
   return differences.length === 0 ? null : differences.join("\n");
 };

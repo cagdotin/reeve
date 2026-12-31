@@ -45,7 +45,6 @@ const choiceOf = (
   const kept = group.find(({ id }) => id === keptId) ?? first;
   const text = typed ?? kept.name;
   const included = group.filter(({ id }) => id === kept.id || !left.includes(id));
-
   return { group, kept, text, plan: planMerge({ everyone, included, kept, text }) };
 };
 
@@ -82,7 +81,6 @@ export const SuggestedGroup = Html.component({
       const { merge, rename, target } = choiceOf($.props, $.model).plan;
       const input = { target: target.id, merge, renameImports: true };
       const isRenamed = rename !== null && rename !== target.name;
-
       return $.run(
         MergePayees.make(
           writeTo($.reads.book, isRenamed ? { ...input, name: rename } : input),
@@ -93,7 +91,6 @@ export const SuggestedGroup = Html.component({
   },
   view: (h, model) => {
     const { group, kept, plan, text } = choiceOf(h.props, model);
-
     return h.section
       .class("grid grid-cols-1 gap-2 rounded-lg border p-3")
       .attr("aria-label", `Payees like ${kept.name}`)

@@ -20,7 +20,6 @@ for (const viewport of [
     const purchaseRequests: string[] = [];
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
-
       if (path.startsWith("/api/") && /receipt|product|item-categor|item-spending/u.test(path)) {
         purchaseRequests.push(path);
       }
@@ -31,11 +30,9 @@ for (const viewport of [
     await expectCount(page.getByRole("link", { name: "Purchases", exact: true }), 0);
     await expectCount(page.getByRole("button", { name: "Transaction actions" }), 0);
     await expectCount(page.getByRole("link", { name: /^Receipt,/u }), 0);
-
     await page.keyboard.press("ControlOrMeta+k");
     const search = page.getByPlaceholder(/Search pages, accounts/u);
     await expectVisible(search);
-
     await inOrder(
       ["Receipts", "Products", "Unassigned receipt lines", "Price changes", "Item spending"],
       async (term) => {
@@ -43,9 +40,7 @@ for (const viewport of [
         await expectCount(page.getByRole("option", { name: new RegExp(`^${term}`, "u") }), 0);
       },
     );
-
     await page.keyboard.press("Escape");
-
     await page.goto(`${app.url}/settings/general`);
     await expectVisible(page.getByRole("heading", { name: "Book", exact: true }));
     await expectCount(page.getByLabel("Apply receipts automatically"), 0);
@@ -56,7 +51,6 @@ for (const viewport of [
     await page.getByRole("combobox", { name: "Search reports" }).fill("Item");
     await expectVisible(page.getByText("No report matches"));
     await page.keyboard.press("Escape");
-
     await inOrder(
       ["/receipts", "/receipts/old", "/products", "/products/old", "/reports/items"],
       async (path) => {
@@ -65,7 +59,6 @@ for (const viewport of [
         await expectCount(page.getByRole("heading", { level: 1, name: "Not found" }), 1);
       },
     );
-
     await expectEventually(() => purchaseRequests, []);
   });
 }

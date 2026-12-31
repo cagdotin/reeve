@@ -42,7 +42,6 @@ export const Lines = Html.component({
   update: ($, message) => {
     const { receipt } = $.props;
     const params = { book: $.reads.book.id, receipt: receipt.id };
-
     return LinesMessage.match(message, {
       Retotaled: ({ line, total }) => $.emit(LinesEvents.Retotaled({ line, total })),
       Moved: ({ by, line }) => {
@@ -51,7 +50,6 @@ export const Lines = Html.component({
           line,
           by,
         );
-
         return $.run(ReorderLines.make({ params, payload: { ids } }).pipe(failed));
       },
       Deleted: ({ line }) =>
@@ -62,7 +60,6 @@ export const Lines = Html.component({
   view: (h) => {
     const { groups, itemCategories, receipt } = h.props;
     const { lines, payeeId } = receipt;
-
     return h.section
       .class("overflow-hidden rounded-xl border bg-card")
       .attr("aria-label", "Lines")

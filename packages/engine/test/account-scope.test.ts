@@ -28,23 +28,19 @@ beforeEach(() =>
   Effect.gen(function* setUp() {
     s = yield* scratch;
     book = (yield* s.call("create_book", { name: "Test" })).id;
-
     const account = Effect.fnUntraced(function* account(
       name: string,
       more: Partial<BookInput<"create_account">> = {},
     ) {
       return (yield* s.call("create_account", { book, name, ...more })).id;
     });
-
     checking = yield* account("Checking");
     card = yield* account("Card");
     savings = yield* account("Savings", { onBudget: false });
     old = yield* account("Old");
     const groups = yield* s.call("list_categories", { book });
-
     const named = (name: string) =>
       present(present(groups[0]).categories.find((c) => c.name === name)).id;
-
     food = named("Food");
     bills = named("Bills");
   }),
@@ -67,11 +63,9 @@ describe("every overview takes a scope", () => {
     () =>
       Effect.gen(function* rejectsAnAccountThatDoesNot() {
         yield* spend(checking, "Shop", -1000);
-
         for (const name of ["schedule_activity", "payee_activity", "rule_activity"]) {
           expect((yield* s.fails(name, { book, account: "nope" }))._tag).toBe("NotFound");
         }
-
         const whole = yield* call("payee_activity");
         expect(whole.summary.transactions).toBe(1);
         expect(yield* call("payee_activity", { account: card })).toMatchObject({
@@ -110,7 +104,6 @@ describe("payee_activity", () => {
           .toSorted(),
       ).toEqual([food, bills].toSorted());
       expect(overview.summary).toMatchObject({ payees: 1, transactions: 2, spent: 3500 });
-
       const postings = yield* call("list_transactions", {
         account: checking,
         payees: [present(shop).id],
@@ -120,7 +113,6 @@ describe("payee_activity", () => {
         (sum: number, row: { amount: number }) => sum - row.amount,
         0,
       );
-
       expect(present(shop).rangeSpent, "the tile is what the register shows for that payee").toBe(
         fromRegister,
       );
@@ -133,10 +125,8 @@ describe("payee_activity", () => {
       expect(names(budget.payees)).toEqual(["Cafe", "Shop"]);
       expect(budget.summary.spent).toBe(1000 + 2500 + 400 + 700);
       expect(budget.attention.unused).toBe(0);
-
       const off = yield* call("payee_activity", { onBudget: false });
       expect(names(off.payees)).toEqual(["Broker"]);
-
       const whole = yield* call("payee_activity");
       expect(names(whole.payees)).toEqual(["Broker", "Cafe", "Shop", "Unused"]);
       expect(whole.attention.unused).toBe(1);
@@ -156,7 +146,6 @@ describe("payee_activity", () => {
 
 const schedule = (name: string, account?: string, amount = -1000) => {
   const floating = { name, amountOp: "is", amount, date: soon } as const;
-
   return call("create_schedule", account === undefined ? floating : { ...floating, account });
 };
 
@@ -175,14 +164,11 @@ describe("schedule_activity", () => {
       const overview = yield* call("schedule_activity", { account: checking });
       expect(names(overview.schedules)).toEqual(["Rent"]);
       expect(overview.noAccount).toBe(1);
-
       const month = overview.months.find(
         (each: { month: string }) => each.month === soon.slice(0, 7),
       );
-
       expect(present(month).out, "only Rent counts toward what the month holds").toBe(50_000);
       expect(present(month).in).toBe(0);
-
       expect(names((yield* call("schedule_activity", { onBudget: true })).schedules)).toEqual([
         "Fee",
         "Rent",
@@ -220,7 +206,6 @@ describe("schedule_activity", () => {
         const date = addDays(today(), -30 * months);
         yield* call("create_transaction", { account: card, date, amount: -999, payee: "Gym" });
       }
-
       const found = yield* call("find_schedules");
       expect(found.some((each) => each.accountId === card)).toBe(true);
       expect(yield* call("find_schedules", { account: checking })).toEqual([]);
@@ -264,7 +249,6 @@ describe("rule_activity", () => {
       yield* spend(checking, "Shop", -1000);
       yield* spend(card, "Shop", -400);
       yield* spend(card, "Shop", -300);
-
       const overview = yield* call("rule_activity", { account: checking });
       const byId = new Map(overview.rules.map((each) => [each.id, each]));
       expect(byId.has(named)).toBe(true);
@@ -281,7 +265,6 @@ describe("rule_activity", () => {
         everyAccount: true,
       });
       expect(overview.summary).toMatchObject({ transactions: 1, covered: 1 });
-
       const whole = yield* call("rule_activity");
       expect(present(whole.rules.find((each) => each.id === everywhere)).totalMatches).toBe(3);
       expect(whole.summary.transactions).toBe(3);
@@ -296,11 +279,9 @@ describe("rule_activity", () => {
       const shop = (yield* call("create_payee", { name: "Shop" })).id;
       const id = yield* rule([{ field: "payee", op: "is", value: shop }]);
       yield* spend(card, "Shop", -400);
-
       const here = (yield* call("rule_activity", { account: checking })).rules.find(
         (each) => each.id === id,
       );
-
       expect(here).toMatchObject({ totalMatches: 0, everyAccount: true });
       expect(present(here).problems.quiet).toBe(false);
     }),
@@ -316,7 +297,6 @@ describe("rule_activity", () => {
           payee: "Often",
         });
       }
-
       expect((yield* call("rule_activity", { account: checking })).suggestionCount).toBe(0);
       expect((yield* call("rule_activity", { account: card })).suggestionCount).toBe(1);
     }),

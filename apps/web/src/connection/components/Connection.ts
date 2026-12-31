@@ -39,7 +39,6 @@ export const Connection = Html.component({
       FeedEventSchema.match(event, {
         Opened: () => {
           const next = opened($.model);
-
           return statusOf($.model) === "connecting"
             ? $.set(next).run(RefreshBook.make())
             : $.set(next);
@@ -53,7 +52,6 @@ export const Connection = Html.component({
   },
   subscriptions: ({ model }) => {
     const wait = waitBeforeRetry(model);
-
     return [
       HtmlSubscription.onConnectivity((online) => ConnectionMessage.ChangedNetwork({ online })),
       wait === null

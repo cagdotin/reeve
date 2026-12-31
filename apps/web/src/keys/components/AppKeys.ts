@@ -57,7 +57,6 @@ export const AppKeys = Html.component({
   ],
   update: ($, message) => {
     const params = { book: $.reads.book.id };
-
     return AppKeysMessage.match(message, {
       PressedPlace: ({ to }) => $.run(goTo($.reads.trail.places[to] ?? to)),
       PressedLauncher: () =>

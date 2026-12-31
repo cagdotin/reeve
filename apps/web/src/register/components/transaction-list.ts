@@ -13,7 +13,6 @@ const standing = <M>(h: Html.H<M>, { cleared, reconciled }: RegisterRow) => {
   if (!cleared && !reconciled) {
     return h.span.class("size-3.5");
   }
-
   return h.span
     .class("flex")
     .attrs({ role: "img", "aria-label": reconciled ? "Reconciled" : "Cleared" })
@@ -23,7 +22,6 @@ const standing = <M>(h: Html.H<M>, { cleared, reconciled }: RegisterRow) => {
 const itemContent = <M>(h: Html.H<M>, book: Book, row: RegisterRow, severalAccounts: boolean) => {
   const { detail, title, what } = lineOf(row, severalAccounts);
   const named = title === what;
-
   return [
     h.span
       .class("flex min-w-0 flex-1 flex-col gap-0.5")
@@ -62,7 +60,6 @@ interface TransactionListOptions<M> {
 
 export const TransactionList = <M>(h: Html.H<M>, options: TransactionListOptions<M>) => {
   const { book, onOpen, rows, severalAccounts } = options;
-
   return h.ul
     .class("flex flex-col")
     .attr("aria-label", "Transactions")
@@ -76,7 +73,6 @@ export const TransactionList = <M>(h: Html.H<M>, options: TransactionListOptions
           .children(day(book, group.name)),
         ...group.rows.map((row) => {
           const content = itemContent(h, book, row, severalAccounts);
-
           return h.li
             .key(row.postingId)
             .class("border-b")

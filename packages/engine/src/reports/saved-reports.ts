@@ -24,7 +24,6 @@ export const readableDefinition = (stored: Schema.Json): SavedReportDefinition |
   try {
     const value = Predicate.isString(stored) ? parseJson(stored) : stored;
     const parsed = decodeDefinition(value, { onExcessProperty: "error" });
-
     return frozenContent(parsed.type, value) ? undefined : parsed;
   } catch {
     return undefined;
@@ -45,7 +44,6 @@ const StoredReports = rowReader(StoredReportSchema);
 const isUnsupported = (definition: string): boolean => {
   try {
     const { version, type } = recordOf(parseJson(definition));
-
     return (
       (version !== undefined && version !== 1) ||
       (Predicate.isString(type) && !Object.hasOwn(reportLabels, type))
@@ -59,14 +57,11 @@ const descriptor = (row: StoredReport): SavedReportInfo | undefined => {
   if (frozenContent("", row.definition)) {
     return undefined;
   }
-
   const definition = readableDefinition(row.definition);
   const { definition: raw, ...identity } = row;
-
   if (definition !== undefined) {
     return { ...identity, definition };
   }
-
   return { ...identity, availability: isUnsupported(raw) ? "unsupported" : "invalid-config" };
 };
 
@@ -77,15 +72,12 @@ export const savedReportInfo = (book: Book, id: string): SavedReportInfo => {
     ),
     id,
   );
-
   const info = row === undefined ? undefined : descriptor(row);
-
   return info ?? notFound("saved report", id);
 };
 
 export const savedReportOf = (book: Book, id: string): SavedReport => {
   const info = savedReportInfo(book, id);
-
   return "definition" in info ? info : invalid("Saved report is unavailable");
 };
 
@@ -95,28 +87,23 @@ export const listSavedReports = (book: Book): SavedReportInfo[] =>
   )
     .flatMap((row) => {
       const info = descriptor(row);
-
       return info === undefined ? [] : [info];
     })
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
 const checkedName = (book: Book, value: string, id?: string): string => {
   const name = value.trim();
-
   if (name === "") {
     invalid("A report needs a name");
   }
-
   const taken = book.db
     .select({ id: t.customReports.id, name: t.customReports.name })
     .from(t.customReports)
     .all()
     .some((row) => row.id !== id && row.name.trim() === name);
-
   if (taken) {
     invalid(`There is already a report named ${name}`);
   }
-
   return name;
 };
 
@@ -126,18 +113,15 @@ export const createSavedReport = (
 ): SavedReport => {
   const name = checkedName(book, input.name);
   const definition = validateDefinition(book, input.definition);
-
   const stored =
     definition.type === "custom"
       ? { ...definition, settings: { ...DEFAULT_DEFINITION(), ...definition.settings } }
       : definition;
-
   const id = newId();
   book.db
     .insert(t.customReports)
     .values({ id, name, definition: stored, createdAt: nowMillis() })
     .run();
-
   return savedReportOf(book, id);
 };
 
@@ -152,7 +136,6 @@ export const updateSavedReport = (
 ): SavedReport => {
   const current = savedReportOf(book, input.id);
   const name = input.name === undefined ? current.name : checkedName(book, input.name, input.id);
-
   const definition = validateDefinition(book, {
     ...current.definition,
     settings: input.settings ?? current.definition.settings,
@@ -166,7 +149,6 @@ export const updateSavedReport = (
       .where(eq(t.customReports.id, input.id))
       .run();
   }
-
   return savedReportOf(book, input.id);
 };
 
@@ -181,13 +163,11 @@ export const duplicateSavedReport = (
 
 const titleOf = (config: Schema.Json, fallback: string) => {
   const { title } = recordOf(config);
-
   return Predicate.isString(title) ? title : fallback;
 };
 
 export const savedReportUsage = (book: Book, id: string) => {
   const report = savedReportInfo(book, id);
-
   const placements = book.db
     .select({
       id: t.widgets.id,
@@ -220,16 +200,12 @@ export const deleteSavedReport = (
   const usage = savedReportUsage(book, input.id);
   const actual = usage.placements.map((p) => p.id).toSorted();
   const expected = [...input.expectedPlacementIds].toSorted();
-
   if (!same(actual, expected)) {
     invalid("Report usage changed. Review usage again before deleting.");
   }
-
   if (actual.length > 0) {
     book.db.delete(t.widgets).where(inArray(t.widgets.id, actual)).run();
   }
-
   book.db.delete(t.customReports).where(eq(t.customReports.id, input.id)).run();
-
   return { deleted: input.id };
 };

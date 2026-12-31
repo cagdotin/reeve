@@ -18,7 +18,6 @@ export const planMerge = ({ everyone, included, kept, text }: MergeChoice): Merg
   const name = text.trim();
   const existing = everyone.find((payee) => payee.name.toLowerCase() === name.toLowerCase());
   const target = existing ?? kept;
-
   return {
     target,
     merge: included.flatMap(({ id }) => (id === target.id ? [] : [id])),
@@ -31,7 +30,6 @@ export const describeMerge = ({ outside, rename, target }: MergePlan, kept: Paye
   if (outside) {
     return `All of them join ${target.name}, a payee you already have.`;
   }
-
   return rename === null || rename === kept.name
     ? "Pick any payee, or type a new name."
     : `${kept.name} is renamed ${rename}.`;

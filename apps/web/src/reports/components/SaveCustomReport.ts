@@ -75,7 +75,6 @@ const revert = ($: Parameters<typeof handles>[0]) =>
 const update = ($: Parameters<typeof handles>[0]) => {
   const { saved, settings } = $.props;
   const closed = $.evolve({ dialog: null });
-
   return saved === null
     ? closed
     : closed.run(
@@ -94,7 +93,6 @@ const update = ($: Parameters<typeof handles>[0]) => {
 const name = ($: Parameters<typeof handles>[0], picked: string) => {
   const { saved, scope, settings } = $.props;
   const closed = $.evolve({ dialog: null });
-
   return $.model.dialog === "rename" && saved !== null
     ? closed.run(
         UpdateSavedReport.make({
@@ -150,7 +148,6 @@ const triggerText = (saved: boolean, dirty: boolean) => {
   if (!saved) {
     return "Save";
   }
-
   return dirty ? "Unsaved changes" : "Saved";
 };
 
@@ -166,7 +163,6 @@ export const SaveCustomReport = SaveCustomDefinition.make({
               onFailure: () => false,
               onSuccess: ({ value }) => value.placements.length === 0,
             });
-
             return unused ? update($) : $.evolve({ dialog: "confirm" });
           },
           revert: () => revert($),
@@ -189,7 +185,6 @@ export const SaveCustomReport = SaveCustomDefinition.make({
     const placements = AsyncResult.getOrElse(h.queries.usage, () => null)?.placements ?? null;
     const renaming = dialog === "rename";
     const closed = SaveCustomMessage.ClosedDialog();
-
     return h.div.class("contents").children(
       Menu(h, {
         key: "saves",

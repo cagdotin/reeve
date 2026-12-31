@@ -40,7 +40,6 @@ export const KindSelect = <M, Kind extends string>(
     onEmit: {
       Picked: (event) => {
         const picked = items.find((item) => item.value === event.value);
-
         return picked === undefined ? undefined : onPick(picked.value);
       },
     },
@@ -71,7 +70,6 @@ interface ItemCategorySelectOptions<M> extends CellSelectOptions<M, string> {
 export const ItemCategorySelect = <M>(h: Html.H<M>, options: ItemCategorySelectOptions<M>) => {
   const { categories, effective, value } = options;
   const nameOf = (id: string | null) => categories.find((each) => each.id === id)?.name;
-
   return ChoiceSelect(h, {
     key: options.key,
     props: {
@@ -102,7 +100,6 @@ interface BudgetCategorySelectOptions<M> extends CellSelectOptions<M, string> {
 
 export const BudgetCategorySelect = <M>(h: Html.H<M>, options: BudgetCategorySelectOptions<M>) => {
   const { effective, value } = options;
-
   const inherited =
     effective === null
       ? { text: options.placeholder ?? "Budget category…", class: "text-warning-foreground" }

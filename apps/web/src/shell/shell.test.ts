@@ -23,11 +23,9 @@ const visit = (href: string, index: number, pushed = true): Visit => ({
 
 const walk = (start: string, ...next: readonly string[]): Trail => {
   let trail = startingTrail(visit(start, 0));
-
   for (const [index, href] of next.entries()) {
     trail = visited(trail, visit(href, index + 1));
   }
-
   return trail;
 };
 
@@ -40,7 +38,6 @@ describe("the one registry of pages", () => {
     for (const { tabs, to } of DESTINATIONS) {
       for (const address of [to, ...tabs.map((tab) => tab.to)]) {
         const route = Option.getOrThrow(AppRoute.parse(address));
-
         assert.notStrictEqual(route._tag, "NotFound", address);
         assert.strictEqual(pathOf(route), address);
       }
@@ -59,11 +56,9 @@ describe("the one registry of pages", () => {
         "settings",
       ],
     );
-
     for (const path of ["/receipts", "/receipts/old", "/products/old", "/reports/items"]) {
       assert.strictEqual(destinationOf(path) !== undefined, FEATURES.purchases, path);
     }
-
     assert.strictEqual(destinationOf("/reports/spending")?.id, "home");
   });
 
@@ -72,7 +67,6 @@ describe("the one registry of pages", () => {
       hotkey,
       ...tabs.flatMap((tab) => tab.hotkey ?? []),
     ]);
-
     assert.include(keys, "r");
     assert.strictEqual(new Set(keys).size, keys.length);
   });
@@ -86,10 +80,8 @@ describe("the one registry of pages", () => {
       ["/settings/banks", "settings"],
     ] as const) {
       const lead = leadOf(path);
-
       assert.strictEqual(lead.kind === "tabs" ? lead.destination.id : lead.kind, id, path);
     }
-
     for (const path of ["/budget", "/docs/rules/shell", "/nowhere"]) {
       assert.strictEqual(leadOf(path).kind, "none", path);
     }
@@ -99,11 +91,9 @@ describe("the one registry of pages", () => {
 describe("the trail of visits", () => {
   it("returns Home and its tabs to what they last showed", () => {
     const trail = walk("/", "/reports/net-worth?report=r1", "/?dashboard=d2", "/budget");
-
     assert.isDefined(home);
     assert.isDefined(dashboards);
     assert.isDefined(reports);
-
     if (home !== undefined && dashboards !== undefined && reports !== undefined) {
       assert.strictEqual(destinationHref(trail, home), "/?dashboard=d2");
       assert.strictEqual(tabHref(trail, dashboards), "/?dashboard=d2");
@@ -113,14 +103,12 @@ describe("the trail of visits", () => {
 
   it("leads back from Settings and Docs to the page before them", () => {
     const trail = walk("/budget", "/payees?account=a1", "/settings/general", "/settings/banks");
-
     assert.strictEqual(trail.returnTo, "/payees?account=a1");
   });
 
   it("goes forward only to pages already seen, until a new one is opened", () => {
     const there = visited(startingTrail(visit("/budget", 0)), visit("/", 1));
     const back = visited(there, visit("/budget", 0, false));
-
     assert.deepStrictEqual([canGoBack(there), canGoForward(there)], [true, false]);
     assert.deepStrictEqual([canGoBack(back), canGoForward(back)], [false, true]);
     assert.isFalse(canGoForward(visited(back, visit("/rules", 1))));

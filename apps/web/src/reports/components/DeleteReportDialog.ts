@@ -48,7 +48,6 @@ export const DeleteReportDialog = Html.component({
     Opened: ($) => $.evolve({ failed: false }),
     ClickedDelete: ($) => {
       const usage = AsyncResult.getOrElse($.queries.usage, () => null);
-
       return usage === null
         ? $.model
         : $.run(
@@ -73,7 +72,6 @@ export const DeleteReportDialog = Html.component({
     const failed = model.failed || AsyncResult.isFailure(usage);
     const placements = AsyncResult.getOrElse(usage, () => null)?.placements ?? null;
     const pending = usage.waiting || h.isRunning(DeleteCustomReport);
-
     return AlertDialog(h, {
       key: "delete",
       open,

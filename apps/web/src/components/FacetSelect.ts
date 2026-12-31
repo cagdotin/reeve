@@ -30,7 +30,6 @@ export const FacetSelect = Html.component({
     const { group, value } = h.props;
     const labels = labelsOf(group, value);
     const picked = value.length > 0;
-
     return Popover(h, {
       key: "facet",
       align: "start",

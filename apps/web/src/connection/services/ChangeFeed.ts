@@ -14,7 +14,6 @@ export const changeFeed: Stream.Stream<FeedEvent, never, ReeveClient> = Stream.u
   Effect.gen(function* openFeed() {
     const client = yield* ReeveClient;
     const events = yield* client.app.events();
-
     return events.pipe(
       Stream.map((event) =>
         event.event === "change"

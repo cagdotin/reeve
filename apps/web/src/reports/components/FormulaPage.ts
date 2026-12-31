@@ -62,7 +62,6 @@ const queryCard = (
 ) => {
   const changed = (change: FormulaQuery) =>
     FormulaMessage.Changed({ change: { queries: withQuery(queries, name, change) } });
-
   return h.div
     .key(name)
     .class("grid gap-2 rounded-lg border p-3")
@@ -94,7 +93,6 @@ const FormulaReport = Html.component({
       query: EvaluateFormula,
       args: ({ props, reads }) => {
         const { formula = "=0", queries = {} } = explorationOf(formulaSpec, props).settings;
-
         return writeTo(reads.book, { formula, queries });
       },
     },
@@ -112,7 +110,6 @@ const FormulaReport = Html.component({
     UpdatedQueryName: ($, { text }) => $.evolve({ queryName: text }),
     SubmittedQuery: ($) => {
       const queries = withNewQuery(queriesOf($.props), $.model.queryName);
-
       return queries === null
         ? $.model
         : $.evolve({ queryName: "" }).run(
@@ -124,7 +121,6 @@ const FormulaReport = Html.component({
     const exploration = explorationOf(formulaSpec, h.props);
     const { scope, settings, unnamed } = exploration;
     const { formula = "", queries = {} } = settings;
-
     return ReportShell(h, {
       props: {
         ...shellProps(h.props, exploration, {

@@ -231,12 +231,10 @@ export const availableCatalog = (): Record<string, Operation> => {
   const operations: Record<string, Operation> = Object.fromEntries(
     Object.entries(catalog).filter(([name]) => isOperationEnabled(name)),
   );
-
   if (!FEATURES.purchases) {
     const { autoApplyReceipts: _frozen, ...fields } = books.update_book.input.fields;
     operations.update_book = { ...books.update_book, input: Schema.Struct(fields) };
   }
-
   return operations;
 };
 

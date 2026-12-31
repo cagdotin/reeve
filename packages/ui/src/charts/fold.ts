@@ -23,7 +23,6 @@ export const foldSeries = (
   if (items.length <= most) {
     return items.map(alone);
   }
-
   const kept = new Set(
     items
       .toSorted((a, b) => b.size - a.size)

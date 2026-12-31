@@ -40,7 +40,6 @@ export const PayeeRules = Html.component({
   view: (h) => {
     const rules = AsyncResult.getOrElse(h.queries.rules, () => null);
     const names = namesOf(recordsOf(h.queries));
-
     return RulesSection(h, {
       note: h.props.learns
         ? "Adding a category rule here turns off learning for this payee, so the rule stays as you wrote it."

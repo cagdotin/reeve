@@ -37,13 +37,11 @@ describe("DashboardGrid", () => {
   it.effect("saves a drag once, when it is dropped", () =>
     Effect.gen(function* drags() {
       const story = yield* grid;
-
       story
         .send(DashboardGridMessage.Grabbed({ id: "b", kind: "move", x: 50, y: 300 }))
         .send(DashboardGridMessage.Dragged({ x: 50, y: 180 }))
         .send(DashboardGridMessage.Dragged({ x: 50, y: 76 }));
       expect(story.pending).toEqual([]);
-
       story.send(DashboardGridMessage.Dropped()).expectExact(ArrangeWidgets.make(swapped));
       expect(story.model.drag).toBeNull();
       story.resolve(ArrangeWidgets, []);
@@ -54,7 +52,6 @@ describe("DashboardGrid", () => {
     Effect.gen(function* cancels() {
       const story = yield* grid;
       const grabbed = DashboardGridMessage.Grabbed({ id: "b", kind: "move", x: 50, y: 300 });
-
       story
         .send(grabbed)
         .send(DashboardGridMessage.Dropped())
@@ -70,13 +67,11 @@ describe("DashboardGrid", () => {
   it.effect("moves by arrow keys, says where to, and puts it back when the save fails", () =>
     Effect.gen(function* arrows() {
       const story = yield* grid;
-
       story
         .send(DashboardGridMessage.PressedArrow({ id: "b", direction: "up", resize: false }))
         .expectExact(ArrangeWidgets.make(swapped));
       expect(story.model.announcement).toBe("Row 1, column 1, 12 columns wide, 2 rows tall");
       expect(story.model.pending?.map(({ id }) => id)).toEqual(["b", "a"]);
-
       story
         .fail(ArrangeWidgets, new HttpApiClientError.HttpApiClientError({ kind: "TransportError" }))
         .expectExact(Notify)
@@ -88,12 +83,10 @@ describe("DashboardGrid", () => {
   it.effect("swaps places in a phone's one column, where left and right do nothing", () =>
     Effect.gen(function* stacks() {
       const story = yield* grid;
-
       story
         .send(DashboardGridMessage.Measured({ width: 358 }))
         .send(DashboardGridMessage.PressedArrow({ id: "a", direction: "right", resize: false }));
       expect(story.pending).toEqual([]);
-
       story
         .send(DashboardGridMessage.PressedArrow({ id: "a", direction: "down", resize: false }))
         .expectExact(ArrangeWidgets)

@@ -19,9 +19,7 @@ beforeEach(() =>
     s = yield* scratch;
     checking = (yield* s.call("create_account", { name: "Checking" })).id;
     savings = (yield* s.call("create_account", { name: "Savings", onBudget: false })).id;
-
     const categories = (yield* s.call("list_categories")).flatMap((group) => group.categories);
-
     const named = (name: string) => present(categories.find((each) => each.name === name)).id;
     [food, general] = [named("Food"), named("General")];
   }),
@@ -37,7 +35,6 @@ const ruleForEveryone = (action: Omit<SetAction, "op">) =>
 it.effect("keeps the amount of a split when a rule sets another", () =>
   Effect.gen(function* keepsTheAmountOfASplit() {
     yield* ruleForEveryone({ field: "amount", value: -999 });
-
     const made = yield* s.call("create_transaction", {
       date: today(),
       account: checking,
@@ -48,7 +45,6 @@ it.effect("keeps the amount of a split when a rule sets another", () =>
         { amount: -200, category: general },
       ],
     });
-
     expect(made.postings.map((each) => each.amount)).toEqual([-300, 100, 200]);
   }),
 );
@@ -56,14 +52,12 @@ it.effect("keeps the amount of a split when a rule sets another", () =>
 it.effect("still sets the amount of an entry with no splits", () =>
   Effect.gen(function* stillSetsTheAmountOfAn() {
     yield* ruleForEveryone({ field: "amount", value: -999 });
-
     const made = yield* s.call("create_transaction", {
       date: today(),
       account: checking,
       amount: -300,
       notes: "x",
     });
-
     expect(present(made.postings[0]).amount).toBe(-999);
   }),
 );
@@ -71,7 +65,6 @@ it.effect("still sets the amount of an entry with no splits", () =>
 it.effect("keeps the account of a transfer when a rule moves it onto the other side", () =>
   Effect.gen(function* keepsTheAccountOfATransfer() {
     yield* ruleForEveryone({ field: "account", value: savings });
-
     const made = yield* s.call("create_transaction", {
       date: today(),
       account: checking,
@@ -79,7 +72,6 @@ it.effect("keeps the account of a transfer when a rule moves it onto the other s
       notes: "x",
       transferAccount: savings,
     });
-
     expect(made.postings.map((each) => each.accountId)).toEqual([checking, savings]);
   }),
 );
@@ -87,7 +79,6 @@ it.effect("keeps the account of a transfer when a rule moves it onto the other s
 it.effect("keeps the account of a split when a rule moves it onto one of its transfers", () =>
   Effect.gen(function* keepsTheAccountOfASplit() {
     yield* ruleForEveryone({ field: "account", value: savings });
-
     const made = yield* s.call("create_transaction", {
       date: today(),
       account: checking,
@@ -98,7 +89,6 @@ it.effect("keeps the account of a split when a rule moves it onto one of its tra
         { amount: -200, category: food },
       ],
     });
-
     expect(present(made.postings[0]).accountId).toBe(checking);
   }),
 );
@@ -108,7 +98,6 @@ it.effect("imports a row when one rule splits it and another changes its amount"
     const conditions: RuleCondition[] = [
       { op: "contains", field: "imported_payee", value: "Shop" },
     ];
-
     yield* s.call("create_rule", {
       conditions,
       actions: [
@@ -152,7 +141,6 @@ it.effect("keeps the rest of what the rule did", () =>
         { amount: -200, category: general },
       ],
     });
-
     expect(made.payee).toBe("Shop");
     expect(present(made.postings[0]).amount).toBe(-300);
   }),

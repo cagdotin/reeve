@@ -23,11 +23,9 @@ const run = Effect.fn("runLandminesCheckCommand")(function* runCommand(
   args: readonly string[],
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-
   const output = yield* Effect.scoped(
     Effect.gen(function* capture() {
       const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd }));
-
       const [stdout, stderr, status] = yield* Effect.all(
         [
           Stream.mkString(Stream.decodeText(handle.stdout)),
@@ -36,7 +34,6 @@ const run = Effect.fn("runLandminesCheckCommand")(function* runCommand(
         ],
         { concurrency: "unbounded" },
       );
-
       return { status, stderr, stdout };
     }),
   );
@@ -46,7 +43,6 @@ const run = Effect.fn("runLandminesCheckCommand")(function* runCommand(
       message: `\`${program}\` exited ${output.status} during the Landmines check. Partial results cannot prove the baseline. Fix: inspect the output and rerun \`pnpm check:landmines\`.\n${output.stderr}\n${output.stdout}`,
     });
   }
-
   return output.stdout;
 });
 
@@ -57,9 +53,7 @@ const baseBaseline = Effect.fn("readLandminesBase")(function* readBase(root: str
         "LANDMINES_BASE is not a commit SHA. The fence needs the exact PR base. Fix: set `LANDMINES_BASE` to the base commit SHA.",
     });
   }
-
   const object = yield* run(root, "git", ["ls-tree", "--name-only", ref, "--", baselinePath]);
-
   return object.trim() === baselinePath
     ? readBaseline(yield* run(root, "git", ["show", `${ref}:${baselinePath}`]))
     : {};
@@ -69,9 +63,7 @@ const check = Effect.gen(function* checkLandmines() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = path.resolve(import.meta.dirname, "..");
-
   const base = yield* Config.String("LANDMINES_BASE").pipe(Config.withDefault(""));
-
   const output = yield* run(root, process.execPath, [
     "node_modules/oxlint/bin/oxlint",
     "--config",
@@ -82,15 +74,11 @@ const check = Effect.gen(function* checkLandmines() {
     "--format",
     "json",
   ]);
-
   const baseline = readBaseline(yield* fs.readFileString(path.join(root, baselinePath)));
-
   const drift = baselineDrift(baseline, budgetFindings(output));
-
   if (base !== "") {
     drift.push(...growthWithoutReason(yield* baseBaseline(root, base), baseline));
   }
-
   return yield* drift.length === 0
     ? Effect.void
     : new LandminesCheckFailed({ message: drift.join("\n") });

@@ -58,7 +58,6 @@ export const RuleAlerts = <M>(h: Html.H<M>, options: RuleAlertsOptions<M>) => {
   const { filters, listing, onFilters, onListing, overview } = options;
   const uncategorizedOnly = listing === "uncategorized";
   const worth = overview.suggestionCount;
-
   return h.div.class("contents").children(
     AttentionAlerts(h, {
       items: attentionItems(overview),
@@ -68,7 +67,6 @@ export const RuleAlerts = <M>(h: Html.H<M>, options: RuleAlertsOptions<M>) => {
         if (own === null) {
           return onListing("uncategorized");
         }
-
         return onFilters(sameFilters(filters, own) ? {} : own);
       },
     }),

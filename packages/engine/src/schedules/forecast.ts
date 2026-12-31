@@ -60,32 +60,25 @@ const canRestrictAccounts = (conditions: readonly Condition[], op: "and" | "or")
 const matchesAccountCondition = (account: ForecastAccount, condition: Condition) => {
   const name = account.name.toLowerCase();
   const { value } = condition;
-
   switch (condition.op) {
     case "is": {
       return account.id === value;
     }
-
     case "isNot": {
       return account.id !== value;
     }
-
     case "oneOf": {
       return Array.isArray(value) && value.includes(account.id);
     }
-
     case "notOneOf": {
       return !(Array.isArray(value) && value.includes(account.id));
     }
-
     case "contains": {
       return name.includes(String(value).toLowerCase());
     }
-
     case "doesNotContain": {
       return !name.includes(String(value).toLowerCase());
     }
-
     case "matches": {
       try {
         // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
@@ -94,15 +87,12 @@ const matchesAccountCondition = (account: ForecastAccount, condition: Condition)
         return false;
       }
     }
-
     case "onBudget": {
       return account.onBudget;
     }
-
     case "offBudget": {
       return !account.onBudget;
     }
-
     default: {
       return false;
     }
@@ -117,14 +107,11 @@ const restrictAccounts = (
   if (!canRestrictAccounts(conditions, op)) {
     return [...accounts];
   }
-
   const accountConditions = conditions.filter((condition) => condition.field === "account");
-
   return accounts.filter((account) => {
     const matches = accountConditions.map((condition) =>
       matchesAccountCondition(account, condition),
     );
-
     return op === "or" ? matches.some(Boolean) : matches.every(Boolean);
   });
 };
@@ -163,19 +150,15 @@ const FILTER_COLUMNS = [
 
 const filterMatcher = (book: Book, filters: ForecastFilters) => {
   const conditions = filters.conditions ?? [];
-
   if (conditions.length === 0) {
     return () => true;
   }
-
   prepare(book);
   const where = whereOf(conditions, filters.conditionsOp);
-
   const statement = book.client.prepare(
     `SELECT 1 AS hit FROM (SELECT ${FILTER_COLUMNS.map((column) => `? AS ${column}`).join(", ")},
        NULL AS imported_payee, 0 AS cleared, 0 AS reconciled) l WHERE ${where.sql}`,
   );
-
   return (row: FilterRow) =>
     statement.get(...FILTER_COLUMNS.map((column) => row[column]), ...where.params) !== undefined;
 };
@@ -193,21 +176,17 @@ const dateContext = (
 ): DateContext => {
   const start = from ?? today;
   const end = to ?? dayOf(addMonths(parseDay(today), 12));
-
   if (end < start) {
     return invalid("The forecast ends before it starts");
   }
-
   return { start, end, firstForecastDate: end < today || start > today ? start : today };
 };
 
 const daysOf = (start: string, end: string) => {
   const days: string[] = [];
-
   for (let day = start; day <= end; day = addDays(day, 1)) {
     days.push(day);
   }
-
   return days;
 };
 
@@ -248,7 +227,6 @@ const accountsOf = (book: Book, ids?: readonly string[]): ForecastAccount[] => {
        GROUP BY a.id ORDER BY a.on_budget DESC, a.sort_order`,
     ),
   );
-
   return rows
     .filter((row) => ids === undefined || ids.includes(row.id))
     .map((row) => ({ ...row, onBudget: row.onBudget === 1 }));
@@ -269,29 +247,23 @@ export const getFutureOccurrenceDates = (
   if (!isRecurrence(date)) {
     return date <= end ? [date] : [];
   }
-
   const cond = { op: "is", value: date };
   const dates = [nextDate];
   const seen = new Set(dates);
   let day = nextDate;
-
   for (let iterations = 0; day <= end && iterations < 10_000; iterations += 1) {
     const next = getNextDate(cond, day);
-
     if (next === null || next > end) {
       break;
     }
-
     if (seen.has(next)) {
       day = addDays(day, 1);
       continue;
     }
-
     dates.push(next);
     seen.add(next);
     day = addDays(next, 1);
   }
-
   return dates;
 };
 
@@ -304,7 +276,6 @@ interface Occurrence {
 
 const setValue = (actions: readonly StoredAction[], field: string) => {
   const action = setAction(actions, field);
-
   return Predicate.isString(action?.value) ? action.value : null;
 };
 
@@ -328,9 +299,7 @@ const futureOccurrences = (
       .all()
       .map((row) => [row.id, row.name]),
   );
-
   const payeeIds = new Map([...payeeNames].map(([id, name]) => [name, id]));
-
   const accounts = new Map(
     Accounts.all(book.client.prepare("SELECT id, name, on_budget FROM accounts")).map((row) => [
       row.id,
@@ -359,7 +328,6 @@ const futureOccurrences = (
   }): FilterRow => {
     const account = accounts.get(fields.account);
     const category = fields.category === null ? undefined : categories.get(fields.category);
-
     return {
       account_id: fields.account,
       account_name: account?.name ?? "",
@@ -376,18 +344,14 @@ const futureOccurrences = (
       transfer_account: fields.transfer,
     };
   };
-
   const occurrences: Occurrence[] = [];
-
   for (const schedule of schedules) {
     if (schedule.amount === null || schedule.date === null || schedule.nextDate === null) {
       continue;
     }
-
     const scheduleName = schedule.row.name ?? "";
     const amount = getScheduledAmount(schedule.amount.value);
     const payee = schedule.payeeId === null ? null : (payeeNames.get(schedule.payeeId) ?? null);
-
     for (const date of getFutureOccurrenceDates(schedule.nextDate, schedule.date, end)) {
       if (
         isScheduleOccurrencePosted({
@@ -443,13 +407,10 @@ const futureOccurrences = (
         importedId: null,
         scheduleId: schedule.row.id,
       };
-
       const ruled = runRules(book.db, draft);
-
       if (ruled === null) {
         continue;
       }
-
       const transfer =
         ruled.transferAccount !== null && ruled.transferAccount !== ruled.account
           ? ruled.transferAccount
@@ -489,7 +450,6 @@ const futureOccurrences = (
       }
     }
   }
-
   return occurrences;
 };
 
@@ -499,19 +459,15 @@ const lowestOf = (
   start: string,
 ) => {
   const combined = new Map<string, number>();
-
   for (const point of points) {
     combined.set(point.date, (combined.get(point.date) ?? 0) + point.balance);
   }
-
   let lowest = { date: start, balance: Infinity, accountId: "", accountName: "" };
-
   for (const [date, balance] of combined) {
     if (balance < lowest.balance) {
       lowest = { date, balance, accountId: "", accountName: "" };
     }
   }
-
   return lowest.balance === Infinity
     ? { ...lowest, balance: accounts.reduce((sum, account) => sum + account.balance, 0) }
     : lowest;
@@ -528,22 +484,17 @@ const scheduleForecast = (
   const conditions = input.conditions ?? [];
   const op = input.conditionsOp ?? "and";
   let accounts = restrictAccounts(accountsOf(book, input.accounts), conditions, op);
-
   if (accounts.length === 0) {
     return emptyForecast(context);
   }
-
   const includeUnassigned = input.includeAccountless === true;
-
   if (includeUnassigned) {
     accounts = [
       ...accounts,
       { id: FORECAST_UNASSIGNED_ACCOUNT_ID, name: "", onBudget: true, balance: 0 },
     ];
   }
-
   const accountIds = new Set(accounts.map((account) => account.id));
-
   const schedules = book.db
     .select()
     .from(t.schedules)
@@ -551,10 +502,8 @@ const scheduleForecast = (
     .all()
     .map((row) => loadSchedule(book.db, row))
     .filter((schedule) => includeUnassigned || schedule.accountId !== null);
-
   const matches = filterMatcher(book, input);
   const byAccountDay = new Map<string, ForecastTransaction[]>();
-
   for (const occurrence of futureOccurrences(book, schedules, context.end)) {
     if (
       occurrence.date < context.firstForecastDate ||
@@ -564,10 +513,8 @@ const scheduleForecast = (
     ) {
       continue;
     }
-
     const key = `${occurrence.account}:${occurrence.date}`;
     const list = byAccountDay.get(key);
-
     if (list === undefined) {
       byAccountDay.set(key, [occurrence.transaction]);
     } else {
@@ -591,31 +538,24 @@ const scheduleForecast = (
           whereOf(conditions, op),
           "GROUP BY l.account_id, l.date",
         );
-
   const starting = new Map<string, number>();
   const byDay = new Map<string, number>();
-
   for (const row of recorded) {
     const day = intToDay(row.date);
-
     if (day < context.start) {
       starting.set(row.account, (starting.get(row.account) ?? 0) + row.amount);
     } else if (day <= context.end) {
       byDay.set(`${row.account}:${day}`, row.amount);
     }
   }
-
   const days = daysOf(context.start, context.end);
-
   const points = accounts
     .flatMap((account) => {
       let running = starting.get(account.id) ?? 0;
-
       return days.map((date): Point => {
         const recordedAmount = byDay.get(`${account.id}:${date}`) ?? 0;
         const transactions = byAccountDay.get(`${account.id}:${date}`) ?? [];
         running += recordedAmount + transactions.reduce((sum, tx) => sum + tx.amount, 0);
-
         return {
           date,
           balance: running,
@@ -640,22 +580,17 @@ const trackingForecast = (book: Book, context: DateContext): Forecast => {
   if (readSettings(book.db).budgetType !== "tracking") {
     return invalid("Tracking budget forecasts require a Tracking Budget file.");
   }
-
   let running = accountsOf(book)
     .filter((account) => account.onBudget)
     .reduce((sum, account) => sum + account.balance, 0);
-
   const startMonth = monthOf(context.start);
   const endMonth = monthOf(context.end);
   const computed = computeMonths(book, endMonth);
-
   const points = monthRange(startMonth, endMonth).map((month): Point => {
     const summary = computed.months.get(month)?.summary;
-
     if (summary?.type === "tracking") {
       running += summary.budgetedIncome - summary.budgetedExpenses;
     }
-
     return {
       date: lastDay(month),
       balance: running,
@@ -664,9 +599,7 @@ const trackingForecast = (book: Book, context: DateContext): Forecast => {
       transactions: [],
     };
   });
-
   const [lowest] = points.toSorted((a, b) => a.balance - b.balance);
-
   return {
     dataPoints: points,
     lowestBalance: {
@@ -692,7 +625,6 @@ export const forecastBalances = (
   today: string = currentDay(),
 ): Forecast => {
   const context = dateContext(input.from, input.to, today);
-
   return input.source === "tracking-budget"
     ? trackingForecast(book, context)
     : scheduleForecast(book, context, input);

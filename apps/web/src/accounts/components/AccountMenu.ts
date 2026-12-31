@@ -58,11 +58,9 @@ export const AccountMenu = Html.component({
     PickedAction: ($, { action }) => {
       const { account } = $.props;
       const params = { book: $.reads.book.id, id: account.id };
-
       if (action === "reopen") {
         return $.run(ReopenAccount.make({ params }).pipe(Command.match(reported)));
       }
-
       if (action === "move") {
         return $.run(
           UpdateAccount.make({ params, payload: { onBudget: !account.onBudget } }).pipe(
@@ -86,7 +84,6 @@ export const AccountMenu = Html.component({
   },
   view: (h, { dialog, open, opened }) => {
     const { account } = h.props;
-
     return h.div.class("contents").children(
       Menu(h, {
         key: "account",

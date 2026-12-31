@@ -46,7 +46,6 @@ export const CategorizePane = Html.component({
     PickedCategory: ($, { category }) => $.evolve({ category }),
     RequestedSave: ($) => {
       const { category } = $.model;
-
       return category === null
         ? $.send(Pane, PaneMessage.FailedSave({ message: "Choose a category" }))
         : $.send(Pane, PaneMessage.StartedSave()).run(

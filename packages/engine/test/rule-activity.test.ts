@@ -23,10 +23,8 @@ beforeEach(() =>
     checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     savings = (yield* s.call("create_account", { book, name: "Savings" })).id;
     const groups = yield* s.call("list_categories", { book });
-
     const named = (name: string) =>
       present(present(groups[0]).categories.find((c) => c.name === name)).id;
-
     food = named("Food");
     bills = named("Bills");
   }),
@@ -48,7 +46,6 @@ const spend = (
   amount = -1000,
 ) => {
   const spent = { account: checking, date, amount, payee: name };
-
   return call("create_transaction", category === null ? spent : { ...spent, category });
 };
 
@@ -84,7 +81,6 @@ describe("rule_activity matches", () => {
       yield* spend("Grocer", dayIn(1, "16"));
       yield* spend("Grocer", dayIn(5));
       yield* spend("Other", dayIn(1));
-
       const all = yield* row(ruleId);
       expect(present(all).matches).toBe(3);
       expect(present(all).totalMatches).toBe(3);
@@ -92,7 +88,6 @@ describe("rule_activity matches", () => {
       expect(present(all).months).toHaveLength(12);
       expect(present(all).months[10]).toBe(2);
       expect(present(all).months[6]).toBe(1);
-
       const recent = yield* row(ruleId, dayIn(2));
       expect(present(recent).matches).toBe(2);
       expect(present(recent).totalMatches).toBe(3);
@@ -222,7 +217,6 @@ describe("rule_activity matches", () => {
         const { id } = yield* rule(given.conditions, undefined, {
           conditionsOp: given.conditionsOp ?? "and",
         });
-
         const preview = yield* call("preview_rule", { rule: id });
         const expected = new Set(preview.rows.map((each) => each.transactionId));
         expect(
@@ -268,7 +262,6 @@ describe("rule_activity totals", () => {
     Effect.gen(function* countsAsManyDaysBeforeThe() {
       const id = yield* payee("Grocer");
       yield* setter(id);
-
       yield* spend("Grocer", daysAgo(11));
       yield* spend("Grocer", daysAgo(21));
       yield* spend("Grocer", daysAgo(22));
@@ -329,7 +322,6 @@ describe("rule_activity problems", () => {
         { field: "amount", op: "lt", value: 0 },
         { field: "imported_payee", op: "contains", value: "shop" },
       ]);
-
       expect(present(yield* row(a.id)).problems.duplicate).toBe(true);
       expect(present(yield* row(b.id)).problems.duplicate).toBe(true);
     }),
@@ -338,16 +330,13 @@ describe("rule_activity problems", () => {
   it.effect("calls a learned rule and the same rule by hand duplicates", () =>
     Effect.gen(function* callsALearnedRuleAndThe() {
       const id = yield* payee("Cafe");
-
       for (const date of ["10", "11", "12"]) {
         yield* spend("Cafe", dayIn(1, date));
       }
-
       const byHand = yield* rule(
         [{ value: id, field: "payee", op: "is" }],
         [{ value: food, field: "category", op: "set" }],
       );
-
       expect(present(yield* row(byHand.id)).problems.duplicate).toBe(true);
       const { rules } = yield* activity();
       expect(rules.filter((each) => each.problems.duplicate)).toHaveLength(2);
@@ -386,7 +375,6 @@ describe("rule_activity problems", () => {
   it.effect("does not call a rule quiet when it clears away what it matched", () =>
     Effect.gen(function* doesNotCallARuleQuiet() {
       yield* spend("Other", dayIn(1));
-
       const renames = yield* rule(
         [{ field: "payee", op: "is", value: yield* payee("Old name") }],
         [{ op: "set", field: "payee", value: yield* payee("New name") }],
@@ -401,7 +389,6 @@ describe("rule_activity problems", () => {
         [{ field: "payee", op: "is", value: yield* payee("Spam") }],
         [{ op: "delete-transaction" }],
       );
-
       for (const { id } of [renames, fills, deletes]) {
         expect(present(yield* row(id)).problems.quiet).toBe(false);
       }
@@ -418,7 +405,6 @@ describe("rule_activity problems", () => {
   it.effect("does not call a schedule's rule quiet, and says which schedule owns it", () =>
     Effect.gen(function* doesNotCallAScheduleS() {
       yield* spend("Other", dayIn(1));
-
       const schedule = yield* call("create_schedule", {
         name: "Rent",
         payee: "Landlord",
@@ -427,7 +413,6 @@ describe("rule_activity problems", () => {
         amountOp: "is",
         date: dayIn(-1),
       });
-
       const { rules } = yield* activity();
       const owned = rules.find((each) => each.schedule?.id === schedule.id);
       expect(present(present(owned).schedule).name).toBe("Rent");
@@ -439,23 +424,19 @@ describe("rule_activity problems", () => {
   it.effect("names hidden categories, hidden groups, closed accounts and what is gone", () =>
     Effect.gen(function* namesHiddenCategoriesHiddenGroupsClosed() {
       const groups = yield* call("list_categories", {});
-
       const hidden = yield* call("create_category", {
         name: "Hidden",
         groupId: present(groups[0]).id,
       });
-
       yield* call("update_category", { id: hidden.id, hidden: true });
       const closed = (yield* call("create_account", { name: "Old" })).id;
       yield* call("create_transaction", { account: closed, date: dayIn(9), amount: -100 });
       yield* call("create_transaction", { account: closed, date: dayIn(9), amount: 100 });
       yield* call("close_account", { id: closed });
-
       const sets = yield* rule(
         [{ field: "payee", op: "is", value: yield* payee("A") }],
         [{ op: "set", field: "category", value: hidden.id }],
       );
-
       const reads = yield* rule([{ field: "account", op: "oneOf", value: [closed, checking] }]);
       const gone = yield* rule([{ field: "payee", op: "is", value: yield* payee("B") }]);
       writeOlderRule((yield* s.call("get_book", { book })).file, gone.id, [
@@ -486,11 +467,9 @@ describe("rule_activity problems", () => {
     Effect.gen(function* seesWhenMostOfARule() {
       const id = yield* payee("Cafe");
       yield* call("update_payee", { id, learnCategories: false });
-
       for (const date of ["10", "11", "12", "13", "14"]) {
         yield* spend("Cafe", dayIn(1, date), food);
       }
-
       const wrong = yield* setter(id, bills);
       const seen = yield* row(wrong.id);
       expect(present(seen).problems.disagrees).toBe(true);
@@ -505,15 +484,12 @@ describe("rule_activity suggestions", () => {
     Effect.gen(function* listsPayeesWithRepeatTransactionsThat() {
       const covered = yield* payee("Grocer");
       yield* call("update_payee", { id: yield* payee("Cafe"), learnCategories: false });
-
       for (const date of ["10", "11", "12"]) {
         yield* spend("Cafe", dayIn(1, date), food);
       }
-
       for (const date of ["10", "11", "12"]) {
         yield* spend("Grocer", dayIn(1, date), food);
       }
-
       yield* setter(covered);
       const { suggestions, suggestionCount } = yield* activity();
       expect(suggestions.map((each) => each.name)).toEqual(["Cafe"]);
@@ -531,11 +507,9 @@ describe("rule_activity suggestions", () => {
     Effect.gen(function* stillSuggestsAPayeeWhoseOnly() {
       const id = yield* payee("Cafe");
       yield* rule([{ field: "payee", op: "is", value: id }]);
-
       for (const date of ["10", "11", "12"]) {
         yield* spend("Cafe", dayIn(1, date), null);
       }
-
       const { suggestions } = yield* activity();
       expect(suggestions.map((each) => each.name)).toEqual(["Cafe"]);
     }),
@@ -561,7 +535,6 @@ describe("rule_activity suggestions", () => {
       for (const date of ["10", "11", "12"]) {
         yield* spend("Gone", dayIn(14, date), null);
       }
-
       expect((yield* activity()).suggestions).toEqual([]);
     }),
   );
@@ -582,7 +555,6 @@ describe("a preview's count of transactions", () => {
         [{ field: "account", op: "oneOf", value: [checking, savings] }],
         [{ op: "delete-transaction" }],
       );
-
       const preview = yield* call("preview_rule", { rule: id });
       expect(preview.total).toBe(3);
       expect(preview.transactions).toBe(2);
@@ -594,17 +566,14 @@ describe("a preview's count of transactions", () => {
 
 describe("duplicates compare actions exactly", () => {
   const conditions: RuleCondition[] = [{ field: "imported_payee", op: "contains", value: "acme" }];
-
   it.effect("does not call values that differ in case duplicates", () =>
     Effect.gen(function* doesNotCallValuesThatDiffer() {
       const upper = yield* rule(conditions, [
         { op: "set", field: "payee_name", value: "ACME Corp" },
       ]);
-
       const lower = yield* rule(conditions, [
         { op: "set", field: "payee_name", value: "acme corp" },
       ]);
-
       expect(present(yield* row(upper.id)).problems.duplicate).toBe(false);
       expect(present(yield* row(lower.id)).problems.duplicate).toBe(false);
     }),
@@ -633,20 +602,17 @@ describe("update_rule on a schedule's rule", () => {
       date: dayIn(-1),
       frequency: "monthly",
     });
-
     return { made, own: yield* call("get_rule", { id: made.ruleId }) };
   });
 
   it.effect.each(["payee", "account", "amount", "date"])("refuses to drop its %s", (field) =>
     Effect.gen(function* refusesToDropIts() {
       const { own } = yield* schedule();
-
       const failure = yield* s.fails("update_rule", {
         book,
         id: own.id,
         conditions: own.conditions.filter((each) => each.field !== field),
       });
-
       expect(failure._tag).toBe("InvalidRequest");
       expect(failure.message).toContain('schedule "Rent"');
       expect(yield* call("get_rule", { id: own.id })).toEqual(own);
@@ -656,11 +622,9 @@ describe("update_rule on a schedule's rule", () => {
   it.effect("refuses to change its date, or a stated condition's operator", () =>
     Effect.gen(function* refusesToChangeItsDateOr() {
       const { own } = yield* schedule();
-
       const moved = own.conditions.map((each) =>
         each.field === "date" ? { ...each, op: "is", value: dayIn(-5) } : each,
       );
-
       const failure = yield* s.fails("update_rule", { book, id: own.id, conditions: moved });
       expect(failure._tag).toBe("InvalidRequest");
     }),
@@ -669,13 +633,11 @@ describe("update_rule on a schedule's rule", () => {
   it.effect("refuses to drop its link or to match on any condition", () =>
     Effect.gen(function* refusesToDropItsLinkOr() {
       const { own } = yield* schedule();
-
       const unlinked = yield* s.fails("update_rule", {
         book,
         id: own.id,
         actions: own.actions.filter((each) => each.op !== "link-schedule"),
       });
-
       expect(unlinked._tag).toBe("InvalidRequest");
       const either = yield* s.fails("update_rule", { book, id: own.id, conditionsOp: "or" });
       expect(either._tag).toBe("InvalidRequest");
@@ -685,14 +647,12 @@ describe("update_rule on a schedule's rule", () => {
   it.effect("lets its other conditions, actions and stage change", () =>
     Effect.gen(function* letsItsOtherConditionsActionsAnd() {
       const { own } = yield* schedule();
-
       const updated = yield* call("update_rule", {
         id: own.id,
         stage: "post",
         conditions: [...own.conditions, { field: "notes", op: "contains", value: "rent" }],
         actions: [...own.actions, { op: "append-notes", value: "paid" }],
       });
-
       expect(updated.stage).toBe("post");
       expect(updated.conditions).toHaveLength(own.conditions.length + 1);
     }),
@@ -701,14 +661,12 @@ describe("update_rule on a schedule's rule", () => {
   it.effect("leaves the schedule's own updates and other rules free", () =>
     Effect.gen(function* leavesTheScheduleSOwnUpdates() {
       const { made } = yield* schedule();
-
       const moved = yield* call("update_schedule", {
         id: made.id,
         payee: "New landlord",
         amount: -80_000,
         amountOp: "is",
       });
-
       expect(moved.payee).toBe("New landlord");
       const plain = yield* rule([{ field: "notes", op: "contains", value: "x" }]);
       const changed = yield* call("update_rule", { id: plain.id, conditions: [] });

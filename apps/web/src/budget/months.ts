@@ -6,7 +6,6 @@ export const MONTH_COUNTS = [1, 2, 3] as const;
 
 export const savedMonthCount = (saved: string | null): number => {
   const count = Number(saved);
-
   return MONTH_COUNTS.some((each) => each === count) ? count : 1;
 };
 

@@ -20,7 +20,6 @@ export const addMenu = (reports: readonly SavedReportInfo[]): readonly MenuGroup
   const custom = reports.filter(
     (report) => isSavedReport(report) && report.definition.type === "custom",
   );
-
   return [
     ...SECTIONS.map(({ kinds, label }) => ({
       id: label,
@@ -56,9 +55,7 @@ export const additionAt = (value: string): Addition | undefined => {
   if (value.startsWith(REPORT)) {
     return { kind: "saved", reportId: value.slice(REPORT.length) };
   }
-
   const type = value.slice(TYPE.length);
-
   return value.startsWith(TYPE) && isWidgetType(type) ? { kind: "new", type } : undefined;
 };
 
@@ -95,7 +92,6 @@ export const actionsMenu = (
 ): readonly MenuGroup[] => {
   const index = dashboards.findIndex(({ id }) => id === shown.id);
   const only = dashboards.length <= 1;
-
   return [
     {
       id: "shown",
@@ -140,7 +136,6 @@ export const questionOf = (
   { id, isDefault, name, widgets }: DashboardPage,
 ) => {
   const count = plural(widgets.length, "widget");
-
   if (question === "reset") {
     return {
       title: `Reset “${name}”?`,
@@ -148,16 +143,12 @@ export const questionOf = (
       action: "Reset",
     };
   }
-
   const heir = isDefault ? dashboards.find((each) => each.id !== id) : undefined;
-
   const lost =
     widgets.length === 0
       ? "The empty dashboard is deleted."
       : `The dashboard and its ${count} are deleted; saved reports stay.`;
-
   const next = heir === undefined ? "" : ` “${heir.name}” opens by default instead.`;
-
   return {
     title: `Delete “${name}”?`,
     description: `${lost}${next} You can undo this.`,

@@ -18,7 +18,6 @@ test("the balance forecast projects a schedule to the end of its range", async (
   const dashboardPages = await run("list_dashboard_pages", {});
   const pageId = present(dashboardPages[0]).id;
   const widget = await run("add_widget", { pageId, type: "balance-forecast-card" });
-
   await page.goto(`${app.url}/`);
   await expectVisible(page.getByText("Balance Forecast", { exact: true }));
   await page.goto(`${app.url}/reports/balance-forecast?report=${widget.reportId}`);
@@ -33,7 +32,6 @@ test("the Monte Carlo report simulates a plan and saves it to its report", async
   const dashboardPages = await run("list_dashboard_pages", {});
   const pageId = present(dashboardPages[0]).id;
   const widget = await run("add_widget", { pageId, type: "monte-carlo-card" });
-
   await page.goto(`${app.url}/reports/monte-carlo?report=${widget.reportId}`);
   await expectVisible(page.getByText(/simulated scenarios, your pot lasted until age 90\./u));
   const target = page.getByRole("textbox", { name: "Pot must last until age" });
@@ -46,7 +44,6 @@ test("the Monte Carlo report simulates a plan and saves it to its report", async
   await confirm.getByRole("button", { name: "Save report" }).click();
   await expectEventually(async () => {
     const saved = await run("get_saved_report", { id: present(widget.reportId) });
-
     return "definition" in saved && saved.definition.type === "monte-carlo"
       ? saved.definition.settings.targetAge
       : undefined;

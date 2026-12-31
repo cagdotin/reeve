@@ -58,15 +58,12 @@ const pickFolder = Effect.fn("Desktop.pickFolder")(function* pickFolder(
     buttonLabel: "Choose",
     properties: ["openDirectory", "createDirectory"],
   };
-
   if (Option.isSome(defaultPath)) {
     options.defaultPath = defaultPath.value;
   }
-
   const result = yield* Effect.promise(() =>
     window === null ? dialog.showOpenDialog(options) : dialog.showOpenDialog(window, options),
   );
-
   return result.canceled ? null : (result.filePaths[0] ?? null);
 });
 
@@ -92,26 +89,19 @@ const render = Effect.fn("Desktop.render")(function* render(
   if (view.kind === "waiting") {
     return;
   }
-
   if (view.kind === "problem") {
     yield* Effect.promise(() => window.loadURL(problemPage(view.problem)));
-
     return;
   }
-
   const target = new URL(devUrl ?? view.url);
   const shown = URL.parse(window.webContents.getURL());
-
   if (shown?.origin === target.origin) {
     return;
   }
-
   if (devUrl !== undefined) {
     yield* waitFor(devUrl);
   }
-
   const route = shown?.protocol === "http:" ? shown.pathname + shown.search + shown.hash : "/";
-
   yield* Effect.promise(() => window.loadURL(new URL(route, target).href));
 });
 
@@ -130,20 +120,16 @@ const windowOptions = (): BrowserWindowConstructorOptions => {
       preload: fileURLToPath(new URL("preload.cjs", import.meta.url)),
     },
   };
-
   if (process.platform === "darwin") {
     return { ...options, titleBarStyle: "hidden", trafficLightPosition };
   }
-
   return devIcon === undefined ? options : { ...options, icon: devIcon };
 };
 
 const makeWindows = () => {
   let view: View = { kind: "waiting" };
-
   const show = (next: View) => {
     view = next;
-
     for (const window of BrowserWindow.getAllWindows()) {
       inBackground(render(window, view));
     }
@@ -151,21 +137,17 @@ const makeWindows = () => {
 
   const create = () => {
     const window = new BrowserWindow(windowOptions());
-
     window.once("ready-to-show", () => {
       window.show();
     });
-
     window.on("enter-full-screen", () => {
       window.webContents.send("reeve:full-screen", true);
     });
     window.on("leave-full-screen", () => {
       window.webContents.send("reeve:full-screen", false);
     });
-
     window.webContents.setWindowOpenHandler(({ url }) => {
       inBackground(Effect.promise(() => shell.openExternal(url)));
-
       return { action: "deny" };
     });
     window.webContents.on("will-prevent-unload", (event) => {
@@ -177,7 +159,6 @@ const makeWindows = () => {
         defaultId: 0,
         cancelId: 0,
       });
-
       if (leave === 1) {
         event.preventDefault();
       }
@@ -186,7 +167,6 @@ const makeWindows = () => {
       if (view.kind === "problem" && (url === ANSWERS.retry || url === ANSWERS.quit)) {
         event.preventDefault();
         view.answer(url === ANSWERS.retry);
-
         return;
       }
 
@@ -195,10 +175,8 @@ const makeWindows = () => {
         inBackground(Effect.promise(() => shell.openExternal(url)));
       }
     });
-
     inBackground(render(window, view));
   };
-
   return { show, create };
 };
 
@@ -206,22 +184,18 @@ type Windows = ReturnType<typeof makeWindows>;
 
 const focusFirstWindow = () => {
   const [window] = BrowserWindow.getAllWindows();
-
   if (window === undefined) {
     return;
   }
-
   if (window.isMinimized()) {
     window.restore();
   }
-
   window.focus();
 };
 
 const linkShippedCli = Effect.gen(function* linkShippedCli() {
   const path = yield* Path.Path;
   const bundle = path.resolve(process.execPath, "../../..");
-
   if (app.isPackaged && (yield* isInstalled(bundle, homedir()))) {
     yield* linkCli(bundle, homedir()).pipe(
       Effect.catchTag("PlatformError", (error) =>
@@ -233,7 +207,6 @@ const linkShippedCli = Effect.gen(function* linkShippedCli() {
 
 const serve = Effect.fnUntraced(function* serve(windows: Windows) {
   const path = yield* Path.Path;
-
   yield* runBackend({
     home,
     port,
@@ -264,29 +237,24 @@ const serve = Effect.fnUntraced(function* serve(windows: Windows) {
         ),
       ),
   });
-
   app.quit();
 });
 
 const openFirstWindow = Effect.fnUntraced(function* openFirstWindow(windows: Windows) {
   yield* Effect.promise(() => app.whenReady());
-
   if (devIcon !== undefined) {
     app.dock?.setIcon(devIcon);
   }
-
   yield* Effect.promise(() => session.defaultSession.clearCache());
   windows.create();
 });
 
 const quitAfterStopping = (backend: Fiber.Fiber<void>) => {
   let stopped = false;
-
   app.on("before-quit", (event) => {
     if (stopped) {
       return;
     }
-
     event.preventDefault();
     inBackground(
       Fiber.interrupt(backend).pipe(
@@ -305,11 +273,9 @@ const quitAfterStopping = (backend: Fiber.Fiber<void>) => {
 if (app.requestSingleInstanceLock()) {
   const windows = makeWindows();
   app.on("second-instance", focusFirstWindow);
-
   process.on("SIGTERM", () => {
     app.quit();
   });
-
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") {
       app.quit();
@@ -321,7 +287,6 @@ if (app.requestSingleInstanceLock()) {
       windows.create();
     }
   });
-
   inBackground(linkShippedCli.pipe(Effect.provide(NodeServices.layer)));
   quitAfterStopping(inBackground(serve(windows).pipe(Effect.provide(NodeServices.layer))));
   inBackground(openFirstWindow(windows));

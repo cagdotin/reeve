@@ -50,7 +50,6 @@ export const runCashflow = (rows: readonly RunRow[], plan: Plan) => {
   const { contributions, incomeStreams, pots, spendingPhases } = plan;
   const phases = resolveSpendingPhases(spendingPhases);
   const active = rows.map((row) => getActiveSpendingPhase(phases, ageIn(plan, row)));
-
   const withdrawals = pots.map((_, index): FlowSeries => ({
     key: `pot${index}`,
     label: potLabel(pots, index),
@@ -148,10 +147,8 @@ export const yearGroups = (
   groups.flatMap(({ series, ...group }) => {
     const members = series.flatMap(({ color, key, label, values }) => {
       const value = values[at] ?? 0;
-
       return zeros || value !== 0 ? [{ key, label, color, value }] : [];
     });
-
     return members.length === 0
       ? []
       : [{ ...group, members, total: members.reduce((sum, { value }) => sum + value, 0) }];

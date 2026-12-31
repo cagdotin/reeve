@@ -17,13 +17,11 @@ const bookWith = Effect.fnUntraced(function* bookWith(stored: StoredRow) {
   const s = yield* scratch;
   const { file } = yield* s.call("get_book");
   const account = (yield* s.call("create_account", { name: "Cash", type: "asset" })).id;
-
   const plain = (yield* s.call("create_rule", {
     stage: "post",
     conditions: [{ op: "lt", field: "amount", value: 0 }],
     actions: [{ op: "append-notes", value: "+" }],
   })).id;
-
   const odd = (yield* s.call("create_rule", { conditions: isX, actions: seen })).id;
   const row = { conditions: isX, actions: seen, ...stored };
   const client = new DatabaseSync(file);
@@ -31,7 +29,6 @@ const bookWith = Effect.fnUntraced(function* bookWith(stored: StoredRow) {
     .prepare("UPDATE rules SET conditions = ?, actions = ? WHERE id = ?")
     .run(JSON.stringify(row.conditions), JSON.stringify(row.actions), odd);
   client.close();
-
   return { s, account, plain, odd, row };
 });
 
@@ -42,7 +39,6 @@ const notesAfterRun = (s: Scratch, account: string) =>
 
 const expectSkipped = Effect.fnUntraced(function* expectSkipped(stored: StoredRow) {
   const { s, account, plain, odd, row } = yield* bookWith(stored);
-
   expect(yield* s.run("get_rule", { id: odd }), "get_rule shows it as stored").toMatchObject(row);
   expect(yield* listed(s), "the list keeps the other rules").toMatchObject([{ id: plain }]);
   expect(yield* s.run("rule_activity")).toMatchObject({ rules: [{ id: plain }] });
@@ -53,7 +49,6 @@ const expectSkipped = Effect.fnUntraced(function* expectSkipped(stored: StoredRo
 
 const expectRepaired = Effect.fnUntraced(function* expectRepaired(stored: StoredRow) {
   const { s, plain, odd } = yield* bookWith(stored);
-
   yield* s.run("update_rule", { id: odd, conditions: isX, actions: seen });
   expect(yield* listed(s), "it is back in the list").toMatchObject([
     { id: odd, conditions: isX, actions: seen },
@@ -63,7 +58,6 @@ const expectRepaired = Effect.fnUntraced(function* expectRepaired(stored: Stored
 
 const expectDeleted = Effect.fnUntraced(function* expectDeleted(stored: StoredRow) {
   const { s, plain, odd } = yield* bookWith(stored);
-
   expect(yield* s.run("delete_rules", { ids: [odd] })).toEqual({ deleted: [odd], kept: [] });
   expect((yield* s.fails("get_rule", { id: odd }))._tag).toBe("NotFound");
   expect(yield* listed(s)).toMatchObject([{ id: plain }]);
@@ -115,15 +109,12 @@ describe("a stored rule the contract does not know", () => {
   it.effect.each(skipped)("with %s is shown, and skipped by the list and a run", ([, stored]) =>
     expectSkipped(stored),
   );
-
   it.effect.each([...skipped, ...failedTheBook])("with %s can be deleted", ([, stored]) =>
     expectDeleted(stored),
   );
-
   it.effect.each(skipped)("with %s refuses a change of its stage alone", ([, stored]) =>
     Effect.gen(function* refusesAChangeOfItsStage() {
       const { s, odd, row } = yield* bookWith(stored);
-
       yield* s.fails("update_rule", { id: odd, stage: "pre" });
       expect(yield* s.run("get_rule", { id: odd }), "nothing was written").toMatchObject({
         ...row,
@@ -135,7 +126,6 @@ describe("a stored rule the contract does not know", () => {
   it.effect.each(older)("with %s is listed, runs and changes", ([, stored, notes]) =>
     Effect.gen(function* isListedRunsAndChanges() {
       const { s, account, odd, row } = yield* bookWith(stored);
-
       expect(yield* s.run("get_rule", { id: odd })).toMatchObject(row);
       expect(yield* listed(s)).toMatchObject([{ id: odd, ...row }, {}]);
       expect(yield* notesAfterRun(s, account)).toMatchObject({ notes });
@@ -166,7 +156,6 @@ describe("changed: one unreadable rule no longer stops the others", () => {
   ])("refuses to keep unreadable %s beside new values", ([, stored, change]) =>
     Effect.gen(function* refusesToKeepUnreadable() {
       const { s, odd, row } = yield* bookWith(stored);
-
       expect((yield* s.fails("update_rule", { id: odd, ...change }))._tag).toBe("InvalidRequest");
       expect(yield* s.run("get_rule", { id: odd }), "nothing was written").toMatchObject(row);
     }),

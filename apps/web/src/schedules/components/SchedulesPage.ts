@@ -123,11 +123,9 @@ const emptyText = (narrowed: boolean, total: number, scope: string) => {
   if (narrowed) {
     return "No schedule matches.";
   }
-
   if (total > 0) {
     return "Every schedule is completed. The status filter shows them.";
   }
-
   return scope === "all"
     ? "Schedules track bills and paychecks you expect."
     : "No schedule posts to these accounts.";
@@ -142,7 +140,6 @@ const list = SchedulesPageDefinition.fragment(
     const { book } = h.reads;
     const scope = scopeAt(h.props.route);
     const narrowed = query.trim() !== "" || facetCount(filters) > 0;
-
     const shown = sortSchedules(
       schedules.filter((row) => passesFilters(row, filters, day) && matchesSearch(row, query)),
       sort,
@@ -211,12 +208,10 @@ const content = SchedulesPageDefinition.fragment(
     const { noAccount, schedules } = overview;
     const scope = scopeAt(h.props.route);
     const dismissed = AsyncResult.getOrElse(h.queries.dismissed, () => null);
-
     const found = dismissed === null ? [] : AsyncResult.getOrElse(h.queries.found, () => []);
     const candidates = newCandidates(found, schedules, dismissed ?? []);
     const hidden = found.filter((each) => dismissed?.includes(foundKey(each)) === true).length;
     const grouped = scope === "budgeted" || scope === "offbudget";
-
     return h.div.class("contents").children(
       AttentionAlerts(h, {
         items: attentionItems(schedules, overview.today),
@@ -282,9 +277,7 @@ export const SchedulesPageNoDeps = SchedulesPageDefinition.make({
     scopeAt(route) === scopeAt(previous.route) ? undefined : SchedulesPageMessage.ChangedScope(),
   update: ($, message) => {
     const { book } = $.reads;
-
     const hide = (keys: readonly string[]) => $.run(SaveDismissed.make({ book: book.id, keys }));
-
     return SchedulesPageMessage.match(message, {
       RequestedPane: ({ request }) => $.send(Pane, schedulePane.open(request)),
       RequestedDialog: ({ request }) => $.send(Pane, schedulePane.openDialog(request)),
@@ -307,7 +300,6 @@ export const SchedulesPageNoDeps = SchedulesPageDefinition.make({
       ClickedAllAccounts: () => $.run(goToRoute(rescoped($.props.route, "all"))),
       RequestedAction: ({ action, id }) => {
         const params = { book: book.id, id };
-
         return {
           post: () =>
             $.run(PostSchedule.make({ params, payload: {} }).pipe(Command.match(reported))),
@@ -328,7 +320,6 @@ export const SchedulesPageNoDeps = SchedulesPageDefinition.make({
     const { opened } = h.reads.pane;
     const account = scopedAccount(scopeAt(h.props.route));
     const request = schedulePane.shown(h.reads.pane);
-
     const editor = (schedule: ScheduleActivity | null, draft: ScheduleDraft) =>
       ScheduleEditor(h, {
         key: `editor:${opened}`,

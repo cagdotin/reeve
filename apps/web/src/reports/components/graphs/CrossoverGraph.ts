@@ -19,17 +19,12 @@ const PROJECTED = "5 4";
 const crossoverSeries = ({ points }: CrossoverReport): readonly LineSeries[] => {
   const lastActual = points.findLastIndex(({ isProjection }) => !isProjection);
   const income = points.map(({ investmentIncome }) => investmentIncome);
-
   const expenses = points.map(({ adjustedExpenses, expenses: plain }) => adjustedExpenses ?? plain);
-
   const actual = (values: readonly number[]) =>
     values.map((value, index) => (index <= lastActual ? value : null));
-
   const projected = (values: readonly number[]) =>
     values.map((value, index) => (index >= lastActual ? value : null));
-
   const line = { kind: "line" } as const;
-
   return [
     {
       ...line,
@@ -71,7 +66,6 @@ export const CrossoverGraph = <M>(h: Html.H<M>, options: CrossoverGraphOptions) 
   const series = crossoverSeries(report);
   const named = compact ? series.filter(({ dash }) => dash === undefined) : series;
   const met = points.findIndex(({ month }) => month === crossoverMonth);
-
   return GraphFrame(
     h,
     options,

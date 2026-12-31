@@ -36,20 +36,16 @@ const toCategory = (row: AccountRow, notes: Map<string, string>): Category => ({
 
 const treeOrder = (rows: readonly AccountRow[]): AccountRow[] => {
   const ids = new Set(rows.map((row) => row.id));
-
   const children = Map.groupBy(rows, (row) =>
     row.parentId !== null && ids.has(row.parentId) ? row.parentId : null,
   );
-
   const visit = (parent: string | null): AccountRow[] =>
     (children.get(parent) ?? []).flatMap((row) => [row, ...visit(row.id)]);
-
   return visit(null);
 };
 
 export const listCategories = (book: Book): CategoryGroup[] => {
   const notes = notesOf(book.db);
-
   const categories = new Map(
     [...Map.groupBy(categoryRows(book.db), (row) => row.groupId)].map(([id, rows]) => [
       id,
@@ -80,7 +76,6 @@ const groupRow = (db: Db, id: string): GroupRow =>
 
 export const categoryRow = (db: Db, id: string): AccountRow => {
   const row = db.select().from(t.accounts).where(eq(t.accounts.id, id)).get();
-
   if (
     row === undefined ||
     row.system !== null ||
@@ -88,7 +83,6 @@ export const categoryRow = (db: Db, id: string): AccountRow => {
   ) {
     return notFound("category", id);
   }
-
   return row;
 };
 
@@ -104,7 +98,6 @@ export const createCategoryGroup = (
   },
 ): CategoryGroup => {
   const id = newId();
-
   const max =
     book.db
       .select({ max: sql<number | null>`max(${t.categoryGroups.sortOrder})` })
@@ -121,7 +114,6 @@ export const createCategoryGroup = (
       description: blankToNull(input.description ?? null),
     })
     .run();
-
   return findGroup(book, id);
 };
 
@@ -136,23 +128,18 @@ export const updateCategoryGroup = (
 ): CategoryGroup => {
   groupRow(book.db, input.id);
   const change: Partial<GroupRow> = {};
-
   if (input.name !== undefined) {
     change.name = input.name.trim();
   }
-
   if (input.hidden !== undefined) {
     change.hidden = input.hidden;
   }
-
   if (input.description !== undefined) {
     change.description = blankToNull(input.description);
   }
-
   if (Object.keys(change).length > 0) {
     book.db.update(t.categoryGroups).set(change).where(eq(t.categoryGroups.id, input.id)).run();
   }
-
   return findGroup(book, input.id);
 };
 
@@ -162,7 +149,6 @@ export const moveCategoryGroup = (
 ): CategoryGroup[] => {
   groupRow(book.db, input.id);
   const ids = listCategories(book).map((group) => group.id);
-
   for (const [index, id] of reorder(ids, input.id, input.before).entries()) {
     book.db
       .update(t.categoryGroups)
@@ -170,7 +156,6 @@ export const moveCategoryGroup = (
       .where(eq(t.categoryGroups.id, id))
       .run();
   }
-
   return listCategories(book);
 };
 
@@ -184,15 +169,12 @@ const hasActivity = (db: Db, categoryId: string) =>
 const transferCategory = (db: Db, from: string, to: string) => {
   const target = categoryRow(db, to);
   const source = categoryRow(db, from);
-
   if (target.type !== source.type) {
     invalid("Transfer to a category of the same kind, income or expense");
   }
-
   db.update(t.postings).set({ accountId: to }).where(eq(t.postings.accountId, from)).run();
   db.update(t.postings).set({ categoryId: to }).where(eq(t.postings.categoryId, from)).run();
   const budgets = db.select().from(t.budgets).where(eq(t.budgets.categoryId, from)).all();
-
   for (const row of budgets) {
     db.insert(t.budgets)
       .values({ ...row, categoryId: to })
@@ -209,13 +191,11 @@ const removeCategory = (db: Db, id: string, transferTo: string | undefined) => {
     if (hasActivity(db, id)) {
       invalid("The category has transactions: name transferCategory to move them to");
     }
-
     dropFromRules(db, "category", new Set([id]));
   } else {
     transferCategory(db, id, transferTo);
     moveInRules(db, "category", new Set([id]), transferTo);
   }
-
   db.delete(t.budgets).where(eq(t.budgets.categoryId, id)).run();
   db.delete(t.notes).where(eq(t.notes.id, id)).run();
   db.delete(t.accounts).where(eq(t.accounts.id, id)).run();
@@ -227,24 +207,19 @@ export const deleteCategoryGroup = (
 ) => {
   groupRow(book.db, input.id);
   const members = categoryRows(book.db).filter((row) => row.groupId === input.id);
-
   if (
     input.transferCategory !== undefined &&
     members.some((row) => row.id === input.transferCategory)
   ) {
     invalid("Transfer to a category outside the group being deleted");
   }
-
   book.db.update(t.accounts).set({ parentId: null }).where(eq(t.accounts.groupId, input.id)).run();
-
   for (const member of members) {
     removeCategory(book.db, member.id, input.transferCategory);
   }
-
   dropFromRules(book.db, "category_group", new Set([input.id]));
   book.db.delete(t.notes).where(eq(t.notes.id, input.id)).run();
   book.db.delete(t.categoryGroups).where(eq(t.categoryGroups.id, input.id)).run();
-
   return { deleted: input.id };
 };
 
@@ -267,7 +242,6 @@ const maxDepth = (book: Book) => readSettings(book.db).categoryDepth;
 const depthOf = (db: Db, id: string): number => {
   const parents = new Map(categoryRows(db).map((row) => [row.id, row.parentId]));
   let depth = 0;
-
   for (
     let at: string | null | undefined = id;
     at !== undefined && at !== null;
@@ -275,27 +249,22 @@ const depthOf = (db: Db, id: string): number => {
   ) {
     depth += 1;
   }
-
   return depth;
 };
 
 const subtreeOf = (db: Db, id: string): string[] => {
   const children = Map.groupBy(categoryRows(db), (row) => row.parentId);
-
   const visit = (at: string): string[] => [
     at,
     ...(children.get(at) ?? []).flatMap((row) => visit(row.id)),
   ];
-
   return visit(id);
 };
 
 const heightOf = (db: Db, id: string): number => {
   const children = Map.groupBy(categoryRows(db), (row) => row.parentId);
-
   const visit = (at: string): number =>
     1 + Math.max(0, ...(children.get(at) ?? []).map((row) => visit(row.id)));
-
   return visit(id);
 };
 
@@ -306,9 +275,7 @@ export const checkCategoryDepth = (book: Book, depth: number) => {
   if (!Number.isInteger(depth) || depth < 1) {
     invalid("categoryDepth is a whole number of levels, at least 1");
   }
-
   const deepest = deepestNesting(book);
-
   if (depth < deepest) {
     invalid(
       `Categories nest ${deepest} levels deep; move subcategories up before lowering categoryDepth to ${depth}`,
@@ -318,11 +285,9 @@ export const checkCategoryDepth = (book: Book, depth: number) => {
 
 const parentRow = (db: Db, id: string): AccountRow => {
   const row = db.select().from(t.accounts).where(eq(t.accounts.id, id)).get();
-
   if (row !== undefined && row.system !== null) {
     invalid("A system account cannot hold subcategories");
   }
-
   return categoryRow(db, id);
 };
 
@@ -341,23 +306,17 @@ export const createCategory = (
 ): Category => {
   const parent =
     input.parent === undefined || input.parent === null ? null : parentRow(book.db, input.parent);
-
   if (parent !== null && input.groupId !== undefined && input.groupId !== parent.groupId) {
     invalid("A subcategory stays in its parent's group");
   }
-
   const groupId = parent?.groupId ?? input.groupId;
-
   if (groupId === undefined || groupId === null) {
     return invalid("Name a group or a parent");
   }
-
   const group = groupRow(book.db, groupId);
-
   if (parent !== null && depthOf(book.db, parent.id) + 1 > maxDepth(book)) {
     tooDeep(maxDepth(book));
   }
-
   const id = newId();
   book.db
     .insert(t.accounts)
@@ -372,7 +331,6 @@ export const createCategory = (
     })
     .run();
   renumber(book.db, reorder(siblingIds(book.db, group.id, parent?.id ?? null), id, input.before));
-
   return toCategory(categoryRow(book.db, id), notesOf(book.db));
 };
 
@@ -387,23 +345,18 @@ export const updateCategory = (
 ): Category => {
   categoryRow(book.db, input.id);
   const change: Partial<AccountRow> = {};
-
   if (input.name !== undefined) {
     change.name = input.name.trim();
   }
-
   if (input.hidden !== undefined) {
     change.hidden = input.hidden;
   }
-
   if (input.description !== undefined) {
     change.description = blankToNull(input.description);
   }
-
   if (Object.keys(change).length > 0) {
     book.db.update(t.accounts).set(change).where(eq(t.accounts.id, input.id)).run();
   }
-
   return toCategory(categoryRow(book.db, input.id), notesOf(book.db));
 };
 
@@ -419,11 +372,9 @@ const moveTarget = (
   if (input.parent !== undefined) {
     return input.parent;
   }
-
   if (input.before !== undefined && input.before !== null) {
     return categoryRow(db, input.before).parentId;
   }
-
   return input.groupId === undefined || input.groupId === category.groupId
     ? category.parentId
     : null;
@@ -442,33 +393,25 @@ export const moveCategory = (
   const target = moveTarget(book.db, category, input);
   const parent = target === null ? null : parentRow(book.db, target);
   const subtree = subtreeOf(book.db, category.id);
-
   if (parent !== null) {
     if (subtree.includes(parent.id)) {
       invalid("A category cannot move under itself or its subcategories");
     }
-
     if (parent.type !== category.type) {
       invalid("A subcategory is of its parent's kind, income or expense");
     }
-
     if (input.groupId !== undefined && input.groupId !== parent.groupId) {
       invalid("A subcategory stays in its parent's group");
     }
   }
-
   const group = groupRow(book.db, parent?.groupId ?? input.groupId ?? defined(category.groupId));
-
   if (group.isIncome !== (category.type === "income")) {
     invalid("Income categories stay in the income group, and expense ones outside it");
   }
-
   const depth = parent === null ? 0 : depthOf(book.db, parent.id);
-
   if (depth + heightOf(book.db, category.id) > maxDepth(book)) {
     tooDeep(maxDepth(book));
   }
-
   const formerSiblings = siblingIds(book.db, defined(category.groupId), category.parentId);
   book.db
     .update(t.accounts)
@@ -492,7 +435,6 @@ export const moveCategory = (
     book.db,
     reorder(siblingIds(book.db, group.id, parent?.id ?? null), category.id, input.before),
   );
-
   return listCategories(book);
 };
 
@@ -501,14 +443,11 @@ export const deleteCategory = (
   input: { readonly id: string; readonly transferCategory?: string },
 ) => {
   const category = categoryRow(book.db, input.id);
-
   if (input.transferCategory === input.id) {
     invalid("A category cannot transfer to itself");
   }
-
   const children = siblingIds(book.db, defined(category.groupId), category.id);
   const siblings = siblingIds(book.db, defined(category.groupId), category.parentId);
-
   if (children.length > 0) {
     book.db
       .update(t.accounts)
@@ -520,9 +459,7 @@ export const deleteCategory = (
       siblings.flatMap((id) => (id === category.id ? children : [id])),
     );
   }
-
   removeCategory(book.db, input.id, input.transferCategory);
-
   return { deleted: input.id };
 };
 
@@ -535,7 +472,6 @@ export const createDefaultCategories = (book: Book) => {
 
   for (const [name, isIncome, categories] of groups) {
     const group = createCategoryGroup(book, { name, isIncome });
-
     for (const category of categories) {
       createCategory(book, { name: category, groupId: group.id });
     }

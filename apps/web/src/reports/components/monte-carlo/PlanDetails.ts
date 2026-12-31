@@ -21,10 +21,8 @@ const MOST_INFLATION = 50;
 
 export const PlanDetails = <M>(h: Html.H<M>, { onEdit, plan }: PlanOptions<M>) => {
   const { inflationMean, returnModel } = plan;
-
   const edited = (change: (typeof PlanEdit.cases.ChangedFigures.Type)["change"]) =>
     onEdit(PlanEdit.ChangedFigures({ change }));
-
   const inflation =
     returnModel === "normal"
       ? [

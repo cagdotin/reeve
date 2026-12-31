@@ -75,7 +75,6 @@ const save = ($: Parameters<typeof handles>[0], merging: boolean) => {
   const { book } = $.reads;
   const plan = planSave({ ...$.props, draft: $.model, merging });
   const saving = $.send(Pane, PaneMessage.StartedSave());
-
   return Match.value(plan).pipe(
     Match.discriminatorsExhaustive("kind")({
       refuse: ({ reason }) => $.send(Pane, PaneMessage.FailedSave({ message: reason })),
@@ -122,7 +121,6 @@ export const PayeeEditor = PayeeEditorDefinition.make({
             ),
       SucceededSave: ({ created }) => {
         const saved = $.send(Pane, PaneMessage.SucceededSave());
-
         return created === null ? saved : saved.emit(PayeeEditorEvents.Created({ name: created }));
       },
       FailedSave: (problem) => $.send(Pane, PaneMessage.FailedSave(problem)),
@@ -133,7 +131,6 @@ export const PayeeEditor = PayeeEditorDefinition.make({
     const name = draft.name.trim();
     const taken = namesake(everyone, payee, name);
     const formId = h.id("form");
-
     const count = plural(
       everyone.find(({ id }) => id === payee?.id)?.transactionCount ?? payee?.transactionCount ?? 0,
       "transaction",
@@ -141,7 +138,6 @@ export const PayeeEditor = PayeeEditorDefinition.make({
 
     const hint = () => {
       const line = h.p.class("text-xs text-muted-foreground");
-
       if (taken !== undefined) {
         return line
           .attr("role", "status")
@@ -163,7 +159,6 @@ export const PayeeEditor = PayeeEditorDefinition.make({
       if (payee === null) {
         return "Create";
       }
-
       return taken === undefined ? "Save" : `Merge into ${taken.name}`;
     };
 

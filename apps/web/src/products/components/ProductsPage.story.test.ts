@@ -26,7 +26,6 @@ describe("ProductsPage", () => {
   it.effect("sorts by the change on the way in, and by spending on the way out", () =>
     Effect.gen(function* leaves() {
       const story = yield* opened(at("changes"));
-
       assert.strictEqual(story.model.sort.key, "change");
       story
         .send(ProductsPageMessage.SelectedView({ view: null }))
@@ -38,13 +37,11 @@ describe("ProductsPage", () => {
   it.effect("moved prices drop the search and the filters", () =>
     Effect.gen(function* clears() {
       const story = yield* opened(at());
-
       story
         .send(ProductsPageMessage.UpdatedQuery({ query: "milk" }))
         .send(ProductsPageMessage.ChangedFilters({ filters: { status: ["archived"] } }))
         .send(ProductsPageMessage.SelectedView({ view: "changes" }))
         .resolve(Router.Replace, "navigated");
-
       assert.strictEqual(story.model.query, "");
       assert.deepStrictEqual(story.model.filters, {});
     }),
@@ -55,7 +52,6 @@ describe("ProductsPage", () => {
       const story = yield* opened(at());
       const duplicates = { status: ["duplicate"] };
       const pick = ProductsPageMessage.PickedCheckFilters({ filters: duplicates });
-
       story.send(pick).resolve(Router.Replace, "navigated");
       assert.deepStrictEqual(story.model.filters, duplicates);
       story.send(pick).resolve(Router.Replace, "navigated");
@@ -66,7 +62,6 @@ describe("ProductsPage", () => {
   it.effect("keeps the selection until a dialog changed it", () =>
     Effect.gen(function* selects() {
       const story = yield* opened(at());
-
       story
         .send(ProductsPageMessage.ToggledProduct({ id: "p1" }))
         .send(
@@ -75,7 +70,6 @@ describe("ProductsPage", () => {
           }),
         )
         .send(ProductsPageMessage.ClosedRequest());
-
       assert.deepStrictEqual(story.model.chosen, ["p1"]);
       story.send(ProductsPageMessage.Categorized());
       assert.deepStrictEqual(story.model.chosen, []);

@@ -51,14 +51,12 @@ const symbolOf = (currency: string): string => {
   if (currency === "") {
     return "";
   }
-
   try {
     const parts = new Intl.NumberFormat("en-US", {
       style: "currency",
       currency,
       currencyDisplay: "narrowSymbol",
     }).formatToParts(0);
-
     return parts.find((part) => part.type === "currency")?.value ?? currency;
   } catch {
     return currency;
@@ -72,7 +70,6 @@ export const formulaPreferencesFor = (
   numberFormat: string,
 ): FormulaPreferences => {
   const [thousandsSeparator, decimalSeparator] = SEPARATORS.get(numberFormat) ?? [",", "."];
-
   return {
     ...DEFAULT_FORMULA_PREFERENCES,
     currencySymbol: symbolOf(currency),
@@ -85,7 +82,6 @@ export const formulaPreferencesFor = (
 const groupThousands = (value: number, decimals: number, thousands: string, decimal: string) => {
   const [integerPart = "", decimalPart] = Math.abs(value).toFixed(decimals).split(".");
   const grouped = integerPart.replaceAll(/\B(?=(?:\d{3})+(?!\d))/gu, thousands);
-
   return decimals > 0 && decimalPart !== undefined && decimalPart !== ""
     ? `${grouped}${decimal}${decimalPart}`
     : grouped;
@@ -152,7 +148,6 @@ class CustomFunctionsPlugin extends FunctionPlugin {
   balanceOf(ast: Procedure, state: EvaluationState) {
     return this.runFunction(ast.args, state, this.metadata("BALANCE_OF"), (key: string) => {
       const { context } = this.config;
-
       return context instanceof PrefetchedBalances ? context.of(key) : 0;
     });
   }
@@ -177,7 +172,6 @@ class CustomFunctionsPlugin extends FunctionPlugin {
 
   formatNumber(ast: Procedure, state: EvaluationState) {
     const count = ast.args.length;
-
     return this.runFunction(
       ast.args,
       state,
@@ -186,16 +180,13 @@ class CustomFunctionsPlugin extends FunctionPlugin {
         if (Number.isNaN(number)) {
           return new CellError(ErrorType.VALUE);
         }
-
         const places = count > 1 ? (decimals ?? 2) : preferences.decimalPlaces;
-
         const text = groupThousands(
           number,
           places,
           count > 2 && thousands !== undefined ? thousands : preferences.thousandsSeparator,
           count > 3 && decimal !== undefined ? decimal : preferences.decimalSeparator,
         );
-
         return number < 0 ? `-${text}` : text;
       },
     );
@@ -203,7 +194,6 @@ class CustomFunctionsPlugin extends FunctionPlugin {
 
   formatCurrency(ast: Procedure, state: EvaluationState) {
     const count = ast.args.length;
-
     return this.runFunction(
       ast.args,
       state,
@@ -220,16 +210,13 @@ class CustomFunctionsPlugin extends FunctionPlugin {
         if (Number.isNaN(number)) {
           return new CellError(ErrorType.VALUE);
         }
-
         const amount = groupThousands(
           number,
           count > 2 ? (decimals ?? 2) : preferences.decimalPlaces,
           count > 3 && thousands !== undefined ? thousands : preferences.thousandsSeparator,
           count > 4 && decimal !== undefined ? decimal : preferences.decimalSeparator,
         );
-
         const currency = count > 1 ? (symbol ?? "") : preferences.currencySymbol;
-
         const after =
           count > 5 && (position === "before" || position === "after")
             ? position === "after"
@@ -240,9 +227,7 @@ class CustomFunctionsPlugin extends FunctionPlugin {
         )
           ? " "
           : "";
-
         const text = sided(amount, currency, gap, after);
-
         return number < 0 ? `-${text}` : text;
       },
     );
@@ -273,13 +258,10 @@ const cellOf = (key: string, raw: RuleField): Cell => {
   if (Predicate.isNumber(raw)) {
     return MONETARY.has(key) ? integerToAmount(raw) : raw;
   }
-
   if (Predicate.isBoolean(raw)) {
     return raw;
   }
-
   const text = Predicate.isString(raw) ? raw : "";
-
   return key.startsWith("parent_") ? `'${text}` : text;
 };
 
@@ -295,7 +277,6 @@ export const executeFormula = (formula: string, transaction: RuleTransaction): F
   if (!formula.startsWith("=")) {
     throw new Error("Formula must start with =");
   }
-
   const hf = HyperFormula.buildEmpty({
     licenseKey: "gpl-v3",
     language: "enUS",
@@ -305,11 +286,9 @@ export const executeFormula = (formula: string, transaction: RuleTransaction): F
 
   try {
     const sheet = hf.getSheetId(hf.addSheet("Sheet1"));
-
     if (sheet === undefined) {
       throw new Error("Failed to create sheet");
     }
-
     const values: RuleTransaction = {
       ...transaction,
       today: currentDay(),
@@ -322,14 +301,11 @@ export const executeFormula = (formula: string, transaction: RuleTransaction): F
         hf.addNamedExpression(key, cellOf(key, raw));
       }
     }
-
     hf.setCellContents({ sheet, col: 0, row: 0 }, [[formula]]);
     const value = hf.getCellValue({ sheet, col: 0, row: 0 });
-
     if (value instanceof DetailedCellError) {
       throw new TypeError(`Formula error: ${value.message}`);
     }
-
     return value;
   } finally {
     hf.destroy();
@@ -338,14 +314,11 @@ export const executeFormula = (formula: string, transaction: RuleTransaction): F
 
 export const extractBalanceOfLiterals = (formula: string): string[] => {
   const found: string[] = [];
-
   for (const match of formula.matchAll(/BALANCE_OF\s*\(\s*"(?<name>(?:[^"\\]|\\.)*)"\s*\)/giu)) {
     const decoded = defined(match.groups?.name).replaceAll('\\"', '"').replaceAll("\\\\", "\\");
-
     if (!found.includes(decoded)) {
       found.push(decoded);
     }
   }
-
   return found;
 };

@@ -53,7 +53,6 @@ describe("saving a report", () => {
   it.effect("saves at once when no widget shows it, then cleans the address", () =>
     Effect.gen(function* savesAtOnce() {
       const scene = yield* actions({ saved });
-
       scene
         .loaded("usage", usage(0))
         .expectMount(ReturnFocus({ open: false }))
@@ -74,7 +73,6 @@ describe("saving a report", () => {
     Effect.gen(function* asksFirst() {
       const scene = yield* actions({ saved });
       const dialog = HtmlLocator.role("alertdialog", { name: "Save “Rent”?" });
-
       scene
         .loaded("usage", usage(2))
         .expectMount(ReturnFocus({ open: false }))

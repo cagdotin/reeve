@@ -88,20 +88,15 @@ export interface FakeBank {
 
 const checkToken = (request: IncomingMessage, key: KeyObject): boolean => {
   const token = /^Bearer (?<token>.+)$/u.exec(request.headers.authorization ?? "")?.groups?.token;
-
   if (token === undefined) {
     return false;
   }
-
   const [head, body, signature] = token.split(".");
-
   if (head === undefined || body === undefined || signature === undefined) {
     return false;
   }
-
   const header = decodeTokenHeader(Buffer.from(head, "base64url").toString());
   const payload = decodeTokenClaims(Buffer.from(body, "base64url").toString());
-
   return (
     header.alg === "RS256" &&
     header.kid === TEST_APP &&
@@ -138,7 +133,6 @@ const answer = (response: ServerResponse, status: number, body: Loose) => {
 export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect.gen(
   function* startFakeBank() {
     const key = publicKey;
-
     const bank: Omit<FakeBank, "url"> = {
       requests: [],
       accounts: new Map(),
@@ -153,18 +147,13 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
       const asked = /^\/accounts\/(?<uid>[^/]+)\/(?<resource>transactions|balances)$/u.exec(
         url.pathname,
       )?.groups;
-
       if (asked === undefined) {
         answer(response, 404, { error: "NOT_FOUND", message: url.pathname });
-
         return;
       }
-
       const account = bank.accounts.get(asked.uid ?? "");
-
       if (account === undefined) {
         answer(response, 404, { error: "ACCOUNT_DOES_NOT_EXIST", message: "No account" });
-
         return;
       }
 
@@ -175,13 +164,10 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
             balance_type: each.type,
           })),
         });
-
         return;
       }
-
       const start = Number(url.searchParams.get("continuation_key") ?? "0");
       const next = start + bank.pageSize;
-
       answer(response, 200, {
         transactions: account.lines.slice(start, next),
         continuation_key: next < account.lines.length ? String(next) : null,
@@ -191,7 +177,6 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
     const route = (request: IncomingMessage, response: ServerResponse, url: URL, body: string) => {
       if (url.pathname === "/application") {
         answer(response, 200, { name: "test" });
-
         return;
       }
 
@@ -202,33 +187,27 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
             { name: "Revolut", country: "AT", maximum_consent_validity: 7_776_000 },
           ].filter((each) => each.country === url.searchParams.get("country")),
         });
-
         return;
       }
 
       if (url.pathname === "/auth" && request.method === "POST") {
         const auth = decodeAuthRequest(body);
         bank.auths.push(auth);
-
         answer(response, 200, {
           url: `https://bank.example/approve?state=${auth.state}`,
           authorization_id: "auth-1",
         });
-
         return;
       }
 
       if (url.pathname === "/sessions" && request.method === "POST") {
         if (decodeSessionRequest(body).code !== "good-code") {
           answer(response, 422, { error: "EXPIRED_AUTHORIZATION_CODE", message: "Used" });
-
           return;
         }
-
         for (const account of bank.sessionAccounts) {
           bank.accounts.set(account.uid, account);
         }
-
         answer(response, 200, {
           session_id: "session-1",
           access: { valid_until: bank.validUntil },
@@ -240,35 +219,28 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
             account_id: { iban: account.iban ?? null },
           })),
         });
-
         return;
       }
 
       if (url.pathname.startsWith("/sessions/") && request.method === "DELETE") {
         answer(response, 200, { message: "OK" });
-
         return;
       }
-
       answerAccount(response, url);
     };
 
     const server: Server = createServer((request, response) => {
       const url = new URL(request.url ?? "/", "http://fake");
       bank.requests.push({ method: request.method ?? "", path: `${url.pathname}${url.search}` });
-
       if (!checkToken(request, key)) {
         answer(response, 401, { error: "UNAUTHORIZED", message: "Bad token" });
-
         return;
       }
 
       if (bank.failure !== null) {
         answer(response, bank.failure.status, bank.failure.body);
-
         return;
       }
-
       readBody(request, (body) => {
         route(request, response, url, body);
       });
@@ -291,14 +263,12 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
     const address = server.address();
     assert(address !== null && !Predicate.isString(address), "the fake bank listens on a TCP port");
     const url = `http://127.0.0.1:${address.port}`;
-
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         pointBankClientAt(url);
       }),
       () => Effect.sync(forgetBankClientUrl),
     );
-
     return Object.assign(bank, { url });
   },
 );

@@ -24,9 +24,7 @@ beforeEach(() =>
     checking = (yield* s.call("create_account", { name: "Checking" })).id;
     savings = (yield* s.call("create_account", { name: "Savings", onBudget: false })).id;
     brokerage = (yield* s.call("create_account", { name: "Brokerage", onBudget: false })).id;
-
     const categories = (yield* s.call("list_categories")).flatMap((group) => group.categories);
-
     food = present(categories.find((each) => each.name === "Food")).id;
     bills = present(categories.find((each) => each.name === "Bills")).id;
   }),
@@ -69,7 +67,6 @@ it.effect("keeps a posting's memo when the amount changes", () =>
         { account: food, amount: 100, memo: "the groceries" },
       ],
     });
-
     yield* s.call("update_transaction", { id, account: checking, amount: -150 });
     const { postings } = yield* s.call("get_transaction", { id });
     expect(postings.map((each) => [each.amount, each.memo])).toEqual([
@@ -109,7 +106,6 @@ it.effect("keeps the postings in order when a transfer is edited from its far si
       amount: -100,
       transferAccount: savings,
     });
-
     yield* s.call("update_transaction", { id, account: savings, amount: 150 });
     const { postings } = yield* s.call("get_transaction", { id });
     expect(postings.map((each) => each.accountId)).toEqual([checking, savings]);
@@ -127,7 +123,6 @@ it.effect("keeps a transfer line's category when its other side restates the amo
         { amount: -200, transferAccount: brokerage, category: bills },
       ],
     });
-
     const before = yield* s.call("get_transaction", { id });
     yield* s.call("update_transaction", { id, account: savings, amount: 100 });
     expect(yield* s.call("get_transaction", { id })).toEqual(before);
@@ -170,7 +165,6 @@ it.effect("refuses a category on a transfer that never touches the budget", () =
         { account: brokerage, amount: 100 },
       ],
     });
-
     expect(error._tag).toBe("InvalidRequest");
   }),
 );

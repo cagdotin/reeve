@@ -67,42 +67,33 @@ const baseRule = (config: RecurConfig): RecurrenceRule => {
     frequency: FREQUENCIES[config.frequency],
     byHourOfDay: [12],
   };
-
   if (config.interval !== undefined && config.interval !== 0) {
     base.interval = config.interval;
   }
-
   if (config.endMode === "after_n_occurrences" && config.endOccurrences !== undefined) {
     base.count = config.endOccurrences;
   }
-
   if (config.endMode === "on_date" && config.endDate !== undefined) {
     base.end = parseDay(config.endDate);
   }
-
   return base;
 };
 
 export const recurrenceRules = (config: RecurConfig): RecurrenceRule[] => {
   const base = baseRule(config);
   const patterns = config.patterns ?? [];
-
   if (config.frequency !== "monthly" || patterns.length === 0) {
     return [base];
   }
-
   const rules: RecurrenceRule[] = [];
   const days = patterns.filter(isDayPattern);
   const weekdays = patterns.filter(isWeekdayPattern);
-
   if (days.length > 0) {
     rules.push({ ...base, byDayOfMonth: days.map((pattern) => pattern.value) });
   }
-
   if (weekdays.length > 0) {
     rules.push({ ...base, byDayOfWeek: weekdays.map(({ type, value }) => [type, value] as const) });
   }
-
   return rules;
 };
 
@@ -142,10 +133,8 @@ export const getDateWithSkippedWeekend = (date: Date, solveMode: "before" | "aft
     if (solveMode === "after") {
       return d.nextMonday(date);
     }
-
     return d.previousFriday(date);
   }
-
   return date;
 };
 
@@ -160,11 +149,9 @@ export const getNextDate = (
   if (!isRecurrence(cond.value)) {
     return cond.value;
   }
-
   const rec = recurring(cond.value);
   const [upcoming] = datesOf(rec.schedule, { start: midnight(start), take: 1 });
   const first = upcoming ?? datesOf(rec.schedule, { reverse: true, take: 1 })[0];
-
   return first === undefined ? null : dayOf(moved(rec, first, noSkipWeekend));
 };
 
@@ -172,30 +159,23 @@ const MAX_ADVANCE_ATTEMPTS = 7;
 
 export const getNextDateAfter = (cond: DateCondition, afterDate: string): string | null => {
   let start = addDays(afterDate, -1);
-
   for (let attempt = 0; attempt < MAX_ADVANCE_ATTEMPTS; attempt += 1) {
     const occurrence = getNextDate(cond, start, true);
-
     if (occurrence === null || occurrence < start) {
       return null;
     }
-
     const nextDate = getNextDate(cond, start);
-
     if (nextDate !== null && nextDate > afterDate) {
       return nextDate;
     }
-
     start = addDays(occurrence, 1);
   }
-
   return null;
 };
 
 export const getNextDateFrom = (cond: DateCondition, today: string): string | null => {
   const nextDate = getNextDate(cond, today);
   const movedOntoToday = getNextDateAfter(cond, addDays(today, -1));
-
   return movedOntoToday !== null && (nextDate === null || movedOntoToday < nextDate)
     ? movedOntoToday
     : nextDate;
@@ -211,14 +191,11 @@ export const getOccurrencesBetween = (
   if (!isRecurrence(cond.value)) {
     return cond.value >= startDay && cond.value < endDay ? [cond.value] : [];
   }
-
   const rec = recurring(cond.value);
-
   const raw = datesOf(rec.schedule, {
     start: midnight(addDays(startDay, -WEEKEND_SHIFT_PAD_DAYS)),
     end: midnight(addDays(endDay, WEEKEND_SHIFT_PAD_DAYS)),
   }).map((date) => dayOf(moved(rec, date)));
-
   return raw.filter((day) => day >= startDay && day < endDay);
 };
 
@@ -236,43 +213,32 @@ export const getScheduleDates = (
   options: { readonly start: string; readonly end?: string; readonly count?: number },
 ): string[] => {
   const { start, end, count } = options;
-
   if (count === 0) {
     return [];
   }
-
   if (Predicate.isString(date)) {
     return date >= start && (end === undefined || date <= end) ? [date] : [];
   }
-
   const isOpenEnded = date.endMode === undefined || date.endMode === "never";
-
   if (end === undefined && count === undefined && isOpenEnded) {
     invalid("An open-ended recurrence needs an `end` date or a `count` to be expanded");
   }
-
   if (date.skipWeekend === true && date.weekendSolveMode === undefined) {
     invalid("`weekendSolveMode` is required when `skipWeekend` is set");
   }
-
   const cond = { op: "is", value: date };
   const dates: string[] = [];
   let next = getNextDateAfter(cond, addDays(start, -1));
-
   while (next !== null) {
     if (end !== undefined && next > end) {
       break;
     }
-
     dates.push(next);
-
     if (count !== undefined && dates.length >= count) {
       break;
     }
-
     next = getNextDateAfter(cond, next);
   }
-
   return dates;
 };
 
@@ -282,7 +248,6 @@ export const getUpcomingDates = (
   today: string = currentDay(),
 ): string[] => {
   const rec = recurring(config);
-
   return datesOf(rec.schedule, { start: midnight(today), take: count }).map((date) =>
     dayOf(moved(rec, date)),
   );
@@ -304,7 +269,6 @@ const endModeSuffix = (config: RecurConfig, dateFormat: string) => {
   if (config.endMode === "after_n_occurrences") {
     return config.endOccurrences === 1 ? ", once" : `, ${config.endOccurrences} times`;
   }
-
   return config.endMode === "on_date" && config.endDate !== undefined
     ? `, until ${d.format(parseDay(config.endDate), dateFormat)}`
     : "";
@@ -314,7 +278,6 @@ const weekendSuffix = ({ skipWeekend, weekendSolveMode }: RecurConfig) => {
   if (skipWeekend !== true || weekendSolveMode === undefined) {
     return "";
   }
-
   return weekendSolveMode === "after" ? " (after weekend)" : " (before weekend)";
 };
 
@@ -327,7 +290,6 @@ const patternText = (pattern: Pattern) => {
   if (isWeekdayPattern(pattern)) {
     return `${placeOf(pattern.value)} ${DAY_NAMES[pattern.type]}`;
   }
-
   return pattern.value === -1 ? "last day" : ordinal(pattern.value);
 };
 
@@ -336,14 +298,11 @@ const listText = (parts: readonly string[]) =>
 
 const patternsText = (patterns: readonly Pattern[]) => {
   const lasts = patterns.filter((pattern) => pattern.value === -1);
-
   const others = patterns
     .filter((pattern) => pattern.value !== -1)
     .toSorted((a, b) => weekdaysBeforeDays(a, b) || a.value - b.value);
-
   const sorted = [...others, ...lasts];
   const [first] = sorted;
-
   if (
     first !== undefined &&
     isWeekdayPattern(first) &&
@@ -351,37 +310,29 @@ const patternsText = (patterns: readonly Pattern[]) => {
   ) {
     return `${listText(sorted.map((pattern) => placeOf(pattern.value)))} ${DAY_NAMES[first.type]}`;
   }
-
   return listText(sorted.map(patternText));
 };
 
 const everyText = (config: RecurConfig) => {
   const interval = config.interval === undefined || config.interval === 0 ? 1 : config.interval;
   const start = parseDay(config.start);
-
   const every = (unit: string) => (interval === 1 ? `Every ${unit}` : `Every ${interval} ${unit}s`);
-
   switch (config.frequency) {
     case "daily": {
       return every("day");
     }
-
     case "weekly": {
       return `${every("week")} on ${d.format(start, "EEEE")}`;
     }
-
     case "monthly": {
       const patterns = config.patterns ?? [];
-
       return `${every("month")} on the ${
         patterns.length === 0 ? d.format(start, "do") : patternsText(patterns)
       }`;
     }
-
     case "yearly": {
       return `${every("year")} on ${d.format(start, "LLL do")}`;
     }
-
     default: {
       return null;
     }
@@ -390,7 +341,6 @@ const everyText = (config: RecurConfig) => {
 
 export const getRecurringDescription = (config: RecurConfig, dateFormat: string): string => {
   const every = everyText(config);
-
   return every === null
     ? "Recurring error"
     : `${every}${endModeSuffix(config, dateFormat)}${weekendSuffix(config)}`.trim();

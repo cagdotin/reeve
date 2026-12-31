@@ -113,7 +113,6 @@ const Option = (
 const Suggestions = ProductPickerDefinition.fragment((h) => {
   const { suggestions } = h.queries;
   const each = AsyncResult.getOrElse(suggestions, () => []);
-
   return h.div.class("contents").children(
     h.p
       .class("px-2 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground")
@@ -150,7 +149,6 @@ const Panel = ProductPickerDefinition.fragment(
     const typed = search.trim();
     const found = AsyncResult.getOrElse(h.queries.found, () => ({ products: [], total: 0 }));
     const name = typed === "" ? line.text.trim() : typed;
-
     return h.div.class("grid w-full").children(
       h.div.class("border-b p-2").children(
         TextInput(h, {
@@ -215,7 +213,6 @@ export const ProductPicker = ProductPickerDefinition.make({
   update: ($, message) => {
     const { book } = $.reads;
     const { line, payeeId } = $.props;
-
     return ProductPickerMessage.match(message, {
       Opened: () => $.evolve({ open: true }),
       Closed: () => $.set(CLOSED),
@@ -267,7 +264,6 @@ export const ProductPicker = ProductPickerDefinition.make({
   },
   view: (h, model) => {
     const { product } = h.props.line;
-
     return ControlledPopover(h, {
       key: "product",
       align: "start",

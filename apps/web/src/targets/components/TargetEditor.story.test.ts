@@ -49,7 +49,6 @@ describe("the target editor", () => {
     Effect.gen(function* saves() {
       const story = yield* editor();
       const target = { type: "goal", amount: 900 } as const;
-
       story
         .send(TargetEditorMessage.ChangedTarget({ entry: { key: "saved-0", target } }))
         .keepPending("preview")
@@ -57,7 +56,6 @@ describe("the target editor", () => {
         .expectExact(written({ targets: [target], leftovers: [{ kind: "give-back" }] }))
         .resolve(SetCategoryTargets, { ...saved, targets: [target] });
       assert.deepStrictEqual(story.model.done?.targets, [target]);
-
       story
         .send(TargetEditorMessage.ClickedApply())
         .resolve(ApplyCategoryTemplates, {
@@ -74,7 +72,6 @@ describe("the target editor", () => {
   it.effect("refuses to save a leftover rule that is not finished", () =>
     Effect.gen(function* refuses() {
       const story = yield* editor();
-
       story.send(TargetEditorMessage.AddedPool()).send(TargetEditorMessage.ClickedSave());
       assert.lengthOf(story.pending, 0);
     }),
@@ -83,7 +80,6 @@ describe("the target editor", () => {
   it.effect("leaves the leftover rules alone in a tracking budget", () =>
     Effect.gen(function* tracks() {
       const story = yield* editor("tracking");
-
       story
         .send(TargetEditorMessage.RemovedTarget({ key: "saved-0" }))
         .send(TargetEditorMessage.ClickedSave())
@@ -100,7 +96,6 @@ describe("the target editor", () => {
   it.effect("adds a target of the kind picked, each under its own key", () =>
     Effect.gen(function* adds() {
       const story = yield* editor();
-
       story
         .send(TargetEditorMessage.ClickedAdd())
         .send(TargetEditorMessage.PickedKind({ kind: "fixed" }))
@@ -112,11 +107,8 @@ describe("the target editor", () => {
         story.model.draft?.entries.map(({ key }) => key),
         ["saved-0", "added-0", "added-1"],
       );
-
       const { leftovers } = story.model.draft ?? { leftovers: null };
-
       assert.isNotNull(leftovers);
-
       if (leftovers !== null) {
         story.send(TargetEditorMessage.ChangedLeftovers({ form: withChoice(leftovers, "keep") }));
         assert.strictEqual(story.model.draft?.leftovers.choice.kind, "keep");

@@ -26,9 +26,7 @@ beforeEach(() =>
     checking = (yield* s.call("create_account", { name: "Checking" })).id;
     card = (yield* s.call("create_account", { name: "Card" })).id;
     savings = (yield* s.call("create_account", { name: "Savings", onBudget: false })).id;
-
     const categories = (yield* s.call("list_categories")).flatMap((group) => group.categories);
-
     food = present(categories.find((each) => each.name === "Food")).id;
     bills = present(categories.find((each) => each.name === "Bills")).id;
   }),
@@ -40,14 +38,12 @@ const rule = (actions: readonly RuleAction[]) =>
 it.effect("reports no change for a category a transfer within the budget cannot carry", () =>
   Effect.gen(function* reportsNoChangeForACategory() {
     yield* rule([{ op: "set", field: "category", value: food }]);
-
     const { id } = yield* s.call("create_transaction", {
       date,
       account: checking,
       amount: -100,
       transferAccount: card,
     });
-
     const { updated } = yield* s.call("apply_rules", { ids: [id] });
     expect(updated).toEqual([]);
   }),
@@ -61,7 +57,6 @@ it.effect("takes no undo step for a category a transfer within the budget cannot
       amount: -100,
       transferAccount: card,
     });
-
     const made = yield* rule([{ op: "set", field: "category", value: food }]);
     yield* s.call("apply_rules", { ids: [id] });
     yield* s.call("undo");
@@ -95,7 +90,6 @@ it.effect("reports no change when the two sides of a transfer come out as they w
       amount: -100,
       transferAccount: savings,
     });
-
     yield* s.call("apply_rules", { ids: [id] });
     const again = yield* s.call("apply_rules", { ids: [id] });
     expect(again.updated).toEqual([]);
@@ -105,14 +99,12 @@ it.effect("reports no change when the two sides of a transfer come out as they w
 it.effect("leaves a transfer's account when a rule moves it onto the other side", () =>
   Effect.gen(function* leavesATransferSAccountWhen() {
     yield* rule([{ op: "set", field: "account", value: checking }]);
-
     const { id } = yield* s.call("create_transaction", {
       date,
       account: checking,
       amount: -100,
       transferAccount: card,
     });
-
     yield* s.call("apply_rules", { ids: [id] });
     const { postings } = yield* s.call("get_transaction", { id });
     expect(postings.map((each) => each.accountId)).toEqual([checking, card]);
@@ -135,7 +127,6 @@ it.effect("leaves a split's amount when a rule's does not fit its lines, and doe
         { amount: -200, category: bills },
       ],
     });
-
     yield* s.call("apply_rules", { ids: [id] });
     const { notes, postings } = yield* s.call("get_transaction", { id });
     expect(notes).toBe("seen");
@@ -151,7 +142,6 @@ it.effect("leaves a reconciled amount when a rule changes it", () =>
       amount: -300,
       cleared: true,
     });
-
     yield* s.call("reconcile_account", { id: checking, balance: -300 });
     yield* rule([{ op: "set", field: "amount", value: -999 }]);
     yield* s.call("apply_rules", { ids: [id] });
@@ -172,7 +162,6 @@ it.effect("runs on the side left when rules on the other side moved a transfer o
       amount: -100,
       transferAccount: card,
     });
-
     yield* rule(splitInTwo);
     yield* s.call("apply_rules", { ids: [id] });
     const { postings } = yield* s.call("get_transaction", { id });
@@ -192,7 +181,6 @@ it.effect("keeps a split's lines when a rule that splits meets it", () =>
         { amount: -200, category: bills },
       ],
     });
-
     yield* rule(splitInTwo);
     const before = yield* s.call("get_transaction", { id });
     const { updated } = yield* s.call("apply_rules", { ids: [id] });

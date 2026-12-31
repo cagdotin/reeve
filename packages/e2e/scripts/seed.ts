@@ -12,27 +12,21 @@ const seed = async (run: Run) => {
   const checking = await run("create_account", { name: "Everyday Checking", balance: 412_300 });
   const savings = await run("create_account", { name: "Rainy Day Savings", balance: 1_250_000 });
   const card = await run("create_account", { name: "Travel Card", balance: -84_210 });
-
   const brokerage = await run("create_account", {
     name: "Index Fund",
     balance: 3_180_000,
     onBudget: false,
   });
-
   const sixMonthsBack = `${addMonths(currentMonth(), -6)}-01`;
   const { rows } = await run("list_transactions", { limit: 10 });
-
   await inOrder(rows, async (row) => {
     await run("update_transaction", { id: row.transactionId, date: sixMonthsBack });
   });
-
   const groups = await run("list_categories", {});
   const usual = present(groups.find((group) => group.name === "Usual Expenses"));
-
   const named = (name: string) =>
     present(groups.flatMap((group) => group.categories).find((category) => category.name === name))
       .id;
-
   const food = named("Food");
   const general = named("General");
   const bills = named("Bills");
@@ -40,7 +34,6 @@ const seed = async (run: Run) => {
   const dining = await run("create_category", { name: "Dining out", groupId: usual.id });
   const transport = await run("create_category", { name: "Transport", groupId: usual.id });
   const fun = await run("create_category", { name: "Fun", groupId: usual.id });
-
   const budgets: readonly (readonly [string, number])[] = [
     [food, 45_000],
     [dining.id, 18_000],
@@ -49,10 +42,8 @@ const seed = async (run: Run) => {
     [general, 20_000],
     [fun.id, 15_000],
   ];
-
   const now = today();
   const dayOfMonth = Number(now.slice(8));
-
   const purchases: readonly (readonly [
     day: number,
     payee: string,
@@ -77,7 +68,6 @@ const seed = async (run: Run) => {
     const month = addMonths(currentMonth(), -back);
     const on = (day: number) => `${month}-${String(day).padStart(2, "0")}`;
     const happened = (day: number) => back > 0 || day <= dayOfMonth;
-
     if (happened(1)) {
       await run("create_transaction", {
         account: checking.id,
@@ -129,7 +119,6 @@ const seed = async (run: Run) => {
         });
       }
     });
-
     await inOrder(budgets, async ([category, amount]) => {
       await run("set_budget", { month, category, amount });
     });
@@ -184,7 +173,6 @@ const seed = async (run: Run) => {
     actions: [{ op: "set", field: "category", value: dining.id }],
     recategorize: false,
   });
-
   return { checking, savings, card, brokerage, food };
 };
 
@@ -204,7 +192,6 @@ const seedFromArgv = Effect.fn("Seed.run")(function* seedServerFromArgv(argv: re
   const url = yield* Effect.fromOption(Option.fromNullishOr(argv.at(2))).pipe(
     Effect.mapError((cause) => new MissingServerUrl({ argv, cause })),
   );
-
   yield* Effect.promise(() => seed(createOperations(url).run));
   yield* Console.log("seeded");
 });

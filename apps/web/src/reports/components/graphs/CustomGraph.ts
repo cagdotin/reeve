@@ -34,18 +34,15 @@ const frame = <M>(h: Html.H<M>, className?: string) => h.div.class(cn("h-full", 
 const Totals = <M>(h: Html.H<M>, options: CustomGraphOptions, kind: "bar" | "area") => {
   const { balanceType, book, busy, compact = false, groupBy, report } = options;
   const rows = totalRows(report, kind === "area" ? "Interval" : groupBy, balanceType);
-
   const base = {
     key: "value",
     label: balanceType,
     color: lead(balanceType),
     values: rows.map(({ value }) => value),
   };
-
   const series: readonly Series[] = [
     kind === "bar" ? { ...base, kind: "bar", round: "tip", most: 24 } : { ...base, kind: "area" },
   ];
-
   return CartesianChart(h, {
     key: KEY,
     label: LABEL,
@@ -71,7 +68,6 @@ const Donut = <M>(h: Html.H<M>, options: CustomGraphOptions) => {
   const { balanceType, book, busy, compact = false, groupBy, report } = options;
   const parts = donutParts(totalRows(report, groupBy, balanceType));
   const total = parts.reduce((sum, { value }) => sum + value, 0);
-
   return h.div.class(cn(STACK, options.class)).children(
     compact
       ? h.span
@@ -85,7 +81,6 @@ const Donut = <M>(h: Html.H<M>, options: CustomGraphOptions) => {
       parts: parts.map(({ key, value }, slot) => ({ key, value, color: seriesColor(slot) })),
       tooltip: (index) => {
         const part = parts[index];
-
         return part === undefined
           ? null
           : TooltipCard(h, {
@@ -102,10 +97,8 @@ const OverTime = <M>(h: Html.H<M>, options: CustomGraphOptions) => {
   const line = graph === "LineGraph";
   const mark = line ? "line" : "rect";
   const labels = report.intervals.map(({ date }) => intervalLabel(date));
-
   const series = timeSeries(report, balanceType).map(({ id, name, values }, slot): Series => {
     const base = { key: id, label: name, color: seriesColor(slot), values };
-
     return line
       ? { ...base, kind: "line" }
       : { ...base, kind: "bar", stack: "groups", most: 32, outlined: true };
@@ -135,7 +128,6 @@ const OverTime = <M>(h: Html.H<M>, options: CustomGraphOptions) => {
 
 const Largest = <M>(h: Html.H<M>, options: CustomGraphOptions) => {
   const { balanceType, book, groupBy, report } = options;
-
   return h.div.class(cn("grid content-start gap-1 text-xs", options.class)).children(
     largestRows(totalRows(report, groupBy, balanceType)).map(({ key, name, value }) =>
       h.div
@@ -151,18 +143,14 @@ const Largest = <M>(h: Html.H<M>, options: CustomGraphOptions) => {
 
 export const CustomGraph = <M>(h: Html.H<M>, options: CustomGraphOptions) => {
   const { graph, mode } = options;
-
   if (graph === "TableGraph") {
     return frame(h).children(Largest(h, options));
   }
-
   if (mode === "time") {
     return frame(h).children(OverTime(h, options));
   }
-
   if (graph === "DonutGraph") {
     return frame(h).children(Donut(h, options));
   }
-
   return frame(h).children(Totals(h, options, graph === "AreaGraph" ? "area" : "bar"));
 };

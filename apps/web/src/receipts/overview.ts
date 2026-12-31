@@ -97,34 +97,27 @@ const keyOf = (id: string | null) => id ?? "none";
 
 export const categoryStack = (months: ReceiptOverview["months"]): CategoryStack => {
   const overall = new Map<string, number>();
-
   for (const month of months) {
     for (const part of month.categories) {
       overall.set(keyOf(part.id), (overall.get(keyOf(part.id)) ?? 0) + part.spent);
     }
   }
-
   const named = new Map(
     months.flatMap((month) => month.categories.map((each) => [keyOf(each.id), each.name] as const)),
   );
-
   const ranked = [...overall]
     .filter(([, spent]) => spent > 0)
     .toSorted(([a, x], [b, y]) => y - x || a.localeCompare(b))
     .map(([key]) => key);
-
   const legend = ranked
     .slice(0, STACKED)
     .map((key, slot) => ({ key, name: named.get(key) ?? "", slot }));
-
   const fold = ranked.length > STACKED;
   const other = { key: OTHER, name: "Other", slot: STACKED };
-
   return {
     legend: fold ? [...legend, other] : legend,
     months: months.map((month) => {
       const spent = new Map<string, number>();
-
       for (const part of month.categories) {
         const key = keyOf(part.id);
         const shown = legend.some((each) => each.key === key) ? key : OTHER;
@@ -133,7 +126,6 @@ export const categoryStack = (months: ReceiptOverview["months"]): CategoryStack 
 
       const parts = [...legend, other].flatMap((each) => {
         const value = spent.get(each.key) ?? 0;
-
         return value > 0 ? [{ ...each, spent: value }] : [];
       });
 

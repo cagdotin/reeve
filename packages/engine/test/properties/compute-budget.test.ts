@@ -48,7 +48,6 @@ const positive = fc.integer({ min: 1, max: 100_000 });
 
 const inputsOf = (type: BudgetInputs["type"], drawn: Plan): BudgetInputs => {
   const at = (name: string) => MONTHS.indexOf(name);
-
   return {
     type,
     months: MONTHS,
@@ -80,7 +79,6 @@ const withCell = <A>(
     if (index !== at) {
       return row;
     }
-
     return new Map([...row, [id, change(present(row.get(id)))]]);
   });
 
@@ -88,7 +86,6 @@ const summaryOf = (result: MonthResult) => {
   if (result.summary.type !== "envelope") {
     throw new Error("Not an envelope month");
   }
-
   return result.summary;
 };
 
@@ -111,10 +108,8 @@ describe("the envelope budget", () => {
       fc.property(plan, (drawn) => {
         for (const [at, result] of budget("envelope", drawn).entries()) {
           const summary = summaryOf(result);
-
           const moved =
             sumThrough(drawn.activity, at, ALL) + sum(drawn.otherIncome.slice(0, at + 1));
-
           expect([result.month, summary.toBudget + summary.hold + summary.totalBalance]).toEqual([
             result.month,
             moved,
@@ -129,12 +124,10 @@ describe("the envelope budget", () => {
     fc.assert(
       fc.property(plan, month, expense, money, (drawn, at, id, x) => {
         const before = budget("envelope", drawn);
-
         const after = budget("envelope", {
           ...drawn,
           budgeted: withCell(drawn.budgeted, at, id, (value) => value + x),
         });
-
         expect(summaryOf(present(after[at])).toBudget).toBe(
           summaryOf(present(before[at])).toBudget - x,
         );
@@ -142,7 +135,6 @@ describe("the envelope budget", () => {
           rowOf(present(before[at]), id).balance + x,
         );
         expect(after.slice(0, at), "months before it").toEqual(before.slice(0, at));
-
         for (const other of ALL.filter((each) => each !== id)) {
           expect(rowOf(present(after[at]), other)).toEqual(rowOf(present(before[at]), other));
         }
@@ -155,7 +147,6 @@ describe("the envelope budget", () => {
     fc.assert(
       fc.property(plan, month, positive, (drawn, at, x) => {
         const before = budget("envelope", drawn);
-
         const after = budget("envelope", {
           ...drawn,
           budgeted: withCell(
@@ -165,7 +156,6 @@ describe("the envelope budget", () => {
             (value) => value + x,
           ),
         });
-
         const [was, now] = [summaryOf(present(before[at])), summaryOf(present(after[at]))];
         expect(now.toBudget).toBe(was.toBudget);
         expect(now.totalBalance).toBe(was.totalBalance);
@@ -185,7 +175,6 @@ describe("the envelope budget", () => {
       fc.property(plan, month, positive, (drawn, at, x) => {
         const rolling = allOnly(drawn, true);
         const before = budget("envelope", rolling);
-
         const after = budget("envelope", {
           ...rolling,
           budgeted: withCell(
@@ -211,12 +200,10 @@ describe("the envelope budget", () => {
     fc.assert(
       fc.property(plan, month, expense, money, (drawn, at, id, x) => {
         const before = budget("envelope", drawn);
-
         const after = budget("envelope", {
           ...drawn,
           activity: withCell(drawn.activity, at, id, (value) => value - x),
         });
-
         expect(summaryOf(present(after[at])).toBudget).toBe(
           summaryOf(present(before[at])).toBudget,
         );
@@ -232,16 +219,12 @@ describe("the envelope budget", () => {
     fc.assert(
       fc.property(plan, (drawn) => {
         const results = budget("envelope", drawn);
-
         for (const [previousAt, result] of results.slice(1).entries()) {
           const at = previousAt + 1;
-
           for (const id of EXPENSES) {
             const left = rowOf(present(results[previousAt]), id).balance;
-
             const carried =
               present(present(drawn.carryover[previousAt]).get(id)) || left > 0 ? left : 0;
-
             expect(rowOf(result, id).balance, `${id} in ${result.month}`).toBe(
               present(present(drawn.budgeted[at]).get(id)) +
                 present(present(drawn.activity[at]).get(id)) +
@@ -261,7 +244,6 @@ describe("the envelope budget", () => {
           ...drawn,
           carryover: withCell(drawn.carryover, at, id, () => false),
         };
-
         const on = { ...drawn, carryover: withCell(drawn.carryover, at, id, () => true) };
         const [without, withIt] = [budget("envelope", off), budget("envelope", on)];
         const left = rowOf(present(without[at]), id).balance;
@@ -281,7 +263,6 @@ describe("the envelope budget", () => {
     fc.assert(
       fc.property(plan, month, money, (drawn, at, x) => {
         const before = budget("envelope", drawn);
-
         const after = budget("envelope", {
           ...drawn,
           otherIncome: drawn.otherIncome.map((value, index) => (index === at ? value + x : value)),
@@ -309,7 +290,6 @@ describe("the envelope budget", () => {
           ...drawn,
           hold: drawn.hold.map((value, index) => (index === at ? x : value)),
         };
-
         const [before, after] = [budget("envelope", withoutHold), budget("envelope", held)];
         const auto = summaryOf(present(before[at])).hold;
         expect(summaryOf(present(after[at])).hold).toBe(x);
@@ -336,7 +316,6 @@ describe("the envelope budget", () => {
             hold: drawn.hold.map(() => 0),
             carryover: withCell(drawn.carryover, at, id, () => false),
           };
-
           const kept = { ...free, carryover: withCell(free.carryover, at, id, () => true) };
           const [before, after] = [budget("envelope", free), budget("envelope", kept)];
           const income = present(present(drawn.activity[at]).get(id));
@@ -361,7 +340,6 @@ describe("the envelope budget", () => {
           for (const result of budget(type, drawn)) {
             const of = (ids: string[], field: "budgeted" | "spent" | "balance") =>
               sum(ids.map((id) => rowOf(result, id)[field]));
-
             for (const [group, ids] of [
               ["spending", EXPENSES],
               ["earning", INCOMES],
@@ -383,7 +361,6 @@ const trackingOf = (result: MonthResult) => {
   if (result.summary.type !== "tracking") {
     throw new Error("Not a tracking month");
   }
-
   return result.summary;
 };
 
@@ -393,10 +370,8 @@ describe("the tracking budget", () => {
       fc.property(plan, (drawn) => {
         for (const [at, result] of budget("tracking", drawn).entries()) {
           const summary = trackingOf(result);
-
           const of = (table: readonly Map<string, number>[], ids: string[]) =>
             sum(ids.map((id) => present(present(table[at]).get(id))));
-
           const income = of(drawn.activity, INCOMES) + present(drawn.otherIncome[at]);
           expect(summary.income).toBe(income);
           expect(summary.spent).toBe(of(drawn.activity, EXPENSES));
@@ -416,7 +391,6 @@ describe("the tracking budget", () => {
     fc.assert(
       fc.property(plan, plan, month, (drawn, other, at) => {
         const still = allOnly(drawn, false);
-
         const mixed: Plan = {
           budgeted: other.budgeted.map((row, index) =>
             index === at ? present(drawn.budgeted[at]) : row,
@@ -430,7 +404,6 @@ describe("the tracking budget", () => {
           carryover: still.carryover,
           hold: other.hold,
         };
-
         expect(budget("tracking", mixed)[at]).toEqual(budget("tracking", still)[at]);
       }),
       settings,
@@ -441,7 +414,6 @@ describe("the tracking budget", () => {
     fc.assert(
       fc.property(plan, (drawn) => {
         const rolling = allOnly(drawn, true);
-
         for (const [at, result] of budget("tracking", rolling).entries()) {
           for (const id of EXPENSES) {
             expect(rowOf(result, id).balance).toBe(
@@ -469,12 +441,10 @@ describe("the tracking budget", () => {
         money,
         (drawn, at, id, x) => {
           const before = budget("tracking", drawn);
-
           const after = budget("tracking", {
             ...drawn,
             budgeted: withCell(drawn.budgeted, at, id, (value) => value + x),
           });
-
           expect(rowOf(present(after[at]), id).balance).toBe(
             rowOf(present(before[at]), id).balance + x,
           );

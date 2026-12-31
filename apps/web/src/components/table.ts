@@ -88,7 +88,6 @@ export const SortHeader = <M, Key extends string>(
   { column, end = false, label, onSort, sort, title }: SortHeaderOptions<M, Key>,
 ) => {
   const active = sort.key === column;
-
   return h.button
     .class(
       cn(

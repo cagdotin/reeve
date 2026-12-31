@@ -24,7 +24,6 @@ describe("adviceNotes", () => {
   });
   it("warns about a kind, an old price and a lower one too long ago", () => {
     const old = store("Gone", 80, "2024-01-01");
-
     expect(adviceNotes({ ...advice, stale: true, older: old }, words, "Oat drink")).toEqual([
       "That is for Oat drink. Open a kind to compare like with like.",
       "Its price is from 2026-10-01: nothing recent to go by.",
@@ -40,7 +39,6 @@ describe("adviceNotes", () => {
 describe("rhythmText", () => {
   it("rounds the days and says today for today", () => {
     const text = rhythmText({ intervalDays: 6.6, lastBought: "2026-10-01" }, "2026-10-04");
-
     expect(text).toBe("You buy it about every 7 days; last 3 days ago.");
     expect(rhythmText({ intervalDays: 7, lastBought: "2026-10-04" }, "2026-10-04")).toContain(
       "last today",

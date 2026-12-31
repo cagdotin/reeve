@@ -28,7 +28,6 @@ export const PaneFrame = Html.component({
   ],
   view: (h) => {
     const { error, saving } = h.reads.pane;
-
     return InSlot(
       h,
       "pane",

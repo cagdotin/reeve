@@ -24,19 +24,16 @@ const taggedNotes = (book: Book) =>
 
 const usage = (book: Book): Map<string, number> => {
   const counts = new Map<string, number>();
-
   for (const { notes } of taggedNotes(book)) {
     for (const tag of extractTags(notes)) {
       counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
   }
-
   return counts;
 };
 
 export const listTags = (book: Book): Tag[] => {
   const counts = usage(book);
-
   return book.db
     .select()
     .from(t.tags)
@@ -47,13 +44,11 @@ export const listTags = (book: Book): Tag[] => {
 
 const tagOf = (book: Book, id: string): Tag => {
   const found = listTags(book).find((tag) => tag.id === id);
-
   return found ?? notFound("tag", id);
 };
 
 const validName = (name: string): string => {
   const trimmed = name.trim();
-
   return /^[^#\s]+$/u.test(trimmed) ? trimmed : invalid("Invalid tag name");
 };
 
@@ -63,7 +58,6 @@ export const createTag = (
 ): Tag => {
   const tag = validName(input.tag);
   const existing = book.db.select().from(t.tags).where(eq(t.tags.tag, tag)).get();
-
   const values = {
     color: input.color === undefined || input.color === null ? null : input.color.trim(),
     description: input.description ?? null,
@@ -71,16 +65,13 @@ export const createTag = (
 
   if (existing !== undefined) {
     book.db.update(t.tags).set(values).where(eq(t.tags.id, existing.id)).run();
-
     return tagOf(book, existing.id);
   }
-
   const id = newId();
   book.db
     .insert(t.tags)
     .values({ id, tag, ...values })
     .run();
-
   return tagOf(book, id);
 };
 
@@ -95,36 +86,27 @@ export const updateTag = (
   },
 ): Tag => {
   const existing = tagOf(book, input.id);
-
   if (input.tag !== undefined) {
     const name = validName(input.tag);
-
     if (name !== existing.tag) {
       const taken = book.db.select().from(t.tags).where(eq(t.tags.tag, name)).get();
-
       if (taken !== undefined) {
         invalid("A tag with that name already exists");
       }
-
       book.db.update(t.tags).set({ tag: name }).where(eq(t.tags.id, input.id)).run();
       const update = book.client.prepare("UPDATE transactions SET notes = ? WHERE id = ?");
-
       for (const { id, notes } of taggedNotes(book)) {
         const renamed = renameTagInNotes(notes, existing.tag, name);
-
         if (renamed !== notes) {
           update.run(renamed, id);
         }
       }
     }
   }
-
   const { color, description, hidden } = input;
-
   if (color !== undefined || description !== undefined || hidden !== undefined) {
     book.db.update(t.tags).set({ color, description, hidden }).where(eq(t.tags.id, input.id)).run();
   }
-
   return tagOf(book, input.id);
 };
 
@@ -135,7 +117,6 @@ export const deleteTags = (book: Book, ids: readonly string[]) => {
       .where(inArray(t.tags.id, [...ids]))
       .run();
   }
-
   return { deleted: [...ids] };
 };
 
@@ -154,6 +135,5 @@ export const discoverTags = (book: Book): Tag[] => {
       known.add(tag);
     }
   }
-
   return listTags(book);
 };

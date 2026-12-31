@@ -32,7 +32,6 @@ export const NetWorthBody = Html.component({
   view: (h) => {
     const { book } = h.reads;
     const { settings, target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,

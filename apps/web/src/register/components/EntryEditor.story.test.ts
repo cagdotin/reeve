@@ -31,7 +31,6 @@ const sources = {
 
 const editing = Effect.fnUntraced(function* editing(edited: typeof row | null) {
   const story = yield* Story.make(EntryEditor, { ...sources, row: edited });
-
   return story.shared(Pane, pane);
 });
 
@@ -43,7 +42,6 @@ describe("the entry editor", () => {
   it.effect("writes a new transaction as the named account sees it", () =>
     Effect.gen(function* creates() {
       const story = yield* editing(null);
-
       story
         .send(typed({ date: "2026-11-02", account: "card", counterpart: "food" }))
         .send(typed({ payment: "12.34", payee: " Kiosk " }))
@@ -71,14 +69,12 @@ describe("the entry editor", () => {
   it.effect("tells the pane why it will not save, and writes nothing", () =>
     Effect.gen(function* refuses() {
       const story = yield* editing(null);
-
       story
         .send(EntryEditorMessage.SubmittedEntry())
         .sent(Pane, refused("Choose the account"))
         .send(typed({ account: "Card", payment: "lots" }))
         .send(EntryEditorMessage.SubmittedEntry())
         .sent(Pane, refused("The amount is not a number"));
-
       assert.strictEqual(story.model.draft.payment, "lots");
     }),
   );
@@ -86,7 +82,6 @@ describe("the entry editor", () => {
   it.effect("keeps the account a transaction is seen from", () =>
     Effect.gen(function* updates() {
       const story = yield* editing(row);
-
       story
         .send(typed({ counterpart: "Transfer: Card" }))
         .send(EntryEditorMessage.SubmittedEntry())
@@ -114,7 +109,6 @@ describe("the entry editor", () => {
   it.effect("starts a rule from the payee and category typed, not the ones saved", () =>
     Effect.gen(function* writesRule() {
       const story = yield* editing(row);
-
       story
         .send(typed({ payee: "billa", counterpart: "Food" }))
         .send(EntryEditorMessage.RequestedNewRule())
@@ -133,7 +127,6 @@ describe("the entry editor", () => {
   it.effect("leaves deleting to the page", () =>
     Effect.gen(function* deletes() {
       const story = yield* editing(row);
-
       story.send(EntryEditorMessage.ClickedDelete()).emitted(EntryEditorEvents.RequestedDelete());
     }),
   );

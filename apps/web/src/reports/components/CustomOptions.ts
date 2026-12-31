@@ -37,7 +37,6 @@ export const CustomOptions = <M>(
   { onChange, onMode, settings }: CustomOptionsProps<M>,
 ) => {
   const sorts = settings.mode === "total" && graphOf(settings) !== "AreaGraph";
-
   return h.div.class("grid content-start gap-3 rounded-xl border p-3").children(
     row(
       h,
@@ -99,7 +98,6 @@ export const CustomOptions = <M>(
     h.div.class("grid gap-2 border-t pt-3").children(
       TOGGLES.map(({ key, label }) => {
         const disabled = isIdle(settings, key);
-
         return h.label
           .key(key)
           .class(cn("flex items-center gap-2 text-sm", disabled && "opacity-50"))

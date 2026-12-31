@@ -36,7 +36,6 @@ const checkAmount = (value: number, what: string) => {
 
 const checkTotal = (total: number) => {
   checkAmount(total, "The total");
-
   if (total === 0) {
     invalid("A receipt's total can't be zero: enter what was paid");
   }
@@ -56,14 +55,11 @@ const storeOf = (
 ): string | null | undefined => {
   if (input.payeeId !== undefined && input.payeeId !== null) {
     checkPayee(db, input.payeeId);
-
     return input.payeeId;
   }
-
   if (input.payee !== undefined) {
     return payeeIdFor(db, input.payee);
   }
-
   return input.payeeId === null ? null : undefined;
 };
 
@@ -71,33 +67,24 @@ const lineAmounts = (input: ReceiptLineInput, label: string) => {
   if (input.text.trim() === "") {
     invalid(`${label} needs its text`);
   }
-
   const quantity = input.quantity ?? 1;
-
   if (!Number.isFinite(quantity)) {
     invalid(`${label}: quantity is a number`);
   }
-
   const unit = input.unit ?? null;
-
   if (unit !== null && !isUnit(unit)) {
     invalid(`${label}: unknown unit ${unit}`);
   }
-
   const unitPrice = input.unitPrice ?? null;
-
   if (unitPrice !== null && !Number.isFinite(unitPrice)) {
     invalid(`${label}: unitPrice is a number`);
   }
-
   const lineTotal =
     input.lineTotal ??
     (unitPrice === null
       ? invalid(`${label} "${input.text}" needs lineTotal or unitPrice`)
       : lineAmount(quantity, unitPrice));
-
   checkAmount(lineTotal, `${label}'s total`);
-
   return { quantity, unit, unitPrice, lineTotal };
 };
 
@@ -108,20 +95,16 @@ const lineProduct = (
   code: string | null,
 ) => {
   const packSize = input.packSize ?? null;
-
   if (input.productId === undefined) {
     const match = aliasMatch(db, payeeId, input.text, code);
-
     return {
       productId: match?.productId ?? null,
       packSize: packSize ?? match?.packSize ?? null,
     };
   }
-
   if (input.productId !== null) {
     checkProduct(db, input.productId);
   }
-
   return { productId: input.productId, packSize };
 };
 
@@ -134,17 +117,13 @@ const lineValues = (
   const amounts = lineAmounts(input, label);
   const code = blankToNull(input.code);
   const { productId, packSize } = lineProduct(db, payeeId, input, code);
-
   if (packSize !== null && !(packSize > 0)) {
     invalid(`${label}: packSize is more than zero`);
   }
-
   if (input.itemCategoryId !== undefined && input.itemCategoryId !== null) {
     itemCategoryRow(db, input.itemCategoryId);
   }
-
   checkBudgetCategory(db, input.budgetCategoryId);
-
   return {
     text: input.text,
     code,
@@ -184,11 +163,9 @@ const insertLines = (
   const { db } = book;
   const receipt = receiptRow(book, receiptId);
   const existing = lineIds(db, receiptId);
-
   if (before !== null && !existing.includes(before)) {
     notFound("receipt line", before);
   }
-
   const added = lines.map((line, index) => {
     const id = newId();
     db.insert(r.receiptLines)
@@ -199,7 +176,6 @@ const insertLines = (
         ...lineValues(db, receipt.payeeId, line, `Line ${existing.length + index + 1}`),
       })
       .run();
-
     return id;
   });
 
@@ -221,9 +197,7 @@ const insertAdjustment = (
   if (!ADJUSTMENT_KINDS.has(input.kind)) {
     invalid(`Unknown adjustment kind ${input.kind}`);
   }
-
   checkAmount(input.amount, "An adjustment");
-
   const position =
     (db
       .select({ max: sql<number | null>`max(${r.receiptAdjustments.position})` })
@@ -245,7 +219,6 @@ const insertAdjustment = (
 
 const createResult = (book: Book, id: string, created: boolean) => {
   const receipt = getReceipt(book, id);
-
   return {
     receipt,
     created,
@@ -256,19 +229,16 @@ const createResult = (book: Book, id: string, created: boolean) => {
 export const createReceipt = (book: Book, input: ReceiptInput) => {
   const { db } = book;
   const externalId = blankToNull(input.externalId);
-
   if (externalId !== null) {
     const existing = db
       .select({ id: r.receipts.id })
       .from(r.receipts)
       .where(eq(r.receipts.externalId, externalId))
       .get();
-
     if (existing !== undefined) {
       return createResult(book, existing.id, false);
     }
   }
-
   checkTotal(input.total);
   const id = newId();
   db.insert(r.receipts)
@@ -284,16 +254,13 @@ export const createReceipt = (book: Book, input: ReceiptInput) => {
     })
     .run();
   insertLines(book, id, input.lines ?? []);
-
   for (const adjustment of input.adjustments ?? []) {
     insertAdjustment(db, id, adjustment);
   }
-
   for (const payment of input.payments ?? []) {
     const link = { receipt: id, transaction: payment.transactionId };
     linkPayment(book, payment.amount === undefined ? link : { ...link, amount: payment.amount });
   }
-
   return createResult(book, id, true);
 };
 
@@ -306,43 +273,33 @@ export const importReceipts = (
   input: { readonly path?: string; readonly content?: string },
 ) => {
   let text: string;
-
   if (input.path !== undefined) {
     if (input.content !== undefined) {
       invalid("Give a path or content, not both");
     }
-
     const path = nodePath.resolve(input.path);
-
     if (!existsSync(path)) {
       invalid(`${path} does not exist`);
     }
-
     text = readFileSync(path, "utf-8");
   } else if (input.content === undefined) {
     return invalid("Give a path or content");
   } else {
     text = input.content;
   }
-
   let parsed: unknown;
-
   try {
     parsed = JSON.parse(text);
   } catch (error) {
     return invalid(`Not JSON: ${error instanceof Error ? error.message : String(error)}`);
   }
-
   let decoded: ReceiptInput | readonly ReceiptInput[];
-
   try {
     decoded = decodeReceipts(parsed);
   } catch (error) {
     return invalid(`Not a receipt: ${error instanceof Error ? error.message : String(error)}`);
   }
-
   const list = "total" in decoded ? [decoded] : decoded;
-
   return list.map((receipt) => createReceipt(book, receipt));
 };
 
@@ -363,50 +320,39 @@ export const updateReceipt = (
   receiptRow(book, input.id);
   const change: Partial<typeof r.receipts.$inferInsert> = {};
   const store = storeOf(db, input);
-
   if (store !== undefined) {
     change.payeeId = store;
   }
-
   if (input.date !== undefined) {
     change.date = dayToInt(input.date);
   }
-
   if (input.time !== undefined) {
     change.time = blankToNull(input.time);
   }
-
   if (input.total !== undefined) {
     checkTotal(input.total);
     change.total = input.total;
   }
-
   if (input.notes !== undefined) {
     change.notes = blankToNull(input.notes);
   }
-
   if (input.externalId !== undefined) {
     const externalId = blankToNull(input.externalId);
-
     if (externalId !== null) {
       const other = db
         .select({ id: r.receipts.id })
         .from(r.receipts)
         .where(eq(r.receipts.externalId, externalId))
         .get();
-
       if (other !== undefined && other.id !== input.id) {
         invalid(`Receipt ${other.id} already has externalId ${externalId}`);
       }
     }
-
     change.externalId = externalId;
   }
-
   if (Object.keys(change).length > 0) {
     db.update(r.receipts).set(change).where(eq(r.receipts.id, input.id)).run();
   }
-
   return getReceipt(book, input.id);
 };
 
@@ -414,7 +360,6 @@ export const deleteReceipt = (book: Book, id: string) => {
   receiptRow(book, id);
   book.db.delete(r.receipts).where(eq(r.receipts.id, id)).run();
   trashReceiptFolder(book, id);
-
   return { deleted: id };
 };
 
@@ -427,7 +372,6 @@ export const addLines = (
   },
 ) => {
   insertLines(book, input.receipt, input.lines, input.before ?? null);
-
   return getReceipt(book, input.receipt);
 };
 
@@ -442,13 +386,10 @@ export const updateLine = (
   const { db } = book;
   const row = lineRow(db, input.id);
   const receipt = receiptRow(book, row.receiptId);
-
   const repriced =
     input.lineTotal === undefined &&
     (input.quantity !== undefined || input.unitPrice !== undefined);
-
   const unitPrice = input.unitPrice === undefined ? row.unitPrice : input.unitPrice;
-
   const kept: ReceiptLineInput = {
     text: input.text ?? row.text,
     code: input.code === undefined ? row.code : input.code,
@@ -472,7 +413,6 @@ export const updateLine = (
     .set(lineValues(db, receipt.payeeId, merged, `Line ${row.position}`))
     .where(eq(r.receiptLines.id, row.id))
     .run();
-
   return getReceipt(book, row.receiptId);
 };
 
@@ -482,7 +422,6 @@ export const deleteLines = (
 ) => {
   const { db } = book;
   receiptRow(book, input.receipt);
-
   for (const id of input.ids) {
     if (lineRow(db, id).receiptId !== input.receipt) {
       invalid(`Line ${id} is not on receipt ${input.receipt}`);
@@ -494,9 +433,7 @@ export const deleteLines = (
       .where(inArray(r.receiptLines.id, [...input.ids]))
       .run();
   }
-
   renumberLines(db, lineIds(db, input.receipt));
-
   return getReceipt(book, input.receipt);
 };
 
@@ -507,15 +444,12 @@ export const reorderLines = (
   const { db } = book;
   receiptRow(book, input.receipt);
   const existing = lineIds(db, input.receipt);
-
   for (const id of input.ids) {
     if (!existing.includes(id)) {
       invalid(`Line ${id} is not on receipt ${input.receipt}`);
     }
   }
-
   renumberLines(db, [...new Set([...input.ids, ...existing])]);
-
   return getReceipt(book, input.receipt);
 };
 
@@ -530,7 +464,6 @@ export const addAdjustment = (
 ) => {
   receiptRow(book, input.receipt);
   insertAdjustment(book.db, input.receipt, input);
-
   return getReceipt(book, input.receipt);
 };
 
@@ -550,12 +483,10 @@ export const updateAdjustment = (
   const { db } = book;
   const row = adjustmentRow(db, input.id);
   const change: Partial<typeof r.receiptAdjustments.$inferInsert> = {};
-
   if (input.kind !== undefined) {
     if (!ADJUSTMENT_KINDS.has(input.kind)) {
       invalid(`Unknown adjustment kind ${input.kind}`);
     }
-
     change.kind = input.kind;
   }
 
@@ -563,21 +494,17 @@ export const updateAdjustment = (
     checkAmount(input.amount, "An adjustment");
     change.amount = input.amount;
   }
-
   if (input.description !== undefined) {
     change.description = blankToNull(input.description);
   }
-
   if (Object.keys(change).length > 0) {
     db.update(r.receiptAdjustments).set(change).where(eq(r.receiptAdjustments.id, row.id)).run();
   }
-
   return getReceipt(book, row.receiptId);
 };
 
 export const deleteAdjustment = (book: Book, id: string) => {
   const row = adjustmentRow(book.db, id);
   book.db.delete(r.receiptAdjustments).where(eq(r.receiptAdjustments.id, id)).run();
-
   return getReceipt(book, row.receiptId);
 };

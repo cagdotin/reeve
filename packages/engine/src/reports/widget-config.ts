@@ -92,11 +92,9 @@ export const frozenContent = (type: string, value: Schema.Json | undefined): boo
   if (FEATURES.purchases) {
     return false;
   }
-
   if (/purchase|receipt|product|item[-_ ]?(?:spending|report|price|category)/iu.test(type)) {
     return true;
   }
-
   if (Predicate.isString(value)) {
     try {
       return frozenContent("", parseJson(value));
@@ -104,11 +102,9 @@ export const frozenContent = (type: string, value: Schema.Json | undefined): boo
       return false;
     }
   }
-
   if (isJsonList(value)) {
     return value.some((entry) => frozenContent("", entry));
   }
-
   return Object.entries(recordOf(value)).some(
     ([key, entry]) =>
       PURCHASE_KEY.test(key) ||
@@ -126,18 +122,14 @@ export const validateAccountScope = (book: Book, scope: NamedAccounts): void => 
   if (scope.mode !== "selected") {
     return;
   }
-
   const ids = scope.ids ?? [];
-
   if (new Set(ids).size !== ids.length) {
     invalid("Account scope must contain distinct account ids");
   }
-
   for (const id of ids) {
     const account =
       book.db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ??
       notFound("account", id);
-
     if (account.type !== "asset" && account.type !== "liability") {
       invalid("Scope requires asset or liability accounts");
     }
@@ -173,7 +165,6 @@ const validateAmount = ({ op, value }: StoredCondition) => {
 
 const validateCondition = (condition: StoredCondition) => {
   const { field, op, value } = condition;
-
   if (op === "onBudget" || op === "offBudget") {
     if (field !== "account") {
       invalid("Budget membership filters require the account field");
@@ -201,18 +192,15 @@ const validateConditions = (value: Schema.Json): void => {
     for (const entry of value) {
       validateConditions(entry);
     }
-
     return;
   }
 
   for (const [key, child] of Object.entries(recordOf(value))) {
     if ((key === "conditions" || key === "divisorConditions") && isJsonList(child)) {
       const conditions = checked(() => decodeConditions(child, STRICT));
-
       for (const condition of conditions) {
         validateCondition(condition);
       }
-
       whereOf(conditions, "and");
     } else {
       validateConditions(child);
@@ -244,12 +232,10 @@ const validateMonteCarlo = (book: Book, { pots }: MonteCarloSettings) => {
 
 const validateCrossoverNames = (book: Book, settings: CrossoverSettings) => {
   validateAccountScope(book, { mode: "selected", ids: settings.incomeAccountIds ?? [] });
-
   for (const id of settings.expenseCategoryIds ?? []) {
     const category =
       book.db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ??
       notFound("category", id);
-
     if (category.type !== "expense") {
       invalid("Crossover expense categories must be expense accounts");
     }
@@ -258,11 +244,9 @@ const validateCrossoverNames = (book: Book, settings: CrossoverSettings) => {
 
 const validateCrossoverRates = (settings: CrossoverSettings) => {
   const { safeWithdrawalRate: rate, expenseAdjustmentFactor: factor } = settings;
-
   if (rate !== undefined && (rate <= 0 || rate > 1)) {
     invalid("Withdrawal rate must be greater than zero and at most one");
   }
-
   if (factor !== undefined && factor < 0) {
     invalid("Expense adjustment cannot be negative");
   }
@@ -270,7 +254,6 @@ const validateCrossoverRates = (settings: CrossoverSettings) => {
 
 const validateDates = (settings: Schema.JsonObject) => {
   const frame = recordOf(settings.timeFrame);
-
   const spans = [
     [frame.start, frame.end],
     [settings.startDate, settings.endDate],
@@ -317,14 +300,11 @@ export const validateDefinition = (book: Book, draft: DraftDefinition): SavedRep
   const definition = parseDefinition(draft);
   validateAccountScope(book, definition.scope.accounts);
   validateConditions(definition.settings);
-
   if (definition.scope.accounts.mode !== "all" && !followsScope(definition)) {
     invalid("This report does not follow accounts, so it cannot have an account scope");
   }
-
   validateNames(book, definition);
   validateDates(recordOf(definition.settings));
-
   if (
     definition.type === "custom" &&
     definition.settings.groupBy === "Tag" &&
@@ -332,11 +312,9 @@ export const validateDefinition = (book: Book, draft: DraftDefinition): SavedRep
   ) {
     invalid("Budgeted reports cannot be split by tags.");
   }
-
   if (definition.type === "crossover") {
     validateCrossoverRates(definition.settings);
   }
-
   return definition;
 };
 
@@ -400,7 +378,6 @@ const decodeConfig = (type: string, value: Schema.Json): WidgetConfig => {
   if (isReportCard(type)) {
     return checked(() => decodeReportConfig(value, STRICT));
   }
-
   return isLocalWidget(type)
     ? checked(() => decodeLocalConfig[type](value, STRICT))
     : invalid("Unsupported widget type");
@@ -409,7 +386,6 @@ const decodeConfig = (type: string, value: Schema.Json): WidgetConfig => {
 export const validateConfig = (book: Book, type: string, value: Schema.Json): WidgetConfig => {
   const reportType = reportTypeOf(type);
   const config = decodeConfig(type, value);
-
   if (
     config.presentation.fontSize !== undefined &&
     type !== "summary-card" &&
@@ -422,27 +398,22 @@ export const validateConfig = (book: Book, type: string, value: Schema.Json): Wi
     if (reportType === undefined || !SCOPED_REPORTS.has(reportType)) {
       invalid("Only a report that follows accounts can have a fixed account scope");
     }
-
     validateAccountScope(book, config.scope.accounts.value);
   }
-
   return config;
 };
 
 const contentOf = (content: string): Schema.JsonObject => {
   const { fontSize: _fontSize, ...rest } = recordOf(parseJson(content));
-
   return rest;
 };
 
 export const legacySettings = (type: ReportType, meta: Schema.JsonObject) => {
   const { name: _name, fontSize: _fontSize, ...fields } = meta;
-
   const settings =
     type === "summary" && Predicate.isString(fields.content)
       ? { ...fields, content: contentOf(fields.content) }
       : fields;
-
   return Schema.decodeUnknownSync(reportSettings[type])(settings, { onExcessProperty: "ignore" });
 };
 
@@ -450,19 +421,15 @@ export const same = (left: Schema.Json | undefined, right: Schema.Json | undefin
   if (Object.is(left, right)) {
     return true;
   }
-
   if (isJsonList(left) && isJsonList(right)) {
     return left.length === right.length && left.every((v, i) => same(v, right[i]));
   }
-
   if (isJsonObject(left) && isJsonObject(right)) {
     const entries = Object.entries(left);
-
     return (
       entries.length === Object.keys(right).length &&
       entries.every(([key, value]) => Object.hasOwn(right, key) && same(value, right[key]))
     );
   }
-
   return false;
 };

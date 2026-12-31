@@ -35,7 +35,6 @@ type Template = (context: RuleTransaction) => string;
 
 const validDate = (value: string): string | null => {
   const parsed = parseDate(value);
-
   return dateFns.isValid(parsed) ? formatDate(parsed, "yyyy-MM-dd") : null;
 };
 
@@ -47,15 +46,12 @@ const compiledTemplate = (options: ActionOptions | null | undefined): Template |
   if (options?.template === undefined || options.template === "") {
     return undefined;
   }
-
   const template: Template = templates.compile(options.template, { noEscape: true });
-
   try {
     template({});
   } catch {
     assert(false, "invalid-template", "Invalid Handlebars template");
   }
-
   return template;
 };
 
@@ -69,27 +65,21 @@ const targetOf = (op: ActionOp, field: string | null): ActionTarget => {
     case "set": {
       const type = field === null ? undefined : fieldType(field);
       assert(type !== undefined, "internal", `Invalid field for action: ${field}`);
-
       return { field, type };
     }
-
     case "set-split-amount": {
       return { field: null, type: "number" };
     }
-
     case "link-schedule": {
       return { field: null, type: "id" };
     }
-
     case "prepend-notes":
     case "append-notes": {
       return { field: "notes", type: "id" };
     }
-
     case "delete-transaction": {
       return { field: null, type: null };
     }
-
     default: {
       return op satisfies never;
     }
@@ -99,20 +89,16 @@ const targetOf = (op: ActionOp, field: string | null): ActionTarget => {
 const templatedValue = (type: FieldType | null, text: string): RuleValue => {
   if (type === "number") {
     const number = leadingNumber(text);
-
     return Number.isNaN(number) ? 0 : number;
   }
-
   if (type === "date") {
     return validDate(text) ?? "9999-12-31";
   }
-
   return type === "boolean" ? text === "true" : text;
 };
 
 const errorsOf = (object: RuleTransaction): string[] => {
   object._ruleErrors ??= [];
-
   return object._ruleErrors;
 };
 
@@ -132,11 +118,9 @@ export class Action {
     assert(isActionOp(op), "internal", `Invalid action operation: ${op}`);
     const target = targetOf(op, field);
     this.template = op === "set" ? compiledTemplate(options) : undefined;
-
     if (field === "account") {
       assert(!isBlank(value), "no-null", `Field cannot be empty: ${field}`);
     }
-
     this.op = op;
     this.field = target.field;
     this.type = target.type;
@@ -151,17 +135,14 @@ export class Action {
         this.set(object, defined(this.field));
         break;
       }
-
       case "set-split-amount": {
         this.setSplitAmount(object);
         break;
       }
-
       case "link-schedule": {
         setField(object, "schedule", this.value);
         break;
       }
-
       case "prepend-notes": {
         setField(
           object,
@@ -170,7 +151,6 @@ export class Action {
         );
         break;
       }
-
       case "append-notes": {
         setField(
           object,
@@ -179,12 +159,10 @@ export class Action {
         );
         break;
       }
-
       case "delete-transaction": {
         object.tombstone = 1;
         break;
       }
-
       default: {
         this.op satisfies never;
       }
@@ -193,7 +171,6 @@ export class Action {
 
   private set(object: RuleTransaction, field: string) {
     const formula = this.options?.formula ?? "";
-
     if (formula !== "") {
       this.setFromFormula(object, field, formula);
     } else if (this.template === undefined) {
@@ -202,7 +179,6 @@ export class Action {
       const text = this.template({ ...object, today: currentDay() });
       setField(object, field, templatedValue(this.type, text));
     }
-
     if (field === "payee_name") {
       object.payee = "new";
     }
@@ -214,17 +190,14 @@ export class Action {
     } else if (this.options?.method === "formula") {
       const errors = errorsOf(object);
       const formula = this.options.formula ?? "";
-
       if (formula === "") {
         errors.push("Formula method selected but no formula specified");
-
         return;
       }
 
       try {
         const result = executeFormula(formula, object);
         const number = numberOf(result);
-
         if (Number.isNaN(number)) {
           errors.push(
             `Formula for split amount must produce a numeric value. Got: ${JSON.stringify(result)}`,
@@ -240,13 +213,10 @@ export class Action {
 
   private setFromFormula(object: RuleTransaction, field: string, formula: string) {
     const errors = errorsOf(object);
-
     try {
       const result = executeFormula(formula, object);
-
       if (this.type === "number") {
         const number = numberOf(result);
-
         if (Number.isNaN(number)) {
           errors.push(
             `Formula for "${field}" must produce a numeric value. Got: ${JSON.stringify(result)}`,
@@ -256,7 +226,6 @@ export class Action {
         }
       } else if (this.type === "date") {
         const day = validDate(String(result));
-
         if (day === null) {
           errors.push(
             `Formula for "${field}" must produce a valid date. Got: ${JSON.stringify(result)}`,
@@ -278,7 +247,6 @@ export class Action {
 
   serialize() {
     const data = { op: this.op, field: this.field, value: this.value, type: this.type };
-
     return this.options === null || this.options === undefined
       ? data
       : { ...data, options: this.options };

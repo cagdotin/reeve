@@ -94,7 +94,6 @@ const Row = UnassignedDefinition.fragment(
   (h, { key, line, lines: count, total }: LineGroup<UnassignedLine>) => {
     const { book } = h.reads;
     const { code, id, payee, payeeId, receiptId, suggestions, text } = line;
-
     return TableRow(h, {
       key,
       class: "min-h-9 flex-wrap gap-y-1 py-1",
@@ -183,7 +182,6 @@ export const UnassignedLines = UnassignedDefinition.make({
     const shown = lines.filter((line) => matchesLine(line, query));
     const groups = groupLines(shown);
     const loaded = isLoaded(result);
-
     return h.div.class("contents").children(
       FilterBar(h, {
         testId: "unassigned-filters",

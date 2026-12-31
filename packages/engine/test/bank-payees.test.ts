@@ -28,14 +28,11 @@ describe("what changes between purchases", () => {
   ])("%s gives %s", (text, payee) => {
     expect(withoutNoise(text)).toBe(payee);
   });
-
   it("keeps the text when nothing but noise would be left", () => {
     expect(withoutNoise("12.10. 14:22 4711")).toBe("12.10. 14:22 4711");
   });
-
   it("gives every purchase at one shop the same payee", () => {
     const bank = { name: "Erste Bank", country: "AT" };
-
     const payees = new Set(
       [
         "TABAK TRAFIK 2362  K2   03.11. 09:45",
@@ -43,7 +40,6 @@ describe("what changes between purchases", () => {
         "TABAK TRAFIK 2362  K2   05.10. 11:26",
       ].map((line) => payeeFromText(line, bank)),
     );
-
     expect([...payees]).toEqual(["TABAK TRAFIK"]);
   });
 });

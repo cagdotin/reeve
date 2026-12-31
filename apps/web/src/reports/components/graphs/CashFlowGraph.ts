@@ -25,7 +25,6 @@ const barWidth = (count: number, compact: boolean) => {
   if (compact) {
     return COMPACT_BAR;
   }
-
   return count > MANY ? undefined : BAR;
 };
 
@@ -33,7 +32,6 @@ export const CashFlowGraph = <M>(h: Html.H<M>, options: CashFlowGraphOptions) =>
   const { book, busy, compact = false, report, showBalance = true } = options;
   const { points } = report;
   const labels = points.map(({ date }) => intervalLabel(date));
-
   const bar = {
     kind: "bar",
     stack: "flow",

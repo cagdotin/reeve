@@ -13,7 +13,6 @@ const standingOf = (rate: number): Standing => {
   if (rate >= GOOD) {
     return "good";
   }
-
   return rate >= DOUBTFUL ? "doubtful" : "poor";
 };
 
@@ -25,7 +24,6 @@ type Lasting = Pick<
 export const outcomeText = (report: Lasting, startAge: number) => {
   const { horizonYears, medianDepletionYear, simulationCount, successRate } = report;
   const success = `${tenths(successRate * 100)}%`;
-
   return {
     success,
     standing: standingOf(successRate),
@@ -49,7 +47,6 @@ export const depletionText = (report: Depleted, startAge: number) => {
   const { depletionHistogram, simulationCount } = report;
   const failed = depletionHistogram.reduce((sum, { count }) => sum + count, 0);
   const ageOf = (year: number | null) => startAge + (year ?? 1) - 1;
-
   return failed === 0
     ? null
     : {

@@ -57,20 +57,16 @@ const cycleYears = (interval: number) => Math.min(CYCLE_YEARS * interval, MOST_C
 
 export const perYear = (config: RecurConfig): number => {
   const interval = Math.max(1, config.interval ?? 1);
-
   if (config.frequency === "daily") {
     return 365 / interval;
   }
-
   if (config.frequency === "weekly") {
     return 52 / interval;
   }
-
   const { endMode: _mode, endOccurrences: _count, endDate: _end, ...open } = config;
   const years = cycleYears(interval);
   const end = dayOf(addMonths(parseDay(config.start), years * 12));
   const dates = getOccurrencesBetween({ op: "is", value: open }, config.start, end);
-
   return new Set(dates).size / years;
 };
 
@@ -109,23 +105,17 @@ type Line = ReturnType<typeof linesSince>[number];
 
 const stretchedBack = (date: RecurConfig, since: string): RecurConfig => {
   const { endMode: _mode, endOccurrences: _count, endDate: _end, ...open } = date;
-
   if (date.start <= since) {
     return open;
   }
-
   const interval = Math.max(1, date.interval ?? 1);
   const span = daysBetween(since, date.start);
-
   if (date.frequency === "daily" || date.frequency === "weekly") {
     const step = (date.frequency === "weekly" ? 7 : 1) * interval;
-
     return { ...open, start: addDays(date.start, -Math.ceil(span / step) * step) };
   }
-
   const step = (date.frequency === "yearly" ? 12 : 1) * interval;
   const months = Math.ceil(span / 28 / step) * step;
-
   return { ...open, start: dayOf(addMonths(parseDay(date.start), -months)) };
 };
 
@@ -133,11 +123,9 @@ const pastDates = (date: DateValue, since: string, today: string) => {
   if (isRecurrence(date)) {
     return getOccurrencesBetween({ op: "is", value: stretchedBack(date, since) }, since, today);
   }
-
   if (date >= since && date < today) {
     return [date];
   }
-
   return [];
 };
 
@@ -149,7 +137,6 @@ const chargesOf = (
   const inAccount = linked.filter(
     (line) => schedule.accountId === null || line.account === schedule.accountId,
   );
-
   return [
     ...inAccount.map((line) => ({ line, linked: true })),
     ...matched.map((line) => ({ line, linked: false })),
@@ -176,13 +163,10 @@ const matchedLines = (
   if (expected === 0) {
     return [];
   }
-
   const taken = new Set<string>();
-
   for (const date of dates) {
     const low = addDays(date, -NEAR_DAYS);
     const high = addDays(date, NEAR_DAYS);
-
     const [nearest] = lines
       .filter(
         (line) =>
@@ -197,12 +181,10 @@ const matchedLines = (
             Math.abs(dayToInt(b.date) - dayToInt(date)) ||
           Math.abs(a.amount - expected) - Math.abs(b.amount - expected),
       );
-
     if (nearest !== undefined) {
       taken.add(nearest.id);
     }
   }
-
   return lines.filter((line) => taken.has(line.id));
 };
 
@@ -210,19 +192,14 @@ const asExpected = (schedule: LoadedSchedule, amount: number) => {
   if (schedule.amount === null) {
     return true;
   }
-
   const { op, value } = schedule.amount;
-
   if (!Predicate.isNumber(value)) {
     const [low, high] = sortNumbers(value.num1, value.num2);
-
     return op === "isbetween" && amount >= low && amount <= high;
   }
-
   if (op === "isapprox") {
     return Math.abs(amount - value) <= getApproxNumberThreshold(value);
   }
-
   return op === "is" && amount === value;
 };
 
@@ -232,27 +209,21 @@ const driftOf = (
   charges: readonly ScheduleActivity["charges"][number][],
 ): ScheduleActivity["drift"] => {
   const latest = charges.at(-1);
-
   if (latest === undefined || asExpected(schedule, latest.amount)) {
     return null;
   }
-
   const change = latestPriceChange([
     { date: "", amount: Math.abs(expected) },
     ...charges.map((each) => ({ date: each.date, amount: Math.abs(each.amount) })),
   ]);
-
   if (change !== null) {
     return { actual: Math.sign(expected) * change.to, since: change.date };
   }
-
   if (schedule.amount?.op === "is") {
     return null;
   }
-
   const run = charges.slice(-VARYING_RUN);
   const side = Math.sign(latest.amount - expected);
-
   if (
     run.length < VARYING_RUN ||
     !run.every(
@@ -261,9 +232,7 @@ const driftOf = (
   ) {
     return null;
   }
-
   const actual = Math.round(run.reduce((sum, each) => sum + each.amount, 0) / run.length);
-
   return { actual, since: defined(run[0]).date };
 };
 
@@ -277,17 +246,14 @@ const quietOf = (
   if (!isRecurrence(schedule.date) || schedule.row.completed) {
     return null;
   }
-
   const { start } = schedule.date;
   const lastCharge = charges.at(-1)?.date ?? null;
-
   const unpaid = dates.filter(
     (date) =>
       date >= start &&
       (endsOn === null || date <= endsOn) &&
       (lastCharge === null || addDays(lastCharge, NEAR_DAYS) < date),
   );
-
   return unpaid.length >= QUIET_DATES && daysBetween(defined(unpaid[0]), today) >= QUIET_MIN_DAYS
     ? { dates: unpaid.length, lastCharge }
     : null;
@@ -297,15 +263,12 @@ const endOf = (date: DateValue): string | null => {
   if (!isRecurrence(date)) {
     return null;
   }
-
   if (date.endMode === "on_date") {
     return date.endDate ?? null;
   }
-
   if (date.endMode !== "after_n_occurrences") {
     return null;
   }
-
   return (
     getScheduleDates(
       { ...date, weekendSolveMode: date.weekendSolveMode ?? "after" },
@@ -318,9 +281,7 @@ const openDates = (schedule: LoadedSchedule, status: ScheduleStatus, end: string
   if (schedule.row.completed || schedule.nextDate === null || schedule.date === null) {
     return [];
   }
-
   const dates = [schedule.nextDate];
-
   for (const day of getOccurrencesBetween(
     { op: "is", value: schedule.date },
     schedule.nextDate,
@@ -330,7 +291,6 @@ const openDates = (schedule: LoadedSchedule, status: ScheduleStatus, end: string
       dates.push(day);
     }
   }
-
   return (status === "paid" ? dates.slice(1) : dates).filter((day) => day <= end);
 };
 
@@ -338,10 +298,8 @@ const stillRuns = (schedule: LoadedSchedule, status: ScheduleStatus, today: stri
   if (schedule.row.completed || schedule.nextDate === null || schedule.date === null) {
     return false;
   }
-
   const yesterday = addDays(today, -1);
   const after = status === "paid" && schedule.nextDate > yesterday ? schedule.nextDate : yesterday;
-
   return getNextDateAfter({ op: "is", value: schedule.date }, after) !== null;
 };
 
@@ -354,28 +312,22 @@ export const scheduleActivity = (
   const yearEnd = addDays(dayOf(addMonths(parseDay(`${monthOf(today)}-01`), FUTURE_MONTHS)), -1);
   const since = dayOf(addMonths(parseDay(today), -LOOKBACK_MONTHS));
   const upcoming = input.upcomingLength ?? DEFAULT_UPCOMING_SCHEDULE_DAYS;
-
   const closed = new Set(
     Ids.all(book.client.prepare("SELECT id FROM accounts WHERE closed = 1")).map((row) => row.id),
   );
-
   const everySchedule = book.db
     .select()
     .from(t.schedules)
     .orderBy(asc(t.schedules.createdAt))
     .all()
     .map((row) => loadSchedule(book.db, row));
-
   const postsTo = new Set(
     accountsInScope(book, input).filter((id) => input.account !== undefined || !closed.has(id)),
   );
-
   const loaded = hasScope(input)
     ? everySchedule.filter((each) => each.accountId !== null && postsTo.has(each.accountId))
     : everySchedule;
-
   const lines = linesSince(book, since);
-
   const linkedOf = Map.groupBy(
     lines.filter((line) => line.schedule !== null),
     (line) => defined(line.schedule),
@@ -400,9 +352,7 @@ export const scheduleActivity = (
       book.client.prepare("SELECT id, name FROM accounts WHERE type IN ('expense', 'income')"),
     ).map((row) => [row.id, row.name]),
   );
-
   const months = new Map<string, { out: number; in: number }>();
-
   for (let i = 0; i < FUTURE_MONTHS; i += 1) {
     months.set(dayOf(addMonths(parseDay(`${monthOf(today)}-01`), i)).slice(0, 7), {
       out: 0,
@@ -413,34 +363,26 @@ export const scheduleActivity = (
   const schedules = loaded.map((each): ScheduleActivity => {
     const schedule = toSchedule(book.db, each, upcoming, today);
     const expected = getScheduledAmount(each.amount?.value);
-
     const dates = each.date === null ? [] : pastDates(each.date, since, today);
-
     const charges = chargesOf(
       each,
       linkedOf.get(each.row.id) ?? [],
       matchedLines(unlinkedOf.get(`${each.payeeId}:${each.accountId}`) ?? [], dates, expected),
     );
-
     const posts = each.accountId === null || !closed.has(each.accountId);
     const coming = posts ? openDates(each, schedule.status, yearEnd) : [];
-
     for (const day of coming) {
       const month = months.get(day.slice(0, 7));
-
       if (month === undefined || day < today) {
         continue;
       }
-
       if (expected < 0) {
         month.out -= expected;
       } else {
         month.in += expected;
       }
     }
-
     const endsOn = endOf(each.date ?? today);
-
     return {
       ...schedule,
       expected,

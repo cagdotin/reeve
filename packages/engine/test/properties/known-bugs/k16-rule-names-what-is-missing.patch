@@ -1,13 +1,12 @@
 --- a/packages/engine/src/rules/store.ts
 +++ b/packages/engine/src/rules/store.ts
-@@ -292,10 +292,6 @@
- 
+@@ -266,9 +266,6 @@ export const refuseMissingNames = (db: Db, rule: RuleItems, kept?: RuleItems) =>
      if (targets === undefined || known.has(id)) {
        continue;
--    }
--
+     }
 -    if (!targets(db).some((row) => row.id === id)) {
 -      notFound(field.replace("_", " "), id);
-     }
+-    }
    }
  };
+ 

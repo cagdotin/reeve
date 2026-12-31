@@ -84,7 +84,6 @@ const freshId = (kind: string, entries: readonly Entry[]): string => {
   const taken = new Set(entries.map(({ id }) => id));
   const numbers = Array.from({ length: entries.length + 1 }, (_, index) => index + 1);
   const free = numbers.find((number) => !taken.has(`${kind}-${number}`)) ?? numbers.length;
-
   return `${kind}-${free}`;
 };
 
@@ -102,7 +101,6 @@ const withoutPots = ({ contributions, pots }: Plan, gone: readonly string[]): Pl
 const withoutSurplus = (plan: Plan): PlanChange => {
   const surplus = plan.pots.flatMap(({ id, isSurplus }) => (isSurplus ? [id] : []));
   const kept = withoutPots(plan, surplus);
-
   return kept.pots?.length === 0
     ? { ...kept, pots: [createMonteCarloPot(freshId("pot", plan.pots))] }
     : kept;
@@ -117,7 +115,6 @@ const YEARS_TO_NEXT_PHASE = 10;
 
 const nextPhaseAge = ({ currentAge, spendingPhases }: Plan) => {
   const last = sortMonteCarloSpendingPhases(spendingPhases).at(-1)?.fromAge ?? currentAge;
-
   return Math.max(currentAge, last) + YEARS_TO_NEXT_PHASE;
 };
 
@@ -127,7 +124,6 @@ const NEXT_BAND = 5_000_000;
 
 export const editPlan = (plan: Plan, edit: PlanEditValue): PlanChange => {
   const { contributions, incomeStreams, pots, spendingPhases, taxBands, withdrawalRule } = plan;
-
   return PlanEdit.match(edit, {
     ChangedFigures: ({ change }) => change,
     ToggledSurplus: ({ keeps }) => (keeps ? withSurplus(plan) : withoutSurplus(plan)),
@@ -158,7 +154,6 @@ export const editPlan = (plan: Plan, edit: PlanEditValue): PlanChange => {
     }),
     AddedContribution: () => {
       const pot = pots.find(({ isSurplus }) => !isSurplus) ?? pots[0];
-
       return pot === undefined
         ? {}
         : {
@@ -228,13 +223,11 @@ export const keepsSurplus = ({ pots }: Plan) => pots.some(({ isSurplus }) => isS
 export const phaseEnd = ({ spendingPhases }: Plan, id: string): string => {
   const sorted = sortMonteCarloSpendingPhases(spendingPhases);
   const next = sorted[sorted.findIndex((phase) => phase.id === id) + 1]?.fromAge ?? null;
-
   return next === null ? "Onwards" : `Age ${next - 1}`;
 };
 
 export const withBalances = (pots: Plan["pots"], simulated: Plan["pots"] | null): Plan["pots"] => {
   const balances = new Map(simulated?.map(({ id, startingBalance }) => [id, startingBalance]));
-
   return pots.map((pot) => ({
     ...pot,
     startingBalance:

@@ -118,7 +118,6 @@ const askFirst = ($: Step, exit: Exit) => {
   if ($.model.saving) {
     return $.model;
   }
-
   return isGuarded($.model) ? $.evolve({ asking: exit }) : leaveBy($, exit);
 };
 
@@ -152,7 +151,6 @@ export const Pane = PaneDefinition.make({
 
 export const definePane = <A>(schema: Schema.Codec<A, unknown>) => {
   const isRequest = Schema.is(schema);
-
   return {
     open: (request: A, back: A | null = null) =>
       PaneMessage.RequestedOpen({ request, back, inDialog: false }),

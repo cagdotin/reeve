@@ -20,21 +20,15 @@ afterEach(() => {
 
 const legacy = Effect.fnUntraced(function* legacy() {
   setPurchases(true);
-
   try {
     const book = (yield* s.call("create_book", { name: "Before the freeze" })).id;
-
     const account = (yield* s.call("create_account", { book, name: "Checking", balance: 10_000 }))
       .id;
-
     const groups = yield* s.call("list_categories", { book });
-
     const [food, other] = present(
       groups.find((group: { isIncome: boolean }) => !group.isIncome),
     ).categories;
-
     const payee = (yield* s.call("create_payee", { book, name: "Grocer" })).id;
-
     const transaction = (yield* s.call("create_transaction", {
       book,
       account,
@@ -51,11 +45,9 @@ const legacy = Effect.fnUntraced(function* legacy() {
       lines: [{ text: "Apples", lineTotal: 1000, budgetCategoryId: present(food).id }],
       payments: [{ transactionId: transaction }],
     });
-
     yield* s.call("apply_receipt_to_transaction", { book, id: receipt.id });
     yield* s.call("update_book", { book, autoApplyReceipts: true });
     const { file } = yield* s.call("get_book", { book });
-
     return {
       book,
       account,
@@ -73,7 +65,6 @@ const legacy = Effect.fnUntraced(function* legacy() {
 
 const rows = (file: string, table: string) => {
   const db = new DatabaseSync(file);
-
   try {
     return db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
   } finally {
@@ -87,7 +78,6 @@ describe("existing purchase data while the feature is frozen", () => {
       for (const name of Object.keys(receipts)) {
         expect({ name, tag: (yield* s.fails(name))._tag }).toEqual({ name, tag: "InvalidRequest" });
       }
-
       expect(yield* s.files.exists(s.path.join(s.home, "books"))).toBe(false);
     }),
   );
@@ -102,13 +92,11 @@ describe("existing purchase data while the feature is frozen", () => {
         expect((yield* s.call("get_book", { book: old.book })).settings.autoApplyReceipts).toBe(
           true,
         );
-
         const rule = yield* s.call("create_rule", {
           book: old.book,
           conditions: [{ field: "payee", op: "is", value: old.payee }],
           actions: [{ op: "set", field: "category", value: old.other }],
         });
-
         expect(rule.recategorized).toEqual([]);
         expect(yield* s.call("get_transaction", { book: old.book, id: old.transaction })).toEqual(
           before,
@@ -136,12 +124,10 @@ describe("existing purchase data while the feature is frozen", () => {
         transferCategory: old.other,
       });
       expect(present(rows(old.file, "receipt_lines")[0]).budget_category_id).toBe(old.other);
-
       const duplicate = yield* s.call("duplicate_transactions", {
         book: old.book,
         ids: [old.transaction],
       });
-
       const duplicateId = present(duplicate[0]).id;
       yield* s.call("merge_transactions", {
         book: old.book,
@@ -163,13 +149,11 @@ describe("existing purchase data while the feature is frozen", () => {
         const image = s.path.join(folder, "photo.png");
         yield* s.files.writeFile(image, Buffer.from("89504e470d0a1a0a", "hex"));
         setPurchases(true);
-
         const photo = yield* s.call("attach_receipt_photo", {
           book: old.book,
           receipt: old.receipt,
           path: image,
         });
-
         yield* s.call("delete_receipt_photo", { book: old.book, id: photo.id });
         setPurchases(false);
         expect(yield* s.files.exists(photo.path)).toBe(false);
@@ -199,9 +183,7 @@ describe("existing purchase data while the feature is frozen", () => {
           path: backup.path,
           name: "Restored while frozen",
         });
-
         const restoredBook = yield* s.call("get_book", { book: restored.id });
-
         for (const table of [
           "receipts",
           "receipt_lines",
@@ -211,7 +193,6 @@ describe("existing purchase data while the feature is frozen", () => {
         ]) {
           expect(rows(restoredBook.file, table)).toEqual(rows(old.file, table));
         }
-
         expect(
           yield* s.call("get_transaction", { book: restored.id, id: old.transaction }),
         ).toEqual(yield* s.call("get_transaction", { book: old.book, id: old.transaction }));

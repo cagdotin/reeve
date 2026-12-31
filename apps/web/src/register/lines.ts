@@ -11,18 +11,15 @@ const grouped = (
   nameOf: (row: RegisterRow) => string,
 ): readonly RowGroup[] => {
   const groups: { readonly name: string; readonly rows: RegisterRow[] }[] = [];
-
   for (const row of rows) {
     const name = nameOf(row);
     const last = groups.at(-1);
-
     if (last?.name === name) {
       last.rows.push(row);
     } else {
       groups.push({ name, rows: [row] });
     }
   }
-
   return groups;
 };
 

@@ -46,7 +46,6 @@ export const Frame = Html.component({
     const layered = destination?.sidebar === true;
     const collapsed = model.folded && !layered;
     const onEmit = { ToggledSidebar: () => FrameMessage.ToggledSidebar() };
-
     const phoneHeader = [
       Lead(h, { props: { route } }),
       h.div

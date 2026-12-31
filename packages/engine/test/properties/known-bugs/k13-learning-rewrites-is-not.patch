@@ -1,12 +1,14 @@
 --- a/packages/engine/src/rules/learn.ts
 +++ b/packages/engine/src/rules/learn.ts
-@@ -139,7 +139,8 @@
- 
+@@ -121,8 +121,10 @@ export const updateCategoryRules = (
+   );
    for (const [payee, category] of categories) {
      const setters = payeeSetters.filter(
 -      ({ condition }) => condition.op === "is" && condition.value === payee,
 +      ({ condition }) =>
 +        (condition.op === "is" || condition.op === "isNot") && condition.value === payee,
      );
- 
++
      const isCovered = payeeSetters.some(
+       ({ condition, action }) =>
+         action.value === category &&

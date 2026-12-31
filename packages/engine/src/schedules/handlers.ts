@@ -36,21 +36,16 @@ export const scheduleHandlers = {
   restore_schedule: (book, { id }) => restoreSchedule(book, id),
   list_schedule_dates: (book, { id, from, to, count }) => {
     const schedule = loadById(book.db, id);
-
     if (schedule.date === null) {
       return [];
     }
-
     if (count !== undefined && count < 0) {
       return invalid("The count cannot be negative");
     }
-
     const start = from ?? today();
-
     if (to === undefined) {
       return getScheduleDates(schedule.date, { start, count: count ?? 10 });
     }
-
     return getScheduleDates(
       schedule.date,
       count === undefined ? { start, end: to } : { start, end: to, count },
@@ -60,7 +55,6 @@ export const scheduleHandlers = {
     if (count !== undefined && count < 1) {
       return invalid("The count is at least 1");
     }
-
     return {
       description: getRecurringDescription(config, readSettings(book.db).dateFormat),
       dates: getUpcomingDates(config, count ?? 5),

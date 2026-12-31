@@ -90,11 +90,9 @@ interface BalanceFacts {
 
 export const balanceMoves = ({ category, cell, month }: BalanceFacts): readonly AskItem[] => {
   const named = { month, category: category.id, name: category.name };
-
   if (cell.balance === 0) {
     return [];
   }
-
   return [
     cell.balance > 0
       ? asking(

@@ -58,7 +58,6 @@ export const RunsTable = Html.component({
     PickedOrder: ($, { order }) => $.set({ order, page: 0, highlighted: null }),
     PickedPercentile: ($, { percentile }) => {
       const { page, rank } = rankOf(percentile, $.props.runs.rankedRuns.length, $.model.order);
-
       return $.evolve({ page, highlighted: rank });
     },
     ClickedPage: ($, { page }) => $.evolve({ page, highlighted: null }),
@@ -67,7 +66,6 @@ export const RunsTable = Html.component({
   view: (h, model) => {
     const { runs, startAge } = h.props;
     const { page, pages, rows, shown } = runsPage(runs, { ...model, startAge });
-
     return h.div.class("grid gap-3").children(
       h.div.class("flex flex-wrap items-center justify-between gap-2").children(
         h.span.class("text-sm text-muted-foreground").children(shown),

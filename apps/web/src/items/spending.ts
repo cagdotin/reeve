@@ -15,7 +15,6 @@ export const GROUPS = [
 
 export const groupWords = (groupBy: GroupBy) => {
   const [first] = GROUPS;
-
   return GROUPS.find(({ value }) => value === groupBy) ?? first;
 };
 
@@ -23,7 +22,6 @@ export type SpendingGroup = Output<"item_spending">["groups"][number];
 
 export const frameDays = (frame: TimeFrame) => {
   const { end, start } = spanOf(frame);
-
   return { from: `${start}-01`, to: `${end}-${daysInMonth(end)}` };
 };
 

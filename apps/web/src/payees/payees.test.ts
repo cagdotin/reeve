@@ -52,10 +52,8 @@ describe("sortPayees", () => {
     payee("c", { lastTransaction: "2026-11-01", rangeTransactions: 1, rangeSpent: 900 }),
     payee("d"),
   ];
-
   const names = (key: PayeeSortKey, descending = true) =>
     sortPayees(rows, { key, descending }).map((row) => row.name);
-
   it("starts on the last transaction, ties by name, unused last", () => {
     expect(sortPayees(rows, DEFAULT_SORT).map((row) => row.name)).toEqual(["c", "A", "b", "d"]);
   });
@@ -111,15 +109,12 @@ describe("categorySummary", () => {
 
 describe("filters", () => {
   const ruled = payee("ruled", { ruleCount: 2, duplicateRules: true, transactionCount: 4 });
-
   const bare = payee("bare", {
     transactionCount: 4,
     categories: [category("Food", 4)],
     description: "A friend",
   });
-
   const unused = payee("unused");
-
   it("is any of a group's values, all across groups", () => {
     expect(passesFilters(ruled, { rules: ["none", "several"] })).toBe(true);
     expect(passesFilters(ruled, { rules: ["none"] })).toBe(false);
@@ -132,7 +127,6 @@ describe("filters", () => {
   it("offers only options that keep something, with their counts", () => {
     const groups = payeeFilterGroups([ruled, bare, unused]);
     const options = (id: string) => groups.find((group) => group.id === id)?.options ?? [];
-
     expect(options("rules").map((option) => [option.value, option.count])).toEqual([
       ["none", 2],
       ["several", 1],
@@ -155,14 +149,11 @@ describe("filters", () => {
       duplicateRules: 0,
       ruleDisagrees: 0,
     });
-
     expect(items.map((item) => item.count)).toEqual([1, 1, 0, 0]);
     const rows = [ruled, bare, unused];
-
     const listed = items.map(({ filters }) =>
       rows.flatMap((row) => (passesFilters(row, filters) ? [row.name] : [])),
     );
-
     expect(listed.slice(0, 2)).toEqual([["unused"], ["bare"]]);
   });
 });

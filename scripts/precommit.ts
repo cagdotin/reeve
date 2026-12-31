@@ -24,19 +24,14 @@ const isGone = (error: Error) =>
 
 const reapNestedProcessGroups = (session: number) => {
   const groups = new Set<number>();
-
   for (const pid of readdirSync("/proc")) {
     if (!/^[1-9]\d*$/u.test(pid)) {
       continue;
     }
-
     try {
       const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
-
       const [state, , group, sid] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-
       const pgid = Number(group);
-
       if (Number(sid) === session && pgid > 0 && pgid !== session && state !== "Z") {
         groups.add(pgid);
       }
@@ -65,7 +60,6 @@ class PrecommitError extends Schema.TaggedError<
 
 const listenForInterrupt = Effect.fnUntraced(function* listenForInterrupt() {
   const signal = yield* Deferred.make<Signal>();
-
   const listeners = (["SIGHUP", "SIGINT", "SIGTERM"] satisfies Signal[]).map((name) => ({
     name,
     receive: () => {
@@ -86,7 +80,6 @@ const listenForInterrupt = Effect.fnUntraced(function* listenForInterrupt() {
         }
       }),
   );
-
   return signal;
 });
 
@@ -94,15 +87,12 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-
   const interrupted = Deferred.await(signal).pipe(
     Effect.flatMap((received) => new PrecommitError({ message: `Interrupted by ${received}` })),
   );
-
   const checkInterrupt = Effect.suspend(() =>
     Deferred.isDoneUnsafe(signal) ? interrupted : Effect.void,
   );
-
   const execute = Effect.fnUntraced(function* execute(
     program: string,
     args: readonly string[],
@@ -110,11 +100,9 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
     outputMode: "capture" | "forward" | "inherit" = "capture",
   ) {
     yield* checkInterrupt;
-
     const cleanupScope = yield* Effect.scope;
     const capture = outputMode === "capture";
     const forwardStdout = outputMode === "forward";
-
     const output = yield* Effect.gen(function* runCommand() {
       const child = yield* spawner.spawn(
         ChildProcess.make(program, args, {
@@ -133,9 +121,7 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
               reapNestedProcessGroups(child.pid);
             })
           : Effect.void;
-
       yield* Scope.addFinalizer(cleanupScope, reapNested);
-
       const stdout = Effect.suspend(() => {
         if (forwardStdout) {
           return Stream.runForEach(child.stdout, (chunk) =>
@@ -146,7 +132,6 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
             }),
           ).pipe(Effect.as(""));
         }
-
         return capture ? Stream.mkString(Stream.decodeText(child.stdout)) : Effect.succeed("");
       });
 
@@ -163,59 +148,42 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
         interrupted,
       );
     }).pipe(Effect.scoped);
-
     yield* checkInterrupt;
-
     if (output.status !== 0) {
       return yield* new PrecommitError({
         message: `${program} ${args.join(" ")} exited ${output.status}`,
       });
     }
-
     return output.text.trimEnd();
   }, Effect.scoped);
-
   const git = (args: readonly string[], options?: ChildProcess.CommandOptions) =>
     execute("git", ["--no-optional-locks", ...args], options);
-
   const gitPath = (name: string) =>
     git(["rev-parse", "--path-format=absolute", "--git-path", name]);
-
   const root = yield* git(["rev-parse", "--show-toplevel"]);
   const indexPath = yield* gitPath("index");
   const sourceIndex = yield* fs.readFile(indexPath);
   const base = yield* git(["rev-parse", "--verify", "HEAD"]);
-
   const cacheHome = path.resolve(
     yield* Config.String("XDG_CACHE_HOME").pipe(
       Config.withDefault(path.join(process.getBuiltinModule("node:os").homedir(), ".cache")),
     ),
   );
-
   const hookHome = path.join(cacheHome, "reeve", "precommit");
-
   const gitLocalKeys = new Set((yield* git(["rev-parse", "--local-env-vars"])).split("\n"));
-
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !gitLocalKeys.has(key)),
   );
-
   yield* fs.makeDirectory(hookHome, { recursive: true });
-
   const slot = yield* Config.String("REEVE_SLOT").pipe(Config.withDefault(""));
-
   const staged =
     slot === ""
       ? yield* fs.makeTempDirectoryScoped({ directory: hookHome, prefix: "tree-" })
       : path.join(hookHome, `kept-${slot}`);
-
   yield* fs.makeDirectory(staged, { recursive: true });
-
   const isolated = { cwd: staged, env };
-
   const pnpm = (args: readonly string[], outputMode: "forward" | "inherit" = "inherit") =>
     execute("pnpm", args, isolated, outputMode);
-
   yield* Effect.gen(function* validateStagedTree() {
     const objectFormat = yield* git(["rev-parse", "--show-object-format"]);
     yield* git(["init", "--quiet", "--template=", `--object-format=${objectFormat}`], isolated);
@@ -224,42 +192,32 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
     yield* fs.writeFileString(path.join(gitDir, "objects/info/alternates"), `${objects}\n`);
     yield* fs.writeFileString(path.join(gitDir, "HEAD"), `${base}\n`);
     const shallow = yield* gitPath("shallow");
-
     if (yield* fs.exists(shallow)) {
       yield* fs.copyFile(shallow, path.join(gitDir, "shallow"));
     }
-
     const sharedIndex = yield* git(["rev-parse", "--path-format=absolute", "--shared-index-path"]);
-
     if (sharedIndex !== "") {
       yield* fs.copyFile(
         path.resolve(root, sharedIndex),
         path.join(gitDir, path.basename(sharedIndex)),
       );
     }
-
     const incoming = path.join(gitDir, "incoming-index");
     yield* fs.writeFile(incoming, sourceIndex);
-
     const tree = yield* git(["write-tree"], {
       ...isolated,
       env: { ...env, GIT_INDEX_FILE: incoming },
     });
-
     yield* fs.remove(path.join(gitDir, "index.lock"), { force: true });
     yield* git(["read-tree", "--reset", "-u", tree], isolated);
     yield* git(["clean", "-ffdxq", "--exclude=node_modules"], isolated);
-
     const manifests = yield* git(
       ["ls-files", "-s", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "*/package.json"],
       isolated,
     );
-
     const installed = path.join(gitDir, "installed-manifests");
-
     const isInstalled =
       (yield* fs.exists(installed)) && (yield* fs.readFileString(installed)) === manifests;
-
     if (!isInstalled) {
       yield* fs.remove(installed, { force: true });
       yield* pnpm([
@@ -270,14 +228,10 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
       ]);
       yield* fs.writeFileString(installed, manifests);
     }
-
     process.stdout.write(`pre-commit: check of staged tree ${tree}\n`);
-
     yield* Effect.gen(function* runGate() {
       yield* pnpm(["check:affected"], "forward");
-
       const currentIndex = yield* fs.readFile(indexPath);
-
       if (
         currentIndex.length !== sourceIndex.length ||
         !currentIndex.every((byte, index) => byte === sourceIndex[index]) ||
@@ -287,7 +241,6 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
           message: "HEAD or the index changed during validation; retry the commit",
         });
       }
-
       return yield* Effect.void;
     });
   });
@@ -307,7 +260,6 @@ const main = Effect.gen(function* main() {
     ),
   );
   const pending = yield* Deferred.poll(signal);
-
   if (Option.isSome(pending)) {
     process.exitCode = signalExitCodes[yield* pending.value];
   }

@@ -42,27 +42,21 @@ const wholeNumber = (text: string) => Number(/^\s*[+-]?\d+/u.exec(text)?.[0] ?? 
 const daysInUnits = (length: string, today: string): number => {
   const [count = "", unit = ""] = length.split("-");
   const value = Math.max(1, wholeNumber(count));
-
   const daysToMonth = (months: number) =>
     daysBetween(`${monthOf(today)}-01`, firstOfMonthPlus(today, months)) + 1;
-
   switch (unit) {
     case "day": {
       return value;
     }
-
     case "week": {
       return value * 7;
     }
-
     case "month": {
       return daysToMonth(value);
     }
-
     case "year": {
       return daysToMonth(value * 12);
     }
-
     default: {
       return 7;
     }
@@ -76,11 +70,9 @@ export const getUpcomingDays = (
   if (upcomingLength === "currentMonth") {
     return Number(lastDay(monthOf(today)).slice(8)) - Number(today.slice(8));
   }
-
   if (upcomingLength === "oneMonth") {
     return daysBetween(`${monthOf(today)}-01`, firstOfMonthPlus(today, 1));
   }
-
   return upcomingLength.includes("-")
     ? daysInUnits(upcomingLength, today)
     : wholeNumber(upcomingLength);
@@ -96,27 +88,21 @@ export const getStatus = (
   if (completed) {
     return "completed";
   }
-
   if (hasTrans) {
     return "paid";
   }
-
   if (nextDate === null) {
     return "scheduled";
   }
-
   if (nextDate === today) {
     return "due";
   }
-
   if (nextDate > today && nextDate <= addDays(today, getUpcomingDays(upcomingLength, today))) {
     return "upcoming";
   }
-
   if (nextDate < today) {
     return "missed";
   }
-
   return "scheduled";
 };
 
@@ -130,11 +116,9 @@ export const getScheduleOccurrenceMatchStartDate = (
   occurrenceDate: string,
 ): string => {
   const dateCond = schedule.conditions?.find((cond) => cond.field === "date");
-
   if (dateCond?.op === "is" || schedule.postsTransaction === true) {
     return occurrenceDate;
   }
-
   return addDays(occurrenceDate, -2);
 };
 
@@ -147,7 +131,6 @@ export const indexPostedScheduleTransactions = (
   transactions: readonly PostedScheduleTransaction[],
 ): Map<string, PostedScheduleTransaction[]> => {
   const bySchedule = new Map<string, PostedScheduleTransaction[]>();
-
   for (const transaction of transactions) {
     if (
       transaction.schedule === undefined ||
@@ -156,16 +139,13 @@ export const indexPostedScheduleTransactions = (
     ) {
       continue;
     }
-
     const existing = bySchedule.get(transaction.schedule);
-
     if (existing === undefined) {
       bySchedule.set(transaction.schedule, [transaction]);
     } else {
       existing.push(transaction);
     }
   }
-
   return bySchedule;
 };
 
@@ -176,7 +156,6 @@ export const isScheduleOccurrencePosted = (input: {
   readonly postedTransactions: readonly PostedScheduleTransaction[];
 }): boolean => {
   const start = getScheduleOccurrenceMatchStartDate(input.schedule, input.occurrenceDate);
-
   return input.postedTransactions.some(
     (tx) => tx.schedule === input.scheduleId && tx.date >= start && tx.date <= input.occurrenceDate,
   );
@@ -189,13 +168,10 @@ export const getScheduledAmount = (
   if (amount === null || amount === undefined) {
     return 0;
   }
-
   if (Predicate.isNumber(amount)) {
     return inverse ? -amount : amount;
   }
-
   const avg = Math.round((amount.num1 + amount.num2) / 2);
-
   return inverse ? -avg : avg;
 };
 
@@ -239,21 +215,17 @@ export const areConditionValuesEqual = (left: RuleValue, right: RuleValue): bool
   if (left === right) {
     return true;
   }
-
   if (isList(left) && isList(right)) {
     return (
       left.length === right.length &&
       left.every((value, index) => areConditionValuesEqual(value, right[index]))
     );
   }
-
   if (!isRecord(left) || !isRecord(right)) {
     return false;
   }
-
   const leftKeys = Object.keys(left).toSorted();
   const rightKeys = Object.keys(right).toSorted();
-
   return (
     leftKeys.length === rightKeys.length &&
     leftKeys.every(
@@ -271,10 +243,8 @@ export const areScheduleConditionsEqual = (
   if (left === null || left === undefined || right === null || right === undefined) {
     return left === right;
   }
-
   const { type: _lt, field: _lf, ...l }: TypedCondition = left;
   const { type: _rt, field: _rf, ...r }: TypedCondition = right;
-
   return areConditionValuesEqual(ruleValueOf({ value: l }), ruleValueOf({ value: r }));
 };
 
@@ -285,15 +255,11 @@ export const updateConditions = <Cond extends Condition>(
   const old = extractScheduleConds(conditions);
   const next = extractScheduleConds(newConditions);
   const replacements = SCHEDULE_PARTS.map((part) => [old[part], next[part]] as const);
-
   const updated = conditions.map((cond) => {
     const replacement = replacements.find(([from]) => from === cond);
-
     return replacement?.[1] ?? cond;
   });
-
   const added = replacements.flatMap(([from, to]) => (from === null && to !== null ? [to] : []));
-
   return [...updated, ...added];
 };
 
@@ -317,14 +283,11 @@ export const updateActions = (
   actions: readonly StoredAction[],
 ): StoredAction[] | null => {
   const { amount: amountCond } = extractScheduleConds(conditions);
-
   if (amountCond === null) {
     return null;
   }
-
   const amount = getScheduledAmount(storedAmountOf(amountCond)?.value);
   let changed = false;
-
   const updated = actions.map((action) => {
     if (
       action.op === "set" &&
@@ -334,13 +297,10 @@ export const updateActions = (
       action.value !== amount
     ) {
       changed = true;
-
       return { ...action, value: amount };
     }
-
     return action;
   });
-
   return changed ? updated : null;
 };
 
@@ -368,7 +328,6 @@ export const isForPreview = (
   statuses: ReadonlyMap<string, ScheduleStatus>,
 ): boolean => {
   const status = statuses.get(schedule.id);
-
   return (
     !schedule.completed &&
     status !== undefined &&
@@ -390,21 +349,17 @@ export const computeSchedulePreviewTransactions = (
       const { date: dateCond } = extractScheduleConds(schedule.conditions);
       const status = statuses.get(schedule.id);
       const dates = [nextDate];
-
       if (dateCond !== null && isRecurringCondition(dateCond)) {
         const occurrences = getOccurrencesBetween(dateCond, nextDate, addDays(periodEnd, 1));
-
         for (const occurrence of occurrences) {
           if (!dates.includes(occurrence)) {
             dates.push(occurrence);
           }
         }
       }
-
       if (status === "paid") {
         dates.shift();
       }
-
       return dates.map((date) => ({
         id: `preview/${schedule.id}/${date}`,
         schedule: schedule.id,

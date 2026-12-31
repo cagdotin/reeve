@@ -23,7 +23,6 @@ export const BarTrack = <M>(
   },
 ) => {
   const { value, most, color = CHROME.tick, tick = 0, faded = false } = options;
-
   return h.span.class("relative flex h-full items-center border-s").children(
     h.span
       .class(cn("h-2.5 min-w-0.5 rounded-e-sm", faded && "opacity-50"))
@@ -55,7 +54,6 @@ const mostOf = <M>(bars: readonly RankedBar<M>[]) =>
 
 export const RankedBars = <M>(h: Html.H<M>, bars: readonly RankedBar<M>[]) => {
   const most = mostOf(bars);
-
   return h.ol.class("grid gap-px").children(
     bars.map((bar) => {
       const row = h.button
@@ -112,17 +110,14 @@ interface MonthBar<M> {
 
 const totalOf = (parts: readonly BarPart[]) => {
   let total = 0;
-
   for (const { value } of parts) {
     total += value;
   }
-
   return total;
 };
 
 export const MonthBars = <M>(h: Html.H<M>, bars: readonly MonthBar<M>[]) => {
   const most = Math.max(1, ...bars.map((bar) => totalOf(bar.parts)));
-
   return h.div.class("flex h-32 items-end gap-1").children(
     bars.map((bar) =>
       Tooltip(h, {
@@ -185,7 +180,6 @@ export const SplitBar = <M>(h: Html.H<M>, parts: readonly BarPart[]) =>
 
 export const FlowStrip = <M>(h: Html.H<M>, steps: readonly FlowStep[], className?: string) => {
   const { width, passing, waiting } = flowPaths(steps);
-
   return h.svg
     .class(cn("pointer-events-none absolute inset-x-0 top-0 h-14 w-full @max-xl:hidden", className))
     .attrs({ "aria-hidden": "true", viewBox: `0 0 ${width} 100`, preserveAspectRatio: "none" })
@@ -220,15 +214,12 @@ const dayShare = (size: number) => `${size > 0 ? Math.max(size, LEAST) : 0}%`;
 
 export const CalendarMonth = <M>(h: Html.H<M>, options: CalendarMonthOptions<M>) => {
   const { title, income, expense, days, compact = false, onPick } = options;
-
   const total = (color: string, text: string) =>
     h.span
       .class("flex items-center gap-1")
       .children(Swatch(h, { color, class: "size-2 rounded-[2px]" }), text);
-
   const strip = (color: string, size: number) =>
     h.span.class("h-1 rounded-r-[2px]").style({ width: dayShare(size), backgroundColor: color });
-
   const bodyOf = (day: CalendarDay): View.Children<M, never> => [
     h.span.class(cn("leading-none", compact ? "text-[9px]" : "text-[11px]")).children(day.number),
     h.span

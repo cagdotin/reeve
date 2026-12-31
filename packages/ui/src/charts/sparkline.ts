@@ -10,7 +10,6 @@ const HEIGHT = 18;
 export const Sparkline = <M>(h: Html.H<M>, values: readonly number[]) => {
   const points = sparkPoints(values, WIDTH, HEIGHT);
   const last = points.at(-1);
-
   return last === undefined
     ? null
     : h.svg
@@ -49,13 +48,10 @@ export const TrendLine = <M>(
 ) => {
   const { heights, level } = trendHeights(values, expected);
   const last = heights.at(-1);
-
   if (last === undefined || heights.length < 2) {
     return null;
   }
-
   const across = (index: number) => (index / (heights.length - 1)) * 100;
-
   return h.span
     .class("relative block h-5 w-full")
     .attr("title", title)

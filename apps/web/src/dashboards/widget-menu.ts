@@ -18,7 +18,6 @@ export const widgetMenu = ({
 }: WidgetMenuInput): readonly MenuGroup[] => {
   const open: readonly MenuEntry[] =
     target === null ? [] : [{ value: "open", label: openLabel ?? target.label, href: target.href }];
-
   return [
     {
       id: "widget",

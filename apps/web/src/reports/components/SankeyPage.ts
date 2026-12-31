@@ -31,7 +31,6 @@ import { ReportShell } from "./ReportShell.ts";
 
 const wholeLayers = (view: "spent" | "budgeted", held: SankeyMeta) => {
   const { from, to } = layerRange(view, { from: held.layerFrom, to: held.layerTo });
-
   return { layerFrom: from, layerTo: to };
 };
 
@@ -83,7 +82,6 @@ const layerControls = (h: Html.H<Message>, settings: SankeyMeta, range: LayerRan
   const { mode: view = "spent" } = settings;
   const from = fromChoices(view, range);
   const to = toChoices(view, range);
-
   const options = [
     {
       label: "Show as percentages",
@@ -114,7 +112,6 @@ const layerControls = (h: Html.H<Message>, settings: SankeyMeta, range: LayerRan
       onEmit: {
         Picked: ({ value }) => {
           const picked = from.find((each) => each.value === value);
-
           return picked === undefined
             ? undefined
             : layersChanged(layerRange(view, { ...range, from: picked.value }, "from"));
@@ -127,7 +124,6 @@ const layerControls = (h: Html.H<Message>, settings: SankeyMeta, range: LayerRan
       onEmit: {
         Picked: ({ value }) => {
           const picked = to.find((each) => each.value === value);
-
           return picked === undefined
             ? undefined
             : layersChanged(layerRange(view, { ...range, to: picked.value }, "to"));
@@ -155,7 +151,6 @@ const layerControls = (h: Html.H<Message>, settings: SankeyMeta, range: LayerRan
       onEmit: {
         Picked: ({ value }) => {
           const picked = SORTS.find((each) => each.value === value);
-
           return picked === undefined ? undefined : changed({ categorySort: picked.value });
         },
       },
@@ -176,7 +171,6 @@ const layerControls = (h: Html.H<Message>, settings: SankeyMeta, range: LayerRan
       ],
       onPick: (value) => {
         const option = options.find(({ label }) => label === value);
-
         return option === undefined ? undefined : changed(option.change);
       },
       trigger: (trigger) =>
@@ -202,7 +196,6 @@ export const SankeyReport = Html.component({
       args: ({ model, props, reads }) => {
         const { settings } = explorationOf(sankeySpec, props);
         const { from, to } = rangeOf(settings);
-
         return model.height === 0
           ? undefined
           : writeTo(
@@ -230,7 +223,6 @@ export const SankeyReport = Html.component({
     const { mode: view = "spent" } = settings;
     const range = rangeOf(settings);
     const shown = AsyncResult.getOrElse(report, () => null);
-
     return ReportShell(h, {
       props: shellProps(h.props, exploration, {
         version: 1,
@@ -250,7 +242,6 @@ export const SankeyReport = Html.component({
             value: view,
             onPick: (mode) => {
               const next = layerRange(mode, range);
-
               return changed({ mode, layerFrom: next.from, layerTo: next.to });
             },
           }),

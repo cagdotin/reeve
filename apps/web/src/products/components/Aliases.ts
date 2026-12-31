@@ -52,7 +52,6 @@ const AliasesDefinition = Html.component({
 
 const AliasRow = AliasesDefinition.fragment((h, alias: ProductAlias) => {
   const { code, id, payee, rejected, text } = alias;
-
   return h.li
     .key(id)
     .class("group/alias flex h-7 items-center gap-2 rounded-md px-1.5 text-xs hover:bg-accent")
@@ -102,7 +101,6 @@ export const Aliases = AliasesDefinition.make({
   update: ($, message) => {
     const { book } = $.reads;
     const { product } = $.props;
-
     return AliasesMessage.match(message, {
       OpenedForm: () => $.evolve({ open: true }),
       ClosedForm: () => $.evolve({ open: false }),
@@ -113,7 +111,6 @@ export const Aliases = AliasesDefinition.make({
         const text = $.model.text.trim();
         const code = $.model.code.trim();
         const { store } = $.model;
-
         return text === ""
           ? $.model
           : $.run(
@@ -142,7 +139,6 @@ export const Aliases = AliasesDefinition.make({
   },
   view: (h, { code, open, store, text }) => {
     const { aliases, stores } = h.props;
-
     return h.div.class("grid gap-1").children(
       aliases.length === 0
         ? h.p

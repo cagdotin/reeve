@@ -14,7 +14,6 @@ export interface CategoryChoiceOptions {
 export const categoryOptions = (groups: readonly CategoryGroup[]): readonly Choice[] =>
   groups.flatMap((group) => {
     const levels = categoryLevels(group.categories);
-
     return group.categories.map(({ id, name }) => ({
       value: id,
       label: name,

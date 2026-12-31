@@ -59,7 +59,6 @@ export const ReceiptsHeader = <M>(h: Html.H<M>, shared: ReceiptsHeaderOptions<M>
 
 const Progress = <M>(h: Html.H<M>, key: string, status: ReceiptStatus) => {
   const words = statusWords(status);
-
   return Tooltip(h, {
     key,
     text: words,
@@ -95,7 +94,6 @@ export const ReceiptRow = <M>(h: Html.H<M>, options: ReceiptRowOptions<M>) => {
   const next = nextStep(status, total, (amount) => money(book, amount));
   const date = day(book, receipt.date);
   const photos = photoCount === 1 ? "Has a photo" : `Has ${photoCount} photos`;
-
   const picks = new Map([
     ["store", options.onStore],
     ["delete", options.onDelete],

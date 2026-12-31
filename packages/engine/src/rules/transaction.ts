@@ -19,11 +19,9 @@ const NEW_PAYEE = "new:";
 
 const payeeByName = (db: Db, name: string | null): string | null => {
   const trimmed = name?.trim() ?? "";
-
   if (trimmed === "") {
     return null;
   }
-
   return (
     db
       .select({ id: t.payees.id })
@@ -54,7 +52,6 @@ export const runningBalance = (
   transactionId: string | null,
 ): number => {
   const day = dayToInt(date);
-
   const created =
     transactionId === null
       ? undefined
@@ -74,7 +71,6 @@ export const runningBalance = (
         : sql`${t.postings.accountId} = ${account} AND ${t.transactions.id} <> ${transactionId} AND (${t.transactions.date} < ${day} OR (${t.transactions.date} = ${day} AND ${t.transactions.createdAt} < ${created}))`,
     )
     .get();
-
   return row?.total ?? 0;
 };
 
@@ -87,7 +83,6 @@ export const actionsReferenceBalance = (
 ): boolean =>
   actions.some(({ options }) => {
     const { template, formula } = options ?? {};
-
     return (
       (Predicate.isString(template) && BALANCE_VARIABLE.test(template)) ||
       (Predicate.isString(formula) && BALANCE_VARIABLE.test(formula))
@@ -100,47 +95,38 @@ export const prefetchBalanceOf = (
   actions: readonly Action[],
 ): Map<string, number> => {
   const map = new Map<string, number>();
-
   for (const action of actions) {
     if (!Predicate.isString(action.options?.formula)) {
       continue;
     }
-
     for (const literal of extractBalanceOfLiterals(action.options.formula)) {
       if (map.has(literal)) {
         continue;
       }
-
       const account =
         accountRow(db, literal) ??
         db.select().from(t.accounts).where(eq(t.accounts.name, literal)).get();
-
       map.set(
         literal,
         account === undefined ? 0 : runningBalance(db, account.id, trans.date, trans.id ?? null),
       );
     }
   }
-
   return map;
 };
 
 const categoryInfo = (db: Db, id: string | null) => {
   const row = accountRow(db, id);
-
   return row === undefined ? undefined : { name: row.name, group: row.groupId };
 };
 
 const enrich = (db: Db, trans: EntryTransaction) => {
   const account = accountRow(db, trans.account);
-
   if (account !== undefined) {
     trans._account = { offbudget: account.onBudget ? 0 : 1 };
     trans._account_name = account.name;
   }
-
   const category = categoryInfo(db, trans.category ?? null);
-
   if (category !== undefined) {
     trans._category_name = category.name;
     trans.category_group = category.group;
@@ -156,7 +142,6 @@ export const toRuleTransaction = (
   const name = trimmed === "" ? null : trimmed;
   const found = payeeByName(db, name);
   const payee = found ?? (name === null ? null : `${NEW_PAYEE}${name}`);
-
   const trans: EntryTransaction = {
     date: entry.date,
     account: entry.account,
@@ -174,13 +159,10 @@ export const toRuleTransaction = (
     schedule: entry.scheduleId,
     balance: 0,
   };
-
   if (extra.id !== undefined) {
     trans.id = extra.id;
   }
-
   enrich(db, trans);
-
   return trans;
 };
 
@@ -189,9 +171,7 @@ export const settle = (db: Db, trans: RuleTransaction) => {
     const name = Predicate.isString(trans.payee_name) ? trans.payee_name.trim() : "";
     trans.payee = name === "" ? null : (payeeByName(db, name) ?? `${NEW_PAYEE}${name}`);
   }
-
   const category = categoryInfo(db, trans.category ?? null);
-
   if (category === undefined) {
     delete trans.category_group;
   } else {
@@ -205,13 +185,11 @@ const existingCategory = (db: Db, id: string | null): string | null =>
 const transferTakesNoCategory = (db: Db, entry: EntryDraft): boolean => {
   const from = accountRow(db, entry.account);
   const to = accountRow(db, entry.transferAccount);
-
   return from !== undefined && to !== undefined && !(from.onBudget && !to.onBudget);
 };
 
 const ruledTransfer = (db: Db, entry: EntryDraft, id: RuleValue): string | null => {
   const to = accountRow(db, Predicate.isString(id) ? id : null);
-
   return to !== undefined &&
     (to.type === "asset" || to.type === "liability") &&
     to.id !== entry.account
@@ -229,9 +207,7 @@ const splitsOf = (
     amount: child.amount ?? 0,
     memo: child.notes ?? null,
   }));
-
   const difference = trans.error?.difference ?? 0;
-
   return difference === 0 ? lines : [...lines, { category: null, amount: difference }];
 };
 
@@ -247,7 +223,6 @@ const ruledPayee = (
   if (Predicate.isString(payeeId) && payeeId.startsWith(NEW_PAYEE)) {
     return payeeId.slice(NEW_PAYEE.length);
   }
-
   return unchanged ? entry.payee : payeeName(db, payeeId ?? null);
 };
 
@@ -260,15 +235,12 @@ const ruledCategory = (
   if (entry.splits !== null) {
     return entry.category;
   }
-
   if (transferTo !== null) {
     return null;
   }
-
   const category = trans.category ?? null;
   const ruled = existingCategory(db, category);
   const namesNone = ruled === null && category !== null;
-
   return namesNone || transferTakesNoCategory(db, entry) ? entry.category : ruled;
 };
 
@@ -281,9 +253,7 @@ export const fromRuleTransaction = (
   if (trans.tombstone === 1) {
     return null;
   }
-
   const children = childrenOf(trans);
-
   const ruled = {
     ...entry,
     date: trans.date,
@@ -304,10 +274,8 @@ export const fromRuleTransaction = (
       splits: splitsOf(db, trans, children),
     };
   }
-
   const payeeId = children === null ? trans.payee : children[0]?.payee;
   const transferTo = ruledTransfer(db, entry, trans.transfer_account);
-
   return {
     ...ruled,
     payee: ruledPayee(db, entry, payeeId, payeeId === original.payee),

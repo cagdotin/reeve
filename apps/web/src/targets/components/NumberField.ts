@@ -34,13 +34,11 @@ export const NumberField = Html.component({
       const { kind, min = 1 } = $.props;
       const value = readField($.reads.book, { kind, min }, text);
       const typed = $.evolve({ typed: text });
-
       return value === null ? typed : typed.emit(NumberFieldEvents.Changed({ value }));
     },
     LeftField: ($) => {
       const { kind, min = 1 } = $.props;
       const { typed } = $.model;
-
       return kind === "money" &&
         typed !== null &&
         readField($.reads.book, { kind, min }, typed) !== null
@@ -52,7 +50,6 @@ export const NumberField = Html.component({
     const { description, kind, label, min = 1, value } = h.props;
     const { book } = h.reads;
     const text = typed ?? showField(book, kind, value);
-
     return LabeledField(
       h,
       label,

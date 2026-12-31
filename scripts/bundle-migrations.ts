@@ -6,7 +6,6 @@ const bundleMigrations = Effect.gen(function* bundleMigrations() {
   const path = yield* Path.Path;
   const root = path.join(import.meta.dirname, "../packages/engine/drizzle");
   const entries = yield* fs.readDirectory(root);
-
   const folders = yield* pipe(
     entries.toSorted(),
     Effect.filter((name) =>
@@ -29,7 +28,6 @@ const bundleMigrations = Effect.gen(function* bundleMigrations() {
 export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: string }> = ${JSON.stringify(migrations, null, 2)};
 `,
   );
-
   yield* Console.log(`Bundled ${migrations.length} migrations`);
 });
 

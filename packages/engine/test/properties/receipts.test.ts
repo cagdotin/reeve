@@ -76,7 +76,6 @@ describe("receipt arithmetic", () => {
         fc.array(fc.integer({ min: 1, max: 1_000_000 }), { minLength: 1, maxLength: 12 }),
         (total, each) => {
           const whole = BigInt(sum(each));
-
           for (const [index, share] of allocate(total, each).entries()) {
             const off = BigInt(share) * whole - BigInt(total) * BigInt(present(each[index]));
             expect((off < 0n ? -off : off) <= whole).toBe(true);
@@ -100,12 +99,10 @@ describe("receipt arithmetic", () => {
           const size = product < 0n ? -product : product;
           const rounded = (size * 2n + scale) / (scale * 2n);
           const expected = Number(product < 0n ? -rounded : rounded);
-
           const [quantity, price] = [
             quantityDigits / 10 ** quantityScale,
             priceDigits / 10 ** priceScale,
           ];
-
           expect(lineAmount(quantity, price) + 0).toBe(expected + 0);
           expect(lineAmount(price, quantity) + 0).toBe(expected + 0);
         },
@@ -149,15 +146,12 @@ describe("receipt arithmetic", () => {
             payments: [],
             total,
           };
-
           const { expectedTotal, difference } = receiptTotals(input);
           expect(expectedTotal + difference).toBe(total);
-
           const fixed = receiptTotals({
             ...input,
             adjustments: [...input.adjustments, { amount: difference }],
           });
-
           expect(fixed.difference).toBe(0);
           expect(fixed.balanced).toBe(true);
         },
@@ -170,29 +164,23 @@ describe("receipt arithmetic", () => {
     fc.assert(
       fc.property(plan, (input) => {
         const result = planSplit(input);
-
         if (!result.ok) {
           if (input.currentCategory !== undefined) {
             throw new Error(result.reason);
           }
-
           return;
         }
-
         const placed = sum(result.splits.map((split) => split.amount));
         expect(placed + (result.remainder?.amount ?? 0)).toBe(input.amount);
         expect(result.splits.every((split) => Number.isSafeInteger(split.amount))).toBe(true);
         const current = new Map<string | null, number>();
-
         for (const split of result.splits) {
           current.set(split.categoryId, split.amount);
         }
-
         if (result.remainder !== null) {
           const on = result.remainder.categoryId;
           current.set(on, (current.get(on) ?? 0) + result.remainder.amount);
         }
-
         expect(isPlanApplied(result, current)).toBe(true);
       }),
       pure,
@@ -227,16 +215,12 @@ describe("a receipt applied to its transaction", () => {
         (drawn) =>
           Effect.gen(function* keepsTheTransactionSAmountPuts() {
             const world = yield* openWorld;
-
             const account = (yield* world.call("create_account", { name: "Checking" })).id;
             const groups = yield* world.call("list_categories");
-
             const categories: string[] = groups
               .filter((group) => !group.isIncome)
               .flatMap((group) => group.categories.map((each) => each.id));
-
             const categoryOf = (index: number) => present(categories[index % categories.length]);
-
             const lines = drawn.lines.map((line, index) => ({
               text: `Line ${index}`,
               quantity: line.quantity,
@@ -250,20 +234,15 @@ describe("a receipt applied to its transaction", () => {
               lines,
               adjustments: drawn.adjustments,
             });
-
             const expected = made.receipt.status.expectedTotal;
-
             if (expected === 0) {
               return;
             }
-
             yield* world.call("update_receipt", { id: made.receipt.id, total: expected });
             const paid = expected + drawn.extra;
-
             if (Math.sign(paid) !== Math.sign(expected)) {
               return;
             }
-
             const { id } = yield* world.call("create_transaction", {
               date: DAY,
               account,
@@ -290,7 +269,6 @@ describe("a receipt applied to its transaction", () => {
               id: made.receipt.id,
               ...remainder,
             });
-
             const tx = yield* world.call("get_transaction", { id });
             const own = tx.postings.find((posting) => posting.accountId === account);
             expect(present(own).amount, "the bank's amount").toBe(-paid);

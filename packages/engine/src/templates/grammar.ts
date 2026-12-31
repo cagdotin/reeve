@@ -213,7 +213,6 @@ const expr: Parser<Template> = alt<Template>(
         priority: t.priority,
         directive: t.directive,
       };
-
       return from === null ? { type: "by", ...dated, from } : { type: "spend", ...dated, from };
     },
   ),

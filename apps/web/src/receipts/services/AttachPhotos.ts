@@ -18,13 +18,11 @@ export class AttachPhotos extends Command.Service<AttachPhotos>()("receipts/Atta
   static readonly layer = this.toLayer(
     Effect.gen(function* attachPhotosLayer() {
       const client = yield* ReeveClient;
-
       return ({ book, files, receipt }) =>
         Effect.forEach(
           files,
           Effect.fnUntraced(function* attach(file: File) {
             const content = Base64.encode(yield* HtmlFiles.readAsBytes(file));
-
             yield* client.operations.attach_receipt_photo({
               params: { book, receipt },
               payload: {

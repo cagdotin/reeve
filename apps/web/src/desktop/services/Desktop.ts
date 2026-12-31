@@ -12,9 +12,7 @@ const fullScreenOf = (bridge: ReeveDesktopBridge): Stream.Stream<boolean> =>
         ),
         (stop) => Effect.sync(stop),
       );
-
       const on = yield* Effect.promise(() => bridge.isFullScreen());
-
       yield* Queue.offer(queue, on);
     }),
   );
@@ -30,7 +28,6 @@ export class Desktop extends Context.Service<
     Desktop,
     Effect.sync(() => {
       const bridge = Option.fromUndefinedOr(globalThis.window.reeve);
-
       return {
         bridge,
         fullScreen: Option.match(bridge, {

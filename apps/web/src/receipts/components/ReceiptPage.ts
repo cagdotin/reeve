@@ -114,7 +114,6 @@ const Headline = ReceiptPageDefinition.fragment((h, { receipt, status }: Standin
   const next = nextStep(status, receipt.total, (amount) => money(book, amount));
   const nothingToPay = receipt.total === 0 && next.stage === "match";
   const action = status.lineCount === 0 || nothingToPay ? null : ACTIONS[next.stage];
-
   return h.div.class("flex flex-wrap items-start justify-between gap-x-6 gap-y-2").children(
     h.div
       .class("grid min-w-0 gap-0.5")
@@ -160,13 +159,11 @@ const stepMark = (done: boolean, current: boolean) => {
   if (done) {
     return CircleCheck;
   }
-
   return current ? CircleDot : Circle;
 };
 
 const Steps = ReceiptPageDefinition.fragment((h, status: ReceiptStatus) => {
   const stage = receiptStage(status);
-
   return h.ol
     .class("grid grid-cols-2 gap-1 @2xl:grid-cols-4")
     .attr("aria-label", "Steps")
@@ -174,7 +171,6 @@ const Steps = ReceiptPageDefinition.fragment((h, status: ReceiptStatus) => {
       STEPS.map((step) => {
         const done = status[step.flag];
         const current = stage === step.stage;
-
         return h.li.key(step.stage).children(
           Button(h, {
             variant: "outline",
@@ -222,11 +218,9 @@ const FINISHING = [
 
 const ApplyStep = ReceiptPageDefinition.fragment((h, receipt: Receipt) => {
   const { lines, payments, total } = receipt;
-
   const ready =
     lines.length > 0 &&
     lines.every(({ effectiveBudgetCategoryId }) => effectiveBudgetCategoryId !== null);
-
   return h.div.class("grid gap-2").children(
     payments.length === 0
       ? h.p
@@ -255,7 +249,6 @@ const ApplyStep = ReceiptPageDefinition.fragment((h, receipt: Receipt) => {
 const Finishing = ReceiptPageDefinition.fragment(
   (h, { receipt, status }: Standing, groups: readonly CategoryGroup[]) => {
     const stage = receiptStage(status);
-
     const contents = {
       balance: () => Reckoning(h, { props: { receipt, status } }),
       match: () => Payments(h, { props: { receipt } }),
@@ -269,7 +262,6 @@ const Finishing = ReceiptPageDefinition.fragment(
       .children(
         FINISHING.map(({ flag, step, title }, index) => {
           const last = step === "apply";
-
           return h.li
             .key(step)
             .ref(STEP_ITEMS[step])
@@ -331,7 +323,6 @@ export const ReceiptPageNoDeps = ReceiptPageDefinition.make({
   update: {
     Retotaled: ($, { line, total }) => {
       const { [line]: _settled, ...live } = $.model.live;
-
       return $.evolve({ live: () => (total === null ? live : { ...live, [line]: total }) });
     },
     ClickedStep: ($, { step }) =>
@@ -350,7 +341,6 @@ export const ReceiptPageNoDeps = ReceiptPageDefinition.make({
     const loaded = AsyncResult.value(result);
     const groups = AsyncResult.getOrElse(h.queries.groups, () => []);
     const itemCategories = AsyncResult.getOrElse(h.queries.itemCategories, () => []);
-
     return Page(h, {
       title: Option.match(loaded, {
         onNone: () => "",
@@ -361,7 +351,6 @@ export const ReceiptPageNoDeps = ReceiptPageDefinition.make({
         QueryBody(h, result, (receipt) => {
           const standing = { receipt, status: liveStatus(receipt, live) };
           const photographed = receipt.photos.length > 0;
-
           return h.div
             .class(
               photographed

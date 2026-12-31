@@ -54,11 +54,9 @@ const statusOfError = (error: BankError): BankLinkStatus => {
   if (error.code === "ASPSP_RATE_LIMIT_EXCEEDED" || error.code === "429") {
     return "rate_limited";
   }
-
   if (error.code !== null && REAUTH_CODES.has(error.code)) {
     return "reauth_required";
   }
-
   return "failed";
 };
 
@@ -92,14 +90,12 @@ type Claim =
 
 const refuse = (book: Book, link: LinkRow, status: BankLinkStatus, message: string): Claim => {
   setLink(book, link.accountId, { status, statusMessage: message });
-
   return { kind: "refused", result: untouched(link, status, message) };
 };
 
 const claim = (book: Book, account: string, force: boolean, now: number): Claim => {
   const link = linkRow(book, account);
   const connection = connectionRow(book, link.connectionId);
-
   if (
     connection.status !== "active" ||
     (connection.validUntil !== null && connection.validUntil <= now)
@@ -109,14 +105,11 @@ const claim = (book: Book, account: string, force: boolean, now: number): Claim 
       .set({ status: "expired" })
       .where(eq(bankConnections.id, connection.id))
       .run();
-
     return refuse(book, link, "reauth_required", `The consent at ${connection.aspspName} ended`);
   }
-
   if (link.syncStartedAt !== null && now - link.syncStartedAt < CLAIM_MS) {
     return { kind: "refused", result: untouched(link, link.status, "A fetch is already running") };
   }
-
   if (
     !force &&
     link.status === "rate_limited" &&
@@ -132,10 +125,8 @@ const claim = (book: Book, account: string, force: boolean, now: number): Claim 
       ),
     };
   }
-
   const day = todayNumber(DateTime.toDate(DateTime.makeUnsafe(now)));
   const used = fetchesToday(link, day);
-
   if (!force && used >= FETCHES_PER_DAY) {
     return {
       kind: "refused",
@@ -146,9 +137,7 @@ const claim = (book: Book, account: string, force: boolean, now: number): Claim 
       ),
     };
   }
-
   setLink(book, account, { syncStartedAt: now, fetchDay: day, fetchCount: used + 1 });
-
   return {
     kind: "go",
     link,
@@ -176,14 +165,10 @@ const planLines = (
 ) => {
   const readable = lines.flatMap(({ decoded, raw }) => {
     const mapped = mapLine(decoded, context);
-
     return mapped.kind === "row" ? [{ decoded, raw, row: mapped.row }] : [];
   });
-
   const ids = lineIds(readable.map(({ decoded }) => decoded));
-
   const rows: BankRow[] = [];
-
   for (const [position, { row, raw }] of readable.entries()) {
     if (lineDay(row) >= context.start) {
       rows.push({
@@ -200,7 +185,6 @@ const planLines = (
       });
     }
   }
-
   return { rows, refused: lines.length - readable.length };
 };
 
@@ -209,7 +193,6 @@ const keepLines = (book: Book, account: string, rows: readonly BankRow[], result
     if (outcome.status === "conflict") {
       continue;
     }
-
     const row = defined(rows[outcome.index]);
     book.db
       .update(t.seenImports)
@@ -242,15 +225,11 @@ export const restoreLines = (book: Book, account: string, importedIds: readonly 
       if (kept === null) {
         return [];
       }
-
       const decoded = decodeTransaction(kept.line);
-
       if (Option.isNone(decoded)) {
         return [];
       }
-
       const mapped = mapLine(decoded.value, { bank: kept.bank, currency: kept.currency });
-
       return mapped.kind === "row"
         ? [{ ...mapped.row, importedId, counterpartyAccount: counterpartyAccount(kept.line) }]
         : [];
@@ -280,15 +259,11 @@ const syncOne = Effect.fnUntraced(function* syncOne(
 ): Effect.fn.Return<BankSyncResult, DomainError> {
   const now = nowMillis();
   const claimed = yield* runQuietly(books, book, () => claim(book, account, force, now));
-
   if (claimed.kind === "refused") {
     return claimed.result;
   }
-
   const { link, bank, first } = claimed;
-
   const credentials = readCredentials(homeOfBook(book.file));
-
   if (credentials === null) {
     const message = "No Enable Banking key is set up on this computer";
     yield* runQuietly(books, book, () =>
@@ -299,15 +274,12 @@ const syncOne = Effect.fnUntraced(function* syncOne(
         retryAfter: nowMillis() + RETRY_WAIT_MS,
       }),
     );
-
     return untouched(link, "failed", message);
   }
-
   const client = bankClient(credentials);
   const latest = today();
   const window = dayToInt(addDays(latest, -WINDOW_DAYS));
   const from = first ? link.historyStart : Math.max(link.historyStart, window);
-
   const fetched = yield* Effect.result(
     Effect.all({
       lines: client.transactions({
@@ -341,37 +313,28 @@ const syncOne = Effect.fnUntraced(function* syncOne(
           .run();
       }
     });
-
     return untouched(link, status, error.message);
   }
 
   const applying = Effect.gen(function* applying() {
     const { lines, balances } = fetched.success;
-
     const { rows, refused } = planLines(lines, {
       bank,
       currency: link.currency,
       start: link.historyStart,
     });
-
     const balance = pickBalance(balances, link.currency);
     const options = { reconcile: true, titleCase: true, linked: true };
-
     const preview = yield* runInBook(books, book, true, () =>
       importRows(book, account, rows, { ...options, dryRun: true }),
     );
-
     const previewOf = (status: string) => countOf(preview.rows, status);
-
     const startingFrom =
       first && balance !== null && isBookedBalance(balance.type) ? balance : null;
-
     const writes = previewOf("new") + previewOf("update") > 0 || startingFrom !== null;
-
     const finish = (result: { readonly rows: readonly { readonly status: string }[] }) => {
       const conflicts = countOf(result.rows, "conflict") + refused;
       const status: BankLinkStatus = conflicts > 0 ? "attention" : "ok";
-
       const message =
         conflicts > 0
           ? `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`
@@ -397,7 +360,6 @@ const syncOne = Effect.fnUntraced(function* syncOne(
               bankBalanceAt: nowMillis(),
             },
       );
-
       return { status, message, conflicts };
     };
 
@@ -406,21 +368,16 @@ const syncOne = Effect.fnUntraced(function* syncOne(
           const empty = noPosting(book, account);
           const result = importRows(book, account, rows, { ...options, dryRun: false });
           keepLines(book, account, rows, result);
-
           if (empty && startingFrom !== null) {
             addStartingBalance(book, account, rows, startingFrom.amount);
           }
-
           return { result, ...finish(result) };
         })
       : runQuietly(books, book, () => {
           keepLines(book, account, rows, preview);
-
           return { result: preview, ...finish(preview) };
         });
-
     const { result, status, message, conflicts } = applied;
-
     return {
       account,
       status,
@@ -433,13 +390,10 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       bankBalance: balance?.amount ?? link.bankBalance,
     };
   });
-
   const outcome = yield* Effect.result(applying);
-
   if (Result.isSuccess(outcome)) {
     return outcome.success;
   }
-
   const message = `The lines could not be saved: ${outcome.failure.message}`;
   yield* runQuietly(books, book, () =>
     setLink(book, account, {
@@ -449,7 +403,6 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       retryAfter: nowMillis() + RETRY_WAIT_MS,
     }),
   );
-
   return untouched(link, "failed", message);
 });
 
@@ -464,15 +417,11 @@ const addStartingBalance = (
     .from(t.postings)
     .where(eq(t.postings.accountId, account))
     .get();
-
   const amount = bankBalance - Number(held?.total ?? 0);
-
   if (amount === 0) {
     return;
   }
-
   let oldest = today();
-
   for (const row of rows) {
     if (row.date < oldest) {
       oldest = row.date;

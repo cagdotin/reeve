@@ -18,7 +18,6 @@ export const present = <T>(value: T | null | undefined, expected = "a value"): T
   if (value === null || value === undefined) {
     throw new MissingValue({ expected, got: value === null ? "null" : "undefined" });
   }
-
   return value;
 };
 
@@ -50,6 +49,5 @@ export const storageFailureBody = (message: string) =>
 export const acquireScoped = async <A, E>(resource: Effect.Effect<A, E, Scope.Scope>) => {
   const scope = await Effect.runPromise(Scope.make());
   const value = await Effect.runPromise(Scope.provide(scope)(resource));
-
   return { value, release: () => Effect.runPromise(Scope.close(scope, Exit.void)) };
 };

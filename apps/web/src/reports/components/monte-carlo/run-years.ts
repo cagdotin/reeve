@@ -25,7 +25,6 @@ export const RunYears = <M>(
   const { book, plan } = options;
   const rows = fundedYears(options.rows);
   const moved = movedIn(rows);
-
   const columns: readonly Column<M, RunRow>[] = [
     { key: "age", label: "Age", value: ({ year }) => String(plan.currentAge + year - 1) },
     amount("start", "Start balance"),
@@ -48,6 +47,5 @@ export const RunYears = <M>(
     { key: "inflation", label: "Inflation", end: true, value: inflationText },
     amount("end", "End balance"),
   ];
-
   return DataTable(h, { book, columns, rows, rowKey: ({ year }) => String(year) });
 };

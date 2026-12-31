@@ -18,7 +18,6 @@ export const formulaText = (result: number | string | boolean | null): string =>
   if (result === null) {
     return "—";
   }
-
   return Predicate.isNumber(result) ? grouped.format(result) : String(result);
 };
 
@@ -28,7 +27,6 @@ export type FormulaQuery = FormulaQueries[string];
 
 export const withNewQuery = (queries: FormulaQueries, typed: string): FormulaQueries | null => {
   const name = typed.trim();
-
   return name === "" || Object.hasOwn(queries, name)
     ? null
     : {

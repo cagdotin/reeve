@@ -27,7 +27,6 @@ const movesOf = (id: string) => categoryMoves(tree, category(id, id.length > 1 ?
 const siblingsAfter = (id: string, { before, parentId }: CategoryMove) => {
   const others = tree.filter((each) => each.parentId === parentId && each.id !== id);
   const ids = others.map((each) => each.id);
-
   return ids.toSpliced(before === null ? ids.length : ids.indexOf(before), 0, id);
 };
 

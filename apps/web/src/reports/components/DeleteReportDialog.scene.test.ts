@@ -27,7 +27,6 @@ describe("DeleteReportDialog", () => {
   it.effect("names the widgets that go too, deletes just those, and opens the library", () =>
     Effect.gen(function* deletes() {
       const scene = yield* dialog;
-
       scene.expect(remove).toBeDisabled();
       scene
         .loaded("usage", usage)

@@ -52,7 +52,6 @@ const ScheduledRows = rowReader(
 const transactionsOf = (book: Book, query: TransactionQuery): ScheduledTransaction[] => {
   const where: string[] = [];
   const params: (string | number)[] = [];
-
   if (query.category !== undefined) {
     where.push("x.category = ?");
     params.push(query.category);
@@ -62,15 +61,12 @@ const transactionsOf = (book: Book, query: TransactionQuery): ScheduledTransacti
     if (query.schedules.length === 0) {
       return [];
     }
-
     where.push(`t.schedule_id IN (${query.schedules.map(() => "?").join(", ")})`);
     params.push(...query.schedules);
   }
-
   if (query.unlinked === true) {
     where.push("t.schedule_id IS NULL");
   }
-
   if (query.after !== undefined) {
     where.push("t.date > ?");
     params.push(dayToInt(query.after));
@@ -107,7 +103,6 @@ interface ScheduleRows {
 const storedScheduleOf = ({ schedule, rule }: ScheduleRows): StoredSchedule => {
   const { id, name, completed, nextDate } = schedule;
   const { conditions, actions } = readableItems(rule);
-
   return {
     id,
     name,
@@ -128,7 +123,6 @@ export const bookSchedules = (book: Book): ScheduleStore => ({
       .all(),
   find: (ref) => {
     const key = ref.scheduleId ?? ref.name;
-
     const named =
       ref.scheduleId === undefined || ref.scheduleId === ""
         ? sql`TRIM(${t.schedules.name}) = ${key}`
@@ -144,7 +138,6 @@ export const bookSchedules = (book: Book): ScheduleStore => ({
             .where(named)
             .limit(1)
             .get();
-
     return row === undefined ? undefined : storedScheduleOf(row);
   },
   transactions: (query) => transactionsOf(book, query),
@@ -160,7 +153,6 @@ const CELLS = [
 
 const averageStartMonth = (month: string, now: string) => {
   const previous = prevMonth(month);
-
   return previous >= now ? prevMonth(now) : previous;
 };
 
@@ -174,47 +166,34 @@ export const bookEnv = (book: Book, month: string): BookEnv => {
   const settings = readSettings(book.db);
   const type = settings.budgetType;
   let computed: ReadonlyMap<string, MonthResult> | null = null;
-
   const monthResult = (at: string) => {
     computed ??= computeMonths(book, month).months;
-
     return computed.get(at);
   };
-
   const categoryIn = (at: string, id: string) =>
     monthResult(at)?.categories.find((row) => row.id === id);
-
   const value = (at: string, key: string): number => {
     const result = monthResult(at);
-
     if (result === undefined) {
       return 0;
     }
-
     const { summary } = result;
-
     if (key === "to-budget") {
       return summary.type === "envelope" ? summary.toBudget : 0;
     }
-
     if (key === "total-income") {
       return summary.income;
     }
-
     if (key === "total-saved") {
       return summary.type === "tracking" ? summary.budgetedSaved : 0;
     }
-
     for (const [prefix, cell] of CELLS) {
       if (!key.startsWith(prefix)) {
         continue;
       }
-
       const row = categoryIn(at, key.slice(prefix.length));
-
       return row === undefined ? 0 : row[cell];
     }
-
     return 0;
   };
 
@@ -229,7 +208,6 @@ export const bookEnv = (book: Book, month: string): BookEnv => {
 
   const firstActivityMonth = (category: string, endMonth: string): string | null => {
     const end = monthToInt(endMonth);
-
     const { month: first } = FirstMonth.one(
       book.client.prepare(
         `SELECT min(month) AS month FROM (
@@ -244,12 +222,9 @@ export const bookEnv = (book: Book, month: string): BookEnv => {
       category,
       end,
     );
-
     return first === null ? null : intToMonth(first);
   };
-
   const now = today();
-
   return {
     type,
     isTracking: type === "tracking",
@@ -263,22 +238,17 @@ export const bookEnv = (book: Book, month: string): BookEnv => {
       const firstActivity = firstActivityMonth(category, first);
       const averaged: string[] = [];
       let previous = first;
-
       for (let i = 0; i < maxMonths; i += 1) {
         if (firstActivity !== null && previous < firstActivity) {
           break;
         }
-
         averaged.push(previous);
         previous = prevMonth(previous);
       }
-
       if (averaged.length === 0) {
         return 0;
       }
-
       const total = averaged.reduce((sum, at2) => sum + value(at2, `sum-amount-${category}`), 0);
-
       return Math.round(total / averaged.length);
     },
     schedules: bookSchedules(book),

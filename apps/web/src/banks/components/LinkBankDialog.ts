@@ -97,11 +97,9 @@ const chooseBank = LinkBankDialogDefinition.fragment((h, { country, filter }: Ch
   const { banks } = h.queries;
   const wanted = filter.trim().toLowerCase();
   const failure = AsyncResult.isFailure(banks) ? AsyncResult.error(banks) : Option.none();
-
   const shown = AsyncResult.getOrElse(banks, () => []).filter(
     (bank) => bank.country === country && bank.name.toLowerCase().includes(wanted),
   );
-
   return Dialog(h, {
     ...DIALOG,
     open: h.props.open,
@@ -181,7 +179,6 @@ const mapAccounts = LinkBankDialogDefinition.fragment((h, { choices, connection 
   const accounts = AsyncResult.getOrElse(h.queries.accounts, () => []);
   const { links } = AsyncResult.getOrElse(h.queries.status, () => ({ links: [] }));
   const requests = linkRequests(connection, links, choices);
-
   return Dialog(h, {
     ...DIALOG,
     open: h.props.open,

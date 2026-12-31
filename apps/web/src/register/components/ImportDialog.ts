@@ -100,7 +100,6 @@ const HEADINGS = ["Date", "Payee", "Notes", "Category", "Amount", "Status"] as c
 const previewRow = ImportDialogDefinition.fragment(
   (h, book: Book, row: ImportPreview["rows"][number], included: boolean) => {
     const status = row.status === null ? null : STATUS[row.status];
-
     return h.tr
       .key(String(row.index))
       .class(cn("border-t", !included && "opacity-50"))
@@ -203,7 +202,6 @@ export const ImportDialog = ImportDialogDefinition.make({
         }),
       ClickedImport: () => {
         const { preview, skipped } = $.model;
-
         return preview === null
           ? $.model
           : $.run(
@@ -236,7 +234,6 @@ export const ImportDialog = ImportDialogDefinition.make({
     const { book } = h.reads;
     const count = (preview?.rows ?? []).filter(({ index }) => !skipped.includes(index)).length;
     const unread = preview === null ? null : errorWords(preview);
-
     return Dialog(h, {
       key: "import",
       open: h.props.open,

@@ -39,20 +39,15 @@ const placedMark = (
   pixels?: number,
 ) => {
   const pixel = (pixels ?? 1024) / 1024;
-
   const placed = (x: number, y: number, scale: number, stem?: number) =>
     `<g transform="translate(${x} ${y}) scale(${scale})">${markStrokes(color, stem)}</g>`;
-
   if (pixels === undefined || at.scale * ROW * pixel >= 8) {
     return placed(at.x, at.y, at.scale);
   }
-
   const scale = Math.ceil(at.scale * ROW * pixel) / (ROW * pixel);
   const onPixel = (value: number) => (Math.floor(value * pixel) + 0.5) / pixel;
-
   const origin = (start: number, length: number) =>
     onPixel(start + (length / 2) * (at.scale - scale) + 13 * scale) - 13 * scale;
-
   return placed(
     origin(at.x, MARK_WIDTH),
     origin(at.y, MARK_HEIGHT),
@@ -95,7 +90,6 @@ const lockup = (color: string) => {
   const scale = 5.05;
   const gap = 110;
   const baseline = (MARK_HEIGHT + X_HEIGHT * scale) / 2;
-
   return svg(
     Math.ceil(MARK_WIDTH + gap + outlines.word.width * scale),
     MARK_HEIGHT,
@@ -109,7 +103,6 @@ const ico = (images: readonly { size: number; png: Uint8Array }[]): Uint8Array =
   header.writeUInt16LE(1, 2);
   header.writeUInt16LE(images.length, 4);
   let offset = header.length;
-
   for (const [index, { size, png }] of images.entries()) {
     const entry = 6 + index * 16;
     header.writeUInt8(size % 256, entry);
@@ -120,7 +113,6 @@ const ico = (images: readonly { size: number; png: Uint8Array }[]): Uint8Array =
     header.writeUInt32LE(offset, entry + 12);
     offset += png.length;
   }
-
   return Buffer.concat([header, ...images.map((image) => image.png)]);
 };
 
@@ -192,7 +184,6 @@ const generateBrand = Effect.gen(function* generateBrand() {
   }
 
   const executablePath = yield* browserPath();
-
   const browser = yield* Effect.acquireRelease(
     Effect.tryPromise({
       try: () => chromium.launch({ executablePath }),
@@ -212,7 +203,6 @@ const generateBrand = Effect.gen(function* generateBrand() {
   const small = yield* Effect.forEach([16, 32, 48], (size) =>
     render(page, icon(size), size).pipe(Effect.map((png) => ({ size, png }))),
   );
-
   yield* fs.writeFile(path.join(web, "favicon.ico"), ico(small));
   yield* writePng(path.join(web, "favicon-16.png"), icon(16), 16);
   yield* writePng(path.join(web, "favicon-32.png"), icon(32), 32);
@@ -221,19 +211,15 @@ const generateBrand = Effect.gen(function* generateBrand() {
   yield* writePng(path.join(web, "icon-512.png"), icon(), 512);
   yield* writePng(path.join(web, "icon-maskable-512.png"), maskable, 512);
   yield* writePng(path.join(desktop, "icon.png"), macIcon(), 1024);
-
   const iconset = path.join(
     yield* fs.makeTempDirectoryScoped({ prefix: "reeve-iconset-" }),
     "icon.iconset",
   );
-
   yield* fs.makeDirectory(iconset);
-
   for (const size of [16, 32, 128, 256, 512]) {
     yield* writePng(path.join(iconset, `icon_${size}x${size}.png`), macIcon(size), size);
     yield* writePng(path.join(iconset, `icon_${size}x${size}@2x.png`), macIcon(size * 2), size * 2);
   }
-
   yield* run("iconutil", ["-c", "icns", iconset, "-o", path.join(desktop, "icon.icns")]);
   yield* Console.log("Wrote the logos to docs, and the icons to apps/web and apps/desktop/build");
 });

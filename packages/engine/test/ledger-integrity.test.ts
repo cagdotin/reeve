@@ -25,9 +25,7 @@ beforeEach(() =>
     s = yield* scratch;
     checking = (yield* s.call("create_account", { name: "Checking", balance: 100_000 })).id;
     savings = (yield* s.call("create_account", { name: "Savings", onBudget: false })).id;
-
     const categories = (yield* s.call("list_categories")).flatMap((group) => group.categories);
-
     const id = (name: string) => present(categories.find((each) => each.name === name)).id;
     [food, general, bills] = [id("Food"), id("General"), id("Bills")];
   }),
@@ -148,7 +146,6 @@ describe("replacing a transaction's postings", () => {
   it.effect("refuses a category on an on-budget posting", () =>
     Effect.gen(function* refusesACategoryOnAnOn() {
       const { id } = yield* transfer();
-
       const failure = yield* s.fails("update_transaction", {
         id,
         postings: [
@@ -156,7 +153,6 @@ describe("replacing a transaction's postings", () => {
           { account: savings, amount: 1000 },
         ],
       });
-
       expect(failure.message).toContain("off-budget");
     }),
   );
@@ -216,12 +212,10 @@ describe("deleting a reconciled transaction", () => {
       const { id } = yield* transfer({ payee: "Broker" });
       yield* clearAndReconcileSavings(id);
       const payee = (yield* s.call("get_transaction", { id })).payeeId;
-
       const result = yield* s.call("apply_rules", {
         conditions: [{ op: "is", field: "payee", value: payee }],
         actions: [{ op: "delete-transaction" }],
       });
-
       expect(result.deleted).toEqual([]);
       expect((yield* s.call("get_transaction", { id })).id).toBe(id);
     }),
@@ -273,14 +267,12 @@ describe("rules and deleted categories", () => {
       expect(present((yield* s.call("get_rule", { id: rule.id })).actions[0])).toMatchObject({
         value: general,
       });
-
       const made = yield* s.call("create_transaction", {
         date: day,
         account: checking,
         amount: -100,
         payee: "Rewe",
       });
-
       expect(present(made.postings[1]).accountId).toBe(general);
     }),
   );
@@ -299,7 +291,6 @@ describe("rules and deleted categories", () => {
         conditions: [{ op: "oneOf", field: "category", value: [food, general] }],
         actions: [{ op: "set", field: "notes", value: "seen" }],
       });
-
       yield* s.call("delete_category", { id: food });
       expect(present((yield* s.call("get_rule", { id: rule.id })).conditions[0]).value).toEqual([
         general,
@@ -312,12 +303,10 @@ describe("rules and deleted categories", () => {
   it.effect("go with a deleted group they name", () =>
     Effect.gen(function* goWithADeletedGroupThey() {
       const group = yield* s.call("create_category_group", { name: "Temporary" });
-
       const rule = yield* s.call("create_rule", {
         conditions: [{ op: "is", field: "category_group", value: group.id }],
         actions: [{ op: "set", field: "notes", value: "seen" }],
       });
-
       yield* s.call("delete_category_group", { id: group.id });
       expect((yield* s.fails("get_rule", { id: rule.id }))._tag).toBe("NotFound");
     }),
@@ -331,21 +320,17 @@ describe("rules and deleted categories", () => {
         writeOlderRule((yield* s.call("get_book")).file, rule.id, [
           { op: "set", field: "category", value: "no-such-category" },
         ]);
-
         const made = yield* s.call("create_transaction", {
           date: day,
           account: checking,
           amount: -100,
           payee: "Rewe",
         });
-
         expect(made.postings).toHaveLength(2);
-
         const imported = yield* s.call("import_transactions", {
           account: checking,
           rows: [{ date: day, amount: -200, payee: "Rewe" }],
         });
-
         expect(imported).toBeDefined();
       }),
   );
@@ -366,7 +351,6 @@ describe("a rule on a transfer entered from off budget", () => {
   it.effect("does not refuse the transfer, and leaves its category alone", () =>
     Effect.gen(function* doesNotRefuseTheTransferAnd() {
       yield* ruleFor("Broker", food);
-
       const made = yield* s.call("create_transaction", {
         date: day,
         account: savings,
@@ -374,7 +358,6 @@ describe("a rule on a transfer entered from off budget", () => {
         payee: "Broker",
         transferAccount: checking,
       });
-
       expect(made.postings.every((posting) => posting.categoryId === null)).toBe(true);
       expect(present(yield* categoryIn(food)).spent).toBe(0);
     }),
@@ -398,7 +381,6 @@ describe("a rule on a transfer entered from off budget", () => {
         transferAccount: checking,
         category: food,
       });
-
       expect(failure.message).toContain("budget account's side");
     }),
   );
@@ -422,7 +404,6 @@ describe("a rule and the category a person names", () => {
       const { value: payee } = present(rule.conditions[0]);
       assert(Predicate.isString(payee), "the rule names a payee by id");
       yield* s.call("update_payee", { id: payee, learnCategories: true });
-
       for (let index = 0; index < 3; index += 1) {
         yield* s.call("create_transaction", {
           date: day,
@@ -432,7 +413,6 @@ describe("a rule and the category a person names", () => {
           category: general,
         });
       }
-
       expect(present((yield* s.call("get_rule", { id: rule.id })).actions[0])).toMatchObject({
         value: general,
       });
@@ -444,7 +424,6 @@ describe("learning categories", () => {
   it.effect("leaves a rule for every other payee alone", () =>
     Effect.gen(function* leavesARuleForEveryOther() {
       const x = (yield* s.call("create_payee", { name: "X" })).id;
-
       const rule = yield* s.call("create_rule", {
         conditions: [{ op: "isNot", field: "payee", value: x }],
         actions: [{ op: "set", field: "category", value: bills }],
@@ -460,7 +439,6 @@ describe("learning categories", () => {
           category: food,
         });
       }
-
       expect(present((yield* s.call("get_rule", { id: rule.id })).actions[0])).toMatchObject({
         value: bills,
       });
@@ -476,13 +454,11 @@ describe("merging transactions", () => {
     Effect.gen(function* refusesDifferentAmountsOrAccountsAs() {
       const [a, b] = [yield* entry(-100), yield* entry(-999)];
       yield* s.fails("merge_transactions", { keep: a.id, drop: b.id });
-
       const other = yield* s.call("create_transaction", {
         date: day,
         account: (yield* s.call("create_account", { name: "Other" })).id,
         amount: -100,
       });
-
       yield* s.fails("merge_transactions", { keep: a.id, drop: other.id });
       expect((yield* s.call("get_transaction", { id: b.id })).id).toBe(b.id);
     }),
@@ -513,7 +489,6 @@ describe("merging transactions", () => {
         yield* entry(-100, { category: general }),
         yield* entry(-100, { category: food }),
       ];
-
       const merged = yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
       expect(present(merged.postings[1]).accountId).toBe(general);
     }),

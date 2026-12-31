@@ -6,7 +6,6 @@ test("an Age of Money widget added to the dashboard shows how old the spent mone
   app,
 }) => {
   const { page, run } = app;
-
   const account = await run("create_account", {
     name: "Checking",
     balance: 100_000,
@@ -19,11 +18,9 @@ test("an Age of Money widget added to the dashboard shows how old the spent mone
     amount: -20_000,
     payee: "Grocer",
   });
-
   await page.goto(`${app.url}/`);
   await page.getByRole("button", { name: "Add widget" }).click();
   await page.getByRole("menuitem", { name: "Age of Money" }).click();
-
   await expectVisible(page.getByText("Age of Money", { exact: true }));
   await expectVisible(page.getByText("45 days", { exact: true }));
 });

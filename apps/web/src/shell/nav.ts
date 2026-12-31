@@ -153,13 +153,10 @@ type PageLead =
 
 export const leadOf = (path: string): PageLead => {
   const destination = destinationOf(path);
-
   if (destination === undefined || destination.tabs.length === 0) {
     return { kind: "none" };
   }
-
   const tab = destination.tabs.find((candidate) => isTabAt(candidate, path));
-
   return tab?.to === path || tab?.nested === true
     ? { kind: "tabs", destination }
     : { kind: "back", to: tab?.to ?? destination.to };

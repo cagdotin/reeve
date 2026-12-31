@@ -116,7 +116,6 @@ const RuleEditorDefinition = Html.component({
         const { actions, conditions, conditionsOp } = fieldsOf(model);
         const category = newCategory(props.rule, actions);
         const input = { conditions, conditionsOp, limit: PREVIEWED };
-
         return conditions.length === 0
           ? undefined
           : writeTo(reads.book, category === null ? input : { ...input, category });
@@ -126,7 +125,6 @@ const RuleEditorDefinition = Html.component({
       query: PreviewRule,
       args: ({ model, props, reads }) => {
         const { conditions, conditionsOp } = fieldsOf(model);
-
         return conditions.length === 0 || props.scope === "all"
           ? undefined
           : writeTo(reads.book, {
@@ -149,13 +147,10 @@ const save = ($: Step, applying: boolean) => {
   const fields = fieldsOf($.model);
   const refusal = refusalOf(fields);
   const { id } = $.props.rule;
-
   if (refusal !== null) {
     return $.send(Pane, PaneMessage.FailedSave({ message: refusal }));
   }
-
   const payload = { ...fields, recategorize: !applying };
-
   return $.evolve({ applying })
     .send(Pane, PaneMessage.StartedSave())
     .run(
@@ -172,7 +167,6 @@ const deletingIn = ({ model, queries }: Pick<Step, "model" | "queries">) =>
 
 const recategorizing = ({ model, props, queries }: Pick<Step, "model" | "props" | "queries">) => {
   const category = newCategory(props.rule, fieldsOf(model).actions);
-
   return (
     choicesOf(recordsOf(queries)).categories.find(({ value }) => value === category)?.label ??
     "the category"
@@ -214,7 +208,6 @@ export const RuleEditor = RuleEditorDefinition.make({
       ClickedCancel: () => $.send(Pane, PaneMessage.CancelledEditor()),
       ClickedApply: () => {
         const deleting = deletingIn($);
-
         return deleting > 0 && $.model.confirmedFor !== deleting
           ? $.evolve({ confirmedFor: deleting })
           : save($, true);
@@ -232,7 +225,6 @@ export const RuleEditor = RuleEditorDefinition.make({
             ),
           );
         }
-
         return saved.recategorized.length === 0
           ? $.send(Pane, PaneMessage.SucceededSave())
           : announce($, `Set ${recategorizing($)} on ${transactions(saved.recategorized.length)}`);
@@ -252,20 +244,16 @@ export const RuleEditor = RuleEditorDefinition.make({
     const records = recordsOf(h.queries);
     const names = namesOf(records);
     const choices = choicesOf(records);
-
     const schedule = AsyncResult.getOrElse(h.queries.schedules, () => []).find(
       ({ ruleId }) => ruleId === rule.id,
     );
-
     const scheduled =
       schedule !== undefined ||
       (AsyncResult.isInitial(h.queries.schedules) &&
         actions.some(({ op }) => op === "link-schedule"));
-
     const owned = scheduled ? scheduleConditions(rule.conditions ?? []) : new Set();
     const limited = accountLimits({ conditions, conditionsOp }).length > 0;
     const failure = AsyncResult.error(h.queries.preview);
-
     const error =
       conditions.length > 0 && AsyncResult.isFailure(h.queries.preview) && Option.isSome(failure)
         ? describeFailure(failure.value).message
@@ -275,15 +263,12 @@ export const RuleEditor = RuleEditorDefinition.make({
       if (conditions.length === 0) {
         return { rows: [], transactions: 0 };
       }
-
       return error === null ? Option.getOrNull(AsyncResult.value(h.queries.preview)) : null;
     };
-
     const here = AsyncResult.value(h.queries.here);
     const deleting = deletingIn({ model, queries: h.queries });
     const confirming = deleting > 0 && model.confirmedFor === deleting;
     const disabled = refusalOf(fields) !== null;
-
     return PaneFrame(h, {
       props: { title: rule.id === undefined ? "New rule" : "Edit rule" },
       slots: {

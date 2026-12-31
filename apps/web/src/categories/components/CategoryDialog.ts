@@ -44,7 +44,6 @@ const outcome = {
 
 const commandFor = (book: Pick<Book, "id">, plan: CategoryPlan) => {
   const at = (id: string) => ({ params: { book: book.id, id } });
-
   return Match.value(plan).pipe(
     Match.discriminatorsExhaustive("kind")({
       incomplete: () => null,
@@ -96,7 +95,6 @@ export const CategoryDialog = Html.component({
     PickedTransfer: ($, { category }) => $.evolve({ transfer: category }),
     SubmittedForm: ($) => {
       const command = commandFor($.reads.book, planCategory($.props.request, $.model));
-
       return command === null ? $.model : $.run(command);
     },
     Closed: ($) => $.emit(CategoryDialogEvents.Closed()),
@@ -106,7 +104,6 @@ export const CategoryDialog = Html.component({
     const { groups, request } = h.props;
     const { description, submit: action, title } = wordsFor(request);
     const deleting = action === "Delete";
-
     const transferField = LabeledField(h, "Move to", () =>
       CategorySelect(h, {
         ...transferTargets(request, groups),

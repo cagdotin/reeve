@@ -60,7 +60,6 @@ const checks = RegisterPageDefinition.fragment(
     const { params, search } = h.props.route;
     const filter = filterFrom(search);
     const { missedSchedules } = attention;
-
     const open = openChecks({
       attention,
       book: h.reads.book,
@@ -96,13 +95,10 @@ export const context = RegisterPageDefinition.fragment((h, accounts: readonly Ac
   const only = accountAt(param);
   const account = accounts.find(({ id }) => id === param);
   const activity = AsyncResult.getOrElse(h.queries.activity, () => null);
-
   if (param === UNCATEGORIZED || (only !== null && account === undefined)) {
     return null;
   }
-
   const attention = activity?.attention ?? null;
-
   const open =
     attention === null
       ? []
@@ -128,7 +124,6 @@ const filters = RegisterPageDefinition.fragment((h, data: RegisterData) => {
   const { check, filters: value, month } = filterFrom(search);
   const only = accountAt(params.account);
   const { payees, ...others } = value;
-
   return h.div.class("contents").children(
     TableSearch(h, {
       label: "Search transactions",
@@ -196,11 +191,9 @@ export const table = RegisterPageDefinition.fragment((h, data: RegisterData, can
   const request = transactionPane.shown(h.reads.pane);
   const edited = shownRow(request, rows);
   const months = byMonth(rows);
-
   const receipts = new Map(
     AsyncResult.getOrElse(h.queries.receipts, () => []).map((each) => [each.transactionId, each]),
   );
-
   const columns = {
     severalAccounts: account === null,
     showBalance: account !== null && rows.some(({ balance }) => balance !== null),
@@ -284,7 +277,6 @@ export const table = RegisterPageDefinition.fragment((h, data: RegisterData, can
 export const phoneList = RegisterPageDefinition.fragment(
   (h, data: RegisterData, canAdd: boolean) => {
     const { rows } = data;
-
     return h.div
       .key("phone")
       .class("relative flex min-h-0 flex-1 flex-col")
@@ -317,7 +309,6 @@ export const paneContent = RegisterPageDefinition.fragment(
   (h, request: TransactionRequest, data: RegisterData) => {
     const { opened } = h.reads.pane;
     const { accounts, groups, payees, rows } = data;
-
     const editor = (row: RegisterRow | null) =>
       EntryEditor(h, {
         key: `entry:${opened}`,

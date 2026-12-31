@@ -66,7 +66,6 @@ export const WidgetSettings = Html.component({
     PickedAlign: ($, { align }) => (isAlign(align) ? $.evolve({ align }) : $.model),
     Submitted: ($) => {
       const { config, widget } = $.props;
-
       return $.emit(WidgetSettingsEvents.Closed()).run(
         UpdateWidget.make({
           params: { book: $.reads.book.id, id: widget.id },
@@ -87,7 +86,6 @@ export const WidgetSettings = Html.component({
     const { open, usualTitle, widget } = h.props;
     const spec = specOf(widget.type);
     const isText = spec?.kind === "text";
-
     return Dialog(h, {
       key: "settings",
       open,

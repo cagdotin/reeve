@@ -64,7 +64,6 @@ describe("the budget grid", () => {
   it.effect("shows each figure with its category, its group and its subcategories", () =>
     Effect.gen(function* figures() {
       const scene = yield* grid;
-
       scene.expect(figure("food spent in 2026-07: -12.34")).toExist();
       scene.expect(Locator.text("-22.34")).toExist();
       scene.expect(figure("usual spent in 2026-07: -112.34")).toExist();
@@ -76,7 +75,6 @@ describe("the budget grid", () => {
   it.effect("opens the records of a figure, with the subcategories it counts", () =>
     Effect.gen(function* records() {
       const scene = yield* grid;
-
       scene.click(figure("food spent in 2026-07: -12.34")).emitted(
         BudgetAskEvents.Asked({
           ask: BudgetAskSchema.Records({ figure: categoryFigure(usual, food, MONTH) }),
@@ -88,7 +86,6 @@ describe("the budget grid", () => {
   it.effect("budgets what was typed into a cell", () =>
     Effect.gen(function* budgets() {
       const scene = yield* grid;
-
       scene
         .childEmit(AmountInput, `rent:${MONTH}`, AmountInputEvents.Committed({ amount: 98_000 }))
         .emitted(
@@ -108,11 +105,9 @@ describe("the budget grid", () => {
 
 describe("dragging a row", () => {
   const live = HtmlLocator.role("status");
-
   it.effect("says where it is, marks the drop, and moves it when it is let go", () =>
     Effect.gen(function* drags() {
       const scene = yield* grid;
-
       scene.mounted(TrackRowDrag, RowDragFact.LiftedRow({ row: "category:rent" }));
       scene.expect(live).toHaveText("Picked up rent.");
       scene.mounted(TrackRowDrag, RowDragFact.HoveredRow({ row: "category:food", fraction: 0.1 }));
@@ -136,7 +131,6 @@ describe("dragging a row", () => {
   it.effect("stays where it was across the sections, and after Escape", () =>
     Effect.gen(function* stays() {
       const scene = yield* grid;
-
       scene.mounted(TrackRowDrag, RowDragFact.LiftedRow({ row: "category:rent" }));
       scene.mounted(
         TrackRowDrag,

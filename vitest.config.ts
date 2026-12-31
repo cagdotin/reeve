@@ -31,13 +31,11 @@ const findPurchasesFiles = Effect.gen(function* findPurchasesFiles() {
   const fs = yield* FileSystem.FileSystem;
   const names = yield* fs.readDirectory(ENGINE_TESTS, { recursive: true });
   const found: string[] = [];
-
   for (const name of names.filter((entry) => entry.endsWith(".test.ts"))) {
     if ((yield* fs.readFileString(`${ENGINE_TESTS}/${name}`)).includes("/purchases-on.ts")) {
       found.push(`packages/engine/test/${name}`);
     }
   }
-
   return found;
 });
 

@@ -8,11 +8,9 @@ export const ageTone = (age: number | null): string => {
   if (age === null) {
     return "text-muted-foreground";
   }
-
   if (age >= TARGET_AGE) {
     return "text-success-foreground";
   }
-
   return age >= LOW_AGE ? "text-warning-foreground" : "text-destructive-foreground";
 };
 
@@ -37,6 +35,5 @@ const HEADROOM = 1.1;
 export const ageTicks = (ages: readonly number[]): readonly number[] => {
   const top = Math.max(TARGET_AGE, ...ages) * HEADROOM;
   const step = STEPS.find(({ above }) => top > above)?.step ?? TARGET_AGE;
-
   return Array.from({ length: Math.ceil(top / step) + 1 }, (_, index) => index * step);
 };

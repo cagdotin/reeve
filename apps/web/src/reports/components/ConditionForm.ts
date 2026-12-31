@@ -39,7 +39,6 @@ export const ConditionForm = Html.component({
   update: {
     PickedField: ($, { field }) => {
       const picked = FIELD_CHOICES.find(({ value }) => value === field);
-
       return picked === undefined ? $.model : $.set(withField($.model, picked.value));
     },
     PickedOp: ($, { op }) => (isOp(op) ? $.set(withOp($.model, op)) : $.model),
@@ -49,7 +48,6 @@ export const ConditionForm = Html.component({
   },
   view: (h, condition) => {
     const { field, op } = condition;
-
     return h.div.class("grid w-80 gap-2").children(
       h.div.class("grid grid-cols-2 gap-2").children(
         ChoiceSelect(h, {

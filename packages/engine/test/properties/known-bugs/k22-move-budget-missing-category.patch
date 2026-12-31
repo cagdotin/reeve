@@ -1,15 +1,14 @@
 --- a/packages/engine/src/budget/actions.ts
 +++ b/packages/engine/src/budget/actions.ts
-@@ -173,12 +173,6 @@
- 
+@@ -161,11 +161,6 @@ export const moveBudget = (
    if (input.amount <= 0) {
      invalid("Move a positive amount");
--  }
--
+   }
 -  for (const place of [input.from, input.to]) {
 -    if (place !== "to-budget") {
 -      assignableCategory(book, place);
 -    }
-   }
- 
+-  }
    const type = typeOf(book);
+   if (input.from !== "to-budget") {
+     addToBudget(book, type, input.month, input.from, -input.amount);

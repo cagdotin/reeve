@@ -63,7 +63,6 @@ const decodeSettings = Schema.decodeUnknownOption(CustomSettings);
 export const customExploration = (route: CustomRouteValue, saved: SavedReport | null) => {
   const base = baseOf(saved);
   const settings = Option.getOrElse(decodeSettings(route.search.explore), () => base);
-
   return {
     ...reportScope(route.search.scope, saved?.definition.scope.accounts),
     base,
@@ -95,11 +94,9 @@ export const splitAllowed = (mode: ReportMode, graph: GraphType, groupBy: GroupB
   if (groupBy === "CategoryGroup") {
     return graph === "DonutGraph";
   }
-
   if (graph === "AreaGraph") {
     return groupBy === "Interval";
   }
-
   return mode === "total" || groupBy !== "Interval";
 };
 
@@ -111,7 +108,6 @@ export const typeAllowed = (
   if (graph === "DonutGraph") {
     return balanceType !== "Net";
   }
-
   return (
     mode === "total" ||
     graph !== "TableGraph" ||
@@ -122,7 +118,6 @@ export const typeAllowed = (
 const fitting = (settings: CustomMeta, mode: ReportMode, graph: GraphType): CustomChangeMeta => {
   const { balanceType, groupBy } = settings;
   const fallback = graph === "AreaGraph" ? "Interval" : "Category";
-
   return {
     mode,
     graphType: graph,
@@ -224,7 +219,6 @@ const MONTHS_BACK = 60;
 export const staticMonths = ({ endDate, startDate }: CustomMeta) => {
   const now = currentMonth();
   const recent = monthRange(addMonths(now, -MONTHS_BACK), now);
-
   return [...new Set([...recent, monthOf(startDate), monthOf(endDate)])]
     .toSorted((a, b) => b.localeCompare(a))
     .map((month) => ({ value: month, label: shortMonth(month) }));

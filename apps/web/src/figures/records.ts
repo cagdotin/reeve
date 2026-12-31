@@ -7,7 +7,6 @@ export const flowOf = (row: Pick<RegisterRow, "counterpart">, counted: number): 
   if (row.counterpart.kind === "transfer") {
     return "transfer";
   }
-
   return counted > 0 ? "in" : "out";
 };
 

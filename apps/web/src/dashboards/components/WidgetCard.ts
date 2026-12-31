@@ -117,7 +117,6 @@ const localBody = WidgetCardDefinition.fragment(
     const guard = guarded(h, attempt);
     const { config } = h.props.widget;
     const { content, daysAhead, limit, text_align: align } = localSettings(config);
-
     return Match.value(type).pipe(
       Match.when("home-insight", () => MonthStatus(h, guard)),
       Match.when("category-pace", () => CategoryPace(h, { ...guard, props: { limit } })),
@@ -137,7 +136,6 @@ const body = WidgetCardDefinition.fragment(
   (h, { saved, scope, target }: Shown, attempt: number) => {
     const { widget } = h.props;
     const spec = specOf(widget.type);
-
     const unavailable = (title: string) =>
       WidgetNote(h, {
         title,
@@ -145,22 +143,17 @@ const body = WidgetCardDefinition.fragment(
           .on("click", WidgetCardMessage.ClickedRemove())
           .children("Remove widget"),
       });
-
     if (widget.availability !== "available") {
       return unavailable(UNAVAILABLE[widget.availability]);
     }
-
     if (spec === undefined || !isWidgetType(widget.type)) {
       return unavailable(UNAVAILABLE.unsupported);
     }
-
     if (spec.report === undefined) {
       return localBody(h, widget.type, target, attempt);
     }
-
     if (Option.isNone(AsyncResult.value(h.queries.reports))) {
       const failure = AsyncResult.error(h.queries.reports);
-
       return Option.isNone(failure)
         ? WidgetLoading(h)
         : WidgetNote(h, {
@@ -191,15 +184,12 @@ export const WidgetCard = WidgetCardDefinition.make({
     PressedArrow: ($, arrow) => $.emit(WidgetCardEvents.PressedArrow(arrow)),
     PickedItem: ($, { value }) => {
       const params = { book: $.reads.book.id, id: $.props.widget.id };
-
       if (value === "settings") {
         return $.evolve({ configuring: true });
       }
-
       if (value === "remove") {
         return $.run(RemoveWidget.make({ params }).pipe(Command.match(reported)));
       }
-
       return value.startsWith(COPY)
         ? $.run(
             CopyWidget.make({ params, payload: { pageId: value.slice(COPY.length) } }).pipe(
@@ -230,7 +220,6 @@ export const WidgetCard = WidgetCardDefinition.make({
     const { fixed, opened, shown } = widgetScopes(config, saved);
     const target = arrange === null ? widgetTarget(widget, name, opened) : null;
     const linked = spec?.report === undefined ? null : target;
-
     const title = isText
       ? null
       : h.span.class("contents").children(
@@ -287,7 +276,6 @@ export const WidgetCard = WidgetCardDefinition.make({
           onGrab: (at) => WidgetCardMessage.Grabbed(at),
           onKey: (key, resize) => {
             const direction = directionOf(key);
-
             return direction === undefined
               ? undefined
               : WidgetCardMessage.PressedArrow({ direction, resize });

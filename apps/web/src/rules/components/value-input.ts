@@ -33,7 +33,6 @@ const textOf = (value: RuleValue) => {
   if (value === null || value === undefined) {
     return "";
   }
-
   return isText(value) ? value : JSON.stringify(value);
 };
 
@@ -45,9 +44,7 @@ const amounts = <M>(h: Html.H<M>, { key, onChange, op, value }: ValueInputOption
       onEmit: { Updated: ({ amount }) => onChange(amount) },
     });
   }
-
   const range = isRange(value) ? { num1: value.num1, num2: value.num2 } : { num1: 0, num2: 0 };
-
   return h.div.class("flex items-center gap-1").children(
     AmountInput(h, {
       key: `${key}:num1`,
@@ -95,7 +92,6 @@ const words = <M>(h: Html.H<M>, { key, label, onChange, op, value }: ValueInputO
 
 const days = <M>(h: Html.H<M>, options: ValueInputOptions<M>) => {
   const { label, onChange, value } = options;
-
   if (isRecurring(value)) {
     return TextInput(h, {
       label,
@@ -104,7 +100,6 @@ const days = <M>(h: Html.H<M>, options: ValueInputOptions<M>) => {
       onUpdate: onChange,
     });
   }
-
   return TextInput(h, { label: "Date", type: "date", value: textOf(value), onUpdate: onChange });
 };
 
@@ -119,7 +114,6 @@ export const ValueInput = <M>(h: Html.H<M>, options: ValueInputOptions<M>) => {
   if (valueArity(options.op) === "none") {
     return null;
   }
-
   return {
     id: names,
     text: words,

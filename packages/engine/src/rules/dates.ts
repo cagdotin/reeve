@@ -9,21 +9,16 @@ export const parseDate = (value: string | number | Date): Date => {
   if (Predicate.isNumber(value)) {
     return new Date(value);
   }
-
   if (value instanceof Date) {
     return value;
   }
-
   const [year, month, day] = value.split("-");
-
   if (day !== undefined) {
     return new Date(Number(year), Number(month) - 1, Number(day), 12);
   }
-
   if (month !== undefined) {
     return new Date(Number(year), Number(month) - 1, 1, 12);
   }
-
   return new Date(Number(year), 0, 1, 12);
 };
 
@@ -87,30 +82,22 @@ export const recurrenceRules = (
     frequency: config.frequency.toUpperCase(),
     byHourOfDay: [12],
   };
-
   const interval = config.interval ?? 0;
-
   if (interval !== 0) {
     base.interval = interval;
   }
-
   if (config.endMode === "after_n_occurrences" && config.endOccurrences !== undefined) {
     base.count = config.endOccurrences;
   }
-
   if (config.endMode === "on_date" && config.endDate !== undefined) {
     base.end = parseDate(config.endDate);
   }
-
   const patterns = config.patterns ?? [];
-
   if (config.frequency !== "monthly" || patterns.length === 0) {
     return [base];
   }
-
   const byDayOfMonth: number[] = [];
   const byDayOfWeek: (readonly [string, number])[] = [];
-
   for (const { type, value } of patterns) {
     if (type === "day") {
       byDayOfMonth.push(value);
@@ -118,14 +105,11 @@ export const recurrenceRules = (
       byDayOfWeek.push([weekdayOf(type), value]);
     }
   }
-
   const byDay = { ...base, byDayOfMonth };
   const byWeekday = { ...base, byDayOfWeek };
-
   if (byDayOfWeek.length === 0) {
     return [byDay];
   }
-
   return byDayOfMonth.length === 0 ? [byWeekday] : [byDay, byWeekday];
 };
 
@@ -135,7 +119,6 @@ const knownWeekday = (type: string): string => {
   if (!WEEKDAYS.has(type)) {
     throw new Error("Invalid recurring date config");
   }
-
   return type;
 };
 

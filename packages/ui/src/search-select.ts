@@ -26,7 +26,6 @@ const choicesMatching = (
   query: string,
 ): readonly SearchChoice[] => {
   const wanted = query.trim().toLowerCase();
-
   return items.filter(({ about = "", label }) =>
     `${label} ${about}`.toLowerCase().includes(wanted),
   );
@@ -71,7 +70,6 @@ export const SearchSelect = Html.component({
   view: (h, { open, query }) => {
     const { empty, items, label, popupLabel, search, shown, value } = h.props;
     const hints = new Map(items.map((item) => [item.value, item.hint]));
-
     return Combobox(h, {
       props: {
         open,

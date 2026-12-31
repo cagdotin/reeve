@@ -38,13 +38,10 @@ const ledgerLine = ({
   if (paymentCount === 0) {
     return "No transaction is linked, so the ledger does not change.";
   }
-
   const one = paymentCount === 1;
-
   if (applied) {
     return `${one ? "The transaction it was applied to stays, and keeps" : `The ${paymentCount} transactions it was applied to stay, and keep`} the split this receipt wrote. Deleting does not put back one category; change that in the register.`;
   }
-
   return one
     ? "The transaction it is linked to stays as it is, along with any split already on it."
     : `The ${paymentCount} transactions it is linked to stay as they are, along with any split already on them.`;

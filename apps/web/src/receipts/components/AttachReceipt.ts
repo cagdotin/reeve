@@ -79,19 +79,15 @@ const AttachReceiptDialog = Html.component({
     const { book } = h.reads;
     const paid = -source.amount;
     const { receipts } = h.queries;
-
     if (model.creating) {
       return NewReceiptDialog(h, {
         props: { source },
         onEmit: { Closed: () => AttachReceiptMessage.Closed() },
       });
     }
-
     const off = ({ status, total }: (typeof near)[number]) =>
       Math.abs(total - status.paidAmount - paid);
-
     const near = AsyncResult.getOrElse(receipts, () => ({ receipts: [], total: 0 })).receipts;
-
     return Dialog(h, {
       key: "attach-receipt",
       open: true,

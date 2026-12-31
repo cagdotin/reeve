@@ -55,19 +55,14 @@ describe("the budget's months", () => {
   it.effect("step by keys and menu, and stop at the range's end", () =>
     Effect.gen(function* steps() {
       const story = yield* opened();
-
       story
         .send(BudgetMonthsMessage.PressedMonthKey({ choice: "next" }))
         .expectExact(toMonth("2026-08"))
         .resolve(Router.Push, "navigated");
-
       const last = yield* opened(false, "2027-11");
-
       last.send(picked("next"));
       assert.lengthOf(last.pending, 0);
-
       const phone = yield* opened(true, "2027-11");
-
       phone.send(picked("next")).expectExact(toMonth("2027-12")).resolve(Router.Push, "navigated");
     }),
   );
@@ -75,7 +70,6 @@ describe("the budget's months", () => {
   it.effect("remember how many are shown", () =>
     Effect.gen(function* counts() {
       const story = yield* opened();
-
       story
         .send(picked("3"))
         .expectExact(saved("budgetMonths", "3"))
@@ -90,7 +84,6 @@ describe("folding the budget", () => {
   it.effect("folds everything, then unfolds it, and remembers both lists", () =>
     Effect.gen(function* folds() {
       const story = yield* opened();
-
       story
         .send(picked("fold"))
         .expectExact(
@@ -113,7 +106,6 @@ describe("what a row asks for", () => {
     Effect.gen(function* records() {
       const story = yield* opened();
       const figure = groupFigure(usual, MONTH);
-
       story
         .send(asked(BudgetAskSchema.Records({ figure })))
         .sent(Pane, budgetPane.open(BudgetRequestSchema.Listing({ figure })));
@@ -124,7 +116,6 @@ describe("what a row asks for", () => {
     Effect.gen(function* hides() {
       const story = yield* opened();
       const write = BudgetWriteSchema.HideCategory({ category: "food", hidden: true });
-
       story
         .send(asked(BudgetAskSchema.Write({ write })))
         .expectExact(
@@ -140,7 +131,6 @@ describe("what a row asks for", () => {
     Effect.gen(function* applies() {
       const story = yield* opened();
       const write = BudgetWriteSchema.ApplyTargets({ month: MONTH });
-
       story
         .send(asked(BudgetAskSchema.Write({ write })))
         .resolve(ApplyTemplates, {
@@ -164,10 +154,8 @@ describe("what a row asks for", () => {
     Effect.gen(function* answers() {
       const story = yield* opened();
       const request = AmountRequestSchema.Assigning({ month: MONTH, toBudget: 900 });
-
       story.send(asked(BudgetAskSchema.Amount({ request })));
       assert.isTrue(story.model.dialogOpen);
-
       story
         .send(
           BudgetMonthsMessage.AnsweredAmount({

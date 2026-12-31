@@ -29,7 +29,6 @@ export const PanePrompt = Html.component({
     ),
   view: (h) => {
     const { asking, saving } = h.reads.pane;
-
     return AlertDialog(h, {
       key: "prompt",
       open: asking,

@@ -29,7 +29,6 @@ describe("a page", () => {
 
   it("renders through Page, or through ReportShell, which does", () => {
     const direct = pages.filter((file) => file !== "../budget/components/BudgetPage.ts");
-
     assert.deepStrictEqual(without(direct, /(?<!\w)(?:Page|ReportShell)\(h,/u), []);
     assert.match(source("../budget/components/BudgetPage.ts"), /BudgetMonths/u);
     assert.match(source("../budget/components/BudgetMonths.ts"), /(?<!\w)Page\(h,/u);
@@ -38,15 +37,12 @@ describe("a page", () => {
 
   it("names the report shown in the report selector on every page under Reports", () => {
     const reports = pages.filter((file) => /^\.\.\/(?:reports|items)\//u.test(file));
-
     assert.isAbove(reports.length, 10);
     assert.deepStrictEqual(without(reports, /(?:ReportShell|ReportSelector)\(h,/u), []);
   });
-
   it("leaves main and its width to Page", () => {
     assert.deepStrictEqual(holding(/\bh\.main\b/u), ["./components/Page.ts"]);
   });
-
   it("switches to a phone component only where docs/rules/shell.md says", () => {
     assert.deepStrictEqual(holding(/\bScreen\b(?=.*from "#shell\/components\/Screen")/u), [
       "../App.ts",

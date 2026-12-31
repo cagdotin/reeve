@@ -16,7 +16,6 @@ const rule = (id: string, sets: string): Rule => ({
 
 const shown = Effect.fnUntraced(function* shown(behind: RulesBehind) {
   const scene = yield* HtmlScene.make(TransactionRules, { transaction: "t", account: "a" });
-
   return scene
     .shared(OpenBook, book)
     .loaded("accounts", [])
@@ -38,7 +37,6 @@ describe("the rules behind a transaction", () => {
   it.effect("says so when none applies, and offers one", () =>
     Effect.gen(function* none() {
       const scene = yield* shown({ origin: "entered", applied: [], matching: [] });
-
       scene
         .expect(region)
         .toHaveText(/No rule applies to this transaction\..*as entered, without its category/u)
@@ -50,7 +48,6 @@ describe("the rules behind a transaction", () => {
   it.effect("tells what each rule changed, and which change is gone since", () =>
     Effect.gen(function* tells() {
       const food = rule("r1", "food");
-
       const scene = yield* shown({
         origin: "imported",
         applied: [

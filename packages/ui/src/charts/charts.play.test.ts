@@ -146,11 +146,9 @@ const SIZE = ChartReport.Resized({ width: 356, height: 200 });
 
 layer(TestHost.layer(), { buildPerTest: true })("the charts", (it) => {
   const chart = role("application", { name: "Cash flow" });
-
   it.effect("read slot by slot with the arrow keys, from the first to the last", () =>
     Effect.gen(function* keyboard() {
       const play = yield* HtmlPlay.make(SeriesBench, {});
-
       yield* play.mounted(WatchChart, SIZE);
       yield* play.focus(chart);
       yield* play.expect(Locator.text("500")).toExist();
@@ -174,7 +172,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the charts", (it) => {
   it.effect("follow the pointer inside the plot and let go outside it", () =>
     Effect.gen(function* pointer() {
       const play = yield* HtmlPlay.make(SeriesBench, {});
-
       yield* play.mounted(WatchChart, SIZE);
       yield* play.mounted(WatchChart, ChartReport.MovedPointer({ x: 200, y: 60 }));
       yield* play.expect(Locator.text("600")).toExist();
@@ -190,7 +187,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the charts", (it) => {
   it.effect("draw nothing before their box has a size", () =>
     Effect.gen(function* unsized() {
       const play = yield* HtmlPlay.make(SeriesBench, {});
-
       yield* play.expect(chart).toExist();
       yield* play.expect(Locator.text("Jan")).toBeAbsent();
       yield* play.mounted(WatchChart, SIZE);
@@ -201,7 +197,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the charts", (it) => {
   it.effect("a sankey reads its nodes, then its links, and skips hidden nodes", () =>
     Effect.gen(function* flow() {
       const play = yield* HtmlPlay.make(FlowBench, {});
-
       yield* play.mounted(WatchChart, SIZE);
       yield* play.focus(role("application", { name: "Where money went" }));
       yield* play.expect(Locator.text("100 EUR")).toExist();
@@ -219,7 +214,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the charts", (it) => {
   it.effect("a donut names the part under the pointer, and none in its hole", () =>
     Effect.gen(function* donut() {
       const play = yield* HtmlPlay.make(DonutBench, {});
-
       yield* play.mounted(WatchChart, ChartReport.Resized({ width: 210, height: 210 }));
       yield* play.mounted(WatchChart, ChartReport.MovedPointer({ x: 105, y: 30 }));
       yield* play.expect(Locator.text("Food")).toExist();
@@ -234,7 +228,6 @@ layer(TestHost.layer(), { buildPerTest: true })("the charts", (it) => {
     Effect.gen(function* strips() {
       const play = yield* HtmlPlay.make(StripBench, {});
       const bar = role("button", { name: "Spar, 9.00" });
-
       yield* play.expect(bar).toHaveAttribute("aria-pressed", "false");
       yield* play.click(bar);
       yield* play.expect(bar).toHaveAttribute("aria-pressed", "true");

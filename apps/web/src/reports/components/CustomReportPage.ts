@@ -78,11 +78,9 @@ const changed = (change: CustomChangeMeta) => CustomMessage.Changed({ change });
 
 const dates = (h: Html.H<Message>, settings: CustomMeta) => {
   const { dateRange, endDate, isDateStatic, startDate } = settings;
-
   const kind = Button(h, { variant: isDateStatic ? "outline" : "secondary" })
     .on("click", changed({ isDateStatic: !isDateStatic }))
     .children(isDateStatic ? "Static" : "Live");
-
   if (!isDateStatic) {
     return [
       kind,
@@ -94,9 +92,7 @@ const dates = (h: Html.H<Message>, settings: CustomMeta) => {
       }),
     ];
   }
-
   const items = staticMonths(settings);
-
   return [
     kind,
     pickFrom(h, {
@@ -130,7 +126,6 @@ const result = <M>(
   const total = amountOf(report, balanceType);
   const average = Math.round(total / Math.max(report.intervals.length, 1));
   const range = rangeLabel(report.start, report.end);
-
   return h.div
     .class("grid min-w-0 content-start gap-4")
     .children(
@@ -166,7 +161,6 @@ const CustomReportBuilder = Html.component({
       query: RunCustomReport,
       args: ({ props, reads }) => {
         const { scope, settings } = customExploration(props.route, props.saved);
-
         return writeTo(reads.book, { ...settings, scope });
       },
     },
@@ -177,7 +171,6 @@ const CustomReportBuilder = Html.component({
     Changed: ($, { change }) => {
       const { route, saved } = $.props;
       const explore = exploredSearch(customExploration(route, saved), change);
-
       return $.run(changeCustomSearch(route, { explore }));
     },
     ClickedSavedAccounts: ($) => $.run(changeCustomSearch($.props.route, { scope: undefined })),
@@ -188,7 +181,6 @@ const CustomReportBuilder = Html.component({
     const { dirty, explored, scope, settings } = customExploration(route, saved);
     const graph = graphOf(settings);
     const name = saved?.name ?? "New custom report";
-
     return Page(h, {
       title: name,
       context: ReportSelector(h, { props: { name, route } }),
@@ -271,22 +263,17 @@ export const CustomReportPageNoDeps = Html.component({
   view: (h) => {
     const { route } = h.props;
     const { saved: found } = h.queries;
-
     const builder = (saved: SavedReport | null, missing: boolean) =>
       CustomReportBuilder(h, { key: saved?.id ?? "new", props: { route, saved, missing } });
-
     if (route.search.id === undefined) {
       return builder(null, false);
     }
-
     if (Option.exists(AsyncResult.error(found), isNotFound)) {
       return builder(null, true);
     }
-
     return Option.match(AsyncResult.value(found), {
       onSome: (info) => {
         const saved = customOf(info);
-
         return builder(saved, saved === null);
       },
       onNone: () =>

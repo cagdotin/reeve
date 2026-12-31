@@ -141,20 +141,15 @@ export const Launcher = Html.component({
   update: ($, message) => {
     const open = $.reads.overlays.open === "launcher";
     const closed = () => $.evolve(TOP).send(Overlays, OverlaysMessage.ClosedOverlay());
-
     const run = (deed: LauncherDeed, action: LauncherAction) => {
       if (deed.kind === "step") {
         return $.evolve({ ...TOP, page: deed.page });
       }
-
       const recent = withRecent($.model.recent, action.id);
-
       const done = $.evolve({ ...TOP, recent })
         .run(SavePreference.make({ name: "launcherRecent", value: writeRecent(recent) }))
         .send(Overlays, OverlaysMessage.ClosedOverlay());
-
       const params = { book: $.reads.book.id };
-
       const reported = {
         onSuccess: () => Component.noop,
         onFailure: (problem: { readonly message: string }) =>
@@ -186,7 +181,6 @@ export const Launcher = Html.component({
         const action = sectionsOf(viewOf(sourcesOf($.queries, $.reads), $.model)).flatMap(
           ({ items }) => items,
         )[index];
-
         return action === undefined ? $.model : run(action.deed, action);
       },
       SteppedBack: () => $.evolve(TOP),
@@ -208,24 +202,19 @@ export const Launcher = Html.component({
     const opened = model.page === null ? null : view.pages[model.page];
     const searching = model.query.trim() !== "";
     const rowId = (index: number) => h.id(`option-${index}`);
-
     const starts = sections.map((_, at) =>
       sections.slice(0, at).reduce((sum, { items }) => sum + items.length, 0),
     );
-
     const onKey = (key: string) => {
       if (count > 0 && key === "ArrowDown") {
         return LauncherMessage.Moved({ index: (active + 1) % count });
       }
-
       if (count > 0 && key === "ArrowUp") {
         return LauncherMessage.Moved({ index: (active - 1 + count) % count });
       }
-
       if (count > 0 && key === "Enter") {
         return LauncherMessage.PickedRow({ index: active });
       }
-
       return key === "Backspace" && model.query === "" && model.page !== null
         ? LauncherMessage.SteppedBack()
         : undefined;
@@ -233,7 +222,6 @@ export const Launcher = Html.component({
 
     const row = (action: LauncherAction, index: number) => {
       const here = index === active;
-
       const element = h.div
         .key(action.id)
         .id(rowId(index))

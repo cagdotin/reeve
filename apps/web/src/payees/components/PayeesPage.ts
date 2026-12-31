@@ -117,7 +117,6 @@ export const PayeesPageDefinition = Html.component({
       args: ({ model, props, reads }) => {
         const scope = scopeInput(scopeAt(props.route));
         const since = sinceOf(model.months);
-
         return inBook(reads.book, since === undefined ? scope : { ...scope, since });
       },
     },
@@ -128,18 +127,15 @@ export const PayeesPageDefinition = Html.component({
 const paneContent = PayeesPageDefinition.fragment(
   (h, request: PayeeRequest, everyone: readonly Payee[]) => {
     const { opened } = h.reads.pane;
-
     const onEmit = {
       Created: ({ name }: { readonly name: string }) => PayeesPageMessage.CreatedPayee({ name }),
     };
-
     return PayeeRequestSchema.match(request, {
       Creating: () =>
         PayeeEditor(h, { key: `new:${opened}`, props: { payee: null, everyone }, onEmit }),
       Editing: ({ payee }) => {
         const learnCategories =
           everyone.find(({ id }) => id === payee.id)?.learnCategories ?? payee.learnCategories;
-
         return PayeeEditor(h, {
           key: `${opened}:${learnCategories}`,
           props: { payee: { ...payee, learnCategories }, everyone },
@@ -213,16 +209,13 @@ export const PayeesPageNoDeps = PayeesPageDefinition.make({
     const everyone = AsyncResult.getOrElse(h.queries.everyone, () => []);
     const request = payeePane.shown(h.reads.pane);
     const since = sinceOf(model.months);
-
     const emptyText = (total: number) => {
       if (model.query.trim() !== "" || facetCount(model.filters) > 0) {
         return "No payee in this range matches.";
       }
-
       if (total > 0) {
         return "No payee has a transaction in this range.";
       }
-
       return scope === "all"
         ? "Payees appear as you enter transactions."
         : "No payee has a transaction on these accounts.";
@@ -242,9 +235,7 @@ export const PayeesPageNoDeps = PayeesPageDefinition.make({
             ),
             model.sort,
           );
-
           const selected = shown.filter(({ id }) => model.chosen.includes(id));
-
           return h.div.class("contents").children(
             SuggestedMerges(h, { props: { scope, everyone } }),
             AttentionAlerts(h, {

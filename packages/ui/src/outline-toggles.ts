@@ -25,7 +25,6 @@ export const OutlineToggles = <M, V extends string>(
     onEmit: {
       Toggled: ({ value: [picked] }) => {
         const item = items.find((each) => each.value === picked);
-
         return item === undefined ? undefined : onPick(item.value);
       },
     },

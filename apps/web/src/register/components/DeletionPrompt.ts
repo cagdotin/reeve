@@ -72,9 +72,7 @@ export const DeletionPrompt = Html.component({
     if (deletion === null) {
       return h.div.class("contents");
     }
-
     const { copy } = deletion;
-
     return h.div.class("contents").children(
       AlertDialog(h, {
         key: "delete",

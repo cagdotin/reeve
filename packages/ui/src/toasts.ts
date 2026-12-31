@@ -47,7 +47,6 @@ type ToastParts = Component.Headless.Parts<typeof ToastProvider>;
 
 const icon = <M>(h: Html.H<M>, type: string | undefined) => {
   const data = ICONS.get(type ?? "");
-
   return data === undefined
     ? null
     : h.div
@@ -81,7 +80,6 @@ export const Toasts = <M>(
     .children(
       toasts.toasts.map((toast) => {
         const action = actionOf(toast.id);
-
         return toasts.root({ element: h.div.class(cn(TOAST)), toast }).children(
           h.div
             .class(

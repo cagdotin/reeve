@@ -28,7 +28,6 @@ describe("operation inputs", () => {
         total: 100,
         store: "Grocer",
       });
-
       expect(error._tag).toBe("InvalidRequest");
       expect(error.message).toContain("Expected no excess property");
       expect(error.message).toContain(`["store"]`);
@@ -45,7 +44,6 @@ describe("operation inputs", () => {
         payee: "Grocer",
         lines: [{ text: "MILK", lineTotal: 100, price: 100 }],
       });
-
       expect(error._tag).toBe("InvalidRequest");
       expect(error.message).toContain(`["lines"][0]["price"]`);
       expect(yield* receipts()).toEqual([]);
@@ -60,7 +58,6 @@ describe("operation inputs", () => {
         kind: "x",
         typ: "y",
       });
-
       expect(error.message).toContain(`["kind"]`);
       expect(error.message).toContain(`["typ"]`);
     }),
@@ -84,7 +81,6 @@ describe("operation inputs", () => {
         payee: "Grocer",
         lines: [{ text: "MILK", lineTotal: 100 }],
       });
-
       expect(receipt.payee).toBe("Grocer");
     }),
   );
