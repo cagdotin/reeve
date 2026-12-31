@@ -144,6 +144,7 @@ test("the Today dashboard shows every Home widget and its settings", async ({ ap
   await inOrder(
     ["This month", "Categories", "Accounts", "Coming up", "Latest transactions"],
     async (name) => {
+      await expectVisible(card(page, name));
       await expectHidden(card(page, name).getByText("This widget cannot be shown in reeve yet."));
     },
   );

@@ -153,7 +153,9 @@ test("one button syncs every linked account the scope shows, and names what fail
     redirectUrl: REDIRECT,
   });
   await run("create_account", { name: "Cash", balance: 10_000 });
+  const answered = page.waitForResponse(/\/api\/books\/[^/]+\/bank(?:\?|$)/u);
   await page.goto(`${app.url}/accounts/all`);
+  await answered;
   const syncAll = page.getByRole("button", { name: "Sync all accounts" });
   await expectVisible(page.getByRole("button", { name: "Add transaction" }));
   await expectHidden(syncAll);

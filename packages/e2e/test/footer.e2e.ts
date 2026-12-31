@@ -20,6 +20,7 @@ for (const theme of ["light", "dark"] as const) {
     const shortcuts = footer.getByRole("button", { name: "Shortcuts", exact: true });
     const docs = footer.getByRole("link", { name: "Docs", exact: true });
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    await expectVisible(shortcuts);
     await expectCount(sidebar.getByRole("link", { name: "Docs", exact: true }), 0);
     await expectEventually(() => shortcuts.innerText(), "");
     await expectEventually(() => docs.innerText(), "");

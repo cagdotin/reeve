@@ -51,7 +51,7 @@ test("the table lists schedules by urgency, and post and skip move them on", asy
   await page.goto(`${app.url}/schedules`);
   await expectVisible(page.getByText("Missed", { exact: true }).first());
   await expectVisible(page.getByText("~35.00"));
-  await expectVisible(page.getByRole("button", { name: "2 of 3" }).or(page.getByText("3 of 3")));
+  await expectVisible(page.getByText("3 of 3"));
   await page.getByRole("button", { name: "Rent", exact: true }).hover();
   await page.getByRole("button", { name: "Skip Rent" }).click();
   await expectEventually(async () => {
@@ -283,8 +283,8 @@ test("deleting asks first and says what stays", async ({ app }) => {
   await expectHidden(page.getByRole("button", { name: "Rent", exact: true }));
   await expectEventually(async () => {
     const transactions = await run("list_transactions", { account });
-    return transactions.rows.length >= 1;
-  }, true);
+    return transactions.rows.filter(({ amount }) => amount === -120_000).length;
+  }, 1);
 });
 
 test("the editor reads as a sentence, previews dates and keeps every field", async ({ app }) => {

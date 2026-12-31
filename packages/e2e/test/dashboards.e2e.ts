@@ -258,5 +258,6 @@ test("another book shows its own dashboards, never the last book's", async ({ ap
   await page.goto(`${app.url}/?dashboard=${bills.id}`);
   await expectVisible(selector(page).getByText("Today"));
   await selector(page).click();
+  await expectVisible(menuItem(page, /Today/u));
   await expectHidden(menuItem(page, /Bills/u));
 });

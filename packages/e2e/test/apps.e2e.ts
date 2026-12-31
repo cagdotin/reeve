@@ -359,7 +359,8 @@ test("collapse all folds the budget and is remembered", async ({ app }) => {
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 100_000 });
   const groups = await run("list_categories", {});
-  const [first] = present(groups.find((each) => !each.isIncome)).categories;
+  const group = present(groups.find((each) => !each.isIncome));
+  const [first] = group.categories;
   const shown = page.getByText(present(first).name, { exact: true });
   const options = page.getByRole("button", { name: /^Budget view/u });
   await page.goto(`${app.url}/budget`);
@@ -370,6 +371,7 @@ test("collapse all folds the budget and is remembered", async ({ app }) => {
   await expectVisible(page.getByRole("menuitem", { name: "Expand all" }));
   await page.keyboard.press("Escape");
   await page.reload();
+  await expectVisible(page.getByText(group.name, { exact: true }));
   await expectHidden(shown);
   await options.click();
   await page.getByRole("menuitem", { name: "Expand all" }).click();
@@ -407,6 +409,7 @@ test("on a phone, Reports is a tab of Home, and Home stays active on a report", 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${app.url}/budget`);
   const bar = page.getByRole("navigation", { name: "Pages" });
+  await expectVisible(bar.getByRole("link", { name: "Home" }));
   await expectCount(bar.getByRole("link", { name: "Reports" }), 0);
   await bar.getByRole("link", { name: "Home" }).click();
   await page.waitForURL(`${app.url}/`);
@@ -654,6 +657,7 @@ test("the sidebar holds no accounts, folds to a rail of icons and remembers it",
   await page.goto(`${app.url}/budget`);
   const sidebar = page.getByRole("complementary", { name: "Sidebar" });
   await expectVisible(sidebar.getByRole("link", { name: "Accounts", exact: true }));
+  await expectVisible(page.getByRole("button", { name: /^To Budget/u }));
   await expectCount(sidebar.getByText("Checking"), 0);
   const width = async () => {
     const box = await sidebar.boundingBox();
