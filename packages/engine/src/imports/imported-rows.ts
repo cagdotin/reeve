@@ -77,10 +77,6 @@ export const importedRows = (db: Db) => {
         ? (daysWithoutId.get(side)?.has(dayToInt(row.date)) ?? true)
         : !withId.has(side);
     },
-    holds: (transactionId: string, account: string) => {
-      const side = `${transactionId} ${account}`;
-      return daysWithoutId.has(side) || withId.has(side);
-    },
     add: (account: string, row: RowToImport, transactionId: string) => {
       const written = asWritten(account, row);
       if (!known.has(`${transactionId} ${keyOf(written)}`)) {

@@ -282,8 +282,14 @@ export const bankClient = (credentials: BankCredentials) => {
           );
           lines.push(...answer.transactions.map(readLine));
           const next: string | null = answer.continuation_key ?? null;
-          if (next === null || next === key) {
+          if (next === null) {
             return lines;
+          }
+          if (next === key) {
+            return yield* new BankError({
+              message: `The bank repeated a page of its lines from ${input.from} on, so some are missing and none were taken`,
+              code: null,
+            });
           }
           key = next;
         }

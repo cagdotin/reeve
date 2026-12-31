@@ -83,6 +83,7 @@ export interface FakeBank {
   validUntil: string;
   pageSize: number;
   oddLines: readonly Loose[];
+  repeatedKey: string | null;
   failure: { readonly status: number; readonly body: Loose } | null;
   auths: AuthRequest[];
 }
@@ -143,6 +144,7 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
       validUntil: DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 180 })),
       pageSize: 50,
       oddLines: [],
+      repeatedKey: null,
       failure: null,
       auths: [],
     };
@@ -170,11 +172,11 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
         });
         return;
       }
-      const start = Number(url.searchParams.get("continuation_key") ?? "0");
+      const start = Number(url.searchParams.get("continuation_key") ?? "0") || 0;
       const next = start + bank.pageSize;
       answer(response, 200, {
         transactions: [...account.lines.slice(start, next), ...bank.oddLines],
-        continuation_key: next < account.lines.length ? String(next) : null,
+        continuation_key: next < account.lines.length ? (bank.repeatedKey ?? String(next)) : null,
       });
     };
 

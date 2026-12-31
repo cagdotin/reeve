@@ -1,7 +1,7 @@
 import type { BankError } from "@reeve/contract";
 import type { BankLinkStatus, BankSyncResult } from "@reeve/contract/catalog";
 import { addDays, dayToInt, intToDay, today } from "@reeve/contract/rules";
-import { and, eq, inArray, isNull, notInArray, sum } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, sql, sum } from "drizzle-orm";
 import { DateTime, Effect, Option, pipe, Result, Schema } from "effect";
 import type { Book } from "../book.ts";
 import type { Books } from "../books.ts";
@@ -33,7 +33,7 @@ import { defined } from "../defined.ts";
 import { nowMillis, isoOfMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
-import { rowReader } from "../db/rows.ts";
+import { doubtsOf } from "./doubts.ts";
 
 const FETCHES_PER_DAY = 4;
 
@@ -218,6 +218,8 @@ const keepLines = (book: Book, account: string, rows: readonly BankRow[], result
   }
 };
 
+const LEFT_OUT_KEPT = 100;
+
 const keepLeftOut = (book: Book, account: string, lines: readonly t.LeftOutLine[]) => {
   for (const line of lines) {
     book.db
@@ -226,6 +228,16 @@ const keepLeftOut = (book: Book, account: string, lines: readonly t.LeftOutLine[
       .onConflictDoNothing()
       .run();
   }
+  const newest = book.db
+    .select({ rowid: sql`rowid` })
+    .from(t.leftOutLines)
+    .where(eq(t.leftOutLines.accountId, account))
+    .orderBy(sql`rowid DESC`)
+    .limit(LEFT_OUT_KEPT);
+  book.db
+    .delete(t.leftOutLines)
+    .where(and(eq(t.leftOutLines.accountId, account), notInArray(sql`rowid`, newest)))
+    .run();
 };
 
 const decodeTransaction = Schema.decodeUnknownOption(ProviderTransaction);
@@ -291,38 +303,23 @@ const failLink = (
     return untouched(link, status, message);
   });
 
-const Count = rowReader(Schema.Struct({ count: Schema.Finite }));
-
-const julianDay = (table: string) =>
-  `julianday(substr(${table}.date, 1, 4) || '-' || substr(${table}.date, 5, 2) || '-' || substr(${table}.date, 7, 2))`;
-
-const daysFromLine = (table: string) => `abs(${julianDay(table)} - ${julianDay("line")})`;
-
-const DOUBTFUL = `
-  SELECT count(*) AS count FROM transactions line
-  JOIN postings own ON own.transaction_id = line.id AND own.account_id = ?
-  WHERE line.id IN (SELECT value FROM json_each(?)) AND EXISTS (
-    SELECT 1 FROM postings near
-    JOIN transactions other ON other.id = near.transaction_id
-    LEFT JOIN imported_rows filed ON filed.transaction_id = other.id AND filed.account_id = near.account_id
-    LEFT JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
-    WHERE near.account_id = own.account_id AND near.amount = own.amount AND other.id != line.id
-      AND (
-        (other.payee_id IS line.payee_id AND filed.imported_id IS NULL AND filed.date != seen.date
-          AND ${daysFromLine("filed")} <= 7)
-        OR (near.imported_id IS NULL AND other.date < ?
-          AND (other.imported_payee IS NOT NULL OR filed.id IS NOT NULL)
-          AND ${daysFromLine("other")} <= 7)
-      )
-  )`;
-
-const doubtfulLines = (book: Book, account: string, added: readonly string[], from: number) =>
-  Count.one(book.client.prepare(DOUBTFUL), account, JSON.stringify(added), from).count;
-
-const doubtMessage = (lines: number) =>
-  lines === 0
-    ? null
-    : `${lines} new line${lines === 1 ? "" : "s"} may already be here, from a file that gives another day or from before this fetch's first day. Look for a double, and merge the two if it is one`;
+const takesUnseen = (
+  book: Book,
+  account: string,
+  rows: readonly BankRow[],
+  result: ImportResult,
+) => {
+  const ids = result.rows.flatMap(({ index, status, transactionId }) =>
+    status === "duplicate" && transactionId !== null ? [defined(rows[index]).importedId] : [],
+  );
+  const seen = book.db
+    .select({ id: t.seenImports.importedId })
+    .from(t.seenImports)
+    .where(eq(t.seenImports.accountId, account))
+    .all();
+  const known = new Set(seen.map(({ id }) => id));
+  return ids.some((id) => !known.has(id));
+};
 
 const syncOne = Effect.fnUntraced(function* syncOne(
   book: Book,
@@ -377,25 +374,27 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       start: link.historyStart,
     });
     const balance = pickBalance(balances, link.currency);
-    const options = { reconcile: true, titleCase: true, linked: true, from };
+    const options = { reconcile: true, titleCase: true, linked: true };
     const preview = yield* runInBook(books, book, true, () =>
       importRows(book, account, rows, { ...options, dryRun: true }),
     );
     const previewOf = (status: string) => countOf(preview.rows, status);
     const startingFrom =
       first && balance !== null && isBookedBalance(balance.type) ? balance : null;
-    const writes = previewOf("new") + previewOf("update") > 0 || startingFrom !== null;
-    const finish = (result: Pick<ImportResult, "added" | "rows">, setsStart: boolean) => {
+    const writes =
+      previewOf("new") + previewOf("update") > 0 ||
+      startingFrom !== null ||
+      takesUnseen(book, account, rows, preview);
+    const finish = (result: Pick<ImportResult, "rows">, setsStart: boolean) => {
       const conflicts = countOf(result.rows, "conflict") + leftOut.length;
       keepLeftOut(book, account, leftOut);
       const reason = `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`;
       const startsOff = setsStart
         ? ". The starting balance counts what was left out, so correct it if that comes in later"
         : "";
-      const doubt = doubtMessage(doubtfulLines(book, account, result.added, from));
       const problems = [
         ...(conflicts > 0 ? [`${reason}${startsOff}`] : []),
-        ...(doubt === null ? [] : [doubt]),
+        ...doubtsOf(book, account, from),
       ];
       const message = problems.length > 0 ? problems.join(". ") : null;
       const status: BankLinkStatus = message === null ? "ok" : "attention";

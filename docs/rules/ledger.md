@@ -147,9 +147,10 @@ purchase on a transaction of its own. A row looks for its transaction in this or
 3. The closest one of the same amount within 7 days (`pairClosest`): the same payee before any other,
    then the days apart, then equal notes, then the first entered.
 
-A fetch never matches in step 3 what an import brought in from before the fetch's first day. That row's
-own line is not in the fetch, so the new line is most likely another purchase. It comes in, and the sync
-says it may be a double (`DOUBTFUL` in `bank/sync.ts`). An entry made by hand is still taken.
+A fetch also matches in step 3 what a file brought in from before the fetch's first day: the bank often
+books a purchase a day or more after the day a file gives it. When neither the payee nor any day of the line
+agrees with that row, the match stays and the sync names it with its days and amount, as it may hide a
+purchase (`bank/doubts.ts`).
 
 Step 3 leaves out what is another purchase for sure. A row with an id never takes a transaction that
 holds, or once took, a line with another id. A row without one takes a transaction that an earlier row
@@ -168,7 +169,7 @@ What only a bank id can decide:
 - Two alike lines of one day without ids, when each file holds a different one of them.
 - Which line of the bank is a file's row, when several of one amount are near and the days differ. A wrong
   pick shows up as a double later, or hides a purchase that only one of the two sources has. A fetch that
-  adds a line beside such a pick says so (`doubtfulLines` in `bank/sync.ts`).
+  adds a line beside such a pick says so (`bank/doubts.ts`).
 - Rows imported before `imported_rows` existed have no record until their file is imported again. Until
   then only step 3 finds them.
 
