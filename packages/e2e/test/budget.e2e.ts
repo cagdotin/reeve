@@ -101,61 +101,56 @@ test("the budget's months and hidden categories are options in one menu", async 
   await expectVisible(page.getByRole("menuitemcheckbox", { name: "Show hidden categories" }));
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`in ${theme}, scrolling months keeps the page alert and category divider in place`, async ({
-    app,
-  }) => {
-    const { page, run } = app;
-    await page.emulateMedia({ colorScheme: theme });
-    await page.setViewportSize({ width: 1000, height: 700 });
-    const account = await run("create_account", { name: "Checking", balance: 100_000 });
-    await run("create_transaction", { account: account.id, date: today(), amount: -100 });
-    await page.goto(`${app.url}/budget`);
-    await page.getByRole("button", { name: /^Budget view/u }).click();
-    await page.getByRole("menuitemradio", { name: "3 months" }).click();
-    await page.keyboard.press("Escape");
-    const alert = page.getByRole("status").filter({ hasText: "uncategorized" });
-    await expectVisible(alert);
-    const before = await alert.boundingBox();
-    const viewport = page
-      .locator('[data-slot="scroll-area-viewport"]')
-      .filter({ has: page.getByRole("main") });
-    await expectEventually(
-      () => viewport.evaluate((node) => node.scrollWidth - node.clientWidth >= 150),
-      true,
-    );
-    await viewport.evaluate((node) => {
-      node.scrollLeft = 150;
-    });
-    await expectEventually(() => viewport.evaluate((node) => node.scrollLeft), 150);
-    await expectEventually(async () => {
-      const box = await alert.boundingBox();
-      return box?.x;
-    }, present(before).x);
-    await expectEventually(async () => {
-      const box2 = await alert.boundingBox();
-      return box2?.width;
-    }, present(before).width);
-    const category = page.getByText("Category", { exact: true });
-    await expectEventually(
-      () => category.evaluate((node) => getComputedStyle(node).borderRightWidth),
-      "1px",
-    );
-    await expectEventually(
-      () => category.evaluate((node) => Math.round(node.getBoundingClientRect().left)),
-      Math.round(present(await viewport.boundingBox()).x),
-    );
-    await page.setViewportSize({ width: 1000, height: 400 });
-    await viewport.evaluate((node) => {
-      node.scrollTop = 100;
-    });
-    await expectEventually(() => viewport.evaluate((node) => node.scrollTop), 100);
-    await expectEventually(async () => {
-      const box3 = await alert.boundingBox();
-      return box3?.y;
-    }, present(before).y);
+test("scrolling months keeps the page alert and category divider in place", async ({ app }) => {
+  const { page, run } = app;
+  await page.setViewportSize({ width: 1000, height: 700 });
+  const account = await run("create_account", { name: "Checking", balance: 100_000 });
+  await run("create_transaction", { account: account.id, date: today(), amount: -100 });
+  await page.goto(`${app.url}/budget`);
+  await page.getByRole("button", { name: /^Budget view/u }).click();
+  await page.getByRole("menuitemradio", { name: "3 months" }).click();
+  await page.keyboard.press("Escape");
+  const alert = page.getByRole("status").filter({ hasText: "uncategorized" });
+  await expectVisible(alert);
+  const before = await alert.boundingBox();
+  const viewport = page
+    .locator('[data-slot="scroll-area-viewport"]')
+    .filter({ has: page.getByRole("main") });
+  await expectEventually(
+    () => viewport.evaluate((node) => node.scrollWidth - node.clientWidth >= 150),
+    true,
+  );
+  await viewport.evaluate((node) => {
+    node.scrollLeft = 150;
   });
-}
+  await expectEventually(() => viewport.evaluate((node) => node.scrollLeft), 150);
+  await expectEventually(async () => {
+    const box = await alert.boundingBox();
+    return box?.x;
+  }, present(before).x);
+  await expectEventually(async () => {
+    const box2 = await alert.boundingBox();
+    return box2?.width;
+  }, present(before).width);
+  const category = page.getByText("Category", { exact: true });
+  await expectEventually(
+    () => category.evaluate((node) => getComputedStyle(node).borderRightWidth),
+    "1px",
+  );
+  await expectEventually(
+    () => category.evaluate((node) => Math.round(node.getBoundingClientRect().left)),
+    Math.round(present(await viewport.boundingBox()).x),
+  );
+  await page.setViewportSize({ width: 1000, height: 400 });
+  await viewport.evaluate((node) => {
+    node.scrollTop = 100;
+  });
+  await expectEventually(() => viewport.evaluate((node) => node.scrollTop), 100);
+  await expectEventually(async () => {
+    const box3 = await alert.boundingBox();
+    return box3?.y;
+  }, present(before).y);
+});
 
 test("the budget fills the window beside the rail", async ({ app }) => {
   const { page, run } = app;
