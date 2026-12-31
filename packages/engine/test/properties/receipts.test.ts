@@ -33,6 +33,25 @@ const weights = fc.array(fc.oneof(cents, smallCents, fc.constant(0)), {
   maxLength: 12,
 });
 
+const nearlyCancelling = fc
+  .record({
+    lines: fc.array(cents, { minLength: 1, maxLength: 4 }),
+    left: fc.oneof(fc.integer({ min: 1, max: 50 }), fc.integer({ min: -50, max: -1 })),
+    thousandths: fc.integer({ min: -1000, max: 1000 }),
+  })
+  .map(({ lines, left, thousandths }) => {
+    const each = [...lines, left - sum(lines)];
+    const largest = Math.max(1, ...each.map(Math.abs));
+    const most = Math.min(
+      2_000_000_000,
+      ((Number.MAX_SAFE_INTEGER - 1) / largest) * Math.abs(left),
+    );
+    return { each, total: Math.trunc((most * thousandths) / 1000) };
+  });
+
+const exactSum = (values: readonly number[]) =>
+  values.reduce((total, each) => total + BigInt(each), 0n);
+
 const magnitude = (value: bigint) => (value < 0n ? -value : value);
 
 const canHoldEveryShare = (total: number, each: readonly number[]) => {
@@ -76,8 +95,17 @@ describe("receipt arithmetic", () => {
         expect(shares.every(Number.isInteger)).toBe(true);
         if (canHoldEveryShare(total, each)) {
           expect(shares.every(Number.isSafeInteger)).toBe(true);
-          expect(sum(shares)).toBe(total);
+          expect(exactSum(shares)).toBe(BigInt(total));
         }
+      }),
+      pure,
+    );
+  });
+
+  it("allocate hands out exactly the total when the lines nearly cancel", () => {
+    fc.assert(
+      fc.property(nearlyCancelling, ({ total, each }) => {
+        expect(exactSum(allocate(total, each))).toBe(BigInt(total));
       }),
       pure,
     );
