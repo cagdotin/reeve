@@ -90,7 +90,8 @@ jobs:
             gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --paginate --jq \
               '.jobs[] | select(.conclusion | IN("failure", "cancelled", "timed_out")) | [.id, .name, .conclusion, .html_url] | @tsv' |
               while IFS=$'\t' read -r id name conclusion url; do
-                gh api "repos/$GH_REPO/actions/jobs/$id/logs" > raw.txt || echo "The log could not be read." > raw.txt
+                curl -sSfL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GH_REPO/actions/jobs/$id/logs" > raw.txt ||
+                  echo "The log could not be read." > raw.txt
                 sed -E 's/^\xEF\xBB\xBF//; s/^[0-9T:.-]+Z //; s/\x1b\[[0-9;]*m//g; /^Post job cleanup/,$d' raw.txt > log.txt
                 grep -E -A1 '^(Replay with | FAIL |\{ seed: |Counterexample: |Got )' log.txt |
                   grep -vE '^(--$|Shrunk |$)' | awk '!seen[$0]++' > found.txt || true
