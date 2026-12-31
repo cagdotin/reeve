@@ -69,13 +69,10 @@ export const Picked = <M, T extends string>(
       h.span.class("text-base/4.5 font-medium sm:text-sm/4").children(label),
       ChoiceSelect(h, {
         key: `${scope}:${label}`,
-        props: { items, value, label },
-        onEmit: {
-          Picked: (event) => {
-            const picked = optionNamed(items, event.value);
-            return picked === undefined ? undefined : onChange(picked);
-          },
-        },
+        items,
+        value,
+        label,
+        onPick: onChange,
       }),
     );
 

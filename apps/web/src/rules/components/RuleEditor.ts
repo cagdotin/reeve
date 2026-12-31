@@ -73,14 +73,10 @@ export const RuleEditorMessage = UiSchema.TaggedEnum({
   FailedSave: { message: Schema.String },
 });
 
-const isStage = Schema.is(RuleStage);
-
-const isJoin = Schema.is(RuleConditionsOp);
-
 const JOINS = [
   { value: "and", label: "all" },
   { value: "or", label: "any" },
-];
+] as const;
 
 const outcome = {
   onSuccess: (saved: SavedRule) => RuleEditorMessage.SucceededSave({ saved }),
@@ -289,8 +285,7 @@ export const RuleEditor = RuleEditorDefinition.make({
                   label: "Stage",
                   items: STAGES,
                   value: model.stage,
-                  onPick: (stage) =>
-                    RuleEditorMessage.PickedStage({ stage: isStage(stage) ? stage : model.stage }),
+                  onPick: (stage) => RuleEditorMessage.PickedStage({ stage }),
                 }),
                 h.span
                   .class("text-xs text-muted-foreground")
@@ -314,18 +309,11 @@ export const RuleEditor = RuleEditorDefinition.make({
                           "Match",
                           ChoiceSelect(h, {
                             key: "join",
-                            props: {
-                              items: JOINS,
-                              label: "Match",
-                              value: conditionsOp,
-                              class: "w-20 min-w-0",
-                            },
-                            onEmit: {
-                              Picked: ({ value }) =>
-                                isJoin(value)
-                                  ? RuleEditorMessage.PickedJoin({ conditionsOp: value })
-                                  : undefined,
-                            },
+                            items: JOINS,
+                            label: "Match",
+                            value: conditionsOp,
+                            class: "w-20 min-w-0",
+                            onPick: (join) => RuleEditorMessage.PickedJoin({ conditionsOp: join }),
                           }),
                           "of these",
                         )

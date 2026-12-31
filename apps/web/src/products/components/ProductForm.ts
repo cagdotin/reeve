@@ -119,11 +119,9 @@ export const EditProductDialog = Html.component({
             "A kind of",
             ChoiceSelect(h, {
               key: "parent",
-              props: {
-                items: [{ value: NONE, label: "Nothing more generic" }, ...parents],
-                value: product.parentId ?? NONE,
-              },
-              onEmit: { Picked: ({ value }) => ProductFormMessage.PickedParent({ value }) },
+              items: [{ value: NONE, label: "Nothing more generic" }, ...parents],
+              value: product.parentId ?? NONE,
+              onPick: (value) => ProductFormMessage.PickedParent({ value }),
             }),
           ),
           Labelled(
@@ -131,11 +129,9 @@ export const EditProductDialog = Html.component({
             "Item category",
             ChoiceSelect(h, {
               key: "item-category",
-              props: {
-                items: [{ value: NONE, label: "None" }, ...itemCategoryItems(categories)],
-                value: product.itemCategoryId ?? NONE,
-              },
-              onEmit: { Picked: ({ value }) => ProductFormMessage.PickedCategory({ value }) },
+              items: [{ value: NONE, label: "None" }, ...itemCategoryItems(categories)],
+              value: product.itemCategoryId ?? NONE,
+              onPick: (value) => ProductFormMessage.PickedCategory({ value }),
             }),
           ),
           Labelled(
@@ -143,8 +139,9 @@ export const EditProductDialog = Html.component({
             "Compare prices per",
             ChoiceSelect(h, {
               key: "unit",
-              props: { items: UNIT_ITEMS, value: product.unit },
-              onEmit: { Picked: ({ value }) => ProductFormMessage.PickedUnit({ value }) },
+              items: UNIT_ITEMS,
+              value: product.unit,
+              onPick: (value) => ProductFormMessage.PickedUnit({ value }),
             }),
           ),
           Labelled(

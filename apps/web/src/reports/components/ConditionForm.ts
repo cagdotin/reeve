@@ -11,11 +11,9 @@ import { OP_LABELS, opsFor, ruleValue } from "#rules/model";
 import { recordQueries, recordsOf } from "#rules/record-queries";
 import { FIELD_CHOICES, withField, withOp, withValue } from "../conditions.ts";
 
-const isOp = Schema.is(RuleOp);
-
 const ConditionFormMessage = UiSchema.TaggedEnum({
-  PickedField: { field: Schema.String },
-  PickedOp: { op: Schema.String },
+  PickedField: { field: PersistedReportCondition.fields.field },
+  PickedOp: { op: RuleOp },
   ChangedValue: { value: Schema.Json },
   ClickedApply: {},
   ClickedCancel: {},
@@ -37,11 +35,8 @@ export const ConditionForm = Html.component({
 }).make({
   init: ($) => $.props.initial,
   update: {
-    PickedField: ($, { field }) => {
-      const picked = FIELD_CHOICES.find(({ value }) => value === field);
-      return picked === undefined ? $.model : $.set(withField($.model, picked.value));
-    },
-    PickedOp: ($, { op }) => (isOp(op) ? $.set(withOp($.model, op)) : $.model),
+    PickedField: ($, { field }) => $.set(withField($.model, field)),
+    PickedOp: ($, { op }) => $.set(withOp($.model, op)),
     ChangedValue: ($, { value }) => $.set(withValue($.model, value)),
     ClickedApply: ($) => $.emit(ConditionFormEvents.Applied({ condition: $.model })),
     ClickedCancel: ($) => $.emit(ConditionFormEvents.Cancelled()),
@@ -52,18 +47,19 @@ export const ConditionForm = Html.component({
       h.div.class("grid grid-cols-2 gap-2").children(
         ChoiceSelect(h, {
           key: "field",
-          props: { label: "Field", class: "w-full min-w-28", items: FIELD_CHOICES, value: field },
-          onEmit: { Picked: ({ value }) => ConditionFormMessage.PickedField({ field: value }) },
+          label: "Field",
+          class: "w-full min-w-28",
+          items: FIELD_CHOICES,
+          value: field,
+          onPick: (picked) => ConditionFormMessage.PickedField({ field: picked }),
         }),
         ChoiceSelect(h, {
           key: "op",
-          props: {
-            label: "Operator",
-            class: "w-full min-w-28",
-            items: opsFor(field).map((each) => ({ value: each, label: OP_LABELS[each] })),
-            value: op,
-          },
-          onEmit: { Picked: ({ value }) => ConditionFormMessage.PickedOp({ op: value }) },
+          label: "Operator",
+          class: "w-full min-w-28",
+          items: opsFor(field).map((each) => ({ value: each, label: OP_LABELS[each] })),
+          value: op,
+          onPick: (value) => ConditionFormMessage.PickedOp({ op: value }),
         }),
       ),
       ValueInput(h, {

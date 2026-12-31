@@ -17,12 +17,10 @@ const TYPES = [
 
 const BudgetTypeSchema = Schema.Literals(["envelope", "tracking"]);
 
-const isBudgetType = Schema.is(BudgetTypeSchema);
-
 const BookDialogMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
   UpdatedCurrency: { currency: Schema.String },
-  PickedBudgetType: { value: Schema.String },
+  PickedBudgetType: { budgetType: BudgetTypeSchema },
   Submitted: {},
   Closed: {},
   SucceededCreateBook: { book: Schema.String },
@@ -45,8 +43,7 @@ export const BookDialog = Html.component({
   update: {
     UpdatedName: ($, { name }) => $.evolve({ name }),
     UpdatedCurrency: ($, { currency }) => $.evolve({ currency }),
-    PickedBudgetType: ($, { value }) =>
-      isBudgetType(value) ? $.evolve({ budgetType: value }) : $.model,
+    PickedBudgetType: ($, { budgetType }) => $.evolve({ budgetType }),
     Submitted: ($) => {
       const name = $.model.name.trim();
       const currency = $.model.currency.trim().toUpperCase();
@@ -99,8 +96,10 @@ export const BookDialog = Html.component({
         LabeledField(h, "Budget", () =>
           ChoiceSelect(h, {
             key: "budget",
-            props: { items: TYPES, value: model.budgetType, label: "Budget" },
-            onEmit: { Picked: ({ value }) => BookDialogMessage.PickedBudgetType({ value }) },
+            items: TYPES,
+            value: model.budgetType,
+            label: "Budget",
+            onPick: (budgetType) => BookDialogMessage.PickedBudgetType({ budgetType }),
           }),
         ),
       ],

@@ -16,7 +16,7 @@ import {
   configFrom,
   draftOf,
   FONT_SIZES,
-  isAlign,
+  AlignSchema,
   WidgetDraftSchema,
 } from "../widget-draft.ts";
 import { specOf } from "../widget-specs.ts";
@@ -27,7 +27,7 @@ const WidgetSettingsMessage = UiSchema.TaggedEnum({
   UpdatedField: { key: Schema.String, value: Schema.String },
   PickedFontSize: { fontSize: Schema.String },
   UpdatedContent: { content: Schema.String },
-  PickedAlign: { align: Schema.String },
+  PickedAlign: { align: AlignSchema },
   Submitted: {},
   Closed: {},
 });
@@ -61,7 +61,7 @@ export const WidgetSettings = Html.component({
       $.evolve({ fields: (fields) => ({ ...fields, [key]: value }) }),
     PickedFontSize: ($, { fontSize }) => $.evolve({ fontSize }),
     UpdatedContent: ($, { content }) => $.evolve({ content }),
-    PickedAlign: ($, { align }) => (isAlign(align) ? $.evolve({ align }) : $.model),
+    PickedAlign: ($, { align }) => $.evolve({ align }),
     Submitted: ($) => {
       const { config, widget } = $.props;
       return $.emit(WidgetSettingsEvents.Closed()).run(
@@ -122,15 +122,11 @@ export const WidgetSettings = Html.component({
               "Font size",
               ChoiceSelect(h, {
                 key: "font-size",
-                props: {
-                  label: "Font size",
-                  class: "w-auto min-w-20",
-                  items: FONT_SIZES,
-                  value: draft.fontSize,
-                },
-                onEmit: {
-                  Picked: ({ value }) => WidgetSettingsMessage.PickedFontSize({ fontSize: value }),
-                },
+                label: "Font size",
+                class: "w-auto min-w-20",
+                items: FONT_SIZES,
+                value: draft.fontSize,
+                onPick: (fontSize) => WidgetSettingsMessage.PickedFontSize({ fontSize }),
               }),
             ),
         isText
@@ -146,15 +142,11 @@ export const WidgetSettings = Html.component({
               "Align",
               ChoiceSelect(h, {
                 key: "align",
-                props: {
-                  label: "Align",
-                  class: "w-auto min-w-28",
-                  items: ALIGNMENTS,
-                  value: draft.align,
-                },
-                onEmit: {
-                  Picked: ({ value }) => WidgetSettingsMessage.PickedAlign({ align: value }),
-                },
+                label: "Align",
+                class: "w-auto min-w-28",
+                items: ALIGNMENTS,
+                value: draft.align,
+                onPick: (align) => WidgetSettingsMessage.PickedAlign({ align }),
               }),
             )
           : null,

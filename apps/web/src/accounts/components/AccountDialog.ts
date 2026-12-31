@@ -22,11 +22,9 @@ const TYPES = [
 
 const AccountTypeSchema = Schema.Literals(["asset", "liability"]);
 
-const isAccountType = Schema.is(AccountTypeSchema);
-
 const AccountDialogMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
-  PickedType: { value: Schema.String },
+  PickedType: { type: AccountTypeSchema },
   UpdatedBalance: { balance: Schema.String },
   ToggledOffBudget: { offBudget: Schema.Boolean },
   Submitted: {},
@@ -54,7 +52,7 @@ export const AccountDialog = Html.component({
   init: () => BLANK,
   update: {
     UpdatedName: ($, { name }) => $.evolve({ name }),
-    PickedType: ($, { value }) => (isAccountType(value) ? $.evolve({ type: value }) : $.model),
+    PickedType: ($, { type }) => $.evolve({ type }),
     UpdatedBalance: ($, { balance }) => $.evolve({ balance }),
     ToggledOffBudget: ($, { offBudget }) => $.evolve({ offBudget }),
     Submitted: ($) => {
@@ -109,8 +107,10 @@ export const AccountDialog = Html.component({
         LabeledField(h, "Type", () =>
           ChoiceSelect(h, {
             key: "type",
-            props: { items: TYPES, value: model.type, label: "Type" },
-            onEmit: { Picked: ({ value }) => AccountDialogMessage.PickedType({ value }) },
+            items: TYPES,
+            value: model.type,
+            label: "Type",
+            onPick: (type) => AccountDialogMessage.PickedType({ type }),
           }),
         ),
         LabeledField(h, "Balance today", (id) =>

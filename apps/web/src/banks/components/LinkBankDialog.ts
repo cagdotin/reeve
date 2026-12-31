@@ -102,8 +102,10 @@ const chooseBank = LinkBankDialogDefinition.fragment((h, { country, filter }: Ch
     children: [
       ChoiceSelect(h, {
         key: "country",
-        props: { label: "Country", items: COUNTRIES, value: country },
-        onEmit: { Picked: ({ value }) => LinkBankDialogMessage.PickedCountry({ country: value }) },
+        label: "Country",
+        items: COUNTRIES,
+        value: country,
+        onPick: (value) => LinkBankDialogMessage.PickedCountry({ country: value }),
       }),
       TextInput(h, {
         label: "Find a bank",

@@ -1,6 +1,6 @@
 import type { CategoryGroup } from "@reeve/contract";
 import type { ItemCategory } from "@reeve/contract/catalog";
-import { isUnit, UNITS } from "@reeve/contract/receipts";
+import { UNITS } from "@reeve/contract/receipts";
 import type { Unit } from "@reeve/contract/receipts";
 import type { Html } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
@@ -36,30 +36,26 @@ export const KindSelect = <M, Kind extends string>(
 ) =>
   ChoiceSelect(h, {
     key,
-    props: { label: "Kind", class: cn(CELL_SELECT, "w-24 shrink-0"), items, value },
-    onEmit: {
-      Picked: (event) => {
-        const picked = items.find((item) => item.value === event.value);
-        return picked === undefined ? undefined : onPick(picked.value);
-      },
-    },
+    label: "Kind",
+    class: cn(CELL_SELECT, "w-24 shrink-0"),
+    items,
+    value,
+    onPick,
   });
 
 const UNIT_ITEMS = [
-  { value: NONE, label: "—" },
+  { value: "none" as const, label: "—" },
   ...UNITS.map((unit) => ({ value: unit, label: UNIT_LABELS[unit] })),
 ];
 
 export const UnitSelect = <M>(h: Html.H<M>, options: CellSelectOptions<M, Unit>) =>
   ChoiceSelect(h, {
     key: options.key,
-    props: {
-      label: "Unit",
-      class: cn(CELL_SELECT, options.class),
-      items: UNIT_ITEMS,
-      value: options.value ?? NONE,
-    },
-    onEmit: { Picked: ({ value }) => options.onPick(isUnit(value) ? value : null) },
+    label: "Unit",
+    class: cn(CELL_SELECT, options.class),
+    items: UNIT_ITEMS,
+    value: options.value ?? NONE,
+    onPick: (value) => options.onPick(value === "none" ? null : value),
   });
 
 interface ItemCategorySelectOptions<M> extends CellSelectOptions<M, string> {
@@ -72,22 +68,20 @@ export const ItemCategorySelect = <M>(h: Html.H<M>, options: ItemCategorySelectO
   const nameOf = (id: string | null) => categories.find((each) => each.id === id)?.name;
   return ChoiceSelect(h, {
     key: options.key,
-    props: {
-      label: "Item category",
-      class: CELL_SELECT,
-      icon: FolderTree,
-      leading: {
-        value: NONE,
-        label: effective === null ? "None" : `From the product (${nameOf(effective) ?? "…"})`,
-      },
-      items: itemCategoryItems(categories),
-      value: value ?? NONE,
-      shown:
-        value === null
-          ? { text: nameOf(effective) ?? "Item category…", class: "text-muted-foreground" }
-          : { text: nameOf(value) ?? "", class: "" },
+    label: "Item category",
+    class: CELL_SELECT,
+    icon: FolderTree,
+    leading: {
+      value: NONE,
+      label: effective === null ? "None" : `From the product (${nameOf(effective) ?? "…"})`,
     },
-    onEmit: { Picked: (event) => options.onPick(chosen(event.value)) },
+    items: itemCategoryItems(categories),
+    value: value ?? NONE,
+    shown:
+      value === null
+        ? { text: nameOf(effective) ?? "Item category…", class: "text-muted-foreground" }
+        : { text: nameOf(value) ?? "", class: "" },
+    onPick: (event) => options.onPick(chosen(event)),
   });
 };
 
@@ -107,15 +101,13 @@ export const BudgetCategorySelect = <M>(h: Html.H<M>, options: BudgetCategorySel
 
   return ChoiceSelect(h, {
     key: options.key,
-    props: {
-      label: "Budget category",
-      class: cn(CELL_SELECT, options.class),
-      icon: Tag,
-      leading: { value: NONE, label: options.inheritLabel ?? "Inherit from the item category" },
-      items: categoryChoices({ groups: options.groups }),
-      value: value ?? NONE,
-      shown: value === null ? inherited : { text: effective ?? "", class: "" },
-    },
-    onEmit: { Picked: (event) => options.onPick(chosen(event.value)) },
+    label: "Budget category",
+    class: cn(CELL_SELECT, options.class),
+    icon: Tag,
+    leading: { value: NONE, label: options.inheritLabel ?? "Inherit from the item category" },
+    items: categoryChoices({ groups: options.groups }),
+    value: value ?? NONE,
+    shown: value === null ? inherited : { text: effective ?? "", class: "" },
+    onPick: (event) => options.onPick(chosen(event)),
   });
 };

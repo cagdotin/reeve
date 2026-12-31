@@ -1,10 +1,10 @@
+import { pickFrom } from "./pick-from.ts";
 import type { Book } from "@reeve/contract";
 import type { SummaryReport as SummaryData } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Checkbox } from "@reeve/ui/checkbox";
-import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
@@ -151,22 +151,12 @@ export const SummaryReport = Html.component({
           RangePicker(h, { frame: frameOf(settings.timeFrame, liveFrame()), onChange: changed }),
           FilterButton(h, settings, changed),
           h.span.class("ms-auto flex items-center gap-2").children(
-            ChoiceSelect(h, {
+            pickFrom(h, {
               key: "content",
-              props: {
-                label: "Show",
-                class: "w-auto min-w-28",
-                items: CONTENTS,
-                value: content.type,
-              },
-              onEmit: {
-                Picked: ({ value }) => {
-                  const picked = CONTENTS.find((each) => each.value === value);
-                  return picked === undefined
-                    ? undefined
-                    : changed({ content: { ...content, type: picked.value } });
-                },
-              },
+              label: "Show",
+              items: CONTENTS,
+              value: content.type,
+              onPick: (picked) => changed({ content: { ...content, type: picked } }),
             }),
           ),
         ],

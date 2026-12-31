@@ -83,10 +83,10 @@ export const Kinds = Html.component({
       candidates.length === 0
         ? null
         : ChoiceSelect(h, {
-            props: { items: candidates, value: null, placeholder: "Add a kind…" },
-            onEmit: {
-              Picked: ({ value }) => KindsMessage.MovedKind({ id: value, parentId: product }),
-            },
+            items: candidates,
+            value: null,
+            placeholder: "Add a kind…",
+            onPick: (value) => KindsMessage.MovedKind({ id: value, parentId: product }),
           }),
     );
   },

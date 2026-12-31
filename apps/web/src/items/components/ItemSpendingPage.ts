@@ -5,7 +5,7 @@ import { Button } from "@reeve/ui/button";
 import { TooltipCard } from "@reeve/ui/charts/parts";
 import { RowsChart, rowsHeight } from "@reeve/ui/charts/rows";
 import { seriesColor } from "@reeve/ui/charts/theme";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";

@@ -167,8 +167,9 @@ export const Aliases = AliasesDefinition.make({
                   onUpdate: (value) => AliasesMessage.UpdatedCode({ code: value }),
                 }),
                 ChoiceSelect(h, {
-                  props: { items: [{ value: ANY, label: "Any store" }, ...stores], value: store },
-                  onEmit: { Picked: ({ value }) => AliasesMessage.PickedStore({ store: value }) },
+                  items: [{ value: ANY, label: "Any store" }, ...stores],
+                  value: store,
+                  onPick: (value) => AliasesMessage.PickedStore({ store: value }),
                 }),
                 Button(h, {
                   type: "submit",

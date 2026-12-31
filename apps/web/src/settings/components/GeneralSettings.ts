@@ -86,8 +86,10 @@ export const GeneralSettings = GeneralSettingsDefinition.make({
     const choice = (label: string, choices: typeof WEEKDAYS, value: string) =>
       ChoiceSelect(h, {
         key: label,
-        props: { items: choices, value, label },
-        onEmit: { Picked: (picked) => changed(changeOf(choices, picked.value)) },
+        items: choices,
+        value,
+        label,
+        onPick: (picked) => changed(changeOf(choices, picked)),
       });
 
     return Groups(h, [

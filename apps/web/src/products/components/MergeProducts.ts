@@ -97,19 +97,15 @@ export const MergeProductsDialog = Html.component({
       onClose: MergeProductsMessage.Closed(),
       children: [
         ChoiceSelect(h, {
-          props: {
-            placeholder: "Merge into…",
-            value: target,
-            items: [
-              ...(only === undefined ? products.map(choiceOf) : []),
-              ...all.products.flatMap((each) =>
-                picked.has(each.id) || blocked.has(each.id) ? [] : [choiceOf(each)],
-              ),
-            ],
-          },
-          onEmit: {
-            Picked: ({ value }) => MergeProductsMessage.PickedTarget({ product: value }),
-          },
+          placeholder: "Merge into…",
+          value: target,
+          items: [
+            ...(only === undefined ? products.map(choiceOf) : []),
+            ...all.products.flatMap((each) =>
+              picked.has(each.id) || blocked.has(each.id) ? [] : [choiceOf(each)],
+            ),
+          ],
+          onPick: (value) => MergeProductsMessage.PickedTarget({ product: value }),
         }),
         clashes
           ? h.p

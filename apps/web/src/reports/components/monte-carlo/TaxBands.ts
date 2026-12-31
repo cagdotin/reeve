@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { TAX_MODELS } from "../../monte-carlo/choices.ts";
 import { PlanEdit, sortedBands } from "../../monte-carlo/plan.ts";
 import type { Plan } from "../../monte-carlo/plan.ts";

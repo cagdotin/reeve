@@ -48,8 +48,10 @@ export const OfferFields = Html.component({
       feeds === null
         ? ChoiceSelect(h, {
             key: "target",
-            props: { label: `Feed from ${name}`, items: targets, value: choice.target },
-            onEmit: { Picked: ({ value }) => change({ target: value }) },
+            label: `Feed from ${name}`,
+            items: targets,
+            value: choice.target,
+            onPick: (value) => change({ target: value }),
           })
         : h.div.class("text-sm").children(`Feeds ${feeds}`),
       choice.target === NEW_ACCOUNT && feeds === null

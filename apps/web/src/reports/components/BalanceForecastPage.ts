@@ -1,3 +1,4 @@
+import { pickFrom } from "./pick-from.ts";
 import type { Book } from "@reeve/contract";
 import type { BalanceForecastReport as ForecastData } from "@reeve/contract/catalog";
 import { addMonths, currentMonth, monthOf } from "@reeve/contract/rules";
@@ -11,8 +12,8 @@ import { Icon } from "@reeve/ui/icon";
 import { CalendarRange } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { Menu } from "@reeve/ui/menu";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
-import { ChoiceSelect, ChoicesSelect } from "@reeve/ui/select";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
+import { ChoicesSelect } from "@reeve/ui/select";
 import { BalanceForecastReport as BalanceForecastQuery, ListAccounts } from "#api/operations";
 import { inBook, writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
@@ -120,15 +121,15 @@ const forecastRange = (h: Html.H<Message>, options: RangeOptions) => {
     });
 
   const monthInput = (label: string, edge: "start" | "end") =>
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key: edge,
-      props: { label, class: "w-auto min-w-28", items: months, value: span[edge] },
-      onEmit: {
-        Picked: ({ value }) =>
-          changed({
-            timeFrame: edge === "start" ? withStart(span, value) : withEnd(span, value),
-          }),
-      },
+      label,
+      items: months,
+      value: span[edge],
+      onPick: (value) =>
+        changed({
+          timeFrame: edge === "start" ? withStart(span, value) : withEnd(span, value),
+        }),
     });
   const input = daily ? dayInput : monthInput;
   return h.div.class("flex flex-wrap items-center gap-1.5").children(
@@ -304,26 +305,21 @@ export const BalanceForecastReport = Html.component({
             latest: latest === undefined ? addMonths(currentMonth(), AHEAD) : monthOf(latest),
           }),
           trackingBook
-            ? ChoiceSelect(h, {
+            ? pickFrom(h, {
                 key: "source",
-                props: {
-                  label: "Forecast source",
-                  class: "w-auto min-w-28",
-                  items: SOURCES,
-                  value: tracking ? "tracking-budget" : "schedules",
-                },
-                onEmit: {
-                  Picked: ({ value }) =>
-                    changed(
-                      value === "tracking-budget"
-                        ? {
-                            source: "tracking-budget",
-                            granularity: "Monthly",
-                            timeFrame: monthly(frame),
-                          }
-                        : { source: "schedules" },
-                    ),
-                },
+                label: "Forecast source",
+                items: SOURCES,
+                value: tracking ? "tracking-budget" : "schedules",
+                onPick: (value) =>
+                  changed(
+                    value === "tracking-budget"
+                      ? {
+                          source: "tracking-budget",
+                          granularity: "Monthly",
+                          timeFrame: monthly(frame),
+                        }
+                      : { source: "schedules" },
+                  ),
               })
             : null,
           OutlineToggles(h, {
@@ -352,16 +348,12 @@ export const BalanceForecastReport = Html.component({
           single
             ? ChoicesSelect(h, {
                 key: "accounts",
-                props: {
-                  label: "Accounts",
-                  none: "All accounts",
-                  class: "w-auto max-w-72 min-w-36",
-                  items: accounts,
-                  value: settings.accounts ?? [],
-                },
-                onEmit: {
-                  Picked: ({ values }) => ForecastMessage.PickedAccounts({ accounts: values }),
-                },
+                label: "Accounts",
+                none: "All accounts",
+                class: "w-auto max-w-72 min-w-36",
+                items: accounts,
+                value: settings.accounts ?? [],
+                onPick: (values) => ForecastMessage.PickedAccounts({ accounts: values }),
               })
             : null,
           single ? FilterButton(h, settings, changed) : null,

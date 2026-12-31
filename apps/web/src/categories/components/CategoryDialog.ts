@@ -130,14 +130,10 @@ export const CategoryDialog = Html.component({
           ? LabeledField(h, "Group", () =>
               ChoiceSelect(h, {
                 key: "group",
-                props: {
-                  label: "Group",
-                  items: groups.map((group) => ({ value: group.id, label: group.name })),
-                  value: model.groupId,
-                },
-                onEmit: {
-                  Picked: ({ value }) => CategoryDialogMessage.PickedGroup({ group: value }),
-                },
+                label: "Group",
+                items: groups.map((group) => ({ value: group.id, label: group.name })),
+                value: model.groupId,
+                onPick: (value) => CategoryDialogMessage.PickedGroup({ group: value }),
               }),
             )
           : null,

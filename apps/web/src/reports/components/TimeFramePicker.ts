@@ -1,3 +1,4 @@
+import { pickFrom } from "./pick-from.ts";
 import { TimeFrameMode } from "@reeve/contract/catalog";
 import { currentMonth } from "@reeve/contract/rules";
 import { Schema } from "effect";
@@ -7,7 +8,6 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { CalendarRange } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { ChoiceSelect } from "@reeve/ui/select";
 import { OpenBook } from "#books/components/OpenBook";
 import { earliestMonth, earliestQuery } from "../earliest.ts";
 import {
@@ -75,16 +75,20 @@ export const TimeFramePicker = Html.component({
         .attr("title", live ? "The range moves with time" : "The range stays as picked")
         .on("click", TimeFramePickerMessage.ClickedMode())
         .children(MODE_LABELS[frame.mode]),
-      ChoiceSelect(h, {
+      pickFrom(h, {
         key: "start",
-        props: { label: "First month", class: "w-auto min-w-28", items, value: start },
-        onEmit: { Picked: ({ value }) => TimeFramePickerMessage.PickedStart({ month: value }) },
+        label: "First month",
+        items,
+        value: start,
+        onPick: (value) => TimeFramePickerMessage.PickedStart({ month: value }),
       }),
       h.span.class("text-muted-foreground").children("to"),
-      ChoiceSelect(h, {
+      pickFrom(h, {
         key: "end",
-        props: { label: "Last month", class: "w-auto min-w-28", items, value: end },
-        onEmit: { Picked: ({ value }) => TimeFramePickerMessage.PickedEnd({ month: value }) },
+        label: "Last month",
+        items,
+        value: end,
+        onPick: (value) => TimeFramePickerMessage.PickedEnd({ month: value }),
       }),
       Menu(h, {
         key: "ranges",

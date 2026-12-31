@@ -1,3 +1,4 @@
+import { pickFrom } from "./pick-from.ts";
 import type { SpendingReport as SpendingData } from "@reeve/contract/catalog";
 import { addMonths, currentMonth } from "@reeve/contract/rules";
 import { Schema } from "effect";
@@ -6,8 +7,7 @@ import { Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { indent } from "@reeve/ui/choice";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
-import { ChoiceSelect } from "@reeve/ui/select";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
@@ -83,12 +83,12 @@ const controls = (
     value: string,
     change: "compare" | "compareTo",
   ) =>
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key,
-      props: { label, class: "w-auto min-w-28", items, value },
-      onEmit: {
-        Picked: ({ value: picked }) => changed({ isLive: false, ...months, [change]: picked }),
-      },
+      label,
+      items,
+      value,
+      onPick: (picked) => changed({ isLive: false, ...months, [change]: picked }),
     });
   const said = (text: string) =>
     h.span.key(text).class("text-sm text-muted-foreground").children(text);
@@ -110,19 +110,14 @@ const controls = (
       onPick: (picked) => changed({ mode: picked }),
     }),
     mode === "average"
-      ? ChoiceSelect(h, {
+      ? pickFrom(h, {
           key: "average",
-          props: {
-            label: "Average of",
-            class: "w-auto min-w-28",
-            items: AVERAGES.map(({ label, value }) => ({ value, label })),
-            value: averageKey(settings.averageRange),
-          },
-          onEmit: {
-            Picked: ({ value }) => {
-              const picked = AVERAGES.find((each) => each.value === value);
-              return picked === undefined ? undefined : changed({ averageRange: picked.range });
-            },
+          label: "Average of",
+          items: AVERAGES.map(({ label, value }) => ({ value, label })),
+          value: averageKey(settings.averageRange),
+          onPick: (picked) => {
+            const average = AVERAGES.find(({ value }) => value === picked);
+            return average === undefined ? undefined : changed({ averageRange: average.range });
           },
         })
       : null,

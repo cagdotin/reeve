@@ -54,20 +54,16 @@ const poolRule = <M>(
         h.span.class("text-sm font-medium").children("This category"),
         ChoiceSelect(h, {
           key: `kind:${rule.key}`,
-          props: {
-            label: "What this category does with the pool",
-            items: POOL_KINDS,
-            value: rule.kind,
-          },
-          onEmit: {
-            Picked: ({ value }) =>
-              onChange(
-                withPool(form, rule.key, {
-                  kind: value === "pool-cover" ? "pool-cover" : "pool-receive",
-                  weight: 1,
-                }),
-              ),
-          },
+          label: "What this category does with the pool",
+          items: POOL_KINDS,
+          value: rule.kind,
+          onPick: (value) =>
+            onChange(
+              withPool(form, rule.key, {
+                kind: value === "pool-cover" ? "pool-cover" : "pool-receive",
+                weight: 1,
+              }),
+            ),
         }),
       ),
       poolField(h, {

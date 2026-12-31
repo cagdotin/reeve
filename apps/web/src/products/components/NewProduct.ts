@@ -73,8 +73,10 @@ export const NewProductDialog = Html.component({
         ),
         LabeledField(h, "Compare prices per", () =>
           ChoiceSelect(h, {
-            props: { items: UNIT_ITEMS, value: unit, label: "Compare prices per" },
-            onEmit: { Picked: ({ value }) => NewProductMessage.PickedUnit({ value }) },
+            items: UNIT_ITEMS,
+            value: unit,
+            label: "Compare prices per",
+            onPick: (value) => NewProductMessage.PickedUnit({ value }),
           }),
         ),
       ],

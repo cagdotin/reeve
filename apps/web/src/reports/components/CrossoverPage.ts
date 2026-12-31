@@ -1,9 +1,10 @@
+import { pickFrom } from "./pick-from.ts";
 import type { Book } from "@reeve/contract";
 import type { CrossoverReport as CrossoverData } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ChoiceSelect, ChoicesSelect } from "@reeve/ui/select";
+import { ChoicesSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { recordQueries, recordsOf } from "#rules/record-queries";
@@ -88,20 +89,12 @@ const assumptions = (h: Html.H<Message>, settings: CrossoverMeta) => {
       props: { kind: "percent", label: "Expense adjustment", value: expenseAdjustmentFactor },
       onEmit: { Changed: ({ value }) => changed({ expenseAdjustmentFactor: value ?? 1 }) },
     }),
-    ChoiceSelect(h, {
+    pickFrom(h, {
       key: "projection",
-      props: {
-        label: "Expense projection",
-        class: "w-auto min-w-28",
-        items: PROJECTIONS,
-        value: projectionType,
-      },
-      onEmit: {
-        Picked: ({ value }) => {
-          const picked = PROJECTIONS.find((each) => each.value === value);
-          return picked === undefined ? undefined : changed({ projectionType: picked.value });
-        },
-      },
+      label: "Expense projection",
+      items: PROJECTIONS,
+      value: projectionType,
+      onPick: (picked) => changed({ projectionType: picked }),
     }),
   );
 };
@@ -173,25 +166,21 @@ export const CrossoverReport = Html.component({
           }),
           ChoicesSelect(h, {
             key: "accounts",
-            props: {
-              label: "Investment accounts",
-              none: "All accounts",
-              class: "w-auto max-w-72 min-w-36",
-              items: openAccountChoices(accounts),
-              value: settings.incomeAccountIds ?? [],
-            },
-            onEmit: { Picked: ({ values }) => changed({ incomeAccountIds: values }) },
+            label: "Investment accounts",
+            none: "All accounts",
+            class: "w-auto max-w-72 min-w-36",
+            items: openAccountChoices(accounts),
+            value: settings.incomeAccountIds ?? [],
+            onPick: (values) => changed({ incomeAccountIds: values }),
           }),
           ChoicesSelect(h, {
             key: "categories",
-            props: {
-              label: "Expense categories",
-              none: "All expense categories",
-              class: "w-auto max-w-72 min-w-36",
-              items: expenseChoices(groups),
-              value: settings.expenseCategoryIds ?? [],
-            },
-            onEmit: { Picked: ({ values }) => changed({ expenseCategoryIds: values }) },
+            label: "Expense categories",
+            none: "All expense categories",
+            class: "w-auto max-w-72 min-w-36",
+            items: expenseChoices(groups),
+            value: settings.expenseCategoryIds ?? [],
+            onPick: (values) => changed({ expenseCategoryIds: values }),
           }),
         ],
         filters: assumptions(h, settings),

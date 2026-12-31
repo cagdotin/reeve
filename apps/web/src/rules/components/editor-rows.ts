@@ -1,6 +1,5 @@
 import type { Book } from "@reeve/contract";
 import type { RuleAction, RuleCondition } from "@reeve/contract/catalog";
-import { RuleField, RuleOp, RuleSetField } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import type { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
@@ -38,18 +37,10 @@ const VALUE = "col-span-2 grid min-w-0";
 
 const FIELD_ITEMS = [
   ...CONDITION_FIELDS.map(({ field, label }) => ({ value: field, label })),
-  { value: "payee_name", label: "Payee name" },
+  { value: "payee_name" as const, label: "Payee name" },
 ];
 
 const SET_FIELD_ITEMS = SET_FIELDS.map(({ field, label }) => ({ value: field, label }));
-
-const isField = Schema.is(RuleField);
-
-const isOp = Schema.is(RuleOp);
-
-const isSetField = Schema.is(RuleSetField);
-
-const isEditableOp = Schema.is(Schema.Literals(ACTION_OPS.map(({ value }) => value)));
 
 const MODES = [
   {
@@ -133,22 +124,17 @@ export const ConditionRow = <M>(h: Html.H<M>, options: ConditionRowOptions<M>) =
       Word(h, word),
       ChoiceSelect(h, {
         key: `${key}-field`,
-        props: { items: FIELD_ITEMS, label: "Condition field", value: condition.field },
-        onEmit: {
-          Picked: ({ value }) =>
-            isField(value) ? onChange(withField(condition, value)) : undefined,
-        },
+        items: FIELD_ITEMS,
+        label: "Condition field",
+        value: condition.field,
+        onPick: (value) => onChange(withField(condition, value)),
       }),
       ChoiceSelect(h, {
         key: `${key}-op`,
-        props: {
-          items: opsFor(condition.field).map((op) => ({ value: op, label: OP_LABELS[op] })),
-          label: "Condition operator",
-          value: condition.op,
-        },
-        onEmit: {
-          Picked: ({ value }) => (isOp(value) ? onChange(withOp(condition, value)) : undefined),
-        },
+        items: opsFor(condition.field).map((op) => ({ value: op, label: OP_LABELS[op] })),
+        label: "Condition operator",
+        value: condition.op,
+        onPick: (value) => onChange(withOp(condition, value)),
       }),
       h.div.class(VALUE).children(
         ValueInput(h, {
@@ -233,10 +219,10 @@ export const ActionRow = <M>(h: Html.H<M>, options: ActionRowOptions<M>) => {
       Word(h, word),
       ChoiceSelect(h, {
         key: `${key}-op`,
-        props: { items: ACTION_OPS, label: "Action", value: action.op },
-        onEmit: {
-          Picked: ({ value }) => (isEditableOp(value) ? onChange(actionWithOp(value)) : undefined),
-        },
+        items: ACTION_OPS,
+        label: "Action",
+        value: action.op,
+        onPick: (value) => onChange(actionWithOp(value)),
       }),
       action.op === "delete-transaction" ? h.span.class("col-span-2 max-md:hidden") : null,
       action.op === "prepend-notes" || action.op === "append-notes"
@@ -250,11 +236,10 @@ export const ActionRow = <M>(h: Html.H<M>, options: ActionRowOptions<M>) => {
       action.op === "set"
         ? ChoiceSelect(h, {
             key: `${key}-field`,
-            props: { items: SET_FIELD_ITEMS, label: "Action field", value: action.field },
-            onEmit: {
-              Picked: ({ value }) =>
-                isSetField(value) ? onChange(withSetField(action, value)) : undefined,
-            },
+            items: SET_FIELD_ITEMS,
+            label: "Action field",
+            value: action.field,
+            onPick: (value) => onChange(withSetField(action, value)),
           })
         : null,
       action.op === "set" ? h.div.class(VALUE).children(setValue(h, key, action, options)) : null,

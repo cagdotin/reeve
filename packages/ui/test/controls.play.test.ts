@@ -35,8 +35,10 @@ const Bench = Html.component({
     h.div(
       h.output.attr("aria-label", "Heard").children(model.log.join(" | ")),
       ChoiceSelect(h, {
-        props: { items: FOOD, value: "f1", label: "Kind" },
-        onEmit: { Picked: ({ value }) => heard(`select ${value}`) },
+        items: FOOD,
+        value: "f1",
+        label: "Kind",
+        onPick: (value) => heard(`select ${value}`),
       }),
       ChoicePicker(h, {
         props: { items: FOOD, value: "f1", label: "Category" },

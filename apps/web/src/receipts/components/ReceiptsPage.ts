@@ -69,16 +69,14 @@ const Range = ReceiptsPageDefinition.fragment((h, list: ReceiptList) =>
         }),
     ChoiceSelect(h, {
       key: "range",
-      props: {
-        label: "Date range",
-        class: "w-auto min-w-28",
-        items: [
-          ...rangeItems(RANGE_PRESETS, list.months),
-          { value: CUSTOM_RANGE, label: "Custom dates" },
-        ],
-        value: rangeAt(list),
-      },
-      onEmit: { Picked: ({ value }) => ReceiptsPageMessage.PickedRange({ value }) },
+      label: "Date range",
+      class: "w-auto min-w-28",
+      items: [
+        ...rangeItems(RANGE_PRESETS, list.months),
+        { value: CUSTOM_RANGE, label: "Custom dates" },
+      ],
+      value: rangeAt(list),
+      onPick: (value) => ReceiptsPageMessage.PickedRange({ value }),
     }),
   ),
 );

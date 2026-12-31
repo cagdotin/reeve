@@ -157,17 +157,13 @@ const mapping = ImportDialogDefinition.fragment(
               h.span.class("text-xs text-muted-foreground").children(each.label),
               ChoiceSelect(h, {
                 key: `column-${each.field}`,
-                props: {
-                  label: `${each.label} column`,
-                  items: columns,
-                  value: columnOf(options, preview, each),
-                },
-                onEmit: {
-                  Picked: ({ value }) =>
-                    ImportDialogMessage.ChangedOptions({
-                      options: withColumn(options, each.field, value),
-                    }),
-                },
+                label: `${each.label} column`,
+                items: columns,
+                value: columnOf(options, preview, each),
+                onPick: (value) =>
+                  ImportDialogMessage.ChangedOptions({
+                    options: withColumn(options, each.field, value),
+                  }),
               }),
             ),
         ),

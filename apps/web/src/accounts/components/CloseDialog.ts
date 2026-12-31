@@ -117,13 +117,11 @@ export const CloseDialog = Html.component({
         LabeledField(h, "Transfer the balance to", () =>
           ChoiceSelect(h, {
             key: "account",
-            props: {
-              label: "Transfer the balance to",
-              placeholder: "Choose an account",
-              items: others.map(({ id, name }) => ({ value: id, label: name })),
-              value: isAccount(destination) ? destination.id : null,
-            },
-            onEmit: { Picked: ({ value }) => CloseDialogMessage.PickedAccount({ account: value }) },
+            label: "Transfer the balance to",
+            placeholder: "Choose an account",
+            items: others.map(({ id, name }) => ({ value: id, label: name })),
+            value: isAccount(destination) ? destination.id : null,
+            onPick: (value) => CloseDialogMessage.PickedAccount({ account: value }),
           }),
         ),
         !account.onBudget || groups === null

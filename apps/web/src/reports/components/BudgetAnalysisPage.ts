@@ -7,7 +7,7 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Download, Settings2 } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { isLoaded, QueryBody } from "#shell/components/Page";

@@ -1,9 +1,9 @@
+import { pickFrom } from "./pick-from.ts";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { OutlineToggles } from "@reeve/ui/outline-toggles";
-import { ChoiceSelect } from "@reeve/ui/select";
+import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
@@ -80,20 +80,12 @@ export const NetWorthReport = Html.component({
           RangePicker(h, { frame: frameOf(settings.timeFrame, liveFrame()), onChange: changed }),
           FilterButton(h, settings, changed),
           h.span.class("ms-auto flex items-center gap-2").children(
-            ChoiceSelect(h, {
+            pickFrom(h, {
               key: "interval",
-              props: {
-                label: "Interval",
-                class: "w-auto min-w-28",
-                items: INTERVALS.map((value) => ({ value, label: value })),
-                value: interval,
-              },
-              onEmit: {
-                Picked: ({ value }) => {
-                  const picked = INTERVALS.find((each) => each === value);
-                  return picked === undefined ? undefined : changed({ interval: picked });
-                },
-              },
+              label: "Interval",
+              items: INTERVALS.map((value) => ({ value, label: value })),
+              value: interval,
+              onPick: (picked) => changed({ interval: picked }),
             }),
             OutlineToggles(h, {
               key: "mode",

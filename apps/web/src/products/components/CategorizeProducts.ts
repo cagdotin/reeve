@@ -65,15 +65,13 @@ export const CategorizeProductsDialog = Html.component({
       onClose: CategorizeMessage.Closed(),
       children: [
         ChoiceSelect(h, {
-          props: {
-            placeholder: "Item category…",
-            value: category,
-            items: [
-              { value: NONE, label: "None" },
-              ...itemCategoryItems(AsyncResult.getOrElse(h.queries.categories, () => [])),
-            ],
-          },
-          onEmit: { Picked: ({ value }) => CategorizeMessage.PickedCategory({ category: value }) },
+          placeholder: "Item category…",
+          value: category,
+          items: [
+            { value: NONE, label: "None" },
+            ...itemCategoryItems(AsyncResult.getOrElse(h.queries.categories, () => [])),
+          ],
+          onPick: (value) => CategorizeMessage.PickedCategory({ category: value }),
         }),
       ],
       footer: [
