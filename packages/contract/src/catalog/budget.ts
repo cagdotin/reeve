@@ -1,9 +1,11 @@
 import { Schema } from "effect";
-import { Amount, BudgetView, FigureRecords, Id, Month } from "../domain.ts";
+import { Amount, BudgetView, EnteredMonth, FigureRecords, Id, Month } from "../domain.ts";
 import { BookField, cli, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
 
 const MonthField = Month.annotate({ description: "Month, YYYY-MM" });
+
+const EnteredMonthField = EnteredMonth.annotate({ description: "Month, YYYY-MM" });
 
 const CategoryField = Schema.String.annotate({ description: "Category id" });
 
@@ -62,7 +64,7 @@ export const budget = {
     idempotent: true,
     input: Schema.Struct({
       book: BookField,
-      month: MonthField,
+      month: EnteredMonthField,
       category: CategoryField,
       amount: Amount,
     }),
@@ -87,7 +89,7 @@ export const budget = {
     idempotent: true,
     input: Schema.Struct({
       book: BookField,
-      month: MonthField,
+      month: EnteredMonthField,
       category: CategoryField,
       carryover: Schema.Boolean,
     }),
@@ -101,7 +103,7 @@ export const budget = {
     readonly: false,
     input: Schema.Struct({
       book: BookField,
-      month: MonthField,
+      month: EnteredMonthField,
       from: FromOrToBudget,
       to: FromOrToBudget,
       amount: Amount,
@@ -117,7 +119,7 @@ export const budget = {
     readonly: false,
     input: Schema.Struct({
       book: BookField,
-      month: MonthField,
+      month: EnteredMonthField,
       category: CategoryField.annotate({ description: "The overspent category" }),
       from: FromOrToBudget,
       amount: Schema.optionalKey(Amount),
@@ -132,7 +134,7 @@ export const budget = {
     readonly: false,
     input: Schema.Struct({
       book: BookField,
-      month: MonthField,
+      month: EnteredMonthField,
       category: CategoryField,
       amount: Schema.optionalKey(Amount),
     }),
@@ -144,7 +146,7 @@ export const budget = {
     description: "Hold money of To Budget for next month; at most what To Budget has.",
     readonly: false,
     idempotent: true,
-    input: Schema.Struct({ book: BookField, month: MonthField, amount: Amount }),
+    input: Schema.Struct({ book: BookField, month: EnteredMonthField, amount: Amount }),
     success: done,
     error: inBook(),
     http: { method: "PUT", path: "/books/:book/budget/:month/hold" },
@@ -154,7 +156,7 @@ export const budget = {
     description: "Release the money held for next month back to To Budget.",
     readonly: false,
     idempotent: true,
-    input: Schema.Struct({ book: BookField, month: MonthField }),
+    input: Schema.Struct({ book: BookField, month: EnteredMonthField }),
     success: done,
     error: inBook(),
     http: { method: "DELETE", path: "/books/:book/budget/:month/hold" },
@@ -165,7 +167,7 @@ export const budget = {
     readonly: false,
     input: Schema.Struct({
       book: BookField,
-      month: MonthField,
+      month: EnteredMonthField,
       action: Schema.Literals([
         "copy-last",
         "set-zero",

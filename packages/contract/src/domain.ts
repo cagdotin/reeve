@@ -7,7 +7,7 @@ import { RouteNotFound } from "./errors/route-not-found.ts";
 import { ServerMismatch } from "./errors/server-mismatch.ts";
 import { ServerUnavailable } from "./errors/server-unavailable.ts";
 import { StorageError } from "./errors/storage-error.ts";
-import { BUDGET_TYPES, isCalendarDay } from "./rules.ts";
+import { BUDGET_TYPES, FULL_YEAR_NEEDED, hasFullYear, isCalendarDay } from "./rules.ts";
 
 const DaySchema = Schema.String.pipe(
   Schema.check(
@@ -21,6 +21,16 @@ export type Day = typeof DaySchema.Type;
 
 export { DaySchema as Day };
 
+const fullYear = Schema.makeFilter(hasFullYear, { message: FULL_YEAR_NEEDED });
+
+const EnteredDaySchema = DaySchema.pipe(Schema.check(fullYear)).annotate({
+  description: "A calendar day to store, `YYYY-MM-DD`, its year 1000 or later.",
+});
+
+export type EnteredDay = typeof EnteredDaySchema.Type;
+
+export { EnteredDaySchema as EnteredDay };
+
 const MonthSchema = Schema.String.pipe(
   Schema.check(
     Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])$/u, { message: "Use a month such as 2026-11" }),
@@ -30,6 +40,14 @@ const MonthSchema = Schema.String.pipe(
 export type Month = typeof MonthSchema.Type;
 
 export { MonthSchema as Month };
+
+const EnteredMonthSchema = MonthSchema.pipe(Schema.check(fullYear)).annotate({
+  description: "A month to budget, `YYYY-MM`, its year 1000 or later.",
+});
+
+export type EnteredMonth = typeof EnteredMonthSchema.Type;
+
+export { EnteredMonthSchema as EnteredMonth };
 
 const AmountSchema = Schema.Int.annotate({
   description: "Money in minor units (cents), e.g. 1234 for 12.34; negative for money going out",
@@ -375,7 +393,7 @@ export type SplitInput = typeof SplitInputSchema.Type;
 export { SplitInputSchema as SplitInput };
 
 export const EntryFields = {
-  date: DaySchema,
+  date: EnteredDaySchema,
   account: Id.annotate({ description: "The asset or liability account it happens in" }),
   amount: AmountSchema.annotate({
     description: "Signed as the account sees it: negative for a payment, positive for a deposit",

@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Amount, Book, Day, Id, InvalidRequest, StorageError } from "../domain.ts";
+import { Amount, Book, Day, EnteredDay, Id, InvalidRequest, StorageError } from "../domain.ts";
 import { BookField, cli, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
 import { RegisterFilterFields } from "./transactions.ts";
@@ -47,7 +47,7 @@ export type ImportMapping = typeof ImportMappingSchema.Type;
 export { ImportMappingSchema as ImportMapping };
 
 const ImportRowSchema = Schema.Struct({
-  date: Day,
+  date: EnteredDay,
   amount: Amount.annotate({ description: "Signed as the account sees it, in minor units" }),
   payee: Schema.optionalKey(Schema.NullOr(Schema.String)).annotate({
     description: "Payee name as the file gives it; title-cased on import unless told otherwise",
@@ -92,6 +92,7 @@ export { ImportStatusSchema as ImportStatus };
 
 const ImportPreviewRowSchema = Schema.Struct({
   ...ImportRowSchema.fields,
+  date: Day,
   index: Schema.Int.annotate({
     description: "The row's position in the file, after skipped lines and the header.",
   }),

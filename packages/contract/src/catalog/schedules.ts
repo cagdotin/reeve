@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Amount, Day, Id, Transaction } from "../domain.ts";
+import { Amount, Day, EnteredDay, Id, Transaction } from "../domain.ts";
 import { AccountScopeFields, BookField, IdField, cli, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
 import { filterFields } from "./reports.ts";
@@ -261,7 +261,7 @@ const DateFields = {
   }),
   endMode: Schema.optionalKey(Schema.Literals(["never", "after_n_occurrences", "on_date"])),
   endOccurrences: Schema.optionalKey(Schema.Int),
-  endDate: Schema.optionalKey(Day),
+  endDate: Schema.optionalKey(EnteredDay),
 };
 
 const ScheduleFields = {
@@ -344,7 +344,7 @@ export const schedules = {
       book: BookField,
       ...ScheduleFields,
       amount: Amount.annotate({ description: "Signed as the account sees it" }),
-      date: Day.annotate({ description: "The day, or the first day of a recurrence" }),
+      date: EnteredDay.annotate({ description: "The day, or the first day of a recurrence" }),
     }),
     success: ScheduleSchema,
     error: inBook(),
@@ -370,7 +370,7 @@ export const schedules = {
       id: ScheduleId,
       ...ScheduleFields,
       amount: Schema.optionalKey(Amount),
-      date: Schema.optionalKey(Day),
+      date: Schema.optionalKey(EnteredDay),
       completed: Schema.optionalKey(Schema.Boolean),
       resetNextDate: Schema.optionalKey(Schema.Boolean).annotate({
         description: "Compute the next date again from today",
@@ -456,7 +456,7 @@ export const schedules = {
     readonly: true,
     input: Schema.Struct({
       book: BookField,
-      start: Day,
+      start: EnteredDay,
       frequency: Frequency,
       interval: DateFields.interval,
       patterns: DateFields.patterns,
