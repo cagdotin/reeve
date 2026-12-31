@@ -1,9 +1,9 @@
+import { allOfBook } from "#api/book-data";
 import { CategoryGroup } from "@reeve/contract";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { GetCategoryTargets, ListSchedules } from "#api/operations";
 import { TargetRequestSchema } from "../request.ts";
@@ -31,7 +31,7 @@ export const TargetDialog = Html.component({
         params: { book: reads.book.id, category: props.request.category.id },
       }),
     },
-    schedules: { query: ListSchedules, args: ({ reads }) => inBook(reads.book, {}) },
+    schedules: { query: ListSchedules, args: allOfBook },
   },
 }).make({
   init: () => null,

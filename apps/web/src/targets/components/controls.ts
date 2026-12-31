@@ -14,67 +14,9 @@ export interface Option<T extends string> {
   readonly group?: string;
 }
 
-const optionNamed = <T extends string>(options: readonly Option<T>[], value: string) =>
-  options.find((option) => option.value === value)?.value;
-
-interface FieldOptions<M, A> {
-  readonly scope: string;
-  readonly label: string;
-  readonly value: A;
-  readonly onChange: (value: A) => M;
+interface CardChoice<M, T extends string, R> extends Option<T> {
+  readonly content?: View.Content<M, R> | null;
 }
-
-interface NumberOptions<M> extends FieldOptions<M, number> {
-  readonly kind: "money" | "count" | "percent";
-  readonly min?: number;
-  readonly description?: string;
-}
-
-export const Numbered = <M>(h: Html.H<M>, { onChange, scope, ...props }: NumberOptions<M>) =>
-  NumberField(h, {
-    key: `${scope}:${props.label}`,
-    props,
-    onEmit: { Changed: ({ value }) => onChange(value) },
-  });
-
-interface EntryOptions<M> extends FieldOptions<M, string> {
-  readonly kind: "day" | "month" | "name";
-  readonly placeholder?: string;
-  readonly hint?: string | undefined;
-}
-
-export const Entered = <M>(h: Html.H<M>, { onChange, scope, ...props }: EntryOptions<M>) =>
-  EntryField(h, {
-    key: `${scope}:${props.label}`,
-    props,
-    onEmit: { Changed: ({ value }) => onChange(value) },
-  });
-
-interface PickedOptions<M, T extends string> {
-  readonly scope: string;
-  readonly label: string;
-  readonly value: string | null;
-  readonly items: readonly Option<T>[];
-  readonly onChange: (value: T) => M;
-}
-
-export const Picked = <M, T extends string>(
-  h: Html.H<M>,
-  { items, label, onChange, scope, value }: PickedOptions<M, T>,
-) =>
-  h.div
-    .key(`${scope}:${label}`)
-    .class("flex flex-col gap-2")
-    .children(
-      h.span.class("text-base/4.5 font-medium sm:text-sm/4").children(label),
-      ChoiceSelect(h, {
-        key: `${scope}:${label}`,
-        items,
-        value,
-        label,
-        onPick: onChange,
-      }),
-    );
 
 interface SwitchedOptions<M> {
   readonly label: string;
@@ -98,29 +40,31 @@ export const Switched = <M>(h: Html.H<M>, options: SwitchedOptions<M>) =>
       Switch(h, { checked: options.checked, onToggle: options.onChange }),
     );
 
-interface CardChoice<M, T extends string, R> extends Option<T> {
-  readonly content?: View.Content<M, R> | null;
+interface NumberMore {
+  readonly min?: number;
+  readonly description?: string;
 }
 
-interface ChoiceCardsOptions<M, T extends string, R> {
-  readonly scope: string;
-  readonly label: string;
-  readonly value: T;
-  readonly options: readonly CardChoice<M, T, R>[];
-  readonly onChange: (value: T) => M;
+interface EntryMore {
+  readonly placeholder?: string;
+  readonly hint?: string | undefined;
 }
 
-export const ChoiceCards = <M, T extends string, R = never>(
+const cards = <M, T extends string, R = never>(
   h: Html.H<M>,
-  { label, onChange, options, scope, value }: ChoiceCardsOptions<M, T, R>,
+  key: string,
+  label: string,
+  value: T,
+  options: readonly CardChoice<M, T, R>[],
+  onChange: (value: T) => M,
 ) =>
   RadioGroup(h, {
-    key: `${scope}:${label}`,
+    key,
     label,
     value,
     items: options.map((option) => ({ value: option.value, label: option.label })),
     class: "gap-2",
-    onPick: (picked) => onChange(optionNamed(options, picked) ?? value),
+    onPick: (picked) => onChange(options.find((option) => option.value === picked)?.value ?? value),
     children: (radio) =>
       options.map((option) => {
         const chosen = option.value === value;
@@ -143,3 +87,52 @@ export const ChoiceCards = <M, T extends string, R = never>(
           );
       }),
   });
+
+export const fieldsAt = <M>(h: Html.H<M>, scope: string) => {
+  const keyOf = (label: string) => `${scope}:${label}`;
+  const numbered =
+    (kind: "money" | "count" | "percent") =>
+    (label: string, value: number, onChange: (value: number) => M, more: NumberMore = {}) =>
+      NumberField(h, {
+        key: keyOf(label),
+        props: { kind, label, value, ...more },
+        onEmit: { Changed: (event) => onChange(event.value) },
+      });
+  const entered =
+    (kind: "day" | "month" | "name") =>
+    (label: string, value: string, onChange: (value: string) => M, more: EntryMore = {}) =>
+      EntryField(h, {
+        key: keyOf(label),
+        props: { kind, label, value, ...more },
+        onEmit: { Changed: (event) => onChange(event.value) },
+      });
+  return {
+    money: numbered("money"),
+    count: numbered("count"),
+    percent: numbered("percent"),
+    day: entered("day"),
+    month: entered("month"),
+    name: entered("name"),
+    pick: <T extends string>(
+      label: string,
+      items: readonly Option<T>[],
+      value: string | null,
+      onChange: (value: T) => M,
+    ) =>
+      h.div
+        .key(keyOf(label))
+        .class("flex flex-col gap-2")
+        .children(
+          h.span.class("text-base/4.5 font-medium sm:text-sm/4").children(label),
+          ChoiceSelect(h, { key: keyOf(label), items, value, label, onPick: onChange }),
+        ),
+    cards: <T extends string, R = never>(
+      label: string,
+      value: T,
+      options: readonly CardChoice<M, T, R>[],
+      onChange: (value: T) => M,
+    ) => cards(h, keyOf(label), label, value, options, onChange),
+  };
+};
+
+export type FieldsAt<M> = ReturnType<typeof fieldsAt<M>>;

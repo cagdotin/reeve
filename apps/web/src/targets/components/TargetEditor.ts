@@ -42,7 +42,7 @@ import { ApplyCategoryTemplates, PreviewTargets, SetCategoryTargets } from "#api
 import { TargetRequestSchema } from "../request.ts";
 import type { TargetRequest } from "../request.ts";
 import { appliedToast } from "../toasts.ts";
-import { Numbered } from "./controls.ts";
+import { fieldsAt } from "./controls.ts";
 import { KindPicker } from "./kind-picker.ts";
 import { LeftoverSection } from "./leftover-section.ts";
 import { TargetFields } from "./target-fields.ts";
@@ -146,19 +146,19 @@ const priorityField = (h: Html.H<Message>, entry: Entry) => {
         label: "More options",
         children: [
           h.div.class("pt-3").children(
-            Numbered(h, {
-              scope: key,
-              kind: "count",
-              label: "Priority",
-              min: 0,
-              value: target.priority,
-              description:
-                "When there isn't enough money for every target, lower numbers get money first. 0 comes first.",
-              onChange: (priority) =>
+            fieldsAt(h, key).count(
+              "Priority",
+              target.priority,
+              (priority) =>
                 TargetEditorMessage.ChangedTarget({
                   entry: { key, target: { ...target, priority } },
                 }),
-            }),
+              {
+                min: 0,
+                description:
+                  "When there isn't enough money for every target, lower numbers get money first. 0 comes first.",
+              },
+            ),
           ),
         ],
       })
@@ -217,8 +217,7 @@ const targetCard = TargetEditorDefinition.fragment(
             .children(Icon(h, Trash2)),
         ),
         h.div.class("contents").children(
-          TargetFields(h, {
-            scope: key,
+          TargetFields(h, key, {
             context,
             target,
             onChange: (next) => TargetEditorMessage.ChangedTarget({ entry: { key, target: next } }),

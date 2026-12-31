@@ -26,15 +26,15 @@ import {
 import type { CadenceUnit, Direction, FixedTarget } from "../changes.ts";
 import { startOf } from "../draft.ts";
 import type { EditorContext } from "../draft.ts";
-import { ChoiceCards, Entered, Numbered, Picked, Switched } from "./controls.ts";
-import type { Option } from "./controls.ts";
+import { fieldsAt, Switched } from "./controls.ts";
+import type { FieldsAt, Option } from "./controls.ts";
 
 const GRID = "grid gap-3 sm:grid-cols-2";
 
 const FIELDS = "grid gap-3";
 
 interface Fields<T, M> {
-  readonly scope: string;
+  readonly at: FieldsAt<M>;
   readonly context: EditorContext;
   readonly target: T;
   readonly onChange: (target: Target) => M;
@@ -47,43 +47,27 @@ const CAP_PERIODS: readonly Option<TargetCap["period"]>[] = [
 ];
 
 interface CapOptions<M> {
-  readonly scope: string;
+  readonly at: FieldsAt<M>;
   readonly context: EditorContext;
   readonly label: string;
   readonly cap: TargetCap;
   readonly onChange: (cap: TargetCap) => M;
 }
 
-const capFields = <M>(h: Html.H<M>, { cap, context, label, onChange, scope }: CapOptions<M>) => {
+const capFields = <M>(h: Html.H<M>, { cap, context, label, onChange, at }: CapOptions<M>) => {
   const start = startOf(context);
   return h.div
     .key("cap")
     .class(FIELDS)
     .children(
       h.div.class(GRID).children(
-        Numbered(h, {
-          scope,
-          kind: "money",
-          label,
-          value: cap.amount,
-          onChange: (amount) => onChange({ ...cap, amount }),
-        }),
-        Picked(h, {
-          scope,
-          label: "Per",
-          items: CAP_PERIODS,
-          value: cap.period,
-          onChange: (period) => onChange(withCapPeriod(cap, period, start)),
-        }),
+        at.money(label, cap.amount, (amount) => onChange({ ...cap, amount })),
+        at.pick("Per", CAP_PERIODS, cap.period, (period) =>
+          onChange(withCapPeriod(cap, period, start)),
+        ),
       ),
       cap.period === "weekly"
-        ? Entered(h, {
-            scope,
-            kind: "day",
-            label: "Weeks start on",
-            value: cap.start ?? start,
-            onChange: (day) => onChange({ ...cap, start: day }),
-          })
+        ? at.day("Weeks start on", cap.start ?? start, (day) => onChange({ ...cap, start: day }))
         : null,
       Switched(h, {
         label: "Keep anything above this",
@@ -100,9 +84,9 @@ const optionalCap = <M>(
     cap,
     context,
     onChange,
-    scope,
+    at,
   }: {
-    readonly scope: string;
+    readonly at: FieldsAt<M>;
     readonly context: EditorContext;
     readonly cap: TargetCap | null;
     readonly onChange: (cap: TargetCap | null) => M;
@@ -119,7 +103,7 @@ const optionalCap = <M>(
       }),
       cap === null
         ? null
-        : capFields(h, { scope, context, cap, label: "Stop at a balance of", onChange }),
+        : capFields(h, { at, context, cap, label: "Stop at a balance of", onChange }),
     );
 
 const UNITS: readonly Option<CadenceUnit>[] = [
@@ -131,45 +115,23 @@ const UNITS: readonly Option<CadenceUnit>[] = [
 
 const fixedFields = <M>(
   h: Html.H<M>,
-  { context, onChange, scope, target }: Fields<FixedTarget, M>,
+  { context, onChange, at, target }: Fields<FixedTarget, M>,
 ) => {
   const { amount, every, unit } = cadenceOf(target);
   const start = startOf(context);
   return h.div.class(FIELDS).children(
-    Numbered(h, {
-      scope,
-      kind: "money",
-      label: "Amount",
-      value: amount,
-      onChange: (cents) => onChange(withCadence(target, { amount: cents }, start)),
-    }),
+    at.money("Amount", amount, (cents) => onChange(withCadence(target, { amount: cents }, start))),
     h.div.class(GRID).children(
-      Numbered(h, {
-        scope,
-        kind: "count",
-        label: "Every",
-        value: every,
-        onChange: (count) => onChange(withCadence(target, { every: count }, start)),
-      }),
-      Picked(h, {
-        scope,
-        label: "Repeats in",
-        items: UNITS,
-        value: unit,
-        onChange: (next) => onChange(withCadence(target, { unit: next }, start)),
-      }),
+      at.count("Every", every, (count) => onChange(withCadence(target, { every: count }, start))),
+      at.pick("Repeats in", UNITS, unit, (next) =>
+        onChange(withCadence(target, { unit: next }, start)),
+      ),
     ),
     target.type === "periodic"
-      ? Entered(h, {
-          scope,
-          kind: "day",
-          label: "Starting on",
-          value: target.starting,
-          onChange: (starting) => onChange({ ...target, starting }),
-        })
+      ? at.day("Starting on", target.starting, (starting) => onChange({ ...target, starting }))
       : null,
     optionalCap(h, {
-      scope,
+      at,
       context,
       cap: target.cap,
       onChange: (cap) => onChange({ ...target, cap }),
@@ -180,10 +142,10 @@ const fixedFields = <M>(
 const topUpFields = <M>(
   h: Html.H<M>,
   cap: TargetCap,
-  { context, onChange, scope, target }: Fields<SimpleTarget, M>,
+  { context, onChange, at, target }: Fields<SimpleTarget, M>,
 ) =>
   capFields(h, {
-    scope,
+    at,
     context,
     cap,
     label: "Keep it topped up to",
@@ -196,46 +158,25 @@ const REPEATS: readonly Option<"once" | "month" | "year">[] = [
   { value: "month", label: "Monthly" },
 ];
 
-const saveByFields = <M>(h: Html.H<M>, { onChange, scope, target }: Fields<ByTarget, M>) => {
+const saveByFields = <M>(h: Html.H<M>, { onChange, at, target }: Fields<ByTarget, M>) => {
   const { repeat, spendFrom } = target;
   return h.div.class(FIELDS).children(
     h.div.class(GRID).children(
-      Numbered(h, {
-        scope,
-        kind: "money",
-        label: "How much",
-        value: target.amount,
-        onChange: (amount) => onChange({ ...target, amount }),
-      }),
-      Entered(h, {
-        scope,
-        kind: "month",
-        label: "Needed by",
-        value: target.month,
-        onChange: (month) => onChange({ ...target, month }),
-      }),
+      at.money("How much", target.amount, (amount) => onChange({ ...target, amount })),
+      at.month("Needed by", target.month, (month) => onChange({ ...target, month })),
     ),
     h.div.class(GRID).children(
-      Picked(h, {
-        scope,
-        label: "Repeats",
-        items: REPEATS,
-        value: repeat?.unit ?? "once",
-        onChange: (next) =>
-          onChange({
-            ...target,
-            repeat: next === "once" ? null : { unit: next, every: repeat?.every ?? 1 },
-          }),
-      }),
+      at.pick("Repeats", REPEATS, repeat?.unit ?? "once", (next) =>
+        onChange({
+          ...target,
+          repeat: next === "once" ? null : { unit: next, every: repeat?.every ?? 1 },
+        }),
+      ),
       repeat === null
         ? null
-        : Numbered(h, {
-            scope,
-            kind: "count",
-            label: repeat.unit === "year" ? "Years apart" : "Months apart",
-            value: repeat.every,
-            onChange: (every) => onChange({ ...target, repeat: { ...repeat, every } }),
-          }),
+        : at.count(repeat.unit === "year" ? "Years apart" : "Months apart", repeat.every, (every) =>
+            onChange({ ...target, repeat: { ...repeat, every } }),
+          ),
     ),
     Switched(h, {
       label: "I'll start spending it before then",
@@ -245,13 +186,9 @@ const saveByFields = <M>(h: Html.H<M>, { onChange, scope, target }: Fields<ByTar
     }),
     spendFrom === null
       ? null
-      : Entered(h, {
-          scope,
-          kind: "month",
-          label: "Spending starts in",
-          value: spendFrom,
-          onChange: (month) => onChange({ ...target, spendFrom: month }),
-        }),
+      : at.month("Spending starts in", spendFrom, (month) =>
+          onChange({ ...target, spendFrom: month }),
+        ),
   );
 };
 
@@ -271,9 +208,9 @@ const adjustmentFields = <M>(
   {
     adjustment,
     onChange,
-    scope,
+    at,
   }: {
-    readonly scope: string;
+    readonly at: FieldsAt<M>;
     readonly adjustment: TargetAdjustment | null;
     readonly onChange: (adjustment: TargetAdjustment | null) => M;
   },
@@ -284,37 +221,25 @@ const adjustmentFields = <M>(
     .key("adjustment")
     .class(FIELDS)
     .children(
-      Picked(h, {
-        scope,
-        label: "Change the amount",
-        items: DIRECTIONS,
-        value: form.direction,
-        onChange: (direction) => onChange(withDirection(form, direction)),
-      }),
+      at.pick("Change the amount", DIRECTIONS, form.direction, (direction) =>
+        onChange(withDirection(form, direction)),
+      ),
       form.direction === "none"
         ? null
         : h.div.class(GRID).children(
-            Picked(h, {
-              scope,
-              label: "By",
-              items: ADJUSTED_BY,
-              value: form.unit,
-              onChange: (unit) => onChange(withUnit(form, unit)),
-            }),
-            Numbered(h, {
-              scope,
-              kind: isPercent ? "percent" : "money",
-              label: isPercent ? "Percent" : "Amount",
-              value: form.size,
-              onChange: (size) => onChange(withSize(form, size)),
-            }),
+            at.pick("By", ADJUSTED_BY, form.unit, (unit) => onChange(withUnit(form, unit))),
+            at[isPercent ? "percent" : "money"](
+              isPercent ? "Percent" : "Amount",
+              form.size,
+              (size) => onChange(withSize(form, size)),
+            ),
           ),
     );
 };
 
 const scheduleFields = <M>(
   h: Html.H<M>,
-  { context, onChange, scope, target }: Fields<ScheduleTarget, M>,
+  { context, onChange, at, target }: Fields<ScheduleTarget, M>,
 ) => {
   const bills = context.schedules.flatMap(({ completed, name }) =>
     completed && name !== target.schedule ? [] : [{ value: name, label: name }],
@@ -324,25 +249,20 @@ const scheduleFields = <M>(
       ? h.p
           .class("text-sm text-muted-foreground")
           .children("You have no schedules yet. Add your bills on the Schedules page first.")
-      : Picked(h, {
-          scope,
-          label: "Which bill",
-          items: bills,
-          value: target.schedule === "" ? null : target.schedule,
-          onChange: (schedule) => onChange({ ...target, schedule }),
-        }),
-    ChoiceCards(h, {
-      scope,
-      label: "How to budget it",
-      value: target.full ? "full" : "spread",
-      options: [
+      : at.pick("Which bill", bills, target.schedule === "" ? null : target.schedule, (schedule) =>
+          onChange({ ...target, schedule }),
+        ),
+    at.cards(
+      "How to budget it",
+      target.full ? "full" : "spread",
+      [
         { value: "spread", label: "Save a bit each month until it's due" },
         { value: "full", label: "Budget the whole bill in the month it's due" },
       ],
-      onChange: (next) => onChange({ ...target, full: next === "full" }),
-    }),
+      (next) => onChange({ ...target, full: next === "full" }),
+    ),
     adjustmentFields(h, {
-      scope,
+      at,
       adjustment: target.adjustment,
       onChange: (adjustment) => onChange({ ...target, adjustment }),
     }),
@@ -351,7 +271,7 @@ const scheduleFields = <M>(
 
 const percentageFields = <M>(
   h: Html.H<M>,
-  { context, onChange, scope, target }: Fields<PercentageTarget, M>,
+  { context, onChange, at, target }: Fields<PercentageTarget, M>,
 ) => {
   const known: readonly Option<string>[] = [
     { value: "all income", label: "All income" },
@@ -367,20 +287,8 @@ const percentageFields = <M>(
     : [...known, { value: target.of, label: target.of }];
   return h.div.class(FIELDS).children(
     h.div.class(GRID).children(
-      Numbered(h, {
-        scope,
-        kind: "percent",
-        label: "Percent",
-        value: target.percent,
-        onChange: (percent) => onChange({ ...target, percent }),
-      }),
-      Picked(h, {
-        scope,
-        label: "Of",
-        items: sources,
-        value: target.of,
-        onChange: (of) => onChange({ ...target, of }),
-      }),
+      at.percent("Percent", target.percent, (percent) => onChange({ ...target, percent })),
+      at.pick("Of", sources, target.of, (of) => onChange({ ...target, of })),
     ),
     Switched(h, {
       label: "Use last month's income",
@@ -393,30 +301,24 @@ const percentageFields = <M>(
 
 const historyFields = <M>(
   h: Html.H<M>,
-  { onChange, scope, target }: Fields<AverageTarget | CopyTarget, M>,
+  { onChange, at, target }: Fields<AverageTarget | CopyTarget, M>,
 ) => {
   const months = historyMonths(target);
-  return ChoiceCards(h, {
-    scope,
-    label: "Based on",
-    value: target.type,
-    onChange: (type) => onChange(withHistory(target, type)),
-    options: [
+  return at.cards(
+    "Based on",
+    target.type,
+    [
       {
         value: "average",
         label: "What I spent on average",
         content:
           target.type === "average"
             ? h.div.class("contents").children(
-                Numbered(h, {
-                  scope,
-                  kind: "count",
-                  label: "Over the last how many months",
-                  value: months,
-                  onChange: (count) => onChange({ ...target, months: count }),
-                }),
+                at.count("Over the last how many months", months, (count) =>
+                  onChange({ ...target, months: count }),
+                ),
                 adjustmentFields(h, {
-                  scope,
+                  at,
                   adjustment: target.adjustment,
                   onChange: (adjustment) => onChange({ ...target, adjustment }),
                 }),
@@ -428,21 +330,23 @@ const historyFields = <M>(
         label: "What I budgeted before",
         content:
           target.type === "copy"
-            ? Numbered(h, {
-                scope,
-                kind: "count",
-                label: "How many months ago",
-                value: months,
-                onChange: (monthsAgo) => onChange({ ...target, monthsAgo }),
-              })
+            ? at.count("How many months ago", months, (monthsAgo) =>
+                onChange({ ...target, monthsAgo }),
+              )
             : null,
       },
     ],
-  });
+    (type) => onChange(withHistory(target, type)),
+  );
 };
 
-export const TargetFields = <M>(h: Html.H<M>, fields: Fields<Target, M>) => {
-  const { context, onChange, scope } = fields;
+export const TargetFields = <M>(
+  h: Html.H<M>,
+  scope: string,
+  given: Omit<Fields<Target, M>, "at">,
+) => {
+  const fields = { ...given, at: fieldsAt(h, scope) };
+  const { context, onChange, at } = fields;
   return Match.value(fields.target).pipe(
     Match.discriminatorsExhaustive("type")({
       simple: (target) =>
@@ -452,13 +356,8 @@ export const TargetFields = <M>(h: Html.H<M>, fields: Fields<Target, M>) => {
       periodic: (target) => fixedFields(h, { ...fields, target }),
       by: (target) => saveByFields(h, { ...fields, target }),
       goal: (target) =>
-        Numbered(h, {
-          scope,
-          kind: "money",
-          label: "Balance to reach",
-          value: target.amount,
+        at.money("Balance to reach", target.amount, (amount) => onChange({ ...target, amount }), {
           description: "Nothing is budgeted for you. The balance turns green once it gets there.",
-          onChange: (amount) => onChange({ ...target, amount }),
         }),
       schedule: (target) => scheduleFields(h, { ...fields, target }),
       percentage: (target) => percentageFields(h, { ...fields, target }),
@@ -466,17 +365,12 @@ export const TargetFields = <M>(h: Html.H<M>, fields: Fields<Target, M>) => {
       copy: (target) => historyFields(h, { ...fields, target }),
       remainder: (target) =>
         h.div.class(FIELDS).children(
-          Numbered(h, {
-            scope,
-            kind: "count",
-            label: "Share",
-            value: target.weight,
+          at.count("Share", target.weight, (weight) => onChange({ ...target, weight }), {
             description:
               "When several categories take what is left, a bigger share gets more of it.",
-            onChange: (weight) => onChange({ ...target, weight }),
           }),
           optionalCap(h, {
-            scope,
+            at,
             context,
             cap: target.cap,
             onChange: (cap) => onChange({ ...target, cap }),
