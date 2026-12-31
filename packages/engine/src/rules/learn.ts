@@ -116,10 +116,10 @@ const updateCategoryRules = (
   if (categories.size === 0) {
     return false;
   }
+  let hasLearned = false;
   const payeeSetters = singleSetters(loadRules(db), "default", "category").filter(
     ({ condition }) => condition.field === "payee",
   );
-  let hasLearned = false;
   for (const [payee, category] of categories) {
     const setters = payeeSetters.filter(
       ({ condition }) => condition.op === "is" && condition.value === payee,
