@@ -295,26 +295,17 @@ describe("rat-stack pattern rules", () => {
     },
   );
 
-  lintTest(
-    "allows only DurableObject instance fields, not static fields or unrelated subclasses",
-    (fixture) => {
-      for (const declaration of [
-        "class Other extends Base { pending = Deferred.makeUnsafe(); }",
-        "class Owner extends DurableObject { static pending = Deferred.makeUnsafe(); }",
-        "class Other { pending = Deferred.makeUnsafe(); }",
-      ]) {
-        fixture(
-          "apps/site/src",
-          `import { Deferred } from "effect"; import { DurableObject } from "cloudflare:workers"; ${declaration}`,
-        ).rejects("This waiting primitive lives at module level");
-      }
-
+  lintTest("rejects a waiter in a class field, static or not", (fixture) => {
+    for (const field of [
+      "pending = Deferred.makeUnsafe();",
+      "static pending = Deferred.makeUnsafe();",
+    ]) {
       fixture(
         "apps/site/src",
-        'import { Deferred } from "effect"; import { DurableObject as Owner } from "cloudflare:workers"; class State extends Owner { pending = Deferred.makeUnsafe(); }',
-      ).passes();
-    },
-  );
+        `import { Deferred } from "effect"; class Owner extends Base { ${field} }`,
+      ).rejects("This waiting primitive lives at module level");
+    }
+  });
 
   for (const [primitive, make] of [
     ["Deferred", "make"],
@@ -355,7 +346,6 @@ describe("rat-stack pattern rules", () => {
         for (const source of [
           `import { ${primitive} as P, Effect, Layer } from "effect"; export const layer = Layer.effect(Tag, Effect.gen(function* () { const local = yield* P.${make}(1); return local; }));`,
           `import { ${primitive} as P } from "effect"; export const fetch = () => { const local = P.${make}(1); return local; };`,
-          `import { ${primitive} as P } from "effect"; import { DurableObject } from "cloudflare:workers"; export class Owner extends DurableObject { pending = P.${make}(1); }`,
           `const ${primitive} = { ${make}: () => 1 }; export const ordinary = ${primitive}.${make}(1);`,
           `import { ${primitive} as P } from "other-library"; export const ordinary = P.${make}(1);`,
         ]) {

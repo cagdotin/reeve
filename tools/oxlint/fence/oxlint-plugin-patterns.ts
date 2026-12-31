@@ -398,28 +398,16 @@ const isEffectCall = (node: ESTree.Node, member: string, context: RuleContext) =
 
 const cacheConstructors = ["cached", "cachedWithTTL", "cachedInvalidateWithTTL"];
 
-const isAlchemyModule = (module: string) =>
-  module.startsWith("alchemy") || module.startsWith("@alchemy.run/");
-
 const isInitializationCall = (node: ESTree.CallExpression, context: RuleContext) => {
-  const scope = context.sourceCode.getScope(node);
-  const identity = importIdentity(node.callee, scope, context);
-
-  if (identity !== null && isAlchemyModule(identity.module)) {
-    return true;
-  }
-
   if (node.callee.type !== "MemberExpression") {
     return false;
   }
 
-  const object = importIdentity(node.callee.object, scope, context);
+  const object = importIdentity(node.callee.object, context.sourceCode.getScope(node), context);
 
   return (
     object !== null &&
-    ((object.module === "effect" && object.name === "Layer") ||
-      object.module === "effect/Layer" ||
-      isAlchemyModule(object.module))
+    ((object.module === "effect" && object.name === "Layer") || object.module === "effect/Layer")
   );
 };
 
@@ -522,7 +510,7 @@ const noSharedPendingCache = defineRule({
     },
     messages: {
       pendingCache:
-        "Effect.cached* at this scope shares pending work across requests. One request's interruption or failure then reaches every caller waiting on it. Fix: cache completed values only at module, service, or Worker initialization scope, or move the cache into the request; a scoped exception names its lifetime with `-- <reason>`.",
+        "Effect.cached* at this scope shares pending work across requests. One request's interruption or failure then reaches every caller waiting on it. Fix: cache completed values only at module or service scope, or move the cache into the request; a scoped exception names its lifetime with `-- <reason>`.",
     },
     type: "problem",
   },
@@ -732,7 +720,7 @@ const noModuleLevelMutableState = defineRule({
     },
     messages: {
       moduleState:
-        "Module-level let and var hold state that outlives one request. Every request a Worker isolate or server process handles shares it, so one request's state leaks into the next. Fix: keep the state in a `Ref` inside a Layer, a Durable Object, or the database.",
+        "Module-level let and var hold state that outlives one request. Every request the process handles shares it, so one request's state leaks into the next. Fix: keep the state in a `Ref` inside a Layer, or in the database.",
     },
     type: "problem",
   },
@@ -810,25 +798,7 @@ const isLayerOwnedConstruction = (node: ESTree.CallExpression, context: RuleCont
   );
 };
 
-const isDurableObjectInstanceField = (field: ESTree.PropertyDefinition, context: RuleContext) => {
-  const owner = field.parent?.parent;
-
-  const superclass =
-    owner?.type === "ClassDeclaration" || owner?.type === "ClassExpression"
-      ? owner.superClass
-      : null;
-
-  const identity =
-    superclass === null
-      ? null
-      : importIdentity(superclass, context.sourceCode.getScope(field), context);
-
-  return (
-    !field.static && identity?.module === "cloudflare:workers" && identity.name === "DurableObject"
-  );
-};
-
-const sharedWaiterOwner = (node: ESTree.Node, context: RuleContext): ESTree.Node | null => {
+const sharedWaiterOwner = (node: ESTree.Node): ESTree.Node | null => {
   let current = node.parent;
 
   while (current !== null) {
@@ -841,7 +811,7 @@ const sharedWaiterOwner = (node: ESTree.Node, context: RuleContext): ESTree.Node
     }
 
     if (current.type === "PropertyDefinition") {
-      return isDurableObjectInstanceField(current, context) ? null : current;
+      return current;
     }
 
     if (
@@ -868,7 +838,7 @@ const sharedWaiters = defineRule({
     return {
       CallExpression(node) {
         if (
-          sharedWaiterOwner(node, context) !== null &&
+          sharedWaiterOwner(node) !== null &&
           isWaitingConstructor(node, context) &&
           !isLayerOwnedConstruction(node, context)
         ) {
@@ -880,11 +850,11 @@ const sharedWaiters = defineRule({
   meta: {
     docs: {
       description:
-        "Keep Deferred, Cache, Ref, Semaphore, Queue, Latch, PubSub, PartitionedSemaphore, and TxSemaphore construction out of module const bindings and class fields outside Durable Object instances. In drovr #2344 and #2348, cross-request waiters in a Worker isolate made another caller hang or receive a 503.",
+        "Keep Deferred, Cache, Ref, Semaphore, Queue, Latch, PubSub, PartitionedSemaphore, and TxSemaphore construction out of module const bindings and class fields, where every request would wait on the same one.",
     },
     messages: {
       sharedWaiter:
-        "This waiting primitive lives at module level or outside a Durable Object instance. Worker request contexts then share its pending work, so another caller hangs or gets a 503. Fix: construct it inside a request-owned Effect or a Durable Object instance; for Layers use `Layer.effect(Tag, Ref.make(...))`, not `Layer.succeed(Tag, Ref.makeUnsafe(...))`, and never store it or its run result in a module const.",
+        "This waiting primitive lives at module level or in a class field. Every request then shares its pending work, so another caller hangs. Fix: construct it inside a request-owned Effect; for Layers use `Layer.effect(Tag, Ref.make(...))`, not `Layer.succeed(Tag, Ref.makeUnsafe(...))`, and never store it or its run result in a module const.",
     },
     type: "problem",
   },
@@ -1875,17 +1845,17 @@ const hoistSchemaCompile = defineRule({
     messages: {
       asserts: budgetMessage(
         "This `{{call}}` checks against a schema built inside a function body",
-        "Effect caches a compiled parser per schema AST, and a schema built on each call has a new AST, so every call misses that cache and compiles again; Workers pay that CPU on every request",
+        "Effect caches a compiled parser per schema AST, and a schema built on each call has a new AST, so every call misses that cache and compiles again",
         "move the schema to a module-level `const` and pass it, as in `Schema.asserts(Body, input)`, or record why it stays in `tools/oxlint/landmines/baseline.json`",
       ),
       derived: budgetMessage(
         "This `{{call}}` compiles a schema derived inside a function body",
-        "Effect caches a compiled parser per schema AST, and a schema derived on each call has a new AST, so every call misses that cache and compiles again; Workers pay that CPU on every request",
+        "Effect caches a compiled parser per schema AST, and a schema derived on each call has a new AST, so every call misses that cache and compiles again",
         "hoist the schema and its compiled function to a module-level `const`, for example `const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))`, or record why it stays in `tools/oxlint/landmines/baseline.json`",
       ),
       literal: budgetMessage(
         "This `{{call}}` compiles a schema literal built inside a function body",
-        "Every call allocates the whole schema tree again, and Effect's per-AST parser cache cannot match a new AST, so each call compiles the full parser; Workers pay that CPU on every request",
+        "Every call allocates the whole schema tree again, and Effect's per-AST parser cache cannot match a new AST, so each call compiles the full parser",
         "move the schema literal and its compiled function to module-level constants, for example `const decodeBody = Schema.decodeUnknownSync(Body)`, or record why it stays in `tools/oxlint/landmines/baseline.json`",
       ),
     },
