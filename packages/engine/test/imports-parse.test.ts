@@ -849,6 +849,14 @@ describe("CSV options", () => {
     }),
   );
 
+  it.effect("reports a row whose year is no bank's, and reads the others", () =>
+    Effect.gen(function* reportsARowWhoseYearIs() {
+      const { errors, rows } = yield* preview(dated("0001-01-01", "2026-01-02", "3026-01-02"));
+      expect(rows.map((row) => row.date)).toEqual(["2026-01-02"]);
+      expect(errors.map((error) => error.index)).toEqual([0, 2]);
+    }),
+  );
+
   it.effect("skips lines at the end", () =>
     Effect.gen(function* skipsLinesAtTheEnd() {
       const content = ["Date,Payee,Amount", "2024-01-02,A,10", "Total,,10"].join("\n");

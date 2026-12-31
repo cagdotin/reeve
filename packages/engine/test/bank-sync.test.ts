@@ -670,6 +670,20 @@ describe("syncing", () => {
     }),
   );
 
+  it.effect.each(["0001-01-01", "2026-13-99"])(
+    "leaves out a line dated %s and takes the others",
+    (bookingDate) =>
+      Effect.gen(function* leavesOutALineDatedAnd() {
+        const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+        erste.lines = [
+          { ...line("E1", day(3), -500, "Shop"), booking_date: bookingDate },
+          line("E2", day(2), -700, "Shop"),
+        ];
+        expect(yield* sync(giro)).toMatchObject({ status: "attention", added: 1, conflicts: 1 });
+        expect(yield* balance(present(giro))).toBe(-700);
+      }),
+  );
+
   it.effect("takes a line the bank sends twice once", () =>
     Effect.gen(function* takesALineTheBankSends() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);

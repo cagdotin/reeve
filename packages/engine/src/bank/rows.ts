@@ -5,12 +5,11 @@ import { dayToInt } from "@reeve/contract/rules";
 import { createHash } from "node:crypto";
 import type { RowToImport } from "../imports/reconcile.ts";
 import type { ProviderBalance, ProviderTransaction } from "./client.ts";
+import { parseDate } from "../imports/fields.ts";
 import { filled } from "../imports/filled.ts";
 import { payeeFromText } from "../imports/payee-text.ts";
 import type { BankOfLine } from "../imports/payee-text.ts";
 import { defined } from "../defined.ts";
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
 const SEPA_PREFIX =
   /^(?:EREF|KREF|MREF|CRED|DBTR|CDTR|SVWZ|SVCL|PURP|RTRN|REJT|REFE|SDVA|INDA|NTAV|ULTC|ULTD|ULTB|ABWA|ABWE|IBAN|BIC|COAM|OAMT|REMI|SQTP|ROC)\+/u;
@@ -88,7 +87,7 @@ export interface LineContext {
 export const mapLine = (line: ProviderTransaction, context: LineContext): MappedLine => {
   const date = firstDay(line.booking_date, line.value_date, line.transaction_date);
   const cents = parseCents(line.transaction_amount.amount);
-  if (!DAY.test(date) || cents === null) {
+  if (parseDate(date, "yyyy mm dd") !== date || cents === null) {
     return { kind: "unreadable" };
   }
   if (context.currency !== null && line.transaction_amount.currency !== context.currency) {
