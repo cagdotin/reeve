@@ -46,6 +46,9 @@ SQLite file, as in Actual.
 - A book is `<home>/books/<id>.sqlite`. `<home>` is `REEVE_HOME`, else `$XDG_CONFIG_HOME/reeve`,
   else `~/.config/reeve` (`defaultHome` in `engine/src/home.ts`). The id is a slug of the book's
   name, made unique with a number.
+- A book id is one file name: `bookFile` (`engine/src/home.ts`), which every path to a book comes
+  from, refuses one that names a folder, `.`, `..` or nothing with `BookNotFound`, on every surface
+  and in `config.json`. A file a person put in `books/` keeps its name as its id, spaces included.
 - `<home>/config.json` names the default book. An operation that takes `book` uses it when `book`
   is left out or is `~`; with no default the first book is used, and with no book at all the first
   call creates "My Budget" (`Books` in `engine/src/books.ts`).
