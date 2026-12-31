@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
+import { cellClass } from "@reeve/ui/input";
 import { money, parseMoney } from "../format.ts";
 import { OpenBook } from "./OpenBook.ts";
 
@@ -63,12 +64,7 @@ export const AmountInput = Html.component({
     const blank = zeroAsBlank === true;
     return h.input
       .ref(Field)
-      .class(
-        cn(
-          "h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 pb-px text-right text-[13px] tabular-nums outline-none hover:border-input focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/24 disabled:pointer-events-none",
-          className,
-        ),
-      )
+      .class(cn(cellClass("pb-px text-right tabular-nums disabled:pointer-events-none"), className))
       .attrs({
         "aria-label": label,
         inputmode: "decimal",

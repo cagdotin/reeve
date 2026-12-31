@@ -4,6 +4,7 @@ import { cn } from "@reeve/ui/cn";
 import { Label } from "@reeve/ui/field";
 import { RadioGroup } from "@reeve/ui/radio-group";
 import { ChoiceSelect } from "@reeve/ui/select";
+import { surfaceClass } from "@reeve/ui/surface";
 import { Switch } from "@reeve/ui/switch";
 import { EntryField } from "./EntryField.ts";
 import { NumberField } from "./NumberField.ts";
@@ -72,7 +73,7 @@ const cards = <M, T extends string, R = never>(
           .key(option.value)
           .class(
             cn(
-              "rounded-lg border px-3 py-2.5 transition-colors",
+              surfaceClass("inset", "px-3 py-2.5 transition-colors"),
               chosen ? "border-primary/40 bg-primary/4" : "bg-background",
             ),
           )

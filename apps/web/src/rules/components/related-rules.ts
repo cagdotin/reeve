@@ -2,7 +2,7 @@ import type { Book } from "@reeve/contract";
 import type { Rule } from "@reeve/contract/catalog";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
 import { money } from "#books/format";
@@ -43,9 +43,7 @@ export const RuleLink = <M>(h: Html.H<M>, { book, names, onOpen, rule }: RuleLin
     .key(rule.id)
     .class("grid gap-1")
     .children(
-      h.button
-        .class("text-start text-sm underline-offset-2 hover:underline focus-visible:underline")
-        .attr("type", "button")
+      Pressable(h, "name", "text-sm")
         .on("click", onOpen)
         .children(ruleSentence(rule, names, (amount) => money(book, amount))),
     );

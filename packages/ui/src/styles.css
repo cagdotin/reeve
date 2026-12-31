@@ -22,7 +22,8 @@
   --font-heading: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --shadow-card: var(--card-shadow);
+  --text-2xs: 0.6875rem;
+  --text-md: 0.9375rem;
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.25rem;
   --text-xs: 0.75rem;
@@ -101,7 +102,6 @@
   --ink: #262626;
   --sync-live: #2a7d5f;
   --sync-pending: #b9791a;
-  --card-shadow: 0 1px 2px rgb(0 0 0 / 4%);
   --background: #ffffff;
   --sidebar: #fafafa;
   --foreground: #262626;
@@ -151,7 +151,6 @@
   --ink: #e6e6e6;
   --sync-live: #6dbc98;
   --sync-pending: #e1b56b;
-  --card-shadow: none;
   --background: #131419;
   --sidebar: #0e0f13;
   --foreground: #e6e6e6;

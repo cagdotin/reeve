@@ -2,8 +2,10 @@ import { Schema } from "effect";
 import type { Html as HtmlTypes } from "effect/ui/html";
 import { Html } from "effect/ui/html";
 import { ButtonLink } from "@reeve/ui/button";
+import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronRight, Plus } from "@reeve/ui/icons";
+import { PRESSABLE_CARD, surfaceClass } from "@reeve/ui/surface";
 import { AppRoute } from "#routes";
 import { Page } from "#shell/components/Page";
 import { REPORT_LIBRARY } from "../library.ts";
@@ -15,9 +17,7 @@ const NAME = "All reports";
 const card = <M>(h: HtmlTypes.H<M>, { about, icon, label, to }: ReportEntry) =>
   h.li.key(to).children(
     h.a
-      .class(
-        "flex h-16 items-center gap-3 rounded-xl border bg-card px-4 outline-none transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_var(--input)] focus-visible:ring-2 focus-visible:ring-ring",
-      )
+      .class(surfaceClass("card", cn(PRESSABLE_CARD, "flex h-16 items-center gap-3 px-4")))
       .attr("href", to)
       .children(
         h.span
@@ -57,7 +57,7 @@ export const ReportsPage = Html.component({
               .class("grid gap-3")
               .attr("aria-label", label)
               .children(
-                h.h2.class("text-[17px] text-muted-foreground").children(label),
+                h.h2.class("text-md text-muted-foreground").children(label),
                 h.ul
                   .class("grid grid-cols-2 gap-2 max-lg:grid-cols-1")
                   .children(reports.map((report) => card(h, report))),

@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Search } from "@reeve/ui/icons";
@@ -45,9 +46,8 @@ export const PageBar = Html.component({
             })
             .children(Icon(h, destination.icon)),
         ),
-        h.button
-          .class(cn(ITEM, "cursor-pointer text-muted-foreground"))
-          .attrs({ type: "button", "aria-label": "Search" })
+        Pressable(h, "bare", cn(ITEM, "text-muted-foreground"))
+          .attrs({ "aria-label": "Search" })
           .on("click", PageBarMessage.ClickedSearch())
           .children(Icon(h, Search)),
       );

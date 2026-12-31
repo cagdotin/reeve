@@ -174,7 +174,7 @@ const announce = ($: Step, title: string) =>
   );
 
 const scheduleNotice = RuleEditorDefinition.fragment((h, name: string | null) =>
-  h.p.class("flex items-start gap-2 rounded-md bg-muted px-2.5 py-1.5 text-[13px]").children(
+  h.p.class("flex items-start gap-2 rounded-md bg-muted px-2.5 py-1.5 text-sm").children(
     Icon(h, CalendarClock, "mt-0.5 size-3.5 shrink-0 text-muted-foreground"),
     h.span.children(
       `This rule belongs to the schedule ${name ?? "without a name"}. Its payee, account, amount and date stay as the schedule sets them; `,
@@ -271,7 +271,7 @@ export const RuleEditor = RuleEditorDefinition.make({
           PaneSection(h, {
             title: "Stage",
             children: [
-              h.div.class("flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]").children(
+              h.div.class("flex flex-wrap items-center gap-x-2 gap-y-1 text-sm").children(
                 ToggleGroup(h, {
                   key: "stage",
                   class: "rounded-md bg-muted p-0.5",
@@ -299,7 +299,7 @@ export const RuleEditor = RuleEditorDefinition.make({
                   !scheduled && model.conditions.length > 1
                     ? h.div
                         .key("join")
-                        .class("flex items-center gap-2 text-[13px] text-muted-foreground")
+                        .class("flex items-center gap-2 text-sm text-muted-foreground")
                         .children(
                           "Match",
                           ChoiceSelect(h, {

@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronsUpDown, Plus, Settings } from "@reeve/ui/icons";
@@ -78,11 +79,12 @@ export const BookMenu = Html.component({
         onPick: (value) => BookMenuMessage.PickedItem({ value }),
         trigger: (trigger) =>
           trigger({
-            element: h.button
-              .class(
-                "flex h-8 w-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-lg ps-2 pe-3 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent",
-              )
-              .attrs({ type: "button", "aria-label": `Book: ${settings.name}` })
+            element: Pressable(
+              h,
+              "bare",
+              "flex h-8 w-full items-center gap-1.5 overflow-hidden rounded-lg ps-2 pe-3 text-left text-sm transition-colors hover:bg-accent data-popup-open:bg-accent",
+            )
+              .attrs({ "aria-label": `Book: ${settings.name}` })
               .children(
                 h.span
                   .class(

@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Checkbox } from "@reeve/ui/checkbox";
+import { surfaceClass } from "@reeve/ui/surface";
 import { writeTo } from "#api/book-data";
 import { SummaryReport as SummaryQuery } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
@@ -81,7 +82,7 @@ const result = <M>(h: Html.H<M>, book: Book, data: SummaryData, { type }: Summar
   const percentage = type === "percentage";
   return Stack(h).children(
     h.div
-      .class("grid min-h-64 place-items-center rounded-xl border bg-card p-8")
+      .class(surfaceClass("card", "grid min-h-64 place-items-center p-8"))
       .children(
         h.div
           .class("grid justify-items-center gap-2")

@@ -7,6 +7,7 @@ import { seriesRows, TooltipCard } from "@reeve/ui/charts/parts";
 import type { LineSeries } from "@reeve/ui/charts/series";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { cn } from "@reeve/ui/cn";
+import { surfaceClass } from "@reeve/ui/surface";
 import { day, money } from "#books/format";
 import { displayUnit } from "#receipts/measures";
 import { adviceHeadline, adviceNotes, rhythmText } from "../buying.ts";
@@ -57,7 +58,7 @@ const NextTime = ProductPageDefinition.fragment(
       .children(
         h.p.class("text-xs text-muted-foreground").children("Next time"),
         h.p
-          .class("text-[13px] font-medium")
+          .class("text-sm font-medium")
           .children(
             `${adviceHeadline(advice)}, `,
             h.span.class("tabular-nums").children(price(advice.store.latest)),
@@ -102,7 +103,7 @@ const PriceChart = ProductPageDefinition.fragment(
 
     return h.div.class("grid min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-2 p-3").children(
       h.div.class("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1.5").children(
-        h.h2.class("text-[13px] font-medium").children(`Price per ${shown.label}, by store`),
+        h.h2.class("text-sm font-medium").children(`Price per ${shown.label}, by store`),
         h.ul
           .class("flex flex-wrap items-center gap-x-3 gap-y-1 text-xs")
           .attr("aria-label", "Stores")
@@ -140,7 +141,7 @@ const PriceChart = ProductPageDefinition.fragment(
         dates.length === 0
           ? h.p
               .class(
-                "flex h-full items-center justify-center p-6 text-center text-[13px] text-muted-foreground",
+                "flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground",
               )
               .children(`No purchase in this range can be measured per ${shown.label}.`)
           : CartesianChart(h, {
@@ -198,7 +199,10 @@ export const ProductHero = ProductPageDefinition.fragment((h, options: HeroOptio
   const latestKind = kindOf(move?.latest.productId);
   return h.section
     .class(
-      "grid divide-border overflow-hidden rounded-xl border bg-card @3xl:grid-cols-[17rem_minmax(0,1fr)] @3xl:divide-x max-@3xl:divide-y",
+      surfaceClass(
+        "card",
+        "grid divide-border overflow-hidden @3xl:grid-cols-[17rem_minmax(0,1fr)] @3xl:divide-x max-@3xl:divide-y",
+      ),
     )
     .attr("aria-label", "Price")
     .children(
@@ -209,7 +213,7 @@ export const ProductHero = ProductPageDefinition.fragment((h, options: HeroOptio
               .children(
                 h.p.class("text-xs text-muted-foreground").children("Latest price"),
                 h.p
-                  .class("text-[13px]")
+                  .class("text-sm")
                   .children(
                     points.length === 0
                       ? "No purchases yet. Assign this product to a receipt line to start its price history."

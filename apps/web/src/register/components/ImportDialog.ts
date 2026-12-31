@@ -15,6 +15,7 @@ import { FileUp } from "@reeve/ui/icons";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { Spinner } from "@reeve/ui/spinner";
+import { surfaceClass } from "@reeve/ui/surface";
 import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { whenDone } from "#api/operation";
@@ -147,7 +148,7 @@ const mapping = ImportDialogDefinition.fragment(
       );
 
     return h.div
-      .class("grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border p-3 text-sm sm:grid-cols-4")
+      .class(surfaceClass("inset", "grid grid-cols-2 gap-x-4 gap-y-2 p-3 text-sm sm:grid-cols-4"))
       .children(
         IMPORT_FIELDS.map((each) =>
           h.div
@@ -243,7 +244,10 @@ export const ImportDialog = ImportDialogDefinition.make({
       children: [
         h.label
           .class(
-            "flex cursor-pointer items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm hover:bg-muted/40",
+            surfaceClass(
+              "placeholder",
+              "flex cursor-pointer items-center gap-3 px-4 py-3 text-sm hover:bg-row-hover",
+            ),
           )
           .children(
             Icon(h, FileUp, "size-5 text-muted-foreground"),
@@ -259,8 +263,8 @@ export const ImportDialog = ImportDialogDefinition.make({
         unread === null ? null : h.p.class("text-xs text-warning-foreground").children(unread),
         preview === null
           ? null
-          : ScrollArea(h, { class: "h-[45vh] rounded-lg border" }).children(
-              h.table.class("w-full text-[13px]").children(
+          : ScrollArea(h, { class: surfaceClass("inset", "h-[45vh]") }).children(
+              h.table.class("w-full text-sm").children(
                 h.thead
                   .class("sticky top-0 bg-background text-left text-xs text-muted-foreground")
                   .children(

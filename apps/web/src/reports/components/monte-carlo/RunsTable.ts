@@ -2,10 +2,11 @@ import { MonteCarloReport } from "@reeve/contract/catalog";
 import { Schema, Struct } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronLeft, ChevronRight } from "@reeve/ui/icons";
+import { surfaceClass } from "@reeve/ui/surface";
 import { OpenBook } from "#books/components/OpenBook";
 import { rankOf, RUN_PERCENTILES, runsPage, SORT_ORDERS } from "../../monte-carlo/runs.ts";
 import { pickFrom } from "../pick-from.ts";
@@ -87,8 +88,8 @@ export const RunsTable = Html.component({
           }),
         ),
       ),
-      h.div.class("overflow-hidden rounded-lg border").children(
-        h.table.class("w-full text-[13px]").children(
+      h.div.class(surfaceClass("inset", "overflow-hidden")).children(
+        h.table.class("w-full text-sm").children(
           h.thead
             .class("bg-muted/60 text-xs text-muted-foreground")
             .children(
@@ -110,9 +111,8 @@ export const RunsTable = Html.component({
                 )
                 .children(
                   h.td.class("h-8 px-3 tabular-nums").children(
-                    h.button
-                      .class("underline-offset-2 hover:underline")
-                      .attrs({ type: "button", "aria-label": `Open run ranked ${rank + 1}` })
+                    Pressable(h, "name")
+                      .attrs({ "aria-label": `Open run ranked ${rank + 1}` })
                       .on("click", RunsTableMessage.ClickedRun({ run }))
                       .children(String(rank + 1)),
                   ),

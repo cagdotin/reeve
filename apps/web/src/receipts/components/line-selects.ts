@@ -3,14 +3,10 @@ import type { ItemCategory } from "@reeve/contract/catalog";
 import { UNITS } from "@reeve/contract/receipts";
 import type { Unit } from "@reeve/contract/receipts";
 import type { Html } from "effect/ui/html";
-import { cn } from "@reeve/ui/cn";
 import { FolderTree, Tag } from "@reeve/ui/icons";
-import { ChoiceSelect } from "@reeve/ui/select";
+import { cellSelectClass, ChoiceSelect } from "@reeve/ui/select";
 import { categoryChoices } from "#categories/options";
 import { itemCategoryItems, UNIT_LABELS } from "../measures.ts";
-
-const CELL_SELECT =
-  "h-7 min-h-7 sm:min-h-7 min-w-0 gap-1 border-transparent bg-transparent px-1.5 text-xs shadow-none not-dark:bg-transparent hover:border-input dark:bg-transparent before:hidden sm:text-xs *:data-[slot=select-icon]:opacity-0 hover:*:data-[slot=select-icon]:opacity-100 focus-visible:*:data-[slot=select-icon]:opacity-100 data-popup-open:*:data-[slot=select-icon]:opacity-100";
 
 const NONE = "none";
 
@@ -37,7 +33,7 @@ export const KindSelect = <M, Kind extends string>(
   ChoiceSelect(h, {
     key,
     label: "Kind",
-    class: cn(CELL_SELECT, "w-24 shrink-0"),
+    class: cellSelectClass("w-24 shrink-0"),
     items,
     value,
     onPick,
@@ -52,7 +48,7 @@ export const UnitSelect = <M>(h: Html.H<M>, options: CellSelectOptions<M, Unit>)
   ChoiceSelect(h, {
     key: options.key,
     label: "Unit",
-    class: cn(CELL_SELECT, options.class),
+    class: cellSelectClass(options.class),
     items: UNIT_ITEMS,
     value: options.value ?? NONE,
     onPick: (value) => options.onPick(value === "none" ? null : value),
@@ -69,7 +65,7 @@ export const ItemCategorySelect = <M>(h: Html.H<M>, options: ItemCategorySelectO
   return ChoiceSelect(h, {
     key: options.key,
     label: "Item category",
-    class: CELL_SELECT,
+    class: cellSelectClass(),
     icon: FolderTree,
     leading: {
       value: NONE,
@@ -102,7 +98,7 @@ export const BudgetCategorySelect = <M>(h: Html.H<M>, options: BudgetCategorySel
   return ChoiceSelect(h, {
     key: options.key,
     label: "Budget category",
-    class: cn(CELL_SELECT, options.class),
+    class: cellSelectClass(options.class),
     icon: Tag,
     leading: { value: NONE, label: options.inheritLabel ?? "Inherit from the item category" },
     items: categoryChoices({ groups: options.groups }),

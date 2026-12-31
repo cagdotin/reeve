@@ -1,7 +1,9 @@
 import type { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowDownRight, ArrowUpRight, CircleCheck } from "@reeve/ui/icons";
+import { surfaceClass } from "@reeve/ui/surface";
 import { signedChange } from "./insights.ts";
 
 const TILE = "@container/tile flex min-w-0 items-end justify-between gap-3 p-3";
@@ -48,7 +50,7 @@ export const StatStrip = <M>(h: Html.H<M>, columns: string) =>
   h.section
     .class(
       cn(
-        "grid grid-cols-2 divide-border overflow-hidden rounded-xl border bg-card @2xl:divide-x",
+        surfaceClass("card", "grid grid-cols-2 divide-border overflow-hidden @2xl:divide-x"),
         columns,
       ),
     )
@@ -67,16 +69,16 @@ interface StatButtonOptions<M> {
 }
 
 export const StatButton = <M>(h: Html.H<M>, options: StatButtonOptions<M>) =>
-  h.button
-    .class(
-      cn(
-        TILE,
-        "text-left outline-none enabled:cursor-pointer enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-        options.active && "bg-accent",
-      ),
-    )
+  Pressable(
+    h,
+    "bare",
+    cn(
+      TILE,
+      "text-left enabled:hover:bg-accent focus-visible:ring-inset",
+      options.active && "bg-accent",
+    ),
+  )
     .attrs({
-      type: "button",
       "aria-pressed": `${options.active}`,
       "aria-label": options.label,
       title: options.title,
@@ -93,7 +95,7 @@ export const StatAllClear = <M>(h: Html.H<M>, checks: number) =>
       h.span
         .class("grid min-w-0")
         .children(
-          h.span.class("text-[13px] font-medium").children("All clear"),
+          h.span.class("text-sm font-medium").children("All clear"),
           h.span
             .class("truncate text-xs text-muted-foreground")
             .children(`${checks} checks passed`),

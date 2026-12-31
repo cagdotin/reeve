@@ -1,5 +1,6 @@
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
+import { cn } from "@reeve/ui/cn";
 import { inBook } from "#api/book-data";
 import { ListScheduledTransactions } from "#api/operations";
 import { day, money } from "#books/format";
@@ -8,6 +9,7 @@ import { UPCOMING_DAYS } from "../widget-specs.ts";
 import { dueWithin, LISTED, nothingDue } from "../worklists.ts";
 import { widget } from "./widget.ts";
 import { TargetSchema } from "./widget-result.ts";
+import { ROW_LINE, ROW_NAME, WidgetRow, WidgetRows } from "./widget-rows.ts";
 
 export const ComingUp = widget({
   name: "ComingUp",
@@ -24,19 +26,22 @@ export const ComingUp = widget({
     return due.length === 0
       ? nothingDue(days)
       : [
-          h.ul.class("min-h-0 flex-1 overflow-hidden").children(
+          WidgetRows(h).children(
             due.map((row) =>
-              h.li
-                .key(row.id)
-                .class("flex h-9 items-center gap-3 border-b text-[13px] last:border-b-0")
-                .children(
-                  FlowBar(h, row.amount > 0 ? "in" : "out"),
-                  h.span
-                    .class("min-w-0 flex-1 truncate font-semibold")
-                    .children(row.scheduleName ?? row.payee ?? "Schedule"),
-                  h.span.class("text-muted-foreground tabular-nums").children(day(book, row.date)),
-                  h.span.class("w-20 text-end tabular-nums").children(money(book, row.amount)),
-                ),
+              WidgetRow(h, row.id).children(
+                h.div
+                  .class(ROW_LINE)
+                  .children(
+                    FlowBar(h, row.amount > 0 ? "in" : "out"),
+                    h.span
+                      .class(cn(ROW_NAME, "font-semibold"))
+                      .children(row.scheduleName ?? row.payee ?? "Schedule"),
+                    h.span
+                      .class("text-muted-foreground tabular-nums")
+                      .children(day(book, row.date)),
+                    h.span.class("w-20 text-end tabular-nums").children(money(book, row.amount)),
+                  ),
+              ),
             ),
           ),
         ];

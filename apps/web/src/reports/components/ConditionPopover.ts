@@ -2,7 +2,7 @@ import { PersistedReportCondition } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Filter, Plus } from "@reeve/ui/icons";
 import { ControlledPopover } from "@reeve/ui/popover";
@@ -44,11 +44,7 @@ export const ConditionPopover = Html.component({
       ({
         filter: () => Button(h, { variant: "ghost" }).children(Icon(h, Filter), "Filter"),
         condition: () => Button(h, { variant: "outline" }).children(Icon(h, Plus), "Condition"),
-        chip: () =>
-          h.button
-            .class("h-full cursor-pointer px-2 hover:bg-accent")
-            .attr("type", "button")
-            .children(text ?? ""),
+        chip: () => Pressable(h, "bare", "h-full px-2 hover:bg-accent").children(text ?? ""),
       })[look]();
 
     return ControlledPopover(h, {

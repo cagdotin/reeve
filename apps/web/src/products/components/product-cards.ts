@@ -3,7 +3,7 @@ import type { Unit } from "@reeve/contract/receipts";
 import { daysBetween, today } from "@reeve/contract/rules";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { BAR_ROW, BarTrack } from "@reeve/ui/charts/strips";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
@@ -115,17 +115,17 @@ const Stores = ProductPageDefinition.fragment((h, { best, model, stores, unit }:
               const active = model.store !== null && model.store.payeeId === payeeId;
               const old = daysBetween(latestDate, today()) > FRESH_DAYS;
               return h.li.key(payeeId ?? "none").children(
-                h.button
-                  .class(
-                    cn(
-                      BAR_ROW,
-                      "grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)_3.25rem_3.25rem]",
-                      active && "bg-accent",
-                      old && "text-muted-foreground",
-                    ),
-                  )
+                Pressable(
+                  h,
+                  "bare",
+                  cn(
+                    BAR_ROW,
+                    "grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)_3.25rem_3.25rem]",
+                    active && "bg-accent",
+                    old && "text-muted-foreground",
+                  ),
+                )
                   .attrs({
-                    type: "button",
                     "aria-pressed": `${active}`,
                     "aria-label": `${name}, ${price(latest)}, average ${price(average)}`,
                     title: `Last bought on ${day(book, latestDate)}, ${plural(purchases, "purchase")}${old ? ". An old price: it may have moved." : ""}`,
@@ -153,7 +153,7 @@ const Stores = ProductPageDefinition.fragment((h, { best, model, stores, unit }:
 const Fact = <M, C extends View.Children<M>>(h: Html.H<M>, label: string, children: C) =>
   h.div
     .key(label)
-    .class("grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-2 px-1.5 py-1 text-[13px]")
+    .class("grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-2 px-1.5 py-1 text-sm")
     .children(
       h.dt.class("text-xs text-muted-foreground").children(label),
       h.dd.class("min-w-0 truncate").children(...children),

@@ -196,7 +196,7 @@ export const DashboardGrid = DashboardGridDefinition.make({
                 ? h.span
                     .key("resize")
                     .class(
-                      "absolute right-0.5 bottom-0.5 size-4 cursor-se-resize touch-none rounded-br-lg border-r-2 border-b-2 border-muted-foreground/40 hover:border-foreground/60",
+                      "absolute right-0.5 bottom-0.5 size-4 cursor-se-resize touch-none rounded-br-lg border-r-2 border-b-2 border-current text-muted-foreground/40 hover:text-foreground/60",
                     )
                     .attrs({ role: "presentation", title: "Resize" })
                     .on(

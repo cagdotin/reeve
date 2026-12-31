@@ -3,6 +3,7 @@ import { Match, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
+import { surfaceClass } from "@reeve/ui/surface";
 import { writeTo } from "#api/book-data";
 import { AcceptAccountSuggestion, DismissAccountSuggestion } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
@@ -49,7 +50,7 @@ export const SuggestedAccount = Html.component({
     const { suggestion } = h.props;
     const { about, accept } = offerOf(suggestion);
     return h.section
-      .class("grid grid-cols-1 gap-2 rounded-lg border p-3")
+      .class(surfaceClass("inset", "grid grid-cols-1 gap-2 p-3"))
       .attr("aria-label", `Account ${suggestion.accountNumber}`)
       .children(
         h.div

@@ -3,6 +3,7 @@ import type { Component, View } from "effect/ui";
 import type { Html, Markdown } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { ScrollArea } from "@reeve/ui/scroll-area";
+import { surfaceClass } from "@reeve/ui/surface";
 import { resolveDocLink } from "../doc-paths.ts";
 import { headingId, headingText, isLoose } from "../headings.ts";
 import { MermaidDiagram } from "./MermaidDiagram.ts";
@@ -22,7 +23,7 @@ const ALIGN = { None: undefined, Left: "left", Center: "center", Right: "right" 
 
 const HEADINGS = {
   2: "mt-9 mb-3 scroll-mt-6 border-b pb-1.5 text-lg font-semibold tracking-tight",
-  3: "mt-6 mb-2 scroll-mt-6 text-[15px] font-semibold",
+  3: "mt-6 mb-2 scroll-mt-6 text-md font-semibold",
   4: "mt-5 mb-1.5 scroll-mt-6 text-sm font-semibold",
 };
 
@@ -38,7 +39,7 @@ const linkTo = <M>(h: Html.H<M>, file: string, url: string) =>
   );
 
 const codeOf = <M>(h: Html.H<M>, value: string) =>
-  ScrollArea(h, { class: "my-4 h-auto rounded-lg border bg-card" }).children(
+  ScrollArea(h, { class: surfaceClass("inset", "my-4 h-auto bg-card") }).children(
     h.pre.class("w-max min-w-full p-3 font-mono text-xs leading-relaxed").children(value),
   );
 
@@ -85,9 +86,9 @@ export const docViews = <M>(file: string) => ({
       ? MermaidDiagram(h, { key: `diagram-${occurrence}`, props: { chart: value } })
       : codeOf(h, value),
   Table: (h: Html.H<M>, _table: Markdown.Table, headerRow: DocContent<M>, bodyRows: Blocks<M>) =>
-    ScrollArea(h, { class: "my-4 h-auto rounded-lg border" }).children(
+    ScrollArea(h, { class: surfaceClass("inset", "my-4 h-auto") }).children(
       h.table
-        .class("w-full min-w-full text-[13px] max-md:w-xl")
+        .class("w-full min-w-full text-sm max-md:w-xl")
         .children(h.thead.class("bg-band").children(headerRow), h.tbody.children(bodyRows)),
     ),
   TableRow: (h: Html.H<M>, _row: Markdown.TableRow, cells: Blocks<M>) =>

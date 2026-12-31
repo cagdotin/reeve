@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
@@ -72,7 +72,7 @@ export const TagsPage = Html.component({
         .key(tag.id)
         .class(
           cn(
-            "flex h-10 items-center gap-3 border-b px-3 text-[13px] hover:bg-row-hover",
+            "flex h-10 items-center gap-3 border-b px-3 text-sm hover:bg-row-hover",
             tag.hidden && "opacity-60",
           ),
         )
@@ -83,9 +83,7 @@ export const TagsPage = Html.component({
             checked: chosen.includes(tag.id),
             onToggle: () => TagsMessage.ToggledTag({ id: tag.id }),
           }),
-          h.button
-            .class("flex w-48 cursor-pointer items-center gap-2 text-left")
-            .attr("type", "button")
+          Pressable(h, "bare", "flex w-48 items-center gap-2 text-left")
             .on("click", TagsMessage.ClickedTag({ tag }))
             .children(
               TagChip(h, { name: tag.tag, color: tag.color }),

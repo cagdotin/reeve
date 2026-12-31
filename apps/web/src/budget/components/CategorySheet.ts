@@ -16,6 +16,7 @@ import { Icon } from "@reeve/ui/icon";
 import { ArrowRightLeft, Shield, Target } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { Spinner } from "@reeve/ui/spinner";
+import { surfaceClass } from "@reeve/ui/surface";
 import { Switch } from "@reeve/ui/switch";
 import { inBook } from "#api/book-data";
 import { ListTransactions, SetBudget } from "#api/operations";
@@ -111,7 +112,7 @@ const figures = CategorySheetDefinition.fragment((h, canBudget: boolean) => {
   const { book } = h.reads;
   const plain = (amount: number) => Money(h, book, { amount, tone: "none" });
   const total = (amount: number) => (hasChildren ? amount : null);
-  return h.dl.class("grid grid-cols-2 gap-3 rounded-xl border bg-background p-3").children(
+  return h.dl.class(surfaceClass("card", "grid grid-cols-2 gap-3 p-3")).children(
     canBudget && hasChildren
       ? figure(h, book, {
           label: "Budgeted",
@@ -173,7 +174,7 @@ const budgetForm = CategorySheetDefinition.fragment((h, typed: string | null) =>
 const targetSummary = CategorySheetDefinition.fragment((h) => {
   const { category, month, targets } = h.props;
   return h.section
-    .class("flex items-start gap-3 rounded-xl border bg-background p-3")
+    .class(surfaceClass("card", "flex items-start gap-3 p-3"))
     .attr("aria-label", "Targets")
     .children(
       Icon(
@@ -219,7 +220,7 @@ const envelopeActions = CategorySheetDefinition.fragment((h) => {
     ),
     Label(
       h,
-      "flex items-center justify-between gap-3 rounded-xl border bg-background px-3 py-2.5 font-normal",
+      surfaceClass("card", "flex items-center justify-between gap-3 px-3 py-2.5 font-normal"),
     ).children(
       "Rollover overspending",
       Switch(h, {
@@ -237,17 +238,15 @@ const transactions = CategorySheetDefinition.fragment((h) =>
       onInitial: () => h.div.class("flex justify-center p-4").children(Spinner(h)),
       onFailure: ({ cause: _cause }) =>
         h.p
-          .class("rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground")
+          .class(surfaceClass("placeholder", "p-4 text-center text-sm text-muted-foreground"))
           .children("These could not be loaded."),
       onSuccess: ({ value: { rows } }) =>
         rows.length === 0
           ? h.p
-              .class(
-                "rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground",
-              )
+              .class(surfaceClass("placeholder", "p-4 text-center text-sm text-muted-foreground"))
               .children("None this month.")
           : h.div
-              .class("overflow-hidden rounded-xl border bg-background")
+              .class(surfaceClass("card", "overflow-hidden"))
               .children(TransactionList(h, { book: h.reads.book, rows, severalAccounts: true })),
     }),
   ),
