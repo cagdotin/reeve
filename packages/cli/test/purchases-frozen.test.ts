@@ -187,6 +187,8 @@ describe("purchases is frozen in the normal build", () => {
           const refused = yield* runCli(["receipts", "list"]);
           expect(refused.status).not.toBe(0);
           expect(refused.stderr).toMatch(/receipts/u);
+          expect(refused.stdout).toContain("transactions");
+          expect(refused.stdout).not.toMatch(/receipts|products|items/u);
         }),
       CLI_START,
     );
