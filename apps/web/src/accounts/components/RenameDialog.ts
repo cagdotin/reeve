@@ -8,7 +8,7 @@ import { TextInput } from "@reeve/ui/input";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
-import { UpdateAccount } from "../services/UpdateAccount.ts";
+import { UpdateAccount } from "#api/operations";
 
 const RenameDialogMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },

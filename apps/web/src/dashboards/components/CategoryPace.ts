@@ -8,7 +8,7 @@ import { cn } from "@reeve/ui/cn";
 import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { categoryFigure } from "#budget/figure";
-import { GetBudget } from "#budget/queries/GetBudget";
+import { GetBudget } from "#api/operations";
 import { budgetPane, BudgetRequestSchema } from "#budget/request";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { Pane } from "#pane/components/Pane";

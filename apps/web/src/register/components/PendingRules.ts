@@ -10,8 +10,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { PageAlert } from "#shell/components/PageAlert";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
-import { PendingRuleCategories } from "../queries/PendingRuleCategories.ts";
-import { ApplyRuleCategories } from "../services/ApplyRuleCategories.ts";
+import { ApplyRuleCategories, PendingRuleCategories } from "#api/operations";
 
 const PendingRulesMessage = UiSchema.TaggedEnum({
   ClickedApply: {},

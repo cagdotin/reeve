@@ -11,7 +11,7 @@ import { TextArea } from "@reeve/ui/textarea";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
-import { UpdateWidget } from "../services/UpdateWidget.ts";
+import { UpdateWidget } from "#api/operations";
 import {
   ALIGNMENTS,
   configFrom,

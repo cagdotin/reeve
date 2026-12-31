@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Picker } from "@reeve/ui/picker";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListPayees } from "#payees/queries/ListPayees";
+import { ListPayees } from "#api/operations";
 
 const StorePickerMessage = UiSchema.TaggedEnum({ UpdatedStore: { text: Schema.String } });
 

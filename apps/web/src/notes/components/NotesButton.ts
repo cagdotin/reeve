@@ -10,7 +10,7 @@ import { TextArea } from "@reeve/ui/textarea";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
-import { SetNote } from "../services/SetNote.ts";
+import { SetNote } from "#api/operations";
 
 const NotesButtonMessage = UiSchema.TaggedEnum({
   OpenedNote: {},

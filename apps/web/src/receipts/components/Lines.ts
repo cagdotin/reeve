@@ -8,8 +8,7 @@ import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
 import { movedIds } from "../live-line.ts";
-import { DeleteLines } from "../services/DeleteLines.ts";
-import { ReorderLines } from "../services/ReorderLines.ts";
+import { DeleteLines, ReorderLines } from "#api/operations";
 import { LineRow } from "./LineRow.ts";
 import { NewLineForm } from "./NewLineForm.ts";
 

@@ -8,7 +8,7 @@ import { rangeLabel } from "#reports/labels";
 import { cashFlowInput } from "#reports/inputs";
 import { CashFlowGraph } from "#reports/components/graphs/CashFlowGraph";
 import { CashFlowSettings } from "#reports/settings";
-import { CashFlowReport as CashFlowReportQuery } from "#reports/queries/CashFlowReport";
+import { CashFlowReport as CashFlowReportQuery } from "#api/operations";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps, scoped, CHART, Headline, PLAIN } from "./body.ts";

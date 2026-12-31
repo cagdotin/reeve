@@ -13,8 +13,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { notifyFailure } from "#toasts/services/Notify";
 import { describeMerge, planMerge } from "../merge-plan.ts";
-import { KeepPayeesApart } from "../services/KeepPayeesApart.ts";
-import { MergePayees } from "../services/MergePayees.ts";
+import { KeepPayeesApart, MergePayees } from "#api/operations";
 
 const SuggestedGroupMessage = UiSchema.TaggedEnum({
   PickedKept: { payee: Schema.String },

@@ -13,7 +13,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { notifyFailure } from "#toasts/services/Notify";
-import { MergePayees } from "../services/MergePayees.ts";
+import { MergePayees } from "#api/operations";
 import { FollowImports } from "./FollowImports.ts";
 
 const MergeDialogMessage = UiSchema.TaggedEnum({

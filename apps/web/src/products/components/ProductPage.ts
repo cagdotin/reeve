@@ -1,7 +1,7 @@
 import type { PricePoint, Product } from "@reeve/contract/catalog";
 import type { Unit } from "@reeve/contract/receipts";
 import { today } from "@reeve/contract/rules";
-import { Layer, Option } from "effect";
+import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component } from "effect/ui";
 import { Button } from "@reeve/ui/button";
@@ -27,22 +27,9 @@ import {
   sortPurchases,
 } from "../prices.ts";
 import type { StoreLike } from "../prices.ts";
-import { CheapestStores } from "../queries/CheapestStores.ts";
-import { GetProduct } from "../queries/GetProduct.ts";
-import { ListAliases } from "../queries/ListAliases.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ListProducts } from "../queries/ListProducts.ts";
-import { PriceHistory } from "../queries/PriceHistory.ts";
-import { ProductActivity } from "../queries/ProductActivity.ts";
-import { ProductSummary } from "../queries/ProductSummary.ts";
+import { AssignProduct, UpdateProduct } from "#api/operations";
 import { refOf } from "../request.ts";
-import { AssignProduct } from "../services/AssignProduct.ts";
-import { CreateAlias } from "../services/CreateAlias.ts";
-import { DeleteAlias } from "../services/DeleteAlias.ts";
-import { MergeProducts } from "../services/MergeProducts.ts";
 import { DeleteProducts } from "../services/DeleteProducts.ts";
-import { RejectAlias } from "../services/RejectAlias.ts";
-import { UpdateProduct } from "../services/UpdateProduct.ts";
 import { DeleteProductsDialog } from "./DeleteProducts.ts";
 import { MergeProductsDialog } from "./MergeProducts.ts";
 import { ProductCards, ProductStats } from "./product-cards.ts";
@@ -287,22 +274,4 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
   },
 });
 
-const productLayer = Layer.mergeAll(
-  AssignProduct.layer,
-  CheapestStores.layer,
-  CreateAlias.layer,
-  DeleteAlias.layer,
-  DeleteProducts.layer,
-  GetProduct.layer,
-  ListAliases.layer,
-  ListItemCategories.layer,
-  ListProducts.layer,
-  MergeProducts.layer,
-  PriceHistory.layer,
-  ProductActivity.layer,
-  ProductSummary.layer,
-  RejectAlias.layer,
-  UpdateProduct.layer,
-);
-
-export const ProductPage = ProductPageNoDeps.pipe(Component.provide(productLayer));
+export const ProductPage = ProductPageNoDeps.pipe(Component.provide(DeleteProducts.layer));

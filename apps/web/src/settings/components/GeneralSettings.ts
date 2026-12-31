@@ -8,7 +8,7 @@ import { Switch } from "@reeve/ui/switch";
 import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { UpdateBook } from "#books/services/UpdateBook";
+import { UpdateBook } from "#api/operations";
 import { notifyFailure } from "#toasts/services/Notify";
 import {
   BUDGET_TYPES,

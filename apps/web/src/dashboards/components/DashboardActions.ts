@@ -16,12 +16,14 @@ import { AppRoute } from "#routes";
 import { notifyFailure } from "#toasts/services/Notify";
 import { movedBy } from "../choose.ts";
 import { actionsMenu, questionOf } from "../dashboard-menus.ts";
-import { DeleteDashboard } from "../services/DeleteDashboard.ts";
-import { DuplicateDashboard } from "../services/DuplicateDashboard.ts";
-import { RenameDashboard } from "../services/RenameDashboard.ts";
-import { ReorderDashboards } from "../services/ReorderDashboards.ts";
-import { ResetDashboard } from "../services/ResetDashboard.ts";
-import { SetDefaultDashboard } from "../services/SetDefaultDashboard.ts";
+import {
+  DeleteDashboard,
+  DuplicateDashboard,
+  RenameDashboard,
+  ReorderDashboards,
+  ResetDashboard,
+  SetDefaultDashboard,
+} from "#api/operations";
 import { showsFresh } from "../services/shows-fresh.ts";
 import { dashboardAt } from "./DashboardSelector.ts";
 

@@ -1,5 +1,5 @@
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChartLegend } from "@reeve/ui/charts/parts";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
@@ -11,9 +11,7 @@ import type { ReportSpec } from "../exploration.ts";
 import { explore } from "../explore.ts";
 import { frameOf } from "../frames.ts";
 import { calendarFrame, calendarInput } from "../inputs.ts";
-import { CalendarReport as CalendarQuery } from "../queries/CalendarReport.ts";
-import { ListTransactions } from "#register/queries/ListTransactions";
-import { reportLayer } from "../report-layer.ts";
+import { CalendarReport as CalendarQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { CalendarSettings } from "../settings.ts";
 import type { CalendarMeta } from "../settings.ts";
@@ -134,6 +132,4 @@ export const CalendarPage = reportPage({
   title: calendarSpec.title,
   type: "calendar",
   report: (h, placed) => CalendarReport(h, placed),
-}).pipe(
-  Component.provide(Layer.mergeAll(reportLayer, CalendarQuery.layer, ListTransactions.layer)),
-);
+});

@@ -10,7 +10,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
 import { monteCarloInput } from "../../inputs.ts";
 import { runRows } from "../../monte-carlo/run-detail.ts";
-import { MonteCarloReport } from "../../queries/MonteCarloReport.ts";
+import { MonteCarloReport } from "#api/operations";
 import { MonteCarloSettings } from "../../settings.ts";
 import { CashflowGraph, PotBalancesGraph } from "../graphs/RunGraphs.ts";
 import { RunYears } from "./run-years.ts";

@@ -17,9 +17,7 @@ import { day } from "#books/format";
 import { AppRoute } from "#routes";
 import { PageAlert } from "#shell/components/PageAlert";
 import { notifyFailure } from "#toasts/services/Notify";
-import { SuggestMatches } from "../queries/SuggestMatches.ts";
-import { LinkPayment } from "../services/LinkPayment.ts";
-import { UnlinkPayment } from "../services/UnlinkPayment.ts";
+import { LinkPayment, SuggestMatches, UnlinkPayment } from "#api/operations";
 
 const MATCHES = 6;
 

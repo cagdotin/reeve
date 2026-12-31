@@ -4,7 +4,7 @@ import { HttpApiClientError } from "effect/http-api";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { OpenBook } from "#books/components/OpenBook";
-import { UpdateBook } from "#books/services/UpdateBook";
+import { UpdateBook } from "#api/operations";
 import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
 import { GeneralSettings } from "./GeneralSettings.ts";

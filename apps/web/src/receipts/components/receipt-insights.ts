@@ -34,7 +34,7 @@ import {
 } from "../overview.ts";
 import { pipelineFlow, STEPS } from "../progress.ts";
 import type { FlowStage } from "../progress.ts";
-import { AutoMatch } from "../services/AutoMatch.ts";
+import { AutoMatch } from "#api/operations";
 import { ReceiptsPageDefinition, ReceiptsPageMessage } from "./receipts-page.ts";
 
 interface Insights {

@@ -15,7 +15,7 @@ import { goToRoute } from "#navigation";
 import { UNIT_LABELS } from "#receipts/measures";
 import { AppRoute } from "#routes";
 import { notifyFailure } from "#toasts/services/Notify";
-import { CreateProduct } from "../services/CreateProduct.ts";
+import { CreateProduct } from "#api/operations";
 
 export const UNIT_ITEMS = UNITS.map((unit) => ({ value: unit, label: UNIT_LABELS[unit] }));
 

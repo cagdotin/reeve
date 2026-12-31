@@ -1,7 +1,7 @@
 import type { Book } from "@reeve/contract";
 import type { SummaryReport as SummaryData } from "@reeve/contract/catalog";
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { ChoiceSelect } from "@reeve/ui/select";
@@ -14,8 +14,7 @@ import { explore } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { summaryInput } from "../inputs.ts";
 import { hundredths, rangeLabel } from "../labels.ts";
-import { SummaryReport as SummaryQuery } from "../queries/SummaryReport.ts";
-import { reportLayer } from "../report-layer.ts";
+import { SummaryReport as SummaryQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { SummarySettings } from "../settings.ts";
 import type { SummaryMeta } from "../settings.ts";
@@ -186,4 +185,4 @@ export const SummaryPage = reportPage({
   title: summarySpec.title,
   type: "summary",
   report: (h, placed) => SummaryReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, SummaryQuery.layer)));
+});

@@ -13,7 +13,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { PageAlert } from "#shell/components/PageAlert";
 import { notifyFailure } from "#toasts/services/Notify";
-import { AddAdjustment } from "../services/AddAdjustment.ts";
+import { AddAdjustment } from "#api/operations";
 import { Adjustments } from "./Adjustments.ts";
 
 const ReckoningMessage = UiSchema.TaggedEnum({

@@ -14,7 +14,7 @@ import { money, parseMoney } from "#books/format";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
 import { notifyFailure } from "#toasts/services/Notify";
-import { CreateReceipt } from "../services/CreateReceipt.ts";
+import { CreateReceipt } from "#api/operations";
 import { ReceiptSourceSchema } from "../source.ts";
 import type { ReceiptSource } from "../source.ts";
 import { StorePicker } from "./StorePicker.ts";

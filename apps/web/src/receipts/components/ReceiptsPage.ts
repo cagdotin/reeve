@@ -1,8 +1,8 @@
 import { today } from "@reeve/contract/rules";
 import type { ReceiptOverview } from "@reeve/contract/catalog";
-import { Layer, Option } from "effect";
+import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component } from "effect/ui";
+import { Command } from "effect/ui";
 import { HtmlSubscription } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
@@ -16,7 +16,7 @@ import { ALL_TIME, CUSTOM_RANGE, RANGE_PRESETS, rangeItems } from "#components/i
 import { DateSpan } from "#components/selection";
 import { FilterBar, FilterChip } from "#components/table";
 import { onKey } from "#keys/keys";
-import { ListPayees } from "#payees/queries/ListPayees";
+import { AutoMatch } from "#api/operations";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { QueryFailure } from "#shell/components/QueryFailure";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
@@ -45,11 +45,6 @@ import {
   toggleUnfinished,
 } from "../list.ts";
 import type { ReceiptList } from "../list.ts";
-import { ListReceipts } from "../queries/ListReceipts.ts";
-import { ReceiptActivity } from "../queries/ReceiptActivity.ts";
-import { AutoMatch } from "../services/AutoMatch.ts";
-import { CreateReceipt } from "../services/CreateReceipt.ts";
-import { DeleteReceipt } from "../services/DeleteReceipt.ts";
 import { DeleteReceiptDialog } from "./DeleteReceipt.ts";
 import { NewReceiptDialog } from "./NewReceipt.ts";
 import { ReceiptInsights } from "./receipt-insights.ts";
@@ -198,7 +193,7 @@ const Rows = ReceiptsPageDefinition.fragment((h, list: ReceiptList, overview: Re
   );
 });
 
-export const ReceiptsPageNoDeps = ReceiptsPageDefinition.make({
+export const ReceiptsPage = ReceiptsPageDefinition.make({
   init: () => ({ list: OPENING, byMonth: false, dialog: null }),
   subscriptions: () => [
     HtmlSubscription.keySequences(onKey("addTransaction", ReceiptsPageMessage.RequestedNew())),
@@ -298,14 +293,3 @@ export const ReceiptsPageNoDeps = ReceiptsPageDefinition.make({
     });
   },
 });
-
-const receiptsLayer = Layer.mergeAll(
-  AutoMatch.layer,
-  CreateReceipt.layer,
-  DeleteReceipt.layer,
-  ListPayees.layer,
-  ListReceipts.layer,
-  ReceiptActivity.layer,
-);
-
-export const ReceiptsPage = ReceiptsPageNoDeps.pipe(Component.provide(receiptsLayer));

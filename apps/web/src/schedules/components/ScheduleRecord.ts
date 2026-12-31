@@ -7,7 +7,7 @@ import { money } from "#books/format";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { QueryBody } from "#shell/components/Page";
 import { openedFields } from "../form.ts";
-import { GetSchedule } from "../queries/GetSchedule.ts";
+import { GetSchedule } from "#api/operations";
 import { ScheduleEditor } from "./ScheduleEditor.ts";
 
 export const ScheduleRecord = Html.component({

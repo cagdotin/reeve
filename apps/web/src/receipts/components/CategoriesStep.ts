@@ -7,7 +7,7 @@ import { FailureSchema } from "#api/failure";
 import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
-import { UpdateLine } from "../services/UpdateLine.ts";
+import { UpdateLine } from "#api/operations";
 import { BudgetCategorySelect } from "./line-selects.ts";
 
 const CategoriesStepMessage = UiSchema.TaggedEnum({

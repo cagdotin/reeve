@@ -7,7 +7,7 @@ import { crossoverInput } from "#reports/inputs";
 import { CrossoverGraph } from "#reports/components/graphs/CrossoverGraph";
 import { crossoverWords } from "../../report-words.ts";
 import { CrossoverSettings } from "#reports/settings";
-import { CrossoverReport as CrossoverReportQuery } from "#reports/queries/CrossoverReport";
+import { CrossoverReport as CrossoverReportQuery } from "#api/operations";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps, CHART, Headline } from "./body.ts";

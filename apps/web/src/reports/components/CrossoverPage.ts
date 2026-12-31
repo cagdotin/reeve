@@ -1,7 +1,7 @@
 import type { Book } from "@reeve/contract";
 import type { CrossoverReport as CrossoverData } from "@reeve/contract/catalog";
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChoiceSelect, ChoicesSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
@@ -15,8 +15,7 @@ import { explore } from "../explore.ts";
 import { frameOf } from "../frames.ts";
 import { crossoverFrame, crossoverInput } from "../inputs.ts";
 import { longMonth, tenths } from "../labels.ts";
-import { CrossoverReport as CrossoverQuery } from "../queries/CrossoverReport.ts";
-import { reportLayer } from "../report-layer.ts";
+import { CrossoverReport as CrossoverQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { CrossoverSettings } from "../settings.ts";
 import type { CrossoverMeta } from "../settings.ts";
@@ -212,4 +211,4 @@ export const CrossoverPage = reportPage({
   title: crossoverSpec.title,
   type: "crossover",
   report: (h, placed) => CrossoverReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, CrossoverQuery.layer)));
+});

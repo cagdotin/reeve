@@ -17,9 +17,7 @@ import { PayeeRules } from "#rules/components/PayeeRules";
 import { draftForPayee, RuleDraftSchema } from "#rules/draft";
 import { payeePane, PayeeRequestSchema } from "../request.ts";
 import { draftOf, isEdited, namesake, planSave } from "../save-plan.ts";
-import { CreatePayee } from "../services/CreatePayee.ts";
-import { MergePayees } from "../services/MergePayees.ts";
-import { UpdatePayee } from "../services/UpdatePayee.ts";
+import { CreatePayee, MergePayees, UpdatePayee } from "#api/operations";
 import { FollowImports, SwitchRow } from "./FollowImports.ts";
 
 export const PayeeEditorMessage = UiSchema.TaggedEnum({

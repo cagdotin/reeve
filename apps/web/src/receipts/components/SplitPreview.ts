@@ -17,8 +17,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
 import { PageAlert } from "#shell/components/PageAlert";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
-import { SplitPreview as SplitPreviewQuery } from "../queries/SplitPreview.ts";
-import { ApplyReceipt } from "../services/ApplyReceipt.ts";
+import { ApplyReceipt, SplitPreview as SplitPreviewQuery } from "#api/operations";
 
 const SplitPreviewMessage = UiSchema.TaggedEnum({
   ClickedApply: {},

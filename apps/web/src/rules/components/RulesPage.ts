@@ -1,8 +1,8 @@
 import { RuleActivity } from "@reeve/contract/catalog";
 import type { RuleOverview } from "@reeve/contract/catalog";
 import { today } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
@@ -24,10 +24,8 @@ import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { Notify } from "#toasts/services/Notify";
 import { choicesOf } from "../choices.ts";
 import { draftForAccount, draftForPayee, duplicateDraft } from "../draft.ts";
-import { ruleEditorLayer } from "../layers.ts";
 import { namesOf } from "../names.ts";
-import { RuleActivity as RuleActivityQuery } from "../queries/RuleActivity.ts";
-import { SuggestAccountRules } from "../queries/SuggestAccountRules.ts";
+import { RuleActivity as RuleActivityQuery } from "#api/operations";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { rulePane, RuleRequestSchema } from "../request.ts";
 import {
@@ -43,9 +41,6 @@ import {
   sortRules,
 } from "../rules.ts";
 import { ruleSentence } from "../sentence.ts";
-import { AcceptAccountSuggestion } from "../services/AcceptAccountSuggestion.ts";
-import { DeleteRules as DeleteRulesCommand } from "../services/DeleteRules.ts";
-import { DismissAccountSuggestion } from "../services/DismissAccountSuggestion.ts";
 import { AccountSuggestions } from "./AccountSuggestions.ts";
 import { DeleteRules } from "./DeleteRules.ts";
 import { RuleAlerts } from "./rule-alerts.ts";
@@ -248,7 +243,7 @@ const rows = RulesPageDefinition.fragment(
   },
 );
 
-export const RulesPageNoDeps = RulesPageDefinition.make({
+export const RulesPage = RulesPageDefinition.make({
   init: ($) => {
     const { payee } = $.props.route.search;
     return {
@@ -324,14 +319,3 @@ export const RulesPageNoDeps = RulesPageDefinition.make({
     });
   },
 });
-
-const rulesLayer = Layer.mergeAll(
-  AcceptAccountSuggestion.layer,
-  DeleteRulesCommand.layer,
-  DismissAccountSuggestion.layer,
-  RuleActivityQuery.layer,
-  ruleEditorLayer,
-  SuggestAccountRules.layer,
-);
-
-export const RulesPage = RulesPageNoDeps.pipe(Component.provide(rulesLayer));

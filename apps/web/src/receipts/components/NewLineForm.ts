@@ -11,7 +11,7 @@ import { money } from "#books/format";
 import { notifyFailure } from "#toasts/services/Notify";
 import { EMPTY_LINE, NewLineSchema, readLine } from "../new-line.ts";
 import type { NewLine } from "../new-line.ts";
-import { AddLines } from "../services/AddLines.ts";
+import { AddLines } from "#api/operations";
 
 const NewLineFormMessage = UiSchema.TaggedEnum({
   UpdatedLine: { line: NewLineSchema },

@@ -14,8 +14,7 @@ import {
   transaction,
 } from "#testing/fixtures";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
-import { CreateTransaction } from "../services/CreateTransaction.ts";
-import { UpdateTransaction } from "../services/UpdateTransaction.ts";
+import { CreateTransaction, UpdateTransaction } from "#api/operations";
 import { EntryEditor, EntryEditorEvents, EntryEditorMessage } from "./EntryEditor.ts";
 import type { EntryChange } from "../entry.ts";
 

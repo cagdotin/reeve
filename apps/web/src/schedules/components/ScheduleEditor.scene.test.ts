@@ -8,7 +8,7 @@ import { money } from "#books/format";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { book, pane, scheduleActivity } from "#testing/fixtures";
 import { openedFields } from "../form.ts";
-import { UpdateSchedule } from "../services/UpdateSchedule.ts";
+import { UpdateSchedule } from "#api/operations";
 import { ScheduleEditor } from "./ScheduleEditor.ts";
 
 const rent = scheduleActivity("Rent", {

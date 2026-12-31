@@ -10,7 +10,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { notifyFailure } from "#toasts/services/Notify";
 import { deletionOf } from "../deletion.ts";
-import { DeletePayees } from "../services/DeletePayees.ts";
+import { DeletePayees } from "#api/operations";
 
 const DeleteDialogMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},

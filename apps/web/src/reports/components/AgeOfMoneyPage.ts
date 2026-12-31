@@ -1,5 +1,5 @@
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { OutlineToggles } from "@reeve/ui/outline-toggles";
@@ -14,8 +14,7 @@ import { explore } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { ageOfMoneyInput } from "../inputs.ts";
 import { rangeLabel } from "../labels.ts";
-import { AgeOfMoneyReport as AgeOfMoneyQuery } from "../queries/AgeOfMoneyReport.ts";
-import { reportLayer } from "../report-layer.ts";
+import { AgeOfMoneyReport as AgeOfMoneyQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { AgeOfMoneySettings } from "../settings.ts";
 import type { AgeOfMoneyMeta } from "../settings.ts";
@@ -128,4 +127,4 @@ export const AgeOfMoneyPage = reportPage({
   title: ageOfMoneySpec.title,
   type: "age-of-money",
   report: (h, placed) => AgeOfMoneyReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, AgeOfMoneyQuery.layer)));
+});

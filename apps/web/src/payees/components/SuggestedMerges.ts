@@ -10,7 +10,7 @@ import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { PageAlert } from "#shell/components/PageAlert";
-import { SuggestedMerges as SuggestedMergesQuery } from "../queries/SuggestedMerges.ts";
+import { SuggestedMerges as SuggestedMergesQuery } from "#api/operations";
 import { SuggestedGroup } from "./SuggestedGroup.ts";
 
 const SuggestedMergesMessage = UiSchema.TaggedEnum({ ClickedReview: {}, Closed: {} });

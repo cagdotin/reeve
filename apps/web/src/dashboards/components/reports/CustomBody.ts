@@ -4,7 +4,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { CustomGraph } from "#reports/components/graphs/CustomGraph";
 import { rangeLabel } from "#reports/labels";
-import { RunCustomReport } from "#reports/queries/RunCustomReport";
+import { RunCustomReport } from "#api/operations";
 import { writeTo } from "#api/book-data";
 import { reportSettings } from "@reeve/contract/catalog";
 import { graphOf } from "../../graph-type.ts";

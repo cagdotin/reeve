@@ -13,7 +13,7 @@ import { deletionOf } from "../deletion.ts";
 import { namesOf } from "../names.ts";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { ruleSentence } from "../sentence.ts";
-import { DeleteRules as DeleteRulesCommand } from "../services/DeleteRules.ts";
+import { DeleteRules as DeleteRulesCommand } from "#api/operations";
 
 const DeleteRulesMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},

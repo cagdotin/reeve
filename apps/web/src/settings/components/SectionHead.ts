@@ -1,9 +1,8 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
-import { BankStatus } from "#accounts/queries/BankStatus";
+import { BankStatus, ListBooks } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListBooks } from "#books/queries/ListBooks";
 import { SETTINGS_IDS } from "#routes";
 import { SectionTitle } from "#shell/components/SectionTitle";
 import { Theme } from "#theme/components/Theme";

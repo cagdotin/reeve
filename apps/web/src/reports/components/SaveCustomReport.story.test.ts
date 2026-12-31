@@ -7,8 +7,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
 import { newCustomReport } from "../custom-options.ts";
-import { CreateSavedReport } from "../services/CreateSavedReport.ts";
-import { UpdateSavedReport } from "../services/UpdateSavedReport.ts";
+import { CreateSavedReport, UpdateSavedReport } from "#api/operations";
 import { SaveCustomMessage, SaveCustomReport } from "./SaveCustomReport.ts";
 
 const settings = { ...newCustomReport(), groupBy: "Payee" } as const;

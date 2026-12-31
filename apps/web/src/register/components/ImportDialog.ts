@@ -34,7 +34,7 @@ import {
   withColumn,
 } from "../import-file.ts";
 import type { ImportOptions } from "../import-file.ts";
-import { ImportTransactions } from "../services/ImportTransactions.ts";
+import { ImportTransactions } from "#api/operations";
 import { PreviewImport } from "../services/PreviewImport.ts";
 import { BankFileSchema, ReadBankFile } from "../services/ReadBankFile.ts";
 

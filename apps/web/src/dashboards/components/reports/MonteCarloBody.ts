@@ -7,7 +7,7 @@ import { monteCarloInput } from "#reports/inputs";
 import { tenths } from "#reports/labels";
 import { MonteCarloGraph } from "#reports/components/graphs/MonteCarloGraph";
 import { MonteCarloSettings } from "#reports/settings";
-import { MonteCarloReport as MonteCarloReportQuery } from "#reports/queries/MonteCarloReport";
+import { MonteCarloReport as MonteCarloReportQuery } from "#api/operations";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps, Headline } from "./body.ts";

@@ -1,6 +1,6 @@
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, Mount, UiSchema } from "effect/ui";
+import { Mount, UiSchema } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
@@ -17,8 +17,7 @@ import { explore } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { nodesThatFit, sankeyInput } from "../inputs.ts";
 import { rangeLabel } from "../labels.ts";
-import { SankeyReport as SankeyQuery } from "../queries/SankeyReport.ts";
-import { reportLayer } from "../report-layer.ts";
+import { SankeyReport as SankeyQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { fromChoices, layerRange, LIMIT_CHOICES, limitShown, toChoices } from "../sankey.ts";
 import type { LayerRange } from "../sankey.ts";
@@ -300,4 +299,4 @@ export const SankeyPage = reportPage({
   title: sankeySpec.title,
   type: "sankey",
   report: (h, placed) => SankeyReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, SankeyQuery.layer)));
+});

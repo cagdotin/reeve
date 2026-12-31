@@ -38,11 +38,9 @@ import {
 import type { DraftCheck, EditorContext, Entry, TargetDraft } from "../draft.ts";
 import { TARGET_ICONS } from "../icons.ts";
 import { previewLine } from "../preview-line.ts";
-import { PreviewTargets } from "../queries/PreviewTargets.ts";
+import { ApplyCategoryTemplates, PreviewTargets, SetCategoryTargets } from "#api/operations";
 import { TargetRequestSchema } from "../request.ts";
 import type { TargetRequest } from "../request.ts";
-import { ApplyCategoryTemplates } from "../services/ApplyCategoryTemplates.ts";
-import { SetCategoryTargets } from "../services/SetCategoryTargets.ts";
 import { appliedToast } from "../toasts.ts";
 import { Numbered } from "./controls.ts";
 import { KindPicker } from "./kind-picker.ts";

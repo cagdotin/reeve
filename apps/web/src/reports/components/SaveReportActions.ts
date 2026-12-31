@@ -14,10 +14,8 @@ import { NameDialog } from "#components/NameDialog";
 import { notifyFailure } from "#toasts/services/Notify";
 import { ReportRoute } from "../exploration.ts";
 import { changeSearch } from "../explore.ts";
-import { SavedReportUsage } from "../queries/SavedReportUsage.ts";
+import { CreateSavedReport, SavedReportUsage, UpdateSavedReport } from "#api/operations";
 import { newReportName, updatePayload } from "../saving.ts";
-import { CreateSavedReport } from "../services/CreateSavedReport.ts";
-import { UpdateSavedReport } from "../services/UpdateSavedReport.ts";
 import { MissingReportAlert } from "./MissingReportAlert.ts";
 import { SavePrompt } from "./save-prompt.ts";
 

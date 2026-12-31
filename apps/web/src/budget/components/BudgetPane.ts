@@ -13,7 +13,7 @@ import { AppRoute } from "#routes";
 import { QueryBody } from "#shell/components/Page";
 import type { BudgetFigure } from "../figure.ts";
 import { figureLead, figureNote, figureTitle } from "../figure.ts";
-import { BudgetTransactions } from "../queries/BudgetTransactions.ts";
+import { BudgetTransactions } from "#api/operations";
 import { budgetPane, BudgetRequestSchema } from "../request.ts";
 
 const BudgetPaneMessage = UiSchema.TaggedEnum({

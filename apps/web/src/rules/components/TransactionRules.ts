@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { namesOf } from "../names.ts";
-import { RulesBehind } from "../queries/RulesBehind.ts";
+import { RulesBehind } from "#api/operations";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { changeText } from "../rule-changes.ts";
 import { NoRules, RuleLink, RulesSection } from "./related-rules.ts";

@@ -13,7 +13,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { AppRoute } from "#routes";
 import { notifyFailure } from "#toasts/services/Notify";
-import { UpdateProduct } from "../services/UpdateProduct.ts";
+import { UpdateProduct } from "#api/operations";
 
 const KindsMessage = UiSchema.TaggedEnum({
   MovedKind: { id: Schema.String, parentId: Schema.NullOr(Schema.String) },

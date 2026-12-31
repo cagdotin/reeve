@@ -19,7 +19,7 @@ import { notifyFailure } from "#toasts/services/Notify";
 import { LiveLineSchema, mismatchOf, typedLine } from "../live-line.ts";
 import type { LiveLine } from "../live-line.ts";
 import { formatPrice, parsePrice, parseQuantity, textOrNull } from "../measures.ts";
-import { UpdateLine } from "../services/UpdateLine.ts";
+import { UpdateLine } from "#api/operations";
 import { BudgetCategorySelect, ItemCategorySelect, UnitSelect } from "./line-selects.ts";
 
 const FigureSchema = Schema.Literals(["quantity", "unitPrice", "lineTotal"]);

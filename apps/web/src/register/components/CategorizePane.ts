@@ -14,7 +14,7 @@ import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { PaneActions } from "#pane/form";
 import { selectionInput, SelectionSchema } from "../selection.ts";
-import { UpdateTransactions } from "../services/UpdateTransactions.ts";
+import { UpdateTransactions } from "#api/operations";
 
 export const CategorizePaneMessage = UiSchema.TaggedEnum({
   PickedCategory: { category: Schema.NullOr(Schema.String) },

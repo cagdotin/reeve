@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
-import { AddLines } from "../services/AddLines.ts";
+import { AddLines } from "#api/operations";
 import { NewLineForm } from "./NewLineForm.ts";
 
 const field = (name: string) => HtmlLocator.role("textbox", { name });

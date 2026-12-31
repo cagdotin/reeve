@@ -6,7 +6,7 @@ import { RefreshBook } from "#connection/services/RefreshBook";
 import { SummaryValue } from "#reports/components/report-parts";
 import { summaryInput } from "#reports/inputs";
 import { rangeLabel } from "#reports/labels";
-import { SummaryReport as SummaryReportQuery } from "#reports/queries/SummaryReport";
+import { SummaryReport as SummaryReportQuery } from "#api/operations";
 import { SummarySettings } from "#reports/settings";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";

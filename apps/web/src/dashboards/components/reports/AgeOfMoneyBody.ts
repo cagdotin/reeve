@@ -9,7 +9,7 @@ import { ageText, ageTone, TREND } from "#reports/age";
 import { cn } from "@reeve/ui/cn";
 import { AgeOfMoneyGraph } from "#reports/components/graphs/AgeOfMoneyGraph";
 import { AgeOfMoneySettings } from "#reports/settings";
-import { AgeOfMoneyReport as AgeOfMoneyReportQuery } from "#reports/queries/AgeOfMoneyReport";
+import { AgeOfMoneyReport as AgeOfMoneyReportQuery } from "#api/operations";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps, scoped, CHART } from "./body.ts";

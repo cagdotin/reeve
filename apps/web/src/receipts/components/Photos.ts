@@ -13,7 +13,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
 import { photoUrl } from "../measures.ts";
 import { AttachPhotos } from "../services/AttachPhotos.ts";
-import { DeletePhoto } from "../services/DeletePhoto.ts";
+import { DeletePhoto } from "#api/operations";
 import { PhotoZoom } from "./PhotoZoom.ts";
 
 const PhotosMessage = UiSchema.TaggedEnum({

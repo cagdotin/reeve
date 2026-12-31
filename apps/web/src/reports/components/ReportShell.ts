@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Pencil, Save } from "@reeve/ui/icons";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import { ListAccounts } from "#api/operations";
 import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";

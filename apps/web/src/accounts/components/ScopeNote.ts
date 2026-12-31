@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListAccounts } from "../queries/ListAccounts.ts";
+import { ListAccounts } from "#api/operations";
 import { scopePhrase } from "../scope.ts";
 
 const WHERE = "{where}";

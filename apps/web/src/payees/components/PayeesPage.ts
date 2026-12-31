@@ -1,7 +1,7 @@
 import type { Payee } from "@reeve/contract";
 import { PayeeActivity } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -24,7 +24,6 @@ import { goToRoute } from "#navigation";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { RuleEditor } from "#rules/components/RuleEditor";
-import { ruleEditorLayer } from "#rules/layers";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { notifyFailure } from "#toasts/services/Notify";
 import {
@@ -37,16 +36,9 @@ import {
   payeeFilterGroups,
   sortPayees,
 } from "../payees.ts";
-import { ListPayees } from "../queries/ListPayees.ts";
-import { PayeeActivity as PayeeActivityQuery } from "../queries/PayeeActivity.ts";
-import { SuggestedMerges as SuggestedMergesQuery } from "../queries/SuggestedMerges.ts";
+import { ListPayees, PayeeActivity as PayeeActivityQuery, UpdatePayee } from "#api/operations";
 import { payeePane, PayeeRequestSchema } from "../request.ts";
 import type { PayeeRequest } from "../request.ts";
-import { CreatePayee } from "../services/CreatePayee.ts";
-import { DeletePayees } from "../services/DeletePayees.ts";
-import { KeepPayeesApart } from "../services/KeepPayeesApart.ts";
-import { MergePayees } from "../services/MergePayees.ts";
-import { UpdatePayee } from "../services/UpdatePayee.ts";
 import { DeleteDialog } from "./DeleteDialog.ts";
 import { MergeDialog } from "./MergeDialog.ts";
 import { PayeeEditor } from "./PayeeEditor.ts";
@@ -155,7 +147,7 @@ const paneContent = PayeesPageDefinition.fragment(
   },
 );
 
-export const PayeesPageNoDeps = PayeesPageDefinition.make({
+export const PayeesPage = PayeesPageDefinition.make({
   init: () => ({
     months: DEFAULT_MONTHS,
     sort: DEFAULT_SORT,
@@ -336,16 +328,3 @@ export const PayeesPageNoDeps = PayeesPageDefinition.make({
     });
   },
 });
-
-const payeesLayer = Layer.mergeAll(
-  CreatePayee.layer,
-  DeletePayees.layer,
-  KeepPayeesApart.layer,
-  MergePayees.layer,
-  PayeeActivityQuery.layer,
-  ruleEditorLayer,
-  SuggestedMergesQuery.layer,
-  UpdatePayee.layer,
-);
-
-export const PayeesPage = PayeesPageNoDeps.pipe(Component.provide(payeesLayer));

@@ -6,7 +6,7 @@ import { Locator } from "effect/ui/testing";
 import { ReturnFocus } from "@reeve/ui/return-focus";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
-import { DeleteCustomReport } from "../services/DeleteCustomReport.ts";
+import { DeleteCustomReport } from "#api/operations";
 import { DeleteReportDialog, DeleteReportEvents } from "./DeleteReportDialog.ts";
 
 const usage = {

@@ -16,12 +16,14 @@ import { notifyFailure } from "#toasts/services/Notify";
 import { choosesGroup, draftFor, planCategory, transferTargets, wordsFor } from "../dialog-plan.ts";
 import type { CategoryPlan } from "../dialog-plan.ts";
 import { CategoryRequestSchema } from "../request.ts";
-import { CreateCategory } from "../services/CreateCategory.ts";
-import { CreateCategoryGroup } from "../services/CreateCategoryGroup.ts";
-import { DeleteCategory } from "../services/DeleteCategory.ts";
-import { DeleteCategoryGroup } from "../services/DeleteCategoryGroup.ts";
-import { UpdateCategory } from "../services/UpdateCategory.ts";
-import { UpdateCategoryGroup } from "../services/UpdateCategoryGroup.ts";
+import {
+  CreateCategory,
+  CreateCategoryGroup,
+  DeleteCategory,
+  DeleteCategoryGroup,
+  UpdateCategory,
+  UpdateCategoryGroup,
+} from "#api/operations";
 import { CategorySelect } from "./CategorySelect.ts";
 
 const CategoryDialogMessage = UiSchema.TaggedEnum({

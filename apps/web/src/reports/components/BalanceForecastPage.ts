@@ -1,9 +1,9 @@
 import type { Book } from "@reeve/contract";
 import type { BalanceForecastReport as ForecastData } from "@reeve/contract/catalog";
 import { addMonths, currentMonth, monthOf } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import type { Choice } from "@reeve/ui/choice";
@@ -13,12 +13,11 @@ import { TextInput } from "@reeve/ui/input";
 import { Menu } from "@reeve/ui/menu";
 import { OutlineToggles } from "@reeve/ui/outline-toggles";
 import { ChoiceSelect, ChoicesSelect } from "@reeve/ui/select";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import { BalanceForecastReport as BalanceForecastQuery, ListAccounts } from "#api/operations";
 import { inBook, writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane } from "#pane/components/Pane";
 import { ScheduleRecord } from "#schedules/components/ScheduleRecord";
-import { scheduleRecordLayer } from "#schedules/layers";
 import { QueryBody } from "#shell/components/Page";
 import { earliestMonth, earliestQuery } from "../earliest.ts";
 import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
@@ -41,8 +40,6 @@ import type { ForecastWords } from "../forecast.ts";
 import { earlier, later, monthChoices, withEnd, withStart } from "../frames.ts";
 import type { TimeFrame } from "../frames.ts";
 import { balanceForecastInput } from "../inputs.ts";
-import { BalanceForecastReport as BalanceForecastQuery } from "../queries/BalanceForecastReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { forecastPane, ForecastRequestSchema } from "../request.ts";
 import { BalanceForecastSettings } from "../settings.ts";
@@ -406,6 +403,4 @@ export const BalanceForecastPage = reportPage({
   title: balanceForecastSpec.title,
   type: "balance-forecast",
   report: (h, placed) => BalanceForecastReport(h, placed),
-}).pipe(
-  Component.provide(Layer.mergeAll(reportLayer, scheduleRecordLayer, BalanceForecastQuery.layer)),
-);
+});

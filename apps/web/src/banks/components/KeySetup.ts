@@ -8,8 +8,7 @@ import { describeFailure, FailureSchema } from "#api/failure";
 import { Group, Row } from "#settings/components/layout";
 import { notifyFailure } from "#toasts/services/Notify";
 import { FileSchema, ReadKeyFile } from "../services/ReadKeyFile.ts";
-import { RemoveBankCredentials } from "../services/RemoveBankCredentials.ts";
-import { SetBankCredentials } from "../services/SetBankCredentials.ts";
+import { RemoveBankCredentials, SetBankCredentials } from "#api/operations";
 
 const CONTROL_PANEL = "https://enablebanking.com/cp/applications";
 

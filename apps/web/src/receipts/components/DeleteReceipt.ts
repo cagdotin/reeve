@@ -8,7 +8,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { notifyFailure } from "#toasts/services/Notify";
 import { deleteConsequences, DeleteTargetSchema } from "../deletion.ts";
-import { DeleteReceipt } from "../services/DeleteReceipt.ts";
+import { DeleteReceipt } from "#api/operations";
 
 const DeleteReceiptMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},

@@ -8,7 +8,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { ReportLoading } from "./components/ReportShell.ts";
 import { ReportRoute } from "./exploration.ts";
 import type { ReportPropsValue } from "./exploration.ts";
-import { GetSavedReport } from "./queries/GetSavedReport.ts";
+import { GetSavedReport } from "#api/operations";
 
 const isNotFound = Schema.is(NotFound);
 

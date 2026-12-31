@@ -10,8 +10,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { isLoaded } from "#shell/components/Page";
 import { notifyFailure } from "#toasts/services/Notify";
-import { DismissedImports } from "../queries/DismissedImports.ts";
-import { RestoreDismissedImports } from "../services/RestoreDismissedImports.ts";
+import { DismissedImports, RestoreDismissedImports } from "#api/operations";
 
 const LeftOutDialogMessage = UiSchema.TaggedEnum({
   ClickedRestore: { importedId: Schema.String },

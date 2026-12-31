@@ -11,11 +11,9 @@ import { inBook } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { CategorySelect } from "#categories/components/CategorySelect";
-import { ListCategories } from "#categories/queries/ListCategories";
+import { CloseAccount, ListAccounts, ListCategories } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { notifyFailure } from "#toasts/services/Notify";
-import { ListAccounts } from "../queries/ListAccounts.ts";
-import { CloseAccount } from "../services/CloseAccount.ts";
 
 const DestinationSchema = UiSchema.TaggedEnum({
   Account: { id: Schema.String },

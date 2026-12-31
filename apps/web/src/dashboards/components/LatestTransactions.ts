@@ -7,7 +7,7 @@ import { day, money } from "#books/format";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { FlowBar } from "#figures/components/figure-records";
 import { flowOf } from "#figures/records";
-import { ListTransactions } from "#register/queries/ListTransactions";
+import { ListTransactions } from "#api/operations";
 import { counterpartWords, LISTED } from "../worklists.ts";
 import { RetryMessage } from "./retrying.ts";
 import { TargetSchema, WidgetResult } from "./widget-result.ts";

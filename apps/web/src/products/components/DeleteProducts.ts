@@ -10,9 +10,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { isLoaded } from "#shell/components/Page";
 import { notifyFailure } from "#toasts/services/Notify";
 import { deleteConsequences, deleteFacts } from "../deletion.ts";
-import { ListAliases } from "../queries/ListAliases.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ProductActivity } from "../queries/ProductActivity.ts";
+import { ListAliases, ListItemCategories, ProductActivity } from "#api/operations";
 import { countOf, ProductRefsSchema } from "../request.ts";
 import { DeleteProducts } from "../services/DeleteProducts.ts";
 

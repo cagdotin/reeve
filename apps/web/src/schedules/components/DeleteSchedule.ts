@@ -10,7 +10,7 @@ import { Pane, PaneMessage } from "#pane/components/Pane";
 import { notifyFailure } from "#toasts/services/Notify";
 import { deletionText } from "../deletion.ts";
 import { displayName } from "../schedules.ts";
-import { DeleteSchedule as DeleteScheduleCommand } from "../services/DeleteSchedule.ts";
+import { DeleteSchedule as DeleteScheduleCommand } from "#api/operations";
 
 const DeleteScheduleMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},

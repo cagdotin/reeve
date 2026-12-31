@@ -14,9 +14,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
 import { notifyFailure } from "#toasts/services/Notify";
 import { textOrNull } from "../measures.ts";
-import { AddAdjustment } from "../services/AddAdjustment.ts";
-import { DeleteAdjustment } from "../services/DeleteAdjustment.ts";
-import { UpdateAdjustment } from "../services/UpdateAdjustment.ts";
+import { AddAdjustment, DeleteAdjustment, UpdateAdjustment } from "#api/operations";
 import { KindSelect } from "./line-selects.ts";
 
 const KINDS: readonly { readonly value: AdjustmentKind; readonly label: string }[] = [

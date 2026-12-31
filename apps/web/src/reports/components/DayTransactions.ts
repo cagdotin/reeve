@@ -9,7 +9,7 @@ import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { day } from "#books/format";
 import { QueryBody } from "#shell/components/Page";
-import { ListTransactions } from "#register/queries/ListTransactions";
+import { ListTransactions } from "#api/operations";
 import { Amount } from "./report-parts.ts";
 
 const DayTransactionsMessage = UiSchema.TaggedEnum({ ClickedClose: {} });

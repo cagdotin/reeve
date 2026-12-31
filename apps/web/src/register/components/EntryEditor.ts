@@ -49,9 +49,8 @@ import {
 } from "../entry.ts";
 import type { EntryDraft, Line } from "../entry.ts";
 import { transactionPane, TransactionRequestSchema } from "../request.ts";
-import { CreateTransaction } from "../services/CreateTransaction.ts";
+import { CreateTransaction, UpdateTransaction } from "#api/operations";
 import { SubmitKey } from "../services/SubmitKey.ts";
-import { UpdateTransaction } from "../services/UpdateTransaction.ts";
 import { EntryDetails } from "./EntryDetails.ts";
 
 export const EntryEditorMessage = UiSchema.TaggedEnum({

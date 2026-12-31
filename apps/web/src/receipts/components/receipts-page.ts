@@ -17,8 +17,7 @@ import {
   ReceiptSortKeySchema,
   spanOf,
 } from "../list.ts";
-import { ListReceipts } from "../queries/ListReceipts.ts";
-import { ReceiptActivity } from "../queries/ReceiptActivity.ts";
+import { ListReceipts, ReceiptActivity } from "#api/operations";
 
 const DialogSchema = UiSchema.TaggedEnum({
   Creating: {},

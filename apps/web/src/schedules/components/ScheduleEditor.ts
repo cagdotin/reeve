@@ -7,20 +7,22 @@ import { Button } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { Label } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import {
+  CreateSchedule,
+  ListAccounts,
+  ListCategories,
+  PreviewRecurrence,
+  UpdateSchedule,
+} from "#api/operations";
 import { inBook, writeTo } from "#api/book-data";
 import { describeFailure } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { PaneActions } from "#pane/form";
 import { previewOf, refusalOf, saveBody, ScheduleFieldsSchema } from "../form.ts";
 import type { ScheduleFields } from "../form.ts";
-import { PreviewRecurrence } from "../queries/PreviewRecurrence.ts";
-import { CreateSchedule } from "../services/CreateSchedule.ts";
-import { UpdateSchedule } from "../services/UpdateSchedule.ts";
 import { DatesPreview } from "./dates-preview.ts";
 import {
   AccountLine,

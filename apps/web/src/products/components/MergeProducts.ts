@@ -12,9 +12,9 @@ import { goToRoute } from "#navigation";
 import { UNIT_LABELS } from "#receipts/measures";
 import { AppRoute } from "#routes";
 import { notifyFailure } from "#toasts/services/Notify";
-import { ALL_PRODUCTS, ListProducts } from "../queries/ListProducts.ts";
+import { ALL_PRODUCTS } from "../products.ts";
+import { ListProducts, MergeProducts } from "#api/operations";
 import { ProductRefsSchema } from "../request.ts";
-import { MergeProducts } from "../services/MergeProducts.ts";
 import { mergeClash, withKinds } from "../tree.ts";
 
 const MergeProductsMessage = UiSchema.TaggedEnum({

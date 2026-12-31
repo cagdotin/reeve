@@ -11,9 +11,7 @@ import { Notify } from "#toasts/services/Notify";
 import { book, pane, payee } from "#testing/fixtures";
 import type { RuleDraft } from "../draft.ts";
 import { draftForPayee } from "../draft.ts";
-import { ApplyRules } from "../services/ApplyRules.ts";
-import { CreateRule } from "../services/CreateRule.ts";
-import { UpdateRule } from "../services/UpdateRule.ts";
+import { ApplyRules, CreateRule, UpdateRule } from "#api/operations";
 import { RuleEditor } from "./RuleEditor.ts";
 
 const FOOD = {

@@ -14,7 +14,7 @@ import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
 import { notifyFailure } from "#toasts/services/Notify";
 import { NEW_DASHBOARD, selectorMenu, SHOW } from "../dashboard-menus.ts";
-import { CreateDashboard } from "../services/CreateDashboard.ts";
+import { CreateDashboard } from "#api/operations";
 import { showsFresh } from "../services/shows-fresh.ts";
 
 const DashboardSelectorMessage = UiSchema.TaggedEnum({

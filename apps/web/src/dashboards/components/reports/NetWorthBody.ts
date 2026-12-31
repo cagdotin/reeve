@@ -8,7 +8,7 @@ import { rangeLabel } from "#reports/labels";
 import { netWorthInput } from "#reports/inputs";
 import { NetWorthGraph } from "#reports/components/graphs/NetWorthGraph";
 import { NetWorthSettings } from "#reports/settings";
-import { NetWorthReport as NetWorthReportQuery } from "#reports/queries/NetWorthReport";
+import { NetWorthReport as NetWorthReportQuery } from "#api/operations";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps, scoped, CHART, Headline, PLAIN } from "./body.ts";

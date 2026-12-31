@@ -20,8 +20,7 @@ import { isLoaded } from "#shell/components/Page";
 import { notifyFailure } from "#toasts/services/Notify";
 import { groupLines, matchesLine } from "../lines.ts";
 import type { LineGroup } from "../lines.ts";
-import { ListUnassignedLines } from "../queries/ListUnassignedLines.ts";
-import { AssignProduct } from "../services/AssignProduct.ts";
+import { AssignProduct, ListUnassignedLines } from "#api/operations";
 import { ProductPicker } from "./ProductPicker.ts";
 
 type UnassignedLine = Output<"list_unassigned_lines">["lines"][number];

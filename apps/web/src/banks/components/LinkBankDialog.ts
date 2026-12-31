@@ -8,8 +8,7 @@ import { Dialog } from "@reeve/ui/dialog";
 import { LabeledField } from "@reeve/ui/field";
 import { TextInput } from "@reeve/ui/input";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { BankStatus } from "#accounts/queries/BankStatus";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import { BankStatus, BeginBankLink, CompleteBankLink, ListAccounts } from "#api/operations";
 import { inBook, writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
@@ -27,8 +26,6 @@ import {
   mapping,
 } from "../linking.ts";
 import { ListBanks } from "../queries/ListBanks.ts";
-import { BeginBankLink } from "../services/BeginBankLink.ts";
-import { CompleteBankLink } from "../services/CompleteBankLink.ts";
 import { LinkAccounts } from "../services/LinkAccounts.ts";
 import { OfferFields } from "./OfferFields.ts";
 

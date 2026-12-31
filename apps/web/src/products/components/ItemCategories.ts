@@ -24,17 +24,19 @@ import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListCategories } from "#categories/queries/ListCategories";
+import {
+  CreateItemCategory,
+  DeleteItemCategory,
+  ListCategories,
+  ListItemCategories,
+  MoveItemCategory,
+  UpdateItemCategory,
+} from "#api/operations";
 import { CellInput } from "#components/CellInput";
 import { BudgetCategorySelect } from "#receipts/components/line-selects";
 import { notifyFailure } from "#toasts/services/Notify";
 import { categoryMoves } from "../category-moves.ts";
 import type { CategoryMove } from "../category-moves.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { CreateItemCategory } from "../services/CreateItemCategory.ts";
-import { DeleteItemCategory } from "../services/DeleteItemCategory.ts";
-import { MoveItemCategory } from "../services/MoveItemCategory.ts";
-import { UpdateItemCategory } from "../services/UpdateItemCategory.ts";
 
 const ItemCategoriesMessage = UiSchema.TaggedEnum({
   CommittedName: { id: Schema.String, name: Schema.String },

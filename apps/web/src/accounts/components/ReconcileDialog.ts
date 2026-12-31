@@ -13,7 +13,7 @@ import { money } from "#books/format";
 import { Money } from "#books/components/Money";
 import { notifyFailure } from "#toasts/services/Notify";
 import { reckon } from "../reconcile.ts";
-import { ReconcileAccount } from "../services/ReconcileAccount.ts";
+import { ReconcileAccount } from "#api/operations";
 
 const ReconcileDialogMessage = UiSchema.TaggedEnum({
   UpdatedStatement: { text: Schema.String },

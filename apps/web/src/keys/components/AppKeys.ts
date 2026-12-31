@@ -7,8 +7,7 @@ import { goTo } from "#navigation";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
 import { Trail } from "#shell/components/Trail";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
-import { Redo } from "#undo/services/Redo";
-import { Undo } from "#undo/services/Undo";
+import { Redo, Undo } from "#api/operations";
 import { onKey, PLACE_KEYS } from "../keys.ts";
 import { ShortcutsDialog } from "./ShortcutsDialog.ts";
 

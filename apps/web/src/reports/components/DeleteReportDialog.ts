@@ -10,8 +10,7 @@ import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
 import { notifyFailure } from "#toasts/services/Notify";
 import { deletionNotice } from "../deletion.ts";
-import { SavedReportUsage } from "../queries/SavedReportUsage.ts";
-import { DeleteCustomReport } from "../services/DeleteCustomReport.ts";
+import { DeleteCustomReport, SavedReportUsage } from "#api/operations";
 
 export const DeleteReportMessage = UiSchema.TaggedEnum({
   Opened: {},

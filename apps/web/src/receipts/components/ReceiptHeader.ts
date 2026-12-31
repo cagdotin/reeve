@@ -13,7 +13,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
 import { notifyFailure } from "#toasts/services/Notify";
 import { textOrNull } from "../measures.ts";
-import { UpdateReceipt } from "../services/UpdateReceipt.ts";
+import { UpdateReceipt } from "#api/operations";
 import { StorePicker } from "./StorePicker.ts";
 
 const ReceiptHeaderMessage = UiSchema.TaggedEnum({

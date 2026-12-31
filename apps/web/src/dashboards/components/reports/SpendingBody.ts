@@ -8,7 +8,7 @@ import { comparisonLabel, spendingFigures } from "#reports/spending";
 import { SpendingGraph } from "#reports/components/graphs/SpendingGraph";
 import { spendingWords } from "../../report-words.ts";
 import { SpendingSettings } from "#reports/settings";
-import { SpendingReport as SpendingReportQuery } from "#reports/queries/SpendingReport";
+import { SpendingReport as SpendingReportQuery } from "#api/operations";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps, scoped, CHART, Headline } from "./body.ts";

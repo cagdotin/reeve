@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Redacted } from "effect";
 import { Story } from "effect/ui/testing";
 import { ReadKeyFile } from "../services/ReadKeyFile.ts";
-import { SetBankCredentials } from "../services/SetBankCredentials.ts";
+import { SetBankCredentials } from "#api/operations";
 import { KeySetup, KeySetupMessage } from "./KeySetup.ts";
 
 const file = new File(["secret"], "reeve.pem");

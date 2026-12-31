@@ -1,10 +1,10 @@
 import type { MonteCarloReport as Simulation } from "@reeve/contract/catalog";
 import { monteCarloConfigFromMeta } from "@reeve/contract/monte-carlo";
-import { Layer, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import { ListAccounts, MonteCarloReport as MonteCarloQuery } from "#api/operations";
 import { inBook, writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
@@ -14,8 +14,6 @@ import type { ReportSpec } from "../exploration.ts";
 import { explore } from "../explore.ts";
 import { monteCarloInput } from "../inputs.ts";
 import { editPlan, PlanEdit, withBalances } from "../monte-carlo/plan.ts";
-import { MonteCarloReport as MonteCarloQuery } from "../queries/MonteCarloReport.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { MonteCarloSettings } from "../settings.ts";
 import { AboutPanel, DepletionPanel, OutcomePanel } from "./monte-carlo/outcome-panels.ts";
@@ -132,4 +130,4 @@ export const MonteCarloPage = reportPage({
   title: monteCarloSpec.title,
   type: "monte-carlo",
   report: (h, placed) => MonteCarloReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, MonteCarloQuery.layer)));
+});

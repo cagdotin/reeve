@@ -9,9 +9,7 @@ import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { TableToolbar } from "#components/table";
 import { notifyFailure } from "#toasts/services/Notify";
-import { MakeTransfer } from "../services/MakeTransfer.ts";
-import { MergeTransactions } from "../services/MergeTransactions.ts";
-import { UpdateTransactions } from "../services/UpdateTransactions.ts";
+import { MakeTransfer, MergeTransactions, UpdateTransactions } from "#api/operations";
 
 const PairSchema = Schema.Struct({ first: Schema.String, second: Schema.String });
 

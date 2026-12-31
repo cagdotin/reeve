@@ -7,7 +7,7 @@ import { Locator } from "effect/ui/testing";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
-import { ApplyReceipt } from "../services/ApplyReceipt.ts";
+import { ApplyReceipt } from "#api/operations";
 import { SplitPreview } from "./SplitPreview.ts";
 
 const payment = {

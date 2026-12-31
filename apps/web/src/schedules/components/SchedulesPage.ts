@@ -14,7 +14,14 @@ import { inBook } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { ListCategories } from "#categories/queries/ListCategories";
+import {
+  CompleteSchedule,
+  FindSchedules,
+  PostSchedule,
+  RestoreSchedule,
+  ScheduleActivity as ScheduleActivityQuery,
+  SkipScheduleDate,
+} from "#api/operations";
 import { AttentionAlerts } from "#components/attention";
 import { facetCount, FacetValueSchema, sameFilters, withFacet } from "#components/facet-values";
 import { Facets } from "#components/Facets";
@@ -30,9 +37,6 @@ import { draftOf } from "../draft.ts";
 import { openedFields } from "../form.ts";
 import type { ScheduleDraft } from "../form.ts";
 import { DismissedKeys } from "../queries/DismissedKeys.ts";
-import { FindSchedules } from "../queries/FindSchedules.ts";
-import { PreviewRecurrence } from "../queries/PreviewRecurrence.ts";
-import { ScheduleActivity as ScheduleActivityQuery } from "../queries/ScheduleActivity.ts";
 import { schedulePane, ScheduleRequestSchema } from "../request.ts";
 import { RowActionSchema } from "../row-actions.ts";
 import {
@@ -49,15 +53,8 @@ import {
   ScheduleSortKeySchema,
   sortSchedules,
 } from "../schedules.ts";
-import { CompleteSchedule } from "../services/CompleteSchedule.ts";
-import { CreateSchedule } from "../services/CreateSchedule.ts";
-import { DeleteSchedule as DeleteScheduleCommand } from "../services/DeleteSchedule.ts";
 import { Dismissed } from "../services/Dismissed.ts";
-import { PostSchedule } from "../services/PostSchedule.ts";
-import { RestoreSchedule } from "../services/RestoreSchedule.ts";
 import { SaveDismissed } from "../services/SaveDismissed.ts";
-import { SkipScheduleDate } from "../services/SkipScheduleDate.ts";
-import { UpdateSchedule } from "../services/UpdateSchedule.ts";
 import { DeleteSchedule } from "./DeleteSchedule.ts";
 import { FoundDialog } from "./found-dialog.ts";
 import { ScheduleEditor } from "./ScheduleEditor.ts";
@@ -360,20 +357,8 @@ export const SchedulesPageNoDeps = SchedulesPageDefinition.make({
   },
 });
 
-const schedulesLayer = Layer.mergeAll(
-  CompleteSchedule.layer,
-  CreateSchedule.layer,
-  DeleteScheduleCommand.layer,
-  DismissedKeys.layer,
-  FindSchedules.layer,
-  ListCategories.layer,
-  PostSchedule.layer,
-  PreviewRecurrence.layer,
-  RestoreSchedule.layer,
-  SaveDismissed.layer,
-  ScheduleActivityQuery.layer,
-  SkipScheduleDate.layer,
-  UpdateSchedule.layer,
-).pipe(Layer.provide(Dismissed.layerBrowser));
+const schedulesLayer = Layer.mergeAll(DismissedKeys.layer, SaveDismissed.layer).pipe(
+  Layer.provide(Dismissed.layerBrowser),
+);
 
 export const SchedulesPage = SchedulesPageNoDeps.pipe(Component.provide(schedulesLayer));

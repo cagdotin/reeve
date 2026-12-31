@@ -9,7 +9,7 @@ import { book, pane, ruleActivity } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
 import { draftForPayee } from "../draft.ts";
 import { rulePane, RuleRequestSchema } from "../request.ts";
-import { RulesPageMessage, RulesPageNoDeps } from "./RulesPage.ts";
+import { RulesPageMessage, RulesPage } from "./RulesPage.ts";
 
 const totals = { active: 0, transactions: 0, covered: 0, uncategorized: 0 };
 
@@ -22,7 +22,7 @@ const overview = {
   uncategorizedPayees: 0,
 };
 
-const page = Story.make(RulesPageNoDeps, {
+const page = Story.make(RulesPage, {
   route: AppRoute.Rules({ search: { payee: ["grocer"] } }),
 }).pipe(
   Effect.map((story) =>

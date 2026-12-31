@@ -4,25 +4,16 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Switch } from "@reeve/ui/switch";
-import { BankStatus } from "#accounts/queries/BankStatus";
+import { BankStatus, UpdateBook } from "#api/operations";
 import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { UpdateBook } from "#books/services/UpdateBook";
 import { Group, Groups, Row } from "#settings/components/layout";
 import { QueryBody } from "#shell/components/Page";
 import { notifyFailure } from "#toasts/services/Notify";
 import { choosing, LinkStepSchema } from "../linking.ts";
-import { DismissedImports } from "../queries/DismissedImports.ts";
 import { ListBanks } from "../queries/ListBanks.ts";
-import { BeginBankLink } from "../services/BeginBankLink.ts";
-import { CompleteBankLink } from "../services/CompleteBankLink.ts";
 import { LinkAccounts } from "../services/LinkAccounts.ts";
-import { RemoveBankConnection } from "../services/RemoveBankConnection.ts";
-import { RemoveBankCredentials } from "../services/RemoveBankCredentials.ts";
-import { RestoreDismissedImports } from "../services/RestoreDismissedImports.ts";
-import { SetBankCredentials } from "../services/SetBankCredentials.ts";
-import { UnlinkBankAccount } from "../services/UnlinkBankAccount.ts";
 import { ConsentRow } from "./ConsentRow.ts";
 import { KeySetup } from "./KeySetup.ts";
 import { LinkBankDialog } from "./LinkBankDialog.ts";
@@ -132,17 +123,6 @@ const BankSettingsNoDeps = BankSettingsDefinition.make({
     ),
 });
 
-const banksLayer = Layer.mergeAll(
-  BeginBankLink.layer,
-  CompleteBankLink.layer,
-  DismissedImports.layer,
-  LinkAccounts.layer,
-  ListBanks.layer,
-  RemoveBankConnection.layer,
-  RemoveBankCredentials.layer,
-  RestoreDismissedImports.layer,
-  SetBankCredentials.layer,
-  UnlinkBankAccount.layer,
-);
+const banksLayer = Layer.mergeAll(LinkAccounts.layer, ListBanks.layer);
 
 export const BankSettings = BankSettingsNoDeps.pipe(Component.provide(banksLayer));

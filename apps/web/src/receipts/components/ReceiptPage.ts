@@ -2,7 +2,7 @@ import type { CategoryGroup } from "@reeve/contract";
 import type { Receipt, ReceiptStatus } from "@reeve/contract/catalog";
 import { receiptStage } from "@reeve/contract/receipts";
 import type { ReceiptStage } from "@reeve/contract/receipts";
-import { Layer, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
@@ -14,36 +14,13 @@ import { Menu } from "@reeve/ui/menu";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
-import { ListCategories } from "#categories/queries/ListCategories";
+import { GetReceipt, ListCategories, ListItemCategories } from "#api/operations";
 import { goToRoute } from "#navigation";
-import { ListPayees } from "#payees/queries/ListPayees";
-import { ListItemCategories } from "#products/queries/ListItemCategories";
-import { ListProducts } from "#products/queries/ListProducts";
-import { SuggestProducts } from "#products/queries/SuggestProducts";
-import { AssignProduct } from "#products/services/AssignProduct";
-import { CreateProduct } from "#products/services/CreateProduct";
-import { RejectAlias } from "#products/services/RejectAlias";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { receiptTarget } from "../deletion.ts";
 import { liveStatus, nextStep, STEPS } from "../progress.ts";
-import { GetReceipt } from "../queries/GetReceipt.ts";
-import { SplitPreview as SplitPreviewQuery } from "../queries/SplitPreview.ts";
-import { SuggestMatches } from "../queries/SuggestMatches.ts";
-import { AddAdjustment } from "../services/AddAdjustment.ts";
-import { AddLines } from "../services/AddLines.ts";
-import { ApplyReceipt } from "../services/ApplyReceipt.ts";
 import { AttachPhotos } from "../services/AttachPhotos.ts";
-import { DeleteAdjustment } from "../services/DeleteAdjustment.ts";
-import { DeleteLines } from "../services/DeleteLines.ts";
-import { DeletePhoto } from "../services/DeletePhoto.ts";
-import { DeleteReceipt } from "../services/DeleteReceipt.ts";
-import { LinkPayment } from "../services/LinkPayment.ts";
-import { ReorderLines } from "../services/ReorderLines.ts";
-import { UnlinkPayment } from "../services/UnlinkPayment.ts";
-import { UpdateAdjustment } from "../services/UpdateAdjustment.ts";
-import { UpdateLine } from "../services/UpdateLine.ts";
-import { UpdateReceipt } from "../services/UpdateReceipt.ts";
 import { CategoriesStep } from "./CategoriesStep.ts";
 import { DeleteReceiptDialog } from "./DeleteReceipt.ts";
 import { Lines } from "./Lines.ts";
@@ -391,32 +368,4 @@ export const ReceiptPageNoDeps = ReceiptPageDefinition.make({
   },
 });
 
-const receiptLayer = Layer.mergeAll(
-  AddAdjustment.layer,
-  AddLines.layer,
-  ApplyReceipt.layer,
-  AssignProduct.layer,
-  AttachPhotos.layer,
-  CreateProduct.layer,
-  DeleteAdjustment.layer,
-  DeleteLines.layer,
-  DeletePhoto.layer,
-  DeleteReceipt.layer,
-  GetReceipt.layer,
-  LinkPayment.layer,
-  ListCategories.layer,
-  ListItemCategories.layer,
-  ListPayees.layer,
-  ListProducts.layer,
-  RejectAlias.layer,
-  ReorderLines.layer,
-  SplitPreviewQuery.layer,
-  SuggestMatches.layer,
-  SuggestProducts.layer,
-  UnlinkPayment.layer,
-  UpdateAdjustment.layer,
-  UpdateLine.layer,
-  UpdateReceipt.layer,
-);
-
-export const ReceiptPage = ReceiptPageNoDeps.pipe(Component.provide(receiptLayer));
+export const ReceiptPage = ReceiptPageNoDeps.pipe(Component.provide(AttachPhotos.layer));

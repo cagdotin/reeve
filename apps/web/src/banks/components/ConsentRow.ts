@@ -10,8 +10,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
 import { consentLabel, currentMillis, hasUnlinked, isRenewable } from "../consent.ts";
 import { approving, LinkStepSchema, mapping } from "../linking.ts";
-import { BeginBankLink } from "../services/BeginBankLink.ts";
-import { RemoveBankConnection } from "../services/RemoveBankConnection.ts";
+import { BeginBankLink, RemoveBankConnection } from "#api/operations";
 
 const ConsentRowMessage = UiSchema.TaggedEnum({
   ClickedLink: {},

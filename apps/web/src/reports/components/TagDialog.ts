@@ -11,8 +11,7 @@ import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
-import { CreateTag } from "../services/CreateTag.ts";
-import { UpdateTag } from "../services/UpdateTag.ts";
+import { CreateTag, UpdateTag } from "#api/operations";
 import { newTag, NO_COLOR, SWATCHES, tagChange, tagDraftOf, tagName } from "../tags.ts";
 
 const TagDialogMessage = UiSchema.TaggedEnum({

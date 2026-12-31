@@ -20,11 +20,13 @@ import { describeFailure, FailureSchema } from "#api/failure";
 import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
-import { ListProducts } from "../queries/ListProducts.ts";
-import { SuggestProducts } from "../queries/SuggestProducts.ts";
-import { AssignProduct } from "../services/AssignProduct.ts";
-import { CreateProduct } from "../services/CreateProduct.ts";
-import { RejectAlias } from "../services/RejectAlias.ts";
+import {
+  AssignProduct,
+  CreateProduct,
+  ListProducts,
+  RejectAlias,
+  SuggestProducts,
+} from "#api/operations";
 
 const SUGGESTED = 6;
 

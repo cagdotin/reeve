@@ -5,8 +5,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { book, pane, payee, payeeActivity } from "#testing/fixtures";
-import { MergePayees } from "../services/MergePayees.ts";
-import { UpdatePayee } from "../services/UpdatePayee.ts";
+import { MergePayees, UpdatePayee } from "#api/operations";
 import { PayeeEditor } from "./PayeeEditor.ts";
 
 const everyone = [payee("Bila"), payee("Billa")];

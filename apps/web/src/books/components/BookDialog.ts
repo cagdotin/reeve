@@ -8,7 +8,7 @@ import { LabeledField } from "@reeve/ui/field";
 import { ChoiceSelect } from "@reeve/ui/select";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { notifyFailure } from "#toasts/services/Notify";
-import { CreateBook } from "../services/CreateBook.ts";
+import { CreateBook } from "#api/operations";
 import { SwitchBook } from "../services/SwitchBook.ts";
 
 const TYPES = [

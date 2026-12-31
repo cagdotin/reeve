@@ -1,6 +1,6 @@
 import type { SpendingReport as SpendingData } from "@reeve/contract/catalog";
 import { addMonths, currentMonth } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -11,10 +11,10 @@ import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { ListCategories } from "#categories/queries/ListCategories";
+import { ListCategories, SpendingReport as SpendingQuery } from "#api/operations";
 import { monthLabel } from "#components/months";
+import { InspectDeletion } from "#register/services/InspectDeletion";
 import { Pane } from "#pane/components/Pane";
-import { recordEditorLayer } from "#register/layers";
 import { categoryChoices } from "#rules/choices";
 import { QueryBody } from "#shell/components/Page";
 import { earliestMonth, earliestQuery } from "../earliest.ts";
@@ -24,9 +24,6 @@ import { explore } from "../explore.ts";
 import { monthChoices } from "../frames.ts";
 import { spendingInput } from "../inputs.ts";
 import { shortMonth } from "../labels.ts";
-import { SpendingReport as SpendingQuery } from "../queries/SpendingReport.ts";
-import { SpendingTransactions } from "../queries/SpendingTransactions.ts";
-import { reportLayer } from "../report-layer.ts";
 import { reportPage } from "../report-page.ts";
 import { SpendingFigureSchema, spendingPane, SpendingRequestSchema } from "../request.ts";
 import { SpendingSettings } from "../settings.ts";
@@ -283,8 +280,4 @@ export const SpendingPage = reportPage({
   title: spendingSpec.title,
   type: "spending",
   report: (h, placed) => SpendingReport(h, placed),
-}).pipe(
-  Component.provide(
-    Layer.mergeAll(reportLayer, recordEditorLayer, SpendingQuery.layer, SpendingTransactions.layer),
-  ),
-);
+}).pipe(Component.provide(InspectDeletion.layer));

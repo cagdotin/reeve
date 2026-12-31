@@ -6,9 +6,9 @@ import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { FillSlot } from "#shell/services/FrameSlots";
 import { book } from "#testing/fixtures";
-import { ItemSpendingPageNoDeps } from "./ItemSpendingPage.ts";
+import { ItemSpendingPage } from "./ItemSpendingPage.ts";
 
-const page = HtmlScene.make(ItemSpendingPageNoDeps, { route: AppRoute.ReportItems() }).pipe(
+const page = HtmlScene.make(ItemSpendingPage, { route: AppRoute.ReportItems() }).pipe(
   Effect.map((scene) =>
     scene
       .shared(OpenBook, book)

@@ -9,8 +9,7 @@ import { FacetValueSchema } from "#components/facet-values";
 import { rangeStart } from "#components/insights";
 import { AppRoute } from "#routes";
 import { PRODUCT_SORTS, PRODUCT_VIEWS } from "../products.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ProductActivity } from "../queries/ProductActivity.ts";
+import { ListItemCategories, ProductActivity } from "#api/operations";
 import { ProductRequestSchema } from "../request.ts";
 
 const CompareSchema = Schema.Literals(["average", "previous"]);

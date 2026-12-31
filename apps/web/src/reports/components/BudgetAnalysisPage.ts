@@ -1,7 +1,7 @@
 import { currentMonth } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
@@ -18,8 +18,7 @@ import { explore } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { budgetAnalysisInput } from "../inputs.ts";
 import { longMonth, rangeLabel } from "../labels.ts";
-import { BudgetAnalysisReport as BudgetAnalysisQuery } from "../queries/BudgetAnalysisReport.ts";
-import { reportLayer } from "../report-layer.ts";
+import { BudgetAnalysisReport as BudgetAnalysisQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { DownloadCsv } from "../services/DownloadCsv.ts";
 import { BudgetAnalysisSettings } from "../settings.ts";
@@ -236,4 +235,4 @@ export const BudgetAnalysisPage = reportPage({
   type: "budget-analysis",
   actions: (h) => ExportButton(h, true),
   report: (h, placed) => BudgetAnalysisReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, BudgetAnalysisQuery.layer)));
+});

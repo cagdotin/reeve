@@ -1,5 +1,5 @@
 import { Tag } from "@reeve/contract/catalog";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Badge } from "@reeve/ui/badge";
@@ -16,11 +16,7 @@ import { TableEmpty } from "#components/table";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { notifyFailure } from "#toasts/services/Notify";
-import { ListTags } from "../queries/ListTags.ts";
-import { CreateTag } from "../services/CreateTag.ts";
-import { DeleteTags } from "../services/DeleteTags.ts";
-import { DiscoverTags } from "../services/DiscoverTags.ts";
-import { UpdateTag } from "../services/UpdateTag.ts";
+import { DeleteTags, DiscoverTags, ListTags } from "#api/operations";
 import { matchingTags } from "../tags.ts";
 import { ReportSelector } from "./ReportSelector.ts";
 import { TagChip, TagDialog } from "./TagDialog.ts";
@@ -40,7 +36,7 @@ const TagsMessage = UiSchema.TaggedEnum({
 const failed = (problem: { readonly message: string }) =>
   TagsMessage.FailedWrite(describeFailure(problem));
 
-export const TagsPageNoDeps = Html.component({
+export const TagsPage = Html.component({
   name: "TagsPage",
   props: Schema.Struct({ route: AppRoute.subset(["ReportTags"]) }),
   model: Schema.Struct({
@@ -173,15 +169,3 @@ export const TagsPageNoDeps = Html.component({
     });
   },
 });
-
-export const TagsPage = TagsPageNoDeps.pipe(
-  Component.provide(
-    Layer.mergeAll(
-      CreateTag.layer,
-      DeleteTags.layer,
-      DiscoverTags.layer,
-      ListTags.layer,
-      UpdateTag.layer,
-    ),
-  ),
-);

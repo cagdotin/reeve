@@ -8,7 +8,7 @@ import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { PageAlert } from "#shell/components/PageAlert";
-import { SuggestAccountRules } from "../queries/SuggestAccountRules.ts";
+import { SuggestAccountRules } from "#api/operations";
 import { SuggestedAccount } from "./SuggestedAccount.ts";
 
 const AccountSuggestionsMessage = UiSchema.TaggedEnum({ ClickedReview: {}, Closed: {} });

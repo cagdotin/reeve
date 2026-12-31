@@ -14,7 +14,7 @@ import { PaneFrame } from "#pane/components/PaneFrame";
 import { AppRoute } from "#routes";
 import { counterpartText, SignedMoney } from "../matched-row.ts";
 import { namesOf } from "../names.ts";
-import { PreviewRule } from "../queries/PreviewRule.ts";
+import { PreviewRule } from "#api/operations";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { registerSearchFor } from "../rules.ts";
 import { reachText, ruleSentence } from "../sentence.ts";

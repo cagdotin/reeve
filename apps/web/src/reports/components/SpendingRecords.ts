@@ -13,7 +13,7 @@ import { RecordEditor } from "#register/components/RecordEditor";
 import { AppRoute } from "#routes";
 import { QueryBody } from "#shell/components/Page";
 import { HeldConditions } from "../conditions.ts";
-import { SpendingTransactions } from "../queries/SpendingTransactions.ts";
+import { SpendingTransactions } from "#api/operations";
 import { spendingPane, SpendingRequestSchema } from "../request.ts";
 import { Amount } from "./report-parts.ts";
 

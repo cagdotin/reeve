@@ -10,7 +10,7 @@ import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { notifyFailure } from "#toasts/services/Notify";
-import { UnlinkBankAccount } from "../services/UnlinkBankAccount.ts";
+import { UnlinkBankAccount } from "#api/operations";
 import { LeftOutDialog } from "./LeftOutDialog.ts";
 
 const LinkRowMessage = UiSchema.TaggedEnum({

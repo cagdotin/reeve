@@ -6,12 +6,15 @@ import { FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { PURCHASE_SORTS } from "../prices.ts";
-import { CheapestStores } from "../queries/CheapestStores.ts";
-import { GetProduct } from "../queries/GetProduct.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ALL_PRODUCTS, ListProducts } from "../queries/ListProducts.ts";
-import { PriceHistory } from "../queries/PriceHistory.ts";
-import { ProductSummary } from "../queries/ProductSummary.ts";
+import { ALL_PRODUCTS } from "../products.ts";
+import {
+  CheapestStores,
+  GetProduct,
+  ListItemCategories,
+  ListProducts,
+  PriceHistory,
+  ProductSummary,
+} from "#api/operations";
 
 const SortKeySchema = Schema.Literals(PURCHASE_SORTS);
 

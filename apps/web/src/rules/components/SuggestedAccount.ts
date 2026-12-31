@@ -8,8 +8,7 @@ import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
 import { notifyFailure } from "#toasts/services/Notify";
-import { AcceptAccountSuggestion } from "../services/AcceptAccountSuggestion.ts";
-import { DismissAccountSuggestion } from "../services/DismissAccountSuggestion.ts";
+import { AcceptAccountSuggestion, DismissAccountSuggestion } from "#api/operations";
 
 const SuggestedAccountMessage = UiSchema.TaggedEnum({
   ClickedDismiss: {},

@@ -6,7 +6,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { FlowBar } from "#figures/components/figure-records";
-import { ListScheduledTransactions } from "#schedules/queries/ListScheduledTransactions";
+import { ListScheduledTransactions } from "#api/operations";
 import { UPCOMING_DAYS } from "../widget-specs.ts";
 import { dueWithin, LISTED, nothingDue } from "../worklists.ts";
 import { RetryMessage } from "./retrying.ts";

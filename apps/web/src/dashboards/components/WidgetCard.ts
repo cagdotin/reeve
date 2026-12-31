@@ -9,17 +9,14 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Ellipsis } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import { CopyWidget, ListAccounts, ListSavedReports, RemoveWidget } from "#api/operations";
 import { inBook } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
-import { ListSavedReports } from "#reports/queries/ListSavedReports";
 import { scopeLabel } from "#reports/scope";
 import { notifyFailure } from "#toasts/services/Notify";
 import { ArrangementSchema, directionOf, DirectionSchema } from "../arranging.ts";
-import { CopyWidget } from "../services/CopyWidget.ts";
-import { RemoveWidget } from "../services/RemoveWidget.ts";
 import { localSettings } from "../widget-draft.ts";
 import {
   isSavedReport,

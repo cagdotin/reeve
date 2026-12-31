@@ -25,7 +25,14 @@ import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { PaneActions, PaneSection } from "#pane/form";
 import { AppRoute } from "#routes";
-import { ListSchedules } from "#schedules/queries/ListSchedules";
+import {
+  ApplyRules,
+  CreateRule,
+  ListRules,
+  ListSchedules,
+  PreviewRule,
+  UpdateRule,
+} from "#api/operations";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
 import { choicesOf } from "../choices.ts";
 import { RuleDraftSchema, scheduleConditions } from "../draft.ts";
@@ -41,14 +48,9 @@ import {
 } from "../editing.ts";
 import { newAction, newCondition, STAGES } from "../model.ts";
 import { namesOf } from "../names.ts";
-import { ListRules } from "../queries/ListRules.ts";
-import { PreviewRule } from "../queries/PreviewRule.ts";
 import { recordQueries, recordsOf } from "../record-queries.ts";
 import { ruleWithConditions } from "../rules.ts";
 import { reachText } from "../sentence.ts";
-import { ApplyRules } from "../services/ApplyRules.ts";
-import { CreateRule } from "../services/CreateRule.ts";
-import { UpdateRule } from "../services/UpdateRule.ts";
 import { ActionRow, ConditionRow } from "./editor-rows.ts";
 import { MatchPreview, PREVIEWED } from "./match-preview.ts";
 

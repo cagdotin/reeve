@@ -8,9 +8,8 @@ import { writeTo } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { notifyFailure } from "#toasts/services/Notify";
 import { DeletionSchema, deletionTitle, deletionWords, needsConfirming } from "../deletion.ts";
-import { DeleteTransactions } from "../services/DeleteTransactions.ts";
+import { DeleteTransactions, MergeTransactions } from "#api/operations";
 import { InspectDeletion } from "../services/InspectDeletion.ts";
-import { MergeTransactions } from "../services/MergeTransactions.ts";
 
 export const DeletionPromptMessage = UiSchema.TaggedEnum({
   InspectedDeletion: { deletion: DeletionSchema },

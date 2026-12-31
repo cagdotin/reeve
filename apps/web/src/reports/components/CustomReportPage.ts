@@ -3,9 +3,9 @@ import { NotFound } from "@reeve/contract";
 import type { CustomReportResult, SavedReportInfo } from "@reeve/contract/catalog";
 import { SavedReport } from "@reeve/contract/catalog";
 import { monthOf } from "@reeve/contract/rules";
-import { Layer, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
@@ -19,7 +19,7 @@ import {
   ChevronDown,
   Table,
 } from "@reeve/ui/icons";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import { GetSavedReport, ListAccounts, RunCustomReport } from "#api/operations";
 import { inBook, writeTo } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { Page, QueryBody } from "#shell/components/Page";
@@ -43,10 +43,6 @@ import type { CustomChangeMeta, CustomMeta } from "../custom-options.ts";
 import { exploredSearch } from "../exploration.ts";
 import { changeCustomSearch, CustomRoute } from "../explore-custom.ts";
 import { rangeLabel } from "../labels.ts";
-import { GetSavedReport } from "../queries/GetSavedReport.ts";
-import { RunCustomReport } from "../queries/RunCustomReport.ts";
-import { reportLayer } from "../report-layer.ts";
-import { DeleteCustomReport } from "../services/DeleteCustomReport.ts";
 import { CustomOptions } from "./CustomOptions.ts";
 import { FilterButton, Filters } from "./filter-controls.ts";
 import { CustomGraph } from "./graphs/CustomGraph.ts";
@@ -241,7 +237,7 @@ const isNotFound = Schema.is(NotFound);
 const customOf = (info: SavedReportInfo): SavedReport | null =>
   "definition" in info && info.definition.type === "custom" ? info : null;
 
-export const CustomReportPageNoDeps = Html.component({
+export const CustomReportPage = Html.component({
   name: "CustomReportPage",
   props: Schema.Struct({ route: CustomRoute }),
   model: Schema.Null,
@@ -289,7 +285,3 @@ export const CustomReportPageNoDeps = Html.component({
     });
   },
 });
-
-export const CustomReportPage = CustomReportPageNoDeps.pipe(
-  Component.provide(Layer.merge(reportLayer, DeleteCustomReport.layer)),
-);

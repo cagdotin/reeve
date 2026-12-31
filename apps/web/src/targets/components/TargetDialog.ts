@@ -5,8 +5,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListSchedules } from "#schedules/queries/ListSchedules";
-import { GetCategoryTargets } from "../queries/GetCategoryTargets.ts";
+import { GetCategoryTargets, ListSchedules } from "#api/operations";
 import { TargetRequestSchema } from "../request.ts";
 import { TargetEditor } from "./TargetEditor.ts";
 

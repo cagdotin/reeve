@@ -4,22 +4,24 @@ import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import {
+  AccountActivity,
+  ListAccounts,
+  ListCategories,
+  ListPayees,
+  ListTransactions,
+  TransactionsWithReceipts,
+} from "#api/operations";
 import { UNCATEGORIZED } from "#accounts/scope";
 import { inBook } from "#api/book-data";
 import { FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { FacetValueSchema } from "#components/facet-values";
 import { Pane } from "#pane/components/Pane";
-import { ListPayees } from "#payees/queries/ListPayees";
 import { ReceiptSourceSchema } from "#receipts/source";
 import { AppRoute } from "#routes";
 import { Screen } from "#shell/components/Screen";
 import { NarrowingSchema } from "../checks.ts";
-import { AccountActivity } from "../queries/AccountActivity.ts";
-import { ListTransactions } from "../queries/ListTransactions.ts";
-import { TransactionsWithReceipts } from "../queries/TransactionsWithReceipts.ts";
 import { accountAt, filterFrom, registerInput, scopeOf } from "../search.ts";
 import { SelectionSchema } from "../selection.ts";
 

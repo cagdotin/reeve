@@ -1,5 +1,5 @@
-import { Layer, Schema } from "effect";
-import { Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
@@ -21,8 +21,7 @@ import {
 } from "../formula.ts";
 import type { FormulaQueries, FormulaQuery } from "../formula.ts";
 import { frameOf, liveFrame } from "../frames.ts";
-import { EvaluateFormula } from "../queries/EvaluateFormula.ts";
-import { reportLayer } from "../report-layer.ts";
+import { EvaluateFormula } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { FormulaSettings } from "../settings.ts";
 import { Filters } from "./filter-controls.ts";
@@ -197,4 +196,4 @@ export const FormulaPage = reportPage({
   title: formulaSpec.title,
   type: "formula",
   report: (h, placed) => FormulaReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, EvaluateFormula.layer)));
+});

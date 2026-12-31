@@ -10,7 +10,7 @@ import { book, discovered, pane, scheduleActivity } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
 import { draftOf } from "../draft.ts";
 import { schedulePane, ScheduleRequestSchema } from "../request.ts";
-import { PostSchedule } from "../services/PostSchedule.ts";
+import { PostSchedule } from "#api/operations";
 import { SaveDismissed } from "../services/SaveDismissed.ts";
 import { SchedulesPageMessage, SchedulesPageNoDeps } from "./SchedulesPage.ts";
 

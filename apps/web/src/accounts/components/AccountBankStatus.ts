@@ -14,7 +14,7 @@ import { AppRoute } from "#routes";
 import { PageAlert } from "#shell/components/PageAlert";
 import { bankProblem } from "../bank-problem.ts";
 import { bankDifference, lastFetched } from "../bank.ts";
-import { BankStatus } from "../queries/BankStatus.ts";
+import { BankStatus } from "#api/operations";
 import { FetchFromBank } from "../services/FetchFromBank.ts";
 
 const AccountBankStatusMessage = UiSchema.TaggedEnum({ ClickedFetch: {} });

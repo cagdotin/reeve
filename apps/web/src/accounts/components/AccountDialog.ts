@@ -14,7 +14,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { parseMoney } from "#books/format";
 import { Navigation } from "#navigation";
 import { notifyFailure } from "#toasts/services/Notify";
-import { CreateAccount } from "../services/CreateAccount.ts";
+import { CreateAccount } from "#api/operations";
 
 const TYPES = [
   { value: "asset", label: "Asset: checking, savings, cash, investments" },

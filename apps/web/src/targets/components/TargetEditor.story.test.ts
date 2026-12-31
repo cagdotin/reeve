@@ -9,8 +9,7 @@ import { Screen } from "#shell/components/Screen";
 import { book, category, categoryGroup } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
 import { withChoice } from "../draft.ts";
-import { ApplyCategoryTemplates } from "../services/ApplyCategoryTemplates.ts";
-import { SetCategoryTargets } from "../services/SetCategoryTargets.ts";
+import { ApplyCategoryTemplates, SetCategoryTargets } from "#api/operations";
 import { TargetEditor, TargetEditorEvents, TargetEditorMessage } from "./TargetEditor.ts";
 
 const food = category("food", "usual");

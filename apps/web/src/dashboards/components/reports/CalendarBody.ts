@@ -6,7 +6,7 @@ import { RefreshBook } from "#connection/services/RefreshBook";
 import { calendarInput } from "#reports/inputs";
 import { MonthGraph } from "#reports/components/graphs/CalendarGraph";
 import { CalendarSettings } from "#reports/settings";
-import { CalendarReport as CalendarReportQuery } from "#reports/queries/CalendarReport";
+import { CalendarReport as CalendarReportQuery } from "#api/operations";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps, scoped } from "./body.ts";

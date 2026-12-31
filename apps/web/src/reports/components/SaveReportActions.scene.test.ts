@@ -10,7 +10,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
-import { UpdateSavedReport } from "../services/UpdateSavedReport.ts";
+import { UpdateSavedReport } from "#api/operations";
 import { SaveReportActions } from "./SaveReportActions.ts";
 
 const definition = {

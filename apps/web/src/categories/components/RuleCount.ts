@@ -6,7 +6,7 @@ import { Icon } from "@reeve/ui/icon";
 import { WandSparkles } from "@reeve/ui/icons";
 import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListRules } from "#rules/queries/ListRules";
+import { ListRules } from "#api/operations";
 import { categoryRuleCount, groupRuleCount, rulesLine } from "../rule-counts.ts";
 
 export const RuleCount = Html.component({

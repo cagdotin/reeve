@@ -9,7 +9,7 @@ import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
 import { itemCategoryItems } from "#receipts/measures";
 import { notifyFailure } from "#toasts/services/Notify";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
+import { ListItemCategories } from "#api/operations";
 import { countOf, ProductRefsSchema } from "../request.ts";
 import { ChangeProducts } from "../services/ChangeProducts.ts";
 

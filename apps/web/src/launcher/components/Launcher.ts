@@ -9,23 +9,25 @@ import { ChevronRight, CornerDownLeft, History, Search } from "@reeve/ui/icons";
 import { Kbd, KbdGroup } from "@reeve/ui/kbd";
 import { RevealNearest } from "@reeve/ui/reveal";
 import { ScrollArea } from "@reeve/ui/scroll-area";
-import { ListAccounts } from "#accounts/queries/ListAccounts";
+import {
+  ListAccounts,
+  ListBooks,
+  ListDashboards,
+  ListSavedReports,
+  Redo,
+  Undo,
+} from "#api/operations";
 import { inBook } from "#api/book-data";
 import { describeFailure, FailureSchema } from "#api/failure";
 import { OpenBook } from "#books/components/OpenBook";
-import { ListBooks } from "#books/queries/ListBooks";
 import { SwitchBook } from "#books/services/SwitchBook";
 import { DOCS } from "#docs/doc-list";
 import { goTo } from "#navigation";
 import { SavePreference } from "#preferences/services/SavePreference";
-import { ListDashboards } from "#reports/queries/ListDashboards";
-import { ListSavedReports } from "#reports/queries/ListSavedReports";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
 import { Trail } from "#shell/components/Trail";
 import { Theme, ThemeMessage } from "#theme/components/Theme";
 import { notifyFailure } from "#toasts/services/Notify";
-import { Redo } from "#undo/services/Redo";
-import { Undo } from "#undo/services/Undo";
 import { launcherPages, topActions } from "../actions.ts";
 import type { LauncherSources } from "../actions.ts";
 import {

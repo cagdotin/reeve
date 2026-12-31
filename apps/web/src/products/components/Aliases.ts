@@ -14,9 +14,7 @@ import { describeFailure, FailureSchema } from "#api/failure";
 import { reported } from "#api/reported";
 import { OpenBook } from "#books/components/OpenBook";
 import { notifyFailure } from "#toasts/services/Notify";
-import { CreateAlias } from "../services/CreateAlias.ts";
-import { DeleteAlias } from "../services/DeleteAlias.ts";
-import { RejectAlias } from "../services/RejectAlias.ts";
+import { CreateAlias, DeleteAlias, RejectAlias } from "#api/operations";
 
 const ANY = "any";
 

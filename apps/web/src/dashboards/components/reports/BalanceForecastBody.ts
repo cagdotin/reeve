@@ -10,7 +10,7 @@ import { RefreshBook } from "#connection/services/RefreshBook";
 import { ForecastGraph, SeriesSummary } from "#reports/components/graphs/ForecastGraph";
 import { balanceForecastInput } from "#reports/inputs";
 import { rangeLabel } from "#reports/labels";
-import { BalanceForecastReport as BalanceForecastQuery } from "#reports/queries/BalanceForecastReport";
+import { BalanceForecastReport as BalanceForecastQuery } from "#api/operations";
 import { BalanceForecastSettings } from "#reports/settings";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";

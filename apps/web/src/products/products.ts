@@ -5,6 +5,8 @@ import { chosen } from "#components/facet-values";
 import type { FacetGroup, FacetValue } from "#components/facet-values";
 import type { Sort } from "#components/insights";
 
+export const ALL_PRODUCTS = 500;
+
 export const DEFAULT_MONTHS = 3;
 
 const RANKED = 5;

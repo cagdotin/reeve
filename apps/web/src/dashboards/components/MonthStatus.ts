@@ -10,7 +10,7 @@ import { ArrowDownRight, ArrowUpRight, Minus } from "@reeve/ui/icons";
 import { inBook } from "#api/book-data";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
-import { GetBudget } from "#budget/queries/GetBudget";
+import { GetBudget } from "#api/operations";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { AppRoute } from "#routes";
 import { monthInsight } from "../insight.ts";

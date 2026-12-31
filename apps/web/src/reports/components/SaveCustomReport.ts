@@ -17,9 +17,7 @@ import { AppRoute } from "#routes";
 import { notifyFailure } from "#toasts/services/Notify";
 import { CustomSettings } from "../custom-options.ts";
 import { changeCustomSearch, CustomRoute } from "../explore-custom.ts";
-import { SavedReportUsage } from "../queries/SavedReportUsage.ts";
-import { CreateSavedReport } from "../services/CreateSavedReport.ts";
-import { UpdateSavedReport } from "../services/UpdateSavedReport.ts";
+import { CreateSavedReport, SavedReportUsage, UpdateSavedReport } from "#api/operations";
 import { DeleteReportDialog } from "./DeleteReportDialog.ts";
 import { SavePrompt } from "./save-prompt.ts";
 

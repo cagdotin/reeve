@@ -9,8 +9,7 @@ import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
 import { approving, choosing, mapping } from "../linking.ts";
 import type { LinkStep } from "../linking.ts";
-import { BeginBankLink } from "../services/BeginBankLink.ts";
-import { CompleteBankLink } from "../services/CompleteBankLink.ts";
+import { BeginBankLink, CompleteBankLink } from "#api/operations";
 import { connection, link } from "../testing/fixtures.ts";
 import { LinkBankDialog, LinkBankDialogEvents } from "./LinkBankDialog.ts";
 

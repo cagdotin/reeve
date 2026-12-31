@@ -8,7 +8,7 @@ import { RefreshBook } from "#connection/services/RefreshBook";
 import { SankeyGraph } from "#reports/components/graphs/SankeyGraph";
 import { nodesThatFit, sankeyInput } from "#reports/inputs";
 import { rangeLabel } from "#reports/labels";
-import { SankeyReport as SankeyReportQuery } from "#reports/queries/SankeyReport";
+import { SankeyReport as SankeyReportQuery } from "#api/operations";
 import { SankeySettings } from "#reports/settings";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps } from "./body.ts";

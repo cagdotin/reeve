@@ -1,8 +1,8 @@
 import { MATCH_WINDOW } from "@reeve/contract/receipts";
 import { addDays } from "@reeve/contract/rules";
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
@@ -15,9 +15,7 @@ import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
 import { notifyFailure } from "#toasts/services/Notify";
-import { ListReceipts } from "../queries/ListReceipts.ts";
-import { CreateReceipt } from "../services/CreateReceipt.ts";
-import { LinkPayment } from "../services/LinkPayment.ts";
+import { LinkPayment, ListReceipts } from "#api/operations";
 import { ReceiptSourceSchema } from "../source.ts";
 import { NewReceiptDialog } from "./NewReceipt.ts";
 import { StatusBadges } from "./status-badges.ts";
@@ -33,7 +31,7 @@ const AttachReceiptMessage = UiSchema.TaggedEnum({
 
 export const AttachReceiptEvents = UiSchema.TaggedEnum({ Closed: {} });
 
-const AttachReceiptDialog = Html.component({
+export const AttachReceipt = Html.component({
   name: "AttachReceiptDialog",
   props: Schema.Struct({ source: ReceiptSourceSchema }),
   model: Schema.Struct({
@@ -141,7 +139,3 @@ const AttachReceiptDialog = Html.component({
     });
   },
 });
-
-export const AttachReceipt = AttachReceiptDialog.pipe(
-  Component.provide(Layer.mergeAll(CreateReceipt.layer, LinkPayment.layer, ListReceipts.layer)),
-);

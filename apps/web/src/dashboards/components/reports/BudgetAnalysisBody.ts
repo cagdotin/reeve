@@ -8,7 +8,7 @@ import { rangeLabel } from "#reports/labels";
 import { budgetAnalysisInput } from "#reports/inputs";
 import { BudgetAnalysisGraph } from "#reports/components/graphs/BudgetAnalysisGraph";
 import { BudgetAnalysisSettings } from "#reports/settings";
-import { BudgetAnalysisReport as BudgetAnalysisReportQuery } from "#reports/queries/BudgetAnalysisReport";
+import { BudgetAnalysisReport as BudgetAnalysisReportQuery } from "#api/operations";
 import { RetryMessage } from "../retrying.ts";
 import { WidgetResult } from "../widget-result.ts";
 import { bodyProps, CHART, Headline, PLAIN } from "./body.ts";

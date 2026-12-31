@@ -24,10 +24,9 @@ import { OpenBook } from "#books/components/OpenBook";
 import { money, parseMoney } from "#books/format";
 import { notifyFailure } from "#toasts/services/Notify";
 import { TransactionList } from "#register/components/transaction-list";
-import { ListTransactions } from "#register/queries/ListTransactions";
+import { ListTransactions, SetBudget } from "#api/operations";
 import { BudgetAskSchema } from "../ask.ts";
 import { balanceMoves, rollover } from "../menus.ts";
-import { SetBudget } from "../services/SetBudget.ts";
 import { BalancePill } from "./BalancePill.ts";
 
 const CategorySheetMessage = UiSchema.TaggedEnum({

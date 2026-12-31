@@ -6,7 +6,7 @@ import { SearchSelect } from "@reeve/ui/search-select";
 import { OpenBook } from "#books/components/OpenBook";
 import { goTo } from "#navigation";
 import { AppRoute } from "#routes";
-import { ListSavedReports } from "../queries/ListSavedReports.ts";
+import { ListSavedReports } from "#api/operations";
 import { reportAt, reportChoices } from "../report-choices.ts";
 
 const ReportSelectorMessage = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });

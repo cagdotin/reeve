@@ -7,7 +7,6 @@ import { Icon } from "@reeve/ui/icon";
 import { Archive, ArchiveRestore, ChartColumn, FolderTree, Merge, Plus } from "@reeve/ui/icons";
 import { describeFailure } from "#api/failure";
 import { reported } from "#api/reported";
-import { ListCategories } from "#categories/queries/ListCategories";
 import { facetCount, sameFilters } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { nextSort, toggled } from "#components/insights";
@@ -29,23 +28,9 @@ import {
   productTable,
 } from "../products.ts";
 import type { ProductTable, ProductView } from "../products.ts";
-import { ListAliases } from "../queries/ListAliases.ts";
-import { ListItemCategories } from "../queries/ListItemCategories.ts";
-import { ListProducts } from "../queries/ListProducts.ts";
-import { ListUnassignedLines } from "../queries/ListUnassignedLines.ts";
-import { ProductActivity } from "../queries/ProductActivity.ts";
-import { SuggestProducts } from "../queries/SuggestProducts.ts";
 import { ProductRequestSchema, refOf } from "../request.ts";
-import { AssignProduct } from "../services/AssignProduct.ts";
-import { CreateItemCategory } from "../services/CreateItemCategory.ts";
-import { CreateProduct } from "../services/CreateProduct.ts";
-import { DeleteItemCategory } from "../services/DeleteItemCategory.ts";
-import { MergeProducts } from "../services/MergeProducts.ts";
-import { MoveItemCategory } from "../services/MoveItemCategory.ts";
 import { ChangeProducts } from "../services/ChangeProducts.ts";
 import { DeleteProducts } from "../services/DeleteProducts.ts";
-import { RejectAlias } from "../services/RejectAlias.ts";
-import { UpdateItemCategory } from "../services/UpdateItemCategory.ts";
 import { ProductDialogs } from "./ProductDialogs.ts";
 import { ProductInsights } from "./product-insights.ts";
 import { ProductsPageDefinition, ProductsPageMessage } from "./products-page.ts";
@@ -349,24 +334,6 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
   },
 });
 
-const productsLayer = Layer.mergeAll(
-  AssignProduct.layer,
-  ChangeProducts.layer,
-  CreateItemCategory.layer,
-  CreateProduct.layer,
-  DeleteItemCategory.layer,
-  DeleteProducts.layer,
-  ListAliases.layer,
-  ListCategories.layer,
-  ListItemCategories.layer,
-  ListProducts.layer,
-  ListUnassignedLines.layer,
-  MergeProducts.layer,
-  MoveItemCategory.layer,
-  ProductActivity.layer,
-  RejectAlias.layer,
-  SuggestProducts.layer,
-  UpdateItemCategory.layer,
-);
+const productsLayer = Layer.mergeAll(ChangeProducts.layer, DeleteProducts.layer);
 
 export const ProductsPage = ProductsPageNoDeps.pipe(Component.provide(productsLayer));

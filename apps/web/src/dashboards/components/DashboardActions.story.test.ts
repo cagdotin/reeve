@@ -5,9 +5,7 @@ import { Story } from "effect/ui/testing";
 import { OpenBook } from "#books/components/OpenBook";
 import { Navigation } from "#navigation";
 import { book, dashboard, widget } from "#testing/fixtures";
-import { DeleteDashboard } from "../services/DeleteDashboard.ts";
-import { DuplicateDashboard } from "../services/DuplicateDashboard.ts";
-import { ReorderDashboards } from "../services/ReorderDashboards.ts";
+import { DeleteDashboard, DuplicateDashboard, ReorderDashboards } from "#api/operations";
 import { DashboardActions, DashboardActionsMessage } from "./DashboardActions.ts";
 
 const bills = dashboard("Bills", { widgets: [widget("home-insight")] });

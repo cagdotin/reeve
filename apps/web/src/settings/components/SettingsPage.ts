@@ -2,9 +2,6 @@ import { Layer, Schema } from "effect";
 import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { BankSettings } from "#banks/components/BankSettings";
-import { DeleteBook } from "#books/services/DeleteBook";
-import { SetDefaultBook } from "#books/services/SetDefaultBook";
-import { UpdateBook } from "#books/services/UpdateBook";
 import { CopyText } from "#components/services/CopyText";
 import { AppRoute } from "#routes";
 import { Page } from "#shell/components/Page";
@@ -20,13 +17,7 @@ import { SectionHead } from "./SectionHead.ts";
 
 const TABS = DESTINATIONS.find(({ id }) => id === "settings")?.tabs ?? [];
 
-const settingsLayer = Layer.mergeAll(
-  CopyText.layerBrowser,
-  DeleteBook.layer,
-  ServerAddress.layer,
-  SetDefaultBook.layer,
-  UpdateBook.layer,
-);
+const settingsLayer = Layer.mergeAll(CopyText.layerBrowser, ServerAddress.layer);
 
 const SettingsPageNoDeps = Html.component({
   name: "SettingsPage",

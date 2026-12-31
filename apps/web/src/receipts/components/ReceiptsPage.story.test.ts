@@ -8,11 +8,11 @@ import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
-import { AutoMatch } from "../services/AutoMatch.ts";
+import { AutoMatch } from "#api/operations";
 import { ReceiptsPageMessage } from "./receipts-page.ts";
-import { ReceiptsPageNoDeps } from "./ReceiptsPage.ts";
+import { ReceiptsPage } from "./ReceiptsPage.ts";
 
-const opened = Story.make(ReceiptsPageNoDeps, { route: AppRoute.Receipts() }).pipe(
+const opened = Story.make(ReceiptsPage, { route: AppRoute.Receipts() }).pipe(
   Effect.map((story) =>
     story.shared(OpenBook, book).keepPending("overview").keepPending("receipts"),
   ),

@@ -1,6 +1,6 @@
-import { Layer, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { OutlineToggles } from "@reeve/ui/outline-toggles";
 import { ChoiceSelect } from "@reeve/ui/select";
@@ -13,8 +13,7 @@ import { explore } from "../explore.ts";
 import { frameOf, liveFrame } from "../frames.ts";
 import { netWorthInput } from "../inputs.ts";
 import { intervalLabel, rangeLabel } from "../labels.ts";
-import { NetWorthReport as NetWorthQuery } from "../queries/NetWorthReport.ts";
-import { reportLayer } from "../report-layer.ts";
+import { NetWorthReport as NetWorthQuery } from "#api/operations";
 import { reportPage } from "../report-page.ts";
 import { NetWorthSettings } from "../settings.ts";
 import type { NetWorthMeta } from "../settings.ts";
@@ -159,4 +158,4 @@ export const NetWorthPage = reportPage({
   title: netWorthSpec.title,
   type: "net-worth",
   report: (h, placed) => NetWorthReport(h, placed),
-}).pipe(Component.provide(Layer.merge(reportLayer, NetWorthQuery.layer)));
+});

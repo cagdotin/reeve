@@ -7,7 +7,7 @@ import { Icon } from "@reeve/ui/icon";
 import { ChevronsUpDown, Plus, Settings } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { AppMark } from "#shell/components/AppMark";
-import { ListBooks } from "../queries/ListBooks.ts";
+import { ListBooks } from "#api/operations";
 import { SwitchBook } from "../services/SwitchBook.ts";
 import { BookDialog } from "./BookDialog.ts";
 import { OpenBook } from "./OpenBook.ts";

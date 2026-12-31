@@ -18,8 +18,8 @@ import { CellInput } from "#components/CellInput";
 import { UnitSelect } from "#receipts/components/line-selects";
 import { itemCategoryItems, parseQuantity, textOrNull } from "#receipts/measures";
 import { notifyFailure } from "#toasts/services/Notify";
-import { ALL_PRODUCTS, ListProducts } from "../queries/ListProducts.ts";
-import { UpdateProduct } from "../services/UpdateProduct.ts";
+import { ALL_PRODUCTS } from "../products.ts";
+import { ListProducts, UpdateProduct } from "#api/operations";
 import { withKinds } from "../tree.ts";
 import { UNIT_ITEMS } from "./NewProduct.ts";
 

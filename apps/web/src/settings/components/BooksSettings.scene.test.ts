@@ -4,7 +4,7 @@ import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { ReturnFocus } from "@reeve/ui/return-focus";
 import { OpenBook } from "#books/components/OpenBook";
-import { DeleteBook } from "#books/services/DeleteBook";
+import { DeleteBook } from "#api/operations";
 import { SwitchBook } from "#books/services/SwitchBook";
 import { book } from "#testing/fixtures";
 import { BooksSettings } from "./BooksSettings.ts";

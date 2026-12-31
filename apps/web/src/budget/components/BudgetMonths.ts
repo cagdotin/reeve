@@ -24,7 +24,7 @@ import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { PageAlert } from "#shell/components/PageAlert";
 import { Screen } from "#shell/components/Screen";
 import { TargetDialog } from "#targets/components/TargetDialog";
-import { ListTargets } from "#targets/queries/ListTargets";
+import { GetBudget, ListTargets } from "#api/operations";
 import { TargetRequestSchema } from "#targets/request";
 import { Notify, ToastSchema } from "#toasts/services/Notify";
 import { AmountRequestSchema } from "../amounts.ts";
@@ -39,7 +39,6 @@ import {
 } from "../folding.ts";
 import type { Folding } from "../folding.ts";
 import { monthsLabel, reachOf } from "../months.ts";
-import { GetBudget } from "../queries/GetBudget.ts";
 import { SavedViewSchema } from "../queries/SavedView.ts";
 import { budgetPane, BudgetRequestSchema } from "../request.ts";
 import { viewMenu } from "../view-menu.ts";
