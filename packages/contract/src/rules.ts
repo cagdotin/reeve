@@ -1,10 +1,15 @@
 import type { AccountScope, PlacementScope, ReportType } from "./catalog/reports.ts";
 
 import { DateTime, Predicate } from "effect";
+import type {
+  BudgetCategoryMonth,
+  BudgetGroupMonth,
+  BudgetMonth,
+  BudgetType,
+  NumberFormat,
+} from "./domain.ts";
 
 export const BUDGET_TYPES = ["envelope", "tracking"] as const;
-
-export type BudgetTypeName = (typeof BUDGET_TYPES)[number];
 
 export const SCOPED_REPORTS: ReadonlySet<ReportType> = new Set([
   "net-worth",
@@ -202,14 +207,7 @@ export const budgetRange = (
   return { start, end };
 };
 
-export type NumberFormatName =
-  | "comma-dot"
-  | "dot-comma"
-  | "space-comma"
-  | "apostrophe-dot"
-  | "comma-dot-in";
-
-const SEPARATORS: Record<NumberFormatName, { readonly group: string; readonly decimal: string }> = {
+const SEPARATORS: Record<NumberFormat, { readonly group: string; readonly decimal: string }> = {
   "comma-dot": { group: ",", decimal: "." },
   "dot-comma": { group: ".", decimal: "," },
   "space-comma": { group: " ", decimal: "," },
@@ -218,7 +216,7 @@ const SEPARATORS: Record<NumberFormatName, { readonly group: string; readonly de
 };
 
 export interface MoneyFormat {
-  readonly numberFormat: NumberFormatName;
+  readonly numberFormat: NumberFormat;
   readonly hideFraction: boolean;
 }
 
@@ -342,7 +340,7 @@ export interface BudgetGroupInput {
 }
 
 export interface BudgetInputs {
-  readonly type: BudgetTypeName;
+  readonly type: BudgetType;
   readonly months: readonly string[];
   readonly groups: readonly BudgetGroupInput[];
   readonly activity: (month: string, category: string) => number;
@@ -352,48 +350,13 @@ export interface BudgetInputs {
   readonly hold: (month: string) => number;
 }
 
-export interface CategoryMonthResult {
-  readonly id: string;
-  readonly budgeted: number;
-  readonly spent: number;
-  readonly balance: number;
-  readonly carryover: boolean;
-}
-
-export interface GroupMonthResult {
-  readonly id: string;
-  readonly budgeted: number;
-  readonly spent: number;
-  readonly balance: number;
-}
-
-export type BudgetSummaryResult =
-  | {
-      readonly type: "envelope";
-      readonly income: number;
-      readonly fromLastMonth: number;
-      readonly lastMonthOverspent: number;
-      readonly totalBudgeted: number;
-      readonly hold: number;
-      readonly toBudget: number;
-      readonly totalSpent: number;
-      readonly totalBalance: number;
-    }
-  | {
-      readonly type: "tracking";
-      readonly budgetedIncome: number;
-      readonly income: number;
-      readonly budgetedExpenses: number;
-      readonly spent: number;
-      readonly budgetedSaved: number;
-      readonly saved: number;
-    };
+export type CategoryMonthResult = Omit<BudgetCategoryMonth, "goal" | "longGoal" | "total">;
 
 export interface MonthResult {
   readonly month: string;
   readonly categories: readonly CategoryMonthResult[];
-  readonly groups: readonly GroupMonthResult[];
-  readonly summary: BudgetSummaryResult;
+  readonly groups: readonly BudgetGroupMonth[];
+  readonly summary: BudgetMonth["summary"];
 }
 
 const sum = (values: Iterable<number>) => {
@@ -472,7 +435,7 @@ export const computeBudget = (inputs: BudgetInputs): readonly MonthResult[] => {
     const categoryIncome = sum(incomeRows.map((row) => row.spent));
     const income = categoryIncome + inputs.otherIncome(month);
     const totalSpent = sum(expenseRows.map((row) => row.spent));
-    let summary: BudgetSummaryResult;
+    let summary: BudgetMonth["summary"];
     let toBudget = 0;
     let held = 0;
     if (inputs.type === "envelope") {

@@ -1,98 +1,33 @@
 import { Match, Predicate } from "effect";
+import type { LeftoverSchema, TargetSchema } from "./catalog/templates.ts";
 
-export interface TargetCap {
-  readonly amount: number;
-  readonly period: "monthly" | "weekly" | "daily";
-  readonly start: string | null;
-  readonly hold: boolean;
-}
+export type Target = typeof TargetSchema.Type;
 
-export interface TargetAdjustment {
-  readonly by: number;
-  readonly unit: "percent" | "fixed";
-}
+export type LeftoverRule = typeof LeftoverSchema.Type;
 
-interface Prioritized {
-  readonly priority: number;
-}
+type TargetOf<Type extends Target["type"]> = Extract<Target, { readonly type: Type }>;
 
-export interface SimpleTarget extends Prioritized {
-  readonly type: "simple";
-  readonly monthly: number | null;
-  readonly cap: TargetCap | null;
-}
+export type SimpleTarget = TargetOf<"simple">;
 
-export interface PeriodicTarget extends Prioritized {
-  readonly type: "periodic";
-  readonly amount: number;
-  readonly period: "day" | "week" | "month" | "year";
-  readonly every: number;
-  readonly starting: string;
-  readonly cap: TargetCap | null;
-}
+export type PeriodicTarget = TargetOf<"periodic">;
 
-export interface ByTarget extends Prioritized {
-  readonly type: "by";
-  readonly amount: number;
-  readonly month: string;
-  readonly repeat: { readonly unit: "month" | "year"; readonly every: number } | null;
-  readonly spendFrom: string | null;
-}
+export type ByTarget = TargetOf<"by">;
 
-export interface PercentageTarget extends Prioritized {
-  readonly type: "percentage";
-  readonly percent: number;
-  readonly of: string;
-  readonly previous: boolean;
-}
+export type PercentageTarget = TargetOf<"percentage">;
 
-export interface ScheduleTarget extends Prioritized {
-  readonly type: "schedule";
-  readonly schedule: string;
-  readonly full: boolean;
-  readonly adjustment: TargetAdjustment | null;
-}
+export type ScheduleTarget = TargetOf<"schedule">;
 
-export interface AverageTarget extends Prioritized {
-  readonly type: "average";
-  readonly months: number;
-  readonly adjustment: TargetAdjustment | null;
-}
+export type AverageTarget = TargetOf<"average">;
 
-export interface CopyTarget extends Prioritized {
-  readonly type: "copy";
-  readonly monthsAgo: number;
-}
+export type CopyTarget = TargetOf<"copy">;
 
-export interface RemainderTarget {
-  readonly type: "remainder";
-  readonly weight: number;
-  readonly cap: TargetCap | null;
-}
+export type RemainderTarget = TargetOf<"remainder">;
 
-export interface GoalTarget {
-  readonly type: "goal";
-  readonly amount: number;
-}
+export type GoalTarget = TargetOf<"goal">;
 
-export type Target =
-  | SimpleTarget
-  | PeriodicTarget
-  | ByTarget
-  | PercentageTarget
-  | ScheduleTarget
-  | AverageTarget
-  | CopyTarget
-  | RemainderTarget
-  | GoalTarget;
+export type TargetCap = NonNullable<SimpleTarget["cap"]>;
 
-export type LeftoverRule =
-  | { readonly kind: "give-back" }
-  | { readonly kind: "send"; readonly to: string }
-  | { readonly kind: "receive"; readonly weight: number }
-  | { readonly kind: "pool-give"; readonly pool: string }
-  | { readonly kind: "pool-receive"; readonly pool: string; readonly weight: number }
-  | { readonly kind: "pool-cover"; readonly pool: string };
+export type TargetAdjustment = NonNullable<AverageTarget["adjustment"]>;
 
 export const SPECIAL_INCOME_SOURCES = ["all income", "available funds"] as const;
 
