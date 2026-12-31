@@ -1,5 +1,4 @@
 import { CustomReport } from "@reeve/contract/catalog";
-import type { SavedReport } from "@reeve/contract/catalog";
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
 import { AppRoute } from "#routes";
@@ -16,6 +15,7 @@ import {
   withMode,
 } from "./custom-options.ts";
 import type { CustomMeta } from "./custom-options.ts";
+import { ReportSource } from "./source.ts";
 
 const { balanceType, groupBy, mode } = CustomReport.fields;
 
@@ -32,17 +32,16 @@ const fits = (settings: CustomMeta) => {
   assert.isTrue(typeAllowed(settings.mode, graph, settings.balanceType));
 };
 
-const saved: SavedReport = {
+const saved = ReportSource.Report({
   id: "r1",
   name: "Food",
-  createdAt: 0,
   definition: {
     version: 1,
     type: "custom",
     settings: { groupBy: "Payee" },
     scope: { accounts: { mode: "budgeted" } },
   },
-};
+});
 
 describe("a custom report's choices", () => {
   it.prop("always fit the graph and the mode that was picked", [Settings], ([picked]) => {

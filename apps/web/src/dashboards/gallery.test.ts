@@ -23,21 +23,23 @@ describe("the widget gallery", () => {
     expect(entries.filter(({ about, name }) => about === "" || name === "")).toEqual([]);
   });
 
-  it("offers a saved custom report under its own heading, and no other saved report", () => {
-    expect(gallerySections([saved("a", "net-worth")])).toEqual(gallerySections([]));
-    const last = gallerySections([saved("a", "net-worth"), saved("b", "custom")]).at(-1);
-    expect(last?.label).toBe("Your custom reports");
-    expect(last?.entries.map(({ name }) => name)).toEqual(["Report b"]);
+  it("offers every report the person saved under its own heading, by name", () => {
+    const last = gallerySections([saved("b", "custom"), saved("a", "net-worth")]).at(-1);
+    expect(last?.label).toBe("Saved reports");
+    expect(last?.entries.map(({ about, name, type }) => [name, type, about])).toEqual([
+      ["Report a", "net-worth-card", "Saved from Net worth"],
+      ["Report b", "custom-report", "Saved from Custom report"],
+    ]);
   });
 
-  it("places a saved report by its id and any other widget with its usual settings", () => {
-    expect(placementFor({ id: "b", type: "custom-report" })).toEqual({
-      type: "custom-report",
+  it("starts a widget from a saved report, or from its usual settings", () => {
+    expect(placementFor({ reportId: "b", type: "sankey-card" })).toEqual({
+      type: "sankey-card",
       reportId: "b",
-      width: 6,
-      height: 3,
+      width: 12,
+      height: 4,
     });
-    expect(placementFor({ id: "net-worth-card", type: "net-worth-card" })).toEqual(
+    expect(placementFor({ reportId: null, type: "net-worth-card" })).toEqual(
       additionOf("net-worth-card"),
     );
   });

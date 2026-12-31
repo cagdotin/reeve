@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "dc1eaaab-8c4d-465b-9435-07a3765f76ad",
+  "id": "dd72bdcb-a19c-4882-809e-4906c8ede3a9",
   "prevIds": [
-    "43711282-4292-4661-a8ed-a9f1f6383bf0"
+    "66db6064-a86c-4598-a6eb-cf719eee455e"
   ],
   "ddl": [
     {
@@ -1282,7 +1282,7 @@
     },
     {
       "table": "widgets",
-      "name": "report_id",
+      "name": "config",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -1292,7 +1292,7 @@
     },
     {
       "table": "widgets",
-      "name": "config",
+      "name": "definition",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -2413,20 +2413,6 @@
       "entityType": "indexes"
     },
     {
-      "table": "widgets",
-      "name": "widgets_report",
-      "columns": [
-        {
-          "value": "report_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
       "table": "item_categories",
       "name": "item_categories_parent",
       "columns": [
@@ -2847,21 +2833,6 @@
       ],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "widgets",
-      "name": "fk_widgets_report_id_custom_reports_id_fk",
-      "columns": [
-        "report_id"
-      ],
-      "tableTo": "custom_reports",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "RESTRICT",
       "nameExplicit": false,
       "entityType": "fks"
     },

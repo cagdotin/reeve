@@ -1,5 +1,4 @@
 import { CustomReport, reportSettings } from "@reeve/contract/catalog";
-import type { SavedReport } from "@reeve/contract/catalog";
 import {
   addMonths,
   currentMonth,
@@ -15,6 +14,7 @@ import type { BalanceType, GraphType, GroupBy, ReportMode } from "./custom.ts";
 import type { CustomRouteValue } from "./explore-custom.ts";
 import { shortMonth } from "./labels.ts";
 import { reportScope } from "./scope.ts";
+import type { ReportSourceValue } from "./source.ts";
 
 export const CustomSettings = Schema.Struct({
   ...Struct.omit(CustomReport.fields, ["id", "name"]),
@@ -53,14 +53,14 @@ export const newCustomReport = (): CustomMeta => ({
 
 const UNSAID_IN_A_SAVED_REPORT = { showHiddenCategories: true, showUncategorized: true };
 
-const baseOf = (saved: SavedReport | null): CustomMeta =>
+const baseOf = (saved: ReportSourceValue | null): CustomMeta =>
   saved?.definition.type === "custom"
     ? { ...newCustomReport(), ...UNSAID_IN_A_SAVED_REPORT, ...saved.definition.settings }
     : newCustomReport();
 
 const decodeSettings = Schema.decodeUnknownOption(CustomSettings);
 
-export const customExploration = (route: CustomRouteValue, saved: SavedReport | null) => {
+export const customExploration = (route: CustomRouteValue, saved: ReportSourceValue | null) => {
   const base = baseOf(saved);
   const settings = Option.getOrElse(decodeSettings(route.search.explore), () => base);
   return {

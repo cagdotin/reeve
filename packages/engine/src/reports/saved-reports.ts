@@ -1,7 +1,7 @@
 import { Schema, Predicate } from "effect";
 import { SavedReportDefinition } from "@reeve/contract/catalog";
 import type { SavedReport, SavedReportInfo } from "@reeve/contract/catalog";
-import { asc, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
@@ -15,7 +15,7 @@ import {
   same,
   validateDefinition,
 } from "./widget-config.ts";
-import type { DraftSettings } from "./widget-config.ts";
+import type { DraftDefinition, DraftSettings } from "./widget-config.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
@@ -109,21 +109,21 @@ const checkedName = (book: Book, value: string, id?: string): string => {
   return name;
 };
 
+export const completeDefinition = (book: Book, draft: DraftDefinition): SavedReportDefinition => {
+  const definition = validateDefinition(book, draft);
+  return definition.type === "custom"
+    ? { ...definition, settings: { ...DEFAULT_DEFINITION(), ...definition.settings } }
+    : definition;
+};
+
 export const createSavedReport = (
   book: Book,
   input: { name: string; definition: SavedReportDefinition },
 ): SavedReport => {
   const name = checkedName(book, input.name);
-  const definition = validateDefinition(book, input.definition);
-  const stored =
-    definition.type === "custom"
-      ? { ...definition, settings: { ...DEFAULT_DEFINITION(), ...definition.settings } }
-      : definition;
+  const definition = completeDefinition(book, input.definition);
   const id = newId();
-  book.db
-    .insert(t.customReports)
-    .values({ id, name, definition: stored, createdAt: nowMillis() })
-    .run();
+  book.db.insert(t.customReports).values({ id, name, definition, createdAt: nowMillis() }).run();
   return savedReportOf(book, id);
 };
 
@@ -159,48 +159,8 @@ export const duplicateSavedReport = (
     definition: savedReportOf(book, input.id).definition,
   });
 
-const titleOf = (config: Schema.Json, fallback: string) => {
-  const { title } = recordOf(config);
-  return Predicate.isString(title) ? title : fallback;
-};
-
-export const savedReportUsage = (book: Book, id: string) => {
-  const report = savedReportInfo(book, id);
-  const placements = book.db
-    .select({
-      id: t.widgets.id,
-      pageId: t.widgets.pageId,
-      host: t.dashboardPages.host,
-      pageName: t.dashboardPages.name,
-      config: t.widgets.config,
-      type: t.widgets.type,
-      meta: t.widgets.meta,
-    })
-    .from(t.widgets)
-    .innerJoin(t.dashboardPages, eq(t.widgets.pageId, t.dashboardPages.id))
-    .where(eq(t.widgets.reportId, id))
-    .orderBy(asc(t.widgets.pageId), asc(t.widgets.id))
-    .all();
-
-  return {
-    reportId: id,
-    placements: placements.map(({ config, type, meta, ...placement }) => ({
-      ...placement,
-      title: frozenContent(type, meta) ? "Unavailable widget" : titleOf(config, report.name),
-    })),
-  };
-};
-
-export const deleteSavedReport = (book: Book, input: BookInput<"delete_saved_report">) => {
-  const usage = savedReportUsage(book, input.id);
-  const actual = usage.placements.map((p) => p.id).toSorted();
-  const expected = [...input.expectedPlacementIds].toSorted();
-  if (!same(actual, expected)) {
-    invalid("Report usage changed. Review usage again before deleting.");
-  }
-  if (actual.length > 0) {
-    book.db.delete(t.widgets).where(inArray(t.widgets.id, actual)).run();
-  }
-  book.db.delete(t.customReports).where(eq(t.customReports.id, input.id)).run();
-  return { deleted: input.id };
+export const deleteSavedReport = (book: Book, id: string) => {
+  savedReportInfo(book, id);
+  book.db.delete(t.customReports).where(eq(t.customReports.id, id)).run();
+  return { deleted: id };
 };

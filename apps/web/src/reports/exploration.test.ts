@@ -1,4 +1,4 @@
-import type { AccountScope, SavedReport } from "@reeve/contract/catalog";
+import type { AccountScope } from "@reeve/contract/catalog";
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
 import { AppRoute } from "#routes";
@@ -7,6 +7,7 @@ import type { ReportRouteValue, ReportSpec } from "./exploration.ts";
 import { exploredScopeTitle, reportScope, scopeLabel } from "./scope.ts";
 import { CashFlowSettings } from "./settings.ts";
 import type { CashFlowMeta } from "./settings.ts";
+import { ReportSource } from "./source.ts";
 
 const spec: ReportSpec<CashFlowMeta> = {
   title: "Cash Flow",
@@ -16,17 +17,16 @@ const spec: ReportSpec<CashFlowMeta> = {
   held: (definition) => (definition.type === "cash-flow" ? definition.settings : null),
 };
 
-const saved: SavedReport = {
+const saved = ReportSource.Report({
   id: "r1",
   name: "Salary months",
-  createdAt: 0,
   definition: {
     version: 1,
     type: "cash-flow",
     settings: { showBalance: false },
     scope: { accounts: { mode: "budgeted" } },
   },
-};
+});
 
 const at = (search: ReportRouteValue["search"] = {}) => AppRoute.ReportCashFlow({ search });
 

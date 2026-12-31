@@ -66,7 +66,12 @@ const seed = async ({ run }: App) => {
   await run("add_widget", {
     pageId,
     type: "spending-card",
-    report: { name: "Food pace" },
+    config: {
+      version: 1,
+      title: "Food pace",
+      presentation: {},
+      scope: { accounts: { mode: "inherit" } },
+    },
     width: 12,
     height: 3,
   });
@@ -83,7 +88,7 @@ test("a Spending figure opens its transactions in the pane, a row its editor, an
     .getByRole("region", { name: "Food pace", exact: true })
     .getByRole("link", { name: "Food pace" })
     .click();
-  await page.waitForURL(/\/reports\/spending\?report=/u);
+  await page.waitForURL(/\/reports\/spending\?widget=/u);
   const reportUrl = page.url();
   await expectText(foodCell(page), "-115.00");
   await foodCell(page).click();
@@ -124,14 +129,11 @@ test("a filtered report offers no register handoff, since the register cannot ex
   const widget = await run("add_widget", {
     pageId,
     type: "spending-card",
-    report: {
-      name: "Card food",
-      settings: { conditions: [{ field: "account", op: "is", value: card.id }] },
-    },
+    settings: { conditions: [{ field: "account", op: "is", value: card.id }] },
     width: 12,
     height: 3,
   });
-  await page.goto(`${app.url}/reports/spending?report=${widget.reportId}`);
+  await page.goto(`${app.url}/reports/spending?widget=${widget.id}`);
   await expectText(foodCell(page), "-18.00");
   await foodCell(page).click();
   await expectCount(records(page), 1);
