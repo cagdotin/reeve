@@ -197,11 +197,15 @@ imports nothing and names the row; the web dialog imports the rows it shows.
   different days, `dateFormatChoices` lists them, no row is read, and the person picks (**Date order**
   in the dialog, `dateFormat` elsewhere). Years run from 1900 to 2099: `0001-01-01` is a row error in a
   file, and an unreadable line in a fetch, which takes the other lines.
-- A QIF entry without an amount or a day is an error, not dropped.
+- A QIF or CAMT entry without an amount or a day is an error, not dropped. A CAMT entry takes the
+  booking date when its value date is empty or no real day, and has to say whether it is a credit or a
+  debit. A batch becomes one row per part only when the parts have amounts that make up its total;
+  otherwise it is one row of the total.
 
 Departures from Actual: Actual reads an amount it cannot parse as 0.00, `12.50-` as 12.50, `1e3` as
 13.00 and `0.125` as 125.00, takes the first order that fits the first row (`12/01/26` is 2012-01-26),
-and drops such QIF entries without a word.
+drops such QIF and CAMT entries without a word, fails a whole CAMT file over an empty value date, takes a
+CAMT entry with no direction as a credit, and splits a batch whatever its parts add up to.
 
 Enforced by: `packages/engine/test/imports-parse.test.ts`, `packages/e2e/test/import.e2e.ts`
 

@@ -1,4 +1,6 @@
 import { Predicate } from "effect";
+import { amountToInteger } from "../amounts.ts";
+import { parseDate } from "../fields.ts";
 import { filled } from "../filled.ts";
 import { child, childrenOf, descendants, parseXml } from "./xml.ts";
 import type { XmlValue } from "./xml.ts";
@@ -6,8 +8,9 @@ import type { XmlValue } from "./xml.ts";
 type Field = XmlValue | null;
 
 interface CamtTransaction {
-  readonly amount: number;
-  readonly date: XmlValue;
+  readonly amount: number | null;
+  readonly date: string | null;
+  readonly unreadable?: string;
   readonly payee_name: Field;
   readonly imported_payee: Field;
   readonly notes: Field;
@@ -22,18 +25,14 @@ const notesOf = (details: XmlValue | undefined): Field => {
   return Array.isArray(unstructured) ? unstructured.join(" ") : (unstructured ?? null);
 };
 
-const numberOrNull = (value: XmlValue | undefined): number | null => {
-  const number = Number(value);
+const amountOf = (amount: XmlValue | undefined): number | null => {
+  const text = filled(child(amount, "_"));
+  const number = text === null ? Number.NaN : Number(text);
   return Number.isNaN(number) ? null : number;
 };
 
-const dayOf = (date: XmlValue | undefined): Field => {
-  if (Predicate.isString(date)) {
-    throw new TypeError(`Cannot use 'in' operator to search for 'DtTm' in ${date}`);
-  }
-  const time = child(date, "DtTm");
-  return time === undefined ? (child(date, "Dt") ?? null) : String(time).slice(0, 10);
-};
+const dayOf = (date: XmlValue | undefined): string | null =>
+  parseDate(filled(child(date, "DtTm")) ?? child(date, "Dt"), "yyyy mm dd");
 
 const decodeAs = (encoding: string, content: Uint8Array): string | null => {
   try {
@@ -62,37 +61,70 @@ const textsOf = (entry: XmlValue, details: XmlValue | undefined, isDebit: boolea
   return { payee, notes: includesText(payee, notes) ? null : notes };
 };
 
-const signed = (value: number | null, isDebit: boolean) => {
-  if (!isDebit) {
-    return value;
+const signOf = (entry: XmlValue): 1 | -1 | null => {
+  const direction = child(entry, "CdtDbtInd");
+  if (direction === "DBIT") {
+    return -1;
   }
-  return value === null ? 0 : -value;
+  return direction === "CRDT" ? 1 : null;
 };
 
+const partsOf = (details: readonly XmlValue[], total: number | null) => {
+  const parts = details.flatMap((each) => {
+    const amount = amountOf(descendants(each, "Amt")[0]);
+    return amount === null ? [] : [{ details: each, amount }];
+  });
+  const sum = parts.reduce((all, { amount }) => all + amountToInteger(amount), 0);
+  const isWhole =
+    parts.length === details.length && (total === null || sum === amountToInteger(total));
+  return details.length > 1 && isWhole ? parts : null;
+};
+
+const nameOf = (entry: XmlValue, date: string | null, amount: number | null, payee: Field) =>
+  [date, amount, payee, child(entry, "AcctSvcrRef"), child(entry, "NtryRef")]
+    .filter((each) => Predicate.isNumber(each) || (Predicate.isString(each) && each !== ""))
+    .join(", ") || "empty";
+
 const transactionsOf = (entry: XmlValue): CamtTransaction[] => {
-  const isDebit = child(entry, "CdtDbtInd") === "DBIT";
+  const sign = signOf(entry);
+  const isDebit = sign === -1;
   const date = dayOf(child(entry, "ValDt")) ?? dayOf(child(entry, "BookgDt"));
-  const details = child(child(entry, "NtryDtls"), "TxDtls");
-  if (date === null) {
-    return [];
+  const amount = amountOf(child(entry, "Amt"));
+  const details = childrenOf(child(child(entry, "NtryDtls"), "TxDtls"));
+  const parts = partsOf(details, amount);
+  const { payee, notes } = textsOf(entry, details.length === 1 ? details[0] : undefined, isDebit);
+  const missing = [
+    ...(date === null ? ["its day"] : []),
+    ...(sign === null ? ["whether it is a credit or a debit"] : []),
+    ...(amount === null && parts === null ? ["its amount"] : []),
+  ];
+  if (sign === null || missing.length > 0) {
+    const unreadable = `The entry (${nameOf(entry, date, amount, payee)}) does not say ${missing.join(" or ")}`;
+    return [{ amount: null, date, payee_name: payee, imported_payee: payee, notes, unreadable }];
   }
-  if (Array.isArray(details)) {
-    return childrenOf(details).flatMap((each) => {
-      const amount = signed(numberOrNull(child(descendants(each, "Amt")[0], "_")), isDebit);
-      const payee = payeeOf(each, isDebit);
-      return amount === null
-        ? []
-        : [{ amount, date, payee_name: payee, imported_payee: payee, notes: notesOf(each) }];
+  if (parts !== null) {
+    return parts.map((part) => {
+      const name = payeeOf(part.details, isDebit);
+      return {
+        amount: sign * part.amount,
+        date,
+        payee_name: name,
+        imported_payee: name,
+        notes: notesOf(part.details),
+      };
     });
   }
-  const amount = signed(numberOrNull(child(child(entry, "Amt"), "_")), isDebit);
-  if (amount === null) {
-    return [];
-  }
-  const { payee, notes } = textsOf(entry, details, isDebit);
-  const transaction = { amount, date, payee_name: payee, imported_payee: payee, notes };
   const id = filled(child(entry, "AcctSvcrRef"));
-  return [id === null ? transaction : { ...transaction, imported_id: id }];
+  return [
+    {
+      amount: amount === null ? null : sign * amount,
+      date,
+      payee_name: payee,
+      imported_payee: payee,
+      notes,
+      ...(id !== null && { imported_id: id }),
+    },
+  ];
 };
 
 export const xmlCamt2json = (content: string): CamtTransaction[] =>

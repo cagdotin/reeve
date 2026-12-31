@@ -598,6 +598,80 @@ const dated = (...dates: readonly string[]) => ({
   delimiter: ";",
 });
 
+const camt = (...entries: readonly string[]) => ({
+  fileName: "bank.xml",
+  content: `<?xml version="1.0"?><Document><BkToCstmrStmt><Stmt>${entries
+    .map((entry) => `<Ntry>${entry}</Ntry>`)
+    .join("")}</Stmt></BkToCstmrStmt></Document>`,
+});
+
+const amt = (amount: string) => `<Amt Ccy="EUR">${amount}</Amt>`;
+
+const DEBIT = "<CdtDbtInd>DBIT</CdtDbtInd>";
+
+const VALUED = "<ValDt><Dt>2026-06-01</Dt></ValDt>";
+
+const BOOKED = "<BookgDt><Dt>2026-06-02</Dt></BookgDt>";
+
+const INFO = "<AddtlNtryInf>Fee</AddtlNtryInf>";
+
+const batch = (total: string, ...parts: readonly string[]) =>
+  camt(
+    `${total}${DEBIT}${VALUED}${INFO}<NtryDtls>${parts.map((part) => `<TxDtls><Refs/>${part}</TxDtls>`).join("")}</NtryDtls>`,
+  );
+
+describe("CAMT entries", () => {
+  it.effect.each([
+    { value: "<ValDt/>", why: "empty" },
+    { value: "<ValDt><Dt/></ValDt>", why: "without a day" },
+    { value: "<ValDt><Dt>2026-13-99</Dt></ValDt>", why: "no real day" },
+    { value: "<ValDt>soon</ValDt>", why: "bare text" },
+    { value: "", why: "missing" },
+  ])("takes the booking date when the value date is $why", ({ value }) =>
+    Effect.gen(function* takesTheBookingDateWhenThe() {
+      const { errors, rows } = yield* preview(
+        camt(`${amt("5.00")}${DEBIT}${value}${BOOKED}${INFO}`),
+      );
+      expect(errors).toEqual([]);
+      expect(rows.map((row) => [row.date, row.amount])).toEqual([["2026-06-02", -500]]);
+    }),
+  );
+
+  it.effect("reports an entry it cannot read by name, and reads the others", () =>
+    Effect.gen(function* reportsAnEntryItCannotRead() {
+      const { errors, rows } = yield* preview(
+        camt(
+          `${amt("5.00")}${DEBIT}<ValDt/>${INFO}`,
+          `${DEBIT}${VALUED}${INFO}<AcctSvcrRef>R1</AcctSvcrRef>`,
+          `${amt("7.00")}${VALUED}${INFO}`,
+          `${amt("8.00")}${DEBIT}${VALUED}${INFO}`,
+          "",
+        ),
+      );
+      expect(rows.map((row) => row.amount)).toEqual([-800]);
+      expect(errors.map((error) => error.message)).toEqual([
+        "The entry (5, Fee) does not say its day",
+        "The entry (2026-06-01, Fee, R1) does not say its amount",
+        "The entry (2026-06-01, 7, Fee) does not say whether it is a credit or a debit",
+        "The entry (empty) does not say its day or whether it is a credit or a debit or its amount",
+      ]);
+    }),
+  );
+
+  it.effect.each([
+    { file: batch(amt("30.00"), amt("10.00"), amt("20.00")), amounts: [-1000, -2000] },
+    { file: batch("", amt("10.00"), amt("20.00")), amounts: [-1000, -2000] },
+    { file: batch(amt("30.00"), amt("10.00"), ""), amounts: [-3000] },
+    { file: batch(amt("30.00"), amt("11.00"), amt("22.00")), amounts: [-3000] },
+  ])("splits a batch only into parts that make up its total: $amounts", ({ amounts, file }) =>
+    Effect.gen(function* splitsABatchOnlyIntoParts() {
+      const { errors, rows } = yield* preview(file);
+      expect(errors).toEqual([]);
+      expect(rows.map((row) => row.amount)).toEqual(amounts);
+    }),
+  );
+});
+
 describe("CSV options", () => {
   const csv = [
     "Date,Payee,Notes,Amount,Category",
