@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runBackend } from "./backend.ts";
 import type { Problem } from "./backend.ts";
 import { hideProblem, showProblem } from "./problem-view.ts";
+import { stopBeforeExit } from "./quit.ts";
 import { isInstalled, linkCli } from "./cli-link.ts";
 
 const devUrl = process.env.REEVE_DEV_URL;
@@ -287,27 +288,6 @@ const openFirstWindow = Effect.fnUntraced(function* openFirstWindow(windows: Win
   windows.create();
 });
 
-const quitAfterStopping = (backend: Fiber.Fiber<void>) => {
-  let stopped = false;
-  app.on("before-quit", (event) => {
-    if (stopped) {
-      return;
-    }
-    event.preventDefault();
-    inBackground(
-      Fiber.interrupt(backend).pipe(
-        Effect.andThen(Effect.sleep(Duration.millis(1))),
-        Effect.andThen(
-          Effect.sync(() => {
-            stopped = true;
-            app.quit();
-          }),
-        ),
-      ),
-    );
-  });
-};
-
 if (app.requestSingleInstanceLock()) {
   const windows = makeWindows();
   app.on("second-instance", focusFirstWindow);
@@ -322,9 +302,9 @@ if (app.requestSingleInstanceLock()) {
 
   inBackground(linkShippedCli.pipe(Effect.provide(NodeServices.layer)));
   const backend = inBackground(serve(windows).pipe(Effect.provide(NodeServices.layer)));
-  quitAfterStopping(backend);
+  const quitting = stopBeforeExit(app, Fiber.interrupt(backend));
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (!quitting.begun() && BrowserWindow.getAllWindows().length === 0) {
       windows.create();
     }
   });

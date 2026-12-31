@@ -89,7 +89,9 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
   answers, or after Restart Server. Replace or stop nothing without the person.
 - A page loads again only when its server's address changed or its last load failed. If it holds
   unsaved edits the person is asked, and a refused load leaves the page as it is.
-- Quitting stops the child the app spawned (SIGTERM, then SIGKILL after 5 s). An attached server
+- Quitting asks every window first. Once all have closed (`will-quit`, `apps/desktop/src/quit.ts`),
+  it stops the child the app spawned (SIGTERM, then SIGKILL after 5 s). "Keep editing" cancels the
+  quit and leaves the server running. An attached server
   keeps running.
 - The app ships the `reeve` CLI; installed in an Applications folder, it links `~/.local/bin/reeve`
   to it when no working `reeve` is there (`apps/desktop/src/cli-link.ts`).
@@ -99,5 +101,6 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
 The app runs bundles, not the TypeScript sources the tests run, so a bundle that loads a module it
 does not carry would only fail in the app.
 
-Enforced by: `apps/desktop/src/backend.test.ts`, `apps/desktop/src/silence.test.ts`, `scripts/check-desktop.ts` (the last step of
+Enforced by: `apps/desktop/src/backend.test.ts`, `apps/desktop/src/silence.test.ts`,
+`apps/desktop/src/quit.test.ts`, `scripts/check-desktop.ts` (the last step of
 `pnpm check`)
