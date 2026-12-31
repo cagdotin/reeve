@@ -260,6 +260,20 @@ describe("book backup", () => {
     }),
   );
 
+  it.effect("says where the photos are when an export was killed while replacing a backup", () =>
+    Effect.gen(function* saysWhereThePhotosAre() {
+      const path = s.path.join(folder, "interrupted.sqlite");
+      yield* s.call("export_book", { book, path });
+      const left = `${path}.partial-abc123`;
+      yield* s.files.makeDirectory(s.path.join(left, "replaced-receipts"), { recursive: true });
+      const { message } = yield* s.fails("restore_book", { path });
+      expect(message).toContain(s.path.join(left, "replaced-receipts"));
+      expect(message).toContain(`${path}.receipts`);
+      yield* s.files.remove(left, { recursive: true });
+      yield* s.call("restore_book", { path });
+    }),
+  );
+
   it.effect("refuses to write inside reeve's home, by any name", () =>
     Effect.gen(function* refusesToWriteInsideReevesHome() {
       const { file } = yield* s.call("get_book", { book });

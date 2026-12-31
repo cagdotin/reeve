@@ -128,6 +128,8 @@ export const exportTransactionsCsv = (
   );
 };
 
+const REPLACED_PHOTOS = "replaced-receipts";
+
 const backupPhotosDir = (path: string) => `${nodePath.resolve(path)}.receipts`;
 
 const copyPhotos = (from: string, to: string) => {
@@ -217,7 +219,7 @@ export const exportBook = (book: Book, input: BookInput<"export_book">) => {
     file: nodePath.join(staging, "book.sqlite"),
     photos: nodePath.join(staging, "receipts"),
   };
-  const replaced = nodePath.join(staging, "replaced-receipts");
+  const replaced = nodePath.join(staging, REPLACED_PHOTOS);
   try {
     writeCheckedCopy(book.client, staged.file);
     if (withPhotos) {
@@ -240,6 +242,20 @@ export const restorePhotos = (book: Book, backupPath: string) => {
   }
 };
 
+const refuseInterruptedExport = (file: string) => {
+  const folder = nodePath.dirname(file);
+  const prefix = `${nodePath.basename(file)}.partial-`;
+  const left = readdirSync(folder)
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => nodePath.join(folder, name, REPLACED_PHOTOS))
+    .find((path) => existsSync(path));
+  if (left !== undefined) {
+    invalid(
+      `An export to ${file} did not finish, and the receipt photos of the backup it was replacing are in ${left}. If ${backupPhotosDir(file)} is missing, move them there. Then delete ${nodePath.dirname(left)} and try again`,
+    );
+  }
+};
+
 const SKIPPED_TABLES = new Set([
   "__migrations",
   "undo_log",
@@ -253,6 +269,7 @@ export const openBackup = (path: string) => {
   if (!existsSync(file)) {
     invalid(`${file} does not exist`);
   }
+  refuseInterruptedExport(file);
   const folder = mkdtempSync(nodePath.join(tmpdir(), "reeve-restore-"));
   const copy = nodePath.join(folder, "backup.sqlite");
   copyFileSync(file, copy);

@@ -71,7 +71,8 @@ SQLite file, as in Actual.
   integrity check on the copy and flushes it to disk. `export_book` writes the copy and its photos
   into a folder beside the target and moves them into place last, so a failure leaves the old
   backup. It refuses a path inside the home and a database with a journal beside it.
-  Deleting a book removes the file and its
+  Killed between those moves, it leaves the replaced photos in `<path>.partial-*/replaced-receipts`,
+  and `restore_book` refuses that backup with what to do. Deleting a book removes the file and its
   `-wal`, `-shm` and `-opened` siblings.
 - reeve backs a book up by itself into `<home>/backups/<id>/` (`engine/src/backups.ts`): a `daily`
   copy on the first open of a day and hourly while the book stays open if 24 hours have passed, one
