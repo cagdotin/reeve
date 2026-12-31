@@ -175,6 +175,18 @@ const writeRule = (
   });
 };
 
+const setsPayee = ({ actions }: { readonly actions: readonly RuleAction[] }) =>
+  actions.some((action) => action.op === "set" && action.field === "payee");
+
+const learnedToReadPayees = Effect.fnUntraced(function* learnedToReadPayees(
+  world: World,
+  written: ReadonlySet<string>,
+) {
+  return (yield* world.call("list_rules")).some(
+    ({ id, conditions }) => !written.has(id) && conditions.some(({ field }) => field === "payee"),
+  );
+});
+
 const allIds = (world: World) =>
   world.db.all<{ id: string }>("SELECT id FROM transactions ORDER BY rowid").map((row) => row.id);
 
@@ -184,7 +196,7 @@ afterAll(thawClock);
 
 describe("apply_rules", () => {
   it.effect(
-    "twice is once, for rules that set fixed values on fields no condition reads",
+    "twice is once for fixed values on fields no condition reads, and settles a run later when a learned rule reads the payee they set",
     () =>
       checkProperty(
         [
@@ -198,17 +210,21 @@ describe("apply_rules", () => {
             for (const [each, category] of transactions) {
               yield* addTransaction(book, each, category);
             }
+            const written = new Set<string>();
             for (const each of rules) {
-              yield* writeRule(book, each);
+              written.add((yield* writeRule(book, each)).id);
             }
             const ids = allIds(world);
             yield* world.call("apply_rules", { ids });
-            const once = world.dump();
+            if (rules.some(setsPayee) && (yield* learnedToReadPayees(world, written))) {
+              yield* world.call("apply_rules", { ids });
+            }
+            const settled = world.dump();
             const again = yield* world.call("apply_rules", { ids });
-            expect(dumpDifference(once, world.dump()), "the second run").toBeNull();
+            expect(dumpDifference(settled, world.dump()), "one run more").toBeNull();
             expect(
               again.updated.map((each) => each.id),
-              "what the second run reports",
+              "what one run more reports",
             ).toEqual([]);
           }),
         settings,
@@ -322,6 +338,44 @@ describe("apply_rules", () => {
         expect(yield* cleared()).toBe(false);
         yield* world.call("apply_rules", { ids: [id] });
         expect(yield* cleared()).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "a rule reeve learned reads the payee another rule sets, so it takes a second run",
+    () =>
+      Effect.gen(function* aLearnedRuleReadsThePayee() {
+        const book = yield* openBook();
+        const { world, checking, categories, payees } = book;
+        const [food, general] = categories;
+        const buy = Effect.fnUntraced(function* buy(payee: string, category: string | undefined) {
+          const entry = { date: DAY, account: checking, amount: -100, payee };
+          return (yield* world.call("create_transaction", {
+            ...entry,
+            category: present(category),
+          })).id;
+        });
+        for (let bought = 0; bought < 3; bought += 1) {
+          yield* buy("Rewe", food);
+        }
+        const id = yield* buy("Shell", general);
+        const [learned, ...others] = yield* world.call("list_rules");
+        expect(others).toEqual([]);
+        expect(present(learned).conditions).toMatchObject([{ op: "is", field: "payee" }]);
+
+        yield* world.call("create_rule", {
+          stage: "post",
+          conditions: [{ op: "is", field: "date", value: DAY }],
+          actions: [{ op: "set", field: "payee", value: present(payees[0]) }],
+          recategorize: false,
+        });
+        const categoryAfterARun = Effect.fnUntraced(function* categoryAfterARun() {
+          yield* world.call("apply_rules", { ids: [id] });
+          return present((yield* world.call("get_transaction", { id })).postings[1]).accountId;
+        });
+        expect(yield* categoryAfterARun()).toBe(general);
+        expect(yield* categoryAfterARun()).toBe(food);
+        expect(yield* categoryAfterARun()).toBe(food);
       }),
   );
 });

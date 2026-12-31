@@ -86,11 +86,13 @@ fresh scratch book. [Ledger rules](rules/ledger.md) say what they changed.
 | `imports.test.ts`        | 12; 3   | An account's CSV imported into an empty account gives the same money on the same days. Imported back into its own account, a CSV without splits adds nothing. A book's backup restores every row and reads the same through operations.                                                                                                                        |
 | `compute-budget.test.ts` | 300     | Envelope: every cent has a place; assigning, moving, spending, income, rollover, an overspent rollover and a hold each move what they should and nothing else; a group is the sum of its categories. Tracking: saved is income plus spending; without rollover a month stands alone; with it a balance is all that was given and spent; a hold means nothing.  |
 | `tracking.test.ts`       | 15      | In a tracking book, through operations, saved in a month plus Uncategorized is what the budget accounts gained.                                                                                                                                                                                                                                                |
-| `apply-rules.test.ts`    | 20      | Twice is once for rules that set fixed values on fields no condition reads, splitting rules included. A rule never makes it refuse, whatever it does to the money.                                                                                                                                                                                             |
+| `apply-rules.test.ts`    | 20      | Twice is once for rules that set fixed values on fields no condition reads, splitting rules included. When reeve learned a rule that reads the payee one of them sets, the third run is the second. A rule never makes it refuse, whatever it does to the money.                                                                                               |
 
 `apply_rules` twice is not once for every rule. `append-notes` and `prepend-notes` grow on every run, as in
 Actual's `action.ts`, and a rule that feeds another's condition takes a second run, because the rules run once each
-in rank order. `apply-rules.test.ts` states both cases as ordinary tests.
+in rank order. A rule reeve learned ("payee is X" sets a category) is such a rule: a drawn rule that sets the payee
+feeds it. The book holds learned rules besides the drawn ones, so the property counts them. `apply-rules.test.ts`
+states all three cases as ordinary tests.
 
 What export then import keeps is stated narrowly, because a CSV is not a backup: the same money on the same days.
 A split parent comes back as a zero-amount row with its lines beside it, a transfer comes back uncategorized, the
