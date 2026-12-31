@@ -751,6 +751,89 @@ describe("syncing", () => {
     }),
   );
 
+  it.effect("keeps two alike lines of a day that come in separate fetches", () =>
+    Effect.gen(function* keepsTwoAlikeLinesOfA() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      for (const id of ["E1", "E2"]) {
+        erste.lines = [line(id, day(3), -290, "Subway")];
+        expect(yield* sync(giro)).toMatchObject({ added: 1 });
+      }
+      expect(yield* balance(present(giro))).toBe(-580);
+    }),
+  );
+
+  it.effect("takes every line of a bank that gives them all one reference", () =>
+    Effect.gen(function* takesEveryLineOfABank() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const [first, second, third] = [
+        line("R", day(30), -450, "Rewe"),
+        line("R", day(20), -700, "Aldi"),
+        line("R", day(2), -999, "Spar"),
+      ];
+      for (const lines of [[first], [first, second], [second], [third], [third]]) {
+        erste.lines = lines;
+        const result = yield* sync(giro, { force: true });
+        expect(result).toMatchObject({ status: "ok", dismissed: 0 });
+      }
+      expect(yield* balance(present(giro))).toBe(-2149);
+    }),
+  );
+
+  it.effect("finds a line an older version stored under the plain reference", () =>
+    Effect.gen(function* findsALineAnOlderVersion() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const good = line("R1", day(5), -450, "Rewe");
+      const unreadable = {
+        ...line("R1", day(4), -700, "Aldi"),
+        transaction_amount: { amount: "n/a", currency: "EUR" },
+      };
+      erste.lines = [good];
+      yield* sync(giro);
+      const file = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
+      file.exec("DELETE FROM imported_rows");
+      file.close();
+      erste.lines = [good, unreadable];
+      expect(yield* sync(giro)).toMatchObject({ added: 0, dismissed: 0, conflicts: 1 });
+      erste.lines = [good, line("R1", day(5), -450, "Aldi")];
+      expect(yield* sync(giro)).toMatchObject({ added: 1, unchanged: 1 });
+      expect(yield* balance(present(giro))).toBe(-900);
+    }),
+  );
+
+  it.effect("takes a line for the row a file dated days earlier, and the other way round", () =>
+    Effect.gen(function* takesALineForTheRow() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const filed = (...days: readonly number[]) => ({
+        account: present(giro),
+        fileName: "bank.csv",
+        content: ["Date,Payee,Amount", ...days.map((back) => `${day(back)},Rewe,-4.50`)].join("\n"),
+      });
+      yield* call("import_transactions", filed(22));
+      erste.lines = [line("E1", day(20), -450, "Rewe"), line("E2", day(10), -450, "Rewe")];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 1, updated: 1 });
+      const again = yield* call("import_transactions", filed(22, 12));
+      expect(again.rows.map((row) => row.status)).toEqual(["duplicate", "duplicate"]);
+      expect(yield* balance(present(giro))).toBe(-900);
+    }),
+  );
+
+  it.effect("says so when a new line may be one a file gave on another day", () =>
+    Effect.gen(function* saysSoWhenANewLine() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      yield* call("import_transactions", {
+        account: present(giro),
+        rows: [{ date: day(20), amount: -450, payee: "Rewe" }],
+      });
+      erste.lines = [line("E1", day(19), -450, "Rewe")];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", updated: 1 });
+      erste.lines = [...erste.lines, line("E2", day(17), -450, "Rewe")];
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 1, conflicts: 0 });
+      expect(result.message).toContain("1 new line may already be here");
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", message: null });
+    }),
+  );
+
   it.effect("takes a line the bank sends twice once", () =>
     Effect.gen(function* takesALineTheBankSends() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);

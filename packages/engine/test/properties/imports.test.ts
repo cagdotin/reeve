@@ -39,7 +39,8 @@ const row = fc.record({
 
 type Row = typeof row extends fc.Arbitrary<infer A> ? A : never;
 
-interface Line extends Omit<Row, "notes" | "payee"> {
+interface Line extends Omit<Row, "id" | "notes" | "payee"> {
+  readonly id: string | null;
   readonly payee: string;
   readonly notes: string | null;
 }
@@ -277,12 +278,25 @@ const inJune = (day: number) => addDays("2026-06-01", day - 1);
 
 const REACH = 7;
 
+type Purchase = typeof purchase extends fc.Arbitrary<infer A> ? A : never;
+
+type Statement = typeof statementDays extends fc.Arbitrary<infer A> ? A : never;
+
+const shownOn = (purchases: readonly Purchase[], { from, to }: Statement, hasIds: boolean) => {
+  const inOrder = [...purchases.entries()].toSorted(([, a], [, b]) => a.day - b.day);
+  const start = from % inOrder.length;
+  return hasIds
+    ? inOrder.slice(start, start + 1 + (to % inOrder.length))
+    : inOrder.filter(([, { day }]) => day >= from && day <= to);
+};
+
 const statementsKeepEveryPurchase = Effect.fnUntraced(function* statementsKeepEveryPurchase(
   format: Format,
   noted: keyof typeof HISTORY_NOTES,
-  purchases: readonly (typeof purchase extends fc.Arbitrary<infer A> ? A : never)[],
+  hasIds: boolean,
+  purchases: readonly Purchase[],
   strays: readonly (typeof cash extends fc.Arbitrary<infer A> ? A : never)[],
-  statements: readonly { readonly from: number; readonly to: number }[],
+  statements: readonly Statement[],
 ) {
   const world = yield* openWorld;
   const account = (yield* world.call("create_account", { name: "Checking" })).id;
@@ -299,8 +313,8 @@ const statementsKeepEveryPurchase = Effect.fnUntraced(function* statementsKeepEv
     untaken.set((yield* world.call("create_transaction", { ...entry, account })).id, entry);
   }
   const heldBy = new Map<number, string>();
-  for (const { from, to } of statements) {
-    const shown = [...purchases.entries()].filter(([, { day }]) => day >= from && day <= to);
+  for (const statement of statements) {
+    const shown = shownOn(purchases, statement, hasIds);
     if (shown.length === 0) {
       continue;
     }
@@ -309,7 +323,7 @@ const statementsKeepEveryPurchase = Effect.fnUntraced(function* statementsKeepEv
       day,
       payee,
       notes: noted === "each" ? `card ${place}` : HISTORY_NOTES[noted],
-      id: null,
+      id: hasIds ? `line-${place}` : null,
     }));
     const result = yield* world.call("import_transactions", {
       account,
@@ -342,7 +356,54 @@ const statementsKeepEveryPurchase = Effect.fnUntraced(function* statementsKeepEv
   );
 });
 
-describe("importing overlapping statements without bank ids", () => {
+const sourcesAgree = Effect.fnUntraced(function* sourcesAgree(
+  purchases: readonly {
+    readonly day: number;
+    readonly late: number;
+    readonly alike: boolean;
+  }[],
+  statements: readonly (readonly [boolean, Statement])[],
+) {
+  const world = yield* openWorld;
+  const account = (yield* world.call("create_account", { name: "Checking" })).id;
+  const heldBy = new Map<string, string>();
+  for (const [fromBank, { from, to }] of statements) {
+    const shown = [...purchases.entries()].flatMap(([place, { alike, day, late }]) => {
+      const dated = fromBank ? day + late : day;
+      const amount = alike ? -450 : -1000 - place;
+      return dated >= from && dated <= to ? [{ place, alike, date: inJune(dated), amount }] : [];
+    });
+    if (shown.length === 0) {
+      continue;
+    }
+    const { rows } = yield* world.call("import_transactions", {
+      account,
+      rows: shown.map(({ amount, date, place }) => ({
+        amount,
+        date,
+        payee: "Rewe",
+        ...(fromBank && { importedId: `line-${place}` }),
+      })),
+    });
+    const taken = rows.map(({ transactionId }) => present(transactionId));
+    expect(new Set(taken).size, "no two rows of a file share a transaction").toBe(taken.length);
+    for (const { index, transactionId } of rows) {
+      const { alike, place } = present(shown[index]);
+      const source = alike ? `${fromBank} ${place}` : `${place}`;
+      const id = present(transactionId);
+      expect(heldBy.get(source) ?? id, "a purchase finds the transaction it had").toBe(id);
+      heldBy.set(source, id);
+    }
+    for (const kind of ["true", "false"]) {
+      const ids = [...heldBy].flatMap(([source, id]) => (source.startsWith(kind) ? [id] : []));
+      expect(new Set(ids).size, "no two purchases of one source share a transaction").toBe(
+        ids.length,
+      );
+    }
+  }
+});
+
+describe("importing overlapping statements", () => {
   it.effect(
     "keeps every purchase on a transaction of its own, whatever was entered by hand",
     () =>
@@ -350,11 +411,72 @@ describe("importing overlapping statements without bank ids", () => {
         [
           fc.constantFrom<Format>("csv", "qif", "rows"),
           fc.constantFrom<keyof typeof HISTORY_NOTES>("each", "same", "none"),
+          fc.constant(false),
           fc.array(purchase, { minLength: 1, maxLength: 9 }),
           fc.array(cash, { maxLength: 2 }),
           fc.array(statementDays, { minLength: 2, maxLength: 4 }),
         ],
         statementsKeepEveryPurchase,
+        importSettings,
+      ),
+    {
+      // oxlint-disable-next-line landmines/no-flake-masking-timeout -- REEVE_PROPERTY_RUNS scales this property far past the default budget (pnpm test:properties, the benchmark)
+      timeout: NEVER,
+    },
+  );
+
+  it.effect(
+    "does so for lines with bank ids, alike on one day and cut between two statements",
+    () =>
+      checkProperty(
+        [
+          fc.constantFrom<Format>("ofx", "rows"),
+          fc.constantFrom<keyof typeof HISTORY_NOTES>("same", "none"),
+          fc.constant(true),
+          fc.oneof(
+            fc.array(purchase, { minLength: 1, maxLength: 9 }),
+            fc.array(
+              purchase.map((each) => ({
+                ...each,
+                day: 5,
+                amount: -450 as const,
+                payee: "REWE" as const,
+                entered: null,
+              })),
+              { minLength: 2, maxLength: 5 },
+            ),
+          ),
+          fc.array(cash, { maxLength: 2 }),
+          fc.array(statementDays, { minLength: 2, maxLength: 4 }),
+        ],
+        statementsKeepEveryPurchase,
+        importSettings,
+      ),
+    {
+      // oxlint-disable-next-line landmines/no-flake-masking-timeout -- REEVE_PROPERTY_RUNS scales this property far past the default budget (pnpm test:properties, the benchmark)
+      timeout: NEVER,
+    },
+  );
+
+  it.effect(
+    "gives each purchase one transaction when a file and the bank date it differently",
+    () =>
+      checkProperty(
+        [
+          fc.array(
+            fc.record({
+              day: fc.integer({ min: 1, max: 24 }),
+              late: fc.integer({ min: 0, max: 3 }),
+              alike: fc.boolean(),
+            }),
+            {
+              minLength: 1,
+              maxLength: 8,
+            },
+          ),
+          fc.array(fc.tuple(fc.boolean(), statementDays), { minLength: 2, maxLength: 5 }),
+        ],
+        sourcesAgree,
         importSettings,
       ),
     {

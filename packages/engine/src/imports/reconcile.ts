@@ -18,7 +18,7 @@ import type { EntryDraft } from "../ledger/transactions.ts";
 import { runRules } from "../rules/run.ts";
 import type { EntryContext } from "../rules/run.ts";
 import { pairClosest } from "./closest.ts";
-import { importedRows } from "./imported-rows.ts";
+import { importedRows, isSameLine, referenceOf } from "./imported-rows.ts";
 import type { ImportedRows } from "./imported-rows.ts";
 import { titleCase } from "./title.ts";
 import { defined } from "../defined.ts";
@@ -128,14 +128,18 @@ const lineContext = (row: RowToImport): EntryContext => ({
 interface Step {
   readonly row: RowToImport;
   readonly draft: EntryDraft;
-  readonly ruled: EntryDraft | null;
+  ruled: EntryDraft | null;
   match: Candidate | null;
   refused: "dismissed" | "conflict" | "repeat" | null;
 }
 
 const seenLine = (db: Db, account: string, importedId: string) =>
   db
-    .select({ amount: t.seenImports.amount })
+    .select({
+      amount: t.seenImports.amount,
+      date: t.seenImports.date,
+      payee: t.seenImports.payee,
+    })
     .from(t.seenImports)
     .where(and(eq(t.seenImports.accountId, account), eq(t.seenImports.importedId, importedId)))
     .get();
@@ -177,20 +181,34 @@ const idTakenByOther = (db: Db, account: string, existing: Candidate, importedId
 const mergedFields = (db: Db, existing: Candidate, current: EntryDraft, ruled: EntryDraft) => {
   const newId = filled(ruled.importedId);
   const keepsImportedPayee = current.transferAccount !== null && existing.importedPayee !== null;
+  const takesId =
+    newId !== null &&
+    (existing.importedId === null || isSameLine(existing.importedId, newId)) &&
+    !idTakenByOther(db, ruled.account, existing, newId);
   return {
-    importedId:
-      newId === null || idTakenByOther(db, ruled.account, existing, newId)
-        ? existing.importedId
-        : newId,
+    importedId: takesId ? newId : existing.importedId,
     importedPayee: keepsImportedPayee ? existing.importedPayee : filled(ruled.importedPayee),
     notes: filled(existing.notes) ?? filled(ruled.notes),
     cleared: existing.cleared || ruled.cleared,
   };
 };
 
-type Ruled = Omit<Step, "ruled"> & { readonly ruled: EntryDraft };
+type Ruled = Step & { ruled: EntryDraft };
 
 const isRuled = (step: Step): step is Ruled => step.ruled !== null;
+
+const storedId = (db: Db, account: string, ruled: EntryDraft, importedId: string): string => {
+  const reference = referenceOf(importedId);
+  if (reference === importedId || seenLine(db, account, importedId) !== undefined) {
+    return importedId;
+  }
+  const seen = seenLine(db, account, reference);
+  const isThisLine =
+    seen?.amount === ruled.amount &&
+    seen.date === dayToInt(ruled.date) &&
+    seen.payee === ruled.payee;
+  return isThisLine ? reference : importedId;
+};
 
 const matchByIds = (
   db: Db,
@@ -213,7 +231,7 @@ const matchByIds = (
     if (first === undefined) {
       inBatch.set(importedId, ruled);
     }
-    const known = matchById(db, account, ruled, importedId, linked);
+    const known = matchById(db, account, ruled, storedId(db, account, ruled, importedId), linked);
     step.match = known?.match ?? null;
     step.refused = known?.refused ?? null;
     return known === null;
@@ -243,7 +261,7 @@ const pairGroup = (
     {
       days: FUZZY_DAYS,
       fits: ({ step }, { existing }) =>
-        earlier.isOpenOn(existing.id, step.ruled.account, step.row.date) &&
+        earlier.isOpenTo(existing.id, step.ruled.account, step.row) &&
         !(strict && step.ruled.importedId !== null && existing.importedId !== null),
     },
   );
@@ -275,6 +293,11 @@ const matchClosest = (
   }
 };
 
+const recordedMatch = (db: Db, id: string, ruled: EntryDraft): Candidate | null =>
+  inAccount(db, ruled.account)
+    .where(and(eq(t.postings.transactionId, id), eq(t.postings.amount, ruled.amount)))
+    .get() ?? null;
+
 const matchRows = (
   db: Db,
   account: string,
@@ -286,14 +309,13 @@ const matchRows = (
   const taken = new Set(steps.flatMap(({ match }) => (match === null ? [] : [match.id])));
   const unknown = withoutId.filter((step) => {
     const { row, ruled } = step;
-    step.match =
-      earlier.find(ruled.account, row, (id) =>
-        taken.has(id)
-          ? null
-          : (inAccount(db, ruled.account)
-              .where(and(eq(t.postings.transactionId, id), eq(t.postings.amount, ruled.amount)))
-              .get() ?? null),
-      ) ?? null;
+    step.match = earlier.find(ruled.account, row, (id) =>
+      ruled.importedId === null && taken.has(id) ? null : recordedMatch(db, id, ruled),
+    );
+    const heldId = step.match?.importedId ?? null;
+    if (heldId !== null && ruled.importedId === referenceOf(heldId)) {
+      step.ruled = { ...ruled, importedId: heldId };
+    }
     return step.match === null;
   });
   for (const { match } of withoutId) {
@@ -370,9 +392,14 @@ export const joinOtherLeg = (book: Book, id: string, ruled: EntryDraft): string 
   return other.id;
 };
 
-const rememberLine = (db: Db, account: string, ruled: EntryDraft) => {
+const rememberLine = (db: Db, account: string, ruled: EntryDraft, was: string | null = null) => {
   if (ruled.importedId === null) {
     return;
+  }
+  if (was !== null && was !== ruled.importedId && isSameLine(was, ruled.importedId)) {
+    db.delete(t.seenImports)
+      .where(and(eq(t.seenImports.accountId, account), eq(t.seenImports.importedId, was)))
+      .run();
   }
   db.insert(t.seenImports)
     .values({
@@ -454,7 +481,7 @@ export const importRows = (
     const changed = isOpen && mergeInto(book, match, ruled, write);
     merged.add(match.id);
     if (write) {
-      rememberLine(db, account, ruled);
+      rememberLine(db, account, ruled, match.importedId);
       earlier.add(ruled.account, row, match.id);
     }
     (changed ? updated : skipped).push(match.id);
@@ -485,6 +512,9 @@ export const importRows = (
       continue;
     }
     add(row, draft, ruled);
+  }
+  if (added.length === 0 && updated.length === 0) {
+    earlier.leaveOutOfUndo();
   }
   return { added, updated, skipped, rows: outcomes, dryRun: options.dryRun };
 };

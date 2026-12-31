@@ -78,7 +78,9 @@ reference takes `derived-` plus a digest of its day (the purchase's own day firs
 currency, direction, parties and remittance (`lineIds`, Actual's `deriveTransactionId`); identical
 lines in one fetch are separate purchases and take `-1`, `-2` in the bank's order, and a line that
 cannot be imported takes no number. It still counts when `lineIds` looks for a shared reference, so the
-other lines keep their ids once the bank corrects it. Lines in another currency never count.
+other lines keep their ids once the bank corrects it. Lines in another currency never count. A line
+that was stored under the plain reference is found by its day, amount and payee (`storedId`) and takes its
+new id, and `seen_imports` forgets the old one, or the bank's next line with it would count as left out.
 
 A line without a real booking day comes in on its value day, else its purchase day, unless its id is made
 from the day that is wrong: that id changes with the correction, so the line is left out until then.
@@ -193,7 +195,7 @@ A wrong amount or day looks right in the register, so a value reeve cannot read 
 imports nothing and names the row; the web dialog imports the rows it shows.
 
 - **Amounts** (`imports/amounts.ts`): blank, `n/a`, `1e3`, `12-50`, `5.-` and an amount beside `DR` or
-  `CR` are errors; `S$`, `C$` and a currency in parentheses are not. A minus counts on either side and as
+  `CR`, or another word for a direction (`minus`, `Lastschrift`), are errors; `S$`, `C$` and a currency in parentheses are not. A minus counts on either side and as
   any dash, and parentheses are negative. Three places after a single mark are thousands (`3.456` is
   3456), unless they cannot be (`0.125`, `1234.567`, `1,234.567`). OFX has no thousands mark, but some
   banks write one: `1,000` follows the decimal mark of the file's other amounts and balances, and is an

@@ -53,7 +53,7 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
     "sql": "CREATE TABLE `dismissed_account_suggestions` (\n\t`account_number` text PRIMARY KEY\n);\n"
   },
   {
-    "name": "20261231101305_misty_maximus",
-    "sql": "CREATE TABLE `imported_rows` (\n\t`id` text PRIMARY KEY,\n\t`transaction_id` text NOT NULL,\n\t`account_id` text NOT NULL,\n\t`date` integer NOT NULL,\n\t`amount` integer NOT NULL,\n\t`payee` text,\n\t`notes` text,\n\tCONSTRAINT `fk_imported_rows_transaction_id_transactions_id_fk` FOREIGN KEY (`transaction_id`) REFERENCES `transactions`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT `fk_imported_rows_account_id_accounts_id_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts`(`id`) ON DELETE CASCADE\n);\n--> statement-breakpoint\nCREATE INDEX `imported_rows_transaction` ON `imported_rows` (`transaction_id`);--> statement-breakpoint\nCREATE INDEX `imported_rows_account` ON `imported_rows` (`account_id`);"
+    "name": "20261231111936_whole_warhawk",
+    "sql": "CREATE TABLE `imported_rows` (\n\t`id` integer PRIMARY KEY AUTOINCREMENT,\n\t`transaction_id` text NOT NULL,\n\t`account_id` text NOT NULL,\n\t`date` integer NOT NULL,\n\t`amount` integer NOT NULL,\n\t`payee` text,\n\t`notes` text,\n\t`imported_id` text,\n\tCONSTRAINT `fk_imported_rows_transaction_id_transactions_id_fk` FOREIGN KEY (`transaction_id`) REFERENCES `transactions`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT `fk_imported_rows_account_id_accounts_id_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts`(`id`) ON DELETE CASCADE\n);\n--> statement-breakpoint\nCREATE INDEX `imported_rows_transaction` ON `imported_rows` (`transaction_id`);--> statement-breakpoint\nCREATE INDEX `imported_rows_account` ON `imported_rows` (`account_id`);"
   }
 ];

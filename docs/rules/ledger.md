@@ -139,13 +139,17 @@ purchase on a transaction of its own. A row looks for its transaction in this or
 
 1. The one that holds its bank id.
 2. The one an earlier import gave the same row. `imported_rows` keeps each imported row as the file wrote
-   it (account, day, amount, payee, notes) with its transaction. Alike rows take theirs in the order they
-   were written. A merge or a transfer carries the rows to the transaction it keeps, a delete drops them,
-   and undo covers them.
+   it (account, day, amount, payee, notes, bank id) with its transaction. A row with an id finds only a
+   row of its own id, or of the same reference (`R` and `R:<digest>`). Alike rows take theirs in the order
+   they were written. A merge or a transfer carries the rows to the transaction it keeps, a delete drops
+   them, and undo covers them, except when every row was a duplicate: then there is nothing to undo.
 3. The closest one of the same amount within 7 days (`pairClosest`): the same payee before any other,
-   then the days apart, then equal notes, then the first entered. A transaction that an earlier row of
-   this account took is open only to a row of that row's day, which may be the same line in another
-   file format. Any other day is another purchase.
+   then the days apart, then equal notes, then the first entered.
+
+Step 3 leaves out what is another purchase for sure. A row with an id never takes a transaction that
+holds, or once took, a line with another id. A row without one takes a transaction that an earlier row
+without an id took only on that row's day, which may be the same line in another format. Between the two
+kinds any day within 7 fits, once: a file and the bank often date a purchase differently.
 
 A row never gives up its closest transaction so that more rows find one: losing a purchase silently is
 worse than a duplicate the person can see.
@@ -155,8 +159,11 @@ What only a bank id can decide:
 - Which purchase an entry made by hand stands for. A row takes an open entry of its amount within 7 days,
   also when the entry's own purchase is on no statement yet. That purchase comes in as new later. If it
   never does (cash), the account is short by one. The preview marks such a row **Matches**.
-- A line that another file dates differently comes in twice.
-- Two alike lines of one day, when each file holds a different one of them.
+- A line that two files without ids date differently comes in twice.
+- Two alike lines of one day without ids, when each file holds a different one of them.
+- Which line of the bank is a file's row, when several of one amount are near and the days differ. A wrong
+  pick shows up as a double later, or hides a purchase that only one of the two sources has. A fetch that
+  adds a line beside such a pick says so (`doubtfulLines` in `bank/sync.ts`).
 - Rows imported before `imported_rows` existed have no record until their file is imported again. Until
   then only step 3 finds them.
 

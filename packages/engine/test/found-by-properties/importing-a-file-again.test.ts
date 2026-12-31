@@ -222,3 +222,56 @@ it.effect("finds what a row matched after undoing a delete, and after a merge", 
     expect(merged).toMatchObject({ added: [], updated: [] });
   }),
 );
+
+it.effect("keeps two alike purchases of a day that have ids of their own", () =>
+  Effect.gen(function* keepsTwoAlikePurchasesOfA() {
+    for (const importedId of ["A", "B", "C"]) {
+      const { added } = yield* s.call("import_transactions", {
+        account,
+        rows: [{ date: "2026-06-05", amount: -290, payee: "Subway", importedId }],
+      });
+      expect(added).toHaveLength(1);
+    }
+  }),
+);
+
+it.effect("keeps what can be redone when every row is a duplicate", () =>
+  Effect.gen(function* keepsWhatCanBeRedoneWhen() {
+    const row = { date: "2026-06-05", amount: -450, payee: "Rewe" };
+    const first = yield* s.call("import_transactions", {
+      account,
+      rows: [{ ...row, importedId: "A" }],
+    });
+    const [id] = first.added;
+    yield* s.call("update_transaction", { id: present(id), account, notes: "mine" });
+    yield* s.call("undo");
+    const alike = yield* s.call("import_transactions", {
+      account,
+      rows: [{ ...row, date: "2026-06-06" }],
+    });
+    expect(alike.skipped).toEqual([id]);
+    yield* s.call("redo");
+    const { rows } = yield* s.call("list_transactions", { account });
+    expect(rows.map((each) => each.notes)).toEqual(["mine"]);
+    yield* s.call("undo");
+    yield* s.call("undo");
+    expect((yield* s.call("list_transactions", { account })).rows).toEqual([]);
+    yield* s.call("redo");
+    expect((yield* s.call("list_transactions", { account })).rows).toHaveLength(1);
+  }),
+);
+
+it.effect("leaves two lines merged by hand one transaction", () =>
+  Effect.gen(function* leavesTwoLinesMergedByHand() {
+    const rows = ["A", "B"].map((importedId) => ({
+      date: "2026-06-05",
+      amount: -290,
+      payee: "Subway",
+      importedId,
+    }));
+    const { added } = yield* s.call("import_transactions", { account, rows });
+    yield* s.call("merge_transactions", { keep: present(added[0]), drop: present(added[1]) });
+    const again = yield* s.call("import_transactions", { account, rows });
+    expect(again).toMatchObject({ added: [], updated: [] });
+  }),
+);

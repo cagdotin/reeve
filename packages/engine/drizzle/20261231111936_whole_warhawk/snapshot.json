@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "c16c127b-c09a-467b-9231-8896a7da40a6",
+  "id": "dc1eaaab-8c4d-465b-9435-07a3765f76ad",
   "prevIds": [
     "43711282-4292-4661-a8ed-a9f1f6383bf0"
   ],
@@ -513,9 +513,9 @@
     {
       "table": "imported_rows",
       "name": "id",
-      "type": "text",
+      "type": "integer",
       "notNull": false,
-      "autoincrement": false,
+      "autoincrement": true,
       "default": null,
       "generated": null,
       "entityType": "columns"
@@ -573,6 +573,16 @@
     {
       "table": "imported_rows",
       "name": "notes",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "imported_rows",
+      "name": "imported_id",
       "type": "text",
       "notNull": false,
       "autoincrement": false,

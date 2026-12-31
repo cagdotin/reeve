@@ -1,12 +1,11 @@
 import { dayToInt } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
-import { newId } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { filled } from "./filled.ts";
 import type { RowToImport } from "./reconcile.ts";
 
-type Row = typeof t.importedRows.$inferInsert;
+type Row = typeof t.importedRows.$inferSelect;
 
 const asWritten = (accountId: string, row: RowToImport) => ({
   accountId,
@@ -14,27 +13,44 @@ const asWritten = (accountId: string, row: RowToImport) => ({
   amount: row.amount,
   payee: filled((filled(row.importedPayee) ?? filled(row.payee))?.trim()),
   notes: filled(row.notes),
+  importedId: filled(row.importedId),
 });
 
-const keyOf = ({ accountId, amount, date, notes, payee }: Omit<Row, "id" | "transactionId">) =>
-  JSON.stringify([accountId, date, amount, payee, notes]);
+const LINE_OF_REFERENCE = /:[0-9a-f]{16}$/u;
+
+export const referenceOf = (importedId: string) => importedId.replace(LINE_OF_REFERENCE, "");
+
+export const isSameLine = (one: string | null, other: string | null) =>
+  one === other ||
+  (one !== null && other !== null && (one === referenceOf(other) || other === referenceOf(one)));
+
+const keyOf = (row: Omit<Row, "id" | "transactionId">) =>
+  JSON.stringify([
+    row.accountId,
+    row.date,
+    row.amount,
+    row.payee,
+    row.notes,
+    row.importedId === null ? null : referenceOf(row.importedId),
+  ]);
 
 export const importedRows = (db: Db) => {
-  const unread = new Map<string, string[]>();
+  const unread = new Map<string, Row[]>();
   const known = new Set<string>();
-  const daysOf = new Map<string, Set<number>>();
-  for (const row of db
-    .select()
-    .from(t.importedRows)
-    .orderBy(sql`rowid`)
-    .all()) {
+  const daysWithoutId = new Map<string, Set<number>>();
+  const withId = new Set<string>();
+  for (const row of db.select().from(t.importedRows).orderBy(t.importedRows.id).all()) {
     const key = keyOf(row);
-    const ids = unread.get(key) ?? [];
-    ids.push(row.transactionId);
-    unread.set(key, ids);
+    const alike = unread.get(key) ?? [];
+    alike.push(row);
+    unread.set(key, alike);
     known.add(`${row.transactionId} ${key}`);
     const side = `${row.transactionId} ${row.accountId}`;
-    daysOf.set(side, (daysOf.get(side) ?? new Set()).add(row.date));
+    if (row.importedId === null) {
+      daysWithoutId.set(side, (daysWithoutId.get(side) ?? new Set()).add(row.date));
+    } else {
+      withId.add(side);
+    }
   }
   return {
     find: <Found>(
@@ -42,24 +58,38 @@ export const importedRows = (db: Db) => {
       row: RowToImport,
       read: (transactionId: string) => Found | null,
     ): Found | null => {
-      const ids = unread.get(keyOf(asWritten(account, row))) ?? [];
-      while (ids.length > 0) {
-        const found = read(ids.shift() ?? "");
+      const written = asWritten(account, row);
+      const alike = unread.get(keyOf(written)) ?? [];
+      for (const [place, each] of alike.entries()) {
+        const found = isSameLine(each.importedId, written.importedId)
+          ? read(each.transactionId)
+          : null;
         if (found !== null) {
+          alike.splice(place, 1);
           return found;
         }
       }
       return null;
     },
-    isOpenOn: (transactionId: string, account: string, date: string) =>
-      daysOf.get(`${transactionId} ${account}`)?.has(dayToInt(date)) ?? true,
+    isOpenTo: (transactionId: string, account: string, row: RowToImport) => {
+      const side = `${transactionId} ${account}`;
+      return filled(row.importedId) === null
+        ? (daysWithoutId.get(side)?.has(dayToInt(row.date)) ?? true)
+        : !withId.has(side);
+    },
     add: (account: string, row: RowToImport, transactionId: string) => {
       const written = asWritten(account, row);
       if (!known.has(`${transactionId} ${keyOf(written)}`)) {
         db.insert(t.importedRows)
-          .values({ id: newId(), transactionId, ...written })
+          .values({ transactionId, ...written })
           .run();
       }
+    },
+    leaveOutOfUndo: () => {
+      db.run(
+        sql`DELETE FROM undo_log WHERE statement LIKE 'DELETE FROM "imported_rows" %'
+          AND (stack, group_id) = (SELECT stack, group_id FROM undo_state WHERE active = 1)`,
+      );
     },
   };
 };

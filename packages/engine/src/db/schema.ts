@@ -151,7 +151,7 @@ export const seenImports = sqliteTable(
 export const importedRows = sqliteTable(
   "imported_rows",
   {
-    id: id(),
+    id: integer("id").primaryKey({ autoIncrement: true }),
     transactionId: text("transaction_id")
       .notNull()
       .references(() => transactions.id, { onDelete: "cascade" }),
@@ -162,6 +162,7 @@ export const importedRows = sqliteTable(
     amount: integer("amount").notNull(),
     payee: text("payee"),
     notes: text("notes"),
+    importedId: text("imported_id"),
   },
   (table) => [
     index("imported_rows_transaction").on(table.transactionId),
