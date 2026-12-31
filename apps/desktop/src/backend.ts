@@ -66,7 +66,7 @@ const locate = (home: string) =>
         Effect.fail(
           new NoServer({
             title: "Another version of reeve is running",
-            detail: `The reeve server at ${error.url} is version ${error.version}, and this app is ${error.expected}. Stop that server, or start it again from this version, then try again.`,
+            detail: `The reeve server at ${error.url} is version ${error.version}, and this app is ${error.expected}. What they send each other has changed between the two. Stop that server, or start it again from this version, then try again.`,
           }),
         ),
       ServerUnavailable: (error) =>

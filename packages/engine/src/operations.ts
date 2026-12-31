@@ -3,6 +3,7 @@ import {
   checkInput,
   inOneBook,
   isOperationEnabled,
+  DEFAULT_BOOK,
 } from "@reeve/contract/catalog";
 import type { OperationName } from "@reeve/contract/catalog";
 import { Effect, Predicate } from "effect";
@@ -241,8 +242,6 @@ const answered = (
   answer: ReturnType<AnyHandler>,
 ): Effect.Effect<AnyOperationSuccess, AnyOperationError> =>
   Effect.isEffect(answer) ? answer : Effect.succeed(answer);
-
-export const DEFAULT_BOOK = "~";
 
 export const runOperation: (
   name: string,

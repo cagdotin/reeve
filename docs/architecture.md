@@ -25,8 +25,8 @@ flowchart LR
   it closes ([boundaries rules](rules/boundaries.md),
   [boundaries rules](rules/boundaries.md)).
 - `reeve <command>` and `reeve mcp` go through `connect()`. A server that `server.json` names and
-  that answers `/api/health` with the same version runs every call over HTTP. With no server, a
-  dead pid or a refused connection, the engine runs in-process; a server of another version, or one
+  that answers `/api/health` with the same contract runs every call over HTTP. With no server, a
+  dead pid or a refused connection, the engine runs in-process; a server with another contract, or one
   that does not answer, is reported instead
   ([boundaries rules](rules/boundaries.md)).
 - The desktop app attaches to the server `server.json` names, or spawns one as a child, restarts it

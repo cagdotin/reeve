@@ -239,24 +239,30 @@ listens to.
 - `startServer` writes `<home>/server.json` (`{ url, pid, version }`, `ServerInfo`) once it
   listens, through a temporary file and a rename, and on close removes it only if it still names
   this server. `version` is `VERSION` from `@reeve/engine`: the package version and a hash
-  of the Node packages' sources (`engine/src/build.ts`), so two builds share it only when their code
-  is the same. The desktop bundles get it at build time as `REEVE_BUILD`.
+  of the Node packages' sources (`engine/src/build.ts`), to show and to diagnose with.
+- `/api/health` also names the server's `contract`: `CONTRACT` from `@reeve/engine`, a hash of the
+  sources and `package.json` of `@reeve/contract`. Everything a client and a server send each other
+  is defined there, so a client refuses a server only when that differs, and the CLI and the MCP
+  tools of a checkout keep working with an app started before a commit that left it alone. Put
+  anything new that crosses the wire in the contract. A process that opens a book itself is stopped
+  by the book's migrations instead.
+- The desktop bundles get both at build time, as `REEVE_BUILD` and `REEVE_CONTRACT`.
 - Only servers write `server.json`. A client never deletes it; the next server overwrites a stale
   one.
 - `connect({ home })` in `@reeve/client` picks where each call runs:
 
-| `server.json`                                               | The call                                                              |
-| ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| absent, or names a pid that is not running                  | runs on the engine in this process                                    |
-| names a running pid, and the connection to `url` is refused | runs on the engine in this process                                    |
-| `/api/health` answers with this version and `operations`    | goes to the server over HTTP                                          |
-| `/api/health` answers with this version but no `operations` | runs on the engine in this process                                    |
-| `/api/health` answers with another version                  | fails with `ServerMismatch`, which says to restart or stop the server |
-| no answer within 2 s, or an answer reeve does not send      | fails with `ServerUnavailable`, which names the url and pid           |
-| the file does not read as `ServerInfo`                      | fails with `StorageError` naming the file                             |
+| `server.json`                                                | The call                                                              |
+| ------------------------------------------------------------ | --------------------------------------------------------------------- |
+| absent, or names a pid that is not running                   | runs on the engine in this process                                    |
+| names a running pid, and the connection to `url` is refused  | runs on the engine in this process                                    |
+| `/api/health` answers with this contract and `operations`    | goes to the server over HTTP                                          |
+| `/api/health` answers with this contract but no `operations` | runs on the engine in this process                                    |
+| `/api/health` answers with another contract or none          | fails with `ServerMismatch`, which says to restart or stop the server |
+| no answer within 2 s, or an answer reeve does not send       | fails with `ServerUnavailable`, which names the url and pid           |
+| the file does not read as `ServerInfo`                       | fails with `StorageError` naming the file                             |
 
-A dead pid or a refused connection proves no server is there. A server that hangs or runs another
-version is still there, so the client reports it instead of writing behind it.
+A dead pid or a refused connection proves no server is there. A server that hangs or has another
+contract is still there, so the client reports it instead of writing behind it.
 
 - A connection probes a server once per url and pid, then trusts it. A long-running `reeve mcp`
   follows a server that starts or stops.

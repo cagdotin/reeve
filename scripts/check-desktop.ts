@@ -16,7 +16,7 @@ import {
 } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { parseSync } from "oxc-parser";
-import { VERSION } from "../packages/engine/src/build.ts";
+import { CONTRACT, VERSION } from "../packages/engine/src/build.ts";
 import { runCommand } from "./run-command.ts";
 
 class CheckDesktopFailed extends Schema.TaggedError<CheckDesktopFailed>()("CheckDesktopFailed", {
@@ -157,6 +157,8 @@ const ChildMessage = Schema.Struct({
   message: Schema.optionalKey(Schema.String),
 });
 
+const Named = Schema.Struct({ version: Schema.String, contract: Schema.String });
+
 const Preview = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   dates: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -258,6 +260,13 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
     const page = yield* index.text;
     if (index.status !== 200 || !page.includes('<div id="root">')) {
       return yield* failed(`GET / did not serve the web app (${index.status})\n${stderr}`);
+    }
+    const health = yield* http.get(new URL("/api/health", url).href);
+    const named = yield* health.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Named)));
+    if (named.version !== VERSION || named.contract !== CONTRACT) {
+      return yield* failed(
+        `the bundled server names ${JSON.stringify(named)}, and its sources are ${VERSION} with the contract ${CONTRACT}. Set REEVE_BUILD and REEVE_CONTRACT in apps/desktop/tsdown.config.ts.`,
+      );
     }
     const preview = yield* HttpClientRequest.post(
       new URL("/api/books/~/schedules/preview-recurrence", url).href,

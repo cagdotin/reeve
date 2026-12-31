@@ -2,13 +2,14 @@ import { InvalidRequest, ServerMismatch, ServerUnavailable } from "@reeve/contra
 import type { ServerInfo, StorageError } from "@reeve/contract";
 import {
   availableCatalog,
+  DEFAULT_BOOK,
   inOneBook,
   isOperationEnabled,
   pathParams,
 } from "@reeve/contract/catalog";
 import type { Operation, OperationInput } from "@reeve/contract/catalog";
 import { pathParamProblem } from "@reeve/contract/client";
-import { Books, DEFAULT_BOOK, isRunning, readServerInfo, VERSION } from "@reeve/engine";
+import { Books, CONTRACT, isRunning, readServerInfo, VERSION } from "@reeve/engine";
 import { Context, Duration, Effect, Layer, Option, Predicate, Schema, pipe } from "effect";
 import type { Scope } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
@@ -36,6 +37,7 @@ const PROBE_TIMEOUT = Duration.seconds(2);
 
 const HealthBody = Schema.Struct({
   version: Schema.String,
+  contract: Schema.optionalKey(Schema.String),
   capabilities: Schema.optionalKey(Schema.Unknown),
 }).annotate({ description: "The part of `/api/health` every reeve version answers with." });
 
@@ -94,8 +96,8 @@ const probe = Effect.fn("probe")(function* probeServer(info: ServerInfo) {
       `answers /api/health with ${status}, not as reeve does. Stop it, or free its port.`,
     );
   }
-  const { version, capabilities } = health.value;
-  if (version !== VERSION) {
+  const { version, contract, capabilities } = health.value;
+  if (contract !== CONTRACT) {
     return yield* new ServerMismatch({ url: info.url, version, expected: VERSION });
   }
   return Option.some({

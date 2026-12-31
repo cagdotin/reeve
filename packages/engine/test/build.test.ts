@@ -1,6 +1,6 @@
 import { Effect, FileSystem, Path } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
-import { buildOf, VERSION } from "../src/build.ts";
+import { buildOf, contractOf, VERSION } from "../src/build.ts";
 import { platform } from "./helpers.ts";
 
 const PACKAGES = ["contract", "engine", "client", "mcp", "server", "cli"];
@@ -43,6 +43,18 @@ describe("the build id", () => {
         yield* changeInSecond(file, "changed");
         expect(buildOf(first)).not.toBe(buildOf(second));
       }),
+  );
+
+  it.effect.each([
+    { file: "engine/src/deep/a.ts", differs: false },
+    { file: "client/src/new.ts", differs: false },
+    { file: "contract/src/deep/a.ts", differs: true },
+    { file: "contract/package.json", differs: true },
+  ])("of the contract differs after a change of $file: $differs", ({ file, differs }) =>
+    Effect.gen(function* differsWithTheContract() {
+      yield* changeInSecond(file, "changed");
+      expect(contractOf(first) !== contractOf(second)).toBe(differs);
+    }),
   );
 
   it("names this build", () => {
