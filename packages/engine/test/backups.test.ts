@@ -174,9 +174,16 @@ describe("a book with the three updates of an abandoned experiment", () => {
   );
 });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const atNoonOn = (day: number) => {
   vi.setSystemTime(Date.UTC(2026, 0, day, 12));
 };
+
+const january = (...days: number[]) => days.map((day) => `2026-01-${String(day).padStart(2, "0")}`);
+
+const problemToldBy = (call: Scratch["call"]) =>
+  call("list_books").pipe(Effect.map(([listed]) => listed?.backupProblem));
 
 describe("the daily backup", () => {
   const daysBackedUp = Effect.gen(function* daysBackedUp() {
@@ -216,6 +223,132 @@ describe("the daily backup", () => {
         "2026-01-05",
         "2026-01-04",
         "2026-01-03",
+      ]);
+    }),
+  );
+
+  it.effect("taken while the clock ran 400 days ahead costs no real copy", () =>
+    Effect.gen(function* survivesAClockJump() {
+      for (let day = 1; day <= 7; day += 1) {
+        yield* openOn(day, `payee ${day}`);
+      }
+      yield* openOn(407, "from the future");
+      expect(yield* daysBackedUp).toEqual(["2027-02-11", ...january(7, 6, 5, 4, 3, 2)]);
+      for (let time = 0; time < 10; time += 1) {
+        yield* openOn(8, `later ${time}`);
+      }
+      expect(yield* daysBackedUp).toEqual(["2027-02-11", ...january(8, 7, 6, 5, 4, 3, 2)]);
+      yield* openOn(9, "next day");
+      expect(yield* daysBackedUp).toEqual(["2027-02-11", ...january(9, 8, 7, 6, 5, 4, 3)]);
+    }),
+  );
+
+  it.effect("keeps seven days, however many copies one day has", () =>
+    Effect.gen(function* keepsSevenDays() {
+      for (let day = 1; day <= 7; day += 1) {
+        yield* openOn(day, `payee ${day}`);
+      }
+      const folder = s.path.join(s.home, "backups", "test");
+      for (const hour of ["13", "14", "15"]) {
+        yield* s.files.copyFile(
+          s.path.join(folder, "2026-01-07T12-00-00.000Z-daily.sqlite"),
+          s.path.join(folder, `2026-01-07T${hour}-00-00.000Z-daily.sqlite`),
+        );
+      }
+      yield* openOn(8, "payee 8");
+      expect(yield* daysBackedUp).toEqual(january(8, 7, 6, 5, 4, 3, 2));
+    }),
+  );
+
+  describe("of a book that lost its content", () => {
+    const useAWeek = Effect.gen(function* useAWeek() {
+      const { id: account } = yield* s.call("create_account", { book: "test", name: "Giro" });
+      yield* s.call("create_transaction", {
+        book: "test",
+        account,
+        date: "2026-01-02",
+        amount: -100,
+      });
+      for (let day = 1; day <= 7; day += 1) {
+        yield* openOn(day, `payee ${day}`);
+      }
+    });
+
+    const useAnotherWeek = Effect.gen(function* useAnotherWeek() {
+      for (let day = 8; day <= 16; day += 1) {
+        yield* openOn(day, `payee ${day}`);
+      }
+      expect(yield* daysBackedUp).toEqual(expect.arrayContaining(january(1, 2, 3, 4, 5, 6, 7)));
+    });
+
+    it.effect.each([
+      { lost: "every posting", sql: "DELETE FROM postings", told: "do not sum to zero: 1" },
+      {
+        lost: "every transaction",
+        sql: "DELETE FROM postings; DELETE FROM transactions",
+        told: "The book has no transactions, and its backup of 2026-01-07",
+      },
+      {
+        lost: "everything",
+        sql: "DELETE FROM postings; DELETE FROM transactions; DELETE FROM accounts WHERE type = 'asset'",
+        told: "The book has no transactions and no accounts",
+      },
+    ])("keeps every older copy when $lost is gone, and says so", ({ sql, told }) =>
+      Effect.gen(function* keepsOlderCopies() {
+        yield* useAWeek;
+        inSql(bookFile("test"), (client) => {
+          client.exec(sql);
+        });
+        yield* useAnotherWeek;
+        const opened = yield* again;
+        expect(yield* problemToldBy(opened.call), "also when no copy is due").toContain(told);
+        expect((yield* opened.call("check_book", { id: "test" })).backupProblem).toContain(told);
+        expect(logged.join("\n")).toContain(told);
+      }),
+    );
+
+    it.effect("rotates again once the content is back", () =>
+      Effect.gen(function* rotatesAgain() {
+        yield* useAWeek;
+        const rows = inSql(bookFile("test"), (client) => {
+          client.exec(
+            "CREATE TABLE put_aside AS SELECT * FROM postings; DELETE FROM postings WHERE true",
+          );
+          return client.prepare("SELECT * FROM put_aside").all().length;
+        });
+        expect(rows).toBe(2);
+        yield* openOn(8, "payee 8");
+        expect(yield* problemToldBy((yield* again).call)).toContain("damaged");
+        inSql(bookFile("test"), (client) => {
+          client.exec("INSERT INTO postings SELECT * FROM put_aside; DROP TABLE put_aside");
+        });
+        expect(yield* problemToldBy((yield* again).call)).toBeUndefined();
+        yield* openOn(9, "payee 9");
+        expect(yield* daysBackedUp).toEqual(january(9, 8, 7, 6, 5, 4, 3));
+      }),
+    );
+  });
+
+  it.effect("removes what an interrupted one left a day ago, and nothing newer", () =>
+    Effect.gen(function* removesInterrupted() {
+      const folder = s.path.join(s.home, "backups", "test");
+      yield* s.files.makeDirectory(folder, { recursive: true });
+      const leave = Effect.fnUntraced(function* leave(name: string, at: number) {
+        yield* s.files.writeFileString(s.path.join(folder, name), "half a copy");
+        yield* s.files.utimes(s.path.join(folder, name), at / 1000, at / 1000);
+      });
+      const old = "11111111-1111-4111-8111-111111111111.partial";
+      const recent = "22222222-2222-4222-8222-222222222222.partial";
+      const now = Date.UTC(2026, 0, 3, 12);
+      yield* leave(old, now - DAY_MS - 1000);
+      yield* leave(`${old}-journal`, now - DAY_MS - 1000);
+      yield* leave("mine.partial", now - 9 * DAY_MS);
+      yield* leave(recent, now - DAY_MS / 24);
+      yield* openOn(3, "payee");
+      const left = yield* s.files.readDirectory(folder);
+      expect(left.filter((name) => name.includes(".partial")).toSorted()).toEqual([
+        recent,
+        "mine.partial",
       ]);
     }),
   );

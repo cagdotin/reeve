@@ -139,7 +139,8 @@ const BookInfoSchema = Schema.Struct({
       "Why the book cannot be opened: damaged, locked by another process, or from a newer reeve. Its name is then its id.",
   }),
   backupProblem: Schema.optionalKey(Schema.String).annotate({
-    description: "Why the latest automatic backup of the book failed.",
+    description:
+      "What is wrong with the book's automatic backups: the latest failed, or the book is damaged or lost its content, so no older one is deleted.",
   }),
 });
 
@@ -168,10 +169,12 @@ const BookCheckSchema = Schema.Struct({
     description: "What is wrong with the book, one sentence each; empty when ok.",
   }),
   backups: Schema.Array(BookBackupSchema).annotate({
-    description: "The book's automatic backups, newest first.",
+    description:
+      "The book's automatic backups, newest first. To bring one back, give its path to restore_book, which makes a new book of it. Never copy or move it over the book's own file.",
   }),
   backupProblem: Schema.NullOr(Schema.String).annotate({
-    description: "Why the latest automatic backup failed; null when it did not.",
+    description:
+      "What is wrong with the automatic backups: the latest failed, or the book is damaged or lost its content, so no older one is deleted. Null when nothing is.",
   }),
 });
 

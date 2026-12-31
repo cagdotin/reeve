@@ -110,8 +110,13 @@ export class Books extends Context.Service<
 
         const backUp = ({ id, client }: Book): Effect.Effect<void> =>
           tryStorage(`Could not back up the book ${id}`, () => {
-            backUpDaily(client, backupsDir(home, id));
-            backupProblems.delete(id);
+            const warning = backUpDaily(client, backupsDir(home, id));
+            if (warning === null) {
+              backupProblems.delete(id);
+            } else {
+              backupProblems.set(id, warning);
+              runHere(Effect.logWarning(`The backups of the book ${id}: ${warning}`));
+            }
           }).pipe(
             Effect.tapError(({ message, cause }) =>
               Effect.sync(() => backupProblems.set(id, reasonOf(cause))).pipe(

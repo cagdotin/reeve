@@ -73,13 +73,17 @@ SQLite file, as in Actual.
   backup. It refuses a path inside the home and a database with a journal beside it.
   Deleting a book removes the file and its `-wal` and `-shm` siblings.
 - reeve backs a book up by itself into `<home>/backups/<id>/` (`engine/src/backups.ts`): a `daily`
-  copy on the first open of a day and hourly while the book stays open if 24 hours have passed, 7
-  kept, and a `before-update` copy before a migration, 5 kept. A copy equal to the latest is not
+  copy on the first open of a day and hourly while the book stays open if 24 hours have passed, one
+  for each of the latest 7 days kept, and a `before-update` copy before a migration, 5 kept. A copy equal to the latest is not
   kept twice. Rotation removes only files with reeve's own names, and only after the new copy
-  passed its check. The copies hold no receipt photos, and deleting a book leaves them.
+  passed its check. A copy dated after now, from a clock that ran ahead, does not count and is not
+  removed. The copies hold no receipt photos, and deleting a book leaves them.
+- While `problemsOf` finds something in a book, or it has no transactions or no accounts and an older
+  copy has some, reeve still copies it but deletes no older copy. The reason is written to
+  `warning.txt` beside the copies, so every process tells it, and checked again on each open.
 - Without a `before-update` copy no migration runs: the book stays as it was and opening it says why.
   A failed `daily` copy does not stop the book: it is logged and told as `backupProblem` in
-  `list_books`, `check_book` and Settings.
+  `list_books`, `check_book` and Settings, as the reason above is.
 - A book with a migration this reeve does not know is refused before anything is written to it. The
   three `ABANDONED_MIGRATIONS` in `db/open.ts` are accepted: an experiment added them to real books
   and never landed. reeve leaves their table `steward_proposals` alone. Backups and exports carry

@@ -62,7 +62,7 @@ describe("the books on this computer", () => {
           { id: "b2", name: "Second", file: "/tmp/b2.sqlite", backupProblem: "disk full" },
         ])
         .expect(HtmlLocator.role("paragraph"))
-        .toHaveText("Not backed up: disk full")
+        .toHaveText("Backup problem: disk full")
         .expect(button("Open"))
         .toExist();
     }),

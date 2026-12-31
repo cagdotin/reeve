@@ -114,7 +114,7 @@ export const books = {
   },
   check_book: {
     description:
-      "Check a book for damage: SQLite's integrity check, references to missing rows, and transactions that do not balance. Works on a book that cannot be opened too, and lists the automatic backups restore_book can bring back.",
+      "Check a book for damage: SQLite's integrity check, references to missing rows, and transactions that do not balance. Works on a book that cannot be opened too, and lists the automatic backups. Bring one back with restore_book, never by replacing the book's file.",
     readonly: true,
     input: Schema.Struct({
       id: Schema.String.annotate({ description: "Book id", ...cli({ positional: true }) }),
