@@ -72,7 +72,8 @@ SQLite file, as in Actual.
   into a folder beside the target and moves them into place last, so a failure leaves the old
   backup. It refuses a path inside the home and a database with a journal beside it.
   Killed between those moves, it leaves the replaced photos in `<path>.partial-*/replaced-receipts`,
-  and `restore_book` refuses that backup with what to do. Deleting a book removes the file and its
+  and `restore_book` refuses that backup with what to do. The next export to that path that
+  succeeds moves them on to `<path>.interrupted-*`. Deleting a book removes the file and its
   `-wal`, `-shm` and `-opened` siblings.
 - reeve backs a book up by itself into `<home>/backups/<id>/` (`engine/src/backups.ts`): a `daily`
   copy on the first open of a day and hourly while the book stays open if 24 hours have passed, one

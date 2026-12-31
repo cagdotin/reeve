@@ -198,6 +198,21 @@ export const replaceBackup = (staged: BackupFiles, target: BackupFiles, replaced
   rmSync(replaced, { recursive: true, force: true });
 };
 
+const interruptedExports = (file: string): string[] => {
+  const folder = nodePath.dirname(file);
+  const prefix = `${nodePath.basename(file)}.partial-`;
+  return readdirSync(folder)
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => nodePath.join(folder, name))
+    .filter((left) => existsSync(nodePath.join(left, REPLACED_PHOTOS)));
+};
+
+const setAsideInterruptedExports = (file: string) => {
+  for (const left of interruptedExports(file)) {
+    renameSync(left, left.replace(`${file}.partial-`, `${file}.interrupted-`));
+  }
+};
+
 const flushFolder = (folder: string) => {
   for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
     if (entry.isFile()) {
@@ -232,6 +247,7 @@ export const exportBook = (book: Book, input: BookInput<"export_book">) => {
       rmSync(staging, { recursive: true, force: true });
     }
   }
+  setAsideInterruptedExports(path);
   return { path, bytes: statSync(path).size, photos: withPhotos ? target.photos : null };
 };
 
@@ -243,15 +259,10 @@ export const restorePhotos = (book: Book, backupPath: string) => {
 };
 
 const refuseInterruptedExport = (file: string) => {
-  const folder = nodePath.dirname(file);
-  const prefix = `${nodePath.basename(file)}.partial-`;
-  const left = readdirSync(folder)
-    .filter((name) => name.startsWith(prefix))
-    .map((name) => nodePath.join(folder, name, REPLACED_PHOTOS))
-    .find((path) => existsSync(path));
+  const [left] = interruptedExports(file);
   if (left !== undefined) {
     invalid(
-      `An export to ${file} did not finish, and the receipt photos of the backup it was replacing are in ${left}. If ${backupPhotosDir(file)} is missing, move them there. Then delete ${nodePath.dirname(left)} and try again`,
+      `An export to ${file} did not finish, and the receipt photos of the backup it was replacing are in ${nodePath.join(left, REPLACED_PHOTOS)}. If ${backupPhotosDir(file)} is missing, move them there. Then delete ${left} and try again`,
     );
   }
 };

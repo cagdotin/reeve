@@ -269,8 +269,9 @@ describe("book backup", () => {
       const { message } = yield* s.fails("restore_book", { path });
       expect(message).toContain(s.path.join(left, "replaced-receipts"));
       expect(message).toContain(`${path}.receipts`);
-      yield* s.files.remove(left, { recursive: true });
+      yield* s.call("export_book", { book, path, overwrite: true });
       yield* s.call("restore_book", { path });
+      expect(yield* s.files.exists(`${path}.interrupted-abc123/replaced-receipts`)).toBe(true);
     }),
   );
 
