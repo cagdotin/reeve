@@ -80,6 +80,9 @@ SQLite file, as in Actual.
 - A book with a migration this reeve does not know is refused before anything is written to it.
 - `check_book` (`engine/src/integrity.ts`) reports damage and unbalanced transactions, and lists the
   automatic backups. It answers for a book that cannot be opened too.
+- `Books` keeps a book's connection and compares its file with the one on disk before each
+  operation. When another process deleted or replaced the file, it closes that connection and opens
+  the file that is there now, so no write lands in a deleted file.
 - One book never stops another. `list_books` lists a book that cannot be opened with its `problem`,
   and the hourly schedule run and automatic bank sync handle each book on its own, log a failure
   and go on. A `StorageError` from opening a book says why in its message.

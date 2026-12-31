@@ -2,7 +2,7 @@ import { BookNotFound, InvalidRequest, StorageError } from "@reeve/contract";
 import type { Book as BookValue, BookChange, BookCheck, BookInfo } from "@reeve/contract";
 import { Context, Duration, Effect, Layer, PubSub, Schedule, Stream, Schema } from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import type { OperationInput } from "./handler.ts";
 import { readSettings, writeSettings } from "./book.ts";
 import type { Book } from "./book.ts";
@@ -31,6 +31,15 @@ const slugify = (name: string) =>
     .replaceAll(/^-|-$/gu, "") || "book";
 
 const storage = (message: string) => (cause: unknown) => new StorageError({ message, cause });
+
+const fileIdentity = (file: string): string | null => {
+  const found = statSync(file, { bigint: true, throwIfNoEntry: false });
+  return found === undefined ? null : `${found.dev}:${found.ino}`;
+};
+
+interface OpenBook extends Book {
+  readonly identity: string | null;
+}
 
 const reasonOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
@@ -81,7 +90,7 @@ export class Books extends Context.Service<
         const { home } = options;
         const pubsub = yield* PubSub.unbounded<BookChange>();
         const runHere = Effect.runSyncWith(yield* Effect.context());
-        const open = new Map<string, Book>();
+        const open = new Map<string, OpenBook>();
         const backupProblems = new Map<string, string>();
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -111,17 +120,27 @@ export class Books extends Context.Service<
             Effect.ignore,
           );
 
-        const handle = (id: string): Book => {
+        const forget = (id: string) => {
+          open.get(id)?.client.close();
+          open.delete(id);
+        };
+
+        const handle = (id: string, purpose: "existing" | "new" = "existing"): Book => {
+          const file = bookFile(home, id);
+          const found = fileIdentity(file);
           const known = open.get(id);
-          if (known !== undefined) {
+          if (known !== undefined && known.identity === found) {
             return known;
           }
-          const file = bookFile(home, id);
-          const existed = existsSync(file);
+          forget(id);
+          const existed = found !== null;
+          if (!existed && purpose === "existing") {
+            throw new Error(`${file} is gone`);
+          }
           const { db, client } = openDatabase(file, () => {
             backUpBeforeUpdate(file, backupsDir(home, id));
           });
-          const book = { id, file, db, client };
+          const book = { id, file, db, client, identity: found ?? fileIdentity(file) };
           if (existed) {
             runHere(backUp(book));
           }
@@ -142,21 +161,24 @@ export class Books extends Context.Service<
           return book;
         };
 
-        const advanceAndAnnounce = Effect.fnUntraced(function* advanceAndAnnounce(book: Book) {
-          const changed = yield* tryStorage(`Could not run the schedules of ${book.id}`, () =>
-            advance(book),
-          );
-          if (changed) {
-            yield* PubSub.publish(pubsub, { book: book.id });
+        const runHourly = Effect.fnUntraced(function* runHourly(id: string) {
+          if (!existsSync(bookFile(home, id))) {
+            forget(id);
+            return;
+          }
+          const failed = `Could not run the schedules of ${id}`;
+          const book = yield* tryStorage(failed, () => handle(id));
+          yield* backUp(book);
+          if (yield* tryStorage(failed, () => advance(book))) {
+            yield* PubSub.publish(pubsub, { book: id });
           }
         });
 
         yield* Effect.forkScoped(
           Effect.suspend(() =>
-            Effect.forEach([...open.values()], (book) =>
-              advanceAndAnnounce(book).pipe(
+            Effect.forEach([...open.keys()], (id) =>
+              runHourly(id).pipe(
                 Effect.catch((error) => Effect.logError(error.message, error.cause)),
-                Effect.andThen(backUp(book)),
               ),
             ),
           ).pipe(
@@ -193,7 +215,7 @@ export class Books extends Context.Service<
           for (let n = 2; taken.has(id); n += 1) {
             id = `${base}-${n}`;
           }
-          const book = handle(id);
+          const book = handle(id, "new");
           inTransaction(
             book.client,
             () => {
@@ -280,8 +302,7 @@ export class Books extends Context.Service<
           remove: Effect.fn("Books.remove")((id: string) =>
             Effect.flatMap(resolve(id), (resolved) =>
               tryStorage("Could not delete the book", () => {
-                open.get(resolved)?.client.close();
-                open.delete(resolved);
+                forget(resolved);
                 backupProblems.delete(resolved);
                 removeBookFiles(home, resolved);
                 const config = readHomeConfig(home);
