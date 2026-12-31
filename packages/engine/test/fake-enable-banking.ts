@@ -42,7 +42,11 @@ export interface FakeAccount {
   readonly identification_hash?: string;
   readonly iban?: string;
   lines: FakeLine[];
-  balances?: readonly { readonly type: string; readonly amount: string }[];
+  balances?: readonly {
+    readonly type: string;
+    readonly amount: string;
+    readonly currency?: string;
+  }[];
 }
 
 const Authorization = Schema.Struct({
@@ -86,6 +90,7 @@ export interface FakeBank {
   repeatedKey: string | null;
   failure: { readonly status: number; readonly body: Loose } | null;
   balancesFail: boolean;
+  longestRefusal: { readonly status: number; readonly body: Loose } | null;
   auths: AuthRequest[];
 }
 
@@ -130,6 +135,16 @@ const forgetBankClientUrl = () => {
   delete process.env.REEVE_ENABLE_BANKING_URL;
 };
 
+const sumOf = ({ currency = "EUR", lines }: FakeAccount) => {
+  let cents = 0;
+  for (const { credit_debit_indicator: side, transaction_amount: sent } of lines) {
+    if (sent.currency === currency) {
+      cents += Math.round(Number(sent.amount) * 100) * (side === "DBIT" ? -1 : 1);
+    }
+  }
+  return { type: "CLBD", amount: (cents / 100).toFixed(2), currency };
+};
+
 const answer = (response: ServerResponse, status: number, body: Loose) => {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
@@ -148,6 +163,7 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
       repeatedKey: null,
       failure: null,
       balancesFail: false,
+      longestRefusal: null,
       auths: [],
     };
 
@@ -171,11 +187,18 @@ export const startFakeBank: Effect.Effect<FakeBank, never, Scope.Scope> = Effect
       }
       if (asked.resource === "balances") {
         answer(response, 200, {
-          balances: (account.balances ?? []).map((each) => ({
-            balance_amount: { amount: each.amount, currency: account.currency ?? "EUR" },
+          balances: (account.balances ?? [sumOf(account)]).map((each) => ({
+            balance_amount: {
+              amount: each.amount,
+              currency: each.currency ?? account.currency ?? "EUR",
+            },
             balance_type: each.type,
           })),
         });
+        return;
+      }
+      if (bank.longestRefusal !== null && url.searchParams.get("strategy") === "longest") {
+        answer(response, bank.longestRefusal.status, bank.longestRefusal.body);
         return;
       }
       const start = Number(url.searchParams.get("continuation_key") ?? "0") || 0;

@@ -32,6 +32,12 @@ const latestTaken = (book: Book, account: string, until: number) =>
     .where(and(eq(t.seenImports.accountId, account), lte(t.seenImports.date, until)))
     .get()?.day ?? until;
 
+export const plainReach = (link: LinkRow, { after }: Reach): Reach => ({
+  from: Math.max(link.historyStart, windowStart()),
+  longest: false,
+  after,
+});
+
 export const reachOf = (book: Book, link: LinkRow): Reach => {
   const window = windowStart();
   const last =
@@ -39,7 +45,7 @@ export const reachOf = (book: Book, link: LinkRow): Reach => {
       ? null
       : todayNumber(DateTime.toDate(DateTime.makeUnsafe(link.lastSyncedAt)));
   const after = last !== null && last < window ? last : null;
-  if (last === null || link.awaitsStart) {
+  if (last === null) {
     return { from: link.historyStart, longest: true, after };
   }
   const from = after === null ? window : latestTaken(book, link.accountId, after);
@@ -65,7 +71,8 @@ export const missedAfter = (
     };
   }
   const { missedAt, missedFrom, missedTo } = link;
-  return missedAt !== null && nowMillis() - missedAt < SAID_FOR_MS
+  const age = missedAt === null ? null : nowMillis() - missedAt;
+  return age !== null && age >= 0 && age < SAID_FOR_MS
     ? { missedAt, missedFrom, missedTo }
     : NOTHING_MISSED;
 };

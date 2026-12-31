@@ -162,16 +162,19 @@ follows 100 pages (`MAX_PAGES`); when the bank has more, or repeats a page, it f
 balance over some of the lines would be invented. The default first day is the day after the latest
 transaction up to today (one dated ahead says nothing about what the bank gave).
 
-When the balance request fails on that first fetch, the lines come in and the sync says the account has
-no starting balance, on every fetch until one gets the balance (`awaits_start`). That fetch asks for the
-whole history again and sets it, but only while the account holds the bank's own lines alone: beside a
-person's or a file's transactions the difference would be a guess, so it stays with the balance check.
+When the bank gives no balance of booked money on that first fetch (the request fails, or it holds only
+another kind or currency), the lines come in and every sync says the account has no starting balance,
+until one gets the balance and sets it (`awaits_start`). It sets it only while the account holds the
+bank's own lines alone, looked at after the fetch's lines are in: beside a person's or a file's
+transactions the difference would be a guess. When reeve cannot work it out it says so once, with what
+to do.
 
 A later fetch asks for the last 89 days. When the last one is longer ago, it asks from the latest line
 taken before it with `strategy=longest`: the provider then answers with what the bank has, where a plain
-request for more than the bank gives fails (`WRONG_TRANSACTIONS_PERIOD`). When no line reaches back to
-the last fetch, the sync names the days without one for a week (`bank/gaps.ts`), and sets no starting
-balance over them.
+request for more than the bank gives fails (`WRONG_TRANSACTIONS_PERIOD`). When that request fails for
+another reason than a limit or the consent, it asks for the plain 89 days, or the account would fail the
+same way every time. When no line reaches back to the last fetch, the sync names the days without one
+for a week (`bank/gaps.ts`), and sets no starting balance over them.
 
 The consent asks for the longest the bank allows
 (`maximum_consent_validity`); accounts carry over a renewed consent by `identification_hash`.

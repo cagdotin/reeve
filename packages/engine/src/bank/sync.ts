@@ -35,7 +35,7 @@ import { nowMillis, isoOfMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 import { doubtsOf } from "./doubts.ts";
-import { missedAfter, missedMessage, reachOf } from "./gaps.ts";
+import { missedAfter, missedMessage, plainReach, reachOf } from "./gaps.ts";
 import type { Reach } from "./gaps.ts";
 
 const FETCHES_PER_DAY = 4;
@@ -170,8 +170,13 @@ const onlyBankLines = (book: Book, account: string) =>
     .limit(1)
     .get() === undefined;
 
+type Start = "none" | "waits" | "set" | "gave up";
+
 const NO_START =
-  "The bank's balance could not be fetched, so the account has no starting balance and its balance is off. The next fetch that gets it sets one, unless you add transactions to the account first";
+  "The bank gave no balance of booked money, so the account has no starting balance and its balance is off. The next fetch that gets one sets it, as long as the account holds only the bank's own lines";
+
+const GAVE_UP =
+  "The account has no starting balance, and reeve cannot work it out: it holds transactions the bank did not send, or the bank left out days. Compare its balance with the bank's and add the difference by hand, dated before the first transaction";
 
 const countOf = (rows: readonly { readonly status: string }[], status: string) =>
   rows.filter((row) => row.status === status).length;
@@ -365,14 +370,22 @@ const syncOne = Effect.fnUntraced(function* syncOne(
     );
   }
   const client = bankClient(credentials);
+  const linesOf = ({ from, longest }: Reach) =>
+    client.transactions({
+      account: link.providerAccountId,
+      from: intToDay(from),
+      to: today(),
+      longest,
+    });
   const fetched = yield* Effect.result(
     Effect.all({
-      lines: client.transactions({
-        account: link.providerAccountId,
-        from: intToDay(reach.from),
-        to: today(),
-        longest: reach.longest,
-      }),
+      lines: linesOf(reach).pipe(
+        Effect.catch((error) =>
+          reach.after !== null && statusOfError(error) === "failed"
+            ? linesOf(plainReach(link, reach))
+            : Effect.fail(error),
+        ),
+      ),
       balances: client.balances(link.providerAccountId).pipe(Effect.orElseSucceed(() => null)),
     }),
   );
@@ -399,28 +412,36 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       const isWhole = missed.missedFrom === null;
       const startingFrom =
         waits && isWhole && balance !== null && isBookedBalance(balance.type) ? balance : null;
-      const mayStart = () =>
-        waits && (first ? noPosting(current, account) : onlyBankLines(current, account));
+      const waitsStill = () => waits && (!first || noPosting(current, account));
+      const startOf = (waiting: boolean): Start => {
+        if (!waiting) {
+          return "none";
+        }
+        const isKnowable =
+          isWhole && (first || balances === null || onlyBankLines(current, account));
+        if (!isKnowable) {
+          return "gave up";
+        }
+        return startingFrom === null ? "waits" : "set";
+      };
       const writes =
         previewOf("new") + previewOf("update") > 0 ||
         startingFrom !== null ||
         takesUnseen(current, account, rows, preview);
-      const finish = (
-        result: Pick<ImportResult, "rows">,
-        { mayHave, sets }: { readonly mayHave: boolean; readonly sets: boolean },
-      ) => {
-        const awaitsStart = balances === null && isWhole && mayHave;
+      const finish = (result: Pick<ImportResult, "rows">, start: Start) => {
         const conflicts = countOf(result.rows, "conflict") + leftOut.length;
         keepLeftOut(current, account, leftOut);
         const reason = `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`;
-        const startsOff = sets
-          ? ". The starting balance counts what was left out, so correct it if that comes in later"
-          : "";
+        const startsOff =
+          start === "set"
+            ? ". The starting balance counts what was left out, so correct it if that comes in later"
+            : "";
         const problems = [
           ...(conflicts > 0 ? [`${reason}${startsOff}`] : []),
-          ...(awaitsStart ? [NO_START] : []),
+          ...(start === "waits" ? [NO_START] : []),
+          ...(start === "gave up" ? [GAVE_UP] : []),
           ...missedMessage(missed),
-          ...doubtsOf(current, account, reach.from),
+          ...doubtsOf(current, account, link.historyStart),
         ];
         const message = problems.length > 0 ? problems.join(". ") : null;
         const status: BankLinkStatus = message === null ? "ok" : "attention";
@@ -431,7 +452,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
           status,
           statusMessage: message,
           lastSyncedAt: nowMillis(),
-          awaitsStart,
+          awaitsStart: start === "waits",
           ...missed,
         };
 
@@ -452,21 +473,21 @@ const syncOne = Effect.fnUntraced(function* syncOne(
 
       return writes
         ? inTransaction(current.client, () => {
-            const mayHave = mayStart();
-            const start = mayHave ? startingFrom : null;
+            const waiting = waitsStill();
             const result = importRows(current, account, rows, { ...options, dryRun: false });
             keepLines(current, account, rows, result);
-            if (start !== null) {
-              addStartingBalance(current, account, rows, start.amount, leftOut.length);
+            const start = startOf(waiting);
+            if (start === "set" && startingFrom !== null) {
+              addStartingBalance(current, account, rows, startingFrom.amount, leftOut.length);
             }
-            return { result, ...finish(result, { mayHave, sets: start !== null }) };
+            return { result, ...finish(result, start) };
           })
         : inTransaction(
             current.client,
             () => {
-              const mayHave = mayStart();
+              const waiting = waitsStill();
               keepLines(current, account, rows, preview);
-              return { result: preview, ...finish(preview, { mayHave, sets: false }) };
+              return { result: preview, ...finish(preview, startOf(waiting)) };
             },
             { record: false },
           );
