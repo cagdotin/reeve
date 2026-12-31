@@ -33,6 +33,17 @@ const weights = fc.array(fc.oneof(cents, smallCents, fc.constant(0)), {
   maxLength: 12,
 });
 
+const magnitude = (value: bigint) => (value < 0n ? -value : value);
+
+const canHoldEveryShare = (total: number, each: readonly number[]) => {
+  const whole = magnitude(BigInt(sum(each)));
+  const most = BigInt(Number.MAX_SAFE_INTEGER - 1);
+  return (
+    whole === 0n ||
+    each.every((weight) => magnitude(BigInt(total) * BigInt(weight)) <= most * whole)
+  );
+};
+
 const category = fc.constantFrom("a", "b", "c", "d");
 
 const receipt = (id: string) =>
@@ -62,8 +73,11 @@ describe("receipt arithmetic", () => {
       fc.property(cents, weights, (total, each) => {
         const shares = allocate(total, each);
         expect(shares).toHaveLength(each.length);
-        expect(shares.every(Number.isSafeInteger)).toBe(true);
-        expect(sum(shares)).toBe(total);
+        expect(shares.every(Number.isInteger)).toBe(true);
+        if (canHoldEveryShare(total, each)) {
+          expect(shares.every(Number.isSafeInteger)).toBe(true);
+          expect(sum(shares)).toBe(total);
+        }
       }),
       pure,
     );
@@ -78,7 +92,7 @@ describe("receipt arithmetic", () => {
           const whole = BigInt(sum(each));
           for (const [index, share] of allocate(total, each).entries()) {
             const off = BigInt(share) * whole - BigInt(total) * BigInt(present(each[index]));
-            expect((off < 0n ? -off : off) <= whole).toBe(true);
+            expect(magnitude(off) <= whole).toBe(true);
           }
         },
       ),

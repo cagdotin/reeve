@@ -118,6 +118,23 @@ export const expectValues = async (locator: Locator, values: readonly string[]) 
   await expect.poll(read, poll).toEqual(values);
 };
 
+export const expectPillSlidesTo = async (link: Locator) => {
+  await link.evaluate((element: HTMLElement) => {
+    const { ownerDocument } = element;
+    ownerDocument.addEventListener("transitionrun", ({ propertyName, target }) => {
+      if (
+        propertyName === "transform" &&
+        target instanceof Element &&
+        target.matches('nav[aria-label="Section"] .bg-primary')
+      ) {
+        ownerDocument.documentElement.dataset.pillSlid = "yes";
+      }
+    });
+    element.click();
+  });
+  await expectEventually(() => link.page().locator("html").getAttribute("data-pill-slid"), "yes");
+};
+
 export const expectAccountBalance = async (page: Page, name: string, balance: string) => {
   await expectVisible(page.getByRole("button", { name: `Accounts shown: ${name}` }));
   const shown = async () => {

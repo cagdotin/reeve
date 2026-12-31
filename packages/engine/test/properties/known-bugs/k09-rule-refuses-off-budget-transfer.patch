@@ -1,10 +1,10 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -242,9 +242,7 @@ export const moneyLeftUndone = (
+@@ -264,9 +264,7 @@ export const moneyLeftUndone = (
      }
      return ruled;
    } catch (error) {
--    if (!Schema.is(InvalidRequest)(error)) {
+-    if (!isRefusal(error)) {
 -      throw error;
 -    }
 +    throw error;

@@ -2,7 +2,7 @@ import { Effect, Predicate, Schema } from "effect";
 import { addMonths, monthRange } from "@reeve/contract/rules";
 import type { Transaction } from "@reeve/contract";
 import { sql } from "drizzle-orm";
-import { BEYOND_UNDO, dumpDifference } from "./world.ts";
+import { BEYOND_UNDO, dumpDifference, dumpedRows } from "./world.ts";
 import type { Dump, JsonRecord, World } from "./world.ts";
 import { present, envelopeOf } from "../helpers.ts";
 
@@ -286,6 +286,33 @@ export const restored = (expected: Dump, actual: Dump, what: string) => {
   }
 };
 
+const rowsIn = (dump: Dump, table: string) => dumpedRows(dump[table] ?? "[]");
+
+export const rowsFiledBy = ({ op }: Write, before: Dump, after: Dump) => {
+  const known = new Set(rowsIn(before, "imported_rows").map((row) => row.id));
+  return op === "import_transactions"
+    ? rowsIn(after, "imported_rows").filter((row) => !known.has(row.id))
+    : [];
+};
+
+export const withFiled = (dump: Dump, filed: ReturnType<typeof rowsFiledBy>): Dump => {
+  const idsIn = (table: string) => new Set(rowsIn(dump, table).map((row) => row.id));
+  const [transactions, accounts] = [idsIn("transactions"), idsIn("accounts")];
+  const kept = filed.filter(
+    (row) => transactions.has(row.transaction_id) && accounts.has(row.account_id),
+  );
+  return kept.length === 0
+    ? dump
+    : {
+        ...dump,
+        imported_rows: JSON.stringify(
+          [...rowsIn(dump, "imported_rows"), ...kept].toSorted(
+            (a, b) => Number(a.id) - Number(b.id),
+          ),
+        ),
+      };
+};
+
 export interface Posting {
   readonly id: string;
   readonly transaction: string;
@@ -525,10 +552,7 @@ export const rolloverAsSaid = Effect.fnUntraced(function* rolloverAsSaid(
   for (const month of months) {
     const view = yield* world.call("get_budget", { month, count: 1 });
     for (const { id, carryover } of present(view.months[0]).categories) {
-      const said = rollover.get(id);
-      if (said === undefined) {
-        continue;
-      }
+      const said = rollover.get(id) ?? [];
       const expected = said.findLast((each) => each.month <= month)?.carryover ?? false;
       if (carryover !== expected) {
         throw new RuleBroken({

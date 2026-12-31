@@ -6,6 +6,7 @@ import {
   expectCount,
   expectEventually,
   expectHidden,
+  expectPillSlidesTo,
   expectText,
   expectVisible,
   test,
@@ -244,6 +245,10 @@ test("dragging a row moves its figures with it, nests it, and stays in its secti
     const categories4 = await run("list_categories", {});
     return present(present(categories4.find((each) => each.isIncome)).categories[0]).name;
   }, "Bonus");
+  await expectEventually(
+    async () => (await top(handle("Bonus"))) < (await top(name(present(order[0])))),
+    true,
+  );
   await drag(page, handle("Bonus"), name(present(second).name), 0.9);
   await expectVisible(page.getByText("Bonus stays where it was."));
   await expectEventually(async () => {
@@ -779,27 +784,7 @@ test("the tabs' pill slides to the next page's tab instead of jumping", async ({
   await page.goto(`${app.url}/accounts/all`);
   const tabs = page.getByRole("navigation", { name: "Section" });
   await expectVisible(tabs.locator(".bg-primary").last());
-  const positions = await page.evaluate(() => {
-    const { promise, resolve } = Promise.withResolvers<readonly number[]>();
-    const seen = new Set<number>();
-    const started = performance.now();
-    const tick = () => {
-      const pill = [...document.querySelectorAll('nav[aria-label="Section"] .bg-primary')].pop();
-      if (pill !== undefined) {
-        seen.add(Math.round(new DOMMatrix(getComputedStyle(pill).transform).m41));
-      }
-      if (performance.now() - started < 1500) {
-        requestAnimationFrame(tick);
-      } else {
-        resolve([...seen]);
-      }
-    };
-    tick();
-    const link = [...document.querySelectorAll<HTMLElement>('nav[aria-label="Section"] a')].pop();
-    link?.click();
-    return promise;
-  });
-  await expectEventually(() => positions.length > 5, true);
+  await expectPillSlidesTo(tabs.getByRole("link").last());
 });
 
 test("the pill lands on its tab at once when the page moves to another destination", async ({

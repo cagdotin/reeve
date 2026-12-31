@@ -110,14 +110,16 @@ export const allocate = (total: number, weights: readonly number[]): number[] =>
   if (whole === 0) {
     return weights.map((_, index) => (index === 0 ? total : 0));
   }
-  const exact = basis.map((weight) => (total * weight) / whole);
-  const shares = exact.map(Math.floor);
-  let left = total - sum(shares);
-  const order = exact
-    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
-    .toSorted((a, b) => b.remainder - a.remainder || a.index - b.index);
-  for (let at = 0; left > 0; at = (at + 1) % order.length, left -= 1) {
-    const index = order[at]?.index ?? 0;
+  const divisor = BigInt(Math.abs(whole));
+  const exact = basis.map((weight, index) => {
+    const product = BigInt(total) * BigInt(weight) * BigInt(Math.sign(whole));
+    const remainder = ((product % divisor) + divisor) % divisor;
+    return { index, share: (product - remainder) / divisor, remainder };
+  });
+  const shares = exact.map(({ share }) => Number(share));
+  const left = exact.reduce((sumSoFar, { remainder }) => sumSoFar + remainder, 0n) / divisor;
+  const order = exact.toSorted((a, b) => Number(b.remainder - a.remainder) || a.index - b.index);
+  for (const { index } of order.slice(0, Number(left))) {
     shares[index] = (shares[index] ?? 0) + 1;
   }
   return shares;

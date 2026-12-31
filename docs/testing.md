@@ -65,14 +65,16 @@ steps never do.
 | 8. A transfer's category stays while the transfer crosses the budget, from either side, until the budget side names another, the postings or splits are given again, or the category goes.          | `transferCategoriesStay`                                    | holds  |
 | 9. A category named in `create_transaction` is the category it gets, whatever rules match.                                                                                                          | `pickedCategoryStays`                                       | holds  |
 | 10. A rule never makes `create_transaction` or `import_transactions` fail: a refused one must also be refused on a copy of the book without its rules. A rule's own delete action may still refuse. | `noRuleRefuses`                                             | holds  |
-| 11. Rollover in a month is what the latest `set_carryover` at or before it said, in every month, also past the budget's range.                                                                      | `rolloverAsSaid`, with what was said kept in the `Timeline` | holds  |
+| 11. Rollover in a month is what the latest `set_carryover` at or before it said, off when none did, in every month, also past the budget's range.                                                   | `rolloverAsSaid`, with what was said kept in the `Timeline` | holds  |
 | 12. A merge needs a shared account and amount. The kept copy keeps its counter postings, or takes the dropped copy's when it is uncategorized, and the shared posting stays cleared if either was.  | `mergeKeepsBothCopies`                                      | holds  |
 | 13. A write about a transaction changes only rules for "payee is X" that set a category, which learning owns.                                                                                       | `onlyLearningRewritesRules`                                 | holds  |
 
 Rule 4 also refuses a posting whose category is a system account. The dump for rules 5 and 6 is every table, rowids included. Rule 6 leaves out `undo_log` and
 `undo_state`, which undoing has to change, and the tables undo must not touch: `seen_imports`,
 `bank_connections` and `bank_links` ([bank rules](rules/bank.md)). A separate test checks that every other table but
-`__migrations` has undo triggers, covering tables no step writes.
+`__migrations` has undo triggers, covering tables no step writes. One write changes the book
+without an undo step: an import of only duplicates files its rows in `imported_rows` ([ledger rules](rules/ledger.md)).
+Rule 6 allows that and nothing else, and expects each filed row wherever undo or redo leaves its transaction and account.
 
 Separately, an operation may refuse with `InvalidRequest` or `NotFound`, but any other failure, `StorageError` included, fails the run. `StorageError` means a handler hit something it did not expect.
 
@@ -107,11 +109,16 @@ fresh scratch book. [Ledger rules](rules/ledger.md) say what they changed.
 | `imports.test.ts`        | 12; 3   | An account's CSV imported into an empty account gives the same money on the same days. Imported back into its own account, a CSV without splits adds nothing. A book's backup restores every row and reads the same through operations.                                                                                                                                                                   |
 | `compute-budget.test.ts` | 300     | Envelope: every cent has a place; assigning, moving, spending, income, rollover, an overspent rollover and a hold each move what they should and nothing else; a group is the sum of its categories. Tracking: saved is income plus spending; without rollover a month stands alone; with it a balance is all that was given and spent; a hold means nothing.                                             |
 | `tracking.test.ts`       | 15      | In a tracking book, through operations, saved in a month plus Uncategorized is what the budget accounts gained.                                                                                                                                                                                                                                                                                           |
-| `apply-rules.test.ts`    | 20      | Twice is once for rules that set fixed values on fields no condition reads, splitting rules included. A rule never makes it refuse, whatever it does to the money.                                                                                                                                                                                                                                        |
+| `apply-rules.test.ts`    | 20      | Twice is once for rules that set fixed values on fields no condition reads, splitting rules included. When reeve learned a rule that reads the payee one of them sets, the third run is the second. A rule never makes it refuse, whatever it does to the money.                                                                                                                                          |
+
+`allocate` promises its total only where every exact share fits a safe integer: lines that nearly cancel, such as
+-19,999,999.82 and 19,999,999.83, can make a share no number holds to the cent.
 
 `apply_rules` twice is not once for every rule. `append-notes` and `prepend-notes` grow on every run, as in
 Actual's `action.ts`, and a rule that feeds another's condition takes a second run, because the rules run once each
-in rank order. `apply-rules.test.ts` states both cases as ordinary tests.
+in rank order. A rule reeve learned ("payee is X" sets a category) is such a rule: a drawn rule that sets the payee
+feeds it. The book holds learned rules besides the drawn ones, so the property counts them. `apply-rules.test.ts`
+states all three cases as ordinary tests.
 
 What export then import keeps is stated narrowly, because a CSV is not a backup: the same money on the same days.
 A split parent comes back as a zero-amount row with its lines beside it, a transfer comes back uncategorized, the
@@ -192,8 +199,13 @@ copies of a purchase, a habit with one payee, a rule for every other payee, and 
 note. Random steps then pick those on purpose part of the time. Without this, K3, K12, K13 and K17 took 70 to 260
 runs on the default seed.
 
-At the default of 75 runs the file takes 15.2 s (5 runs, 15.14 to 15.48 s, one machine). At 750 runs it takes 137 s, so
-time grows with the run count.
+The setup never changes, so `properties/run.ts` checks it once per test file, step by step in a book of its own.
+Every run then writes it again unchecked, and stops when the book differs from the checked one. The states an undo
+can reach inside the setup come from the checked one.
+
+At the default of 75 runs the file took 15.2 s (5 runs, 15.14 to 15.48 s, one machine) when every run checked the
+setup, and 137 s at 750, so time grows with the run count. Checking it once takes 16 to 19 s of processor time
+against 29 to 34 s (two runs of each in turn, on a busy machine).
 
 The run counts move when a generator's weights change, since the same seed then draws other steps. Rerun the
 benchmark after such a change and set `DEFAULT_RUNS` in `properties/budget.ts` to the largest count on the
@@ -361,8 +373,25 @@ the repeats above do.
 
 ## Nightly
 
-`.github/workflows/nightly.yml` runs `pnpm test:properties` every night at a random seed, and prints the seed first. It
-also runs `pnpm benchmark:properties` and `pnpm test:e2e`. It does not run mutation. The workflow has not run on GitHub yet.
+`.github/workflows/nightly.yml` runs four jobs every night on `master`:
+
+| Job          | Runs                                                                | Proves                                             |
+| ------------ | ------------------------------------------------------------------- | -------------------------------------------------- |
+| `properties` | `pnpm test:properties` at a random seed, which it prints first      | The properties hold at 2,000 runs                  |
+| `known-bugs` | `pnpm benchmark:properties`                                         | The suite still catches every known bug            |
+| `browser`    | `pnpm test:e2e`                                                     | The browser tests pass on Linux                    |
+| `desktop`    | `pnpm check:desktop`, on Linux: it needs neither Electron nor a Mac | The bundles are complete, and server and CLI start |
+
+It does not run mutation, nor `pnpm package`, which needs a Mac.
+
+**A failure is reported** in one GitHub issue, "The nightly run fails", assigned to the owner. The `report` job opens it
+with each failed job's seed, rule and counterexample, or the end of its log. The next failure is a comment on it while it
+is open. Close it when the causes are fixed: a green night does not, as another seed may pass by luck. Only that job may
+write, and only to issues.
+
+A run started by hand is not reported unless asked: `gh workflow run nightly.yml -f report=true`. To replay a seed at full
+length without using this machine: `gh workflow run nightly.yml --ref <branch> -f seed=<seed>`, which
+runs only `properties`.
 
 Long runs find what the 75 runs of `pnpm test` do not. `REEVE_PROPERTY_SEED=734219 pnpm test:properties` broke rule 7 at
 run 1440 on `6d9675b`: a merge took a cleared mark off the line it replaced. The same seed then passed after the REE-58
@@ -382,5 +411,5 @@ The epic is REE-55 on the board.
 3. **Round trips and pure functions (REE-58).** Done. They found eleven bugs, in decision
    [ledger rules](rules/ledger.md).
 4. **Mutation score (REE-59).** Done. Stryker on the ledger, `rules.ts` and `receipts.ts`, run by hand, and a nightly
-   job for long property runs, which has not run on GitHub yet.
+   job for long property runs.
 5. **Close the gaps the mutation run found (REE-67).** Then run `pnpm test:mutation` again and record the score.

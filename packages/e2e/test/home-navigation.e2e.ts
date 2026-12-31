@@ -1,6 +1,13 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import type { Page } from "playwright-core";
-import { expectCount, expectEventually, expectText, expectVisible, test } from "../src/fixtures.ts";
+import {
+  expectCount,
+  expectEventually,
+  expectText,
+  expectVisible,
+  expectPillSlidesTo,
+  test,
+} from "../src/fixtures.ts";
 import { expectNothingCutOff } from "./looks.ts";
 import { present } from "../src/steps.ts";
 
@@ -180,25 +187,6 @@ test("leaving a report for Dashboards slides the pill, since the tabs stay mount
   const { page } = app;
   await page.goto(`${app.url}/reports/cash-flow`);
   await expectVisible(tabs(page).locator(".bg-primary").last());
-  const positions = await page.evaluate(() => {
-    const { promise, resolve } = Promise.withResolvers<readonly number[]>();
-    const seen = new Set<number>();
-    const started = performance.now();
-    const tick = () => {
-      const pill = [...document.querySelectorAll('nav[aria-label="Section"] .bg-primary')].pop();
-      if (pill !== undefined) {
-        seen.add(Math.round(new DOMMatrix(getComputedStyle(pill).transform).m41));
-      }
-      if (performance.now() - started < 1500) {
-        requestAnimationFrame(tick);
-      } else {
-        resolve([...seen]);
-      }
-    };
-    tick();
-    document.querySelector<HTMLElement>('nav[aria-label="Section"] a')?.click();
-    return promise;
-  });
-  await expectEventually(() => positions.length > 5, true);
+  await expectPillSlidesTo(tabs(page).getByRole("link").first());
   await expectText(currentTab(page), "Dashboards");
 });

@@ -8,29 +8,16 @@ import {
   monthToInt,
   prevMonth,
 } from "@reeve/contract/rules";
-import { and, desc, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { invalid, notesOf, readSettings, setNote } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
 import { categoryRow, isCategory } from "../ledger/account-row.ts";
+import { inheritedCarryover } from "./rollover.ts";
 import { budgetAt, budgetRow, computeMonths, rangeOf } from "./view.ts";
 import type { BookInput } from "../handler.ts";
 
 const typeOf = (book: Book): BudgetType => readSettings(book.db).budgetType;
-
-const inheritedCarryover = (book: Book, type: BudgetType, month: string, category: string) =>
-  book.db
-    .select({ carryover: t.budgets.carryover })
-    .from(t.budgets)
-    .where(
-      and(
-        eq(t.budgets.budgetType, type),
-        eq(t.budgets.categoryId, category),
-        lt(t.budgets.month, monthToInt(month)),
-      ),
-    )
-    .orderBy(desc(t.budgets.month))
-    .get()?.carryover ?? false;
 
 const upsert = (
   book: Book,
@@ -41,14 +28,13 @@ const upsert = (
 ) => {
   const existing = budgetRow(book, type, month, category);
   if (existing === undefined) {
+    const cell = { budgetType: type, month: monthToInt(month), categoryId: category };
     book.db
       .insert(t.budgets)
       .values({
-        budgetType: type,
-        month: monthToInt(month),
-        categoryId: category,
+        ...cell,
         amount: change.amount ?? 0,
-        carryover: change.carryover ?? inheritedCarryover(book, type, month, category),
+        carryover: change.carryover ?? inheritedCarryover(book.db, cell),
       })
       .run();
     return;
