@@ -110,18 +110,19 @@ const datesOf = (
       Predicate.isDate(date) ? date : invalid("Invalid recurrence: an occurrence has no date"),
     );
 
-interface Recurring {
+export interface Recurring {
   readonly schedule: RecurrenceSchedule;
-  readonly skipWeekend: boolean;
-  readonly weekendSolve: "before" | "after";
+  readonly offWeekend: (date: Date) => Date;
 }
 
 const recurring = (config: RecurConfig): Recurring => {
   try {
     return {
       schedule: new RSchedule({ rrules: recurrenceRules(config) }),
-      skipWeekend: config.skipWeekend === true,
-      weekendSolve: config.weekendSolveMode ?? "after",
+      offWeekend: (date) =>
+        config.skipWeekend === true
+          ? getDateWithSkippedWeekend(date, config.weekendSolveMode ?? "after")
+          : date,
     };
   } catch (error) {
     return invalid(`Invalid recurrence: ${error instanceof Error ? error.message : String(error)}`);
@@ -138,22 +139,41 @@ export const getDateWithSkippedWeekend = (date: Date, solveMode: "before" | "aft
   return date;
 };
 
-const moved = (rec: Recurring, date: Date, noSkipWeekend = false) =>
-  rec.skipWeekend && !noSkipWeekend ? getDateWithSkippedWeekend(date, rec.weekendSolve) : date;
+export const nextOccurrence = (
+  { schedule, offWeekend }: Recurring,
+  start: Date,
+  noSkipWeekend: boolean,
+): string | null => {
+  const [upcoming] = datesOf(schedule, { start, take: 1 });
+  const first = upcoming ?? datesOf(schedule, { reverse: true, take: 1 })[0];
+  if (first === undefined) {
+    return null;
+  }
+  return dayOf(noSkipWeekend ? first : offWeekend(first));
+};
+
+const WEEKEND_SHIFT_PAD_DAYS = 3;
+
+export const occurrencesIn = (
+  { schedule, offWeekend }: Recurring,
+  startDay: string,
+  endDay: string,
+): string[] =>
+  datesOf(schedule, {
+    start: midnight(addDays(startDay, -WEEKEND_SHIFT_PAD_DAYS)),
+    end: midnight(addDays(endDay, WEEKEND_SHIFT_PAD_DAYS)),
+  })
+    .map((date) => dayOf(offWeekend(date)))
+    .filter((day) => day >= startDay && day < endDay);
 
 export const getNextDate = (
   cond: DateCondition,
   start: string = currentDay(),
   noSkipWeekend = false,
-): string | null => {
-  if (!isRecurrence(cond.value)) {
-    return cond.value;
-  }
-  const rec = recurring(cond.value);
-  const [upcoming] = datesOf(rec.schedule, { start: midnight(start), take: 1 });
-  const first = upcoming ?? datesOf(rec.schedule, { reverse: true, take: 1 })[0];
-  return first === undefined ? null : dayOf(moved(rec, first, noSkipWeekend));
-};
+): string | null =>
+  isRecurrence(cond.value)
+    ? nextOccurrence(recurring(cond.value), midnight(start), noSkipWeekend)
+    : cond.value;
 
 const MAX_ADVANCE_ATTEMPTS = 7;
 
@@ -181,22 +201,15 @@ export const getNextDateFrom = (cond: DateCondition, today: string): string | nu
     : nextDate;
 };
 
-const WEEKEND_SHIFT_PAD_DAYS = 3;
-
 export const getOccurrencesBetween = (
-  cond: DateCondition,
+  { value }: DateCondition,
   startDay: string,
   endDay: string,
 ): string[] => {
-  if (!isRecurrence(cond.value)) {
-    return cond.value >= startDay && cond.value < endDay ? [cond.value] : [];
+  if (isRecurrence(value)) {
+    return occurrencesIn(recurring(value), startDay, endDay);
   }
-  const rec = recurring(cond.value);
-  const raw = datesOf(rec.schedule, {
-    start: midnight(addDays(startDay, -WEEKEND_SHIFT_PAD_DAYS)),
-    end: midnight(addDays(endDay, WEEKEND_SHIFT_PAD_DAYS)),
-  }).map((date) => dayOf(moved(rec, date)));
-  return raw.filter((day) => day >= startDay && day < endDay);
+  return value >= startDay && value < endDay ? [value] : [];
 };
 
 export const getScheduleDates = (
@@ -240,7 +253,7 @@ export const getUpcomingDates = (
 ): string[] => {
   const rec = recurring(config);
   return datesOf(rec.schedule, { start: midnight(today), take: count }).map((date) =>
-    dayOf(moved(rec, date)),
+    dayOf(rec.offWeekend(date)),
   );
 };
 
