@@ -10,6 +10,7 @@ import {
   expectVisible,
   test,
 } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { present, inOrder } from "../src/steps.ts";
 
 test("the sidebar lists the pages in order, each with the tabs beside it, and Steward does nothing yet", async ({
@@ -398,10 +399,7 @@ test("on a phone the same card edits a category, and rows do not drag", async ({
   await expectVisible(
     page.getByRole("dialog", { name: group.name }).getByRole("button", { name: "Add category" }),
   );
-  await expectEventually(
-    () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    true,
-  );
+  await expectNothingCutOff(page);
 });
 
 test("on a phone, Reports is a tab of Home, and Home stays active on a report", async ({ app }) => {

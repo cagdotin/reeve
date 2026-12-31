@@ -3,6 +3,7 @@ import { today } from "@reeve/contract/rules";
 import type { Page } from "playwright-core";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { present, storageFailureBody } from "../src/steps.ts";
 
 const placement = { version: 1, title: null, presentation: {} } as const;
@@ -51,10 +52,7 @@ for (const viewport of ["desktop", "phone"] as const) {
       await expectVisible(card(page, "Net Worth").getByText("2,500.00").first());
       await expectVisible(card(page, "All money").getByText("2,500.00"));
       await expectVisible(card(page, "Latest transactions").getByText("Starting Balance"));
-      await expectEventually(
-        () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        true,
-      );
+      await expectNothingCutOff(page);
       await card(page, "Net Worth").getByRole("link", { name: "Net Worth", exact: true }).click();
       await page.waitForURL(`${app.url}/reports/net-worth?report=${netWorth.reportId}`);
     });

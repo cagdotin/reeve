@@ -6,6 +6,7 @@ import {
   expectVisible,
   test,
 } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { inOrder } from "../src/steps.ts";
 
 for (const theme of ["light", "dark"] as const) {
@@ -64,10 +65,7 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("link", { name: "Docs", exact: true }),
     );
     await expectCount(page.getByRole("contentinfo"), 0);
-    await expectEventually(
-      () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      true,
-    );
+    await expectNothingCutOff(page);
     if ((process.env.REEVE_FOOTER_SCREENSHOTS ?? "") !== "") {
       await page.screenshot({ path: `/tmp/reeve-footer-${theme}-phone.png` });
     }

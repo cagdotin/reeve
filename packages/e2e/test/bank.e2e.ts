@@ -3,6 +3,7 @@ import { afterEach, beforeEach } from "vitest";
 import { line, startFakeBank, TEST_APP, TEST_KEY } from "../../engine/test/fake-enable-banking.ts";
 import type { FakeBank } from "../../engine/test/fake-enable-banking.ts";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { acquireScoped, inOrder, present } from "../src/steps.ts";
 
 let fake: FakeBank;
@@ -82,10 +83,7 @@ test("a person sets up the key, links a bank and fetches through the settings pa
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${app.url}/settings/banks`);
   await expectVisible(page.getByRole("button", { name: "Sync Giro" }));
-  await expectEventually(
-    () => page.evaluate(() => document.documentElement.scrollWidth <= 390),
-    true,
-  );
+  await expectNothingCutOff(page);
 });
 
 test("an ended consent shows on the account, and renewing it keeps the link", async ({ app }) => {

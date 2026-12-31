@@ -1,6 +1,7 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { today } from "@reeve/contract/rules";
 import { test, expectEventually, expectHidden, expectVisible } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { inOrder } from "../src/steps.ts";
 
 for (const width of [1440, 390]) {
@@ -49,10 +50,7 @@ for (const width of [1440, 390]) {
           );
         }
 
-        await expectEventually(
-          () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          true,
-        );
+        await expectNothingCutOff(page);
         const search = page.getByRole("searchbox", { name: searchLabel });
         await expectVisible(search);
         await expectEventually(() => search.getAttribute("placeholder"), "Search");
@@ -79,10 +77,7 @@ for (const width of [1440, 390]) {
           () => panel.evaluate((element) => element.scrollWidth <= element.clientWidth),
           true,
         );
-        await expectEventually(
-          () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          true,
-        );
+        await expectNothingCutOff(page);
         await panel.getByRole("button", { name: "Close panel" }).click();
         await expectHidden(panel);
       },

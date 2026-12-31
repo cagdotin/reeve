@@ -8,6 +8,7 @@ import {
   test,
 } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { present, inOrder } from "../src/steps.ts";
 import { Predicate } from "effect";
 
@@ -413,8 +414,5 @@ test("the page fits a phone with no sideways scroll", async ({ app }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${app.url}/schedules`);
   await expectVisible(page.getByRole("button", { name: "Rent", exact: true }));
-  await expectEventually(
-    () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    true,
-  );
+  await expectNothingCutOff(page);
 });

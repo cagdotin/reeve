@@ -1,5 +1,6 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 
 for (const viewport of ["desktop", "phone"] as const) {
   for (const theme of ["light", "dark"] as const) {
@@ -50,10 +51,7 @@ for (const viewport of ["desktop", "phone"] as const) {
         const savedReportUsage2 = await run("get_saved_report_usage", { id: saved.id });
         return savedReportUsage2.placements.map((p) => p.id);
       }, [widget.id]);
-      await expectEventually(
-        () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        true,
-      );
+      await expectNothingCutOff(page);
     });
   }
 }

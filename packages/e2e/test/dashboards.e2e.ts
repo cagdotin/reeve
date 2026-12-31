@@ -8,6 +8,7 @@ import {
   test,
 } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { present, inOrder } from "../src/steps.ts";
 
 const TODAY = ["This month", "Categories", "Accounts", "Coming up", "Latest transactions"];
@@ -182,10 +183,7 @@ test("a phone moves widgets up and down in its one column", async ({ app }) => {
     const readingOrder3 = await readingOrder(app, "Today");
     return readingOrder3.slice(0, 3);
   }, ["category-pace", "account-balances", "home-insight"]);
-  await expectEventually(
-    () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    true,
-  );
+  await expectNothingCutOff(page);
 });
 
 test("deleting the dashboard in view, or following a stale link, lands on the default", async ({

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { inOrder, present, storageFailureBody } from "../src/steps.ts";
 
 const card = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
@@ -92,10 +93,7 @@ for (const viewport of ["desktop", "phone"] as const) {
       await expectVisible(coming.getByText("Phone bill"));
       await expectHidden(coming.getByText("Car insurance"));
       await expectVisible(card(page, "Latest transactions").getByText("Kiosk"));
-      await expectEventually(
-        () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        true,
-      );
+      await expectNothingCutOff(page);
       await card(page, "Categories")
         .getByRole("button", { name: /Groceries/u })
         .click();
