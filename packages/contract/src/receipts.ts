@@ -98,7 +98,9 @@ export const receiptStage = (status: {
   return status.applied ? "finished" : "apply";
 };
 
-export const allocate = (total: number, weights: readonly number[]): number[] => {
+export const allocate = (given: number, givenWeights: readonly number[]): number[] => {
+  const total = Math.round(given);
+  const weights = givenWeights.map(Math.round);
   if (weights.length === 0) {
     return [];
   }

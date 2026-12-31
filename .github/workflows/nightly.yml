@@ -65,9 +65,10 @@ jobs:
   # Needs neither the repository nor its packages, so it also reports a run whose install broke.
   report:
     needs: [properties, known-bugs, browser, desktop]
-    # A job that ran out of time counts as cancelled; a run that a person cancelled is not reported.
+    # always(), not !cancelled(): GitHub may mark a job that ran out of time cancelled, and its run too.
+    # So a scheduled run that a person cancels is reported as well.
     if: >-
-      !cancelled() && (github.event_name == 'schedule' || inputs.report) &&
+      always() && (github.event_name == 'schedule' || inputs.report) &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -92,7 +93,7 @@ jobs:
               while IFS=$'\t' read -r id name conclusion url; do
                 curl -sSfL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GH_REPO/actions/jobs/$id/logs" > raw.txt ||
                   echo "The log could not be read." > raw.txt
-                sed -E 's/^\xEF\xBB\xBF//; s/^[0-9T:.-]+Z //; s/\x1b\[[0-9;]*m//g; /^Post job cleanup/,$d' raw.txt > log.txt
+                sed -E 's/^\xEF\xBB\xBF//; s/^[0-9T:.-]+Z //; s/\x1b\[[0-9;]*m//g; /^ {0,3}~~~/d; /^Post job cleanup/,$d' raw.txt > log.txt
                 grep -E -A1 '^(Replay with | FAIL |\{ seed: |Counterexample: |Got )' log.txt |
                   grep -vE '^(--$|Shrunk |$)' | awk '!seen[$0]++' > found.txt || true
                 grep -q '^Counterexample: ' found.txt || tail -n 40 log.txt >> found.txt

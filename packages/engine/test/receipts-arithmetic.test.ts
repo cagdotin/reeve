@@ -236,6 +236,10 @@ describe("allocation", () => {
     expect(allocate(5, [100, -100]).reduce((a, b) => a + b, 0)).toBe(5);
   });
 
+  it("answers in whole cents when a damaged book holds a fraction", () => {
+    expect(allocate(300.4, [100.4, 200])).toEqual([100, 200]);
+  });
+
   it("loses no cent when the lines nearly cancel", () => {
     const shares = allocate(-12_729_862, [1_514_906_603, -1_514_906_600]);
     expect(shares.reduce((a, b) => a + b, 0)).toBe(-12_729_862);

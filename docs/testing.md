@@ -50,8 +50,8 @@ including no purchase queries from the register on desktop or phone.
 ## Property coverage
 
 Each run starts a fresh book in a scratch home, runs a fixed setup through operations, then random
-steps. The rules are checked after every step, setup included, and a setup step that is refused fails the run. A check may read tables; setup and
-steps never do.
+steps. The rules are checked after every random step. They are checked after every setup step once per test file, not in
+each run, and a setup step that is refused fails the run. A check may read tables; setup and steps never do.
 
 | Rule                                                                                                                                                                                                | Checked by (`properties/rules.ts`)                          | Status |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------ |

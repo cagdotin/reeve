@@ -54,6 +54,11 @@ const remainder = ([parent = {}, ...children]: RuleTransaction[]): number =>
 
 const splitIndexOf = (action: Action) => action.options?.splitIndex ?? 0;
 
+export const setsOnEntry = (actions: readonly Action[], field: string): boolean =>
+  actions.some(
+    (action) => action.op === "set" && action.field === field && splitIndexOf(action) === 0,
+  );
+
 const lineIndexOf = (action: Action) => splitIndexOf(action) + 1;
 
 const splitAmountActions = (actions: readonly Action[], method: ActionOptions["method"]) =>

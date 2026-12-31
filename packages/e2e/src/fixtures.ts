@@ -118,8 +118,10 @@ export const expectValues = async (locator: Locator, values: readonly string[]) 
   await expect.poll(read, poll).toEqual(values);
 };
 
+const SECONDS_AN_EYE_FOLLOWS = 0.1;
+
 export const expectPillSlidesTo = async (link: Locator) => {
-  await link.evaluate((element: HTMLElement) => {
+  await link.evaluate((element: HTMLElement, seconds) => {
     const { ownerDocument } = element;
     ownerDocument.addEventListener("transitionrun", ({ propertyName, target }) => {
       if (
@@ -127,11 +129,14 @@ export const expectPillSlidesTo = async (link: Locator) => {
         target instanceof Element &&
         target.matches('nav[aria-label="Section"] .bg-primary')
       ) {
-        ownerDocument.documentElement.dataset.pillSlid = "yes";
+        const { transitionDuration } = getComputedStyle(target);
+        const isSeen = Number(transitionDuration.replace("s", "")) >= seconds;
+        const { dataset } = ownerDocument.documentElement;
+        dataset.pillSlid = isSeen && dataset.pillSlid !== "too short" ? "yes" : "too short";
       }
     });
     element.click();
-  });
+  }, SECONDS_AN_EYE_FOLLOWS);
   await expectEventually(() => link.page().locator("html").getAttribute("data-pill-slid"), "yes");
 };
 
