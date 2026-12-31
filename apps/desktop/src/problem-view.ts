@@ -9,6 +9,27 @@ interface Answers {
 
 const hiders = new WeakMap<Electron.BrowserWindow, () => void>();
 
+const waitingToFocus = new WeakMap<Electron.BrowserWindow, () => void>();
+
+const focusOnceActive = (window: Electron.BrowserWindow, page: Electron.WebContents) => {
+  waitingToFocus.get(window)?.();
+  if (window.isFocused()) {
+    page.focus();
+    return;
+  }
+  const focus = () => {
+    waitingToFocus.delete(window);
+    page.focus();
+  };
+  window.once("focus", focus);
+  waitingToFocus.set(window, () => {
+    waitingToFocus.delete(window);
+    window.off("focus", focus);
+  });
+};
+
+export const hasProblem = (window: Electron.BrowserWindow) => hiders.has(window);
+
 export const hideProblem = (window: Electron.BrowserWindow) => {
   hiders.get(window)?.();
 };
@@ -36,7 +57,7 @@ export const showProblem = (
     window.off("closed", closed);
     window.contentView.removeChildView(view);
     closed();
-    window.webContents.focus();
+    focusOnceActive(window, window.webContents);
   });
   window.on("resize", fill);
   window.once("closed", closed);
@@ -53,7 +74,7 @@ export const showProblem = (
     if (window.webContents.getURL() === "") {
       window.show();
     }
-    page.focus();
+    focusOnceActive(window, page);
   });
   fill();
   window.contentView.addChildView(view);

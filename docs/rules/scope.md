@@ -87,6 +87,8 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
 - Show a problem in a view over the window's page (`apps/desktop/src/problem-view.ts`), never a
   native dialog and never in place of the page: what the person typed is still there when the server
   answers, or after Restart Server. Replace or stop nothing without the person.
+  - The message takes the keyboard only while reeve is the active app, and otherwise when the person
+    comes back to the window. History's Back and Forward do nothing under it.
 - A page loads again only when its server's address changed or its last load failed. If it holds
   unsaved edits the person is asked, and a refused load leaves the page as it is.
 - Quitting asks every window first. Once all have closed (`will-quit`, `apps/desktop/src/quit.ts`),

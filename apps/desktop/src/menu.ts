@@ -1,5 +1,6 @@
 import { BrowserWindow, Menu } from "electron";
 import type { MenuItemConstructorOptions } from "electron";
+import { hasProblem } from "./problem-view.ts";
 
 const isMac = process.platform === "darwin";
 
@@ -11,7 +12,10 @@ const step = (
   label,
   accelerator,
   click: () => {
-    BrowserWindow.getFocusedWindow()?.webContents.send("reeve:step", to);
+    const window = BrowserWindow.getFocusedWindow();
+    if (window !== null && !hasProblem(window)) {
+      window.webContents.send("reeve:step", to);
+    }
   },
 });
 
