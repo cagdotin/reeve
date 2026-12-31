@@ -1,146 +1,23 @@
+import type { Schema } from "effect";
+import type { monteCarloPlanFields } from "./catalog/monte-carlo-plan.ts";
 import { HISTORICAL_ANNUAL_RETURNS } from "./monte-carlo-history.ts";
 import type { HistoricalAnnualReturn } from "./monte-carlo-history.ts";
 
-export type MonteCarloAllocationPreset =
-  | "equity-100"
-  | "equity-80"
-  | "equity-60"
-  | "equity-40"
-  | "cash"
-  | "custom-mix"
-  | "custom";
+type MonteCarloMeta = Schema.Struct<typeof monteCarloPlanFields>["Type"];
 
-export type MonteCarloWithdrawalStrategy =
-  | "proportional"
-  | "sequential"
-  | "best-performer"
-  | "target-mix";
+type ItemOf<List> = NonNullable<List> extends readonly (infer Item)[] ? Item : never;
 
-export type MonteCarloReturnModel =
-  | "normal"
-  | "historical-bootstrap"
-  | "historical-block-bootstrap"
-  | "historical-sequence";
+type MonteCarloPotMeta = ItemOf<MonteCarloMeta["pots"]>;
 
-export type MonteCarloWithdrawalRuleType =
-  | "none"
-  | "guardrails"
-  | "ratcheting"
-  | "floor-ceiling"
-  | "boundaries";
+type MonteCarloInvestmentPhaseMeta = ItemOf<MonteCarloPotMeta["investmentPhases"]>;
 
-export interface MonteCarloWithdrawalRuleMeta {
-  type: MonteCarloWithdrawalRuleType;
-  prosperityTriggerPct?: number;
-  prosperityIncreasePct?: number;
-  preservationTriggerPct?: number;
-  preservationCutPct?: number;
-  balanceThresholdMultiple?: number;
-  consecutiveYears?: number;
-  ratchetIncreasePct?: number;
-  floorPct?: number;
-  ceilingPct?: number;
-  upperRateThreshold?: number;
-  upperCutPct?: number;
-  lowerRateThreshold?: number;
-  lowerIncreasePct?: number;
-}
+type Filled<Meta> = { -readonly [Field in keyof Meta]-?: Exclude<Meta[Field], undefined> };
 
-export interface MonteCarloSpendingPhaseMeta {
-  id: string;
-  name?: string;
-  fromAge?: number | null;
-  annualWithdrawal?: number;
-}
+type MonteCarloPlan = Filled<MonteCarloMeta>;
 
-export type MonteCarloInvestmentTransition = "at-once" | "gradual";
+export type MonteCarloAllocationPreset = Filled<MonteCarloPotMeta>["allocationPreset"];
 
-export interface MonteCarloInvestmentPhaseMeta {
-  id: string;
-  fromAge?: number;
-  transition?: MonteCarloInvestmentTransition;
-  allocationPreset?: MonteCarloAllocationPreset;
-  allocationStocks?: number;
-  allocationBonds?: number;
-  allocationCash?: number;
-  expectedReturnMean?: number;
-  returnStdDev?: number;
-  annualFeeFixed?: number;
-  feeAdjustsWithInflation?: boolean;
-  annualFeeRate?: number;
-}
-
-export interface MonteCarloPotMeta {
-  id: string;
-  name?: string;
-  startingBalance?: number;
-  allocationPreset?: MonteCarloAllocationPreset;
-  allocationStocks?: number;
-  allocationBonds?: number;
-  allocationCash?: number;
-  expectedReturnMean?: number;
-  returnStdDev?: number;
-  accessAge?: number | null;
-  accountId?: string | null;
-  withdrawalTaxRate?: number;
-  taxableFraction?: number;
-  annualFeeFixed?: number;
-  feeAdjustsWithInflation?: boolean;
-  annualFeeRate?: number;
-  isSurplus?: boolean;
-  investmentPhases?: readonly MonteCarloInvestmentPhaseMeta[];
-}
-
-export interface MonteCarloContributionMeta {
-  id: string;
-  name?: string;
-  potId?: string;
-  fromAge?: number | null;
-  toAge?: number | null;
-  annualAmount?: number;
-  adjustsWithInflation?: boolean;
-  sourceIncomeStreamId?: string | null;
-  beforeTax?: boolean;
-}
-
-export interface MonteCarloIncomeStreamMeta {
-  id: string;
-  name?: string;
-  fromAge?: number | null;
-  toAge?: number | null;
-  annualAmount?: number;
-  adjustsWithInflation?: boolean;
-  taxRate?: number;
-  taxableFraction?: number;
-}
-
-export type MonteCarloTaxModel = "flat" | "bands";
-
-export interface MonteCarloTaxBandMeta {
-  id: string;
-  from?: number;
-  rate?: number;
-}
-
-export interface MonteCarloMeta {
-  name?: string;
-  pots?: readonly MonteCarloPotMeta[];
-  withdrawalStrategy?: MonteCarloWithdrawalStrategy;
-  returnModel?: MonteCarloReturnModel;
-  withdrawalRule?: MonteCarloWithdrawalRuleMeta;
-  minimumSpending?: number;
-  spendingPhases?: readonly MonteCarloSpendingPhaseMeta[];
-  contributions?: readonly MonteCarloContributionMeta[];
-  incomeStreams?: readonly MonteCarloIncomeStreamMeta[];
-  inflationMean?: number | null;
-  inflationStdDev?: number;
-  taxModel?: MonteCarloTaxModel;
-  taxBands?: readonly MonteCarloTaxBandMeta[];
-  currentAge?: number;
-  targetAge?: number;
-  simulationCount?: number;
-  historicalBlockLength?: number;
-}
+type MonteCarloTaxModel = MonteCarloPlan["taxModel"];
 
 const itemAt = <A>(items: ArrayLike<A>, index: number): A => {
   const item = items[index];
@@ -369,12 +246,7 @@ export const MAX_ANNUAL_FEE_RATE = 0.1;
 
 const DEFAULT_SIMULATION_SEED = 1234;
 
-export interface MonteCarloSpendingPhase {
-  id: string;
-  name: string;
-  fromAge: number | null;
-  annualWithdrawal: number;
-}
+export type MonteCarloSpendingPhase = Filled<ItemOf<MonteCarloMeta["spendingPhases"]>>;
 
 export const createMonteCarloSpendingPhase = (
   id: string,
@@ -413,17 +285,7 @@ export const getActiveSpendingPhase = (
   return active;
 };
 
-export interface MonteCarloContribution {
-  id: string;
-  name: string;
-  potId: string;
-  fromAge: number | null;
-  toAge: number | null;
-  annualAmount: number;
-  adjustsWithInflation: boolean;
-  sourceIncomeStreamId: string | null;
-  beforeTax: boolean;
-}
+export type MonteCarloContribution = Filled<ItemOf<MonteCarloMeta["contributions"]>>;
 
 export const createMonteCarloContribution = (
   id: string,
@@ -440,16 +302,7 @@ export const createMonteCarloContribution = (
   beforeTax: false,
 });
 
-export interface MonteCarloIncomeStream {
-  id: string;
-  name: string;
-  fromAge: number | null;
-  toAge: number | null;
-  annualAmount: number;
-  adjustsWithInflation: boolean;
-  taxRate: number;
-  taxableFraction: number;
-}
+export type MonteCarloIncomeStream = Filled<ItemOf<MonteCarloMeta["incomeStreams"]>>;
 
 export const createMonteCarloIncomeStream = (id: string): MonteCarloIncomeStream => ({
   id,
@@ -475,32 +328,11 @@ export type MonteCarloInvestmentFields = Pick<
   | "annualFeeRate"
 >;
 
-export type MonteCarloInvestmentPhase = MonteCarloInvestmentFields & {
-  id: string;
-  fromAge: number;
-  transition: MonteCarloInvestmentTransition;
-};
+export type MonteCarloInvestmentPhase = Filled<MonteCarloInvestmentPhaseMeta>;
 
-export interface MonteCarloPot {
-  id: string;
-  name: string;
-  startingBalance: number;
-  allocationPreset: MonteCarloAllocationPreset;
-  allocationStocks: number;
-  allocationBonds: number;
-  allocationCash: number;
-  expectedReturnMean: number;
-  returnStdDev: number;
-  accessAge: number | null;
-  accountId: string | null;
-  withdrawalTaxRate: number;
-  taxableFraction: number;
-  annualFeeFixed: number;
-  feeAdjustsWithInflation: boolean;
-  annualFeeRate: number;
-  isSurplus: boolean;
+export type MonteCarloPot = Omit<Filled<MonteCarloPotMeta>, "investmentPhases"> & {
   investmentPhases: MonteCarloInvestmentPhase[];
-}
+};
 
 export const createMonteCarloPot = (id: string): MonteCarloPot => ({
   id,
@@ -566,11 +398,7 @@ export const getMonteCarloSurplusPotLabel = (
     : getMonteCarloPotLabel(pots, surplusPotIndex, translate);
 };
 
-export interface MonteCarloTaxBand {
-  id: string;
-  from: number;
-  rate: number;
-}
+export type MonteCarloTaxBand = Filled<ItemOf<MonteCarloMeta["taxBands"]>>;
 
 export const createMonteCarloTaxBand = (id: string, from = 0): MonteCarloTaxBand => ({
   id,
@@ -578,7 +406,7 @@ export const createMonteCarloTaxBand = (id: string, from = 0): MonteCarloTaxBand
   rate: 0,
 });
 
-export type MonteCarloWithdrawalRuleConfig = Required<MonteCarloWithdrawalRuleMeta>;
+type MonteCarloWithdrawalRuleConfig = Filled<MonteCarloPlan["withdrawalRule"]>;
 
 export const WITHDRAWAL_RULE_DEFAULTS: MonteCarloWithdrawalRuleConfig = {
   type: "none",
@@ -597,24 +425,17 @@ export const WITHDRAWAL_RULE_DEFAULTS: MonteCarloWithdrawalRuleConfig = {
   lowerIncreasePct: 0.05,
 };
 
-export interface MonteCarloConfig {
+export type MonteCarloConfig = Omit<
+  MonteCarloPlan,
+  "pots" | "withdrawalRule" | "spendingPhases" | "contributions" | "incomeStreams" | "taxBands"
+> & {
   pots: MonteCarloPot[];
-  withdrawalStrategy: MonteCarloWithdrawalStrategy;
-  returnModel: MonteCarloReturnModel;
-  historicalBlockLength: number;
   withdrawalRule: MonteCarloWithdrawalRuleConfig;
-  minimumSpending: number;
   spendingPhases: MonteCarloSpendingPhase[];
   contributions: MonteCarloContribution[];
   incomeStreams: MonteCarloIncomeStream[];
-  inflationMean: number | null;
-  inflationStdDev: number;
-  taxModel: MonteCarloTaxModel;
   taxBands: MonteCarloTaxBand[];
-  currentAge: number;
-  targetAge: number;
-  simulationCount: number;
-}
+};
 
 export const MONTE_CARLO_DEFAULTS: MonteCarloConfig = {
   pots: [createMonteCarloSurplusPot("surplus-pot"), createMonteCarloPot("pot-1")],
@@ -664,129 +485,50 @@ const investmentPhaseFromMeta = (
   annualFeeRate: phaseMeta.annualFeeRate ?? pot.annualFeeRate,
 });
 
-const potFromMeta = (potMeta: MonteCarloPotMeta, index: number): MonteCarloPot => {
-  const defaults = createMonteCarloPot(potMeta.id || `pot-${index + 1}`);
-  const pot: MonteCarloPot = {
-    ...defaults,
-    name: potMeta.name ?? defaults.name,
-    startingBalance: potMeta.startingBalance ?? defaults.startingBalance,
-    allocationPreset: potMeta.allocationPreset ?? defaults.allocationPreset,
-    allocationStocks: potMeta.allocationStocks ?? defaults.allocationStocks,
-    allocationBonds: potMeta.allocationBonds ?? defaults.allocationBonds,
-    allocationCash: potMeta.allocationCash ?? defaults.allocationCash,
-    expectedReturnMean: potMeta.expectedReturnMean ?? defaults.expectedReturnMean,
-    returnStdDev: potMeta.returnStdDev ?? defaults.returnStdDev,
-    accessAge: potMeta.accessAge ?? null,
-    accountId: potMeta.accountId ?? null,
-    withdrawalTaxRate: potMeta.withdrawalTaxRate ?? defaults.withdrawalTaxRate,
-    taxableFraction: potMeta.taxableFraction ?? defaults.taxableFraction,
-    annualFeeFixed: potMeta.annualFeeFixed ?? defaults.annualFeeFixed,
-    feeAdjustsWithInflation: potMeta.feeAdjustsWithInflation ?? defaults.feeAdjustsWithInflation,
-    annualFeeRate: potMeta.annualFeeRate ?? defaults.annualFeeRate,
-    isSurplus: potMeta.isSurplus ?? defaults.isSurplus,
-  };
-
+const potFromMeta = (meta: MonteCarloPotMeta, index: number): MonteCarloPot => {
+  const id = meta.id || `pot-${index + 1}`;
+  const { investmentPhases = [], ...given } = meta;
+  const pot = { ...createMonteCarloPot(id), ...given, id };
   return {
     ...pot,
-    investmentPhases: (potMeta.investmentPhases ?? [])
+    investmentPhases: investmentPhases
       .filter(hasStartAge)
       .map((phaseMeta, phaseIndex) => investmentPhaseFromMeta(phaseMeta, pot, phaseIndex)),
   };
 };
 
-const taxBandFromMeta = (bandMeta: MonteCarloTaxBandMeta, index: number): MonteCarloTaxBand => {
-  const defaults = createMonteCarloTaxBand(bandMeta.id || `band-${index + 1}`);
-  return {
-    ...defaults,
-    from: bandMeta.from ?? defaults.from,
-    rate: bandMeta.rate ?? defaults.rate,
-  };
-};
-
-const spendingPhaseFromMeta = (
-  phaseMeta: MonteCarloSpendingPhaseMeta,
-  index: number,
-): MonteCarloSpendingPhase => {
-  const defaults = createMonteCarloSpendingPhase(phaseMeta.id || `phase-${index + 1}`);
-  return {
-    ...defaults,
-    name: phaseMeta.name ?? defaults.name,
-    fromAge: phaseMeta.fromAge ?? null,
-    annualWithdrawal: phaseMeta.annualWithdrawal ?? defaults.annualWithdrawal,
-  };
-};
-
-const contributionFromMeta = (
-  contributionMeta: MonteCarloContributionMeta,
-  index: number,
-): MonteCarloContribution => {
-  const defaults = createMonteCarloContribution(
-    contributionMeta.id || `contribution-${index + 1}`,
-    contributionMeta.potId ?? "",
-  );
-
-  return {
-    ...defaults,
-    name: contributionMeta.name ?? defaults.name,
-    fromAge: contributionMeta.fromAge ?? null,
-    toAge: contributionMeta.toAge ?? null,
-    annualAmount: contributionMeta.annualAmount ?? defaults.annualAmount,
-    adjustsWithInflation: contributionMeta.adjustsWithInflation ?? defaults.adjustsWithInflation,
-    sourceIncomeStreamId: contributionMeta.sourceIncomeStreamId ?? null,
-    beforeTax: contributionMeta.beforeTax ?? defaults.beforeTax,
-  };
-};
-
-const incomeStreamFromMeta = (
-  incomeStreamMeta: MonteCarloIncomeStreamMeta,
-  index: number,
-): MonteCarloIncomeStream => {
-  const defaults = createMonteCarloIncomeStream(incomeStreamMeta.id || `income-${index + 1}`);
-  return {
-    ...defaults,
-    name: incomeStreamMeta.name ?? defaults.name,
-    fromAge: incomeStreamMeta.fromAge ?? null,
-    toAge: incomeStreamMeta.toAge ?? null,
-    annualAmount: incomeStreamMeta.annualAmount ?? defaults.annualAmount,
-    adjustsWithInflation: incomeStreamMeta.adjustsWithInflation ?? defaults.adjustsWithInflation,
-    taxRate: incomeStreamMeta.taxRate ?? defaults.taxRate,
-    taxableFraction: incomeStreamMeta.taxableFraction ?? defaults.taxableFraction,
-  };
-};
-
-const fromSavedList = <Saved, Item>(
+const fromSavedList = <Saved extends { readonly id: string }, Item extends Saved>(
   saved: readonly Saved[] | undefined,
-  fromMeta: (item: Saved, index: number) => Item,
-  fallback: () => Item[],
-): Item[] => (saved === undefined || saved.length === 0 ? fallback() : saved.map(fromMeta));
+  kind: string,
+  create: (id: string) => Item,
+): Item[] =>
+  (saved ?? []).map((given, index) => {
+    const id = given.id || `${kind}-${index + 1}`;
+    return { ...create(id), ...given, id };
+  });
+
+const orElse = <Item>(items: Item[], fallback: Item[]) => (items.length === 0 ? fallback : items);
 
 export const monteCarloConfigFromMeta = (
   meta: MonteCarloMeta | null | undefined,
 ): MonteCarloConfig => {
   const saved: MonteCarloMeta = meta ?? {};
   return {
-    pots: fromSavedList(saved.pots, potFromMeta, () => MONTE_CARLO_DEFAULTS.pots),
-    withdrawalStrategy: saved.withdrawalStrategy ?? MONTE_CARLO_DEFAULTS.withdrawalStrategy,
-    returnModel: saved.returnModel ?? MONTE_CARLO_DEFAULTS.returnModel,
+    ...MONTE_CARLO_DEFAULTS,
+    ...saved,
+    pots: orElse((saved.pots ?? []).map(potFromMeta), MONTE_CARLO_DEFAULTS.pots),
     withdrawalRule: { ...WITHDRAWAL_RULE_DEFAULTS, ...saved.withdrawalRule },
-    minimumSpending: saved.minimumSpending ?? MONTE_CARLO_DEFAULTS.minimumSpending,
-    spendingPhases: fromSavedList(saved.spendingPhases, spendingPhaseFromMeta, () => [
-      createMonteCarloSpendingPhase("phase-1"),
-    ]),
-    contributions: fromSavedList(saved.contributions, contributionFromMeta, () => []),
-    incomeStreams: fromSavedList(saved.incomeStreams, incomeStreamFromMeta, () => []),
-    inflationMean:
-      saved.inflationMean === undefined ? MONTE_CARLO_DEFAULTS.inflationMean : saved.inflationMean,
-    inflationStdDev: saved.inflationStdDev ?? MONTE_CARLO_DEFAULTS.inflationStdDev,
-    taxModel: saved.taxModel ?? MONTE_CARLO_DEFAULTS.taxModel,
-    taxBands: fromSavedList(saved.taxBands, taxBandFromMeta, () => [
+    spendingPhases: orElse(
+      fromSavedList(saved.spendingPhases, "phase", createMonteCarloSpendingPhase),
+      [createMonteCarloSpendingPhase("phase-1")],
+    ),
+    contributions: fromSavedList(saved.contributions, "contribution", (id) =>
+      createMonteCarloContribution(id, ""),
+    ),
+    incomeStreams: fromSavedList(saved.incomeStreams, "income", createMonteCarloIncomeStream),
+    taxBands: orElse(fromSavedList(saved.taxBands, "band", createMonteCarloTaxBand), [
       createMonteCarloTaxBand("band-1"),
     ]),
-    currentAge: saved.currentAge ?? MONTE_CARLO_DEFAULTS.currentAge,
-    targetAge: saved.targetAge ?? MONTE_CARLO_DEFAULTS.targetAge,
-    simulationCount: saved.simulationCount ?? MONTE_CARLO_DEFAULTS.simulationCount,
-    historicalBlockLength:
-      saved.historicalBlockLength ?? MONTE_CARLO_DEFAULTS.historicalBlockLength,
   };
 };
 
