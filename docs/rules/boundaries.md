@@ -163,12 +163,23 @@ reeve runs for one person on one computer, so there is no token, session or pair
 - Bind to `127.0.0.1` only (`LOOPBACK` in `packages/server/src/index.ts`). Add no option that binds
   elsewhere, and no authentication.
 - The server refuses a request whose `Host` is not a loopback address with a 403, against DNS
-  rebinding. A page on another origin is stopped by the browser: operations take only JSON, which
-  needs a preflight nothing grants.
+  rebinding.
+- It refuses every request another website makes with a 403 (`OwnPagesOnly` in
+  `packages/server/src/own-pages-only.ts`), whatever the path. A browser sends a `POST` with no body
+  without asking first, so no preflight protects an operation that takes none.
+  - An `Origin` has to be `http://` plus the request's `Host`. Another port of this computer is
+    another website, and so is `null`.
+  - An image, a script, a frame and a plain `GET` carry no `Origin`, so `Sec-Fetch-Site` decides:
+    `cross-site` and `same-site` are refused. Only a link that opens a page of the app passes, never
+    one into `/api` or `/mcp`.
+  - A request with neither header passes: the CLI, the desktop app and MCP clients send none.
+- A proxy in front of the server keeps the browser's `Host`, as the Vite dev server does.
+- Add no CORS header and no allowed origin.
 - `server.json` holds no secret.
 - Reaching reeve from another device would have to be designed as one piece first.
 
-Enforced by: `packages/cli/test/server-host.test.ts`
+Enforced by: `packages/cli/test/server-host.test.ts`, `packages/cli/test/own-pages-only.test.ts`,
+`packages/e2e/test/other-websites.e2e.ts`
 
 ## Clients find the server through server.json
 
