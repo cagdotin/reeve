@@ -69,6 +69,9 @@ SQLite file, as in Actual.
   into a folder beside the target and moves them into place last, so a failure leaves the old
   backup. It refuses a path inside the home and a database with a journal beside it.
   Deleting a book removes the file and its `-wal` and `-shm` siblings.
+- One book never stops another. `list_books` lists a book that cannot be opened with its `problem`,
+  and the hourly schedule run and automatic bank sync handle each book on its own, log a failure
+  and go on. A `StorageError` from opening a book says why in its message.
 
 ## Undo records the reverse SQL of every write
 

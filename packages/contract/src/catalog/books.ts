@@ -15,7 +15,7 @@ import type { Operation } from "../operation.ts";
 export const books = {
   list_books: {
     description:
-      "List the books on this computer. Each book is one SQLite file with its own accounts and budget.",
+      "List the books on this computer. Each book is one SQLite file with its own accounts and budget. A book that cannot be opened is listed with its problem.",
     readonly: true,
     input: Schema.Struct({}),
     success: Schema.Array(BookInfo),

@@ -112,7 +112,15 @@ export type Book = typeof BookSchema.Type;
 
 export { BookSchema as Book };
 
-const BookInfoSchema = Schema.Struct({ id: Id, name: Schema.String, file: Schema.String });
+const BookInfoSchema = Schema.Struct({
+  id: Id,
+  name: Schema.String,
+  file: Schema.String,
+  problem: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "Why the book cannot be opened: damaged, locked by another process, or from a newer reeve. Its name is then its id.",
+  }),
+});
 
 export type BookInfo = typeof BookInfoSchema.Type;
 

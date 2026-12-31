@@ -37,6 +37,23 @@ describe("the books on this computer", () => {
     }),
   );
 
+  it.effect("says why a book cannot be opened, and offers only to delete it", () =>
+    Effect.gen(function* damaged() {
+      const scene = yield* second;
+      const problem = "file is not a database";
+      scene
+        .loaded("books", [{ id: "b2", name: "b2", file: "/tmp/b2.sqlite", problem }])
+        .expect(HtmlLocator.role("paragraph"))
+        .toHaveText(`Cannot be opened: ${problem}`)
+        .expect(button("Open"))
+        .toBeAbsent()
+        .expect(button("Make default"))
+        .toBeAbsent()
+        .expect(button("Delete"))
+        .toExist();
+    }),
+  );
+
   it.effect("opens another book on its budget", () =>
     Effect.gen(function* opens() {
       const scene = yield* second;

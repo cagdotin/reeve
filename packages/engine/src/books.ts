@@ -29,6 +29,11 @@ const slugify = (name: string) =>
 
 const storage = (message: string) => (cause: unknown) => new StorageError({ message, cause });
 
+const reasonOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+
+const unopened = (id: string) => (cause: unknown) =>
+  new StorageError({ message: `Could not open the book ${id}: ${reasonOf(cause)}`, cause });
+
 const advance = (book: Book): boolean => {
   const result = inTransaction(book.client, () => advanceSchedules(book));
   return result.posted.length + result.advanced.length + result.completed.length > 0;
@@ -114,14 +119,20 @@ export class Books extends Context.Service<
           return book;
         };
 
+        const advanceAndAnnounce = Effect.fnUntraced(function* advanceAndAnnounce(book: Book) {
+          const changed = yield* tryStorage(`Could not run the schedules of ${book.id}`, () =>
+            advance(book),
+          );
+          if (changed) {
+            yield* PubSub.publish(pubsub, { book: book.id });
+          }
+        });
+
         yield* Effect.forkScoped(
           Effect.suspend(() =>
             Effect.forEach([...open.values()], (book) =>
-              Effect.sync(() => advance(book)).pipe(
-                Effect.flatMap((changed) =>
-                  changed ? PubSub.publish(pubsub, { book: book.id }) : Effect.void,
-                ),
-                Effect.ignore,
+              advanceAndAnnounce(book).pipe(
+                Effect.catch((error) => Effect.logError(error.message, error.cause)),
               ),
             ),
           ).pipe(
@@ -129,6 +140,14 @@ export class Books extends Context.Service<
             Effect.delay(Duration.hours(1)),
           ),
         );
+
+        const infoOrProblem = (id: string): BookInfo => {
+          try {
+            return info(handle(id));
+          } catch (error) {
+            return { id, name: id, file: bookFile(home, id), problem: reasonOf(error) };
+          }
+        };
 
         const createSync = (input: OperationInput<"create_book">): BookValue => {
           const name = input.name.trim();
@@ -191,22 +210,23 @@ export class Books extends Context.Service<
         return Books.of({
           home,
           list: tryStorage("Could not list the books", () =>
-            bookIds(home).map((id) => info(handle(id))),
+            bookIds(home).map((id) => infoOrProblem(id)),
           ),
           create: Effect.fn("Books.create")((input: OperationInput<"create_book">) =>
             tryRefusable("Could not create the book", () => createSync(input)),
           ),
           open: Effect.fn("Books.open")((id: string | undefined) =>
             Effect.flatMap(resolve(id), (resolved) =>
-              tryStorage(`Could not open the book ${resolved}`, () => handle(resolved)),
+              Effect.try({ try: () => handle(resolved), catch: unopened(resolved) }),
             ),
           ),
           describe,
           setDefault: Effect.fn("Books.setDefault")((id: string) =>
             Effect.flatMap(resolve(id), (resolved) =>
               tryStorage("Could not set the default book", () => {
+                const book = info(handle(resolved));
                 writeHomeConfig(home, { ...readHomeConfig(home), defaultBook: resolved });
-                return info(handle(resolved));
+                return book;
               }),
             ),
           ),
