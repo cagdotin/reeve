@@ -8,7 +8,7 @@ import { rowReader } from "./rows.ts";
 
 export type Db = NodeSQLiteDatabase;
 
-export interface Database {
+interface Database {
   readonly db: Db;
   readonly client: DatabaseSync;
   readonly close: () => void;
@@ -42,7 +42,7 @@ const UNDONE_TABLES = [
   "receipt_photos",
 ];
 
-export const UNDO_DEPTH = 100;
+const UNDO_DEPTH = 100;
 
 const Named = rowReader(Schema.Struct({ name: Schema.String }));
 

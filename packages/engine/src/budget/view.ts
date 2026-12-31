@@ -76,7 +76,7 @@ const otherIncomeOf = (book: Book): ((month: string) => number) => {
   return (month) => map.get(monthToInt(month)) ?? 0;
 };
 
-export const carryoverFrom = (
+const carryoverFrom = (
   rows: readonly {
     readonly month: number;
     readonly categoryId: string;

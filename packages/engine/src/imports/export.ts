@@ -125,7 +125,7 @@ export const exportTransactionsCsv = (
   );
 };
 
-export const backupPhotosDir = (path: string) => `${nodePath.resolve(path)}.receipts`;
+const backupPhotosDir = (path: string) => `${nodePath.resolve(path)}.receipts`;
 
 const copyPhotos = (from: string, to: string) => {
   cpSync(from, to, { recursive: true, filter: (source) => nodePath.basename(source) !== ".trash" });

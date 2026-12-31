@@ -17,7 +17,7 @@ import type { Definition } from "./custom.ts";
 import { whereOf } from "./lines.ts";
 import { accountRow, findAccount, isBalance } from "../ledger/account-row.ts";
 
-export const reportCards = {
+const reportCards = {
   "net-worth-card": "net-worth",
   "cash-flow-card": "cash-flow",
   "spending-card": "spending",
@@ -117,7 +117,7 @@ interface NamedAccounts {
   readonly ids?: readonly string[];
 }
 
-export const validateAccountScope = (book: Book, scope: NamedAccounts): void => {
+const validateAccountScope = (book: Book, scope: NamedAccounts): void => {
   if (scope.mode !== "selected") {
     return;
   }

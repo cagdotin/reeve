@@ -18,7 +18,7 @@ const MAX_PAGES = 100;
 const base64url = (value: Schema.JsonObject) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
-export const signToken = (credentials: BankCredentials, now: number = nowMillis()): string => {
+const signToken = (credentials: BankCredentials, now: number = nowMillis()): string => {
   const issued = Math.floor(now / 1000);
   const body = `${base64url({ typ: "JWT", alg: "RS256", kid: credentials.applicationId })}.${base64url(
     {
@@ -115,7 +115,7 @@ const Balances = Schema.Struct({
 
 export type ProviderBalance = (typeof Balances.Type)["balances"][number];
 
-export interface OpenedSession {
+interface OpenedSession {
   readonly sessionId: string;
   readonly validUntil: number | null;
   readonly accounts: readonly BankAccountOffer[];

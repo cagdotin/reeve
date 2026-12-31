@@ -1,6 +1,6 @@
 export type FieldType = "date" | "id" | "string" | "number" | "boolean";
 
-export const TYPE_OPS: Record<FieldType, readonly string[]> = {
+const TYPE_OPS: Record<FieldType, readonly string[]> = {
   date: ["is", "isapprox", "gt", "gte", "lt", "lte"],
   id: [
     "is",
@@ -71,14 +71,6 @@ export const isValidOp = (field: string, op: string): boolean => {
     return false;
   }
   return TYPE_OPS[info.type].includes(op) || (info.internalOps?.has(op) ?? false);
-};
-
-export const getValidOps = (field: string): string[] => {
-  const info = FIELD_INFO.get(field);
-  if (info === undefined) {
-    return [];
-  }
-  return TYPE_OPS[info.type].filter((op) => info.disallowedOps?.has(op) !== true);
 };
 
 export const sortNumbers = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);

@@ -1,7 +1,7 @@
 import { Predicate } from "effect";
 import { assert } from "./rule-error.ts";
 
-export type RuleScalar = string | number | boolean | null | undefined;
+type RuleScalar = string | number | boolean | null | undefined;
 
 export type RuleValue = RuleScalar | readonly RuleValue[] | RuleValueRecord;
 

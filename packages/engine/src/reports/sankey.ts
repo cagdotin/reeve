@@ -60,7 +60,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const monthLabel = (month: string) =>
   `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 
-export const boundMonthRange = (
+const boundMonthRange = (
   earliest: string,
   latest: string,
   start: string,
@@ -80,7 +80,7 @@ export const boundMonthRange = (
   return [from, to < from ? from : to];
 };
 
-export const availableLayers = (view: SankeyView): GraphLayer[] =>
+const availableLayers = (view: SankeyView): GraphLayer[] =>
   (["payee", "income_category", "account", "budget", "category_group", "category"] as const).filter(
     (layer) => (view === "budgeted" ? layer !== "payee" : layer !== "budget"),
   );
@@ -90,7 +90,7 @@ interface LayerRange {
   readonly to: GraphLayer;
 }
 
-export const defaultLayerRange = (view: SankeyView): LayerRange => ({
+const defaultLayerRange = (view: SankeyView): LayerRange => ({
   from: view === "budgeted" ? "income_category" : "payee",
   to: "category",
 });

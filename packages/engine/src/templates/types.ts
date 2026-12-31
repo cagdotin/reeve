@@ -104,7 +104,7 @@ export interface LimitTemplate extends BaseTemplate {
   readonly priority: null;
 }
 
-export interface ErrorTemplate extends BaseTemplate {
+interface ErrorTemplate extends BaseTemplate {
   readonly type: "error";
   readonly line: string;
   readonly error: string;

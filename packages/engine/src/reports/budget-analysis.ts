@@ -19,7 +19,7 @@ export const isBaseCategory = (
 ): boolean =>
   Number(category.is_income) === 0 && (showHiddenCategories || Number(category.hidden) === 0);
 
-export interface MonthCategoryTotals {
+interface MonthCategoryTotals {
   readonly budgeted: number;
   readonly spent: number;
   readonly carryoverToNextMonth: number;

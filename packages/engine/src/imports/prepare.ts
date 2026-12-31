@@ -25,7 +25,7 @@ import { categoryAccounts } from "../ledger/account-row.ts";
 
 type FileInput = Omit<BookInput<"preview_import">, "account">;
 
-export interface PreparedRow {
+interface PreparedRow {
   readonly index: number;
   readonly date: string;
   readonly amount: number;
@@ -40,7 +40,7 @@ export interface PreparedRow {
   readonly forceAdd?: boolean;
 }
 
-export interface Prepared {
+interface Prepared {
   readonly fileType: ImportFileType;
   readonly columns: string[];
   readonly mapping: ImportMapping | null;

@@ -85,7 +85,7 @@ export const readGraph = Effect.fn("Affected.readGraph")(function* readGraph(
   return graph satisfies Graph;
 });
 
-export const dependentsOf = (graph: Graph, changed: Iterable<string>) => {
+const dependentsOf = (graph: Graph, changed: Iterable<string>) => {
   const reached = new Set(changed);
   let before = -1;
   while (before !== reached.size) {

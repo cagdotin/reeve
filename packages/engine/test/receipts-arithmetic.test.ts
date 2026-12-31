@@ -10,7 +10,6 @@ import {
   planSplit,
   pricePerBase,
   receiptTotals,
-  roundHalfAwayFromZero,
   scoreMatch,
   wordOverlap,
 } from "@reeve/contract/receipts";
@@ -212,12 +211,6 @@ describe("the receipt arithmetic fixture", () => {
 });
 
 describe("rounding", () => {
-  it("rounds midpoints away from zero", () => {
-    expect([0.5, 1.5, 2.5, -0.5, -1.5, 0.49].map(roundHalfAwayFromZero)).toEqual([
-      1, 2, 3, -1, -2, 0,
-    ]);
-  });
-
   it("multiplies as decimals before rounding", () => {
     expect(lineAmount(0.5, 201)).toBe(101);
     expect(lineAmount(3, 33.335)).toBe(100);

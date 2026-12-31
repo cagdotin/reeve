@@ -3,7 +3,7 @@ import { leadingNumber } from "../fields.ts";
 import { child, childrenOf, parseXml } from "./xml.ts";
 import type { XmlValue } from "./xml.ts";
 
-export interface OfxTransaction {
+interface OfxTransaction {
   readonly amount: string | undefined;
   readonly type: string | undefined;
   readonly fitId: string | undefined;

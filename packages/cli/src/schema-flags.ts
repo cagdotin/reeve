@@ -7,7 +7,7 @@ type Slot = Option.Option<unknown>;
 
 type SlotParam = Param.Param<Param.ParamKind, Slot>;
 
-export interface SchemaFlags<A> {
+interface SchemaFlags<A> {
   readonly params: Readonly<Record<string, SlotParam>>;
   readonly decode: (
     parsed: Readonly<Record<string, Slot>>,

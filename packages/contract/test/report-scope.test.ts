@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccountScope } from "../src/catalog/reports.ts";
-import { effectiveScope, followsScope, pageScope, sameScope } from "../src/rules.ts";
+import { effectiveScope, followsScope, sameScope } from "../src/rules.ts";
 
 const checking: AccountScope = { mode: "selected", ids: ["checking"] };
 
@@ -30,20 +30,11 @@ describe("effectiveScope", () => {
   });
 
   it("follows the page while inherited and ignores it while fixed", () => {
-    const on = (page: string, placement: typeof inherit | typeof fixed) =>
-      effectiveScope({ placement, host: pageScope(page), saved: { mode: "all" } });
-    expect(on("checking", inherit)).toEqual(checking);
-    expect(on("offbudget", inherit)).toEqual({ mode: "offbudget" });
-    expect(on("checking", fixed)).toEqual(on("offbudget", fixed));
-  });
-});
-
-describe("pageScope", () => {
-  it("reads the Accounts pages' scope", () => {
-    expect(pageScope("all")).toEqual({ mode: "all" });
-    expect(pageScope("budgeted")).toEqual(budgeted);
-    expect(pageScope("offbudget")).toEqual({ mode: "offbudget" });
-    expect(pageScope("checking")).toEqual(checking);
+    const on = (host: AccountScope, placement: typeof inherit | typeof fixed) =>
+      effectiveScope({ placement, host, saved: { mode: "all" } });
+    expect(on(checking, inherit)).toEqual(checking);
+    expect(on({ mode: "offbudget" }, inherit)).toEqual({ mode: "offbudget" });
+    expect(on(checking, fixed)).toEqual(on({ mode: "offbudget" }, fixed));
   });
 });
 

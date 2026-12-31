@@ -11,7 +11,7 @@ import {
 } from "./transaction.ts";
 import type { BookInput } from "../handler.ts";
 
-export interface PendingCategory {
+interface PendingCategory {
   readonly id: string;
   readonly account: string;
   readonly category: string;

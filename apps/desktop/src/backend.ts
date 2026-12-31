@@ -46,7 +46,7 @@ class SpawnFailed extends Schema.TaggedError<SpawnFailed, { readonly brand: uniq
   }
 }
 
-export interface BackendOptions {
+interface BackendOptions {
   readonly home: string;
   readonly port: number;
   readonly webDir: string;

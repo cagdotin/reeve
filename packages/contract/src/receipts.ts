@@ -1,8 +1,5 @@
 export const RECEIPT_TOLERANCE = 1;
 
-export const roundHalfAwayFromZero = (value: number): number =>
-  Math.sign(value) * Math.round(Math.abs(value));
-
 const decimal = (value: number): { readonly digits: bigint; readonly scale: number } => {
   const [mantissa = "0", exponent = "0"] = String(value).toLowerCase().split("e");
   const [whole = "0", fraction = ""] = mantissa.split(".");

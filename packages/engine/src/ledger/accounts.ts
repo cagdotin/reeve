@@ -68,7 +68,7 @@ export const listAccounts = (book: Book, options: BookInput<"list_accounts"> = {
   return rows.map((row) => toAccount(row, totals, notes));
 };
 
-export const getAccount = (book: Book, id: string): Account =>
+const getAccount = (book: Book, id: string): Account =>
   toAccount(balanceAccount(book.db, id), totalsByAccount(book.db), notesOf(book.db));
 
 export const listLedgerAccounts = (book: Book): LedgerAccount[] =>

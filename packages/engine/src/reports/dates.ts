@@ -173,7 +173,7 @@ export const startDay = (value: string): string => (isDay(value) ? value : `${va
 
 export const endDay = (value: string): string => (isDay(value) ? value : lastDay(value));
 
-export const DATE_RANGES = [
+const DATE_RANGES = [
   "This week",
   "Last week",
   "This month",

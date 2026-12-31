@@ -7,7 +7,7 @@ interface Division {
   amount?: number;
 }
 
-export interface QifTransaction {
+interface QifTransaction {
   date?: string;
   amount?: string;
   number?: string;

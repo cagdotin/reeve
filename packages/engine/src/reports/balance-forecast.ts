@@ -10,7 +10,7 @@ import type { BookInput } from "../handler.ts";
 
 export type Granularity = "Daily" | "Monthly";
 
-export interface ChartDataPoint {
+interface ChartDataPoint {
   readonly date: string;
   readonly balance: number;
 }
@@ -49,7 +49,7 @@ export interface ForecastSeries {
   readonly conditionsOp: "and" | "or";
 }
 
-export const MAX_FORECAST_SERIES = 4;
+const MAX_FORECAST_SERIES = 4;
 
 const isMonth = (value: string) => /^\d{4}-\d{2}$/u.test(value);
 
@@ -167,7 +167,7 @@ export const getLowestChartDataPoint = (
   return lowest;
 };
 
-export interface ForecastChartLine {
+interface ForecastChartLine {
   readonly id: string;
   readonly name: string;
   readonly dataKey: string;

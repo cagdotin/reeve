@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-export class MissingInvariantValue extends Schema.TaggedError<
+class MissingInvariantValue extends Schema.TaggedError<
   MissingInvariantValue,
   { readonly brand: unique symbol }
 >()("MissingInvariantValue", { got: Schema.Literals(["null", "undefined"]) }) {

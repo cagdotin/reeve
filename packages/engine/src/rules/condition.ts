@@ -27,11 +27,11 @@ import type { RuleField, RuleFields, RuleValue } from "./value.ts";
 
 export { assert, RuleError } from "./rule-error.ts";
 
-export type ParsedDate =
+type ParsedDate =
   | { readonly type: "date" | "month" | "year"; readonly date: string }
   | { readonly type: "recur"; readonly schedule: RecurSchedule };
 
-export type ParsedNumber =
+type ParsedNumber =
   | { readonly type: "literal"; readonly value: number }
   | { readonly type: "between"; readonly num1: number; readonly num2: number };
 
@@ -53,7 +53,7 @@ export const parseDateString = (value: RuleValue): ParsedDate | null => {
   return null;
 };
 
-export const parseRecurDate = (value: Recurrence): ParsedDate => {
+const parseRecurDate = (value: Recurrence): ParsedDate => {
   try {
     return { type: "recur", schedule: recurSchedule(value) };
   } catch (error) {

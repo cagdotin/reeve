@@ -23,7 +23,7 @@ export const receiptsDir = (home: string, id: string) => nodePath.join(home, "re
 
 export const homeOfBook = (file: string) => nodePath.dirname(nodePath.dirname(file));
 
-export const writeFileAtomic = (file: string, content: string) => {
+const writeFileAtomic = (file: string, content: string) => {
   // @effect-diagnostics-next-line cryptoRandomUUID:off -- Ids and temp names are drawn synchronously inside a node:sqlite transaction, outside any Effect.
   const temp = `${file}.${crypto.randomUUID()}.tmp`;
   writeFileSync(temp, content);

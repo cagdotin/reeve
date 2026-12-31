@@ -4,9 +4,7 @@ import { Predicate } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   ALLOCATION_PRESETS,
-  createMonteCarloInvestmentPhase,
   getHistoricalMixStats,
-  getHistoricalPresetStats,
   getMonteCarloHorizonYears,
   getMonteCarloPotLabel,
   getPotAssetWeights,
@@ -3413,7 +3411,9 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
     const phase = (
       overrides: Partial<MonteCarloInvestmentPhase> & { fromAge: number },
     ): MonteCarloInvestmentPhase => ({
-      ...createMonteCarloInvestmentPhase("phase", stocksPot, overrides.fromAge),
+      ...stocksPot,
+      id: "phase",
+      transition: "at-once",
       ...overrides,
     });
 
@@ -3674,14 +3674,14 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
     });
   });
 
-  describe("getHistoricalPresetStats", () => {
+  describe("getHistoricalMixStats", () => {
     const history = [
       { year: 2000, stocks: 0.1, bonds: 0.05, cash: 0.02, inflation: 0 },
       { year: 2001, stocks: -0.1, bonds: 0.01, cash: 0.02, inflation: 0 },
     ];
 
     it("blends the series by the preset weights", () => {
-      const stats = getHistoricalPresetStats("equity-60", history);
+      const stats = getHistoricalMixStats({ stocks: 0.6, bonds: 0.4, cash: 0 }, history);
       expect(stats.mean, "equity-60: 0.6 x stocks + 0.4 x bonds -> [0.08, -0.056]").toBeCloseTo(
         0.012,
         12,
@@ -3693,13 +3693,13 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
     });
 
     it("a cash preset tracks the cash series exactly", () => {
-      const stats = getHistoricalPresetStats("cash", history);
+      const stats = getHistoricalMixStats({ stocks: 0, bonds: 0, cash: 1 }, history);
       expect(stats.mean).toBeCloseTo(0.02, 12);
       expect(stats.stdDev).toBeCloseTo(0, 12);
     });
 
     it("returns plausible values for the real dataset", () => {
-      const stats = getHistoricalPresetStats("equity-100");
+      const stats = getHistoricalMixStats({ stocks: 1, bonds: 0, cash: 0 });
       expect(
         stats.mean,
         "Long-run US stocks: roughly 8-15% mean, 15-25% volatility",
@@ -3707,12 +3707,6 @@ describe("Actual's `monte-carlo/monteCarloSimulation.test.ts`, on `@reeve/contra
       expect(stats.mean).toBeLessThan(0.15);
       expect(stats.stdDev).toBeGreaterThan(0.15);
       expect(stats.stdDev).toBeLessThan(0.25);
-    });
-
-    it("matches getHistoricalMixStats for the same weights", () => {
-      const presetStats = getHistoricalPresetStats("equity-60", history);
-      const mixStats = getHistoricalMixStats({ stocks: 0.6, bonds: 0.4, cash: 0 }, history);
-      expect(mixStats).toEqual(presetStats);
     });
   });
 

@@ -36,7 +36,7 @@ export interface TemplateEnv {
   readonly schedules: ScheduleStore;
 }
 
-export interface TemplateValues {
+interface TemplateValues {
   readonly budgeted: number;
   readonly goal: number | null;
   readonly longGoal: boolean | null;

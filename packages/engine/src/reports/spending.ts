@@ -44,7 +44,7 @@ const CategoryMonth = rowReader(
   Schema.Struct({ category_id: Schema.String, month: Schema.Finite, amount: Schema.Finite }),
 );
 
-export const resolveAverageRange = (
+const resolveAverageRange = (
   range: BookInput<"spending_report">["averageRange"],
   compare: string,
   earliestMonth: string | null,

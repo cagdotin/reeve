@@ -25,7 +25,7 @@ export const notFound = (entity: string, id: string): never => {
   throw new NotFound({ entity, id });
 };
 
-export const DEFAULT_SETTINGS: Settings = {
+const DEFAULT_SETTINGS: Settings = {
   name: "My Budget",
   currency: "USD",
   budgetType: "envelope",

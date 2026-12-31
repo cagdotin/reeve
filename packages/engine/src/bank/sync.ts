@@ -35,7 +35,7 @@ import { nowMillis, isoOfMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 
-export const FETCHES_PER_DAY = 4;
+const FETCHES_PER_DAY = 4;
 
 const WINDOW_DAYS = 89;
 

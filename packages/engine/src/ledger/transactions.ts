@@ -56,7 +56,7 @@ export const entryOf = (given: EntryGiven): EntryDraft => ({
   scheduleId: given.scheduleId ?? null,
 });
 
-export interface NewTransaction {
+interface NewTransaction {
   readonly date: string;
   readonly payee: string | null;
   readonly notes: string | null;

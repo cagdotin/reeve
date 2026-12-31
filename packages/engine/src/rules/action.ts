@@ -20,7 +20,7 @@ export const ACTION_OPS = [
   "delete-transaction",
 ] as const;
 
-export type ActionOp = (typeof ACTION_OPS)[number];
+type ActionOp = (typeof ACTION_OPS)[number];
 
 const isActionOp = (op: string): op is ActionOp => ACTION_OPS.some((each) => each === op);
 

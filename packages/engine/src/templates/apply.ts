@@ -19,7 +19,7 @@ interface TemplateGoal {
   readonly longGoal: number | null;
 }
 
-export interface ComputedTemplates {
+interface ComputedTemplates {
   readonly contexts: CategoryTemplateContext[];
   readonly errors: string[];
   readonly orphanGoals: TemplateGoal[];
@@ -79,7 +79,7 @@ export const computeTemplates = (
   return { contexts, errors, orphanGoals };
 };
 
-export const noteTemplates = (book: Book): Map<string, Template[]> => {
+const noteTemplates = (book: Book): Map<string, Template[]> => {
   const result = new Map<string, Template[]>();
   for (const group of listCategories(book)) {
     for (const category of group.categories) {
@@ -92,7 +92,7 @@ export const noteTemplates = (book: Book): Map<string, Template[]> => {
   return result;
 };
 
-export const setGoal = (book: Book, env: BookEnv, month: string, goal: TemplateGoal) => {
+const setGoal = (book: Book, env: BookEnv, month: string, goal: TemplateGoal) => {
   if (budgetRow(book, env.type, month, goal.category) === undefined) {
     setBudget(book, {
       month,
@@ -114,9 +114,9 @@ export const setGoal = (book: Book, env: BookEnv, month: string, goal: TemplateG
     .run();
 };
 
-export type ApplyMessage = "templates-applied" | "templates-up-to-date" | "template-errors";
+type ApplyMessage = "templates-applied" | "templates-up-to-date" | "template-errors";
 
-export interface ApplyResult {
+interface ApplyResult {
   readonly month: string;
   readonly message: ApplyMessage;
   readonly applied: number;
@@ -183,7 +183,7 @@ export const applyTemplates = (
   return { month, message: "templates-applied", applied: contexts.length, errors };
 };
 
-export interface TemplateProblem {
+interface TemplateProblem {
   readonly category: string;
   readonly name: string;
   readonly message: string;
@@ -202,9 +202,9 @@ export const checkTemplates = (book: Book): TemplateProblem[] => {
   );
 };
 
-export type CleanupMessage = "cleanup-applied" | "cleanup-up-to-date" | "cleanup-no-funds";
+type CleanupMessage = "cleanup-applied" | "cleanup-up-to-date" | "cleanup-no-funds";
 
-export interface CleanupResult {
+interface CleanupResult {
   readonly month: string;
   readonly message: CleanupMessage;
   readonly sources: number;

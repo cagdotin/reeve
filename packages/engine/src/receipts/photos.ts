@@ -27,7 +27,7 @@ const TRASH = ".trash";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
-export const INLINE_BYTES = 5 * 1024 * 1024;
+const INLINE_BYTES = 5 * 1024 * 1024;
 
 const MIME_TYPES: ReadonlyMap<string, string> = new Map([
   [".jpg", "image/jpeg"],
@@ -46,7 +46,7 @@ const EXTENSIONS: ReadonlyMap<string, string> = new Map(
   [...MIME_TYPES].map(([extension, mime]) => [mime, extension]),
 );
 
-export const bookPhotosDir = (book: Book) => receiptsDir(homeOfBook(book.file), book.id);
+const bookPhotosDir = (book: Book) => receiptsDir(homeOfBook(book.file), book.id);
 
 const receiptDir = (book: Book, receiptId: string) => nodePath.join(bookPhotosDir(book), receiptId);
 
@@ -87,7 +87,7 @@ export const photoView = (book: Book, row: PhotoRow): ReceiptPhoto => {
   };
 };
 
-export const photoRow = (book: Book, id: string): PhotoRow =>
+const photoRow = (book: Book, id: string): PhotoRow =>
   book.db.select().from(r.receiptPhotos).where(eq(r.receiptPhotos.id, id)).get() ??
   notFound("receipt photo", id);
 

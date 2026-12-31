@@ -127,7 +127,7 @@ export type RawCell = XmlValue | number | null | undefined;
 
 export type RawRow = Readonly<Record<string, RawCell>>;
 
-export const EMPTY_MAPPING: ImportMapping = {
+const EMPTY_MAPPING: ImportMapping = {
   date: null,
   payee: null,
   notes: null,

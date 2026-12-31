@@ -77,7 +77,7 @@ export const calculateAverageAge = (ages: readonly Age[], count = 10): number | 
   return Math.round(last.reduce((sum, each) => sum + each.age, 0) / last.length);
 };
 
-export const periodKey = (day: string, granularity: Granularity): string => {
+const periodKey = (day: string, granularity: Granularity): string => {
   if (granularity === "daily") {
     return day;
   }
@@ -87,7 +87,7 @@ export const periodKey = (day: string, granularity: Granularity): string => {
   return monthOf(day);
 };
 
-export const generatePeriods = (start: string, end: string, granularity: Granularity): string[] => {
+const generatePeriods = (start: string, end: string, granularity: Granularity): string[] => {
   if (granularity === "monthly") {
     return monthRange(monthOf(start), monthOf(end));
   }
@@ -205,10 +205,7 @@ const transferAccountSql = ({ op, value }: Omit<Condition, "field">): Where | nu
   }
 };
 
-export const transferInclusion = (
-  conditions: readonly Condition[],
-  op: ConditionsOp = "and",
-): Where => {
+const transferInclusion = (conditions: readonly Condition[], op: ConditionsOp = "and"): Where => {
   const base = `(l.transfer_account IS NULL OR ${TRANSFER_ON_BUDGET} = 0)`;
   const accounts = conditions.filter((condition) => condition.field === "account");
   if (accounts.length === 0) {

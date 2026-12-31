@@ -54,7 +54,7 @@ const hostOf = (book: Book, pageId: string): PageHost | null =>
 const overridesScope = (config: WidgetConfig, host: PageHost | null) =>
   host !== null || ("scope" in config && config.scope?.accounts.mode === "fixed");
 
-export const toWidget = (book: Book, row: WidgetRow): Widget => {
+const toWidget = (book: Book, row: WidgetRow): Widget => {
   let config: WidgetConfig | null = null;
   let availability: Widget["availability"] = "available";
   try {
@@ -531,7 +531,7 @@ export const repairWidget = (book: Book, input: BookInput<"repair_widget">) => {
 
 const HOST_NAMES: Record<PageHost, string> = { transactions: "Transactions", payees: "Payees" };
 
-export const PAGE_WIDGET_LIMIT = 3;
+const PAGE_WIDGET_LIMIT = 3;
 
 const hostRow = (book: Book, host: PageHost) =>
   book.db.select().from(t.dashboardPages).where(eq(t.dashboardPages.host, host)).get();

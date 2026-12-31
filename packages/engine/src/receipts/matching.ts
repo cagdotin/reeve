@@ -38,7 +38,7 @@ const windowTransactions = (book: Book, date: string): LedgerTransaction[] => {
   return [...ledgerTransactions(book, ids).values()].filter((each) => each.side !== null);
 };
 
-export const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[] => {
+const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[] => {
   const payments = paidByReceipt(book, receipt.id);
   const linked = new Set(payments.map((payment) => payment.transactionId));
   const needed = receipt.total - payments.reduce((total, payment) => total + payment.amount, 0);

@@ -50,7 +50,7 @@ const toProduct = (context: Context, purchases: Purchases, row: ProductRow): Pro
   };
 };
 
-export const productView = (book: Book, id: string): Product => {
+const productView = (book: Book, id: string): Product => {
   const context = loadContext(book);
   return toProduct(context, lastPurchases(book, context), productRow(book.db, id));
 };

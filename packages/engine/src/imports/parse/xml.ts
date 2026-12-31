@@ -4,7 +4,7 @@ import type { ParserOptions } from "xml2js";
 
 export type XmlValue = string | readonly XmlValue[] | XmlElement;
 
-export interface XmlElement {
+interface XmlElement {
   readonly [name: string]: XmlValue;
 }
 

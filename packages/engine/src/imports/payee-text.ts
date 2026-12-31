@@ -32,7 +32,7 @@ export const withoutNoise = (text: string): string => {
 
 const NAME_LENGTH = 22;
 
-export const descriptorName = (descriptor: string): string => {
+const descriptorName = (descriptor: string): string => {
   const words = descriptor
     .replace(FEE_TAIL, "")
     .replace(/\s+\d{3}$/u, "")

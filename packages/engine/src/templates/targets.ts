@@ -58,7 +58,7 @@ const adjustmentOf = (
 const isSpecialSource = (of: string) =>
   SPECIAL_INCOME_SOURCES.some((source) => source === of.toLowerCase());
 
-export const toTemplate = (
+const toTemplate = (
   target: Target,
   categoryName?: (id: string) => string | undefined,
 ): Template => {

@@ -13,7 +13,7 @@ const TaggedNote = rowReader(Schema.Struct({ id: Schema.String, notes: Schema.St
 
 export const extractTags = (text: string): string[] => [...new Set(tagsIn(text))];
 
-export const renameTagInNotes = (notes: string, from: string, to: string): string =>
+const renameTagInNotes = (notes: string, from: string, to: string): string =>
   notes.replaceAll(
     new RegExp(`(?<!#)#${from.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=[\\s#]|$)`, "gu"),
     () => `#${to}`,

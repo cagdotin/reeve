@@ -9,9 +9,9 @@ import type {
   Template,
 } from "./types.ts";
 
-export const TEMPLATE_PREFIX = "#template";
+const TEMPLATE_PREFIX = "#template";
 
-export const GOAL_PREFIX = "#goal";
+const GOAL_PREFIX = "#goal";
 
 const CLEANUP_PREFIX = "#cleanup";
 

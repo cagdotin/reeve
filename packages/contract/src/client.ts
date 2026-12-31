@@ -63,8 +63,6 @@ export type Input<K extends RouteKey<A>, A = typeof Api> = Optional<
 
 export type Success<K extends RouteKey<A>, A = typeof Api> = RouteFor<K, A>["success"];
 
-export type ErrorBody<K extends RouteKey<A>, A = typeof Api> = RouteFor<K, A>["error"];
-
 export class ApiError<Body = unknown> extends Error {
   override readonly name = "ApiError";
   readonly status: number;
@@ -182,5 +180,3 @@ export const createClient = <A = typeof Api>(baseUrl: string) => {
   };
   return { url, request, send };
 };
-
-export type Client<A = typeof Api> = ReturnType<typeof createClient<A>>;

@@ -14,7 +14,7 @@ import { defined } from "../defined.ts";
 import { PrefetchedBalances } from "./prefetched-balances.ts";
 import type { RuleField, RuleTransaction } from "./value.ts";
 
-export interface FormulaPreferences {
+interface FormulaPreferences {
   readonly currencySymbol: string;
   readonly decimalPlaces: number;
   readonly thousandsSeparator: string;
@@ -23,7 +23,7 @@ export interface FormulaPreferences {
   readonly currencySpaceBetweenAmountAndSymbol: boolean;
 }
 
-export const DEFAULT_FORMULA_PREFERENCES: FormulaPreferences = {
+const DEFAULT_FORMULA_PREFERENCES: FormulaPreferences = {
   currencySymbol: "$",
   decimalPlaces: 2,
   thousandsSeparator: ",",

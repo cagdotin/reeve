@@ -37,7 +37,7 @@ const median = (values: readonly number[]): number => {
 const mean = (values: readonly number[]): number =>
   values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
 
-export const hampelMedian = (values: readonly number[]): number => {
+const hampelMedian = (values: readonly number[]): number => {
   if (values.length <= 1) {
     return values[0] ?? 0;
   }

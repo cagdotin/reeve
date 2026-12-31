@@ -40,7 +40,7 @@ const failed = (message: string): never => invalid(`Failed parsing: ${message}`)
 
 const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-export const decodeCsvBytes = (bytes: Uint8Array, encoding = "auto"): string => {
+const decodeCsvBytes = (bytes: Uint8Array, encoding = "auto"): string => {
   if (encoding !== "auto") {
     return new TextDecoder(encoding).decode(bytes);
   }

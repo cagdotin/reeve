@@ -63,7 +63,7 @@ const commandFor = <E, R>(
   return cli.examples === undefined ? aliased : Command.withExamples(aliased, [...cli.examples]);
 };
 
-export interface OperationCommand<E, R> {
+interface OperationCommand<E, R> {
   readonly words: CliCommand["command"];
   readonly command: ReturnType<typeof commandFor<E, R>>;
 }

@@ -332,7 +332,7 @@ const bucketByTags = (rows: Row[], tags: readonly TagRow[], showEmpty: boolean):
   return [...buckets.values()];
 };
 
-export const reportRange = (book: Book, definition: Definition) => {
+const reportRange = (book: Book, definition: Definition) => {
   if (definition.isDateStatic) {
     return { start: definition.startDate, end: definition.endDate };
   }

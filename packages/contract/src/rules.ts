@@ -40,11 +40,6 @@ export const effectiveScope = (sources: {
   sources.saved ??
   ALL_ACCOUNTS;
 
-export const pageScope = (scope: string): AccountScope =>
-  scope === "all" || scope === "budgeted" || scope === "offbudget"
-    ? { mode: scope }
-    : { mode: "selected", ids: [scope] };
-
 export const sameScope = (a: AccountScope, b: AccountScope): boolean =>
   a.mode === b.mode &&
   (a.mode !== "selected" ||

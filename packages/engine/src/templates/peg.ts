@@ -221,7 +221,7 @@ const describe = (expectation: Expectation) => {
   }
 };
 
-export class TemplateSyntaxError extends Schema.TaggedError<
+class TemplateSyntaxError extends Schema.TaggedError<
   TemplateSyntaxError,
   { readonly brand: unique symbol }
 >()("TemplateSyntaxError", { message: Schema.String, offset: Schema.Int }) {}

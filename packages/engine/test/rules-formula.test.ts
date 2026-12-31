@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, test } from "@effect/vitest";
 import { Action } from "../src/rules/action.ts";
-import { getValidOps, isValidOp } from "../src/rules/fields.ts";
+import { isValidOp } from "../src/rules/fields.ts";
 import { executeFormula, setFormulaPreferences } from "../src/rules/formula.ts";
 import { Rule } from "../src/rules/rule.ts";
 
@@ -526,29 +526,10 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       });
     });
 
-    describe("getValidOps", () => {
-      it("should not include oneOf and notOneOf for notes field", () => {
-        const validOps = getValidOps("notes");
-        expect(validOps).not.toContain("oneOf");
-        expect(validOps).not.toContain("notOneOf");
-      });
-
-      it("should include other valid string operations for notes field", () => {
-        const validOps = getValidOps("notes");
-        expect(validOps).toContain("is");
-        expect(validOps).toContain("isNot");
-        expect(validOps).toContain("contains");
-        expect(validOps).toContain("doesNotContain");
-        expect(validOps).toContain("matches");
-        expect(validOps).toContain("hasTags");
-        expect(validOps).toContain("hasAnyTag");
-      });
-
-      it("should include oneOf and notOneOf for payee field", () => {
-        const validOps = getValidOps("payee");
-        expect(validOps).toContain("oneOf");
-        expect(validOps).toContain("notOneOf");
-      });
+    it("takes the other string operations on the notes field", () => {
+      const operations = ["is", "isNot", "contains", "doesNotContain", "matches", "hasTags"];
+      expect(operations.filter((op) => !isValidOp("notes", op))).toEqual([]);
+      expect(isValidOp("notes", "hasAnyTag")).toBe(true);
     });
   });
 });

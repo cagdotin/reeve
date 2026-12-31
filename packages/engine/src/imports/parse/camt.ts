@@ -5,7 +5,7 @@ import type { XmlValue } from "./xml.ts";
 
 type Field = XmlValue | null;
 
-export interface CamtTransaction {
+interface CamtTransaction {
   readonly amount: number;
   readonly date: XmlValue;
   readonly payee_name: Field;

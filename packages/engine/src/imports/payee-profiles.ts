@@ -6,7 +6,7 @@ export interface PayeeProfile {
   readonly samples: readonly (readonly [line: string, payee: string])[];
 }
 
-export interface LinePattern {
+interface LinePattern {
   readonly pattern: RegExp;
   readonly payee?: string;
 }

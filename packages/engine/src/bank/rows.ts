@@ -15,7 +15,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const SEPA_PREFIX =
   /^(?:EREF|KREF|MREF|CRED|DBTR|CDTR|SVWZ|SVCL|PURP|RTRN|REJT|REFE|SDVA|INDA|NTAV|ULTC|ULTD|ULTB|ABWA|ABWE|IBAN|BIC|COAM|OAMT|REMI|SQTP|ROC)\+/u;
 
-export const parseCents = (text: string): number | null => {
+const parseCents = (text: string): number | null => {
   const match = /^(?<sign>[+-]?)(?<whole>\d+)(?:\.(?<fraction>\d{1,2})0*)?$/u.exec(text.trim());
   if (match === null) {
     return null;
@@ -78,7 +78,7 @@ export const counterpartyAccount = (line: Schema.JsonObject): string | null => {
   return creditor ?? debtor;
 };
 
-export type MappedLine =
+type MappedLine =
   | { readonly kind: "row"; readonly row: Omit<RowToImport, "index"> }
   | { readonly kind: "unreadable" }
   | { readonly kind: "other_currency" };

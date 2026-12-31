@@ -2,9 +2,9 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Cause, Config, Effect, FileSystem, Option, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-export type SuppressionKind = "added" | "broadened";
+type SuppressionKind = "added" | "broadened";
 
-export interface Suppression {
+interface Suppression {
   readonly directive: string;
   readonly file: string;
   readonly kind: SuppressionKind;
@@ -43,7 +43,7 @@ interface ConfigEntry extends DiffLine {
 
 const hunkHeader = /^@@ -(?<old>\d+)(?:,\d+)? \+(?<new>\d+)(?:,\d+)? @@/u;
 
-export const parseDiff = (diff: string): ParsedDiff => {
+const parseDiff = (diff: string): ParsedDiff => {
   const added: DiffLine[] = [];
   const removed: DiffLine[] = [];
   const deleted = new Set<string>();
@@ -456,12 +456,12 @@ const listFindings = (diff: ParsedDiff, heads: ReadonlyMap<string, string>): Sup
   return findings;
 };
 
-export const configFiles = (diff: ParsedDiff) =>
+const configFiles = (diff: ParsedDiff) =>
   [...new Set(diff.added.map((line) => line.file))].filter(
     (file) => oxlintConfig.test(file) || tsConfig.test(file),
   );
 
-export const findSuppressions = (
+const findSuppressions = (
   diff: string,
   heads: ReadonlyMap<string, string> = new Map(),
 ): Suppression[] => {
@@ -477,7 +477,7 @@ const cell = (text: string) => text.replaceAll("|", "\\|").replaceAll("\n", " ")
 
 const code = (text: string) => `\`${cell(text.replaceAll("`", "'"))}\``;
 
-export const renderSummary = (findings: readonly Suppression[], base: string) =>
+const renderSummary = (findings: readonly Suppression[], base: string) =>
   findings.length === 0
     ? `### Suppressions\n\nNo added or broadened diagnostic suppressions against ${code(base)}.\n`
     : [

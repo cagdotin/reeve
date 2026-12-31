@@ -1,4 +1,3 @@
-import { Predicate } from "effect";
 import { defined } from "../defined.ts";
 
 export type GraphLayer =
@@ -9,7 +8,7 @@ export type GraphLayer =
   | "category_group"
   | "category";
 
-export const GRAPH_LAYER_ORDER: readonly GraphLayer[] = [
+const GRAPH_LAYER_ORDER: readonly GraphLayer[] = [
   "payee",
   "income_category",
   "account",
@@ -17,11 +16,6 @@ export const GRAPH_LAYER_ORDER: readonly GraphLayer[] = [
   "category_group",
   "category",
 ];
-
-const GRAPH_LAYERS: ReadonlySet<string> = new Set(GRAPH_LAYER_ORDER);
-
-export const isGraphLayer = (value: unknown): value is GraphLayer =>
-  Predicate.isString(value) && GRAPH_LAYERS.has(value);
 
 export const SpecialNodeKeys = {
   ToBudget: "to_budget",
@@ -36,7 +30,7 @@ export const SpecialNodeKeys = {
   NegativeSuffix: "__NEGATIVE",
 } as const;
 
-export type SortMode = "per-group" | "global" | "budget-order";
+type SortMode = "per-group" | "global" | "budget-order";
 
 export type Tone = "series" | "positive" | "negative" | "neutral" | "primary";
 
@@ -74,7 +68,7 @@ export interface CategoryEntry {
   readonly payeeId?: string | undefined;
 }
 
-export interface TransferEntry {
+interface TransferEntry {
   readonly id: string;
   readonly accountId: string;
   readonly accountName: string;
@@ -82,7 +76,7 @@ export interface TransferEntry {
   readonly transferId: string;
 }
 
-export interface TransferPair {
+interface TransferPair {
   readonly fromAccountId: string;
   readonly fromAccountName: string;
   readonly toAccountId: string;
@@ -90,7 +84,7 @@ export interface TransferPair {
   readonly amount: number;
 }
 
-export interface AggregatedBudget {
+interface AggregatedBudget {
   readonly toBudget: number;
   readonly fromPreviousMonth: number;
   readonly lastMonthOverspent: number;
@@ -114,7 +108,7 @@ export interface SankeyNode {
   readonly tone: Tone;
 }
 
-export interface SankeyLink {
+interface SankeyLink {
   readonly source: number;
   readonly target: number;
   readonly value: number;
@@ -122,7 +116,7 @@ export interface SankeyLink {
   readonly tooltip: readonly { readonly name: string; readonly value: number }[];
 }
 
-export interface SankeyData {
+interface SankeyData {
   readonly nodes: readonly SankeyNode[];
   readonly links: readonly SankeyLink[];
 }
@@ -133,7 +127,7 @@ export const addNode = (graph: Graph, key: NodeKey, type: GraphLayer, name?: str
   }
 };
 
-export const addNodeWithLabel = (
+const addNodeWithLabel = (
   graph: Graph,
   key: NodeKey,
   type: GraphLayer,
@@ -175,7 +169,7 @@ export const getCategoryGroup = (graph: Graph, key: NodeKey) =>
 
 const isHidden = (key: NodeKey) => key.endsWith(SpecialNodeKeys.HiddenSuffix);
 
-const layersOf = (graph: Graph): Map<NodeKey, number> => {
+export const layersOf = (graph: Graph): Map<NodeKey, number> => {
   const visited = new Map<NodeKey, number>();
   const lowlink = new Map<NodeKey, number>();
   const stack: NodeKey[] = [];
@@ -248,9 +242,6 @@ const layersOf = (graph: Graph): Map<NodeKey, number> => {
   };
   return new Map([...componentOf].map(([key, component]) => [key, depthOf(component)]));
 };
-
-export const getLayer = (graph: Graph, key: NodeKey): number =>
-  graph.has(key) ? (layersOf(graph).get(key) ?? 0) : 0;
 
 export const getNodeValue = (graph: Graph, key: NodeKey, layers = layersOf(graph)): number => {
   let value = 0;

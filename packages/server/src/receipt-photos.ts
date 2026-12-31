@@ -3,7 +3,7 @@ import { Books, runOperation } from "@reeve/engine";
 import { Effect, Predicate, Schema } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
-export const RECEIPT_PHOTO_PATH = "/api/books/:book/receipt-photos/:id/file";
+const RECEIPT_PHOTO_PATH = "/api/books/:book/receipt-photos/:id/file";
 
 const STATUS = new Map([
   ["BookNotFound", 404],

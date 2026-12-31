@@ -1,8 +1,6 @@
 import { HISTORICAL_ANNUAL_RETURNS } from "./monte-carlo-history.ts";
 import type { HistoricalAnnualReturn } from "./monte-carlo-history.ts";
 
-const MAX_SAFE_NUMBER = 2 ** 51 - 1;
-
 export type MonteCarloAllocationPreset =
   | "equity-100"
   | "equity-80"
@@ -211,11 +209,6 @@ export const getPotAssetWeights = (
   return PRESET_ASSET_WEIGHTS[pot.allocationPreset];
 };
 
-const historicalPresetStatsCache = new Map<
-  Exclude<MonteCarloAllocationPreset, "custom" | "custom-mix">,
-  { mean: number; stdDev: number }
->();
-
 export const getHistoricalMixStats = (
   weights: MonteCarloAssetWeights,
   history: HistoricalAnnualReturn[] = HISTORICAL_ANNUAL_RETURNS,
@@ -229,24 +222,6 @@ export const getHistoricalMixStats = (
       ? blended.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (blended.length - 1)
       : 0;
   return { mean, stdDev: Math.sqrt(variance) };
-};
-
-export const getHistoricalPresetStats = (
-  preset: Exclude<MonteCarloAllocationPreset, "custom" | "custom-mix">,
-  history: HistoricalAnnualReturn[] = HISTORICAL_ANNUAL_RETURNS,
-): { mean: number; stdDev: number } => {
-  const isDefaultHistory = history === HISTORICAL_ANNUAL_RETURNS;
-  if (isDefaultHistory) {
-    const cached = historicalPresetStatsCache.get(preset);
-    if (cached !== undefined) {
-      return cached;
-    }
-  }
-  const stats = getHistoricalMixStats(PRESET_ASSET_WEIGHTS[preset], history);
-  if (isDefaultHistory) {
-    historicalPresetStatsCache.set(preset, stats);
-  }
-  return stats;
 };
 
 export const getMixShareTotal = (
@@ -371,8 +346,6 @@ export const getPotInvestmentAtAge = (
 };
 
 export const MAX_AMOUNT = 100_000_000_000_000;
-
-export const MAX_FORMATTABLE_AMOUNT = MAX_SAFE_NUMBER;
 
 export const MIN_SIMULATION_COUNT = 1000;
 
@@ -528,29 +501,6 @@ export interface MonteCarloPot {
   isSurplus: boolean;
   investmentPhases: MonteCarloInvestmentPhase[];
 }
-
-const pickInvestmentFields = (source: MonteCarloInvestmentFields): MonteCarloInvestmentFields => ({
-  allocationPreset: source.allocationPreset,
-  allocationStocks: source.allocationStocks,
-  allocationBonds: source.allocationBonds,
-  allocationCash: source.allocationCash,
-  expectedReturnMean: source.expectedReturnMean,
-  returnStdDev: source.returnStdDev,
-  annualFeeFixed: source.annualFeeFixed,
-  feeAdjustsWithInflation: source.feeAdjustsWithInflation,
-  annualFeeRate: source.annualFeeRate,
-});
-
-export const createMonteCarloInvestmentPhase = (
-  id: string,
-  source: MonteCarloInvestmentFields,
-  fromAge: number,
-): MonteCarloInvestmentPhase => ({
-  ...pickInvestmentFields(source),
-  id,
-  fromAge,
-  transition: "at-once",
-});
 
 export const createMonteCarloPot = (id: string): MonteCarloPot => ({
   id,

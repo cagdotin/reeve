@@ -38,7 +38,7 @@ const aliasRows = (db: Db, where?: SQL) =>
       rejected: alias.rejected,
     }));
 
-export const getAlias = (db: Db, id: string): ProductAlias =>
+const getAlias = (db: Db, id: string): ProductAlias =>
   aliasRows(db, eq(r.productAliases.id, id))[0] ?? notFound("product alias", id);
 
 export const listAliases = (book: Book, input: BookInput<"list_aliases">): ProductAlias[] =>
@@ -149,7 +149,7 @@ export const rejectedProducts = (
   );
 };
 
-export interface AliasMatch {
+interface AliasMatch {
   readonly productId: string;
   readonly packSize: number | null;
   readonly reason: "store-alias" | "alias" | "code";

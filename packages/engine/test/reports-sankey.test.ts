@@ -14,11 +14,10 @@ import {
   deleteLink,
   filterGraphByLayers,
   getCategoryGroup,
-  getLayer,
+  layersOf,
   getNodeValue,
   hasChild,
   hasParent,
-  isGraphLayer,
   moveNodeToEnd,
   moveNodeToStart,
   nodesInLayer,
@@ -62,22 +61,6 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
   };
 
   describe("graph basics", () => {
-    it("knows the graph layers", () => {
-      for (const layer of [
-        "payee",
-        "income_category",
-        "account",
-        "budget",
-        "category_group",
-        "category",
-      ]) {
-        expect(isGraphLayer(layer)).toBe(true);
-      }
-      for (const value of ["invalid", "", 123, null, undefined]) {
-        expect(isGraphLayer(value)).toBe(false);
-      }
-    });
-
     it("adds a node once and accumulates link values", () => {
       const graph: Graph = new Map();
       addNode(graph, "node1", "category", "Category 1");
@@ -101,7 +84,9 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
       addNode(graph, "grandchild", "category", "Grandchild");
       addValueToLink(graph, "root", "child", 100);
       addValueToLink(graph, "child", "grandchild", 50);
-      expect(["root", "child", "grandchild"].map((key) => getLayer(graph, key))).toEqual([0, 1, 2]);
+      expect(["root", "child", "grandchild"].map((key) => layersOf(graph).get(key))).toEqual([
+        0, 1, 2,
+      ]);
     });
 
     it("does not recurse forever on a cycle, and puts a cycle in one layer", () => {
@@ -110,8 +95,9 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
       addNode(graph, "account-b", "account", "Account B");
       addValueToLink(graph, "account-a", "account-b", 100);
       addValueToLink(graph, "account-b", "account-a", 80);
-      expect(getLayer(graph, "account-a")).toBe(getLayer(graph, "account-b"));
-      expect(Number.isFinite(getLayer(graph, "account-a"))).toBe(true);
+      const layers = layersOf(graph);
+      expect(layers.get("account-a")).toBe(layers.get("account-b"));
+      expect(Number.isFinite(layers.get("account-a"))).toBe(true);
     });
 
     it("lists nodes by layer, parents and children", () => {
@@ -361,7 +347,7 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
         if (key.endsWith("__HIDDEN") || node.percentage === undefined) {
           continue;
         }
-        const layer = getLayer(graph, key);
+        const layer = present(layersOf(graph).get(key));
         byLayer.set(layer, (byLayer.get(layer) ?? 0) + node.percentage);
       }
       expect(byLayer.size).toBeGreaterThan(0);

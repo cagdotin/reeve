@@ -272,7 +272,7 @@ export const summaries = (book: Book, rows: readonly ReceiptRow[]): ReceiptSumma
   }));
 };
 
-export type ReceiptQuery = Omit<
+type ReceiptQuery = Omit<
   BookInput<"list_receipts">,
   "noStore" | "stage" | "check" | "itemCategoryId" | "noItemCategory" | "sort" | "descending"
 >;

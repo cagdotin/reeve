@@ -9,7 +9,7 @@ import type { LoadedRule } from "./store.ts";
 import { idsIn, ruleValueOf } from "./value.ts";
 import { defined } from "../defined.ts";
 
-export const getProbableCategory = (
+const getProbableCategory = (
   transactions: readonly { readonly category: string | null }[],
 ): string | null => {
   const scores = new Map<string, number>();
@@ -79,7 +79,7 @@ const singleSetters = (
       : [];
   });
 
-export const updateCategoryRules = (
+const updateCategoryRules = (
   db: Db,
   changed: readonly {
     readonly id: string;
