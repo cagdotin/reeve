@@ -7,6 +7,7 @@ import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import type { RowReader } from "../db/rows.ts";
 import { defined } from "../defined.ts";
+import { getApproxNumberThreshold } from "../rules/fields.ts";
 import { resolveTimeFrame } from "./dates.ts";
 import type { TimeFrameMode } from "./types.ts";
 
@@ -192,8 +193,6 @@ const boundOf = ({ value }: Operand, key: "num1" | "num2"): Operand => ({
   value: Predicate.hasProperty(value, key) ? value[key] : undefined,
 });
 
-const approxThreshold = (number: number) => Math.round(Math.abs(number) * 0.075);
-
 const COMPARE = new Map([
   ["gt", ">"],
   ["gte", ">="],
@@ -230,7 +229,7 @@ const numberSql = (column: Column, condition: Condition): Where | null => {
     return { sql: `(${sign}${amount} != ?)`, params: [number] };
   }
   if (op === "isapprox") {
-    const threshold = approxThreshold(number);
+    const threshold = getApproxNumberThreshold(number);
     return {
       sql: `(${sign}${amount} >= ? AND ${sign}${amount} <= ?)`,
       params: [number - threshold, number + threshold],

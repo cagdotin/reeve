@@ -103,13 +103,16 @@ const toWidget = (book: Book, row: WidgetRow): Widget => {
   };
 };
 
-const widgetsOf = (book: Book, pageId: string) =>
+const rowsOn = (book: Book, pageId: string) =>
   book.db
     .select()
     .from(t.widgets)
     .where(eq(t.widgets.pageId, pageId))
     .orderBy(asc(t.widgets.y), asc(t.widgets.x), asc(t.widgets.id))
-    .all()
+    .all();
+
+const widgetsOf = (book: Book, pageId: string) =>
+  rowsOn(book, pageId)
     .filter((row) => !frozenContent(row.type, row.meta))
     .map((row) => toWidget(book, row));
 
@@ -321,12 +324,7 @@ const nextLayout = (
 ) => {
   const width = input.width ?? 4;
   const height = input.height ?? 2;
-  const rows = book.db
-    .select()
-    .from(t.widgets)
-    .where(eq(t.widgets.pageId, pageId))
-    .orderBy(asc(t.widgets.y), asc(t.widgets.x), asc(t.widgets.id))
-    .all();
+  const rows = rowsOn(book, pageId);
   const free = freePlace(rows, width);
   const layout = { x: input.x ?? free.x, y: input.y ?? free.y, width, height };
   checkLayout(layout);
@@ -536,15 +534,7 @@ const PAGE_WIDGET_LIMIT = 3;
 const hostRow = (book: Book, host: PageHost) =>
   book.db.select().from(t.dashboardPages).where(eq(t.dashboardPages.host, host)).get();
 
-const stackOf = (book: Book, pageId: string) =>
-  book.db
-    .select()
-    .from(t.widgets)
-    .where(eq(t.widgets.pageId, pageId))
-    .orderBy(asc(t.widgets.y), asc(t.widgets.x), asc(t.widgets.id))
-    .all();
-
-const stack = (book: Book, pageId: string, order = stackOf(book, pageId)) => {
+const stack = (book: Book, pageId: string, order = rowsOn(book, pageId)) => {
   for (const [y, row] of order.entries()) {
     if (row.x !== 0 || row.y !== y || row.width !== 12 || row.height !== 1) {
       changeRow(book.db, t.widgets, row.id, { x: 0, y, width: 12, height: 1 });
@@ -567,7 +557,7 @@ export const addPageWidget = (book: Book, input: NewWidget & { host: PageHost })
       .run();
     page = defined(hostRow(book, input.host));
   }
-  const rows = stackOf(book, page.id);
+  const rows = rowsOn(book, page.id);
   if (rows.length >= PAGE_WIDGET_LIMIT) {
     invalid(`${HOST_NAMES[input.host]} holds at most ${PAGE_WIDGET_LIMIT} widgets`);
   }
@@ -587,7 +577,7 @@ export const movePageWidget = (book: Book, id: string, index: number): PageWidge
   if (host === null) {
     return invalid("Arrange a dashboard's widgets with update_widgets");
   }
-  const order = stackOf(book, row.pageId).filter((each) => each.id !== id);
+  const order = rowsOn(book, row.pageId).filter((each) => each.id !== id);
   if (!Number.isInteger(index) || index < 0 || index > order.length) {
     invalid(`Choose a position from 0 to ${order.length}`);
   }

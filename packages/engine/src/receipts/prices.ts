@@ -27,7 +27,7 @@ interface PurchaseRow {
   readonly position: number;
 }
 
-const unitOf = (value: string | null): Unit | null =>
+export const unitOf = (value: string | null): Unit | null =>
   value !== null && isUnit(value) ? value : null;
 
 const purchases = (
@@ -55,7 +55,11 @@ const purchases = (
   );
 };
 
-const measure = (context: Context, product: ProductRow, lineProductId: string): ProductMeasure => {
+export const measureOf = (
+  context: Context,
+  productId: string,
+  lineProductId: string,
+): ProductMeasure => {
   const sized = nearestInTree(
     lineProductId,
     (id) => context.products.get(id)?.parentId,
@@ -66,7 +70,7 @@ const measure = (context: Context, product: ProductRow, lineProductId: string): 
   );
 
   return {
-    unit: unitOf(product.unit) ?? "piece",
+    unit: unitOf(context.products.get(productId)?.unit ?? null) ?? "piece",
     size: sized?.size ?? null,
     sizeUnit: unitOf(sized?.sizeUnit ?? null),
   };
@@ -90,7 +94,7 @@ const point = (context: Context, product: ProductRow, row: PurchaseRow): PricePo
       lineTotal: row.line_total,
       packSize: row.pack_size,
     },
-    measure(context, product, row.product_id),
+    measureOf(context, product.id, row.product_id),
   ),
 });
 
@@ -239,7 +243,14 @@ const spendingLines = (book: Book, input: BookInput<"item_spending">): SpendingL
   );
 };
 
-const amountsOf = (rows: readonly SpendingLine[], allocated: boolean) => {
+interface SharedLine {
+  readonly line_id: string;
+  readonly receipt_id: string;
+  readonly total: number;
+  readonly line_total: number;
+}
+
+export const sharesOf = (rows: readonly SharedLine[], allocated = true) => {
   const amounts = new Map<string, number>();
   for (const lines of Map.groupBy(rows, (row) => row.receipt_id).values()) {
     const totals = lines.map((line) => line.line_total);
@@ -285,7 +296,7 @@ const spendingGroup = (
 export const itemSpending = (book: Book, input: BookInput<"item_spending">) => {
   const context = loadContext(book);
   const rows = spendingLines(book, input);
-  const amounts = amountsOf(rows, input.allocate !== false);
+  const amounts = sharesOf(rows, input.allocate !== false);
   const subtree =
     input.itemCategoryId === undefined ? null : itemSubtree(context, input.itemCategoryId);
   const groups = new Map<

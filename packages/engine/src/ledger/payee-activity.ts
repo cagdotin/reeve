@@ -1,19 +1,18 @@
 import { Predicate } from "effect";
 import type { PayeeOverview } from "@reeve/contract";
-import { addMonths, intToDay, monthOf } from "@reeve/contract/rules";
+import { intToDay, monthOf } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
-import { currentDay, subDays } from "../rules/dates.ts";
+import { currentDay } from "../rules/dates.ts";
 import { accountsInScope, hasScope } from "./account-scope.ts";
-import { daysBetween, latestPriceChange, quietFor, ruleDisagrees } from "./payee-insights.ts";
+import { latestPriceChange, quietFor, ruleDisagrees } from "./payee-insights.ts";
 import { listPayees, payeesNamedBy } from "./payees.ts";
 import { ruleItems } from "./rule-references.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
-
-const TREND_MONTHS = 12;
+import { periodsOf, trendMonths } from "./periods.ts";
 
 const LISTED = 5;
 
@@ -159,7 +158,7 @@ const moversOf = (
 export const payeeActivity = (book: Book, input: BookInput<"payee_activity">): PayeeOverview => {
   const today = currentDay();
   const { since } = input;
-  const inRange = (day: string) => since === undefined || day >= since;
+  const { isIn, wasIn } = periodsOf(input, today);
   const scoped = hasScope(input);
   const accounts = scoped ? accountsInScope(book, input) : null;
   const lines = payeeLines(book.db, accounts);
@@ -167,7 +166,7 @@ export const payeeActivity = (book: Book, input: BookInput<"payee_activity">): P
   const firsts = new Map([...linesOf].map(([id, own]) => [id, defined(own[0]).date]));
   const { names: categoryNames, byPayee: categoriesOf } = payeeCategories(book.db, accounts);
   const { counts, scheduled, duplicated, sets } = payeeRuleFacts(book.db);
-  const spent = spentByPayee(lines, inRange);
+  const spent = spentByPayee(lines, isIn);
   const listed = listPayees(book).filter((payee) => !scoped || linesOf.has(payee.id));
   const all = listed.map((payee) => {
     const own = linesOf.get(payee.id) ?? [];
@@ -182,7 +181,7 @@ export const payeeActivity = (book: Book, input: BookInput<"payee_activity">): P
     return {
       ...payee,
       transactionCount: scoped ? own.length : payee.transactionCount,
-      rangeTransactions: own.filter((line) => inRange(line.date)).length,
+      rangeTransactions: own.filter((line) => isIn(line.date)).length,
       rangeSpent: spent.get(payee.id) ?? 0,
       lastTransaction: own.at(-1)?.date ?? null,
       categories: [...uses]
@@ -196,14 +195,10 @@ export const payeeActivity = (book: Book, input: BookInput<"payee_activity">): P
     };
   });
   const named = new Map(all.map((payee) => [payee.id, payee.name]));
-  const previousSince = since === undefined ? null : subDays(since, daysBetween(since, today) + 1);
-  const inPrevious = (day: string) =>
-    previousSince !== null && since !== undefined && day >= previousSince && day < since;
-  const thisMonth = monthOf(today);
-  const months = Array.from({ length: TREND_MONTHS }, (_, index) => {
-    const month = addMonths(thisMonth, index + 1 - TREND_MONTHS);
-    return { month, ...totalsOf(lines, firsts, (day) => monthOf(day) === month) };
-  });
+  const months = trendMonths(today).map((month) => ({
+    month,
+    ...totalsOf(lines, firsts, (day) => monthOf(day) === month),
+  }));
 
   const priceChanges = [...linesOf].flatMap(([id, own]) => {
     const change = latestPriceChange(own.map(({ date, spent: amount }) => ({ date, amount })));
@@ -233,11 +228,11 @@ export const payeeActivity = (book: Book, input: BookInput<"payee_activity">): P
     total: all.length,
     earliest: lines[0]?.date ?? null,
     summary: {
-      ...totalsOf(lines, firsts, inRange),
-      previous: previousSince === null ? null : totalsOf(lines, firsts, inPrevious),
+      ...totalsOf(lines, firsts, isIn),
+      previous: since === undefined ? null : totalsOf(lines, firsts, wasIn),
     },
     months,
-    movers: since === undefined ? [] : moversOf(spent, spentByPayee(lines, inPrevious), named),
+    movers: since === undefined ? [] : moversOf(spent, spentByPayee(lines, wasIn), named),
     priceChanges: priceChanges
       .toSorted((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name))
       .slice(0, LISTED),

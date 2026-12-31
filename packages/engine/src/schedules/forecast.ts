@@ -26,6 +26,7 @@ import * as t from "../db/schema.ts";
 import { getScheduledAmount, isScheduleOccurrencePosted } from "./status.ts";
 import { eq } from "drizzle-orm";
 import type { BookInput } from "../handler.ts";
+import { dayRange } from "../reports/dates.ts";
 import { namesOf } from "../ledger/account-row.ts";
 
 const FORECAST_UNASSIGNED_ACCOUNT_ID = "__unassigned_schedule__";
@@ -160,14 +161,6 @@ const dateContext = (
     return invalid("The forecast ends before it starts");
   }
   return { start, end, firstForecastDate: end < today || start > today ? start : today };
-};
-
-const daysOf = (start: string, end: string) => {
-  const days: string[] = [];
-  for (let day = start; day <= end; day = addDays(day, 1)) {
-    days.push(day);
-  }
-  return days;
 };
 
 const Balances = rowReader(
@@ -457,7 +450,7 @@ const scheduleForecast = (book: Book, context: DateContext, input: ForecastInput
       byDay.set(`${row.account}:${day}`, row.amount);
     }
   }
-  const days = daysOf(context.start, context.end);
+  const days = dayRange(context.start, context.end);
   const points = accounts
     .flatMap((account) => {
       let running = starting.get(account.id) ?? 0;

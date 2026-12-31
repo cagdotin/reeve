@@ -1,14 +1,6 @@
-import {
-  allocate,
-  baseQuantity,
-  isUnit,
-  nearestInTree,
-  normalizeText,
-  pricePerBase,
-  words,
-} from "@reeve/contract/receipts";
-import type { PricedLine, ProductMeasure, Unit } from "@reeve/contract/receipts";
-import { addDays, addMonths, daysBetween, intToDay, monthOf } from "@reeve/contract/rules";
+import { baseQuantity, normalizeText, pricePerBase, words } from "@reeve/contract/receipts";
+import type { PricedLine, ProductMeasure } from "@reeve/contract/receipts";
+import { daysBetween, intToDay, monthOf } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
 import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -21,22 +13,19 @@ import {
   productSubtree,
 } from "./context.ts";
 import type { Context } from "./context.ts";
-import { priceChanges } from "./prices.ts";
+import { measureOf, priceChanges, sharesOf, unitOf } from "./prices.ts";
 import * as r from "./schema.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
-
-const TREND_MONTHS = 12;
+import { periodsOf, trendMonths } from "../ledger/periods.ts";
+import type { Periods } from "../ledger/periods.ts";
 
 const RECENT_PRICES = 16;
 
 const LISTED_MOVERS = 5;
 
-const unitOf = (value: string | null): Unit | null =>
-  value !== null && isUnit(value) ? value : null;
-
 interface LineRow {
-  readonly id: string;
+  readonly line_id: string;
   readonly receipt_id: string;
   readonly total: number;
   readonly date: number;
@@ -52,41 +41,10 @@ interface LineRow {
   readonly budget_category_id: string | null;
 }
 
-const LINE_COLUMNS = sql`l.id, l.receipt_id, r.total, r.date, r.payee_id, l.text, l.code, l.quantity,
+const LINE_COLUMNS = sql`l.id AS line_id, l.receipt_id, r.total, r.date, r.payee_id, l.text, l.code, l.quantity,
   l.unit, l.line_total, l.pack_size, l.product_id, l.item_category_id, l.budget_category_id`;
 
 const LINE_ORDER = sql`ORDER BY r.date, r.created_at, r.id, l.position`;
-
-const sharesOf = (lines: readonly LineRow[]) => {
-  const shares = new Map<string, number>();
-  for (const own of Map.groupBy(lines, (line) => line.receipt_id).values()) {
-    const split = allocate(
-      defined(own[0]).total,
-      own.map((line) => line.line_total),
-    );
-    for (const [index, line] of own.entries()) {
-      shares.set(line.id, defined(split[index]));
-    }
-  }
-  return shares;
-};
-
-const measureIn = (context: Context, productId: string, lineProduct: string): ProductMeasure => {
-  const sized = nearestInTree(
-    lineProduct,
-    (id) => context.products.get(id)?.parentId,
-    (id) => {
-      const row = context.products.get(id);
-      return row?.size !== undefined && row?.size !== null && row.sizeUnit !== null ? row : null;
-    },
-  );
-
-  return {
-    unit: unitOf(context.products.get(productId)?.unit ?? null) ?? "piece",
-    size: sized?.size ?? null,
-    sizeUnit: unitOf(sized?.sizeUnit ?? null),
-  };
-};
 
 const pricedLine = (line: LineRow): PricedLine => ({
   quantity: line.quantity,
@@ -106,11 +64,6 @@ const lineage = (context: Context, id: string): string[] => {
   }
   return ids;
 };
-
-const trendMonths = (today: string) =>
-  Array.from({ length: TREND_MONTHS }, (_, index) =>
-    addMonths(monthOf(today), index + 1 - TREND_MONTHS),
-  );
 
 const addTo = <Key, Value>(map: Map<Key, Set<Value>>, key: Key, value: Value) =>
   map.set(key, (map.get(key) ?? new Set<Value>()).add(value));
@@ -248,24 +201,8 @@ const allPurchases = (book: Book): Purchase[] => {
   return lines.map((line) => ({
     line,
     day: intToDay(line.date),
-    share: defined(shares.get(line.id)),
+    share: defined(shares.get(line.line_id)),
   }));
-};
-
-interface Periods {
-  readonly isIn: (day: string) => boolean;
-  readonly wasIn: (day: string) => boolean;
-}
-
-const periodsOf = (since: string | undefined, today: string): Periods => {
-  if (since === undefined) {
-    return { isIn: () => true, wasIn: () => false };
-  }
-  const previousSince = addDays(since, -(daysBetween(since, today) + 1));
-  return {
-    isIn: (day) => day >= since,
-    wasIn: (day) => day >= previousSince && day < since,
-  };
 };
 
 const sumsOf = (purchases: readonly Purchase[]) => {
@@ -360,7 +297,7 @@ const productTallies = (context: Context, purchases: readonly Purchase[], period
     for (const id of above) {
       count(defined(rolled.get(id)), purchase, periods);
       const key = `${id}|${productId}`;
-      const measure = measures.get(key) ?? measureIn(context, id, productId);
+      const measure = measures.get(key) ?? measureOf(context, id, productId);
       measures.set(key, measure);
       const price = pricePerBase(pricedLine(line), measure);
       if (price !== null && price > 0) {
@@ -380,7 +317,7 @@ export const productActivity = (book: Book, input: BookInput<"product_activity">
   const { since } = input;
   const context = loadContext(book);
   const purchases = allPurchases(book);
-  const periods = periodsOf(since, today);
+  const periods = periodsOf(input, today);
   const { own, rolled, prices, unmeasured } = productTallies(context, purchases, periods);
   const inRange = purchases.filter(({ day }) => periods.isIn(day));
   const totals = sumsOf(inRange);
@@ -505,8 +442,8 @@ export const productSummary = (book: Book, id: string) => {
   let unmeasured = 0;
   for (const line of mine) {
     const day = intToDay(line.date);
-    const share = defined(shares.get(line.id));
-    const amount = baseQuantity(pricedLine(line), measureIn(context, id, defined(line.product_id)));
+    const share = defined(shares.get(line.line_id));
+    const amount = baseQuantity(pricedLine(line), measureOf(context, id, defined(line.product_id)));
     spent += share;
     if (amount === null) {
       unmeasured += 1;

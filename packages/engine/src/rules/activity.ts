@@ -1,14 +1,14 @@
 import { Predicate, Schema } from "effect";
 import type { RuleOverview } from "@reeve/contract/catalog";
-import { accountLimits, addMonths, intToDay, monthOf } from "@reeve/contract/rules";
+import { accountLimits, intToDay, monthOf } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
-import { daysBetween, ruleDisagrees } from "../ledger/payee-insights.ts";
+import { ruleDisagrees } from "../ledger/payee-insights.ts";
 import type { Condition } from "./condition.ts";
-import { currentDay, subDays } from "./dates.ts";
+import { currentDay } from "./dates.ts";
 import { registerTransactions, rowMatches } from "./query.ts";
 import type { Rule } from "./rule.ts";
 import { categorySetBy, rankedRules, namedValues, entityOf } from "./store.ts";
@@ -19,8 +19,7 @@ import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 import { namesOf } from "../ledger/account-row.ts";
 import { byId } from "../db/rows.ts";
-
-const TREND_MONTHS = 12;
+import { periodsOf, trendMonths } from "../ledger/periods.ts";
 
 const LISTED_SUGGESTIONS = 50;
 
@@ -311,8 +310,6 @@ const suggestionsFrom = (
     );
 };
 
-const noMonths = () => Array.from({ length: TREND_MONTHS }, () => 0);
-
 const scopeRows = (db: Db, ids: readonly string[]): RuleTransaction[] => {
   const wanted = new Set(ids);
   return db
@@ -331,14 +328,9 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
   const { db } = book;
   const { since } = input;
   const today = currentDay();
-  const previousSince = since === undefined ? null : subDays(since, daysBetween(since, today) + 1);
-  const inRange = (day: string) => since === undefined || day >= since;
-  const inPrevious = (day: string) =>
-    previousSince !== null && since !== undefined && day >= previousSince && day < since;
-  const thisMonth = monthOf(today);
-  const monthNames = Array.from({ length: TREND_MONTHS }, (_, index) =>
-    addMonths(thisMonth, index + 1 - TREND_MONTHS),
-  );
+  const { isIn, wasIn } = periodsOf(input, today);
+  const monthNames = trendMonths(today);
+  const noMonths = () => monthNames.map(() => 0);
   const monthIndex = new Map(monthNames.map((month, index) => [month, index]));
   const firstMonth = defined(monthNames[0]);
   const entries = registerTransactions(db);
@@ -451,7 +443,7 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
     const { dayOf, recent } = matchesOf(rule);
     const days = [...dayOf.values()];
     const months = monthCounts(days);
-    const matches = days.filter(inRange).length;
+    const matches = days.filter(isIn).length;
     for (const id of dayOf.keys()) {
       covered.add(id);
       if (setsCategory) {
@@ -469,7 +461,7 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
     if (matches > 0) {
       active += 1;
     }
-    if (days.some(inPrevious)) {
+    if (days.some(wasIn)) {
       activeBefore += 1;
     }
     markActive(months);
@@ -498,8 +490,8 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
     };
   });
   const countable = facts.filter((fact) => fact.countable);
-  const totalsOf = (isIn: (day: string) => boolean) => {
-    const within = countable.filter((fact) => isIn(fact.day));
+  const totalsOf = (counts: (day: string) => boolean) => {
+    const within = countable.filter((fact) => counts(fact.day));
     return {
       transactions: within.length,
       covered: within.filter((fact) => covered.has(fact.id)).length,
@@ -517,8 +509,8 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
     rules,
     summary: {
       active,
-      ...totalsOf(inRange),
-      previous: previousSince === null ? null : { active: activeBefore, ...totalsOf(inPrevious) },
+      ...totalsOf(isIn),
+      previous: since === undefined ? null : { active: activeBefore, ...totalsOf(wasIn) },
     },
     months,
     suggestions: suggestions.slice(0, LISTED_SUGGESTIONS),

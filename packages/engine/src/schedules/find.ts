@@ -17,6 +17,7 @@ import {
 } from "./recurrence.ts";
 import type { RecurConfig } from "./recurrence.ts";
 import { defined } from "../defined.ts";
+import { getApproxNumberThreshold } from "../rules/fields.ts";
 import { namesOf } from "../ledger/account-row.ts";
 
 interface Line {
@@ -37,8 +38,6 @@ interface Candidate {
   readonly exactDate: boolean;
   readonly exactAmount: boolean;
 }
-
-const approxThreshold = (amount: number) => Math.round(Math.abs(amount) * 0.075);
 
 const Lines = rowReader(
   Schema.Struct({
@@ -93,7 +92,7 @@ const matchSchedules = (
   }
   const candidates: Candidate[] = [];
   for (const trans of baseOccur.transactions) {
-    const threshold = approxThreshold(trans.amount);
+    const threshold = getApproxNumberThreshold(trans.amount);
     const matches = occurs.flatMap((occur) => {
       const matched = occur.transactions.find(
         (each) =>
@@ -199,7 +198,7 @@ const previousStart = ({ start, frequency, interval }: RecurConfig): Date => {
 
 const findStartDate = (lines: readonly Line[], candidate: Candidate): RecurConfig => {
   let current = candidate.date;
-  const threshold = approxThreshold(candidate.amount);
+  const threshold = getApproxNumberThreshold(candidate.amount);
   for (let step = 0; step < MAX_START_STEPS; step += 1) {
     const previous: RecurConfig = { ...current, start: dayOf(previousStart(current)) };
     const [first] = getScheduleDates(previous, { start: previous.start, count: 1 });

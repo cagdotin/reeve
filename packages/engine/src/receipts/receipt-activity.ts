@@ -6,10 +6,9 @@ import type {
 } from "@reeve/contract/catalog";
 import { allocate, lineMismatch, RECEIPT_STAGES, receiptStage } from "@reeve/contract/receipts";
 import type { ReceiptStage } from "@reeve/contract/receipts";
-import { addMonths, dayToInt, monthOf } from "@reeve/contract/rules";
+import { dayToInt, monthOf } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
-import { daysBetween } from "../ledger/payee-insights.ts";
 import { currentDay, subDays } from "../rules/dates.ts";
 import { effectiveItemCategory, itemSubtree, loadContext } from "./context.ts";
 import type { Context } from "./context.ts";
@@ -17,8 +16,7 @@ import * as r from "./schema.ts";
 import { listReceipts, summaries } from "./view.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
-
-const TREND_MONTHS = 12;
+import { periodsOf, trendMonths } from "../ledger/periods.ts";
 
 const OLD_DAYS = 30;
 
@@ -246,8 +244,9 @@ const coveredSpending = (book: Book, since: string | undefined, until: string | 
 
 export const receiptActivity = (
   book: Book,
-  { since, until }: { readonly since?: string; readonly until?: string },
+  input: BookInput<"receipt_activity">,
 ): ReceiptOverview => {
+  const { since, until } = input;
   const today = currentDay();
   const context = loadContext(book);
   const all = summaries(book, book.db.select().from(r.receipts).all()).toSorted((a, b) =>
@@ -255,26 +254,21 @@ export const receiptActivity = (
   );
   const lines = allLines(book);
   const shares = categoryShares(context, all, lines);
-  const previousSince =
-    since === undefined ? null : subDays(since, daysBetween(since, until ?? today) + 1);
-  const inRange = (day: string) =>
-    (since === undefined || day >= since) && (until === undefined || day <= until);
-  const inPrevious = (day: string) =>
-    previousSince !== null && since !== undefined && day >= previousSince && day < since;
-  const inRangeReceipts = all.filter((each) => inRange(each.date));
-  const previousReceipts = all.filter((each) => inPrevious(each.date));
+  const { isIn, wasIn } = periodsOf(input, today);
+  const inRangeReceipts = all.filter((each) => isIn(each.date));
+  const previousReceipts = all.filter((each) => wasIn(each.date));
   const recorded = recordedSpending(book, since, until);
   const stageCount = (stage: ReceiptStage) =>
     inRangeReceipts.filter((each) => receiptStage(each.status) === stage).length;
   const stores = [...Map.groupBy(all, (each) => each.payeeId)]
     .flatMap(([id, own]) => {
-      const current = own.filter((each) => inRange(each.date));
+      const current = own.filter((each) => isIn(each.date));
       const store = {
         id,
         name: defined(own[0]).payee ?? NO_STORE,
         spent: sumBy(current, (each) => each.total),
         previous: sumBy(
-          own.filter((each) => inPrevious(each.date)),
+          own.filter((each) => wasIn(each.date)),
           (each) => each.total,
         ),
         receipts: current.length,
@@ -298,11 +292,11 @@ export const receiptActivity = (
         id,
         name: categoryName(context, id),
         spent: sumBy(
-          own.filter((share) => inRange(share.date)),
+          own.filter((share) => isIn(share.date)),
           (share) => share.spent,
         ),
         previous: sumBy(
-          own.filter((share) => inPrevious(share.date)),
+          own.filter((share) => wasIn(share.date)),
           (share) => share.spent,
         ),
         lines: lineCounts.get(id) ?? 0,
@@ -310,11 +304,9 @@ export const receiptActivity = (
       return category.lines > 0 || category.previous !== 0 ? [category] : [];
     })
     .toSorted((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
-  const thisMonth = monthOf(today);
   const sharesByMonth = Map.groupBy(shares, (share) => monthOf(share.date));
   const receiptsByMonth = Map.groupBy(all, (each) => monthOf(each.date));
-  const months = Array.from({ length: TREND_MONTHS }, (_, index) => {
-    const month = addMonths(thisMonth, index + 1 - TREND_MONTHS);
+  const months = trendMonths(today).map((month) => {
     const own = receiptsByMonth.get(month) ?? [];
     const { receipts, spent, average } = periodOf(own);
     return {

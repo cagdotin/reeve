@@ -1,3 +1,4 @@
+import { daysBetween } from "@reeve/contract/rules";
 import { defined } from "../defined.ts";
 
 const PRICE_MIN_CHARGES = 3;
@@ -15,11 +16,6 @@ const QUIET_GAPS = 2.5;
 const RECENT = 5;
 
 const RECENT_MIN = 3;
-
-const DAY_MS = 86_400_000;
-
-export const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 
 const median = (values: readonly number[]) => {
   const sorted = values.toSorted((a, b) => a - b);
