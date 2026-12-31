@@ -1,12 +1,10 @@
 import type { Book } from "@reeve/contract";
 import type { CashFlowReport } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
-import { CartesianChart } from "@reeve/ui/charts/cartesian";
-import { seriesRows, TooltipCard } from "@reeve/ui/charts/parts";
 import type { Series } from "@reeve/ui/charts/series";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { intervalLabel } from "../../labels.ts";
-import { GraphFrame, inFull, MONEY_AXIS } from "./look.ts";
+import { MoneyGraph } from "./look.ts";
 import type { GraphLook } from "./look.ts";
 
 interface CashFlowGraphOptions extends GraphLook {
@@ -29,7 +27,7 @@ const barWidth = (count: number, compact: boolean) => {
 };
 
 export const CashFlowGraph = <M>(h: Html.H<M>, options: CashFlowGraphOptions) => {
-  const { book, busy, compact = false, report, showBalance = true } = options;
+  const { compact = false, report, showBalance = true } = options;
   const { points } = report;
   const labels = points.map(({ date }) => intervalLabel(date));
   const bar = {
@@ -67,28 +65,16 @@ export const CashFlowGraph = <M>(h: Html.H<M>, options: CashFlowGraphOptions) =>
       : []),
   ];
 
-  return GraphFrame(
-    h,
-    options,
-    series.map(({ color, kind, label }) => ({
+  return MoneyGraph(h, {
+    ...options,
+    label: "Cash flow",
+    slots: labels,
+    legend: series.map(({ color, kind, label }) => ({
       color,
       label,
       mark: kind === "line" ? "line" : "rect",
     })),
-    CartesianChart(h, {
-      key: "cash-flow",
-      label: "Cash flow",
-      busy,
-      compact,
-      slots: { labels },
-      values: MONEY_AXIS,
-      series,
-      marks: [{ at: "value", value: 0, color: CHROME.axis }],
-      tooltip: (index) =>
-        TooltipCard(h, {
-          title: labels[index] ?? "",
-          rows: seriesRows(series, index, inFull(book)),
-        }),
-    }),
-  );
+    series,
+    marks: [{ at: "value", value: 0, color: CHROME.axis }],
+  });
 };

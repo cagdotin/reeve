@@ -15,14 +15,14 @@ import {
 import type { PlanOptions } from "./plan-parts.ts";
 
 const COLUMNS = [
-  { key: "name", label: "Name" },
-  { key: "pot", label: "Into pot" },
-  { key: "ages", label: "Ages" },
-  { key: "amount", label: "Yearly amount" },
-  { key: "inflation", label: "Adjust by inflation" },
-  { key: "source", label: "Paid from" },
-  { key: "before-tax", label: "Before tax" },
-  { key: "remove", label: "" },
+  "Name",
+  "Into pot",
+  "Ages",
+  "Yearly amount",
+  "Adjust by inflation",
+  "Paid from",
+  "Before tax",
+  "",
 ];
 
 const OUTSIDE: Choice = { value: "", label: "Outside the plan" };

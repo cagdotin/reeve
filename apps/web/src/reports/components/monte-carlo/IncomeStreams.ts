@@ -76,12 +76,12 @@ const IncomeRow = <M>(h: Html.H<M>, { at, income, onEdit, plan }: IncomeRowOptio
 export const IncomeStreams = <M>(h: Html.H<M>, options: PlanOptions<M>) => {
   const { onEdit, plan } = options;
   const columns = [
-    { key: "name", label: "Name" },
-    { key: "ages", label: "Ages" },
-    { key: "amount", label: "Yearly amount" },
-    { key: "inflation", label: "Adjust by inflation" },
-    { key: "tax", label: plan.taxModel === "flat" ? "Tax rate (%)" : "Taxable (%)" },
-    { key: "remove", label: "" },
+    "Name",
+    "Ages",
+    "Yearly amount",
+    "Adjust by inflation",
+    plan.taxModel === "flat" ? "Tax rate (%)" : "Taxable (%)",
+    "",
   ];
 
   return h.div.class("grid gap-4").children(
