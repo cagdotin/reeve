@@ -9,7 +9,7 @@ const Reason = Schema.String.check(Schema.isPattern(/^\S[^\r\n]*\S$/u));
 const BaselineEntry = Schema.Struct({ budget: BudgetSchema, reason: Reason });
 const Baseline = Schema.Record(RepoPath, Schema.NonEmptyArray(BaselineEntry));
 
-export type Baseline = typeof Baseline.Type;
+type Baseline = typeof Baseline.Type;
 export type Budget = typeof BudgetSchema.Type;
 export const readBaseline = Schema.decodeUnknownSync(
   Schema.fromJsonString(Baseline)
