@@ -1,3 +1,4 @@
+import type { BookInfo } from "@reeve/contract";
 import { Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
@@ -65,7 +66,7 @@ const TOP = { page: null, query: "", active: 0, byKeyboard: false } as const;
 
 interface LauncherData {
   readonly accounts: AsyncResult.AsyncResult<LauncherSources["accounts"], unknown>;
-  readonly books: AsyncResult.AsyncResult<LauncherSources["books"], unknown>;
+  readonly books: AsyncResult.AsyncResult<readonly BookInfo[], unknown>;
   readonly dashboards: AsyncResult.AsyncResult<LauncherSources["dashboards"], unknown>;
   readonly savedReports: AsyncResult.AsyncResult<
     readonly (
@@ -87,7 +88,7 @@ const sourcesOf = (
   book,
   trail,
   accounts: AsyncResult.getOrElse(accounts, () => []),
-  books: AsyncResult.getOrElse(books, () => []),
+  books: AsyncResult.getOrElse(books, () => []).filter((each) => each.problem === undefined),
   dashboards: AsyncResult.getOrElse(dashboards, () => []),
   savedReports: AsyncResult.getOrElse(savedReports, () => []).flatMap((report) =>
     "definition" in report

@@ -45,7 +45,7 @@ describe("a 500", () => {
 
         const failure = yield* readFailing("/api/books/broken/accounts");
         expect(failure.status).toBe(500);
-        expect(failure.message).toBe("Could not open the book broken");
+        expect(failure.message).toBe("Could not open the book broken: file is not a database");
         expect(failure.logged).toContain("GET /api/books/broken/accounts answered 500");
         expect(failure.logged).toContain("file is not a database");
       }),

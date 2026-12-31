@@ -25,8 +25,8 @@ flowchart LR
   it closes ([boundaries rules](rules/boundaries.md),
   [boundaries rules](rules/boundaries.md)).
 - `reeve <command>` and `reeve mcp` go through `connect()`. A server that `server.json` names and
-  that answers `/api/health` with the same version runs every call over HTTP. With no server, a
-  dead pid or a refused connection, the engine runs in-process; a server of another version, or one
+  that answers `/api/health` with the same contract runs every call over HTTP. With no server, a
+  dead pid or a refused connection, the engine runs in-process; a server with another contract, or one
   that does not answer, is reported instead
   ([boundaries rules](rules/boundaries.md)).
 - The desktop app attaches to the server `server.json` names, or spawns one as a child, restarts it
@@ -58,14 +58,16 @@ include retained source, not a claim that purchase functionality is enabled. See
 
 ## The home
 
-| Path                                | What                                                                                      |
-| ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| `<home>/books/<id>.sqlite`          | One book: its ledger, budget, rules, schedules, reports, receipts and undo log            |
-| `<home>/bank/`                      | The bank provider's private key (mode 0600) and application id, never in a book           |
-| `<home>/receipts/<book>/<receipt>/` | The book's receipt photos, one folder per receipt ([purchases rules](rules/purchases.md)) |
-| `<home>/config.json`                | `defaultBook`, the book an operation uses when `book` is left out                         |
-| `<home>/server.json`                | `url`, `pid` and `version` of the running server                                          |
-| `<home>/.server-lock`               | The lock a running server holds                                                           |
+| Path                                | What                                                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `<home>/books/<id>.sqlite`          | One book: its ledger, budget, rules, schedules, reports, receipts and undo log                              |
+| `<home>/books/<id>.sqlite-opened`   | Which `-wal` belongs to that file ([boundaries rules](rules/boundaries.md))                                 |
+| `<home>/backups/<id>/`              | Automatic copies of a book: daily ones and one before each update ([boundaries rules](rules/boundaries.md)) |
+| `<home>/bank/`                      | The bank provider's private key (mode 0600) and application id, never in a book                             |
+| `<home>/receipts/<book>/<receipt>/` | The book's receipt photos, one folder per receipt ([purchases rules](rules/purchases.md))                   |
+| `<home>/config.json`                | `defaultBook`, the book an operation uses when `book` is left out                                           |
+| `<home>/server.json`                | `url`, `pid` and `version` of the running server                                                            |
+| `<home>/.server-lock`               | The lock a running server holds                                                                             |
 
 `<home>` is `REEVE_HOME`, else `$XDG_CONFIG_HOME/reeve`, else `~/.config/reeve`.
 

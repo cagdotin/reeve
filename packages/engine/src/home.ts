@@ -17,7 +17,7 @@ export const defaultHome = (env: NodeJS.ProcessEnv, homedir: string): string =>
 
 export const booksDir = (home: string) => nodePath.join(home, "books");
 
-const isBookId = (id: string) =>
+export const isBookId = (id: string) =>
   id !== "" && id !== "." && id !== ".." && nodePath.basename(id) === id && !id.includes("\0");
 
 export const bookFile = (home: string, id: string) => {
@@ -30,6 +30,11 @@ export const bookFile = (home: string, id: string) => {
 export const hasBook = (home: string, id: string) => isBookId(id) && existsSync(bookFile(home, id));
 
 export const receiptsDir = (home: string, id: string) => nodePath.join(home, "receipts", id);
+
+export const backupsDir = (home: string, id: string) => nodePath.join(home, "backups", id);
+
+export const backedUpIds = (home: string): string[] =>
+  existsSync(nodePath.join(home, "backups")) ? readdirSync(nodePath.join(home, "backups")) : [];
 
 export const homeOfBook = (file: string) => nodePath.dirname(nodePath.dirname(file));
 
@@ -70,10 +75,10 @@ export const bookIds = (home: string): string[] =>
 
 export const removeBookFiles = (home: string, id: string) => {
   const file = bookFile(home, id);
-  for (const suffix of ["", "-wal", "-shm"]) {
+  rmSync(receiptsDir(home, id), { recursive: true, force: true });
+  for (const suffix of ["", "-wal", "-shm", "-opened", "-opened.lock"]) {
     rmSync(`${file}${suffix}`, { force: true });
   }
-  rmSync(receiptsDir(home, id), { recursive: true, force: true });
 };
 
 export const isRunning = (pid: number) => {

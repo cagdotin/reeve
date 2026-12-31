@@ -58,6 +58,7 @@ export const BookMenu = Html.component({
               label: book.name,
               kind: "radio" as const,
               checked: book.id === id,
+              disabled: book.problem !== undefined,
             })),
           },
           {

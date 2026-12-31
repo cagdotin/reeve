@@ -130,11 +130,57 @@ export type Book = typeof BookSchema.Type;
 
 export { BookSchema as Book };
 
-const BookInfoSchema = Schema.Struct({ id: Id, name: Schema.String, file: Schema.String });
+const BookInfoSchema = Schema.Struct({
+  id: Id,
+  name: Schema.String,
+  file: Schema.String,
+  problem: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "Why the book cannot be opened: damaged, locked by another process, or from a newer reeve. Its name is then its id.",
+  }),
+  backupProblem: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "What is wrong with the book's automatic backups: the latest failed, the book is damaged so no older one is deleted, or the book holds far less than one of them.",
+  }),
+});
 
 export type BookInfo = typeof BookInfoSchema.Type;
 
 export { BookInfoSchema as BookInfo };
+
+const BookBackupSchema = Schema.Struct({
+  path: Schema.String,
+  takenAt: Schema.String.annotate({ description: "When it was taken, in ISO 8601 and UTC." }),
+  kind: Schema.Literals(["daily", "before-update"]).annotate({
+    description: "Taken once a day, or before a newer reeve changed how the book is stored.",
+  }),
+  bytes: Schema.Int,
+}).annotate({ description: "A copy of a book reeve took by itself, which restore_book reads." });
+
+export type BookBackup = typeof BookBackupSchema.Type;
+
+export { BookBackupSchema as BookBackup };
+
+const BookCheckSchema = Schema.Struct({
+  id: Id,
+  file: Schema.String,
+  ok: Schema.Boolean,
+  problems: Schema.Array(Schema.String).annotate({
+    description: "What is wrong with the book, one sentence each; empty when ok.",
+  }),
+  backups: Schema.Array(BookBackupSchema).annotate({
+    description:
+      "The book's automatic backups, newest first. To bring one back, give its path to restore_book, which makes a new book of it. Never copy or move it over the book's own file.",
+  }),
+  backupProblem: Schema.NullOr(Schema.String).annotate({
+    description:
+      "What is wrong with the automatic backups: the latest failed, the book is damaged so no older one is deleted, or the book holds far less than one of them. Null when nothing is.",
+  }),
+});
+
+export type BookCheck = typeof BookCheckSchema.Type;
+
+export { BookCheckSchema as BookCheck };
 
 const AccountSchema = Schema.Struct({
   id: Id,
