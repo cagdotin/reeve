@@ -58,7 +58,7 @@ interface BackendOptions {
   readonly patience?: Patience;
   readonly stopWithin?: Duration.Duration;
   readonly onServer: (url: string) => Effect.Effect<void>;
-  readonly onProblem: (problem: Problem) => Effect.Effect<boolean>;
+  readonly onProblem: (problem: Problem) => Effect.Effect<void>;
 }
 
 const READY_TIMEOUT = Duration.seconds(20);
@@ -106,7 +106,7 @@ const notAnswering = (server: Server, patience: Patience): Problem => {
   return server.kind === "child"
     ? {
         title: "The reeve server does not answer",
-        detail: `It ${silent} Restarting the server ends the job it is doing, and that job's changes are not saved.`,
+        detail: `It ${silent} Restarting the server ends the job it is doing, and that job's changes are not saved. What you typed in the window stays.`,
         retry: "Restart Server",
       }
     : {
@@ -299,15 +299,12 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
     retry: "Try Again",
   });
 
-  const askToRetry = (problem: Problem) =>
-    options
-      .onProblem(problem)
-      .pipe(Effect.map((retry) => (retry ? Option.some(NO_FAILURES) : Option.none<number>())));
+  const askToRetry = (problem: Problem) => options.onProblem(problem).pipe(Effect.as(NO_FAILURES));
 
   const retryLater = (failures: number, reason: string) =>
     failures < RESTARTS
       ? Effect.sleep(Duration.millis(FIRST_DELAY_MS * 2 ** (failures - 1))).pipe(
-          Effect.as(Option.some(failures)),
+          Effect.as(failures),
         )
       : askToRetry(keepsStopping(reason));
 
@@ -345,7 +342,7 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
       return decided.value;
     }
     if (server.kind === "attached") {
-      return Option.some(failures);
+      return failures;
     }
     const finished = yield* Clock.currentTimeMillis;
     return yield* retryLater(
@@ -353,8 +350,8 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
       `stopped ${RESTARTS} times in a row`,
     );
   }, Effect.scoped);
-  let failures: Option.Option<number> = Option.some(NO_FAILURES);
-  while (Option.isSome(failures)) {
-    failures = yield* serveOnce(failures.value);
+  let failures = NO_FAILURES;
+  while (true) {
+    failures = yield* serveOnce(failures);
   }
 });

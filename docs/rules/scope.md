@@ -75,7 +75,7 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
   so at once, with the system's reason.
 - The app asks its server for `/api/health` every 5 s, attached or child (`apps/desktop/src/silence.ts`).
   After 24 misses in a row, two minutes, the window says "The reeve server does not answer". When the
-  server answers again, the window goes back by itself to the page it showed.
+  server answers again, the message goes away by itself.
   - Nothing outside the process tells a busy server from a hung one: the engine is synchronous, so a
     long write answers nobody (rules on 20,000 rows once took 82 s), and a wait for a lock uses no CPU
     either. So the app never stops a silent server by itself.
@@ -84,8 +84,11 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
   - Keep the wait well above the longest job known.
 - The window loads the web app from the server's own origin, so every request is same-origin. In
   development it loads Vite (`REEVE_DEV_URL`).
-- Show a problem as a page in the window, never a native dialog. Replace or stop nothing without
-  the person.
+- Show a problem in a view over the window's page (`apps/desktop/src/problem-view.ts`), never a
+  native dialog and never in place of the page: what the person typed is still there when the server
+  answers, or after Restart Server. Replace or stop nothing without the person.
+- A page loads again only when its server's address changed or its last load failed. If it holds
+  unsaved edits the person is asked, and a refused load leaves the page as it is.
 - Quitting stops the child the app spawned (SIGTERM, then SIGKILL after 5 s). An attached server
   keeps running.
 - The app ships the `reeve` CLI; installed in an Applications folder, it links `~/.local/bin/reeve`

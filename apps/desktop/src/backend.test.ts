@@ -15,7 +15,7 @@ type Told =
   | {
       readonly kind: "problem";
       readonly problem: Problem;
-      readonly answer: (retry: boolean) => Effect.Effect<boolean>;
+      readonly retry: Effect.Effect<boolean>;
     };
 
 const LISTENING_CHILD = fileURLToPath(new URL("listening-child.ts", import.meta.url));
@@ -45,13 +45,13 @@ const supervised = Effect.fnUntraced(function* supervised(
       stopWithin: Duration.millis(50),
       onServer: (url) => Queue.offer(window, { kind: "server", url }).pipe(Effect.asVoid),
       onProblem: Effect.fnUntraced(function* onProblem(problem) {
-        const answered = yield* Deferred.make<boolean>();
+        const retried = yield* Deferred.make<boolean>();
         yield* Queue.offer(window, {
           kind: "problem",
           problem,
-          answer: (retry) => Deferred.succeed(answered, retry),
+          retry: Deferred.succeed(retried, true),
         });
-        return yield* Deferred.await(answered);
+        yield* Deferred.await(retried);
       }),
     }),
   );
@@ -140,9 +140,9 @@ layer(NodeServices.layer, { excludeTestServices: true })("the desktop app's serv
       const url = yield* window.server;
       const pid = yield* pidAt(url);
       process.kill(pid, "SIGSTOP");
-      const { problem, answer } = yield* window.problem;
+      const { problem, retry } = yield* window.problem;
       expect(problem.retry).toBe("Restart Server");
-      yield* answer(true);
+      yield* retry;
       expect(yield* window.server, "the window keeps its origin").toBe(url);
       expect(yield* pidAt(url)).not.toBe(pid);
     }),
