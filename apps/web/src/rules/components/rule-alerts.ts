@@ -1,5 +1,5 @@
 import type { Book } from "@reeve/contract";
-import type { RuleOverview } from "@reeve/contract/catalog";
+import type { RuleOverview, ScheduledRule } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
 import { Button, Pressable } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
@@ -13,7 +13,7 @@ import type { FacetValue } from "#components/facet-values";
 import { PageAlert } from "#shell/components/PageAlert";
 import { attentionItems } from "../rules.ts";
 
-export type Listing = "all" | "uncategorized";
+export type Listing = "all" | "uncategorized" | "unreadable";
 
 type Suggestion = RuleOverview["suggestions"][number];
 
@@ -24,6 +24,7 @@ interface RuleAlertsOptions<M> {
   readonly listing: Listing | null;
   readonly onFilters: (filters: FacetValue) => M;
   readonly onListing: (listing: Listing | null) => M;
+  readonly onDelete: (rule: ScheduledRule) => M;
   readonly onPayee: (payee: string, category: string | null) => M;
 }
 
@@ -51,11 +52,68 @@ const SuggestionRow = <M>(
       Icon(h, Plus, "size-3.5 shrink-0 text-muted-foreground"),
     );
 
+const UnreadableRow = <M>(
+  h: Html.H<M>,
+  rule: ScheduledRule,
+  { onDelete }: Pick<RuleAlertsOptions<M>, "onDelete">,
+) =>
+  h.li
+    .key(rule.id)
+    .class("flex items-start gap-3 px-3 py-2 text-sm")
+    .children(
+      h.div
+        .class("grid min-w-0 flex-1 gap-1")
+        .children(
+          h.span.children(rule.unreadable?.reason ?? ""),
+          h.code
+            .class("text-xs break-all text-muted-foreground")
+            .children(JSON.stringify([rule.unreadable?.conditions, rule.unreadable?.actions])),
+          rule.unreadable?.runs === true
+            ? h.span.class("text-xs text-muted-foreground").children("It still runs as stored.")
+            : null,
+        ),
+      Button(h, { variant: "outline" }).on("click", onDelete(rule)).children("Delete"),
+    );
+
+const UnreadableRules = <M>(h: Html.H<M>, options: RuleAlertsOptions<M>) => {
+  const { listing, onListing, overview } = options;
+  const { unreadable } = overview;
+  return h.div.class("contents").children(
+    unreadable.length === 0
+      ? null
+      : PageAlert(h, {
+          key: "unreadable",
+          variant: "warning",
+          title: `reeve cannot read ${unreadable.length} stored ${unreadable.length === 1 ? "rule" : "rules"}`,
+          description: "Your other rules work as usual.",
+          action: Button(h, { variant: "ghost" })
+            .on("click", onListing("unreadable"))
+            .children("Review"),
+        }),
+    Dialog(h, {
+      key: "unreadable",
+      open: listing === "unreadable",
+      class: "max-w-2xl",
+      title: "Rules reeve cannot read",
+      description:
+        "They are stored in a form this reeve does not know. They stay until you delete them.",
+      onClose: onListing(null),
+      children: [
+        h.ul
+          .class(surfaceClass("inset", "divide-y"))
+          .children(unreadable.map((rule) => UnreadableRow(h, rule, options))),
+      ],
+      leave: "Close",
+    }),
+  );
+};
+
 export const RuleAlerts = <M>(h: Html.H<M>, options: RuleAlertsOptions<M>) => {
   const { filters, listing, onFilters, onListing, overview } = options;
   const uncategorizedOnly = listing === "uncategorized";
   const worth = overview.suggestionCount;
   return h.div.class("contents").children(
+    UnreadableRules(h, options),
     AttentionAlerts(h, {
       items: attentionItems(overview),
       isActive: ({ filters: own }) =>
@@ -77,7 +135,7 @@ export const RuleAlerts = <M>(h: Html.H<M>, options: RuleAlertsOptions<M>) => {
         }),
     Dialog(h, {
       key: "worth-a-rule",
-      open: listing !== null,
+      open: listing === "all" || uncategorizedOnly,
       class: "max-w-2xl",
       title: "Payees worth a rule",
       description: uncategorizedOnly

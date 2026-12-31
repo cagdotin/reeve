@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { addDays, today } from "@reeve/contract/rules";
-import { Clock, DateTime, Effect, Schema } from "effect";
+import { Clock, DateTime, Effect, Fiber, Schema } from "effect";
 import { assert, beforeEach, describe, expect, it } from "@effect/vitest";
 import { line, startFakeBank, TEST_APP, TEST_KEY } from "./fake-enable-banking.ts";
 import type { FakeAccount, FakeBank, FakeLine } from "./fake-enable-banking.ts";
@@ -2266,6 +2266,35 @@ describe("rules suggested from account numbers", () => {
       yield* call("dismiss_account_suggestion", { accountNumber: "AT61 1904" });
       yield* call("dismiss_account_suggestion", { accountNumber: "AT611904" });
       expect(yield* suggestions()).toEqual([]);
+    }),
+  );
+});
+
+describe("a sync while large imports run", () => {
+  it.effect("waits its turn, adds each line once and leaves the book whole", () =>
+    Effect.gen(function* waitsItsTurn() {
+      yield* setUp();
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      yield* sync(giro);
+      const lines = (from: number) =>
+        Array.from({ length: 300 }, (_, index) => ({
+          date: day(20),
+          amount: -100 - from - index,
+          payee: `Payee ${index % 7}`,
+        }));
+      const cash = (yield* call("create_account", { name: "Cash", type: "asset" })).id;
+      erste.lines = [line("a", day(3), -4200, "Spar"), line("b", day(2), -999, "Billa")];
+      const before = (yield* call("list_transactions", { account: giro })).rows.length;
+      const importing = (from: number) =>
+        Effect.forkChild(call("import_transactions", { account: cash, rows: lines(from) }));
+      const first = yield* importing(0);
+      const synced = yield* Effect.forkChild(sync(giro, { force: true }));
+      const second = yield* importing(5000);
+      expect((yield* Fiber.join(first)).added).toHaveLength(300);
+      expect(yield* Fiber.join(synced)).toMatchObject({ status: "ok", added: 2 });
+      expect((yield* Fiber.join(second)).added).toHaveLength(300);
+      expect((yield* call("list_transactions", { account: giro })).rows).toHaveLength(before + 2);
+      expect(yield* s.call("check_book", { id: book })).toMatchObject({ ok: true });
     }),
   );
 });

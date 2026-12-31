@@ -14,8 +14,8 @@ import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { learnCategories } from "../rules/learn.ts";
-import { runRules } from "../rules/run.ts";
-import type { EntryContext } from "../rules/run.ts";
+import { rulesToRun, runRules } from "../rules/run.ts";
+import type { EntryContext, RulesToRun } from "../rules/run.ts";
 import { payeeIdFor } from "./payees.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
@@ -301,9 +301,14 @@ export const addEntry = (
   {
     keepCategory = false,
     context,
-  }: { readonly keepCategory?: boolean; readonly context?: EntryContext } = {},
+    rules = rulesToRun(db),
+  }: {
+    readonly keepCategory?: boolean;
+    readonly context?: EntryContext;
+    readonly rules?: RulesToRun;
+  } = {},
 ): string | null => {
-  const result = runRules(db, entry, context);
+  const result = runRules(db, entry, context, { rules });
   if (result === null) {
     return null;
   }

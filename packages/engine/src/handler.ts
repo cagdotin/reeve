@@ -2,6 +2,7 @@ import type { Catalog, FileSuccess, OperationName } from "@reeve/contract/catalo
 import type { Effect, Schema } from "effect";
 import type { Book } from "./book.ts";
 import type { Books } from "./books.ts";
+import type { Slices } from "./slices.ts";
 
 export type OperationInput<K extends OperationName> = Catalog[K]["input"]["Type"];
 
@@ -27,5 +28,10 @@ export type Handler<K extends OperationName> = "book" extends keyof OperationInp
       books: Books["Service"],
       input: OperationInput<K>,
     ) => Effect.Effect<OperationSuccess<K>, OperationError<K>>;
+
+export type SlicedHandler<K extends OperationName> = (
+  book: Book,
+  input: BookInput<K>,
+) => Slices<OperationSuccess<K>>;
 
 export type DomainHandlers<Ops> = { readonly [K in keyof Ops & OperationName]: Handler<K> };

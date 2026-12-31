@@ -14,7 +14,7 @@ import { defined } from "../defined.ts";
 import { PrefetchedBalances } from "./prefetched-balances.ts";
 import type { RuleField, RuleTransaction } from "./value.ts";
 
-interface FormulaPreferences {
+export interface FormulaPreferences {
   readonly currencySymbol: string;
   readonly decimalPlaces: number;
   readonly thousandsSeparator: string;

@@ -88,7 +88,7 @@ const updateCategoryRules = (
   }[],
 ) => {
   if (changed.length === 0) {
-    return;
+    return false;
   }
   const ids = new Set(changed.map((trans) => trans.id));
   let oldest = defined(changed[0]).date;
@@ -114,8 +114,9 @@ const updateCategoryRules = (
     }
   }
   if (categories.size === 0) {
-    return;
+    return false;
   }
+  let hasLearned = false;
   const payeeSetters = singleSetters(loadRules(db), "default", "category").filter(
     ({ condition }) => condition.field === "payee",
   );
@@ -134,6 +135,7 @@ const updateCategoryRules = (
       for (const { id, action } of setters) {
         if (action.value !== category) {
           updateRule(db, id, { actions: [{ ...action, value: category }] });
+          hasLearned = true;
         }
       }
     } else if (!isCovered) {
@@ -143,13 +145,15 @@ const updateCategoryRules = (
         conditions: [{ op: "is", field: "payee", value: payee }],
         actions: [{ op: "set", field: "category", value: category }],
       });
+      hasLearned = true;
     }
   }
+  return hasLearned;
 };
 
-export const learnCategories = (db: Db, ids: readonly string[]) => {
+export const learnCategories = (db: Db, ids: readonly string[]): boolean => {
   if (ids.length === 0) {
-    return;
+    return false;
   }
   const rows = db.all<{ id: string; payee: string; date: number }>(
     sql`SELECT t.id, t.payee_id AS payee, t.date FROM transactions t
@@ -162,7 +166,7 @@ export const learnCategories = (db: Db, ids: readonly string[]) => {
            WHERE q.transaction_id = t.id AND c.type IN ('expense', 'income') AND c.system IS NULL)`,
   );
 
-  updateCategoryRules(
+  return updateCategoryRules(
     db,
     rows.map((row) => ({ id: row.id, payee: row.payee, date: intToDay(row.date) })),
   );

@@ -1,4 +1,5 @@
 import { Schema, Predicate } from "effect";
+import { Rule as RuleSchema, RuleStage as RuleStageSchema } from "@reeve/contract/catalog";
 import { ruleCategory } from "@reeve/contract/rules";
 import type {
   RuleAction,
@@ -39,6 +40,16 @@ export interface RuleColumns extends Pick<StoredRule, "stage" | "conditionsOp"> 
   readonly actions: unknown;
 }
 
+const isStage = Schema.is(RuleStageSchema);
+
+const isJoin = Schema.is(RuleSchema.fields.conditionsOp);
+
+const framed = <Row extends RuleColumns>(row: Row): Row => ({
+  ...row,
+  stage: isStage(row.stage) ? row.stage : "default",
+  conditionsOp: isJoin(row.conditionsOp) ? row.conditionsOp : "and",
+});
+
 const storedConditions = ({ conditions }: RuleColumns): readonly StoredCondition[] => {
   assert(Array.isArray(conditions), "internal", "The rule's stored conditions are not a list");
   const items: readonly unknown[] = conditions;
@@ -59,30 +70,44 @@ const storedActions = ({ actions }: RuleColumns): readonly StoredAction[] => {
   });
 };
 
-const orNull = <A>(read: () => A): A | null => {
+const orProblem = <A>(read: () => A): A | RuleError => {
   try {
     return read();
   } catch (error) {
     if (Schema.is(RuleError)(error)) {
-      return null;
+      return error;
     }
     throw error;
   }
 };
 
-export const readRule = (row: RuleRow): StoredRule | null =>
-  orNull(() => ({
+const isProblem = Schema.is(RuleError);
+
+type WholeRule = Required<RuleColumns>;
+
+const storedRuleOf = (row: WholeRule): StoredRule => {
+  assert(isStage(row.stage), "internal", `Invalid stage: ${JSON.stringify(row.stage)}`);
+  assert(
+    isJoin(row.conditionsOp),
+    "internal",
+    `Invalid join of conditions: ${JSON.stringify(row.conditionsOp)}`,
+  );
+  return {
     id: row.id,
     stage: row.stage,
     conditionsOp: row.conditionsOp,
     conditions: storedConditions(row),
     actions: storedActions(row),
-  }));
+  };
+};
 
-export const readableItems = (row: RuleRow): StoredRule => ({
-  id: row.id,
-  stage: row.stage,
-  conditionsOp: row.conditionsOp,
+export const readRule = (row: WholeRule): StoredRule | null => {
+  const read = orProblem(() => storedRuleOf(row));
+  return isProblem(read) ? null : read;
+};
+
+export const readableItems = (row: WholeRule): StoredRule => ({
+  ...framed(row),
   conditions: Array.isArray(row.conditions) ? row.conditions.filter(isStoredCondition) : [],
   actions: Array.isArray(row.actions) ? row.actions.filter(isStoredAction) : [],
 });
@@ -192,35 +217,57 @@ export const validRule = (rule: RuleColumns): Rule => {
   }
 };
 
-export const entityOf = ({
-  id,
-  stage,
-  conditionsOp,
-  conditions,
-  actions,
-}: Required<RuleColumns>): RuleEntity =>
-  // SAFETY: not checked here. A restored or older rule can hold a field or value the contract does not name, and a person must still see it; whoever encodes the answer refuses it.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The answer shows a rule as it is stored, and a stored rule is not always one the contract knows.
-  ({ id, stage, conditionsOp, conditions, actions }) as RuleEntity;
-
 export interface LoadedRule {
   readonly entity: StoredRule;
   readonly rule: Rule;
 }
 
-const loadRule = (row: RuleRow): LoadedRule | null =>
-  orNull(() => {
-    const entity = readRule(row);
-    return entity === null ? null : { entity, rule: makeRule(entity) };
+const loadRule = (row: WholeRule): LoadedRule | RuleError =>
+  orProblem(() => {
+    const entity = storedRuleOf(row);
+    return { entity, rule: makeRule(entity) };
   });
 
-export const loadRules = (db: Db): LoadedRule[] =>
+const isShown = Schema.is(RuleSchema);
+
+const NOT_SAID = "It holds something the rules of this reeve have no form for";
+
+export const shownRule = (row: WholeRule): RuleEntity => {
+  const loaded = loadRule(row);
+  const { id, stage, conditionsOp } = framed(row);
+  const { conditions, actions } = row;
+  const shown = { id, stage, conditionsOp, conditions, actions };
+  if (!isProblem(loaded) && isShown(shown)) {
+    return shown;
+  }
+  const reason = isProblem(loaded) ? loaded.message : NOT_SAID;
+  return {
+    id,
+    stage,
+    conditionsOp,
+    conditions: [],
+    actions: [],
+    unreadable: { reason, runs: !isProblem(loaded), conditions, actions },
+  };
+};
+
+export const ruleProblem = (row: WholeRule): string | null => {
+  const loaded = loadRule(row);
+  return isProblem(loaded) ? loaded.message : null;
+};
+
+export const ruleRows = (db: Db): RuleRow[] =>
   db
     .select()
     .from(t.rules)
     .orderBy(asc(t.rules.createdAt), sql`rowid`)
-    .all()
-    .flatMap((row) => loadRule(row) ?? []);
+    .all();
+
+export const loadRules = (db: Db): LoadedRule[] =>
+  ruleRows(db).flatMap((row) => {
+    const loaded = loadRule(row);
+    return isProblem(loaded) ? [] : [loaded];
+  });
 
 export const rankedRules = (db: Db): LoadedRule[] => {
   const loaded = new Map(loadRules(db).map((each) => [each.rule, each]));
@@ -291,11 +338,11 @@ export const addRule = (db: Db, rule: NewRule): string => {
 
 export const insertRule = (db: Db, rule: RuleDefinition): RuleEntity => {
   validRule(rule);
-  return entityOf(getRuleRow(db, addRule(db, rule)));
+  return shownRule(getRuleRow(db, addRule(db, rule)));
 };
 
 export const updateRule = (db: Db, id: string, change: Partial<RuleColumns>): RuleEntity => {
-  const next = { ...getRuleRow(db, id), ...change, id };
+  const next = { ...framed(getRuleRow(db, id)), ...change, id };
   validRule(next);
   changeRow(db, t.rules, id, {
     stage: next.stage,
@@ -303,7 +350,7 @@ export const updateRule = (db: Db, id: string, change: Partial<RuleColumns>): Ru
     conditions: next.conditions,
     actions: next.actions,
   });
-  return entityOf(getRuleRow(db, id));
+  return shownRule(getRuleRow(db, id));
 };
 
 export const deleteRules = (db: Db, ids: readonly string[]) => {

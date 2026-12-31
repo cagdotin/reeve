@@ -15,6 +15,7 @@ const totals = { active: 0, transactions: 0, covered: 0, uncategorized: 0 };
 
 const overview = {
   rules: [ruleActivity("a"), ruleActivity("b")],
+  unreadable: [],
   summary: { ...totals, previous: null },
   months: [],
   suggestions: [],
@@ -55,6 +56,32 @@ describe("the Rules page", () => {
           rulePane.open(RuleRequestSchema.Editing({ rule: draftForPayee("cafe", "food") })),
         );
       assert.isNull(story.model.listing);
+    }),
+  );
+
+  it.effect("deleting a rule reeve cannot read closes its list and asks first", () =>
+    Effect.gen(function* unreadable() {
+      const story = yield* page;
+      const rule = {
+        ...ruleActivity("a"),
+        conditions: [],
+        actions: [],
+        unreadable: {
+          reason: "Its conditions are no list",
+          runs: false,
+          conditions: 5,
+          actions: [],
+        },
+      };
+      story
+        .send(RulesPageMessage.ChangedListing({ listing: "unreadable" }))
+        .send(RulesPageMessage.RequestedDelete({ rules: [rule] }));
+      assert.isNull(story.model.listing);
+      assert.isTrue(story.model.deleting.open);
+      assert.deepStrictEqual(
+        story.model.deleting.rules.map(({ id }) => id),
+        ["a"],
+      );
     }),
   );
 

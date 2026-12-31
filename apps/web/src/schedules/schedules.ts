@@ -48,6 +48,14 @@ const URGENCY: readonly { readonly status: ScheduleStatus; readonly label: strin
 export const statusLabel = (status: ScheduleStatus) =>
   URGENCY.find((each) => each.status === status)?.label ?? status;
 
+const UNREADABLE = "Cannot be read";
+
+const standingOf = ({ status, unreadable }: Pick<Row, "status" | "unreadable">) =>
+  unreadable === undefined ? status : "unreadable";
+
+export const standingLabel = (row: Pick<Row, "status" | "unreadable">) =>
+  row.unreadable === undefined ? statusLabel(row.status) : UNREADABLE;
+
 export const isRecurring = ({ date }: Pick<Row, "date">) => !Schema.is(Schema.String)(date);
 
 export const canPost = ({ accountId, completed, nextDate }: Row) =>
@@ -203,16 +211,25 @@ export const sortSchedules = (rows: readonly Row[], sort: ScheduleSort): readonl
 };
 
 interface UrgencyGroup {
-  readonly status: ScheduleStatus;
+  readonly status: ScheduleStatus | "unreadable";
   readonly label: string;
   readonly rows: readonly Row[];
 }
 
 export const groupByUrgency = (rows: readonly Row[]): readonly UrgencyGroup[] =>
-  URGENCY.flatMap(({ label, status }) => {
-    const members = rows.filter((row) => row.status === status);
-    return members.length === 0 ? [] : [{ status, label, rows: members }];
-  });
+  [{ status: "unreadable", label: UNREADABLE } as const, ...URGENCY].flatMap(
+    ({ label, status }) => {
+      const members = rows.filter((row) => standingOf(row) === status);
+      return members.length === 0 ? [] : [{ status, label, rows: members }];
+    },
+  );
+
+export const unreadableText = (rows: readonly Row[]): string =>
+  rows
+    .flatMap((row) =>
+      row.unreadable === undefined ? [] : [`${displayName(row)}: ${row.unreadable}.`],
+    )
+    .join(" ");
 
 export const netLabel = ({ rows, status }: UrgencyGroup, format: Format): string => {
   const net = rows.reduce((sum, { expected }) => sum + expected, 0);

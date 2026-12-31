@@ -128,12 +128,26 @@ export { RuleStageSchema as RuleStage };
 
 export const RuleConditionsOp = Schema.Literals(["and", "or"]);
 
+const UnreadableRuleSchema = Schema.Struct({
+  reason: Schema.String,
+  runs: Schema.Boolean.annotate({
+    description:
+      "false: reeve skips the rule. true: it runs as stored, but holds something no rule of today can say.",
+  }),
+  conditions: Schema.Unknown.annotate({ description: "As stored" }),
+  actions: Schema.Unknown.annotate({ description: "As stored" }),
+});
+
 const RuleSchema = Schema.Struct({
   id: Id,
   stage: RuleStageSchema,
   conditionsOp: RuleConditionsOp,
   conditions: Schema.Array(RuleConditionSchema),
   actions: Schema.Array(RuleActionSchema),
+  unreadable: Schema.optionalKey(UnreadableRuleSchema).annotate({
+    description:
+      "Present on a stored rule reeve cannot read; conditions and actions are then empty. Give it new conditions and actions with update_rule, or delete it.",
+  }),
 });
 
 export type Rule = typeof RuleSchema.Type;
@@ -142,12 +156,19 @@ export { RuleSchema as Rule };
 
 const RuleId = IdField("Rule id");
 
+const RuleSchedule = Schema.NullOr(
+  Schema.Struct({ id: Id, name: Schema.NullOr(Schema.String), completed: Schema.Boolean }),
+);
+
+const ScheduledRuleSchema = Schema.Struct({ ...RuleSchema.fields, schedule: RuleSchedule });
+
+export type ScheduledRule = typeof ScheduledRuleSchema.Type;
+
+export { ScheduledRuleSchema as ScheduledRule };
+
 const RuleActivitySchema = Schema.Struct({
-  ...RuleSchema.fields,
+  ...ScheduledRuleSchema.fields,
   position: Schema.Int.annotate({ description: "Its place in the run order, from 1." }),
-  schedule: Schema.NullOr(
-    Schema.Struct({ id: Id, name: Schema.NullOr(Schema.String), completed: Schema.Boolean }),
-  ),
   everyAccount: Schema.Boolean.annotate({
     description: "No account condition limits it, so it can act on any account.",
   }),
@@ -205,6 +226,9 @@ const RuleTotals = Schema.Struct({
 
 const RuleOverviewSchema = Schema.Struct({
   rules: Schema.Array(RuleActivitySchema),
+  unreadable: Schema.Array(ScheduledRuleSchema).annotate({
+    description: "The stored rules reeve cannot read, whatever the scope.",
+  }),
   summary: Schema.Struct({
     ...RuleTotals.fields,
     previous: Schema.NullOr(RuleTotals),
@@ -319,7 +343,7 @@ const ConditionFields = {
 export const rules = {
   list_rules: {
     description:
-      "List rules in the order they run: stage pre, default, post, and within a stage from the least to the most specific, so the most specific rule has the last word.",
+      "List rules in the order they run: stage pre, default, post, and within a stage from the least to the most specific, so the most specific rule has the last word. Stored rules reeve cannot read come last, with unreadable saying why.",
     readonly: true,
     input: Schema.Struct({
       book: BookField,

@@ -3,7 +3,7 @@ import type { imports } from "@reeve/contract/catalog";
 import { Effect, Schema } from "effect";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
-import type { DomainHandlers, OperationInput } from "../handler.ts";
+import type { BookInput, DomainHandlers, OperationInput } from "../handler.ts";
 import {
   exportBook,
   exportTransactionsCsv,
@@ -12,11 +12,18 @@ import {
   restorePhotos,
 } from "./export.ts";
 import { hasFile, prepareFile } from "./prepare.ts";
-import { importRows } from "./reconcile.ts";
+import { ruleHandlers } from "../rules/handlers.ts";
+import { listSchedules } from "../schedules/schedules.ts";
+import { importInSlices, importRows } from "./reconcile.ts";
+import { atOnce } from "../slices.ts";
 import type { RowToImport } from "./reconcile.ts";
 
 const storage = (message: string) => (cause: unknown) =>
   Schema.is(InvalidRequest)(cause) ? cause : new StorageError({ message, cause });
+
+const unreadableIds = (
+  stored: readonly { readonly id: string; readonly unreadable?: unknown }[],
+): string[] => stored.flatMap((each) => (each.unreadable === undefined ? [] : [each.id]));
 
 const rowsToImport = (
   book: Book,
@@ -44,6 +51,13 @@ const rowsToImport = (
   return rows;
 };
 
+export const importTransactions = (book: Book, input: BookInput<"import_transactions">) =>
+  importInSlices(book, input.account, rowsToImport(book, input), {
+    reconcile: input.reconcile ?? true,
+    dryRun: input.dryRun ?? false,
+    titleCase: input.titleCasePayees ?? true,
+  });
+
 export const importHandlers = {
   preview_import: (book, input) => {
     const prepared = prepareFile(book, input);
@@ -70,12 +84,7 @@ export const importHandlers = {
       }),
     };
   },
-  import_transactions: (book, input) =>
-    importRows(book, input.account, rowsToImport(book, input), {
-      reconcile: input.reconcile ?? true,
-      dryRun: input.dryRun ?? false,
-      titleCase: input.titleCasePayees ?? true,
-    }),
+  import_transactions: (book, input) => atOnce(importTransactions(book, input)),
   export_transactions: exportTransactionsCsv,
   export_book: exportBook,
   restore_book: Effect.fnUntraced(function* restore_book(books, input) {
@@ -103,7 +112,13 @@ export const importHandlers = {
         catch: storage("Could not restore the backup"),
       }).pipe(Effect.tapError(() => Effect.ignore(books.remove(book.id))));
       yield* books.changed(book.id);
-      return books.describe(book);
+      return {
+        ...books.describe(book),
+        unreadable: {
+          rules: unreadableIds(ruleHandlers.list_rules(book, {})),
+          schedules: unreadableIds(listSchedules(book, {})),
+        },
+      };
     }).pipe(Effect.ensuring(Effect.sync(backup.cleanup)));
   }),
 } satisfies DomainHandlers<typeof imports>;

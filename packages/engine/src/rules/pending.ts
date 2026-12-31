@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import { draftFrom, updateTransaction } from "../ledger/transactions.ts";
-import { contextOf, runRules } from "./run.ts";
-import { loadRules } from "./store.ts";
+import { contextOf, rulesToRun, runRules } from "./run.ts";
 import type { BookInput } from "../handler.ts";
+import { atOnce } from "../slices.ts";
+import type { Slices } from "../slices.ts";
 
 interface PendingCategory {
   readonly id: string;
@@ -43,31 +44,51 @@ const candidates = (book: Book, scope: PendingScope): Candidate[] => {
   );
 };
 
-export const pendingCategories = (book: Book, scope: PendingScope): PendingCategory[] => {
+const pendingInSlices = function* pendingInSlices(
+  book: Book,
+  scope: PendingScope,
+): Slices<PendingCategory[]> {
   const { db } = book;
   const found = candidates(book, scope);
   if (found.length === 0) {
     return [];
   }
-  const rules = loadRules(db).map((each) => each.rule);
-  if (rules.length === 0) {
+  const rules = rulesToRun(db);
+  if (rules.ranked.length === 0) {
     return [];
   }
-  return found.flatMap((row) => {
+  const pending: PendingCategory[] = [];
+  for (const row of found) {
+    yield;
     const entry = draftFrom(db, row.transaction_id, row.account_id);
     const context = contextOf(db, row.transaction_id, entry, row.reconciled === 1);
     const after = runRules(db, entry, context, { rules });
-    return after === null ||
-      after.category === null ||
-      after.splits !== null ||
-      after.transferAccount !== null
-      ? []
-      : [{ id: row.transaction_id, account: row.account_id, category: after.category }];
-  });
+    if (
+      after !== null &&
+      after.category !== null &&
+      after.splits === null &&
+      after.transferAccount === null
+    ) {
+      pending.push({ id: row.transaction_id, account: row.account_id, category: after.category });
+    }
+  }
+  return pending;
+};
+
+export const pendingCategories = (book: Book, scope: PendingScope): PendingCategory[] =>
+  atOnce(pendingInSlices(book, scope));
+
+export const fillInSlices = function* fillInSlices(
+  book: Book,
+  scope: PendingScope,
+): Slices<string[]> {
+  const pending = yield* pendingInSlices(book, scope);
+  for (const { id, account, category } of pending) {
+    updateTransaction(book, { id, account, category }, { learn: false });
+    yield;
+  }
+  return pending.map(({ id }) => id);
 };
 
 export const fillRuleCategories = (book: Book, scope: PendingScope): string[] =>
-  pendingCategories(book, scope).map(({ id, account, category }) => {
-    updateTransaction(book, { id, account, category }, { learn: false });
-    return id;
-  });
+  atOnce(fillInSlices(book, scope));

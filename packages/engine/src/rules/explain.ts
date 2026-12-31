@@ -10,8 +10,8 @@ import { draftFrom, getTransaction } from "../ledger/transactions.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
 import { registerTransactions, rowMatches } from "./query.ts";
 import type { EntryTransaction, RuleTransaction, RuleValue } from "./value.ts";
-import { contextOf, runRules } from "./run.ts";
-import { rankedRules, entityOf } from "./store.ts";
+import { contextOf, rulesToRun, runRules } from "./run.ts";
+import { rankedRules, shownRule } from "./store.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 import { nameOf } from "../ledger/account-row.ts";
@@ -175,11 +175,14 @@ export const transactionRules = (
   const reconciled =
     transaction.postings.find((each) => each.id === postingId)?.reconciled ?? false;
   runRules(db, arrival(db, current, origin), contextOf(db, input.id, current, reconciled), {
-    rules: ranked.map(({ rule }) => rule),
+    rules: rulesToRun(
+      db,
+      ranked.map(({ rule }) => rule),
+    ),
     onRan: (rule, before, after) => {
       const changes = changesOf(fields, before, after, current);
       if (changes.length > 0) {
-        applied.push({ rule: entityOf(defined(entities.get(rule))), changes });
+        applied.push({ rule: shownRule(defined(entities.get(rule))), changes });
       }
     },
   });
@@ -189,7 +192,7 @@ export const transactionRules = (
     applied,
     matching: ranked.flatMap(({ rule, entity }) =>
       rule.conditions.length > 0 && rowMatches(side.rows, rule.conditions, rule.conditionsOp)
-        ? [entityOf(entity)]
+        ? [shownRule(entity)]
         : [],
     ),
   };

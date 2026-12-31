@@ -8,6 +8,7 @@ import {
   isRecurrence,
 } from "./recur.ts";
 import type { DateCondition, Recurrence } from "./recur.ts";
+import { readableDate } from "../schedules/recurrence.ts";
 import { extractScheduleConds } from "../schedules/status.ts";
 import type { StoredCondition } from "../rules/types.ts";
 import { parseBetweenAmount } from "../rules/condition.ts";
@@ -191,10 +192,8 @@ const adjusted = (amount: number, { adjustment, adjustmentType }: ScheduleTempla
 };
 
 const dateConditionOf = (condition: StoredCondition | null): DateCondition | null => {
-  const value = condition?.value;
-  return condition !== null && (Predicate.isString(value) || isRecurrence(value))
-    ? { op: condition.op, value }
-    : null;
+  const value = readableDate(condition?.value);
+  return condition === null || value === null ? null : { op: condition.op, value };
 };
 
 const amountInCategory = (

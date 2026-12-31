@@ -67,6 +67,9 @@ export const actionClause = (action: RuleAction, names: Names, format: Format): 
 export const clauseText = ({ lead, value }: Clause) => (value === "" ? lead : `${lead} ${value}`);
 
 export const ruleSentence = (rule: Rule, names: Names, format: Format): string => {
+  if (rule.unreadable !== undefined) {
+    return `A rule reeve cannot read: ${rule.unreadable.reason}`;
+  }
   const conditions = rule.conditions
     .map((each) => clauseText(conditionClause(each, names, format)))
     .join(rule.conditionsOp === "and" ? " and " : " or ");

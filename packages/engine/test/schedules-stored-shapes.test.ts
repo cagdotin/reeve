@@ -78,19 +78,19 @@ const mismatched = [
   {
     name: "a range under is",
     condition: '"op":"is","field":"amount","value":{"num1":-1000,"num2":-2100}',
-    amount: { op: "is", value: { num1: -1000, num2: -2100 } },
+    amount: { op: "isbetween", value: { num1: -1000, num2: -2100 } },
     posts: -1550,
   },
   {
     name: "a range under isapprox",
     condition: '"op":"isapprox","field":"amount","value":{"num1":-1000,"num2":-2100}',
-    amount: { op: "isapprox", value: { num1: -1000, num2: -2100 } },
+    amount: { op: "isbetween", value: { num1: -1000, num2: -2100 } },
     posts: -1550,
   },
   {
     name: "one number under isbetween",
     condition: '"op":"isbetween","field":"amount","value":-1500',
-    amount: { op: "isbetween", value: -1500 },
+    amount: { op: "isapprox", value: -1500 },
     posts: -1500,
   },
 ] as const;
@@ -237,10 +237,10 @@ describe("a schedule whose stored rule is odd, beside a healthy one", () => {
   it.effect.each(mismatched)("posts and shows the amount as its value reads: $name", (each) =>
     Effect.gen(function* postsAsItsValueReads() {
       storeAmount(each.condition);
-      expect(yield* s.run("get_schedule", { book, id: odd })).toMatchObject({
+      expect(yield* s.call("get_schedule", { book, id: odd })).toMatchObject({
         amount: each.amount,
       });
-      expect(yield* s.run("list_schedules", { book })).toEqual(
+      expect(yield* s.call("list_schedules", { book })).toEqual(
         expect.arrayContaining([expect.objectContaining({ id: odd, amount: each.amount })]),
       );
       yield* s.call("run_schedules", { book });

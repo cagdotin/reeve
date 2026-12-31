@@ -235,9 +235,9 @@ export const bankHandlers = {
       validUntil: DateTime.toDate(DateTime.makeUnsafe(now + days * DAY_MS - CONSENT_MARGIN_MS)),
     });
     const connection = newId();
-    yield* runQuietly(books, book, () => {
-      book.db.delete(bankConnections).where(eq(bankConnections.status, "pending")).run();
-      book.db
+    yield* runQuietly(books, book, (current) => {
+      current.db.delete(bankConnections).where(eq(bankConnections.status, "pending")).run();
+      current.db
         .insert(bankConnections)
         .values({
           id: connection,
@@ -255,14 +255,14 @@ export const bankHandlers = {
 
   complete_bank_link: Effect.fnUntraced(function* complete_bank_link(book, input, books) {
     const credentials = yield* credentialsOf(homeOfBook(book.file));
-    const { code, connection } = yield* runInBook(books, book, true, () => {
+    const { code, connection } = yield* runInBook(books, book, true, (current) => {
       const redirect = parseRedirect(input.redirectUrl);
       if (redirect.code === null) {
         invalid("That address has no code from the bank");
       }
       return {
         code: defined(redirect.code),
-        connection: pendingConnection(book, redirect.state),
+        connection: pendingConnection(current, redirect.state),
       };
     });
     const session = yield* bankClient(credentials).openSession(code);
@@ -274,36 +274,36 @@ export const bankHandlers = {
       });
     }
 
-    return yield* runQuietly(books, book, () => {
+    return yield* runQuietly(books, book, (current) => {
       const accounts = JSON.stringify(session.accounts);
-      changeRow(book.db, bankConnections, connection.id, {
+      changeRow(current.db, bankConnections, connection.id, {
         status: "active",
         state: null,
         sessionId: session.sessionId,
         validUntil: session.validUntil,
         accounts,
       });
-      const row = connectionRow(book, connection.id);
-      carryLinks(book, row, session.accounts);
+      const row = connectionRow(current, connection.id);
+      carryLinks(current, row, session.accounts);
       return connectionResult(row);
     });
   }),
 
   remove_bank_connection: Effect.fnUntraced(function* remove_bank_connection(book, input, books) {
-    const row = yield* runInBook(books, book, true, () => connectionRow(book, input.id));
+    const row = yield* runInBook(books, book, true, (current) => connectionRow(current, input.id));
     const credentials = readCredentials(homeOfBook(book.file));
     if (credentials !== null && row.sessionId !== null) {
       yield* Effect.ignore(bankClient(credentials).closeSession(row.sessionId));
     }
-    yield* runQuietly(books, book, () => {
-      for (const link of book.db
+    yield* runQuietly(books, book, (current) => {
+      for (const link of current.db
         .select()
         .from(bankLinks)
         .where(eq(bankLinks.connectionId, input.id))
         .all()) {
-        removeLink(book, link.accountId);
+        removeLink(current, link.accountId);
       }
-      book.db.delete(bankConnections).where(eq(bankConnections.id, input.id)).run();
+      current.db.delete(bankConnections).where(eq(bankConnections.id, input.id)).run();
     });
     return { removed: true };
   }),

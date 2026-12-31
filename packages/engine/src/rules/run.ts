@@ -6,6 +6,8 @@ import { execActions, rankRules } from "./rule.ts";
 import type { Rule } from "./rule.ts";
 import type { EntryTransaction } from "./value.ts";
 import { keptCounterparty } from "./query.ts";
+import { setFormulaPreferences } from "./formula.ts";
+import type { FormulaPreferences } from "./formula.ts";
 import { loadRules } from "./store.ts";
 import {
   actionsReferenceBalance,
@@ -14,7 +16,7 @@ import {
   runningBalance,
   settle,
   toRuleTransaction,
-  useBookFormulaPreferences,
+  bookFormulaPreferences,
 } from "./transaction.ts";
 
 export interface EntryContext {
@@ -39,36 +41,50 @@ const ruled = (rule: Rule, trans: EntryTransaction): EntryTransaction => ({
   ...rule.execActions(trans),
 });
 
-const scheduleRuleIds = (db: Db) =>
-  db.select({ id: t.schedules.id, ruleId: t.schedules.ruleId }).from(t.schedules).all();
+export interface RulesToRun {
+  readonly ranked: readonly Rule[];
+  readonly actions: readonly Action[];
+  readonly ruleOfSchedule: ReadonlyMap<string, string>;
+  readonly scheduleRules: ReadonlySet<string>;
+  readonly preferences: FormulaPreferences;
+}
+
+export const rulesToRun = (
+  db: Db,
+  rules: readonly Rule[] = loadRules(db).map((each) => each.rule),
+): RulesToRun => {
+  const ranked = rankRules(rules);
+  const schedules = db
+    .select({ id: t.schedules.id, ruleId: t.schedules.ruleId })
+    .from(t.schedules)
+    .all();
+  return {
+    ranked,
+    actions: ranked.flatMap((rule) => rule.actions),
+    ruleOfSchedule: new Map(schedules.map(({ id, ruleId }) => [id, ruleId])),
+    scheduleRules: new Set(schedules.map(({ ruleId }) => ruleId)),
+    preferences: bookFormulaPreferences(db),
+  };
+};
 
 interface RunOptions {
-  readonly rules?: readonly Rule[];
+  readonly rules?: RulesToRun;
   readonly onRan?: (rule: Rule, before: EntryTransaction, after: EntryTransaction) => void;
 }
 
 const runRulesOn = (
   db: Db,
   trans: EntryTransaction,
-  rules: readonly Rule[],
+  { ranked, actions: everyAction, ruleOfSchedule, scheduleRules }: RulesToRun,
   onRan: RunOptions["onRan"],
 ): EntryTransaction => {
-  const ranked = rankRules(rules);
-  const schedules = scheduleRuleIds(db);
   const ownRule =
     trans.schedule === undefined || trans.schedule === null
       ? undefined
-      : schedules.find((schedule) => schedule.id === trans.schedule)?.ruleId;
-  const otherScheduleRules = new Set(
-    schedules.map((schedule) => schedule.ruleId).filter((id) => id !== ownRule),
-  );
+      : ruleOfSchedule.get(trans.schedule);
   let current: EntryTransaction = {
     ...trans,
-    _balanceOfPrefetched: prefetchBalanceOf(
-      db,
-      trans,
-      ranked.flatMap((rule) => rule.actions),
-    ),
+    _balanceOfPrefetched: prefetchBalanceOf(db, trans, everyAction),
   };
 
   const runsOn = (rule: Rule, on: EntryTransaction): boolean => {
@@ -77,7 +93,7 @@ const runRulesOn = (
       if (id === ownRule) {
         return true;
       }
-      if (otherScheduleRules.has(id)) {
+      if (scheduleRules.has(id)) {
         return false;
       }
     }
@@ -99,8 +115,6 @@ const runRulesOn = (
       current = ruled(rule, current);
       settle(db, current);
       onRan?.(rule, before, current);
-    } else {
-      settle(db, current);
     }
   }
   return current;
@@ -110,12 +124,12 @@ export const runRules = (
   db: Db,
   entry: EntryDraft,
   context: EntryContext = {},
-  { rules = loadRules(db).map((each) => each.rule), onRan }: RunOptions = {},
+  { rules = rulesToRun(db), onRan }: RunOptions = {},
 ): EntryDraft | null => {
-  if (rules.length === 0) {
+  if (rules.ranked.length === 0) {
     return entry;
   }
-  useBookFormulaPreferences(db);
+  setFormulaPreferences(rules.preferences);
   const original = toRuleTransaction(db, entry, context);
   return fromRuleTransaction(db, entry, runRulesOn(db, original, rules, onRan), original);
 };
@@ -125,8 +139,9 @@ export const applyActions = (
   entry: EntryDraft,
   actions: readonly Action[],
   context: EntryContext = {},
+  preferences: FormulaPreferences = bookFormulaPreferences(db),
 ): EntryDraft | null => {
-  useBookFormulaPreferences(db);
+  setFormulaPreferences(preferences);
   const original = toRuleTransaction(db, entry, context);
   const trans: EntryTransaction = {
     ...original,

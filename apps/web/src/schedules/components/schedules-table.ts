@@ -21,7 +21,7 @@ import {
   isRecurring,
   lastChargeTitle,
   relativeDay,
-  statusLabel,
+  standingLabel,
 } from "../schedules.ts";
 import type { ScheduleSort, ScheduleSortKey } from "../schedules.ts";
 
@@ -169,7 +169,7 @@ const NextCell = <M>(h: Html.H<M>, { book, row, today }: ScheduleRowOptions<M>) 
             status === "due" && "text-warning-foreground",
           ),
         )
-        .children(completed ? "" : relativeDay(nextDate, today)),
+        .children(completed || row.unreadable !== undefined ? "" : relativeDay(nextDate, today)),
     );
 };
 
@@ -245,7 +245,7 @@ const LastCell = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => {
 export const ScheduleRow = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => {
   const { book, onAction, onDelete, onEdit, row, scope } = options;
   const name = displayName(row);
-  const status = statusLabel(row.status);
+  const status = standingLabel(row);
   return TableRow(h, {
     key: row.id,
     class: row.completed || row.status === "paid" ? QUIET : undefined,
@@ -254,7 +254,14 @@ export const ScheduleRow = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => 
       h.span
         .class(DOT)
         .attrs({ "aria-label": status, title: status })
-        .children(h.span.class(cn("size-1.5 rounded-full", DOTS[row.status]))),
+        .children(
+          h.span.class(
+            cn(
+              "size-1.5 rounded-full",
+              row.unreadable === undefined ? DOTS[row.status] : "bg-warning",
+            ),
+          ),
+        ),
       Pressable(h, "name", cn(NAME, "truncate"))
         .attrs({ title: row.notes === null ? name : `${name}\n${row.notes}` })
         .on("click", onEdit)
@@ -269,8 +276,8 @@ export const ScheduleRow = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => 
         .children(row.account),
       h.span
         .class(cn(REPEATS, QUIET))
-        .attr("title", row.description)
-        .children(isRecurring(row) ? row.description : "Once"),
+        .attr("title", row.unreadable ?? row.description)
+        .children(row.unreadable ?? (isRecurring(row) ? row.description : "Once")),
       NextCell(h, options),
       h.span.class(RECENT).children(Trend(h, book, row)),
       LastCell(h, options),

@@ -2,8 +2,11 @@
 import type { Recurrence } from "./types.ts";
 import { addDays, today as currentDay } from "@reeve/contract/rules";
 import * as d from "date-fns";
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
+import { Day, InvalidRequest } from "@reeve/contract";
+import { Recurrence as RecurrenceSchema } from "@reeve/contract/catalog";
 import { invalid } from "../book.ts";
+import type { StoredCondition } from "../rules/types.ts";
 import { Schedule as RSchedule } from "../rschedule.ts";
 
 export type RecurConfig = Omit<Recurrence, "interval"> & { readonly interval?: number | undefined };
@@ -20,6 +23,33 @@ export const isRecurrence = (value: unknown): value is RecurConfig =>
 
 export const isDateValue = (value: unknown): value is DateValue =>
   Predicate.isString(value) || isRecurrence(value);
+
+const isDay = Schema.is(Day);
+
+const isWholeRecurrence = Schema.is(RecurrenceSchema);
+
+export const readableDate = (value: StoredCondition["value"]): string | Recurrence | null => {
+  if (isDay(value)) {
+    return value;
+  }
+  if (!Predicate.hasProperty(value, "frequency")) {
+    return null;
+  }
+  const given = Object.entries(value).filter(([, part]) => Predicate.isNotNullish(part));
+  const date = { interval: 1, ...Object.fromEntries(given) };
+  if (!isWholeRecurrence(date)) {
+    return null;
+  }
+  try {
+    getNextDateFrom({ op: "is", value: date }, date.start);
+    return date;
+  } catch (error) {
+    if (Schema.is(InvalidRequest)(error)) {
+      return null;
+    }
+    throw error;
+  }
+};
 
 const pad = (value: number, width = 2) => String(value).padStart(width, "0");
 
@@ -99,35 +129,39 @@ export const recurrenceRules = (config: RecurConfig): RecurrenceRule[] => {
 
 type RecurrenceSchedule = InstanceType<typeof RSchedule>;
 
+const orInvalid = <A>(read: () => A): A => {
+  try {
+    return read();
+  } catch (error) {
+    return invalid(`Invalid recurrence: ${error instanceof Error ? error.message : String(error)}`);
+  }
+};
+
 const datesOf = (
   schedule: RecurrenceSchedule,
   range: NonNullable<Parameters<RecurrenceSchedule["occurrences"]>[0]>,
 ): Date[] =>
-  schedule
-    .occurrences(range)
-    .toArray()
-    .map(({ date }: { readonly date: object }) =>
-      Predicate.isDate(date) ? date : invalid("Invalid recurrence: an occurrence has no date"),
-    );
+  orInvalid(() =>
+    schedule
+      .occurrences(range)
+      .toArray()
+      .map(({ date }: { readonly date: object }) =>
+        Predicate.isDate(date) ? date : invalid("Invalid recurrence: an occurrence has no date"),
+      ),
+  );
 
 export interface Recurring {
   readonly schedule: RecurrenceSchedule;
   readonly offWeekend: (date: Date) => Date;
 }
 
-const recurring = (config: RecurConfig): Recurring => {
-  try {
-    return {
-      schedule: new RSchedule({ rrules: recurrenceRules(config) }),
-      offWeekend: (date) =>
-        config.skipWeekend === true
-          ? getDateWithSkippedWeekend(date, config.weekendSolveMode ?? "after")
-          : date,
-    };
-  } catch (error) {
-    return invalid(`Invalid recurrence: ${error instanceof Error ? error.message : String(error)}`);
-  }
-};
+const recurring = (config: RecurConfig): Recurring => ({
+  schedule: orInvalid(() => new RSchedule({ rrules: recurrenceRules(config) })),
+  offWeekend: (date) =>
+    config.skipWeekend === true
+      ? getDateWithSkippedWeekend(date, config.weekendSolveMode ?? "after")
+      : date,
+});
 
 export const getDateWithSkippedWeekend = (date: Date, solveMode: "before" | "after"): Date => {
   if (d.isWeekend(date)) {

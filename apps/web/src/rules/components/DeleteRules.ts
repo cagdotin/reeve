@@ -1,4 +1,4 @@
-import { RuleActivity } from "@reeve/contract/catalog";
+import { ScheduledRule } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -27,7 +27,7 @@ export const DeleteRulesEvents = UiSchema.TaggedEnum({
 
 export const DeleteRules = Html.component({
   name: "DeleteRules",
-  props: Schema.Struct({ rules: Schema.Array(RuleActivity), open: Schema.Boolean }),
+  props: Schema.Struct({ rules: Schema.Array(ScheduledRule), open: Schema.Boolean }),
   model: Schema.Null,
   message: DeleteRulesMessage,
   events: DeleteRulesEvents,

@@ -1,4 +1,4 @@
-import { RuleActivity } from "@reeve/contract/catalog";
+import { ScheduledRule } from "@reeve/contract/catalog";
 import type { RuleOverview } from "@reeve/contract/catalog";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
@@ -49,7 +49,7 @@ import { RuleEditor } from "./RuleEditor.ts";
 import { RuleMatches } from "./RuleMatches.ts";
 import { RuleRow, RulesHeader, StageHeading } from "./rules-table.ts";
 
-const ListingSchema = Schema.NullOr(Schema.Literals(["all", "uncategorized"]));
+const ListingSchema = Schema.NullOr(Schema.Literals(["all", "uncategorized", "unreadable"]));
 
 const RulesPageModel = Schema.Struct({
   months: Schema.NullOr(Schema.Finite),
@@ -59,7 +59,7 @@ const RulesPageModel = Schema.Struct({
   chosen: Schema.Array(Schema.String),
   unfolded: Schema.Boolean,
   listing: ListingSchema,
-  deleting: Schema.Struct({ rules: Schema.Array(RuleActivity), open: Schema.Boolean }),
+  deleting: Schema.Struct({ rules: Schema.Array(ScheduledRule), open: Schema.Boolean }),
 });
 
 export const RulesPageMessage = UiSchema.TaggedEnum({
@@ -73,7 +73,7 @@ export const RulesPageMessage = UiSchema.TaggedEnum({
   ToggledRule: { id: Schema.String },
   ToggledAll: { ids: Schema.Array(Schema.String) },
   ClickedUnfold: {},
-  RequestedDelete: { rules: Schema.Array(RuleActivity) },
+  RequestedDelete: { rules: Schema.Array(ScheduledRule) },
   ClosedDelete: {},
   DeletedRules: { count: Schema.Int },
 });
@@ -136,6 +136,7 @@ const rows = RulesPageDefinition.fragment(
         listing: model.listing,
         onFilters: (filters) => RulesPageMessage.ChangedFilters({ filters }),
         onListing: (listing) => RulesPageMessage.ChangedListing({ listing }),
+        onDelete: (rule) => RulesPageMessage.RequestedDelete({ rules: [rule] }),
         onPayee: (payee, category) => RulesPageMessage.PickedPayee({ payee, category }),
       }),
       AccountSuggestions(h, {}),
@@ -268,7 +269,7 @@ export const RulesPage = RulesPageDefinition.make({
     ToggledRule: ($, { id }) => $.evolve({ chosen: (ids) => toggled(ids, id) }),
     ToggledAll: ($, { ids }) => $.evolve({ chosen: ids }),
     ClickedUnfold: ($) => $.evolve({ unfolded: true }),
-    RequestedDelete: ($, { rules }) => $.evolve({ deleting: { rules, open: true } }),
+    RequestedDelete: ($, { rules }) => $.evolve({ listing: null, deleting: { rules, open: true } }),
     ClosedDelete: ($) => $.evolve({ deleting: ({ rules }) => ({ rules, open: false }) }),
     DeletedRules: ($, { count }) =>
       $.evolve({ chosen: [], deleting: ({ rules }) => ({ rules, open: false }) }).run(

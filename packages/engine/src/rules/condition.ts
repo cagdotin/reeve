@@ -21,6 +21,7 @@ import {
   sortNumbers,
 } from "./fields.ts";
 import type { FieldType } from "./fields.ts";
+import { readableDate } from "../schedules/recurrence.ts";
 import { assert, RuleError } from "./rule-error.ts";
 import { isBlank, isList } from "./value.ts";
 import type { RuleField, RuleFields, RuleValue } from "./value.ts";
@@ -54,8 +55,14 @@ export const parseDateString = (value: RuleValue): ParsedDate | null => {
 };
 
 const parseRecurDate = (value: Recurrence): ParsedDate => {
+  const date = readableDate(value);
+  assert(
+    isRecurrence(date),
+    "parse-recur-date",
+    `Not a recurring date reeve can read: ${JSON.stringify(value)}`,
+  );
   try {
-    return { type: "recur", schedule: recurSchedule(value) };
+    return { type: "recur", schedule: recurSchedule(date) };
   } catch (error) {
     throw new RuleError({ type: "parse-recur-date", message: errorMessage(error) });
   }
@@ -287,14 +294,20 @@ const plainTest = (op: string, value: RuleValue): FieldTest => {
   return (field) => field !== null && test(field);
 };
 
+const NON_EMPTY_OPS = new Set(["contains", "matches", "doesNotContain", "hasTags", "hasAnyTag"]);
+
 const idValue = ({ op, field, value }: Operand): RuleValue => {
   if (op === "oneOf" || op === "notOneOf" || op === "and") {
     assert(isList(value), "no-empty-array", `oneOf must have an array value (field: ${field})`);
+  } else if (NON_EMPTY_OPS.has(op)) {
+    assert(
+      !Predicate.isObject(value) && !isList(value),
+      "not-string",
+      `Invalid string value (field: ${field})`,
+    );
   }
   return value;
 };
-
-const NON_EMPTY_OPS = new Set(["contains", "matches", "doesNotContain", "hasTags", "hasAnyTag"]);
 
 const stringValue = ({ op, field, value }: Operand): RuleValue => {
   if (op === "oneOf" || op === "notOneOf") {
@@ -303,7 +316,9 @@ const stringValue = ({ op, field, value }: Operand): RuleValue => {
       "no-empty-array",
       `oneOf must have an array value (field: ${field}): ${JSON.stringify(value)}`,
     );
-    return value.flatMap((each) => (isBlank(each) ? [] : [String(each).toLowerCase()]));
+    return value.flatMap((each) =>
+      isBlank(each) || Predicate.isObject(each) ? [] : [String(each).toLowerCase()],
+    );
   }
   assert(Predicate.isString(value), "not-string", `Invalid string value (field: ${field})`);
   if (NON_EMPTY_OPS.has(op)) {
@@ -332,7 +347,7 @@ const booleanMatcher = ({ op, field, value }: Operand): Matcher => {
   assert(
     Predicate.isBoolean(value),
     "not-boolean",
-    `Value must be a boolean: ${String(value)} (field: ${field})`,
+    `Value must be a boolean: ${JSON.stringify(value)} (field: ${field})`,
   );
   return plainMatcher(op, value);
 };
