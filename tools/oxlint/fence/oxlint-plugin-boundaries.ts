@@ -44,7 +44,6 @@ const packageLayers = new Map<string, readonly string[]>([
   ],
   ["packages/e2e", ["packages/contract", "packages/engine", "packages/server"]],
   ["apps/web", ["packages/contract", "packages/ui"]],
-  ["apps/landing", ["packages/contract", "packages/e2e", "packages/server", "packages/ui"]],
   ["apps/desktop", ["packages/cli", "packages/client", "packages/engine", "packages/server"]],
 ]);
 
@@ -72,7 +71,6 @@ const isPreload = (filename: string) => filename === "apps/desktop/src/preload.t
 const isBrowserZone = (filename: string) =>
   isWithin(filename, "apps/web/src") ||
   isWithin(filename, "packages/ui/src") ||
-  isWithin(filename, "apps/landing/src") ||
   isPreload(filename);
 
 const unwrapExpression = (node: ESTree.Expression): ESTree.Expression => {
@@ -1346,7 +1344,7 @@ const noBrowserGlobalsOnServer = defineRule({
   meta: {
     docs: {
       description:
-        "Keep browser-only globals in the browser bundle: apps/web, apps/landing, @reeve/ui and the desktop preload.",
+        "Keep browser-only globals in the browser bundle: apps/web, @reeve/ui and the desktop preload.",
     },
     messages: {
       browserGlobal:

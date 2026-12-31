@@ -282,40 +282,6 @@ importers:
         specifier: 0.23.2
         version: 0.23.2(oxc-resolver@11.24.2)(typescript@7.1.2)
 
-  apps/landing:
-    dependencies:
-      '@reeve/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      effect:
-        specifier: 4.2.2
-        version: 4.2.2
-      lucide:
-        specifier: 1.61.0
-        version: 1.61.0
-    devDependencies:
-      '@effect/vitest':
-        specifier: 4.2.2
-        version: 4.2.2(effect@4.2.2)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.1)))
-      '@reeve/contract':
-        specifier: workspace:*
-        version: link:../../packages/contract
-      '@reeve/server':
-        specifier: workspace:*
-        version: link:../../packages/server
-      '@tailwindcss/vite':
-        specifier: 4.3.3
-        version: 4.3.3(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.1))
-      playwright-core:
-        specifier: 1.64.1
-        version: 1.64.1
-      tailwindcss:
-        specifier: 4.3.3
-        version: 4.3.3
-      vite:
-        specifier: 8.3.5
-        version: 8.3.5(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.1)
-
   apps/web:
     dependencies:
       '@reeve/contract':

@@ -129,13 +129,13 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/landing/src/**", "apps/desktop/src/preload.ts"],
+      files: ["apps/desktop/src/preload.ts"],
       rules: {
         "no-restricted-imports": ["error", { patterns: [outsideTheBrowserBundle] }],
       },
     },
     {
-      files: ["apps/web/src/**", "apps/landing/src/**", "packages/ui/**"],
+      files: ["apps/web/src/**", "packages/ui/**"],
       rules: {
         "rat-stack-patterns/effect-ui-view-boundaries": "error",
         "unicorn/filename-case": ["error", { cases: { kebabCase: true, pascalCase: true } }],
@@ -243,12 +243,7 @@ export default defineConfig({
       },
     },
     {
-      files: [
-        "apps/web/src/**",
-        "apps/landing/src/**",
-        "packages/ui/src/**",
-        "apps/desktop/src/preload.ts",
-      ],
+      files: ["apps/web/src/**", "packages/ui/src/**", "apps/desktop/src/preload.ts"],
       rules: {
         "rat-stack-boundaries/no-browser-server-imports": "error",
       },

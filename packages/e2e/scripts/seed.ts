@@ -8,7 +8,7 @@ import { inOrder, present } from "../src/steps.ts";
 
 type Run = Operations["run"];
 
-export const seed = async (run: Run) => {
+const seed = async (run: Run) => {
   const checking = await run("create_account", { name: "Everyday Checking", balance: 412_300 });
   const savings = await run("create_account", { name: "Rainy Day Savings", balance: 1_250_000 });
   const card = await run("create_account", { name: "Travel Card", balance: -84_210 });

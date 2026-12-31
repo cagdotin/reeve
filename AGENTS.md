@@ -53,4 +53,3 @@ Vitest run already gets a scratch `REEVE_HOME`.
   release/mac-arm64/reeve.app/Contents/MacOS/reeve --user-data-dir=<scratch>`. Its CLI is
   `reeve.app/Contents/Resources/bin/reeve`.
 - `pnpm brand:generate` draws every logo and icon from `scripts/generate-brand.ts`.
-- `pnpm dev:landing` (5630) serves `apps/landing`, never part of `pnpm dev`.

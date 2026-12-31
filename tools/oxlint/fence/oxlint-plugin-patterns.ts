@@ -1629,8 +1629,7 @@ const unkeyedHtmlRow = (node: ESTree.Expression): boolean => {
   return staticPropertyName(value) !== "key" && unkeyedHtmlRow(value.object);
 };
 
-const isEffectUiView = (filename: string) =>
-  /^(?:apps\/web|apps\/landing|packages\/ui)\/src\//u.test(filename);
+const isEffectUiView = (filename: string) => /^(?:apps\/web|packages\/ui)\/src\//u.test(filename);
 
 const effectUiViewBoundaries = defineRule({
   create(context) {
