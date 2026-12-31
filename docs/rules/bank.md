@@ -131,6 +131,11 @@ filled on a later fetch for a line taken before it had one. It never changes aft
 account numbers are kept: the book stays on the person's computer, served on loopback, and rules
 match them. A line follows its id through merges and onto each side of a transfer.
 
+A line reeve cannot take (its fields are not what the provider describes, no real day or amount, another
+currency) never stops the lines beside it. It counts in the sync's `conflicts` and message on every
+fetch that brings it, and `left_out_lines` keeps it once, as it arrived, outside undo. Nothing reads
+that table yet: it is there to work out what the bank sent.
+
 Departure from Actual: Actual keeps `raw_synced_data` on the transaction and only uses it to pick
 the payee, notes and date fields.
 
@@ -143,9 +148,10 @@ Enforced by: `packages/engine/test/bank-sync.test.ts`
 Fetch booked lines only: banks change or drop pending lines, which would be the one thing a fetch
 had to take back. The first fetch of an empty account sets a starting balance only from a balance
 of booked money, dated the day before the oldest line, so the running balance reads true. A line left
-out of that fetch is inside the starting balance: its notes and the sync's message say so. The
-default first day is the day after the latest transaction up to today (one dated ahead says nothing
-about what the bank gave). The consent asks for the longest the bank allows
+out of that fetch is inside the starting balance: its notes and the sync's message say so. A fetch
+follows 100 pages (`MAX_PAGES`); when the bank has more, it fails and saves nothing, since a starting
+balance over some of the lines would be invented. The default first day is the day after the latest
+transaction up to today (one dated ahead says nothing about what the bank gave). The consent asks for the longest the bank allows
 (`maximum_consent_validity`); accounts carry over a renewed consent by `identification_hash`.
 
 Departures from Actual: Actual imports pending lines and replaces them later, and asks for 90 days.

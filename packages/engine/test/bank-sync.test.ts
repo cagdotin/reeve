@@ -392,6 +392,47 @@ describe("syncing", () => {
     }),
   );
 
+  it.effect("saves nothing when the bank has more pages than a fetch follows, and says so", () =>
+    Effect.gen(function* savesNothingWhenTheBankHas() {
+      erste.balances = [{ type: "CLBD", amount: "1000.00" }];
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      fake.pageSize = 1;
+      erste.lines = Array.from({ length: 101 }, (_, index) =>
+        line(`E${index}`, day(5), -(index + 1), "Shop"),
+      );
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "failed", added: 0 });
+      expect(result.message).toContain("more than 100 pages");
+      expect(yield* rows(present(giro))).toEqual([]);
+      erste.lines.pop();
+      expect(yield* sync(giro, { force: true })).toMatchObject({ status: "ok", added: 100 });
+      expect(yield* balance(present(giro))).toBe(100_000);
+    }),
+  );
+
+  it.effect("takes the readable lines beside one it cannot read, and keeps that one", () =>
+    Effect.gen(function* takesTheReadableLinesBesideOne() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const good = line("E1", day(5), -500, "Shop");
+      const odd: FakeLine = {
+        ...line("E2", day(4), -700, "Cafe"),
+        // @ts-expect-error -- A bank can send a line that breaks its own contract.
+        remittance_information: "one text",
+      };
+      erste.lines = [odd, good];
+      fake.oddLines = [null];
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 1, conflicts: 2 });
+      expect(result.message).toContain("2 lines from the bank could not be taken");
+      expect(yield* sync(giro)).toMatchObject({ added: 0, unchanged: 1, conflicts: 2 });
+      expect(leftOutLines(present(giro))).toEqual([odd, null]);
+      fake.oddLines = [];
+      erste.lines = [line("E2", day(4), -700, "Cafe"), good];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 1, message: null });
+      expect(yield* balance(present(giro))).toBe(-1200);
+    }),
+  );
+
   it.effect("does not take lines from before the link's first day, though a bank sends them", () =>
     Effect.gen(function* doesNotTakeLinesFromBefore() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
@@ -1536,6 +1577,25 @@ const keptLines = (account: string, id: string = book) => {
   }
 };
 
+const decodeLeftOut = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({ line: Schema.fromJsonString(Schema.Struct({ line: Schema.Json })) }),
+  ),
+);
+
+const leftOutLines = (account: string) => {
+  const file = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
+  try {
+    return decodeLeftOut(
+      file
+        .prepare("SELECT line FROM left_out_lines WHERE account_id = ? ORDER BY rowid")
+        .all(account),
+    ).map((row) => row.line.line);
+  } finally {
+    file.close();
+  }
+};
+
 const forgetLines = () => {
   const file = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
   file.exec("UPDATE seen_imports SET line = NULL");
@@ -1712,7 +1772,7 @@ describe("the line the bank sent", () => {
     }),
   );
 
-  it.effect("puts no bank text in what a failure says", () =>
+  it.effect("puts no bank text in what it says about a line it cannot read", () =>
     Effect.gen(function* putsNoBankTextInWhat() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
       erste.lines = [
@@ -1724,7 +1784,7 @@ describe("the line the bank sent", () => {
         },
       ];
       const result = yield* sync(giro);
-      expect(result).toMatchObject({ status: "failed", added: 0 });
+      expect(result).toMatchObject({ status: "attention", added: 1, conflicts: 1 });
       for (const text of ["SECRET", "TABAK", "AT4832", "not an amount"]) {
         expect(JSON.stringify(result)).not.toContain(text);
       }

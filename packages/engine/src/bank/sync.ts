@@ -161,16 +161,28 @@ const planLines = (
   lines: readonly FetchedLine[],
   context: LineContext & { readonly start: number },
 ) => {
+  const origin = {
+    source: "bank",
+    bank: { name: context.bank.name, country: context.bank.country },
+    currency: context.currency,
+  } as const;
+  const leftOut: t.LeftOutLine[] = [];
   const mapped = lines.flatMap(({ decoded, raw }) => {
-    const line = mapLine(decoded, context);
-    return line.kind === "other_currency" ? [] : [{ decoded, raw, line }];
+    const line = decoded === null ? null : mapLine(decoded, context);
+    if (decoded === null || line === null || line.kind === "other_currency") {
+      leftOut.push({ ...origin, line: raw });
+      return [];
+    }
+    return [{ decoded, raw, line }];
   });
   const ids = lineIds(mapped.map(({ decoded }) => decoded));
-  const readable = mapped.flatMap(({ decoded, line, raw }) =>
-    line.kind === "row" && !ids.changesWithItsDay(decoded)
-      ? [{ raw, row: line.row, importedId: ids.next(decoded) }]
-      : [],
-  );
+  const readable = mapped.flatMap(({ decoded, line, raw }) => {
+    if (line.kind === "row" && !ids.changesWithItsDay(decoded)) {
+      return [{ raw, row: line.row, importedId: ids.next(decoded) }];
+    }
+    leftOut.push({ ...origin, line: raw });
+    return [];
+  });
   const rows: BankRow[] = [];
   for (const { importedId, raw, row } of readable) {
     if (lineDay(row) >= context.start) {
@@ -179,16 +191,11 @@ const planLines = (
         index: rows.length,
         importedId,
         counterpartyAccount: counterpartyAccount(raw),
-        kept: {
-          source: "bank",
-          bank: { name: context.bank.name, country: context.bank.country },
-          currency: context.currency,
-          line: raw,
-        },
+        kept: { ...origin, line: raw },
       });
     }
   }
-  return { rows, refused: lines.length - readable.length };
+  return { rows, leftOut };
 };
 
 const keepLines = (book: Book, account: string, rows: readonly BankRow[], result: ImportResult) => {
@@ -207,6 +214,16 @@ const keepLines = (book: Book, account: string, rows: readonly BankRow[], result
           isNull(t.seenImports.line),
         ),
       )
+      .run();
+  }
+};
+
+const keepLeftOut = (book: Book, account: string, lines: readonly t.LeftOutLine[]) => {
+  for (const line of lines) {
+    book.db
+      .insert(t.leftOutLines)
+      .values({ accountId: account, line, firstSeenAt: nowMillis() })
+      .onConflictDoNothing()
       .run();
   }
 };
@@ -346,7 +363,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
 
   const applying = Effect.gen(function* applying() {
     const { lines, balances } = fetched.success;
-    const { rows, refused } = planLines(lines, {
+    const { rows, leftOut } = planLines(lines, {
       bank,
       currency: link.currency,
       start: link.historyStart,
@@ -361,7 +378,8 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       first && balance !== null && isBookedBalance(balance.type) ? balance : null;
     const writes = previewOf("new") + previewOf("update") > 0 || startingFrom !== null;
     const finish = (result: Pick<ImportResult, "added" | "rows">, setsStart: boolean) => {
-      const conflicts = countOf(result.rows, "conflict") + refused;
+      const conflicts = countOf(result.rows, "conflict") + leftOut.length;
+      keepLeftOut(book, account, leftOut);
       const reason = `${conflicts} line${conflicts === 1 ? "" : "s"} from the bank could not be taken: an id came back with another amount, or the line was unreadable or in another currency`;
       const startsOff = setsStart
         ? ". The starting balance counts what was left out, so correct it if that comes in later"
@@ -403,7 +421,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
           const result = importRows(book, account, rows, { ...options, dryRun: false });
           keepLines(book, account, rows, result);
           if (start !== null) {
-            addStartingBalance(book, account, rows, start.amount, refused);
+            addStartingBalance(book, account, rows, start.amount, leftOut.length);
           }
           return { result, ...finish(result, start !== null) };
         })

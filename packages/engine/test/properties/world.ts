@@ -16,7 +16,7 @@ export const thawClock = () => vi.useRealTimers();
 
 const UNDO_BOOKKEEPING = ["undo_log", "undo_state"];
 
-export const BEYOND_UNDO = ["seen_imports", "bank_connections", "bank_links"];
+export const BEYOND_UNDO = ["seen_imports", "left_out_lines", "bank_connections", "bank_links"];
 
 const REFUSALS = new Set(["InvalidRequest", "NotFound", "BookNotFound"]);
 
