@@ -20,9 +20,10 @@ Enforced by: `continuedPostings` in `packages/engine/src/ledger/postings.ts`,
 
 `packages/engine/src/ledger/postings.ts` holds every write of the `postings` table; call it, or add a
 function there. A write that changes what a transaction sums to (`insertTransaction`,
-`replacePostings`, `absorbTransaction` for merges and transfers) checks the balance. A write that
-cannot (`markPosting`, `reconcileCleared`, `movePostings`) takes no amount and no transaction, so it
-checks nothing. Deleting a transaction takes all its postings with it.
+`replacePostings`, `absorbTransaction` for merges and transfers) checks the balance. A merge that
+moves no posting, because the kept copy has its own category, is not checked: a kept copy that is
+already out of balance stays so. A write that cannot change the sum (`markPosting`,
+`reconcileCleared`, `movePostings`) takes no amount and no transaction, so it checks nothing. Deleting a transaction takes all its postings with it.
 
 Three writers go around it, each named where it stands:
 
@@ -31,7 +32,7 @@ Three writers go around it, each named where it stands:
 - A restore copies a backup as it is, because refusing one could leave a person without a book.
   `check_book` names what does not balance in it.
 - A migration is SQL. `pnpm check:rules` refuses one that writes postings until it is listed in
-  `scripts/postings-writes.ts`.
+  `tools/oxlint/fence/postings-writes.ts`.
 
 Enforced by: `ledger/one-postings-path` in `tools/oxlint/fence/oxlint-plugin-ledger.ts`,
 `tools/oxlint/test/ledger-rule.test.ts`, `packages/engine/test/postings-path.test.ts`

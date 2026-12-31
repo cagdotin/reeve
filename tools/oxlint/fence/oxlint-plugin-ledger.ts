@@ -4,7 +4,7 @@ import path from "node:path";
 import { definePlugin, defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-import { POSTINGS_PATH, writesPostings } from "../../../scripts/postings-writes.ts";
+import { POSTINGS_PATH, writesPostings } from "./postings-writes.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
@@ -33,10 +33,50 @@ const nameOf = (node: ESTree.Node) => {
   return node.type === "Literal" ? node.value : undefined;
 };
 
-const writesByName = (text: string) =>
-  /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:main\s*\.\s*)?["`[]?$/u.test(
-    text,
-  );
+const writesNext =
+  /\b(?:insert(?:\s+or\s+\w+)?\s+into|replace\s+into|delete\s+from)\s+(?:main\s*\.\s*)?["`[]?$/iu;
+
+const updatesNext = /\bupdate(?:\s+or\s+\w+)?\s+(?:main\s*\.\s*)?["`[]?$/iu;
+
+const shoutsUpdate = /\bUPDATE(?:\s+OR\s+\w+)?\s+(?:main\s*\.\s*)?["`[]?$/u;
+
+const setsNext = /^["`\]]?\s+set\b/iu;
+
+const writesByName = (before: string, after: string) =>
+  writesNext.test(before) ||
+  shoutsUpdate.test(before) ||
+  (updatesNext.test(before) && setsNext.test(after));
+
+const isJoined = (node: ESTree.Node | null | undefined) =>
+  node?.type === "TemplateLiteral" || (node?.type === "BinaryExpression" && node.operator === "+");
+
+interface Piece {
+  readonly node: ESTree.Node;
+  readonly text: string | undefined;
+}
+
+const piecesOf = (node: ESTree.Node): readonly Piece[] => {
+  if (node.type === "Literal") {
+    return [{ node, text: String(node.value) }];
+  }
+
+  if (node.type === "TemplateLiteral") {
+    return node.quasis.flatMap((quasi, index) => {
+      const expression = node.expressions[index];
+
+      return [
+        { node: quasi, text: quasi.value.raw },
+        ...(expression === undefined ? [] : piecesOf(expression)),
+      ];
+    });
+  }
+
+  return node.type === "BinaryExpression" && node.operator === "+"
+    ? [...piecesOf(node.left), ...piecesOf(node.right)]
+    : [{ node, text: undefined }];
+};
+
+const textOf = (pieces: readonly Piece[]) => pieces.map(({ text }) => text ?? "?").join("");
 
 const readsNext = (text: string) =>
   /\b(?:from|join)\s+$/iu.test(text) && !/\bdelete\s+from\s+$/iu.test(text);
@@ -77,6 +117,28 @@ const onePostingsPath = defineRule({
       node?.type === "Identifier" && schemas.has(node.name);
     const report = (node: ESTree.Node, messageId: "sql" | "table" | "unnamed") => {
       context.report({ messageId, node });
+    };
+
+    const checkSql = (node: ESTree.Node) => {
+      if (isJoined(node.parent)) {
+        return;
+      }
+      const pieces = piecesOf(node);
+
+      if (writesPostings(textOf(pieces))) {
+        report(node, "sql");
+      }
+      for (const [index, piece] of pieces.entries()) {
+        const isKnown = piece.node.type === "MemberExpression" && isTables(piece.node.object);
+
+        if (
+          piece.text === undefined &&
+          !isKnown &&
+          writesByName(textOf(pieces.slice(0, index)), textOf(pieces.slice(index + 1)))
+        ) {
+          report(piece.node, "unnamed");
+        }
+      }
     };
 
     return {
@@ -121,11 +183,8 @@ const onePostingsPath = defineRule({
           }
         }
       },
-      Literal(node) {
-        if (writesPostings(String(node.value))) {
-          report(node, "sql");
-        }
-      },
+      BinaryExpression: checkSql,
+      Literal: checkSql,
       MemberExpression(node) {
         if (!isTables(node.object)) {
           return;
@@ -137,18 +196,7 @@ const onePostingsPath = defineRule({
           report(node, "table");
         }
       },
-      TemplateLiteral(node) {
-        if (writesPostings(node.quasis.map((quasi) => quasi.value.raw).join("?"))) {
-          report(node, "sql");
-        }
-        for (const [index, expression] of node.expressions.entries()) {
-          const isKnown = expression.type === "MemberExpression" && isTables(expression.object);
-
-          if (!isKnown && writesByName(node.quasis[index]?.value.raw ?? "")) {
-            report(expression, "unnamed");
-          }
-        }
-      },
+      TemplateLiteral: checkSql,
     };
   },
   meta: {

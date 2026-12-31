@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { migrationWritesPostings } from "../../../scripts/postings-writes.ts";
+import { migrationWritesPostings } from "../fence/postings-writes.ts";
 import { fenceMessage } from "./fixtures/fence-message.ts";
 import { lintFixtureTests } from "./oxlint-fixture-batch.ts";
 
@@ -64,6 +64,19 @@ describe("one path writes postings", () => {
       "This SQL writes `postings`",
     );
     fixture(engine, `client.exec(\`DELETE FROM \${table}\`);`).rejects("a table it does not name");
+    for (const source of [
+      `client.exec(\`delete from \${table}\`);`,
+      `client.exec(\`insert into \${table} values (1)\`);`,
+      `client.exec(\`update \${table} set amount = 1\`);`,
+      'client.exec("DELETE FROM " + table);',
+      'client.exec("update " + table + " set amount = 1");',
+      `client.exec(\`DELETE \` + "FROM " + table + " WHERE id = 1");`,
+    ]) {
+      fixture(engine, source).rejects("a table it does not name");
+    }
+    fixture(engine, 'client.exec("DELETE FROM " + "postings");').rejects(
+      "This SQL writes `postings`",
+    );
     fixture(engine, `client.exec(\`INSERT INTO main.\${table} VALUES (1)\`);`).rejects(
       "a table it does not name",
     );
@@ -79,6 +92,8 @@ describe("one path writes postings", () => {
       "db.update(t.accounts).set({ closed: true }).run();",
       `db.run(sql\`UPDATE \${t.accounts} SET closed = 1\`);`,
       "replacePostings(db, id, change.postings);",
+      `invalid(\`this book has the update \${name}, which is newer\`);`,
+      'client.prepare("SELECT 1 FROM " + table);',
       `client.prepare(\`SELECT sum(amount) FROM postings WHERE id = \${id}\`);`,
       `client.prepare(\`UPDATE rules SET rank = 1 WHERE id = \${id}\`);`,
     ]) {

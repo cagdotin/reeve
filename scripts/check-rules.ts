@@ -1,7 +1,7 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, FileSystem, Option, Path, Schema, pipe } from "effect";
 
-import { migrationWritesPostings } from "./postings-writes.ts";
+import { migrationWritesPostings } from "../tools/oxlint/fence/postings-writes.ts";
 import { mayHoldReact, reactIn } from "./react-stays-out.ts";
 import { ChildProcessSpawner } from "effect/process";
 import { runCommand } from "./run-command.ts";

@@ -18,6 +18,6 @@ export const migrationWritesPostings = ({
 }): readonly string[] =>
   writesPostings(text) && !CHECKED_MIGRATIONS.has(file)
     ? [
-        `\`${file}\` writes postings. SQL in a migration goes past the balance check in \`${POSTINGS_PATH}\`. Fix: leave postings alone, or test that every transaction still sums to zero and add the file to \`CHECKED_MIGRATIONS\` in \`scripts/postings-writes.ts\`.`,
+        `\`${file}\` writes postings. SQL in a migration goes past the balance check in \`${POSTINGS_PATH}\`. Fix: leave postings alone, or test that every transaction still sums to zero and add the file to \`CHECKED_MIGRATIONS\` in \`tools/oxlint/fence/postings-writes.ts\`.`,
       ]
     : [];
