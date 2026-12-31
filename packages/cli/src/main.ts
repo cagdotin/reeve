@@ -1,7 +1,7 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Connection } from "@reeve/client";
 import type { StorageError } from "@reeve/contract";
-import { VERSION } from "@reeve/contract/api";
+import { VERSION } from "@reeve/engine";
 import { Console, Effect, Layer, Logger } from "effect";
 import { Command } from "effect/cli";
 import { home, reeve } from "./reeve.ts";

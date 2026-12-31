@@ -5,9 +5,6 @@ import type { Operation } from "./catalog.ts";
 import { BookChange, wireErrorsOf } from "./domain.ts";
 import { Validation } from "./validation.ts";
 import type { WireError } from "./domain.ts";
-import packageJson from "../package.json" with { type: "json" };
-
-export const VERSION: string = packageJson.version;
 
 type PathParamNames<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`
   ? Name | PathParamNames<`/${Rest}`>

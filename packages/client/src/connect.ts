@@ -1,6 +1,5 @@
 import { InvalidRequest, ServerMismatch, ServerUnavailable } from "@reeve/contract";
 import type { ServerInfo, StorageError } from "@reeve/contract";
-import { VERSION } from "@reeve/contract/api";
 import {
   availableCatalog,
   inOneBook,
@@ -9,7 +8,7 @@ import {
 } from "@reeve/contract/catalog";
 import type { Operation, OperationInput } from "@reeve/contract/catalog";
 import { pathParamProblem } from "@reeve/contract/client";
-import { Books, DEFAULT_BOOK, isRunning, readServerInfo } from "@reeve/engine";
+import { Books, DEFAULT_BOOK, isRunning, readServerInfo, VERSION } from "@reeve/engine";
 import { Context, Duration, Effect, Layer, Option, Predicate, Schema, pipe } from "effect";
 import type { Scope } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";

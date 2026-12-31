@@ -1,6 +1,5 @@
-import { VERSION } from "@reeve/contract/api";
 import type { ServedApi } from "@reeve/contract/api";
-import { Books } from "@reeve/engine";
+import { Books, VERSION } from "@reeve/engine";
 import { Effect, Stream } from "effect";
 import { HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";

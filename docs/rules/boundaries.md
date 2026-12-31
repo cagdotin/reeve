@@ -199,7 +199,9 @@ listens to.
 
 - `startServer` writes `<home>/server.json` (`{ url, pid, version }`, `ServerInfo`) once it
   listens, through a temporary file and a rename, and on close removes it only if it still names
-  this server. `version` is `VERSION` from `@reeve/contract/api`.
+  this server. `version` is `VERSION` from `@reeve/engine`: the package version and a hash
+  of the Node packages' sources (`engine/src/build.ts`), so two builds share it only when their code
+  is the same. The desktop bundles get it at build time as `REEVE_BUILD`.
 - Only servers write `server.json`. A client never deletes it; the next server overwrites a stale
   one.
 - `connect({ home })` in `@reeve/client` picks where each call runs:

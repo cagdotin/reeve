@@ -16,6 +16,7 @@ import {
 } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { parseSync } from "oxc-parser";
+import { VERSION } from "../packages/engine/src/build.ts";
 import { runCommand } from "./run-command.ts";
 
 class CheckDesktopFailed extends Schema.TaggedError<CheckDesktopFailed>()("CheckDesktopFailed", {
@@ -273,6 +274,16 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
       : failed(`the bundled server did not close cleanly\n${stderr}`);
   });
   yield* Effect.scoped(smokeServer);
+  const named = yield* runCommand(process.execPath, [path.join(scratch, "cli.mjs"), "--version"], {
+    cwd: scratch,
+    env: { REEVE_HOME: home },
+    extendEnv: true,
+  });
+  if (!named.stdout.includes(VERSION)) {
+    return yield* failed(
+      `the bundled CLI calls itself ${named.stdout.trim()}, and its sources are ${VERSION}. Set REEVE_BUILD in apps/desktop/tsdown.config.ts.`,
+    );
+  }
   const cli = yield* runCommand(
     process.execPath,
     [
