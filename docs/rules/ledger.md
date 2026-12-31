@@ -132,32 +132,38 @@ every other payee into X's category.
 
 Enforced by: `packages/engine/test/properties/properties.test.ts` (rule 13)
 
-## An import pairs its rows and the transactions as a whole
+## An imported row keeps the transaction it matched
 
-Importing a file a second time adds nothing and changes nothing. A row takes its bank id's transaction.
-The other rows are paired with transactions of the same amount within 7 days, all at once
-(`bestPairs`): as many pairs as possible of the best rank, then of the next, down to the last.
+Importing a file a second time adds nothing and changes nothing, and overlapping statements keep every
+purchase on a transaction of its own. A row looks for its transaction in this order (`matchRows`):
 
-- The rank is the payee first (the same one before any other), then the days apart.
-- An unnamed transaction counts as the row's payee when that payee is new, or when several rows of the
-  file share payee and amount. The import names it, so the next import could otherwise rank it higher
-  than this one did and pair the rows another way.
-- Between equal pairings the one that changes the fewest transactions wins, then equal notes, then
-  transactions without a bank id. So the pairs an import made are the ones the next import finds.
-- The nearest days come before the number of pairs: a purchase of this week stays new when last week's
-  could be shifted along to take it.
+1. The one that holds its bank id.
+2. The one an earlier import gave the same row. `imported_rows` keeps each imported row as the file wrote
+   it (account, day, amount, payee, notes) with its transaction. Alike rows take theirs in the order they
+   were written. A merge or a transfer carries the rows to the transaction it keeps, a delete drops them,
+   and undo covers them.
+3. The closest one of the same amount within 7 days (`pairClosest`): the same payee before any other,
+   then the days apart, then equal notes, then the first entered. A transaction that an earlier row of
+   this account took is open only to a row of that row's day, which may be the same line in another
+   file format. Any other day is another purchase.
 
-What only a bank id can decide: a different file whose row has the same amount as an older purchase
-within 7 days, when that purchase is not in the file. It may be the same purchase entered on another
-day or a new one; reeve, like Actual, takes it as the same. The preview marks it **Already there** or
-**Matches**.
+A row never gives up its closest transaction so that more rows find one: losing a purchase silently is
+worse than a duplicate the person can see.
 
-Departures from Actual, which matches in file order, each row taking its closest transaction: there a
-row a day off could take the transaction another row matches exactly, and a named transaction a week
-off comes before an unnamed one of the same day even when two rows want it, so importing the file
-again added a row twice or moved a note.
+What only a bank id can decide:
 
-Enforced by: `packages/engine/test/properties/imports.test.ts`, `packages/engine/test/best-pairs.test.ts`,
+- Which purchase an entry made by hand stands for. A row takes an open entry of its amount within 7 days,
+  also when the entry's own purchase is on no statement yet. That purchase comes in as new later. If it
+  never does (cash), the account is short by one. The preview marks such a row **Matches**.
+- A line that another file dates differently comes in twice.
+- Two alike lines of one day, when each file holds a different one of them.
+- Rows imported before `imported_rows` existed have no record until their file is imported again. Until
+  then only step 3 finds them.
+
+Departures from Actual, which knows only steps 1 and 3 and matches in file order: there a new purchase can
+take the transaction of last week's row, and importing a file again can add a row twice.
+
+Enforced by: `packages/engine/test/properties/imports.test.ts`,
 `packages/engine/test/found-by-properties/importing-a-file-again.test.ts`
 
 ## Property tests go through operations

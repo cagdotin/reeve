@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { beforeEach, expect, it } from "@effect/vitest";
-import { scratch } from "../helpers.ts";
+import { present, scratch } from "../helpers.ts";
 import type { Overrides, Scratch } from "../helpers.ts";
 
 let s: Scratch;
@@ -107,7 +107,7 @@ it.effect.each([
     name: "an unnamed transaction nearer than a named one, seed 950989491",
     entered: [{ date: "2026-06-09", payee: "Rent" }, { date: "2026-06-02" }],
     lines: ["2026-06-02,Rent,", "2026-06-01,Rent,"],
-    statuses: ["update", "new"],
+    statuses: ["update", "update"],
   },
 ])("settles after one import beside $name", ({ entered, lines, statuses }) =>
   Effect.gen(function* settlesAfterOneImportBeside() {
@@ -145,5 +145,80 @@ it.effect("adds this week's purchase instead of shifting last week's matches alo
       next.rows.map((row) => row.status),
       "the latest row comes first",
     ).toEqual(["new", "duplicate"]);
+  }),
+);
+
+const cafe = (day: string) => `2026-04-${day},Cafe,card ${day}`;
+
+const plain = (day: string) => `2026-04-${day},Cafe,`;
+
+const daysAfter = Effect.fnUntraced(function* daysAfter(
+  entered: readonly Entered[],
+  files: readonly (readonly string[])[],
+) {
+  for (const each of entered) {
+    yield* s.call("create_transaction", { ...each, account, amount: 2500 });
+  }
+  for (const lines of files) {
+    yield* s.call("import_transactions", { account, ...statement(...lines) });
+  }
+  const { rows } = yield* s.call("list_transactions", { account });
+  return rows.map((row) => `${row.date.slice(8)} ${row.payee ?? ""}`).toSorted();
+});
+
+it.effect.each([
+  {
+    name: "a day off the entry its neighbour matched",
+    entered: "2026-04-15",
+    files: [
+      [cafe("14"), cafe("08")],
+      [cafe("16"), cafe("14")],
+    ],
+    days: ["08 Cafe", "15 Cafe", "16 Cafe"],
+  },
+  {
+    name: "a week after the entry its neighbour matched",
+    entered: "2026-04-19",
+    files: [
+      [cafe("09"), cafe("16")],
+      [cafe("16"), cafe("22")],
+    ],
+    days: ["09 Cafe", "19 Cafe", "22 Cafe"],
+  },
+  {
+    name: "whose file no longer holds its neighbour, without notes",
+    entered: "2026-04-15",
+    files: [[plain("14")], [plain("16")], [plain("16"), plain("14")]],
+    days: ["15 Cafe", "16 Cafe"],
+  },
+])("keeps a purchase $name", ({ days, entered, files }) =>
+  Effect.gen(function* keepsAPurchase() {
+    expect(yield* daysAfter([{ date: entered, payee: "Cafe" }], files)).toEqual(days);
+  }),
+);
+
+it.effect("takes no transaction of another payee to pair more rows", () =>
+  Effect.gen(function* takesNoTransactionOfAnotherPayee() {
+    const days = yield* daysAfter(
+      [{ date: "2026-04-04", payee: "Bakery" }, { date: "2026-04-09" }, { date: "2026-04-11" }],
+      [["2026-04-13,Bakery,", "2026-04-07,Bakery,", "2026-04-01,Rewe,"]],
+    );
+    expect(days).toEqual(["01 Rewe", "04 Bakery", "09 ", "11 Bakery"]);
+  }),
+);
+
+it.effect("finds what a row matched after undoing a delete, and after a merge", () =>
+  Effect.gen(function* findsWhatARowMatchedAfter() {
+    const files = [plain("14"), plain("16")];
+    yield* s.call("import_transactions", { account, ...statement(...files) });
+    const { rows } = yield* s.call("list_transactions", { account });
+    const [late, early] = rows.map((row) => row.transactionId);
+    yield* s.call("delete_transactions", { ids: [present(late)] });
+    yield* s.call("undo");
+    const again = yield* s.call("import_transactions", { account, ...statement(plain("16")) });
+    expect(again.skipped).toEqual([late]);
+    yield* s.call("merge_transactions", { keep: present(early), drop: present(late) });
+    const merged = yield* s.call("import_transactions", { account, ...statement(...files) });
+    expect(merged).toMatchObject({ added: [], updated: [] });
   }),
 );

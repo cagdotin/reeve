@@ -1,11 +1,11 @@
 import type { ImportResult, ImportStatus } from "./types.ts";
-import { addDays, dayToInt } from "@reeve/contract/rules";
+import { addDays, dayToInt, intToDay } from "@reeve/contract/rules";
 import { and, eq, sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { payeeIdFor, payeeNamed } from "../ledger/payees.ts";
-import { blankToNull, foldedName } from "../ledger/text.ts";
+import { blankToNull } from "../ledger/text.ts";
 import {
   addEntry,
   draftFrom,
@@ -17,7 +17,9 @@ import {
 import type { EntryDraft } from "../ledger/transactions.ts";
 import { runRules } from "../rules/run.ts";
 import type { EntryContext } from "../rules/run.ts";
-import { bestPairs } from "./best-pairs.ts";
+import { pairClosest } from "./closest.ts";
+import { importedRows } from "./imported-rows.ts";
+import type { ImportedRows } from "./imported-rows.ts";
 import { titleCase } from "./title.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
@@ -62,8 +64,6 @@ interface Candidate {
 }
 
 const FUZZY_DAYS = 7;
-
-const DAY = 86_400_000;
 
 const candidateColumns = {
   id: t.transactions.id,
@@ -130,8 +130,7 @@ interface Step {
   readonly draft: EntryDraft;
   readonly ruled: EntryDraft | null;
   match: Candidate | null;
-  readonly fuzzy: readonly Candidate[];
-  readonly refused: "dismissed" | "conflict" | "repeat" | null;
+  refused: "dismissed" | "conflict" | "repeat" | null;
 }
 
 const seenLine = (db: Db, account: string, importedId: string) =>
@@ -189,135 +188,143 @@ const mergedFields = (db: Db, existing: Candidate, current: EntryDraft, ruled: E
   };
 };
 
-const mergeOf = (db: Db, existing: Candidate, current: EntryDraft, ruled: EntryDraft) => {
-  const uncategorized =
-    current.category === null && current.transferAccount === null && current.splits === null;
-  const fields = mergedFields(db, existing, current, ruled);
-  const takesPayee = existing.payeeId === null && ruled.payee !== null;
-  const category = uncategorized ? ruled.category : null;
-  const transferAccount = uncategorized ? ruled.transferAccount : null;
-  const changes =
-    fields.importedId !== existing.importedId ||
-    fields.importedPayee !== existing.importedPayee ||
-    fields.notes !== existing.notes ||
-    fields.cleared !== existing.cleared ||
-    takesPayee ||
-    category !== null ||
-    transferAccount !== null;
-  return { ...fields, takesPayee, category, transferAccount, changes };
+type Ruled = Omit<Step, "ruled"> & { readonly ruled: EntryDraft };
+
+const isRuled = (step: Step): step is Ruled => step.ruled !== null;
+
+const matchByIds = (
+  db: Db,
+  account: string,
+  steps: readonly Ruled[],
+  linked: boolean,
+): readonly Ruled[] => {
+  const inBatch = new Map<string, EntryDraft>();
+  return steps.filter((step) => {
+    const { ruled } = step;
+    const { importedId } = ruled;
+    if (importedId === null) {
+      return true;
+    }
+    const first = inBatch.get(importedId);
+    if (first?.amount === ruled.amount && first.date === ruled.date) {
+      step.refused = "repeat";
+      return false;
+    }
+    if (first === undefined) {
+      inBatch.set(importedId, ruled);
+    }
+    const known = matchById(db, account, ruled, importedId, linked);
+    step.match = known?.match ?? null;
+    step.refused = known?.refused ?? null;
+    return known === null;
+  });
 };
 
-const sharedPayees = (steps: readonly Pick<Step, "ruled">[]) => {
-  const keyOf = ({ ruled }: Pick<Step, "ruled">) => {
-    const payee = blankToNull(ruled?.payee);
-    return ruled === null || payee === null
-      ? null
-      : JSON.stringify([ruled.account, ruled.amount, foldedName(payee)]);
-  };
-  const counts = new Map<string | null, number>();
-  for (const key of steps.map(keyOf)) {
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+const pairGroup = (
+  db: Db,
+  group: readonly Ruled[],
+  open: readonly Candidate[],
+  earlier: ImportedRows,
+  strict: boolean,
+) => {
+  const pairs = pairClosest(
+    group.map((step) => ({
+      step,
+      date: step.ruled.date,
+      payeeId: payeeNamed(db, step.ruled.payee),
+      notes: filled(step.ruled.notes),
+    })),
+    open.map((existing) => ({
+      existing,
+      date: intToDay(existing.date),
+      payeeId: existing.payeeId,
+      notes: filled(existing.notes),
+    })),
+    {
+      days: FUZZY_DAYS,
+      fits: ({ step }, { existing }) =>
+        earlier.isOpenOn(existing.id, step.ruled.account, step.row.date) &&
+        !(strict && step.ruled.importedId !== null && existing.importedId !== null),
+    },
+  );
+  for (const [{ step }, { existing }] of pairs) {
+    step.match = existing;
   }
-  return (step: Pick<Step, "ruled">) => {
-    const key = keyOf(step);
-    return key !== null && (counts.get(key) ?? 0) > 1;
-  };
+};
+
+const matchClosest = (
+  db: Db,
+  steps: readonly Ruled[],
+  taken: ReadonlySet<string>,
+  earlier: ImportedRows,
+  strict: boolean,
+) => {
+  for (const [account, landing] of Map.groupBy(steps, ({ ruled }) => ruled.account)) {
+    const days = landing.map(({ ruled }) => ruled.date).toSorted();
+    const from = dayToInt(addDays(defined(days[0]), -FUZZY_DAYS));
+    const to = dayToInt(addDays(defined(days.at(-1)), FUZZY_DAYS));
+    const open = inAccount(db, account)
+      .where(sql`${t.transactions.date} BETWEEN ${from} AND ${to}`)
+      .orderBy(sql`${t.postings.importedId} IS NOT NULL, ${t.postings}.rowid`)
+      .all()
+      .filter(({ id }) => !taken.has(id));
+    const candidates = Map.groupBy(open, ({ amount }) => amount);
+    for (const [amount, group] of Map.groupBy(landing, ({ ruled }) => ruled.amount)) {
+      pairGroup(db, group, candidates.get(amount) ?? [], earlier, strict);
+    }
+  }
 };
 
 const matchRows = (
   db: Db,
   account: string,
-  steps: readonly Omit<Step, "match" | "fuzzy" | "refused">[],
-  strict: boolean,
-  linked: boolean,
-): Step[] => {
-  const matched = new Set<string>();
-  const inBatch = new Map<string, EntryDraft>();
-  const matchedSteps = steps.map((step): Step => {
-    const { ruled } = step;
-    const none = { match: null, fuzzy: [], refused: null };
-    if (ruled === null) {
-      return { ...step, ...none };
-    }
-    if (ruled.importedId !== null) {
-      const first = inBatch.get(ruled.importedId);
-      if (first?.amount === ruled.amount && first.date === ruled.date) {
-        return { ...step, ...none, refused: "repeat" };
-      }
-      if (first === undefined) {
-        inBatch.set(ruled.importedId, ruled);
-      }
-      const known = matchById(db, account, ruled, ruled.importedId, linked);
-      if (known !== null) {
-        if (known.match !== null) {
-          matched.add(known.match.id);
-        }
-        return { ...step, ...known, fuzzy: [] };
-      }
-    }
-    const from = dayToInt(addDays(ruled.date, -FUZZY_DAYS));
-    const to = dayToInt(addDays(ruled.date, FUZZY_DAYS));
-    const fuzzy = inAccount(db, ruled.account)
-      .where(
-        and(
-          sql`${t.transactions.date} BETWEEN ${from} AND ${to}`,
-          eq(t.postings.amount, ruled.amount),
-          strict && ruled.importedId !== null ? sql`${t.postings.importedId} IS NULL` : undefined,
-        ),
-      )
-      .all()
-      .toSorted((a, b) => compareFuzzyMatchCandidates(ruled.date, a, b));
-    return { ...step, match: null, fuzzy, refused: null };
+  steps: readonly Step[],
+  earlier: ImportedRows,
+  options: { readonly strict: boolean; readonly linked: boolean },
+) => {
+  const withoutId = matchByIds(db, account, steps.filter(isRuled), options.linked);
+  const taken = new Set(steps.flatMap(({ match }) => (match === null ? [] : [match.id])));
+  const unknown = withoutId.filter((step) => {
+    const { row, ruled } = step;
+    step.match =
+      earlier.find(ruled.account, row, (id) =>
+        taken.has(id)
+          ? null
+          : (inAccount(db, ruled.account)
+              .where(and(eq(t.postings.transactionId, id), eq(t.postings.amount, ruled.amount)))
+              .get() ?? null),
+      ) ?? null;
+    return step.match === null;
   });
-
-  const isShared = sharedPayees(matchedSteps);
-  const drafts = new Map<string, EntryDraft>();
-  const pairs = matchedSteps.flatMap((step) => {
-    const { fuzzy, ruled } = step;
-    if (ruled === null) {
-      return [];
+  for (const { match } of withoutId) {
+    if (match !== null) {
+      taken.add(match.id);
     }
-    const named = payeeNamed(db, ruled.payee);
-    return fuzzy
-      .filter((existing) => !matched.has(existing.id))
-      .map((existing) => {
-        const current = drafts.get(existing.postingId) ?? draftFrom(db, existing.id, ruled.account);
-        drafts.set(existing.postingId, current);
-        const isAlike = existing.payeeId === named || (existing.payeeId === null && isShared(step));
-        const away = daysApart(ruled.date, existing) / DAY + (isAlike ? 0 : FUZZY_DAYS + 1);
-        return {
-          row: step,
-          candidate: existing.id,
-          marks: [
-            ...Array.from({ length: 2 * (FUZZY_DAYS + 1) }, (_, rank) => rank === away),
-            existing.reconciled || !mergeOf(db, existing, current, ruled).changes,
-            filled(existing.notes) === filled(ruled.notes),
-            existing.importedId === null,
-          ],
-        };
-      });
-  });
-  for (const [step, id] of bestPairs(pairs)) {
-    step.match = step.fuzzy.find((existing) => existing.id === id) ?? null;
   }
-  return matchedSteps;
+  matchClosest(db, unknown, taken, earlier, options.strict);
 };
 
 const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: boolean): boolean => {
   const { db } = book;
   const { account } = ruled;
-  const {
-    category,
-    changes,
-    cleared,
-    importedId,
-    importedPayee,
-    notes,
-    takesPayee,
-    transferAccount,
-  } = mergeOf(db, existing, draftFrom(db, existing.id, account), ruled);
-  if (!changes || !write) {
-    return changes;
+  const current = draftFrom(db, existing.id, account);
+  const uncategorized =
+    current.category === null && current.transferAccount === null && current.splits === null;
+  const merged = mergedFields(db, existing, current, ruled);
+  const { importedId, importedPayee, notes, cleared } = merged;
+  const takesPayee = existing.payeeId === null && ruled.payee !== null;
+  const category = uncategorized ? ruled.category : null;
+  const transferAccount = uncategorized ? ruled.transferAccount : null;
+  const changed =
+    importedId !== existing.importedId ||
+    importedPayee !== existing.importedPayee ||
+    notes !== existing.notes ||
+    cleared !== existing.cleared ||
+    takesPayee ||
+    category !== null ||
+    transferAccount !== null;
+  if (!changed || !write) {
+    return changed;
   }
   changeRow(db, t.transactions, existing.id, {
     importedPayee,
@@ -393,6 +400,8 @@ export const importRows = (
   const updated: string[] = [];
   const skipped: string[] = [];
   const outcomes: { index: number; status: ImportStatus; transactionId: string | null }[] = [];
+  const earlier = importedRows(db);
+  const merged = new Set<string>();
   const add = (row: RowToImport, draft: EntryDraft, ruled: EntryDraft | null) => {
     if (!write) {
       outcomes.push({ index: row.index, status: "new", transactionId: null });
@@ -406,6 +415,7 @@ export const importRows = (
       outcomes.push({ index: row.index, status: "new", transactionId: id });
       if (ruled !== null) {
         rememberLine(db, account, ruled);
+        earlier.add(ruled.account, row, id);
         joinOtherLeg(book, id, ruled);
       }
     }
@@ -423,17 +433,37 @@ export const importRows = (
     return { added, updated, skipped, rows: outcomes, dryRun: options.dryRun };
   }
 
-  const steps = matchRows(
-    db,
-    account,
-    rows.map((row) => {
-      const draft = draftOf(account, row, options.titleCase);
-      const ruled = runRules(db, draft, lineContext(row));
-      return { row, draft, ruled: ruled === null ? null : moneyLeftUndone(db, draft, ruled) };
-    }),
-    options.strictIdChecking ?? true,
-    options.linked ?? false,
-  );
+  const steps = rows.map((row): Step => {
+    const draft = draftOf(account, row, options.titleCase);
+    const ruled = runRules(db, draft, lineContext(row));
+    return {
+      row,
+      draft,
+      ruled: ruled === null ? null : moneyLeftUndone(db, draft, ruled),
+      match: null,
+      refused: null,
+    };
+  });
+  matchRows(db, account, steps, earlier, {
+    strict: options.strictIdChecking ?? true,
+    linked: options.linked ?? false,
+  });
+
+  const merge = (row: RowToImport, ruled: EntryDraft, match: Candidate) => {
+    const isOpen = !match.reconciled && !merged.has(match.id);
+    const changed = isOpen && mergeInto(book, match, ruled, write);
+    merged.add(match.id);
+    if (write) {
+      rememberLine(db, account, ruled);
+      earlier.add(ruled.account, row, match.id);
+    }
+    (changed ? updated : skipped).push(match.id);
+    outcomes.push({
+      index: row.index,
+      status: changed ? "update" : "duplicate",
+      transactionId: match.id,
+    });
+  };
 
   for (const { row, draft, ruled, match, refused } of steps) {
     if (row.skip === true || ruled === null) {
@@ -451,16 +481,7 @@ export const importRows = (
     }
 
     if (match !== null && row.forceAdd !== true) {
-      const changed = !match.reconciled && mergeInto(book, match, ruled, write);
-      if (write) {
-        rememberLine(db, account, ruled);
-      }
-      (changed ? updated : skipped).push(match.id);
-      outcomes.push({
-        index: row.index,
-        status: changed ? "update" : "duplicate",
-        transactionId: match.id,
-      });
+      merge(row, ruled, match);
       continue;
     }
     add(row, draft, ruled);
