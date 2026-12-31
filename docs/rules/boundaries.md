@@ -120,6 +120,10 @@ whose types differ from its entry, fails)
    - A book handler is a plain synchronous function `(book, input) => result`. The runner opens the
      book, runs a read directly and a write in one transaction (one undo step), and announces a
      write on the change feed.
+   - Type its input `BookInput<"operation_name">` from `engine/src/handler.ts`: the catalog is the
+     one place an input's fields are written. A handler that only passes both on is the function.
+   - Change a row with `changeRow` (`engine/src/db/change.ts`): a field left `undefined` stays, and
+     with none given nothing is written, so no undo step is taken.
    - Throw `invalid(message)` or `notFound(entity, id)` from `engine/src/book.ts` for the
      operation's failures. Anything else becomes a `StorageError`.
 3. Run `pnpm catalog:generate`. It rewrites `contract/src/routes.gen.ts` and

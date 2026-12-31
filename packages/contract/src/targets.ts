@@ -21,10 +21,6 @@ export type AverageTarget = TargetOf<"average">;
 
 export type CopyTarget = TargetOf<"copy">;
 
-export type RemainderTarget = TargetOf<"remainder">;
-
-export type GoalTarget = TargetOf<"goal">;
-
 export type TargetCap = NonNullable<SimpleTarget["cap"]>;
 
 export type TargetAdjustment = NonNullable<AverageTarget["adjustment"]>;

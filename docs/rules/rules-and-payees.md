@@ -61,7 +61,7 @@ transactions uncategorized although Spar's category rule now matches them. reeve
   `apply_rule_categories` writes them in one undo step. The register shows the count as an info
   `PageAlert` with **Apply rules**.
 - One helper does all of it (`engine/src/rules/pending.ts`): every rule runs on the transaction as
-  it is now (`runRulesOn`, as on arrival), and only the category it ends on is written, with
+  it is now (`runRules`, as on arrival), and only the category it ends on is written, with
   `learn: false`. Payee, notes and other actions are not written.
 - Never a category set by hand: only transactions on budget accounts whose one other posting is
   Uncategorized. Splits, transfers and off-budget accounts are left alone. Unlike saving a rule's
@@ -103,7 +103,7 @@ kind of condition"), `packages/e2e/test/rules.e2e.ts`
 
 ## The panels show the rules behind an item
 
-`transaction_rules` reconstructs what the rules did by replaying today's rules (`runRulesOn` with a
+`transaction_rules` reconstructs what the rules did by replaying today's rules (`runRules` with a
 hook that sees each rule that ran) on the transaction as it arrived. An imported transaction starts
 from the bank's `imported_payee`, date and amount (`seen_imports`) with no category, transfer,
 split or schedule; one entered by hand starts as it is, minus its category. Each rule that changed
