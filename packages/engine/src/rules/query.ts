@@ -1,9 +1,7 @@
-import { Schema } from "effect";
 import { intToDay } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
-import { RawLine } from "../bank/client.ts";
 import { isBalance, isCategory } from "../ledger/account-row.ts";
-import { counterpartyAccount } from "../bank/rows.ts";
+import { counterpartyOfKept } from "../bank/rows.ts";
 import type { Db } from "../db/open.ts";
 import { patternFits } from "./condition.ts";
 import type { Condition } from "./condition.ts";
@@ -42,18 +40,16 @@ interface PostingRow {
   readonly kept_line: string | null;
 }
 
-const decodeKept = Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ line: RawLine })));
-
-const counterpartyOfKept = (json: string | null): string | null =>
-  json === null ? null : counterpartyAccount(decodeKept(json).line);
+const counterpartyOf = (line: string | null | undefined) =>
+  line === null || line === undefined ? null : counterpartyOfKept(line);
 
 export const keptCounterparty = (db: Db, account: string, importedId: string | null) =>
   importedId === null
     ? null
-    : counterpartyOfKept(
+    : counterpartyOf(
         db.get<{ readonly line: string | null }>(
           sql`SELECT line FROM seen_imports WHERE account_id = ${account} AND imported_id = ${importedId}`,
-        )?.line ?? null,
+        )?.line,
       );
 
 const lineOf = (row: PostingRow) => {
@@ -105,7 +101,7 @@ export const registerTransactions = (
       payee: own.payee_id,
       payee_name: own.payee_name,
       imported_payee: own.imported_payee,
-      counterparty_account: counterpartyOfKept(own.kept_line),
+      counterparty_account: counterpartyOf(own.kept_line),
       cleared: own.cleared === 1,
       reconciled: own.reconciled === 1,
       schedule: own.schedule_id,

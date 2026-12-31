@@ -1,5 +1,5 @@
-import { Predicate } from "effect";
-import type { Schema } from "effect";
+import { Predicate, Schema } from "effect";
+import { RawLine } from "./client.ts";
 import { dayToInt } from "@reeve/contract/rules";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Line ids are digested synchronously while a statement maps to rows; Effect's Crypto digest is effectful.
 import { createHash } from "node:crypto";
@@ -38,16 +38,15 @@ const signed = (line: ProviderTransaction, cents: number) => {
 const firstDay = (...days: readonly (string | null | undefined)[]) =>
   days.map((day) => filled(day)).find((day) => day !== null) ?? "";
 
-const counterparty = (line: ProviderTransaction) => {
-  const creditor = filled(line.creditor?.name?.trim());
-  const debtor = filled(line.debtor?.name?.trim());
+const otherSide = <Name>(
+  line: { readonly credit_debit_indicator?: Schema.Json | undefined },
+  creditor: Name | null,
+  debtor: Name | null,
+): Name | null => {
   if (line.credit_debit_indicator === "CRDT") {
     return debtor;
   }
-  if (line.credit_debit_indicator === "DBIT") {
-    return creditor;
-  }
-  return creditor ?? debtor;
+  return line.credit_debit_indicator === "DBIT" ? creditor : (creditor ?? debtor);
 };
 
 const isJsonObject = (value: Schema.Json | undefined): value is Schema.JsonObject =>
@@ -66,17 +65,13 @@ const accountNumberOf = (account: Schema.Json | undefined): string | null => {
   return Predicate.isString(number) ? normalAccountNumber(number) : null;
 };
 
-export const counterpartyAccount = (line: Schema.JsonObject): string | null => {
-  const creditor = accountNumberOf(line.creditor_account);
-  const debtor = accountNumberOf(line.debtor_account);
-  if (line.credit_debit_indicator === "CRDT") {
-    return debtor;
-  }
-  if (line.credit_debit_indicator === "DBIT") {
-    return creditor;
-  }
-  return creditor ?? debtor;
-};
+export const counterpartyAccount = (line: Schema.JsonObject): string | null =>
+  otherSide(line, accountNumberOf(line.creditor_account), accountNumberOf(line.debtor_account));
+
+const decodeKept = Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ line: RawLine })));
+
+export const counterpartyOfKept = (json: string): string | null =>
+  counterpartyAccount(decodeKept(json).line);
 
 type MappedLine =
   | { readonly kind: "row"; readonly row: Omit<RowToImport, "index"> }
@@ -102,7 +97,11 @@ export const mapLine = (line: ProviderTransaction, context: LineContext): Mapped
   const remittance = (line.remittance_information ?? [])
     .map((text) => text.replace(SEPA_PREFIX, "").trim())
     .filter((text) => text !== "");
-  const named = counterparty(line);
+  const named = otherSide(
+    line,
+    filled(line.creditor?.name?.trim()),
+    filled(line.debtor?.name?.trim()),
+  );
   const revolut = context.bank.name.toLowerCase().includes("revolut");
   const text = revolut && remittance.length > 1 ? defined(remittance[1]) : remittance.join(" ");
   const payee = named ?? (text === "" ? null : payeeFromText(text, context.bank));

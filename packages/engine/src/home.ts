@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off -- The home's files are read and written synchronously beside node:sqlite book transactions.
 import { ServerInfo, StorageError } from "@reeve/contract";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Predicate, Schema } from "effect";
 import {
   existsSync,
   mkdirSync,
@@ -23,10 +23,10 @@ export const receiptsDir = (home: string, id: string) => nodePath.join(home, "re
 
 export const homeOfBook = (file: string) => nodePath.dirname(nodePath.dirname(file));
 
-const writeFileAtomic = (file: string, content: string) => {
+export const writeFileAtomic = (file: string, content: string, mode?: number) => {
   // @effect-diagnostics-next-line cryptoRandomUUID:off -- Ids and temp names are drawn synchronously inside a node:sqlite transaction, outside any Effect.
   const temp = `${file}.${crypto.randomUUID()}.tmp`;
-  writeFileSync(temp, content);
+  writeFileSync(temp, content, { mode });
   renameSync(temp, file);
 };
 
@@ -63,6 +63,15 @@ export const removeBookFiles = (home: string, id: string) => {
     rmSync(`${file}${suffix}`, { force: true });
   }
   rmSync(receiptsDir(home, id), { recursive: true, force: true });
+};
+
+export const isRunning = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return Predicate.hasProperty(error, "code") && error.code === "EPERM";
+  }
 };
 
 const serverFile = (home: string) => nodePath.join(home, "server.json");

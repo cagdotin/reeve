@@ -1,14 +1,12 @@
 import type { AccountSuggestion } from "@reeve/contract/catalog";
 import { sql } from "drizzle-orm";
-import { Schema } from "effect";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
 import { ruleHandlers } from "../rules/handlers.ts";
 import { loadRules, insertRule } from "../rules/store.ts";
-import { RawLine } from "./client.ts";
 import { offersOf } from "./links.ts";
-import { counterpartyAccount, normalAccountNumber } from "./rows.ts";
+import { counterpartyOfKept, normalAccountNumber } from "./rows.ts";
 import { bankConnections } from "./schema.ts";
 import { defined } from "../defined.ts";
 
@@ -28,8 +26,6 @@ interface LineOnLedger {
   readonly transferTo: string | null;
 }
 
-const decodeKept = Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ line: RawLine })));
-
 const linesByNumber = (book: Book): Map<string, LineOnLedger[]> => {
   const rows = book.db.all<KeptLineRow>(
     sql`SELECT s.account_id, s.line, t.payee_id, pe.name AS payee_name, t.imported_payee,
@@ -44,7 +40,7 @@ const linesByNumber = (book: Book): Map<string, LineOnLedger[]> => {
   );
   const byNumber = new Map<string, LineOnLedger[]>();
   for (const row of rows) {
-    const number = counterpartyAccount(decodeKept(row.line).line);
+    const number = counterpartyOfKept(row.line);
     if (number === null) {
       continue;
     }

@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { invalid, readSettings, writeSettings } from "../book.ts";
 import type { Book } from "../book.ts";
-import { openDatabase } from "../db/open.ts";
+import { atomically, openDatabase, quoteId } from "../db/open.ts";
 import { rowReader } from "../db/rows.ts";
 import { homeOfBook, receiptsDir } from "../home.ts";
 import { restoreLegacyPhotos } from "../receipts/compatibility.ts";
@@ -197,8 +197,6 @@ export const openBackup = (path: string) => {
   }
 };
 
-const quoteId = (name: string) => `"${name.replaceAll('"', '""')}"`;
-
 const Named = rowReader(Schema.Struct({ name: Schema.String }));
 
 export const restoreInto = (book: Book, backupFile: string, name: string | undefined) => {
@@ -210,8 +208,7 @@ export const restoreInto = (book: Book, backupFile: string, name: string | undef
         "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
       ),
     ).flatMap(({ name: table }) => (SKIPPED_TABLES.has(table) ? [] : [table]));
-    client.exec("BEGIN IMMEDIATE");
-    try {
+    atomically(client, () => {
       client.exec("PRAGMA defer_foreign_keys = ON");
       for (const table of tables) {
         const columns = Named.all(client.prepare(`PRAGMA main.table_info(${quoteId(table)})`))
@@ -225,11 +222,7 @@ export const restoreInto = (book: Book, backupFile: string, name: string | undef
       if (name !== undefined) {
         writeSettings(book.db, { name });
       }
-      client.exec("COMMIT");
-    } catch (error) {
-      client.exec("ROLLBACK");
-      throw error;
-    }
+    });
   } finally {
     client.exec("DETACH DATABASE backup");
   }

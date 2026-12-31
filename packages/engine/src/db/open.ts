@@ -50,6 +50,18 @@ const LatestUndo = rowReader(Schema.Struct({ id: Schema.NullOr(Schema.Finite) })
 
 const UndoStatement = rowReader(Schema.Struct({ statement: Schema.String }));
 
+export const atomically = <A>(client: DatabaseSync, write: () => A): A => {
+  client.exec("BEGIN IMMEDIATE");
+  try {
+    const result = write();
+    client.exec("COMMIT");
+    return result;
+  } catch (error) {
+    client.exec("ROLLBACK");
+    throw error;
+  }
+};
+
 const migrate = (client: DatabaseSync) => {
   client.exec(
     "CREATE TABLE IF NOT EXISTS __migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)",
@@ -61,8 +73,7 @@ const migrate = (client: DatabaseSync) => {
     if (applied.has(migration.name)) {
       continue;
     }
-    client.exec("BEGIN IMMEDIATE");
-    try {
+    atomically(client, () => {
       for (const statement of migration.sql.split("--> statement-breakpoint")) {
         if (statement.trim() !== "") {
           client.exec(statement);
@@ -71,15 +82,11 @@ const migrate = (client: DatabaseSync) => {
       client
         .prepare("INSERT INTO __migrations (name, applied_at) VALUES (?, ?)")
         .run(migration.name, nowMillis());
-      client.exec("COMMIT");
-    } catch (error) {
-      client.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 };
 
-const quoteId = (name: string) => `"${name.replaceAll('"', '""')}"`;
+export const quoteId = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 const recordUndo = (statement: string) =>
   `INSERT INTO undo_log (group_id, stack, statement) SELECT group_id, stack, ${statement} FROM undo_state WHERE id = 1;`;
@@ -141,41 +148,32 @@ export const inTransaction = <A>(
   write: () => A,
   options: { readonly record?: boolean; readonly stack?: "undo" | "redo" } = {},
 ): A => {
-  const record = options.record ?? true;
-  client.exec("BEGIN IMMEDIATE");
-  try {
-    if (record) {
-      const stack = options.stack ?? "undo";
-      client
-        .prepare(
-          "UPDATE undo_state SET group_id = (SELECT coalesce(max(group_id), 0) + 1 FROM undo_log), stack = ?, active = 1 WHERE id = 1",
-        )
-        .run(stack);
-    }
-    const result = write();
-    if (record) {
-      client.exec("UPDATE undo_state SET active = 0 WHERE id = 1");
-      if (options.stack === undefined) {
-        client.exec(
-          `DELETE FROM undo_log WHERE stack = 'redo'
-             AND EXISTS (SELECT 1 FROM undo_log, undo_state
-               WHERE undo_log.stack = 'undo' AND undo_log.group_id = undo_state.group_id)`,
-        );
-      }
-
-      client
-        .prepare(
-          `DELETE FROM undo_log WHERE stack = 'undo' AND group_id NOT IN
-            (SELECT DISTINCT group_id FROM undo_log WHERE stack = 'undo' ORDER BY group_id DESC LIMIT ?)`,
-        )
-        .run(UNDO_DEPTH);
-    }
-    client.exec("COMMIT");
-    return result;
-  } catch (error) {
-    client.exec("ROLLBACK");
-    throw error;
+  if (options.record === false) {
+    return atomically(client, write);
   }
+  return atomically(client, () => {
+    client
+      .prepare(
+        "UPDATE undo_state SET group_id = (SELECT coalesce(max(group_id), 0) + 1 FROM undo_log), stack = ?, active = 1 WHERE id = 1",
+      )
+      .run(options.stack ?? "undo");
+    const result = write();
+    client.exec("UPDATE undo_state SET active = 0 WHERE id = 1");
+    if (options.stack === undefined) {
+      client.exec(
+        `DELETE FROM undo_log WHERE stack = 'redo'
+           AND EXISTS (SELECT 1 FROM undo_log, undo_state
+             WHERE undo_log.stack = 'undo' AND undo_log.group_id = undo_state.group_id)`,
+      );
+    }
+    client
+      .prepare(
+        `DELETE FROM undo_log WHERE stack = 'undo' AND group_id NOT IN
+          (SELECT DISTINCT group_id FROM undo_log WHERE stack = 'undo' ORDER BY group_id DESC LIMIT ?)`,
+      )
+      .run(UNDO_DEPTH);
+    return result;
+  });
 };
 
 export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): boolean => {

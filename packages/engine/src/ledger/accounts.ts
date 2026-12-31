@@ -87,6 +87,17 @@ export const listLedgerAccounts = (book: Book): LedgerAccount[] =>
       groupId: row.groupId,
     }));
 
+export const postStartingBalance = (db: Db, account: string, amount: number, date: string) =>
+  insertTransaction(db, {
+    date,
+    payee: "Starting Balance",
+    notes: null,
+    postings: [
+      { account, amount, cleared: true },
+      { account: systemAccount(db, "opening"), amount: -amount, cleared: true },
+    ],
+  });
+
 export const createAccount = (book: Book, input: BookInput<"create_account">): Account => {
   const id = newId();
   book.db
@@ -102,15 +113,7 @@ export const createAccount = (book: Book, input: BookInput<"create_account">): A
     .run();
 
   if (input.balance !== undefined && input.balance !== 0) {
-    insertTransaction(book.db, {
-      date: input.date ?? today(),
-      payee: "Starting Balance",
-      notes: null,
-      postings: [
-        { account: id, amount: input.balance, cleared: true },
-        { account: systemAccount(book.db, "opening"), amount: -input.balance, cleared: true },
-      ],
-    });
+    postStartingBalance(book.db, id, input.balance, input.date ?? today());
   }
   return getAccount(book, id);
 };

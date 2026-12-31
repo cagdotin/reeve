@@ -3,7 +3,6 @@ import type { BankLinkStatus, BankSyncResult } from "@reeve/contract/catalog";
 import { addDays, dayToInt, intToDay, today } from "@reeve/contract/rules";
 import { and, eq, inArray, isNull, notInArray, sum } from "drizzle-orm";
 import { DateTime, Effect, Option, pipe, Result, Schema } from "effect";
-import { systemAccount } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Books } from "../books.ts";
 import * as t from "../db/schema.ts";
@@ -11,7 +10,7 @@ import { homeOfBook } from "../home.ts";
 import { importRows } from "../imports/reconcile.ts";
 import type { RowToImport } from "../imports/reconcile.ts";
 import type { ImportResult } from "../imports/types.ts";
-import { insertTransaction } from "../ledger/transactions.ts";
+import { postStartingBalance } from "../ledger/accounts.ts";
 import { runInBook, runQuietly } from "../run-in-book.ts";
 import type { DomainError } from "../run-in-book.ts";
 import { bankClient, ProviderTransaction } from "./client.ts";
@@ -249,6 +248,26 @@ export const restoreLines = (book: Book, account: string, importedIds: readonly 
   importRows(book, account, rows, { reconcile: true, titleCase: true, dryRun: false });
 };
 
+const failLink = (
+  book: Book,
+  books: Books["Service"],
+  link: LinkRow,
+  status: BankLinkStatus,
+  message: string,
+) =>
+  runQuietly(books, book, () => {
+    setLink(book, link.accountId, {
+      syncStartedAt: null,
+      status,
+      statusMessage: message,
+      retryAfter: nowMillis() + RETRY_WAIT_MS,
+    });
+    if (status === "reauth_required") {
+      changeRow(book.db, bankConnections, link.connectionId, { status: "expired" });
+    }
+    return untouched(link, status, message);
+  });
+
 const syncOne = Effect.fnUntraced(function* syncOne(
   book: Book,
   books: Books["Service"],
@@ -263,16 +282,13 @@ const syncOne = Effect.fnUntraced(function* syncOne(
   const { link, bank, first } = claimed;
   const credentials = readCredentials(homeOfBook(book.file));
   if (credentials === null) {
-    const message = "No Enable Banking key is set up on this computer";
-    yield* runQuietly(books, book, () =>
-      setLink(book, account, {
-        syncStartedAt: null,
-        status: "failed",
-        statusMessage: message,
-        retryAfter: nowMillis() + RETRY_WAIT_MS,
-      }),
+    return yield* failLink(
+      book,
+      books,
+      link,
+      "failed",
+      "No Enable Banking key is set up on this computer",
     );
-    return untouched(link, "failed", message);
   }
   const client = bankClient(credentials);
   const latest = today();
@@ -294,20 +310,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
 
   if (Result.isFailure(fetched)) {
     const error = fetched.failure;
-    const status = statusOfError(error);
-    yield* runQuietly(books, book, () => {
-      setLink(book, account, {
-        syncStartedAt: null,
-        status,
-        statusMessage: error.message,
-        retryAfter: nowMillis() + RETRY_WAIT_MS,
-      });
-
-      if (status === "reauth_required") {
-        changeRow(book.db, bankConnections, link.connectionId, { status: "expired" });
-      }
-    });
-    return untouched(link, status, error.message);
+    return yield* failLink(book, books, link, statusOfError(error), error.message);
   }
 
   const applying = Effect.gen(function* applying() {
@@ -389,15 +392,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
     return outcome.success;
   }
   const message = `The lines could not be saved: ${outcome.failure.message}`;
-  yield* runQuietly(books, book, () =>
-    setLink(book, account, {
-      syncStartedAt: null,
-      status: "failed",
-      statusMessage: message,
-      retryAfter: nowMillis() + RETRY_WAIT_MS,
-    }),
-  );
-  return untouched(link, "failed", message);
+  return yield* failLink(book, books, link, "failed", message);
 });
 
 const addStartingBalance = (
@@ -422,15 +417,7 @@ const addStartingBalance = (
     }
   }
 
-  insertTransaction(book.db, {
-    date: addDays(oldest, -1),
-    payee: "Starting Balance",
-    notes: null,
-    postings: [
-      { account, amount, cleared: true },
-      { account: systemAccount(book.db, "opening"), amount: -amount, cleared: true },
-    ],
-  });
+  postStartingBalance(book.db, account, amount, addDays(oldest, -1));
 };
 
 export const syncAccounts = Effect.fnUntraced(function* syncAccounts(

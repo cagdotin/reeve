@@ -2,16 +2,9 @@
 import { InvalidRequest } from "@reeve/contract";
 import { Schema } from "effect";
 import { createPrivateKey } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import nodePath from "node:path";
+import { writeFileAtomic } from "../home.ts";
 
 export interface BankCredentials {
   readonly applicationId: string;
@@ -28,13 +21,6 @@ const folder = (home: string) => nodePath.join(home, "bank");
 const keyFile = (home: string) => nodePath.join(folder(home), "enable-banking.pem");
 
 const appFile = (home: string) => nodePath.join(folder(home), "enable-banking.json");
-
-const writePrivate = (file: string, content: string) => {
-  // @effect-diagnostics-next-line cryptoRandomUUID:off -- Ids and temp names are drawn synchronously inside a node:sqlite transaction, outside any Effect.
-  const temp = `${file}.${crypto.randomUUID()}.tmp`;
-  writeFileSync(temp, content, { mode: 0o600 });
-  renameSync(temp, file);
-};
 
 export const readCredentials = (home: string): BankCredentials | null => {
   if (!existsSync(keyFile(home)) || !existsSync(appFile(home))) {
@@ -65,9 +51,13 @@ export const checkKey = (key: string): void => {
 export const saveCredentials = (home: string, credentials: BankCredentials): void => {
   mkdirSync(folder(home), { recursive: true, mode: 0o700 });
   chmodSync(folder(home), 0o700);
-  writePrivate(keyFile(home), credentials.key);
+  writeFileAtomic(keyFile(home), credentials.key, 0o600);
   const { applicationId, redirectUrl } = credentials;
-  writePrivate(appFile(home), `${JSON.stringify({ applicationId, redirectUrl }, null, 2)}\n`);
+  writeFileAtomic(
+    appFile(home),
+    `${JSON.stringify({ applicationId, redirectUrl }, null, 2)}\n`,
+    0o600,
+  );
 };
 
 export const removeCredentials = (home: string): boolean => {
