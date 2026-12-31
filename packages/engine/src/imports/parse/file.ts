@@ -1,7 +1,7 @@
 import type { ImportFileType } from "../types.ts";
 import { parse as csv2json } from "csv-parse/sync";
 import { invalid } from "../../book.ts";
-import { looselyParseAmount, parseOfxAmount } from "../amounts.ts";
+import { looselyParseAmount, ofxAmountReader } from "../amounts.ts";
 import type { RawRow } from "../fields.ts";
 import { decodeXmlBytes, xmlCamt2json } from "./camt.ts";
 import { decodeOfxBytes, ofx2json } from "./ofx.ts";
@@ -144,8 +144,12 @@ const parseOfx = (content: FileContent, options: ParseOptions): RawRow[] => {
     return invalid(`Failed importing file: ${errorMessage(error)}`);
   }
 
+  const readOfxAmount = ofxAmountReader([
+    ...data.balances,
+    ...data.transactions.flatMap(({ amount }) => amount ?? []),
+  ]);
   return data.transactions.map((trans) => ({
-    ...readAmount(trans.amount, parseOfxAmount),
+    ...readAmount(trans.amount, readOfxAmount),
     imported_id: trans.fitId ?? null,
     date: trans.date,
     ...payeeAndNotes(

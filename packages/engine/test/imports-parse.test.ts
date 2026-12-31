@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
-import { looselyParseAmount, parseOfxAmount } from "../src/imports/amounts.ts";
+import { looselyParseAmount, ofxAmountReader } from "../src/imports/amounts.ts";
 import { parseDate } from "../src/imports/fields.ts";
 import { html2Plain } from "../src/imports/parse/ofx.ts";
 import { titleCase } from "../src/imports/title.ts";
@@ -309,6 +309,14 @@ describe("looselyParseAmount", () => {
     ["1 234 567,8", 1_234_567.8],
     ["Rs.50", 50],
     ["Fr. 12.50", 12.5],
+    ["S$12.50", 12.5],
+    ["-C$12.50", -12.5],
+    ["12.50 C$", 12.5],
+    ["12.50 (EUR)", 12.5],
+    ["(12.50) (EUR)", -12.5],
+    ["(€) 12.50", 12.5],
+    ["\u200E-12.50\u200F", -12.5],
+    ["\u202A1.234,56\u202C €", 1234.56],
   ])("reads %j the one way it can be read", (text, amount) => {
     expect(looselyParseAmount(text)).toBe(amount);
   });
@@ -330,6 +338,7 @@ describe("looselyParseAmount", () => {
     "50%",
     "12.50 DR",
     "12.50 CR",
+    "12.50 (DR)",
     "S 12,50",
     "2024-01-02",
     "01/02/2024",
@@ -343,7 +352,7 @@ describe("looselyParseAmount", () => {
   });
 });
 
-describe("parseOfxAmount", () => {
+describe("ofxAmountReader", () => {
   it.each([
     ["-30.000", -30],
     ["-3.77000", -3.77],
@@ -354,10 +363,10 @@ describe("parseOfxAmount", () => {
     ["(30.00)", -30],
     ["$30.00", 30],
   ])("reads %j, where one mark is always the decimal mark", (text, amount) => {
-    expect(parseOfxAmount(text)).toBe(amount);
+    expect(ofxAmountReader([text])(text)).toBe(amount);
   });
   it.each(["", "n/a", "1e3", "1.2.3"])("does not guess what %j is", (text) => {
-    expect(parseOfxAmount(text)).toBe(null);
+    expect(ofxAmountReader([text])(text)).toBe(null);
   });
 });
 
@@ -589,8 +598,46 @@ describe("file import", () => {
   );
 });
 
+describe("three places after a comma in an OFX file", () => {
+  it.effect.each([
+    { beside: [], amount: "1,000", read: null },
+    { beside: ["1,234.56", "19,78"], amount: "1,000", read: null },
+    { beside: ["-19,78"], amount: "1,000", read: 100 },
+    { beside: ["12.50"], amount: "1,000", read: 100_000 },
+    { beside: ["1,234,567"], amount: "-1,000", read: -100_000 },
+    { beside: [], amount: "1.000", read: 100 },
+    { beside: ["12.50"], amount: "1.000", read: 100 },
+    { beside: ["-19,78"], amount: "1.000", read: 100_000 },
+    { beside: [], amount: "0,125", read: 13 },
+  ])("reads $amount beside $beside as $read", ({ amount, beside, read }) =>
+    Effect.gen(function* readsAmountBesideBeside() {
+      const { errors, rows } = yield* preview(ofxFile([amount, ...beside]));
+      expect(rows.find((row) => row.index === 0)?.amount ?? null).toBe(read);
+      expect(errors.map((error) => error.message)).toEqual(
+        read === null ? [`Unable to read the amount ${amount}`] : [],
+      );
+    }),
+  );
+
+  it.effect("takes the file's balance as a sign of its decimal mark", () =>
+    Effect.gen(function* takesTheFileSBalanceAs() {
+      const { rows } = yield* preview(ofxFile(["1,000"], "5321.75"));
+      expect(rows.map((row) => row.amount)).toEqual([100_000]);
+    }),
+  );
+});
+
 const ofxEntry = (day: string, amount: string) =>
   `<STMTTRN><DTPOSTED>${day}</DTPOSTED><TRNAMT>${amount}</TRNAMT><NAME>A</NAME></STMTTRN>`;
+
+const ofxFile = (amounts: readonly string[], balance?: string) => ({
+  fileName: "bank.ofx",
+  content: `<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>${amounts
+    .map((amount) => ofxEntry("20260601", amount))
+    .join("")}</BANKTRANLIST>${
+    balance === undefined ? "" : `<LEDGERBAL><BALAMT>${balance}</BALAMT></LEDGERBAL>`
+  }</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`,
+});
 
 const dated = (...dates: readonly string[]) => ({
   content: ["Date;Payee;Amount", ...dates.map((date) => `${date};A;10`)].join("\n"),

@@ -14,6 +14,10 @@ const DEBIT_OR_CREDIT_WORD = /^[^\p{L}/]*(?:c|cr|credit|d|db|debit|dr|h|haben|s|
 
 const PRICE_WITHOUT_CENTS = /^\s*[.,]\s*[\p{Pd}−]/u;
 
+const DIRECTION_MARKS = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/gu;
+
+const CURRENCY_LIKE_A_WORD = /(?<!\p{L})[CS]\$|\((?:\p{Lu}{3}|\p{Sc})\)/gu;
+
 const isNegative = (before: string, after: string): boolean | null => {
   const beside = `${before} ${after}`;
   const minuses = beside.match(MINUS)?.length ?? 0;
@@ -39,7 +43,7 @@ const wholeNumber = (figures: string): string | null => {
   return marks.size === 0 || isGrouped ? digitsOf(figures) : null;
 };
 
-type ThreePlaces = "thousands" | "decimals";
+type ThreePlaces = "thousands" | "decimals" | "unclear";
 
 const plainNumber = (figures: string, threePlaces: ThreePlaces): string | null => {
   const last = /(?<mark>[.,])(?<places>\d+)$/u.exec(figures);
@@ -55,13 +59,25 @@ const plainNumber = (figures: string, threePlaces: ThreePlaces): string | null =
   if (marks.has(mark)) {
     return places.length === 3 ? digitsOf(figures) : null;
   }
-  const isThousands =
-    threePlaces === "thousands" && places.length === 3 && /^[1-9]\d{0,2}$/u.test(whole);
-  return isThousands ? digitsOf(figures) : `${digitsOf(whole)}.${places}`;
+  const couldBeThousands = places.length === 3 && /^[1-9]\d{0,2}$/u.test(whole);
+  if (couldBeThousands && threePlaces !== "decimals") {
+    return threePlaces === "thousands" ? digitsOf(figures) : null;
+  }
+  return `${digitsOf(whole)}.${places}`;
+};
+
+const partsOf = (text: string) => {
+  const { after, before, figures } =
+    NUMBER.exec(text.replaceAll(DIRECTION_MARKS, "").trim())?.groups ?? {};
+  return {
+    after: after?.replaceAll(CURRENCY_LIKE_A_WORD, " ") ?? "",
+    before: before?.replaceAll(CURRENCY_LIKE_A_WORD, " ") ?? "",
+    figures,
+  };
 };
 
 const parseAmount = (text: string, threePlaces: ThreePlaces): number | null => {
-  const { after = "", before = "", figures } = NUMBER.exec(text.trim())?.groups ?? {};
+  const { after, before, figures } = partsOf(text);
   const negative = isNegative(before, after);
   const plain =
     figures === undefined ? null : plainNumber(figures.replaceAll(/\s/gu, " "), threePlaces);
@@ -77,12 +93,38 @@ const parseAmount = (text: string, threePlaces: ThreePlaces): number | null => {
 
 export const looselyParseAmount = (text: string): number | null => parseAmount(text, "thousands");
 
-export const parseOfxAmount = (text: string): number | null => parseAmount(text, "decimals");
+const decimalMarkOf = (text: string): string | null => {
+  const { figures = "" } = partsOf(text);
+  const { mark, places = "" } = /(?<mark>[.,])(?<places>\d+)$/u.exec(figures)?.groups ?? {};
+  const repeated = figures.split(mark ?? "").length > 2;
+  if (mark === undefined || (repeated && places.length !== 3)) {
+    return null;
+  }
+  if (repeated) {
+    return mark === "," ? "." : ",";
+  }
+  const isClear = places.length !== 3 || !/^[1-9]\d{0,2}[.,]\d{3}$/u.test(figures);
+  return isClear ? mark : null;
+};
+
+export const ofxAmountReader = (amounts: readonly string[]) => {
+  const marks = new Set(amounts.flatMap((text) => decimalMarkOf(text) ?? []));
+  const [decimal = null] = marks.size === 1 ? marks : [];
+  return (text: string): number | null => {
+    const mark = /[.,](?=\d+\D*$)/u.exec(text)?.[0];
+    if (decimal === null) {
+      return parseAmount(text, mark === "," ? "unclear" : "decimals");
+    }
+    return parseAmount(text, mark === decimal ? "decimals" : "thousands");
+  };
+};
 
 export const amountToInteger = (amount: number): number => Math.round(amount * 100);
 
 const isBlank = (cell: RawCell) =>
-  cell === undefined || cell === null || (Predicate.isString(cell) && /^[\s\p{Pd}−]*$/u.test(cell));
+  cell === undefined ||
+  cell === null ||
+  (Predicate.isString(cell) && /^[\s\p{Pd}−]*$/u.test(cell.replaceAll(DIRECTION_MARKS, "")));
 
 const numberIn = (cell: RawCell): number | null => {
   if (Predicate.isString(cell)) {

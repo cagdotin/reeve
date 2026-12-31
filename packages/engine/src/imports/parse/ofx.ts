@@ -126,6 +126,9 @@ export const ofx2json = (ofx: string) => {
 
   return {
     headers,
+    balances: [...body.matchAll(/<BALAMT>(?<amount>[^<]*)/gu)].map(
+      ({ groups }) => groups?.amount ?? "",
+    ),
     transactions: statementTransactions(parseBody(`<OFX>${body}`)).map(mapTransaction),
   };
 };

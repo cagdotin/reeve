@@ -193,10 +193,12 @@ A wrong amount or day looks right in the register, so a value reeve cannot read 
 imports nothing and names the row; the web dialog imports the rows it shows.
 
 - **Amounts** (`imports/amounts.ts`): blank, `n/a`, `1e3`, `12-50`, `5.-` and an amount beside `DR` or
-  `CR` are errors. A minus counts on either side and as any dash, and parentheses are negative. Three
-  places after a single mark are thousands (`3.456` is 3456), unless they cannot be (`0.125`,
-  `1234.567`, `1,234.567`). In OFX a single mark is always the decimal mark. With separate inflow and
-  outflow columns, a row fills exactly one; a dash or 0 leaves a column empty.
+  `CR` are errors; `S$`, `C$` and a currency in parentheses are not. A minus counts on either side and as
+  any dash, and parentheses are negative. Three places after a single mark are thousands (`3.456` is
+  3456), unless they cannot be (`0.125`, `1234.567`, `1,234.567`). OFX has no thousands mark, but some
+  banks write one: `1,000` follows the decimal mark of the file's other amounts and balances, and is an
+  error when they do not tell; `1.000` is then 1.00. With separate inflow and outflow columns, a row
+  fills exactly one; a dash or 0 leaves a column empty.
 - **Dates**: the order of a CSV's or QIF's dates is the one that reads the most rows of the whole file,
   and a month's name has to stand where the order has the month. When several orders fit and give
   different days, `dateFormatChoices` lists them, no row is read, and the person picks (**Date order**
