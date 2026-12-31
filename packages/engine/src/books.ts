@@ -2,11 +2,18 @@ import { BookNotFound, InvalidRequest, StorageError } from "@reeve/contract";
 import type { Book as BookValue, BookChange, BookCheck, BookInfo } from "@reeve/contract";
 import { Context, Duration, Effect, Layer, PubSub, Schedule, Stream, Schema } from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import type { OperationInput } from "./handler.ts";
 import { readSettings, writeSettings } from "./book.ts";
 import type { Book } from "./book.ts";
 import { backUpBeforeUpdate, backUpDaily, listBackups } from "./backups.ts";
+import {
+  createBookFile,
+  fileIdentity,
+  refuseEmptiedFile,
+  rememberWal,
+  setAsideWalOfReplacedBook,
+} from "./book-files.ts";
 import { inTransaction, openDatabase } from "./db/open.ts";
 import {
   backupsDir,
@@ -32,11 +39,6 @@ const slugify = (name: string) =>
     .replaceAll(/^-|-$/gu, "") || "book";
 
 const storage = (message: string) => (cause: unknown) => new StorageError({ message, cause });
-
-const fileIdentity = (file: string): string | null => {
-  const found = statSync(file, { bigint: true, throwIfNoEntry: false });
-  return found === undefined ? null : `${found.dev}:${found.ino}`;
-};
 
 interface OpenBook extends Book {
   readonly identity: string | null;
@@ -131,22 +133,41 @@ export class Books extends Context.Service<
           open.delete(id);
         };
 
+        const logSetAside = (id: string, aside: string | null) => {
+          if (aside !== null) {
+            runHere(
+              Effect.logWarning(
+                `The file of the book ${id} was replaced while reeve had it open. The journal of the old file is not part of the new one and is now ${aside}`,
+              ),
+            );
+          }
+        };
+
         const handle = (id: string, purpose: "existing" | "new" = "existing"): Book => {
           const file = bookFile(home, id);
           const found = fileIdentity(file);
           const known = open.get(id);
+          refuseEmptiedFile(file);
           if (known !== undefined && known.identity === found) {
             return known;
           }
           forget(id);
           const existed = found !== null;
-          if (!existed && purpose === "existing") {
-            throw new Error(`${file} is gone`);
+          if (!existed) {
+            if (purpose === "existing") {
+              throw new Error(`${file} is gone`);
+            }
+            logSetAside(id, createBookFile(file));
           }
+          logSetAside(id, setAsideWalOfReplacedBook(file));
+          const identity = found ?? fileIdentity(file);
           const { db, client } = openDatabase(file, () => {
             backUpBeforeUpdate(file, backupsDir(home, id));
           });
-          const book = { id, file, db, client, identity: found ?? fileIdentity(file) };
+          if (identity !== null) {
+            rememberWal(file, identity);
+          }
+          const book = { id, file, db, client, identity };
           if (existed) {
             runHere(backUp(book));
           }

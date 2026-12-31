@@ -51,6 +51,28 @@ describe("one damaged book among others", () => {
     }),
   );
 
+  it.effect("is told as damaged when its file was emptied, and is not started afresh", () =>
+    Effect.gen(function* isNotStartedAfresh() {
+      const opened = yield* reopen(s.home);
+      yield* opened.call("list_accounts", { book: "healthy" });
+      const file = s.path.join(s.home, "books", "healthy.sqlite");
+      yield* s.files.writeFileString(s.path.join(s.home, "books", "empty.sqlite"), "");
+      yield* s.files.truncate(file);
+      for (const running of [opened, yield* reopen(s.home)]) {
+        for (const id of ["empty", "healthy"]) {
+          const { ok, problems } = yield* running.call("check_book", { id });
+          expect({ ok, problems }).toEqual({
+            ok: false,
+            problems: [expect.stringContaining("is damaged: it is empty (0 bytes)")],
+          });
+          const failed = yield* running.fails("list_accounts", { book: id });
+          expect(failed.message).toContain("restore_book");
+        }
+      }
+      expect(yield* s.files.readFile(file)).toHaveLength(0);
+    }),
+  );
+
   it.effect("is not made the default book", () =>
     Effect.gen(function* isNotMadeTheDefault() {
       yield* s.call("set_default_book", { id: "healthy" });

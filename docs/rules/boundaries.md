@@ -71,7 +71,8 @@ SQLite file, as in Actual.
   integrity check on the copy and flushes it to disk. `export_book` writes the copy and its photos
   into a folder beside the target and moves them into place last, so a failure leaves the old
   backup. It refuses a path inside the home and a database with a journal beside it.
-  Deleting a book removes the file and its `-wal` and `-shm` siblings.
+  Deleting a book removes the file and its
+  `-wal`, `-shm` and `-opened` siblings.
 - reeve backs a book up by itself into `<home>/backups/<id>/` (`engine/src/backups.ts`): a `daily`
   copy on the first open of a day and hourly while the book stays open if 24 hours have passed, one
   for each of the latest 7 days kept, and a `before-update` copy before a migration, 5 kept. A copy equal to the latest is not
@@ -93,6 +94,15 @@ SQLite file, as in Actual.
 - `Books` keeps a book's connection and compares its file with the one on disk before each
   operation. When another process deleted or replaced the file, it closes that connection and opens
   the file that is there now, so no write lands in a deleted file.
+- SQLite replays a `-wal` into whatever file it lies beside. Opening a book writes the identity of
+  the file and its `-wal` to `<id>.sqlite-opened` (`engine/src/book-files.ts`). When that `-wal` is
+  still there and the file is another one, `Books` moves the `-wal` and `-shm` to
+  `*.replaced-<time>` and logs it. Any other `-wal` belongs to the book and stays. Never delete one.
+- To bring a backup back, use `restore_book`, which makes a new book. Never copy or move a file over
+  `books/<id>.sqlite`: a move is caught as above, but a copy into the same file (`cp`) cannot be
+  told from the book's own writes and corrupts it.
+- A new book is made under another name and linked into place, so a book file of 0 bytes is always a
+  damaged one. `Books` refuses it and never starts it afresh.
 - One book never stops another. `list_books` lists a book that cannot be opened with its `problem`,
   and the hourly schedule run and automatic bank sync handle each book on its own, log a failure
   and go on. A `StorageError` from opening a book says why in its message.
