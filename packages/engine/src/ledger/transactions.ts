@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import type { PostingInput, SplitInput, Transaction } from "@reeve/contract";
 import { dayToInt, intToDay, isBalanced } from "@reeve/contract/rules";
-import { InvalidRequest } from "@reeve/contract";
+import { InvalidRequest, NotFound } from "@reeve/contract";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { invalid, newId, notFound, systemAccount } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -243,6 +243,8 @@ export const getTransaction = (db: Db, id: string): Transaction => {
 
 const CHECKED_ONLY = "uncategorized";
 
+const isRefusal = Schema.is(Schema.Union([InvalidRequest, NotFound]));
+
 export const moneyLeftUndone = (
   db: Db,
   entry: EntryDraft,
@@ -262,7 +264,7 @@ export const moneyLeftUndone = (
     }
     return ruled;
   } catch (error) {
-    if (!Schema.is(InvalidRequest)(error)) {
+    if (!isRefusal(error)) {
       throw error;
     }
     return {

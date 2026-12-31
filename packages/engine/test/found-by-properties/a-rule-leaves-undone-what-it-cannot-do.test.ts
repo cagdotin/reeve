@@ -146,21 +146,33 @@ it.effect("keeps the rest of what the rule did", () =>
   }),
 );
 
-it.effect("keeps a transfer off the budget when moving it there would count its category", () =>
-  Effect.gen(function* keepsATransferOffTheBudget() {
-    const broker = (yield* s.call("create_account", { name: "Broker", onBudget: false })).id;
-    yield* s.call("create_transaction", { date: today(), account: checking, amount: -100 });
-    const ledger = yield* s.call("list_ledger_accounts");
-    const uncategorized = present(ledger.find((each) => each.system === "uncategorized")).id;
-    yield* ruleForEveryone({ field: "account", value: checking });
-    const made = yield* s.call("create_transaction", {
-      date: today(),
-      account: broker,
-      amount: -300,
-      notes: "x",
-      transferAccount: savings,
-      category: uncategorized,
-    });
-    expect(made.postings.map((each) => each.accountId)).toEqual([broker, savings]);
+it.effect.each(["Uncategorized", "deleted"])(
+  "keeps a transfer off the budget when moving it there would count a category that is %s",
+  (kind) =>
+    Effect.gen(function* keepsATransferOffTheBudget() {
+      const broker = (yield* s.call("create_account", { name: "Broker", onBudget: false })).id;
+      yield* s.call("create_transaction", { date: today(), account: checking, amount: -100 });
+      const ledger = yield* s.call("list_ledger_accounts");
+      const uncategorized = present(ledger.find((each) => each.system === "uncategorized")).id;
+      yield* s.call("delete_category", { id: food });
+      yield* ruleForEveryone({ field: "account", value: checking });
+      const made = yield* s.call("create_transaction", {
+        date: today(),
+        account: broker,
+        amount: -300,
+        notes: "x",
+        transferAccount: savings,
+        category: kind === "deleted" ? food : uncategorized,
+      });
+      expect(made.postings.map((each) => each.accountId)).toEqual([broker, savings]);
+    }),
+);
+
+it.effect("still refuses a missing category that was entered, whatever a rule does", () =>
+  Effect.gen(function* stillRefusesAMissingCategory() {
+    yield* s.call("delete_category", { id: food });
+    yield* ruleForEveryone({ field: "account", value: savings });
+    const entry = { date: today(), account: checking, amount: -300, notes: "x", category: food };
+    expect((yield* s.fails("create_transaction", entry))._tag).toBe("NotFound");
   }),
 );
