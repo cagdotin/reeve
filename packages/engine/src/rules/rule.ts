@@ -59,6 +59,13 @@ const lineIndexOf = (action: Action) => splitIndexOf(action) + 1;
 const splitAmountActions = (actions: readonly Action[], method: ActionOptions["method"]) =>
   actions.filter((action) => action.op === "set-split-amount" && action.options?.method === method);
 
+const execInCents = (action: Action, transaction: RuleTransaction) => {
+  action.exec(transaction);
+  if (Predicate.isNumber(transaction.amount)) {
+    transaction.amount = Math.round(transaction.amount);
+  }
+};
+
 const execSplitActions = (
   actions: readonly Action[],
   transaction: RuleTransaction,
@@ -88,7 +95,7 @@ const execSplitActions = (
     child.parent_account = transaction.account ?? "";
     child.balance = transaction.balance;
     child._balanceOfPrefetched = transaction._balanceOfPrefetched;
-    action.exec(child);
+    execInCents(action, child);
   }
   const afterFixed = remainder(list);
   for (const action of splitAmountActions(actions, "fixed-percent")) {
@@ -117,7 +124,7 @@ export const execActions = (
   const childActions = actions.filter((action) => splitIndexOf(action) !== 0);
   for (const action of actions) {
     if (splitIndexOf(action) === 0) {
-      action.exec(transaction);
+      execInCents(action, transaction);
     }
   }
   if (!childActions.some((action) => splitIndexOf(action) > 0) || transaction.is_child === true) {

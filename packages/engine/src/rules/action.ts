@@ -36,7 +36,15 @@ type Template = (context: RuleTransaction) => string;
 
 const validDate = (value: string): string | null => {
   const parsed = parseDate(value);
-  return dateFns.isValid(parsed) ? formatDate(parsed, "yyyy-MM-dd") : null;
+  const day = dateFns.isValid(parsed) ? formatDate(parsed, "yyyy-MM-dd") : null;
+  return day !== null && isCalendarDay(day) ? day : null;
+};
+
+const countable = (amount: number): number => {
+  if (!Number.isSafeInteger(Math.round(amount))) {
+    throw new RangeError(`${amount} is no amount`);
+  }
+  return amount;
 };
 
 const leadingNumber = (text: string): number =>
@@ -90,7 +98,7 @@ const targetOf = (op: ActionOp, field: string | null): ActionTarget => {
 const templatedValue = (type: FieldType | null, text: string): RuleValue => {
   if (type === "number") {
     const number = leadingNumber(text);
-    return Number.isNaN(number) ? 0 : number;
+    return Number.isNaN(number) ? 0 : countable(number);
   }
   if (type === "date") {
     return validDate(text) ?? "9999-12-31";
@@ -136,12 +144,17 @@ const plainValue = (field: string, type: FieldType | null, value: RuleValue): Ru
   }
 };
 
-const splitAmountValue = (value: RuleValue, options: ActionOptions | null | undefined) => {
+const MAX_SPLIT_LINE = 1000;
+
+const checkSplitLine = ({ splitIndex = 0 }: ActionOptions) => {
   assert(
-    options?.splitIndex === undefined || Number.isSafeInteger(options.splitIndex),
+    Number.isSafeInteger(splitIndex) && splitIndex <= MAX_SPLIT_LINE,
     "not-number",
-    `A split line is a whole number: ${options?.splitIndex}`,
+    `A split line is a whole number up to ${MAX_SPLIT_LINE}: ${splitIndex}`,
   );
+};
+
+const splitAmountValue = (value: RuleValue, options: ActionOptions | null | undefined) => {
   if (Predicate.isNullish(value)) {
     return value;
   }
@@ -151,7 +164,8 @@ const splitAmountValue = (value: RuleValue, options: ActionOptions | null | unde
     `A split amount must be a whole number: ${JSON.stringify(value)}`,
   );
   assert(
-    options?.method !== "fixed-percent" || Number.isFinite(Number(value)),
+    options?.method !== "fixed-percent" ||
+      Number.isFinite(Predicate.isString(value) ? Number(value) : value),
     "not-number",
     `A split percent must be a number: ${JSON.stringify(value)}`,
   );
@@ -176,6 +190,7 @@ export class Action {
 
   constructor(op: string, field: string | null, value: RuleValue, options?: ActionOptions | null) {
     assert(isActionOp(op), "internal", `Invalid action operation: ${op}`);
+    checkSplitLine(options ?? {});
     const target = targetOf(op, field);
     this.template = op === "set" ? compiledTemplate(options) : undefined;
     if (field === "account") {
@@ -195,6 +210,9 @@ export class Action {
     }
     if (this.op === "link-schedule") {
       return plainValue("schedule", "id", value);
+    }
+    if (this.op === "prepend-notes" || this.op === "append-notes") {
+      return plainValue("notes", "string", value);
     }
     return splitAmountValue(value, options);
   }
@@ -246,8 +264,7 @@ export class Action {
     } else if (this.template === undefined) {
       setField(object, field, this.value);
     } else {
-      const text = this.template({ ...object, today: currentDay() });
-      setField(object, field, templatedValue(this.type, text));
+      this.setFromTemplate(object, field, this.template);
     }
     if (field === "payee_name") {
       object.payee = "new";
@@ -256,7 +273,9 @@ export class Action {
 
   private setSplitAmount(object: RuleTransaction) {
     if (this.options?.method === "fixed-amount") {
-      setField(object, "amount", this.value);
+      if (Predicate.isNotNullish(this.value)) {
+        setField(object, "amount", this.value);
+      }
     } else if (this.options?.method === "formula") {
       const errors = errorsOf(object);
       const formula = this.options.formula ?? "";
@@ -273,11 +292,20 @@ export class Action {
             `Formula for split amount must produce a numeric value. Got: ${JSON.stringify(result)}`,
           );
         } else {
-          object.amount = amountToInteger(number);
+          object.amount = countable(amountToInteger(number));
         }
       } catch (error) {
         errors.push(`Error executing formula for split amount: ${errorMessage(error)}`);
       }
+    }
+  }
+
+  private setFromTemplate(object: RuleTransaction, field: string, template: Template) {
+    try {
+      const text = template({ ...object, today: currentDay() });
+      setField(object, field, templatedValue(this.type, text));
+    } catch (error) {
+      errorsOf(object).push(`Error rendering the template for "${field}": ${errorMessage(error)}`);
     }
   }
 
@@ -292,7 +320,7 @@ export class Action {
             `Formula for "${field}" must produce a numeric value. Got: ${JSON.stringify(result)}`,
           );
         } else {
-          object[field] = amountToInteger(number);
+          object[field] = countable(amountToInteger(number));
         }
       } else if (this.type === "date") {
         const day = validDate(String(result));

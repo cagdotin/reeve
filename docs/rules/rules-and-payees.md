@@ -168,12 +168,16 @@ stays stored as it was, and it can be deleted.
 - A rule says what is wrong in `unreadable`, with what is stored; its own conditions and actions are
   then empty. `list_rules` puts these last, `rule_activity` gives them apart, and the Rules page
   warns and offers to delete them. `runs` is true when reeve runs the rule but cannot show it.
-- A schedule says it in its own `unreadable`. With no date reeve can read it has no next date, and
+- What a rule computes must fit the ledger: a template's amount is rounded to a whole cent, and a
+  template or formula that breaks, or gives no day or no countable amount, leaves the field as it
+  was. A date that recurs is read by `readableDate` in rules and schedules alike.
+- A schedule says it in its own `unreadable`, and the Schedules page sets it apart and says why. With no date reeve can read it has no next date, and
   nothing posts it. `restore_book` names both kinds.
 - An action whose value cannot be written (a day that is no day, a fraction of a cent) is refused
   when a rule is saved, and makes a stored rule unreadable.
 
 Enforced by: `packages/engine/test/stored-never-fails.test.ts`,
+`packages/engine/test/rule-values.test.ts`,
 `packages/engine/test/rules-stored-shapes.test.ts`,
 `packages/engine/test/schedules-stored-shapes.test.ts`
 

@@ -50,6 +50,7 @@ import {
   scheduleFilterGroups,
   ScheduleSortKeySchema,
   sortSchedules,
+  unreadableText,
 } from "../schedules.ts";
 import { Dismissed } from "../services/Dismissed.ts";
 import { SaveDismissed } from "../services/SaveDismissed.ts";
@@ -200,7 +201,16 @@ const content = SchedulesPageDefinition.fragment(
     const candidates = newCandidates(found, schedules, dismissed ?? []);
     const hidden = found.filter((each) => dismissed?.includes(foundKey(each)) === true).length;
     const grouped = scope === "budgeted" || scope === "offbudget";
+    const unreadable = schedules.filter((row) => row.unreadable !== undefined);
     return h.div.class("contents").children(
+      unreadable.length === 0
+        ? null
+        : PageAlert(h, {
+            key: "unreadable",
+            variant: "warning",
+            title: `reeve cannot read all of ${unreadable.length} ${unreadable.length === 1 ? "schedule" : "schedules"}`,
+            description: `${unreadableText(unreadable)} Open one to set it again, or delete it. Your other schedules work as usual.`,
+          }),
       AttentionAlerts(h, {
         items: attentionItems(schedules, overview.today),
         isActive: ({ filters }) => sameFilters(model.filters, filters),

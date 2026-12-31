@@ -11,6 +11,7 @@ import type { App } from "../src/fixtures.ts";
 import { expectNothingCutOff } from "./looks.ts";
 import { present, inOrder } from "../src/steps.ts";
 import { Predicate } from "effect";
+import { DatabaseSync } from "node:sqlite";
 
 const monthsAgo = (months: number, day: number) =>
   `${addMonths(currentMonth(), -months)}-${String(day).padStart(2, "0")}`;
@@ -415,4 +416,25 @@ test("the page fits a phone with no sideways scroll", async ({ app }) => {
   await page.goto(`${app.url}/schedules`);
   await expectVisible(page.getByRole("button", { name: "Rent", exact: true }));
   await expectNothingCutOff(page);
+});
+
+test("a schedule reeve cannot read says why, instead of being due", async ({ app }) => {
+  const { page, run } = app;
+  const account = await seedAccount(run);
+  const rent = await run("create_schedule", {
+    name: "Rent",
+    account,
+    amount: -120_000,
+    date: today(),
+    frequency: "monthly",
+  });
+  const { file } = await run("get_book", {});
+  const client = new DatabaseSync(file);
+  client.prepare("UPDATE rules SET conditions = 'null' WHERE id = ?").run(rent.ruleId);
+  client.close();
+  await page.goto(`${app.url}/schedules`);
+  const alert = page.getByRole("status").filter({ hasText: "reeve cannot read all of 1 schedule" });
+  await expectVisible(alert.getByText("Rent: Its date cannot be read"));
+  await expectVisible(page.getByText("Cannot be read", { exact: true }));
+  await expectHidden(page.getByText("Due today", { exact: true }));
 });

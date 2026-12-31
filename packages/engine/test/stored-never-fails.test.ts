@@ -25,6 +25,15 @@ const payeeAndNull = (payee: string) => [{ op: "is", field: "payee", value: paye
 
 const plainly = JSON.stringify(seen);
 
+const onDate = (value: Schema.Json) => JSON.stringify([{ op: "isapprox", field: "date", value }]);
+
+const never = {
+  start: "2025-02-09",
+  frequency: "monthly",
+  interval: 12,
+  patterns: [{ type: "day", value: 31 }],
+};
+
 const oddRules: readonly (readonly [string, string, string])[] = [
   ["conditions that are not JSON", "{oops", plainly],
   ["actions that are not JSON", onX, ""],
@@ -42,6 +51,14 @@ const oddRules: readonly (readonly [string, string, string])[] = [
   ["a category that is no id", onX, sets("category", { a: 1 })],
   ["an account that is no id", onX, sets("account", { a: 1 })],
   ["half a split line", onX, line({ splitIndex: 1.5, method: "fixed-amount", value: 5 })],
+  ["a split line past any split", onX, line({ splitIndex: 1e9, method: "remainder" })],
+  ["notes to add that are no text", onX, '[{"op":"append-notes","value":{"a":1}}]'],
+  [
+    "a day of the month in quotes",
+    onDate({ ...never, patterns: [{ type: "day", value: "29" }] }),
+    plainly,
+  ],
+  ["a recurrence with no date at all", onDate(never), plainly],
   ["a split amount that is text", onX, line({ splitIndex: 1, method: "fixed-amount", value: "a" })],
   [
     "a split percent that is text",
@@ -206,6 +223,11 @@ const twoSchedules = Effect.gen(function* twoSchedules() {
   return { ...made, healthy, odd, change, posted };
 });
 
+const oddAmounts: readonly (readonly [string, string])[] = [
+  ["a fractional amount", "-15.5"],
+  ["a range with a fraction", '{"num1":-1.5,"num2":-3}'],
+];
+
 const oddParts: readonly (readonly [string, string, (made: World) => string])[] = [
   ["an account that is a category", '"account","value":"', ({ category }) => category],
   ["an account the book does not have", '"account","value":"', () => "gone"],
@@ -252,6 +274,17 @@ describe("one stored schedule reeve cannot read", () => {
       expect(yield* posted(healthy.id)).toEqual([-5000]);
       expect(yield* posted(odd.id)).toEqual([]);
       expect((yield* s.call("get_schedule", { id: odd.id })).unreadable).toContain("account");
+    }),
+  );
+
+  it.effect.each(oddAmounts)("with %s says why it is not posted", ([, amount]) =>
+    Effect.gen(function* saysWhy() {
+      const { s, healthy, odd, change, posted } = yield* twoSchedules;
+      change("-1500", amount);
+      yield* s.call("run_schedules");
+      expect(yield* posted(healthy.id)).toEqual([-5000]);
+      expect(yield* posted(odd.id)).toEqual([]);
+      expect((yield* s.call("get_schedule", { id: odd.id })).unreadable).toContain("amount");
     }),
   );
 

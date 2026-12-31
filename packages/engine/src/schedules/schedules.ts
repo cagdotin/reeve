@@ -121,7 +121,7 @@ const entryIsKnown = (
 
 const problemOf = (
   row: ScheduleRow,
-  read: Pick<LoadedSchedule, "accountId" | "categoryId" | "date" | "nextDate"> & {
+  read: Pick<LoadedSchedule, "accountId" | "categoryId" | "date" | "nextDate" | "entryKnown"> & {
     readonly rule: RuleRow | undefined;
   },
   named: { readonly account: StoredCondition | null; readonly category: StoredAction | undefined },
@@ -142,7 +142,10 @@ const problemOf = (
     return "It names a category the book does not have";
   }
   const problem = ruleProblem(read.rule);
-  return problem === null ? null : `Its rule cannot be read: ${problem}`;
+  if (problem !== null) {
+    return `Its rule cannot be read: ${problem}`;
+  }
+  return read.entryKnown ? null : "Its amount cannot be read, so it cannot be posted";
 };
 
 const storedDay = (stored: number | null) => {
@@ -160,7 +163,8 @@ export const loadSchedule = (db: Db, row: ScheduleRow): LoadedSchedule => {
   const category = findAccount(db, textIn(setAction(actions, "category")));
   const accountId = isBalance(account) ? account.id : null;
   const categoryId = category !== undefined && isCategory(category) ? category.id : null;
-  const named = { rule, date, nextDate, accountId, categoryId };
+  const entryKnown = rule !== undefined && entryIsKnown(rule, conds.amount, actions);
+  const read = { rule, date, nextDate, accountId, categoryId, entryKnown };
   return {
     row,
     nextDate,
@@ -173,8 +177,8 @@ export const loadSchedule = (db: Db, row: ScheduleRow): LoadedSchedule => {
     dateOp: conds.date?.op === "is" ? "is" : "isapprox",
     categoryId,
     notes: textIn(setAction(actions, "notes")),
-    entryKnown: rule !== undefined && entryIsKnown(rule, conds.amount, actions),
-    problem: problemOf(row, named, {
+    entryKnown,
+    problem: problemOf(row, read, {
       account: conds.account,
       category: setAction(actions, "category"),
     }),

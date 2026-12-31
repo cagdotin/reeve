@@ -20,6 +20,7 @@ import {
   ScheduleSortKeySchema,
   sortSchedules,
   timesPerYear,
+  unreadableText,
 } from "./schedules.ts";
 import type { ScheduleSort, ScheduleSortKey } from "./schedules.ts";
 
@@ -124,6 +125,15 @@ describe("the table's order", () => {
       scheduleActivity("c", { status: "due" }),
     ]);
     expect(groups.map((group) => group.label)).toEqual(["Missed", "Due today", "Paid"]);
+  });
+
+  it("sets apart what cannot be read, and says why", () => {
+    const rows = [
+      scheduleActivity("a", { status: "due" }),
+      scheduleActivity("b", { status: "due", unreadable: "Its date cannot be read" }),
+    ];
+    expect(groupByUrgency(rows).map(({ label }) => label)).toEqual(["Cannot be read", "Due today"]);
+    expect(unreadableText(rows)).toBe("b: Its date cannot be read.");
   });
 
   it("sorts on a header, with nothing to show last in either direction", () => {
