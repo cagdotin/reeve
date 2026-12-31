@@ -56,7 +56,6 @@ describe("the leftover form", () => {
 
   it("is incomplete until a send has a category and a pool a name", () => {
     const form = leftoverForm([]);
-
     expect(leftoverRules(withChoice(form, "send"))).toBeNull();
     expect(leftoverRules(withChoice(form, "pool-give"))).toBeNull();
     expect(leftoverRules(withNewPool(form, "a"))).toBeNull();
@@ -66,7 +65,6 @@ describe("the leftover form", () => {
   it("changes and removes one pool rule by its key", () => {
     const form = withNewPool(withNewPool(leftoverForm([]), "a"), "b");
     const named = withPool(withPool(form, "a", { pool: " Bills " }), "b", { kind: "pool-cover" });
-
     expect(leftoverRules(withoutPool(named, "b"))).toStrictEqual([
       { kind: "pool-receive", pool: "Bills", weight: 1 },
     ]);
@@ -107,9 +105,7 @@ describe("a new target", () => {
       full: false,
       adjustment: null,
     };
-
     const goal: Target = { type: "goal", amount: 100 };
-
     expect(checkDraft([lost], context, "2026-07").problems[0]).toContain("Gone");
     expect(checkDraft([goal, goal], context, "2026-07")).toMatchObject({
       isValid: false,
@@ -120,12 +116,9 @@ describe("a new target", () => {
 
 describe("changing a target", () => {
   const cap = { amount: 100, period: "monthly", start: null, hold: true } as const;
-
   const monthly = { type: "simple", priority: 2, monthly: 500, cap } as const;
-
   it("is monthly only at one month apart, and keeps the rest", () => {
     const weekly = withCadence(monthly, { unit: "week", every: 2 }, "2026-07-01");
-
     expect(weekly).toStrictEqual({
       type: "periodic",
       priority: 2,
@@ -141,14 +134,12 @@ describe("changing a target", () => {
 
   it("starts the weeks of a weekly cap, and forgets them otherwise", () => {
     const weekly = withCapPeriod(cap, "weekly", "2026-07-01");
-
     expect(weekly.start).toBe("2026-07-01");
     expect(withCapPeriod(weekly, "daily", "2026-07-01").start).toBeNull();
   });
 
   it("adds or takes a size in its unit", () => {
     const none = adjustmentForm(null);
-
     expect(withDirection(none, "up")).toStrictEqual({ by: 10, unit: "percent" });
     expect(withDirection(adjustmentForm({ by: 5, unit: "fixed" }), "down")).toStrictEqual({
       by: -5,
@@ -164,7 +155,6 @@ describe("changing a target", () => {
 
   it("keeps the months between an average and a copy", () => {
     const average = { type: "average", priority: 1, months: 6, adjustment: null } as const;
-
     expect(withHistory(average, "copy")).toStrictEqual({ type: "copy", priority: 1, monthsAgo: 6 });
   });
 });
@@ -177,7 +167,6 @@ describe("a number field", () => {
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 10_000_000 }), (cents) => {
         const text = showField(book, "money", cents);
-
         expect(readField(book, { kind: "money", min: 1 }, text)).toBe(cents);
       }),
     );
@@ -205,11 +194,9 @@ describe("a category's targets", () => {
     lines: [],
     unreadable: [],
   } as const;
-
   it("show one mark per kind, then the leftovers", () => {
     expect(marksOf(own)).toStrictEqual(["fixed", "goal", "leftovers"]);
   });
-
   it("count only when there are any", () => {
     expect(targetsOf([own], "food")).toBe(own);
     expect(targetsOf([{ ...own, targets: [], leftovers: [] }], "food")).toBeNull();
@@ -234,7 +221,6 @@ describe("what targets report", () => {
 
   it("counts what was budgeted, and warns with each reason", () => {
     const month = "2026-07";
-
     expect(
       appliedToast({ month, message: "templates-applied", applied: 1, errors: [] }),
     ).toStrictEqual({

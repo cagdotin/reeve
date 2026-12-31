@@ -45,11 +45,9 @@ describe("resolveDocLink", () => {
       hash: undefined,
     });
   });
-
   it("keeps a heading link in the page", () => {
     expect(resolveDocLink("README.md", "#layout")).toEqual({ kind: "anchor", hash: "layout" });
   });
-
   it("sends web addresses outside the app", () => {
     expect(resolveDocLink("README.md", "https://example.com/a.md")).toEqual({
       kind: "external",

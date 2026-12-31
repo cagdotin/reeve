@@ -72,7 +72,6 @@ const LOG_LINES = 20;
 const isRunning = (pid: number) => {
   try {
     process.kill(pid, 0);
-
     return true;
   } catch (error) {
     return Predicate.hasProperty(error, "code") && error.code === "EPERM";
@@ -116,16 +115,12 @@ const exitOf = (child: ChildProcess) =>
   Effect.callback((resume: (exited: Effect.Effect<void>) => void) => {
     if (hasExited(child)) {
       resume(Effect.void);
-
       return Effect.void;
     }
-
     const exited = () => {
       resume(Effect.void);
     };
-
     child.once("exit", exited);
-
     return Effect.sync(() => {
       child.off("exit", exited);
     });
@@ -135,14 +130,11 @@ const terminate = Effect.fnUntraced(function* terminate(child: ChildProcess) {
   if (hasExited(child)) {
     return;
   }
-
   child.kill("SIGTERM");
-
   const forceful = yield* Effect.sleep(STOP_TIMEOUT).pipe(
     Effect.andThen(Effect.sync(() => child.kill("SIGKILL"))),
     Effect.forkDetach,
   );
-
   yield* exitOf(child);
   yield* Fiber.interrupt(forceful);
 });
@@ -170,10 +162,8 @@ const listeningUrl = (child: ChildProcess) =>
           : new SpawnFailed({ reason: message.message, inUse: message.failed === "EADDRINUSE" }),
       );
     };
-
     child.once("exit", exited);
     child.once("message", told);
-
     return Effect.sync(() => {
       child.off("exit", exited);
       child.off("message", told);
@@ -197,7 +187,6 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
 ) {
   let { port } = options;
   const log: string[] = [];
-
   const remember = (chunk: Buffer) => {
     log.push(...chunk.toString().trimEnd().split("\n"));
     log.splice(0, Math.max(0, log.length - LOG_LINES));
@@ -214,7 +203,6 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
-
     child.stdout?.on("data", (chunk: Buffer) => {
       process.stdout.write(chunk);
     });
@@ -222,7 +210,6 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
       process.stderr.write(chunk);
       remember(chunk);
     });
-
     return child;
   };
 
@@ -231,20 +218,16 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
       Effect.sync(() => start(listenOn)),
       terminate,
     );
-
     const url = yield* listeningUrl(child);
     port = Number(new URL(url).port);
-
     return { kind: "child", url, child } satisfies Server;
   });
 
   const connect = Effect.gen(function* connect() {
     const found = yield* locate(options.home);
-
     if (Option.isSome(found)) {
       return found.value;
     }
-
     return yield* spawnChild(port).pipe(
       Effect.catchIf(
         (error) => error.inUse,
@@ -295,33 +278,25 @@ export const runBackend = Effect.fn("Desktop.runBackend")(function* runBackend(
   const serveOnce = Effect.fnUntraced(function* serveOnce(failures: number) {
     const started = yield* Clock.currentTimeMillis;
     const connected = yield* Effect.result(connect);
-
     if (Result.isFailure(connected)) {
       const { failure } = connected;
-
       return yield* isNoServer(failure)
         ? askToRetry({ title: failure.title, detail: failure.detail })
         : retryLater(failures + 1, failure.message);
     }
-
     const server = connected.success;
     yield* options.onServer(server.url);
     yield* lost(server);
-
     if (server.kind === "attached") {
       return Option.some(failures);
     }
-
     const finished = yield* Clock.currentTimeMillis;
-
     return yield* retryLater(
       finished - started >= HEALTHY_MS ? 1 : failures + 1,
       `stopped ${RESTARTS} times in a row`,
     );
   }, Effect.scoped);
-
   let failures: Option.Option<number> = Option.some(NO_FAILURES);
-
   while (Option.isSome(failures)) {
     failures = yield* serveOnce(failures.value);
   }

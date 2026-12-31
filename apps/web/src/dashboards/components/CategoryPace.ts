@@ -29,7 +29,6 @@ const toneOf = ({ over, percent }: Pace) => {
   if (percent === null) {
     return "text-muted-foreground";
   }
-
   return over ? TONES.negative : TONES.positive;
 };
 
@@ -40,7 +39,6 @@ const figureIn = ({ groups, months }: BudgetView, id: string) => {
   const group = groups.find(({ categories }) => categories.some((each) => each.id === id));
   const category = group?.categories.find((each) => each.id === id);
   const month = months[0]?.month;
-
   return group === undefined || category === undefined || month === undefined
     ? undefined
     : categoryFigure(group, category, month);
@@ -65,7 +63,6 @@ export const CategoryPace = Html.component({
     ClickedCategory: ($, { id }) => {
       const view = AsyncResult.getOrElse($.queries.budget, () => null);
       const figure = view === null ? undefined : figureIn(view, id);
-
       return figure === undefined
         ? $.model
         : $.send(Pane, budgetPane.open(BudgetRequestSchema.Listing({ figure })));
@@ -73,7 +70,6 @@ export const CategoryPace = Html.component({
   },
   view: (h) => {
     const limit = h.props.limit ?? DEFAULT_LIMIT;
-
     return WidgetResult(h, {
       result: h.queries.budget,
       target: null,

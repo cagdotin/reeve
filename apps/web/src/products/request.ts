@@ -26,6 +26,5 @@ export type ProductRequest = typeof ProductRequestSchema.Type;
 
 export const countOf = (products: readonly ProductRef[]) => {
   const [first] = products;
-
   return products.length === 1 && first !== undefined ? first.name : `${products.length} products`;
 };

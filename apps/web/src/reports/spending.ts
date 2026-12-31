@@ -47,7 +47,6 @@ export const spendingFigures = (report: SpendingReport, mode: SpendingMode): Spe
   const reached = spendingDays(report, mode)[comparisonDay(report) - 1];
   const compare = reached?.compare ?? 0;
   const other = reached?.other ?? 0;
-
   return { compare, other, difference: compare - other };
 };
 
@@ -67,6 +66,5 @@ export const averageKey = (range: AverageRange | undefined): string => {
   if (range === undefined) {
     return "3";
   }
-
   return range.mode === "last-n-months" ? String(range.months) : range.mode;
 };

@@ -14,18 +14,14 @@ import { present, inOrder } from "../src/steps.ts";
 
 const seed = async (run: App["run"]) => {
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
-
   const savings = await run("create_account", {
     name: "Savings",
     balance: 50_000,
     onBudget: false,
   });
-
   const date = today();
-
   const spend = (account: string, payee: string) =>
     run("create_transaction", { account, date, amount: -1000, payee });
-
   await spend(checking.id, "Grocer");
   await spend(savings.id, "Grocer");
   await spend(checking.id, "Grocer Inc");
@@ -34,17 +30,13 @@ const seed = async (run: App["run"]) => {
   await run("create_payee", { name: "Nobody Yet" });
   const payees = await run("list_payees", {});
   const payee = (name: string) => present(payees.find((each) => each.name === name)).id;
-
   const schedule = (name: string, account?: string) => {
     const fields = { name, amount: -500, amountOp: "is", date } as const;
-
     return run("create_schedule", account === undefined ? fields : { ...fields, account });
   };
-
   await schedule("Rent", checking.id);
   await schedule("Fund fee", savings.id);
   await schedule("Someday");
-
   const rule = (
     notes: string,
     conditionsOp: "and" | "or",
@@ -56,7 +48,6 @@ const seed = async (run: App["run"]) => {
       actions: [{ op: "set", field: "notes", value: notes }],
       recategorize: false,
     });
-
   await rule("grocer anywhere", "and", [{ field: "payee", op: "is", value: payee("Grocer") }]);
   await rule("savings or broker", "or", [
     { field: "account", op: "is", value: savings.id },
@@ -66,7 +57,6 @@ const seed = async (run: App["run"]) => {
     { field: "account", op: "is", value: savings.id },
     { field: "payee", op: "is", value: payee("Broker") },
   ]);
-
   return { checking, savings };
 };
 
@@ -84,13 +74,11 @@ test("under all accounts the pages add no scope note, and the menu names what it
 }) => {
   const { page, run } = app;
   await seed(run);
-
   await inOrder(["/payees", "/rules", "/schedules"], async (path) => {
     await page.goto(`${app.url}${path}`);
     await expectVisible(page.getByRole("button", { name: "Accounts shown: All accounts" }));
     await expectCount(note(page), 0);
   });
-
   await page.getByRole("button", { name: /^Accounts shown: /u }).click();
   await expectVisible(page.getByText("Accounts shown", { exact: true }));
 });
@@ -105,7 +93,6 @@ test("payees under one account say a payee is shared, and editing counts the who
   await expectVisible(note(page).getByText(/changes it everywhere/u));
   await expectHidden(page.getByRole("button", { name: "Broker", exact: true }));
   await expectHidden(page.getByRole("button", { name: "Nobody Yet", exact: true }));
-
   await page.getByRole("button", { name: "Grocer", exact: true }).click();
   await expectVisible(
     panel(page).getByText(
@@ -118,7 +105,6 @@ test("payees under one account say a payee is shared, and editing counts the who
   );
   await panel(page).getByRole("button", { name: "Cancel" }).click();
   await expectHidden(panel(page));
-
   await page.getByRole("checkbox", { name: "Select Grocer", exact: true }).click();
   await page.getByRole("checkbox", { name: "Select Grocer Inc", exact: true }).click();
   await page.getByRole("button", { name: "Merge…" }).click();
@@ -127,13 +113,11 @@ test("payees under one account say a payee is shared, and editing counts the who
   await merge.getByRole("radio", { name: /Grocer Inc/u }).click();
   await expectVisible(merge.getByText(/^2 transactions on every account, and any rules/u));
   await merge.getByRole("button", { name: "Cancel" }).click();
-
   await page.getByRole("checkbox", { name: "Select Grocer", exact: true }).click();
   await page.getByRole("button", { name: "Delete…" }).click();
   const remove = page.getByRole("dialog", { name: "Delete Grocer?" });
   await expectVisible(remove.getByText(/^2 transactions on every account will have no payee\./u));
   await remove.getByRole("button", { name: "Cancel" }).click();
-
   await choose(page, "All accounts");
   await page.getByRole("combobox", { name: "Date range" }).click();
   await page.getByRole("option", { name: "All time" }).click();
@@ -150,23 +134,19 @@ test("rules under one account mark every-account rules, an or with an account co
   await expectVisible(
     note(page).getByText(/^Rules that can act on Checking, by their account conditions\./u),
   );
-
   const row = (notes: string) =>
     page.getByRole("main").locator("[data-quiet]").filter({ hasText: notes });
-
   await expectVisible(row("grocer anywhere").getByLabel("Applies to every account"));
   await expectVisible(page.getByText("2 rules for every account have matched nothing here."));
   await page.getByRole("button", { name: "Show them" }).click();
   await expectVisible(row("savings or broker").getByLabel("Applies to every account"));
   await expectCount(page.getByRole("main").getByText("broker on savings"), 0);
-
   await page.getByRole("button", { name: /grocer anywhere/u }).click();
   await expectVisible(panel(page).getByText("Applies to every account.", { exact: true }));
   await expectVisible(panel(page).getByText("2 existing transactions match."));
   await expectVisible(panel(page).getByText("1 of them on Checking."));
   await panel(page).getByRole("button", { name: "Cancel" }).click();
   await expectHidden(panel(page));
-
   await page.getByRole("button", { name: /savings or broker/u }).click();
   await expectVisible(
     panel(page).getByText(
@@ -174,7 +154,6 @@ test("rules under one account mark every-account rules, an or with an account co
     ),
   );
   await panel(page).getByRole("button", { name: "Cancel" }).click();
-
   await choose(page, "All accounts");
   await page.getByRole("button", { name: /broker on savings/u }).click();
   await expectVisible(panel(page).getByText("Applies only where account is Savings."));
@@ -204,11 +183,9 @@ test("changing the accounts shown never rewrites a rule's conditions, and asks f
   await page.getByRole("button", { name: "New rule" }).click();
   const reach = panel(page).getByText("Applies only where account is Checking.");
   await expectVisible(reach);
-
   await choose(page, "Savings");
   await expectEventually(() => new URL(page.url()).searchParams.get("account"), savings.id);
   await expectVisible(reach);
-
   await panel(page).getByRole("button", { name: "Pre", exact: true }).click();
   await choose(page, "All off-budget accounts");
   const ask = page.getByRole("alertdialog", { name: "Save your changes?" });
@@ -216,7 +193,6 @@ test("changing the accounts shown never rewrites a rule's conditions, and asks f
   await expectHidden(ask);
   await expectEventually(() => new URL(page.url()).searchParams.get("account"), savings.id);
   await expectVisible(reach);
-
   await choose(page, "All off-budget accounts");
   await ask.getByRole("button", { name: "Discard changes" }).click();
   await expectEventually(() => new URL(page.url()).searchParams.get("account"), "offbudget");

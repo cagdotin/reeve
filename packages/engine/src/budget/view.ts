@@ -38,7 +38,6 @@ interface Amounts {
 
 const keyed = (rows: readonly { month: number; id: string; amount: number }[]): Amounts => {
   const map = new Map(rows.map((row) => [`${row.month}:${row.id}`, row.amount]));
-
   return { get: (month, id) => map.get(`${monthToInt(month)}:${id}`) ?? 0 };
 };
 
@@ -72,9 +71,7 @@ const otherIncomeOf = (book: Book): ((month: string) => number) => {
        GROUP BY month`,
     ),
   );
-
   const map = new Map(rows.map((row) => [row.month, row.amount]));
-
   return (month) => map.get(monthToInt(month)) ?? 0;
 };
 
@@ -92,7 +89,6 @@ export const carryoverFrom = (
 
   return (month: string, category: string): boolean => {
     const at = monthToInt(month);
-
     return byCategory.get(category)?.findLast((row) => row.month <= at)?.carryover ?? false;
   };
 };
@@ -104,7 +100,6 @@ export const rangeOf = (book: Book, type: BudgetType) => {
   const first = EdgeMonth.one(
     book.client.prepare("SELECT min(date) / 100 AS month FROM transactions"),
   );
-
   const allocated = EdgeMonth.one(
     book.client.prepare(
       `SELECT max(b.month) AS month FROM budgets b JOIN accounts c ON c.id = b.category_id
@@ -112,9 +107,7 @@ export const rangeOf = (book: Book, type: BudgetType) => {
     ),
     type,
   );
-
   const now = currentMonth();
-
   return budgetRange(
     first.month === null ? now : intToMonth(first.month),
     now,
@@ -137,14 +130,11 @@ export const computeMonths = (book: Book, until?: string): Computed => {
   const range = rangeOf(book, type);
   const last = until !== undefined && until > range.end ? until : range.end;
   const rows = budgetRows(book, type);
-
   const budgeted = keyed(
     rows.map((row) => ({ month: row.month, id: row.categoryId, amount: row.amount })),
   );
-
   const carry = carryoverFrom(rows);
   const goals = new Map(rows.map((row) => [`${row.month}:${row.categoryId}`, row]));
-
   const holds = new Map(
     book.db
       .select()
@@ -153,10 +143,8 @@ export const computeMonths = (book: Book, until?: string): Computed => {
       .all()
       .map((row) => [row.month, row.hold]),
   );
-
   const activity = activityOf(book);
   const groups = listCategories(book);
-
   const results = computeBudget({
     type,
     months: monthRange(range.start, last),
@@ -181,7 +169,6 @@ export const computeMonths = (book: Book, until?: string): Computed => {
     months: new Map(results.map((result) => [result.month, result])),
     goals: (month, id) => {
       const row = goals.get(`${monthToInt(month)}:${id}`);
-
       return { goal: row?.goal ?? null, longGoal: row?.longGoal ?? null };
     },
   };
@@ -201,7 +188,6 @@ export const getBudget = (
   const notes = notesOf(book.db);
   const groups = listCategories(book);
   const tree = groups.flatMap((group) => group.categories);
-
   const uncategorized = Uncategorized.one(
     book.client.prepare(
       `SELECT count(DISTINCT p.transaction_id) AS count, coalesce(sum(p.amount), 0) AS amount
@@ -217,14 +203,11 @@ export const getBudget = (
     months: months.map((month): BudgetMonth => {
       const result = computed.months.get(month);
       const note = notes.get(`budget-${month}`) ?? null;
-
       if (result === undefined) {
         return emptyMonth(groups, computed.type, month, note);
       }
-
       const own = new Map(result.categories.map((row) => [row.id, row]));
       const totals = rollUpCategories(tree, (id) => own.get(id));
-
       return {
         month,
         note,

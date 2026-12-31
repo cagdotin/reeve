@@ -664,7 +664,6 @@ const isUnionOfSchemas = (
 
 const httpApiStatusOf = (schema: Schema.Top) => {
   const status = SchemaAST.resolve(schema.ast)?.httpApiStatus;
-
   return Predicate.isNumber(status) ? { httpApiStatus: status } : {};
 };
 
@@ -672,28 +671,21 @@ const wireCodecOf = (error: Schema.Top): Schema.Top => {
   if (!isTaggedErrorClass(error)) {
     throw new TypeError("wireError takes a Schema.TaggedError class");
   }
-
   const { fields } = error;
-
   const encoded = Object.fromEntries(
     Object.entries(fields).map(([key, field]) => [key, Schema.toEncoded(field)]),
   );
-
   const ownMessage = "message" in fields;
-
   const withMessage = SchemaTransformation.transform<Schema.JsonObject, Schema.JsonObject>({
     decode: (wire) => {
       if (ownMessage) {
         return wire;
       }
-
       const { message: _derived, ...values } = wire;
-
       return values;
     },
     encode: (values) => {
       const { _tag: _omitted, ...fieldValues } = values;
-
       return Object.fromEntries([
         ...Object.entries(values),
         ["message", new error(fieldValues).message],

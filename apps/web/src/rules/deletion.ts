@@ -9,7 +9,6 @@ interface RuleDeletion {
 
 const consequenceOf = (free: number, kept: number) => {
   const one = free === 1;
-
   const losing =
     free === 0
       ? []
@@ -23,7 +22,6 @@ const consequenceOf = (free: number, kept: number) => {
       : [
           `${kept} ${kept === 1 ? "belongs" : "belong"} to a schedule and ${kept === 1 ? "stays" : "stay"}: deleting the schedule deletes its rule.`,
         ];
-
   return [...losing, ...staying].join(" ");
 };
 
@@ -31,14 +29,12 @@ const titleOf = (free: number) => {
   if (free === 0) {
     return "These rules stay";
   }
-
   return free === 1 ? "Delete this rule?" : `Delete ${free} rules?`;
 };
 
 export const deletionOf = (rules: readonly RuleActivity[]): RuleDeletion => {
   const free = rules.filter(({ schedule }) => schedule === null);
   const [first] = free;
-
   return {
     title: titleOf(free.length),
     ids: free.map(({ id }) => id),

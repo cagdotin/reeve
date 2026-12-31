@@ -32,7 +32,6 @@ const DocsPageDefinition = Html.component({
 const shownDocument = DocsPageDefinition.fragment((h, { file, title }: DocEntry) => {
   const wide = file === "brand/README.md";
   const document = documentOf(file);
-
   return h.div
     .key(file)
     .class("flex min-w-0 flex-col")
@@ -63,7 +62,6 @@ const DocsPageNoDeps = DocsPageDefinition.make({
   view: (h) => {
     const path = pathOf(h.props.route).replace(/\/$/u, "");
     const shown = DOCS.find((doc) => doc.path === path);
-
     return Page(h, {
       title: shown?.title ?? MISSING,
       width: "window",

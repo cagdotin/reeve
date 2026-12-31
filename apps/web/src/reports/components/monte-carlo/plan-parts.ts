@@ -86,7 +86,6 @@ export const AgeRange = <M>(
   },
 ) => {
   const { from, id, label, onCommit, to } = options;
-
   return h.span.class("flex items-center gap-1").children(
     AgeInput(h, {
       key: `${id}:from`,
@@ -117,7 +116,6 @@ export const NameInput = <M>(
   },
 ) => {
   const { key, onCommit, ...props } = options;
-
   return NameField(h, { key, props, onEmit: { Committed: ({ name }) => onCommit(name) } });
 };
 
@@ -132,7 +130,6 @@ export const MoneyInput = <M>(
   },
 ) => {
   const { key, onCommit, ...props } = options;
-
   return AmountInput(h, {
     key,
     props: { ...props, class: "h-8 w-32 border-input bg-background" },

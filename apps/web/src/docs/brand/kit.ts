@@ -22,18 +22,15 @@ export const tileColor = (path: string) => {
   if (/(?:parchment|logo-dark|social-card)/u.test(path)) {
     return FOREST;
   }
-
   return path.includes("icon-") ? "#E0DECF" : PARCHMENT;
 };
 
 export const sharperFile = (path: string): string | null => {
   const small = /^(?<stem>.*-)(?<size>16|32|64)\.png$/u.exec(path)?.groups;
-
   return small === undefined ? null : `${small.stem}${Number(small.size) * 2}.png`;
 };
 
 export const sharperPreview = (path: string) => {
   const sharper = sharperFile(path);
-
   return sharper === null ? undefined : `${assetUrl(path)} 1x, ${assetUrl(sharper)} 2x`;
 };

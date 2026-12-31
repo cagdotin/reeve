@@ -30,7 +30,6 @@ const renderers = {
   list_categories: (groups) =>
     groups.flatMap((group) => {
       const levels = categoryLevels(group.categories);
-
       return [
         `${group.name}${group.isIncome ? " (income)" : ""}${group.hidden ? " (hidden)" : ""}  ${group.id}`,
         ...group.categories.map(
@@ -44,7 +43,6 @@ const renderers = {
   list_transactions: ({ rows, total }) => [
     ...rows.map((row) => {
       const other = counterpartText(row.counterpart);
-
       return `${row.date}  ${(row.payee ?? "").padEnd(24).slice(0, 24)}  ${other.padEnd(22).slice(0, 22)} ${money(row.amount)}${row.balance === null ? "" : money(row.balance)}  ${row.cleared ? "c" : " "}  ${row.transactionId}`;
     }),
     `${rows.length} of ${total}`,
@@ -53,7 +51,6 @@ const renderers = {
     view.months.flatMap((month) => {
       const byId = new Map(month.categories.map((category) => [category.id, category]));
       const { summary } = month;
-
       return [
         `${month.month}  ${
           summary.type === "envelope"
@@ -64,20 +61,16 @@ const renderers = {
         ...view.groups.flatMap((group) => {
           const levels = categoryLevels(group.categories);
           const parents = new Set(group.categories.map((category) => category.parentId));
-
           return [
             group.name,
             ...group.categories.flatMap((category) => {
               const row = byId.get(category.id);
-
               if (row === undefined) {
                 return [];
               }
-
               const pad = indent(levels.get(category.id));
               const name = `${pad}${category.name}`.padEnd(28).slice(0, 28);
               const { total } = row;
-
               return [
                 `  ${name} ${money(row.budgeted)}${money(row.spent)}${money(row.balance)}${row.carryover ? " →" : ""}`,
                 ...(parents.has(category.id)

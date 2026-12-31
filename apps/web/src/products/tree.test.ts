@@ -9,7 +9,6 @@ describe("withKinds", () => {
       { id: "c", parentId: "b" },
       { id: "d", parentId: null },
     ];
-
     expect([...withKinds(list, "a")]).toEqual(["a", "b", "c"]);
     expect([...withKinds(list, "d")]).toEqual(["d"]);
   });
@@ -30,7 +29,6 @@ describe("parentsOf", () => {
       { id: "b", parentId: "a" },
       { id: "c", parentId: "b" },
     ];
-
     expect([...parentsOf(list, "b")]).toEqual(["a", "c", "b"]);
     expect([...parentsOf(list, "x")]).toEqual([]);
   });

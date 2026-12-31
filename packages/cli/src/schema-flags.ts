@@ -65,51 +65,40 @@ const choice = (values: readonly SchemaAST.AST[]): ValueKind | undefined =>
 
 const kindOf = (values: readonly SchemaAST.AST[]): ValueKind | undefined => {
   const [value, ...others] = values;
-
   if (value === undefined) {
     return undefined;
   }
-
   if (others.length > 0) {
     return choice(values);
   }
-
   if (SchemaAST.isString(value)) {
     return TextKind.make({});
   }
-
   if (SchemaAST.isNumber(value)) {
     return NumberKind.make({});
   }
-
   if (SchemaAST.isBoolean(value)) {
     return BooleanKind.make({});
   }
-
   if (SchemaAST.isUnion(value)) {
     return choice(value.types);
   }
-
   if (isStringLiteral(value)) {
     return choice([value]);
   }
-
   const isStringArray =
     SchemaAST.isArrays(value) &&
     value.elements.length === 0 &&
     value.rest.length === 1 &&
     value.rest.every((item) => SchemaAST.isString(item) || isChoice(kindOf([item])));
-
   return isStringArray ? ListKind.make({}) : undefined;
 };
 
 const valueKind = (key: string, values: readonly SchemaAST.AST[]): ValueKind => {
   const kind = kindOf(values);
-
   if (kind === undefined) {
     throw unsupported(key, "it is not a string, number, boolean, string literals or string array");
   }
-
   return kind;
 };
 
@@ -118,9 +107,7 @@ const isAbsent = (member: SchemaAST.AST) =>
 
 const field = (key: string, ast: SchemaAST.AST): Field => {
   const members = SchemaAST.isUnion(ast) ? ast.types : [ast];
-
   const cliField = Schema.decodeUnknownOption(CliField)(SchemaAST.resolve(ast)?.[CLI_ANNOTATION]);
-
   return {
     key,
     name: kebab(key),
@@ -166,12 +153,10 @@ const positionalParam = (spec: Field): SlotParam => {
   if (spec.nullable) {
     throw unsupported(spec.key, "a positional argument cannot be cleared");
   }
-
   const argument =
     spec.description === undefined
       ? argumentOf(spec)
       : Argument.withDescription(argumentOf(spec), spec.description);
-
   return spec.optional ? Argument.optional(argument) : argument.pipe(Argument.map(Option.some));
 };
 
@@ -203,11 +188,9 @@ const listParam = (spec: Field, mayBeAbsent: boolean): SlotParam =>
 
 const scalarParam = (spec: Field, kind: ScalarKind, mayBeAbsent: boolean): SlotParam => {
   const flag = described(spec, scalarFlag(spec.name, kind));
-
   if (mayBeAbsent) {
     return Flag.optional(flag);
   }
-
   return isBooleanKind(kind)
     ? flag.pipe(Flag.withDefault(false), Flag.map(Option.some))
     : flag.pipe(Flag.map(Option.some));
@@ -216,7 +199,6 @@ const scalarParam = (spec: Field, kind: ScalarKind, mayBeAbsent: boolean): SlotP
 const flagParam = (spec: Field): SlotParam => {
   const mayBeAbsent = spec.optional || spec.nullable;
   const { kind } = spec;
-
   return isList(kind) ? listParam(spec, mayBeAbsent) : scalarParam(spec, kind, mayBeAbsent);
 };
 
@@ -236,22 +218,17 @@ export const schemaFlags = <Fields extends Schema.Struct.Fields>(
   const fields = Object.entries(schema.fields).flatMap(([key, member]) => {
     try {
       const spec = field(key, member.ast);
-
       return spec.cli.omit === true ? [] : [spec];
     } catch (error) {
       if (SchemaAST.isOptional(member.ast)) {
         return [];
       }
-
       throw error;
     }
   });
-
   const params: Record<string, SlotParam> = {};
-
   for (const spec of fields) {
     params[spec.key] = spec.cli.positional === true ? positionalParam(spec) : flagParam(spec);
-
     if (spec.nullable) {
       params[clearKey(spec.key)] = clearParam(spec);
     }
@@ -265,28 +242,22 @@ export const schemaFlags = <Fields extends Schema.Struct.Fields>(
 
   const decode = Effect.fnUntraced(function* decodeParsed(parsed: Readonly<Record<string, Slot>>) {
     const input: [string, unknown][] = [];
-
     for (const spec of fields) {
       const value = parsed[spec.key] ?? Option.none();
       const clear = parsed[clearKey(spec.key)] ?? Option.none();
-
       if (Option.isSome(value) && Option.isSome(clear)) {
         return yield* new CliError.ValidationError({
           message: `Give --${spec.name} or --no-${spec.name}, not both`,
         });
       }
-
       const given = Option.orElse(value, () => clear);
-
       if (Option.isSome(given)) {
         input.push([spec.key, given.value]);
       }
     }
-
     return yield* decodeInput(Object.fromEntries(input), INPUT_PARSE_OPTIONS).pipe(
       Effect.mapError((error) => new CliError.ValidationError({ message: error.message })),
     );
   });
-
   return { params, decode };
 };

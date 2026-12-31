@@ -71,7 +71,6 @@ interface BugResult {
 
 const whatFailed = (message: string) => {
   const got = /\nShrunk \d+ time\(s\)\nGot (?<error>.*)/u.exec(message)?.groups?.error;
-
   return got === undefined
     ? undefined
     : (/Rule \d+.*/u.exec(got)?.[0] ?? `operation failed: ${got.slice(0, 90)}`);
@@ -79,27 +78,21 @@ const whatFailed = (message: string) => {
 
 const verdictOf = Effect.fnUntraced(function* verdictOf(message: string) {
   const after = /Property failed after (?<runs>\d+) tests/u.exec(message)?.groups?.runs;
-
   if (after === undefined) {
     return yield* failed(`The suite failed by itself:\n${message.slice(0, 2000)}`);
   }
-
   const by = whatFailed(message);
-
   if (by === undefined) {
     return yield* failed(`No error in the report:\n${message.slice(0, 2000)}`);
   }
-
   return { caught: true, by, after: Number(after) } satisfies Verdict;
 });
 
 const table = (rows: readonly (readonly string[])[]) => {
   const [header = []] = rows;
-
   const widths = header.map((_, column) =>
     Math.max(...rows.map((row) => row[column]?.length ?? 0)),
   );
-
   return rows
     .map((row) =>
       row
@@ -112,11 +105,9 @@ const table = (rows: readonly (readonly string[])[]) => {
 
 const outcomeOf = ({ bug, verdicts }: BugResult) => {
   const caught = caughtOnly(verdicts).length;
-
   if (caught === 0) {
     return bug.unreachable === undefined ? "MISSED" : "unreachable";
   }
-
   return caught === verdicts.length ? "caught" : `caught on ${caught}/${verdicts.length}`;
 };
 
@@ -124,7 +115,6 @@ const rowOf = (result: BugResult) => {
   const { bug, verdicts } = result;
   const [first] = verdicts;
   const [firstCaught] = caughtOnly(verdicts);
-
   return [
     bug.id,
     outcomeOf(result),
@@ -143,9 +133,7 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const repo = path.join(import.meta.dirname, "..");
-
   const removeTree = (folder: string) => fs.remove(folder, { recursive: true, force: true });
-
   const temporaryFolder = Effect.acquireRelease(
     fs
       .makeTempDirectory({ prefix: "reeve-benchmark-" })
@@ -159,7 +147,6 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
     cwd: string,
   ) {
     const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd, stdin: "ignore" }));
-
     const [stdout, stderr, status] = yield* Effect.all(
       [
         Stream.mkString(Stream.decodeText(handle.stdout)),
@@ -168,7 +155,6 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
       ],
       { concurrency: "unbounded" },
     );
-
     return { status, stdout, stderr };
   }, Effect.scoped);
 
@@ -179,7 +165,6 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
   ) {
     const folder = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-report-" });
     const report = path.join(folder, "report.json");
-
     yield* spawner.exitCode(
       ChildProcess.make(
         process.execPath,
@@ -200,21 +185,16 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
         },
       ),
     );
-
     if (!(yield* fs.exists(report))) {
       return yield* failed(`Vitest wrote no report in ${root}`);
     }
-
     const { testResults } = yield* decodeReport(yield* fs.readFileString(report));
-
     const broken = testResults.find(
       ({ assertionResults, message = "" }) => assertionResults.length === 0 && message !== "",
     );
-
     if (broken !== undefined) {
       return yield* failed(`A test file did not load:\n${broken.message}`);
     }
-
     return testResults.flatMap((file) => file.assertionResults);
   }, Effect.scoped);
 
@@ -224,29 +204,23 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
       REEVE_PROPERTY_SEED: String(seed),
       REEVE_PROPERTY_SHRINK: "0",
     });
-
     const suite = results.find((each) => each.fullName.includes(SUITE_TEST));
-
     if (suite === undefined) {
       return yield* failed(`The suite did not run in ${root}`);
     }
-
     const verdict: Verdict =
       suite.status === "passed"
         ? { caught: false }
         : yield* verdictOf(suite.failureMessages.join("\n"));
-
     return verdict;
   });
 
   const proofFails = Effect.fnUntraced(function* proofFails(root: string, { proof }: KnownBug) {
     const results = yield* vitest(root, [proof.file]);
     const named = results.filter((each) => each.fullName.includes(proof.test));
-
     if (named.length === 0) {
       return yield* failed(`No test named "${proof.test}" in ${proof.file}`);
     }
-
     return named.some((each) => each.status === "failed");
   });
 
@@ -267,41 +241,31 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
     ]) {
       yield* fs.copyFile(path.join(repo, file), path.join(root, file));
     }
-
     yield* fs.symlink(path.join(repo, "node_modules"), path.join(root, "node_modules"));
   });
-
   const gitApply = (root: string, patch: string, ...flags: readonly string[]) =>
     run("git", ["apply", ...flags, path.join(root, PROPERTIES, "known-bugs", patch)], root);
-
   const measure = Effect.fnUntraced(function* measure(
     root: string,
     bug: KnownBug,
     seeds: readonly number[],
   ) {
     const applied = yield* gitApply(root, bug.patch);
-
     if (applied.status !== 0) {
       return yield* failed(`${bug.id}: ${bug.patch} no longer applies:\n${applied.stderr}`);
     }
-
     if (!(yield* proofFails(root, bug))) {
       return yield* failed(`${bug.id}: ${bug.patch} applied, but "${bug.proof.test}" still passes`);
     }
-
     const verdicts = yield* pipe(
       seeds,
       Effect.forEach((seed) => runSuite(root, seed)),
     );
-
     const reverted = yield* gitApply(root, bug.patch, "-R");
-
     if (reverted.status !== 0) {
       return yield* failed(`${bug.id}: could not take it out of the copy`);
     }
-
     yield* Console.log(`  ${bug.id}: done`);
-
     return { bug, verdicts } satisfies BugResult;
   });
 
@@ -314,22 +278,17 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
       seeds.map((seed) => runSuite(root, seed)),
       { concurrency: "unbounded" },
     );
-
     const failing = clean.find((verdict) => verdict.caught);
-
     if (failing !== undefined) {
       return yield* failed(`The suite fails with no bug put back: ${JSON.stringify(failing)}`);
     }
-
     for (const file of new Set(bugs.map((bug) => bug.proof.file))) {
       const results = yield* vitest(root, [file]);
       const bad = results.find((each) => each.status === "failed");
-
       if (bad !== undefined) {
         return yield* failed(`A proof fails with no bug: ${bad.fullName}`);
       }
     }
-
     return yield* Effect.void;
   });
 
@@ -339,22 +298,17 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
     const bugs = KNOWN_BUGS.filter((bug) => wanted === undefined || wanted.includes(bug.id));
     const roots = yield* Effect.replicateEffect(temporaryFolder, Math.min(jobs, bugs.length));
     const [firstRoot] = roots;
-
     if (firstRoot === undefined) {
       return yield* failed(`No known bug to measure: --only ${options.only}, --jobs ${jobs}`);
     }
-
     yield* Effect.forEach(roots, copyTree, { discard: true });
-
     yield* Console.log(
       `Clean copy: the suite at ${runs} runs on seed(s) ${seeds.join(", ")}, and every proof.`,
     );
     yield* checkCleanCopy(firstRoot, bugs, seeds);
     yield* Console.log(`Clean. Now ${bugs.length} bugs, ${jobs} at a time.\n`);
-
     const freeRoots = yield* Queue.unbounded<string>();
     yield* Queue.offerAll(freeRoots, roots);
-
     const results = yield* Effect.all(
       bugs.map((bug) =>
         Effect.acquireUseRelease(
@@ -365,26 +319,21 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
       ),
       { concurrency: roots.length },
     );
-
     yield* Console.log(
       `\n${table([["bug", "result", `runs to catch, per seed (budget ${runs})`, `first seed within ${DEFAULT_RUNS}`, "first caught by"], ...results.map(rowOf)])}\n`,
     );
-
     for (const bug of bugs) {
       yield* Console.log(`${bug.id}: ${bug.bug}`);
     }
-
     for (const { bug } of results) {
       if (bug.unreachable !== undefined) {
         yield* Console.log(`\n${bug.id} is unreachable: ${bug.unreachable}.`);
       }
     }
-
     const caught = results.filter(({ verdicts }) => caughtOnly(verdicts).length > 0);
     yield* Console.log(
       `\nCaught ${caught.length} of ${results.length}. Every patch applied and its test failed.`,
     );
-
     return !results.some(
       ({ bug, verdicts }) =>
         bug.unreachable === undefined && verdicts.some((verdict) => !verdict.caught),
@@ -395,11 +344,9 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
     const world = path.join(root, PROPERTIES, "world.ts");
     const text = yield* fs.readFileString(world);
     const door = "    call: home.call,\n";
-
     if (!text.includes(door)) {
       return yield* failed(`${door.trim()} is no longer in world.ts`);
     }
-
     return yield* fs.writeFileString(
       world,
       text.replace(
@@ -418,7 +365,6 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
     cwd: string,
   ) {
     const done = yield* run(command, args, cwd);
-
     return yield* done.status === 0
       ? Effect.void
       : failed(`${command} ${args.join(" ")} failed:\n${done.stdout}\n${done.stderr}`);
@@ -427,7 +373,6 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
   const worktreeOf = Effect.fnUntraced(function* worktreeOf(commit: string) {
     const root = yield* temporaryFolder;
     yield* Console.log(`A worktree of ${commit} at ${root}.`);
-
     yield* Effect.acquireRelease(
       removeTree(root).pipe(
         Effect.andThen(runOrFail("git", ["worktree", "add", "--detach", root, commit], repo)),
@@ -438,7 +383,6 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
           Effect.orDie,
         ),
     );
-
     return root;
   });
 
@@ -456,25 +400,19 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
     });
     yield* adaptSuite(root);
     const fastCheck = path.join(root, "node_modules/fast-check");
-
     if (!(yield* fs.exists(fastCheck))) {
       yield* fs.symlink(yield* fs.realPath(path.join(repo, "node_modules/fast-check")), fastCheck);
     }
-
     yield* Console.log(`Today's suite, ${runs} runs at most, ${seeds.length} seeds:\n`);
-
     const verdicts = yield* Effect.all(
       seeds.map((seed) => runSuite(root, seed)),
       { concurrency: Math.max(1, Math.min(jobs, seeds.length)) },
     );
-
     const firsts = new Map<string, number>();
-
     for (const verdict of verdicts) {
       const by = verdict.caught
         ? verdict.by.replace(/^(?<rule>Rule \d+).*/u, "$<rule>")
         : "nothing";
-
       firsts.set(by, (firsts.get(by) ?? 0) + 1);
     }
 
@@ -483,29 +421,23 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
       verdict.caught ? String(verdict.after) : "-",
       verdict.caught ? verdict.by.slice(0, 90) : "passed",
     ]);
-
     yield* Console.log(table([["seed", "after runs", "first failure"], ...rows]));
     yield* Console.log(
       `\nFirst failures: ${[...firsts].map(([by, n]) => `${by} x${n}`).join(", ")}`,
     );
-
     return true;
   });
-
   return { benchmarkKnownBugs, benchmarkCommit };
 });
 
 const main = Effect.gen(function* main() {
   const started = yield* Clock.currentTimeMillis;
   const { benchmarkKnownBugs, benchmarkCommit } = yield* makeBenchmark;
-
   const fine = yield* options.commit === undefined
     ? benchmarkKnownBugs
     : benchmarkCommit(options.commit);
-
   const finished = yield* Clock.currentTimeMillis;
   yield* Console.log(`\n${Math.round((finished - started) / 1000)} s.`);
-
   return fine;
 });
 

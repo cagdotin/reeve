@@ -21,7 +21,6 @@ describe("a linked account", () => {
     Effect.gen(function* compares() {
       const off = yield* row();
       const even = yield* row({ cleared: link.bankBalance ?? 0 });
-
       off.expect(says("(1.00 off the bank)")).toExist();
       even.expect(says("Bank says 986.50, cleared here 986.50")).toExist();
       even.expect(says("off the bank")).toBeAbsent();
@@ -32,7 +31,6 @@ describe("a linked account", () => {
     Effect.gen(function* warns() {
       const ended = yield* row({ status: "reauth_required" });
       const waiting = yield* row({ status: "rate_limited", statusMessage: "Four fetches today" });
-
       ended.expect(says("The consent at Erste Bank has ended")).toExist();
       waiting.expect(says("Four fetches today")).toExist();
     }),
@@ -41,7 +39,6 @@ describe("a linked account", () => {
   it.effect("fetches its own account, never past the bank's limit", () =>
     Effect.gen(function* fetches() {
       const scene = yield* row();
-
       scene
         .click(HtmlLocator.role("button", { name: "Fetch Everyday" }))
         .expectExact(FetchFromBank.make({ book: "b1", account: "a1", force: false }))

@@ -23,7 +23,6 @@ export const LinesEditor = <M>(
 ) => {
   const replaced = (line: ForecastLine) =>
     onChange(series.map((each) => (each.id === line.id ? line : each)));
-
   return h.div
     .key("lines")
     .id(id)
@@ -31,7 +30,6 @@ export const LinesEditor = <M>(
     .children(
       series.map((line, index) => {
         const name = `Line ${index + 1}`;
-
         return h.fieldset
           .key(line.id)
           .class("grid gap-2 border-b pb-3")

@@ -1,6 +1,6 @@
 --- a/packages/engine/src/schedules/schedules.ts
 +++ b/packages/engine/src/schedules/schedules.ts
-@@ -506,11 +506,6 @@
+@@ -466,11 +466,6 @@ export const updateScheduleRow = (db: Db, input: ScheduleChange, today: string =
  
  export const deleteSchedule = (book: Book, id: string) => {
    const row = scheduleRow(book.db, id);
@@ -11,4 +11,4 @@
 -    .run();
    book.db.delete(t.schedules).where(eq(t.schedules.id, id)).run();
    book.db.delete(t.rules).where(eq(t.rules.id, row.ruleId)).run();
- 
+   return { deleted: id };

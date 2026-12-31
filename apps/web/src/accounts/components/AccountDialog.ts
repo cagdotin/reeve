@@ -62,7 +62,6 @@ export const AccountDialog = Html.component({
     Submitted: ($) => {
       const { balance, name, offBudget, type } = $.model;
       const amount = balance.trim() === "" ? 0 : parseMoney($.reads.book, balance);
-
       return name.trim() === "" || amount === null
         ? $.model
         : $.run(
@@ -93,7 +92,6 @@ export const AccountDialog = Html.component({
   view: (h, model) => {
     const unreadable =
       model.balance.trim() !== "" && parseMoney(h.reads.book, model.balance) === null;
-
     return Dialog(h, {
       key: "account",
       open: h.props.open,

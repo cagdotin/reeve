@@ -17,9 +17,7 @@ beforeEach(() =>
     s = yield* scratch;
     checking = (yield* s.call("create_account", { name: "Checking" })).id;
     savings = (yield* s.call("create_account", { name: "Savings", onBudget: false })).id;
-
     const categories = (yield* s.call("list_categories")).flatMap((group) => group.categories);
-
     food = present(categories.find((each) => each.name === "Food")).id;
   }),
 );
@@ -34,7 +32,6 @@ const reconcile = Effect.fnUntraced(function* reconcile(account: string) {
 
 const reconciledTotal = Effect.fnUntraced(function* reconciledTotal(account: string) {
   const { rows } = yield* s.call("list_transactions", { account, status: ["reconciled"] });
-
   return rows.reduce((sum, row) => sum + row.amount, 0);
 });
 
@@ -86,15 +83,12 @@ it.effect(
           { account: food, amount: 140 },
         ],
       });
-
       const drop = yield* entry(-100, { category: food, cleared: true });
       yield* reconcile(checking);
       const merged = yield* s.call("merge_transactions", { keep: keep.id, drop: drop.id });
-
       const marks = merged.postings
         .filter((posting) => posting.accountId === checking)
         .map((posting) => [posting.amount, posting.reconciled]);
-
       expect(marks).toEqual([
         [-40, false],
         [-100, true],

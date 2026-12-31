@@ -46,7 +46,6 @@ export const RecordEditor = Html.component({
     const { book } = h.reads;
     const { accounts, groups, payees } = h.queries;
     const lists = AsyncResult.all({ accounts, groups, payees });
-
     if (!AsyncResult.isSuccess(lists)) {
       return PaneFrame(h, {
         props: { title: figure },

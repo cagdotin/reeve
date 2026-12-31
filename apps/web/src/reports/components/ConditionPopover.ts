@@ -40,7 +40,6 @@ export const ConditionPopover = Html.component({
   },
   view: (h, { open }) => {
     const { condition = BLANK_CONDITION, look, text } = h.props;
-
     const element = () =>
       ({
         filter: () => Button(h, { variant: "ghost" }).children(Icon(h, Filter), "Filter"),

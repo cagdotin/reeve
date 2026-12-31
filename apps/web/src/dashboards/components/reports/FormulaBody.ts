@@ -21,7 +21,6 @@ export const FormulaBody = Html.component({
       query: EvaluateFormula,
       args: ({ props, reads }) => {
         const { formula = "=0", queries = {} } = props.settings;
-
         return writeTo(reads.book, { formula, queries });
       },
     },
@@ -31,7 +30,6 @@ export const FormulaBody = Html.component({
   update: { ClickedRetry: ($) => $.run(RefreshBook.make()) },
   view: (h) => {
     const { fontSize, target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,

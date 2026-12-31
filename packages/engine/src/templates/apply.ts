@@ -38,11 +38,9 @@ export const computeTemplates = (
   const priorities = new Set<number>();
   const errors: string[] = [];
   const orphanGoals: TemplateGoal[] = [];
-
   for (const category of categories) {
     const templates = categoryTemplates.get(category.id);
     const budgeted = env.value(month, `budget-${category.id}`);
-
     if ((budgeted === 0 || force) && templates !== undefined) {
       try {
         const context = CategoryTemplateContext.init(
@@ -53,17 +51,13 @@ export const computeTemplates = (
           env,
           skipAvailableClamp,
         );
-
         if (!context.isGoalOnly()) {
           availBudget += budgeted;
         }
-
         availBudget += context.getLimitExcess();
-
         for (const priority of context.getPriorities()) {
           priorities.add(priority);
         }
-
         contexts.push(context);
       } catch (error) {
         errors.push(`${category.name}: ${error instanceof Error ? error.message : String(error)}`);
@@ -72,37 +66,29 @@ export const computeTemplates = (
       orphanGoals.push({ category: category.id, goal: null, longGoal: null });
     }
   }
-
   if (errors.length > 0) {
     return { contexts, errors, orphanGoals };
   }
-
   for (const priority of [...priorities].toSorted((a, b) => a - b)) {
     const availStart = availBudget;
-
     for (const context of contexts) {
       availBudget -= context.runTemplatesForPriority(priority, availBudget, availStart);
     }
   }
-
   distributeRemainder(contexts, availBudget);
-
   return { contexts, errors, orphanGoals };
 };
 
 export const noteTemplates = (book: Book): Map<string, Template[]> => {
   const result = new Map<string, Template[]>();
-
   for (const group of listCategories(book)) {
     for (const category of group.categories) {
       const templates = templatesOfNote(category.notes);
-
       if (templates.length > 0) {
         result.set(category.id, templates);
       }
     }
   }
-
   return result;
 };
 
@@ -145,7 +131,6 @@ const monthCategories = (book: Book, tracking: boolean) =>
 
 const categoriesById = (book: Book, ids: readonly string[]) => {
   const all = listCategories(book).flatMap((group) => group.categories);
-
   return all.filter((category) => ids.includes(category.id));
 };
 
@@ -160,7 +145,6 @@ export const applyTemplates = (
   const { month } = input;
   const env = bookEnv(book, month);
   const all = noteTemplates(book);
-
   const templates =
     input.categories === undefined
       ? all
@@ -178,19 +162,15 @@ export const applyTemplates = (
     templates,
     categories,
   );
-
   if (errors.length > 0) {
     return { month, message: "template-errors", applied: 0, errors };
   }
-
   for (const goal of orphanGoals) {
     setGoal(book, env, month, goal);
   }
-
   if (contexts.length === 0) {
     return { month, message: "templates-up-to-date", applied: 0, errors };
   }
-
   for (const context of contexts) {
     const values = context.getValues();
     setBudget(book, { month, category: context.category.id, amount: values.budgeted });
@@ -200,7 +180,6 @@ export const applyTemplates = (
       longGoal: values.longGoal === true ? 1 : null,
     });
   }
-
   return { month, message: "templates-applied", applied: contexts.length, errors };
 };
 
@@ -214,7 +193,6 @@ export const checkTemplates = (book: Book): TemplateProblem[] => {
   const scheduleNames = bookEnv(book, "1970-01")
     .schedules.active()
     .map((schedule) => schedule.name);
-
   return listCategories(book).flatMap((group) =>
     group.categories.flatMap((category) =>
       templateErrors(category.name, templatesOfNote(category.notes), scheduleNames).map(
@@ -275,41 +253,33 @@ interface CleanupRun {
 
 const collect = (run: CleanupRun, sources: readonly PoolMember[]): number => {
   let available = 0;
-
   for (const { category } of sources) {
     const balance = run.value(`leftover-${category}`);
-
     if (balance < 0) {
       const name = run.categories.find((each) => each.id === category)?.name ?? category;
       run.warnings.push(`${name} does not have available funds.`);
       continue;
     }
-
     run.write(category, run.value(`budget-${category}`) - balance);
     available += balance;
   }
-
   return available;
 };
 
 const cover = (run: CleanupRun, overspent: readonly PoolMember[], collected: number): number => {
   let available = collected;
-
   for (const { category } of overspent) {
     if (available <= 0) {
       break;
     }
-
     const balance = run.value(`leftover-${category}`);
     const budgeted = run.value(`budget-${category}`);
-
     if (balance < 0 && !run.rolls(category)) {
       const covered = Math.min(Math.abs(balance), available);
       run.write(category, budgeted + covered);
       available -= covered;
     }
   }
-
   return available;
 };
 
@@ -317,13 +287,10 @@ const share = (run: CleanupRun, sinks: readonly PoolMember[], available: number)
   if (available <= 0) {
     return;
   }
-
   let totalWeight = 0;
-
   for (const { weight } of sinks) {
     totalWeight += weight;
   }
-
   for (const { category, weight } of sinks) {
     run.write(
       category,
@@ -334,25 +301,20 @@ const share = (run: CleanupRun, sinks: readonly PoolMember[], available: number)
 
 const runPools = (run: CleanupRun, groupNames: ReadonlyMap<string, string>) => {
   const sinks = Map.groupBy(poolMembers(run.categories, "sink"), (member) => member.groupId);
-
   const overspends = Map.groupBy(
     poolMembers(run.categories, "overspend"),
     (member) => member.groupId,
   );
-
   const sources = Map.groupBy(poolMembers(run.categories, "source"), (member) => member.groupId);
-
   for (const [groupId, members] of sources) {
     const takers = sinks.get(groupId) ?? [];
     const overspent = overspends.get(groupId) ?? [];
-
     if (takers.length === 0 && overspent.length === 0) {
       run.warnings.push(
         `Cleanup group "${groupNames.get(groupId) ?? groupId}" has no matching sink categories.`,
       );
       continue;
     }
-
     share(run, takers, cover(run, overspent, collect(run, members)));
   }
 };
@@ -362,7 +324,6 @@ const coverOverspending = (run: CleanupRun) => {
     const available = run.value("to-budget");
     const balance = run.value(`leftover-${category.id}`);
     const budgeted = run.value(`budget-${category.id}`);
-
     if (balance < 0 && !category.isIncome && !run.rolls(category.id)) {
       run.write(category.id, budgeted + Math.min(Math.abs(balance), available));
     }
@@ -376,23 +337,18 @@ interface GlobalSink {
 
 const fillSinks = (run: CleanupRun, sinks: readonly GlobalSink[], budgetAvailable: number) => {
   let totalWeight = 0;
-
   for (const { weight } of sinks) {
     totalWeight += weight;
   }
-
   for (const [i, { category, weight }] of sinks.entries()) {
     const budgeted = run.value(`budget-${category}`);
     let toBudget = budgeted + Math.round((weight / totalWeight) * budgetAvailable);
-
     if (i === sinks.length - 1) {
       const current = run.value("to-budget");
-
       if (toBudget > current) {
         toBudget = budgeted + current;
       }
     }
-
     run.write(category, toBudget);
   }
 };
@@ -400,32 +356,24 @@ const fillSinks = (run: CleanupRun, sinks: readonly GlobalSink[], budgetAvailabl
 export const cleanupTemplates = (book: Book, input: { readonly month: string }): CleanupResult => {
   const { month } = input;
   const env = bookEnv(book, month);
-
   if (env.isTracking) {
     invalid("End-of-month cleanup is for envelope budgets");
   }
-
   const value = (key: string) => env.value(month, key);
-
   const write = (category: string, amount: number) => {
     setBudget(book, { month, category, amount });
     env.invalidate();
   };
-
   const rolls = (category: string) => env.carryover(month, category);
-
   const notes = notesOf(book.db);
   const groupNames = new Map<string, string>();
   const warnings: string[] = [];
-
   const categories: CleanupCategory[] = listCategories(book).flatMap((group) =>
     group.categories.map((category) => {
       const def = cleanupOfNote(notes.get(category.id) ?? null, groupNames);
-
       if (category.isIncome && def.length > 0) {
         warnings.push(`${category.name} is an income category, so its month-end rules do nothing.`);
       }
-
       return {
         id: category.id,
         name: category.name,
@@ -434,18 +382,14 @@ export const cleanupTemplates = (book: Book, input: { readonly month: string }):
       };
     }),
   );
-
   const run: CleanupRun = { categories, warnings, value, rolls, write };
   runPools(run, groupNames);
-
   let sources = 0;
   const sinkCategories: GlobalSink[] = [];
-
   for (const category of categories) {
     if (category.def.some((row) => row.role === "source" && row.groupId === null)) {
       const balance = value(`leftover-${category.id}`);
       const budgeted = value(`budget-${category.id}`);
-
       if (balance >= 0) {
         write(category.id, budgeted - balance);
         setGoal(book, env, month, {
@@ -458,26 +402,18 @@ export const cleanupTemplates = (book: Book, input: { readonly month: string }):
         warnings.push(`${category.name} does not have available funds.`);
       }
     }
-
     const sink = category.def.find((row) => row.role === "sink" && row.groupId === null);
-
     if (sink?.role === "sink") {
       sinkCategories.push({ category: category.id, weight: sink.weight });
     }
   }
-
   coverOverspending(run);
-
   const budgetAvailable = value("to-budget");
-
   if (budgetAvailable < 0) {
     warnings.push("Global: No funds are available to reallocate.");
   }
-
   fillSinks(run, sinkCategories, budgetAvailable);
-
   const sinks = sinkCategories.length;
-
   const result = (message: CleanupMessage): CleanupResult => ({
     month,
     message,
@@ -485,14 +421,11 @@ export const cleanupTemplates = (book: Book, input: { readonly month: string }):
     sinks,
     warnings,
   });
-
   if (warnings.length > 0) {
     return result("cleanup-no-funds");
   }
-
   if (sources === 0 || budgetAvailable === 0) {
     return result("cleanup-up-to-date");
   }
-
   return result("cleanup-applied");
 };

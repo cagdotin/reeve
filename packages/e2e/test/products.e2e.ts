@@ -19,7 +19,6 @@ const daysAgo = (days: number) => addDays(today(), -days);
 
 const seed = async ({ run }: App) => {
   const dairy = await run("create_item_category", { name: "Dairy" });
-
   const milk = await run("create_product", {
     name: "Milk",
     unit: "l",
@@ -27,13 +26,11 @@ const seed = async ({ run }: App) => {
     sizeUnit: "l",
     itemCategoryId: dairy.id,
   });
-
   const oat = await run("create_product", { name: "Oat drink", unit: "l", parentId: milk.id });
   const rice = await run("create_product", { name: "Rice", unit: "kg", itemCategoryId: dairy.id });
   const bare = await run("create_product", { name: "Bare thing" });
   const twin = await run("create_product", { name: "bare-thing" });
   const jam = await run("create_product", { name: "Old jam" });
-
   const buy = (date: string, payee: string, lines: ReceiptLines) =>
     run("create_receipt", {
       date,
@@ -62,7 +59,6 @@ const seed = async ({ run }: App) => {
     { text: "PFAND", lineTotal: 25 },
     { text: "Mystery", lineTotal: 75 },
   ]);
-
   return { dairy, milk, oat, rice, bare, twin };
 };
 
@@ -72,20 +68,17 @@ test("the page says what got dearer, what it costs and what is open, each a way 
   const { page, run } = app;
   await seed(app);
   await page.goto(`${app.url}/products`);
-
   const summary = page.getByRole("region", { name: "Summary" });
   await expectVisible(summary.getByText("Price movers"));
   const changes = page.getByRole("region", { name: "Price changes" });
   await expectVisible(changes.getByText("Dearer"));
   await expectVisible(changes.getByRole("button", { name: /^Milk/u }));
   await expectVisible(changes.getByRole("button", { name: /^Rice/u }));
-
   const row = (name: string) => page.getByRole("checkbox", { name: `Select ${name}` });
   await expectVisible(row("Milk"));
   await expectHidden(row("Oat drink"));
   await page.getByRole("button", { name: "Show the kinds of Milk" }).click();
   await expectVisible(row("Oat drink"));
-
   const products = page.getByRole("region", { name: "Top products" });
   const bar = products.getByRole("button", { name: /^Rice/u });
   await bar.click();
@@ -93,12 +86,10 @@ test("the page says what got dearer, what it costs and what is open, each a way 
   await expectEventually(() => bar.getAttribute("aria-pressed"), "true");
   await bar.click();
   await expectVisible(row("Milk"));
-
   const categories = page.getByRole("region", { name: "Item categories" });
   await categories.getByRole("button", { name: /^No item category/u }).click();
   await expectHidden(row("Rice"));
   await categories.getByRole("button", { name: /^No item category/u }).click();
-
   const attention = page.getByRole("status");
   await attention.getByRole("button", { name: /likely duplicates/u }).click();
   await expectVisible(row("bare-thing"));
@@ -114,10 +105,8 @@ test("the page says what got dearer, what it costs and what is open, each a way 
   await page.waitForURL(/\/products\/[^/?]+$/u);
   await expectEventually(async () => {
     const products2 = await run("list_products", {});
-
     return products2.products.some((each) => each.name === "bare-thing");
   }, false);
-
   await page.goto(`${app.url}/products`);
   await expectVisible(row("Milk"));
   await expectHidden(row("Old jam"));
@@ -144,7 +133,6 @@ test("the old addresses still lead to the moved prices and the unassigned lines"
   await page.getByRole("button", { name: "Show all products" }).click();
   await page.waitForURL(`${app.url}/products`);
   await expectVisible(page.getByRole("checkbox", { name: "Select Bare thing" }));
-
   await page.goto(`${app.url}/products?tab=unassigned`);
   await expectVisible(page.getByRole("button", { name: "Back to all products" }));
   await expectVisible(page.getByText("Mystery"));
@@ -157,33 +145,27 @@ test("assigning a line takes a click, and lines printed alike go with it", async
   const { rice } = await seed(app);
   await run("create_alias", { productId: rice.id, text: "Mystery" });
   await page.goto(`${app.url}/products`);
-
   await page
     .getByRole("region", { name: "Summary" })
     .getByRole("button", { name: "4 unassigned lines" })
     .click();
   await page.waitForURL(/tab=unassigned/u);
   await expectVisible(page.getByText("× 2"));
-
   await page.getByRole("button", { name: "Assign Rice to Mystery" }).click();
   await expectHidden(page.getByText("Mystery"));
   await expectEventually(async () => {
     const unassignedLines = await run("list_unassigned_lines", {});
-
     return unassignedLines.total;
   }, 3);
-
   await page.getByRole("button", { name: "Assign a product" }).first().click();
   await page.getByRole("searchbox", { name: "Search products" }).fill("Deposit");
   await page.getByRole("button", { name: "Create “Deposit”" }).click();
   await expectEventually(async () => {
     const products2 = await run("list_products", { query: "Deposit" });
-
     return products2.products.length;
   }, 1);
   await expectEventually(async () => {
     const unassignedLines2 = await run("list_unassigned_lines", {});
-
     return unassignedLines2.total < 3;
   }, true);
 });
@@ -195,7 +177,6 @@ test("a product's page says where to buy, and its fields, aliases and kinds are 
   const { milk, dairy } = await seed(app);
   await run("create_alias", { productId: milk.id, text: "VOLLMILCH" });
   await page.goto(`${app.url}/products/${milk.id}`);
-
   const price = page.getByRole("region", { name: "Price" });
   await expectVisible(price.getByText("Latest price"));
   await expectVisible(price.getByText(/Buy at Billa/u));
@@ -210,7 +191,6 @@ test("a product's page says where to buy, and its fields, aliases and kinds are 
     .first()
     .click();
   await page.waitForURL(/\/receipts\//u);
-
   await page.goto(`${app.url}/products/${milk.id}`);
   const details = page.getByRole("region", { name: "Details" });
   await expectVisible(details.getByText("Dairy"));
@@ -222,10 +202,8 @@ test("a product's page says where to buy, and its fields, aliases and kinds are 
   await expectVisible(details.getByText("Fresh only"));
   await expectEventually(async () => {
     const product = await run("get_product", { id: milk.id });
-
     return product.itemCategoryId;
   }, dairy.id);
-
   const names = page.getByRole("region", { name: "Names" });
   await names.getByRole("button", { name: "Aliases", exact: true }).click();
   await expectVisible(names.getByText("VOLLMILCH"));
@@ -236,12 +214,10 @@ test("a product's page says where to buy, and its fields, aliases and kinds are 
   await names.getByRole("button", { name: "Reject VOLLMILCH" }).click();
   await expectEventually(async () => {
     const product2 = await run("get_product", { id: milk.id });
-
     return product2.aliases.find((each) => each.text === "VOLLMILCH")?.rejected;
   }, true);
   await names.getByRole("button", { name: "Delete MILCH 1L" }).click();
   await expectHidden(names.getByText("MILCH 1L"));
-
   await names.getByRole("button", { name: "Kinds", exact: true }).click();
   await expectVisible(names.getByRole("link", { name: "Oat drink" }));
   await names.getByRole("button", { name: "Take Oat drink out" }).click();
@@ -265,32 +241,26 @@ test("deleting a product says what becomes of its lines, and they do go back", a
   await expectVisible(dialog.getByText(/1 purchase line on its kinds stays on its kind/u));
   await expectVisible(dialog.getByText(/Any without an item category of its own loses Dairy/u));
   await expectVisible(dialog.getByText("You can undo this."));
-
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expectEventually(async () => {
     const product2 = await run("get_product", { id: milk.id });
-
     return product2.name;
   }, "Milk");
-
   await page.getByRole("button", { name: "Product actions" }).click();
   await page.getByRole("menuitem", { name: "Delete product…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await page.waitForURL(`${app.url}/products`);
   await expectEventually(async () => {
     const unassignedLines2 = await run("list_unassigned_lines", {});
-
     return unassignedLines2.total;
   }, before + 3);
   await expectEventually(async () => {
     const product3 = await run("get_product", { id: oat.id });
-
     return product3.parentId;
   }, null);
   await run("undo", {});
   await expectEventually(async () => {
     const product4 = await run("get_product", { id: milk.id });
-
     return product4.name;
   }, "Milk");
 });
@@ -299,14 +269,12 @@ test("new products, archiving, and the item category tree", async ({ app }) => {
   const { page, run } = app;
   const { rice } = await seed(app);
   await page.goto(`${app.url}/products`);
-
   const rows = (name: string) => page.getByRole("checkbox", { name: `Select ${name}` });
   await page.getByRole("button", { name: `Rice options` }).click();
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await expectHidden(rows("Rice"));
   await expectEventually(async () => {
     const product2 = await run("get_product", { id: rice.id });
-
     return product2.archived;
   }, true);
   await page.getByRole("button", { name: "Filter" }).click();
@@ -314,13 +282,11 @@ test("new products, archiving, and the item category tree", async ({ app }) => {
   await page.getByRole("checkbox", { name: /^Archived/u }).click();
   await page.keyboard.press("Escape");
   await expectVisible(rows("Rice"));
-
   await page.getByRole("button", { name: "Item categories" }).click();
   const tree = page.getByRole("dialog");
   await expectVisible(tree.getByText("Dairy"));
   await page.keyboard.press("Escape");
   await expectHidden(tree);
-
   await page.getByRole("button", { name: "New product" }).click();
   const form = page.getByRole("dialog");
   await form.getByRole("textbox", { name: "Name" }).fill("Saffron");
@@ -342,7 +308,6 @@ test("a search finds aliases, and Archive on a mixed selection archives all of i
   await expectVisible(page.getByRole("link", { name: "Rice", exact: true }));
   await expectHidden(page.getByRole("link", { name: "Bare thing", exact: true }));
   await search.fill("");
-
   await page.getByRole("button", { name: "Show the kinds of Milk" }).click();
   await page.getByRole("checkbox", { name: "Select Milk" }).click();
   await page.getByRole("checkbox", { name: "Select Oat drink" }).click();
@@ -350,12 +315,10 @@ test("a search finds aliases, and Archive on a mixed selection archives all of i
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await expectEventually(async () => {
     const product = await run("get_product", { id: oat.id });
-
     return product.archived;
   }, true);
   await expectEventually(async () => {
     const product2 = await run("get_product", { id: milk.id });
-
     return product2.archived;
   }, true);
 });

@@ -40,7 +40,6 @@ export const Facets = Html.component({
       $.emit(FacetsEvents.Changed({ value: withFacet($.props.value, group, values) })),
     ClickedClear: ($) => {
       const { groups, value } = $.props;
-
       return $.emit(
         FacetsEvents.Changed({
           value: Object.fromEntries(
@@ -52,15 +51,11 @@ export const Facets = Html.component({
   },
   view: (h) => {
     const { groups, value } = h.props;
-
     const chips = groups.flatMap((group) => {
       const values = chosen(value, group.id);
-
       return values === undefined ? [] : [{ group, labels: labelsOf(group, values) }];
     });
-
     const total = chips.reduce((sum, { labels }) => sum + labels.length, 0);
-
     return h.div.class("contents").children(
       Popover(h, {
         key: "filters",

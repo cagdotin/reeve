@@ -102,7 +102,6 @@ const MARK = { width: 632, height: 584, x: 112 };
 
 const guides = <M>(h: Html.H<M>) => {
   const { height, width, x } = MARK;
-
   return h.g
     .attrs({
       stroke: "currentColor",
@@ -139,7 +138,6 @@ const CLEARANCES = [
 
 const clearSpace = <M>(h: Html.H<M>) => {
   const { height, width, x } = MARK;
-
   return h.figure
     .class("m-0 flex items-center justify-center rounded-lg border p-6")
     .attr("aria-label", "Clear space around the mark")
@@ -233,7 +231,6 @@ export const AppIcons = <M>(h: Html.H<M>, copying: Copying<M>) =>
             SIZES.map((size) => {
               const shown = String(Math.min(size, LARGEST_SHOWN));
               const src = assetUrl(`png/icon-${name}-${size}.png`);
-
               return h.figure
                 .key(String(size))
                 .class("m-0 flex flex-col items-center gap-1.5")

@@ -32,7 +32,6 @@ it.effect(
   () =>
     Effect.gen(function* refusesATransferThatCountsAgainst() {
       const before = yield* toBudget();
-
       const failure = yield* s.fails("create_transaction", {
         date: today(),
         account: checking,
@@ -40,7 +39,6 @@ it.effect(
         transferAccount: savings,
         category: uncategorized,
       });
-
       expect(failure.message).toContain("not a category");
       expect(yield* toBudget()).toBe(before);
     }),
@@ -52,17 +50,14 @@ it.effect("refuses the same in a journal entry and in rewritten postings", () =>
       { account: checking, amount: -1000 },
       { account: savings, amount: 1000, category: uncategorized },
     ];
-
     const journal = yield* s.fails("create_journal_entry", { date: today(), postings });
     expect(journal.message).toContain("not a category");
-
     const { id } = yield* s.call("create_transaction", {
       date: today(),
       account: checking,
       amount: -1000,
       transferAccount: savings,
     });
-
     const rewrite = yield* s.fails("update_transaction", { id, postings });
     expect(rewrite.message).toContain("not a category");
   }),

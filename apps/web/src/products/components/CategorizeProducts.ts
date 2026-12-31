@@ -44,7 +44,6 @@ export const CategorizeProductsDialog = Html.component({
     PickedCategory: ($, { category }) => $.evolve({ category }),
     ClickedSet: ($) => {
       const { category } = $.model;
-
       return category === null
         ? $.model
         : $.run(

@@ -89,7 +89,6 @@ describe("Ported from Actual's template-notes.test.ts and cleanup-template-notes
         ],
       },
     ];
-
     it.each(cases)("$description", ({ note, expected }) => {
       expect(templatesOfNote(note)).toEqual(expected);
     });
@@ -98,19 +97,15 @@ describe("Ported from Actual's template-notes.test.ts and cleanup-template-notes
   describe("checkTemplates", () => {
     const schedules = ["Mock Schedule 1", "Mock Schedule 2"];
     const check = (note: string) => templateErrors("Category 1", templatesOfNote(note), schedules);
-
     it("Returns success message when templates pass", () => {
       expect(check("#template 10\n#template schedule Mock Schedule 1")).toEqual([]);
     });
-
     it("Skips notes that are not templates", () => {
       expect(check("Not a template note")).toEqual([]);
     });
-
     it("Returns errors for templates with parsing errors", () => {
       expect(check("#template broken template")).toEqual(["Category 1: #template broken template"]);
     });
-
     it("Returns errors for non-existent schedules", () => {
       expect(check("#template schedule Non-existent Schedule")).toEqual([
         'Category 1: Schedule "Non-existent Schedule" does not exist',
@@ -343,11 +338,9 @@ describe("Ported from Actual's template-notes.test.ts and cleanup-template-notes
       ],
       ["#GOAL 5", { type: "goal", amount: 5, priority: null, directive: "goal" }],
     ];
-
     it.each(parses)("parses %s", (line, expected) => {
       expect(parseTemplate(line)).toEqual(expected);
     });
-
     const errors: [string, string][] = [
       ["", 'Expected "#goal" or "#template" but end of input found.'],
       [
@@ -365,11 +358,9 @@ describe("Ported from Actual's template-notes.test.ts and cleanup-template-notes
       ],
       ["template 10", 'Expected "#goal" or "#template" but "t" found.'],
     ];
-
     it.each(errors)("reports %j as peggy does", (line, message) => {
       expect(() => parseTemplate(line)).toThrow(message);
     });
-
     it("keeps the error message on an unparseable note line", () => {
       expect(templatesOfNote("  #template 10 foo")).toEqual([
         {

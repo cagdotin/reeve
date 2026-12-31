@@ -107,14 +107,11 @@ const forecastRange = (h: Html.H<Message>, options: RangeOptions) => {
   const { daily, earliest, frame, latest } = options;
   const span = { start: monthOf(frame.start), end: monthOf(frame.end) };
   const now = currentMonth();
-
   const months = monthChoices(
     earlier(earliest ?? addMonths(now, -YEAR), span.start),
     later(later(addMonths(now, AHEAD), span.end), latest),
   );
-
   const presets = forecastPresets(latest);
-
   const dayInput = (label: string, edge: "start" | "end") =>
     TextInput(h, {
       label,
@@ -136,9 +133,7 @@ const forecastRange = (h: Html.H<Message>, options: RangeOptions) => {
           }),
       },
     });
-
   const input = daily ? dayInput : monthInput;
-
   return h.div.class("flex flex-wrap items-center gap-1.5").children(
     input(daily ? "First day" : "First month", "start"),
     h.span.class("text-muted-foreground").children("to"),
@@ -149,7 +144,6 @@ const forecastRange = (h: Html.H<Message>, options: RangeOptions) => {
       groups: [{ id: "presets", items: presets.map(({ label }) => ({ value: label, label })) }],
       onPick: (value) => {
         const preset = presets.find(({ label }) => label === value);
-
         return preset === undefined
           ? undefined
           : changed({ timeFrame: { start: preset.start, end: preset.end, mode: "static" } });
@@ -165,7 +159,6 @@ const forecastRange = (h: Html.H<Message>, options: RangeOptions) => {
 const headline = <M>(h: Html.H<M>, book: Book, line: ForecastData["lines"][number] | undefined) => {
   const ending = line?.endingPoint ?? null;
   const lowest = line?.lowestPoint ?? null;
-
   return ending === null
     ? null
     : h.div
@@ -191,7 +184,6 @@ const linesLabel = (editing: boolean, comparing: boolean) => {
   if (editing) {
     return "Hide line editor";
   }
-
   return comparing ? "Edit lines" : "Compare lines";
 };
 
@@ -208,7 +200,6 @@ export const BalanceForecastReport = Html.component({
       query: BalanceForecastQuery,
       args: ({ props, reads }) => {
         const { scope, settings } = explorationOf(balanceForecastSpec, props);
-
         return writeTo(reads.book, {
           ...balanceForecastInput(settings, isTracking(reads.book)),
           scope,
@@ -224,7 +215,6 @@ export const BalanceForecastReport = Html.component({
     PickedAccounts: ($, { accounts }) => {
       const exploration = explorationOf(balanceForecastSpec, $.props);
       const { accounts: _accounts, ...settings } = exploration.settings;
-
       return $.run(
         explore<BalanceForecastMeta>(
           $.props.route,
@@ -237,7 +227,6 @@ export const BalanceForecastReport = Html.component({
       const exploration = explorationOf(balanceForecastSpec, $.props);
       const { series } = forecastMode(exploration.settings, isTracking($.reads.book));
       const next = $.evolve({ editingLines: (editing) => !editing });
-
       return series === null
         ? next.run(
             explore($.props.route, exploration, { series: [firstLine(exploration.settings)] }),
@@ -260,19 +249,15 @@ export const BalanceForecastReport = Html.component({
     const daily = !tracking && settings.granularity === "Daily";
     const editorId = "forecast-series-editor";
     const single = !tracking && series === null;
-
     const words: ForecastWords = {
       comparison: series !== null,
       tracking,
       filtered: !tracking && conditions.length > 0,
     };
-
     const accounts: readonly Choice[] = AsyncResult.getOrElse(h.queries.accounts, () => []).map(
       ({ id, name }) => ({ value: id, label: name }),
     );
-
     const latest = AsyncResult.getOrElse(report, () => null)?.forecastEndDate;
-
     const body = (data: ForecastData) =>
       Stack(h).children(
         series === null
@@ -353,7 +338,6 @@ export const BalanceForecastReport = Html.component({
               if (tracking) {
                 return changed({});
               }
-
               return changed(
                 granularity === "Monthly"
                   ? { granularity, timeFrame: monthly(frame) }

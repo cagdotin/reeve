@@ -17,7 +17,6 @@ const DAYS = 28;
 const daysFrom = (year: number, count: number) =>
   Array.from({ length: count }, (_, index) => {
     const month = Math.floor(index / DAYS);
-
     return `${year + Math.floor(month / 12)}-${two((month % 12) + 1)}-${two((index % DAYS) + 1)}`;
   });
 
@@ -229,7 +228,6 @@ const calendarDate = (index: number) => {
   if (index < 3) {
     return `2026-06-${two(28 + index)}`;
   }
-
   return index < 34 ? `2026-07-${two(index - 2)}` : "2026-08-01";
 };
 

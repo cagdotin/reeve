@@ -14,19 +14,15 @@ beforeEach(() =>
 const setup = Effect.fnUntraced(function* setup() {
   const book = (yield* s.call("create_book", { name: "Budget records" })).id;
   const groups = yield* s.call("list_categories", { book });
-
   const category = (name: string) =>
     groups.flatMap((g) => g.categories).find((c) => c.name === name);
-
   const checking = yield* s.call("create_account", {
     book,
     name: "Checking",
     balance: 100_000,
     date: "2026-06-01",
   });
-
   const card = yield* s.call("create_account", { book, name: "Visa", type: "liability" });
-
   const brokerage = yield* s.call("create_account", {
     book,
     name: "Brokerage",
@@ -34,10 +30,8 @@ const setup = Effect.fnUntraced(function* setup() {
     balance: 500_000,
     date: "2026-06-01",
   });
-
   const add = (account: string, input: Overrides<"create_transaction", "account" | "date">) =>
     s.call("create_transaction", { book, account, date: "2026-06-10", ...input });
-
   return {
     book,
     food: category("Food"),
@@ -52,7 +46,6 @@ const setup = Effect.fnUntraced(function* setup() {
 
 const spent = Effect.fnUntraced(function* spent(book: string, category: string) {
   const view = yield* s.call("get_budget", { book, month: "2026-06" });
-
   return present(present(view.months[0]).categories.find((c) => c.id === category)).spent;
 });
 
@@ -60,7 +53,6 @@ describe("budget_transactions", () => {
   it.effect("lists what makes up a category's spent figure, and sums to it", () =>
     Effect.gen(function* listsWhatMakesUpACategory() {
       const { book, food, bills, checking, card, brokerage, add } = yield* setup();
-
       const plain = yield* add(checking.id, {
         amount: -4200,
         payee: "Grocer",
@@ -87,7 +79,6 @@ describe("budget_transactions", () => {
         transferAccount: brokerage.id,
         category: present(food).id,
       });
-
       yield* add(brokerage.id, { amount: -900, payee: "Off budget", category: present(food).id });
       yield* s.call("create_transaction", {
         book,
@@ -115,11 +106,9 @@ describe("budget_transactions", () => {
         new Set([plain.id, split.id, onCard.id, transfer.id]),
       );
       expect(counted.get(split.id), "a split counts only its food line").toBe(-5500);
-
       const transferRow = present(
         records.rows.find((r) => r.row.transactionId === transfer.id),
       ).row;
-
       expect(transferRow.accountId, "a transfer shows from the budget side").toBe(checking.id);
     }),
   );
@@ -127,23 +116,18 @@ describe("budget_transactions", () => {
   it.effect("counts a parent's subcategories with it, and a group's every category", () =>
     Effect.gen(function* countsAParentSSubcategoriesWith() {
       const { book, food, bills, checking, add } = yield* setup();
-
       const fruit = yield* s.call("create_category", {
         book,
         name: "Fruit",
         parent: present(food).id,
       });
-
       const apples = yield* s.call("create_category", { book, name: "Apples", parent: fruit.id });
-
       const own = yield* add(checking.id, {
         amount: -1000,
         payee: "Grocer",
         category: present(food).id,
       });
-
       const child = yield* add(checking.id, { amount: -300, payee: "Stall", category: fruit.id });
-
       const grandchild = yield* add(checking.id, {
         amount: -200,
         payee: "Orchard",
@@ -158,11 +142,9 @@ describe("budget_transactions", () => {
           { amount: -500, category: present(bills).id },
         ],
       });
-
       const {
         months: [view],
       } = yield* s.call("get_budget", { book, month: "2026-06" });
-
       const parent = yield* s.call("budget_transactions", {
         book,
         category: present(food).id,
@@ -179,21 +161,17 @@ describe("budget_transactions", () => {
       expect(new Set(parent.rows.map((r) => r.row.transactionId))).toEqual(
         new Set([own.id, child.id, grandchild.id, split.id]),
       );
-
       const middle = yield* s.call("budget_transactions", {
         book,
         category: fruit.id,
         month: "2026-06",
       });
-
       expect(middle.total, "a middle category leaves out its parent").toBe(-300 - 200 - 400);
-
       const group = yield* s.call("budget_transactions", {
         book,
         group: present(food).groupId,
         month: "2026-06",
       });
-
       expect(group.total, "a group sums to its spent figure").toBe(
         present(present(view).groups.find((g) => g.id === present(food).groupId)).spent,
       );
@@ -211,13 +189,11 @@ describe("budget_transactions", () => {
     Effect.gen(function* listsIncomeACategoryReceivedPositive() {
       const { book, income, checking, add } = yield* setup();
       yield* add(checking.id, { amount: 300_000, payee: "Employer", category: present(income).id });
-
       const records = yield* s.call("budget_transactions", {
         book,
         category: present(income).id,
         month: "2026-06",
       });
-
       expect(records.total).toBe(300_000);
       expect(records.total).toBe(yield* spent(book, present(income).id));
     }),

@@ -19,13 +19,10 @@ const categorizing = { ...pane, request: TransactionRequestSchema.Categorizing()
 
 const page = Effect.gen(function* page() {
   const story = yield* Story.make(RegisterPageNoDeps, { route: route("all") });
-
   story.shared(OpenBook, book);
-
   if (FEATURES.purchases) {
     story.keepPending("receipts");
   }
-
   return story
     .keepPending("accounts")
     .keepPending("categories")
@@ -38,7 +35,6 @@ const page = Effect.gen(function* page() {
 
 const selecting = Effect.gen(function* selecting() {
   const story = yield* page;
-
   return story.send(RegisterPageMessage.ToggledRows({ rows: [rows[0], rows[1]] }));
 });
 
@@ -50,7 +46,6 @@ describe("a row and the selection it is in", () => {
   it.effect("a row opens by itself, or as the selection when it is one of several", () =>
     Effect.gen(function* opens() {
       const story = yield* selecting;
-
       story
         .send(RegisterPageMessage.ClickedRow({ row: rows[2] }))
         .sent(Pane, transactionPane.open(TransactionRequestSchema.Editing({ row: rows[2] })))
@@ -62,7 +57,6 @@ describe("a row and the selection it is in", () => {
   it.effect("clears at once with no pane over it", () =>
     Effect.gen(function* clears() {
       const story = yield* selecting;
-
       story.send(RegisterPageMessage.RequestedClear());
       assert.deepStrictEqual(idsIn(story), []);
     }),
@@ -71,14 +65,12 @@ describe("a row and the selection it is in", () => {
   it.effect("keeps the selection until its pane has let go of it", () =>
     Effect.gen(function* asks() {
       const story = yield* selecting;
-
       story
         .shared(Pane, categorizing)
         .send(RegisterPageMessage.RequestedClear())
         .sent(Pane, PaneMessage.RequestedClose())
         .shared(Pane, { ...categorizing, asking: true });
       assert.deepStrictEqual(idsIn(story), ["a", "b"]);
-
       story.shared(Pane, { ...pane, open: false });
       assert.deepStrictEqual(idsIn(story), []);
     }),
@@ -87,7 +79,6 @@ describe("a row and the selection it is in", () => {
   it.effect("keeps it for good when a person keeps editing", () =>
     Effect.gen(function* keeps() {
       const story = yield* selecting;
-
       story
         .shared(Pane, categorizing)
         .send(RegisterPageMessage.RequestedClear())
@@ -104,7 +95,6 @@ describe("what a change of accounts resets", () => {
   it.effect("drops the selection, the longer list and the pane, and keeps the search", () =>
     Effect.gen(function* rescopes() {
       const story = yield* selecting;
-
       story
         .send(RegisterPageMessage.UpdatedQuery({ query: "spar" }))
         .keepPending("register")
@@ -114,11 +104,9 @@ describe("what a change of accounts resets", () => {
         .keepPending("register")
         .keepPending("activity")
         .sent(Pane, PaneMessage.LeftPage());
-
       if (FEATURES.purchases) {
         story.keepPending("receipts");
       }
-
       assert.deepInclude(story.model, { query: "spar", limit: 200, selection: [] });
     }),
   );
@@ -128,7 +116,6 @@ describe("after transactions are deleted", () => {
   it.effect("the pane on one of them closes, and only they leave the selection", () =>
     Effect.gen(function* closes() {
       const story = yield* selecting;
-
       story
         .shared(Pane, { ...pane, request: TransactionRequestSchema.Editing({ row: rows[0] }) })
         .send(RegisterPageMessage.RequestedDelete({ ids: ["a"] }))
@@ -141,7 +128,6 @@ describe("after transactions are deleted", () => {
   it.effect("the pane on another one stays, edits and all", () =>
     Effect.gen(function* stays() {
       const story = yield* selecting;
-
       story
         .shared(Pane, { ...pane, request: TransactionRequestSchema.Editing({ row: rows[2] }) })
         .send(RegisterPageMessage.RequestedDelete({ ids: ["a", "b"] }))

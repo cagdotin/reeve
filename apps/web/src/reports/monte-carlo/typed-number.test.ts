@@ -10,7 +10,6 @@ describe("a typed number", () => {
     [Schema.Finite.check(Schema.isBetween({ minimum: -1, maximum: 1 }))],
     ([value]) => {
       const rule = { ...percent, value };
-
       assert.strictEqual(typedNumber(shownNumber(rule), rule), value);
     },
   );
@@ -27,7 +26,6 @@ describe("a typed number", () => {
     assert.strictEqual(typedNumber("", percent), 0.05);
     assert.isNull(typedNumber("", { ...percent, nullable: true }));
   });
-
   it("rounds an age", () => {
     assert.strictEqual(typedNumber("64.6", { value: 60, whole: true }), 65);
   });

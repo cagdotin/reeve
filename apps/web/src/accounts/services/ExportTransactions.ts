@@ -14,7 +14,6 @@ export class ExportTransactions extends Command.Service<ExportTransactions>()(
   static readonly layer = this.toLayer(
     Effect.gen(function* exportTransactions() {
       const client = yield* ReeveClient;
-
       return ({ account, book, name }) =>
         client.operations.export_transactions({ params: { book }, query: { account } }).pipe(
           Effect.mapError(requestFailed),

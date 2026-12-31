@@ -38,16 +38,13 @@ export const runRulesOn = (
 ): EntryTransaction => {
   const ranked = rankRules(rules);
   const schedules = scheduleRuleIds(db);
-
   const ownRule =
     trans.schedule === undefined || trans.schedule === null
       ? undefined
       : schedules.find((schedule) => schedule.id === trans.schedule)?.ruleId;
-
   const otherScheduleRules = new Set(
     schedules.map((schedule) => schedule.ruleId).filter((id) => id !== ownRule),
   );
-
   let current: EntryTransaction = {
     ...trans,
     _balanceOfPrefetched: prefetchBalanceOf(
@@ -59,27 +56,21 @@ export const runRulesOn = (
 
   const runsOn = (rule: Rule, on: EntryTransaction): boolean => {
     const id = rule.getId();
-
     if (id !== undefined && ownRule !== undefined) {
       if (id === ownRule) {
         return true;
       }
-
       if (otherScheduleRules.has(id)) {
         return false;
       }
     }
-
     return rule.evalConditions(on);
   };
-
   let hasBalance = false;
-
   const ensureBalance = (actions: readonly Action[]) => {
     if (hasBalance || current.account === "" || !actionsReferenceBalance(actions)) {
       return;
     }
-
     current.balance = runningBalance(db, current.account, current.date, current.id ?? null);
     hasBalance = true;
   };
@@ -95,7 +86,6 @@ export const runRulesOn = (
       settle(db, current);
     }
   }
-
   return current;
 };
 
@@ -105,14 +95,11 @@ export const runRules = (
   context: EntryContext = {},
 ): EntryDraft | null => {
   const rules = loadRules(db).map((each) => each.rule);
-
   if (rules.length === 0) {
     return entry;
   }
-
   useBookFormulaPreferences(db);
   const original = toRuleTransaction(db, entry, context);
-
   return fromRuleTransaction(db, entry, runRulesOn(db, original, rules), original);
 };
 
@@ -124,18 +111,14 @@ export const applyActions = (
 ): EntryDraft | null => {
   useBookFormulaPreferences(db);
   const original = toRuleTransaction(db, entry, context);
-
   const trans: EntryTransaction = {
     ...original,
     _balanceOfPrefetched: prefetchBalanceOf(db, original, actions),
   };
-
   if (actionsReferenceBalance(actions)) {
     trans.balance = runningBalance(db, entry.account, entry.date, context.id ?? null);
   }
-
   const result: EntryTransaction = { ...trans, ...execActions(actions, trans) };
   settle(db, result);
-
   return fromRuleTransaction(db, entry, result, original);
 };

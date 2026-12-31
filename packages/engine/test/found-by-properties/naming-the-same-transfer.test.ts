@@ -17,9 +17,7 @@ beforeEach(() =>
     s = yield* scratch;
     checking = (yield* s.call("create_account", { name: "Checking" })).id;
     savings = (yield* s.call("create_account", { name: "Savings", onBudget: false })).id;
-
     const categories = (yield* s.call("list_categories")).flatMap((group) => group.categories);
-
     food = present(categories.find((each) => each.name === "Food")).id;
   }),
 );
@@ -39,7 +37,6 @@ it.effect("keeps the category when the budget side names the transfer it already
       transferAccount: savings,
       category: food,
     });
-
     yield* s.call("update_transaction", { id, account: checking, transferAccount: savings });
     expect(yield* transferCategory(id)).toBe(food);
   }),

@@ -67,7 +67,6 @@ export const MonteCarloReport = Html.component({
     EditedPlan: ($, { edit }) => {
       const exploration = explorationOf(monteCarloSpec, $.props);
       const plan = monteCarloConfigFromMeta(exploration.unnamed);
-
       return $.run(explore($.props.route, exploration, editPlan(plan, edit)));
     },
     ToggledTodaysMoney: ($, { todaysMoney }) => $.evolve({ todaysMoney }),
@@ -78,11 +77,9 @@ export const MonteCarloReport = Html.component({
     const { waiting } = report;
     const exploration = explorationOf(monteCarloSpec, h.props);
     const plan = monteCarloConfigFromMeta(exploration.unnamed);
-
     const simulated = waiting
       ? undefined
       : Option.getOrUndefined(AsyncResult.value(report))?.config;
-
     const balanced = {
       ...plan,
       pots: withBalances(
@@ -93,7 +90,6 @@ export const MonteCarloReport = Html.component({
 
     const results = (data: Simulation) => {
       const { currentAge, returnModel } = monteCarloConfigFromMeta(data.config);
-
       return Stack(h).children(
         OutcomePanel(h, { book, report: data, startAge: currentAge, busy: waiting }),
         SimulationResults(h, { props: { report: data, todaysMoney, busy: waiting } }),

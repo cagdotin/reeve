@@ -13,18 +13,14 @@ test("budgeting an amount to a category takes it from To Budget", async ({ app }
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 100_000 });
   const month = today().slice(0, 7);
-
   await page.goto(`${app.url}/budget`);
   await expectVisible(page.getByRole("button", { name: "To Budget 1,000.00" }));
-
   const food = page.getByRole("textbox", { name: `Food budgeted in ${month}` });
   await food.fill("250");
   await food.press("Enter");
-
   await expectVisible(page.getByRole("button", { name: "To Budget 750.00" }));
   await expectVisible(page.getByRole("button", { name: "Food balance", exact: true }));
   await expectText(page.getByRole("button", { name: "Food balance" }), "250.00");
-
   await page.reload();
   await expectVisible(page.getByRole("button", { name: "To Budget 750.00" }));
   await expectValues(food, ["250.00"]);
@@ -38,20 +34,16 @@ test("a category's budget menu changes only that category", async ({ app }) => {
   const [first, second] = present(groups.find((group) => !group.isIncome)).categories;
   await run("set_budget", { month, category: present(first).id, amount: 5000 });
   await run("set_budget", { month, category: present(second).id, amount: 7000 });
-
   await page.goto(`${app.url}/budget`);
-
   const firstCell = page.getByRole("textbox", {
     name: `${present(first).name} budgeted in ${month}`,
   });
-
   await expectValues(firstCell, ["50.00"]);
   await firstCell.hover();
   await page
     .getByRole("button", { name: `${present(first).name} budget actions for ${month}` })
     .click();
   await page.getByRole("menuitem", { name: "Set budgets to zero" }).click();
-
   await expectValues(firstCell, [""]);
   await expectValues(
     page.getByRole("textbox", { name: `${present(second).name} budgeted in ${month}` }),
@@ -67,7 +59,6 @@ for (const theme of ["dark", "light"] as const) {
     await run("create_category", { name: "Food", groupId: group });
     await page.emulateMedia({ colorScheme: theme });
     await page.goto(`${app.url}/budget`);
-
     const painted = (name: string) =>
       page
         .getByText(name, { exact: true })
@@ -75,22 +66,18 @@ for (const theme of ["dark", "light"] as const) {
         .evaluate((start) => {
           const body = getComputedStyle(document.body);
           const fills: string[] = [];
-
           for (
             let at: Element | null = start;
             at !== null && at.getAttribute("data-slot") !== "page";
             at = at.parentElement
           ) {
             const fill = getComputedStyle(at).backgroundColor;
-
             if (fill !== "rgba(0, 0, 0, 0)" && fill !== body.backgroundColor) {
               fills.push(fill);
             }
           }
-
           return `${body.backgroundImage} ${fills.length}`;
         });
-
     await expectVisible(page.getByText("Food", { exact: true }).first());
     await expectEventually(() => painted("Food"), "none 0");
     await expectEventually(() => painted("Usual"), "none 0");
@@ -103,15 +90,12 @@ test("the budget's months and hidden categories are options in one menu", async 
   await page.goto(`${app.url}/budget`);
   const view = page.getByRole("button", { name: /^Budget view/u });
   await view.click();
-
   const next = addMonths(currentMonth(), 1);
   await page.getByRole("menuitem", { name: /^Next month/u }).click();
   await expectEventually(() => new URL(page.url()).searchParams.get("month"), next);
-
   await page.getByRole("menuitemradio", { name: "2 months" }).click();
   await expectVisible(page.getByRole("menuitemradio", { name: "2 months", checked: true }));
   await expectVisible(page.getByRole("button", { name: /^Budget view.*–/u }));
-
   await page.getByRole("menuitem", { name: /^This month/u }).click();
   await expectEventually(() => new URL(page.url()).searchParams.get("month"), currentMonth());
   await expectVisible(page.getByRole("menuitemcheckbox", { name: "Show hidden categories" }));
@@ -133,11 +117,9 @@ for (const theme of ["light", "dark"] as const) {
     const alert = page.getByRole("status").filter({ hasText: "uncategorized" });
     await expectVisible(alert);
     const before = await alert.boundingBox();
-
     const viewport = page
       .locator('[data-slot="scroll-area-viewport"]')
       .filter({ has: page.getByRole("main") });
-
     await expectEventually(
       () => viewport.evaluate((node) => node.scrollWidth - node.clientWidth >= 150),
       true,
@@ -148,12 +130,10 @@ for (const theme of ["light", "dark"] as const) {
     await expectEventually(() => viewport.evaluate((node) => node.scrollLeft), 150);
     await expectEventually(async () => {
       const box = await alert.boundingBox();
-
       return box?.x;
     }, present(before).x);
     await expectEventually(async () => {
       const box2 = await alert.boundingBox();
-
       return box2?.width;
     }, present(before).width);
     const category = page.getByText("Category", { exact: true });
@@ -172,7 +152,6 @@ for (const theme of ["light", "dark"] as const) {
     await expectEventually(() => viewport.evaluate((node) => node.scrollTop), 100);
     await expectEventually(async () => {
       const box3 = await alert.boundingBox();
-
       return box3?.y;
     }, present(before).y);
   });
@@ -189,7 +168,6 @@ test("the budget fills the window beside the rail", async ({ app }) => {
       page.evaluate(() => {
         const main = document.querySelector("main");
         const room = main?.closest('[data-slot="page"]');
-
         return main === null || room === null || room === undefined
           ? null
           : Math.round(room.clientWidth - main.clientWidth);
@@ -203,15 +181,12 @@ test("a row moves with the keyboard, and Escape puts it back", async ({ app }) =
   await run("create_account", { name: "Checking", balance: 100_000 });
   const groups = await run("list_categories", {});
   const [first, second] = present(groups.find((group) => !group.isIncome)).categories;
-
   const order = async () => {
     const after = await run("list_categories", {});
-
     return present(after.find((group) => !group.isIncome))
       .categories.slice(0, 2)
       .map(({ id }) => id);
   };
-
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${app.url}/budget`);
   const handle = page.getByRole("button", { name: `Move ${present(first).name}`, exact: true });
@@ -223,7 +198,6 @@ test("a row moves with the keyboard, and Escape puts it back", async ({ app }) =
   await page.keyboard.press("Escape");
   await expectVisible(page.getByText(`Cancelled moving ${present(first).name}.`));
   await expectEventually(order, [present(first).id, present(second).id]);
-
   await handle.focus();
   await page.keyboard.press("Space");
   await expectVisible(page.locator('[data-slot="drag-label"]'));
@@ -239,7 +213,6 @@ test("a group's note opens from its card, is saved on leaving, and marks the row
   await run("create_account", { name: "Checking", balance: 100_000 });
   const groups = await run("list_categories", {});
   const { id, name } = present(groups.find((group) => !group.isIncome));
-
   await page.goto(`${app.url}/budget`);
   await page.getByText(name, { exact: true }).first().hover();
   await page.getByRole("button", { name: `${name} options`, exact: true }).click();
@@ -249,7 +222,6 @@ test("a group's note opens from its card, is saved on leaving, and marks the row
   await expectVisible(page.getByRole("button", { name: "Edit note", exact: true }));
   await expectEventually(async () => {
     const after = await run("list_categories", {});
-
     return after.find((group) => group.id === id)?.notes;
   }, "Keep an eye on this");
 });
@@ -267,12 +239,9 @@ test("an overspent category is covered from another", async ({ app }) => {
     amount: -2500,
     category: present(first).id,
   });
-
   await page.goto(`${app.url}/budget`);
-
   const balance = (name: string) =>
     page.getByRole("button", { name: `${name} balance`, exact: true });
-
   await expectText(balance(present(first).name), "-25.00");
   await balance(present(first).name).click();
   await page.getByRole("menuitem", { name: "Cover overspending" }).click();

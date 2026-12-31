@@ -40,7 +40,6 @@ const preview = (fields: Partial<ImportPreview> = {}): ImportPreview => ({
 describe("importing a bank file", () => {
   it("leaves out what is already there until a person says otherwise", () => {
     const skipped = duplicatesIn(preview());
-
     assert.deepStrictEqual(skipped, [2]);
     assert.deepStrictEqual(
       rowsToImport(preview(), skipped).map(({ amount, skip }) => [amount, skip]),
@@ -56,20 +55,16 @@ describe("importing a bank file", () => {
   it("shows a chosen column over the detected one, and forgets it again", () => {
     const [date] = IMPORT_FIELDS;
     const chosen = withColumn({ flipAmount: true }, "dateField", "When");
-
     assert.isDefined(date);
-
     if (date !== undefined) {
       assert.strictEqual(columnOf(chosen, preview(), date), "When");
       assert.strictEqual(columnOf({}, preview(), date), "__none__");
     }
-
     assert.deepStrictEqual(withColumn(chosen, "dateField", "__none__"), { flipAmount: true });
   });
 
   it("names the first three rows it could not read", () => {
     const errors = [0, 1, 2, 3].map((index) => ({ index, message: "no date" }));
-
     assert.isNull(errorWords(preview()));
     assert.strictEqual(
       errorWords(preview({ errors })),

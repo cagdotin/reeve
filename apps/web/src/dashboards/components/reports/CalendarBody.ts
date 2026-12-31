@@ -30,7 +30,6 @@ export const CalendarBody = Html.component({
   view: (h) => {
     const { book } = h.reads;
     const { target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,

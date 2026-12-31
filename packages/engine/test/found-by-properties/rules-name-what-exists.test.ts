@@ -10,9 +10,7 @@ let food: string;
 beforeEach(() =>
   Effect.gen(function* setUp() {
     s = yield* scratch;
-
     const categories = (yield* s.call("list_categories")).flatMap((group) => group.categories);
-
     food = present(categories.find((each) => each.name === "Food")).id;
   }),
 );
@@ -51,7 +49,6 @@ it.effect("still reads text conditions on id fields as text", () =>
       conditions: [{ op: "contains", field: "payee", value: "shop" }],
       actions: setsNotes,
     });
-
     expect(present(rule.conditions[0]).value).toBe("shop");
   }),
 );
@@ -77,15 +74,12 @@ it.effect("lets a rule from an older book be edited with the name it already had
       conditions: [{ op: "contains", field: "notes", value: "x" }],
       actions: [{ op: "set", field: "category", value: food }],
     });
-
     const stale = [{ op: "set", field: "category", value: "gone" }];
     writeOlderRule((yield* s.call("get_book")).file, rule.id, stale);
-
     const edited = yield* s.call("update_rule", {
       id: rule.id,
       conditions: [{ op: "contains", field: "notes", value: "y" }],
     });
-
     expect(edited.actions).toEqual(stale);
   }),
 );

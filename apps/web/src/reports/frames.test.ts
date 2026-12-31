@@ -24,7 +24,6 @@ describe("a report's range", () => {
     ([mode, start, length]) => {
       const first = addMonths(now, -start);
       const span = spanOf({ start: first, end: addMonths(first, length), mode });
-
       assert.isTrue(mode === "full" || span.start <= span.end, `${span.start} to ${span.end}`);
     },
   );
@@ -32,14 +31,12 @@ describe("a report's range", () => {
   it.prop("keeps its length as a live range moves", [Back, Back], ([start, length]) => {
     const first = addMonths(now, -start);
     const live = spanOf({ start: first, end: addMonths(first, length), mode: "sliding-window" });
-
     assert.deepStrictEqual(live, { start: addMonths(now, -length), end: now });
   });
 
   it.prop("moves its other end along when one passes it", [Back, Back], ([from, to]) => {
     const span = { start: addMonths(now, -from), end: now };
     const month = addMonths(now, -to);
-
     for (const frame of [withStart(span, month), withEnd(span, month)]) {
       assert.isTrue(frame.start <= frame.end);
       assert.strictEqual(frame.mode, "static");
@@ -48,7 +45,6 @@ describe("a report's range", () => {
 
   it("freezes to the months shown, and goes live again", () => {
     const frozen = heldOrLive(liveFrame(3));
-
     assert.deepStrictEqual(frozen, { start: addMonths(now, -2), end: now, mode: "static" });
     assert.strictEqual(heldOrLive(frozen).mode, "sliding-window");
   });
@@ -64,9 +60,7 @@ describe("a report's range", () => {
     const spans = new Map(
       FRAME_PRESETS.map(({ frame, label }) => [label, spanOf(frame("2020-03"))]),
     );
-
     const quarter = spans.get("Current quarter");
-
     assert.strictEqual(spans.get("All time")?.start, "2020-03");
     assert.strictEqual(quarter?.end, addMonths(quarter?.start ?? "", 2));
     assert.strictEqual(spans.get("Previous quarter")?.end, addMonths(quarter?.start ?? "", -1));

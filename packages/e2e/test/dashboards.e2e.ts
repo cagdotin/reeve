@@ -24,7 +24,6 @@ const dashboards = async ({ run }: App) => await run("list_dashboard_pages", {})
 
 const readingOrder = async (app: App, name: string) => {
   const dashboards2 = await dashboards(app);
-
   return present(dashboards2.find((each) => each.name === name))
     .widgets.toSorted((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1))
     .map((widget) => widget.type);
@@ -40,14 +39,11 @@ test("a new book opens Today, whole, without any setup", async ({ app }) => {
   const { page } = app;
   await page.goto(`${app.url}/`);
   await expectVisible(selector(page).getByText("Today"));
-
   await inOrder(TODAY, async (name) => {
     await expectVisible(card(page, name));
   });
-
   await expectEventually(async () => {
     const dashboards2 = await dashboards(app);
-
     return dashboards2.map((each) => [each.name, each.isDefault]);
   }, [["Today", true]]);
   await actions(page).click();
@@ -66,14 +62,12 @@ test("a second dashboard is made, filled, kept over a reload and opened by defau
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expectVisible(selector(page).getByText("Bills"));
   await expectVisible(page.getByText("This dashboard is empty"));
-
   await page.getByRole("button", { name: "Add widget" }).click();
   await menuItem(page, "Coming up").click();
   await expectVisible(card(page, "Coming up"));
   await page.reload();
   await expectVisible(selector(page).getByText("Bills"));
   await expectVisible(card(page, "Coming up"));
-
   await page.goto(`${app.url}/`);
   await expectVisible(selector(page).getByText("Today"));
   await selector(page).click();
@@ -82,24 +76,20 @@ test("a second dashboard is made, filled, kept over a reload and opened by defau
   await page.waitForURL(`${app.url}/budget`);
   await page.getByRole("link", { name: "Home", exact: true }).first().click();
   await expectVisible(selector(page).getByText("Bills"));
-
   await actions(page).click();
   await menuItem(page, "Open by default").click();
   await expectEventually(async () => {
     const dashboards2 = await dashboards(app);
-
     return dashboards2.find((each) => each.isDefault)?.name;
   }, "Bills");
   await actions(page).click();
   await menuItem(page, "Move earlier").click();
   await expectEventually(async () => {
     const dashboards3 = await dashboards(app);
-
     return dashboards3.map((each) => each.name);
   }, ["Bills", "Today"]);
   await page.goto(`${app.url}/`);
   await expectVisible(selector(page).getByText("Bills"));
-
   await actions(page).click();
   await menuItem(page, "Duplicate…").click();
   await expectEventually(
@@ -116,7 +106,6 @@ test("a second dashboard is made, filled, kept over a reload and opened by defau
   await expectVisible(selector(page).getByText("Later bills"));
   await expectEventually(async () => {
     const dashboards4 = await dashboards(app);
-
     return dashboards4.map((each) => each.name);
   }, ["Bills", "Today", "Later bills"]);
 });
@@ -125,15 +114,12 @@ test("the arrow keys move and resize a widget, each step saved and undone alone"
   app,
 }) => {
   const { page } = app;
-
   const latest = async () => {
     const dashboards2 = await dashboards(app);
-
     return present(
       present(dashboards2[0]).widgets.find((each) => each.type === "recent-transactions"),
     );
   };
-
   await page.goto(`${app.url}/`);
   await expectVisible(card(page, "Latest transactions"));
   await page.getByRole("button", { name: "Arrange widgets" }).click();
@@ -142,13 +128,11 @@ test("the arrow keys move and resize a widget, each step saved and undone alone"
   await page.keyboard.press("Shift+ArrowDown");
   await expectEventually(async () => {
     const latest2 = await latest();
-
     return latest2.height;
   }, 4);
   await page.keyboard.press("ArrowUp");
   await expectEventually(async () => {
     const latest3 = await latest();
-
     return latest3.y;
   }, 3);
   await expectEventually(
@@ -156,17 +140,14 @@ test("the arrow keys move and resize a widget, each step saved and undone alone"
     true,
   );
   await expectVisible(page.getByText("Row 4, column 7, 6 columns wide, 4 rows tall"));
-
   await page.keyboard.press("ControlOrMeta+z");
   await expectEventually(async () => {
     const { y, height } = await latest();
-
     return [y, height];
   }, [6, 4]);
   await page.keyboard.press("ControlOrMeta+z");
   await expectEventually(async () => {
     const latest4 = await latest();
-
     return latest4.height;
   }, 3);
 });
@@ -186,12 +167,10 @@ test("a phone moves widgets up and down in its one column", async ({ app }) => {
   await down.click();
   await expectEventually(async () => {
     const readingOrder2 = await readingOrder(app, "Today");
-
     return readingOrder2.slice(0, 2);
   }, ["category-pace", "home-insight"]);
   await expectEventually(async () => {
     const regionNames2 = await regionNames(page);
-
     return regionNames2.slice(0, 2);
   }, ["Categories", "This month"]);
   await expectEventually(
@@ -201,7 +180,6 @@ test("a phone moves widgets up and down in its one column", async ({ app }) => {
   await page.keyboard.press("Enter");
   await expectEventually(async () => {
     const readingOrder3 = await readingOrder(app, "Today");
-
     return readingOrder3.slice(0, 3);
   }, ["category-pace", "account-balances", "home-insight"]);
   await expectEventually(
@@ -223,7 +201,6 @@ test("deleting the dashboard in view, or following a stale link, lands on the de
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expectVisible(selector(page).getByText("Today"));
   await expectCount(card(page, "Coming up"), 1);
-
   const old = await run("create_dashboard_page", { name: "Old" });
   await page.goto(`${app.url}/?dashboard=${old.id}`);
   await expectVisible(selector(page).getByText("Old"));
@@ -247,14 +224,12 @@ test("reset asks first, says what it replaces, and undoes in one step", async ({
   await expectVisible(page.getByText("Its 5 widgets are replaced"));
   await page.getByRole("button", { name: "Cancel" }).click();
   await expectHidden(card(page, "Accounts"));
-
   await actions(page).click();
   await menuItem(page, "Reset to Today’s widgets…").click();
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   await expectVisible(card(page, "Accounts"));
   await expectEventually(async () => {
     const dashboards3 = await dashboards(app);
-
     return present(dashboards3[0]).widgets.length;
   }, 6);
   await page.keyboard.press("ControlOrMeta+z");
@@ -262,7 +237,6 @@ test("reset asks first, says what it replaces, and undoes in one step", async ({
   await expectEventually(
     async () => {
       const dashboards4 = await dashboards(app);
-
       return present(dashboards4[0])
         .widgets.map((each) => each.id)
         .toSorted();
@@ -280,7 +254,6 @@ test("another book shows its own dashboards, never the last book's", async ({ ap
   const second = await run("create_book", { name: "Second" });
   await page.goto(`${app.url}/?dashboard=${bills.id}`);
   await expectVisible(selector(page).getByText("Bills"));
-
   await page.evaluate((id) => {
     localStorage.setItem("reeve:book", id);
   }, second.id);

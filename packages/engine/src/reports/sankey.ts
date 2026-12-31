@@ -72,17 +72,13 @@ export const boundMonthRange = (
     if (month < earliest) {
       return earliest;
     }
-
     if (month > latest) {
       return latest;
     }
-
     return month;
   };
-
   const from = bound(start);
   const to = bound(end);
-
   return [from, to < from ? from : to];
 };
 
@@ -115,37 +111,29 @@ interface BudgetGroup {
 
 const matchesString = (id: string, name: string, condition: Condition): boolean => {
   const { op, value } = condition;
-
   switch (op) {
     case "is": {
       return id === value;
     }
-
     case "isNot": {
       return id !== value;
     }
-
     case "oneOf": {
       return Array.isArray(value) && value.includes(id);
     }
-
     case "notOneOf": {
       return !Array.isArray(value) || !value.includes(id);
     }
-
     case "contains": {
       return Predicate.isString(value) && name.toLowerCase().includes(value.toLowerCase());
     }
-
     case "doesNotContain": {
       return Predicate.isString(value) && !name.toLowerCase().includes(value.toLowerCase());
     }
-
     case "matches": {
       if (!Predicate.isString(value) || value.length > 256) {
         return false;
       }
-
       try {
         const regex =
           value.startsWith("/") && value.lastIndexOf("/") > 0
@@ -153,13 +141,11 @@ const matchesString = (id: string, name: string, condition: Condition): boolean 
               new RegExp(value.slice(1, value.lastIndexOf("/")), "i")
             : // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
               new RegExp(value, "i");
-
         return regex.test(name);
       } catch {
         return false;
       }
     }
-
     default: {
       return false;
     }
@@ -173,25 +159,20 @@ export const filterCategoryGroups = <G extends BudgetGroup>(
 ): G[] => {
   const byCategory = conditions.filter((condition) => condition.field === "category");
   const byGroup = conditions.filter((condition) => condition.field === "category_group");
-
   if (byCategory.length === 0 && byGroup.length === 0) {
     return [...groups];
   }
-
   const keeps = (category: BudgetCategory, group: G) => {
     const cat = (condition: Condition) => matchesString(category.id, category.name, condition);
     const grp = (condition: Condition) => matchesString(group.id, group.name, condition);
-
     if (op === "or") {
       return byCategory.some(cat) || byGroup.some(grp);
     }
-
     return byCategory.every(cat) && byGroup.every(grp);
   };
 
   return groups.flatMap((group) => {
     const categories = group.categories.filter((category) => keeps(category, group));
-
     return categories.length === 0 ? [] : [{ ...group, categories }];
   });
 };
@@ -217,44 +198,34 @@ const budgetedEntries = (
 ) => {
   const computed = computeMonths(book, nextMonth(end));
   const months = monthRange(start, end).map((month) => computed.months.get(month));
-
   const totals = new Map<string, { budgeted: number; spent: number }>();
   let otherIncome = 0;
   const incomeIds = new Set(rows.flatMap((row) => (row.is_income === 1 ? [row.id] : [])));
-
   for (const result of months) {
     if (result === undefined) {
       continue;
     }
-
     let categoryIncome = 0;
-
     for (const row of result.categories) {
       const total = totals.get(row.id) ?? { budgeted: 0, spent: 0 };
       totals.set(row.id, {
         budgeted: total.budgeted + row.budgeted,
         spent: total.spent + row.spent,
       });
-
       if (incomeIds.has(row.id)) {
         categoryIncome += row.spent;
       }
     }
-
     otherIncome += result.summary.income - categoryIncome;
   }
-
   const filtered = filterCategoryGroups(groupsOf(rows), conditions, op);
-
   const data: CategoryEntry[] = filtered.flatMap((group) =>
     group.categories.flatMap((category) => {
       const total = totals.get(category.id) ?? { budgeted: 0, spent: 0 };
       const value = group.isIncome ? total.spent : total.budgeted;
-
       if (value === 0) {
         return [];
       }
-
       return [
         {
           categoryGroup: group.name,
@@ -268,11 +239,9 @@ const budgetedEntries = (
       ];
     }),
   );
-
   const categoryFilters = conditions.some(
     (condition) => condition.field === "category" || condition.field === "category_group",
   );
-
   if (otherIncome !== 0 && !categoryFilters) {
     data.push({
       categoryGroup: "Income",
@@ -284,10 +253,8 @@ const budgetedEntries = (
       value: otherIncome,
     });
   }
-
   const toBudget = envelope(months.at(-1))?.toBudget ?? 0;
   const next = envelope(computed.months.get(nextMonth(end)));
-
   return {
     data,
     aggregated: {
@@ -314,7 +281,6 @@ const spentEntries = (
   groupAccounts: boolean,
 ): CategoryEntry[] => {
   const filters = whereOf(conditions, op);
-
   const inRange = sqlOf(
     "l.date >= ? AND l.date <= ?",
     dayToInt(firstDay(start)),
@@ -335,9 +301,7 @@ const spentEntries = (
     ),
     "GROUP BY 1, l.account_id, l.payee_id",
   );
-
   const byId = new Map(rows.map((row) => [row.id, row]));
-
   const sums = new Map<
     string,
     { row: (typeof amounts)[number]; category: CategoryRow | undefined; amount: number }
@@ -345,15 +309,12 @@ const spentEntries = (
 
   for (const row of amounts) {
     const category = byId.get(row.category_id ?? "");
-
     if (category === undefined && row.category_id !== STARTING_BALANCES) {
       continue;
     }
-
     const isIncome = category === undefined || category.is_income === 1;
     const key = [row.category_id, row.account_id, isIncome ? (row.payee_id ?? "") : ""].join("|");
     const sum = sums.get(key);
-
     if (sum === undefined) {
       sums.set(key, { row, category, amount: row.amount });
     } else {
@@ -363,7 +324,6 @@ const spentEntries = (
 
   const entries = [...sums.values()].map(({ row, category, amount }): CategoryEntry => {
     const opening = category === undefined;
-
     return {
       categoryGroup: category?.group_name ?? "Income",
       categoryGroupId: category?.group_id ?? STARTING_BALANCES,
@@ -378,9 +338,7 @@ const spentEntries = (
       payeeName: row.payee_name ?? (opening ? "Starting Balance" : ""),
     };
   });
-
   const order = new Map([...rows.map((row) => row.id), STARTING_BALANCES].map((id, i) => [id, i]));
-
   return entries.toSorted(
     (a, b) => (order.get(a.categoryId) ?? 0) - (order.get(b.categoryId) ?? 0),
   );
@@ -433,7 +391,6 @@ export interface SankeyInput {
 export const sankeyReport = (book: Book, input: SankeyInput): SankeyReport => {
   const view = input.view ?? "spent";
   const { earliest, latest } = transactionBounds(book);
-
   const range = resolveTimeFrame(
     input.start,
     input.end,
@@ -447,12 +404,10 @@ export const sankeyReport = (book: Book, input: SankeyInput): SankeyReport => {
     monthOf(range.start),
     monthOf(range.end),
   );
-
   const conditions = input.conditions ?? [];
   const op = input.conditionsOp ?? "and";
   const groupAccounts = input.groupAccounts ?? false;
   const rows = categoryRows(book);
-
   const graph =
     view === "budgeted"
       ? (({ data, aggregated }) => createBudgetGraph(data, aggregated))(
@@ -463,23 +418,17 @@ export const sankeyReport = (book: Book, input: SankeyInput): SankeyReport => {
           input.showTransfers === true ? transfers(book, start, end, conditions, op) : [],
           groupAccounts,
         );
-
   const layers = availableLayers(view);
   const fallback = defaultLayerRange(view);
-
   const from =
     input.layerFrom !== undefined && layers.includes(input.layerFrom)
       ? input.layerFrom
       : fallback.from;
-
   const to =
     input.layerTo !== undefined && layers.includes(input.layerTo) ? input.layerTo : fallback.to;
-
   const [layerFrom, layerTo] =
     layers.indexOf(from) < layers.indexOf(to) ? [from, to] : [fallback.from, fallback.to];
-
   const order: CategoryGroupOrder[] = groupsOf(rows);
-
   const data = buildSankeyData(
     graph,
     Math.max(1, input.topN ?? 15),
@@ -488,6 +437,5 @@ export const sankeyReport = (book: Book, input: SankeyInput): SankeyReport => {
     layerFrom,
     layerTo,
   );
-
   return { start, end, view, layerFrom, layerTo, ...data };
 };

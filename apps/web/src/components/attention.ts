@@ -22,7 +22,6 @@ export const AttentionAlerts = <M, Item extends AttentionCheck>(
   items.flatMap((item) => {
     const name = `${item.count} ${item.open}`;
     const active = isActive(item);
-
     return item.count === 0
       ? []
       : [

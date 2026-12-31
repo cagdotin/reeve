@@ -28,7 +28,6 @@ it.effect("takes the account out of the rules that name it, as deleting a catego
       conditions: [{ op: "contains", field: "notes", value: "x" }],
       actions: [{ op: "set", field: "account", value: empty }, ...setsNotes],
     });
-
     expect((yield* s.call("close_account", { id: empty })).deleted).toBe(true);
     yield* s.fails("get_rule", { id: needs.id });
     expect((yield* s.call("get_rule", { id: moves.id })).actions).toEqual(setsNotes);
@@ -55,13 +54,10 @@ it.effect("keeps an account a schedule needs, closed", () =>
       amount: -100,
       date: today(),
     });
-
     expect((yield* s.call("close_account", { id: empty })).deleted).toBe(false);
-
     const account = (yield* s.call("list_accounts", { closed: true })).find(
       (each) => each.id === empty,
     );
-
     expect(present(account).closed).toBe(true);
     expect((yield* s.call("get_schedule", { id: schedule.id })).id).toBe(schedule.id);
   }),

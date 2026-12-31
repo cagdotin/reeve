@@ -29,10 +29,8 @@ interface PhaseRowOptions<M> extends PlanOptions<M> {
 const PhaseRow = <M>(h: Html.H<M>, { at, onEdit, phase, plan }: PhaseRowOptions<M>) => {
   const { id } = phase;
   const label = phaseLabel(phase, at);
-
   const edited = (change: (typeof PlanEdit.cases.ChangedPhase.Type)["change"]) =>
     onEdit(PlanEdit.ChangedPhase({ id, change }));
-
   return h.tr.key(id).children(
     h.td.children(
       NameInput(h, {
@@ -72,7 +70,6 @@ const PhaseRow = <M>(h: Html.H<M>, { at, onEdit, phase, plan }: PhaseRowOptions<
 
 export const SpendingPhases = <M>(h: Html.H<M>, options: PlanOptions<M>) => {
   const { onEdit, plan } = options;
-
   return h.div.class("grid gap-5").children(
     h.div
       .key("phases")

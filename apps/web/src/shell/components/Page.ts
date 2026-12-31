@@ -24,7 +24,6 @@ export const QueryBody = <M, A, R>(
 ) => {
   const value = AsyncResult.value(result);
   const failure = AsyncResult.isFailure(result) ? AsyncResult.error(result) : Option.none();
-
   return h.div.class("flex min-w-0 flex-1 flex-col").children(
     Option.isNone(failure)
       ? null

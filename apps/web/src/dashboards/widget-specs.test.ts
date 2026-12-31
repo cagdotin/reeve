@@ -34,7 +34,6 @@ describe("a widget's name", () => {
     const titled = widget("net-worth-card", {
       config: { ...placement, scope: inherit, title: "Mine" },
     });
-
     expect(widgetName(titled, "Family")).toBe("Mine");
     expect(widgetName(widget("net-worth-card"), "Family")).toBe("Family");
     expect(widgetName(widget("net-worth-card"))).toBe("Net Worth");
@@ -46,7 +45,6 @@ describe("a widget's name", () => {
 describe("where a widget leads", () => {
   it("opens its saved report, with a scope only when it shows another", () => {
     const linked = widget("net-worth-card", { reportId: "r" });
-
     expect(widgetTarget(linked, "Family")).toEqual({
       href: "/reports/net-worth?report=r",
       label: "Open Family",
@@ -84,7 +82,6 @@ describe("a widget's accounts", () => {
       ...saved,
       definition: { ...saved.definition, type: "sankey", settings: {} },
     };
-
     expect(widgetScopes({ ...placement, scope: fixed }, sankey)).toEqual({});
   });
 });
@@ -116,7 +113,6 @@ describe("a widget's settings", () => {
     const spec = specOf("upcoming-transactions");
     const config = { ...placement, scope: inherit, settings: { limit: 3 } };
     const draft = draftOf(config, spec);
-
     expect(draft.fields).toEqual({ daysAhead: "31" });
     expect(
       configFrom(config, spec, { ...draft, title: "  Bills ", fields: { daysAhead: "90" } }),
@@ -127,7 +123,6 @@ describe("a widget's settings", () => {
     const spec = specOf("summary-card");
     const config = { ...placement, title: "Old", scope: fixed };
     const draft = draftOf(config, spec);
-
     expect(draft.fontSize).toBe("20");
     expect(configFrom(config, spec, { ...draft, title: " ", fontSize: "32" })).toEqual({
       ...config,
@@ -140,7 +135,6 @@ describe("a widget's settings", () => {
     const spec = specOf("markdown-card");
     const config = { ...placement, settings: { content: "a" } };
     const draft = draftOf(config, spec);
-
     expect(configFrom(config, spec, { ...draft, content: "b", align: "right" })).toEqual({
       ...config,
       settings: { content: "b", text_align: "right" },

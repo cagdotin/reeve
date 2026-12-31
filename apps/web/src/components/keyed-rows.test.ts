@@ -8,14 +8,11 @@ describe("keyed rows", () => {
     [Schema.Array(Schema.String), Schema.String],
     ([texts, extra]) => {
       let rows = keyed(["first"]);
-
       for (const text of texts) {
         rows = added(rows, text);
       }
-
       const more = added(rows, extra);
       const last = more.at(-1)?.id ?? 0;
-
       expect(new Set(more.map(({ id }) => id)).size).toBe(more.length);
       expect(without(more, last)).toEqual(rows);
       expect(changed(more, last, "x").filter(({ id }) => id !== last)).toEqual(rows);

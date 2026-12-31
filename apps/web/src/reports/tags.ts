@@ -16,7 +16,6 @@ export const SWATCHES = [
 
 export const matchingTags = (tags: readonly Tag[], query: string): readonly Tag[] => {
   const wanted = query.trim().toLowerCase();
-
   return tags.filter(({ description, tag }) =>
     `${tag} ${description ?? ""}`.toLowerCase().includes(wanted),
   );
@@ -47,7 +46,6 @@ export const newTag = (draft: TagDraft) => ({ tag: tagName(draft.name), ...field
 
 export const tagChange = (tag: Tag, draft: TagDraft) => {
   const name = tagName(draft.name);
-
   return {
     ...(name !== tag.tag && { tag: name }),
     ...fieldsOf(draft),

@@ -10,7 +10,6 @@ const escape = (text: string) =>
 
 export const problemPage = (problem: Problem): string => {
   const [lead = "", ...log] = problem.detail.split("\n");
-
   const html = `<!doctype html>
 <html><head><meta charset="utf-8"><title>reeve</title>
 <style>
@@ -32,6 +31,5 @@ export const problemPage = (problem: Problem): string => {
   ${log.length > 0 ? `<pre>${escape(log.join("\n"))}</pre>` : ""}
   <nav><a class="primary" href="${ANSWERS.retry}">Try Again</a><a href="${ANSWERS.quit}">Quit</a></nav>
 </main></body></html>`;
-
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 };

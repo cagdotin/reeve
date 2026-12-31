@@ -142,7 +142,6 @@ const amountField = EntryEditorDefinition.fragment(
 const splitLine = EntryEditorDefinition.fragment((h, line: Line, choices: readonly Choice[]) => {
   const change = (next: typeof LineChangeSchema.Type) =>
     EntryEditorMessage.UpdatedLine({ line: line.key, change: next });
-
   return h.div
     .key(`line-${line.key}`)
     .class("grid grid-cols-[minmax(0,1fr)_7rem_auto] gap-1.5")
@@ -184,7 +183,6 @@ const splitLines = EntryEditorDefinition.fragment(
   (h, draft: EntryDraft, choices: readonly Choice[]) => {
     const { book } = h.props;
     const left = leftToSplit(draft, book);
-
     return h.div.class("grid gap-3 border-s-2 ps-3").children(
       h.span.class("text-xs font-medium text-muted-foreground").children("Split lines"),
       draft.lines.map((line) => splitLine(h, line, choices)),
@@ -208,20 +206,17 @@ export const EntryEditor = EntryEditorDefinition.make({
   init: ({ props }) => {
     const { account, accounts, book, row } = props;
     const owner = row?.accountId ?? account;
-
     const opened = draftFrom({
       book,
       row,
       account: accounts.find(({ id }) => id === owner)?.name ?? "",
       today: today(),
     });
-
     return { opened, draft: opened };
   },
   update: ($, message) => {
     const { draft } = $.model;
     const { book, row } = $.props;
-
     return EntryEditorMessage.match(message, {
       UpdatedEntry: ({ change }) => $.evolve({ draft: changed(draft, change) }),
       UpdatedLine: ({ change, line }) => $.evolve({ draft: withLine(draft, line, change) }),
@@ -235,13 +230,10 @@ export const EntryEditor = EntryEditorDefinition.make({
           owner: ownerOf($.props, draft),
           choices: choicesFor($.props, draft),
         });
-
         if (plan.kind === "refuse") {
           return $.send(Pane, PaneMessage.FailedSave({ message: plan.reason }));
         }
-
         const saving = $.send(Pane, PaneMessage.StartedSave());
-
         return row === null
           ? saving.run(
               CreateTransaction.make(writeTo(book, createInput(plan.value))).pipe(
@@ -261,11 +253,9 @@ export const EntryEditor = EntryEditorDefinition.make({
       RequestedRule: ({ rule }) => (row === null ? $.model : $.send(Pane, writingRule(rule, row))),
       RequestedNewRule: () => {
         const payee = typedPayee($.props, draft);
-
         const category = categoryIn(
           exactMatch(choicesFor($.props, draft), draft.counterpart)?.value,
         );
-
         return row === null
           ? $.model
           : $.send(Pane, writingRule(payee === null ? {} : draftForPayee(payee, category), row));
@@ -278,7 +268,6 @@ export const EntryEditor = EntryEditorDefinition.make({
     const { account, accounts, figure, groups, payees, row } = h.props;
     const splitting = isSplit(draft);
     const sources = { row, groups, accounts, owner: ownerOf(h.props, draft) };
-
     const accountField =
       account === null && row === null
         ? Picker(h, {

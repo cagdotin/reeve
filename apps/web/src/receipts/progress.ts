@@ -68,9 +68,7 @@ const WORDS: Record<ReceiptStage, (facts: StepFacts) => StepWords> = {
     if (status.paidAmount === 0) {
       return { label: "Link a payment", detail: "No transaction pays this receipt yet." };
     }
-
     const left = Math.abs(total) - Math.abs(status.paidAmount);
-
     return {
       label: left > 0 ? `${format(left)} left to link` : `${format(-left)} overpaid`,
       detail: `Linked payments come to ${format(status.paidAmount)} of ${format(total)}.`,
@@ -99,7 +97,6 @@ export const nextStep = (
   format: (amount: number) => string,
 ): NextStep => {
   const stage = receiptStage(status);
-
   return total === 0
     ? {
         stage,
@@ -133,17 +130,14 @@ export interface FlowStage {
 
 export const pipelineFlow = (pipeline: ReceiptOverview["pipeline"]): FlowStage[] => {
   let arriving = 0;
-
   for (const stage of RECEIPT_STAGES) {
     arriving += pipeline[stage];
   }
-
   return RECEIPT_STAGES.map((stage) => {
     const waiting = pipeline[stage];
     const passing = stage === "finished" ? arriving : arriving - waiting;
     const flow = { stage, arriving, waiting, passing };
     arriving -= waiting;
-
     return flow;
   });
 };

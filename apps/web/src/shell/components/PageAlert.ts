@@ -35,7 +35,6 @@ interface PageAlertOptions<M, R> {
 
 export const PageAlert = <M, R = never>(h: Html.H<M>, options: PageAlertOptions<M, R>) => {
   const { icon, role, tone } = VARIANTS[options.variant];
-
   return InSlot(
     h,
     options.inPane === true ? "pane-alerts" : "alerts",

@@ -31,7 +31,6 @@ export const AccountSuggestions = Html.component({
     const { suggestions } = AsyncResult.getOrElse(h.queries.suggested, () => ({
       suggestions: [],
     }));
-
     return h.div.class("contents").children(
       suggestions.length === 0
         ? null

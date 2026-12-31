@@ -13,7 +13,6 @@ let file: string;
 
 const oldBook = (seed: string) => {
   const client = new DatabaseSync(file);
-
   for (const migration of migrations.slice(0, MOVED)) {
     for (const statement of migration.sql.split("--> statement-breakpoint")) {
       if (statement.trim() !== "") {
@@ -36,11 +35,9 @@ const oldBook = (seed: string) => {
     ${seed}
   `);
   const insert = client.prepare("INSERT INTO __migrations (name, applied_at) VALUES (?, 0)");
-
   for (const migration of migrations.slice(0, MOVED)) {
     insert.run(migration.name);
   }
-
   client.close();
 };
 

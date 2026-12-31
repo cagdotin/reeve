@@ -57,7 +57,6 @@ export const resolveAverageRange = (
   earliestMonth: string | null,
 ): SpendingReport["averageRange"] => {
   const endMonth = addMonths(compare, -1);
-
   const startMonth = Match.value(range ?? "last-3-months").pipe(
     Match.when("last-3-months", () => addMonths(compare, -3)),
     Match.when("last-6-months", () => addMonths(compare, -6)),
@@ -66,11 +65,9 @@ export const resolveAverageRange = (
     Match.when("all-time", () => earliestMonth),
     Match.exhaustive,
   );
-
   if (startMonth === null || startMonth > endMonth) {
     return { startMonth: null, endMonth: null, months: [] };
   }
-
   return { startMonth, endMonth, months: monthRange(startMonth, endMonth) };
 };
 
@@ -96,29 +93,21 @@ export const spendingTransactions = (
     ),
     "GROUP BY 1, 2",
   );
-
   const amounts = new Map(counted.map((line) => [`${line.tid}:${line.account_id}`, line.amount]));
-
   const register = listRegister(book, {
     ids: [...new Set(counted.map((line) => line.tid))],
     limit: Number.MAX_SAFE_INTEGER,
   });
-
   const seen = new Set<string>();
-
   const rows = register.rows.flatMap((row) => {
     const key = `${row.transactionId}:${row.accountId}`;
     const amount = amounts.get(key);
-
     if (amount === undefined || seen.has(key)) {
       return [];
     }
-
     seen.add(key);
-
     return [{ counted: amount, row }];
   });
-
   return { total: rows.reduce((sum, each) => sum + each.counted, 0), rows };
 };
 
@@ -134,19 +123,15 @@ export const spendingReport = (book: Book, input: SpendingInput): SpendingReport
   const startDateTo = firstDay(compareTo);
   const endDateTo = lastDay(compareTo);
   const { earliest } = transactionBounds(book);
-
   const averageRange = resolveAverageRange(
     input.averageRange,
     compare,
     earliest === null ? null : monthOf(intToDay(earliest)),
   );
-
   const averageMonths = new Set(averageRange.months);
   const startDate = firstDay(averageRange.startMonth ?? compare);
   const separate = endDateTo < startDate || startDateTo > endDate;
-
   const spending = spendingLines(book, input);
-
   const byDay = (where: Where) =>
     readLines(
       book,
@@ -156,92 +141,71 @@ export const spendingReport = (book: Book, input: SpendingInput): SpendingReport
       where,
       "GROUP BY l.date",
     );
-
   const totalsByDate = new Map<string, { assets: number; debts: number }>();
-
   for (const row of [
     ...byDay(allOf(spending, inRange(startDate, endDate))),
     ...(separate ? byDay(allOf(spending, inRange(startDateTo, endDateTo))) : []),
   ]) {
     totalsByDate.set(intToDay(row.date), { assets: row.assets, debts: row.debts });
   }
-
   const categories = categoryRows(book).filter((category) => category.is_income === 0);
-
   const budgetCategories = new Set(
     filterCategoriesByConditions(categories, input.conditions, input.conditionsOp).map(
       (category) => category.id,
     ),
   );
-
   const budgeted = budgetedRows(book, monthToInt(compare), monthToInt(compare)).filter((row) =>
     budgetCategories.has(row.category_id),
   );
-
   const dailyBudget = budgeted.reduce((sum, row) => sum + row.amount, 0) / daysInMonth(compare);
-
   const intervals = dayRange(startDate, endDate);
-
   if (separate) {
     intervals.push(...dayRange(startDateTo, endDateTo));
   }
-
   const months = monthRange(monthOf(startDate), compare).map((month) => ({
     month,
     assets: 0,
     debts: 0,
   }));
-
   if (separate) {
     months.unshift({ month: compareTo, assets: 0, debts: 0 });
   }
-
   const byMonthDay = Map.groupBy(
     intervals,
     (day) => `${monthOf(day)}:${Number(day.slice(8)) >= 28 ? "28" : day.slice(8)}`,
   );
-
   const now = today();
   let totalAssets = 0;
   let totalDebts = 0;
   let totalBudget = 0;
-
   const days = DAYS.map((day) => {
     let averageSum = 0;
     let monthCount = 0;
-
     const monthData: Record<string, { date: string; cumulative: number | null; daily: number }> =
       {};
-
     for (const month of months) {
       const dates = byMonthDay.get(`${month.month}:${day}`) ?? [];
       let cumulative: number | null = null;
       let daily = 0;
-
       for (const date of dates) {
         const totals = totalsByDate.get(date) ?? { assets: 0, debts: 0 };
         totalAssets += totals.assets;
         totalDebts += totals.debts;
-
         if (month.month === compare) {
           totalBudget -= dailyBudget;
         }
-
         month.assets += totals.assets;
         month.debts += totals.debts;
         daily += totals.assets + totals.debts;
         const running = month.assets + month.debts;
-
         if (averageMonths.has(month.month) && (day !== "28" || date === lastDay(month.month))) {
           averageSum += running;
           monthCount += 1;
         }
-
         if (date <= now) {
           cumulative = running;
         }
       }
-
       monthData[month.month] = { date: defined(dates[0]), cumulative, daily };
     }
 
@@ -289,7 +253,6 @@ const categorySpending = (
 ): SpendingReport["categories"] => {
   const { categories, compare, compareTo, averageMonths } = options;
   const months = [compare, compareTo, ...averageMonths];
-
   const rows = readLines(
     book,
     CategoryMonth,
@@ -303,10 +266,8 @@ const categorySpending = (
     ),
     "GROUP BY 1, 2",
   );
-
   const amount = new Map(rows.map((row) => [`${row.category_id}:${row.month}`, row.amount]));
   const of = (id: string, month: string) => amount.get(`${id}:${monthToInt(month)}`) ?? 0;
-
   return categories.map((category) => ({
     id: category.id,
     name: category.name,

@@ -43,7 +43,6 @@ const toAccount = (
   notes: Map<string, string>,
 ): Account => {
   const total = totals.get(row.id) ?? { balance: 0, cleared: 0 };
-
   return {
     id: row.id,
     name: row.name,
@@ -71,10 +70,8 @@ export const listAccounts = (
     .filter(isBalanceAccount)
     .filter((row) => options.closed === true || !row.closed)
     .toSorted((a, b) => Number(b.onBudget) - Number(a.onBudget) || a.sortOrder - b.sortOrder);
-
   const totals = totalsByAccount(book.db);
   const notes = notesOf(book.db);
-
   return rows.map((row) => toAccount(row, totals, notes));
 };
 
@@ -83,7 +80,6 @@ export const accountRow = (db: Db, id: string): AccountRow =>
 
 export const balanceAccount = (db: Db, id: string): BalanceAccountRow => {
   const row = accountRow(db, id);
-
   return isBalanceAccount(row) ? row : invalid(`${row.name} is not an asset or liability account`);
 };
 
@@ -147,7 +143,6 @@ export const createAccount = (
       ],
     });
   }
-
   return getAccount(book, id);
 };
 
@@ -157,32 +152,26 @@ export const updateAccount = (
 ): Account => {
   balanceAccount(book.db, input.id);
   const change: Partial<AccountRow> = {};
-
   if (input.name !== undefined) {
     change.name = input.name.trim();
   }
-
   if (input.onBudget !== undefined) {
     change.onBudget = input.onBudget;
   }
-
   if (Object.keys(change).length > 0) {
     book.db.update(t.accounts).set(change).where(eq(t.accounts.id, input.id)).run();
   }
-
   return getAccount(book, input.id);
 };
 
 export const reorder = (ids: readonly string[], id: string, before: string | null | undefined) => {
   const rest = ids.filter((each) => each !== id);
   const at = before === null || before === undefined ? -1 : rest.indexOf(before);
-
   if (at === -1) {
     rest.push(id);
   } else {
     rest.splice(at, 0, id);
   }
-
   return rest;
 };
 
@@ -192,7 +181,6 @@ export const moveAccount = (
 ) => {
   balanceAccount(book.db, input.id);
   const ids = listAccounts(book, { closed: true }).map((account) => account.id);
-
   for (const [index, id] of reorder(ids, input.id, input.before).entries()) {
     book.db
       .update(t.accounts)
@@ -200,7 +188,6 @@ export const moveAccount = (
       .where(eq(t.accounts.id, id))
       .run();
   }
-
   return listAccounts(book);
 };
 
@@ -229,34 +216,26 @@ const closingTarget = (db: Db, name: string, input: Closing): string => {
   if (input.transferAccount !== undefined) {
     return balanceAccount(db, input.transferAccount).id;
   }
-
   if (input.category !== undefined) {
     return accountRow(db, input.category).id;
   }
-
   return invalid(`${name} still holds a balance: name transferAccount or category to move it to`);
 };
 
 export const closeAccount = (book: Book, input: Closing) => {
   const row = balanceAccount(book.db, input.id);
-
   if (!hasPostings(book.db, input.id) && !namedBySchedule(book.db, input.id)) {
     dropFromRules(book.db, "account", new Set([input.id]));
     book.db.delete(t.notes).where(eq(t.notes.id, input.id)).run();
     book.db.delete(t.accounts).where(eq(t.accounts.id, input.id)).run();
-
     return { id: input.id, deleted: true };
   }
-
   const { balance } = getAccount(book, input.id);
-
   if (balance !== 0) {
     const target = closingTarget(book.db, row.name, input);
-
     if (target === input.id) {
       invalid("An account cannot close into itself");
     }
-
     insertTransaction(book.db, {
       date: today(),
       payee: null,
@@ -267,16 +246,13 @@ export const closeAccount = (book: Book, input: Closing) => {
       ],
     });
   }
-
   book.db.update(t.accounts).set({ closed: true }).where(eq(t.accounts.id, input.id)).run();
-
   return { id: input.id, deleted: false };
 };
 
 export const reopenAccount = (book: Book, id: string): Account => {
   balanceAccount(book.db, id);
   book.db.update(t.accounts).set({ closed: false }).where(eq(t.accounts.id, id)).run();
-
   return getAccount(book, id);
 };
 
@@ -291,7 +267,6 @@ export const reconcileAccount = (
 ) => {
   const account = getAccount(book, input.id);
   const difference = input.balance - account.cleared;
-
   if (difference !== 0 && input.adjust !== true) {
     invalid(
       `The cleared balance is ${account.cleared}, ${difference} away from the statement; clear the missing transactions, or pass adjust to add an adjustment`,
@@ -321,6 +296,5 @@ export const reconcileAccount = (
       ),
     )
     .run();
-
   return { reconciled: Number(result.changes), adjustment: difference === 0 ? null : difference };
 };

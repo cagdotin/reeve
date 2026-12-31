@@ -13,13 +13,11 @@ export class LinkAccounts extends Command.Service<LinkAccounts>()("banks/LinkAcc
   static readonly layer = this.toLayer(
     Effect.gen(function* linkLayer() {
       const { operations } = yield* ReeveClient;
-
       return ({ book, requests }) =>
         Effect.forEach(
           requests,
           Effect.fnUntraced(function* linkAndFetch(payload) {
             const { account } = yield* operations.link_bank_account({ params: { book }, payload });
-
             yield* operations.sync_bank_accounts({ params: { book }, payload: { account } });
           }),
           { concurrency: "unbounded", discard: true },

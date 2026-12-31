@@ -113,7 +113,6 @@ const Pick = <M, T extends string>(h: Html.H<M>, options: PickOptions<M, T>) =>
     onEmit: {
       Picked: ({ value }) => {
         const picked = options.items.find((item) => item.value === value);
-
         return picked === undefined ? undefined : options.onPick(picked.value);
       },
     },
@@ -128,7 +127,6 @@ const ClearButton = <M>(h: Html.H<M>, label: string, onClick: M) =>
 export const AmountLine = <M>(h: Html.H<M>, { fields, onChange, parse }: LineOptions<M>) => {
   const { magnitude, magnitudeTo } = magnitudesOf(fields, parse);
   const ranged = fields.amountOp === "isbetween";
-
   return Line(h, [
     Pick(h, {
       label: "Direction",
@@ -216,7 +214,6 @@ export const RepeatLine = <M>(
   { fields, onChange }: Omit<LineOptions<M>, "parse">,
 ) => {
   const single = intervalOf(fields) === 1;
-
   return Line(h, [
     Pick(h, {
       label: "Repeats",
@@ -266,7 +263,6 @@ const PatternRow = <M>(
   },
 ) => {
   const { id, onChange, onRemove, pattern } = options;
-
   return h.div
     .key(String(id))
     .class("flex flex-wrap items-center gap-2")
@@ -323,7 +319,6 @@ export const WeekendLine = <M>(h: Html.H<M>, { fields, onChange }: Omit<LineOpti
 
 export const EndLine = <M>(h: Html.H<M>, { fields, onChange }: Omit<LineOptions<M>, "parse">) => {
   const counted = fields.endMode === "after_n_occurrences";
-
   return Line(h, [
     Word(h, "It ends"),
     Pick(h, {

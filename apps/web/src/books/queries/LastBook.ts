@@ -18,7 +18,6 @@ export class LastBook extends Query.Service<LastBook>()("books/LastBook", {
     Effect.gen(function* lastBook() {
       const client = yield* ReeveClient;
       const { get, set } = yield* Preferences;
-
       const open = (book: string) =>
         client.operations
           .get_book({ params: { book } })
@@ -31,11 +30,9 @@ export class LastBook extends Query.Service<LastBook>()("books/LastBook", {
       return () =>
         Effect.gen(function* openLast() {
           const remembered = yield* get("book");
-
           if (remembered === null) {
             return yield* open("~");
           }
-
           return yield* open(remembered).pipe(
             Effect.catchTag("BookUnavailable", (problem) =>
               problem.reachedServer

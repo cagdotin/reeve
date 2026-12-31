@@ -44,7 +44,6 @@ export const TopBar = Html.component({
     const { collapsed, layered, route } = h.props;
     const toggle = collapsed ? "Expand sidebar" : "Collapse sidebar";
     const look = { variant: "ghost", size: "icon-xs", class: "app-no-drag" } as const;
-
     return h.header
       .class("flex h-10 shrink-0 items-center select-none app-drag")
       .attr("data-slot", "title-bar")

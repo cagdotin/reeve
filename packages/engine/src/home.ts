@@ -59,11 +59,9 @@ export const bookIds = (home: string): string[] =>
 
 export const removeBookFiles = (home: string, id: string) => {
   const file = bookFile(home, id);
-
   for (const suffix of ["", "-wal", "-shm"]) {
     rmSync(`${file}${suffix}`, { force: true });
   }
-
   rmSync(receiptsDir(home, id), { recursive: true, force: true });
 };
 
@@ -78,7 +76,6 @@ export const readServerInfo = (
 ): Effect.Effect<Option.Option<ServerInfo>, StorageError> => {
   const file = serverFile(home);
   const failed = fail(`Could not read ${file}`);
-
   return Effect.try({
     try: () => (existsSync(file) ? Option.some(readFileSync(file, "utf-8")) : Option.none()),
     catch: failed,
@@ -110,11 +107,9 @@ export const removeServerInfo: (
 ) => Effect.Effect<void, StorageError> = Effect.fn("Home.removeServerInfo")(
   function* removeServerInfo(home, info) {
     const named = yield* readServerInfo(home).pipe(Effect.orElseSucceed(Option.none));
-
     if (Option.isNone(named) || named.value.url !== info.url || named.value.pid !== info.pid) {
       return;
     }
-
     yield* Effect.try({
       try: () => {
         rmSync(serverFile(home), { force: true });

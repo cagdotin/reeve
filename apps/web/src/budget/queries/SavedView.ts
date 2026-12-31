@@ -15,7 +15,6 @@ export class SavedView extends Query.Service<SavedView>()("budget/SavedView", {
   static readonly layer = this.toLayer(
     Effect.gen(function* savedView() {
       const { get } = yield* Preferences;
-
       return Effect.fnUntraced(function* read() {
         return {
           count: savedMonthCount(yield* get("budgetMonths")),

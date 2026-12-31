@@ -48,7 +48,6 @@ interface ButtonOptions extends ButtonLook {
 
 export const Button = <M>(h: Html.H<M>, options: ButtonOptions = {}) => {
   const { disabled = false, loading = false, type = "button", ...look } = options;
-
   return h.button
     .class(buttonClass(look))
     .attrs({

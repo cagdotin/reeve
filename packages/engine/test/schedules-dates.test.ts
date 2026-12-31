@@ -82,20 +82,16 @@ const describeMonthly = (extra: Partial<RecurConfig>) =>
 
 describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.test.ts` and `desktop-client/src/util/schedule.test.ts`, on the engine's schedule date functions. Actual's tests run on 2017-01-01; here that day is passed as `today`.", () => {
   const today = "2017-01-01";
-
   describe("getStatus", () => {
     it("returns completed if completed", () => {
       expect(getStatus(today, true, false, "7", today)).toBe("completed");
     });
-
     it("returns paid if has transactions", () => {
       expect(getStatus(today, false, true, "7", today)).toBe("paid");
     });
-
     it("returns due if today", () => {
       expect(getStatus(today, false, false, "7", today)).toBe("due");
     });
-
     it.each([1, 7, 14, 30])("returns upcoming if within upcoming range %i", (length) => {
       expect(getStatus(addDays(today, 1), false, false, String(length), today)).toBe("upcoming");
       expect(getStatus(addDays(today, length), false, false, String(length), today)).toBe(
@@ -105,11 +101,9 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         "scheduled",
       );
     });
-
     it("returns missed if past", () => {
       expect(getStatus(addDays(today, -1), false, false, "7", today)).toBe("missed");
     });
-
     it("returns scheduled if not due, upcoming, or missed", () => {
       expect(getStatus(addDays(today, 8), false, false, "7", today)).toBe("scheduled");
     });
@@ -145,7 +139,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     const weekly = [
       { field: "date", op: "isapprox", value: { start: "2016-12-01", frequency: "weekly" } },
     ];
-
     it("sets forceUpcoming=false for past dates of a missed recurring schedule", () => {
       const result = computeSchedulePreviewTransactions(
         [makeSchedule({ id: "sched-1", nextDate: "2016-12-19", conditions: weekly })],
@@ -153,7 +146,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         "7",
         today,
       );
-
       const past = result.filter((r) => r.date < today);
       expect(past.length).toBeGreaterThan(0);
       expect(past.every((r) => !r.forceUpcoming)).toBe(true);
@@ -166,7 +158,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         "7",
         today,
       );
-
       const future = result.filter((r) => r.date > today);
       expect(future.length).toBeGreaterThan(0);
       expect(future.every((r) => r.forceUpcoming)).toBe(true);
@@ -185,7 +176,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         "7",
         today,
       );
-
       expect(result).toHaveLength(1);
       expect(present(result[0]).forceUpcoming).toBe(false);
     });
@@ -197,7 +187,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         "7",
         today,
       );
-
       expect(result.find((r) => r.date === "2017-01-02")).toBeUndefined();
       expect(result.filter((r) => r.date >= today).every((r) => r.forceUpcoming)).toBe(true);
     });
@@ -226,14 +215,12 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         "7",
         today,
       );
-
       expect(result.map((r) => r.date)).toEqual(["2016-08-25"]);
     });
   });
 
   describe("getScheduleOccurrenceMatchStartDate", () => {
     const occurrenceDate = "2024-03-10";
-
     it("uses exact date for one-time schedules", () => {
       expect(
         getScheduleOccurrenceMatchStartDate(
@@ -289,7 +276,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
     const autoPost = { postsTransaction: true };
     const oneTime = { conditions: [{ op: "is", field: "date" }] };
     const manualWithIs = { postsTransaction: false, conditions: [{ op: "is", field: "date" }] };
-
     it.each([
       ["same-day manual recurring", manual, occurrenceDate, true],
       ["early pay day before due for recurring date cond", manualWithIs, "2024-03-09", false],
@@ -323,7 +309,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
           endDate: "2016-08-25",
         },
       };
-
       expect(getNextDate(cond, today)).toBe("2016-08-25");
     });
 
@@ -337,7 +322,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
           endDate: "2016-01-25",
         },
       };
-
       expect(getNextDate(cond, today)).toBeNull();
     });
 
@@ -386,7 +370,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         skipWeekend: true,
         weekendSolveMode: "after",
       });
-
       expect(getNextDateAfter(cond, "2020-12-07")).toBe("2020-12-14");
     });
 
@@ -402,7 +385,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         skipWeekend: true,
         weekendSolveMode: "before",
       });
-
       expect(getNextDateAfter(cond, "2020-12-04")).toBe("2020-12-07");
     });
 
@@ -413,7 +395,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         skipWeekend: true,
         weekendSolveMode: "before",
       });
-
       expect(getNextDateAfter(cond, "2026-08-28")).toBe("2026-08-31");
     });
 
@@ -435,7 +416,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
       for (const value of UPCOMING_LENGTH_PRESET_VALUES) {
         expect(isCustomUpcomingLength(value)).toBe(false);
       }
-
       expect(isCustomUpcomingLength("1-day")).toBe(true);
       expect(isCustomUpcomingLength("2-week")).toBe(true);
       expect([null, undefined].map((absent) => isCustomUpcomingLength(absent))).toEqual([
@@ -480,11 +460,9 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         getOccurrencesBetween({ op: "is", value: "2024-02-01" }, "2024-01-01", "2024-04-01"),
       ).toEqual(["2024-02-01"]);
     });
-
     it("excludes an occurrence that falls exactly on the exclusive endDay", () => {
       expect(getOccurrencesBetween(monthly15, "2024-01-01", "2024-02-15")).toEqual(["2024-01-15"]);
     });
-
     it("returns an empty array when a recurring schedule ended before the range", () => {
       const ended: DateCondition = {
         op: "isapprox",
@@ -495,7 +473,6 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
           endDate: "2016-08-25",
         },
       };
-
       expect(getOccurrencesBetween(ended, "2016-08-26", "2026-01-01")).toEqual([]);
     });
 
@@ -673,14 +650,12 @@ describe("Actual's `shared/schedules.test.ts`, `server/schedules/occurrences.tes
         const before: RecurConfig = { ...firstOfMonth, weekendSolveMode: "before" };
         expect(dates(before, { start: "2024-05-01", end: "2024-05-31" })).toEqual(["2024-05-31"]);
         expect(dates(before, { start: "2024-06-01", end: "2024-06-30" })).toEqual([]);
-
         const after: RecurConfig = {
           frequency: "monthly",
           start: "2024-06-30",
           skipWeekend: true,
           weekendSolveMode: "after",
         };
-
         expect(dates(after, { start: "2024-06-01", end: "2024-06-30" })).toEqual([]);
         expect(dates(after, { start: "2024-07-01", end: "2024-07-01" })).toEqual(["2024-07-01"]);
       });

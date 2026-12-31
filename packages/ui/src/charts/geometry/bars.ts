@@ -11,7 +11,6 @@ const sized = (count: number, band: number, size: number): readonly BarSlot[] =>
   const gap = count * size + (count - 1) * GAP >= band ? 0 : GAP;
   const width = count * size >= band ? (band / count) * 0.9 : size;
   const offset = (band - count * width - (count - 1) * gap) / 2;
-
   return Array.from({ length: count }, (_, index) => ({
     offset: offset + index * (width + gap),
     width,
@@ -26,7 +25,6 @@ export const barSlots = (
   if (size !== undefined) {
     return sized(count, band, size);
   }
-
   const margin = band / 10;
   const room = band - 2 * margin;
   const gap = room - (count - 1) * GAP <= 0 ? 0 : GAP;
@@ -34,7 +32,6 @@ export const barSlots = (
   const full = exact > 1 ? Math.floor(exact) : exact;
   const width = most === undefined ? full : Math.min(full, most);
   const offset = (band - count * width - (count - 1) * gap) / 2;
-
   return Array.from({ length: count }, (_, index) => ({
     offset: offset + index * (width + gap),
     width,
@@ -64,7 +61,6 @@ export const boxPath = ({ x, y, width, height }: Box, corners: Corners) => {
   const [a = 0, b = 0, c = 0, d = 0] = [topLeft, topRight, bottomRight, bottomLeft];
   const right = x + width;
   const bottom = y + height;
-
   return [
     `M${px(x + a)},${px(y)}H${px(right - b)}`,
     corner(b, right, y + b),

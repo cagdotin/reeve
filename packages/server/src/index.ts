@@ -48,7 +48,6 @@ const ValidationLive = HttpApiMiddleware.layerSchemaErrorTransform(Validation, (
 
 const apiLive = () => {
   const api = makeApi(availableCatalog());
-
   return HttpApiBuilder.layer(api, { openapiPath: "/api/openapi.json" }).pipe(
     Layer.provide([operationsLive(api), appLive(api)]),
     Layer.provide(ValidationLive),
@@ -89,13 +88,10 @@ const UnsupportedMediaTypeAsJson = HttpRouter.middleware(
   (httpEffect) =>
     Effect.gen(function* unsupportedMediaTypeAsJson() {
       const response = yield* httpEffect;
-
       if (response.status !== 415) {
         return response;
       }
-
       const request = yield* HttpServerRequest.HttpServerRequest;
-
       return invalidRequest(
         `Unsupported content type ${request.headers["content-type"] ?? "(none)"}; send application/json`,
         415,
@@ -110,11 +106,9 @@ const LoopbackHostOnly = HttpRouter.middleware(
   (httpEffect) =>
     Effect.gen(function* loopbackHostOnly() {
       const request = yield* HttpServerRequest.HttpServerRequest;
-
       if (LOOPBACK_HOST.test(request.headers.host ?? "")) {
         return yield* httpEffect;
       }
-
       return invalidRequest("reeve only answers requests to a loopback address", 403);
     }),
   { global: true },
@@ -126,14 +120,11 @@ const webApp = (webDir: string | undefined) =>
       if (webDir === undefined) {
         return Layer.empty;
       }
-
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-
       const built = yield* fs
         .exists(path.join(webDir, "index.html"))
         .pipe(Effect.orElseSucceed(() => false));
-
       return built
         ? HttpStaticServer.layer({ root: webDir, spa: true, cacheControl: "no-cache" })
         : Layer.empty;
@@ -142,7 +133,6 @@ const webApp = (webDir: string | undefined) =>
 
 const failure = (cause: Cause.Cause<unknown>) => {
   const error = Cause.squash(cause);
-
   return error instanceof Error && error.cause instanceof Error ? error.cause : error;
 };
 
@@ -150,17 +140,14 @@ const onDisk = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.o
 
 const portOf = (node: ReturnType<typeof createServer>): number => {
   const address = node.address();
-
   if (address === null || Predicate.isString(address)) {
     throw new TypeError("The server does not listen on a TCP port");
   }
-
   return address.port;
 };
 
 export const startServer = async (options: ServerOptions): Promise<RunningServer> => {
   const node = createServer();
-
   const routes = Layer.mergeAll(
     apiLive(),
     httpLayer({ path: "/mcp" }),
@@ -182,19 +169,15 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
       NodeHttpServer.layer(() => node, { host: LOOPBACK, port: options.port ?? DEFAULT_PORT }),
     ),
   );
-
   const release = claimHome(options.home);
   const scope = Scope.makeUnsafe();
   const started = await Effect.runPromiseExit(Layer.buildWithScope(server, scope));
-
   if (Exit.isFailure(started)) {
     release();
     throw failure(started.cause);
   }
-
   const url = `http://${LOOPBACK}:${portOf(node)}`;
   const discovery = { url, pid: process.pid, version: VERSION };
-
   const stop = async () => {
     node.close();
     node.closeAllConnections();

@@ -114,7 +114,6 @@ describe("RuleEditor", () => {
   it.effect("shows what it matches, with the money of each, and what saving will do", () =>
     Effect.gen(function* previews() {
       const scene = yield* editor(drafted, { transactions: 3, recategorizes: 1 });
-
       scene
         .expect(Locator.text("3 existing transactions match."))
         .toExist()
@@ -130,7 +129,6 @@ describe("RuleEditor", () => {
   it.effect("saves a new rule, says what it recategorized, and only then lets the pane go", () =>
     Effect.gen(function* saves() {
       const scene = yield* editor(drafted, { transactions: 1, recategorizes: 1 });
-
       scene
         .click(button("Save rule"))
         .sent(Pane, PaneMessage.StartedSave())
@@ -156,7 +154,6 @@ describe("RuleEditor", () => {
   it.effect("Save and apply saves without recategorizing, then applies", () =>
     Effect.gen(function* applies() {
       const scene = yield* editor(drafted, { transactions: 1 });
-
       scene
         .click(button("Save and apply"))
         .sent(Pane, PaneMessage.StartedSave())
@@ -172,7 +169,6 @@ describe("RuleEditor", () => {
     Effect.gen(function* confirms() {
       const rule = { ...drafted, actions: [{ op: "delete-transaction" as const }] };
       const scene = yield* editor(rule, { transactions: 3 });
-
       scene
         .expect(Locator.text("Save and apply would delete 3 transactions."))
         .toExist()
@@ -197,9 +193,7 @@ describe("RuleEditor", () => {
           { op: "append-notes", value: "x" },
         ],
       };
-
       const scene = yield* editor(rule, { transactions: 0 }, [rent]);
-
       assert.isUndefined(scene.query(button("Remove condition")));
       assert.isDefined(scene.query(button("Remove action")));
       scene

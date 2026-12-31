@@ -147,7 +147,6 @@ describe("Actual's `balanceForecastChartData.test.ts`, `balanceForecastSeries.te
         end: "2024-04",
         granularity: "Daily",
       });
-
       expect(chartData[0]).toEqual({ date: "2024-03-01", balance: 1000 });
       expect(chartData[30]).toEqual({ date: "2024-03-31", balance: 1000 });
       expect(chartData[31]).toEqual({ date: "2024-04-01", balance: 1200 });
@@ -187,7 +186,6 @@ describe("Actual's `balanceForecastChartData.test.ts`, `balanceForecastSeries.te
         end: "2024-03-20",
         granularity: "Daily",
       });
-
       expect(chartData[0]).toEqual({ date: "2024-03-10", balance: 1000 });
       expect(chartData.at(-1)).toEqual({ date: "2024-03-20", balance: 900 });
       expect(chartData).toHaveLength(11);
@@ -225,7 +223,6 @@ describe("Actual's `balanceForecastChartData.test.ts`, `balanceForecastSeries.te
         end: "2024-03-20",
         granularity: "Daily",
       });
-
       expect(chartData[0]).toEqual({ date: "2024-03-10", balance: 1000 });
       expect(chartData.at(-1)).toEqual({ date: "2024-03-20", balance: 800 });
       expect(chartData).toHaveLength(11);
@@ -270,7 +267,6 @@ describe("Actual's `balanceForecastChartData.test.ts`, `balanceForecastSeries.te
         end: "2024-03",
         granularity: "Daily",
       });
-
       expect(chartData[0]).toEqual({ date: "2024-03-01", balance: 1350 });
       expect(chartData.at(-1)).toEqual({ date: "2024-03-31", balance: 1350 });
     });
@@ -394,7 +390,6 @@ describe("Actual's `balanceForecastChartData.test.ts`, `balanceForecastSeries.te
         end: "2024-04",
         granularity: "Monthly",
       });
-
       expect(count).toBe(2);
     });
 
@@ -490,7 +485,6 @@ describe("Actual's `balanceForecastChartData.test.ts`, `balanceForecastSeries.te
         ]),
       ).toEqual({ date: "2024-04", balance: -50 });
     });
-
     it("returns undefined for empty chart data", () => {
       expect(getLowestChartDataPoint([])).toBeUndefined();
     });
@@ -731,7 +725,6 @@ describe("Actual's `balanceForecastChartData.test.ts`, `balanceForecastSeries.te
         "2024-03-01",
         "2024-03-02",
       );
-
       expect(summary?.inflows).toMatchObject([
         { scheduleId: "a", amount: 200, count: 1, isAccountless: true },
       ]);

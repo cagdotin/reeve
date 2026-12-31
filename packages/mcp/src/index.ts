@@ -67,7 +67,6 @@ const toolOf = (name: string, operation: Operation, success: Schema.Top) =>
 const valueTools = (operations: Readonly<Record<string, Operation>>) =>
   Object.entries(operations).flatMap(([name, operation]) => {
     const success = successSchemaOf(operation);
-
     return success === null ? [] : [toolOf(name, operation, success)];
   });
 
@@ -77,13 +76,11 @@ const tools = (
 ): Layer.Layer<never, never, McpServer.McpServer> => {
   const catalogTools = valueTools(operations);
   const toolkit = Toolkit.make(...catalogTools);
-
   const handlers = toolkit.of(
     Object.fromEntries(
       catalogTools.map((tool) => [tool.name, (input: OperationInput) => run(tool.name, input)]),
     ),
   );
-
   return McpServer.toolkit(toolkit).pipe(Layer.provide(toolkit.toLayer(handlers)));
 };
 

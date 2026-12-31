@@ -31,7 +31,6 @@ const Summary = ProductsPageDefinition.fragment(
     const { archivedProducts, archivedSpent, previous, products, spent, unassignedSpent } = summary;
     const { cheaperCount, dearerCount } = movers;
     const moved = dearerCount + cheaperCount;
-
     return StatStrip(h, checksPassed === null ? "@2xl:grid-cols-4" : "@2xl:grid-cols-5").children(
       StatTile(
         h,
@@ -90,7 +89,6 @@ const Mover = ProductsPageDefinition.fragment(
     const { book } = h.reads;
     const { before, changePct, id, latest, name, payee, unit } = mover;
     const price = (amount: number) => priceText(amount, unit, (each) => money(book, each));
-
     return h.li.key(id).children(
       h.button
         .class(
@@ -162,7 +160,6 @@ const COMPARE = [
 const PriceMovers = ProductsPageDefinition.fragment(
   (h, movers: ProductOverview["movers"], { compareTo, query }: ProductsModel) => {
     const { cheaper, cheaperCount, dearer, dearerCount } = movers;
-
     const most = Math.max(
       1,
       ...[...dearer, ...cheaper].map(({ changePct }) => Math.abs(changePct)),
@@ -225,7 +222,6 @@ const TopProducts = ProductsPageDefinition.fragment((h, { model, overview }: Ins
   const { book } = h.reads;
   const top = topProducts(overview.products);
   const ranged = model.months !== null;
-
   return InsightCard(h, {
     title: "Top products",
     aside: "by spending",
@@ -258,7 +254,6 @@ const Categories = ProductsPageDefinition.fragment((h, { model, overview }: Insi
   const { book } = h.reads;
   const ranked = topCategories(overview.categories);
   const ranged = model.months !== null;
-
   return InsightCard(h, {
     title: "Item categories",
     aside: "by spending",
@@ -270,7 +265,6 @@ const Categories = ProductsPageDefinition.fragment((h, { model, overview }: Insi
             ranked.map(({ id, lines, name, previousSpent, spent }) => {
               const filters = CATEGORY_FILTER(id);
               const active = sameFilters(model.filters, filters);
-
               return {
                 key: id ?? "none",
                 label: name,
@@ -302,7 +296,6 @@ export const ProductInsights = ProductsPageDefinition.fragment((h, insights: Ins
   const checks = attentionItems(overview.attention);
   const clear = checks.every(({ count }) => count === 0);
   const shown = { ...model, view: h.props.route.search.tab ?? null };
-
   return InsightPanel(h).children(
     Summary(h, overview, clear ? checks.length : null),
     AttentionAlerts(h, {

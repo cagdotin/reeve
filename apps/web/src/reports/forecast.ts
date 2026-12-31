@@ -41,7 +41,6 @@ export const datesOf = (rows: readonly ForecastRow[]): readonly string[] =>
 export const balancesOf = (rows: readonly ForecastRow[], dataKey: string) =>
   rows.map((row) => {
     const balance = row[dataKey];
-
     return Predicate.isNumber(balance) ? balance : null;
   });
 
@@ -64,11 +63,9 @@ export const forecastFrame = (): TimeFrame => ({
 
 export const heldFrame = (meta: BalanceForecastMeta): TimeFrame => {
   const { endDate, startDate, timeFrame } = meta;
-
   if (timeFrame !== undefined || startDate === undefined) {
     return frameOf(timeFrame, forecastFrame());
   }
-
   return { ...forecastFrame(), start: startDate, ...(endDate !== undefined && { end: endDate }) };
 };
 
@@ -80,7 +77,6 @@ interface ForecastMode {
 export const forecastMode = (meta: BalanceForecastMeta, isTrackingBook: boolean): ForecastMode => {
   const tracking = meta.source === "tracking-budget" && isTrackingBook;
   const { series = [] } = meta;
-
   return { tracking, series: tracking || series.length === 0 ? null : series };
 };
 
@@ -89,14 +85,11 @@ export const savedForecast = (
   isTrackingBook: boolean,
 ): BalanceForecastMeta => {
   const timeFrame = heldFrame(meta);
-
   const series = (meta.series ?? []).map((line, index) => ({
     ...line,
     name: line.name.trim() === "" ? `Line ${index + 1}` : line.name.trim(),
   }));
-
   const [first] = series;
-
   const settings = {
     ...meta,
     conditions: meta.conditions ?? [],
@@ -108,13 +101,10 @@ export const savedForecast = (
     source: meta.source ?? "schedules",
     timeFrame,
   } as const;
-
   if (first === undefined) {
     return settings;
   }
-
   const { accounts: _accounts, ...unscoped } = settings;
-
   return {
     ...unscoped,
     series,
@@ -128,7 +118,6 @@ export const dayAt = (date: string, edge: "start" | "end") => {
   if (isDay(date)) {
     return date;
   }
-
   return edge === "start" ? firstDay(date) : lastDay(date);
 };
 
@@ -144,7 +133,6 @@ interface ForecastPreset extends MonthSpan {
 
 export const forecastPresets = (latest: string): readonly ForecastPreset[] => {
   const now = currentMonth();
-
   return [
     { label: "Next 3 months", start: now, end: addMonths(now, 2) },
     { label: "Next 6 months", start: now, end: addMonths(now, 5) },
@@ -156,11 +144,9 @@ export const forecastPresets = (latest: string): readonly ForecastPreset[] => {
 export const freeLineId = (series: readonly ForecastLine[]): string => {
   const taken = new Set(series.map(({ id }) => id));
   let number = series.length + 1;
-
   while (taken.has(`line-${number}`)) {
     number += 1;
   }
-
   return `line-${number}`;
 };
 
@@ -181,7 +167,6 @@ export const nextLine = (series: readonly ForecastLine[]): ForecastLine => ({
 
 export const withAccounts = (line: ForecastLine, accounts: readonly string[]): ForecastLine => {
   const { accounts: _accounts, ...rest } = line;
-
   return accounts.length === 0 ? rest : { ...rest, accounts };
 };
 
@@ -198,11 +183,9 @@ export const contentNote = (
   if (comparison) {
     return "Each line includes its own matching transactions and upcoming schedules. Lines are not added together.";
   }
-
   if (tracking) {
     return "Tracking budget forecast uses on-budget balance plus monthly budgeted income minus budgeted expenses.";
   }
-
   return scheduledOccurrences === 0
     ? "This range shows posted transactions only; no scheduled occurrences fall in it."
     : `${scheduledOccurrences} scheduled ${scheduledOccurrences === 1 ? "transaction" : "transactions"} included in this date range`;
@@ -212,7 +195,6 @@ export const basisNote = ({ comparison, filtered }: ForecastWords): string => {
   if (comparison) {
     return "Transaction filters show a running total of matches, not necessarily an account balance. Transfers between selected accounts offset each other when both sides match.";
   }
-
   return filtered
     ? "This forecast shows the running total of matching posted transactions, plus upcoming scheduled transactions in the future."
     : "This forecast shows your running balance from posted transactions, plus upcoming scheduled transactions in the future.";

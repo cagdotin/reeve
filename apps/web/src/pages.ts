@@ -244,11 +244,9 @@ export const pageAt = <M>(h: Html.H<M>, shown: AppRouteValue) => {
           title: "This page could not be loaded",
           description: "Reload to try again.",
         });
-
   if (!isPageEnabled(pathOf(shown))) {
     return NotFound(h, {});
   }
-
   return AppRoute.match(shown, {
     Home: (route) => HomePage(h, { props: { route }, fallback }),
     Budget: (route) => BudgetPage(h, { props: { route }, fallback }),

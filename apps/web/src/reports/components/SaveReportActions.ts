@@ -69,7 +69,6 @@ const failed = (problem: { readonly message: string }) =>
 
 const update = ($: Parameters<typeof handles>[0]) => {
   const { definition, name, saved } = $.props;
-
   return saved === null
     ? $.evolve({ asking: false })
     : $.evolve({ asking: false }).run(
@@ -93,13 +92,11 @@ export const SaveReportActions = SaveReportDefinition.make({
         if ($.props.saved === null) {
           return $.evolve({ naming: true });
         }
-
         const unused = AsyncResult.match($.queries.usage, {
           onInitial: () => false,
           onFailure: () => false,
           onSuccess: ({ value }) => value.placements.length === 0,
         });
-
         return unused ? update($) : $.evolve({ asking: true });
       },
       ConfirmedSave: () => update($),
@@ -130,7 +127,6 @@ export const SaveReportActions = SaveReportDefinition.make({
     const { dirty, missing, name, saved } = h.props;
     const placements = AsyncResult.getOrElse(h.queries.usage, () => null)?.placements ?? null;
     const updates = saved !== null;
-
     return h.div.class("contents").children(
       missing ? MissingReportAlert(h) : null,
       Button(h, {

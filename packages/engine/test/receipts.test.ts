@@ -44,7 +44,6 @@ describe("creating receipts", () => {
           { kind: "discount", amount: -1 },
         ],
       });
-
       expect(created).toBe(true);
       expect(receipt.payee).toBe("Grocer");
       expect(receipt.lines.map((line) => line.lineTotal)).toEqual([258, 349, 101, -25]);
@@ -72,7 +71,6 @@ describe("creating receipts", () => {
         externalId: "agent-1",
         lines: [{ text: "A", lineTotal: 100 }],
       });
-
       const again = yield* create({ total: 999, externalId: "agent-1", lines: [] });
       expect(again.created).toBe(false);
       expect(again.receipt.id).toBe(first.receipt.id);
@@ -109,7 +107,6 @@ describe("creating receipts", () => {
         total: 100,
         lines: [{ text: "A", lineTotal: 100 }, { text: "B" }],
       });
-
       expect(error._tag).toBe("InvalidRequest");
       expect((yield* s.call("list_receipts", { book })).total).toBe(0);
     }),
@@ -132,18 +129,15 @@ describe("creating receipts", () => {
           lines: [{ text: "B", quantity: 2, unitPrice: 125 }],
         },
       ]);
-
       const results = yield* s.call("import_receipts", { book, content });
       expect(results.map((each) => each.created)).toEqual([true, true]);
       expect(present(results[1]).receipt.status.balanced).toBe(true);
       const bad = yield* s.fails("import_receipts", { book, content: '{"date":"nope"}' });
       expect(bad._tag).toBe("InvalidRequest");
-
       const again = yield* s.call("import_receipts", {
         book,
         content: JSON.stringify({ date: "2026-10-01", total: 1, externalId: "x1" }),
       });
-
       expect(present(again[0]).created).toBe(false);
     }),
   );
@@ -153,7 +147,6 @@ describe("editing receipts", () => {
   it.effect("adds, updates, reorders and deletes lines and adjustments", () =>
     Effect.gen(function* addsUpdatesReordersAndDeletesLines() {
       const { receipt } = yield* create({ total: 600, lines: [{ text: "A", lineTotal: 100 }] });
-
       let next = yield* s.call("add_receipt_lines", {
         book,
         receipt: receipt.id,
@@ -241,7 +234,6 @@ describe("listing receipts", () => {
         s
           .call("list_receipts", { book, ...input })
           .pipe(Effect.map((page) => page.receipts.map((each) => each.payee)));
-
       expect(yield* list({})).toEqual(["Grocer", "Baker"]);
       expect(yield* list({ from: "2026-10-01" })).toEqual(["Grocer"]);
       expect(yield* list({ query: "BREAD" })).toEqual(["Baker"]);
@@ -309,13 +301,11 @@ describe("categories of lines", () => {
         ]);
         expect(present(receipt.lines[0]).effectiveBudgetCategory).toBe("Food");
         expect(receipt.status).toMatchObject({ categorized: false, uncategorizedLines: 1 });
-
         const fixed = yield* s.call("update_receipt_line", {
           book,
           id: present(receipt.lines[2]).id,
           itemCategoryId: dairy.id,
         });
-
         expect(fixed.status.categorized).toBe(true);
       }),
   );

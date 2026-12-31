@@ -33,7 +33,6 @@ const categoryOf = (tx: Output<"get_transaction">) =>
 
 describe("Actual's transaction-rules.test.ts and formula-action-integration.test.ts, adapted to reeve's operations: rules run on register entries (create_transaction, run_rules, apply_rules).", () => {
   let s: Scratch;
-
   beforeEach(() =>
     Effect.gen(function* setUp() {
       s = yield* scratch;
@@ -47,26 +46,19 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     const food = present(present(usual).categories.find((c) => c.name === "Food")).id;
     const bills = present(present(usual).categories.find((c) => c.name === "Bills")).id;
     const checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
-
     const call = inBook(
       () => s,
       () => book,
     );
-
     const fails = (name: string, input: LooseInput = {}) => s.fails(name, { book, ...input });
-
     const payee = Effect.fnUntraced(function* payee(name: string) {
       return (yield* call("create_payee", { name })).id;
     });
-
     const rule = (input: BookInput<"create_rule">) => call("create_rule", input);
-
     const add = (input: Overrides<"create_transaction", "account" | "date" | "amount">) =>
       call("create_transaction", { account: checking, date: "2020-08-11", amount: -50, ...input });
-
     const run = (input: Overrides<"run_rules", "account" | "date" | "amount">) =>
       call("run_rules", { account: checking, date: "2020-08-11", amount: 50, ...input });
-
     return {
       book,
       food,
@@ -86,7 +78,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     it.effect("validates rules", () =>
       Effect.gen(function* validatesRules() {
         const { rule, food } = yield* setup();
-
         const bad = [
           { conditions: [{ op: "noop", field: "date", value: "2019-05" }], actions: [] },
           { conditions: [{ op: "gt", field: "date", value: "2019-05" }], actions: [] },
@@ -100,11 +91,9 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
           },
           { conditions: [], actions: [{ op: "set", field: "account", value: "" }] },
         ];
-
         for (const input of bad) {
           expect((yield* s.fails("create_rule", input))._tag).toBe("InvalidRequest");
         }
-
         const ok = yield* rule({
           conditions: [{ op: "is", field: "date", value: "2019-05" }],
           actions: [
@@ -112,7 +101,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
             { op: "set", field: "category", value: food },
           ],
         });
-
         expect(ok.stage).toBe("default");
         expect(ok.conditionsOp).toBe("and");
       }),
@@ -121,7 +109,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     it.effect("inserts a rule that runs on new transactions", () =>
       Effect.gen(function* insertsARuleThatRunsOn() {
         const { rule, add, call, food } = yield* setup();
-
         const {
           recategorized,
           categorized: _,
@@ -134,7 +121,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
             { op: "set", field: "category", value: food },
           ],
         });
-
         expect(recategorized).toEqual([]);
         expect(yield* call("list_rules")).toEqual([created]);
         expect(yield* call("get_rule", { id: created.id })).toEqual(created);
@@ -150,7 +136,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     it.effect("updates a rule", () =>
       Effect.gen(function* updatesARule() {
         const { rule, run, call, food, bills } = yield* setup();
-
         const { id } = yield* rule({
           stage: "pre",
           conditions: [{ op: "is", field: "imported_payee", value: "kroger" }],
@@ -159,12 +144,10 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
             { op: "set", field: "category", value: food },
           ],
         });
-
         let entry = yield* run({ importedPayee: "Kroger", notes: "" });
         expect(present(entry).importedPayee).toBe("Kroger");
         expect(present(entry).notes).toBe("Sarah");
         expect(present(entry).category).toBe(food);
-
         yield* call("update_rule", {
           id,
           actions: [{ op: "set", field: "category", value: bills }],
@@ -172,7 +155,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
         entry = yield* run({ importedPayee: "Kroger", notes: "" });
         expect(present(entry).notes).toBe("");
         expect(present(entry).category).toBe(bills);
-
         yield* call("update_rule", {
           id,
           conditions: [{ op: "is", field: "imported_payee", value: "ABC" }],
@@ -189,12 +171,10 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       Effect.gen(function* deletesRules() {
         const { rule, run, call, payee, food } = yield* setup();
         const kroger = yield* payee("Kroger");
-
         const { id } = yield* rule({
           conditions: [{ op: "is", field: "payee", value: kroger }],
           actions: [{ op: "set", field: "category", value: food }],
         });
-
         expect(present(yield* run({ payee: "Kroger" })).category).toBe(food);
         expect(yield* call("delete_rules", { ids: [id] })).toEqual({ deleted: [id], kept: [] });
         expect(yield* call("list_rules")).toEqual([]);
@@ -237,7 +217,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     it.effect("runs every rule in each stage, pre then default then post", () =>
       Effect.gen(function* runsEveryRuleInEachStage() {
         const { rule, run, payee } = yield* setup();
-
         const ids = yield* Effect.forEach(
           ["kroger", "kroger1", "kroger2", "kroger3", "kroger4"],
           payee,
@@ -319,7 +298,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       Effect.gen(function* ordersRulesByStageAndSpecificity() {
         const { rule, call, payee, food } = yield* setup();
         const kroger = yield* payee("kroger");
-
         const contains = yield* rule({
           conditions: [{ op: "contains", field: "notes", value: "sar" }],
           actions: [],
@@ -337,9 +315,7 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
           ],
           actions: [],
         });
-
         const post = yield* rule({ stage: "post", conditions: [], actions: [] });
-
         const pre = yield* rule({
           stage: "pre",
           conditions: [{ op: "is", field: "notes", value: "x" }],
@@ -499,14 +475,12 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
         });
         expect(present(yield* run({ importedPayee: "gym" })).scheduleId).toBe("schedule-1");
         expect(yield* run({ importedPayee: "spam" })).toBe(null);
-
         const refused = yield* fails("create_transaction", {
           account: checking,
           date: "2020-01-01",
           amount: 1,
           notes: "spam",
         });
-
         expect(refused._tag).toBe("InvalidRequest");
         const templated = yield* run({ importedPayee: "shop #42", date: "2020-02-27" });
         expect(present(templated).notes).toBe("shop no. 42 on Feb 27");
@@ -610,10 +584,8 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       const { call, checking, food, payee } = env;
       const kroger = yield* payee("kroger");
       const lowes = yield* payee("lowes");
-
       const make = (input: Overrides<"create_transaction", "account">) =>
         call("create_transaction", { account: checking, ...input });
-
       const t1 = yield* make({
         date: "2020-10-01",
         payee: "kroger",
@@ -621,18 +593,14 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
         notes: "barr",
         amount: 353,
       });
-
       const t2 = yield* make({ date: "2020-10-15", payee: "kroger", notes: "fooo", amount: 453 });
-
       const t3 = yield* make({
         date: "2020-10-15",
         payee: "lowes",
         notes: "FooO #tag",
         amount: -322,
       });
-
       const t4 = yield* make({ date: "2020-10-16", payee: "lowes", amount: 101 });
-
       const t5 = yield* make({
         date: "2020-10-16",
         payee: "lowes",
@@ -640,18 +608,14 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
         notes: "",
         amount: 124,
       });
-
       const ids = { "1": t1.id, "2": t2.id, "3": t3.id, "4": t4.id, "5": t5.id };
       const names = Object.fromEntries(Object.entries(ids).map(([k, v]) => [v, k]));
-
       const matching = Effect.fnUntraced(function* matching(conditions: readonly RuleCondition[]) {
         const page = yield* call("preview_rule", { conditions });
-
         return page.rows
           .map((row) => present(names[row.transactionId]))
           .toSorted((a: string, b: string) => a.localeCompare(b));
       });
-
       return { ...env, ids, kroger, lowes, matching };
     });
 
@@ -723,12 +687,10 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     it.effect("previews a rule's matches by its id, with the register rows", () =>
       Effect.gen(function* previewsARuleSMatchesBy() {
         const { rule, call, kroger } = yield* seed();
-
         const { id } = yield* rule({
           conditions: [{ field: "payee", op: "is", value: kroger }],
           actions: [{ op: "set", field: "notes", value: "K" }],
         });
-
         const page = yield* call("preview_rule", { rule: id, limit: 1 });
         expect(page.total).toBe(2);
         expect(page.rows).toHaveLength(1);
@@ -739,7 +701,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     it.effect("applies a rule's actions to what it matches, or to transactions by id", () =>
       Effect.gen(function* appliesARuleSActionsTo() {
         const { rule, call, kroger, ids, bills } = yield* seed();
-
         const { id } = yield* rule({
           conditions: [{ field: "payee", op: "is", value: kroger }],
           actions: [
@@ -747,25 +708,20 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
             { op: "set", field: "category", value: bills },
           ],
         });
-
         const result = yield* call("apply_rules", { rule: id });
         expect(result.updated.map((tx) => tx.id).toSorted(byId)).toEqual(
           [ids["1"], ids["2"]].toSorted(byId),
         );
-
         for (const tx of result.updated) {
           expect(tx.notes).toBe("K");
           expect(categoryOf(tx)).toBe(bills);
         }
-
         const byIds = yield* call("apply_rules", { rule: id, ids: [ids["4"]] });
         expect(present(byIds.updated[0]).notes).toBe("K");
-
         const adHoc = yield* call("apply_rules", {
           ids: [ids["5"]],
           actions: [{ op: "delete-transaction" }],
         });
-
         expect(adHoc).toEqual({ updated: [], deleted: [ids["5"]] });
       }),
     );
@@ -779,11 +735,9 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
         });
         const result = yield* call("apply_rules", { ids: [ids["1"], ids["3"]] });
         expect(result.updated.map((tx) => [tx.id, tx.notes])).toEqual([[ids["3"], "FooO #tag!"]]);
-
         const filtered = yield* call("apply_rules", {
           conditions: [{ field: "amount", op: "gt", value: 100 }],
         });
-
         expect(filtered.updated.map((tx) => tx.notes)).toEqual(["!", "!"]);
         expect((yield* s.fails("apply_rules", {}))._tag).toBe("InvalidRequest");
       }),
@@ -808,19 +762,15 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       Effect.gen(function* addsImportedNamesToThePre() {
         const { call, payee, run } = yield* setup();
         const amazon = yield* payee("Amazon");
-
         const first = yield* call("create_payee_rename_rule", {
           fromNames: ["AMZN 1"],
           to: amazon,
         });
-
         expect(first.stage).toBe("pre");
-
         const second = yield* call("create_payee_rename_rule", {
           fromNames: ["AMZN 2", "", "AMZN 1"],
           to: amazon,
         });
-
         expect(second.id).toBe(first.id);
         expect(present(second.conditions[0]).value).toEqual(
           ["amzn 1", "amzn 2"].map((n) => n.toUpperCase()),
@@ -835,11 +785,9 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       const env = yield* setup();
       const { call, checking, food, bills } = env;
       const groups = yield* call("list_categories");
-
       const beer = present(
         present(groups[0]).categories.find((c) => c.id !== food && c.id !== bills),
       ).id;
-
       const enter = Effect.fnUntraced(function* enter(
         payee: string | null,
         category: string,
@@ -851,19 +799,15 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
           amount: -100,
           payee,
         });
-
         return yield* call("update_transaction", { id: tx.id, account: checking, category });
       });
-
       const categoryRules = Effect.fnUntraced(function* categoryRules() {
         return (yield* call("list_rules")).filter((r) => fieldOf(r.actions[0]) === "category");
       });
-
       const relearn = (...ids: readonly string[]) =>
         Effect.forEach(ids, (id) => call("update_payee", { id, learnCategories: true }), {
           concurrency: "unbounded",
         });
-
       return { ...env, beer, enter, categoryRules, relearn };
     });
 
@@ -876,7 +820,6 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
         const tx = yield* enter("foo", food);
         const [rule] = yield* categoryRules();
         expectCategoryRule(rule, food, tx.payeeId);
-
         const next = yield* call("create_transaction", {
           account: present((yield* call("list_accounts"))[0]).id,
           date: "2016-12-02",
@@ -938,11 +881,9 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
           conditions: [{ op: "is", field: "payee", value: foo }],
           actions: [{ op: "set", field: "category", value: food }],
         });
-
         for (let i = 0; i < 3; i += 1) {
           yield* enter("bar", bills, "2016-12-03");
         }
-
         const rules = yield* categoryRules();
         expect(rules).toHaveLength(2);
         expectCategoryRule(
@@ -967,11 +908,9 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
           conditions: [{ op: "oneOf", field: "payee", value: [foo, bar] }],
           actions: [{ op: "set", field: "category", value: food }],
         });
-
         for (let i = 0; i < 3; i += 1) {
           yield* enter("foo", food);
         }
-
         const rules = yield* categoryRules();
         expect(rules).toHaveLength(1);
         expect(present(present(rules[0]).conditions[0]).op).toBe("oneOf");
@@ -988,11 +927,9 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
           actions: [{ op: "set", field: "category", value: beer }],
         });
         yield* relearn(foo, bar);
-
         for (let i = 0; i < 3; i += 1) {
           yield* enter("foo", food);
         }
-
         const rules = yield* categoryRules();
         expect(rules).toHaveLength(2);
         expectCategoryRule(
@@ -1020,16 +957,13 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
           actions: [{ op: "set", field: "category", value: beer }],
         });
         yield* relearn(foo);
-
         for (let i = 0; i < 3; i += 1) {
           yield* enter("foo", beer, "2016-12-02");
         }
-
         const values = (yield* categoryRules()).map((r) => [
           valueOf(r.conditions[0]),
           valueOf(r.actions[0]),
         ]);
-
         expect(values).toHaveLength(3);
         expect(values).toEqual(
           expect.arrayContaining([
@@ -1044,19 +978,15 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
     it.effect("never learns for no payee, or a payee that does not learn", () =>
       Effect.gen(function* neverLearnsForNoPayeeOr() {
         const { enter, categoryRules, food, call, payee } = yield* learn();
-
         for (let i = 0; i < 3; i += 1) {
           yield* enter(null, food);
         }
-
         expect(yield* categoryRules()).toEqual([]);
         const market = yield* payee("supermarket");
         yield* call("update_payee", { id: market, learnCategories: false });
-
         for (let i = 0; i < 3; i += 1) {
           yield* enter("supermarket", food);
         }
-
         expect(yield* categoryRules()).toEqual([]);
       }),
     );
@@ -1074,11 +1004,9 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
           conditions: [{ op: "oneOf", field: "payee", value: [foo, bar] }],
           actions: [{ op: "set", field: "category", value: beer }],
         });
-
         for (let i = 0; i < 3; i += 1) {
           yield* enter(null, food);
         }
-
         const rules = yield* categoryRules();
         expect(rules.map((r) => valueOf(r.actions[0]))).toEqual([beer, beer]);
       }),

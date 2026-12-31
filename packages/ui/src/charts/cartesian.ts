@@ -87,7 +87,6 @@ const Axes = <M>(h: Html.H<M>, { box, bottom, slotLabels, valueLabels }: Plot) =
 const Lone = <M>(h: Html.H<M>, key: string, points: readonly (Point | null)[], color: string) =>
   runs(points).flatMap((run) => {
     const [point] = run;
-
     return run.length === 1 && point !== undefined
       ? [
           h.circle
@@ -102,7 +101,6 @@ const Line = <M>(h: Html.H<M>, plot: Plot, series: LineSeries, id: string) => {
   const all = linePoints(plot, series.values, series.bridged);
   const points = drawnIndices(all, box.width).map((index) => all[index] ?? null);
   const zero = String(Math.max(0, Math.min((y(0) - box.y) / (box.height || 1), 1)));
-
   return h.g.key(series.key).children(
     series.belowZero === undefined
       ? null
@@ -153,7 +151,6 @@ const Area = <M>(h: Html.H<M>, plot: Plot, series: AreaSeries, id: string) => {
   const kept = drawnIndices(tops, plot.box.width);
   const line = kept.map((index) => tops[index] ?? null);
   const { fill = 0.04, color } = series;
-
   return h.g.key(series.key).children(
     fill === "fade"
       ? h.linearGradient
@@ -184,13 +181,10 @@ const Area = <M>(h: Html.H<M>, plot: Plot, series: AreaSeries, id: string) => {
 
 const Range = <M>(h: Html.H<M>, plot: Plot, { key, low, high, color, fill }: RangeSeries) => {
   const lows = linePoints(plot, low);
-
   const edges = linePoints(plot, high).map((point, index) => {
     const under = lows[index];
-
     return point && under ? { x: point.x, top: point.y, bottom: under.y } : null;
   });
-
   return h.path
     .key(key)
     .attrs({ d: areaPath(edges, "monotone"), fill: color, "fill-opacity": String(fill) });
@@ -204,11 +198,9 @@ const cornersOf = ({ round }: BarSeries, up: boolean): Corners => {
   if (round === undefined) {
     return [0, 0, 0, 0];
   }
-
   if (round === "all") {
     return [ALL_RADIUS, ALL_RADIUS, ALL_RADIUS, ALL_RADIUS];
   }
-
   return up ? [TIP_RADIUS, TIP_RADIUS, 0, 0] : [0, 0, TIP_RADIUS, TIP_RADIUS];
 };
 
@@ -216,14 +208,11 @@ const FADED = "0.45";
 
 const Bars = <M>(h: Html.H<M>, plot: Plot, series: BarSeries) => {
   const outline = series.outlined === true ? { stroke: CHROME.surface } : {};
-
   const pathOf = (bars: readonly DrawnBar[]) =>
     bars.map(({ box, up }) => boxPath(box, cornersOf(series, up))).join("");
-
   const { faded, solid } = Object.groupBy(barBoxes(plot, series.key), ({ index }) =>
     series.faded?.(index) === true ? "faded" : "solid",
   );
-
   return h.g
     .key(series.key)
     .attrs({ fill: series.color, ...outline })
@@ -239,9 +228,7 @@ const markLine = ({ box, bottom, slots, y }: Plot, mark: Mark) => {
   if (mark.at === "value") {
     return { from: { x: box.x, y: y(mark.value) }, to: { x: box.x + box.width, y: y(mark.value) } };
   }
-
   const x = slots.centers[mark.slot] ?? box.x;
-
   return { from: { x, y: bottom }, to: { x, y: box.y } };
 };
 
@@ -254,7 +241,6 @@ const markText = ({ box }: Plot, mark: Mark, { from, to }: ReturnType<typeof mar
   if (mark.at === "slot" && mark.above === true) {
     return { x: to.x, y: box.y - 6, anchor: "middle" } as const;
   }
-
   return {
     x: Math.max(from.x, to.x) - 5,
     y: Math.min(from.y, to.y) + 5 + LABEL_SIZE * 0.71,
@@ -265,7 +251,6 @@ const markText = ({ box }: Plot, mark: Mark, { from, to }: ReturnType<typeof mar
 const MarkLine = <M>(h: Html.H<M>, plot: Plot, mark: Mark) => {
   const line = markLine(plot, mark);
   const key = mark.at === "value" ? `value-${mark.value}` : `slot-${mark.slot}`;
-
   return h.g.key(key).children(
     h.line.key("line").attrs({
       ...straight(line.from, line.to),
@@ -291,7 +276,6 @@ const Under = <M>(h: Html.H<M>, { plot, series, id, compact }: Scene) =>
       if (each.kind === "area") {
         return Area(h, plot, each, `${id}-${each.key}`);
       }
-
       return each.kind === "range" ? Range(h, plot, each) : null;
     }),
   );
@@ -328,9 +312,7 @@ const topOf = (plot: Plot, series: Series, index: number) => {
   if (series.kind === "range" || series.kind === "bar") {
     return null;
   }
-
   const value = series.values[index] ?? null;
-
   return value === null || series.kind === "line"
     ? value
     : (plot.spans.get(series.key)?.[index]?.[1] ?? null);
@@ -339,13 +321,10 @@ const topOf = (plot: Plot, series: Series, index: number) => {
 const Dots = <M>(h: Html.H<M>, plot: Plot, series: readonly Series[], index: number) =>
   series.flatMap((each) => {
     const value = topOf(plot, each, index);
-
     if (value === null) {
       return [];
     }
-
     const below = each.kind === "line" && value < 0 ? each.belowZero : undefined;
-
     return [
       h.circle.key(`dot-${each.key}`).attrs({
         cx: px(plot.slots.centers[index] ?? 0),
@@ -362,16 +341,13 @@ const pointedAt = (plot: Plot, { pointer, index }: ChartView) => {
   if (pointer === null) {
     return index === null ? null : { index, y: plot.box.y + plot.box.height / 2 };
   }
-
   const found = inside(plot.box, pointer) ? nearest(plot.slots.centers, pointer.x) : null;
-
   return found === null ? null : { index: found, y: pointer.y };
 };
 
 export const CartesianChart = <M, R>(h: Html.H<M>, options: CartesianOptions<M, R>) => {
   const { series, tooltip, cursor = "line" } = options;
   const id = h.id("chart", options.key);
-
   const sceneAt = remembered((width, height): Scene => ({
     ...options,
     id,
@@ -387,7 +363,6 @@ export const CartesianChart = <M, R>(h: Html.H<M>, options: CartesianOptions<M, 
       const pointed = pointedAt(plot, view);
       const x = pointed === null ? 0 : (plot.slots.centers[pointed.index] ?? 0);
       const content = pointed === null ? null : tooltip(pointed.index);
-
       return {
         drawn: h.g(
           h.lazy(Under, scene),

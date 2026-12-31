@@ -112,12 +112,10 @@ export const receiptHandlers = {
 
   attach_receipt_photo: (book, input) => {
     receiptRow(book, input.receipt);
-
     return attachPhoto(book, input);
   },
   list_receipt_photos: (book, input) => {
     receiptRow(book, input.receipt);
-
     return listPhotos(book, input.receipt);
   },
   get_receipt_photo: (book, input) => photoContent(book, input.id, input.content ?? false),

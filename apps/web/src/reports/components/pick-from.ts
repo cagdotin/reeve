@@ -14,14 +14,12 @@ export const pickFrom = <M, V extends string>(
   },
 ) => {
   const { items, key, label, onPick, value } = options;
-
   return ChoiceSelect(h, {
     key: key ?? label,
     props: { label, class: cn("w-auto min-w-28", options.class), items, value },
     onEmit: {
       Picked: (event) => {
         const picked = items.find((item) => item.value === event.value);
-
         return picked === undefined ? undefined : onPick(picked.value);
       },
     },

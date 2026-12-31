@@ -16,11 +16,9 @@ const mathHelper =
   (fn: (a: number, b: number) => number): Helper =>
   (first, ...rest) => {
     let result = Number(first);
-
     for (const each of rest) {
       result = fn(result, Number(each));
     }
-
     return result;
   };
 
@@ -38,13 +36,10 @@ const regexHelper =
     if (value === undefined || value === null) {
       return null;
     }
-
     if (!Predicate.isString(regex) || !Predicate.isString(replace)) {
       return "";
     }
-
     const match = regexFormat.exec(regex);
-
     return apply(
       String(value),
       match === null
@@ -103,7 +98,6 @@ const helpers = new Map<string, Helper>([
       if (isBlank(date)) {
         return date;
       }
-
       return isBlank(pattern) ? pattern : formatDate(dateOf(date), String(pattern));
     },
   ],
@@ -121,7 +115,6 @@ const helpers = new Map<string, Helper>([
       if (date === undefined || date === "" || day === undefined) {
         return date;
       }
-
       return addDays(dateOf(date), Number(day) - Number(formatDate(dateOf(date), "d")));
     },
   ],
@@ -129,7 +122,6 @@ const helpers = new Map<string, Helper>([
     "debug",
     (value) => {
       Effect.runSync(Console.log(value));
-
       return null;
     },
   ],

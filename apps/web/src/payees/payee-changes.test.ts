@@ -14,7 +14,6 @@ const plan = (name: string, merging = false) =>
 describe("saving a payee", () => {
   it("counts a name, a description or learning as an edit, and nothing else", () => {
     const draft = draftOf(bila);
-
     assert.isFalse(isEdited(draft, bila));
     assert.isFalse(isEdited({ ...draft, follow: false }, bila));
     assert.isTrue(isEdited({ ...draft, name: "Bil" }, bila));
@@ -36,7 +35,6 @@ describe("saving a payee", () => {
 
   it("refuses an empty name, and a new payee under a taken one", () => {
     const draft = { ...draftOf(null), name: "BILLA" };
-
     assert.strictEqual(plan("  ").kind, "refuse");
     assert.deepStrictEqual(planSave({ draft, payee: null, everyone, merging: true }), {
       kind: "refuse",
@@ -48,10 +46,8 @@ describe("saving a payee", () => {
 describe("merging payees that look like one", () => {
   const [spar, dankt] = [payee("Spar"), payee("Spar Dankt")];
   const book = [spar, dankt, payee("Interspar")];
-
   const choose = (text: string) =>
     planMerge({ everyone: book, included: [spar, dankt], kept: spar, text });
-
   it("keeps the chosen payee, renames it, or joins another", () => {
     assert.deepInclude(choose("Spar"), { merge: ["Spar Dankt"], rename: null, outside: false });
     assert.deepInclude(choose("SPAR AG"), { merge: ["Spar Dankt"], rename: "SPAR AG" });
@@ -74,7 +70,6 @@ describe("deleting payees", () => {
   it("counts transactions across the whole book, and what happens to rules", () => {
     const billa = payeeActivity("Billa", { transactionCount: 1, ruleCount: 1 });
     const { blocked, consequence, title } = deletionOf([billa], everyone);
-
     assert.isFalse(blocked);
     assert.strictEqual(title, "Delete Billa?");
     assert.strictEqual(
@@ -85,7 +80,6 @@ describe("deleting payees", () => {
 
   it("is blocked while a schedule uses one of them", () => {
     const rent = payeeActivity("Landlord", { scheduled: true });
-
     assert.deepInclude(deletionOf([bila, rent], everyone), {
       title: "Delete 2 payees?",
       blocked: true,

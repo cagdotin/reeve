@@ -32,9 +32,7 @@ export class DrawDiagram extends Query.Service<DrawDiagram>()("docs/DrawDiagram"
     Effect.gen(function* drawDiagram() {
       const { default: mermaid } = yield* loadMermaid;
       const id = `mermaid-${Math.abs(yield* Random.nextInt)}`;
-
       yield* nextFrame;
-
       const { svg } = yield* Effect.tryPromise({
         try: () => {
           mermaid.initialize({
@@ -44,12 +42,10 @@ export class DrawDiagram extends Query.Service<DrawDiagram>()("docs/DrawDiagram"
             fontFamily: "Geist Variable, sans-serif",
             themeVariables: variables(theme),
           });
-
           return mermaid.render(id, chart);
         },
         catch: failed,
       });
-
       return svg;
     }),
   );

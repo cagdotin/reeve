@@ -5,17 +5,13 @@ export const parse = (value: string | Date): Date => {
   if (value instanceof Date) {
     return value;
   }
-
   const [year, month, day] = value.split("-");
-
   if (day !== undefined) {
     return new Date(Number(year), Number(month) - 1, Number(day), 12);
   }
-
   if (month !== undefined) {
     return new Date(Number(year), Number(month) - 1, 1, 12);
   }
-
   return new Date(Number(year), 0, 1, 12);
 };
 

@@ -36,7 +36,6 @@ export const arrowed = (
   if (!stacked) {
     return nudge(layout, id, resize ? "resize" : "move", direction, min);
   }
-
   return direction === "up" || direction === "down"
     ? swapWithNeighbour(layout, id, direction)
     : layout;

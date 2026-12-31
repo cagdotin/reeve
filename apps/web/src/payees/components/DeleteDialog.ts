@@ -44,7 +44,6 @@ export const DeleteDialog = Html.component({
   },
   view: (h) => {
     const { blocked, consequence, title } = deletionOf(h.props.payees, h.props.everyone);
-
     return Dialog(h, {
       key: "delete",
       open: true,

@@ -31,7 +31,6 @@ const OPENING_ROW = sql`t.id IN (
 
 const monthOfInt = (value: number) => {
   const text = String(value);
-
   return `${text.slice(0, 4)}-${text.slice(4, 6)}`;
 };
 
@@ -80,7 +79,6 @@ interface Leg {
 
 const categoryLegs = (book: Book, scope: readonly string[], uncategorized: boolean): Leg[] => {
   const list = inList(scope);
-
   const rows = book.db.all<Omit<Leg, "month"> & { month: number }>(
     sql`WITH balances AS (
          SELECT p.transaction_id AS tx,
@@ -113,7 +111,6 @@ const categoryLegs = (book: Book, scope: readonly string[], uncategorized: boole
        ${uncategorized ? sql`WHERE c.system = 'uncategorized'` : sql``}
        GROUP BY t.date / 100, q.account_id, t.payee_id`,
   );
-
   return rows.map((row) => ({ ...row, month: monthOfInt(row.month) }));
 };
 
@@ -132,11 +129,9 @@ const rankBy = (
   for (const leg of legs) {
     const id = idOf(leg);
     const here = inPeriod(leg.month);
-
     if (id === null || (!here && !inPrevious(leg.month))) {
       continue;
     }
-
     const rank = ranks.get(id) ?? {
       id,
       name: nameOf(leg) ?? "",
@@ -151,10 +146,8 @@ const rankBy = (
     } else {
       rank.previous += leg.out - leg.in;
     }
-
     ranks.set(id, rank);
   }
-
   return [...ranks.values()];
 };
 
@@ -165,7 +158,6 @@ const tidiness = (
   today: string,
 ) => {
   const staleBy = dayToInt(addDays(today, -(STALE_DAYS + 1)));
-
   const row = defined(
     book.db.get<{
       oldUncleared: number;
@@ -184,11 +176,9 @@ const tidiness = (
        WHERE p.account_id IN (${inList(scope)})`,
     ),
   );
-
   const scheduled = listScheduledTransactions(book, {}).filter(
     (each) => each.accountId !== null && schedulable.includes(each.accountId),
   );
-
   return {
     uncategorized: row.uncategorized,
     oldUncleared: row.oldUncleared,
@@ -211,7 +201,6 @@ const projectionOf = (
   const thisMonth = today.slice(0, 7);
   const end = addMonths(thisMonth, PROJECTED_MONTHS);
   const scheduled = new Map<string, number>();
-
   for (const point of forecastBalances(book, {
     accounts: scope,
     from: today,
@@ -222,26 +211,20 @@ const projectionOf = (
       scheduled.set(month, (scheduled.get(month) ?? 0) + each.amount);
     }
   }
-
   if (scheduled.size === 0) {
     return [];
   }
-
   let added = scheduled.get(thisMonth) ?? 0;
-
   return monthRange(thisMonth, end).map((month, index) => {
     if (index === 0) {
       return { month, balance: balanceAt(month), scheduled: 0 };
     }
-
     const step = (scheduled.get(month) ?? 0) + (index === 1 ? added : 0);
-
     if (index > 1) {
       added += step;
     } else {
       added = step;
     }
-
     return { month, balance: balanceAt(month) + added, scheduled: step };
   });
 };
@@ -262,7 +245,6 @@ type MonthTotals = Pick<
 
 const sumOf = (rows: readonly MonthTotals[]) => {
   const sum = { in: 0, out: 0, transfers: 0, opening: 0, count: 0 };
-
   for (const each of rows) {
     sum.in += each.in;
     sum.out += each.out;
@@ -270,32 +252,26 @@ const sumOf = (rows: readonly MonthTotals[]) => {
     sum.opening += each.opening;
     sum.count += each.count;
   }
-
   return sum;
 };
 
 const inOutByMonth = (legs: readonly Leg[]) => {
   const inOut = new Map<string, { in: number; out: number }>();
-
   for (const leg of legs) {
     const totals = inOut.get(leg.month) ?? { in: 0, out: 0 };
     totals.in += leg.in;
     totals.out += leg.out;
     inOut.set(leg.month, totals);
   }
-
   return inOut;
 };
 
 const lastChartedMonth = (recorded: readonly string[], thisMonth: string) => {
   const lastRecorded = recorded.at(-1) ?? thisMonth;
-
   if (lastRecorded <= thisMonth) {
     return thisMonth;
   }
-
   const lastChartable = addMonths(thisMonth, MAX_FUTURE_MONTHS);
-
   return lastRecorded <= lastChartable ? lastRecorded : lastChartable;
 };
 
@@ -307,28 +283,21 @@ const firstChartedMonth = (
 ) => {
   const wanted =
     months === undefined ? addMonths(lastMonth, 1 - MAX_MONTHS) : addMonths(thisMonth, 1 - months);
-
   const first = wanted >= earliest ? wanted : earliest;
-
   return first > thisMonth ? thisMonth : first;
 };
 
 const monthsOf = (input: Input, recorded: readonly string[], thisMonth: string) => {
   const [earliest] = recorded;
-
   if (earliest === undefined) {
     return { chart: [], period: input.month === undefined ? [] : [input.month] };
   }
-
   const lastMonth = lastChartedMonth(recorded, thisMonth);
   const start = firstChartedMonth(earliest, lastMonth, thisMonth, input.months);
-
   const chart = [...monthRange(start, lastMonth), ...recorded.filter((each) => each > lastMonth)];
-
   if (input.month !== undefined) {
     return { chart, period: [input.month] };
   }
-
   return { chart, period: input.uncategorized === true ? chart : monthRange(start, thisMonth) };
 };
 
@@ -338,17 +307,13 @@ const previousMonthsOf = (
   period: readonly string[],
 ): string[] | null => {
   const [first] = period;
-
   if (first === undefined || earliest === null) {
     return null;
   }
-
   if (input.month === undefined && input.months === undefined) {
     return null;
   }
-
   const months = period.map((_, index) => addMonths(first, index - period.length));
-
   return earliest <= defined(months[0]) ? months : null;
 };
 
@@ -368,23 +333,17 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
   const today = currentDay();
   const thisMonth = today.slice(0, 7);
   const uncategorized = input.uncategorized === true;
-
   const uncategorizedId = uncategorizedAccount(book);
   const scope = scopeOf(book, input);
-
   const moved =
     scope.length === 0 ? new Map<string, Moved>() : movedByMonth(book, scope, uncategorized);
-
   const legs = scope.length === 0 ? [] : categoryLegs(book, scope, uncategorized);
   const recorded = [...moved.keys()].toSorted();
   const earliest = recorded[0] ?? null;
-
   const inOut = inOutByMonth(legs);
-
   const totalsOf = (month: string) => {
     const { change = 0, opening = 0, count = 0 } = moved.get(month) ?? {};
     const money = inOut.get(month) ?? { in: 0, out: 0 };
-
     return {
       in: money.in,
       out: money.out,
@@ -398,7 +357,6 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
     recorded
       .filter((each) => each <= month)
       .reduce((total, each) => total + defined(moved.get(each)).change, 0);
-
   const { chart, period: periodMonths } = monthsOf(input, recorded, thisMonth);
   const period = new Set(periodMonths);
   const [firstOfPeriod] = periodMonths;
@@ -406,16 +364,13 @@ export const accountActivity = (book: Book, input: Input): AccountActivity => {
   const previous = new Set(previousMonths);
   const inPeriod = (month: string) => period.has(month);
   const inPrevious = (month: string) => previous.has(month);
-
   const top = (ranks: readonly AccountActivity["categories"][number][]) =>
     (uncategorized
       ? ranks.filter((rank) => rank.count > 0).toSorted((a, b) => b.count - a.count)
       : ranks.filter((rank) => rank.amount > 0).toSorted((a, b) => b.amount - a.amount)
     ).slice(0, LISTED);
-
   const spending = legs.filter((leg) => leg.categoryType === "expense");
   const schedulable = schedulableOf(book, scope, input);
-
   return {
     uncategorizedId,
     earliest,
@@ -476,6 +431,5 @@ const waitingByAccount = (
          AND ${UNCATEGORIZED_ROW}
        GROUP BY a.id ORDER BY count(*) DESC, a.name LIMIT ${LISTED}`,
   );
-
   return rows.map((row) => ({ ...row, previous: 0 }));
 };

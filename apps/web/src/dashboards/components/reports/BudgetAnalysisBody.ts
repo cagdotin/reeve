@@ -31,14 +31,12 @@ export const BudgetAnalysisBody = Html.component({
   view: (h) => {
     const { book } = h.reads;
     const { settings, target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,
       onRetry: RetryMessage.ClickedRetry(),
       children: (report) => {
         const { balanceOnly, graphType, showBalance } = settings;
-
         return [
           Headline(
             h,

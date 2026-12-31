@@ -26,19 +26,15 @@ const foodCell = (page: Page) =>
 
 const seed = async ({ run }: App) => {
   const groups = await run("list_categories", {});
-
   const category = (name: string) =>
     present(groups.flatMap((group) => group.categories).find((each) => each.name === name));
-
   const food = category("Food");
   const bills = category("Bills");
-
   const checking = await run("create_account", {
     name: "Checking",
     balance: 250_000,
     date: `${thisMonth}-01`,
   });
-
   const card = await run("create_account", { name: "Visa", type: "liability" });
   const day = `${thisMonth}-01`;
   await run("create_transaction", {
@@ -74,7 +70,6 @@ const seed = async ({ run }: App) => {
     width: 12,
     height: 3,
   });
-
   return { pageId, card };
 };
 
@@ -90,19 +85,16 @@ test("a Spending figure opens its transactions in the pane, a row its editor, an
     .click();
   await page.waitForURL(/\/reports\/spending\?report=/u);
   const reportUrl = page.url();
-
   await expectText(foodCell(page), "-115.00");
   await foodCell(page).click();
   await expectText(pane(page), `Food · ${monthName}`);
   await expectCount(records(page), 3);
   await expectVisible(page.getByText(/of -\$?100\.00 split/u));
   await expectVisible(page.getByText(/Spent on Food in .*115\.00/u));
-
   await records(page).filter({ hasText: "Grocer" }).click();
   await expectVisible(page.getByRole("textbox", { name: "Payment" }));
   await page.getByRole("button", { name: "Back to transactions" }).click();
   await expectCount(records(page), 3);
-
   await records(page).filter({ hasText: "Grocer" }).click();
   const payment = page.getByRole("textbox", { name: "Payment" });
   await payment.fill("50.00");
@@ -112,14 +104,12 @@ test("a Spending figure opens its transactions in the pane, a row its editor, an
   await expectVisible(page.getByText(/Spent on Food in .*123\.00/u));
   await expectVisible(page.getByRole("button", { name: "Average", exact: true }));
   await expectEventually(() => page.url(), reportUrl);
-
   await page.getByRole("link", { name: "Open in register" }).click();
   await page.waitForURL(/\/accounts\/budgeted\?/u);
   await expectEventually(() => new URL(page.url()).searchParams.get("month"), thisMonth);
   await expectVisible(page.getByText("Grocer").first());
   await expectVisible(page.getByText("Market").first());
   await expectVisible(page.getByText("Bakery").first());
-
   await page.getByRole("button", { name: "Go back" }).click();
   await page.waitForURL(reportUrl);
   await expectHidden(pane(page));
@@ -131,7 +121,6 @@ test("a filtered report offers no register handoff, since the register cannot ex
 }) => {
   const { page, run } = app;
   const { pageId, card } = await seed(app);
-
   const widget = await run("add_widget", {
     pageId,
     type: "spending-card",
@@ -142,7 +131,6 @@ test("a filtered report offers no register handoff, since the register cannot ex
     width: 12,
     height: 3,
   });
-
   await page.goto(`${app.url}/reports/spending?report=${widget.reportId}`);
   await expectText(foodCell(page), "-18.00");
   await foodCell(page).click();
@@ -163,7 +151,6 @@ test("a budget cell's spent figure opens its transactions in the pane, and an ed
   await expectCount(records(page), 3);
   await expectVisible(page.getByText(/Spent from Food in .*115\.00/u));
   await expectVisible(page.getByText(/of -\$?100\.00 split/u));
-
   await records(page).filter({ hasText: "Grocer" }).click();
   await page.getByRole("textbox", { name: "Payment" }).fill("50.00");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -178,11 +165,9 @@ test("a parent category's cell lists its subcategories' transactions too, and a 
   const { page, run } = app;
   await seed(app);
   const groups = await run("list_categories", {});
-
   const usual = present(
     groups.find((group) => group.categories.some((each) => each.name === "Food")),
   );
-
   const food = present(usual.categories.find((each) => each.name === "Food"));
   const fruit = await run("create_category", { name: "Fruit", parent: food.id });
   const accounts = await run("list_accounts", {});
@@ -194,13 +179,11 @@ test("a parent category's cell lists its subcategories' transactions too, and a 
     payee: "Orchard",
     category: fruit.id,
   });
-
   await page.goto(`${app.url}/budget`);
   await page.getByLabel(`Food spent in ${thisMonth}`).click();
   await expectCount(records(page), 4);
   await expectVisible(page.getByText(/Spent from Food and its subcategories in .*122\.00/u));
   await expectVisible(records(page).filter({ hasText: "Orchard" }).getByText(/Fruit/u));
-
   await page.getByRole("button", { name: "Close panel" }).click();
   await page.getByLabel(`${usual.name} spent in ${thisMonth}`).click();
   await expectText(pane(page), `${usual.name} · ${monthName}`);

@@ -53,11 +53,9 @@ describe("addresses", () => {
       assert.deepStrictEqual(reprinted(old), Option.some(now));
     });
   }
-
   it("drops a search param that does not fit", () => {
     assert.deepStrictEqual(reprinted("/budget?month=soon"), Option.some("/budget"));
   });
-
   it("answers any other address with no page", () => {
     assert.deepStrictEqual(
       Option.map(AppRoute.parse("/no-such-page"), (route) => route._tag),

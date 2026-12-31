@@ -22,13 +22,10 @@ const recalculateSplit = (
   subtransactions: RuleTransaction[],
 ): RuleTransaction & { error: SplitError | null } => {
   let total = 0;
-
   for (const sub of subtransactions) {
     total += num(sub.amount);
   }
-
   const { error: _error, subtransactions: _subs, ...rest } = parent;
-
   return {
     ...rest,
     subtransactions,
@@ -47,10 +44,8 @@ const makeChild = (parent: RuleTransaction): RuleTransaction => {
     parent_id: parent.id,
     error: null,
   };
-
   setField(child, "account", parent.account);
   setField(child, "date", parent.date);
-
   return child;
 };
 
@@ -69,7 +64,6 @@ const execSplitActions = (
   transaction: RuleTransaction,
 ): RuleTransaction => {
   const { error: _error, subtransactions: _subs, ...parent } = transaction;
-
   const list: RuleTransaction[] = [
     {
       ...parent,
@@ -82,12 +76,10 @@ const execSplitActions = (
 
   for (const action of actions) {
     const index = lineIndexOf(action);
-
     while (index >= list.length) {
       const previous = defined(list.at(-1));
       list.push({ ...makeChild(transaction), payee: previous.payee ?? transaction.payee });
     }
-
     const child = defined(list[index]);
     child.parent_amount = transaction.amount;
     child.parent_notes = transaction.notes ?? "";
@@ -98,30 +90,23 @@ const execSplitActions = (
     child._balanceOfPrefetched = transaction._balanceOfPrefetched;
     action.exec(child);
   }
-
   const afterFixed = remainder(list);
-
   for (const action of splitAmountActions(actions, "fixed-percent")) {
     defined(list[lineIndexOf(action)]).amount = Math.round(
       (afterFixed * Number(action.value)) / 100,
     );
   }
-
   const remainderActions = splitAmountActions(actions, "remainder");
   const afterPercents = remainder(list);
-
   if (remainderActions.length > 0) {
     const each = Math.round(afterPercents / remainderActions.length);
     let last = -1;
-
     for (const action of remainderActions) {
       defined(list[lineIndexOf(action)]).amount = each;
       last = Math.max(last, lineIndexOf(action));
     }
-
     defined(list[last]).amount = each + remainder(list);
   }
-
   return recalculateSplit(defined(list[0]), list.slice(2));
 };
 
@@ -130,17 +115,14 @@ export const execActions = (
   transaction: RuleTransaction,
 ): RuleTransaction => {
   const childActions = actions.filter((action) => splitIndexOf(action) !== 0);
-
   for (const action of actions) {
     if (splitIndexOf(action) === 0) {
       action.exec(transaction);
     }
   }
-
   if (!childActions.some((action) => splitIndexOf(action) > 0) || transaction.is_child === true) {
     return transaction;
   }
-
   return execSplitActions(childActions, transaction);
 };
 
@@ -189,7 +171,6 @@ export class Rule {
     if (this.conditions.length === 0) {
       return false;
     }
-
     return this.conditionsOp === "or"
       ? this.conditions.some((condition) => condition.eval(object))
       : this.conditions.every((condition) => condition.eval(object));
@@ -198,13 +179,11 @@ export class Rule {
   execActions(object: RuleTransaction): RuleTransaction {
     const result = execActions(this.actions, { ...object });
     const changes: RuleTransaction = {};
-
     for (const key of Object.keys(result)) {
       if (result[key] !== object[key]) {
         changes[key] = result[key];
       }
     }
-
     return changes;
   }
 
@@ -238,23 +217,19 @@ const EXACT = new Set(["is", "isNot", "isapprox", "oneOf", "notOneOf"]);
 
 const score = (rule: Rule): number => {
   let total = 0;
-
   for (const { op } of rule.conditions) {
     total += OP_SCORES.get(op) ?? 0;
   }
-
   return rule.conditions.every((condition) => EXACT.has(condition.op)) ? total * 2 : total;
 };
 
 const rankStage = (rules: Rule[]): Rule[] => {
   const scores = new Map(rules.map((rule) => [rule, score(rule)]));
-
   return [...rules].toSorted((a, b) => defined(scores.get(a)) - defined(scores.get(b)));
 };
 
 export const rankRules = (rules: Iterable<Rule>): Rule[] => {
   const all = [...rules];
-
   return [
     ...rankStage(all.filter((rule) => rule.stage === "pre")),
     ...rankStage(all.filter((rule) => rule.stage !== "pre" && rule.stage !== "post")),
@@ -267,7 +242,6 @@ const namedIds = function* namedIds(rule: Rule, field: string): Generator<RuleVa
     if (condition.type !== "id" || condition.field !== field) {
       continue;
     }
-
     if (condition.op === "is" || condition.op === "isNot") {
       yield condition.value;
     } else if (

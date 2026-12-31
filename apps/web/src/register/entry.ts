@@ -46,7 +46,6 @@ const lineLabel = ({ kind, name }: RegisterRow["splits"][number]): string => {
   if (kind === "uncategorized") {
     return "";
   }
-
   return kind === "transfer" ? `Transfer: ${name}` : name;
 };
 
@@ -97,11 +96,9 @@ export const draftFrom = ({ account, book, row, today }: EntryStart): EntryDraft
 
 export const changed = (draft: EntryDraft, change: EntryChange): EntryDraft => {
   const next = { ...draft, ...change };
-
   if (change.payment !== undefined && change.payment !== "") {
     return { ...next, deposit: "" };
   }
-
   return change.deposit !== undefined && change.deposit !== "" ? { ...next, payment: "" } : next;
 };
 
@@ -124,7 +121,6 @@ export const totalOf = (
 ): number | null => {
   const out = payment.trim() === "" ? 0 : parseMoney(book, payment);
   const into = deposit.trim() === "" ? 0 : parseMoney(book, deposit);
-
   return out === null || into === null ? null : into - out;
 };
 
@@ -133,13 +129,11 @@ const lineSum = (lines: readonly Line[], book: Book): number =>
 
 export const leftToSplit = (draft: EntryDraft, book: Book): number | null => {
   const total = totalOf(draft, book);
-
   return total === null ? null : total - lineSum(draft.lines, book);
 };
 
 export const withNewLine = (draft: EntryDraft, book: Book): EntryDraft => {
   const left = leftToSplit(draft, book);
-
   return {
     ...draft,
     lines: [
@@ -157,7 +151,6 @@ export const withNewLine = (draft: EntryDraft, book: Book): EntryDraft => {
 export const splitUp = (draft: EntryDraft, book: Book): EntryDraft => {
   const total = totalOf(draft, book);
   const { counterpart, lines } = draft;
-
   return {
     ...draft,
     counterpart: SPLIT_LABEL,
@@ -179,9 +172,7 @@ const targetOf = (text: string, choices: readonly Choice[]): Target | null => {
   if (text.trim() === "") {
     return UNSORTED;
   }
-
   const value = exactMatch(choices, text)?.value;
-
   return value === undefined || value === SPLIT
     ? null
     : { category: categoryIn(value), transferAccount: transferIn(value) };
@@ -221,15 +212,12 @@ interface EntryQuestion {
 
 export const planEntry = ({ book, choices, draft, owner }: EntryQuestion): EntryPlan => {
   const amount = totalOf(draft, book);
-
   if (owner === undefined) {
     return refuse("Choose the account");
   }
-
   if (amount === null) {
     return refuse("The amount is not a number");
   }
-
   const base = {
     account: owner,
     date: draft.date,
@@ -241,35 +229,26 @@ export const planEntry = ({ book, choices, draft, owner }: EntryQuestion): Entry
 
   if (!isSplit(draft)) {
     const target = targetOf(draft.counterpart, choices);
-
     return target === null
       ? unknown(draft.counterpart)
       : { kind: "save", value: { ...base, ...target, splits: null } };
   }
-
   const splits: EntryLine[] = [];
-
   for (const line of draft.lines) {
     const target = targetOf(line.counterpart, choices);
     const value = parseMoney(book, line.amount);
-
     if (target === null) {
       return unknown(line.counterpart);
     }
-
     if (value === null) {
       return refuse(`"${line.amount}" is not an amount`);
     }
-
     splits.push({ ...target, amount: value, memo: textOrNull(line.memo) });
   }
-
   if (splits.length === 0) {
     return refuse("Add split lines");
   }
-
   const sum = lineSum(draft.lines, book);
-
   return sum === amount
     ? { kind: "save", value: { ...base, ...UNSORTED, splits } }
     : refuse(`The split lines add up to ${money(book, sum)}, not ${money(book, amount)}`);
@@ -279,17 +258,14 @@ const counterparts = ({ category, splits, transferAccount }: EntryValue) => {
   if (splits !== null) {
     return { splits };
   }
-
   if (transferAccount !== null) {
     return { transferAccount };
   }
-
   return category === null ? {} : { category };
 };
 
 export const createInput = (value: EntryValue) => {
   const { category: _category, splits: _splits, transferAccount: _transfer, ...base } = value;
-
   return { ...base, ...counterparts(value) };
 };
 

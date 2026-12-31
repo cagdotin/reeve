@@ -30,12 +30,10 @@ const amountsOn = (account: string) =>
 const idsOn = Effect.fnUntraced(function* idsOn(account: string) {
   const { rows } = yield* s.call("list_transactions", { account });
   const ids = new Set<string | null>();
-
   for (const { transactionId, postingId } of rows) {
     const { postings } = yield* s.call("get_transaction", { id: transactionId });
     ids.add(present(postings.find((posting) => posting.id === postingId)).importedId);
   }
-
   return ids;
 });
 

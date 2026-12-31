@@ -30,6 +30,5 @@ export const labelOf = (items: readonly Choice[], value: string | null) =>
 
 export const exactMatch = (items: readonly Choice[], text: string) => {
   const wanted = text.trim().toLowerCase();
-
   return wanted === "" ? undefined : items.find((item) => item.label.toLowerCase() === wanted);
 };

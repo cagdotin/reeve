@@ -29,24 +29,19 @@ export const getPayee = (db: Db, id: string): Payee =>
 
 export const payeeIdFor = (db: Db, name: string | null | undefined): string | null => {
   const trimmed = name?.trim() ?? "";
-
   if (trimmed === "") {
     return null;
   }
-
   const found = db
     .select({ id: t.payees.id })
     .from(t.payees)
     .where(sql`lower(${t.payees.name}) = lower(${trimmed})`)
     .get();
-
   if (found !== undefined) {
     return found.id;
   }
-
   const id = newId();
   db.insert(t.payees).values({ id, name: trimmed }).run();
-
   return id;
 };
 
@@ -55,7 +50,6 @@ export const createPayee = (
   input: { readonly name: string; readonly description?: string | null },
 ): Payee => {
   const id = payeeIdFor(book.db, input.name) ?? invalid("A payee needs a name");
-
   if (input.description !== undefined) {
     book.db
       .update(t.payees)
@@ -63,7 +57,6 @@ export const createPayee = (
       .where(eq(t.payees.id, id))
       .run();
   }
-
   return getPayee(book.db, id);
 };
 
@@ -73,7 +66,6 @@ const refuseTakenName = (db: Db, id: string, name: string) => {
     .from(t.payees)
     .where(and(sql`lower(${t.payees.name}) = lower(${name})`, ne(t.payees.id, id)))
     .get();
-
   if (taken !== undefined) {
     invalid(`There is already a payee named ${taken.name}: merge them`);
   }
@@ -91,34 +83,26 @@ export const updatePayee = (
 ): Payee => {
   getPayee(book.db, input.id);
   const change: Partial<typeof t.payees.$inferInsert> = {};
-
   if (input.name !== undefined) {
     const name = input.name.trim();
-
     if (name === "") {
       invalid("A payee needs a name");
     }
-
     refuseTakenName(book.db, input.id, name);
     change.name = name;
   }
-
   if (input.description !== undefined) {
     change.description = blankToNull(input.description);
   }
-
   if (input.favorite !== undefined) {
     change.favorite = input.favorite;
   }
-
   if (input.learnCategories !== undefined) {
     change.learnCategories = input.learnCategories;
   }
-
   if (Object.keys(change).length > 0) {
     book.db.update(t.payees).set(change).where(eq(t.payees.id, input.id)).run();
   }
-
   return getPayee(book.db, input.id);
 };
 
@@ -131,11 +115,9 @@ export const mergePayees = (
 ): Payee => {
   const target = getPayee(book.db, input.target);
   const others = input.merge.filter((id) => id !== input.target);
-
   if (others.length === 0) {
     return target;
   }
-
   const merged = others.map((id) => getPayee(book.db, id));
   book.db
     .update(t.transactions)
@@ -143,17 +125,13 @@ export const mergePayees = (
     .where(inArray(t.transactions.payeeId, others))
     .run();
   moveInRules(book.db, "payee", new Set(others), input.target);
-
   const description = merged.find(
     (each) => each.description !== null && each.description !== "",
   )?.description;
-
   if (target.description === null && description !== undefined) {
     book.db.update(t.payees).set({ description }).where(eq(t.payees.id, input.target)).run();
   }
-
   book.db.delete(t.payees).where(inArray(t.payees.id, others)).run();
-
   return getPayee(book.db, input.target);
 };
 
@@ -166,7 +144,6 @@ const refuseScheduled = (db: Db, ids: ReadonlySet<string>) => {
 
   for (const { rule, schedule } of rows) {
     const named = [...payeesNamedBy(rule)].find((id) => ids.has(id));
-
     if (named !== undefined) {
       invalid(
         `${getPayee(db, named).name} is used by ${schedule === null ? "a schedule" : `the schedule ${schedule}`}: change the schedule first`,
@@ -179,7 +156,6 @@ export const deletePayees = (book: Book, ids: readonly string[]) => {
   for (const id of ids) {
     getPayee(book.db, id);
   }
-
   const gone = new Set(ids);
   refuseScheduled(book.db, gone);
   book.db
@@ -192,6 +168,5 @@ export const deletePayees = (book: Book, ids: readonly string[]) => {
     .delete(t.payees)
     .where(inArray(t.payees.id, [...ids]))
     .run();
-
   return { deleted: [...ids] };
 };

@@ -112,7 +112,6 @@ interface ConditionRowOptions<M> extends RowOptions<M> {
 export const ConditionRow = <M>(h: Html.H<M>, options: ConditionRowOptions<M>) => {
   const { book, choices, condition, id, locked, names, onChange, onRemove, word } = options;
   const key = `condition-${id}`;
-
   if (locked) {
     return h.div
       .key(key)
@@ -211,7 +210,6 @@ export const ActionRow = <M>(h: Html.H<M>, options: ActionRowOptions<M>) => {
   const { action, book, id, locked, names, onChange, onRemove, word } = options;
   const key = `action-${id}`;
   const remove = RemoveButton(h, "Remove action", onRemove);
-
   if (action.op === "set-split-amount" || action.op === "link-schedule") {
     return h.div
       .key(key)

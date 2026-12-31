@@ -58,14 +58,12 @@ export const DashboardActions = Html.component({
     const { book } = $.reads;
     const { dashboards, shown } = $.props;
     const params = { book: book.id, id: shown.id };
-
     const reorder = (by: -1 | 1) => {
       const ids = movedBy(
         dashboards.map(({ id }) => id),
         shown.id,
         by,
       );
-
       return $.run(ReorderDashboards.make(writeTo(book, { ids })).pipe(Command.match(reported)));
     };
 
@@ -75,24 +73,19 @@ export const DashboardActions = Html.component({
         case "duplicate": {
           return $.evolve({ open: value });
         }
-
         case "reset":
         case "delete": {
           return $.evolve({ open: "question", question: value });
         }
-
         case "default": {
           return $.run(SetDefaultDashboard.make({ params }).pipe(Command.match(reported)));
         }
-
         case "earlier": {
           return reorder(-1);
         }
-
         case "later": {
           return reorder(1);
         }
-
         default: {
           return $.model;
         }
@@ -118,7 +111,6 @@ export const DashboardActions = Html.component({
         ),
       ClickedConfirm: () => {
         const closed = $.evolve({ open: null });
-
         return $.model.question === "reset"
           ? closed.run(ResetDashboard.make({ params }).pipe(Command.match(reported)))
           : closed.run(
@@ -139,7 +131,6 @@ export const DashboardActions = Html.component({
     const { dashboards, shown } = h.props;
     const { action, description, title } = questionOf(model.question, dashboards, shown);
     const close = DashboardActionsMessage.ClosedDialog();
-
     return h.div.class("contents").children(
       Menu(h, {
         key: "actions",

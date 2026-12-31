@@ -11,7 +11,6 @@ export const deletionNotice = (
   if (failed) {
     return "Could not complete deletion. Review usage again and retry.";
   }
-
   return placements === null
     ? "Loading report usage..."
     : `The report and its ${placements.length} linked widgets will be deleted.`;

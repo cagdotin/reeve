@@ -32,9 +32,7 @@ const seed = async (run: App["run"]) => {
       actions: [{ op: "set", field: "notes", value: notes }],
       recategorize: false,
     });
-
   await rule("kept rule");
-
   return rule;
 };
 
@@ -73,7 +71,6 @@ test("a page that cannot load says so in its alert, with its action shown and di
   await seed(run);
   await failActivity(page);
   await page.goto(`${app.url}/rules`);
-
   await expectVisible(newRule(page));
   await expectEventually(() => newRule(page).isDisabled(), true);
   await expectVisible(alert(page).filter({ hasText: "This could not be loaded" }));
@@ -85,17 +82,14 @@ test("an action waits, disabled, while the page's data is on its way", async ({ 
   const { page, run } = app;
   await seed(run);
   const { promise: held, resolve: release } = Promise.withResolvers<null>();
-
   await page.route(ACTIVITY, async (route) => {
     await held;
     await route.continue();
   });
   await page.goto(`${app.url}/rules`);
-
   await expectVisible(page.locator(SPINNER));
   await expectVisible(newRule(page));
   await expectEventually(() => newRule(page).isDisabled(), true);
-
   release(null);
   await expectEventually(() => newRule(page).isEnabled(), true);
   await expectHidden(page.locator(SPINNER));
@@ -114,14 +108,12 @@ for (const [address, api, action] of [
     async ({ app }) => {
       const { page } = app;
       const { promise: held, resolve: release } = Promise.withResolvers<null>();
-
       await page.route(`**/api/books/*/${api}**`, async (route) => {
         await held;
         await route.continue();
       });
       await page.goto(`${app.url}${address}`);
       const button = page.getByRole("button", { name: action, exact: true });
-
       await expectVisible(button);
       await expectEventually(() => button.isDisabled(), true);
       release(null);
@@ -134,16 +126,13 @@ test.skipIf(!FEATURES.purchases)(
   "a receipt's and a product's menus show disabled until they load",
   async ({ app }) => {
     const { page, run } = app;
-
     const { receipt } = await run("create_receipt", {
       date: today(),
       payee: "Corner Grocer",
       total: 1500,
       lines: [{ text: "Bread", lineTotal: 1500 }],
     });
-
     const product = await run("create_product", { name: "Bread" });
-
     await inOrder(
       [
         [`/receipts/${receipt.id}`, `receipts/${receipt.id}`, "Receipt actions"],
@@ -151,14 +140,12 @@ test.skipIf(!FEATURES.purchases)(
       ] as const,
       async ([address, api, menu]) => {
         const { promise: held, resolve: release } = Promise.withResolvers<null>();
-
         await page.route(`**/api/books/*/${api}`, async (route) => {
           await held;
           await route.continue();
         });
         await page.goto(`${app.url}${address}`);
         const button = page.getByRole("button", { name: menu });
-
         await expectVisible(button);
         await expectEventually(() => button.isDisabled(), true);
         release(null);
@@ -177,14 +164,12 @@ test("a failed refresh shows the alert over the rows it kept, and leaves when on
   const kept = page.getByRole("main").getByText("kept rule").first();
   await expectVisible(kept);
   await countSpinners(page);
-
   await failActivity(page);
   await rule("first new rule");
   await expectVisible(alert(page).filter({ hasText: "This could not be refreshed" }));
   await expectVisible(kept);
   await expectEventually(() => newRule(page).isEnabled(), true);
   await expectEventually(() => spinnersSeen(page), 0);
-
   await page.unroute(ACTIVITY);
   await rule("second new rule");
   await expectHidden(alert(page).filter({ hasText: "This could not be refreshed" }));
@@ -201,9 +186,7 @@ test("a scope change keeps the rows on the page until the next ones come, with n
   const kept = page.getByRole("main").getByText("kept rule").first();
   await expectVisible(kept);
   await countSpinners(page);
-
   const { promise: held, resolve: release } = Promise.withResolvers<null>();
-
   await page.route(ACTIVITY, async (route) => {
     await held;
     await route.continue();
@@ -211,7 +194,6 @@ test("a scope change keeps the rows on the page until the next ones come, with n
   await page.getByRole("button", { name: /^Accounts shown: /u }).click();
   await page.getByRole("menuitemradio", { name: /^Checking/u }).click();
   await expectVisible(page.getByRole("button", { name: "Accounts shown: Checking" }));
-
   await expectVisible(kept);
   await expectEventually(() => newRule(page).isEnabled(), true);
   release(null);
@@ -226,11 +208,9 @@ test("an account page whose register cannot load says so, and shows it once one 
   const register = "**/api/books/*/transactions**";
   await page.route(register, failed);
   await page.goto(`${app.url}/accounts/${checking.id}`);
-
   await expectVisible(alert(page).filter({ hasText: "This could not be loaded" }));
   await expectCount(page.locator(SPINNER), 0);
   await expectVisible(page.getByRole("button", { name: "Account actions" }));
-
   await page.unroute(register);
   await page.reload();
   await expectVisible(page.getByRole("main").getByText("Starting Balance").first());
@@ -241,14 +221,12 @@ test("an account's actions show disabled until the account loads", async ({ app 
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
   const { promise: held, resolve: release } = Promise.withResolvers<null>();
-
   await page.route("**/api/books/*/accounts**", async (route) => {
     await held;
     await route.continue();
   });
   await page.goto(`${app.url}/accounts/${checking.id}`);
   const menu = page.getByRole("button", { name: "Account actions" });
-
   await expectVisible(menu);
   await expectEventually(() => menu.isDisabled(), true);
   await expectEventually(() => page.getByRole("button", { name: "Add note" }).isDisabled(), true);
@@ -264,7 +242,6 @@ test("Budget fills the window while it loads, with its actions in the top bar, a
   await run("create_account", { name: "Checking", balance: 100_000 });
   await page.setViewportSize({ width: 1440, height: 900 });
   const { promise: held, resolve: release } = Promise.withResolvers<null>();
-
   await page.route("**/api/books/*/budget**", async (route) => {
     await held;
     await route.continue();
@@ -273,7 +250,6 @@ test("Budget fills the window while it loads, with its actions in the top bar, a
   const bar = page.getByRole("banner");
   const create = bar.getByRole("button", { name: "New", exact: true });
   const view = bar.getByRole("button", { name: /^Budget view/u });
-
   await expectVisible(create);
   await expectVisible(view);
   await expectEventually(() => create.isDisabled(), true);
@@ -283,7 +259,6 @@ test("Budget fills the window while it loads, with its actions in the top bar, a
   );
   release(null);
   await expectEventually(() => create.isEnabled(), true);
-
   const rail = page.getByRole("navigation", { name: "Pages" });
   await rail.getByRole("link", { name: "Home", exact: true }).click();
   await expectCount(create, 0);
@@ -297,7 +272,6 @@ test("a budget that cannot load says so in its alert, not in a spinner", async (
   await run("create_account", { name: "Checking", balance: 100_000 });
   await page.route("**/api/books/*/budget**", failed);
   await page.goto(`${app.url}/budget`);
-
   await expectVisible(alert(page).filter({ hasText: "This could not be loaded" }));
   await expectCount(page.locator(SPINNER), 0);
   await expectVisible(page.getByRole("button", { name: "New", exact: true }));
@@ -321,15 +295,12 @@ for (const [address, list, count] of [
         folded ? "1" : "0",
       );
       await page.goto(`${app.url}${address}`);
-
       const sidebar = page.getByRole("complementary", { name: "Sidebar" });
       const links = sidebar.getByRole("navigation", { name: list }).getByRole("link");
       await expectVisible(links.first());
-
       if (count > 0) {
         await expectCount(links, count);
       }
-
       await expectVisible(sidebar.getByRole("button", { name: "Back to app" }));
     });
   }

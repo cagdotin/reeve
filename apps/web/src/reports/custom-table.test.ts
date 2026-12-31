@@ -32,7 +32,6 @@ const report: CustomReportResult = {
 
 const shown = (mode: "total" | "time", balanceType: "Net" | "Payment") => {
   const { intervals, split } = shownColumns(report, { mode, balanceType, groupBy: "Payee" });
-
   return [intervals.length, split];
 };
 
@@ -47,7 +46,6 @@ describe("a custom report's table", () => {
   it("nests categories under their groups, and lists other splits flat", () => {
     const named = (groupBy: Parameters<typeof customRows>[1]) =>
       customRows(report, groupBy).map(({ name, nested }) => [name, nested]);
-
     assert.deepStrictEqual(named("Category"), [
       ["Living", false],
       ["Food", true],

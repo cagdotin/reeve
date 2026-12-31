@@ -39,21 +39,17 @@ export const parseDateString = (value: RuleValue): ParsedDate | null => {
   if (!Predicate.isString(value)) {
     return null;
   }
-
   if (value.length === 10) {
     return dateFns.isValid(dateFns.parseISO(value)) ? { type: "date", date: value } : null;
   }
-
   if (value.length === 7) {
     return dateFns.isValid(dateFns.parseISO(`${value}-01`)) ? { type: "month", date: value } : null;
   }
-
   if (value.length === 4) {
     return dateFns.isValid(dateFns.parseISO(`${value}-01-01`))
       ? { type: "year", date: value }
       : null;
   }
-
   return null;
 };
 
@@ -69,13 +65,10 @@ export const parseBetweenAmount = (value: RuleValue): ParsedNumber | null => {
   if (!Predicate.hasProperty(value, "num1") || !Predicate.hasProperty(value, "num2")) {
     return null;
   }
-
   const { num1, num2 } = value;
-
   if (!Predicate.isNumber(num1) || !Predicate.isNumber(num2)) {
     return null;
   }
-
   return { type: "between", num1, num2 };
 };
 
@@ -103,7 +96,6 @@ const parsedDate = (value: RuleValue): ParsedDate | null => {
   if (isRecurrence(value)) {
     return parseRecurDate(value);
   }
-
   return parseDateString(value);
 };
 
@@ -111,13 +103,11 @@ const matchesPeriod = (parsed: Exclude<ParsedDate, { type: "recur" }>, day: stri
   if (parsed.type === "date") {
     return day === parsed.date;
   }
-
   return formatDate(day, parsed.type === "month" ? "yyyy-MM" : "yyyy") === parsed.date;
 };
 
 const recursOn = (schedule: RecurSchedule, op: string, day: string): boolean => {
   const date = parseDate(day);
-
   return op === "isapprox"
     ? schedule.occursBetween(dateFns.subDays(date, 2), dateFns.addDays(date, 2))
     : schedule.occursOn({ date });
@@ -127,30 +117,23 @@ const dayMatches = (parsed: ParsedDate, op: string, day: string): boolean => {
   if (parsed.type === "recur") {
     return recursOn(parsed.schedule, op, day);
   }
-
   const { date } = parsed;
-
   switch (op) {
     case "isapprox": {
       return day >= subDays(date, 2) && day <= addDays(date, 2);
     }
-
     case "gt": {
       return isAfter(day, date);
     }
-
     case "gte": {
       return day === date || isAfter(day, date);
     }
-
     case "lt": {
       return isBefore(day, date);
     }
-
     case "lte": {
       return day === date || isBefore(day, date);
     }
-
     default: {
       return matchesPeriod(parsed, day);
     }
@@ -159,9 +142,7 @@ const dayMatches = (parsed: ParsedDate, op: string, day: string): boolean => {
 
 const dateMatcher = ({ op, field, value }: Operand): Matcher => {
   const parsed = parsedDate(value);
-
   assert(parsed !== null, "date-format", `Invalid date format (field: ${field})`);
-
   if (op === "isapprox") {
     assert(
       parsed.type === "date" || parsed.type === "recur",
@@ -175,7 +156,6 @@ const dateMatcher = ({ op, field, value }: Operand): Matcher => {
       `Invalid date value for "${op}" (field: ${field})`,
     );
   }
-
   return { value, test: (day) => Predicate.isString(day) && dayMatches(parsed, op, day) };
 };
 
@@ -185,32 +165,24 @@ const literalTest =
     if (op === "is") {
       return field === value;
     }
-
     const number = Number(field);
-
     if (op === "isapprox") {
       const threshold = getApproxNumberThreshold(value);
-
       return number >= value - threshold && number <= value + threshold;
     }
-
     if (field === null) {
       return false;
     }
-
     switch (op) {
       case "gt": {
         return number > value;
       }
-
       case "gte": {
         return number >= value;
       }
-
       case "lt": {
         return number < value;
       }
-
       default: {
         return number <= value;
       }
@@ -221,7 +193,6 @@ const numberMatcher = ({ op, field, value }: Operand): Matcher => {
   const parsed: ParsedNumber | null = Predicate.isNumber(value)
     ? { type: "literal", value }
     : parseBetweenAmount(value);
-
   assert(
     parsed !== null,
     "not-number",
@@ -235,7 +206,6 @@ const numberMatcher = ({ op, field, value }: Operand): Matcher => {
       `Invalid between value for "${op}" (field: ${field})`,
     );
     const [low, high] = sortNumbers(parsed.num1, parsed.num2);
-
     return { value, test: (amount) => Number(amount) >= low && Number(amount) <= high };
   }
 
@@ -244,7 +214,6 @@ const numberMatcher = ({ op, field, value }: Operand): Matcher => {
     "number-format",
     `Invalid number value for "${op}" (field: ${field})`,
   );
-
   return { value, test: literalTest(op, parsed.value) };
 };
 
@@ -254,11 +223,9 @@ const sidedTest =
     if (options?.outflow === true) {
       return !(Number(field) > 0) && test(-Number(field));
     }
-
     if (options?.inflow === true && Number(field) < 0) {
       return false;
     }
-
     return test(field);
   };
 
@@ -281,36 +248,28 @@ const presentFieldTest = (op: string, value: RuleValue): FieldTest => {
   const isListed: FieldTest = (field) => isList(value) && value.some((each) => each === field);
   const holdsText: FieldTest = (field) => String(field).includes(String(value));
   const tagPatterns = () => extractTagsForFilter(String(value)).map(tagPattern);
-
   switch (op) {
     case "contains": {
       return holdsText;
     }
-
     case "doesNotContain": {
       return (field) => !holdsText(field);
     }
-
     case "oneOf": {
       return isListed;
     }
-
     case "notOneOf": {
       return (field) => !isListed(field);
     }
-
     case "hasTags": {
       return (field) => tagPatterns().every((pattern) => pattern.test(String(field)));
     }
-
     case "hasAnyTag": {
       return (field) => tagPatterns().some((pattern) => pattern.test(String(field)));
     }
-
     case "matches": {
       return (field) => patternFits(value, String(field));
     }
-
     default: {
       return () => false;
     }
@@ -321,13 +280,10 @@ const plainTest = (op: string, value: RuleValue): FieldTest => {
   if (op === "is") {
     return (field) => field === value;
   }
-
   if (op === "isNot") {
     return (field) => field !== value;
   }
-
   const test = presentFieldTest(op, value);
-
   return (field) => field !== null && test(field);
 };
 
@@ -335,7 +291,6 @@ const idValue = ({ op, field, value }: Operand): RuleValue => {
   if (op === "oneOf" || op === "notOneOf" || op === "and") {
     assert(isList(value), "no-empty-array", `oneOf must have an array value (field: ${field})`);
   }
-
   return value;
 };
 
@@ -348,12 +303,9 @@ const stringValue = ({ op, field, value }: Operand): RuleValue => {
       "no-empty-array",
       `oneOf must have an array value (field: ${field}): ${JSON.stringify(value)}`,
     );
-
     return value.flatMap((each) => (isBlank(each) ? [] : [String(each).toLowerCase()]));
   }
-
   assert(Predicate.isString(value), "not-string", `Invalid string value (field: ${field})`);
-
   if (NON_EMPTY_OPS.has(op)) {
     assert(
       value.length > 0,
@@ -361,7 +313,6 @@ const stringValue = ({ op, field, value }: Operand): RuleValue => {
       `${op} must have non-empty string (field: ${field})`,
     );
   }
-
   return op === "hasTags" || op === "hasAnyTag" ? value : value.toLowerCase();
 };
 
@@ -369,7 +320,6 @@ const withoutSpaces = (value: RuleValue): RuleValue => {
   if (isList(value)) {
     return value.map(withoutSpaces);
   }
-
   return Predicate.isString(value) ? value.replaceAll(/\s+/gu, "") : value;
 };
 
@@ -384,14 +334,12 @@ const booleanMatcher = ({ op, field, value }: Operand): Matcher => {
     "not-boolean",
     `Value must be a boolean: ${String(value)} (field: ${field})`,
   );
-
   return plainMatcher(op, value);
 };
 
 const stringMatcher = (operand: Operand): Matcher => {
   const { op, field } = operand;
   const parsed = stringValue(operand);
-
   return plainMatcher(
     op,
     isAccountNumber(field) && op !== "matches" ? withoutSpaces(parsed) : parsed,
@@ -407,7 +355,6 @@ const MATCHERS: Record<
   string: stringMatcher,
   number: (operand, options) => {
     const { value, test } = numberMatcher(operand);
-
     return { value, test: sidedTest(test, options) };
   },
   boolean: booleanMatcher,
@@ -433,11 +380,9 @@ export class Condition {
       "internal",
       `Invalid condition operator: ${op} (type: ${type}, field: ${field})`,
     );
-
     if (type !== "id" && type !== "string") {
       assert(value !== undefined && value !== null, "no-null", `Field cannot be empty: ${field}`);
     }
-
     const matcher = MATCHERS[type]({ op, field, value }, options);
     this.rawValue = value;
     this.op = op;
@@ -450,31 +395,25 @@ export class Condition {
 
   private comparable(object: RuleFields): RuleField {
     const field = object[this.field];
-
     if (isAccountNumber(this.field)) {
       return isBlank(field) ? undefined : spacelessField(field);
     }
-
     return this.type === "string" ? (field ?? "") : field;
   }
 
   eval(object: RuleFields): boolean {
     const field = this.comparable(object);
-
     if (field === undefined) {
       return false;
     }
-
     if (this.op === "onBudget" || this.op === "offBudget") {
       return object._account?.offbudget === (this.op === "onBudget" ? 0 : 1);
     }
-
     return this.test(Predicate.isString(field) ? field.toLowerCase() : field);
   }
 
   serialize() {
     const data = { op: this.op, field: this.field, value: this.rawValue, type: this.type };
-
     return this.options === null || this.options === undefined
       ? data
       : { ...data, options: this.options };

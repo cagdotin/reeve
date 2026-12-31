@@ -52,7 +52,6 @@ export const BookDialog = Html.component({
     Submitted: ($) => {
       const name = $.model.name.trim();
       const currency = $.model.currency.trim().toUpperCase();
-
       return name === ""
         ? $.model
         : $.run(

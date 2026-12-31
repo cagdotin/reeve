@@ -38,7 +38,6 @@ export const CellInput = Html.component({
   update: {
     FocusedCell: ($) => {
       const { value } = $.props;
-
       return $.set({ draft: value, opened: value }).run(
         HtmlCommand.Select.make({ ref: Cell }).pipe(Command.asNoop),
       );
@@ -56,9 +55,7 @@ export const CellInput = Html.component({
       if ($.model === null) {
         return null;
       }
-
       const { draft, opened } = $.model;
-
       return $.set(null).emit(
         draft === opened
           ? CellInputEvents.Drafted({ text: null })
@@ -68,7 +65,6 @@ export const CellInput = Html.component({
   },
   view: (h, model) => {
     const { class: className, figure, label, placeholder, value } = h.props;
-
     return h.input
       .ref(Cell)
       .class(
@@ -87,7 +83,6 @@ export const CellInput = Html.component({
         if (key === "Enter") {
           return CellInputMessage.PressedEnter();
         }
-
         return key === "Escape" ? CellInputMessage.PressedEscape() : undefined;
       });
   },

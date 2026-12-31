@@ -26,7 +26,6 @@ export const PhotoZoom = Html.component({
   },
   view: (h, { full }) => {
     const { name, url } = h.props;
-
     return BarDialog(h, {
       key: "zoom",
       class: "h-[90vh] max-w-5xl",

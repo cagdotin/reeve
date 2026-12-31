@@ -63,7 +63,6 @@ export const ReportShell = Html.component({
   },
   view: (h, model) => {
     const { bare = false, definition, dirty, explored, missing, name, route, saved } = h.props;
-
     return Page(h, {
       title: name,
       context: ReportSelector(h, { props: { name, route } }),

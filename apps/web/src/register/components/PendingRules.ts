@@ -57,7 +57,6 @@ export const PendingRules = Html.component({
     const { transactions } = AsyncResult.getOrElse(h.queries.pending, () => ({
       transactions: [],
     }));
-
     return h.div.class("contents").children(
       transactions.length === 0
         ? null

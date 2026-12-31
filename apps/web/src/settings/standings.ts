@@ -20,6 +20,5 @@ export const standingOf = (
     appearance: theme === "dark" ? "Night" : "Day",
     agents: "Let an agent work on this budget",
   };
-
   return standings[section];
 };

@@ -10,7 +10,6 @@ export class SavePreference extends Command.Service<SavePreference>()(
   static readonly layer = this.toLayer(
     Effect.gen(function* savePreference() {
       const { set } = yield* Preferences;
-
       return ({ name, value }) => set(name, value);
     }),
   );

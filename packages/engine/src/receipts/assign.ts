@@ -27,7 +27,6 @@ export const suggestProducts = (
   const payeeId = input.payeeId ?? null;
   const code = input.code ?? null;
   const limit = input.limit ?? 5;
-
   const products = new Map(
     db
       .select({ id: r.products.id, name: r.products.name })
@@ -36,24 +35,18 @@ export const suggestProducts = (
       .all()
       .map((row) => [row.id, row.name]),
   );
-
   const rejected = rejectedProducts(db, payeeId, input.text, code);
   const best = new Map<string, ProductSuggestion>();
-
   const offer = (suggestion: ProductSuggestion) => {
     if (rejected.has(suggestion.productId) || !products.has(suggestion.productId)) {
       return;
     }
-
     const known = best.get(suggestion.productId);
-
     if (known === undefined || known.score < suggestion.score) {
       best.set(suggestion.productId, suggestion);
     }
   };
-
   const exact = aliasMatch(db, payeeId, input.text, code);
-
   if (exact !== null) {
     offer({
       productId: exact.productId,
@@ -63,12 +56,9 @@ export const suggestProducts = (
       matched: input.text,
     });
   }
-
   const key = normalizeText(input.text);
-
   for (const [id, name] of products) {
     const score = normalizeText(name) === key ? 0.95 : wordOverlap(input.text, name) * 0.9;
-
     if (score >= MIN_OVERLAP * 0.9) {
       offer({ productId: id, product: name, score: round(score), reason: "name", matched: name });
     }
@@ -78,9 +68,7 @@ export const suggestProducts = (
     if (alias.rejected || (alias.payeeId !== null && alias.payeeId !== payeeId)) {
       continue;
     }
-
     const score = wordOverlap(input.text, alias.text) * 0.85;
-
     if (score >= MIN_OVERLAP * 0.85) {
       offer({
         productId: alias.productId,
@@ -91,7 +79,6 @@ export const suggestProducts = (
       });
     }
   }
-
   return [...best.values()]
     .toSorted((a, b) => b.score - a.score || a.product.localeCompare(b.product))
     .slice(0, limit);
@@ -111,11 +98,9 @@ export const assignLineProduct = (
   const { db } = book;
   const line = lineRow(db, input.line);
   const receipt = receiptRow(book, line.receiptId);
-
   if (input.productId !== null) {
     productRow(book, input.productId);
   }
-
   db.update(r.receiptLines)
     .set({ productId: input.productId })
     .where(eq(r.receiptLines.id, line.id))
@@ -131,9 +116,7 @@ export const assignLineProduct = (
           rejected: false,
         })
       : null;
-
   let updatedLines: string[] = [];
-
   if (input.applyToSimilar === true && input.productId !== null) {
     const key = normalizeText(line.text);
     updatedLines = db
@@ -159,7 +142,6 @@ export const assignLineProduct = (
         .run();
     }
   }
-
   return { receipt: getReceipt(book, receipt.id), alias, updatedLines };
 };
 
@@ -182,24 +164,19 @@ export const unassignedLines = (
   },
 ) => {
   const where = input.payeeId === undefined ? sql`` : sql`AND r.payee_id = ${input.payeeId}`;
-
   const all = book.db.all<UnassignedRow>(
     sql`SELECT l.id, l.text, l.code, r.date, r.payee_id, p.name AS payee FROM receipt_lines l
        JOIN receipts r ON r.id = l.receipt_id LEFT JOIN payees p ON p.id = r.payee_id
        WHERE l.product_id IS NULL ${where}
        ORDER BY r.date DESC, r.created_at DESC, l.position`,
   );
-
   const context = loadContext(book);
-
   const rows =
     input.named === true
       ? all.filter(namedBy(context, book.db.select().from(r.productAliases).all()))
       : all;
-
   const offset = input.offset ?? 0;
   const page = rows.slice(offset, offset + (input.limit ?? 100));
-
   const lines = new Map(
     (page.length === 0
       ? []
@@ -220,7 +197,6 @@ export const unassignedLines = (
     total: rows.length,
     lines: page.map((row) => {
       const line = defined(lines.get(row.id));
-
       return {
         ...lineView(context, line),
         date: intToDay(row.date),

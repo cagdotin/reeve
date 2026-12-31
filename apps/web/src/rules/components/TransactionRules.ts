@@ -53,10 +53,8 @@ export const TransactionRules = Html.component({
     const applied = behind?.applied ?? [];
     const matching = behind?.matching ?? [];
     const others = matching.filter(({ id }) => !applied.some(({ rule }) => rule.id === id));
-
     const link = (rule: Rule) =>
       RuleLink(h, { book, rule, names, onOpen: TransactionRulesMessage.ClickedRule({ rule }) });
-
     return RulesSection(h, {
       note:
         behind?.origin === "entered"

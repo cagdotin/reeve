@@ -23,7 +23,6 @@ const day = (monthsAgo: number, dayOfMonth = 10) =>
 const category = Effect.fnUntraced(function* category(given?: number, income = false) {
   const index = given ?? 0;
   const groups = yield* call("list_categories", {});
-
   return present(
     groups.filter((group) => group.isIncome === income).flatMap((g) => g.categories)[index],
   ).id;
@@ -58,12 +57,10 @@ describe("account_activity", () => {
         amount: -30_000,
         transferAccount: savings.id,
       });
-
       const activity = yield* call("account_activity", { account: checking.id });
       expect(activity.period).toMatchObject({ in: 5000, out: 2000, transfers: -30_000 });
       expect(activity.period.opening).toBe(100_000);
       expect(activity.categories.map((each) => each.id)).toEqual([food]);
-
       const receiving = yield* call("account_activity", { account: savings.id });
       expect(receiving.period).toMatchObject({ in: 0, out: 0, transfers: 30_000 });
     }),
@@ -78,7 +75,6 @@ describe("account_activity", () => {
           balance: 100_000,
           date: day(2),
         });
-
         const savings = yield* call("create_account", { name: "Savings", balance: 20_000 });
         yield* call("create_transaction", {
           account: checking.id,
@@ -92,24 +88,19 @@ describe("account_activity", () => {
           amount: -1000,
           category: yield* category(),
         });
-
         const all = yield* call("account_activity", {});
         expect(all.period.transfers).toBe(0);
         expect(present(all.months.at(-1)).balance).toBe(119_000);
-
         for (const row of all.months) {
           expect(row.transfers).toBe(0);
         }
-
         const accounts = yield* call("list_accounts", {});
         expect(present(all.months.at(-1)).balance).toBe(
           accounts.reduce((sum, each) => sum + each.balance, 0),
         );
-
         const one = yield* call("account_activity", { account: checking.id });
         expect(present(one.months.at(-2)).balance).toBe(70_000);
         let running = 0;
-
         for (const row of one.months) {
           running += changeOf(row);
           expect(row.balance).toBe(running);
@@ -138,7 +129,6 @@ describe("account_activity", () => {
           amount: -2000,
           transferAccount: card.id,
         });
-
         const activity = yield* call("account_activity", { account: card.id });
         expect(present(activity.months.at(-1)).balance).toBe(-3000);
         expect(activity.period).toMatchObject({ in: 1000, out: 6000, transfers: 2000 });
@@ -246,14 +236,11 @@ describe("account_activity", () => {
       const checking = yield* call("create_account", { name: "Checking", balance: 100_000 });
       const food = yield* category(0);
       const fun = yield* category(1);
-
       const spend = (date: string, amount: number, id: string, payee: string) =>
         call("create_transaction", { account: checking.id, date, amount, category: id, payee });
-
       yield* spend(day(3), -1000, food, "Grocer");
       yield* spend(day(1), -4000, food, "Grocer");
       yield* spend(day(0, 1), -3000, fun, "Cinema");
-
       const range = yield* call("account_activity", { account: checking.id, months: 2 });
       expect(range.months.map((row) => row.month)).toEqual([addMonths(month, -1), month]);
       expect(range.period).toMatchObject({ from: addMonths(month, -1), to: month, out: 7000 });
@@ -263,17 +250,14 @@ describe("account_activity", () => {
         [fun, 3000, 0],
       ]);
       expect(range.payees.map((row) => row.name)).toEqual(["Grocer", "Cinema"]);
-
       const focus = yield* call("account_activity", {
         account: checking.id,
         months: 2,
         month: addMonths(month, -1),
       });
-
       expect(focus.months).toHaveLength(2);
       expect(focus.period).toMatchObject({ out: 4000, from: addMonths(month, -1) });
       expect(present(focus.period.previous).out).toBe(0);
-
       const allTime = yield* call("account_activity", { account: checking.id });
       expect(allTime.period.previous).toBeNull();
     }),
@@ -301,36 +285,28 @@ describe("account_activity", () => {
         balance: 100_000,
         date: day(3),
       });
-
       const brokerage = yield* call("create_account", { name: "Brokerage", onBudget: false });
       const old = addDays(today(), -40);
       const recent = addDays(today(), -30);
       yield* call("create_transaction", { account: checking.id, date: old, amount: -100 });
       yield* call("create_transaction", { account: checking.id, date: recent, amount: -200 });
       yield* call("create_transaction", { account: brokerage.id, date: old, amount: -300 });
-
       const activity = yield* call("account_activity", { account: checking.id });
-
       const uncategorized = yield* call("list_transactions", {
         account: checking.id,
         uncategorized: true,
       });
-
       expect(activity.attention.uncategorized).toBe(uncategorized.total);
       expect(activity.attention.uncategorized).toBe(2);
-
       const stale = yield* call("list_transactions", {
         account: checking.id,
         status: ["uncleared"],
         to: addDays(today(), -31),
       });
-
       expect(activity.attention.oldUncleared).toBe(stale.total);
       expect(activity.attention.lastReconciled).toBeNull();
-
       const offBudget = yield* call("account_activity", { account: brokerage.id });
       expect(offBudget.attention.uncategorized).toBe(0);
-
       yield* call("update_transactions", {
         ids: stale.rows.map((row) => row.transactionId),
         account: checking.id,
@@ -375,7 +351,6 @@ describe("account_activity", () => {
           amount: -5000,
           category: yield* category(),
         });
-
         const queue = yield* call("account_activity", { uncategorized: true });
         const rows = yield* call("list_transactions", { uncategorized: true });
         expect(present(queue.months.at(-1)).balance).toBeNull();
@@ -408,7 +383,6 @@ describe("account_activity", () => {
           date: addDays(today(), -5),
           dateOp: "is",
         });
-
         const activity = yield* call("account_activity", { account: checking.id });
         expect(activity.attention.missedSchedules).toBe(1);
         expect(activity.projection.map((row) => [row.month, row.balance])).toEqual([
@@ -417,7 +391,6 @@ describe("account_activity", () => {
           [addMonths(month, 2), 50_000],
         ]);
         expect(present(activity.projection[1]).scheduled).toBe(-50_000);
-
         const none = yield* call("account_activity", { account: savings.id });
         expect(none.projection).toEqual([]);
         expect(none.attention.missedSchedules).toBe(0);
@@ -445,7 +418,6 @@ describe("account_activity", () => {
         dateOp: "is",
       });
       yield* call("close_account", { id: old.id, transferAccount: checking.id });
-
       const all = yield* call("account_activity", {});
       expect(all.projection).toEqual([]);
       expect(all.attention.missedSchedules).toBe(0);
@@ -492,13 +464,11 @@ describe("account_activity", () => {
       const activity = yield* call("account_activity", { account: checking.id, months: 12 });
       expect(activity.months.length).toBeGreaterThan(0);
       expect(activity.months.at(-1)).toMatchObject({ month: far, balance: -2500 });
-
       const queue = yield* call("create_transaction", {
         account: checking.id,
         date: `${addMonths(month, 40)}-05`,
         amount: -100,
       });
-
       expect(queue.id).toBeTruthy();
       const waiting = yield* call("account_activity", { uncategorized: true });
       expect(waiting.months.reduce((sum, row) => sum + row.count, 0)).toBe(1);

@@ -39,7 +39,6 @@ export const PurchasesHeader = <M>(
   kinds: boolean,
 ) => {
   const last = { ...shared, end: true };
-
   return TableHeader(h).children(
     h.span.class(DATE).children(SortHeader(h, { ...shared, column: "date", label: "Date" })),
     h.span.class(STORE).children(SortHeader(h, { ...shared, column: "store", label: "Store" })),
@@ -74,7 +73,6 @@ export const PurchaseRow = <M>(h: Html.H<M>, options: PurchaseRowOptions<M>) => 
   const { lineId, lineTotal, payee, pricePerBase, quantity, receiptId } = point;
   const date = day(book, point.date);
   const href = AppRoute.Receipt.href({ params: { receipt: receiptId } });
-
   return TableRow(h, {
     key: lineId,
     children: [

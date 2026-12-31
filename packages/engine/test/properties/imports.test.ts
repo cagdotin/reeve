@@ -100,7 +100,6 @@ const FILES: Record<Exclude<Format, "rows">, (rows: readonly Row[]) => object> =
 const bankRow = (each: Row) => {
   const plain = { date: dayOf(each), amount: each.amount, payee: each.payee };
   const noted = each.notes === null ? plain : { ...plain, notes: each.notes };
-
   return each.id === null ? noted : { ...noted, importedId: each.id };
 };
 
@@ -121,7 +120,6 @@ const addRule = Effect.fnUntraced(function* addRule(
 ) {
   const conditions: RuleCondition[] = [{ op: "contains", field: "imported_payee", value: "e" }];
   const payee = kind === "rename" ? (yield* world.call("create_payee", { name: "Shop" })).id : null;
-
   const actions = new Map<string, RuleAction[]>([
     ["rename", [{ op: "set", field: "payee", value: payee }]],
     ["category", [{ op: "set", field: "category", value: categories[0] }]],
@@ -129,7 +127,6 @@ const addRule = Effect.fnUntraced(function* addRule(
     ["delete", [{ op: "delete-transaction" }]],
     ["move", [{ op: "set", field: "account", value: other }]],
   ]).get(kind);
-
   if (actions !== undefined) {
     yield* world.call("create_rule", { conditions, actions, recategorize: false });
   }
@@ -140,7 +137,6 @@ const balanceOf = Effect.fnUntraced(function* balanceOf(
   ...accounts: readonly string[]
 ) {
   const { rows } = yield* world.call("list_transactions", {});
-
   return rows
     .filter((each) => accounts.includes(each.accountId))
     .reduce((total, each) => total + each.amount, 0);
@@ -163,25 +159,19 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
   rule: string,
 ) {
   const world = yield* openWorld;
-
   const account = (yield* world.call("create_account", { name: "Checking" })).id;
   const other = (yield* world.call("create_account", { name: "Card" })).id;
-
   for (const [each, named] of already) {
     const unnamed = { date: dayOf(each), account, amount: each.amount };
-
     yield* world.call("create_transaction", named ? { ...unnamed, payee: each.payee } : unnamed);
   }
-
   yield* addRule(world, rule, yield* withCategories(world), other);
   const input = { account, ...importInput(format, rows) };
   const before = yield* balanceOf(world, account, other);
   const first = yield* world.call("import_transactions", input);
-
   const added = first.added.map(
     Effect.fnUntraced(function* added(id: string) {
       const tx = yield* world.call("get_transaction", { id });
-
       return present(tx.postings.find((each) => [account, other].includes(each.accountId))).amount;
     }),
   );
@@ -190,17 +180,14 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
     (total, each) => total + each,
     0,
   );
-
   expect(yield* balanceOf(world, account, other), "the first import's money").toBe(before + taken);
   const dump = world.dump();
   const second = yield* world.call("import_transactions", input);
   expect(second.added, "the second import adds").toEqual([]);
   const ids = rows.flatMap((each) => (each.id === null ? [] : [each.id]));
-
   if (new Set(ids).size < ids.length) {
     return;
   }
-
   expect(
     second.updated,
     "A bank's id names one transaction: when a file reuses one, its rows merge by it. the second import updates",
@@ -271,7 +258,6 @@ const addExported = Effect.fnUntraced(function* addExported(
   each: Exported,
 ) {
   const third = Math.trunc(each.amount / 3);
-
   const lines = {
     uncategorized: {},
     category: { category: present(categories[2]) },
@@ -297,11 +283,9 @@ const addExported = Effect.fnUntraced(function* addExported(
 
 const daily = (rows: Output<"list_transactions">["rows"]) => {
   const days = new Map<string, number>();
-
   for (const each of rows) {
     days.set(each.date, (days.get(each.date) ?? 0) + each.amount);
   }
-
   return new Map(
     [...days].filter(([, total]) => total !== 0).toSorted(([a], [b]) => a.localeCompare(b)),
   );
@@ -320,13 +304,10 @@ describe("exporting and importing back", () => {
             const other = (yield* world.call("create_account", { name: "Savings" })).id;
             const copy = (yield* world.call("create_account", { name: "Copy" })).id;
             const categories = yield* withCategories(world);
-
             for (const each of drawn) {
               yield* addExported(world, account, other, categories, each);
             }
-
             const content = yield* world.call("export_transactions", { account });
-
             if (drawn.length > 0) {
               yield* world.call("import_transactions", {
                 account: copy,
@@ -334,11 +315,9 @@ describe("exporting and importing back", () => {
                 fileName: "export.csv",
               });
             }
-
             const read = Effect.fnUntraced(function* read(id: string) {
               return (yield* world.call("list_transactions", { account: id })).rows;
             });
-
             expect(daily(yield* read(copy))).toEqual(daily(yield* read(account)));
           }),
         exportSettings,
@@ -360,27 +339,21 @@ describe("exporting and importing back", () => {
             const account = (yield* world.call("create_account", { name: "Checking" })).id;
             const other = (yield* world.call("create_account", { name: "Savings" })).id;
             const categories = yield* withCategories(world);
-
             for (const each of drawn) {
               if (each.kind !== "split") {
                 yield* addExported(world, account, other, categories, each);
               }
             }
-
             const { rows } = yield* world.call("list_transactions", { account });
-
             if (rows.length === 0) {
               return;
             }
-
             const content = yield* world.call("export_transactions", { account });
-
             const result = yield* world.call("import_transactions", {
               account,
               content,
               fileName: "export.csv",
             });
-
             expect(result.added).toEqual([]);
           }),
         exportSettings,
@@ -401,43 +374,32 @@ describe("exporting and importing back", () => {
             const files = yield* FileSystem.FileSystem;
             const path = yield* Path.Path;
             const folder = yield* files.makeTempDirectoryScoped({ prefix: "reeve-backup-" });
-
             yield* runSequence(drawn, new Map(), (world) =>
               Effect.gen(function* restoresWhatItBacksUp() {
                 const backup = path.join(folder, "backup.sqlite");
                 yield* world.call("export_book", { path: backup });
-
                 const restored = yield* world.call("restore_book", {
                   path: backup,
                   name: "Restored",
                 });
-
                 const book = restored.id;
                 const copy = new DatabaseSync(restored.file, { readOnly: true });
-
                 const rows = (table: string) =>
                   JSON.stringify(copy.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all());
-
                 const original = world.dump();
-
                 for (const table of Object.keys(original)) {
                   if (table === "__migrations") {
                     continue;
                   }
-
                   const source = dumpedRows(present(original[table])).map(
                     ({ _rowid, ...each }) => each,
                   );
-
                   if (table === "book_settings" || table === "settings") {
                     continue;
                   }
-
                   expect([table, rows(table)]).toEqual([table, JSON.stringify(source)]);
                 }
-
                 copy.close();
-
                 for (const [op, input] of [
                   ["list_accounts", {}],
                   ["list_categories", {}],
@@ -451,7 +413,6 @@ describe("exporting and importing back", () => {
                     yield* world.call(op, input),
                   ]);
                 }
-
                 expect((yield* world.call("undo", { book })).done, "no undo history").toBe(false);
               }),
             );

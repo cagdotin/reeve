@@ -23,7 +23,6 @@ describe("ItemSpendingPage", () => {
   it.effect("shows what was spent, and each group's part of it", () =>
     Effect.gen(function* figures() {
       const scene = yield* page;
-
       scene
         .loaded("report", {
           groups: [
@@ -46,7 +45,6 @@ describe("ItemSpendingPage", () => {
   it.effect("leads to Receipts when the range has no lines", () =>
     Effect.gen(function* empty() {
       const scene = yield* page;
-
       scene
         .loaded("report", { groups: [], total: 0 })
         .expect(HtmlLocator.role("link", { name: "Add receipts" }))

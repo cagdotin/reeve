@@ -17,7 +17,6 @@ describe("a unit price", () => {
         const money = { numberFormat, hideFraction: false };
         const price = hundredths / 100;
         const shown = formatPrice(price, (amount) => formatAmount(amount, money));
-
         expect(parsePrice(shown, money)).toBeCloseTo(price, 6);
       }),
     );

@@ -50,7 +50,6 @@ export const NetWorthGraph = <M>(h: Html.H<M>, options: NetWorthGraphOptions) =>
   const { book, busy, compact = false, mode = "trend", report } = options;
   const series = mode === "stacked" ? stacked(report) : trend(report);
   const labels = report.points.map(({ date }) => intervalLabel(date));
-
   return GraphFrame(
     h,
     options,

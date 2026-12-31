@@ -22,14 +22,12 @@ const setup = Effect.fnUntraced(function* setup() {
   const food = present(groups[0]).categories.find((c) => c.name === "Food");
   const bills = present(groups[0]).categories.find((c) => c.name === "Bills");
   const [income] = present(groups.find((g) => g.isIncome)).categories;
-
   const checking = yield* s.call("create_account", {
     book: book.id,
     name: "Checking",
     balance: 100_000,
     date: day,
   });
-
   return { book: book.id, food, bills, income, checking };
 });
 
@@ -51,7 +49,6 @@ describe("ledger", () => {
   it.effect("writes balanced postings and keeps balances", () =>
     Effect.gen(function* writesBalancedPostingsAndKeepsBalances() {
       const { book, food, checking } = yield* setup();
-
       const tx = yield* s.call("create_transaction", {
         book,
         date: day,
@@ -60,7 +57,6 @@ describe("ledger", () => {
         payee: "Grocer",
         category: present(food).id,
       });
-
       expect(tx.postings.map((p) => p.amount)).toEqual([-4250, 4250]);
       const [account] = yield* s.call("list_accounts", { book });
       expect(present(account).balance).toBe(100_000 - 4250);
@@ -78,7 +74,6 @@ describe("ledger", () => {
   it.effect("refuses postings that do not balance", () =>
     Effect.gen(function* refusesPostingsThatDoNotBalance() {
       const { book, food, checking } = yield* setup();
-
       const error = yield* s.fails("create_journal_entry", {
         book,
         date: day,
@@ -87,7 +82,6 @@ describe("ledger", () => {
           { account: present(food).id, amount: 2 },
         ],
       });
-
       expect(error._tag).toBe("InvalidRequest");
     }),
   );
@@ -96,7 +90,6 @@ describe("ledger", () => {
     Effect.gen(function* splitsAndTransfers() {
       const { book, food, bills, checking } = yield* setup();
       const savings = yield* s.call("create_account", { book, name: "Savings" });
-
       const split = yield* s.call("create_transaction", {
         book,
         date: day,
@@ -107,19 +100,16 @@ describe("ledger", () => {
           { transferAccount: savings.id, amount: -4000 },
         ],
       });
-
       expect(split.postings).toHaveLength(3);
       const { rows } = yield* s.call("list_transactions", { book, account: savings.id });
       expect(present(rows[0]).amount).toBe(4000);
       expect(present(rows[0]).counterpart.kind).toBe("split");
-
       const edited = yield* s.call("update_transaction", {
         book,
         id: split.id,
         account: checking.id,
         category: present(bills).id,
       });
-
       expect(edited.postings.map((p) => p.amount)).toEqual([-12_000, 12_000]);
     }),
   );

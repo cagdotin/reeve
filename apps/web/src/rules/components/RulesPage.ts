@@ -101,7 +101,6 @@ export const RulesPageDefinition = Html.component({
       args: ({ model, props, reads }) => {
         const scope = scopeInput(scopeAt(props.route));
         const since = sinceOf(model.months);
-
         return inBook(reads.book, since === undefined ? scope : { ...scope, since });
       },
     },
@@ -120,7 +119,6 @@ const rows = RulesPageDefinition.fragment(
     const folding = scope !== "all" && !narrowed && !model.unfolded;
     const listed = folding ? overview.rules.filter((rule) => !isIdle(rule)) : overview.rules;
     const folded = overview.rules.length - listed.length;
-
     const shown = sortRules(
       listed.filter(
         (rule) =>
@@ -131,11 +129,9 @@ const rows = RulesPageDefinition.fragment(
       names,
       format,
     );
-
     const selected = shown.filter(({ id }) => model.chosen.includes(id));
     const groups = ruleFilterGroups(listed, choicesOf(records), names);
     const payeeGroup = groups.find(({ id }) => id === "payee");
-
     return h.div.class("contents").children(
       RuleAlerts(h, {
         book,
@@ -255,7 +251,6 @@ const rows = RulesPageDefinition.fragment(
 export const RulesPageNoDeps = RulesPageDefinition.make({
   init: ($) => {
     const { payee } = $.props.route.search;
-
     return {
       months: DEFAULT_MONTHS,
       sort: DEFAULT_SORT,
@@ -302,7 +297,6 @@ export const RulesPageNoDeps = RulesPageDefinition.make({
     const account = scopedAccount(scope);
     const request = rulePane.shown(h.reads.pane);
     const { opened } = h.reads.pane;
-
     return Page(h, {
       title: "Rules",
       width: "window",

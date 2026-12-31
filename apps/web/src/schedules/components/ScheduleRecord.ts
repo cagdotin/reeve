@@ -30,7 +30,6 @@ export const ScheduleRecord = Html.component({
   update: ($) => $.model,
   view: (h) => {
     const { schedule } = h.queries;
-
     if (!AsyncResult.isSuccess(schedule)) {
       return PaneFrame(h, {
         props: { title: "Edit schedule" },

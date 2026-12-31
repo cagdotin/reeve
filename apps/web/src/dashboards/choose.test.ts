@@ -11,7 +11,6 @@ describe("chooseDashboard", () => {
     expect(chooseDashboard(pages, "main")).toEqual({ dashboard: pages[0], missing: false });
     expect(chooseDashboard(pages)).toEqual({ dashboard: pages[1], missing: false });
   });
-
   it("falls back to the default and says so when the asked one is gone", () => {
     expect(chooseDashboard(pages, "gone")).toEqual({ dashboard: pages[1], missing: true });
   });

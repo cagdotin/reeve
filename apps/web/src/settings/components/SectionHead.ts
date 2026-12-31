@@ -41,7 +41,6 @@ export const SectionHead = Html.component({
     const { section, title } = h.props;
     const books = AsyncResult.getOrElse(h.queries.books, () => []);
     const { links } = AsyncResult.getOrElse(h.queries.banks, () => ({ links: [] }));
-
     return SectionTitle(h, {
       title,
       subtitle: standingOf(section, {

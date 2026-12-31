@@ -32,7 +32,6 @@ const lifecycle = (row: ScheduleActivity): readonly MenuEntry[] => {
   if (row.completed) {
     return [{ value: "restore", label: "Restore", icon: RotateCcw }];
   }
-
   return [
     ...(canPost(row)
       ? [

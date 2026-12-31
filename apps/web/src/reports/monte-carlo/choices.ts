@@ -53,7 +53,6 @@ export const presetReturns = (): string =>
   Object.entries(ALLOCATION_PRESETS)
     .map(([preset, { mean, stdDev }]) => {
       const label = ALLOCATIONS.find(({ value }) => value === preset)?.label ?? preset;
-
       return `${label} ${inPercent(mean)} ± ${inPercent(stdDev)}`;
     })
     .join(", ");

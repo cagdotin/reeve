@@ -40,7 +40,6 @@ export const ConsentRow = Html.component({
       $.emit(ConsentRowEvents.RequestedStep({ step: mapping($.props.connection) })),
     ClickedRenew: ($) => {
       const { bank, country } = $.props.connection;
-
       return $.run(
         BeginBankLink.make(writeTo($.reads.book, { bank, country })).pipe(
           Command.match({
@@ -62,7 +61,6 @@ export const ConsentRow = Html.component({
   },
   view: (h, { now }) => {
     const { connection, linked } = h.props;
-
     return h.div.class("flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-6").children(
       h.div
         .class("min-w-0 flex-1")

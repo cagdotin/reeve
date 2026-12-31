@@ -57,9 +57,7 @@ const child = (node: AstNode, key: string): AstNode | undefined => {
   if (!Predicate.hasProperty(node, key)) {
     return undefined;
   }
-
   const value = node[key];
-
   return isAstNode(value) ? value : undefined;
 };
 
@@ -67,9 +65,7 @@ const stringField = (node: AstNode | undefined, key: string): string | null => {
   if (node === undefined || !Predicate.hasProperty(node, key)) {
     return null;
   }
-
   const value = node[key];
-
   return Predicate.isString(value) ? value : null;
 };
 
@@ -80,27 +76,22 @@ const isRequire = (callee: AstNode | undefined): boolean => {
   if (callee === undefined) {
     return false;
   }
-
   switch (callee.type) {
     case "Identifier": {
       return /require/iu.test(stringField(callee, "name") ?? "");
     }
-
     case "MemberExpression": {
       return (
         isRequire(child(callee, "object")) &&
         stringField(child(callee, "property"), "name") === "resolve"
       );
     }
-
     case "CallExpression": {
       return isRequire(child(callee, "callee"));
     }
-
     case "ParenthesizedExpression": {
       return isRequire(child(callee, "expression"));
     }
-
     default: {
       return false;
     }
@@ -118,9 +109,7 @@ const firstArgument = (node: AstNode): AstNode | undefined => {
   if (!Predicate.hasProperty(node, "arguments") || !Arr.isArray(node.arguments)) {
     return undefined;
   }
-
   const [first] = node.arguments;
-
   return isAstNode(first) ? first : undefined;
 };
 
@@ -128,7 +117,6 @@ const specifierOf = (node: AstNode): string | null => {
   if (IMPORTS.has(node.type)) {
     return literal(child(node, "source"));
   }
-
   return node.type === "CallExpression" && isRequire(child(node, "callee"))
     ? literal(firstArgument(node))
     : null;
@@ -137,31 +125,24 @@ const specifierOf = (node: AstNode): string | null => {
 const loads = (code: string, file: string) => {
   const { program, errors } = parseSync(file, code);
   const [error] = errors;
-
   if (error !== undefined) {
     return Effect.fail(failed(`${file} does not parse: ${error.message}`));
   }
-
   const found = new Set<string>();
   const pending: unknown[] = [program];
-
   while (pending.length > 0) {
     const value = pending.pop();
-
     if (Arr.isArray(value)) {
       pending.push(...value);
     } else if (isAstNode(value)) {
       const specifier = specifierOf(value);
-
       if (specifier !== null) {
         found.add(specifier);
       }
-
       const children: unknown[] = Object.values(value);
       pending.push(...children.filter(Predicate.isObject));
     }
   }
-
   return Effect.succeed(found);
 };
 
@@ -192,12 +173,10 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
   const dist = path.join(root, "apps/desktop/dist");
   const webDir = path.join(root, "apps/web/dist");
   const started = yield* Clock.currentTimeMillis;
-
   const run = (program: string, args: readonly string[], options: ChildProcess.CommandOptions) =>
     Effect.scoped(
       Effect.gen(function* capture() {
         const handle = yield* spawner.spawn(ChildProcess.make(program, args, options));
-
         const [stdout, stderr, status] = yield* Effect.all(
           [
             Stream.mkString(Stream.decodeText(handle.stdout)),
@@ -206,7 +185,6 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
           ],
           { concurrency: "unbounded" },
         );
-
         return { status, stdout, stderr };
       }),
     );
@@ -223,12 +201,9 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
     ),
     { concurrency: "unbounded" },
   );
-
   const strays: string[] = [];
-
   for (const [file, { electron }] of BUNDLES) {
     const code = yield* fs.readFileString(path.join(dist, file));
-
     for (const specifier of yield* loads(code, file)) {
       if (!allowed(specifier, electron)) {
         strays.push(`${file} loads "${specifier}"`);
@@ -241,17 +216,13 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
       `the desktop bundle loads modules it does not include, which fail when Electron starts:\n  ${strays.join("\n  ")}\nImport them statically so tsdown bundles them (see packages/engine/src/rschedule.ts).`,
     );
   }
-
   const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-check-desktop-" });
   const home = path.join(scratch, "home");
-
   for (const file of ["server.mjs", "cli.mjs"]) {
     yield* fs.copyFile(path.join(dist, file), path.join(scratch, file));
   }
-
   const smokeServer = Effect.gen(function* smokeServer() {
     let stderr = "";
-
     const server = yield* Effect.acquireRelease(
       Effect.sync(() =>
         spawn(process.execPath, [path.join(scratch, "server.mjs")], {
@@ -267,18 +238,14 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
           }
         }),
     );
-
     server.stderr?.on("data", (chunk: Uint8Array) => {
       stderr += new TextDecoder().decode(chunk);
     });
-
     const exited = Effect.callback<number | null>((resume) => {
       if (server.exitCode !== null) {
         resume(Effect.succeed(server.exitCode));
-
         return;
       }
-
       server.once("exit", (code) => {
         resume(Effect.succeed(code));
       });
@@ -287,14 +254,12 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
     const listening = Effect.callback<string, CheckDesktopFailed>((resume) => {
       server.once("message", (message) => {
         const answer = Option.getOrUndefined(decodeMessage(message));
-
         resume(
           answer?.listening === undefined
             ? Effect.fail(failed(`the bundled server failed: ${answer?.message ?? "no message"}`))
             : Effect.succeed(answer.listening),
         );
       });
-
       server.once("exit", (code) => {
         resume(Effect.fail(failed(`the bundled server exited (${code}) before it listened`)));
       });
@@ -306,35 +271,26 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
         orElse: () => Effect.fail(failed("the bundled server did not listen within 20 s")),
       }),
     );
-
     const index = yield* http.get(new URL("/", url).href);
     const page = yield* index.text;
-
     if (index.status !== 200 || !page.includes('<div id="root">')) {
       return yield* failed(`GET / did not serve the web app (${index.status})\n${stderr}`);
     }
-
     const preview = yield* HttpClientRequest.post(
       new URL("/api/books/~/schedules/preview-recurrence", url).href,
     ).pipe(HttpClientRequest.bodyJsonUnsafe(recurrence), http.execute);
-
     const body = yield* preview.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Preview)));
-
     if (preview.status !== 200 || body.description !== MONTHLY || body.dates?.length !== 3) {
       return yield* failed(
         `the bundled server failed: preview_recurrence answered ${preview.status} ${JSON.stringify(body)}\n${stderr}`,
       );
     }
-
     server.kill("SIGTERM");
-
     return yield* (yield* exited) === 0
       ? Effect.void
       : failed(`the bundled server did not close cleanly\n${stderr}`);
   });
-
   yield* Effect.scoped(smokeServer);
-
   const cli = yield* run(
     process.execPath,
     [
@@ -349,13 +305,10 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
     ],
     { cwd: scratch, env: { REEVE_HOME: home }, extendEnv: true },
   );
-
   if (cli.status !== 0 || !cli.stdout.includes(MONTHLY)) {
     return yield* failed(`the bundled CLI failed: printed ${cli.stdout}${cli.stderr}`);
   }
-
   const finished = yield* Clock.currentTimeMillis;
-
   return yield* Console.log(
     `check-desktop: bundles load only builtins; server and CLI start (${finished - started} ms)`,
   );

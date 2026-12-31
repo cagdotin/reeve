@@ -7,7 +7,6 @@ export const parentsOf = (
 ): ReadonlySet<string> => {
   const parents = new Map(products.map((each) => [each.id, each.parentId]));
   const above = new Set<string>();
-
   for (
     let at = parents.get(id) ?? null;
     at !== null && !above.has(at);
@@ -15,7 +14,6 @@ export const parentsOf = (
   ) {
     above.add(at);
   }
-
   return above;
 };
 
@@ -25,7 +23,6 @@ export const withKinds = (
 ): ReadonlySet<string> => {
   const ids = new Set([id]);
   const children = Map.groupBy(products, (each) => each.parentId);
-
   const visit = (at: string) => {
     for (const child of children.get(at) ?? []) {
       if (!ids.has(child.id)) {
@@ -34,9 +31,7 @@ export const withKinds = (
       }
     }
   };
-
   visit(id);
-
   return ids;
 };
 

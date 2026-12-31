@@ -16,9 +16,7 @@ export const QueryFailure = Html.component({
   update: ($) => $.model,
   view: (h) => {
     const { failure, kept } = h.props;
-
     const saidByConnection = kept && !failure.reachedServer && isDown(h.reads.connection.status);
-
     return h.div.class("contents").children(
       saidByConnection
         ? null

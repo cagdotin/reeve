@@ -100,7 +100,6 @@ const assumptions = (h: Html.H<Message>, settings: CrossoverMeta) => {
       onEmit: {
         Picked: ({ value }) => {
           const picked = PROJECTIONS.find((each) => each.value === value);
-
           return picked === undefined ? undefined : changed({ projectionType: picked.value });
         },
       },
@@ -159,7 +158,6 @@ export const CrossoverReport = Html.component({
     const { accounts, groups } = recordsOf(h.queries);
     const exploration = explorationOf(crossoverSpec, h.props);
     const { scope, settings, unnamed } = exploration;
-
     return ReportShell(h, {
       props: shellProps(h.props, exploration, {
         version: 1,

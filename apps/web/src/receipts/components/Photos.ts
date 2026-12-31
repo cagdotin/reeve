@@ -59,7 +59,6 @@ const AddPhoto = PhotosDefinition.fragment((h) =>
 
 const Shown = PhotosDefinition.fragment((h, photo: ReceiptPhoto) => {
   const url = photoUrl(h.reads.book.id, photo.id);
-
   return h.div.class("group/photo relative overflow-hidden rounded-lg border bg-muted/30").children(
     isImage(photo) && photo.exists
       ? h.button
@@ -140,7 +139,6 @@ export const Photos = PhotosDefinition.make({
     const { photos } = h.props.receipt;
     const index = Math.min(model.shown, photos.length - 1);
     const photo = photos[index];
-
     if (photo === undefined) {
       return h.div
         .class("flex items-center gap-2 border-t pt-2 text-xs text-muted-foreground")

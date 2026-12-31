@@ -174,7 +174,6 @@ export const kindOf = (target: Target): TargetKind =>
 const shiftMonth = (month: string, count: number): string => {
   const [year = Number.NaN, m = Number.NaN] = month.split("-").map(Number);
   const index = year * 12 + (m - 1) + count;
-
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 };
 
@@ -239,13 +238,11 @@ const MONTHS = [
 
 export const monthName = (month: string): string => {
   const [year = Number.NaN, m = Number.NaN] = month.split("-").map(Number);
-
   return `${MONTHS[m - 1] ?? month} ${year}`;
 };
 
 const dayName = (day: string): string => {
   const [year = Number.NaN, m = Number.NaN, d = Number.NaN] = day.split("-").map(Number);
-
   return `${MONTHS[m - 1]?.slice(0, 3) ?? ""} ${d}, ${year}`;
 };
 
@@ -255,7 +252,6 @@ const hasText = (value: string | null): value is string => value !== null && val
 
 const capPhrase = (cap: TargetCap, context: SentenceContext) => {
   const amount = context.money(cap.amount);
-
   const per = Match.value(cap.period).pipe(
     Match.when(
       "weekly",
@@ -265,7 +261,6 @@ const capPhrase = (cap: TargetCap, context: SentenceContext) => {
     Match.when("monthly", () => ""),
     Match.exhaustive,
   );
-
   return `${amount}${per}`;
 };
 
@@ -273,12 +268,10 @@ const adjustmentPhrase = (adjustment: TargetAdjustment | null, context: Sentence
   if (adjustment === null || adjustment.by === 0) {
     return "";
   }
-
   const amount =
     adjustment.unit === "percent"
       ? `${Math.abs(adjustment.by)}%`
       : context.money(Math.abs(adjustment.by));
-
   return `, ${adjustment.by > 0 ? "plus" : "minus"} ${amount}`;
 };
 
@@ -294,21 +287,17 @@ const untilCap = (base: string, cap: TargetCap | null, context: SentenceContext)
 
 const describeBy = (target: ByTarget, { money }: SentenceContext): string => {
   let sentence = `Save ${money(target.amount)} by ${monthName(target.month)}`;
-
   if (target.repeat) {
     sentence += `, then again every ${plural(target.repeat.every, target.repeat.unit)}`;
   }
-
   if (hasText(target.spendFrom)) {
     sentence += `, spending from ${monthName(target.spendFrom)}`;
   }
-
   return sentence;
 };
 
 export const describeTarget = (target: Target, context: SentenceContext): string => {
   const { money } = context;
-
   return Match.value(target).pipe(
     Match.discriminatorsExhaustive("type")({
       simple: ({ monthly, cap }) =>
@@ -345,7 +334,6 @@ export const describeTarget = (target: Target, context: SentenceContext): string
 export const monthsUntil = (month: string, from: string): number => {
   const [ty = Number.NaN, tm = Number.NaN] = month.split("-").map(Number);
   const [fy = Number.NaN, fm = Number.NaN] = from.split("-").map(Number);
-
   return (ty - fy) * 12 + (tm - fm);
 };
 
@@ -415,11 +403,9 @@ const capProblem = (cap: TargetCap | null): TargetProblem | null => {
   if (cap === null) {
     return null;
   }
-
   if (cap.amount <= 0) {
     return { kind: "amount-not-positive" };
   }
-
   return cap.period === "weekly" && !hasText(cap.start) ? { kind: "weekly-cap-no-start" } : null;
 };
 
@@ -430,13 +416,10 @@ const scheduleProblem = (
   if (!target.schedule) {
     return { kind: "schedule-not-found", name: "" };
   }
-
   const match = context.schedules.find((schedule) => schedule.name === target.schedule);
-
   if (!match || match.completed) {
     return { kind: "schedule-not-found", name: target.schedule };
   }
-
   return outOfRangeAdjustment(target.adjustment);
 };
 
@@ -447,17 +430,13 @@ const percentageProblem = (
   if (!target.of) {
     return { kind: "percentage-no-source" };
   }
-
   if (target.percent <= 0 || target.percent > 100) {
     return { kind: "percentage-out-of-range", percent: target.percent };
   }
-
   const sources = context.incomeSources;
-
   if (sources && !sources.has(target.of) && !sources.has(target.of.toLowerCase())) {
     return { kind: "percentage-source-not-found", source: target.of };
   }
-
   return null;
 };
 
@@ -465,11 +444,9 @@ const spendFromProblem = (target: ByTarget): TargetProblem | null => {
   if (target.spendFrom === null) {
     return null;
   }
-
   if (!isValidMonth(target.spendFrom)) {
     return { kind: "spend-no-from" };
   }
-
   return monthsUntil(target.month, target.spendFrom) < 0
     ? { kind: "spend-from-after-target" }
     : null;
@@ -479,19 +456,15 @@ const byProblem = (target: ByTarget, context: ValidationContext): TargetProblem 
   if (!isValidMonth(target.month)) {
     return { kind: "by-no-month" };
   }
-
   if (target.amount <= 0) {
     return { kind: "amount-not-positive" };
   }
-
   if (target.repeat !== null && target.repeat.every < 1) {
     return { kind: "count-not-positive" };
   }
-
   if (monthsUntil(target.month, context.month) < 0 && target.repeat === null) {
     return { kind: "by-target-past", month: target.month };
   }
-
   return spendFromProblem(target);
 };
 
@@ -519,30 +492,24 @@ export const validateTarget = (target: Target, context: ValidationContext): Targ
 
 export const validatePercentageAllocation = (targets: readonly Target[]): TargetConflict | null => {
   const bySource = new Map<string, number>();
-
   for (const target of targets) {
     if (target.type !== "percentage" || !target.of) {
       continue;
     }
-
     const key = `${target.previous}|${target.of.toLocaleLowerCase()}`;
     bySource.set(key, (bySource.get(key) ?? 0) + target.percent);
   }
-
   const max = Math.max(0, ...bySource.values());
-
   return max > 100 ? { kind: "percent-over-100", total: max } : null;
 };
 
 export const validateSchedulePriorities = (targets: readonly Target[]): TargetConflict | null => {
   const priorities = new Set<number>();
-
   for (const target of targets) {
     if (target.type === "schedule" || (target.type === "by" && target.spendFrom === null)) {
       priorities.add(target.priority);
     }
   }
-
   return priorities.size > 1 ? { kind: "schedule-priority-mismatch" } : null;
 };
 
@@ -550,15 +517,12 @@ export const validateCategoryRules = (targets: readonly Target[]): TargetConflic
   if (targets.filter((target) => capOf(target) !== null).length > 1) {
     return { kind: "more-than-one-cap" };
   }
-
   if (targets.filter((target) => target.type === "by" && target.spendFrom !== null).length > 1) {
     return { kind: "more-than-one-spend" };
   }
-
   if (targets.filter((target) => target.type === "goal").length > 1) {
     return { kind: "more-than-one-goal" };
   }
-
   return null;
 };
 
@@ -604,7 +568,6 @@ export const targetProblems = (
 ): string[] => [
   ...targets.flatMap((target, index) => {
     const problem = validateTarget(target, context);
-
     return problem === null ? [] : [`Target ${index + 1}: ${problemMessage(problem)}`];
   }),
   ...conflictsOf(targets).map(problemMessage),

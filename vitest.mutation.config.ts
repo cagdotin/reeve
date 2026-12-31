@@ -11,7 +11,6 @@ class SlowPropertySuitesLastSoMutantsFailEarly extends BaseSequencer {
   override async sort(files: TestSpecification[]) {
     // oxlint-disable-next-line unicorn/no-array-sort -- BaseSequencer.sort orders test files and answers a new array; it is not Array#sort.
     const sorted = await super.sort(files);
-
     return [
       ...sorted.filter((spec) => !isPropertySuite(spec)),
       ...sorted.filter((spec) => isPropertySuite(spec)),

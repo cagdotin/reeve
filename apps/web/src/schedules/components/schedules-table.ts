@@ -131,11 +131,9 @@ interface ScheduleRowOptions<M> {
 
 const trendColor = ({ charges }: ScheduleActivity) => {
   const mostlyLinked = charges.filter(({ linked }) => linked).length * 2 >= charges.length;
-
   if (!mostlyLinked) {
     return CHROME.tick;
   }
-
   return (charges[0]?.amount ?? 0) < 0 ? CHROME.out : seriesColor(0);
 };
 
@@ -156,11 +154,9 @@ const Trend = <M>(h: Html.H<M>, book: Book, row: ScheduleActivity) =>
 const NextCell = <M>(h: Html.H<M>, { book, row, today }: ScheduleRowOptions<M>) => {
   const { completed, nextDate, status } = row;
   const cell = h.span.class(cn(NEXT, "truncate"));
-
   if (nextDate === null) {
     return cell;
   }
-
   return cell
     .attr("title", day(book, nextDate))
     .children(
@@ -196,11 +192,9 @@ const HoverActions = <M>(h: Html.H<M>, { book, onAction, row }: ScheduleRowOptio
   const recurring = isRecurring(row);
   const name = displayName(row);
   const next = row.nextDate === null ? null : day(book, row.nextDate);
-
   if (row.completed || (!canPost(row) && !recurring)) {
     return null;
   }
-
   return h.span
     .class(
       "absolute top-1/2 right-0 flex -translate-y-1/2 items-center gap-0.5 rounded-md bg-background px-0.5 opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 max-md:hidden",
@@ -231,7 +225,6 @@ const LastCell = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => {
   const { book, row } = options;
   const last = row.charges.at(-1);
   const charged = last === undefined ? "" : money(book, Math.abs(last.amount));
-
   return h.span
     .class(cn(LAST, QUIET, row.drift !== null && "text-warning-foreground"))
     .attr(
@@ -253,7 +246,6 @@ export const ScheduleRow = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => 
   const { book, onAction, onDelete, onEdit, row, scope } = options;
   const name = displayName(row);
   const status = statusLabel(row.status);
-
   return TableRow(h, {
     key: row.id,
     class: row.completed || row.status === "paid" ? QUIET : undefined,
@@ -307,7 +299,6 @@ export const ScheduleRow = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => 
             if (isRowAction(value)) {
               return onAction(value);
             }
-
             return new Map([
               ["edit", onEdit],
               ["delete", onDelete],

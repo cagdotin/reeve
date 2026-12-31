@@ -158,15 +158,12 @@ describe("the receipt arithmetic fixture", () => {
     const lines = fixture.lines.map(([quantity, unitPrice]) => ({
       lineTotal: lineAmount(quantity, cents(unitPrice)),
     }));
-
     expect(lines.map((line) => line.lineTotal)).toEqual(
       fixture.lines.map((each) => cents(each[2])),
     );
-
     const adjustments = [fixture.tax, ...fixture.adjustments].flatMap((amount) =>
       amount === 0 ? [] : [{ amount: cents(amount) }],
     );
-
     const total = fixture.payments.map(cents).reduce((a, b) => a + b, 0);
     const totals = receiptTotals({ lines, adjustments, payments: [{ amount: total }], total });
     expect(totals.itemsTotal).toBe(cents(fixture.subtotal));
@@ -287,7 +284,6 @@ describe("text", () => {
   it("normalises receipt text for matching", () => {
     expect(normalizeText("  ORG   Milk\t1L ")).toBe("org milk 1l");
   });
-
   it("scores word overlap and name similarity", () => {
     expect(wordOverlap("Organic Milk 1L", "milk organic")).toBeCloseTo(2 / 3);
     expect(nameSimilarity("REWE Markt GmbH", "rewe markt gmbh")).toBe(1);
@@ -300,7 +296,6 @@ describe("text", () => {
 describe("match scores", () => {
   const receipt = { amount: 5000, date: "2026-10-10", payeeId: "p1", payeeName: "Grocer" };
   const candidate = { amount: 5000, claimed: 0, days: 0, payeeId: "p1", payeeNames: ["Grocer"] };
-
   it("prefers exact amounts, near days and the same payee", () => {
     expect(scoreMatch(receipt, candidate)).toMatchObject({ score: 1, amount: "exact", payee: 1 });
     expect(present(scoreMatch(receipt, { ...candidate, days: 5 })).score).toBeLessThan(1);
@@ -338,13 +333,10 @@ describe("split plans", () => {
       remainderCategory: null,
       currentCategory: undefined,
     });
-
     expect(plan).toMatchObject({ ok: true, spread: true, remainder: null });
-
     if (!plan.ok) {
       return;
     }
-
     expect(plan.splits).toEqual([
       { categoryId: "food", amount: 814 },
       { categoryId: "home", amount: 386 },
@@ -376,7 +368,6 @@ describe("split plans", () => {
       remainderCategory: null,
       currentCategory: null,
     });
-
     expect(plan.ok).toBe(false);
   });
 });

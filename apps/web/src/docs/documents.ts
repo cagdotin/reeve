@@ -19,6 +19,5 @@ export const documentOf = (file: string) => documents[`${ROOT}${file}`];
 
 export const docImage = (file: string, src: string) => {
   const target = resolveInDocs(file, src);
-
   return target === null ? undefined : images[`${ROOT}${target}`];
 };

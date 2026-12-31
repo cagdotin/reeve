@@ -43,7 +43,6 @@ describe("reconciling", () => {
 describe("a linked account", () => {
   it("compares only a booked balance with the cleared one", () => {
     const link = bankLink("a", { bankBalance: 1000, cleared: 900 });
-
     assert.strictEqual(bankDifference(link), -100);
     assert.isNull(bankDifference({ ...link, bankBalanceBooked: false }));
     assert.isNull(bankDifference({ ...link, bankBalance: null }));
@@ -62,7 +61,6 @@ describe("a linked account", () => {
       conflicts: 0,
       bankBalance: null,
     } as const;
-
     assert.strictEqual(syncSummary(result), "1 new, 0 updated");
     assert.strictEqual(
       syncSummary({ ...result, dismissed: 2, conflicts: 1 }),

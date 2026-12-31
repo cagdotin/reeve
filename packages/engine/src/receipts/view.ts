@@ -33,7 +33,6 @@ export const receiptRow = (book: Book, id: string): ReceiptRow =>
 
 export const lineView = (context: Context, row: LineRow): ReceiptLine => {
   const budgetCategoryId = effectiveBudgetCategory(context, row);
-
   return {
     id: row.id,
     receiptId: row.receiptId,
@@ -74,7 +73,6 @@ const byReceipt = <A extends { readonly receiptId: string }>(rows: readonly A[])
 
 const load = (book: Book, rows: readonly ReceiptRow[], context = loadContext(book)): Loaded => {
   const ids = rows.map((row) => row.id);
-
   const lines =
     ids.length === 0
       ? []
@@ -104,11 +102,9 @@ const load = (book: Book, rows: readonly ReceiptRow[], context = loadContext(boo
           .where(inArray(r.receiptPayments.receiptId, ids))
           .orderBy(asc(r.receiptPayments.createdAt))
           .all();
-
   const transactionIds = payments.map((payment) => payment.transactionId);
   const claims = claimsOn(book, transactionIds);
   const payeeIds = [...new Set(rows.flatMap((row) => (row.payeeId === null ? [] : [row.payeeId])))];
-
   return {
     context,
     lines: byReceipt(lines),
@@ -136,25 +132,21 @@ const load = (book: Book, rows: readonly ReceiptRow[], context = loadContext(boo
 
 const paymentApplied = (loaded: Loaded, transactionId: string) => {
   const transaction = loaded.transactions.get(transactionId);
-
   return transaction !== undefined && isApplied(transaction, loaded.claims, loaded.splitLines);
 };
 
 const statusOf = (loaded: Loaded, row: ReceiptRow): ReceiptStatus => {
   const lines = loaded.lines.get(row.id) ?? [];
   const payments = loaded.payments.get(row.id) ?? [];
-
   const totals = receiptTotals({
     lines,
     adjustments: loaded.adjustments.get(row.id) ?? [],
     payments,
     total: row.total,
   });
-
   const uncategorizedLines = lines.filter(
     (line) => effectiveBudgetCategory(loaded.context, line) === null,
   ).length;
-
   return {
     ...totals,
     categorized: lines.length > 0 && uncategorizedLines === 0,
@@ -169,10 +161,8 @@ const statusOf = (loaded: Loaded, row: ReceiptRow): ReceiptStatus => {
 
 const warningsOf = (loaded: Loaded, row: ReceiptRow, status: ReceiptStatus): ReceiptWarning[] => {
   const warnings: ReceiptWarning[] = [];
-
   for (const line of loaded.lines.get(row.id) ?? []) {
     const difference = lineMismatch(line);
-
     if (difference !== null) {
       warnings.push({
         code: "line_total_mismatch",
@@ -189,9 +179,7 @@ const warningsOf = (loaded: Loaded, row: ReceiptRow, status: ReceiptStatus): Rec
       lineId: null,
     });
   }
-
   const paid = loaded.payments.get(row.id)?.length ?? 0;
-
   if (paid > 0 && status.paidAmount !== row.total) {
     warnings.push(
       Math.abs(status.paidAmount) < Math.abs(row.total)
@@ -207,7 +195,6 @@ const warningsOf = (loaded: Loaded, row: ReceiptRow, status: ReceiptStatus): Rec
           },
     );
   }
-
   return warnings;
 };
 
@@ -227,7 +214,6 @@ export const getReceipt = (book: Book, id: string): Receipt => {
   const row = receiptRow(book, id);
   const loaded = load(book, [row]);
   const status = statusOf(loaded, row);
-
   return {
     ...header(loaded, row),
     lines: (loaded.lines.get(id) ?? []).map((line) => lineView(loaded.context, line)),
@@ -240,7 +226,6 @@ export const getReceipt = (book: Book, id: string): Receipt => {
     })),
     payments: (loaded.payments.get(id) ?? []).map((payment) => {
       const transaction = loaded.transactions.get(payment.transactionId);
-
       return {
         transactionId: payment.transactionId,
         amount: payment.amount,
@@ -267,7 +252,6 @@ export const getReceipt = (book: Book, id: string): Receipt => {
 
 export const summaries = (book: Book, rows: readonly ReceiptRow[]): ReceiptSummary[] => {
   const loaded = load(book, rows);
-
   const photoCounts = new Map(
     rows.length === 0
       ? []
@@ -301,19 +285,15 @@ export interface ReceiptQuery {
 
 export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
   const where = [sql`1 = 1`];
-
   if (query.from !== undefined) {
     where.push(sql`r.date >= ${dayToInt(query.from)}`);
   }
-
   if (query.to !== undefined) {
     where.push(sql`r.date <= ${dayToInt(query.to)}`);
   }
-
   if (query.payeeIds !== undefined) {
     where.push(sql`r.payee_id IN (${inList(query.payeeIds)})`);
   }
-
   if (query.query !== undefined && query.query.trim() !== "") {
     const like = `%${query.query.trim().toLowerCase()}%`;
     where.push(sql`(lower(coalesce(r.notes, '')) LIKE ${like} OR lower(coalesce(p.name, '')) LIKE ${like} OR EXISTS (
@@ -327,11 +307,9 @@ export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
          WHERE ${sql.join(where, sql` AND `)} ORDER BY r.date DESC, r.created_at DESC, r.id`,
     )
     .map((row) => row.id);
-
   if (ids.length === 0) {
     return [];
   }
-
   const rows = new Map(
     book.db
       .select()
@@ -340,31 +318,24 @@ export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
       .all()
       .map((row) => [row.id, row]),
   );
-
   return ids.map((id) => defined(rows.get(id)));
 };
 
 export const listReceipts = (book: Book, query: ReceiptQuery) => {
   let list = summaries(book, receiptRows(book, query));
-
   if (query.unmatched === true) {
     list = list.filter((each) => !each.status.matched);
   }
-
   if (query.unbalanced === true) {
     list = list.filter((each) => !each.status.balanced);
   }
-
   if (query.uncategorized === true) {
     list = list.filter((each) => !each.status.categorized);
   }
-
   if (query.unapplied === true) {
     list = list.filter((each) => each.status.matched && !each.status.applied);
   }
-
   const offset = query.offset ?? 0;
-
   return { receipts: list.slice(offset, offset + (query.limit ?? 100)), total: list.length };
 };
 
@@ -375,22 +346,18 @@ export const receiptAppliedTransactions = (
   if (transactionIds.length === 0) {
     return new Set();
   }
-
   const receiptIds = book.db
     .selectDistinct({ id: r.receiptPayments.receiptId })
     .from(r.receiptPayments)
     .where(inArray(r.receiptPayments.transactionId, [...transactionIds]))
     .all()
     .map((row) => row.id);
-
   if (receiptIds.length === 0) {
     return new Set();
   }
-
   const loaded = load(
     book,
     book.db.select().from(r.receipts).where(inArray(r.receipts.id, receiptIds)).all(),
   );
-
   return new Set(transactionIds.filter((id) => paymentApplied(loaded, id)));
 };

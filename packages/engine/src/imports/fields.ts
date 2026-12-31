@@ -16,13 +16,11 @@ const MAX_SAFE_NUMBER = 2 ** 51 - 1;
 
 export const leadingNumber = (text: string): number => {
   const number = /^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/iu.exec(text);
-
   return number === null ? Number.NaN : Number(number[0]);
 };
 
 const safeAmount = (digits: string): number | null => {
   const amount = leadingNumber(digits);
-
   return Number.isNaN(amount) || Math.abs(amount * 100) > MAX_SAFE_NUMBER ? null : amount;
 };
 
@@ -36,13 +34,10 @@ const withMinusSign = (amount: string) =>
 export const looselyParseAmount = (text: string): number | null => {
   const amount = withMinusSign(text.trim());
   const decimals = /[.,](?:\d{4,9}|\d{1,2})[^\d.,]*$/u.exec(amount);
-
   if (decimals === null) {
     return safeAmount(digitsOf(amount));
   }
-
   const whole = digitsOf(amount.slice(0, decimals.index));
-
   return safeAmount(`${whole}.${digitsOf(amount.slice(decimals.index + 1))}`);
 };
 
@@ -67,11 +62,9 @@ const MONTH_NAMES: readonly (readonly [RegExp, string])[] = [
 
 const withMonthNumbers = (text: string) => {
   let numbered = text;
-
   for (const [name, month] of MONTH_NAMES) {
     numbered = numbered.replace(name, month);
   }
-
   return numbered;
 };
 
@@ -80,13 +73,10 @@ const datePartsOf = (text: string, first: number, second: number): readonly stri
     .replace(/^[^\d]+/u, "")
     .replace(/[^\d]+$/u, "")
     .split(/[^\d]+/u);
-
   if (parts.length >= 3) {
     return parts;
   }
-
   const all = text.replaceAll(/[^\d]/gu, "");
-
   return [all.slice(0, first), all.slice(first, first + second), all.slice(first + second)];
 };
 
@@ -99,32 +89,26 @@ interface DateParts {
 const DATE_READERS: Readonly<Record<ImportDateFormat, (text: string) => DateParts>> = {
   "yyyy mm dd": (text) => {
     const [year, month, day] = datePartsOf(text, 4, 2);
-
     return { year, month, day };
   },
   "yy mm dd": (text) => {
     const [year, month, day] = datePartsOf(text, 2, 2);
-
     return { year: `20${year}`, month, day };
   },
   "mm dd yyyy": (text) => {
     const [month, day, year] = datePartsOf(text, 2, 2);
-
     return { year, month, day };
   },
   "mm dd yy": (text) => {
     const [month, day, year] = datePartsOf(text, 2, 2);
-
     return { year: `20${year}`, month, day };
   },
   "dd mm yyyy": (text) => {
     const [day, month, year] = datePartsOf(text, 2, 2);
-
     return { year, month, day };
   },
   "dd mm yy": (text) => {
     const [day, month, year] = datePartsOf(text, 2, 2);
-
     return { year: `20${year}`, month, day };
   },
 };
@@ -134,10 +118,8 @@ export const parseDate = (value: unknown, order: ImportDateFormat): string | nul
   if (!Predicate.isString(value)) {
     return null;
   }
-
   const { year, month, day } = DATE_READERS[order](value);
   const parsed = `${year}-${twoDigits(month)}-${twoDigits(day)}`;
-
   return d.isValid(d.parseISO(parsed)) ? parsed : null;
 };
 
@@ -168,24 +150,18 @@ const columnOf = (entry: readonly [string, RawCell] | undefined) => entry?.[0] ?
 
 export const initialMapping = (rows: readonly RawRow[]): ImportMapping => {
   const [first] = rows;
-
   if (first === undefined) {
     return EMPTY_MAPPING;
   }
-
   const fields = Object.entries(first);
   const named = (part: string) => fields.find(([name]) => name.toLowerCase().includes(part));
-
   const date = columnOf(
     named("date") ?? fields.find(([, value]) => /^\d+[-/]\d+[-/]\d+$/u.test(String(value))),
   );
-
   const amount = columnOf(
     named("amount") ?? fields.find(([, value]) => /^-?[.,\d]+$/u.test(String(value))),
   );
-
   const category = columnOf(named("category"));
-
   const payee = columnOf(
     named("payee") ??
       fields.find(([name]) => name !== date && name !== amount && name !== category),
@@ -197,11 +173,9 @@ export const initialMapping = (rows: readonly RawRow[]): ImportMapping => {
         ([name]) => name !== date && name !== amount && name !== category && name !== payee,
       ),
   );
-
   const inOut = columnOf(
     fields.find(([name]) => name !== date && name !== amount && name !== payee && name !== notes),
   );
-
   return { ...EMPTY_MAPPING, date, amount, payee, notes, inOut, category };
 };
 
@@ -210,18 +184,14 @@ export const initialDateFormat = (
   dateField: string | null,
 ): ImportDateFormat => {
   const [first] = rows;
-
   if (first === undefined || dateField === null) {
     return "yyyy mm dd";
   }
-
   const date = first[dateField];
-
   const found =
     date === undefined || date === null
       ? undefined
       : DATE_FORMATS.find((format) => parseDate(date, format) !== null);
-
   return found ?? "mm dd yyyy";
 };
 
@@ -229,13 +199,11 @@ const numberIn = (cell: RawCell): number | null => {
   if (Predicate.isString(cell)) {
     return looselyParseAmount(cell);
   }
-
   return Predicate.isNumber(cell) ? cell : null;
 };
 
 const amountIn = (cell: RawCell): number => {
   const amount = numberIn(cell) ?? 0;
-
   return amount === 0 ? 0 : amount;
 };
 
@@ -249,14 +217,12 @@ export interface AmountOptions {
 
 export const parseAmountFields = (row: RawRow, options: AmountOptions): number => {
   const value = { outflow: 0, inflow: 0 };
-
   if (options.splitMode && !options.inOutMode) {
     const outflow = Math.abs(amountIn(row.outflow));
     value.outflow = outflow === 0 ? 0 : -outflow;
     value.inflow = outflow === 0 ? Math.abs(amountIn(row.inflow)) : 0;
   } else {
     const amount = amountIn(row.amount);
-
     if (amount >= 0) {
       value.inflow = amount;
     } else {
@@ -266,7 +232,6 @@ export const parseAmountFields = (row: RawRow, options: AmountOptions): number =
 
   if (options.inOutMode) {
     const amount = value.outflow || value.inflow;
-
     if (row.inOut === options.outValue) {
       value.outflow = -Math.abs(amount);
       value.inflow = 0;
@@ -281,8 +246,6 @@ export const parseAmountFields = (row: RawRow, options: AmountOptions): number =
     value.inflow = Math.abs(value.outflow);
     value.outflow = -Math.abs(inflow);
   }
-
   const multiplier = options.multiplier || 1;
-
   return value.outflow * multiplier || value.inflow * multiplier;
 };

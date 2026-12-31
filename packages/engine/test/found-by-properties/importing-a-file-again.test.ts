@@ -39,7 +39,6 @@ it.effect("adds nothing the second time when a row's nearest match is another ro
 it.effect("keeps two rows alike but for their notes on their own transactions", () =>
   Effect.gen(function* keepsTwoRowsAlikeButFor() {
     yield* s.call("create_transaction", { date: "2026-06-06", account, amount: 2500 });
-
     const input = {
       account,
       fileName: "bank.csv",
@@ -50,7 +49,6 @@ it.effect("keeps two rows alike but for their notes on their own transactions", 
         "2026-06-09,Aldi,,25.00",
       ].join("\n"),
     };
-
     yield* s.call("import_transactions", input);
     const second = yield* s.call("import_transactions", input);
     expect(second.added).toEqual([]);
@@ -72,7 +70,6 @@ it.effect("still takes a transaction of the same payee a few days off", () =>
       fileName: "bank.csv",
       content: csv("2026-06-02"),
     });
-
     expect(added).toEqual([]);
     expect(updated).toHaveLength(1);
   }),

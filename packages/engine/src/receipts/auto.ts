@@ -21,26 +21,21 @@ const soleClaims = (book: Book, touched: Touched): Map<string, string> => {
   if (touched !== "all" && touched.length === 0) {
     return new Map();
   }
-
   const ids = touched === "all" ? [] : [...new Set(touched)];
-
   const rows = book.db.all<{ receipt_id: string; transaction_id: string }>(
     sql`SELECT rp.receipt_id, rp.transaction_id FROM receipt_payments rp
        WHERE (SELECT count(*) FROM receipt_payments o WHERE o.receipt_id = rp.receipt_id) = 1
          AND (SELECT count(*) FROM receipt_payments o WHERE o.transaction_id = rp.transaction_id) = 1
          ${touched === "all" ? sql`` : sql`AND rp.receipt_id IN (${inList(ids)})`}`,
   );
-
   return new Map(rows.map((row) => [row.receipt_id, row.transaction_id]));
 };
 
 const states = (book: Book, touched: Touched): Map<string, State> => {
   const claims = soleClaims(book, touched);
-
   if (claims.size === 0) {
     return new Map();
   }
-
   const rows = book.db
     .select()
     .from(r.receipts)
@@ -88,24 +83,19 @@ export const autoApplying =
     if (!FEATURES.purchases || !readSettings(book.db).autoApplyReceipts) {
       return handler(book, input);
     }
-
     const scope = touched(book, input);
     const before = states(book, scope);
     const result = handler(book, input);
     const after = states(book, scope === "all" ? "all" : [...scope, ...created(result)]);
     const applied = new Set<string>();
-
     for (const [id, state] of after) {
       if (!state.ready || state.applied) {
         continue;
       }
-
       const was = before.get(id);
-
       if (was !== undefined && was.ready && !was.applied) {
         continue;
       }
-
       if (autoApply(book, id, state.transactionId)) {
         applied.add(id);
       }

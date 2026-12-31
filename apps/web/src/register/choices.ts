@@ -14,9 +14,7 @@ const heldChoices = (row: RegisterRow | null): readonly Choice[] => {
   if (row === null) {
     return [];
   }
-
   const { counterpart, splits } = row;
-
   return [
     ...(counterpart.kind === "other"
       ? [{ value: `${CATEGORY}${counterpart.id}`, label: counterpart.name }]

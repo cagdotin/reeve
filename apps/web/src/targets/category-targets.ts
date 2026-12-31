@@ -7,7 +7,6 @@ export const targetsOf = (
   category: string,
 ): CategoryTargets | null => {
   const own = all.find((each) => each.category === category);
-
   return own !== undefined && own.targets.length + own.leftovers.length > 0 ? own : null;
 };
 

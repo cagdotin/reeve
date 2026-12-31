@@ -27,7 +27,6 @@ describe("a setting that is typed", () => {
     [Schema.Finite],
     ([depth]) => {
       const typed = readTyped("categoryDepth", String(depth), settings);
-
       if (!Number.isInteger(depth) || depth < 1) {
         assert.strictEqual(typed.kind, "reset");
       } else if (depth !== settings.categoryDepth) {

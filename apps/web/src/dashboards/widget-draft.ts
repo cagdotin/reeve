@@ -46,7 +46,6 @@ export const localSettings = (config: WidgetConfig | null): typeof LocalSettings
 
 export const draftOf = (config: WidgetConfig, spec: WidgetSpec | undefined): WidgetDraft => {
   const settings = localSettings(config);
-
   return {
     title: config.title ?? "",
     fontSize: String(config.presentation.fontSize ?? spec?.fontSize ?? ""),
@@ -62,13 +61,10 @@ const settingsFrom = (config: WidgetConfig, spec: WidgetSpec, draft: WidgetDraft
   if (spec.kind === "text") {
     return { ...config, settings: { content: draft.content, text_align: draft.align } };
   }
-
   if (spec.fields === undefined) {
     return config;
   }
-
   const fields = Object.fromEntries(spec.fields.map(({ key }) => [key, Number(draft.fields[key])]));
-
   return { ...config, settings: { ...settingsOf(config), ...fields } };
 };
 
@@ -79,13 +75,10 @@ export const configFrom = (
 ): WidgetConfig => {
   const title = draft.title.trim();
   const named = { ...config, title: title === "" ? null : title };
-
   if (spec === undefined) {
     return named;
   }
-
   const settled = settingsFrom(named, spec, draft);
-
   return spec.fontSize === undefined
     ? settled
     : {

@@ -74,7 +74,6 @@ const previewOf = (
 
 const arrangeAs = ($: Step, next: readonly Box[], announcement: string) => {
   const changes = changedBoxes($.props.widgets.map(boxOf), next);
-
   return changes.length === 0
     ? $.evolve({ drag: null, announcement })
     : $.evolve({ drag: null, announcement, pending: next, saving: (saving) => saving + 1 }).run(
@@ -114,7 +113,6 @@ export const DashboardGrid = DashboardGridDefinition.make({
     const { widgets } = $.props;
     const { drag, pending, saving, width } = $.model;
     const layout = layoutOf(widgets, pending);
-
     return DashboardGridMessage.match(message, {
       Measured: ({ width: measured }) => $.evolve({ width: measured }),
       Grabbed: ({ id, kind, x, y }) =>
@@ -128,7 +126,6 @@ export const DashboardGrid = DashboardGridDefinition.make({
       PressedArrow: ({ direction, id, resize }) => {
         const stacked = isNarrow(width);
         const next = arrowed(layout, { direction, id, resize, stacked, min: minFor(widgets, id) });
-
         return arrangeAs($, next, describeBox(next, id, stacked));
       },
       ChangedWidgets: () => (saving === 0 ? $.evolve({ pending: null }) : $.model),
@@ -144,14 +141,11 @@ export const DashboardGrid = DashboardGridDefinition.make({
     const column = columnWidth(width);
     const order = readingOrder(layout);
     const shown = drag === null ? layout : previewOf(widgets, layout, drag, width);
-
     const cards = narrow
       ? order.flatMap(({ id }) => widgets.filter((widget) => widget.id === id))
       : widgets;
-
     const card = (widget: WidgetData) => {
       const place = order.findIndex(({ id }) => id === widget.id);
-
       return WidgetCard(h, {
         key: widget.id,
         props: {
@@ -175,7 +169,6 @@ export const DashboardGrid = DashboardGridDefinition.make({
       const held = drag?.id === widget.id ? drag : null;
       const origin = layout.find(({ id }) => id === widget.id);
       const holding = held !== null && origin !== undefined;
-
       return h.div
         .key(widget.id)
         .style(narrow ? { height: `${frame.height}px` } : {})

@@ -61,7 +61,6 @@ export const CloseDialog = Html.component({
       }),
     ClickedClose: ($) => {
       const { destination } = $.model;
-
       const payload =
         destination === null
           ? {}
@@ -89,15 +88,12 @@ export const CloseDialog = Html.component({
     const { account } = h.props;
     const holds = account.balance !== 0;
     const groups = AsyncResult.getOrElse(h.queries.categories, () => null);
-
     const others = AsyncResult.getOrElse(h.queries.accounts, () => []).filter(
       ({ id }) => id !== account.id,
     );
-
     const target = isAccount(destination)
       ? others.find(({ id }) => id === destination.id)
       : undefined;
-
     const shared = {
       key: "close",
       open: h.props.open,

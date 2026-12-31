@@ -20,7 +20,6 @@ const toBudgetTone = (toBudget: number) => {
   if (toBudget < 0) {
     return "bg-destructive/10 text-destructive-foreground";
   }
-
   return toBudget > 0 ? "bg-success/10 text-success-foreground" : "bg-muted text-muted-foreground";
 };
 
@@ -76,9 +75,7 @@ const envelope = <M>(
 
 const tracking = <M>(h: Html.H<M>, book: Book, summary: TrackingSummary) => {
   const plain = (amount: number) => Money(h, book, { amount, tone: "none", class: "text-right" });
-
   const saved = (amount: number) => Money(h, book, { amount, class: "text-right font-medium" });
-
   return h.dl
     .class("grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-0.5 text-xs")
     .children(
@@ -101,7 +98,6 @@ export const MonthSummary = <M>(h: Html.H<M>, options: MonthSummaryOptions<M>) =
   const { book, month, onAsk } = options;
   const { summary } = month;
   const name = monthName(month.month);
-
   return h.div.class("group/row flex flex-col gap-1.5").children(
     h.div.class("flex items-center gap-1").children(
       h.span.class("flex-1 text-sm font-semibold").children(name),

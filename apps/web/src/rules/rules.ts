@@ -55,7 +55,6 @@ const idsNamed = (rule: Rule, field: NamedField): ReadonlySet<string> => {
   return new Set(
     held.flatMap((each) => {
       const value = ruleValue(each);
-
       return (isList(value) ? value : [value]).filter((id) => isText(id));
     }),
   );
@@ -111,12 +110,9 @@ export const attentionItems = ({
 }: Pick<RuleOverview, "rules" | "uncategorizedPayees">): readonly RuleCheck[] => {
   const check = (id: Status, one: string, many: string): RuleCheck => {
     const count = countOf(rules, id);
-
     return { id, count, open: count === 1 ? one : many, filters: { status: [id] } };
   };
-
   const quiet = "matched nothing in 12 months";
-
   return [
     check(
       "conflict",
@@ -143,7 +139,6 @@ export const attentionItems = ({
 export const problemsOf = (rule: RuleActivity, names: Names): readonly string[] => {
   const { conflict, disagrees, duplicate, quiet, stale } = rule.problems;
   const category = ruleCategory(rule.actions);
-
   return [
     ...(conflict
       ? [
@@ -179,11 +174,9 @@ const NAMED = [
 
 const tally = (values: Iterable<string>): ReadonlyMap<string, number> => {
   const counts = new Map<string, number>();
-
   for (const value of values) {
     counts.set(value, (counts.get(value) ?? 0) + 1);
   }
-
   return counts;
 };
 
@@ -234,7 +227,6 @@ export const ruleFilterGroups = (
         tally(
           rules.flatMap(({ actions }) => {
             const category = ruleCategory(actions);
-
             return category === null ? [] : [category];
           }),
         ),
@@ -243,7 +235,6 @@ export const ruleFilterGroups = (
     },
     ...NAMED.map(({ choices: list, id, label }) => {
       const counts = tally(rules.flatMap((rule) => [...idsNamed(rule, id)]));
-
       return {
         id,
         label,
@@ -265,7 +256,6 @@ export const inStage = (rules: readonly RuleActivity[], stage: RuleStage) =>
 export const passesRuleFilters = (rule: RuleActivity, filters: FacetValue): boolean => {
   const passes = (group: string, holds: (value: string) => boolean) =>
     chosen(filters, group)?.some(holds) ?? true;
-
   return (
     passes("stage", (stage) => stage === rule.stage) &&
     passes("status", (status) => isStatus(status) && STATUS[status].holds(rule)) &&
@@ -298,13 +288,10 @@ export const sortRules = (
   format: Format,
 ): readonly RuleActivity[] => {
   const direction = descending ? -1 : 1;
-
   const conditionsText = ({ conditions }: Rule) =>
     conditions.map((each) => clauseText(conditionClause(each, names, format))).join(" ");
-
   const actionsText = ({ actions }: Rule) =>
     actions.map((each) => clauseText(actionClause(each, names, format))).join(" ");
-
   const byLast = (a: RuleActivity, b: RuleActivity) =>
     a.lastMatch === null || b.lastMatch === null
       ? Number(a.lastMatch === null) - Number(b.lastMatch === null)
@@ -319,7 +306,6 @@ export const sortRules = (
     matches: (a: RuleActivity, b: RuleActivity) => direction * (a.matches - b.matches),
     last: byLast,
   }[key];
-
   return rows.toSorted((a, b) => compare(a, b) || a.position - b.position);
 };
 
@@ -333,9 +319,7 @@ const TEXT_FIELDS: ReadonlySet<string> = new Set([
 const conditionKey = (condition: RuleCondition) => {
   const plain = (value: RuleValue) =>
     TEXT_FIELDS.has(condition.field) && isText(value) ? value.toLowerCase() : value;
-
   const value = ruleValue(condition);
-
   return JSON.stringify({
     field: condition.field,
     op: condition.op,
@@ -357,9 +341,7 @@ export const ruleWithConditions = <R extends Rule>(
   if (wanted.conditions.length === 0) {
     return undefined;
   }
-
   const key = conditionsKey(wanted);
-
   return rules.find((rule) => rule.id !== except && conditionsKey(rule) === key);
 };
 
@@ -379,11 +361,9 @@ const isIds = Schema.is(Schema.NonEmptyArray(Schema.String));
 
 const namedBy = (condition: RuleCondition): readonly string[] | null => {
   const value = ruleValue(condition);
-
   if (condition.op === "is" && isText(value)) {
     return [value];
   }
-
   return condition.op === "oneOf" && isIds(value) ? value : null;
 };
 
@@ -394,16 +374,12 @@ export const registerSearchFor = ({
   if (conditions.length === 0 || (conditions.length > 1 && conditionsOp === "or")) {
     return null;
   }
-
   const said = conditions.flatMap((condition) => {
     const filter = REGISTER_FILTERS.get(condition.field);
     const ids = namedBy(condition);
-
     return filter === undefined || ids === null ? [] : [[filter, ids] as const];
   });
-
   const search = Object.fromEntries(said);
-
   return Object.keys(search).length === conditions.length ? search : null;
 };
 

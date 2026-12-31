@@ -29,7 +29,6 @@ export const CustomBody = Html.component({
   update: { ClickedRetry: ($) => $.run(RefreshBook.make()) },
   view: (h) => {
     const { settings, target } = h.props;
-
     return WidgetResult(h, {
       result: h.queries.report,
       target,

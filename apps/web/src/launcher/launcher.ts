@@ -57,15 +57,12 @@ export const withRecent = (recent: readonly string[], id: string): readonly stri
 
 const score = ({ keywords = "", label }: LauncherAction, query: string) => {
   const name = label.toLowerCase();
-
   if (name.startsWith(query)) {
     return 3;
   }
-
   if (name.split(/\s+/u).some((word) => word.startsWith(query))) {
     return 2;
   }
-
   return name.includes(query) || keywords.toLowerCase().includes(query) ? 1 : 0;
 };
 
@@ -76,7 +73,6 @@ export const search = (
   actions
     .flatMap((action) => {
       const points = score(action, query);
-
       return points === 0 ? [] : [{ action, points }];
     })
     .toSorted((a, b) => b.points - a.points)
@@ -98,24 +94,17 @@ const searchable = ({ actions, pages }: Pick<LauncherView, "actions" | "pages">)
 export const sectionsOf = (view: LauncherView): readonly LauncherSection[] => {
   const opened = view.page === null ? null : view.pages[view.page];
   const query = view.query.trim().toLowerCase();
-
   if (query !== "") {
     const items = search(opened?.actions ?? searchable(view), query);
-
     return items.length === 0 ? [] : [{ title: opened?.title ?? "Results", items }];
   }
-
   if (opened !== null) {
     return [{ title: opened.title, items: opened.actions }];
   }
-
   const everything = searchable(view);
-
   const recents = view.recent.flatMap((id) => everything.find((action) => action.id === id) ?? []);
-
   const groups = [...Map.groupBy(view.actions, ({ group }) => group)].map(
     ([title, items]): LauncherSection => ({ title, items }),
   );
-
   return recents.length === 0 ? groups : [{ title: RECENT, items: recents }, ...groups];
 };

@@ -18,13 +18,10 @@ export const treeRows = (
   const levels = categoryLevels(group.categories);
   const parents = new Set(visible.map(({ parentId }) => parentId));
   const skipped = new Set<string>();
-
   return visible.flatMap((category) => {
     const { id, parentId } = category;
-
     if (parentId !== null && (skipped.has(parentId) || collapsed.includes(parentId))) {
       skipped.add(id);
-
       return [];
     }
 

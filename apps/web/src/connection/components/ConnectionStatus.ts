@@ -19,7 +19,6 @@ export const ConnectionStatus = Html.component({
   update: ($) => $.send(Connection, ConnectionMessage.RequestedRetry()),
   view: (h) => {
     const { status } = h.reads.connection;
-
     return Tooltip(h, {
       key: "status",
       text: STATUS_LABELS[status],

@@ -24,7 +24,6 @@ export const AgeOfMoneyGraph = <M>(h: Html.H<M>, options: AgeOfMoneyGraphOptions
   const { busy, class: className, compact = false, report } = options;
   const { points } = report;
   const ages = points.map(({ ageOfMoney }) => ageOfMoney);
-
   if (points.length === 0) {
     return h.div
       .class(
@@ -66,7 +65,6 @@ export const AgeOfMoneyGraph = <M>(h: Html.H<M>, options: AgeOfMoneyGraphOptions
           ],
       tooltip: (index) => {
         const point = points[index];
-
         return point === undefined
           ? null
           : h.div

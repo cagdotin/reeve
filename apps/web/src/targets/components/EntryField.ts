@@ -26,7 +26,6 @@ export const EntryField = Html.component({
     value === "" && $.props.kind !== "name" ? $.model : $.emit(EntryFieldEvents.Changed({ value })),
   view: (h) => {
     const { hint, kind, label, placeholder, value } = h.props;
-
     return LabeledField(
       h,
       label,

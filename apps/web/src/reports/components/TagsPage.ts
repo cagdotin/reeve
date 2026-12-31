@@ -86,7 +86,6 @@ export const TagsPageNoDeps = Html.component({
   view: (h, { chosen, editing, query, tag: edited }) => {
     const { tags } = h.queries;
     const waiting = !isLoaded(tags);
-
     const row = (tag: Tag) =>
       h.div
         .key(tag.id)
@@ -159,7 +158,6 @@ export const TagsPageNoDeps = Html.component({
           ),
         QueryBody(h, tags, (all) => {
           const shown = matchingTags(all, query);
-
           return shown.length === 0
             ? TableEmpty(
                 h,

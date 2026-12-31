@@ -15,23 +15,18 @@ const PHONE = { width: 390, height: 844 };
 
 const seed = async (run: App["run"]) => {
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
-
   const savings = await run("create_account", {
     name: "Savings",
     balance: 50_000,
     onBudget: false,
   });
-
   const date = today();
   await run("create_transaction", { account: checking.id, date, amount: -1000, payee: "Grocer" });
   await run("create_transaction", { account: savings.id, date, amount: -2000, payee: "Broker" });
-
   const schedule = (name: string, account: string) =>
     run("create_schedule", { name, account, amount: -500, amountOp: "is", date });
-
   await schedule("Rent", checking.id);
   await schedule("Fund fee", savings.id);
-
   const everywhere = (notes: string, value: string) =>
     run("create_rule", {
       conditions: [{ field: "imported_payee", op: "is", value }],
@@ -50,7 +45,6 @@ const seed = async (run: App["run"]) => {
     recategorize: false,
   });
   await everywhere("never here", "Nobody");
-
   return { checking, savings };
 };
 
@@ -74,7 +68,6 @@ test("Accounts lands on all transactions and the old address follows", async ({ 
   await expectVisible(page.getByRole("button", { name: "Accounts shown: All accounts" }));
   await expectVisible(page.getByRole("button", { name: "Grocer", exact: true }));
   await expectVisible(page.getByRole("button", { name: "Broker", exact: true }));
-
   await page.goto(`${app.url}/accounts`);
   await page.waitForURL(`${app.url}/accounts/all`);
 });
@@ -96,19 +89,16 @@ test("the scope narrows all four tabs, stays set across them and survives a relo
   await expectVisible(page.getByRole("button", { name: "Grocer", exact: true }));
   await expectHidden(page.getByRole("button", { name: "Broker", exact: true }));
   const label = page.getByRole("button", { name: "Accounts shown: Checking" });
-
   await tab(page, "Schedules").click();
   await page.waitForURL(`${app.url}/schedules?account=${checking.id}`);
   await expectVisible(label);
   await expectVisible(page.getByText("Rent").first());
   await expectCount(page.getByText("Fund fee"), 0);
-
   await tab(page, "Payees").click();
   await page.waitForURL(`${app.url}/payees?account=${checking.id}`);
   await expectVisible(label);
   await expectVisible(page.getByText("Grocer").first());
   await expectCount(page.getByText("Broker"), 0);
-
   await tab(page, "Rules").click();
   await page.waitForURL(`${app.url}/rules?account=${checking.id}`);
   await expectVisible(label);
@@ -118,18 +108,15 @@ test("the scope narrows all four tabs, stays set across them and survives a relo
   await page.getByRole("button", { name: "Show them" }).click();
   await expectVisible(page.getByText("never here").first());
   await expectVisible(page.getByLabel("Applies to every account").first());
-
   await page.reload();
   await expectVisible(label);
   await expectEventually(() => new URL(page.url()).searchParams.get("account"), checking.id);
   await expectCount(page.getByText("savings rule"), 0);
-
   await choose(page, "All off-budget accounts");
   await expectVisible(
     page.getByRole("button", { name: "Accounts shown: All off-budget accounts" }),
   );
   await expectVisible(page.getByText("savings rule").first());
-
   await tab(page, "Transactions").click();
   await page.waitForURL(`${app.url}/accounts/offbudget`);
   await expectVisible(page.getByRole("button", { name: "Broker", exact: true }));
@@ -147,7 +134,6 @@ for (const [tabName, box, before, after, term] of [
   }) => {
     const { page, run } = app;
     const { checking, savings } = await seed(run);
-
     if (tabName === "Transactions") {
       await inOrder(
         countUpTo(12).flatMap((index) => [
@@ -159,7 +145,6 @@ for (const [tabName, box, before, after, term] of [
         },
       );
     }
-
     await page.setViewportSize({ width: 1440, height: 500 });
     await page.goto(`${app.url}/accounts/${checking.id}`);
     await tab(page, tabName).click();
@@ -168,7 +153,6 @@ for (const [tabName, box, before, after, term] of [
     await search.fill(term);
     const row = (text: string) => page.getByRole("main").getByText(text).first();
     await expectVisible(row(before));
-
     await page.evaluate(() => {
       let spinners = 0;
       document.body.setAttribute("data-e2e-spinners", "0");
@@ -179,22 +163,18 @@ for (const [tabName, box, before, after, term] of [
         }
       }).observe(document.body, { childList: true, subtree: true });
     });
-
     await search.evaluate(mark);
     await trigger.evaluate(mark);
     const scroller = page.locator('[data-slot="scroll-area-viewport"]:has([data-slot="page"])');
     await scroller.evaluate((node) => {
       node.scrollTop = 60;
     });
-
     const place = async () =>
       Math.round(
         (await search.evaluate((element) => element.getBoundingClientRect().top)) -
           (await scroller.evaluate((node) => node.getBoundingClientRect().top)),
       );
-
     const placed = await place();
-
     await page.route("**/api/**", async (route) => {
       await slowResponse();
       await route.continue();
@@ -203,7 +183,6 @@ for (const [tabName, box, before, after, term] of [
     await expectVisible(row(before));
     await expectVisible(row(after));
     await expectCount(page.getByRole("main").getByText(before), 0);
-
     await expectEventually(() => search.evaluate(kept), true);
     await expectEventually(() => trigger.evaluate(kept), true);
     await expectEventually(() => search.inputValue(), term);
@@ -253,18 +232,14 @@ for (const [device, viewport] of [
     await run("create_account", { name: "Checking", balance: 100_000 });
     await page.setViewportSize(viewport);
     await page.goto(`${app.url}/budget`);
-
     const accounts = page
       .getByRole("navigation", { name: "Pages" })
       .getByRole("link", { name: "Accounts", exact: true });
-
     await expectVisible(accounts);
     await slowly(page, "**/assets/**");
-
     await accounts.click();
     await page.getByRole("button", { name: /^Accounts shown: /u }).click();
     await expectVisible(page.getByRole("button", { name: "Add transaction" }));
-
     await page.getByRole("menuitemradio", { name: /^Checking/u }).click();
     await expectVisible(page.getByRole("button", { name: "Accounts shown: Checking" }));
   });
@@ -275,13 +250,11 @@ for (const [device, viewport] of [
     await page.setViewportSize(viewport);
     await slowly(page, "**/api/**");
     await page.goto(`${app.url}/schedules`);
-
     await page.getByRole("button", { name: /^Accounts shown: /u }).click();
     await expectEventually(
       () => page.getByRole("button", { name: "New schedule" }).isEnabled(),
       true,
     );
-
     await page.getByRole("menuitemradio", { name: /^Checking/u }).click();
     await expectVisible(page.getByRole("button", { name: "Accounts shown: Checking" }));
   });
@@ -304,7 +277,6 @@ test("on a phone the scope is one menu away, with the book, the connection and A
   await page.waitForURL(`${app.url}/accounts/${checking.id}`);
   await tab(page, "Schedules").click();
   await page.waitForURL(`${app.url}/schedules?account=${checking.id}`);
-
   await page.getByRole("button", { name: /^Accounts shown: /u }).click();
   await expectVisible(page.getByRole("menuitem", { name: "Add account…" }));
   await page.getByRole("menuitem", { name: "Bank connections" }).click();

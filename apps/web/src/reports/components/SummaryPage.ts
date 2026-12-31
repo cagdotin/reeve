@@ -73,7 +73,6 @@ const divisor = (h: Html.H<Message>, content: SummaryContent) =>
 
 const result = <M>(h: Html.H<M>, book: Book, data: SummaryData, { type }: SummaryContent) => {
   const percentage = type === "percentage";
-
   return Stack(h).children(
     h.div
       .class("grid min-h-64 place-items-center rounded-xl border bg-card p-8")
@@ -127,7 +126,6 @@ export const SummaryReport = Html.component({
       query: SummaryQuery,
       args: ({ props, reads }) => {
         const { scope, settings } = explorationOf(summarySpec, props);
-
         return writeTo(reads.book, { ...summaryInput(settings), scope });
       },
     },
@@ -141,7 +139,6 @@ export const SummaryReport = Html.component({
     const exploration = explorationOf(summarySpec, h.props);
     const { scope, settings, unnamed } = exploration;
     const content: SummaryContent = settings.content ?? { type: "sum" };
-
     return ReportShell(h, {
       props: shellProps(h.props, exploration, {
         version: 1,
@@ -166,7 +163,6 @@ export const SummaryReport = Html.component({
               onEmit: {
                 Picked: ({ value }) => {
                   const picked = CONTENTS.find((each) => each.value === value);
-
                   return picked === undefined
                     ? undefined
                     : changed({ content: { ...content, type: picked.value } });

@@ -32,7 +32,6 @@ export const NameDialog = Html.component({
     UpdatedName: ($, { name }) => $.evolve({ name }),
     Submitted: ($) => {
       const name = $.model.name.trim();
-
       return name === "" ? $.model : $.emit(NameDialogEvents.Saved({ name }));
     },
     Closed: ($) => $.emit(NameDialogEvents.Closed()),

@@ -25,7 +25,6 @@ const setCategory: SetAction = { op: "set", field: "category", value: "food" };
 describe("the editor's draft", () => {
   it("opens with an empty condition and action, and says when something changed", () => {
     const opened = openedRule({});
-
     expect(fieldsOf(opened)).toEqual({
       stage: "default",
       conditionsOp: "and",
@@ -39,7 +38,6 @@ describe("the editor's draft", () => {
 
   it("opens a saved rule unchanged", () => {
     const rule = ruleActivity("a");
-
     expect(isEdited(openedRule(rule), rule)).toBe(false);
   });
 });
@@ -50,7 +48,6 @@ describe("changing a condition", () => {
     [RuleField, RuleField, RuleOp],
     ([from, to, op]) => {
       const next = withField({ field: from, op, value: "x" }, to);
-
       expect(opsFor(to)).toContain(next.op);
       expect(next.field).toBe(to);
     },
@@ -80,7 +77,6 @@ describe("changing a condition", () => {
     );
     expect(unfilledCondition([{ field: "payee", op: "is", value: "a" }])).toBeNull();
   });
-
   it("reads several texts from commas", () => {
     expect(listedTexts(" one, ,two,")).toEqual(["one", "two"]);
   });
@@ -95,7 +91,6 @@ describe("changing an action", () => {
   it("is a value, a template or a formula, one at a time", () => {
     const template = withMode(setCategory, "template");
     const formula = withMode({ ...template, template: "{{notes}}" }, "formula");
-
     expect([modeOf(setCategory), modeOf(template), modeOf(formula)]).toEqual([
       "value",
       "template",
@@ -110,7 +105,6 @@ describe("changing an action", () => {
 describe("what saving does", () => {
   it("recategorizes only for a category the rule did not have", () => {
     const rule = ruleActivity("a");
-
     expect(newCategory({}, [setCategory])).toBe("food");
     expect(newCategory(rule, [setCategory])).toBeNull();
     expect(newCategory(rule, [{ ...setCategory, value: "bills" }])).toBe("bills");

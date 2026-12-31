@@ -5,7 +5,6 @@ import { KIT_GROUPS, sharperFile } from "./kit.ts";
 describe("the brand kit", () => {
   it("lists every brand file in exactly one group, so a new file shows up", () => {
     const listed = KIT_GROUPS.flatMap(({ files }) => files);
-
     expect(KIT_FILES.length).toBeGreaterThan(0);
     expect(listed.toSorted()).toEqual(KIT_FILES.toSorted());
   });

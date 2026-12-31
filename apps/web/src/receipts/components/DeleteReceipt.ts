@@ -44,7 +44,6 @@ export const DeleteReceiptDialog = Html.component({
   },
   view: (h) => {
     const { target } = h.props;
-
     return Dialog(h, {
       key: "delete-receipt",
       open: true,

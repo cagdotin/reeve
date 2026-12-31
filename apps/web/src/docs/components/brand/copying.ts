@@ -15,7 +15,6 @@ export const CopyButton = <M>(
   label: string,
 ) => {
   const isCopied = copied === text;
-
   return Button(h, { variant: "ghost" })
     .on("click", onCopy(text))
     .children(Icon(h, isCopied ? Check : Copy), isCopied ? "Copied" : label);

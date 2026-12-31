@@ -26,20 +26,16 @@ const rowsToImport = (
     if (hasFile(input)) {
       invalid("Give rows or a file, not both");
     }
-
     return input.rows.map((row, index) => ({ ...row, index }));
   }
-
   const { rows, errors } = prepareFile(book, input);
   const [error] = errors;
-
   return error === undefined ? rows : invalid(error.message);
 };
 
 export const importHandlers = {
   preview_import: (book, input) => {
     const prepared = prepareFile(book, input);
-
     const outcomes =
       input.account === undefined
         ? undefined
@@ -55,7 +51,6 @@ export const importHandlers = {
       ...prepared,
       rows: prepared.rows.map((row) => {
         const outcome = outcomes?.get(row.index);
-
         return {
           ...row,
           status: outcome?.status ?? null,
@@ -97,7 +92,6 @@ export const importHandlers = {
         catch: storage("Could not restore the backup"),
       }).pipe(Effect.tapError(() => Effect.ignore(books.remove(book.id))));
       yield* books.changed(book.id);
-
       return books.describe(book);
     }).pipe(Effect.ensuring(Effect.sync(backup.cleanup)));
   }),

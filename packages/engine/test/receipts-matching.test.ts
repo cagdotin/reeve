@@ -25,10 +25,8 @@ beforeEach(() =>
     checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     card = (yield* s.call("create_account", { book, name: "Card", type: "liability" })).id;
     const groups = yield* s.call("list_categories", { book });
-
     const named = (name: string) =>
       present(present(groups[0]).categories.find((c) => c.name === name)).id;
-
     food = named("Food");
     general = named("General");
     bills = named("Bills");
@@ -139,14 +137,12 @@ describe("payments", () => {
   it.effect("refuses more than the transaction has free, the wrong direction and transfers", () =>
     Effect.gen(function* refusesMoreThanTheTransactionHas() {
       const tx = yield* spend(500, "2026-10-10");
-
       const deposit = yield* s.call("create_transaction", {
         book,
         account: checking,
         date: "2026-10-10",
         amount: 500,
       });
-
       const { receipt: r } = yield* receipt(1000);
       expect(
         (yield* s.fails("link_receipt_payment", {
@@ -221,7 +217,6 @@ describe("auto-match", () => {
 describe("applying a receipt", () => {
   const budgetSpent = Effect.fnUntraced(function* budgetSpent(category: string) {
     const view = yield* s.call("get_budget", { book, month: "2026-10" });
-
     return present(present(view.months[0]).categories.find((c) => c.id === category)).spent;
   });
 
@@ -230,7 +225,6 @@ describe("applying a receipt", () => {
     () =>
       Effect.gen(function* splitsTheTransactionByBudgetCategory() {
         const tx = yield* spend(2345, "2026-10-11", "Grocer");
-
         const { receipt: r } = yield* receipt(2300, {
           lines: [
             { text: "Apples", lineTotal: 1000, budgetCategoryId: food },
@@ -284,12 +278,10 @@ describe("applying a receipt", () => {
   it.effect("refuses when lines have no budget category, naming them", () =>
     Effect.gen(function* refusesWhenLinesHaveNoBudget() {
       const tx = yield* spend(500, "2026-10-10");
-
       const { receipt: r } = yield* receipt(500, {
         lines: [{ text: "Mystery", lineTotal: 500 }],
         payments: [{ transactionId: tx.id }],
       });
-
       const error = yield* s.fails("apply_receipt_to_transaction", { book, id: r.id });
       expect(error._tag).toBe("InvalidRequest");
       expect(error.message).toContain('"Mystery"');
@@ -306,7 +298,6 @@ describe("applying a receipt", () => {
         payee: "Grocer",
         category: general,
       });
-
       const { receipt: r } = yield* receipt(4000, { payments: [{ transactionId: tx.id }] });
       const result = yield* s.call("apply_receipt_to_transaction", { book, id: r.id });
       expect(result.receipt.status.applied).toBe(true);
@@ -335,17 +326,14 @@ describe("applying a receipt", () => {
         amount: 1500,
         payee: "Grocer",
       });
-
       const { receipt: r } = yield* receipt(-1500, {
         lines: [{ text: "Returned kettle", lineTotal: -1500, budgetCategoryId: general }],
       });
-
       const result = yield* s.call("apply_receipt_to_transaction", {
         book,
         id: r.id,
         transaction: refund.id,
       });
-
       expect(result.receipt.status).toMatchObject({ matched: true, applied: true });
       expect(yield* budgetSpent(general)).toBe(1500);
     }),
@@ -355,12 +343,10 @@ describe("applying a receipt", () => {
     Effect.gen(function* splitsOneTransactionThatPaysTwo() {
       const tx = yield* spend(3000, "2026-10-10");
       yield* receipt(1000, { payments: [{ transactionId: tx.id }] });
-
       const { receipt: two } = yield* receipt(2000, {
         lines: [{ text: "Lamp", lineTotal: 2000, budgetCategoryId: general }],
         payments: [{ transactionId: tx.id }],
       });
-
       const preview = yield* s.call("receipt_split_preview", { book, id: two.id });
       expect(preview.splits.map((split) => [split.category, split.amount])).toEqual([
         ["Food", -1000],

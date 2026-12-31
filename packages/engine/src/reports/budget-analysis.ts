@@ -37,25 +37,20 @@ export const summarizeMonthCategories = (
   let carryoverToNextMonth = 0;
   let overspendingThisMonth = 0;
   let hasBudgetData = false;
-
   for (const category of categories) {
     const row = byId.get(category.id);
     const balance = row?.balance ?? 0;
-
     if ((row?.budgeted ?? 0) !== 0 || (row?.spent ?? 0) !== 0 || balance !== 0) {
       hasBudgetData = true;
     }
-
     budgeted += row?.budgeted ?? 0;
     spent += row?.spent ?? 0;
-
     if (balance > 0 || (balance < 0 && row?.carryover === true)) {
       carryoverToNextMonth += balance;
     } else if (balance < 0) {
       overspendingThisMonth += balance;
     }
   }
-
   return { budgeted, spent, carryoverToNextMonth, overspendingThisMonth, hasBudgetData };
 };
 
@@ -82,14 +77,11 @@ const categoriesOf = (
   const relevant = conditions.filter(
     (condition) => condition.field === "category" || condition.field === "category_group",
   );
-
   if (relevant.length === 0) {
     return [...base];
   }
-
   const sets = relevant.map((condition) => {
     const kept = filterCategoriesByConditions(base, [condition], "and");
-
     return new Set(
       (isSupportedCategoryCondition(condition) ? kept : []).map((category) => category.id),
     );
@@ -107,36 +99,29 @@ export const budgetAnalysisReport = (
   input: BudgetAnalysisInput,
 ): BudgetAnalysisReport => {
   const { latest } = transactionBounds(book);
-
   const range = resolveTimeFrame(
     input.start,
     input.end,
     input.mode ?? "static",
     latest === null ? null : intToDay(latest),
   );
-
   const start = monthOf(range.start);
   const end = monthOf(range.end);
-
   const categories = categoriesOf(
     categoryRows(book).filter((row) => isBaseCategory(row, input.showHiddenCategories ?? false)),
     input.conditions ?? [],
     input.conditionsOp ?? "and",
   );
-
   const computed = computeMonths(book, end);
   const rowsOf = (month: string) => computed.months.get(month)?.categories ?? [];
-
   let runningBalance = summarizeMonthCategories(
     rowsOf(prevMonth(start)),
     categories,
   ).carryoverToNextMonth;
-
   let totalBudgeted = 0;
   let totalSpent = 0;
   let totalOverspendingAdjustment = 0;
   let overspendingFromPrevMonth = 0;
-
   const intervals = monthRange(start, end).map((month) => {
     const totals = summarizeMonthCategories(rowsOf(month), categories);
     const overspendingAdjustment = Math.abs(overspendingFromPrevMonth);
@@ -146,7 +131,6 @@ export const budgetAnalysisReport = (
     totalOverspendingAdjustment += overspendingAdjustment;
     runningBalance = getNextRunningBalance({ ...totals, runningBalance });
     overspendingFromPrevMonth = totals.overspendingThisMonth;
-
     return {
       date: month,
       budgeted: totals.budgeted,

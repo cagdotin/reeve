@@ -59,10 +59,8 @@ export const PaneDock = Html.component({
   update: ($, message) => {
     const room = roomFor($.model.hostWidth);
     const shown = Math.min($.model.width, room);
-
     const resize = (next: number) => {
       const width = clampWidth(next, room);
-
       return $.evolve({ width }).run(
         SavePreference.make({ name: "paneWidth", value: String(width) }),
       );
@@ -87,7 +85,6 @@ export const PaneDock = Html.component({
     const shown = Math.min(model.width, room);
     const covering = open && !docked;
     const dragging = model.drag !== null;
-
     const handle = h.div
       .key("handle")
       .class(
@@ -113,7 +110,6 @@ export const PaneDock = Html.component({
         "keydown",
         ({ key, shift }) => {
           const width = widthAfterKey(key, { shift, width: shown });
-
           return width === undefined ? undefined : PaneDockMessage.PressedHandleKey({ width });
         },
         { preventDefault: true },

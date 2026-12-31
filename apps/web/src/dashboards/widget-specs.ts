@@ -166,11 +166,9 @@ const INHERIT = { accounts: { mode: "inherit" } } as const;
 
 const placementOf = ({ add, kind, report: type }: WidgetSpec): WidgetConfig => {
   const settings = add?.settings ?? {};
-
   if (kind === "text") {
     return { ...PLACEMENT, settings };
   }
-
   return type === undefined
     ? { ...PLACEMENT, scope: INHERIT, settings }
     : { ...PLACEMENT, scope: INHERIT };
@@ -179,7 +177,6 @@ const placementOf = ({ add, kind, report: type }: WidgetSpec): WidgetConfig => {
 export const additionOf = (type: WidgetType) => {
   const spec = WIDGETS[type];
   const placed = { type, config: placementOf(spec), height: spec.add?.height ?? USUAL_HEIGHT };
-
   return spec.report === undefined
     ? placed
     : { ...placed, report: { settings: spec.add?.settings ?? {} } };
@@ -203,11 +200,9 @@ export const widgetTarget = (
   opened?: AccountScope,
 ): WidgetTarget | null => {
   const spec = specOf(widget.type);
-
   if (spec === undefined || widget.availability !== "available") {
     return null;
   }
-
   return spec.report === undefined || widget.reportId === null
     ? (spec.target ?? null)
     : { href: savedReportHref(spec.report, widget.reportId, opened), label: `Open ${name}` };
@@ -229,11 +224,9 @@ export const widgetScopes = (
   if (!isSavedReport(saved) || !followsScope(saved.definition)) {
     return {};
   }
-
   const placement = config !== null && "scope" in config ? config.scope?.accounts : undefined;
   const own = saved.definition.scope.accounts;
   const shown = effectiveScope({ placement, saved: own });
-
   return {
     shown,
     opened: sameScope(shown, own) ? undefined : shown,

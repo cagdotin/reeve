@@ -26,7 +26,6 @@ export const dueWithin = <Row extends { readonly date: string }>(
   { days, limit, today }: Upcoming,
 ): readonly Row[] => {
   const horizon = addDays(today, days);
-
   return rows
     .filter(({ date }) => date <= horizon)
     .toSorted((a, b) => a.date.localeCompare(b.date))

@@ -21,10 +21,8 @@ interface IncomeRowOptions<M> extends PlanOptions<M> {
 const IncomeRow = <M>(h: Html.H<M>, { at, income, onEdit, plan }: IncomeRowOptions<M>) => {
   const { id } = income;
   const label = incomeLabel(income, at);
-
   const edited = (change: (typeof PlanEdit.cases.ChangedIncome.Type)["change"]) =>
     onEdit(PlanEdit.ChangedIncome({ id, change }));
-
   const tax =
     plan.taxModel === "flat"
       ? PercentInput(h, {
@@ -77,7 +75,6 @@ const IncomeRow = <M>(h: Html.H<M>, { at, income, onEdit, plan }: IncomeRowOptio
 
 export const IncomeStreams = <M>(h: Html.H<M>, options: PlanOptions<M>) => {
   const { onEdit, plan } = options;
-
   const columns = [
     { key: "name", label: "Name" },
     { key: "ages", label: "Ages" },

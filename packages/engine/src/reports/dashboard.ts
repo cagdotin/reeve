@@ -36,11 +36,9 @@ type WidgetType = Widget["type"];
 
 const widgetRow = (book: Book, id: string): WidgetRow => {
   const row = book.db.select().from(t.widgets).where(eq(t.widgets.id, id)).get();
-
   if (row === undefined || frozenContent(row.type, row.meta)) {
     return notFound("widget", id);
   }
-
   return row;
 };
 
@@ -57,11 +55,9 @@ const overridesScope = (config: WidgetConfig, host: PageHost | null) =>
 export const toWidget = (book: Book, row: WidgetRow): Widget => {
   let config: WidgetConfig | null = null;
   let availability: Widget["availability"] = "available";
-
   try {
     config = validateConfig(book, row.type, row.config);
     const type = reportTypeOf(row.type);
-
     if (type !== undefined) {
       const stored =
         row.reportId === null
@@ -71,9 +67,7 @@ export const toWidget = (book: Book, row: WidgetRow): Widget => {
               .from(t.customReports)
               .where(eq(t.customReports.id, row.reportId))
               .get();
-
       const definition = stored === undefined ? undefined : readableDefinition(stored.definition);
-
       if (stored === undefined) {
         availability = "missing-reference";
       } else if (definition === undefined || definition.type !== type) {
@@ -128,27 +122,22 @@ const normalPages = (book: Book) =>
 const defaultId = (book: Book) => {
   const pages = normalPages(book);
   const selected = readSettings(book.db).defaultDashboardId;
-
   return pages.some((page) => page.id === selected) ? selected : pages[0]?.id;
 };
 
 const pageRow = (book: Book, id: string) => {
   const row = book.db.select().from(t.dashboardPages).where(eq(t.dashboardPages.id, id)).get();
-
   if (row === undefined) {
     return notFound("dashboard page", id);
   }
-
   if (row.host !== null) {
     return invalid("Operational widget arrangements are not dashboards");
   }
-
   return row;
 };
 
 const pageOf = (book: Book, id: string): DashboardPage => {
   const row = pageRow(book, id);
-
   return {
     id: row.id,
     name: row.name,
@@ -163,11 +152,9 @@ export const listDashboardPages = (book: Book): DashboardPage[] =>
 
 const pageName = (value: string) => {
   const name = value.trim();
-
   if (name === "") {
     invalid("A dashboard needs a name");
   }
-
   return name;
 };
 
@@ -182,34 +169,28 @@ export const createDashboardPage = (book: Book, name: string): DashboardPage => 
       sortOrder: Math.max(-1, ...pages.map((p) => p.sortOrder)) + 1,
     })
     .run();
-
   return pageOf(book, id);
 };
 
 export const renameDashboardPage = (book: Book, id: string, value: string): DashboardPage => {
   const page = pageRow(book, id);
   const name = pageName(value);
-
   if (page.name !== name) {
     book.db.update(t.dashboardPages).set({ name }).where(eq(t.dashboardPages.id, id)).run();
   }
-
   return pageOf(book, id);
 };
 
 export const setDefaultDashboard = (book: Book, id: string): DashboardPage => {
   pageRow(book, id);
-
   if (readSettings(book.db).defaultDashboardId !== id) {
     writeSettings(book.db, { defaultDashboardId: id });
   }
-
   return pageOf(book, id);
 };
 
 export const reorderDashboardPages = (book: Book, ids: readonly string[]) => {
   const pages = normalPages(book);
-
   if (
     new Set(ids).size !== ids.length ||
     !same([...ids].toSorted(), pages.map((p) => p.id).toSorted())
@@ -222,25 +203,20 @@ export const reorderDashboardPages = (book: Book, ids: readonly string[]) => {
       book.db.update(t.dashboardPages).set({ sortOrder }).where(eq(t.dashboardPages.id, id)).run();
     }
   }
-
   return listDashboardPages(book);
 };
 
 export const deleteDashboardPage = (book: Book, id: string) => {
   pageRow(book, id);
   const remaining = normalPages(book).filter((p) => p.id !== id);
-
   if (remaining.length === 0) {
     invalid("Cannot delete the last dashboard page");
   }
-
   book.db.delete(t.widgets).where(eq(t.widgets.pageId, id)).run();
   book.db.delete(t.dashboardPages).where(eq(t.dashboardPages.id, id)).run();
-
   if (readSettings(book.db).defaultDashboardId === id) {
     writeSettings(book.db, { defaultDashboardId: defined(remaining[0]).id });
   }
-
   return { deleted: id };
 };
 
@@ -287,38 +263,30 @@ export const uniqueReportName = (book: Book, base: string) => {
       .all()
       .map((r) => r.name.trim()),
   );
-
   let name = base.trim() || "Report";
-
   for (let n = 2; names.has(name); n += 1) {
     name = `${base.trim() || "Report"} (${n})`;
   }
-
   return name;
 };
 
 export const resetDashboardPage = (book: Book, id: string): DashboardPage => {
   pageRow(book, id);
-
   const visible = book.db
     .select()
     .from(t.widgets)
     .where(eq(t.widgets.pageId, id))
     .all()
     .filter((row) => !frozenContent(row.type, row.meta));
-
   for (const row of visible) {
     book.db.delete(t.widgets).where(eq(t.widgets.id, row.id)).run();
   }
-
   seedTodayWidgets(book, id);
-
   return pageOf(book, id);
 };
 
 const checkLayout = (layout: Pick<Widget, "x" | "y" | "width" | "height">) => {
   const { x, y, width, height } = layout;
-
   if (
     ![x, y, width, height].every(Number.isInteger) ||
     x < 0 ||
@@ -336,11 +304,9 @@ const checkLayout = (layout: Pick<Widget, "x" | "y" | "width" | "height">) => {
 
 const freePlace = (rows: readonly WidgetRow[], width: number) => {
   const last = rows.at(-1);
-
   if (last === undefined) {
     return { x: 0, y: 0 };
   }
-
   return last.x + last.width + width > 12
     ? { x: 0, y: Math.max(0, ...rows.map((row) => row.y + row.height)) }
     : { x: last.x + last.width, y: last.y };
@@ -353,18 +319,15 @@ const nextLayout = (
 ) => {
   const width = input.width ?? 4;
   const height = input.height ?? 2;
-
   const rows = book.db
     .select()
     .from(t.widgets)
     .where(eq(t.widgets.pageId, pageId))
     .orderBy(asc(t.widgets.y), asc(t.widgets.x), asc(t.widgets.id))
     .all();
-
   const free = freePlace(rows, width);
   const layout = { x: input.x ?? free.x, y: input.y ?? free.y, width, height };
   checkLayout(layout);
-
   return layout;
 };
 
@@ -377,11 +340,9 @@ const checkedLink = (
 ) => {
   const parsed = validateConfig(book, type, config);
   const expected = reportTypeOf(type);
-
   if (host !== null && (expected === undefined || !SCOPED_REPORTS.has(expected))) {
     invalid(`This widget does not follow accounts, so it cannot sit on ${HOST_NAMES[host]}`);
   }
-
   if (expected === undefined) {
     if (reportId !== undefined) {
       invalid("Local widgets cannot reference a report");
@@ -390,18 +351,14 @@ const checkedLink = (
     if (reportId === undefined) {
       return invalid("A report widget requires a saved report id");
     }
-
     const report = savedReportOf(book, reportId);
-
     if (report.definition.type !== expected) {
       invalid("Widget and saved report types do not match");
     }
-
     if (overridesScope(parsed, host) && !followsScope(report.definition)) {
       invalid("This report is budget-wide and cannot follow an account scope");
     }
   }
-
   return { reportId: reportId ?? null, config: parsed };
 };
 
@@ -419,11 +376,9 @@ const draftOf = (type: ReportType, settings: DraftSettings): DraftDefinition => 
 
 const newReport = (book: Book, type: WidgetType, report: ReportDraft) => {
   const reportType = reportTypeOf(type);
-
   if (reportType === undefined) {
     return invalid("Only report widgets can create a saved report");
   }
-
   return createSavedReport(book, {
     name: uniqueReportName(book, report.name ?? reportLabels[reportType]),
     definition: parseDefinition(draftOf(reportType, report.settings ?? {})),
@@ -446,9 +401,7 @@ const insertWidget = (
   if (input.report !== undefined && input.reportId !== undefined) {
     invalid("Supply reportId or report, not both");
   }
-
   const config = input.config ?? defaultConfig();
-
   const active = checkedLink(
     book,
     input.type,
@@ -459,13 +412,11 @@ const insertWidget = (
     config,
     page.host,
   );
-
   const id = newId();
   book.db
     .insert(t.widgets)
     .values({ id, pageId: page.id, type: input.type, ...layout, ...active })
     .run();
-
   return id;
 };
 
@@ -475,7 +426,6 @@ export const addWidget = (
 ): Widget => {
   pageRow(book, input.pageId);
   const layout = nextLayout(book, input.pageId, input);
-
   return toWidget(
     book,
     widgetRow(book, insertWidget(book, { id: input.pageId, host: null }, layout, input)),
@@ -494,7 +444,6 @@ export interface WidgetChange {
 export const updateWidget = (book: Book, change: WidgetChange): Widget => {
   const row = widgetRow(book, change.id);
   const host = hostOf(book, row.pageId);
-
   if (
     host !== null &&
     [change.x, change.y, change.width, change.height].some((v) => v !== undefined)
@@ -508,15 +457,12 @@ export const updateWidget = (book: Book, change: WidgetChange): Widget => {
     width: change.width ?? row.width,
     height: change.height ?? row.height,
   };
-
   checkLayout(layout);
   let active = { reportId: row.reportId, config: row.config };
-
   if (change.config !== undefined) {
     if (toWidget(book, row).availability !== "available") {
       invalid("Use repair_widget to configure an unavailable widget");
     }
-
     active = checkedLink(book, row.type, row.reportId ?? undefined, change.config, host);
   }
 
@@ -530,7 +476,6 @@ export const updateWidget = (book: Book, change: WidgetChange): Widget => {
       .where(eq(t.widgets.id, row.id))
       .run();
   }
-
   return toWidget(book, widgetRow(book, row.id));
 };
 
@@ -538,28 +483,22 @@ export const updateWidgets = (book: Book, changes: readonly WidgetChange[]) => {
   if (new Set(changes.map((c) => c.id)).size !== changes.length) {
     invalid("Widget ids must be distinct");
   }
-
   const pages = new Set(changes.map((c) => widgetRow(book, c.id).pageId));
-
   if (pages.size > 1) {
     invalid("A layout batch must belong to one dashboard");
   }
-
   for (const page of pages) {
     pageRow(book, page);
   }
-
   return changes.map((change) => updateWidget(book, change));
 };
 
 export const removeWidget = (book: Book, id: string) => {
   const row = widgetRow(book, id);
   book.db.delete(t.widgets).where(eq(t.widgets.id, id)).run();
-
   if (hostOf(book, row.pageId) !== null) {
     stack(book, row.pageId);
   }
-
   return { deleted: id };
 };
 
@@ -572,21 +511,18 @@ export const copyWidget = (book: Book, id: string, pageId: string): Widget => {
     .insert(t.widgets)
     .values({ ...row, id: copyId, pageId, ...layout })
     .run();
-
   return toWidget(book, widgetRow(book, copyId));
 };
 
 export const duplicateDashboardPage = (book: Book, id: string, name: string) => {
   pageRow(book, id);
   const page = createDashboardPage(book, name);
-
   for (const row of book.db.select().from(t.widgets).where(eq(t.widgets.pageId, id)).all()) {
     book.db
       .insert(t.widgets)
       .values({ ...row, id: newId(), pageId: page.id })
       .run();
   }
-
   return pageOf(book, page.id);
 };
 
@@ -595,11 +531,9 @@ export const repairWidget = (
   input: { id: string; type: WidgetType; reportId?: string; config: WidgetConfig },
 ) => {
   const row = widgetRow(book, input.id);
-
   if (toWidget(book, row).availability === "available") {
     invalid("Only unavailable widgets can be repaired");
   }
-
   const active = checkedLink(
     book,
     input.type,
@@ -613,7 +547,6 @@ export const repairWidget = (
     .set({ type: input.type, ...active })
     .where(eq(t.widgets.id, row.id))
     .run();
-
   return toWidget(book, widgetRow(book, row.id));
 };
 
@@ -646,13 +579,11 @@ const stack = (book: Book, pageId: string, order = stackOf(book, pageId)) => {
 
 export const pageWidgets = (book: Book, host: PageHost): PageWidgets => {
   const row = hostRow(book, host);
-
   return { host, widgets: row === undefined ? [] : widgetsOf(book, row.id) };
 };
 
 export const addPageWidget = (book: Book, input: NewWidget & { host: PageHost }): Widget => {
   let page = hostRow(book, input.host);
-
   if (page === undefined) {
     const id = newId();
     book.db
@@ -661,52 +592,40 @@ export const addPageWidget = (book: Book, input: NewWidget & { host: PageHost })
       .run();
     page = defined(hostRow(book, input.host));
   }
-
   const rows = stackOf(book, page.id);
-
   if (rows.length >= PAGE_WIDGET_LIMIT) {
     invalid(`${HOST_NAMES[input.host]} holds at most ${PAGE_WIDGET_LIMIT} widgets`);
   }
-
   const id = insertWidget(
     book,
     page,
     { x: 0, y: (rows.at(-1)?.y ?? -1) + 1, width: 12, height: 1 },
     input,
   );
-
   stack(book, page.id);
-
   return toWidget(book, widgetRow(book, id));
 };
 
 export const movePageWidget = (book: Book, id: string, index: number): PageWidgets => {
   const row = widgetRow(book, id);
   const host = hostOf(book, row.pageId);
-
   if (host === null) {
     return invalid("Arrange a dashboard's widgets with update_widgets");
   }
-
   const order = stackOf(book, row.pageId).filter((each) => each.id !== id);
-
   if (!Number.isInteger(index) || index < 0 || index > order.length) {
     invalid(`Choose a position from 0 to ${order.length}`);
   }
-
   order.splice(index, 0, row);
   stack(book, row.pageId, order);
-
   return pageWidgets(book, host);
 };
 
 export const customReportOf = (book: Book, id: string): CustomReport => {
   const report = savedReportOf(book, id);
-
   if (report.definition.type !== "custom") {
     return invalid("This saved report is not a custom report");
   }
-
   return {
     ...DEFAULT_DEFINITION(),
     ...report.definition.settings,
@@ -725,12 +644,10 @@ export const createCustomReport = (
   input: { name: string } & Partial<Definition>,
 ): CustomReport => {
   const { name, ...settings } = input;
-
   const report = createSavedReport(book, {
     name,
     definition: parseDefinition(draftOf("custom", settings)),
   });
-
   return customReportOf(book, report.id);
 };
 
@@ -742,7 +659,6 @@ export const updateCustomReport = (
   const { id: _id, name: _name, ...settings } = customReportOf(book, id);
   const change = { id, settings: { ...settings, ...fields } };
   updateSavedReport(book, name === undefined ? change : { ...change, name });
-
   return customReportOf(book, id);
 };
 
@@ -752,10 +668,8 @@ export const deleteCustomReport = (
   expectedPlacementIds?: readonly string[],
 ) => {
   customReportOf(book, id);
-
   if (expectedPlacementIds === undefined && savedReportUsage(book, id).placements.length > 0) {
     invalid("Review report usage and supply expectedPlacementIds before deleting");
   }
-
   return deleteSavedReport(book, { id, expectedPlacementIds: expectedPlacementIds ?? [] });
 };

@@ -18,40 +18,32 @@ const day = firstDay(month);
 
 const setup = Effect.fnUntraced(function* setup(budgetType: "envelope" | "tracking" = "envelope") {
   const { id: book } = yield* s.call("create_book", { name: "Test" });
-
   if (budgetType === "tracking") {
     yield* s.call("update_book", { book, budgetType });
   }
-
   const groups = yield* s.call("list_categories", { book });
   const income = groups.find((g) => g.isIncome);
   const [usual] = groups;
   const health = yield* s.call("create_category_group", { book, name: "Health" });
-
   const create = (name: string, more: Partial<BookInput<"create_category">>) =>
     s.call("create_category", { book, name, ...more });
-
   const medical = yield* create("Medical", { groupId: health.id });
   const fitness = yield* create("Fitness", { groupId: health.id });
   const psychiatrist = yield* create("Psychiatrist", { parent: medical.id });
   const dentist = yield* create("Dentist", { parent: medical.id });
   const ortho = yield* create("Orthodontics", { parent: dentist.id });
-
   const checking = yield* s.call("create_account", {
     book,
     name: "Checking",
     balance: 100_000,
     date: day,
   });
-
   const list = Effect.fnUntraced(function* list() {
     return (yield* s.call("list_categories", { book })).find((g) => g.id === health.id);
   });
-
   const names = Effect.fnUntraced(function* names() {
     return present(yield* list()).categories.map((c) => c.name);
   });
-
   return {
     book,
     income,
@@ -89,14 +81,12 @@ describe("nested categories", () => {
   it.effect("keeps a subcategory in its parent's group", () =>
     Effect.gen(function* keepsASubcategoryInItsParent() {
       const { book, usual, medical } = yield* setup();
-
       const error = yield* s.fails("create_category", {
         book,
         name: "X",
         parent: medical.id,
         groupId: present(usual).id,
       });
-
       expect(message(error)).toContain("parent's group");
     }),
   );
@@ -108,7 +98,6 @@ describe("nested categories", () => {
       expect(message(error)).toContain("at most 3 levels");
       yield* s.call("update_book", { book, categoryDepth: 4 });
       yield* s.call("create_category", { book, name: "Braces", parent: ortho.id });
-
       const move = yield* s.fails("move_category", {
         book,
         id: medical.id,
@@ -170,11 +159,9 @@ describe("nested categories", () => {
           yield* s.fails("move_category", { book, id: present(salary).id, parent: medical.id }),
         ),
       ).toContain("parent's kind");
-
       const opening = (yield* s.call("list_ledger_accounts", { book })).find(
         (a) => a.system === "uncategorized" || a.system === "opening",
       );
-
       expect(
         message(
           yield* s.fails("create_category", { book, name: "X", parent: present(opening).id }),
@@ -188,15 +175,12 @@ describe("nested categories", () => {
       const { book, usual, dentist, names } = yield* setup();
       yield* s.call("move_category", { book, id: dentist.id, groupId: present(usual).id });
       expect(yield* names()).toEqual(["Medical", "Psychiatrist", "Fitness"]);
-
       const usualNow = (yield* s.call("list_categories", { book })).find(
         (g) => g.id === present(usual).id,
       );
-
       const moved = present(usualNow).categories.filter((c) =>
         ["Dentist", "Orthodontics"].includes(c.name),
       );
-
       expect(moved.map((c) => [c.name, c.groupId])).toEqual([
         ["Dentist", present(usual).id],
         ["Orthodontics", present(usual).id],
@@ -271,10 +255,8 @@ describe("nested categories", () => {
       Effect.gen(function* rollsUpTotalsInGetBudget() {
         const { book, health, medical, dentist, ortho, fitness, checking } =
           yield* setup(budgetType);
-
         const budget = (category: string, amount: number) =>
           s.call("set_budget", { book, month, category, amount });
-
         yield* budget(medical.id, 1000);
         yield* budget(dentist.id, 2000);
         yield* budget(ortho.id, 4000);
@@ -319,13 +301,11 @@ describe("move_category_group", () => {
     Effect.gen(function* movesAGroupUpAndDown() {
       const { id: book } = yield* s.call("create_book", { name: "Test" });
       const [usual, savings] = yield* s.call("list_categories", { book });
-
       const names = Effect.fnUntraced(function* names(before: string | null) {
         return (yield* s.call("move_category_group", { book, id: present(usual).id, before })).map(
           (g) => g.name,
         );
       });
-
       expect(yield* names(null)).toEqual(["Investments and Savings", "Usual Expenses", "Income"]);
       expect(yield* names(present(savings).id)).toEqual([
         "Usual Expenses",
@@ -343,32 +323,24 @@ describe("a category's description", () => {
       const groups = yield* s.call("list_categories", { book });
       const [group] = groups;
       expect(present(present(group).categories[0]).description).toBeNull();
-
       const bike = yield* s.call("create_category", {
         book,
         name: "Bike",
         groupId: present(group).id,
         description: "  Repairs and parts  ",
       });
-
       expect(bike.description).toBe("Repairs and parts");
-
       const changed = yield* s.call("update_category", {
         book,
         id: bike.id,
         description: "Only repairs",
       });
-
       expect(changed.description).toBe("Only repairs");
-
       yield* s.call("undo", { book });
-
       const restored = (yield* s.call("list_categories", { book }))
         .flatMap((each) => each.categories)
         .find((each) => each.id === bike.id);
-
       expect(present(restored).description).toBe("Repairs and parts");
-
       const cleared = yield* s.call("update_category", { book, id: bike.id, description: "   " });
       expect(cleared.description).toBeNull();
     }),
@@ -380,29 +352,23 @@ describe("a group's description", () => {
     Effect.gen(function* startsEmptyIsSetOnCreate() {
       const { id: book } = yield* s.call("create_book", { name: "Group descriptions" });
       expect(present((yield* s.call("list_categories", { book }))[0]).description).toBeNull();
-
       const group = yield* s.call("create_category_group", {
         book,
         name: "Home",
         description: " Keeping the house running ",
       });
-
       expect(group.description).toBe("Keeping the house running");
-
       const changed = yield* s.call("update_category_group", {
         book,
         id: group.id,
         description: "The house",
       });
-
       expect(changed.description).toBe("The house");
-
       const cleared = yield* s.call("update_category_group", {
         book,
         id: group.id,
         description: "",
       });
-
       expect(cleared.description).toBeNull();
     }),
   );

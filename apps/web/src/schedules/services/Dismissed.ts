@@ -6,7 +6,6 @@ const decodeKeys = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array
 
 const inStorage = <A>(book: string, use: (storage: Storage, key: string) => A) => {
   const key = bookPreferenceKey("dismissedSchedules", book);
-
   return Effect.try({
     try: () => use(globalThis.localStorage, key),
     catch: (cause) => new StorageBlocked({ key, cause }),

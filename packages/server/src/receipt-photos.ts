@@ -16,9 +16,7 @@ const failure = (cause: unknown) => {
     Predicate.hasProperty(cause, "_tag") && Predicate.isString(cause._tag)
       ? cause._tag
       : "StorageError";
-
   const message = Predicate.hasProperty(cause, "message") ? String(cause.message) : String(cause);
-
   return HttpServerResponse.jsonUnsafe({ _tag: tag, message }, { status: STATUS.get(tag) ?? 500 });
 };
 
@@ -44,19 +42,15 @@ export const receiptPhotoRoute = HttpRouter.add(
   Effect.gen(function* receiptPhotoFile() {
     const { book, id } = yield* HttpRouter.params;
     const books = yield* Books;
-
     const answer = yield* runOperation("get_receipt_photo", { book, id }).pipe(
       Effect.provideService(Books, books),
     );
-
     const photo = yield* decodePhotoFile(answer).pipe(
       Effect.mapError((cause) => new StorageError({ message: cause.message, cause })),
     );
-
     if (!photo.exists) {
       return missingFile(photo.path);
     }
-
     return yield* HttpServerResponse.file(photo.path, {
       contentType: photo.mimeType,
       headers: { "cache-control": "private, max-age=31536000, immutable" },

@@ -41,7 +41,6 @@ const SettingsPageNoDeps = Html.component({
     const { section } = route.params;
     const path = pathOf(route);
     const title = TABS.find((tab) => isTabAt(tab, path))?.label ?? "Settings";
-
     const sections = {
       general: () => GeneralSettings(h, { key: section }),
       books: () => BooksSettings(h, { key: section }),

@@ -30,7 +30,6 @@ const definition = (): BookInput<"create_saved_report">["definition"] => ({
 const create = Effect.fnUntraced(function* create() {
   const book = yield* s.call("create_book", { name: "Test", empty: true });
   const [page] = yield* s.call("list_dashboard_pages", { book: book.id });
-
   return { book: book.id, page: present(page) };
 });
 
@@ -64,14 +63,12 @@ const olderBook = Effect.fnUntraced(function* olderBook() {
   const boundary = migrations.findIndex((m) => m.sql.includes("ADD `legacy_definition`"));
   expect(boundary).toBeGreaterThan(0);
   db.exec("CREATE TABLE __migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
-
   for (const migration of migrations.slice(0, boundary)) {
     for (const statement of migration.sql.split("--> statement-breakpoint")) {
       if (statement.trim()) {
         db.exec(statement);
       }
     }
-
     db.prepare("INSERT INTO __migrations VALUES (?, 0)").run(migration.name);
   }
 
@@ -88,11 +85,9 @@ const olderBook = Effect.fnUntraced(function* olderBook() {
   db.prepare(
     "INSERT INTO custom_reports (id, name, definition, created_at) VALUES ('custom', 'Custom', ?, 9)",
   ).run(oldDefinition);
-
   const insert = db.prepare(
     "INSERT INTO widgets (id, page_id, type, x, y, width, height, meta) VALUES (?, 'main', ?, 0, ?, 4, 2, ?)",
   );
-
   insert.run("w1", "net-worth-card", 0, oldMeta);
   insert.run("w2", "net-worth-card", 2, oldMeta);
   insert.run("linked", "custom-report", 4, '{"id":"custom","name":"Short","future":42}');
@@ -105,13 +100,11 @@ const olderBook = Effect.fnUntraced(function* olderBook() {
     '{"reportType":"item-spending","name":"Private purchase widget"}',
   );
   db.close();
-
   return file;
 });
 
 const inspect = (file: string, sql: string) => {
   const db = new DatabaseSync(file, { readOnly: true });
-
   try {
     return db.prepare(sql).all();
   } finally {
@@ -126,7 +119,6 @@ describe("dashboard persistence", () => {
       Effect.gen(function* showsScopedDefinitionsAndFixedPlacements() {
         const { book, page } = yield* create();
         const account = yield* s.call("create_account", { book, name: "Checking" });
-
         const saved = yield* s.call("create_saved_report", {
           book,
           name: "Scoped",
@@ -135,10 +127,8 @@ describe("dashboard persistence", () => {
             scope: { accounts: { mode: "selected", ids: [account.id] } },
           },
         });
-
         expect((yield* add(book, page.id, saved.id)).availability).toBe("available");
         const all = yield* report(book);
-
         const fixed = yield* s.call("add_widget", {
           book,
           pageId: page.id,
@@ -149,7 +139,6 @@ describe("dashboard persistence", () => {
             scope: { accounts: { mode: "fixed", value: { mode: "selected", ids: [account.id] } } },
           },
         });
-
         expect(fixed.availability).toBe("available");
         expect(
           (yield* s.fails("create_saved_report", {
@@ -171,7 +160,6 @@ describe("dashboard persistence", () => {
     () =>
       Effect.gen(function* validatesNestedPersistedConditionOperandsAnd() {
         const { book } = yield* create();
-
         const valid = yield* s.call("create_saved_report", {
           book,
           name: "Range",
@@ -184,11 +172,9 @@ describe("dashboard persistence", () => {
             },
           },
         });
-
         expect(valid.definition.settings).toMatchObject({
           conditions: [{ value: { num1: -100, num2: 100 } }],
         });
-
         for (const settings of [
           { conditions: [{ field: "payee", op: "is", value: { extra: true } }] },
           { conditions: [{ field: "amount", op: "is", value: 1.5 }] },
@@ -268,13 +254,11 @@ describe("dashboard persistence", () => {
         expect((yield* s.fails("get_saved_report", { book: "old", id: "purchase" }))._tag).toBe(
           "NotFound",
         );
-
         const copied = yield* s.call("copy_widget", {
           book: "old",
           id: "unknown",
           pageId: present(upgraded[1]).id,
         });
-
         expect(copied).toMatchObject({ type: "future-card", availability: "unsupported" });
         const hostDb = new DatabaseSync(file);
         hostDb
@@ -283,7 +267,6 @@ describe("dashboard persistence", () => {
           )
           .run();
         hostDb.close();
-
         for (const name of [
           "set_default_dashboard",
           "delete_dashboard_page",
@@ -291,7 +274,6 @@ describe("dashboard persistence", () => {
         ]) {
           expect((yield* s.fails(name, { book: "old", id: "host" }))._tag).toBe("InvalidRequest");
         }
-
         expect((yield* pages("old")).some((page) => page.id === "host")).toBe(false);
         yield* s.call("delete_saved_report", {
           book: "old",
@@ -343,13 +325,11 @@ describe("dashboard persistence", () => {
         const saved = yield* report(book);
         const first = yield* add(book, page.id, saved.id);
         const second = yield* s.call("copy_widget", { book, id: first.id, pageId: page.id });
-
         const duplicate = yield* s.call("duplicate_dashboard_page", {
           book,
           id: page.id,
           name: "Copy",
         });
-
         expect(duplicate.widgets.filter((w) => w.reportId === saved.id)).toHaveLength(2);
         yield* s.call("update_saved_report", {
           book,
@@ -357,11 +337,9 @@ describe("dashboard persistence", () => {
           settings: { mode: "trend" },
           name: "Changed",
         });
-
         const linked = (yield* pages(book))
           .flatMap((p) => p.widgets)
           .filter((w) => w.reportId === saved.id);
-
         expect(linked).toHaveLength(4);
         yield* s.call("update_widget", {
           book,
@@ -371,13 +349,11 @@ describe("dashboard persistence", () => {
         expect(yield* s.call("get_saved_report", { book, id: saved.id })).toMatchObject({
           name: "Changed",
         });
-
         const independent = yield* s.call("duplicate_saved_report", {
           book,
           id: saved.id,
           name: "Independent",
         });
-
         expect(independent.id).not.toBe(saved.id);
         expect(yield* s.call("get_saved_report_usage", { book, id: independent.id })).toMatchObject(
           {
@@ -453,7 +429,6 @@ describe("dashboard persistence", () => {
       const { book, page } = yield* create();
       const saved = yield* report(book);
       const widget = yield* add(book, page.id, saved.id);
-
       for (const input of [
         { ...definition(), settings: { unknown: true } },
         { ...definition(), settings: { timeFrame: { start: "2026-02-30", end: "2026-03-01" } } },
@@ -537,7 +512,6 @@ describe("dashboard persistence", () => {
     Effect.gen(function* addsAReportWidgetWithA() {
       const { book, page } = yield* create();
       const before = yield* s.call("list_saved_reports", { book });
-
       const first = yield* s.call("add_widget", {
         book,
         pageId: page.id,

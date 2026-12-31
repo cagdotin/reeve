@@ -22,11 +22,9 @@ const outlines = Schema.decodeUnknownSync(Outlines)(outlineTokens);
 
 const colorNamed = (name: string) => {
   const entry = colors.find((each) => each.name === name);
-
   if (entry === undefined) {
     throw new TypeError(`docs/brand/tokens/colors.json has no color ${name}`);
   }
-
   return entry.hex;
 };
 
@@ -57,20 +55,15 @@ const placedMark = (
   pixels?: number,
 ) => {
   const pixel = (pixels ?? 1024) / 1024;
-
   const placed = (x: number, y: number, scale: number, stem?: number) =>
     `<g transform="translate(${x} ${y}) scale(${scale})">${markStrokes(color, stem)}</g>`;
-
   if (pixels === undefined || at.scale * ROW * pixel >= 8) {
     return placed(at.x, at.y, at.scale);
   }
-
   const scale = Math.ceil(at.scale * ROW * pixel) / (ROW * pixel);
   const onPixel = (value: number) => (Math.floor(value * pixel) + 0.5) / pixel;
-
   const origin = (start: number, length: number) =>
     onPixel(start + (length / 2) * (at.scale - scale) + 13 * scale) - 13 * scale;
-
   return placed(
     origin(at.x, MARK_WIDTH),
     origin(at.y, MARK_HEIGHT),
@@ -120,7 +113,6 @@ const lockup = (color: string) => {
   const scale = 5.05;
   const gap = 110;
   const baseline = (MARK_HEIGHT + X_HEIGHT * scale) / 2;
-
   return svg(
     Math.ceil(MARK_WIDTH + gap + outlines.word.width * scale),
     MARK_HEIGHT,
@@ -133,7 +125,6 @@ const wordmark = (color: string) => {
   const scale = 4.23;
   const overshoot = 6;
   const height = X_HEIGHT * scale;
-
   return svg(
     Math.ceil(outlines.word.width * scale),
     Math.ceil(height + overshoot * 2),
@@ -156,7 +147,6 @@ const ico = (images: readonly { size: number; png: Uint8Array }[]): Uint8Array =
   header.writeUInt16LE(1, 2);
   header.writeUInt16LE(images.length, 4);
   let offset = header.length;
-
   for (const [index, { size, png }] of images.entries()) {
     const entry = 6 + index * 16;
     header.writeUInt8(size % 256, entry);
@@ -167,7 +157,6 @@ const ico = (images: readonly { size: number; png: Uint8Array }[]): Uint8Array =
     header.writeUInt32LE(offset, entry + 12);
     offset += png.length;
   }
-
   return Buffer.concat([header, ...images.map((image) => image.png)]);
 };
 
@@ -219,7 +208,6 @@ const generateBrand = Effect.gen(function* generateBrand() {
   const brand = path.join(root, "docs/brand");
   const web = path.join(root, "apps/web/public");
   const desktop = path.join(root, "apps/desktop/build");
-
   const run = (program: string, args: readonly string[], options?: ChildProcess.CommandOptions) =>
     spawner
       .exitCode(ChildProcess.make(program, args, options))
@@ -232,10 +220,8 @@ const generateBrand = Effect.gen(function* generateBrand() {
               ),
         ),
       );
-
   yield* fs.makeDirectory(path.join(brand, "svg"), { recursive: true });
   yield* fs.makeDirectory(path.join(brand, "png"), { recursive: true });
-
   const svgs = new Map([
     ["mark.svg", mark(FOREST)],
     ["mark-parchment.svg", mark(PARCHMENT)],
@@ -247,18 +233,14 @@ const generateBrand = Effect.gen(function* generateBrand() {
     ["icon-dark.svg", icon("dark")],
     ["social-card.svg", socialCard],
   ]);
-
   for (const [name, source] of svgs) {
     yield* fs.writeFileString(path.join(brand, "svg", name), source);
   }
-
   yield* fs.writeFileString(
     path.join(brand, "tokens/colors.css"),
     `:root {\n${colors.map((entry) => `  --reeve-${entry.name.toLowerCase()}: ${entry.hex.toLowerCase()};`).join("\n")}\n}\n`,
   );
-
   const executablePath = yield* browserPath();
-
   const browser = yield* Effect.acquireRelease(
     Effect.tryPromise({
       try: () => chromium.launch({ executablePath }),
@@ -266,13 +248,10 @@ const generateBrand = Effect.gen(function* generateBrand() {
     }),
     (launched) => Effect.promise(() => launched.close()),
   );
-
   const png = (source: string, width: number, height = width) =>
     render(browser, source, width, height);
-
   const writePng = (file: string, source: string, width: number, height = width) =>
     png(source, width, height).pipe(Effect.flatMap((bytes) => fs.writeFile(file, bytes)));
-
   for (const plate of ["light", "dark"] as const) {
     for (const size of [16, 32, 64, 128, 256, 512, 1024]) {
       yield* writePng(
@@ -282,7 +261,6 @@ const generateBrand = Effect.gen(function* generateBrand() {
       );
     }
   }
-
   yield* writePng(path.join(brand, "png", "mark-1024.png"), mark(FOREST), 1024, 946);
   yield* writePng(path.join(brand, "png", "mark-parchment-1024.png"), mark(PARCHMENT), 1024, 946);
   const logoHeight = 240;
@@ -299,11 +277,9 @@ const generateBrand = Effect.gen(function* generateBrand() {
     logoPixels,
     logoHeight,
   );
-
   const wordPixels = Math.round(
     (widthOf(wordmark(FOREST)) * logoHeight) / heightOf(wordmark(FOREST)),
   );
-
   yield* writePng(
     path.join(brand, "png", "wordmark.png"),
     wordmark(FOREST),
@@ -317,68 +293,52 @@ const generateBrand = Effect.gen(function* generateBrand() {
     wordPixels,
     logoHeight,
   );
-
   const card = yield* png(socialCard, 1200, 630);
   yield* fs.writeFile(path.join(brand, "png", "social-card.png"), card);
   yield* fs.writeFile(path.join(web, "social-card.png"), card);
   yield* fs.writeFileString(path.join(web, "favicon.svg"), icon("light"));
-
   const small = yield* Effect.all(
     [16, 32, 48].map((size) =>
       png(icon("light", size), size).pipe(Effect.map((bytes) => ({ size, png: bytes }))),
     ),
   );
-
   yield* fs.writeFile(path.join(web, "favicon.ico"), ico(small));
-
   for (const { size, png: bytes } of small) {
     if (size !== 48) {
       yield* fs.writeFile(path.join(web, `favicon-${size}.png`), bytes);
     }
   }
-
   yield* writePng(path.join(web, "apple-touch-icon.png"), maskable, 180);
   yield* writePng(path.join(web, "icon-192.png"), icon("light"), 192);
   yield* writePng(path.join(web, "icon-512.png"), icon("light"), 512);
   yield* writePng(path.join(web, "icon-maskable-512.png"), maskable, 512);
   yield* writePng(path.join(desktop, "icon.png"), macIcon(), 1024);
-
   const iconset = path.join(
     yield* fs.makeTempDirectoryScoped({ prefix: "reeve-iconset-" }),
     "icon.iconset",
   );
-
   yield* fs.makeDirectory(iconset);
-
   for (const size of [16, 32, 128, 256, 512]) {
     yield* writePng(path.join(iconset, `icon_${size}x${size}.png`), macIcon(size), size);
     yield* writePng(path.join(iconset, `icon_${size}x${size}@2x.png`), macIcon(size * 2), size * 2);
   }
-
   yield* run("iconutil", ["-c", "icns", iconset, "-o", path.join(desktop, "icon.icns")]);
-
   const kitTemp = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-kit-" });
   const kit = path.join(kitTemp, "reeve-brand-kit");
-
   for (const folder of ["svg", "png", "tokens"]) {
     yield* fs.copy(path.join(brand, folder), path.join(kit, folder));
   }
-
   const epoch = DateTime.toDate(DateTime.makeUnsafe("2026-01-01T00:00:00Z"));
-
   for (const entry of yield* fs.readDirectory(kit, { recursive: true })) {
     yield* fs.utimes(path.join(kit, entry), epoch, epoch);
   }
-
   yield* fs.utimes(kit, epoch, epoch);
   yield* fs.remove(path.join(web, "reeve-brand-kit.zip"), { force: true });
-
   yield* run("zip", ["-X", "-q", "-r", path.join(web, "reeve-brand-kit.zip"), "reeve-brand-kit"], {
     cwd: kitTemp,
     env: { TZ: "UTC" },
     extendEnv: true,
   });
-
   yield* Console.log("Wrote the brand to docs/brand, apps/web/public and apps/desktop/build");
 });
 

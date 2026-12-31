@@ -26,7 +26,6 @@ export const StorePicker = Html.component({
   init: () => null,
   update: ($, { text }) => {
     const payees = AsyncResult.getOrElse($.queries.payees, () => []);
-
     return $.emit(
       StorePickerEvents.Updated({ text, listed: payees.some(({ name }) => name === text) }),
     );

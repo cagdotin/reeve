@@ -64,25 +64,20 @@ export const isAccountNumber = (field: string): boolean =>
 
 export const isValidOp = (field: string, op: string): boolean => {
   const info = FIELD_INFO.get(field);
-
   if (info === undefined) {
     return false;
   }
-
   if (info.disallowedOps?.has(op) === true) {
     return false;
   }
-
   return TYPE_OPS[info.type].includes(op) || (info.internalOps?.has(op) ?? false);
 };
 
 export const getValidOps = (field: string): string[] => {
   const info = FIELD_INFO.get(field);
-
   if (info === undefined) {
     return [];
   }
-
   return TYPE_OPS[info.type].filter((op) => info.disallowedOps?.has(op) !== true);
 };
 
@@ -95,17 +90,13 @@ export const extractTagsForFilter = (value: string): string[] => {
   if (!value) {
     return [];
   }
-
   const tags: string[] = [];
-
   for (const { groups } of value.matchAll(/#*(?<tag>[^#\s]+)/gu)) {
     const tag = groups?.tag;
     const withHash = `#${tag}`;
-
     if (!tags.includes(withHash)) {
       tags.push(withHash);
     }
   }
-
   return tags;
 };

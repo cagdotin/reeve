@@ -31,7 +31,6 @@ const ledger = Effect.gen(function* ledger() {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = path.resolve(import.meta.dirname, "..");
-
   const stdout = yield* Effect.scoped(
     Effect.gen(function* lint() {
       const handle = yield* spawner.spawn(
@@ -60,13 +59,10 @@ const ledger = Effect.gen(function* ledger() {
         ],
         { concurrency: "unbounded" },
       );
-
       return text;
     }),
   );
-
   const report = yield* decodeReport(stdout);
-
   const entries = yield* Effect.all(
     report.diagnostics
       .filter((diagnostic) => diagnostic.code === "rat-stack-debt(debt-ledger)")
@@ -79,16 +75,12 @@ const ledger = Effect.gen(function* ledger() {
         ),
       ),
   );
-
   const counts = Map.groupBy(entries, (entry) => entry.kind);
   const unexplained = entries.filter((entry) => entry.reason === undefined);
-
   yield* Effect.logInfo(`Debt ledger: ${entries.length} directives`);
-
   for (const [kind, group] of counts) {
     yield* Effect.logInfo(`${kind}: ${group.length}`);
   }
-
   for (const entry of unexplained) {
     yield* Effect.logWarning(`${entry.at} ${entry.directive} has no reason after --`);
   }

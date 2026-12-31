@@ -51,20 +51,15 @@ export const reportPage = <R>(options: ReportPageOptions<R>) =>
     view: (h) => {
       const { route } = h.props;
       const { saved: result } = h.queries;
-
       const place = (saved: SavedReport | null, missing = false) =>
         options.report(h, { key: saved?.id ?? "new", props: { route, saved, missing } });
-
       if (route.search.report === undefined) {
         return place(null);
       }
-
       const gone = Option.exists(AsyncResult.error(result), isNotFound);
-
       if (gone) {
         return place(null, true);
       }
-
       return Option.match(AsyncResult.value(result), {
         onSome: (info) => place(heldBy(info, options.type)),
         onNone: () =>

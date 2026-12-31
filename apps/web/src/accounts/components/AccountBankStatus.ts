@@ -22,7 +22,6 @@ const AccountBankStatusMessage = UiSchema.TaggedEnum({ ClickedFetch: {} });
 const standing = <M>(h: Html.H<M>, book: Book, link: BankLink) => {
   const problem = bankProblem(link);
   const difference = bankDifference(link);
-
   if (problem !== undefined) {
     return PageAlert(h, {
       key: "bank-problem",
@@ -61,7 +60,6 @@ export const AccountBankStatus = Html.component({
     const banks = AsyncResult.getOrElse(h.queries.banks, () => null);
     const link = banks?.links.find(({ account }) => account === h.props.account);
     const fetching = h.isRunning(FetchFromBank);
-
     return h.div.class("contents").children(
       link === undefined
         ? null

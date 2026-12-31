@@ -11,13 +11,11 @@ import type { Scratch } from "./helpers.ts";
 const parsed = (line: string, incomeId?: (name: string) => string | undefined) => {
   const [template] = templatesOfNote(line);
   expect(template?.type).not.toBe("error");
-
   return fromTemplate(present(template), incomeId);
 };
 
 describe("Budget targets as structured data (docs/rules/budget.md): each kind round-trips through the note grammar, and the target operations read, write and preview note lines in place.", () => {
   const cap = { amount: 30_000, period: "monthly", start: null, hold: false } as const;
-
   describe("targets and note lines", () => {
     const cases: [Target, string][] = [
       [{ type: "simple", priority: 0, monthly: 5000, cap: null }, "#template 50"],
@@ -169,7 +167,6 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
         of: "income-1",
         previous: false,
       };
-
       const line = targetLine(target, (id) => (id === "income-1" ? "Salary" : undefined));
       expect(line).toBe("#template 20% of Salary");
       expect(parsed(line, (name) => (name === "Salary" ? "income-1" : undefined))).toEqual(target);
@@ -181,7 +178,6 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
     let book: string;
     let cat: (name: string) => { readonly id: string; readonly name: string };
     const month = currentMonth();
-
     const note = Effect.fnUntraced(function* note(name: string) {
       return present(
         (yield* s.call("list_categories", { book }))
@@ -189,10 +185,8 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
           .find((category) => category.name === name),
       ).notes;
     });
-
     const setNote = (name: string, text: string) =>
       s.call("set_note", { book, id: cat(name).id, note: text });
-
     const by = (amount: number, months: number): Target => ({
       type: "by",
       priority: 0,
@@ -207,11 +201,9 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
         s = yield* scratch;
         book = (yield* s.call("create_book", { name: "Targets" })).id;
         yield* s.call("create_account", { book, name: "Checking", balance: 500_000 });
-
         const all = (yield* s.call("list_categories", { book })).flatMap(
           (group) => group.categories,
         );
-
         cat = (name) => present(all.find((category) => category.name === name));
       }),
     );
@@ -264,7 +256,6 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
           expect(yield* note("Food")).toBe("Shop at the market\n\n#template 50");
           const read = yield* s.call("get_category_targets", { book, category: cat("Food").id });
           expect(read.sentences).toEqual(["Budget 50.00 each month"]);
-
           yield* s.call("set_category_targets", { book, category: cat("General").id, targets: [] });
           yield* setNote("General", "#template 10");
           yield* s.call("set_category_targets", { book, category: cat("General").id, targets: [] });
@@ -296,7 +287,6 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
     it.effect("previews unsaved targets without writing", () =>
       Effect.gen(function* previewsUnsavedTargetsWithoutWriting() {
         const food = cat("Food").id;
-
         const preview = yield* s.call("preview_category_targets", {
           book,
           category: food,
@@ -306,7 +296,6 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
             { type: "simple", priority: 1, monthly: 2500, cap: null },
           ],
         });
-
         expect(preview.budgeted).toBe(7500);
         expect(preview.perTarget).toEqual([5000, 2500]);
         expect(yield* note("Food")).toBeNull();
@@ -323,19 +312,16 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
             { type: "percentage", priority: 0, percent: 120, of: "Salary", previous: false },
           ],
         });
-
         expect(error._tag).toBe("InvalidRequest");
         expect(error.message).toContain('There is no active schedule called "Nope".');
         expect(error.message).toContain("at most 100");
         expect(yield* note("Food")).toBeNull();
-
         const preview = yield* s.call("preview_category_targets", {
           book,
           category: cat("Food").id,
           month,
           targets: [by(10_000, -2)],
         });
-
         expect(preview.budgeted).toBeNull();
         expect(preview.problems[0]).toContain("has passed");
       }),
@@ -349,13 +335,11 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
           content: JSON.stringify({ targets: [{ type: "goal", amount: 50_000 }] }),
         });
         expect(yield* note("Food")).toBe("#goal 500");
-
         const error = yield* s.fails("set_category_targets", {
           book,
           category: cat("Food").id,
           content: JSON.stringify({ targets: [{ type: "goal" }] }),
         });
-
         expect(error._tag).toBe("InvalidRequest");
       }),
     );
@@ -365,7 +349,6 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
         const [income] = (yield* s.call("list_categories", { book }))
           .filter((group) => group.isIncome)
           .flatMap((group) => group.categories);
-
         const result = yield* s.call("set_category_targets", {
           book,
           category: cat("Food").id,
@@ -379,7 +362,6 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
             },
           ],
         });
-
         expect(yield* note("Food")).toBe(`#template 10% of ${present(income).name}`);
         expect(present(result.targets[0])).toMatchObject({ of: present(income).id });
       }),
@@ -412,30 +394,25 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
           Effect.gen(function* sendsLeftoversToACategoryThrough() {
             const food = cat("Food").id;
             yield* setNote("Savings", "Rainy day");
-
             const sent = yield* s.call("set_category_targets", {
               book,
               category: food,
               leftovers: [{ kind: "send", to: cat("Savings").id }],
             });
-
             expect(sent.leftovers).toEqual([{ kind: "send", to: cat("Savings").id }]);
             expect(sent.sentences).toEqual(["At month end, send leftover money to Savings"]);
             expect(yield* note("Food")).toBe("#cleanup Savings source");
             expect(yield* note("Savings")).toBe("Rainy day\n\n#cleanup Savings sink");
-
             const receiving = yield* s.call("get_category_targets", {
               book,
               category: cat("Savings").id,
             });
-
             expect(receiving.leftovers).toEqual([
               { kind: "pool-receive", pool: "Savings", weight: 1 },
             ]);
             expect(receiving.sentences).toEqual([
               "At month end, collect leftover money other categories send here",
             ]);
-
             yield* s.call("set_budget", { book, month, category: food, amount: 10_000 });
             const cleanup = yield* s.call("cleanup_templates", { book, month });
             expect(cleanup.warnings, "Month end moves Food's leftover into Savings.").toEqual([]);
@@ -443,7 +420,6 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
             const row = (id: string) => present(view.months[0]).categories.find((c) => c.id === id);
             expect(present(row(food)).budgeted).toBe(0);
             expect(present(row(cat("Savings").id)).budgeted).toBe(10_000);
-
             yield* s.call("set_category_targets", { book, category: food, leftovers: [] });
             expect(yield* note("Food")).toBeNull();
             expect(yield* note("Savings")).toBe("Rainy day");
@@ -498,15 +474,12 @@ describe("Budget targets as structured data (docs/rules/budget.md): each kind ro
             category: cat("Food").id,
             leftovers: [{ kind: "send", to: cat("Food").id }],
           });
-
           expect(self.message).toContain("itself");
-
           const pool = yield* s.fails("set_category_targets", {
             book,
             category: cat("Food").id,
             leftovers: [{ kind: "pool-give", pool: "  " }],
           });
-
           expect(pool.message).toContain("name");
         }),
       );

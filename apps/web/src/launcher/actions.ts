@@ -58,7 +58,6 @@ const toDestination = (trail: Trail, destination: Destination): readonly Launche
       ]
     : destination.tabs.map((tab) => {
         const hotkey = tab.hotkey ?? (tab.to === destination.to ? destination.hotkey : undefined);
-
         return {
           id: `go:${tab.to}`,
           label: tab.label,

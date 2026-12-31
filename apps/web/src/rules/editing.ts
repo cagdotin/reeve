@@ -48,7 +48,6 @@ export const withField = (
   field: RuleCondition["field"],
 ): RuleCondition => {
   const op = opsFor(field).includes(condition.op) ? condition.op : "is";
-
   return { field, op, value: emptyValue(kindOf(field), op) };
 };
 
@@ -79,7 +78,6 @@ export const actionWithOp = (op: EditableOp): RuleAction =>
 
 export const withSetField = (action: SetAction, field: SetAction["field"]): SetAction => {
   const value = emptyValue(kindOf(field), "is");
-
   return action.splitIndex === undefined
     ? { op: "set", field, value }
     : { op: "set", field, value, splitIndex: action.splitIndex };
@@ -89,7 +87,6 @@ type ValueMode = "value" | "template" | "formula";
 
 export const withMode = (action: SetAction, mode: ValueMode): SetAction => {
   const { formula, template, ...plain } = action;
-
   return {
     value: plain,
     template: { ...plain, template: template ?? "" },
@@ -101,14 +98,12 @@ export const modeOf = ({ formula, template }: SetAction): ValueMode => {
   if (template !== undefined) {
     return "template";
   }
-
   return formula === undefined ? "value" : "formula";
 };
 
 export const newCategory = (draft: RuleDraft, actions: readonly RuleAction[]): string | null => {
   const category = ruleCategory(actions);
   const previous = draft.id === undefined ? null : ruleCategory(draft.actions ?? []);
-
   return category === previous ? null : category;
 };
 
@@ -117,7 +112,6 @@ export const deletesTransactions = ({ actions }: Pick<RuleFields, "actions">) =>
 
 export const unfilledCondition = (conditions: readonly RuleCondition[]): string | null => {
   const open = conditions.find(({ op, value }) => op === "is" && value === null);
-
   return open === undefined
     ? null
     : `"Nothing" matches every transaction with no ${fieldLabel(open.field).toLowerCase()}. Choose one to narrow it.`;
@@ -138,7 +132,6 @@ export const savingText = (
   if (recategorizes === 0) {
     return null;
   }
-
   return recategorizes === total
     ? `Saving will set ${category} on ${transactions(total, "existing")}.`
     : `Saving will set ${category} on ${recategorizes} of them.`;

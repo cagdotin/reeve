@@ -14,7 +14,6 @@ export const saveConsequence = (placements: Placements | null): string => {
   if (placements === null) {
     return "Every widget that shows it will show these settings too.";
   }
-
   return placements.length === 1
     ? "The widget that shows it will show these settings too."
     : `The ${placements.length} widgets that show it will show these settings too.`;

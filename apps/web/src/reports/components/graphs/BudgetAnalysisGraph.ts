@@ -31,11 +31,9 @@ export const BudgetAnalysisGraph = <M>(h: Html.H<M>, options: BudgetAnalysisGrap
     report,
     showBalance = true,
   } = options;
-
   const { intervals } = report;
   const labels = intervals.map(({ date }) => intervalLabel(date));
   const mark = graphType === "Line" ? "line" : "rect";
-
   const measures = [
     {
       key: "budgeted",
@@ -56,9 +54,7 @@ export const BudgetAnalysisGraph = <M>(h: Html.H<M>, options: BudgetAnalysisGrap
       values: intervals.map(({ overspendingAdjustment }) => overspendingAdjustment),
     },
   ];
-
   const shown = balanceOnly ? [] : measures;
-
   const drawn = shown.map((measure): Series =>
     graphType === "Line"
       ? { kind: "line", ...measure }
@@ -72,9 +68,7 @@ export const BudgetAnalysisGraph = <M>(h: Html.H<M>, options: BudgetAnalysisGrap
     color: CHROME.ink,
     values: intervals.map((interval) => interval.balance),
   };
-
   const series = showBalance ? [...drawn, balance] : drawn;
-
   return GraphFrame(
     h,
     options,

@@ -10,7 +10,6 @@ interface PreferencesService {
 
 const inStorage = <A>(name: PreferenceName, use: (storage: Storage, key: string) => A) => {
   const key = PREFERENCE_KEYS[name];
-
   return Effect.try({
     try: () => use(globalThis.localStorage, key),
     catch: (cause) => new StorageBlocked({ key, cause }),
@@ -42,11 +41,9 @@ export class Preferences extends Context.Service<Preferences, PreferencesService
       Preferences,
       Effect.gen(function* memoryPreferences() {
         const kept = yield* Ref.make<Partial<Record<PreferenceName, string | null>>>(saved);
-
         return {
           get: Effect.fnUntraced(function* get(name) {
             const all = yield* Ref.get(kept);
-
             return all[name] ?? null;
           }),
           set: Effect.fnUntraced(function* set(name, value) {

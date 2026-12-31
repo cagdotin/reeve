@@ -14,7 +14,6 @@ interface DatesPreviewOptions {
 
 const Recurring = <M>(h: Html.H<M>, { book, fields, preview }: DatesPreviewOptions) => {
   const cost = monthlyCost(fields, (text) => parseMoney(book, text));
-
   return h.div.class("contents").children(
     h.p
       .class("flex flex-wrap justify-between gap-x-3")
@@ -57,7 +56,6 @@ const Once = <M>(h: Html.H<M>, { book, fields: { date }, today }: DatesPreviewOp
 
 export const DatesPreview = <M>(h: Html.H<M>, options: DatesPreviewOptions) => {
   const { date, repeats } = options.fields;
-
   return h.div
     .class("grid gap-1.5 rounded-lg bg-muted/50 p-3 text-xs")
     .attr("aria-live", "polite")

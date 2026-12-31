@@ -20,9 +20,7 @@ describe("a custom report", () => {
   it.prop("folds a donut's small parts without losing money", [Rows], ([values]) => {
     const parts = donutParts(rowsOf(values));
     const positive = values.filter((value) => value > 0);
-
     assert.isAtMost(parts.length, 8);
-
     assert.strictEqual(
       parts.reduce((sum, { value }) => sum + value, 0),
       positive.reduce((sum, value) => sum + value, 0),

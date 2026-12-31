@@ -58,7 +58,6 @@ const isDestination = (rule: LeftoverRule): rule is Destination =>
 export const leftoverForm = (rules: readonly LeftoverRule[]): LeftoverForm => {
   const destination = rules.find(isDestination);
   const collect = rules.find((rule) => rule.kind === "receive");
-
   return {
     choice: destination ?? { kind: "keep" },
     collect: collect?.weight ?? null,
@@ -66,7 +65,6 @@ export const leftoverForm = (rules: readonly LeftoverRule[]): LeftoverForm => {
       if (rule.kind === "pool-receive") {
         return [{ ...rule, key: `pool-${index}` }];
       }
-
       return rule.kind === "pool-cover" ? [{ ...rule, weight: 1, key: `pool-${index}` }] : [];
     }),
     extra: rules.filter(
@@ -81,13 +79,10 @@ const destinationRules = (choice: LeftoverChoice): readonly LeftoverRule[] | nul
   if (choice.kind === "send") {
     return choice.to === null ? null : [{ kind: "send", to: choice.to }];
   }
-
   if (choice.kind === "pool-give") {
     const pool = choice.pool.trim();
-
     return pool === "" ? null : [{ kind: "pool-give", pool }];
   }
-
   return choice.kind === "give-back" ? [{ kind: "give-back" }] : [];
 };
 
@@ -103,11 +98,9 @@ export const leftoverRules = ({
   pools,
 }: LeftoverForm): readonly LeftoverRule[] | null => {
   const destination = destinationRules(choice);
-
   if (destination === null || pools.some(({ pool }) => pool.trim() === "")) {
     return null;
   }
-
   return [
     ...destination,
     ...(collect === null ? [] : [{ kind: "receive", weight: collect } as const]),
@@ -120,7 +113,6 @@ export const withChoice = (form: LeftoverForm, kind: LeftoverChoice["kind"]): Le
   if (kind === "send") {
     return { ...form, choice: { kind, to: null } };
   }
-
   return { ...form, choice: kind === "pool-give" ? { kind, pool: "" } : { kind } };
 };
 
@@ -178,7 +170,6 @@ export const startOf = ({ month }: Pick<EditorContext, "month">): string => firs
 export const newTarget = (kind: TargetKind, { month, schedules }: EditorContext): Target => {
   const target = defaultTarget(kind, month);
   const next = schedules.find(({ completed }) => !completed);
-
   return target.type === "schedule" && next !== undefined
     ? { ...target, schedule: next.name }
     : target;
@@ -202,7 +193,6 @@ export const checkDraft = (
 
   const problems = targets.map((target) => {
     const problem = validateTarget(target, { schedules, month, incomeSources });
-
     return problem === null ? null : problemMessage(problem);
   });
 

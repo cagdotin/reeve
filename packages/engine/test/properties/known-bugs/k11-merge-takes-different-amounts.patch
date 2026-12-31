@@ -1,13 +1,14 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -762,7 +762,9 @@
+@@ -693,8 +693,10 @@ export const mergeTransactions = (
+         (each) => each.accountId === posting.accountId && each.amount === posting.amount,
+       ),
    );
- 
++
    if (kept === undefined) {
 -    return invalid("Merge transactions of one account and the same amount");
 +    db.delete(t.transactions).where(eq(t.transactions.id, drop.id)).run();
-+
 +    return getTransaction(db, keep.id);
    }
- 
    const dropped = defined(
+     drop.postings.find((each) => each.accountId === kept.accountId && each.amount === kept.amount),

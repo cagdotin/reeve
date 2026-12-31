@@ -20,7 +20,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await releaseFake();
-
   if (previous === undefined) {
     delete process.env.REEVE_ENABLE_BANKING_URL;
   } else {
@@ -41,13 +40,10 @@ const linkAndFetch = async (run: App["run"], bank: string, accounts: readonly Fa
   fake.sessionAccounts = [...accounts];
   const begun = await run("begin_bank_link", { bank, country: "AT" });
   const state = new URL(begun.url).searchParams.get("state");
-
   const connection = await run("complete_bank_link", {
     redirectUrl: `${REDIRECT}?code=good-code&state=${state}`,
   });
-
   const ids: string[] = [];
-
   await inOrder(accounts, async (account) => {
     const link = await run("link_bank_account", {
       connection: connection.id,
@@ -55,11 +51,9 @@ const linkAndFetch = async (run: App["run"], bank: string, accounts: readonly Fa
       name: account.name ?? account.uid,
       historyStart: day(60),
     });
-
     await run("sync_bank_accounts", { account: link.account });
     ids.push(link.account);
   });
-
   return ids;
 };
 
@@ -77,7 +71,6 @@ test("a rule on the counterparty's account renames what was fetched", async ({ a
       ],
     },
   ]);
-
   await page.goto(`${app.url}/rules`);
   await page.getByRole("button", { name: "New rule" }).click();
   const editor = page.getByRole("region", { name: "Panel" });
@@ -93,7 +86,6 @@ test("a rule on the counterparty's account renames what was fetched", async ({ a
   await editor.getByRole("button", { name: "Save and apply" }).click();
   await expectHidden(editor);
   await expectVisible(page.getByText("Applied the rule to 1 transaction"));
-
   await openAccount(page, "Giro", "-900.00");
   await expectVisible(page.getByRole("button", { name: "Landlord", exact: true }));
 });
@@ -117,7 +109,6 @@ test("an account number's suggested rule takes one click, and dismissing it stay
       ],
     },
   ]);
-
   await page.goto(`${app.url}/rules`);
   await expectVisible(page.getByText("2 account numbers worth a rule"));
   await page.getByRole("button", { name: "Review" }).last().click();
@@ -132,7 +123,6 @@ test("an account number's suggested rule takes one click, and dismissing it stay
   await expectVisible(dialog.getByText("Nothing left to review."));
   await dialog.getByRole("button", { name: "Done" }).click();
   await expectVisible(page.getByRole("button", { name: /AT611904300234573201/u }));
-
   await page.reload();
   await expectVisible(page.getByRole("button", { name: /AT611904300234573201/u }));
   await expectHidden(page.getByText(/account numbers? worth a rule/u));
@@ -156,7 +146,6 @@ test("lines to the person's own account become transfers in one click", async ({
       lines: [line("r1", day(2), 10_000, "Top-up", { debtor_account: { iban: "AT001" } })],
     },
   ]);
-
   await page.goto(`${app.url}/rules`);
   await expectVisible(page.getByText("2 account numbers worth a rule"));
   await page.getByRole("button", { name: "Review" }).last().click();
@@ -164,7 +153,6 @@ test("lines to the person's own account become transfers in one click", async ({
   await dialog.getByRole("button", { name: "Make transfers to Main" }).click();
   await expectVisible(dialog.getByText("Nothing left to review."));
   await dialog.getByRole("button", { name: "Done" }).click();
-
   await openAccount(page, "Giro", "-100.00");
   await expectVisible(page.getByRole("button", { name: "Transfer: Main", exact: true }));
 });

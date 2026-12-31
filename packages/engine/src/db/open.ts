@@ -54,25 +54,20 @@ const migrate = (client: DatabaseSync) => {
   client.exec(
     "CREATE TABLE IF NOT EXISTS __migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)",
   );
-
   const applied = new Set(
     Named.all(client.prepare("SELECT name FROM __migrations")).map((row) => row.name),
   );
-
   for (const migration of migrations) {
     if (applied.has(migration.name)) {
       continue;
     }
-
     client.exec("BEGIN IMMEDIATE");
-
     try {
       for (const statement of migration.sql.split("--> statement-breakpoint")) {
         if (statement.trim() !== "") {
           client.exec(statement);
         }
       }
-
       client
         .prepare("INSERT INTO __migrations (name, applied_at) VALUES (?, ?)")
         .run(migration.name, nowMillis());
@@ -93,28 +88,22 @@ const installUndoTriggers = (client: DatabaseSync) => {
   client.exec(
     "INSERT OR IGNORE INTO undo_state (id, group_id, stack, active) VALUES (1, 0, 'undo', 0)",
   );
-
   for (const table of UNDONE_TABLES) {
     const columns = Named.all(client.prepare(`PRAGMA table_info(${quoteId(table)})`)).map(
       (column) => column.name,
     );
-
     const when = "WHEN (SELECT active FROM undo_state WHERE id = 1)";
     const t = quoteId(table);
-
     const assignments = columns
       .map(
         (column) =>
           `'${quoteId(column).replaceAll("'", "''")} = ' || quote(old.${quoteId(column)})`,
       )
       .join(" || ', ' || ");
-
     const names = ["rowid", ...columns.map(quoteId)].join(", ").replaceAll("'", "''");
-
     const values = ["old.rowid", ...columns.map((column) => `quote(old.${quoteId(column)})`)].join(
       " || ', ' || ",
     );
-
     client.exec(`
       DROP TRIGGER IF EXISTS undo_${table}_insert;
       DROP TRIGGER IF EXISTS undo_${table}_update;
@@ -138,7 +127,6 @@ export const openDatabase = (file: string): Database => {
   migrate(client);
   installUndoTriggers(client);
   const db = drizzle({ client });
-
   return {
     db,
     client,
@@ -155,7 +143,6 @@ export const inTransaction = <A>(
 ): A => {
   const record = options.record ?? true;
   client.exec("BEGIN IMMEDIATE");
-
   try {
     if (record) {
       const stack = options.stack ?? "undo";
@@ -165,12 +152,9 @@ export const inTransaction = <A>(
         )
         .run(stack);
     }
-
     const result = write();
-
     if (record) {
       client.exec("UPDATE undo_state SET active = 0 WHERE id = 1");
-
       if (options.stack === undefined) {
         client.exec(
           `DELETE FROM undo_log WHERE stack = 'redo'
@@ -186,9 +170,7 @@ export const inTransaction = <A>(
         )
         .run(UNDO_DEPTH);
     }
-
     client.exec("COMMIT");
-
     return result;
   } catch (error) {
     client.exec("ROLLBACK");
@@ -201,11 +183,9 @@ export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): bool
     client.prepare("SELECT max(group_id) AS id FROM undo_log WHERE stack = ?"),
     from,
   );
-
   if (latest.id === null) {
     return false;
   }
-
   const statements = UndoStatement.all(
     client.prepare("SELECT seq, statement FROM undo_log WHERE group_id = ? ORDER BY seq DESC"),
     latest.id,
@@ -216,13 +196,11 @@ export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): bool
     () => {
       client.prepare("DELETE FROM undo_log WHERE group_id = ?").run(latest.id);
       client.exec("PRAGMA defer_foreign_keys = ON");
-
       for (const { statement } of statements) {
         client.exec(statement);
       }
     },
     { stack: from === "undo" ? "redo" : "undo" },
   );
-
   return true;
 };

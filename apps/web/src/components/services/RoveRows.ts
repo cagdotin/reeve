@@ -15,7 +15,6 @@ const rove = (panel: HTMLElement) => (event: KeyboardEvent) => {
   const active = document.activeElement;
   const index = active instanceof HTMLElement ? rows.indexOf(active) : -1;
   const next = nextIndex(event.key, index, rows.length - 1);
-
   if (next !== undefined && (index !== -1 || event.key === "ArrowDown")) {
     event.preventDefault();
     rows[next]?.focus();

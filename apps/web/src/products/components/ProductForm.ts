@@ -65,7 +65,6 @@ export const EditProductDialog = Html.component({
   init: () => ({ size: null }),
   update: ($, message) => {
     const { product } = $.props;
-
     const save = (change: Parameters<typeof UpdateProduct.make>[0]["payload"]) =>
       UpdateProduct.make({
         params: { book: $.reads.book.id, id: product.id },
@@ -85,10 +84,8 @@ export const EditProductDialog = Html.component({
         if ($.model.size === null) {
           return $.model;
         }
-
         const size = parseQuantity($.model.size);
         const left = $.evolve({ size: null });
-
         return size === product.size ? left : left.run(save({ size }));
       },
       FailedWrite: (problem) => $.run(notifyFailure(problem)),
@@ -99,11 +96,9 @@ export const EditProductDialog = Html.component({
     const { categories, product } = h.props;
     const { products } = AsyncResult.getOrElse(h.queries.others, () => ({ products: [] }));
     const under = withKinds(products, product.id);
-
     const parents = products.flatMap(({ id, name }) =>
       under.has(id) ? [] : [{ value: id, label: name }],
     );
-
     return Dialog(h, {
       key: "edit-product",
       open: true,

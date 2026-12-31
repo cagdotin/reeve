@@ -9,9 +9,7 @@ export const rhythmText = ({ intervalDays, lastBought }: Rhythm, today: string) 
   if (intervalDays === null || lastBought === null) {
     return null;
   }
-
   const ago = daysBetween(lastBought, today);
-
   return `You buy it about every ${Math.round(intervalDays)} days; last ${ago === 0 ? "today" : `${ago} days ago`}.`;
 };
 

@@ -7,7 +7,6 @@ export const signedChange = (
   if (change === 0) {
     return null;
   }
-
   return `${change > 0 ? "+" : "−"}${format(Math.abs(change))}`;
 };
 
@@ -22,7 +21,6 @@ export interface CustomDates {
 
 export const customSpan = ({ from, to }: CustomDates) => {
   const [first, last] = from !== "" && to !== "" && from > to ? [to, from] : [from, to];
-
   return {
     since: first === "" ? undefined : first,
     until: last === "" ? undefined : last,
@@ -39,18 +37,15 @@ export const rangeLabel = (months: number | null) => {
   if (months === null) {
     return "All time";
   }
-
   if (months === 1) {
     return "Last month";
   }
-
   return `Last ${months} months`;
 };
 
 export const rangeStart = (day: string, months: number) => {
   const month = addMonths(monthOf(day), -months);
   const date = Math.min(Number(day.slice(8)), daysInMonth(month));
-
   return `${month}-${String(date).padStart(2, "0")}`;
 };
 
@@ -73,11 +68,9 @@ export const nextSort = <Key extends string>(
   reset?: Sort<Key>,
 ): Sort<Key> => {
   const natural = descendingFirst.has(key);
-
   if (sort.key !== key) {
     return { key, descending: natural };
   }
-
   return reset !== undefined && sort.descending !== natural
     ? reset
     : { key, descending: !sort.descending };
@@ -85,12 +78,10 @@ export const nextSort = <Key extends string>(
 
 export const toggled = (ids: ReadonlySet<string>, id: string): ReadonlySet<string> => {
   const next = new Set(ids);
-
   if (next.has(id)) {
     next.delete(id);
   } else {
     next.add(id);
   }
-
   return next;
 };

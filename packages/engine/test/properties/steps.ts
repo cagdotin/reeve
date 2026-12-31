@@ -41,7 +41,6 @@ const pick = (pool: readonly string[], ref: number) =>
 
 const pickOther = (pool: readonly string[], ref: number, other: string) => {
   const chosen = pick(pool, ref);
-
   return chosen === other ? pick(pool, ref + 1) : chosen;
 };
 
@@ -53,13 +52,11 @@ const pickOrMissing = (pool: readonly string[], ref: number) =>
 
 const given = (values: Readonly<Record<string, Schema.Json | undefined>>): JsonRecord => {
   const kept: Record<string, Schema.Json> = {};
-
   for (const [key, value] of Object.entries(values)) {
     if (value !== undefined) {
       kept[key] = value;
     }
   }
-
   return kept;
 };
 
@@ -113,14 +110,12 @@ const lineInput = (pools: Pools, each: Line, from: string): JsonRecord => {
   if (each.to === "category") {
     return { category: categoryOrNowAndThenASystemAccount(pools, each.category) };
   }
-
   if (each.to === "transfer") {
     return given({
       transferAccount: pickOther(pools.accounts, each.account, from),
       category: categoryIfGiven(pools, each.category),
     });
   }
-
   return {};
 };
 
@@ -161,7 +156,6 @@ type PostingLines = typeof postingLines extends fc.Arbitrary<infer A> ? A : neve
 
 const balancedPostings = (pools: Pools, lines: PostingLines, unbalanced = 0) => {
   const rest = lines.slice(1).reduce((sum, each) => sum + each.amount, 0);
-
   return lines.map((each, index) =>
     given({
       account: ledgerAccount(pools, each.account),
@@ -204,15 +198,12 @@ const poolOf = (pools: Pools, field: string): readonly string[] =>
 
 const conditionInput = (pools: Pools, each: Condition): JsonRecord => {
   const { field, op } = each;
-
   if ("ref" in each) {
     return { field, op, value: pick(poolOf(pools, field), each.ref) };
   }
-
   if ("refs" in each) {
     return { field, op, value: pickAll(poolOf(pools, field), each.refs) };
   }
-
   return { field, op, value: each.value };
 };
 
@@ -232,18 +223,14 @@ type Action = typeof action extends fc.Arbitrary<infer A> ? A : never;
 const actionInputs = (pools: Pools, each: Action): JsonRecord[] => {
   if ("set" in each) {
     const value = "ref" in each ? pick(poolOf(pools, each.set), each.ref) : each.value;
-
     return [{ op: "set", field: each.set, value }];
   }
-
   if (each.op === "append-notes") {
     return [{ op: each.op, value: each.value }];
   }
-
   if (each.op === "delete-transaction") {
     return [{ op: each.op }];
   }
-
   return [
     { op: "set-split-amount", splitIndex: 1, method: "remainder" },
     {
@@ -309,7 +296,6 @@ const kind = <Op extends OperationName, A>(op: Op, { weight, draw, input, made }
     made,
     [fc.toStringMethod]: () => fc.stringify({ op, args }),
   });
-
   return { op, of, steps: { weight, arbitrary: draw.map(of) } };
 };
 
@@ -331,7 +317,6 @@ export const allTransactions = Effect.fnUntraced(function* allTransactions({
   pools,
 }: Context) {
   const { rows } = yield* world.call("list_transactions", { limit: 100_000 });
-
   for (const row of rows) {
     remember(pools.transactions, row.transactionId);
   }
@@ -343,27 +328,21 @@ const mergeableTwinsFrom = Effect.fnUntraced(function* mergeableTwinsFrom(
 ) {
   const { accounts, transactions } = context.pools;
   const firstWith = new Map<string, string>();
-
   for (const [index] of transactions.entries()) {
     const id = present(transactions[(from + index) % transactions.length]);
     const tx = yield* readTransaction(context, id);
-
     for (const posting of tx?.postings ?? []) {
       if (!accounts.includes(posting.accountId)) {
         continue;
       }
-
       const key = `${posting.accountId}:${posting.amount}`;
       const twin = firstWith.get(key);
-
       if (twin !== undefined && twin !== id) {
         return { keep: twin, drop: id };
       }
-
       firstWith.set(key, id);
     }
   }
-
   return null;
 });
 
@@ -425,13 +404,11 @@ const shiftBetweenEnds = (shift: number, index: number, count: number) => {
   if (index === 0) {
     return shift;
   }
-
   return index === count - 1 ? -shift : 0;
 };
 
 const editInput = (each: Edit, pools: Pools, tx: Transaction | null, side: string): JsonRecord => {
   const current = tx?.postings ?? [];
-
   return Match.value(each).pipe(
     Match.discriminatorsExhaustive("edit")({
       amount: (own): JsonRecord => ({ account: side, amount: own.amount }),
@@ -475,9 +452,7 @@ const notedId = (pools: Pools, on: (typeof NOTED)[number], at: number) => {
   if (on === "month") {
     return `budget-${THIS_MONTH}`;
   }
-
   const pooled = { account: pools.accounts, category: pools.categories, group: pools.groups };
-
   return pickOrMissing(pooled[on], at);
 };
 
@@ -495,15 +470,12 @@ const appliedInput = (pools: Pools, args: Applied): JsonRecord => {
   if ("all" in args) {
     return { conditions: [] };
   }
-
   if ("at" in args) {
     return { rule: pick(pools.rules, args.at) };
   }
-
   if ("transactions" in args) {
     return { ids: pickAll(pools.transactions, args.transactions) };
   }
-
   return "deleting" in args
     ? {
         conditions: [conditionInput(pools, args.deleting)],
@@ -570,7 +542,6 @@ export const STEP_KINDS = {
       const id = pick(pools.accounts, account);
       const accounts = yield* world.call("list_accounts", { closed: true });
       const cleared = accounts.find((each) => each.id === id)?.cleared ?? 0;
-
       return { id, balance: cleared + off, adjust };
     }),
   }),
@@ -693,9 +664,7 @@ export const STEP_KINDS = {
               : pick(pools.categories, entry.crossing),
         });
       }
-
       const from = pick(pools.accounts, account);
-
       return given({
         date: day,
         account: from,
@@ -738,7 +707,6 @@ export const STEP_KINDS = {
       const id = pick(context.pools.transactions, transaction);
       const tx = yield* readTransaction(context, id);
       const sides = tx === null ? [] : sidesOf(tx, context.pools);
-
       return { id, ...editInput(each, context.pools, tx, pick(sides, side)) };
     }),
   }),
@@ -789,13 +757,10 @@ export const STEP_KINDS = {
     input: Effect.fnUntraced(function* input({ keep, drop, twin }, context) {
       const { pools } = context;
       const twins = twin ? yield* mergeableTwinsFrom(context, keep) : null;
-
       if (twins !== null) {
         return twins;
       }
-
       const kept = pick(pools.transactions, keep);
-
       return { keep: kept, drop: pickOther(pools.transactions, drop, kept) };
     }),
   }),
@@ -1172,7 +1137,6 @@ const writes = Object.entries(catalog).flatMap(([name, operation]) =>
 
 export const coverage = () => {
   const generated = new Set<string>(Object.keys(STEP_KINDS));
-
   return {
     writes,
     covered: writes.filter((name) => generated.has(name)),

@@ -19,21 +19,18 @@ export const writeOlderRule = (file: string, rule: string, actions: readonly unk
 
 export const present = <A>(value: A): NonNullable<A> => {
   assert.exists(value);
-
   return value;
 };
 
 export const envelopeOf = (month: BudgetMonth | undefined) => {
   const { summary } = present(month);
   assert(summary.type === "envelope", "an envelope budget");
-
   return summary;
 };
 
 export const trackingOf = (month: BudgetMonth | undefined) => {
   const { summary } = present(month);
   assert(summary.type === "tracking", "a tracking budget");
-
   return summary;
 };
 
@@ -93,7 +90,6 @@ export const sha256 = (bytes: Uint8Array<ArrayBuffer>) =>
 
 const isOutput = <K extends OperationName>(name: K, answer: unknown): answer is Output<K> => {
   const { success } = catalog[name];
-
   return !Schema.isSchema(success) || Schema.is(success)(answer);
 };
 
@@ -102,10 +98,8 @@ export const reopen = (home: string): Effect.Effect<Scratch, never, Scope.Scope>
     const files = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const books = yield* Layer.build(Books.layer({ home }));
-
     const run = (name: string, input: LooseInput = {}) =>
       runOperation(name, input).pipe(Effect.provide(books));
-
     const call = <K extends OperationName>(name: K, input?: Input<K>) =>
       runOperation(name, input ?? {}).pipe(
         Effect.provide(books),
@@ -122,14 +116,12 @@ export const reopen = (home: string): Effect.Effect<Scratch, never, Scope.Scope>
         ),
         Effect.flip,
       );
-
     return { home, files, path, books, call, run, fails };
   }).pipe(Effect.provide(platform));
 
 export const scratch: Effect.Effect<Scratch, never, Scope.Scope> = Effect.gen(function* scratch() {
   const files = yield* FileSystem.FileSystem;
   const home = yield* files.makeTempDirectoryScoped({ prefix: "reeve-test-" });
-
   return yield* reopen(home);
 }).pipe(Effect.provide(platform), Effect.orDie);
 
@@ -143,10 +135,8 @@ export const checkProperty = Effect.fnUntraced(function* checkProperty<
 ) {
   const context = yield* Effect.context();
   const run = Effect.runPromiseWith(context);
-
   const predicate = (...values: Ts) =>
     run(Effect.scoped(property(...values)).pipe(Effect.map((verdict) => verdict !== false)));
-
   yield* Effect.promise(() =>
     fc.assert(fc.asyncProperty<Ts>(...arbitraries, predicate), parameters),
   );

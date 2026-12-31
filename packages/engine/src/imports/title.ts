@@ -110,15 +110,12 @@ const word = new RegExp(
 
 const parseMatch = (match: string): string | null => {
   const first = match[0] ?? "";
-
   if (/\s/u.test(first)) {
     return match.slice(1);
   }
-
   if (/[()]/u.test(first)) {
     return null;
   }
-
   return match;
 };
 
@@ -135,22 +132,17 @@ export const titleCase = (text: string): string => {
         rest: string,
       ) => {
         const parsed = parseMatch(match);
-
         if (parsed === null) {
           return match;
         }
-
         if (forced === undefined && lowerCase.has((lower ?? "") + rest)) {
           return parsed;
         }
-
         return (lead ?? "") + (lower ?? forced ?? "").toUpperCase() + rest;
       },
     );
-
   for (const [pattern, special] of specialPatterns) {
     result = result.replace(pattern, special);
   }
-
   return result;
 };

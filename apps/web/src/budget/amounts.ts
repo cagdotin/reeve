@@ -77,7 +77,6 @@ export const amountWrite = (
   { amount, category }: AmountAnswer,
 ): BudgetWrite | null => {
   const isPositive = amount !== null && amount > 0;
-
   return AmountRequestSchema.match(request, {
     Transferring: ({ category: from, month: at }) =>
       isPositive && category !== null

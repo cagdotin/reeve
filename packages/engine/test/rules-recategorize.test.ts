@@ -10,31 +10,21 @@ const payeeIs = (payee: string): RuleCondition[] => [{ field: "payee", op: "is",
 
 describe("A rule's category goes on the existing transactions it matches when the rule is created with one or its category changes (docs/rules/rules-and-payees.md).", () => {
   let s: Scratch;
-
   let book: string;
-
   let checking: string;
-
   let food: string;
-
   let bills: string;
-
   let general: string;
-
   let lidl: string;
-
   let aldi: string;
-
   beforeEach(() =>
     Effect.gen(function* setUp() {
       s = yield* scratch;
       book = (yield* s.call("create_book", { name: "Test" })).id;
       checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
       const groups = yield* s.call("list_categories", { book });
-
       const named = (name: string) =>
         present(present(groups[0]).categories.find((c) => c.name === name)).id;
-
       food = named("Food");
       bills = named("Bills");
       general = named("General");
@@ -59,7 +49,6 @@ describe("A rule's category goes on the existing transactions it matches when th
 
   const categoryOf = Effect.fnUntraced(function* categoryOf(id: string) {
     const tx = yield* call("get_transaction", { id });
-
     return tx.postings.length === 2 ? present(tx.postings[1]).accountId : undefined;
   });
 
@@ -69,7 +58,6 @@ describe("A rule's category goes on the existing transactions it matches when th
   ) {
     const tx = yield* spend(input);
     yield* call("update_transaction", { id: tx.id, account: checking, category });
-
     return tx;
   });
 
@@ -79,7 +67,6 @@ describe("A rule's category goes on the existing transactions it matches when th
         const a = yield* spend({ category: general });
         const b = yield* spend({ date: "2026-09-01" });
         const other = yield* spend({ payee: "Aldi", category: general });
-
         const rule = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [setCategory(food)],
@@ -98,12 +85,10 @@ describe("A rule's category goes on the existing transactions it matches when th
     it.effect("does not list a transaction that already has the category", () =>
       Effect.gen(function* doesNotListATransactionThat() {
         yield* spend({ category: food });
-
         const rule = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [setCategory(food)],
         });
-
         expect(rule.recategorized).toEqual([]);
       }),
     );
@@ -143,12 +128,10 @@ describe("A rule's category goes on the existing transactions it matches when th
         expect(
           present((yield* call("get_transaction", { id: tx.id })).postings[0]).reconciled,
         ).toBe(true);
-
         const rule = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [setCategory(food)],
         });
-
         expect(rule.recategorized).toEqual([tx.id]);
         const after = yield* call("get_transaction", { id: tx.id });
         expect(after.postings[0]).toMatchObject({ reconciled: true, cleared: true, amount: -1000 });
@@ -169,7 +152,6 @@ describe("A rule's category goes on the existing transactions it matches when th
           conditions: payeeIs(lidl),
           actions: [setCategory(food)],
         });
-
         expect(rule.recategorized).toEqual([]);
         const after = yield* call("get_transaction", { id: split.id });
         expect(after.postings.map((p) => p.accountId)).toEqual(
@@ -183,12 +165,10 @@ describe("A rule's category goes on the existing transactions it matches when th
         const savings = (yield* call("create_account", { name: "Savings", onBudget: false })).id;
         const transfer = yield* spend({ transferAccount: savings });
         const offBudget = yield* spend({ account: savings, category: general });
-
         const rule = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [setCategory(food)],
         });
-
         expect(rule.recategorized).toEqual([offBudget.id]);
         expect(yield* call("get_transaction", { id: transfer.id })).toEqual(transfer);
       }),
@@ -198,7 +178,6 @@ describe("A rule's category goes on the existing transactions it matches when th
       Effect.gen(function* leavesATransactionAnAppliedReceipt() {
         const tx = yield* spend({ category: general });
         const plain = yield* spend({ category: general, date: "2026-10-11" });
-
         const { receipt } = yield* call("create_receipt", {
           date: "2026-10-10",
           payee: "Lidl",
@@ -206,15 +185,12 @@ describe("A rule's category goes on the existing transactions it matches when th
           lines: [{ text: "Soap", lineTotal: 1000, budgetCategoryId: bills }],
           payments: [{ transactionId: tx.id }],
         });
-
         yield* call("apply_receipt_to_transaction", { id: receipt.id });
         expect(yield* categoryOf(tx.id)).toBe(bills);
-
         const rule = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [setCategory(food)],
         });
-
         expect(rule.recategorized).toEqual([plain.id]);
         expect(yield* categoryOf(tx.id)).toBe(bills);
         expect((yield* call("get_receipt", { id: receipt.id })).status.applied).toBe(true);
@@ -224,13 +200,11 @@ describe("A rule's category goes on the existing transactions it matches when th
     it.effect("does nothing with recategorize false", () =>
       Effect.gen(function* doesNothingWithRecategorizeFalse() {
         const tx = yield* spend({ category: general });
-
         const rule = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [setCategory(food)],
           recategorize: false,
         });
-
         expect(rule.recategorized).toEqual([]);
         expect(yield* categoryOf(tx.id)).toBe(general);
       }),
@@ -239,7 +213,6 @@ describe("A rule's category goes on the existing transactions it matches when th
     it.effect("does nothing for a rule whose category is computed, cleared or split", () =>
       Effect.gen(function* doesNothingForARuleWhose() {
         const tx = yield* spend({ category: general });
-
         const cases: RuleAction[][] = [
           [{ op: "set", field: "category", value: null }],
           [{ op: "set", field: "category", value: "", template: food }],
@@ -256,7 +229,6 @@ describe("A rule's category goes on the existing transactions it matches when th
           expect(rule.recategorized).toEqual([]);
           yield* call("delete_rules", { ids: [rule.id] });
         }
-
         expect(yield* categoryOf(tx.id)).toBe(general);
       }),
     );
@@ -311,19 +283,15 @@ describe("A rule's category goes on the existing transactions it matches when th
     it.effect("sets a category added to a rule that had none", () =>
       Effect.gen(function* setsACategoryAddedToA() {
         const tx = yield* spend({ category: general });
-
         const { id } = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [{ op: "set", field: "notes", value: "x" }],
         });
-
         expect(yield* categoryOf(tx.id)).toBe(general);
-
         const updated = yield* call("update_rule", {
           id,
           actions: [{ op: "set", field: "notes", value: "x" }, setCategory(food)],
         });
-
         expect(updated.recategorized).toEqual([tx.id]);
       }),
     );
@@ -342,7 +310,6 @@ describe("A rule's category goes on the existing transactions it matches when th
       Effect.gen(function* doesNothingWhenOtherActionsThe() {
         const id = yield* lidlRule();
         const tx = yield* spendByHand(bills);
-
         const changes: Omit<BookInput<"update_rule">, "id">[] = [
           { actions: [{ op: "set", field: "notes", value: "x" }, setCategory(general)] },
           { stage: "post" },
@@ -354,7 +321,6 @@ describe("A rule's category goes on the existing transactions it matches when th
           const updated = yield* call("update_rule", { id, ...change });
           expect(updated.recategorized).toEqual([]);
         }
-
         expect(yield* categoryOf(tx.id)).toBe(bills);
         expect((yield* call("get_transaction", { id: tx.id })).notes).toBe(null);
       }),
@@ -365,13 +331,11 @@ describe("A rule's category goes on the existing transactions it matches when th
         const id = yield* lidlRule();
         const atLidl = yield* spendByHand(bills);
         const atAldi = yield* spendByHand(bills, { payee: "Aldi" });
-
         const updated = yield* call("update_rule", {
           id,
           conditions: payeeIs(aldi),
           actions: [setCategory(food)],
         });
-
         expect(updated.recategorized).toEqual([atAldi.id]);
         expect(yield* categoryOf(atLidl.id)).toBe(bills);
       }),
@@ -381,13 +345,11 @@ describe("A rule's category goes on the existing transactions it matches when th
       Effect.gen(function* doesNothingWithRecategorizeFalse() {
         const id = yield* lidlRule();
         const tx = yield* spendByHand(bills);
-
         const updated = yield* call("update_rule", {
           id,
           actions: [setCategory(food)],
           recategorize: false,
         });
-
         expect(updated.recategorized).toEqual([]);
         expect(yield* categoryOf(tx.id)).toBe(bills);
       }),
@@ -411,13 +373,11 @@ describe("A rule's category goes on the existing transactions it matches when th
     it.effect("keeps apply_rules applying every action of the rule", () =>
       Effect.gen(function* keepsApplyRulesApplyingEveryAction() {
         const tx = yield* spend({ category: general });
-
         const { id } = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [{ op: "set", field: "notes", value: "applied" }, setCategory(food)],
           recategorize: false,
         });
-
         const applied = yield* call("apply_rules", { rule: id });
         expect(applied.updated.map((each) => each.id)).toEqual([tx.id]);
         expect(present(applied.updated[0]).notes).toBe("applied");
@@ -445,19 +405,16 @@ describe("A rule's category goes on the existing transactions it matches when th
           category: food,
           account: savings,
         });
-
         expect(preview.total).toBe(1);
         expect(preview.recategorizes).toBe(1);
         expect(yield* categoryOf(plain.id)).toBe(general);
         const without = yield* call("preview_rule", { conditions: payeeIs(lidl) });
         expect(without.total).toBe(5);
         expect(without.recategorizes).toBeUndefined();
-
         const rule = yield* call("create_rule", {
           conditions: payeeIs(lidl),
           actions: [setCategory(food)],
         });
-
         expect(rule.recategorized).toEqual([plain.id]);
       }),
     );

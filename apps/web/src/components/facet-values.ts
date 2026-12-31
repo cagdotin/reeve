@@ -27,7 +27,6 @@ export const facetCount = (value: FacetValue) =>
 
 export const chosen = (value: FacetValue, group: string) => {
   const values = value[group];
-
   return values === undefined || values.length === 0 ? undefined : values;
 };
 
@@ -46,7 +45,6 @@ export const withFacet = (
   values: readonly string[],
 ): FacetValue => {
   const { [group]: _dropped, ...rest } = value;
-
   return values.length === 0 ? rest : { ...rest, [group]: values };
 };
 
@@ -63,13 +61,11 @@ export const matchingGroups = (
   text: string,
 ): readonly FacetGroup[] => {
   const query = text.trim().toLowerCase();
-
   return groups.flatMap((group) => {
     const options =
       query === ""
         ? group.options
         : group.options.filter(({ label }) => label.toLowerCase().includes(query));
-
     return options.length === 0 ? [] : [{ ...group, options }];
   });
 };

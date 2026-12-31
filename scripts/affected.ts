@@ -35,7 +35,6 @@ const nodeOf = (file: string) => {
   if (file === "docs" || file.startsWith("docs/")) {
     return "docs";
   }
-
   return packagePath.exec(`${file}/`)?.[0];
 };
 
@@ -46,7 +45,6 @@ export const readGraph = Effect.fn("Affected.readGraph")(function* readGraph(
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const read = (file: string) => fs.readFileString(path.join(root, file));
-
   const manifests = yield* Effect.forEach(
     files.filter((file) => /^(?:apps|packages)\/[^/]+\/package\.json$/u.test(file)),
     (file) =>
@@ -55,11 +53,9 @@ export const readGraph = Effect.fn("Affected.readGraph")(function* readGraph(
         Effect.map((manifest) => ({ directory: path.dirname(file), manifest })),
       ),
   );
-
   const directories = new Map(
     manifests.map(({ directory, manifest }) => [manifest.name, directory] as const),
   );
-
   const graph = new Map<string, Set<string>>(
     manifests.map(({ directory, manifest }) => [
       directory,
@@ -76,11 +72,9 @@ export const readGraph = Effect.fn("Affected.readGraph")(function* readGraph(
     Effect.fnUntraced(function* addReferences(file) {
       const from = nodeOf(file) ?? "";
       const text = yield* read(file);
-
       for (const match of text.matchAll(reference)) {
         const target = path.join(path.dirname(file), match.groups?.target ?? "");
         const to = nodeOf(target);
-
         if (to !== undefined && to !== from && !buildOutput.test(target)) {
           graph.get(from)?.add(to);
         }
@@ -88,24 +82,20 @@ export const readGraph = Effect.fn("Affected.readGraph")(function* readGraph(
     }),
     { concurrency: 16, discard: true },
   );
-
   return graph satisfies Graph;
 });
 
 export const dependentsOf = (graph: Graph, changed: Iterable<string>) => {
   const reached = new Set(changed);
   let before = -1;
-
   while (before !== reached.size) {
     before = reached.size;
-
     for (const [name, uses] of graph) {
       if ([...uses].some((used) => reached.has(used))) {
         reached.add(name);
       }
     }
   }
-
   return reached;
 };
 
@@ -135,9 +125,7 @@ export const needsProperties = (files: readonly string[]) =>
 
 export const planFor = (graph: Graph, files: readonly string[]): Plan => {
   const unknown = Arr.findFirst(files, (file) => !isKnown(file));
-
   const properties = needsProperties(files);
-
   if (Option.isSome(unknown)) {
     return {
       fence: true,
@@ -153,7 +141,6 @@ export const planFor = (graph: Graph, files: readonly string[]): Plan => {
 
   const changed = files.flatMap((file) => {
     const node = nodeOf(file);
-
     return node === undefined || isTest(file) ? [] : [node];
   });
 
@@ -161,14 +148,11 @@ export const planFor = (graph: Graph, files: readonly string[]): Plan => {
     graph,
     changed.filter((node) => node !== "docs"),
   );
-
   const readsDocs = changed.includes("docs") ? dependentsOf(graph, ["docs"]) : new Set<string>();
   readsDocs.delete("docs");
-
   const wholeSuites = new Set([...reached, ...readsDocs]);
   const editedTests = files.filter((file) => isTest(file));
   const loneTests = editedTests.filter((file) => !wholeSuites.has(nodeOf(file) ?? ""));
-
   return {
     fence: files.some((file) => toolFile.test(file) || file.startsWith(".github/")),
     full: false,

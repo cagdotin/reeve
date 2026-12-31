@@ -63,7 +63,6 @@ const HINT = "text-xs text-muted-foreground";
 const Payment = PaymentsDefinition.fragment((h, payment: ReceiptPayment) => {
   const { book } = h.reads;
   const { accountId, amount, transactionAmount, transactionId } = payment;
-
   return h.div
     .key(transactionId)
     .class("flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px]")
@@ -101,7 +100,6 @@ const Payment = PaymentsDefinition.fragment((h, payment: ReceiptPayment) => {
 const Match = PaymentsDefinition.fragment((h, match: MatchCandidate, linking: string | null) => {
   const { book } = h.reads;
   const { sure, transactionId } = match;
-
   return h.div
     .key(transactionId)
     .class("grid gap-1 rounded-lg border border-dashed px-2.5 py-1.5 text-[13px]")
@@ -131,13 +129,10 @@ const Match = PaymentsDefinition.fragment((h, match: MatchCandidate, linking: st
 
 const Matches = PaymentsDefinition.fragment((h, linking: string | null) => {
   const { matches } = h.queries;
-
   if (AsyncResult.isInitial(matches)) {
     return h.div.class("flex justify-center p-3").children(Spinner(h));
   }
-
   const candidates = AsyncResult.getOrElse(matches, () => []);
-
   return h.div.class("grid gap-1.5").children(
     h.span
       .class(HINT)
@@ -156,7 +151,6 @@ export const Payments = PaymentsDefinition.make({
   init: () => ({ finding: false, linking: null }),
   update: ($, message) => {
     const params = { book: $.reads.book.id, receipt: $.props.receipt.id };
-
     return PaymentsMessage.match(message, {
       ClickedFind: () => $.evolve({ finding: true }),
       ClickedLink: ({ transaction }) =>
@@ -173,7 +167,6 @@ export const Payments = PaymentsDefinition.make({
     const { payments, status, total } = receipt;
     const payable = total !== 0;
     const finding = isFinding(receipt, model);
-
     return h.div.class("grid gap-2").children(
       !finding && payable && !status.matched
         ? Button(h, { variant: "ghost", class: "justify-self-start" })

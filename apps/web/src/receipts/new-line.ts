@@ -21,7 +21,6 @@ export const readLine = (book: Book, typed: NewLine) => {
   const unitPrice = parsePrice(typed.price, moneyOf(book));
   const lineTotal = typed.total.trim() === "" ? null : parseMoney(book, typed.total);
   const computed = unitPrice === null ? null : lineAmount(quantity, unitPrice);
-
   return {
     computed,
     line:

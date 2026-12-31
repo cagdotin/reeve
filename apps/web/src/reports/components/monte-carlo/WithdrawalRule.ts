@@ -16,7 +16,6 @@ const RuleInput = <M>(
   },
 ) => {
   const { edited, field, label, unit, value } = options;
-
   const shared = {
     key: field,
     label,
@@ -37,7 +36,6 @@ export const WithdrawalRule = <M>(h: Html.H<M>, { onEdit, plan }: PlanOptions<M>
   const { type } = withdrawalRule;
   const edited = (change: RuleChangeMeta) => onEdit(PlanEdit.ChangedRule({ change }));
   const sentences = RULE_SENTENCES[type];
-
   return [
     Group(h, "Withdrawal rule", [
       Captioned(

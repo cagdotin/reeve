@@ -29,7 +29,6 @@ const held = (condition: ReportCondition, fallback: HeldCondition): HeldConditio
 
 export const withField = (condition: HeldCondition, field: RuleField): HeldCondition => {
   const op = opsFor(field).includes(condition.op) ? condition.op : "is";
-
   return held({ field, op, value: emptyValue(kindOf(field), op) }, condition);
 };
 
@@ -46,7 +45,6 @@ export const conditionText = (
 ): string => {
   const { field, op } = condition;
   const lead = `${fieldLabel(field)} ${OP_LABELS[op]}`;
-
   return valueArity(op) === "none"
     ? lead
     : `${lead} ${describeValue(field, ruleValue(condition), names, format)}`;
@@ -62,12 +60,10 @@ export const keyedConditions = (
   conditions: readonly HeldCondition[],
 ): readonly KeyedCondition[] => {
   const seen = new Map<string, number>();
-
   return conditions.map((condition, index) => {
     const text = JSON.stringify(condition);
     const copies = seen.get(text) ?? 0;
     seen.set(text, copies + 1);
-
     return { key: `${text}#${copies}`, condition, index };
   });
 };

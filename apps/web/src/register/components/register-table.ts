@@ -62,7 +62,6 @@ const HELP = {
 
 const columnHelp = <M>(h: Html.H<M>, column: keyof typeof HELP) => {
   const { body, label } = HELP[column];
-
   return HelpCard(h, {
     key: column,
     label: `About ${label}`,
@@ -118,7 +117,6 @@ interface MonthRowOptions<M> {
 export const MonthRow = <M>(h: Html.H<M>, options: MonthRowOptions<M>) => {
   const { group, selected } = options;
   const label = monthLabel(group.name);
-
   return h.div
     .key(group.name)
     .class(
@@ -169,7 +167,6 @@ const STATES = {
 const clearedButton = <M>(h: Html.H<M>, row: RegisterRow, onToggle: M) => {
   const unlocked = row.cleared ? STATES.cleared : STATES.uncleared;
   const { icon, label, look, tip } = row.reconciled ? STATES.reconciled : unlocked;
-
   return Tooltip(h, {
     key: `cleared-${row.postingId}`,
     text: tip,
@@ -219,7 +216,6 @@ export const RegisterRowView = <M>(h: Html.H<M>, options: RegisterRowOptions<M>)
   const { book, onEdit, row } = options;
   const notes = row.notes ?? "";
   const counterpart = otherSide(row);
-
   const cell = (look: string) =>
     h.button
       .class(cn(look, "cursor-pointer truncate text-left"))

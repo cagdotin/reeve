@@ -14,7 +14,6 @@ interface InvestmentPotsOptions<M> extends PlanOptions<M> {
 export const InvestmentPots = <M>(h: Html.H<M>, options: InvestmentPotsOptions<M>) => {
   const { onEdit, plan } = options;
   const historical = plan.returnModel !== "normal";
-
   const columns = [
     { key: "name", label: "Pot" },
     { key: "account", label: "Linked account" },

@@ -41,7 +41,6 @@ export const EntryDetails = Html.component({
     const transaction = AsyncResult.getOrElse(h.queries.transaction, () => null);
     const groups = AsyncResult.getOrElse(h.queries.categories, () => []);
     const own = transaction?.postings.find(({ id }) => id === row.postingId);
-
     const names = new Map(
       [
         ...AsyncResult.getOrElse(h.queries.accounts, () => []),

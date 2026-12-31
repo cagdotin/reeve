@@ -30,7 +30,6 @@ export class FrameSlots extends Context.Service<FrameSlots, FrameSlotsService>()
     FrameSlots,
     Effect.gen(function* frameSlots() {
       const places = yield* SubscriptionRef.make<Places>(new Map());
-
       return {
         offer: Effect.fnUntraced(function* offer(slot, place) {
           yield* SubscriptionRef.update(places, (all) => new Map(all).set(slot, place));
@@ -38,11 +37,9 @@ export class FrameSlots extends Context.Service<FrameSlots, FrameSlotsService>()
         withdraw: Effect.fnUntraced(function* withdraw(slot, place) {
           yield* SubscriptionRef.update(places, (all) => {
             const next = new Map(all);
-
             if (next.get(slot) === place) {
               next.delete(slot);
             }
-
             return next;
           });
         }),
@@ -63,7 +60,6 @@ const OfferSlot = Mount.makeStream(
     Stream.fromEffectDrain(
       Effect.gen(function* offerSlot() {
         const slots = yield* FrameSlots;
-
         yield* Effect.acquireRelease(slots.offer(slot, place), () => slots.withdraw(slot, place));
       }),
     ),
@@ -77,11 +73,9 @@ export const FillSlot = Mount.makeStream(
       Effect.gen(function* fillSlot() {
         const slots = yield* FrameSlots;
         const content = holder.firstElementChild;
-
         if (content === null) {
           return Stream.empty;
         }
-
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             content.remove();

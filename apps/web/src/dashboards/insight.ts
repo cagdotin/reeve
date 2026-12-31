@@ -35,7 +35,6 @@ export const categoryPaces = (view: BudgetView, month: BudgetMonth): readonly Ca
     .flatMap(({ balance, budgeted, id, spent: signed }) => {
       const name = names.get(id);
       const spent = signed === 0 ? 0 : -signed;
-
       return name === undefined || (budgeted === 0 && spent === 0)
         ? []
         : [
@@ -58,7 +57,6 @@ const waiting = (toBudget: number): readonly Part[] => {
   if (toBudget > 0) {
     return [{ money: toBudget, tone: "positive" }, { text: " is still waiting to be budgeted." }];
   }
-
   return toBudget < 0
     ? [
         { text: "You have budgeted " },
@@ -70,7 +68,6 @@ const waiting = (toBudget: number): readonly Part[] => {
 
 const plannedInsight = (summary: TrackingSummary, leftWords: string): Insight => {
   const under = summary.spent >= summary.budgetedExpenses;
-
   return {
     verdict: under ? "under budget" : "over budget",
     tone: under ? "positive" : "negative",
@@ -111,15 +108,11 @@ const envelopeInsight = (
   const overspent = paces
     .filter(({ over }) => over)
     .toSorted((a, b) => a.budgeted - a.spent - (b.budgeted - b.spent));
-
   const [worst] = overspent;
-
   if (worst !== undefined) {
     return overspentInsight(overspent, worst, summary.toBudget);
   }
-
   const budgeted = -summary.totalBudgeted;
-
   if (budgeted === 0) {
     return {
       verdict: "not budgeted yet",
@@ -127,9 +120,7 @@ const envelopeInsight = (
       sentence: [{ text: "Nothing is budgeted this month. " }, ...waiting(summary.toBudget)],
     };
   }
-
   const spent = -summary.totalSpent;
-
   return {
     verdict: "under budget",
     tone: "positive",
@@ -147,7 +138,6 @@ const envelopeInsight = (
 export const monthInsight = (view: BudgetView, month: BudgetMonth, day: string): Insight => {
   const leftWords = `${plural(daysLeft(day), "day")} to go`;
   const { summary } = month;
-
   return summary.type === "tracking"
     ? plannedInsight(summary, leftWords)
     : envelopeInsight(summary, categoryPaces(view, month), leftWords);

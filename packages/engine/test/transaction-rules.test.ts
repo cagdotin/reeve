@@ -42,7 +42,6 @@ type ImportRow = NonNullable<BookInput<"import_transactions">["rows"]>[number];
 const importLine = Effect.fnUntraced(function* importLine(row: ImportRow) {
   const { added } = yield* call("import_transactions", { account, rows: [row] });
   const page = yield* call("list_transactions", { account });
-
   return page.rows.find((each) => each.transactionId === added[0]);
 });
 
@@ -50,7 +49,6 @@ describe("transaction_rules", () => {
   it.effect("replays an imported line: the rename, then the category it led to", () =>
     Effect.gen(function* replaysAnImportedLineTheRename() {
       const lidl = yield* payee("Lidl");
-
       const rename = yield* call("create_rule", {
         stage: "pre",
         conditions: [{ field: "imported_payee", op: "contains", value: "lidl" }],
@@ -68,9 +66,7 @@ describe("transaction_rules", () => {
         payee: "LIDL 1234 BERLIN",
         importedId: "line-1",
       });
-
       const result = yield* call("transaction_rules", { id: present(row).transactionId });
-
       expect(result.origin).toBe("imported");
       expect(
         result.applied.map((each) => ({ rule: each.rule.id, changes: each.changes })),
@@ -103,11 +99,8 @@ describe("transaction_rules", () => {
         amount: -1250,
         payee: "Lidl",
       });
-
       yield* call("update_transaction", { id: tx.id, account, category: bills });
-
       const result = yield* call("transaction_rules", { id: tx.id });
-
       expect(result.origin).toBe("entered");
       expect(present(result.applied[0]).changes).toEqual([
         { field: "category", from: null, to: "Food", holds: false },
@@ -131,9 +124,7 @@ describe("transaction_rules", () => {
         actions: [{ op: "append-notes", value: " (groceries)" }],
         recategorize: false,
       });
-
       const result = yield* call("transaction_rules", { id: tx.id });
-
       expect(result.applied, "the replay starts without the category").toEqual([]);
       expect(result.matching.map((each) => each.id)).toEqual([byCategory.id]);
     }),
@@ -183,7 +174,6 @@ describe("a category rule written by hand", () => {
   it.effect("stays as written when the payee's picks change", () =>
     Effect.gen(function* staysAsWrittenWhenThePayee() {
       const lidl = yield* payee("Lidl");
-
       const rule = yield* call("create_rule", {
         conditions: [{ field: "payee", op: "is", value: lidl }],
         actions: [{ op: "set", field: "category", value: food }],
@@ -198,7 +188,6 @@ describe("a category rule written by hand", () => {
           category: bills,
         });
       }
-
       expect(present((yield* call("get_rule", { id: rule.id })).actions[0])).toMatchObject({
         value: food,
       });
@@ -208,7 +197,6 @@ describe("a category rule written by hand", () => {
   it.effect("takes over a learned rule once edited, and undo gives learning back", () =>
     Effect.gen(function* takesOverALearnedRuleOnce() {
       const lidl = yield* payee("Lidl");
-
       for (const date of ["2026-03-01", "2026-03-02", "2026-03-03"]) {
         yield* call("create_transaction", {
           account,
@@ -218,17 +206,14 @@ describe("a category rule written by hand", () => {
           category: food,
         });
       }
-
       const [learned] = yield* call("list_rules", { payee: lidl });
       expect(yield* learns(lidl), "learning made the rule").toBe(true);
-
       yield* call("update_rule", {
         id: present(learned).id,
         actions: [{ op: "set", field: "category", value: bills }],
         recategorize: false,
       });
       expect(yield* learns(lidl)).toBe(false);
-
       yield* call("undo");
       expect(yield* learns(lidl)).toBe(true);
       expect(

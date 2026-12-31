@@ -27,13 +27,11 @@ const MergeDialogMessage = UiSchema.TaggedEnum({
 
 const countIn = (everyone: readonly Payee[]) => {
   const counts = new Map(everyone.map(({ id, transactionCount }) => [id, transactionCount]));
-
   return (payee: PayeeActivity) => counts.get(payee.id) ?? payee.transactionCount;
 };
 
 const ranked = (payees: readonly PayeeActivity[], everyone: readonly Payee[]) => {
   const count = countIn(everyone);
-
   return payees.toSorted((a, b) => count(b) - count(a));
 };
 
@@ -81,14 +79,11 @@ export const MergeDialog = Html.component({
     const single = payees.length === 1 ? payees[0] : undefined;
     const others = everyone.filter(({ id }) => id !== single?.id);
     const wanted = model.into.trim().toLowerCase();
-
     const target =
       single === undefined
         ? (model.kept ?? rows[0]?.id)
         : others.find(({ name }) => name.toLowerCase() === wanted)?.id;
-
     const moved = payees.reduce((sum, payee) => sum + (payee.id === target ? 0 : count(payee)), 0);
-
     return Dialog(h, {
       key: "merge",
       open: true,

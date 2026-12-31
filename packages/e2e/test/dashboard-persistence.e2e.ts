@@ -13,7 +13,6 @@ for (const viewport of ["desktop", "phone"] as const) {
       await page.emulateMedia({ colorScheme: theme });
       const saved = await run("create_custom_report", { name: "Shared spending" });
       const dashboard = await run("create_dashboard_page", { name: "My dashboard" });
-
       const widget = await run("add_widget", {
         pageId: dashboard.id,
         type: "custom-report",
@@ -25,7 +24,6 @@ for (const viewport of ["desktop", "phone"] as const) {
           scope: { accounts: { mode: "inherit" } },
         },
       });
-
       await page.goto(`${app.url}/reports/custom?id=${saved.id}`);
       await page.getByRole("button", { name: "Saved", exact: true }).click();
       await page.getByRole("menuitem", { name: "Delete report…" }).click();
@@ -34,7 +32,6 @@ for (const viewport of ["desktop", "phone"] as const) {
       await expectVisible(dialog.getByText("My dashboard: Spending card"));
       await expectEventually(async () => {
         const savedReportUsage = await run("get_saved_report_usage", { id: saved.id });
-
         return savedReportUsage.placements.map((p) => p.id);
       }, [widget.id]);
       await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -46,13 +43,11 @@ for (const viewport of ["desktop", "phone"] as const) {
       await page.waitForURL(`${app.url}/reports`);
       await expectEventually(async () => {
         const customReports = await run("list_custom_reports", {});
-
         return customReports.some((report) => report.id === saved.id);
       }, false);
       await run("undo", {});
       await expectEventually(async () => {
         const savedReportUsage2 = await run("get_saved_report_usage", { id: saved.id });
-
         return savedReportUsage2.placements.map((p) => p.id);
       }, [widget.id]);
       await expectEventually(

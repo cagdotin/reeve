@@ -73,7 +73,6 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
       ]) {
         expect(isGraphLayer(layer)).toBe(true);
       }
-
       for (const value of ["invalid", "", 123, null, undefined]) {
         expect(isGraphLayer(value)).toBe(false);
       }
@@ -179,10 +178,8 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
         ]),
         group("g2", [["c4", "Cat 4"]]),
       ];
-
       const run = (conditions: { field: string; op: string; value: unknown }[]) =>
         nodeIds(filterCategoryGroups(groups, conditions, "and"));
-
       expect(run([{ field: "category", op: "is", value: "c1" }])).toEqual(["c1"]);
       expect(run([{ field: "category", op: "isNot", value: "c1" }])).toEqual(["c2", "c3", "c4"]);
       expect(run([{ field: "category", op: "contains", value: "groceries" }])).toEqual(["c1"]);
@@ -218,11 +215,9 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
         ],
         { ...aggregated, toBudget: 1000, fromPreviousMonth: 200, forNextMonth: 300 },
       );
-
       for (const key of ["c_salary", "c_groceries", "budgeted", "available_income", "to_budget"]) {
         expect(graph.has(key)).toBe(true);
       }
-
       expect(present(graph.get("from_previous_month")).name).toBe("From Dec 2023");
     });
 
@@ -258,7 +253,6 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
           payeeId: "p_employer",
         },
       ]);
-
       for (const key of ["a_checking", "c_groceries", "c_salary", "p_employer"]) {
         expect(graph.has(key)).toBe(true);
       }
@@ -313,12 +307,10 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
       addNode(graph, "c2", "category", "Cat 2");
       addValueToLink(graph, "g1", "c1", 100);
       addValueToLink(graph, "g2", "c2", 200);
-
       const order = [
         { id: "g2", categories: [{ id: "c2" }] },
         { id: "g1", categories: [{ id: "c1" }] },
       ];
-
       expect([...sortGraph(graph, "budget-order", order).keys()]).toEqual(["g2", "c2", "g1", "c1"]);
       const unordered = [...sortGraph(graph, "budget-order", []).keys()];
       expect(unordered.indexOf("g1")).toBeLessThan(unordered.indexOf("c1"));
@@ -326,11 +318,9 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
 
     it("sorts payees before their income categories in per-group mode", () => {
       const graph: Graph = new Map();
-
       for (const key of ["payee1", "payee2", "payee3"]) {
         addNode(graph, key, "payee", key);
       }
-
       addNode(graph, "income1", "income_category", "Income 1");
       addNode(graph, "income2", "income_category", "Income 2");
       addNode(graph, "account1", "account", "Account 1");
@@ -367,18 +357,14 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
       addHiddenNodes(graph);
       addPercentageLabels(graph);
       const byLayer = new Map<number, number>();
-
       for (const [key, node] of graph) {
         if (key.endsWith("__HIDDEN") || node.percentage === undefined) {
           continue;
         }
-
         const layer = getLayer(graph, key);
         byLayer.set(layer, (byLayer.get(layer) ?? 0) + node.percentage);
       }
-
       expect(byLayer.size).toBeGreaterThan(0);
-
       for (const total of byLayer.values()) {
         expect(total).toBeCloseTo(100, 1);
       }
@@ -417,11 +403,9 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
       addValueToLink(graph, "group-with-child", "category", 100);
       addNode(graph, "group-no-child", "category_group", "Group B");
       addValueToLink(graph, "account", "group-no-child", 50);
-
       const keys = buildSankeyData(graph, 100, [], "global", "account", "category").nodes.map(
         (node) => node.key,
       );
-
       expect(keys).toContain("group-no-child_category__HIDDEN");
       expect(keys).not.toContain("group-no-child_category_group__HIDDEN");
     });
@@ -435,11 +419,9 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
       addValueToLink(graph, "account-root", "account-transfer", 300);
       addValueToLink(graph, "account-root", "group", 100);
       addValueToLink(graph, "group", "category", 100);
-
       const keys = buildSankeyData(graph, 100, [], "global", "account", "category").nodes.map(
         (node) => node.key,
       );
-
       expect(keys).toContain("group_account_1__HIDDEN");
     });
 
@@ -469,22 +451,17 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
     const setup = Effect.fnUntraced(function* setup() {
       const book = (yield* s.call("create_book", { name: "Flows" })).id;
       const groups = yield* s.call("list_categories", { book });
-
       const category = (name: string) =>
         present(groups.flatMap((g) => g.categories).find((c) => c.name === name)).id;
-
       const checking = (yield* s.call("create_account", {
         book,
         name: "Checking",
         balance: 100_000,
         date: "2026-01-01",
       })).id;
-
       const card = (yield* s.call("create_account", { book, name: "Visa", type: "liability" })).id;
-
       const tx = (input: Overrides<"create_transaction", "account">) =>
         s.call("create_transaction", { book, account: checking, ...input });
-
       return {
         book,
         checking,
@@ -508,7 +485,6 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
           yield* tx({ date: "2026-02-04", amount: -30_000, account: card, category: bills });
           yield* tx({ date: "2026-02-05", amount: 2000, payee: "Grocer", category: food });
           yield* tx({ date: "2026-02-06", amount: -5000, transferAccount: card });
-
           const report = yield* s.call("sankey_report", { book, start: "2026-01", end: "2026-02" });
           expect(report).toMatchObject({
             start: "2026-01",
@@ -542,9 +518,7 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
             end: "2026-02",
             showTransfers: true,
           });
-
           expect(link(withTransfers, "Checking", "Visa")).toBe(5000);
-
           const grouped = yield* s.call("sankey_report", {
             book,
             start: "2026-01",
@@ -579,7 +553,6 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
         yield* tx({ date: "2026-02-03", amount: -12_000, category: food });
         yield* tx({ date: "2026-02-04", amount: -3000, category: bills });
         yield* tx({ date: "2026-02-05", amount: -2000, category: general });
-
         const report = yield* s.call("sankey_report", {
           book,
           start: "2026-02",
@@ -587,7 +560,6 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
           topN: 2,
           layerFrom: "account",
         });
-
         const other = report.links.find((l) => present(report.nodes[l.target]).name === "Other");
         expect(
           present(report.nodes[present(other).source]).name,
@@ -607,17 +579,14 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
         const { book, tx, food, bills } = yield* setup();
         yield* tx({ date: "2026-02-03", amount: -3000, category: food });
         yield* tx({ date: "2026-02-04", amount: -1000, category: bills });
-
         const report = yield* s.call("sankey_report", {
           book,
           start: "2026-02",
           end: "2026-02",
           layerFrom: "category_group",
         });
-
         const share = (name: string) =>
           present(report.nodes.find((n) => n.name === name)).percentage;
-
         expect([share("Food"), share("Bills")]).toEqual([75, 25]);
       }),
     );
@@ -628,14 +597,12 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
         yield* tx({ date: "2026-02-01", amount: 250_000, category: income });
         yield* s.call("set_budget", { book, month: "2026-02", category: food, amount: 40_000 });
         yield* s.call("set_budget", { book, month: "2026-02", category: bills, amount: 60_000 });
-
         const report = yield* s.call("sankey_report", {
           book,
           start: "2026-02",
           end: "2026-02",
           view: "budgeted",
         });
-
         expect(report.layerFrom).toBe("income_category");
         expect(link(report, "Income", "Available funds")).toBe(250_000);
         expect(
@@ -674,14 +641,12 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
     it.effect("counts opening balances as other income in the budgeted view", () =>
       Effect.gen(function* countsOpeningBalancesAsOtherIncome() {
         const { book } = yield* setup();
-
         const report = yield* s.call("sankey_report", {
           book,
           start: "2026-01",
           end: "2026-01",
           view: "budgeted",
         });
-
         expect(link(report, "Other income", "Available funds")).toBe(100_000);
       }),
     );
@@ -698,14 +663,12 @@ describe("Actual's `sankey-spreadsheet.test.ts` on the engine's Sankey graph fun
     it.effect("falls back to the view's default layers when the range does not fit it", () =>
       Effect.gen(function* fallsBackToTheViewS() {
         const { book } = yield* setup();
-
         const report = yield* s.call("sankey_report", {
           book,
           view: "spent",
           layerFrom: "budget",
           layerTo: "category",
         });
-
         expect([report.layerFrom, report.layerTo]).toEqual(["payee", "category"]);
       }),
     );

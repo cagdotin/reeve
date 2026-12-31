@@ -68,7 +68,6 @@ export const ChoiceSelect = Html.component({
   view: (h, model) => {
     const { icon, items, label, leading, placeholder, shown, value } = h.props;
     const all = leading === undefined ? items : [leading, ...items];
-
     return KitSelect(h, {
       props: {
         open: model.open,
@@ -202,12 +201,10 @@ export const ChoicesSelect = Html.component({
   },
   view: (h, model) => {
     const { items, label, none, value } = h.props;
-
     const shown = () => {
       if (value.length === 0) {
         return none;
       }
-
       return value.length > NAMED
         ? `${value.length} selected`
         : value.map((each) => labelOf(items, each) ?? each).join(", ");

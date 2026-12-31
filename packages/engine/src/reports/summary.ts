@@ -52,23 +52,18 @@ export interface SummaryInput {
 
 export const summaryReport = (book: Book, input: SummaryInput): SummaryReport => {
   const { latest } = transactionBounds(book);
-
   const range = resolveTimeFrame(
     input.start,
     input.end,
     input.mode ?? "static",
     latest === null ? null : intToDay(latest),
   );
-
   const start = firstDay(monthOf(range.start));
   const end = monthOf(range.end) === currentMonth() ? today() : lastDay(monthOf(range.end));
-
   if (start > end) {
     return invalid("Start date must be before or equal to end date.");
   }
-
   const dates = sqlOf("l.date >= ? AND l.date <= ?", dayToInt(start), dayToInt(end));
-
   const { amount, count } = defined(
     readLines(
       book,
@@ -77,9 +72,7 @@ export const summaryReport = (book: Book, input: SummaryInput): SummaryReport =>
       allOf(dates, reportFilters(book, input)),
     )[0],
   );
-
   const sum = amount ?? 0;
-
   const result = (total: number, dividend: number, divisor: number): SummaryReport => ({
     start,
     end,
@@ -92,10 +85,8 @@ export const summaryReport = (book: Book, input: SummaryInput): SummaryReport =>
     if (count === 0) {
       return result(0, 0, 0);
     }
-
     const months = monthRange(monthOf(start), monthOf(end)).length;
     const divisor = months - 1 + Number(end.slice(8)) / daysInMonth(monthOf(end));
-
     return result(sum / divisor, sum, divisor);
   };
 
@@ -103,9 +94,7 @@ export const summaryReport = (book: Book, input: SummaryInput): SummaryReport =>
     if (count === 0) {
       return result(0, 0, 0);
     }
-
     const divisor = (daysBetween(start, end) + 1) / 365.25;
-
     return result(sum / divisor, sum, divisor);
   };
 
@@ -123,7 +112,6 @@ export const summaryReport = (book: Book, input: SummaryInput): SummaryReport =>
           ),
         )[0],
       ).amount ?? 0;
-
     return result(divisor === 0 ? 0 : Math.round((sum / divisor) * 10_000) / 100, sum, divisor);
   };
 

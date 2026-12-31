@@ -43,7 +43,6 @@ export const Kinds = Html.component({
   },
   view: (h) => {
     const { candidates, kinds, product } = h.props;
-
     return h.div.class("grid gap-1").children(
       kinds.length === 0
         ? h.p

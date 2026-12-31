@@ -85,7 +85,6 @@ describe("monthInsight", () => {
         envelope({ totalBudgeted: -200, totalSpent: -450 }),
       ),
     );
-
     expect(result.verdict).toBe("over budget");
     expect(words(result.sentence)).toBe(
       "2 categories are overspent, led by Fun at <200> over. All of your money has a job.",
@@ -99,7 +98,6 @@ describe("monthInsight", () => {
         envelope({ toBudget: 50, totalBudgeted: -400, totalSpent: -100 }),
       ),
     );
-
     expect(result.verdict).toBe("under budget");
     expect(words(result.sentence)).toBe(
       "You have spent <100> of the <400> budgeted, 25%, with 26 days to go. <50> is still waiting to be budgeted.",
@@ -108,7 +106,6 @@ describe("monthInsight", () => {
 
   it("does not call an empty month under budget", () => {
     const result = insight(month([], envelope({ toBudget: -900 })));
-
     expect(result.verdict).toBe("not budgeted yet");
     expect(words(result.sentence)).toBe(
       "Nothing is budgeted this month. You have budgeted <900> more than you have.",
@@ -127,7 +124,6 @@ describe("monthInsight", () => {
         saved: -50,
       }),
     );
-
     expect([result.verdict, result.tone]).toEqual(["over budget", "negative"]);
     expect(words(result.sentence)).toBe(
       "You have spent <700> of the <600> you planned, with 26 days to go. So far you have saved <-50>.",
@@ -150,7 +146,6 @@ describe("categoryPaces", () => {
         envelope(),
       ),
     );
-
     expect(paces).toEqual([
       { id: "food", name: "Food", spent: 50, budgeted: 200, percent: 25, over: false },
     ]);
@@ -158,7 +153,6 @@ describe("categoryPaces", () => {
 
   it("has no percent for a category nothing is budgeted to", () => {
     const paces = categoryPaces(view, month([amounts("fun", 0, -70, -70)], envelope()));
-
     expect(paces.map(({ over, percent }) => [percent, over])).toEqual([[null, true]]);
   });
 });

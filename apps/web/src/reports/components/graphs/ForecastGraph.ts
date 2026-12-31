@@ -28,7 +28,6 @@ interface ForecastGraphOptions extends GraphLook {
 
 const seriesOf = (report: BalanceForecastReport): readonly LineSeries[] => {
   const { chartData, lines } = report;
-
   if (isComparison(report)) {
     return lines.map(({ dataKey, id, name }, index) => ({
       kind: "line",
@@ -53,7 +52,6 @@ const seriesOf = (report: BalanceForecastReport): readonly LineSeries[] => {
 
 const marksOf = (report: BalanceForecastReport, compact: boolean): readonly Mark[] => {
   const slot = todaySlot(report);
-
   return [
     ...(slot === -1
       ? []
@@ -74,7 +72,6 @@ export const ForecastGraph = <M>(h: Html.H<M>, options: ForecastGraphOptions) =>
   const { book, busy, class: className, compact = false, report, yAxisBase = "Auto" } = options;
   const dates = datesOf(report.chartData);
   const series = seriesOf(report);
-
   return CartesianChart(h, {
     key: "forecast",
     label: "Balance forecast",

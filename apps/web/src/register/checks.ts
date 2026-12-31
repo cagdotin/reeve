@@ -49,13 +49,10 @@ export const openChecks = ({
   today,
 }: ChecksQuestion): readonly OpenCheck[] => {
   const { lastReconciled, oldUncleared, toReconcile, uncategorized } = attention;
-
   if (param === UNCATEGORIZED) {
     return [];
   }
-
   const days = lastReconciled === null ? 0 : daysBetween(lastReconciled, today);
-
   return [
     ...(isBudgeted(param, account)
       ? [
@@ -100,7 +97,6 @@ export const allClear = (
 
 const isOnly = (filters: FacetValue, group: string, value: string): boolean => {
   const values = filters[group];
-
   return values?.length === 1 && values[0] === value;
 };
 
@@ -112,7 +108,6 @@ export const isNarrowed = ({ check, filters }: RegisterFilter, narrowing: Narrow
 
 export const toggleNarrowing = (filter: RegisterFilter, narrowing: Narrowing): RegisterFilter => {
   const on = isNarrowed(filter, narrowing);
-
   return NarrowingSchema.match(narrowing, {
     ByCheck: ({ check }) => ({ ...filter, check: on ? undefined : check }),
     ByStatus: ({ status }) => ({

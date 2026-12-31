@@ -24,7 +24,6 @@ describe("DashboardActions", () => {
   it.effect("asks before deleting, then opens the default dashboard", () =>
     Effect.gen(function* deletes() {
       const story = yield* actions;
-
       story
         .send(picked("delete"))
         .send(DashboardActionsMessage.ClickedConfirm())
@@ -38,7 +37,6 @@ describe("DashboardActions", () => {
   it.effect("opens a copy once it is made", () =>
     Effect.gen(function* duplicates() {
       const story = yield* actions;
-
       story
         .send(picked("duplicate"))
         .send(DashboardActionsMessage.SavedCopy({ name: "Bills copy" }))
@@ -52,7 +50,6 @@ describe("DashboardActions", () => {
   it.effect("moves a dashboard before its neighbour", () =>
     Effect.gen(function* moves() {
       const story = yield* actions;
-
       story
         .send(picked("earlier"))
         .expectExact(

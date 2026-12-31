@@ -50,7 +50,6 @@ export const ReportWidgetNoDeps = Html.component({
   view: (h) => {
     const { fontSize, report, scope, target } = h.props;
     const shown = { scope, target };
-
     return Match.value(report.definition).pipe(
       Match.discriminatorsExhaustive("type")({
         "net-worth": ({ settings }) => NetWorthBody(h, { props: { settings, ...shown } }),

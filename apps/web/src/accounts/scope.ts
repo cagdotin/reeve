@@ -29,13 +29,11 @@ export const shownAt = (route: AppRouteValue): AccountScope => {
   if (isRegister(route)) {
     return route.params.account;
   }
-
   return isScoped(route) ? (route.search.account ?? "all") : "all";
 };
 
 export const scopeAt = (route: AppRouteValue): AccountScope => {
   const shown = shownAt(route);
-
   return shown === UNCATEGORIZED ? "budgeted" : shown;
 };
 
@@ -51,7 +49,6 @@ export const scopeTitle = (scope: AccountScope, accountName: string | undefined)
   if (scope === UNCATEGORIZED) {
     return "Uncategorized";
   }
-
   return isView(scope) ? VIEWS[scope].title : (accountName ?? "Account");
 };
 
@@ -66,22 +63,17 @@ const isSchedules = AppRoute.isAnyOf(["Schedules"]);
 
 export const rescoped = (route: AppRouteValue, scope: AccountScope): AppRouteValue => {
   const search = scopeSearch(scope);
-
   if (isRegister(route)) {
     const { accounts: _accounts, ...kept } = route.search;
-
     return AppRoute.Register({ params: { account: scope }, search: kept });
   }
 
   if (isRules(route)) {
     const { payee } = route.search;
-
     return AppRoute.Rules({ search: payee === undefined ? search : { payee, ...search } });
   }
-
   if (isPayees(route)) {
     return AppRoute.Payees({ search });
   }
-
   return isSchedules(route) ? AppRoute.Schedules({ search }) : route;
 };

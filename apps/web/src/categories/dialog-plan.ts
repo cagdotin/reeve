@@ -51,7 +51,6 @@ export const wordsFor = (request: CategoryRequest): DialogWords =>
       if (parent !== null) {
         return { title: `New subcategory of ${parent.name}`, submit: "Create" };
       }
-
       return {
         title: group === null ? "New category" : `New category in ${group.name}`,
         submit: "Create",
@@ -86,7 +85,6 @@ export const transferTargets = (
   groups: readonly CategoryGroup[],
 ): CategoryChoiceOptions => {
   const spending = groups.filter(({ isIncome }) => !isIncome);
-
   return CategoryRequestSchema.match(request, {
     CreatingGroup: () => ({ groups: spending }),
     CreatingCategory: () => ({ groups: spending }),
@@ -137,21 +135,17 @@ export const planCategory = (request: CategoryRequest, draft: CategoryDraft): Ca
   const { description, groupId, transfer } = draft;
   const name = draft.name.trim();
   const unnamed = name === "";
-
   return CategoryRequestSchema.match(request, {
     CreatingGroup: (): CategoryPlan =>
       unnamed ? INCOMPLETE : { kind: "create-group", name, description },
     CreatingCategory: ({ group, parent }): CategoryPlan => {
       const home = group?.id ?? groupId;
-
       if (unnamed || (parent === null && home === null)) {
         return INCOMPLETE;
       }
-
       if (parent !== null) {
         return { kind: "create-category", name, description, place: { parent: parent.id } };
       }
-
       return home === null
         ? INCOMPLETE
         : { kind: "create-category", name, description, place: { groupId: home } };

@@ -18,7 +18,6 @@ export const dockMode = (phone: boolean, room: number): DockMode => {
   if (phone) {
     return "screen";
   }
-
   return room >= PANE_MIN ? "docked" : "overlay";
 };
 
@@ -42,7 +41,6 @@ export const widthAfterKey = (
   { shift, width }: { readonly shift: boolean; readonly width: number },
 ): number | undefined => {
   const step = shift ? BIG_STEP : STEP;
-
   return new Map([
     ["ArrowLeft", width + step],
     ["ArrowRight", width - step],

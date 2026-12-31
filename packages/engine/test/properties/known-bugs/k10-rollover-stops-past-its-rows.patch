@@ -1,9 +1,9 @@
 --- a/packages/engine/src/budget/view.ts
 +++ b/packages/engine/src/budget/view.ts
-@@ -93,7 +93,7 @@
+@@ -89,7 +89,7 @@ export const carryoverFrom = (
+ 
    return (month: string, category: string): boolean => {
      const at = monthToInt(month);
- 
 -    return byCategory.get(category)?.findLast((row) => row.month <= at)?.carryover ?? false;
 +    return byCategory.get(category)?.find((row) => row.month === at)?.carryover ?? false;
    };

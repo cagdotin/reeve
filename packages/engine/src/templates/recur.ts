@@ -21,18 +21,14 @@ const cache = new WeakMap<Recurrence, RSchedule>();
 
 const scheduleOf = (config: Recurrence): RSchedule => {
   const cached = cache.get(config);
-
   if (cached !== undefined) {
     return cached;
   }
-
   const schedule = new Schedule({
     rrules: recurrenceRules(config, weekdayOf),
     data: { skipWeekend: config.skipWeekend, weekendSolve: config.weekendSolveMode },
   });
-
   cache.set(config, schedule);
-
   return schedule;
 };
 
@@ -43,15 +39,12 @@ export const getDateWithSkippedWeekend = (date: Date, solveMode: string | undefi
   if (!d.isWeekend(date)) {
     return date;
   }
-
   if (solveMode === "after") {
     return d.nextMonday(date);
   }
-
   if (solveMode === "before") {
     return d.previousFriday(date);
   }
-
   throw new Error("Unknown weekend solve mode, this should not happen!");
 };
 
@@ -60,7 +53,6 @@ const datesOf = (occurrences: readonly unknown[]): Date[] =>
     if (Predicate.hasProperty(occurrence, "date") && Predicate.isDate(occurrence.date)) {
       return occurrence.date;
     }
-
     throw new TypeError("An occurrence of the recurrence has no date");
   });
 
@@ -72,27 +64,21 @@ export const getNextDate = (
   if (!isRecurrence(condition.value)) {
     return condition.value;
   }
-
   const config = condition.value;
   const schedule = scheduleOf(config);
   const from: Date = d.startOfDay(start);
   const upcoming = datesOf(schedule.occurrences({ start: from, take: 1 }).toArray());
-
   const [first] =
     upcoming.length > 0
       ? upcoming
       : datesOf(schedule.occurrences({ reverse: true, take: 1 }).toArray());
-
   if (first === undefined) {
     return null;
   }
-
   let date = first;
-
   if (config.skipWeekend === true && !noSkipWeekend) {
     date = getDateWithSkippedWeekend(date, config.weekendSolveMode);
   }
-
   return months.dayFromDate(date);
 };
 
@@ -105,22 +91,17 @@ export const getOccurrencesBetween = (
 ): string[] => {
   if (!isRecurrence(condition.value)) {
     const single = Predicate.isString(condition.value) ? condition.value : null;
-
     return single !== null && single >= startDay && single < endDay ? [single] : [];
   }
-
   const config = condition.value;
-
   const start: Date = d.startOfDay(parse(months.addDays(startDay, -WEEKEND_SHIFT_PAD_DAYS)));
   const end: Date = d.startOfDay(parse(months.addDays(endDay, WEEKEND_SHIFT_PAD_DAYS)));
   const raw = datesOf(scheduleOf(config).occurrences({ start, end }).toArray());
-
   const days =
     config.skipWeekend === true
       ? raw.map((date) =>
           months.dayFromDate(getDateWithSkippedWeekend(date, config.weekendSolveMode)),
         )
       : raw.map((date) => months.dayFromDate(date));
-
   return days.filter((day) => day >= startDay && day < endDay);
 };

@@ -137,21 +137,17 @@ const reach = ($: Step) =>
 
 const stepMonth = ($: Step, choice: "previous" | "this" | "next") => {
   const { canGoBack, canGoForward } = reach($);
-
   if (choice === "this") {
     return goToMonth($, currentMonth());
   }
-
   if (choice === "previous") {
     return canGoBack ? goToMonth($, addMonths($.props.month, -1)) : $.model;
   }
-
   return canGoForward ? goToMonth($, addMonths($.props.month, 1)) : $.model;
 };
 
 const fold = ($: Step, change: (folding: Folding) => Folding) => {
   const folding = change($.model.folding);
-
   return $.evolve({ folding }).run(...savingFolds(folding));
 };
 
@@ -167,19 +163,15 @@ export const BudgetMonths = BudgetMonthsDefinition.make({
         if (choice === "previous" || choice === "this" || choice === "next") {
           return stepMonth($, choice);
         }
-
         if (choice === "hidden") {
           return $.evolve({ showHidden: (shown) => !shown });
         }
-
         if (choice === "fold") {
           const groups = groupsIn($.queries.budget);
-
           return fold($, (folding) =>
             isAnyFolded(folding, groups) ? UNFOLDED : everythingFolded(groups),
           );
         }
-
         return $.evolve({ count: Number(choice) }).run(
           SavePreference.make({ name: "budgetMonths", value: choice }),
         );
@@ -233,7 +225,6 @@ export const BudgetMonths = BudgetMonthsDefinition.make({
     const targets = AsyncResult.getOrElse(h.queries.targets, () => []);
     const request = budgetPane.shown(pane);
     const range = Option.getOrUndefined(AsyncResult.value(budget))?.range;
-
     const newMenu = Menu(h, {
       key: "new",
       align: "end",
@@ -271,9 +262,7 @@ export const BudgetMonths = BudgetMonthsDefinition.make({
       Asked: (event: { readonly ask: typeof BudgetAskSchema.Type }) =>
         BudgetMonthsMessage.Asked({ ask: event.ask }),
     };
-
     const closes = { Closed: () => BudgetMonthsMessage.ClosedDialog() };
-
     const dialog =
       model.dialog === null
         ? null
@@ -309,7 +298,6 @@ export const BudgetMonths = BudgetMonthsDefinition.make({
         QueryBody(h, budget, (view) => {
           const props = { view, targets, showHidden: model.showHidden, folding };
           const { uncategorized } = view;
-
           return h.div(
             uncategorized.count === 0
               ? null

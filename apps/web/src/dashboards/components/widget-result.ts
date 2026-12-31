@@ -59,7 +59,6 @@ export const WidgetResult = <M, A, R = never>(
   const { onRetry, result, target } = options;
   const value = AsyncResult.value(result);
   const failure = AsyncResult.isFailure(result) ? AsyncResult.error(result) : Option.none();
-
   if (Option.isNone(value)) {
     return h.div.class("contents").children(
       Option.isNone(failure)

@@ -97,11 +97,9 @@ export const compareFuzzyMatchCandidates = (
 
 const existingPayeeId = (db: Db, name: string | null): string | null => {
   const trimmed = name?.trim() ?? "";
-
   if (trimmed === "") {
     return null;
   }
-
   return (
     db
       .select({ id: t.payees.id })
@@ -113,18 +111,15 @@ const existingPayeeId = (db: Db, name: string | null): string | null => {
 
 const normalizedPayee = (name: string | null | undefined, title: boolean): string | null => {
   const trimmed = name?.trim() ?? "";
-
   if (trimmed === "") {
     return null;
   }
-
   return title ? titleCase(trimmed) : trimmed;
 };
 
 const draftOf = (account: string, row: RowToImport, title: boolean): EntryDraft => {
   const payee = normalizedPayee(row.payee, title);
   const importedPayee = filled((filled(row.importedPayee) ?? payee)?.trim());
-
   return {
     date: row.date,
     account,
@@ -172,25 +167,18 @@ const matchById = (
 ): ById | null => {
   const held =
     inAccount(db, ruled.account).where(eq(t.postings.importedId, importedId)).get() ?? null;
-
   const isOfThisAccount = ruled.account === account;
-
   if (held !== null && (held.amount === ruled.amount || (isOfThisAccount && !linked))) {
     return { match: held, refused: null };
   }
-
   if (held !== null && isOfThisAccount) {
     return { match: null, refused: "conflict" };
   }
-
   const seen = linked ? seenLine(db, account, importedId) : undefined;
-
   if (seen === undefined) {
     return null;
   }
-
   const hasAnotherAmount = held !== null && seen.amount !== ruled.amount;
-
   return { match: null, refused: hasAnotherAmount ? "conflict" : "dismissed" };
 };
 
@@ -203,40 +191,30 @@ const matchRows = (
 ): Step[] => {
   const matched = new Set<string>();
   const inBatch = new Map<string, EntryDraft>();
-
   const matchedSteps = steps.map((step): Step => {
     const { ruled } = step;
     const none = { match: null, fuzzy: [], refused: null };
-
     if (ruled === null) {
       return { ...step, ...none };
     }
-
     if (ruled.importedId !== null) {
       const first = inBatch.get(ruled.importedId);
-
       if (first?.amount === ruled.amount && first.date === ruled.date) {
         return { ...step, ...none, refused: "repeat" };
       }
-
       if (first === undefined) {
         inBatch.set(ruled.importedId, ruled);
       }
-
       const known = matchById(db, account, ruled, ruled.importedId, linked);
-
       if (known !== null) {
         if (known.match !== null) {
           matched.add(known.match.id);
         }
-
         return { ...step, ...known, fuzzy: [] };
       }
     }
-
     const from = dayToInt(addDays(ruled.date, -FUZZY_DAYS));
     const to = dayToInt(addDays(ruled.date, FUZZY_DAYS));
-
     const fuzzy = inAccount(db, ruled.account)
       .where(
         and(
@@ -247,7 +225,6 @@ const matchRows = (
       )
       .all()
       .toSorted((a, b) => compareFuzzyMatchCandidates(ruled.date, a, b));
-
     return { ...step, match: null, fuzzy, refused: null };
   });
 
@@ -257,10 +234,8 @@ const matchRows = (
         ? []
         : step.fuzzy.filter((row) => fits(step, row)).map((row) => ({ step, row })),
     );
-
     const notesDiffer = ({ step, row }: (typeof pairs)[number]) =>
       Number(filled(defined(step.ruled).notes) !== filled(row.notes));
-
     pairs.sort(
       (a, b) =>
         daysApart(defined(a.step.ruled).date, a.row) -
@@ -271,19 +246,15 @@ const matchRows = (
       if (step.match !== null || matched.has(row.id)) {
         continue;
       }
-
       matched.add(row.id);
       step.match = row;
     }
   };
-
   const payeeIds = new Map(
     matchedSteps.map((step) => [step, existingPayeeId(db, step.ruled?.payee ?? null)]),
   );
-
   claimClosest((step, row) => row.payeeId === payeeIds.get(step));
   claimClosest(() => true);
-
   return matchedSteps;
 };
 
@@ -297,9 +268,7 @@ const idTakenByOther = (db: Db, account: string, existing: Candidate, importedId
 
 const mergedFields = (db: Db, existing: Candidate, current: EntryDraft, ruled: EntryDraft) => {
   const newId = filled(ruled.importedId);
-
   const keepsImportedPayee = current.transferAccount !== null && existing.importedPayee !== null;
-
   return {
     importedId:
       newId === null || idTakenByOther(db, ruled.account, existing, newId)
@@ -315,16 +284,13 @@ const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: bo
   const { db } = book;
   const { account } = ruled;
   const current = draftFrom(db, existing.id, account);
-
   const uncategorized =
     current.category === null && current.transferAccount === null && current.splits === null;
-
   const merged = mergedFields(db, existing, current, ruled);
   const { importedId, importedPayee, notes, cleared } = merged;
   const takesPayee = existing.payeeId === null && ruled.payee !== null;
   const category = uncategorized ? ruled.category : null;
   const transferAccount = uncategorized ? ruled.transferAccount : null;
-
   const changed =
     importedId !== existing.importedId ||
     importedPayee !== existing.importedPayee ||
@@ -333,11 +299,9 @@ const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: bo
     takesPayee ||
     category !== null ||
     transferAccount !== null;
-
   if (!changed || !write) {
     return changed;
   }
-
   db.update(t.transactions)
     .set({
       importedPayee,
@@ -357,7 +321,6 @@ const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: bo
   } else if (category !== null) {
     updateTransaction(book, { id: existing.id, account, category, cleared });
   }
-
   return true;
 };
 
@@ -365,11 +328,9 @@ export const joinOtherLeg = (book: Book, id: string, ruled: EntryDraft): string 
   if (ruled.transferAccount === null) {
     return null;
   }
-
   const { db } = book;
   const from = dayToInt(addDays(ruled.date, -FUZZY_DAYS));
   const to = dayToInt(addDays(ruled.date, FUZZY_DAYS));
-
   const other = inAccount(db, ruled.transferAccount)
     .where(
       and(
@@ -382,16 +343,12 @@ export const joinOtherLeg = (book: Book, id: string, ruled: EntryDraft): string 
     .toSorted((a, b) => compareFuzzyMatchCandidates(ruled.date, a, b))
     .find((candidate) => {
       const draft = draftFrom(db, candidate.id, defined(ruled.transferAccount));
-
       return draft.category === null && draft.transferAccount === null && draft.splits === null;
     });
-
   if (other === undefined) {
     return null;
   }
-
   mergeTransactions(book, { keep: id, drop: other.id });
-
   return other.id;
 };
 
@@ -399,7 +356,6 @@ const rememberLine = (db: Db, account: string, ruled: EntryDraft) => {
   if (ruled.importedId === null) {
     return;
   }
-
   db.insert(t.seenImports)
     .values({
       accountId: account,
@@ -416,7 +372,6 @@ const rememberLine = (db: Db, account: string, ruled: EntryDraft) => {
 const checkAccount = (db: Db, id: string) => {
   const row =
     db.select().from(t.accounts).where(eq(t.accounts.id, id)).get() ?? notFound("account", id);
-
   if (row.type !== "asset" && row.type !== "liability") {
     invalid(`${row.name} is not an asset or liability account`);
   }
@@ -435,22 +390,17 @@ export const importRows = (
   const updated: string[] = [];
   const skipped: string[] = [];
   const outcomes: { index: number; status: ImportStatus; transactionId: string | null }[] = [];
-
   const add = (row: RowToImport, draft: EntryDraft, ruled: EntryDraft | null) => {
     if (!write) {
       outcomes.push({ index: row.index, status: "new", transactionId: null });
-
       return;
     }
-
     const id = addEntry(db, draft, { context: lineContext(row) });
-
     if (id === null) {
       outcomes.push({ index: row.index, status: "skipped", transactionId: null });
     } else {
       added.push(id);
       outcomes.push({ index: row.index, status: "new", transactionId: id });
-
       if (ruled !== null) {
         rememberLine(db, account, ruled);
         joinOtherLeg(book, id, ruled);
@@ -467,7 +417,6 @@ export const importRows = (
         add(row, draft, draft);
       }
     }
-
     return { added, updated, skipped, rows: outcomes, dryRun: options.dryRun };
   }
 
@@ -476,9 +425,7 @@ export const importRows = (
     account,
     rows.map((row) => {
       const draft = draftOf(account, row, options.titleCase);
-
       const ruled = runRules(db, draft, lineContext(row));
-
       return { row, draft, ruled: ruled === null ? null : moneyLeftUndone(db, draft, ruled) };
     }),
     options.strictIdChecking ?? true,
@@ -502,11 +449,9 @@ export const importRows = (
 
     if (match !== null && row.forceAdd !== true) {
       const changed = !match.reconciled && mergeInto(book, match, ruled, write);
-
       if (write) {
         rememberLine(db, account, ruled);
       }
-
       (changed ? updated : skipped).push(match.id);
       outcomes.push({
         index: row.index,
@@ -515,9 +460,7 @@ export const importRows = (
       });
       continue;
     }
-
     add(row, draft, ruled);
   }
-
   return { added, updated, skipped, rows: outcomes, dryRun: options.dryRun };
 };

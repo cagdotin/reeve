@@ -41,7 +41,6 @@ export const ReconcileDialog = Html.component({
       const { account } = $.props;
       const { adjust, typed } = $.model;
       const { balance, ready } = reckon($.reads.book, { typed, adjust, cleared: account.cleared });
-
       return balance === null || !ready
         ? $.model
         : $.run(
@@ -64,7 +63,6 @@ export const ReconcileDialog = Html.component({
     const { account } = h.props;
     const { book } = h.reads;
     const { difference, ready } = reckon(book, { ...model, cleared: account.cleared });
-
     const figure = (label: string, amount: number) =>
       h.div
         .class("flex justify-between text-sm")

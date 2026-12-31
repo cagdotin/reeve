@@ -33,7 +33,6 @@ describe("AccountBalances", () => {
   it.effect("adds every balance into the net worth, and links each account", () =>
     Effect.gen(function* adds() {
       const scene = yield* balances;
-
       scene.loaded("accounts", [account("Checking", 250_000), account("Broker", -100_050, false)]);
       scene.expect(Locator.text("1,499.50")).toExist();
       scene.expect(row("CheckingBudget2,500.00")).toHaveAttribute("href", "/accounts/Checking");
@@ -44,7 +43,6 @@ describe("AccountBalances", () => {
   it.effect("says a failure on the card, and tries again when asked", () =>
     Effect.gen(function* retries() {
       const scene = yield* balances;
-
       scene
         .loadFailed("accounts", new NotFound({ entity: "book", id: "b1" }))
         .expect(Locator.text("No book with id b1"))

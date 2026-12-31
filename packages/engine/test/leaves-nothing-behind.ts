@@ -4,7 +4,6 @@ import { setPurchases } from "./purchases.ts";
 
 export const leavesNothingBehind = (purchases: boolean) => {
   setPurchases(purchases);
-
   afterAll(() => {
     expect(
       { fakeTimers: vi.isFakeTimers(), purchases: FEATURES.purchases },

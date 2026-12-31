@@ -20,7 +20,6 @@ export const draftForAccount = (account: string): RuleDraft => ({
 
 export const duplicateDraft = (rule: Rule): RuleDraft => {
   const actions = rule.actions.filter(({ op }) => op !== "link-schedule");
-
   return {
     stage: rule.stage,
     conditionsOp: rule.conditionsOp,
@@ -42,7 +41,6 @@ export const scheduleConditions = (
   new Set(
     SCHEDULE_FIELDS.flatMap(({ field, ops }) => {
       const found = conditions.find((each) => each.field === field && ops.includes(each.op));
-
       return found === undefined ? [] : [found];
     }),
   );

@@ -92,15 +92,12 @@ const queryValues = (value: QueryValue): string[] => {
   if (value === undefined) {
     return [];
   }
-
   if (value === null) {
     return [""];
   }
-
   if (Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)) {
     return [String(value)];
   }
-
   return Array.isArray(value)
     ? value.map((each) => (Predicate.isObject(each) ? JSON.stringify(each) : String(each)))
     : [JSON.stringify(value)];
@@ -118,11 +115,9 @@ const requestInit = (method: string, payload: RequestBody | undefined): RequestI
   if (payload === undefined) {
     return { method };
   }
-
   if (isBytes(payload)) {
     return { method, body: payload, headers: { "content-type": "application/octet-stream" } };
   }
-
   return { method, body: JSON.stringify(payload), headers: { "content-type": "application/json" } };
 };
 
@@ -132,7 +127,6 @@ const invalid = (message: string) => new ApiError(400, new InvalidRequest({ mess
 
 export const createClient = <A = typeof Api>(baseUrl: string) => {
   const base = baseUrl.replace(/\/$/u, "");
-
   const partsOf = <K extends RouteKey<A>>(input: Input<K, A>): RequestParts =>
     // SAFETY: Input<K, A> is the intersection of the optional params, query and payload parts that RequestParts names, each typed by the route.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Input<K, A> is a conditional type over a generic route, which TypeScript cannot read fields from.
@@ -143,49 +137,36 @@ export const createClient = <A = typeof Api>(baseUrl: string) => {
       .slice(key.indexOf(" ") + 1)
       .replaceAll(/:(?<name>\w+)/gu, (_, name: string) => {
         const value = params?.[name];
-
         if (value === undefined) {
           throw invalid(`Missing ${name}`);
         }
-
         const problem = pathParamProblem(name, value);
-
         if (problem !== undefined) {
           throw invalid(problem);
         }
-
         return encodeURIComponent(value);
       });
-
     const search = new URLSearchParams();
-
     for (const [name, value] of Object.entries(query ?? {})) {
       for (const each of queryValues(value)) {
         search.append(name, each);
       }
     }
-
     const qs = search.toString();
-
     return `${base}${path}${qs === "" ? "" : `?${qs}`}`;
   };
-
   const url = <K extends RouteKey<A>>(key: K, input: Input<K, A>): string =>
     urlOf(key, partsOf(input));
-
   const send = async (key: string, parts: RequestParts): Promise<Schema.Json | undefined> => {
     const response = await fetch(
       urlOf(key, parts),
       requestInit(key.slice(0, key.indexOf(" ")), parts.payload),
     );
-
     const body =
       response.status === 204 ? undefined : Option.getOrUndefined(parseJson(await response.text()));
-
     if (!response.ok) {
       throw new ApiError(response.status, body);
     }
-
     return body;
   };
 
@@ -199,7 +180,6 @@ export const createClient = <A = typeof Api>(baseUrl: string) => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the body arrives as JSON from the server, typed by the route rather than decoded here.
     return body as Success<K, A>;
   };
-
   return { url, request, send };
 };
 

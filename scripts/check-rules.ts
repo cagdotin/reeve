@@ -63,12 +63,10 @@ const checks = Effect.gen(function* checks() {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = path.resolve(import.meta.dirname, "..");
-
   const run = (program: string, args: readonly string[]) =>
     Effect.scoped(
       Effect.gen(function* capture() {
         const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd: root }));
-
         const [stdout, stderr, status] = yield* Effect.all(
           [
             Stream.mkString(Stream.decodeText(handle.stdout)),
@@ -77,7 +75,6 @@ const checks = Effect.gen(function* checks() {
           ],
           { concurrency: "unbounded" },
         );
-
         return { status, stdout: stdout.trim(), stderr } satisfies CommandOutput;
       }),
     );
@@ -96,13 +93,9 @@ const checks = Effect.gen(function* checks() {
             ),
       ),
     );
-
   const git = (...args: string[]) => runOrFail("git", args);
-
   const read = (file: string) => fs.readFileString(path.join(root, file));
-
   const exists = (file: string) => fs.exists(path.join(root, file));
-
   const walk = (
     dir: string,
     keep: (file: string) => boolean,
@@ -110,29 +103,24 @@ const checks = Effect.gen(function* checks() {
     Effect.gen(function* walkDirectory() {
       const names = yield* fs.readDirectory(path.join(root, dir));
       const found: string[] = [];
-
       for (const name of names.toSorted()) {
         const file = path.join(dir, name);
         const info = yield* fs.stat(path.join(root, file));
-
         if (info.type === "Directory") {
           found.push(...(name === "node_modules" ? [] : yield* walk(file, keep)));
         } else if (keep(file)) {
           found.push(file);
         }
       }
-
       return found;
     });
 
   const snapshot = Effect.gen(function* snapshot() {
     const files = [...GENERATED, ...(yield* walk(MIGRATIONS, () => true))];
-
     const texts = yield* pipe(
       files,
       Effect.forEach((file) => read(file).pipe(Effect.map((text) => [file, text] as const))),
     );
-
     return new Map(texts);
   });
 
@@ -141,7 +129,6 @@ const checks = Effect.gen(function* checks() {
     yield* runOrFail("pnpm", ["--silent", "catalog:generate"]);
     yield* runOrFail("pnpm", ["--silent", "db:generate"]);
     const after = yield* snapshot;
-
     return [...new Set([...before.keys(), ...after.keys()])].flatMap((file) =>
       before.get(file) === after.get(file)
         ? []
@@ -160,7 +147,6 @@ const checks = Effect.gen(function* checks() {
     const base = yield* run("git", ["merge-base", "HEAD", "origin/master"]);
     const sinceHead = yield* changedMigrations(["HEAD"]);
     const sinceBase = base.status === 0 ? yield* changedMigrations([`${base.stdout}...HEAD`]) : [];
-
     return [...new Set([...sinceHead, ...sinceBase])].map(
       (file) => `${file} is a committed migration: write a new one with pnpm db:generate instead`,
     );
@@ -192,7 +178,6 @@ const checks = Effect.gen(function* checks() {
         ),
       ),
     );
-
     return problems.flat();
   });
 
@@ -234,7 +219,6 @@ const checks = Effect.gen(function* checks() {
         read(file).pipe(Effect.map((text) => /\brole"?: "alert"|"role", "alert"/u.test(text))),
       ),
     );
-
     return alerts.map(
       (file) => `${file} sets role="alert": say it through PageAlert (${PAGE_ALERT})`,
     );
@@ -242,14 +226,11 @@ const checks = Effect.gen(function* checks() {
 
   const reactStaysOut = Effect.gen(function* reactStaysOut() {
     const listed = yield* git("ls-files", "--cached", "--others", "--exclude-standard");
-
     const present = yield* pipe(listed.split("\n").filter(mayHoldReact), Effect.filter(exists));
-
     const found = yield* pipe(
       present,
       Effect.forEach((file) => read(file).pipe(Effect.map((text) => reactIn({ file, text })))),
     );
-
     return found.flat();
   });
 
@@ -260,18 +241,14 @@ const checks = Effect.gen(function* checks() {
       ...(yield* walk("docs", (file) => file.endsWith(".md"))),
       ...(yield* walk(".agents/skills/based", (file) => file.endsWith(".md"))),
     ];
-
     const present = yield* pipe(docs, Effect.filter(exists));
-
     const broken = yield* pipe(
       present,
       Effect.forEach((file) =>
         Effect.gen(function* brokenLinks() {
           const text = yield* read(file);
-
           const targets = [...text.matchAll(/\]\((?<target>[^)\s]+)\)/gu)].flatMap((match) => {
             const target = (match.groups?.target ?? "").split("#")[0] ?? "";
-
             return target === "" || /^[a-z]+:/u.test(target) ? [] : [target];
           });
 
@@ -283,12 +260,10 @@ const checks = Effect.gen(function* checks() {
                 .pipe(Effect.map((found) => !found)),
             ),
           );
-
           return missing.map((target) => `${file} links to ${target}, which does not exist`);
         }),
       ),
     );
-
     return broken.flat();
   });
 
@@ -311,12 +286,10 @@ const checks = Effect.gen(function* checks() {
 
   const rulesIndexed = Effect.gen(function* rulesIndexed() {
     const index = yield* read("RULES.md");
-
     const files = yield* walk(
       "docs/rules",
       (file) => file.endsWith(".md") && !file.endsWith("README.md"),
     );
-
     return files
       .filter((file) => !index.includes(`](${path.relative("docs/rules", file)})`))
       .map((file) => `${file} has no row in RULES.md (docs/rules/README.md)`);
@@ -343,7 +316,6 @@ const checkRules = Effect.gen(function* checkRules() {
   const skipGenerated = words.includes("--skip-generated");
   const only = words.filter((word) => word !== "--skip-generated");
   let failed = 0;
-
   for (const [name, check] of yield* checks) {
     if (
       (skipGenerated && name === GENERATED_IN_SYNC) ||
@@ -351,17 +323,13 @@ const checkRules = Effect.gen(function* checkRules() {
     ) {
       continue;
     }
-
     const violations = yield* check;
     yield* Console.log(`${violations.length === 0 ? "ok  " : "FAIL"} ${name}`);
-
     for (const violation of violations) {
       yield* Console.log(`     ${violation}`);
     }
-
     failed += violations.length;
   }
-
   if (failed > 0) {
     process.exitCode = 1;
   }

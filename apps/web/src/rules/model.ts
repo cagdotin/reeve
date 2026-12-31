@@ -82,15 +82,12 @@ export const valueArity = (op: RuleOp): "one" | "many" | "none" | "range" => {
   if (op === "oneOf" || op === "notOneOf") {
     return "many";
   }
-
   if (op === "onBudget" || op === "offBudget" || op === "hasAnyTag") {
     return "none";
   }
-
   if (op === "isbetween") {
     return "range";
   }
-
   return "one";
 };
 
@@ -191,25 +188,19 @@ export const describeValue = (
   if (value === null || value === undefined) {
     return "nothing";
   }
-
   if (isList(value)) {
     return value.map((each) => describeValue(field, each, names, format)).join(", ");
   }
-
   if (isRange(value)) {
     return `${describeValue(field, value.num1, names, format)} and ${describeValue(field, value.num2, names, format)}`;
   }
-
   if (isRecurring(value)) {
     return value.frequency;
   }
-
   const kind = kindOf(field);
-
   if (kind === "amount" && isAmount(value)) {
     return format(value);
   }
-
   return kind === "id" && isText(value)
     ? (namesFor(field, names)?.get(value) ?? "(deleted)")
     : String(value);

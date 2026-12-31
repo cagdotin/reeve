@@ -49,7 +49,6 @@ export const CalendarReport = Html.component({
       query: CalendarQuery,
       args: ({ props, reads }) => {
         const { scope, settings } = explorationOf(calendarSpec, props);
-
         return writeTo(reads.book, { ...calendarInput(settings), scope });
       },
     },
@@ -67,7 +66,6 @@ export const CalendarReport = Html.component({
     const { report } = h.queries;
     const exploration = explorationOf(calendarSpec, h.props);
     const { scope, settings, unnamed } = exploration;
-
     return ReportShell(h, {
       props: shellProps(h.props, exploration, {
         version: 1,
@@ -88,7 +86,6 @@ export const CalendarReport = Html.component({
         body: QueryBody(h, report, ({ months }) => {
           const income = months.reduce((sum, { totalIncome }) => sum + totalIncome, 0);
           const expenses = months.reduce((sum, { totalExpense }) => sum + totalExpense, 0);
-
           return Stack(h).children(
             Figures(h).children(
               MoneyFigure(h, book, "Income", income),

@@ -74,11 +74,9 @@ export const TagDialog = Html.component({
     Submitted: ($) => {
       const { tag } = $.props;
       const { book } = $.reads;
-
       if (tagName($.model.name) === "") {
         return $.model;
       }
-
       return $.run(
         tag === null
           ? CreateTag.make(writeTo(book, newTag($.model))).pipe(Command.match(saved))
@@ -95,7 +93,6 @@ export const TagDialog = Html.component({
   view: (h, draft) => {
     const { open, tag } = h.props;
     const name = tagName(draft.name);
-
     return Dialog(h, {
       key: "tag",
       open,

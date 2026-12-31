@@ -23,7 +23,6 @@ export const RuleCount = Html.component({
   update: ($) => $.model,
   view: (h) => {
     const { of } = h.props;
-
     return Option.match(AsyncResult.value(h.queries.rules), {
       onNone: () => h.p.attr("hidden", ""),
       onSome: (rules) =>

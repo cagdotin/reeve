@@ -57,10 +57,8 @@ export const LinkRow = Html.component({
     const { link } = h.props;
     const { book } = h.reads;
     const difference = bankDifference(link);
-
     const problem =
       bankProblem(link) ?? (link.status === "rate_limited" ? link.statusMessage : null);
-
     return h.div.class("flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-6").children(
       h.div
         .class("min-w-0 flex-1")

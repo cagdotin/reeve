@@ -55,11 +55,9 @@ export const todayNumber = (now: Date = nowDate()) =>
 
 export const linkValue = (book: Book, link: LinkRow): BankLink => {
   const connection = connectionRow(book, link.connectionId);
-
   const account =
     book.db.select().from(t.accounts).where(eq(t.accounts.id, link.accountId)).get() ??
     notFound("account", link.accountId);
-
   return {
     account: link.accountId,
     accountName: account.name,
@@ -87,7 +85,6 @@ const settled = (row: ConnectionRow, now: number): ConnectionRow =>
 export const bankStatus = (book: Book): BankStatus => {
   const credentials = readCredentials(homeOfBook(book.file));
   const now = nowMillis();
-
   return {
     configured: credentials !== null,
     applicationId: credentials?.applicationId ?? null,

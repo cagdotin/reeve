@@ -28,12 +28,10 @@ const APP_ERRORS = Schema.Union(COMMON_ERRORS).annotate({
 
 const errorCodec = (error: Schema.Top) => {
   let codec = errorCodecs.get(error);
-
   if (codec === undefined) {
     codec = Schema.Union([...wireErrorsOf(error), ...wireErrorsOf(APP_ERRORS)]);
     errorCodecs.set(error, codec);
   }
-
   return codec;
 };
 
@@ -46,7 +44,6 @@ const errorCode = (cause: unknown): string | undefined =>
 
 const unreachable = (url: string, cause: unknown) => {
   const code = errorCode(cause);
-
   return new ServerUnavailable({
     url,
     reason: `closed the connection${code === undefined ? "" : ` (${code})`}. Try again, or stop it.`,
@@ -87,7 +84,6 @@ const unreadableResult = (url: string, cause: Schema.SchemaError) =>
 const encodeInput = (operation: Operation) => {
   const encode = Schema.encodeUnknownEffect(jsonCodecOf(operation.input));
   const asObject = Schema.decodeUnknownEffect(Schema.JsonObject);
-
   return (input: OperationInput) =>
     encode(input, INPUT_PARSE_OPTIONS).pipe(
       Effect.flatMap((encoded) => asObject(encoded)),
@@ -100,18 +96,15 @@ const requestOf = (operation: Operation, input: Schema.JsonObject): RequestParts
   const params = Object.fromEntries(inPath.map((key) => [key, String(input[key])]));
   const rest = Object.fromEntries(Object.entries(input).filter(([key]) => !inPath.includes(key)));
   const hasRest = Object.keys(operation.input.fields).some((key) => !inPath.includes(key));
-
   if (!hasRest) {
     return { params };
   }
-
   return operation.http.method === "GET" ? { params, query: rest } : { params, payload: rest };
 };
 
 const decodeSuccess = (url: string, operation: Operation) => {
   const schema = successSchemaOf(operation);
   const decode = Schema.decodeUnknownEffect(jsonCodecOf(schema ?? Schema.Unknown));
-
   return (value: Effect.Effect<unknown, ClientError>) =>
     value.pipe(
       Effect.flatMap((answer) =>
@@ -122,12 +115,10 @@ const decodeSuccess = (url: string, operation: Operation) => {
 
 export const remoteBackend = (url: string): Backend => {
   const client = createClient(url);
-
   return {
     run: Effect.fnUntraced(function* run(_name, operation, input) {
       const encoded = yield* encodeInput(operation)(input);
       const key = `${operation.http.method} /api${operation.http.path}`;
-
       return yield* send(url, operation.error, () =>
         client.send(key, requestOf(operation, encoded)),
       ).pipe(decodeSuccess(url, operation));

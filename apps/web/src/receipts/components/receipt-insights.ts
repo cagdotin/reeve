@@ -49,7 +49,6 @@ const Summary = ReceiptsPageDefinition.fragment(
     const { pipeline, summary, unfinished } = overview;
     const { previous } = summary;
     const format = (amount: number) => money(book, amount);
-
     return StatStrip(h, checksPassed === null ? "@4xl:grid-cols-4" : "@4xl:grid-cols-5").children(
       StatTile(h, {
         label: "Receipts",
@@ -102,7 +101,6 @@ const wordsOf = (stage: ReceiptStage) =>
 
 const passed = ({ arriving, passing, stage, waiting }: FlowStage) => {
   const step = STEPS.find((each) => each.stage === stage);
-
   return step === undefined
     ? `${waiting} of ${arriving} have done every step`
     : `${passing} of ${arriving} that came this far are ${step.done.toLowerCase()}`;
@@ -111,7 +109,6 @@ const passed = ({ arriving, passing, stage, waiting }: FlowStage) => {
 const Stage = ReceiptsPageDefinition.fragment(
   (h, flow: FlowStage, { active, most }: { active: boolean; most: number }) => {
     const { stage, waiting } = flow;
-
     return h.button
       .key(stage)
       .class(
@@ -148,7 +145,6 @@ const Stage = ReceiptsPageDefinition.fragment(
 const Coverage = ReceiptsPageDefinition.fragment((h, coverage: ReceiptOverview["coverage"]) => {
   const { book } = h.reads;
   const share = coverageShare(coverage);
-
   return share === null
     ? null
     : h.div
@@ -190,7 +186,6 @@ const Coverage = ReceiptsPageDefinition.fragment((h, coverage: ReceiptOverview["
 const Pipeline = ReceiptsPageDefinition.fragment((h, { list, overview }: Insights) => {
   const flow = pipelineFlow(overview.pipeline);
   const most = flow[0]?.arriving ?? 0;
-
   return h.section
     .class(cn("rounded-xl border bg-card p-3"))
     .attr("aria-label", "Receipt pipeline")
@@ -241,10 +236,8 @@ const TopStores = ReceiptsPageDefinition.fragment((h, { list, overview }: Insigh
   const { book } = h.reads;
   const top = topStores(overview.stores);
   const picked = storesOf(list);
-
   const recorded = (amount: number) =>
     amount > 0 ? `. The ledger records ${money(book, amount)} here.` : "";
-
   return InsightCard(h, {
     title: "Top stores",
     aside: "spent, tick is the period before",
@@ -255,7 +248,6 @@ const TopStores = ReceiptsPageDefinition.fragment((h, { list, overview }: Insigh
             h,
             top.map((store) => {
               const key = store.id ?? "none";
-
               return {
                 key,
                 label: store.name,
@@ -276,7 +268,6 @@ const ByMonth = ReceiptsPageDefinition.fragment((h, { list, overview }: Insights
   const { book } = h.reads;
   const { legend, months } = categoryStack(overview.months);
   const { since, until } = spanOf(list, today());
-
   return h.div.class(cn("grid gap-2 px-1.5")).children(
     MonthBars(
       h,
@@ -314,7 +305,6 @@ const ByMonth = ReceiptsPageDefinition.fragment((h, { list, overview }: Insights
 const InRange = ReceiptsPageDefinition.fragment((h, { list, overview }: Insights) => {
   const { book } = h.reads;
   const top = topCategories(overview.categories);
-
   return top.length === 0
     ? InsightEmpty(h, "No lines in this range.")
     : RankedBars(
@@ -339,7 +329,6 @@ const VIEWS = [
 
 const WhereItWent = ReceiptsPageDefinition.fragment((h, insights: Insights) => {
   const { byMonth, overview } = insights;
-
   return InsightCard(h, {
     title: "Where it went",
     aside: SegmentedToggle(h, {
@@ -364,7 +353,6 @@ export const ReceiptInsights = ReceiptsPageDefinition.fragment((h, insights: Ins
   const { list, overview } = insights;
   const items = attentionItems(overview.attention, (amount) => money(h.reads.book, amount));
   const clear = items.every(({ count }) => count === 0);
-
   return InsightPanel(h).children(
     Summary(h, insights, clear ? items.length : null),
     Pipeline(h, insights),

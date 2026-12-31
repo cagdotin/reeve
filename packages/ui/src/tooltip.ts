@@ -58,7 +58,6 @@ const lines = <M>(h: Html.H<M>, text: string | readonly string[], list: boolean)
   if (Predicate.isString(text)) {
     return text;
   }
-
   return list
     ? h.ul
         .class("grid gap-1 py-0.5 text-xs")

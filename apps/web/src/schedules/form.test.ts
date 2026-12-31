@@ -45,7 +45,6 @@ const recurrenceOf = ({
 }: typeof RECURRENCE.Type): Recurrence & { readonly patterns: readonly unknown[] } => {
   const weekends =
     weekend === "stay" ? { skipWeekend: false } : { skipWeekend: true, weekendSolveMode: weekend };
-
   const ends = {
     never: { endMode: "never" } as const,
     after_n_occurrences: { endMode: "after_n_occurrences", endOccurrences: 6 } as const,
@@ -68,16 +67,13 @@ describe("the schedule editor's fields", () => {
     [RECURRENCE, Cents, Cents, Schema.Literals(["is", "isapprox", "isbetween"])],
     ([drawn, first, second, op]) => {
       const date = recurrenceOf(drawn);
-
       const amount =
         op === "isbetween"
           ? ({ op, value: { num1: first, num2: second } } as const)
           : ({ op, value: first } as const);
-
       const schedule = scheduleActivity("Rent", { date, amount, notes: "Flat 3" });
       const body = saveBody(opened(schedule), parse);
       const { start, ...recurs } = date;
-
       expect(body).toMatchObject({
         ...recurs,
         date: start,
@@ -116,7 +112,6 @@ describe("the schedule editor's fields", () => {
 
   it("starts from what repeats in the history", () => {
     const found = discovered("p", { payee: "Adobe", amount: -2199 });
-
     expect(saveBody(opened(null, draftOf(found)), parse)).toMatchObject({
       payee: "Adobe",
       account: "a",
@@ -128,7 +123,6 @@ describe("the schedule editor's fields", () => {
 
   it("a one-off has no frequency and no recurrence to preview", () => {
     const once = opened(scheduleActivity("Tax", { date: "2026-11-20" }));
-
     expect([once.repeats, saveBody(once, parse)?.frequency, previewOf(once)]).toEqual([
       false,
       null,
@@ -150,7 +144,6 @@ describe("the schedule editor's fields", () => {
 
   it("previews the dates before the end day is chosen", () => {
     const ending: ScheduleFields = { ...blank, endMode: "on_date" };
-
     expect(previewOf(ending)).not.toHaveProperty("endMode");
     expect(previewOf({ ...ending, endDate: "2027-01-01" })).toMatchObject({
       endMode: "on_date",
@@ -167,7 +160,6 @@ describe("the schedule editor's fields", () => {
       amountText: "100",
       amountToText: "140",
     };
-
     expect(monthlyCost(yearly, parse)).toBe(1000);
     expect(monthlyCost({ ...yearly, interval: "2" }, parse)).toBe(500);
     expect(monthlyCost({ ...yearly, frequency: "monthly" }, parse)).toBeNull();

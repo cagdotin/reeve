@@ -12,7 +12,6 @@ const inherit = { accounts: { mode: "inherit" } } as const;
 const seedDashboard = async ({ page, run, url }: App) => {
   const checking = await run("create_account", { name: "Checking", balance: 250_000 });
   const dashboard = await run("create_dashboard_page", { name: "Widgets" });
-
   const netWorth = await run("add_widget", {
     pageId: dashboard.id,
     type: "net-worth-card",
@@ -32,9 +31,7 @@ const seedDashboard = async ({ page, run, url }: App) => {
     config: { ...placement, scope: inherit, settings: {} },
     height: 3,
   });
-
   await page.goto(`${url}/?dashboard=${dashboard.id}`);
-
   return { checking, dashboard, netWorth, summary, recent };
 };
 
@@ -157,7 +154,6 @@ test("empty and unsupported widgets say so and offer what they can", async ({ ap
   await expectHidden(unsupported);
   await expectEventually(async () => {
     const dashboardPages = await run("list_dashboard_pages", {});
-
     return dashboardPages
       .find((each) => each.id === dashboard.id)
       ?.widgets.some((widget) => widget.id === scoped.id);
@@ -182,7 +178,6 @@ test("widget settings change one placement without remounting the others", async
   await expectEventually(() => recent.getAttribute("data-mounted"), "before-edit");
   await expectEventually(async () => {
     const savedReport = await run("get_saved_report", { id: present(summary.reportId) });
-
     return savedReport.name;
   }, "All money");
 });

@@ -30,6 +30,5 @@ const MONTH_NAMES = [
 export const dateLabel = (date: string) => {
   const [year = "", month = "", day] = date.split("-");
   const name = MONTH_NAMES[Number(month) - 1] ?? "";
-
   return day === undefined ? `${name} ${year.slice(2)}` : `${name} ${Number(day)}`;
 };

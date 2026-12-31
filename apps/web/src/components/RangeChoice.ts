@@ -22,7 +22,6 @@ export const RangeChoice = Html.component({
     $.emit(RangeChoiceEvents.Picked({ months: value === ALL_TIME ? null : Number(value) })),
   view: (h) => {
     const { months } = h.props;
-
     return ChoiceSelect(h, {
       props: {
         label: "Date range",

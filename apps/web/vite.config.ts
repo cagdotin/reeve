@@ -29,7 +29,6 @@ const announced = () => {
 
 const target = () => {
   const port = process.env.REEVE_API_PORT;
-
   return port === undefined
     ? Option.match(announced(), { onNone: () => DEFAULT_SERVER, onSome: ({ url }) => url })
     : `http://127.0.0.1:${port}`;
@@ -44,7 +43,6 @@ const proxy: ProxyOptions = {
       if (!String(res.headers["content-type"]).startsWith("text/event-stream")) {
         return;
       }
-
       res.once("close", () => {
         if (!out.writableEnded) {
           out.destroy();
@@ -63,10 +61,8 @@ const docTitles = (): Plugin => ({
     if (!id.endsWith(DOC_TITLE)) {
       return null;
     }
-
     const file = id.slice(0, -DOC_TITLE.length);
     const title = /^#\s+(?<title>.+)$/mu.exec(readFileSync(file, "utf-8"))?.groups?.title;
-
     return `export default ${JSON.stringify(title?.replaceAll(/[`*_]/gu, "") ?? path.basename(file))};`;
   },
 });
@@ -82,11 +78,8 @@ const documents = (): Plugin => ({
     if (!id.endsWith(DOCUMENT)) {
       return null;
     }
-
     const file = id.slice(0, -DOCUMENT.length);
-
     this.addWatchFile(file);
-
     return compiler.transform(readFileSync(file, "utf-8"), file);
   },
 });

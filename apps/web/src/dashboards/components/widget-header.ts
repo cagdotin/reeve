@@ -26,7 +26,6 @@ export const WidgetHeader = <M, R = never>(
   const stacked = arrange?.stacked === true;
   const dragged = arrange !== null && !stacked;
   const keysId = h.id("keys");
-
   const grab = ({
     button,
     x,
@@ -36,9 +35,7 @@ export const WidgetHeader = <M, R = never>(
     readonly x: number;
     readonly y: number;
   }) => (button === 0 && dragged ? onGrab({ x, y }) : undefined);
-
   const holding = { capturePointer: true, preventDefault: true };
-
   const step = (direction: "up" | "down", blocked: boolean) =>
     Button(h, { size: "icon-xs", variant: "ghost", disabled: blocked })
       .attr("aria-label", `Move ${label} ${direction}`)

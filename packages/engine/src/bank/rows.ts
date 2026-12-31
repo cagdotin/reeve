@@ -17,14 +17,11 @@ const SEPA_PREFIX =
 
 export const parseCents = (text: string): number | null => {
   const match = /^(?<sign>[+-]?)(?<whole>\d+)(?:\.(?<fraction>\d{1,2})0*)?$/u.exec(text.trim());
-
   if (match === null) {
     return null;
   }
-
   const cents =
     Number(match.groups?.whole) * 100 + Number((match.groups?.fraction ?? "").padEnd(2, "0"));
-
   return match.groups?.sign === "-" ? -cents : cents;
 };
 
@@ -32,11 +29,9 @@ const signed = (line: ProviderTransaction, cents: number) => {
   if (line.credit_debit_indicator === "DBIT") {
     return -Math.abs(cents);
   }
-
   if (line.credit_debit_indicator === "CRDT") {
     return Math.abs(cents);
   }
-
   return cents;
 };
 
@@ -46,15 +41,12 @@ const firstDay = (...days: readonly (string | null | undefined)[]) =>
 const counterparty = (line: ProviderTransaction) => {
   const creditor = filled(line.creditor?.name?.trim());
   const debtor = filled(line.debtor?.name?.trim());
-
   if (line.credit_debit_indicator === "CRDT") {
     return debtor;
   }
-
   if (line.credit_debit_indicator === "DBIT") {
     return creditor;
   }
-
   return creditor ?? debtor;
 };
 
@@ -66,28 +58,23 @@ const fieldOf = (value: Schema.Json | undefined, name: string): Schema.Json | un
 
 export const normalAccountNumber = (text: string | null | undefined): string | null => {
   const normal = text?.replaceAll(/\s+/gu, "").toUpperCase() ?? "";
-
   return normal === "" ? null : normal;
 };
 
 const accountNumberOf = (account: Schema.Json | undefined): string | null => {
   const number = fieldOf(account, "iban") ?? fieldOf(fieldOf(account, "other"), "identification");
-
   return Predicate.isString(number) ? normalAccountNumber(number) : null;
 };
 
 export const counterpartyAccount = (line: Schema.JsonObject): string | null => {
   const creditor = accountNumberOf(line.creditor_account);
   const debtor = accountNumberOf(line.debtor_account);
-
   if (line.credit_debit_indicator === "CRDT") {
     return debtor;
   }
-
   if (line.credit_debit_indicator === "DBIT") {
     return creditor;
   }
-
   return creditor ?? debtor;
 };
 
@@ -106,24 +93,19 @@ export interface LineContext {
 export const mapLine = (line: ProviderTransaction, context: LineContext): MappedLine => {
   const date = firstDay(line.booking_date, line.value_date, line.transaction_date);
   const cents = parseCents(line.transaction_amount.amount);
-
   if (!DAY.test(date) || cents === null) {
     return { kind: "unreadable" };
   }
-
   if (context.currency !== null && line.transaction_amount.currency !== context.currency) {
     return { kind: "other_currency" };
   }
-
   const remittance = (line.remittance_information ?? [])
     .map((text) => text.replace(SEPA_PREFIX, "").trim())
     .filter((text) => text !== "");
-
   const named = counterparty(line);
   const revolut = context.bank.name.toLowerCase().includes("revolut");
   const text = revolut && remittance.length > 1 ? defined(remittance[1]) : remittance.join(" ");
   const payee = named ?? (text === "" ? null : payeeFromText(text, context.bank));
-
   const notes =
     revolut && named === null && remittance.length > 1
       ? defined(remittance[0])
@@ -161,13 +143,11 @@ const bookingContent = (line: ProviderTransaction) =>
 
 const derivedBase = (line: ProviderTransaction) => {
   const date = firstDay(line.transaction_date, line.value_date, line.booking_date);
-
   return `derived-${digest(contentOf(line, date), 32)}`;
 };
 
 export const lineIds = (lines: readonly ProviderTransaction[]): string[] => {
   const contents = new Map<string, Set<string>>();
-
   for (const line of lines) {
     if (
       line.entry_reference === undefined ||
@@ -176,28 +156,21 @@ export const lineIds = (lines: readonly ProviderTransaction[]): string[] => {
     ) {
       continue;
     }
-
     const seen = contents.get(line.entry_reference) ?? new Set();
     contents.set(line.entry_reference, seen.add(bookingContent(line)));
   }
-
   const repeats = new Map<string, number>();
-
   return lines.map((line) => {
     const reference = filled(line.entry_reference);
-
     if (reference === null) {
       const base = derivedBase(line);
       const count = repeats.get(base) ?? 0;
       repeats.set(base, count + 1);
-
       return count === 0 ? base : `${base}-${count}`;
     }
-
     if (defined(contents.get(reference)).size === 1) {
       return reference;
     }
-
     return `${reference}:${digest(bookingContent(line), 16)}`;
   });
 };
@@ -214,18 +187,14 @@ export const pickBalance = (
   const usable = balances.filter(
     (balance) => currency === null || balance.balance_amount.currency === currency,
   );
-
   const chosen =
     BOOKED_TYPES.map((type) => usable.find((balance) => balance.balance_type === type)).find(
       (balance) => balance !== undefined,
     ) ?? usable[0];
-
   if (chosen === undefined) {
     return null;
   }
-
   const amount = parseCents(chosen.balance_amount.amount);
-
   return amount === null ? null : { amount, type: chosen.balance_type };
 };
 

@@ -22,10 +22,8 @@ beforeEach(() =>
     book = (yield* s.call("create_book", { name: "Test" })).id;
     checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     const groups = yield* s.call("list_categories", { book });
-
     const named = (name: string) =>
       present(present(groups[0]).categories.find((c) => c.name === name)).id;
-
     food = named("Food");
     general = named("General");
     bills = named("Bills");
@@ -52,7 +50,6 @@ const receipt = (total: number, input: Partial<BookInput<"create_receipt">> = {}
 
 const spent = Effect.fnUntraced(function* spent(category: string) {
   const view = yield* s.call("get_budget", { book, month: "2026-10" });
-
   return present(present(view.months[0]).categories.find((c) => c.id === category)).spent;
 });
 
@@ -85,7 +82,6 @@ describe("the autoApplyReceipts setting", () => {
 
 describe("with autoApplyReceipts on, a receipt applies itself when a write makes it ready", () => {
   beforeEach(turnOn);
-
   it.effect("on create_receipt with its payment", () =>
     Effect.gen(function* onCreateReceiptWithItsPayment() {
       const tx = yield* spend(1000);
@@ -101,7 +97,6 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
   it.effect("on import_receipts", () =>
     Effect.gen(function* onImportReceipts() {
       const tx = yield* spend(1000);
-
       const [result] = yield* s.call("import_receipts", {
         book,
         content: JSON.stringify({
@@ -112,7 +107,6 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
           payments: [{ transactionId: tx.id }],
         }),
       });
-
       expect(present(result).receipt.status.applied).toBe(true);
       expect(yield* spent(food)).toBe(-1000);
     }),
@@ -123,13 +117,11 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
       const tx = yield* spend(1000);
       const { receipt: r } = yield* receipt(1000);
       expect(r.status.applied).toBe(false);
-
       const linked = yield* s.call("link_receipt_payment", {
         book,
         receipt: r.id,
         transaction: tx.id,
       });
-
       expect(linked.status.applied).toBe(true);
       expect(linked.autoApplied).toBe(true);
     }),
@@ -149,20 +141,16 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
   it.effect("on editing a line's budget category", () =>
     Effect.gen(function* onEditingALineSBudget() {
       const tx = yield* spend(1000);
-
       const { receipt: r } = yield* receipt(1000, {
         lines: [{ text: "Mystery", lineTotal: 1000 }],
         payments: [{ transactionId: tx.id }],
       });
-
       expect(r.status.applied).toBe(false);
-
       const edited = yield* s.call("update_receipt_line", {
         book,
         id: present(r.lines[0]).id,
         budgetCategoryId: bills,
       });
-
       expect(edited.status.applied).toBe(true);
       expect(yield* spent(bills)).toBe(-1000);
     }),
@@ -171,48 +159,36 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
   it.effect("on adding lines, adding an adjustment or changing the total", () =>
     Effect.gen(function* onAddingLinesAddingAnAdjustment() {
       const one = yield* spend(1100);
-
       const { receipt: a } = yield* receipt(1100, {
         lines: [{ text: "Apples", lineTotal: 1000, budgetCategoryId: food }],
         payments: [{ transactionId: one.id }],
       });
-
       expect(a.status.balanced).toBe(false);
-
       const adjusted = yield* s.call("add_receipt_adjustment", {
         book,
         receipt: a.id,
         kind: "tax",
         amount: 100,
       });
-
       expect(adjusted.status.applied).toBe(true);
-
       const two = yield* spend(1200, "2026-10-12");
-
       const { receipt: b } = yield* receipt(1200, {
         date: "2026-10-12",
         lines: [{ text: "Apples", lineTotal: 1000, budgetCategoryId: food }],
         payments: [{ transactionId: two.id }],
       });
-
       expect(b.status.applied).toBe(false);
-
       const added = yield* s.call("add_receipt_lines", {
         book,
         receipt: b.id,
         lines: [{ text: "Soap", lineTotal: 200, budgetCategoryId: general }],
       });
-
       expect(added.status.applied).toBe(true);
-
       const three = yield* spend(900, "2026-10-14");
-
       const { receipt: c } = yield* receipt(1000, {
         date: "2026-10-14",
         payments: [{ transactionId: three.id, amount: 900 }],
       });
-
       expect(c.status.matched).toBe(false);
       yield* s.call("delete_receipt_lines", { book, receipt: c.id, ids: [present(c.lines[1]).id] });
       yield* s.call("update_receipt_line", { book, id: present(c.lines[0]).id, lineTotal: 900 });
@@ -234,9 +210,7 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
         name: "Milk",
         itemCategoryId: dairy.id,
       });
-
       const tx = yield* spend(500);
-
       const { receipt: r } = yield* receipt(500, {
         lines: [{ text: "MILK 1L", lineTotal: 500 }],
         payments: [{ transactionId: tx.id }],
@@ -247,7 +221,6 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
         line: present(r.lines[0]).id,
         productId: milk.id,
       });
-
       expect(result.receipt.status.applied).toBe(true);
       expect(yield* spent(food)).toBe(-500);
     }),
@@ -266,10 +239,8 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
         name: "Milk",
         itemCategoryId: dairy.id,
       });
-
       const one = yield* spend(500);
       const two = yield* spend(400, "2026-10-12");
-
       const { receipt: a } = yield* receipt(500, {
         lines: [{ text: "MILK 1L", lineTotal: 500 }],
         payments: [{ transactionId: one.id }],
@@ -297,12 +268,10 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
       const dairy = yield* s.call("create_item_category", { book, name: "Dairy" });
       const milk = yield* s.call("create_product", { book, name: "Milk" });
       const tx = yield* spend(500);
-
       const { receipt: r } = yield* receipt(500, {
         lines: [{ text: "MILK", lineTotal: 500, productId: milk.id }],
         payments: [{ transactionId: tx.id }],
       });
-
       yield* s.call("update_product", { book, id: milk.id, itemCategoryId: dairy.id });
       expect((yield* get(r.id)).status.applied).toBe(false);
       yield* s.call("update_item_category", { book, id: dairy.id, budgetCategoryId: food });
@@ -318,13 +287,11 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
       const tx = yield* spend(1000);
       const { receipt: r } = yield* receipt(1000, { payments: [{ transactionId: tx.id }] });
       expect(yield* spent(general)).toBe(-300);
-
       const edited = yield* s.call("update_receipt_line", {
         book,
         id: present(r.lines[1]).id,
         budgetCategoryId: bills,
       });
-
       expect(edited.status.applied).toBe(true);
       expect(yield* spent(general)).toBe(0);
       expect(yield* spent(bills)).toBe(-300);
@@ -334,7 +301,6 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
   it.effect("undoes the triggering write and the apply in one step", () =>
     Effect.gen(function* undoesTheTriggeringWriteAndThe() {
       const tx = yield* spend(1000);
-
       const { receipt: r } = yield* receipt(1000, {
         lines: [{ text: "Mystery", lineTotal: 1000 }],
         payments: [{ transactionId: tx.id }],
@@ -360,25 +326,20 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
 
 describe("with autoApplyReceipts on, nothing applies", () => {
   beforeEach(turnOn);
-
   it.effect("while a receipt is unbalanced, uncategorized or unpaid", () =>
     Effect.gen(function* whileAReceiptIsUnbalancedUncategorized() {
       const one = yield* spend(1000);
-
       const unbalanced = yield* receipt(1000, {
         lines: [{ text: "Apples", lineTotal: 900, budgetCategoryId: food }],
         payments: [{ transactionId: one.id }],
       });
-
       expect(unbalanced.receipt.status.applied).toBe(false);
       const two = yield* spend(800, "2026-10-12");
-
       const uncategorized = yield* receipt(800, {
         date: "2026-10-12",
         lines: [{ text: "Mystery", lineTotal: 800 }],
         payments: [{ transactionId: two.id }],
       });
-
       expect(uncategorized.receipt.status.applied).toBe(false);
       const unpaid = yield* receipt(1000);
       expect(unpaid.receipt.status).toMatchObject({ matched: false, applied: false });
@@ -390,14 +351,12 @@ describe("with autoApplyReceipts on, nothing applies", () => {
     Effect.gen(function* forAReceiptPaidBySeveral() {
       const one = yield* spend(600);
       const two = yield* spend(400, "2026-10-11");
-
       const { receipt: r } = yield* receipt(1000, {
         payments: [
           { transactionId: one.id, amount: 600 },
           { transactionId: two.id, amount: 400 },
         ],
       });
-
       expect(r.status).toMatchObject({ matched: true, categorized: true, applied: false });
       expect(yield* spent(food)).toBe(0);
     }),
@@ -406,21 +365,17 @@ describe("with autoApplyReceipts on, nothing applies", () => {
   it.effect("for a transaction that pays several receipts", () =>
     Effect.gen(function* forATransactionThatPaysSeveral() {
       const tx = yield* spend(2000);
-
       const { receipt: one } = yield* receipt(1000, {
         payments: [{ transactionId: tx.id, amount: 1000 }],
       });
-
       expect(
         one.status.applied,
         "Alone on the transaction it applies, the rest staying Uncategorized.",
       ).toBe(true);
       expect(yield* spent(food)).toBe(-700);
-
       const { receipt: two } = yield* receipt(1000, {
         payments: [{ transactionId: tx.id, amount: 1000 }],
       });
-
       expect(two.status).toMatchObject({ matched: true, applied: false });
       expect((yield* get(one.id)).status.applied).toBe(false);
       expect(yield* spent(food)).toBe(-700);
@@ -440,7 +395,6 @@ describe("with autoApplyReceipts on, nothing applies", () => {
           { category: bills, amount: -2500 },
         ],
       });
-
       const { receipt: r } = yield* receipt(1000, { payments: [{ transactionId: tx.id }] });
       expect(r.status).toMatchObject({ matched: true, categorized: true, applied: false });
       expect(yield* spent(bills)).toBe(-2500);
@@ -464,18 +418,15 @@ describe("with autoApplyReceipts on, nothing applies", () => {
       const diverged = yield* get(r.id);
       expect(diverged.status.applied).toBe(false);
       expect(diverged.autoApplied).toBe(false);
-
       const edited = yield* s.call("update_receipt_line", {
         book,
         id: present(r.lines[1]).id,
         budgetCategoryId: general,
         notes: "still Soap",
       });
-
       expect(edited.status.applied).toBe(false);
       expect(yield* spent(bills)).toBe(-500);
       expect(yield* spent(food)).toBe(-500);
-
       const applied = yield* s.call("apply_receipt_to_transaction", { book, id: r.id });
       expect(applied.receipt.status.applied).toBe(true);
       expect(applied.receipt.autoApplied).toBe(false);

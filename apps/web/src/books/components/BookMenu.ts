@@ -35,7 +35,6 @@ export const BookMenu = Html.component({
       if (value === NEW_BOOK) {
         return $.evolve({ creating: true });
       }
-
       return value === SETTINGS ? $.model : $.run(SwitchBook.make({ book: value }));
     },
     ClosedDialog: ($) => $.evolve({ creating: false }),
@@ -44,7 +43,6 @@ export const BookMenu = Html.component({
     const { id, settings } = h.reads.book;
     const { collapsed } = h.props;
     const books = AsyncResult.getOrElse(h.queries.books, () => []);
-
     return h.div.class("contents").children(
       Menu(h, {
         key: "book",

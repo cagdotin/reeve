@@ -13,7 +13,6 @@ describe("setting up the bank key", () => {
   it.effect("opens on the form without a key, and folds away once one is saved", () =>
     Effect.gen(function* saves() {
       const story = yield* Story.make(KeySetup, { applicationId: null, redirectUrl: null });
-
       assert.isTrue(story.model.editing);
       story
         .send(KeySetupMessage.UpdatedApplication({ applicationId: " app " }))
@@ -43,7 +42,6 @@ describe("setting up the bank key", () => {
   it.effect("shows a saved key folded, and forgets a file that cannot be read", () =>
     Effect.gen(function* folds() {
       const story = yield* Story.make(KeySetup, { applicationId: "app", redirectUrl: null });
-
       assert.isFalse(story.model.editing);
       story
         .send(KeySetupMessage.ClickedReplace())

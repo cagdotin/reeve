@@ -43,11 +43,9 @@ describe("the launcher", () => {
     assert.notInclude(labels({ query: "dashboards" })[0]?.[1], "Documents");
     assert.deepStrictEqual(labels({ query: "zzz" }), []);
   });
-
   it("puts a label that starts with the text before one that only mentions it", () => {
     assert.strictEqual(sectionsOf(view({ query: "rules" }))[0]?.items[0]?.label, "Rules");
   });
-
   it("searches only the page it stepped into", () => {
     assert.deepStrictEqual(labels({ page: "accounts" }), [["Accounts", ["Checking"]]]);
     assert.deepStrictEqual(labels({ page: "accounts", query: "rules" }), []);
@@ -61,11 +59,9 @@ describe("the launcher", () => {
 
   it("remembers the last three picks, newest first and once each", () => {
     let recent = readRecent(null);
-
     for (const id of ["a", "b", "c", "b", "d"]) {
       recent = withRecent(recent, id);
     }
-
     assert.deepStrictEqual(recent, ["d", "b", "c"]);
   });
 });

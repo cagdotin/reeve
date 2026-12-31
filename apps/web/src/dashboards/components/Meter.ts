@@ -12,7 +12,6 @@ interface MeterOptions {
 export const Meter = <M>(h: Html.H<M>, { class: className, over, percent }: MeterOptions) => {
   const filled = Math.round((Math.min(100, Math.max(0, percent)) / 100) * TICKS.length);
   const tone = over ? "bg-destructive" : "bg-success";
-
   return h.span
     .class(cn("flex h-3 items-stretch gap-[1.5px]", className))
     .attr("aria-hidden", "true")

@@ -18,7 +18,6 @@ export const splitLines = (
   receiptIds: readonly string[],
 ): SplitLines => {
   const unique = [...new Set(receiptIds)];
-
   const rows =
     unique.length === 0
       ? []
@@ -28,9 +27,7 @@ export const splitLines = (
           .where(inArray(r.receiptLines.receiptId, unique))
           .orderBy(asc(r.receiptLines.position))
           .all();
-
   const byReceipt = Map.groupBy(rows, (row) => row.receiptId);
-
   return new Map(
     unique.map((id) => [
       id,
@@ -51,7 +48,6 @@ export const planFor = (
   if (transaction.side === null) {
     return { ok: false, reason: "The transaction is a transfer between two accounts" };
   }
-
   return planSplit({
     amount: -transaction.side.amount,
     receipts: claims.flatMap((claim) =>
@@ -82,9 +78,7 @@ export const isApplied = (
       lines,
       remainderCategory,
     );
-
     return plan.ok && isPlanApplied(plan, transaction.counter);
   };
-
   return carries(null) || carries("any category");
 };

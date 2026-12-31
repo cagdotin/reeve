@@ -102,7 +102,6 @@ const actions = HomePageDefinition.fragment(
   (h, dashboards: readonly DashboardPage[], shown: DashboardPage | undefined, editing: boolean) => {
     const reports = AsyncResult.getOrElse(h.queries.reports, () => []);
     const idle = shown === undefined || shown.widgets.length === 0;
-
     return h.div.class("contents").children(
       Menu(h, {
         key: "add",
@@ -144,7 +143,6 @@ export const HomePageNoDeps = HomePageDefinition.make({
     ToggledEditing: ($, { editing }) => $.evolve({ editing }),
     PickedWidget: ($, { page, value }) => {
       const addition = additionAt(value);
-
       return addition === undefined
         ? $.model
         : $.run(
@@ -163,14 +161,11 @@ export const HomePageNoDeps = HomePageDefinition.make({
   },
   view: (h, model) => {
     const dashboards = AsyncResult.getOrElse(h.queries.dashboards, () => []);
-
     const { dashboard: shown, missing } = chooseDashboard(
       dashboards,
       h.props.route.search.dashboard,
     );
-
     const figure = budgetPane.shown(h.reads.pane);
-
     const accountless = Option.exists(
       AsyncResult.value(h.queries.accounts),
       (accounts) => accounts.length === 0,

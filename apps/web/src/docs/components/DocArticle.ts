@@ -33,7 +33,6 @@ export const DocArticle = Html.component({
   },
   view: (h, { copied }) => {
     const { document, file, wide } = h.props;
-
     const copying = {
       copied,
       onCopy: (text: string) => CopyMessage.ClickedCopy({ text }),

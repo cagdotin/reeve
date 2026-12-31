@@ -46,14 +46,12 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
     it("should execute a simple math formula", () => {
       const transaction = { amount: 500 };
       const result = executeFormula("=100 + 200", transaction);
-
       expect(result).toBe(300);
     });
 
     it("should use transaction field variables", () => {
       const transaction = { amount: 5000 };
       const result = executeFormula("=amount", transaction);
-
       expect(result).toBe(50);
     });
 
@@ -62,7 +60,6 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         amount: -4567,
         parent_amount: 20_000,
       };
-
       expect(executeFormula("=amount", transaction)).toBe(-45.67);
       expect(executeFormula("=parent_amount * 0.5", transaction)).toBe(100);
     });
@@ -72,7 +69,6 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         amount: 100,
         sort_order: 1234,
       };
-
       expect(executeFormula("=sort_order", transaction)).toBe(1234);
     });
 
@@ -80,7 +76,6 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const transaction1 = { amount: 1000 };
       const result1 = executeFormula('=IF(amount > 0, "Income", "Expense")', transaction1);
       expect(result1).toBe("Income");
-
       const transaction2 = { amount: -1000 };
       const result2 = executeFormula('=IF(amount > 0, "Income", "Expense")', transaction2);
       expect(result2).toBe("Expense");
@@ -89,7 +84,6 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
     it("should support UPPER string function", () => {
       const transaction = { notes: "hello world" };
       const result = executeFormula("=UPPER(notes)", transaction);
-
       expect(result).toBe("HELLO WORLD");
     });
 
@@ -98,30 +92,25 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         imported_payee: "Store Name",
         notes: "Purchase",
       };
-
       const result = executeFormula('=CONCATENATE(imported_payee, " - ", notes)', transaction);
-
       expect(result).toBe("Store Name - Purchase");
     });
 
     it("should support LEFT function", () => {
       const transaction = { imported_payee: "Store Name" };
       const result = executeFormula("=LEFT(imported_payee, 5)", transaction);
-
       expect(result).toBe("Store");
     });
 
     it("should provide today variable", () => {
       const transaction = { date: "2024-01-01" };
       const result = executeFormula('=TEXT(today,"YYYY-MM-DD")', transaction);
-
       expect(result, "Should be a date string in YYYY-MM-DD format").toBeTypeOf("string");
       expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
     });
 
     it("should throw error for invalid formula", () => {
       const transaction = { amount: 100 };
-
       expect(() => {
         executeFormula("=INVALID_FUNCTION()", transaction);
       }).toThrow("Formula error");
@@ -129,7 +118,6 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
 
     it("should throw error for formula without = prefix", () => {
       const transaction = { amount: 100 };
-
       expect(() => {
         executeFormula("amount + 100", transaction);
       }).toThrow("Formula must start with =");
@@ -140,9 +128,7 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         balance: 1500,
         notes: "original",
       };
-
       const result = executeFormula("=balance * 2", transaction);
-
       expect(result).toBe(30);
     });
 
@@ -154,15 +140,12 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
           ["550e8400-e29b-41d4-a716-446655440000", 1200],
         ]),
       };
-
       const byName = executeFormula('=BALANCE_OF("Savings") + 100', transaction);
       expect(byName).toBe(600);
-
       const byId = executeFormula(
         '=BALANCE_OF("550e8400-e29b-41d4-a716-446655440000")',
         transaction,
       );
-
       expect(byId).toBe(12);
     });
 
@@ -171,7 +154,6 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         amount: 100,
         _balanceOfPrefetched: new Map(),
       };
-
       const result = executeFormula('=BALANCE_OF("Unknown")', transaction);
       expect(result).toBe(0);
     });
@@ -180,19 +162,15 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "amount", null, {
         formula: "=500 + 250",
       });
-
       const transaction = { amount: 100 };
       action.exec(transaction);
-
       expect(transaction.amount).toBe(75_000);
     });
 
     it("should round-trip the amount field through a formula", () => {
       const action = new Action("set", "amount", null, { formula: "=amount" });
-
       const transaction = { amount: 12_345 };
       action.exec(transaction);
-
       expect(transaction.amount).toBe(12_345);
     });
 
@@ -200,10 +178,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "amount", null, {
         formula: "=amount * 1.05",
       });
-
       const transaction = { amount: -10_000 };
       action.exec(transaction);
-
       expect(transaction.amount).toBe(-10_500);
     });
 
@@ -211,10 +187,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: '=UPPER("hello")',
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("HELLO");
     });
 
@@ -222,13 +196,10 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: "=1/0",
       });
-
       const transaction = { notes: "original" };
-
       expect(() => {
         action.exec(transaction);
       }, "Should not throw, but keep original value on error").not.toThrow();
-
       expect(transaction.notes, "Original value should be preserved").toBe("original");
     });
 
@@ -236,10 +207,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "amount", null, {
         formula: '=UPPER("test")',
       });
-
       const transaction = { amount: 100 };
       action.exec(transaction);
-
       expect(
         transaction.amount,
         "Should keep original value when formula produces non-numeric result",
@@ -250,10 +219,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: "=500 + 250",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(
         transaction.notes,
         "Text fields get the number the formula produced, not an amount scaled up for storage",
@@ -264,10 +231,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: "=FORMATNUMBER(1234567.89, 2)",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("1,234,567.89");
     });
 
@@ -280,14 +245,11 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         currencySymbolPosition: "before",
         currencySpaceBetweenAmountAndSymbol: false,
       });
-
       const action = new Action("set", "notes", null, {
         formula: "=FORMATNUMBER(1234567.89, 2)",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("1.234.567,89");
     });
 
@@ -300,14 +262,11 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         currencySymbolPosition: "before",
         currencySpaceBetweenAmountAndSymbol: false,
       });
-
       const action = new Action("set", "notes", null, {
         formula: "=FORMATNUMBER(1234567.89)",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("1,234,568");
     });
 
@@ -320,14 +279,11 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         currencySymbolPosition: "before",
         currencySpaceBetweenAmountAndSymbol: false,
       });
-
       const action = new Action("set", "notes", null, {
         formula: "=FORMATNUMBER(1234567.89, 2)",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("1,234,567.89");
     });
 
@@ -335,10 +291,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: '=FORMATNUMBER(1234567.89, 2, ".", ",")',
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("1.234.567,89");
     });
 
@@ -346,10 +300,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: "=FORMATNUMBER(1234567, 0)",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("1,234,567");
     });
 
@@ -357,10 +309,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: '=IFERROR(FORMATNUMBER("not a number"), "fallback")',
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("fallback");
     });
 
@@ -368,10 +318,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: "=FORMATCURRENCY(1234567.89)",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("$1,234,567.89");
     });
 
@@ -384,14 +332,11 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         currencySymbolPosition: "before",
         currencySpaceBetweenAmountAndSymbol: false,
       });
-
       const action = new Action("set", "notes", null, {
         formula: "=FORMATCURRENCY(SUM(1, 2, 3))",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("R$6,00");
     });
 
@@ -404,14 +349,11 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         currencySymbolPosition: "after",
         currencySpaceBetweenAmountAndSymbol: true,
       });
-
       const action = new Action("set", "notes", null, {
         formula: "=FORMATCURRENCY(SUM(1, 2, 3))",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("6,00\u202FR$");
     });
 
@@ -419,10 +361,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: '=FORMATCURRENCY(1234567.89, "€")',
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("€1,234,567.89");
     });
 
@@ -435,14 +375,11 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         currencySymbolPosition: "after",
         currencySpaceBetweenAmountAndSymbol: true,
       });
-
       const action = new Action("set", "notes", null, {
         formula: '=FORMATCURRENCY(1234567.89, "€")',
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("1.234.567,89\u202F€");
     });
 
@@ -455,14 +392,11 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         currencySymbolPosition: "after",
         currencySpaceBetweenAmountAndSymbol: true,
       });
-
       const action = new Action("set", "notes", null, {
         formula: '=FORMATCURRENCY(1234567.89, "€", 2, ".", ",", "before", FALSE())',
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("€1.234.567,89");
     });
 
@@ -470,10 +404,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: "=FORMATCURRENCY(-1234567.89)",
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("-$1,234,567.89");
     });
 
@@ -481,10 +413,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: '=FORMATCURRENCY(1234567.89, "€", 2, ".", ",")',
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("€1.234.567,89");
     });
 
@@ -492,10 +422,8 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const action = new Action("set", "notes", null, {
         formula: '=IFERROR(FORMATCURRENCY("not a number"), "fallback")',
       });
-
       const transaction = { notes: "original" };
       action.exec(transaction);
-
       expect(transaction.notes).toBe("fallback");
     });
   });
@@ -530,7 +458,6 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       const result = splitRule(
         '=-VALUE(MID(parent_notes, SEARCH("ITEM: ", parent_notes)+6, SEARCH("USD", parent_notes, SEARCH("ITEM: ", parent_notes))-SEARCH("ITEM: ", parent_notes)-6))',
       ).apply(parent);
-
       expect(result).toMatchObject({
         ...parent,
         payee: null,
@@ -547,7 +474,6 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
           parent_payee: parent.payee,
           parent_account: parent.account,
         };
-
         expect(splitRule(`=IF(${field}="${original[field]}", -1, -2)`).exec(parent)).toMatchObject({
           subtransactions: [{ amount: -100 }, { amount: -2900 }],
         });
@@ -580,11 +506,9 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
       it("should return false for oneOf operation on notes field", () => {
         expect(isValidOp("notes", "oneOf")).toBe(false);
       });
-
       it("should return false for notOneOf operation on notes field", () => {
         expect(isValidOp("notes", "notOneOf")).toBe(false);
       });
-
       it("should return true for valid string operations on notes field", () => {
         expect(isValidOp("notes", "is")).toBe(true);
         expect(isValidOp("notes", "isNot")).toBe(true);
@@ -594,11 +518,9 @@ describe("Ported from Actual's loot-core rules tests: formula-action.test.ts, sp
         expect(isValidOp("notes", "hasTags")).toBe(true);
         expect(isValidOp("notes", "hasAnyTag")).toBe(true);
       });
-
       it("should return true for oneOf operation on payee field", () => {
         expect(isValidOp("payee", "oneOf")).toBe(true);
       });
-
       it("should return true for notOneOf operation on payee field", () => {
         expect(isValidOp("payee", "notOneOf")).toBe(true);
       });

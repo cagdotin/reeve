@@ -35,7 +35,6 @@ export const BudgetPane = Html.component({
       query: BudgetTransactions,
       args: ({ props, reads }) => {
         const { id, kind, month } = props.request.figure;
-
         return inBook(
           reads.book,
           kind === "group" ? { group: id, month } : { category: id, month },
@@ -48,7 +47,6 @@ export const BudgetPane = Html.component({
   update: ($, message) => {
     const { figure } = $.props.request;
     const listing = BudgetRequestSchema.Listing({ figure });
-
     return $.send(
       Pane,
       BudgetPaneMessage.match(message, {
@@ -62,7 +60,6 @@ export const BudgetPane = Html.component({
     const { request } = h.props;
     const { book } = h.reads;
     const title = figureTitle(request.figure);
-
     return BudgetRequestSchema.match(request, {
       Showing: ({ row }) =>
         RecordEditor(h, {

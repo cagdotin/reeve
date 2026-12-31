@@ -54,11 +54,9 @@ export const SimulatedRun = Html.component({
     const { about, show } = h.props;
     const { book } = h.reads;
     const plan = monteCarloConfigFromMeta(h.props.plan);
-
     return QueryBody(h, h.queries.simulated, (report) => {
       const rows = runRows(report);
       const options = { book, plan, rows };
-
       return {
         cashflow: () => CashflowGraph(h, options),
         pots: () => PotBalancesGraph(h, options),

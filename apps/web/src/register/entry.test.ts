@@ -36,13 +36,11 @@ const plan = (change: Partial<EntryDraft>, owner: string | undefined = "checking
 
 const refusal = (change: Partial<EntryDraft>) => {
   const answer = plan(change);
-
   return answer.kind === "refuse" ? answer.reason : null;
 };
 
 const valueOf = (change: Partial<EntryDraft>) => {
   const answer = plan(change);
-
   return answer.kind === "save" ? answer.value : assert.fail(answer.reason);
 };
 
@@ -61,7 +59,6 @@ describe("what an entry can go against", () => {
     const held = counterpartChoices({ row, groups, accounts, owner: "checking" });
     const draft = draftFrom({ book, row, account: "Checking", today: TODAY });
     const answer = planEntry({ book, choices: held, owner: "checking", draft });
-
     assert.strictEqual(answer.kind === "save" ? answer.value.category : null, "eq");
   });
 });
@@ -76,7 +73,6 @@ describe("reading an entry", () => {
 
   it("empties the other side when one is typed, and only then", () => {
     const paid = changed(blank, { payment: "5" });
-
     assert.strictEqual(changed(paid, { deposit: "7" }).payment, "");
     assert.strictEqual(changed(paid, { deposit: "" }).payment, "5");
     assert.strictEqual(changed(paid, { payee: "Spar" }).payment, "5");
@@ -106,7 +102,6 @@ describe("reading an entry", () => {
 
 describe("splitting an entry", () => {
   const whole = splitUp({ ...blank, payment: "30.00", counterpart: "Food" }, book);
-
   it("starts from the category and the whole amount", () => {
     assert.deepStrictEqual(whole.lines, [
       { key: 0, counterpart: "Food", amount: "-30.00", memo: "" },
@@ -117,7 +112,6 @@ describe("splitting an entry", () => {
   it("puts what is left on a new line, and refuses lines that do not add up", () => {
     const less = withLine(whole, 0, { amount: "-10.00" });
     const two = withNewLine(less, book);
-
     assert.strictEqual(refusal(less), "The split lines add up to -10.00, not -30.00");
     assert.deepStrictEqual(
       valueOf(withLine(two, 1, { counterpart: "Fruit", memo: " apples " })).splits,
@@ -131,11 +125,9 @@ describe("splitting an entry", () => {
     ]);
     assert.strictEqual(refusal(withLine(two, 1, { amount: "x" })), '"x" is not an amount');
   });
-
   const Cents = Schema.Int.pipe(
     Schema.check(Schema.isBetween({ minimum: -500_000, maximum: 500_000 })),
   );
-
   it.prop(
     "a new line always completes the split",
     { total: Cents, amounts: Schema.Array(Cents) },
@@ -151,9 +143,7 @@ describe("splitting an entry", () => {
         draft = withNewLine(draft, book);
         draft = withLine(draft, draft.lines.at(-1)?.key ?? 0, { amount: String(amount / 100) });
       }
-
       const complete = withNewLine(draft, book);
-
       assert.strictEqual(leftToSplit(complete, book), 0);
       assert.strictEqual(plan(complete).kind, "save");
       assert.strictEqual(new Set(complete.lines.map(({ key }) => key)).size, complete.lines.length);
@@ -165,7 +155,6 @@ describe("splitting an entry", () => {
     { amount: Cents },
     ({ amount }) => {
       const row = registerRow("t", { amount, payee: "Spar", notes: "n" });
-
       assert.deepInclude(valueOf(draftFrom({ book, row, account: "Checking", today: TODAY })), {
         amount,
         payee: "Spar",
@@ -179,7 +168,6 @@ describe("splitting an entry", () => {
 describe("writing an entry", () => {
   it("leaves an empty category out of a new one, and clears it on an old one", () => {
     const value = valueOf({ payment: "1" });
-
     assert.notProperty(createInput(value), "category");
     assert.notProperty(createInput(value), "splits");
     assert.deepInclude(updateInput(value), { category: null, transferAccount: null });
@@ -187,7 +175,6 @@ describe("writing an entry", () => {
 
   it("sends a split's lines alone", () => {
     const value = valueOf(splitUp({ ...blank, payment: "1", counterpart: "Food" }, book));
-
     assert.notProperty(createInput(value), "category");
     assert.notProperty(updateInput(value), "category");
     assert.property(updateInput(value), "splits");

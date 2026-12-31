@@ -22,22 +22,18 @@ for (const theme of ["light", "dark"] as const) {
     await expectCount(sidebar.getByRole("link", { name: "Docs", exact: true }), 0);
     await expectEventually(() => shortcuts.innerText(), "");
     await expectEventually(() => docs.innerText(), "");
-
     await inOrder([false, true], async (collapsed) => {
       if (collapsed) {
         await page.getByRole("button", { name: "Collapse sidebar" }).click();
       }
-
       await shortcuts.hover();
       await expectVisible(page.locator('[data-slot="tooltip-popup"]').getByText("Shortcuts"));
-
       if ((process.env.REEVE_FOOTER_SCREENSHOTS ?? "") !== "") {
         await page.waitForTimeout(250);
         await page.screenshot({
           path: `/tmp/reeve-footer-${theme}-${collapsed ? "folded" : "open"}.png`,
         });
       }
-
       await shortcuts.click();
       const dialog = page.getByRole("dialog", { name: "Shortcuts", exact: true });
       await expectVisible(dialog);
@@ -72,7 +68,6 @@ for (const theme of ["light", "dark"] as const) {
       () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       true,
     );
-
     if ((process.env.REEVE_FOOTER_SCREENSHOTS ?? "") !== "") {
       await page.screenshot({ path: `/tmp/reeve-footer-${theme}-phone.png` });
     }

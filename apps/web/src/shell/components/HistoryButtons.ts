@@ -22,7 +22,6 @@ export const HistoryButtons = Html.component({
   },
   view: (h) => {
     const look = { variant: "ghost", size: "icon-xs" } as const;
-
     return h.div.class("ms-auto flex shrink-0 items-center gap-0.5 app-no-drag").children(
       Button(h, { ...look, disabled: !canGoBack(h.reads.trail) })
         .attr("aria-label", "Go back")

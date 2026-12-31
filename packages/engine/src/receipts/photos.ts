@@ -54,12 +54,10 @@ const trashDir = (book: Book, receiptId: string) =>
 const photoFile = (book: Book, row: PhotoRow): string => {
   const file = nodePath.join(receiptDir(book, row.receiptId), row.fileName);
   const trashed = nodePath.join(trashDir(book, row.receiptId), row.fileName);
-
   if (!existsSync(file) && existsSync(trashed)) {
     mkdirSync(receiptDir(book, row.receiptId), { recursive: true });
     renameSync(trashed, file);
   }
-
   return file;
 };
 
@@ -67,7 +65,6 @@ export const restorePhotoFiles = (book: Book): void => {
   if (!existsSync(nodePath.join(bookPhotosDir(book), TRASH))) {
     return;
   }
-
   for (const row of book.db.select().from(r.receiptPhotos).all()) {
     photoFile(book, row);
   }
@@ -75,7 +72,6 @@ export const restorePhotoFiles = (book: Book): void => {
 
 export const photoView = (book: Book, row: PhotoRow): ReceiptPhoto => {
   const path = photoFile(book, row);
-
   return {
     id: row.id,
     receiptId: row.receiptId,
@@ -127,11 +123,9 @@ const photoFromPath = (path: string, fileName: string | undefined): PhotoBytes =
   if (!existsSync(path) || !statSync(path).isFile()) {
     invalid(`${path} is not a file`);
   }
-
   if (statSync(path).size > MAX_BYTES) {
     invalid("A photo may be at most 50 MB");
   }
-
   return { bytes: readFileSync(path), name: fileName ?? nodePath.basename(path) };
 };
 
@@ -140,18 +134,14 @@ const readPhoto = (source: PhotoSource): PhotoBytes => {
     if (source.content !== undefined) {
       invalid("Give a path or content, not both");
     }
-
     return photoFromPath(nodePath.resolve(source.path), source.fileName);
   }
-
   if (source.content === undefined) {
     return invalid("Give a path or base64 content");
   }
-
   if (source.fileName === undefined && source.mimeType === undefined) {
     invalid("Name the content with fileName or mimeType");
   }
-
   return { bytes: Buffer.from(source.content, "base64"), name: source.fileName ?? "photo" };
 };
 
@@ -160,43 +150,34 @@ export const attachPhoto = (
   input: PhotoSource & { readonly receipt: string },
 ): ReceiptPhoto => {
   const { bytes, name } = readPhoto(input);
-
   if (bytes.length === 0) {
     invalid("The photo is empty");
   }
-
   if (bytes.length > MAX_BYTES) {
     invalid("A photo may be at most 50 MB");
   }
-
   const extension = nodePath.extname(name).toLowerCase();
   const mimeType = input.mimeType ?? MIME_TYPES.get(extension);
-
   if (mimeType === undefined) {
     return invalid(`Unknown kind of file ${name}: give mimeType (an image or a PDF)`);
   }
-
   if (!mimeType.startsWith("image/") && mimeType !== "application/pdf") {
     invalid("A receipt photo is an image or a PDF");
   }
-
   const position =
     (book.db
       .select({ max: sql<number | null>`max(${r.receiptPhotos.position})` })
       .from(r.receiptPhotos)
       .where(eq(r.receiptPhotos.receiptId, input.receipt))
       .get()?.max ?? 0) + 1;
-
   const folder = receiptDir(book, input.receipt);
   mkdirSync(folder, { recursive: true });
   const stem = `${position}-${slug(nodePath.basename(name, nodePath.extname(name)))}`;
   const suffix = MIME_TYPES.has(extension) ? extension : (EXTENSIONS.get(mimeType) ?? "");
   let fileName = `${stem}${suffix}`;
-
   for (let n = 2; existsSync(nodePath.join(folder, fileName)); n += 1) {
     fileName = `${stem}-${n}${suffix}`;
   }
-
   const id = newId();
   book.db
     .insert(r.receiptPhotos)
@@ -212,21 +193,17 @@ export const attachPhoto = (
     })
     .run();
   writeFileSync(nodePath.join(folder, fileName), bytes);
-
   return photoView(book, photoRow(book, id));
 };
 
 const pruneTrash = (book: Book) => {
   const trash = nodePath.join(bookPhotosDir(book), TRASH);
-
   if (!existsSync(trash)) {
     return;
   }
-
   const mentions = book.client.prepare(
     "SELECT 1 FROM undo_log WHERE instr(statement, ?) > 0 LIMIT 1",
   );
-
   for (const receiptId of readdirSync(trash)) {
     for (const row of book.db
       .select()
@@ -235,7 +212,6 @@ const pruneTrash = (book: Book) => {
       .all()) {
       photoFile(book, row);
     }
-
     if (mentions.get(receiptId) === undefined) {
       rmSync(nodePath.join(trash, receiptId), { recursive: true, force: true });
     }
@@ -244,11 +220,9 @@ const pruneTrash = (book: Book) => {
 
 const moveToTrash = (book: Book, receiptId: string, fileName: string) => {
   const file = nodePath.join(receiptDir(book, receiptId), fileName);
-
   if (!existsSync(file)) {
     return;
   }
-
   mkdirSync(trashDir(book, receiptId), { recursive: true });
   renameSync(file, nodePath.join(trashDir(book, receiptId), fileName));
 };
@@ -258,38 +232,30 @@ export const deletePhoto = (book: Book, id: string) => {
   book.db.delete(r.receiptPhotos).where(eq(r.receiptPhotos.id, id)).run();
   moveToTrash(book, row.receiptId, row.fileName);
   pruneTrash(book);
-
   return { deleted: id };
 };
 
 export const trashReceiptFolder = (book: Book, receiptId: string) => {
   const folder = receiptDir(book, receiptId);
-
   if (existsSync(folder)) {
     for (const name of readdirSync(folder)) {
       moveToTrash(book, receiptId, name);
     }
-
     rmSync(folder, { recursive: true, force: true });
   }
-
   pruneTrash(book);
 };
 
 export const photoContent = (book: Book, id: string, content: boolean) => {
   const photo = photoView(book, photoRow(book, id));
-
   if (!content) {
     return { ...photo, content: null };
   }
-
   if (!photo.exists) {
     return invalid(`The file ${photo.path} is missing`);
   }
-
   if (photo.size > INLINE_BYTES) {
     invalid("The photo is over 5 MB: read it from path");
   }
-
   return { ...photo, content: readFileSync(photo.path).toString("base64") };
 };

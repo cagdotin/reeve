@@ -18,13 +18,11 @@ const changeNote = (change: number | null | undefined, moved: string | null) => 
   if (change === undefined) {
     return null;
   }
-
   return change === null ? "All time" : (moved ?? "No change");
 };
 
 const StatBody = <M>(h: Html.H<M>, { change, format, label, note, value }: Stat) => {
   const moved = change === undefined || change === null ? null : signedChange(change, format);
-
   return h.span
     .class("grid min-w-0 gap-0.5")
     .children(

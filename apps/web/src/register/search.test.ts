@@ -45,9 +45,7 @@ describe("the register's address", () => {
     const route = Option.getOrThrow(
       AppRoute.parse("/accounts/a?payees=[]&month=October&check=nope"),
     );
-
     assert.isTrue(AppRoute.isAnyOf(["Register"])(route));
-
     if (AppRoute.isAnyOf(["Register"])(route)) {
       assert.deepStrictEqual(filterFrom(route.search), everything);
     }
@@ -99,9 +97,7 @@ describe("the accounts behind the balances", () => {
     account("o", { onBudget: false }),
     account("c", { closed: true }),
   ];
-
   const summed = (param: string) => summedAccounts(param, accounts).map(({ id }) => id);
-
   it("are a group's open ones, or the one shown even when closed", () => {
     assert.deepStrictEqual(summed("all"), ["b", "o"]);
     assert.deepStrictEqual(summed("budgeted"), ["b"]);
@@ -112,7 +108,6 @@ describe("the accounts behind the balances", () => {
 
   it("are a filter only where several are listed", () => {
     const ids = (listed: typeof accounts | null) => filterGroups(listed, []).map(({ id }) => id);
-
     assert.deepStrictEqual(ids(null), ["categories", "status"]);
     assert.deepStrictEqual(ids(accounts), ["accounts", "categories", "status"]);
   });

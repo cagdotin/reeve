@@ -99,7 +99,6 @@ describe("reading a row", () => {
       start: "2026-01-01",
       patterns: [{ type: "FR", value: 5 }],
     });
-
     expect(fifth).toBeGreaterThan(4);
     expect(fifth).toBeLessThan(5);
     expect(timesPerYear({ frequency: "yearly", interval: 1, start: "2028-02-29" })).toBe(0.25);
@@ -124,7 +123,6 @@ describe("the table's order", () => {
       scheduleActivity("b", { status: "missed" }),
       scheduleActivity("c", { status: "due" }),
     ]);
-
     expect(groups.map((group) => group.label)).toEqual(["Missed", "Due today", "Paid"]);
   });
 
@@ -134,10 +132,8 @@ describe("the table's order", () => {
       scheduleActivity("b", { monthly: -500 }),
       scheduleActivity("c", { monthly: -900 }),
     ];
-
     const names = (descending: boolean) =>
       sortSchedules(rows, { key: "monthly", descending }).map((each) => each.name);
-
     expect(names(true)).toEqual(["c", "b", "a"]);
     expect(names(false)).toEqual(["b", "c", "a"]);
   });
@@ -169,13 +165,10 @@ describe("money in the table", () => {
       const rows = amounts.map((expected, index) => scheduleActivity(String(index), { expected }));
       const group = { status: "due", label: "Due today" } as const;
       let net = 0;
-
       for (const amount of amounts) {
         net += amount;
       }
-
       const sum = netLabel({ ...group, rows }, format);
-
       expect(sum).toBe(net === 0 ? "" : `${net > 0 ? "+" : ""}${format(Math.abs(net))}`);
       expect(netLabel({ ...group, rows: rows.toReversed() }, format)).toBe(sum);
     },
@@ -195,7 +188,6 @@ describe("money in the table", () => {
     const { linkedTransactions: _linked, ...plain } = scheduleActivity("Rent", {
       categoryId: null,
     });
-
     expect(deletionText({ ...plain, linkedTransactions: 0 })).toContain(
       "stop being linked to it. No transaction is linked to it.",
     );
@@ -213,9 +205,7 @@ describe("sorting", () => {
       const rows = amounts.map((amount, index) =>
         scheduleActivity(String(index), { expected: amount, monthly: amount }),
       );
-
       const sorted = sortSchedules(rows, { key, descending });
-
       expect(new Set(sorted)).toEqual(new Set(rows));
       expect(sorted).toHaveLength(rows.length);
     },
@@ -276,7 +266,6 @@ describe("filters", () => {
       scheduleActivity("loose", { accountId: null }),
       scheduleActivity("done", { completed: true, status: "completed", categoryId: null }),
     ];
-
     const items = attentionItems(rows, TODAY);
     expect(Object.fromEntries(items.map((item) => [item.id, item.count]))).toEqual({
       missed: 1,
@@ -305,13 +294,11 @@ describe("found in the history", () => {
 
   it("finds it again once its schedule is completed, largest first", () => {
     const rows = [scheduleActivity("Rent", { payeeId: "p", completed: true, status: "completed" })];
-
     const result = newCandidates(
       [discovered("q", { amount: -100 }), discovered("p", { amount: -900 })],
       rows,
       [],
     );
-
     expect(result.map((each) => each.payeeId)).toEqual(["p", "q"]);
   });
 });

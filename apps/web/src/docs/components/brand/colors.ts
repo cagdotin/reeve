@@ -63,7 +63,6 @@ export const ColorPairings = <M>(h: Html.H<M>) =>
   h.ul.class("my-5 grid grid-cols-4 gap-3 max-lg:grid-cols-2").children(
     PAIRS.map(({ label, on, text }) => {
       const ratio = contrast(text, on);
-
       return h.li
         .key(label)
         .class("overflow-hidden rounded-lg border")

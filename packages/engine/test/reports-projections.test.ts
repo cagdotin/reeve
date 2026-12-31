@@ -6,11 +6,8 @@ import type { BookInput, Scratch } from "./helpers.ts";
 
 describe("The balance forecast and Monte Carlo widgets' reports, through their operations, on 2024-03-10.", () => {
   let s: Scratch;
-
   let book: string;
-
   let checking: string;
-
   beforeEach(() =>
     Effect.gen(function* setUp() {
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -20,14 +17,11 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
       checking = (yield* s.call("create_account", { book, name: "Checking", balance: 100_000 })).id;
     }),
   );
-
   afterEach(() => {
     vi.useRealTimers();
   });
-
   const schedule = (input: Omit<BookInput<"create_schedule">, "account" | "amountOp" | "dateOp">) =>
     s.call("create_schedule", { book, account: checking, amountOp: "is", dateOp: "is", ...input });
-
   describe("balance forecast report", () => {
     it.effect("projects this month and the next eleven by month, with what drives it", () =>
       Effect.gen(function* projectsThisMonthAndTheNext() {
@@ -44,7 +38,6 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
           date: "2024-04-01",
           frequency: "monthly",
         });
-
         const report = yield* s.call("balance_forecast_report", { book });
         expect(report).toMatchObject({ start: "2024-03", end: "2025-02", granularity: "Monthly" });
         expect(report.lines).toHaveLength(1);
@@ -70,7 +63,6 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
     it.effect("keeps a day-shaped range exact by day, and the chart crosses zero", () =>
       Effect.gen(function* keepsARangeOfDaysExact() {
         yield* schedule({ amount: -150_000, date: "2024-03-20" });
-
         const report = yield* s.call("balance_forecast_report", {
           book,
           start: "2024-03-18",
@@ -131,7 +123,6 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
     it.effect("forecasts a tracking budget month by month", () =>
       Effect.gen(function* forecastsATrackingBudgetMonthBy() {
         yield* s.call("update_book", { book, budgetType: "tracking" });
-
         const report = yield* s.call("balance_forecast_report", {
           book,
           source: "tracking-budget",
@@ -139,7 +130,6 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
           end: "2024-04",
           granularity: "Daily",
         });
-
         expect(report.granularity).toBe("Monthly");
         expect(present(report.lines[0]).points).toEqual([
           { date: "2024-03", balance: 100_000 },
@@ -207,13 +197,11 @@ describe("The balance forecast and Monte Carlo widgets' reports, through their o
       Effect.gen(function* returnsOneRunSYearsWhen() {
         const report = yield* s.call("monte_carlo_report", { book, ...plan });
         const index = present(report.rankedRuns[500]);
-
         const detail = yield* s.call("monte_carlo_report", {
           book,
           ...plan,
           captureRunDetail: index,
         });
-
         expect(detail.endingBalances).toEqual(report.endingBalances);
         const funded = present(detail.runDetail).filter((row) => row.afterDepletion !== true);
         expect(present(funded.at(-1)).endBalance).toBe(

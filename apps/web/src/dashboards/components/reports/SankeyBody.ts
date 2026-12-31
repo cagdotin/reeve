@@ -41,7 +41,6 @@ export const SankeyBody = Html.component({
   },
   view: (h) => {
     const { settings, target } = h.props;
-
     return h.div.class("contents").children(
       Option.match(AsyncResult.value(h.queries.report), {
         onNone: () => null,

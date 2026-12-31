@@ -23,13 +23,10 @@ export const keyed = <A>(
   textOf: (value: A) => string,
 ): readonly Keyed<A>[] => {
   const seen = new Map<string, number>();
-
   return values.map((value) => {
     const text = textOf(value);
     const count = seen.get(text) ?? 0;
-
     seen.set(text, count + 1);
-
     return { value, key: `${count}:${text}` };
   });
 };
@@ -46,7 +43,6 @@ const spanOf = (part: string): Span => {
   const marked = MARKED.find(
     ({ mark }) => part.length > mark.length * 2 && part.startsWith(mark) && part.endsWith(mark),
   );
-
   return marked === undefined
     ? { kind: "text", text: part }
     : { kind: marked.kind, text: part.slice(marked.mark.length, -marked.mark.length) };
@@ -68,7 +64,6 @@ const blockOf = (block: string): Block => {
   const lines = block.split("\n");
   const [first = "", ...others] = lines;
   const heading = HEADING.exec(first)?.groups;
-
   if (heading !== undefined) {
     return {
       kind: "heading",

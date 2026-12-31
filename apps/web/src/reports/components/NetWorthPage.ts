@@ -52,7 +52,6 @@ export const NetWorthReport = Html.component({
       query: NetWorthQuery,
       args: ({ props, reads }) => {
         const { scope, settings } = explorationOf(netWorthSpec, props);
-
         return writeTo(reads.book, { ...netWorthInput(settings), scope });
       },
     },
@@ -67,10 +66,8 @@ export const NetWorthReport = Html.component({
     const exploration = explorationOf(netWorthSpec, h.props);
     const { scope, settings, unnamed } = exploration;
     const { mode = "trend" } = settings;
-
     const interval =
       settings.interval ?? AsyncResult.getOrElse(report, () => null)?.interval ?? "Monthly";
-
     return ReportShell(h, {
       props: shellProps(h.props, exploration, {
         version: 1,
@@ -95,7 +92,6 @@ export const NetWorthReport = Html.component({
               onEmit: {
                 Picked: ({ value }) => {
                   const picked = INTERVALS.find((each) => each === value);
-
                   return picked === undefined ? undefined : changed({ interval: picked });
                 },
               },

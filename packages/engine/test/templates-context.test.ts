@@ -123,7 +123,6 @@ const fakeEnv = (
   const reads: [string, string][] = [];
   const averages: [string, number, string][] = [];
   const { values = {} } = options;
-
   return {
     reads,
     averages,
@@ -132,7 +131,6 @@ const fakeEnv = (
     today: options.today ?? "2017-01-01",
     value: (month, key) => {
       reads.push([month, key]);
-
       return Predicate.isFunction(values)
         ? values(month, key)
         : (values[`${month}:${key}`] ?? values[key] ?? 0);
@@ -141,7 +139,6 @@ const fakeEnv = (
     categories: () => options.categories ?? [],
     categoryAverage: (month, maxMonths, category) => {
       averages.push([month, maxMonths, category]);
-
       return options.average ?? 0;
     },
     schedules: options.schedules ?? storeOf(),
@@ -150,7 +147,6 @@ const fakeEnv = (
 
 describe("Ported from Actual's category-template-context.test.ts. Actual mocks its budget sheet; here a fake TemplateEnv answers the same cells.", () => {
   const category: TemplateCategory = { id: "test", name: "Test Category", isIncome: false };
-
   const make = (
     templates: readonly Template[],
     month = "2024-01",
@@ -166,12 +162,10 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
     month = "2024-01",
   ) => {
     const env = fakeEnv({ average: value });
-
     const result = CategoryTemplateContext.runAverage(
       { type: "average", numMonths: 3, directive: "template", priority: 1, ...adjustment },
       make([], month, 0, 0, env),
     );
-
     return { result, env };
   };
 
@@ -217,7 +211,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           directive: "template",
           priority: 1,
         };
-
         expect(CategoryTemplateContext.runSimple(template, make([]))).toBe(amountToInteger(100));
       });
 
@@ -228,7 +221,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           directive: "template",
           priority: 1,
         };
-
         expect(CategoryTemplateContext.runSimple(template, make([template]))).toBe(
           amountToInteger(500),
         );
@@ -255,7 +247,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           directive: "template",
           priority: 1,
         };
-
         expect(make([template]).runTemplatesForPriority(1, 100_000, 100_000), "31 days * 10").toBe(
           31_000,
         );
@@ -264,7 +255,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
 
     describe("runRefill", () => {
       const refill: Template = { type: "refill", directive: "template", priority: 1 };
-
       it("should refill up to the monthly limit", () => {
         const limit: Template = {
           type: "limit",
@@ -291,7 +281,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           directive: "template",
           priority: null,
         };
-
         expect(make([limit, refill]).runTemplatesForPriority(1, 100_000, 100_000)).toBe(50_000);
       });
 
@@ -304,7 +293,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           directive: "template",
           priority: null,
         };
-
         expect(make([limit, refill]).runTemplatesForPriority(1, 100_000, 100_000)).toBe(31_000);
       });
     });
@@ -344,7 +332,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
       afterEach(() => {
         vi.restoreAllMocks();
       });
-
       it.each(["2023-12-01", "2024-01-01"])(
         "rejects a stalled date shift in either loop (starting %s)",
         (starting) => {
@@ -395,7 +382,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
         const spentInNovember = -10_000;
         const leftoverInNovember = 20_000;
         const budgetedInDecember = 10_000;
-
         const env = fakeEnv({
           values: {
             "2023-11:sum-amount-test": spentInNovember,
@@ -459,17 +445,14 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           1000,
         );
       });
-
       it("should calculate percentage of available funds", () => {
         expect(percentage(20, "available funds", false, 500, fakeEnv())).toBe(100);
       });
-
       it("should calculate percentage of specific income category", () => {
         const env = fakeEnv({
           values: () => 2000,
           categories: [{ id: "income1", name: "Salary", isIncome: true }],
         });
-
         expect(percentage(15, "Salary", false, 0, env)).toBe(300);
         expect(env.reads).toContainEqual(["2024-01", "sum-amount-income1"]);
       });
@@ -528,11 +511,9 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
         { type: "by", amount: 1000, month: "2024-03", directive: "template", priority: 1 },
         { type: "by", amount: 2000, month: "2024-06", directive: "template", priority: 1 },
       ];
-
       it("should calculate monthly amount needed for multiple targets", () => {
         expect(CategoryTemplateContext.runBy(make(targets)).toBudget).toBe(66_667);
       });
-
       it("should handle repeating targets", () => {
         const repeating: Template[] = [
           {
@@ -552,10 +533,8 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             priority: 1,
           },
         ];
-
         expect(CategoryTemplateContext.runBy(make(repeating)).toBudget).toBe(83_333);
       });
-
       it("should handle existing balance", () => {
         expect(CategoryTemplateContext.runBy(make(targets, "2024-01", 500)).toBudget).toBe(66_500);
       });
@@ -567,7 +546,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           { type: "simple", monthly: 100, directive: "template", priority: 1 },
           { type: "simple", monthly: 200, directive: "template", priority: 1 },
         ]);
-
         expect(instance.runTemplatesForPriority(1, 150, 150)).toBe(150);
       });
     });
@@ -587,7 +565,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           "2024-01",
           9000,
         );
-
         expect(instance.runTemplatesForPriority(1, 10_000, 10_000)).toBe(6000);
       });
 
@@ -605,7 +582,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           "2024-01",
           300,
         );
-
         expect(instance.getLimitExcess()).toBe(0);
       });
 
@@ -623,7 +599,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           "2024-01",
           30_000,
         );
-
         expect(instance.getLimitExcess()).toBe(10_000);
       });
     });
@@ -646,7 +621,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
 
     describe("schedule templates", () => {
       const gate: TemplateCategory = { id: "gate-cat", name: "Gate Category", isIncome: false };
-
       const templates: Template[] = [
         { type: "schedule", name: "Internet", directive: "template", priority: 1 },
         { type: "schedule", name: "Insurance", directive: "template", priority: 1 },
@@ -689,7 +663,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           0,
           fakeEnv(),
         );
-
         const priority1 = instance.runTemplatesForPriority(1, 15_000, 15_000);
         const priority2 = instance.runTemplatesForPriority(2, 15_000 - priority1, 15_000);
         const values = instance.getValues();
@@ -717,7 +690,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           0,
           fakeEnv(),
         );
-
         const result = instance.runTemplatesForPriority(1, 100_000, 100_000);
         const values = instance.getValues();
         expect(result).toBe(15_000);
@@ -738,7 +710,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           0,
           fakeEnv(),
         );
-
         const weight = instance.getRemainderWeight();
         const result = instance.runTemplatesForPriority(1, 100_000, 100_000);
         const perWeight = (100_000 - result) / weight;
@@ -763,7 +734,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           0,
           fakeEnv(),
         );
-
         const result = instance.runTemplatesForPriority(1, 100_000, 100_000);
         const values = instance.getValues();
         expect(result).toBe(30_000);
@@ -781,7 +751,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           10_000,
           fakeEnv({ values: { "leftover-test": 10_000 } }),
         );
-
         expect(instance.isGoalOnly()).toBe(true);
         const values = instance.getValues();
         expect(values.budgeted).toBe(10_000);
@@ -800,7 +769,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           0,
           fakeEnv({ hideFraction: true }),
         );
-
         const result = instance.runTemplatesForPriority(1, 100_000, 100_000);
         const values = instance.getValues();
         expect(result).toBe(10_100);
@@ -813,11 +781,9 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
 
     describe("per-template attribution", () => {
       const attribution: TemplateCategory = { id: "attribution-cat", name: "A", isIncome: false };
-
       const run = (templates: readonly Template[]) => {
         const instance = make(templates, "2024-01", 0, 0, fakeEnv(), attribution);
         instance.runTemplatesForPriority(1, 1_000_000, 1_000_000);
-
         return instance.getValues();
       };
 
@@ -848,7 +814,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             priority: 1,
           },
         ];
-
         const values = run(templates);
         const longHorizon = values.perTemplateContribution.get(present(templates[0])) ?? 0;
         const urgent = values.perTemplateContribution.get(present(templates[1])) ?? 0;
@@ -870,17 +835,13 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             priority: null,
           },
         ];
-
         const values = run(templates);
-
         const sum = templates.reduce(
           (acc, t) => acc + (values.perTemplateContribution.get(t) ?? 0),
           0,
         );
-
         expect(sum).toBe(values.budgeted);
         expect(values.budgeted).toBe(12_000);
-
         for (const t of templates) {
           expect(values.perTemplateContribution.get(t) ?? 0).toBeGreaterThanOrEqual(0);
         }
@@ -891,7 +852,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           { type: "remainder", weight: 3, directive: "template", priority: null },
           { type: "remainder", weight: 1, directive: "template", priority: null },
         ];
-
         const instance = make(templates, "2024-01", 0, 0, fakeEnv(), attribution);
         instance.runRemainder(100, 25);
         const values = instance.getValues();
@@ -918,7 +878,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             priority: 1,
           },
         ];
-
         const result = CategoryTemplateContext.runBy(make(templates));
         expect(result.perTemplateNeed.get(present(templates[0]))).toBe(120_000);
         expect(result.perTemplateNeed.get(present(templates[1]))).toBe(60_000);
@@ -927,14 +886,11 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
 
     describe("validation (init checks)", () => {
       const validation: TemplateCategory = { id: "val-cat", name: "V", isIncome: false };
-
       const init = (templates: readonly Template[], month = "2024-01", env = fakeEnv()) =>
         CategoryTemplateContext.init(templates, validation, month, 0, env);
-
       const rent = storeOf([
         { id: "s1", name: "Rent", completed: false, nextDate: null, conditions: [], actions: [] },
       ]);
-
       it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
         "rejects an invalid saved repeat interval (%s)",
         (interval) => {
@@ -1018,9 +974,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           ),
         ).toBeDefined();
       });
-
       const salary = [{ id: "inc-1", name: "Salary", isIncome: true }];
-
       it("throws when a percentage template references an unknown income category", () => {
         expect(() =>
           init(
@@ -1054,7 +1008,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           ],
           "2024-06",
         );
-
         expect(ctx.runTemplatesForPriority(1, 1_000_000, 1_000_000)).toBeGreaterThan(0);
       });
 
@@ -1161,7 +1114,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
             priority: 1,
           },
         ]);
-
         expect(() => ctx.runTemplatesForPriority(1, 1_000_000, 1_000_000)).toThrow(
           /Unrecognized periodic period/u,
         );
@@ -1174,9 +1126,7 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
         name: "Engine Category",
         isIncome: false,
       };
-
       const income: TemplateCategory = { id: "income-cat", name: "Income", isIncome: true };
-
       const at = (
         templates: readonly Template[],
         month: string,
@@ -1208,7 +1158,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           "2024-01",
           3000,
         );
-
         expect(instance.runRemainder(10_000, 8000)).toBe(7000);
       });
 
@@ -1219,7 +1168,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           0,
           { hideFraction: true },
         );
-
         expect(instance.runRemainder(20_000, 12_345)).toBe(12_300);
       });
 
@@ -1244,7 +1192,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           "2024-01",
           30_000,
         );
-
         expect(instance.getLimitExcess()).toBe(5000);
       });
 
@@ -1259,7 +1206,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           [capped(200, { amount: 50, hold: false, period: "weekly", start: "2024-01-15" })],
           "2024-01",
         );
-
         expect(instance.runTemplatesForPriority(1, 1_000_000, 1_000_000)).toBe(15_000);
       });
 
@@ -1268,7 +1214,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           [capped(1000, { amount: 100, hold: false, period: "weekly", start: "2023-12-25" })],
           "2024-01",
         );
-
         expect(instance.runTemplatesForPriority(1, 1_000_000, 1_000_000)).toBe(50_000);
       });
 
@@ -1288,7 +1233,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           "2024-01",
           30_000,
         );
-
         expect(instance.getLimitExcess()).toBe(0);
       });
 
@@ -1297,7 +1241,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           [capped(10_000, { amount: 10, hold: false, period: "daily" })],
           "2023-02",
         );
-
         expect(instance.runTemplatesForPriority(1, 1_000_000, 1_000_000)).toBe(28_000);
       });
 
@@ -1306,7 +1249,6 @@ describe("Ported from Actual's category-template-context.test.ts. Actual mocks i
           [capped(10_000, { amount: 10, hold: false, period: "daily" })],
           "2024-02",
         );
-
         expect(instance.runTemplatesForPriority(1, 1_000_000, 1_000_000)).toBe(29_000);
       });
     });

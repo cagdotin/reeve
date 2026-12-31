@@ -23,13 +23,10 @@ const HAS_LETTER = /\p{L}/u;
 
 export const withoutNoise = (text: string): string => {
   let rest = text;
-
   for (const pattern of NOISE) {
     rest = rest.replace(pattern, " ");
   }
-
   const cleaned = rest.replaceAll(/\s+/gu, " ").replaceAll(/^[\s.,:;/*-]+|[\s.,:;/-]+$/gu, "");
-
   return HAS_LETTER.test(cleaned) ? cleaned : text.trim();
 };
 
@@ -42,20 +39,15 @@ export const descriptorName = (descriptor: string): string => {
     .replace(/\s+\d[\d -]*$/u, "")
     .split(/\s+/u)
     .filter((word) => word !== "");
-
   const named = words.length > 1 ? words.slice(0, -1) : words;
   const kept: string[] = [];
-
   for (const word of named) {
     const next = [...kept, word].join(" ");
-
     if (kept.length > 0 && next.length > NAME_LENGTH) {
       break;
     }
-
     kept.push(word);
   }
-
   return kept.join(" ");
 };
 
@@ -67,33 +59,26 @@ export const profilePayee = (text: string, profiles: readonly PayeeProfile[]): s
   for (const profile of profiles) {
     for (const line of profile.lines) {
       const match = line.pattern.exec(text);
-
       if (match === null) {
         continue;
       }
-
       if (line.payee !== undefined) {
         return line.payee;
       }
-
       const { payee, descriptor } = match.groups ?? {};
-
       if (descriptor !== undefined && descriptor.trim() !== "") {
         return descriptorName(descriptor);
       }
-
       if (payee !== undefined && payee.trim() !== "") {
         return payee.trim();
       }
     }
   }
-
   return null;
 };
 
 export const payeeFromText = (text: string, bank: BankOfLine | null): string => {
   const profiles =
     bank === null ? PAYEE_PROFILES : PAYEE_PROFILES.filter((profile) => appliesTo(profile, bank));
-
   return withoutNoise(profilePayee(text, profiles) ?? text);
 };

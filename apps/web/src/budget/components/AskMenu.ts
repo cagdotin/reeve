@@ -26,7 +26,6 @@ export const AskMenu = <M, R>(h: Html.H<M>, { groups, onAsk, ...options }: AskMe
     })),
     onPick: (label) => {
       const ask = groups.flatMap(({ items }) => items).find((item) => item.label === label)?.ask;
-
       return ask === null || ask === undefined ? undefined : onAsk(ask);
     },
   });

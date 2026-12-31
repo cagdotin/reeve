@@ -17,15 +17,11 @@ interface FieldRule {
 export const readField = (book: Book, { kind, min }: FieldRule, text: string): number | null => {
   if (kind === "money") {
     const cents = parseMoney(book, text);
-
     return cents === null || cents < 0 ? null : cents;
   }
-
   const value = text.trim() === "" ? null : Option.getOrNull(decodeNumber(text.trim()));
-
   if (value === null || kind === "percent") {
     return value;
   }
-
   return Number.isInteger(value) && value >= min ? value : null;
 };

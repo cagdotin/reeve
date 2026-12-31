@@ -21,7 +21,6 @@ export class ChangeProducts extends Command.Service<ChangeProducts>()("products/
   static readonly layer = this.toLayer(
     Effect.gen(function* changeProductsLayer() {
       const client = yield* ReeveClient;
-
       return ({ book, change, ids }) =>
         Effect.forEach(
           ids,

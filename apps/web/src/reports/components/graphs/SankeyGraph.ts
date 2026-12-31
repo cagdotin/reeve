@@ -18,7 +18,6 @@ export const SankeyGraph = <M>(h: Html.H<M>, options: SankeyGraphOptions) => {
   const { links, nodes } = report;
   const format = inFull(book);
   const className = options.class ?? "h-[32rem]";
-
   if (!nodes.some(({ hidden, value }) => !hidden && value > 0)) {
     return h.div
       .class(cn("min-h-0 min-w-0", className))

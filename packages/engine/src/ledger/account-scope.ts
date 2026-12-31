@@ -14,21 +14,17 @@ export const hasScope = (scope: AccountScope) =>
 
 export const accountsInScope = (book: Book, scope: AccountScope): string[] => {
   const where: SQL[] = [inArray(t.accounts.type, ["asset", "liability"])];
-
   if (scope.account !== undefined) {
     where.push(eq(t.accounts.id, scope.account));
   }
-
   const named = book.db
     .select({ id: t.accounts.id, onBudget: t.accounts.onBudget })
     .from(t.accounts)
     .where(and(...where))
     .all();
-
   if (scope.account !== undefined && named.length === 0) {
     notFound("account", scope.account);
   }
-
   return named
     .filter((each) => scope.onBudget === undefined || each.onBudget === scope.onBudget)
     .map((each) => each.id);

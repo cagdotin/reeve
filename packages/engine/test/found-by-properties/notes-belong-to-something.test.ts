@@ -21,7 +21,6 @@ it.effect("sets notes on an account, a category, a group and a budget month", ()
   Effect.gen(function* setsNotesOnAnAccountA() {
     const account = yield* s.call("create_account", { name: "Checking" });
     const [group] = yield* s.call("list_categories");
-
     for (const id of [
       account.id,
       present(group).id,

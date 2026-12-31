@@ -20,7 +20,6 @@ test("saving a rule's category recategorizes the transactions it matches", async
     amount: -4520,
     payee: "Corner Grocer",
   });
-
   await page.goto(`${app.url}/rules`);
   await page.getByRole("button", { name: "New rule" }).click();
   const dialog = page.getByRole("region", { name: "Panel" });
@@ -35,7 +34,6 @@ test("saving a rule's category recategorizes the transactions it matches", async
   await dialog.getByRole("button", { name: "Save rule" }).click();
   await expectHidden(dialog);
   await expectVisible(page.getByText("Set Food on 1 transaction"));
-
   await page.getByRole("button", { name: /Corner Grocer/u }).click();
   const editor = page.getByRole("region", { name: "Panel" });
   await expectVisible(editor.getByText("1 existing transaction matches."));
@@ -45,7 +43,6 @@ test("saving a rule's category recategorizes the transactions it matches", async
   await editor.getByRole("button", { name: "Save rule" }).click();
   await expectHidden(editor);
   await expectVisible(page.getByText("Set Bills on 1 transaction"));
-
   await openAccount(page, "Checking", "954.80");
   await expectVisible(page.getByRole("button", { name: "Corner Grocer" }));
   await expectVisible(page.getByRole("button", { name: "Bills", exact: true }));
@@ -60,7 +57,6 @@ test("save and apply applies every action of the rule", async ({ app }) => {
     amount: -4520,
     payee: "Corner Grocer",
   });
-
   await page.goto(`${app.url}/rules`);
   await page.getByRole("button", { name: "New rule" }).click();
   const dialog = page.getByRole("region", { name: "Panel" });
@@ -73,7 +69,6 @@ test("save and apply applies every action of the rule", async ({ app }) => {
   await dialog.getByRole("button", { name: "Save and apply" }).click();
   await expectHidden(dialog);
   await expectVisible(page.getByText("Applied the rule to 1 transaction"));
-
   await openAccount(page, "Checking", "954.80");
   await expectVisible(page.getByRole("button", { name: "Grocer", exact: true }));
 });
@@ -84,10 +79,8 @@ test("the page says what rules match and what needs attention, and a check filte
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
   const groups = await run("list_categories", {});
-
   const named = (name: string) =>
     present(groups.flatMap((group) => group.categories).find((each) => each.name === name)).id;
-
   await run("create_transaction", {
     account: checking.id,
     date: today(),
@@ -96,14 +89,12 @@ test("the page says what rules match and what needs attention, and a check filte
   });
   const payees = await run("list_payees", {});
   const grocer = present(payees.find((each) => each.name === "Corner Grocer")).id;
-
   const setter = (category: string) =>
     run("create_rule", {
       conditions: [{ field: "payee", op: "is", value: grocer }],
       actions: [{ op: "set", field: "category", value: named(category) }],
       recategorize: false,
     });
-
   await setter("Food");
   await setter("Bills");
   await run("create_rule", {
@@ -111,15 +102,11 @@ test("the page says what rules match and what needs attention, and a check filte
     actions: [{ op: "append-notes", value: "seen" }],
     recategorize: false,
   });
-
   await page.goto(`${app.url}/rules`);
-
   await inOrder(["Summary", "How they run", "Payees worth a rule"], async (gone) => {
     await expectHidden(page.getByRole("region", { name: gone }));
   });
-
   await expectText(page.getByText(/\d+ of 3$/u), "3 of 3");
-
   const attention = page.getByRole("status");
   const conflict = attention.getByRole("button", { name: /conflict/u });
   await expectVisible(attention.getByRole("button", { name: /1 matched nothing in 12 months/u }));
@@ -128,7 +115,6 @@ test("the page says what rules match and what needs attention, and a check filte
   await expectHidden(page.getByRole("button", { name: /never there/u }));
   await conflict.click();
   await expectText(page.getByText(/\d+ of 3$/u), "3 of 3");
-
   await page.getByRole("button", { name: /never there/u }).hover();
   await page.getByRole("button", { name: "Rule 1 options" }).click();
   await page.getByRole("menuitem", { name: "Delete…" }).click();
@@ -142,7 +128,6 @@ test("the page says what rules match and what needs attention, and a check filte
 test("a payee worth a rule opens the editor filled in", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
-
   await inOrder([-1000, -2000, -3000], async (amount) => {
     await run("create_transaction", {
       account: checking.id,
@@ -151,7 +136,6 @@ test("a payee worth a rule opens the editor filled in", async ({ app }) => {
       payee: "Amzn Mktp",
     });
   });
-
   await page.goto(`${app.url}/rules`);
   await page.getByRole("status").getByRole("button", { name: "Review" }).click();
   await page
@@ -184,7 +168,6 @@ test("a schedule's rule keeps what the schedule owns, and cannot be deleted here
     date: today(),
     frequency: "monthly",
   });
-
   await page.goto(`${app.url}/rules`);
   await expectVisible(page.getByRole("link", { name: "Belongs to the schedule Rent" }));
   await page.getByRole("button", { name: /Landlord/u }).click();
@@ -197,7 +180,6 @@ test("a schedule's rule keeps what the schedule owns, and cannot be deleted here
   await expectVisible(editor.getByRole("button", { name: "Remove condition" }));
   await editor.getByRole("button", { name: "Cancel" }).click();
   await expectHidden(editor);
-
   await page.getByRole("button", { name: /Landlord/u }).hover();
   await page.getByRole("button", { name: "Rule 1 options" }).click();
   await expectVisible(page.getByRole("menuitem", { name: "Delete with its schedule" }));
@@ -222,7 +204,6 @@ test("a payee's rules link keeps its filter", async ({ app }) => {
   });
   const payees = await run("list_payees", {});
   const id = (name: string) => present(payees.find((each) => each.name === name)).id;
-
   await inOrder(["Cafe", "Shop"], async (name) => {
     await run("create_rule", {
       conditions: [{ field: "payee", op: "is", value: id(name) }],
@@ -230,7 +211,6 @@ test("a payee's rules link keeps its filter", async ({ app }) => {
       recategorize: false,
     });
   });
-
   await page.goto(`${app.url}/rules?payee=${encodeURIComponent(JSON.stringify([id("Cafe")]))}`);
   await expectVisible(page.getByRole("button", { name: /Cafe/u }));
   await expectHidden(page.getByRole("button", { name: /Shop/u }));
@@ -239,18 +219,15 @@ test("a payee's rules link keeps its filter", async ({ app }) => {
 test("a rule's names filter as they are typed, one or several", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
-
   await inOrder(["Corner Grocer", "Corner Cafe"], async (payee) => {
     await run("create_transaction", { account: checking.id, date: today(), amount: -500, payee });
   });
-
   await page.goto(`${app.url}/rules`);
   await page.getByRole("button", { name: "New rule" }).click();
   const panel = page.getByRole("region", { name: "Panel" });
   await panel.getByRole("combobox", { name: "Condition operator" }).click();
   await page.getByRole("option", { name: "is one of" }).click();
   const payees = panel.getByRole("combobox", { name: "Value", exact: true });
-
   await inOrder(
     [
       ["groc", "Corner Grocer"],
@@ -262,9 +239,7 @@ test("a rule's names filter as they are typed, one or several", async ({ app }) 
       await payees.press("Enter");
     },
   );
-
   await expectVisible(panel.getByText("2 existing transactions match."));
-
   const category = panel.getByRole("combobox", { name: "New value" });
   await category.fill("foo");
   await expectEventually(() => page.getByRole("option").allInnerTexts(), ["Food"]);

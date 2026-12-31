@@ -19,7 +19,6 @@ describe("an amount in a cell", () => {
   it.effect("is saved when the field is left, sums worked out", () =>
     Effect.gen(function* saves() {
       const scene = yield* input(0);
-
       scene
         .expect(field)
         .toHaveValue("")
@@ -32,7 +31,6 @@ describe("an amount in a cell", () => {
   it.effect("is dropped by Escape, when unreadable and when unchanged", () =>
     Effect.gen(function* drops() {
       const scene = yield* input(5000);
-
       scene
         .type(field, "70")
         .keydown(field, "Escape")

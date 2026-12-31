@@ -1,13 +1,12 @@
 --- a/packages/engine/src/rules/handlers.ts
 +++ b/packages/engine/src/rules/handlers.ts
-@@ -257,10 +257,6 @@
+@@ -226,9 +226,6 @@ const applyRules = (
          : applyActions(db, before, actions, context);
  
      if (after === null) {
 -      if (reconciledTransactions(db, [row.transactionId]).size > 0) {
 -        continue;
 -      }
--
        deleteTransactions(book, [row.transactionId]);
        deleted.add(row.transactionId);
      } else {

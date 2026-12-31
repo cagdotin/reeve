@@ -24,7 +24,6 @@ export const ScopeNote = Html.component({
     const { scope, text } = h.props;
     const accounts = AsyncResult.getOrElse(h.queries.accounts, () => []);
     const where = scopePhrase(scope, accounts.find(({ id }) => id === scope)?.name);
-
     return h.div
       .class("contents")
       .children(

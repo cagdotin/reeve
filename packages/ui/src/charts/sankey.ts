@@ -35,7 +35,6 @@ interface Scene extends SankeyOptions {
 const roomFor = (compact: boolean, width: number, height: number) => {
   const top = 10;
   const bottom = compact ? 10 : 25;
-
   return {
     width,
     height: Math.max(0, height - top - bottom),
@@ -47,7 +46,6 @@ const roomFor = (compact: boolean, width: number, height: number) => {
 
 const bandPath = ({ from, to }: SankeyBand) => {
   const middle = px((from.x + to.x) / 2);
-
   return `M${px(from.x)},${px(from.y)}C${middle},${px(from.y)} ${middle},${px(to.y)} ${px(to.x)},${px(to.y)}`;
 };
 
@@ -60,7 +58,6 @@ const Bands = <M>(h: Html.H<M>, { links, layout }: Scene, lit: number | null) =>
     .children(
       links.map(({ color, value }, index) => {
         const band = layout.bands[index];
-
         return band === undefined || value <= 0
           ? null
           : h.path.key(String(index)).attrs({
@@ -76,14 +73,11 @@ const Nodes = <M>(h: Html.H<M>, { nodes, layout, width, format, compact = false 
   h.g.key("nodes").children(
     nodes.map(({ name, color, hidden, caption }, index) => {
       const box = layout.nodes[index];
-
       if (box === undefined || hidden === true || box.value <= 0) {
         return null;
       }
-
       const before = box.x + box.width + LABEL_GAP > width;
       const middle = box.y + box.height / 2;
-
       const place = {
         x: px(before ? box.x - LABEL_GAP : box.x + box.width + LABEL_GAP),
         "text-anchor": before ? "end" : "start",
@@ -119,7 +113,6 @@ const Nodes = <M>(h: Html.H<M>, { nodes, layout, width, format, compact = false 
 const described = ({ nodes, links, layout, format }: Scene, { part, index }: FlowPart) => {
   if (part === "node") {
     const box = layout.nodes[index];
-
     return box === undefined
       ? null
       : {
@@ -128,10 +121,8 @@ const described = ({ nodes, links, layout, format }: Scene, { part, index }: Flo
           rows: [{ key: "value", label: "", text: format(box.value) }],
         };
   }
-
   const link = links[index];
   const band = layout.bands[index];
-
   return link === undefined || band === undefined
     ? null
     : {
@@ -149,9 +140,7 @@ const pointedAt = (
   if (pointer === null) {
     return index === null ? null : (parts[index] ?? null);
   }
-
   const found = flowPartAt(layout, pointer);
-
   return found?.part === "node" && nodes[found.index]?.hidden === true ? null : found;
 };
 
@@ -159,11 +148,9 @@ const readable = ({ nodes, links, compact = false }: SankeyOptions): readonly Fl
   if (compact) {
     return [];
   }
-
   const used = new Set(
     links.flatMap(({ source, target, value }) => (value > 0 ? [source, target] : [])),
   );
-
   return [
     ...nodes.flatMap(({ hidden }, index): FlowPart[] =>
       hidden !== true && used.has(index) ? [{ part: "node", index }] : [],
@@ -177,7 +164,6 @@ const readable = ({ nodes, links, compact = false }: SankeyOptions): readonly Fl
 export const SankeyChart = <M>(h: Html.H<M>, options: SankeyOptions) => {
   const { nodes, links, compact = false } = options;
   const parts = readable(options);
-
   const sceneAt = remembered((width, height): Scene => ({
     ...options,
     width,
@@ -192,7 +178,6 @@ export const SankeyChart = <M>(h: Html.H<M>, options: SankeyOptions) => {
       const pointed = pointedAt(scene, parts, view);
       const lit = pointed?.part === "link" ? pointed.index : null;
       const said = compact || pointed === null ? null : described(scene, pointed);
-
       return {
         drawn: h.g(h.lazy(Bands, scene, lit), h.lazy(Nodes, scene)),
         shown:

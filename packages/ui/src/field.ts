@@ -15,7 +15,6 @@ export const LabeledField = <M, R>(
   hint: View.Content<M> | null = null,
 ) => {
   const id = h.id(`field-${label.replaceAll(" ", "-")}`);
-
   return h.div
     .class("flex flex-col items-start gap-2")
     .attr("data-slot", "field")

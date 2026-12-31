@@ -62,13 +62,11 @@ const averaged = (range: SpendingMeta["averageRange"]) => {
   if (range === undefined) {
     return LAST_MONTHS[3];
   }
-
   return range.mode === "last-n-months" ? LAST_MONTHS[range.months] : range.mode;
 };
 
 export const spendingInput = (meta: SpendingMeta): ReportInput<"spending_report"> => {
   const { compare, compareTo } = meta.isLive === false ? meta : {};
-
   return {
     ...(compare !== undefined && { compare }),
     ...(compareTo !== undefined && { compareTo }),
@@ -80,7 +78,6 @@ export const spendingInput = (meta: SpendingMeta): ReportInput<"spending_report"
 export const summaryInput = (meta: SummaryMeta): ReportInput<"summary_report"> => {
   const { type, ...divisor } = meta.content ?? { type: "sum" };
   const input = { ...frameFor(meta), content: type, ...filtersOf(meta) };
-
   return type === "percentage"
     ? {
         ...input,
@@ -107,10 +104,8 @@ export const crossoverInput = (meta: CrossoverMeta): ReportInput<"crossover_repo
     projectionType = "hampel",
     safeWithdrawalRate = 0.04,
   } = meta;
-
   const expenseCategories = chosen(meta.expenseCategoryIds);
   const accounts = chosen(meta.incomeAccountIds);
-
   return {
     ...frameFor(meta, CROSSOVER_MONTHS),
     ...(expenseCategories !== undefined && { expenseCategories }),
@@ -139,7 +134,6 @@ export const nodesThatFit = (height: number) => Math.max(2, Math.floor(height / 
 
 export const sankeyInput = (meta: SankeyMeta, fits = ALL_NODES): ReportInput<"sankey_report"> => {
   const { layerFrom, layerTo } = meta;
-
   return {
     ...frameFor(meta),
     view: meta.mode ?? "spent",
@@ -165,7 +159,6 @@ export const balanceForecastInput = (
   const start = meta.timeFrame?.start ?? meta.startDate;
   const end = meta.timeFrame?.end ?? meta.endDate;
   const { accounts, series = [] } = meta;
-
   return {
     ...(start !== undefined && { start }),
     ...(end !== undefined && { end }),

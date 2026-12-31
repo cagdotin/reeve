@@ -28,25 +28,20 @@ const report: SpendingReport = {
 describe("comparing a month's spending", () => {
   it("compares both months at the 28th, so their lengths do not matter", () => {
     assert.strictEqual(comparisonDay(report), 28);
-
     assert.deepStrictEqual(spendingFigures(report, "single-month"), {
       compare: 2800,
       other: 2240,
       difference: 560,
     });
-
     assert.strictEqual(spendingFigures(report, "average").other, 2520);
     assert.strictEqual(spendingFigures(report, "budget").other, 1960);
   });
-
   it("stops this month at today", () => {
     assert.isAtMost(comparisonDay({ compare: currentMonth() }), 28);
   });
-
   it("leaves days still to come empty", () => {
     assert.isNull(spendingDays(report, "average").at(-1)?.compare);
   });
-
   it("finds the average picked by its key", () => {
     for (const { range, value } of AVERAGES) {
       assert.strictEqual(averageKey(range), value);

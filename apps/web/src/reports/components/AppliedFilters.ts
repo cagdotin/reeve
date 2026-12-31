@@ -55,9 +55,7 @@ export const AppliedFilters = Html.component({
   view: (h) => {
     const { adds = false, conditions = [], conditionsOp = "and" } = h.props;
     const names = namesOf(recordsOf(h.queries));
-
     const without = (index: number) => conditions.filter((_, at) => at !== index);
-
     const chip = (condition: HeldCondition, key: string, index: number) =>
       h.span
         .key(key)

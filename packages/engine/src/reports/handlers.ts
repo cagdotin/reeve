@@ -71,9 +71,7 @@ export const reportHandlers = {
       id === undefined
         ? DEFAULT_DEFINITION()
         : (({ id: _id, name: _name, ...definition }) => definition)(customReportOf(book, id));
-
     const saved = id === undefined ? undefined : savedReportOf(book, id).definition.scope.accounts;
-
     return runCustomReport(book, { ...base, ...fields }, scope ?? saved);
   },
   crossover_report: (book, input) => crossoverReport(book, input),

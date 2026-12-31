@@ -10,11 +10,9 @@ import { Trail } from "./Trail.ts";
 
 const withScope = (to: string, scope: string) => {
   const search = new URLSearchParams(scopeSearch(scope)).toString();
-
   if (to === REGISTER_ALL) {
     return AppRoute.Register.href({ params: { account: scope } });
   }
-
   return search === "" ? to : `${to}?${search}`;
 };
 
@@ -33,7 +31,6 @@ export const SectionTabs = Html.component({
     const tabs = destination?.tabs ?? [];
     const scope = scopeAt(h.props.route);
     const active = tabs.findIndex((tab) => isTabAt(tab, path));
-
     return h.nav
       .class(
         "min-w-0 overflow-x-auto [scrollbar-width:none] app-no-drag max-md:sticky max-md:top-0 max-md:z-30 max-md:border-b max-md:bg-background max-md:px-4 max-md:py-1.5",

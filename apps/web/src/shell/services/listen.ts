@@ -4,9 +4,7 @@ export const answerKeys = (node: HTMLElement, answer: (event: KeyboardEvent) => 
   Effect.acquireRelease(
     Effect.sync(() => {
       const stop = new AbortController();
-
       node.addEventListener("keydown", answer, { signal: stop.signal });
-
       return stop;
     }),
     (stop) =>

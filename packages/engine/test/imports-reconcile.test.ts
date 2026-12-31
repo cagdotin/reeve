@@ -29,12 +29,10 @@ const payees = Effect.fnUntraced(function* payees() {
 
 const transactions = Effect.fnUntraced(function* transactions() {
   const page = yield* s.call("list_transactions", { book, account });
-
   return yield* Effect.forEach(
     page.rows,
     Effect.fnUntraced(function* reconciledRow(row) {
       const tx = yield* s.call("get_transaction", { book, id: row.transactionId });
-
       return {
         ...tx,
         importedId: present(tx.postings.find((posting) => posting.accountId === account))
@@ -61,7 +59,6 @@ describe("reconciling imports", () => {
         { date: "2020-01-02", payee: "bakkerij", amount: 4133 },
         { date: "2020-01-03", payee: "kroger", amount: 5000 },
       ]);
-
       expect(result.added).toHaveLength(2);
       expect((yield* payees()).toSorted()).toEqual(["Bakkerij", "Kroger"]);
       const all = yield* transactions();
@@ -94,12 +91,10 @@ describe("reconciling imports", () => {
   it.effect("handles rows without a payee", () =>
     Effect.gen(function* handlesRowsWithoutAPayee() {
       yield* enter({ date: "2020-01-01", amount: 2948 });
-
       const result = yield* reconcile([
         { date: "2020-01-02", amount: 0 },
         { date: "2020-01-01", amount: 2948 },
       ]);
-
       expect(result.added).toHaveLength(1);
       expect(result.updated).toHaveLength(1);
       expect(yield* transactions()).toHaveLength(2);
@@ -122,11 +117,9 @@ describe("reconciling imports", () => {
     Effect.gen(function* prefersACandidateWithTheSame() {
       const one = yield* enter({ date: "2017-10-15", amount: -2947, payee: "Bakkerij" });
       yield* enter({ date: "2017-10-17", amount: -2947 });
-
       const result = yield* reconcile([
         { date: "2017-10-17", payee: "bakkerij", amount: -2947, importedId: "imported1" },
       ]);
-
       expect(result.updated).toEqual([one]);
       const all = yield* transactions();
       expect(all).toHaveLength(2);
@@ -142,7 +135,6 @@ describe("reconciling imports", () => {
         { date: "2017-10-19", payee: "bakkerij3", amount: -2947 },
         { date: "2017-10-20", payee: "BakkeriJ3", amount: -2947 },
       ];
-
       const result = yield* reconcile(rows, { reconcile: false });
       expect(result.added).toHaveLength(4);
       expect((yield* payees()).toSorted()).toEqual(["BAKKerij", "bakkERIj2", "bakkerij3"]);
@@ -158,12 +150,10 @@ describe("reconciling imports", () => {
   it.effect("lets a skipped row take its match without importing it", () =>
     Effect.gen(function* letsASkippedRowTakeIts() {
       yield* reconcile([{ date: "2024-04-05", amount: -899, payee: "Netflix" }]);
-
       const result = yield* reconcile([
         { date: "2024-04-05", amount: -899, payee: "Netflix", notes: "Subscription", skip: true },
         { date: "2024-04-03", amount: -899, payee: "Corner Coffee" },
       ]);
-
       expect(result.added).toHaveLength(1);
       expect(result.updated).toHaveLength(0);
       expect((yield* transactions()).map((tx) => [tx.date, tx.payee, tx.notes])).toEqual([
@@ -182,7 +172,6 @@ describe("reconciling imports", () => {
         notes: "TEST TRANSACTION",
         cleared: true,
       };
-
       yield* reconcile([{ ...row, date: "2024-04-05", importedId: "b85cdd57" }]);
       yield* reconcile([{ ...row, date: "2024-04-06", importedId: "ca1589b2" }]);
       expect(yield* payees()).toHaveLength(1);
@@ -199,7 +188,6 @@ describe("reconciling imports", () => {
       yield* reconcile([
         { date: "2024-01-10", amount: -500, payee: "Shop", importedId: "fit1", cleared: false },
       ]);
-
       const result = yield* reconcile([
         {
           date: "2024-01-30",
@@ -210,7 +198,6 @@ describe("reconciling imports", () => {
           cleared: true,
         },
       ]);
-
       expect(result.added).toEqual([]);
       expect(result.updated).toHaveLength(1);
       const [tx] = yield* transactions();
@@ -224,7 +211,6 @@ describe("reconciling imports", () => {
         { date: "2024-01-10", amount: -500, payee: "Shop", importedId: "fit1" },
         { date: "2024-01-11", amount: -700, payee: "Cafe" },
       ];
-
       const first = yield* reconcile(rows);
       const again = yield* reconcile(rows);
       expect(again.added).toEqual([]);
@@ -238,12 +224,10 @@ describe("reconciling imports", () => {
   it.effect("matches within seven days only", () =>
     Effect.gen(function* matchesWithinSevenDaysOnly() {
       yield* enter({ date: "2024-01-01", amount: -500 });
-
       const result = yield* reconcile([
         { date: "2024-01-08", amount: -500 },
         { date: "2024-01-09", amount: -500 },
       ]);
-
       expect(result.rows.map((row) => row.status)).toEqual(["update", "new"]);
     }),
   );
@@ -253,7 +237,6 @@ describe("reconciling imports", () => {
       const groups = yield* s.call("list_categories", { book });
       const food = present(groups[0]).categories.find((c) => c.name === "Food");
       const id = yield* enter({ date: "2024-02-01", amount: -1234 });
-
       const result = yield* reconcile([
         {
           date: "2024-02-02",
@@ -264,7 +247,6 @@ describe("reconciling imports", () => {
           importedId: "x1",
         },
       ]);
-
       expect(result.updated).toEqual([id]);
       const [tx] = yield* transactions();
       expect(tx).toMatchObject({
@@ -334,7 +316,6 @@ describe("reconciling imports", () => {
   it.effect("changes nothing in a dry run", () =>
     Effect.gen(function* changesNothingInADryRun() {
       const id = yield* enter({ date: "2024-02-01", amount: -1234 });
-
       const result = yield* reconcile(
         [
           { date: "2024-02-01", amount: -1234, notes: "x" },
@@ -342,7 +323,6 @@ describe("reconciling imports", () => {
         ],
         { dryRun: true },
       );
-
       expect(result).toMatchObject({ dryRun: true, added: [], updated: [id] });
       expect(result.rows).toEqual([
         { index: 0, status: "update", transactionId: id },
@@ -371,7 +351,6 @@ describe("reconciling imports", () => {
         "2024-03-01,Grocer,-42.50",
         "2024-03-02,Cafe,-3.00",
       ].join("\n");
-
       yield* enter({ date: "2024-03-01", amount: -4250, payee: "Grocer" });
       const preview = yield* s.call("preview_import", { book, account, content, fileType: "csv" });
       expect(preview.rows.map((row) => [row.payee, row.status, row.match !== null])).toEqual([
@@ -385,11 +364,9 @@ describe("reconciling imports", () => {
         content,
         fileType: "csv",
       });
-
       expect(result.added).toHaveLength(1);
       expect(result.updated).toHaveLength(1);
       expect(yield* transactions()).toHaveLength(2);
-
       const fromPreview = yield* s.call("import_transactions", {
         book,
         account,
@@ -397,7 +374,6 @@ describe("reconciling imports", () => {
           ({ index: _index, categoryName: _name, status: _status, match: _match, ...row }) => row,
         ),
       });
-
       expect(fromPreview.rows.map((row) => row.status)).toEqual(["duplicate", "duplicate"]);
     }),
   );
@@ -416,13 +392,11 @@ describe("reconciling imports", () => {
   it.effect("refuses an account that is not an asset or liability", () =>
     Effect.gen(function* refusesAnAccountThatIsNot() {
       const groups = yield* s.call("list_categories", { book });
-
       const error = yield* s.fails("import_transactions", {
         book,
         account: present(present(groups[0]).categories[0]).id,
         rows: [{ date: "2024-01-01", amount: 1 }],
       });
-
       expect(error._tag).toBe("InvalidRequest");
     }),
   );
@@ -432,11 +406,9 @@ describe("compareFuzzyMatchCandidates", () => {
   const date = "2024-04-05";
   const alreadyImported = { date: 20_240_405, importedId: "existing-import-id" };
   const notYetImported = { date: 20_240_405, importedId: null };
-
   it("breaks a tie on distance by preferring the unlinked candidate", () => {
     const compare = (a: typeof alreadyImported | typeof notYetImported, b: typeof a) =>
       compareFuzzyMatchCandidates(date, a, b);
-
     expect([alreadyImported, notYetImported].toSorted(compare)).toEqual([
       notYetImported,
       alreadyImported,

@@ -34,11 +34,9 @@ const commandFor = <E, R>(
 ) => {
   const { book: _book, ...fields } = operation.input.fields;
   const flags = schemaFlags(Schema.Struct(fields));
-
   const encodeSuccess = Schema.encodeUnknownSync(
     jsonCodecOf(successSchemaOf(operation) ?? Schema.Unknown),
   );
-
   const command = Command.make(
     cli.command.at(-1) ?? name,
     { input: flags.params, json },
@@ -50,7 +48,6 @@ const commandFor = <E, R>(
       const input = withAbsolutePaths(path, yield* flags.decode(parsed.input));
       const result = yield* run(name, input);
       const lines = parsed.json ? undefined : renderSuccess(name, result);
-
       yield* lines === undefined
         ? Console.log(JSON.stringify(encodeSuccess(result), null, 2))
         : Effect.forEach(lines, (text) => Console.log(text), { discard: true });
@@ -59,13 +56,10 @@ const commandFor = <E, R>(
     Command.validate(({ input }) => Effect.asVoid(flags.decode(input))),
     Command.withDescription(cli.description),
   );
-
   let aliased = command;
-
   for (const alias of cli.aliases ?? []) {
     aliased = Command.withAlias(aliased, alias);
   }
-
   return cli.examples === undefined ? aliased : Command.withExamples(aliased, [...cli.examples]);
 };
 

@@ -69,41 +69,31 @@ export const effectiveBudgetCategory = (context: Context, line: LineCategories):
 export const itemSubtree = (context: Context, id: string): Set<string> => {
   const children = Map.groupBy(context.itemCategories.values(), (row) => row.parentId);
   const ids = new Set<string>();
-
   const visit = (at: string) => {
     if (ids.has(at)) {
       return;
     }
-
     ids.add(at);
-
     for (const child of children.get(at) ?? []) {
       visit(child.id);
     }
   };
-
   visit(id);
-
   return ids;
 };
 
 export const productSubtree = (context: Context, id: string): Set<string> => {
   const children = Map.groupBy(context.products.values(), (row) => row.parentId);
   const ids = new Set<string>();
-
   const visit = (at: string) => {
     if (ids.has(at)) {
       return;
     }
-
     ids.add(at);
-
     for (const child of children.get(at) ?? []) {
       visit(child.id);
     }
   };
-
   visit(id);
-
   return ids;
 };

@@ -45,7 +45,6 @@ const BooksSettingsDefinition = Html.component({
 
 const bookRow = BooksSettingsDefinition.fragment((h, book: BookInfo) => {
   const isOpen = book.id === h.reads.book.id;
-
   return h.div
     .key(book.id)
     .class("flex items-center gap-2 py-3 text-sm")
@@ -100,7 +99,6 @@ export const BooksSettings = BooksSettingsDefinition.make({
   },
   view: (h, { confirming, creating, deleting }) => {
     const books = AsyncResult.getOrElse(h.queries.books, () => []);
-
     return Groups(h, [
       Group(h, "On this computer", [
         ...books.map((book) => bookRow(h, book)),

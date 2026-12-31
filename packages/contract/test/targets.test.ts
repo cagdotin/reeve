@@ -26,7 +26,6 @@ describe("validatePercentageAllocation", () => {
   it("returns null when no percentage templates are present", () => {
     expect(validatePercentageAllocation([])).toBeNull();
   });
-
   it("flags a single source over 100%", () => {
     expect(validatePercentageAllocation([percent("Salary", 60), percent("Salary", 50)])).toEqual({
       kind: "percent-over-100",
@@ -48,11 +47,9 @@ describe("validatePercentageAllocation", () => {
       validatePercentageAllocation([percent("Salary", 100, false), percent("Salary", 100, true)]),
     ).toBeNull();
   });
-
   it("ignores templates with a missing source", () => {
     expect(validatePercentageAllocation([{ ...percent("Salary", 100), of: "" }])).toBeNull();
   });
-
   it("matches sources case-insensitively", () => {
     expect(validatePercentageAllocation([percent("Salary", 60), percent("salary", 50)])).toEqual({
       kind: "percent-over-100",
@@ -113,7 +110,6 @@ describe("validateAutomation adjustment range", () => {
   it("accepts an average with no adjustment", () => {
     expect(validateTarget(average(), context())).toBeNull();
   });
-
   it("accepts a percentage adjustment within range", () => {
     expect(validateTarget(average(10, "percent"), context())).toBeNull();
     expect(validateTarget(average(1000, "percent"), context())).toBeNull();
@@ -130,11 +126,9 @@ describe("validateAutomation adjustment range", () => {
       kind: "adjustment-out-of-range",
     });
   });
-
   it("does not range-check fixed adjustments", () => {
     expect(validateTarget(average(999_999, "fixed"), context())).toBeNull();
   });
-
   it("flags an out-of-range adjustment on a schedule template", () => {
     expect(
       validateTarget(
@@ -181,11 +175,9 @@ describe("validateAutomation schedules", () => {
 
 describe("validateAutomation percentages", () => {
   const sources = new Set(["all income", "available funds", "salary", "income-id"]);
-
   it("needs a source", () => {
     expect(validateTarget(percent("", 10), context())).toEqual({ kind: "percentage-no-source" });
   });
-
   it("keeps the percent above 0 and at most 100", () => {
     expect(validateTarget(percent("all income", 0), context())).toEqual({
       kind: "percentage-out-of-range",
@@ -207,7 +199,6 @@ describe("validateAutomation percentages", () => {
       source: "Bonus",
     });
   });
-
   it("skips the source check without sources", () => {
     expect(validateTarget(percent("Bonus", 10), context())).toBeNull();
   });
@@ -225,11 +216,9 @@ describe("validateAutomation by-date targets", () => {
       month: "2025-12",
     });
   });
-
   it("accepts the current month", () => {
     expect(validateTarget(by({ month: "2026-01" }), context())).toBeNull();
   });
-
   it("accepts a past anchor when the target repeats", () => {
     expect(
       validateTarget(by({ month: "2025-03", repeat: { unit: "year", every: 1 } }), context()),
@@ -257,15 +246,12 @@ describe("validateSchedulePriorities", () => {
   it("returns null when there are no schedule or by templates", () => {
     expect(validateSchedulePriorities([])).toBeNull();
   });
-
   it("returns null for a single schedule", () => {
     expect(validateSchedulePriorities([scheduleAt("Rent", 1)])).toBeNull();
   });
-
   it("returns null when all schedules share a priority", () => {
     expect(validateSchedulePriorities([scheduleAt("Rent", 2), scheduleAt("Gym", 2)])).toBeNull();
   });
-
   it("flags schedules with mismatched priorities", () => {
     expect(validateSchedulePriorities([scheduleAt("Rent", 1), scheduleAt("Gym", 2)])).toEqual({
       kind: "schedule-priority-mismatch",
@@ -277,11 +263,9 @@ describe("validateSchedulePriorities", () => {
       kind: "schedule-priority-mismatch",
     });
   });
-
   it("leaves out a by-date that spends early, as the engine does", () => {
     expect(validateSchedulePriorities([scheduleAt("Rent", 1), byAt(2, "2026-06")])).toBeNull();
   });
-
   it("ignores priorities of other automation types", () => {
     expect(validateSchedulePriorities([scheduleAt("Rent", 1), percent("Salary", 10)])).toBeNull();
   });
@@ -289,11 +273,9 @@ describe("validateSchedulePriorities", () => {
 
 describe("the engine's one-per-category rules", () => {
   const cap = { amount: 10_000, period: "monthly", start: null, hold: false } as const;
-
   it("allows one cap", () => {
     expect(validateCategoryRules([{ type: "simple", priority: 0, monthly: 5000, cap }])).toBeNull();
   });
-
   it("flags a second cap", () => {
     expect(
       validateCategoryRules([
@@ -334,7 +316,6 @@ describe("the engine's one-per-category rules", () => {
 describe("the editor's kinds", () => {
   it("offers a valid default target for every kind, which shows as that kind", () => {
     const valid = context({ schedules: [{ name: "Rent", completed: false }] });
-
     for (const kind of TARGET_KINDS) {
       const fresh = defaultTarget(kind, "2026-01");
       const target = fresh.type === "schedule" ? { ...fresh, schedule: "Rent" } : fresh;
@@ -425,7 +406,6 @@ describe("sentences", () => {
       ],
       [{ type: "goal", amount: 700_000 }, "Reach a balance of 7000.00"],
     ];
-
     for (const [target, expected] of cases) {
       expect(describeTarget(target, sentence)).toBe(expected);
     }

@@ -7,7 +7,6 @@ import { isImage, KIT_GROUPS, nameOf, sharperPreview, tileColor } from "../../br
 
 const kitFile = <M>(h: Html.H<M>, path: string) => {
   const name = nameOf(path);
-
   return h.li.key(path).children(
     h.a
       .class(

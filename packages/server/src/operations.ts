@@ -24,10 +24,8 @@ const build = (api: ServedApi) =>
   Effect.fnUntraced(function* operationHandlers(handlers: Handlers) {
     const books = yield* Books;
     let group = handlers;
-
     for (const endpoint of Object.values(api.groups.operations.endpoints)) {
       const name = endpoint.identifier;
-
       group = group.handle(name, ({ params, query, payload }) =>
         runOperation(name, { ...query, ...payload, ...params }).pipe(
           Effect.provideService(Books, books),
@@ -35,7 +33,6 @@ const build = (api: ServedApi) =>
         ),
       );
     }
-
     return group;
   });
 

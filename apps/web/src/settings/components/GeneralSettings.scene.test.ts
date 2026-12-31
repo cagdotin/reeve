@@ -23,7 +23,6 @@ describe("a book's settings", () => {
   it.effect("saves a name when the field is left, and then shows the book's own", () =>
     Effect.gen(function* renames() {
       const scene = yield* settings;
-
       scene
         .type(name, "Household")
         .expectNone()
@@ -39,7 +38,6 @@ describe("a book's settings", () => {
   it.effect("puts back a depth that is no depth, or that the book refuses", () =>
     Effect.gen(function* resets() {
       const scene = yield* settings;
-
       scene
         .type(depth, "0")
         .blur(depth)

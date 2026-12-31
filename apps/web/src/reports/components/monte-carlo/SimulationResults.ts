@@ -80,7 +80,6 @@ export const SimulationResults = Html.component({
     const { busy, report, todaysMoney } = h.props;
     const { currentAge } = monteCarloConfigFromMeta(report.config);
     const note = scenarioNote(scenario, report.simulationCount);
-
     const simulated = (run: number, show: "cashflow" | "pots" | "detail") =>
       SimulatedRun(h, {
         key: show,

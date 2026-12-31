@@ -59,23 +59,18 @@ const everyStage = Effect.fnUntraced(function* everyStage() {
     payments: [{ transactionId: a.id }],
   });
   const b = yield* paying(300);
-
   const ready = yield* receipt({
     total: 300,
     lines: [{ text: "Ready", lineTotal: 300, budgetCategoryId: general }],
     payments: [{ transactionId: b.id }],
   });
-
   const c = yield* paying(200);
-
   const done = yield* receipt({
     total: 200,
     lines: [{ text: "Done", lineTotal: 200, budgetCategoryId: general }],
     payments: [{ transactionId: c.id }],
   });
-
   yield* s.call("apply_receipt_to_transaction", { book, id: done.id });
-
   return { ready, done };
 });
 
@@ -86,12 +81,10 @@ describe("receipt_activity", () => {
       const { pipeline, summary } = yield* s.call("receipt_activity", { book, since: daysAgo(30) });
       expect(pipeline).toEqual({ balance: 1, match: 1, categorize: 1, apply: 1, finished: 1 });
       expect(summary.receipts).toBe(5);
-
       for (const stage of ["balance", "match", "categorize", "apply", "finished"] as const) {
         const { total } = yield* s.call("list_receipts", { book, stage });
         expect(total).toBe(1);
       }
-
       expect((yield* s.call("list_receipts", { book, stage: "unfinished" })).total).toBe(4);
     }),
   );
@@ -151,7 +144,6 @@ describe("receipt_activity", () => {
   it.effect("spreads a receipt's total over its lines by top-level item category", () =>
     Effect.gen(function* spreadsAReceiptSTotalOver() {
       const top = yield* s.call("create_item_category", { book, name: "Groceries" });
-
       const dairy = yield* s.call("create_item_category", {
         book,
         name: "Dairy",
@@ -167,7 +159,6 @@ describe("receipt_activity", () => {
         adjustments: [{ kind: "tax", amount: 100 }],
       });
       yield* receipt({ total: 900 });
-
       const { categories, unitemized } = yield* s.call("receipt_activity", {
         book,
         since: daysAgo(30),
@@ -233,7 +224,6 @@ describe("receipt_activity", () => {
         ["line_mismatch", attention.lineMismatch],
         ["old", attention.old],
       ] as const;
-
       for (const [check, count] of counted) {
         expect((yield* s.call("list_receipts", { book, check })).total).toBe(count);
       }
@@ -262,11 +252,9 @@ describe("receipt_activity", () => {
   it.effect("covers only what a transaction posts to expense accounts", () =>
     Effect.gen(function* coversOnlyWhatATransactionPosts() {
       const groups = yield* s.call("list_categories", { book });
-
       const income = present(
         groups.flatMap((group) => group.categories).find((c) => c.isIncome || c.name === "Income"),
       ).id;
-
       const onCategory = (amount: number, category: string) =>
         s.call("create_transaction", {
           book,
@@ -276,23 +264,19 @@ describe("receipt_activity", () => {
           payee: "Grocer",
           category,
         });
-
       const purchase = yield* onCategory(-1000, food);
       yield* receipt({ total: 1000, payments: [{ transactionId: purchase.id }] });
       const before = yield* s.call("receipt_activity", { book, since: daysAgo(30) });
       expect(before.coverage).toMatchObject({ recorded: 1000, covered: 1000 });
-
       const refund = yield* onCategory(400, income);
       yield* receipt({ total: -400, payments: [{ transactionId: refund.id }] });
       const afterRefund = yield* s.call("receipt_activity", { book, since: daysAgo(30) });
       expect(afterRefund.coverage).toMatchObject({ recorded: 1000, covered: 1000 });
-
       const odd = yield* onCategory(-800, income);
       yield* receipt({ total: 800, payments: [{ transactionId: odd.id }] });
       const afterOdd = yield* s.call("receipt_activity", { book, since: daysAgo(30) });
       expect(afterOdd.coverage.covered).toBeLessThanOrEqual(afterOdd.coverage.recorded);
       expect(afterOdd.coverage).toMatchObject({ covered: 1000 });
-
       const realRefund = yield* onCategory(300, food);
       yield* receipt({ total: -300, payments: [{ transactionId: realRefund.id }] });
       const net = yield* s.call("receipt_activity", { book, since: daysAgo(30) });
@@ -313,7 +297,6 @@ describe("receipt_activity", () => {
         book,
         since: daysAgo(90),
       });
-
       expect(categories).toEqual([]);
       const parts = months.flatMap((month) => month.categories);
       expect(parts).toEqual([{ id: dairy.id, name: "Dairy", spent: 500 }]);
@@ -350,22 +333,18 @@ describe("linking a payment by default", () => {
     Effect.gen(function* stillTakesWhatIsLeftAnd() {
       const small = yield* paying(60);
       const open = yield* receipt({ total: 100 });
-
       const first = yield* s.call("link_receipt_payment", {
         book,
         receipt: open.id,
         transaction: small.id,
       });
-
       expect(first.status.paidAmount).toBe(60);
       const big = yield* paying(500);
-
       const second = yield* s.call("link_receipt_payment", {
         book,
         receipt: open.id,
         transaction: big.id,
       });
-
       expect(second.status.paidAmount).toBe(100);
     }),
   );
@@ -373,7 +352,6 @@ describe("linking a payment by default", () => {
   it.effect("finishes a cash purchase through a transaction on a cash account", () =>
     Effect.gen(function* finishesACashPurchaseThroughA() {
       const cash = (yield* s.call("create_account", { book, name: "Cash", balance: 10_000 })).id;
-
       const tx = yield* s.call("create_transaction", {
         book,
         account: cash,
@@ -391,7 +369,6 @@ describe("linking a payment by default", () => {
           { text: "Plate", lineTotal: 370, budgetCategoryId: food },
         ],
       });
-
       yield* s.call("link_receipt_payment", { book, receipt: flea.id, transaction: tx.id });
       yield* s.call("apply_receipt_to_transaction", { book, id: flea.id });
       const { status } = yield* s.call("get_receipt", { book, id: flea.id });
@@ -413,13 +390,11 @@ describe("list_receipts paging and sorting", () => {
       yield* receipt({ total: 300, payee: "Beta", date: daysAgo(3) });
       yield* receipt({ total: 100, payee: "Alpha", date: daysAgo(1) });
       yield* receipt({ total: 200, payee: "Gamma", date: daysAgo(2) });
-
       const names = Effect.fnUntraced(function* names(input: Partial<BookInput<"list_receipts">>) {
         return (yield* s.call("list_receipts", { book, ...input })).receipts.map(
           (each) => each.payee,
         );
       });
-
       expect(yield* names({})).toEqual(["Alpha", "Gamma", "Beta"]);
       expect(yield* names({ sort: "date", descending: false })).toEqual(["Beta", "Gamma", "Alpha"]);
       expect(yield* names({ sort: "total", descending: true, limit: 1 })).toEqual(["Beta"]);
@@ -435,13 +410,11 @@ describe("list_receipts paging and sorting", () => {
       const big = yield* receipt({ total: 100, payee: "Big" });
       yield* receipt({ total: 200, payee: "Small" });
       yield* receipt({ total: 300, payee: null });
-
       const { total } = yield* s.call("list_receipts", {
         book,
         noStore: true,
         payeeIds: [present(big.payeeId)],
       });
-
       expect(total).toBe(2);
       expect((yield* s.call("list_receipts", { book, noStore: true })).total).toBe(1);
     }),
@@ -476,7 +449,6 @@ describe("a range with a last day", () => {
       yield* receipt({ date: daysAgo(25), total: 200 });
       yield* receipt({ date: daysAgo(15), total: 400 });
       yield* receipt({ date: daysAgo(5), total: 800 });
-
       const overview = yield* s.call("receipt_activity", {
         book,
         since: daysAgo(20),
@@ -496,13 +468,11 @@ describe("a range with a last day", () => {
       const inside = yield* paying(300, daysAgo(15));
       yield* paying(700, daysAgo(5));
       yield* receipt({ date: daysAgo(15), total: 300, payments: [{ transactionId: inside.id }] });
-
       const overview = yield* s.call("receipt_activity", {
         book,
         since: daysAgo(20),
         until: daysAgo(10),
       });
-
       expect(overview.coverage.covered).toBe(overview.coverage.recorded);
     }),
   );

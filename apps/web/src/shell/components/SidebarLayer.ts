@@ -33,10 +33,8 @@ const isMatch = ({ keywords = "", label }: LayerItem, query: string) =>
 
 const matching = (groups: readonly LayerGroup[], text: string): readonly LayerGroup[] => {
   const query = text.trim().toLowerCase();
-
   return groups.flatMap((group) => {
     const items = group.items.filter((item) => isMatch(item, query));
-
     return items.length === 0 ? [] : [{ ...group, items }];
   });
 };
@@ -79,11 +77,9 @@ export const SidebarLayer = Html.component({
   view: (h, model) => {
     const { groups, navLabel, title } = h.props;
     const shown = matching(groups, model.filter);
-
     if (h.reads.screen.phone) {
       return h.div.attr("hidden", "");
     }
-
     return InSlot(
       h,
       "layer",

@@ -41,11 +41,9 @@ export const actionClause = (action: RuleAction, names: Names, format: Format): 
       set: (change) => {
         const { field, formula, splitIndex, template } = change;
         const lead = `set ${lowerField(field)}${splitOf(splitIndex)} to`;
-
         if (template !== undefined) {
           return { lead: `${lead} the template`, value: template };
         }
-
         return formula === undefined
           ? { lead, value: describeValue(field, ruleValue(change), names, format) }
           : { lead: `${lead} the formula`, value: formula };
@@ -72,11 +70,9 @@ export const ruleSentence = (rule: Rule, names: Names, format: Format): string =
   const conditions = rule.conditions
     .map((each) => clauseText(conditionClause(each, names, format)))
     .join(rule.conditionsOp === "and" ? " and " : " or ");
-
   const actions = rule.actions
     .map((each) => clauseText(actionClause(each, names, format)))
     .join(" and ");
-
   return `If ${conditions === "" ? "nothing, which never matches" : conditions}, ${actions === "" ? "do nothing" : actions}`;
 };
 
@@ -86,13 +82,11 @@ export const reachText = (
   format: Format,
 ): string => {
   const limits = accountLimits({ conditions, conditionsOp });
-
   if (limits.length > 0) {
     return `Applies only where ${limits
       .map((each) => clauseText(conditionClause(each, names, format)))
       .join(conditionsOp === "and" ? " and " : " or ")}.`;
   }
-
   return conditions.some(({ field }) => field === "account")
     ? "Applies to every account: with Match any, its other conditions can match on any account."
     : "Applies to every account.";

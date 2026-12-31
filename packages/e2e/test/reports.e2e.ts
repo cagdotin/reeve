@@ -18,25 +18,20 @@ const seed = async ({ run }: App) => {
   const group = present(groups.find((each) => !each.isIncome));
   const food = await run("create_category", { name: "Groceries", groupId: group.id, before: null });
   const rent = await run("create_category", { name: "Lease", groupId: group.id, before: null });
-
   const checking = await run("create_account", {
     name: "Checking",
     balance: 100_000,
     date: firstDay(addMonths(month, -2)),
   });
-
   const card = await run("create_account", { name: "Card", balance: 0 });
-
   const spent = [
     { account: checking.id, category: rent.id, payee: "Landlord", amount: -40_000 },
     { account: checking.id, category: food.id, payee: "Market", amount: -5000 },
     { account: card.id, category: food.id, payee: "Bakery", amount: -1500 },
   ];
-
   const dated = [month, addMonths(month, -1)].flatMap((each) =>
     spent.map((transaction) => ({ ...transaction, date: firstDay(each) })),
   );
-
   await inOrder(dated, async (transaction) => {
     await run("create_transaction", transaction);
   });
@@ -57,7 +52,6 @@ const open = async ({ page, url }: App, address: string) => {
 test("each report shows its headline figures", async ({ app }) => {
   const { page } = app;
   await seed(app);
-
   const headlines = [
     ["net-worth", "70.00"],
     ["cash-flow", "-930.00"],
@@ -82,22 +76,18 @@ test("filters narrow a report together or apart, and come off again", async ({ a
   await open(app, "cash-flow");
   const expenses = (amount: string) => page.getByText(amount, { exact: true });
   await expectVisible(expenses("-930.00"));
-
   await named(page, "button", "Filter").click();
   await pick(page, "Value", "Groceries");
   await named(page, "button", "Apply").click();
   await expectVisible(expenses("-130.00"));
-
   await named(page, "button", "Filter").click();
   await pick(page, "Field", "Account");
   await pick(page, "Value", "Checking");
   await named(page, "button", "Apply").click();
   await expectVisible(expenses("-100.00"));
-
   await page.getByRole("combobox", { name: "Match" }).click();
   await named(page, "option", "Any of").click();
   await expectVisible(expenses("-930.00"));
-
   await named(page, "button", "Remove filter").last().click();
   await expectVisible(expenses("-130.00"));
 });
@@ -112,19 +102,15 @@ test("a report is saved under a name, renamed, changed and reverted", async ({ a
   await name.fill("My flow");
   await name.press("Enter");
   await expectVisible(page.getByRole("combobox", { name: "Report: My flow" }));
-
   await named(page, "button", "Rename").click();
   await name.fill("Our flow");
   await name.press("Enter");
   await expectVisible(page.getByRole("combobox", { name: "Report: Our flow" }));
   await named(page, "button", "Save report").click();
-
   await expectEventually(async () => {
     const reports = await run("list_saved_reports", {});
-
     return reports.some((report) => report.name === "Our flow");
   }, true);
-
   await named(page, "button", "Show balance").click();
   await named(page, "button", "More ways to save").click();
   await page.getByRole("menuitem", { name: /^Revert/u }).click();

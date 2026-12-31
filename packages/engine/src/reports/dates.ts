@@ -28,17 +28,14 @@ export const weekOf = (day: string, firstDayOfWeek: number): string =>
 
 export const quarterOf = (month: string): string => {
   const index = Math.floor((Number(month.slice(5, 7)) - 1) / 3) * 3 + 1;
-
   return `${month.slice(0, 4)}-${String(index).padStart(2, "0")}`;
 };
 
 export const dayRange = (start: string, end: string): string[] => {
   const days: string[] = [];
-
   for (let day = start; day <= end; day = addDays(day, 1)) {
     days.push(day);
   }
-
   return days;
 };
 
@@ -56,32 +53,26 @@ export const intervalKey = (day: string, interval: Interval, firstDayOfWeek: num
 const weekRange = (start: string, end: string, firstDayOfWeek: number): string[] => {
   const weeks: string[] = [];
   const last = weekOf(end, firstDayOfWeek);
-
   for (let week = weekOf(start, firstDayOfWeek); week <= last; week = addDays(week, 7)) {
     weeks.push(week);
   }
-
   return weeks;
 };
 
 const quarterRange = (start: string, end: string): string[] => {
   const quarters: string[] = [];
   const last = quarterOf(monthOf(end));
-
   for (let quarter = quarterOf(monthOf(start)); quarter <= last; quarter = addMonths(quarter, 3)) {
     quarters.push(quarter);
   }
-
   return quarters;
 };
 
 const yearRange = (start: string, end: string): string[] => {
   const years: string[] = [];
-
   for (let year = Number(start.slice(0, 4)); year <= Number(end.slice(0, 4)); year += 1) {
     years.push(String(year));
   }
-
   return years;
 };
 
@@ -107,11 +98,9 @@ export const keyStart = (key: string): string => {
   if (key.length === 4) {
     return `${key}-01-01`;
   }
-
   if (key.length === 7) {
     return `${key}-01`;
   }
-
   return key;
 };
 
@@ -137,16 +126,12 @@ interface AskedFrame {
 const slidingWindow = ({ from, to, now }: AskedFrame): DateSpan => {
   if (isDay(from) && isDay(to)) {
     const day = today();
-
     return { start: addDays(day, -Math.max(daysBetween(from, to), 0)), end: day };
   }
-
   const offset = monthsBetween(monthOf(from), monthOf(to));
-
   if (from > to) {
     return { start: now, end: addMonths(now, offset) };
   }
-
   return { start: addMonths(now, -offset), end: now };
 };
 
@@ -168,7 +153,6 @@ const TIME_FRAME: Record<TimeFrameMode, (asked: AskedFrame) => DateSpan> = {
   currentQuarter: ({ now }) => ({ start: quarterOf(now), end: addMonths(quarterOf(now), 2) }),
   previousQuarter: ({ now }) => {
     const quarter = addMonths(quarterOf(now), -3);
-
     return { start: quarter, end: addMonths(quarter, 2) };
   },
   static: ({ from, to }) => ({ start: from, end: to }),
@@ -181,7 +165,6 @@ export const resolveTimeFrame = (
   latestTransaction?: string | null,
 ): DateSpan => {
   const now = currentMonth();
-
   const latest =
     latestTransaction !== undefined && latestTransaction !== null && latestTransaction !== ""
       ? monthOf(latestTransaction)
@@ -235,7 +218,6 @@ const fromEarliest = (start: string, end: string): LiveSpan => ({ start, end, cl
 
 const lastMonths = ({ month }: LiveMoment, offset: number, length: number): LiveSpan => {
   const start = `${addMonths(month, -offset)}-01`;
-
   return { start, end: lastDay(addMonths(monthOf(start), length)), clamped: false };
 };
 
@@ -245,7 +227,6 @@ const lastWeeks = (
   length: number,
 ): LiveSpan => {
   const start = addDays(weekOf(day, firstDayOfWeek), -7 * offset);
-
   return { start, end: addDays(start, 7 * length + 6), clamped: false };
 };
 
@@ -260,7 +241,6 @@ const LIVE_RANGE: Record<DateRange, (at: LiveMoment) => LiveSpan> = {
     fromEarliest(`${quarterOf(month)}-01`, lastDay(addMonths(quarterOf(month), 2))),
   "Previous quarter": ({ month }) => {
     const quarter = addMonths(quarterOf(month), -3);
-
     return fromEarliest(`${quarter}-01`, lastDay(addMonths(quarter, 2)));
   },
   "Last 30 days": ({ day }) => fromEarliest(addDays(day, -29), day),
@@ -281,7 +261,6 @@ export const liveRange = (
   firstDayOfWeek: number,
 ): DateSpan => {
   const month = currentMonth();
-
   const { start, end, clamped } = LIVE_RANGE[range]({
     day: today(),
     month,
@@ -290,6 +269,5 @@ export const liveRange = (
     firstDayOfWeek,
     unfinished: includeCurrentInterval ? 0 : 1,
   });
-
   return { start: clamped && start < earliest ? earliest : start, end };
 };

@@ -19,7 +19,6 @@ const failureOf = Effect.fnUntraced(function* failureOf(
   const { send } = yield* Served;
   const response = yield* send(method, path, body === undefined ? {} : { body });
   const failure = yield* Schema.decodeUnknownEffect(FailureBody)(yield* response.json);
-
   return { status: response.status, ...failure };
 });
 
@@ -45,13 +44,10 @@ describe("HTTP", () => {
     served.effect("refuses an unknown field deep in a saved report and saves nothing", () =>
       Effect.gen(function* unknownReportField() {
         const { send } = yield* Served;
-
         const list = send("GET", "/api/books/~/saved-reports").pipe(
           Effect.flatMap((response) => response.json),
         );
-
         const before = yield* list;
-
         const failure = yield* failureOf("POST", "/api/books/~/saved-reports", {
           name: "Invalid",
           definition: {
@@ -61,7 +57,6 @@ describe("HTTP", () => {
             scope: { accounts: { mode: "all" } },
           },
         });
-
         expect(failure.status).toBe(400);
         expect(failure.message).toContain(`["extra"]`);
         expect(yield* list).toEqual(before);
@@ -83,20 +78,16 @@ describe("MCP", () => {
     served.effect("refuses an unknown argument, naming it", () =>
       Effect.gen(function* unknownArgument() {
         const { call } = yield* mcpSession;
-
         const answer = yield* call("tools/call", {
           name: "create_transaction",
           arguments: misspelled,
         });
-
         expect(answer.error?.code).toBe(-32_602);
         expect(answer.error?.message).toContain(`["store"]`);
-
         const nestedAnswer = yield* call("tools/call", {
           name: "create_transaction",
           arguments: nested,
         });
-
         expect(nestedAnswer.error?.message).toContain(`["splits"][0]["price"]`);
       }),
     );
@@ -118,7 +109,6 @@ const refusalOf = Effect.fnUntraced(function* refusalOf(
   input: OperationInput,
 ) {
   const connection = yield* connect({ home });
-
   return yield* connection.run(name, input).pipe(Effect.asVoid, Effect.flip);
 });
 

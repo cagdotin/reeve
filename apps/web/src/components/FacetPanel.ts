@@ -39,7 +39,6 @@ export const FacetPanel = Html.component({
 }).make({
   init: ($) => {
     const { groups, value } = $.props;
-
     return {
       query: "",
       open: groups.flatMap(({ id }, index) =>
@@ -53,7 +52,6 @@ export const FacetPanel = Html.component({
       $.evolve({ open: (ids) => (open ? [...ids, group] : ids.filter((id) => id !== group)) }),
     ToggledOption: ($, { group, on, option }) => {
       const others = ($.props.value[group] ?? []).filter((each) => each !== option);
-
       return $.emit(FacetPanelEvents.Changed({ group, values: on ? [...others, option] : others }));
     },
   },
@@ -63,12 +61,10 @@ export const FacetPanel = Html.component({
     const searching = model.query.trim() !== "";
     const visible = matchingGroups(groups, model.query);
     const what = flat ? (groups[0]?.label.toLowerCase() ?? "") : "filters";
-
     const optionsOf = (group: FacetGroup) =>
       h.div.class("grid gap-px").children(
         group.options.map((option) => {
           const on = value[group.id]?.includes(option.value) === true;
-
           return h.label
             .key(option.value)
             .class(
@@ -108,7 +104,6 @@ export const FacetPanel = Html.component({
       const expanded = searching || model.open.includes(group.id);
       const count = value[group.id]?.length ?? 0;
       const panelId = h.id(`panel-${group.id}`);
-
       return h.div
         .key(group.id)
         .class("not-first:mt-0.5")

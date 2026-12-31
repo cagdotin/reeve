@@ -49,12 +49,10 @@ const ShellInside = Html.component({
         }),
   update: ($, { leftPage, visit }) => {
     const seen = $.send(Trail, TrailMessage.Visited({ visit }));
-
     return leftPage ? seen.send(Pane, PaneMessage.LeftPage()) : seen;
   },
   view: (h) => {
     const { arrival, boot, route } = h.props;
-
     return h.div.class("contents").children(
       Frame(h, {
         props: {

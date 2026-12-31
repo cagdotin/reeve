@@ -111,7 +111,6 @@ export const StageHeading = <M>(
   { count, stage }: { readonly stage: RuleStage; readonly count: number },
 ) => {
   const own = STAGES.find(({ value }) => value === stage);
-
   return TableSection(h)
     .key(`stage-${stage}`)
     .class("gap-2")
@@ -138,7 +137,6 @@ const MonthBars = <M>(
         const month = months[index] ?? "";
         const count = counts[index] ?? 0;
         const lit = count > 0 && monthInRange(month, since);
-
         return h.span
           .key(month)
           .class(cn("w-1.25 rounded-[1px]", !lit && "bg-muted-foreground/25"))
@@ -233,7 +231,6 @@ const menuOf = ({ schedule }: RuleActivity, scope: string): readonly MenuGroup[]
 const Marks = <M>(h: Html.H<M>, { names, rule, scope }: RuleRowOptions<M>) => {
   const problems = problemsOf(rule, names);
   const belongs = `Belongs to the schedule ${rule.schedule?.name ?? "its schedule"}`;
-
   return h.span.class(MARKS).children(
     scope !== "all" && rule.everyAccount
       ? h.span
@@ -280,7 +277,6 @@ export const RuleRow = <M>(h: Html.H<M>, options: RuleRowOptions<M>) => {
   const { book, months, names, rule, scope, selected, since } = options;
   const format = (amount: number) => money(book, amount);
   const stage = STAGES.find(({ value }) => value === rule.stage)?.label ?? rule.stage;
-
   const picks = new Map([
     ["edit", options.onEdit],
     ["matches", options.onMatches],

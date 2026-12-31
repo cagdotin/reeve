@@ -18,11 +18,9 @@ export const scopeLabel = (scope: AccountScope, accounts: readonly Named[]): str
   if (scope.mode !== "selected") {
     return GROUPS[scope.mode];
   }
-
   const names = scope.ids.flatMap(
     (id) => accounts.find((account) => account.id === id)?.name ?? [],
   );
-
   return names.length === scope.ids.length && names.length <= 2
     ? names.join(" and ")
     : counted(scope.ids.length);
@@ -30,7 +28,6 @@ export const scopeLabel = (scope: AccountScope, accounts: readonly Named[]): str
 
 export const exploredScopeTitle = (scope: AccountScope, accounts: readonly Named[]): string => {
   const label = scopeLabel(scope, accounts);
-
   return `Showing ${scope.mode === "selected" ? label : label.toLowerCase()} from the widget`;
 };
 
@@ -44,7 +41,6 @@ export const reportScope = (
   saved: AccountScope | undefined,
 ): ReportScope => {
   const scope = effectiveScope({ explored: opened, saved });
-
   return {
     scope,
     explored: opened === undefined || sameScope(opened, saved ?? ALL_ACCOUNTS) ? null : scope,

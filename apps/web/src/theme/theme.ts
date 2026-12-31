@@ -10,7 +10,6 @@ export const shownTheme = (choice: ThemeChoice, systemDark: boolean): "light" | 
   if (choice !== "system") {
     return choice;
   }
-
   return systemDark ? "dark" : "light";
 };
 

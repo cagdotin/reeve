@@ -106,7 +106,6 @@ const PurchasesSection = ProductPageDefinition.fragment((h, purchases: Purchases
   const { model, names, points, product, ranged, stores, unit } = purchases;
   const { months, query, sort, store } = model;
   const kinds = product.children.length > 0;
-
   const shown = sortPurchases(
     ranged.filter(
       (point) =>
@@ -166,11 +165,9 @@ const PurchasesSection = ProductPageDefinition.fragment((h, purchases: Purchases
 const Dialogs = ProductPageDefinition.fragment(
   (h, product: Product, dialog: ProductPageState["dialog"]) => {
     const closes = { Closed: () => ProductPageMessage.OpenedDialog({ dialog: null }) };
-
     if (dialog === null) {
       return null;
     }
-
     const dialogs = {
       editing: () =>
         EditProductDialog(h, {
@@ -188,7 +185,6 @@ const Dialogs = ProductPageDefinition.fragment(
           onEmit: { ...closes, Deleted: () => ProductPageMessage.DeletedProduct() },
         }),
     };
-
     return h.div.class("contents").children(dialogs[dialog]());
   },
 );
@@ -237,7 +233,6 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
   view: (h, model) => {
     const { history, product: result } = h.queries;
     const loaded = AsyncResult.value(result);
-
     return Page(h, {
       title: Option.match(loaded, { onNone: () => "", onSome: ({ name }) => name }),
       actions: ProductMenu(h),
@@ -247,19 +242,15 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
             points: [],
             unit: product.unit,
           }));
-
           const stores = AsyncResult.getOrElse(h.queries.stores, () => []);
           const summary = Option.getOrUndefined(AsyncResult.value(h.queries.summary));
-
           const { products: everyone } = AsyncResult.getOrElse(h.queries.everyone, () => ({
             products: [],
           }));
-
           const names = new Map(everyone.map(({ id, name }) => [id, name]));
           const since = model.months === null ? null : rangeStart(today(), model.months);
           const ranged = points.filter(({ date }) => since === null || date >= since);
           const advice = buyAdvice(stores, today());
-
           return h.div.class("contents").children(
             AsyncResult.isFailure(history)
               ? Option.match(AsyncResult.error(history), {

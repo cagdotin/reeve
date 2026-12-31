@@ -79,7 +79,6 @@ describe("item categories", () => {
         name: "Cleaning",
         budgetCategoryId: general,
       });
-
       let tree = yield* s.call("list_item_categories", { book });
       expect(tree.map((each) => [each.name, each.depth, each.effectiveBudgetCategoryId])).toEqual([
         ["Groceries", 0, food],
@@ -109,14 +108,12 @@ describe("item categories", () => {
         cleaning.id,
       );
       expect(produce.parentId).toBe(groceries.id);
-
       const updated = yield* s.call("update_item_category", {
         book,
         id: cleaning.id,
         budgetCategoryId: null,
         hidden: true,
       });
-
       expect(updated).toMatchObject({ hidden: true, effectiveBudgetCategoryId: null });
     }),
   );
@@ -128,18 +125,15 @@ describe("item categories", () => {
         name: "Snacks",
         budgetCategoryId: general,
       });
-
       yield* s.call("delete_category", { book, id: general, transferCategory: food });
       expect(present((yield* s.call("list_item_categories", { book }))[0]).budgetCategoryId).toBe(
         food,
       );
-
       const bills = present(
         present((yield* s.call("list_categories", { book }))[0]).categories.find(
           (c) => c.name === "Bills",
         ),
       ).id;
-
       yield* s.call("update_item_category", { book, id: snacks.id, budgetCategoryId: bills });
       yield* s.call("delete_category", { book, id: bills });
       expect(
@@ -180,13 +174,11 @@ describe("aliases", () => {
       });
       receipt = yield* buy("2026-10-02", "Grocer", [{ text: "MILK 1L", lineTotal: 100 }]);
       expect(present(receipt.lines[0]).productId).toBe(milk.id);
-
       const suggestions = yield* s.call("suggest_products", {
         book,
         text: "MILK 1L",
         payeeId: store.id,
       });
-
       expect(suggestions.map((each) => each.productId)).not.toContain(oat.id);
       const rejected = yield* s.call("list_aliases", { book, rejected: true });
       expect(rejected).toEqual([
@@ -205,11 +197,9 @@ describe("aliases", () => {
       const b = yield* product("B");
       yield* s.call("create_alias", { book, productId: a.id, text: "THING", code: "4011" });
       yield* s.call("create_alias", { book, productId: b.id, text: "THING" });
-
       let receipt = yield* buy("2026-10-01", "Grocer", [
         { text: "something else", code: "4011", lineTotal: 1 },
       ]);
-
       expect(present(receipt.lines[0]).productId).toBe(a.id);
       receipt = yield* buy("2026-10-01", "Grocer", [{ text: "THING", lineTotal: 1 }]);
       expect(present(receipt.lines[0]).productId).toBeNull();
@@ -226,7 +216,6 @@ describe("assigning products", () => {
       yield* buy("2026-10-02", "Other", [{ text: "MLK", lineTotal: 120 }]);
       let unassigned = yield* s.call("list_unassigned_lines", { book });
       expect(unassigned.total).toBe(3);
-
       const result = yield* s.call("assign_line_product", {
         book,
         line: present(first.lines[0]).id,
@@ -234,7 +223,6 @@ describe("assigning products", () => {
         remember: true,
         applyToSimilar: true,
       });
-
       expect(result.alias).toMatchObject({ productId: milk.id, payee: "Grocer", text: "MLK" });
       expect(result.updatedLines).toEqual([present(second.lines[0]).id]);
       expect(present(result.receipt.lines[0]).productId).toBe(milk.id);
@@ -267,14 +255,12 @@ describe("products", () => {
     Effect.gen(function* listWithFiltersAndLastPrice() {
       const dairy = yield* s.call("create_item_category", { book, name: "Dairy" });
       const milk = yield* product("Milk", { itemCategoryId: dairy.id, unit: "l" });
-
       const oat = yield* product("Oat milk 1L", {
         parentId: milk.id,
         unit: "l",
         size: 1,
         sizeUnit: "l",
       });
-
       const dup = yield* product("Oat Milk", { unit: "l" });
       yield* s.call("create_alias", { book, productId: dup.id, text: "OATLY" });
       yield* buy("2026-10-01", "Grocer", [
@@ -316,7 +302,6 @@ describe("prices", () => {
   it.effect("normalise across units and sizes, with children", () =>
     Effect.gen(function* normaliseAcrossUnitsAndSizesWith() {
       const milk = yield* product("Milk", { unit: "l" });
-
       const bottle = yield* product("Milk 500ml", {
         parentId: milk.id,
         unit: "l",
@@ -330,7 +315,6 @@ describe("prices", () => {
         size: 128,
         sizeUnit: "fl_oz",
       });
-
       yield* buy("2026-09-01", "Grocer", [
         { text: "MILK 0.5", quantity: 2, unitPrice: 75, productId: bottle.id },
       ]);
@@ -344,7 +328,6 @@ describe("prices", () => {
       const own = yield* s.call("product_price_history", { book, id: milk.id });
       expect(own.unit).toBe("l");
       expect(own.points.map((each) => each.pricePerBase)).toEqual([200, null]);
-
       const all = yield* s.call("product_price_history", {
         book,
         id: milk.id,
@@ -409,19 +392,16 @@ describe("prices", () => {
       yield* buy("2026-10-03", "Baker", [
         { text: "RICE", quantity: 2, unit: "kg", lineTotal: 402, productId: rice.id },
       ]);
-
       const changes = yield* s.call("price_changes", {
         book,
         from: "2026-10-01",
         to: "2026-10-31",
       });
-
       expect(changes.map((each) => [each.product, each.before, each.changePct])).toEqual([
         ["Eggs", 25, 40],
       ]);
       const all = yield* s.call("price_changes", { book, from: "2026-10-01", minChangePct: 0.1 });
       expect(all.map((each) => each.product)).toEqual(["Eggs", "Rice"]);
-
       const average = yield* s.call("price_changes", {
         book,
         from: "2026-09-15",
@@ -488,15 +468,12 @@ describe("item spending", () => {
         from: "2026-10-01",
         to: "2026-10-01",
       });
-
       expect(products.groups.map((each) => each.name)).toEqual(["No product", "Apples"]);
-
       const filtered = yield* s.call("item_spending", {
         book,
         groupBy: "store",
         itemCategoryId: produce.id,
       });
-
       expect(filtered.total).toBe(1222);
     }),
   );

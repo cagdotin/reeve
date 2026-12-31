@@ -26,11 +26,9 @@ export const moveInRules = (db: Db, field: string, from: ReadonlySet<string>, to
     if (Predicate.isString(value) && from.has(value)) {
       return to;
     }
-
     if (isList(value)) {
       return [...new Set(value.map(swap))];
     }
-
     return value;
   };
 
@@ -45,7 +43,6 @@ export const moveInRules = (db: Db, field: string, from: ReadonlySet<string>, to
     if (![...namedInRule(rule, field)].some((id) => from.has(id))) {
       continue;
     }
-
     db.update(t.rules)
       .set({ conditions: fix(ruleItems(rule.conditions)), actions: fix(ruleItems(rule.actions)) })
       .where(eq(t.rules.id, rule.id))
@@ -61,23 +58,18 @@ export const dropFromRules = (db: Db, field: string, gone: ReadonlySet<string>) 
       .all()
       .map((row) => row.ruleId),
   );
-
   const without = (values: readonly Schema.Json[]) =>
     values.filter((value) => !Predicate.isString(value) || !gone.has(value));
-
   for (const rule of db.select().from(t.rules).all()) {
     if (![...namedInRule(rule, field)].some((id) => gone.has(id))) {
       continue;
     }
-
     const conditions = ruleItems(rule.conditions).map((item) =>
       item.field === field && isList(item.value) ? { ...item, value: without(item.value) } : item,
     );
-
     const actions = ruleItems(rule.actions).filter(
       (item) => item.field !== field || !Predicate.isString(item.value) || !gone.has(item.value),
     );
-
     const hopeless = conditions.some(
       (item) =>
         item.field === field &&

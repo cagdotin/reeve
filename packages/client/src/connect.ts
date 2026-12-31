@@ -37,7 +37,6 @@ const PROBE_TIMEOUT = Duration.seconds(2);
 const isRunning = (pid: number) => {
   try {
     process.kill(pid, 0);
-
     return true;
   } catch (error) {
     return Predicate.hasProperty(error, "code") && error.code === "EPERM";
@@ -77,7 +76,6 @@ const readHealth = (url: string): Effect.Effect<HealthAnswer, HttpClientError.Ht
 const probe = Effect.fn("probe")(function* probeServer(info: ServerInfo) {
   const unavailable = (reason: string) =>
     new ServerUnavailable({ url: info.url, reason: `(pid ${info.pid}) ${reason}` });
-
   const answer = yield* readHealth(info.url).pipe(
     Effect.timeoutOption(PROBE_TIMEOUT),
     Effect.flatMap(
@@ -93,7 +91,6 @@ const probe = Effect.fn("probe")(function* probeServer(info: ServerInfo) {
     ),
     Effect.catchTag("HttpClientError", (error) => {
       const code = errorCode(error.reason);
-
       return code === "ECONNREFUSED"
         ? Effect.succeed(Option.none<HealthAnswer>())
         : Effect.fail(
@@ -103,26 +100,20 @@ const probe = Effect.fn("probe")(function* probeServer(info: ServerInfo) {
           );
     }),
   );
-
   if (Option.isNone(answer)) {
     return Option.none<{ readonly operations: boolean }>();
   }
-
   const { status, body } = answer.value;
   const health = decodeHealth(body);
-
   if (status !== 200 || Option.isNone(health)) {
     return yield* unavailable(
       `answers /api/health with ${status}, not as reeve does. Stop it, or free its port.`,
     );
   }
-
   const { version, capabilities } = health.value;
-
   if (version !== VERSION) {
     return yield* new ServerMismatch({ url: info.url, version, expected: VERSION });
   }
-
   return Option.some({
     operations:
       Predicate.hasProperty(capabilities, "operations") && capabilities.operations === true,
@@ -134,13 +125,10 @@ export const findServer = (
 ): Effect.Effect<Option.Option<ServerInfo>, ServerMismatch | ServerUnavailable | StorageError> =>
   Effect.gen(function* findRunningServer() {
     const named = yield* readServerInfo(home);
-
     if (Option.isNone(named) || !isRunning(named.value.pid)) {
       return Option.none();
     }
-
     const answer = yield* probe(named.value);
-
     return Option.as(answer, named.value);
   });
 
@@ -150,7 +138,6 @@ const routable = (operation: Operation, given: OperationInput) =>
     Effect.forEach((name) => {
       const value = given[name];
       const problem = Predicate.isString(value) ? pathParamProblem(name, value) : undefined;
-
       return problem === undefined
         ? Effect.void
         : Effect.fail(new InvalidRequest({ message: problem }));
@@ -176,30 +163,21 @@ export const connect = (
         Effect.map((context) => embeddedBackend(Context.get(context, Books))),
       ),
     );
-
     let server: AttachedServer | null = null;
-
     const route: Effect.Effect<Backend, ClientError> = Effect.gen(function* route() {
       const named = yield* readServerInfo(options.home);
-
       if (Option.isNone(named) || !isRunning(named.value.pid)) {
         return yield* embedded;
       }
-
       const { url, pid } = named.value;
-
       if (server?.url === url && server.pid === pid) {
         return server.backend;
       }
-
       const answer = yield* probe(named.value);
-
       if (Option.isNone(answer) || !answer.value.operations) {
         return yield* embedded;
       }
-
       server = { url, pid, backend: remoteBackend(url) };
-
       return server.backend;
     });
 
@@ -207,21 +185,15 @@ export const connect = (
       if (!isOperationEnabled(name)) {
         return yield* new InvalidRequest({ message: "Purchases is frozen and unavailable." });
       }
-
       const operation = operations[name];
-
       if (operation === undefined) {
         return yield* Effect.die(`No operation ${name}`);
       }
-
       const given =
         inOneBook(operation) && input.book === undefined ? { ...input, book: DEFAULT_BOOK } : input;
-
       yield* routable(operation, given);
       const backend = yield* route;
-
       return yield* backend.run(name, operation, given);
     });
-
     return Connection.of({ operations, run });
   });

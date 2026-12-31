@@ -66,7 +66,6 @@ const record = <M>(
 
 export const FigureRecordsList = <M>(h: Html.H<M>, options: FigureRecordsOptions<M>) => {
   const { records, registerHref, summary } = options;
-
   return h.div.class("flex flex-col gap-4").children(
     h.p.class("text-sm text-muted-foreground").children(summary),
     records.rows.length === 0

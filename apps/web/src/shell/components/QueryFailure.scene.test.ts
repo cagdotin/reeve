@@ -15,12 +15,10 @@ const shown = Effect.fnUntraced(function* shown(
   failure: { readonly kept: boolean; readonly reachedServer: boolean },
 ) {
   const { kept, reachedServer } = failure;
-
   const scene = yield* HtmlScene.make(QueryFailure, {
     kept,
     failure: { message: "Disk full", reachedServer },
   });
-
   return scene.shared(Connection, { status });
 });
 
@@ -29,7 +27,6 @@ describe("a page's failed query", () => {
     Effect.gen(function* says() {
       const empty = yield* shown("live", { kept: false, reachedServer: true });
       const refresh = yield* shown("live", { kept: true, reachedServer: true });
-
       empty.expectMount(inAlerts).expect(alert).toHaveText("This could not be loadedDisk full");
       refresh
         .expectMount(inAlerts)
@@ -43,7 +40,6 @@ describe("a page's failed query", () => {
       const lost = yield* shown("reconnecting", { kept: true, reachedServer: false });
       const refused = yield* shown("reconnecting", { kept: true, reachedServer: true });
       const empty = yield* shown("offline", { kept: false, reachedServer: false });
-
       lost.expect(alert).toBeAbsent();
       refused.expectMount(inAlerts).expect(alert).toExist();
       empty.expectMount(inAlerts).expect(alert).toExist();

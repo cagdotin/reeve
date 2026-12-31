@@ -39,14 +39,11 @@ const BudgetedRows = rowReader(
 
 const inTreeOrder = (rows: readonly CategoryRow[]): CategoryRow[] => {
   const ids = new Set(rows.map((row) => row.id));
-
   const children = Map.groupBy(rows, (row) =>
     row.parent_id !== null && ids.has(row.parent_id) ? row.parent_id : null,
   );
-
   const visit = (parent: string | null): CategoryRow[] =>
     (children.get(parent) ?? []).flatMap((row) => [row, ...visit(row.id)]);
-
   return visit(null);
 };
 
@@ -83,15 +80,12 @@ export const isSupportedCategoryCondition = (condition: CategoryCondition): bool
   if (!isCategoryCondition(condition)) {
     return false;
   }
-
   if (["is", "isNot", "contains", "doesNotContain", "matches"].includes(condition.op)) {
     return Predicate.isString(condition.value);
   }
-
   if (condition.op === "oneOf" || condition.op === "notOneOf") {
     return Array.isArray(condition.value) && condition.value.every((id) => Predicate.isString(id));
   }
-
   return false;
 };
 
@@ -101,41 +95,32 @@ export const filterCategoriesByConditions = <C extends CategoryRow>(
   op: "and" | "or" | undefined,
 ): C[] => {
   const relevant = (conditions ?? []).filter(isCategoryCondition);
-
   if (relevant.length === 0 || !relevant.every(isSupportedCategoryCondition)) {
     return [...categories];
   }
-
   const matches = (category: C, condition: CategoryCondition) => {
     const key = condition.field === "category_group" ? category.group_id : category.id;
     const text = condition.field === "category_group" ? category.group_name : category.name;
     const { value } = condition;
-
     switch (condition.op) {
       case "is": {
         return key === value;
       }
-
       case "isNot": {
         return key !== value;
       }
-
       case "oneOf": {
         return Array.isArray(value) && value.includes(key);
       }
-
       case "notOneOf": {
         return !(Array.isArray(value) && value.includes(key));
       }
-
       case "contains": {
         return text.toLowerCase().includes(String(value).toLowerCase());
       }
-
       case "doesNotContain": {
         return !text.toLowerCase().includes(String(value).toLowerCase());
       }
-
       case "matches": {
         try {
           // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
@@ -144,7 +129,6 @@ export const filterCategoriesByConditions = <C extends CategoryRow>(
           return false;
         }
       }
-
       default: {
         return true;
       }

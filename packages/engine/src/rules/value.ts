@@ -24,7 +24,6 @@ export const idsIn = (value: RuleValue): string[] =>
 
 export const ruleValueOf = (item: { readonly value?: unknown }): RuleValue => {
   assert(isRuleValue(item.value), "internal", "A rule holds a value that is not JSON");
-
   return item.value;
 };
 

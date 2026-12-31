@@ -28,16 +28,13 @@ const installedBrowsers = (home: string) => [
 
 export const browserPath = Effect.fn("E2E.browserPath")(function* findChromium() {
   const fromEnv = yield* Config.String("REEVE_E2E_BROWSER").pipe(Config.withDefault(""));
-
   if (fromEnv !== "") {
     return fromEnv;
   }
-
   const fs = yield* FileSystem.FileSystem;
   const home = yield* Config.String("HOME").pipe(Config.withDefault(""));
   const searched = installedBrowsers(home);
   const found = yield* Effect.findFirst(searched, (path) => fs.exists(path));
-
   return yield* Effect.fromOption(found).pipe(
     Effect.mapError((cause) => new NoChromium({ searched, cause })),
   );

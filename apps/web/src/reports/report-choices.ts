@@ -31,11 +31,9 @@ const isSavedReport = AppRoute.isAnyOf([
 
 export const reportAt = (route: AppRouteValue): string => {
   const path = AppRoute.printPath(route);
-
   if (isCustom(route) && route.search.id !== undefined) {
     return savedReportHref("custom", route.search.id);
   }
-
   return isSavedReport(route) && route.search.report !== undefined
     ? savedReportHref(path.replace("/reports/", ""), route.search.report)
     : path;
@@ -47,9 +45,7 @@ const savedChoices = (saved: readonly SavedReportInfo[]): readonly SearchChoice[
       if (!("definition" in report)) {
         return [];
       }
-
       const kind = LIBRARY.find(({ to }) => to === `/reports/${report.definition.type}`);
-
       return kind === undefined
         ? []
         : [

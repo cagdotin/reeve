@@ -69,11 +69,9 @@ export const sortProducts = (
     const valueOf = SORT_VALUES[key];
     const left = valueOf(a, categoryNames);
     const right = valueOf(b, categoryNames);
-
     if (left === null || right === null) {
       return Number(left === null) - Number(right === null) || byName(a, b);
     }
-
     return (descending ? -1 : 1) * compareValues(left, right) || byName(a, b);
   });
 
@@ -126,7 +124,6 @@ export const productFilterGroups = (
   categories: readonly ItemCategory[],
 ): FacetGroup[] => {
   const counts = new Map<string, number>();
-
   for (const row of rows) {
     const key = row.itemCategoryId ?? NO_CATEGORY;
     counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -169,13 +166,11 @@ export const categorySubtree = (
   id: string,
 ): ReadonlySet<string> => {
   const ids = new Set([id]);
-
   for (const category of categories) {
     if (category.parentId !== null && ids.has(category.parentId)) {
       ids.add(category.id);
     }
   }
-
   return ids;
 };
 
@@ -185,7 +180,6 @@ export const passesFilters = (
   categories: readonly ItemCategory[],
 ) => {
   const picked = chosen(filters, "category");
-
   if (
     picked !== undefined &&
     !picked.some((id) =>
@@ -199,14 +193,12 @@ export const passesFilters = (
 
   return STATIC_GROUPS.every(({ id, options }) => {
     const values = new Set(chosen(filters, id));
-
     return values.size === 0 || options.some((o) => values.has(o.value) && o.passes(row));
   });
 };
 
 export const matchesSearch = (row: ProductActivity, query: string) => {
   const q = normalizeText(query);
-
   return (
     q === "" || normalizeText(row.name).includes(q) || row.aliases.some((key) => key.includes(q))
   );
@@ -241,44 +233,33 @@ export const productTable = (
   },
 ): ProductTable => {
   const { query, filters, categories, sort, open, ranged, moved = false } = options;
-
   const narrowed =
     query.trim() !== "" || Object.values(filters).some((each) => each.length > 0) || moved;
-
   const archivedToo = showsArchived(filters);
   const names = new Map(categories.map((each) => [each.id, each.name]));
   const ids = new Set(all.map((row) => row.id));
-
   const kinds = Map.groupBy(all, (row) =>
     row.parentId !== null && ids.has(row.parentId) ? row.parentId : "",
   );
-
   const passes = (row: ProductActivity) =>
     (archivedToo || !row.archived) &&
     (!moved || row.change !== null) &&
     passesFilters(row, filters, categories) &&
     matchesSearch(row, query) &&
     (narrowed || !ranged || row.rollup.purchases > 0);
-
   const shows = new Map<string, boolean>();
-
   const visible = (row: ProductActivity): boolean => {
     const known = shows.get(row.id);
-
     if (known !== undefined) {
       return known;
     }
-
     const own = passes(row);
     const result = (kinds.get(row.id) ?? []).map(visible).some(Boolean) || own;
     shows.set(row.id, result);
-
     return result;
   };
-
   const rows: TableRow[] = [];
   let matched = 0;
-
   const visit = (level: readonly ProductActivity[], depth: number) => {
     for (const row of sortProducts(level.filter(visible), sort, names)) {
       const under = (kinds.get(row.id) ?? []).filter(visible);
@@ -290,30 +271,24 @@ export const productTable = (
         open: isOpen,
         context: !passes(row),
       });
-
       if (isOpen) {
         visit(under, depth + 1);
       }
     }
   };
-
   visit(kinds.get("") ?? [], 0);
-
   for (const row of all) {
     if (passes(row)) {
       matched += 1;
     }
   }
-
   return { rows, matched };
 };
 
 export const topProducts = (rows: readonly ProductActivity[]) => {
   const byId = new Map(rows.map((row) => [row.id, row]));
-
   const hasActiveAbove = (row: ProductActivity) => {
     const seen = new Set([row.id]);
-
     for (
       let at = row.parentId === null ? undefined : byId.get(row.parentId);
       at !== undefined && !seen.has(at.id);
@@ -322,10 +297,8 @@ export const topProducts = (rows: readonly ProductActivity[]) => {
       if (!at.archived) {
         return true;
       }
-
       seen.add(at.id);
     }
-
     return false;
   };
 

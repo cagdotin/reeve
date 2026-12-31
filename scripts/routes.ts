@@ -5,7 +5,6 @@ import { availableCatalog } from "../packages/contract/src/catalog.ts";
 const writeRoutes = Effect.gen(function* writeRoutes() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-
   const routes = Object.fromEntries(
     Object.entries(availableCatalog()).map(([name, operation]) => [
       name,
@@ -19,7 +18,6 @@ const writeRoutes = Effect.gen(function* writeRoutes() {
 export const routes = ${JSON.stringify(routes, null, 2)} as const;
 `,
   );
-
   yield* Console.log(`Wrote ${Object.keys(routes).length} routes`);
 });
 

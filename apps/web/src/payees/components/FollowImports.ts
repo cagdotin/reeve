@@ -32,7 +32,6 @@ interface FollowImportsOptions<M> {
 
 export const FollowImports = <M>(h: Html.H<M>, { name, ...options }: FollowImportsOptions<M>) => {
   const whom = name === "" ? "it" : name;
-
   return SwitchRow(h, {
     ...options,
     label: `Send later imports to ${whom}`,

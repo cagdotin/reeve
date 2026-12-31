@@ -32,7 +32,6 @@ export const NameField = Html.component({
     LeftField: ($) => {
       const name = ($.model.draft ?? $.props.value).trim();
       const left = $.set({ draft: null });
-
       return $.model.draft === null || name === $.props.value
         ? left
         : left.emit(NameFieldEvents.Committed({ name }));
@@ -40,7 +39,6 @@ export const NameField = Html.component({
   },
   view: (h, { draft }) => {
     const { label, placeholder, value } = h.props;
-
     return Input(
       h,
       h.input

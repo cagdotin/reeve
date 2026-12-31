@@ -43,7 +43,6 @@ export const NewProductDialog = Html.component({
     PickedUnit: ($, { value }) => (isUnit(value) ? $.evolve({ unit: value }) : $.model),
     Submitted: ($) => {
       const name = $.model.name.trim();
-
       return name === ""
         ? $.model
         : $.run(

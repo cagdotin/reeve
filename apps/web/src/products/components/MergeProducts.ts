@@ -51,7 +51,6 @@ export const MergeProductsDialog = Html.component({
     PickedTarget: ($, { product }) => $.evolve({ target: product }),
     ClickedMerge: ($) => {
       const { target } = $.model;
-
       return target === null
         ? $.model
         : $.run(
@@ -82,7 +81,6 @@ export const MergeProductsDialog = Html.component({
     const blocked = only === undefined ? new Set<string>() : withKinds(all.products, only.id);
     const picked = new Set(products.map(({ id }) => id));
     const kept = all.products.find(({ id }) => id === target);
-
     const clashes =
       kept !== undefined &&
       mergeClash(

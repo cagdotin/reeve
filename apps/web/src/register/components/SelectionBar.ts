@@ -78,14 +78,11 @@ export const SelectionBar = Html.component({
   view: (h) => {
     const { account, ids } = h.props;
     const [first, second, ...others] = ids;
-
     const pair =
       first === undefined || second === undefined || others.length > 0 ? null : { first, second };
-
     if (first === undefined) {
       return TableToolbar(h).children(h.slots.filters);
     }
-
     return TableToolbar(h).children(
       h.span.class("px-2 text-[13px] font-medium").children(`${ids.length} selected`),
       Button(h, { variant: "ghost" })

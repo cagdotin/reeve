@@ -288,7 +288,6 @@ const CustomBars = (h: H) =>
 
 const CustomDonut = (h: H) => {
   const total = GROUPS.reduce((all, group) => all + group.total, 0);
-
   return withLegend(
     h,
     GROUPS.map(({ name }, slot) => ({ label: name, color: seriesColor(slot) })),
@@ -302,7 +301,6 @@ const CustomDonut = (h: H) => {
       })),
       tooltip: (index) => {
         const group = GROUPS[index];
-
         return group === undefined
           ? null
           : TooltipCard(h, {
@@ -599,13 +597,11 @@ const TONES = {
 
 const flowColor = (index: number) => {
   const node = FLOW_NODES[index];
-
   return node === undefined ? CHROME.tick : TONES[node.tone](node.key);
 };
 
 const Flow = (h: H, compact: boolean) => {
   const key = compact ? "sankey-compact" : "sankey";
-
   return SankeyChart(h, {
     key,
     label: key,
@@ -721,7 +717,6 @@ const ByMonth = (h: H, chosen: string) =>
 
 const Month = (h: H, compact: boolean) => {
   const most = Math.max(...CALENDAR.map((day) => Math.max(day.income, day.expense)));
-
   return CalendarMonth(h, {
     title: compact ? "Jul 26" : "July 2026",
     income: money(780_000),

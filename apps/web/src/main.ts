@@ -29,7 +29,6 @@ const readBoot = Effect.gen(function* readBoot() {
   const theme = yield* get("theme");
   const folded = yield* get("sidebarCollapsed");
   const { innerWidth } = globalThis;
-
   return {
     theme: isThemeChoice(theme) ? theme : "system",
     systemDark: globalThis.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -44,14 +43,11 @@ const readBoot = Effect.gen(function* readBoot() {
 
 const mountApp = Effect.gen(function* mountApp() {
   const root = Option.fromNullOr(document.querySelector<HTMLElement>(ROOT));
-
   if (Option.isNone(root)) {
     return yield* new MissingRoot({ selector: ROOT });
   }
-
   const boot = yield* readBoot;
   const { route } = yield* Router.props(AppRoute);
-
   return BrowserHost.mount(App, { boot, route }, root.value);
 });
 

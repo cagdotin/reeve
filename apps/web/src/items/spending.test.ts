@@ -15,7 +15,6 @@ describe("frameDays", () => {
 describe("the table", () => {
   it("puts the largest first and gives each its share", () => {
     const ranked = largestFirst([group("a", 250), group("b", 750), group("c", -100)]);
-
     expect(ranked.map(({ name }) => name)).toEqual(["b", "a", "c"]);
     expect(shareText(250, 1000)).toBe("25.0%");
     expect(shareText(0, 0)).toBe("—");

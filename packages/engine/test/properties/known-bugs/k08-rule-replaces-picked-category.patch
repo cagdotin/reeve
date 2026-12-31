@@ -1,11 +1,11 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -345,7 +345,7 @@
+@@ -332,7 +332,7 @@ export const createTransaction = (
        importedId: null,
        scheduleId: null,
      },
 -    { keepCategory: true },
 +    { keepCategory: false },
    );
- 
    if (id === null) {
+     return invalid("A rule deleted the transaction");

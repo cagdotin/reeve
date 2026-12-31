@@ -13,11 +13,9 @@ export const previewLine = (
   if (!ready) {
     return text("Fix the targets above to see what they budget.");
   }
-
   if (preview !== null && preview.problems.length > 0) {
     return text(preview.problems.join(" "));
   }
-
   return preview === null || preview.budgeted === null
     ? text("Working it out…")
     : { kind: "budgeted", budgeted: preview.budgeted };

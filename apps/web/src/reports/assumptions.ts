@@ -8,7 +8,6 @@ export const writtenNumber = (book: Book, kind: NumberKind, value: number | null
   if (value === null) {
     return "";
   }
-
   return kind === "money" ? money(book, value) : String(hundredths(value * 100));
 };
 
@@ -18,17 +17,13 @@ export const readNumber = (
   text: string,
 ): number | null | undefined => {
   const trimmed = text.trim();
-
   if (trimmed === "") {
     return null;
   }
-
   if (kind === "money") {
     return parseMoney(book, trimmed) ?? undefined;
   }
-
   const percent = Number(trimmed);
-
   return Number.isFinite(percent) ? percent / 100 : undefined;
 };
 

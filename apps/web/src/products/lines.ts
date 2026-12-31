@@ -20,11 +20,9 @@ export interface LineGroup<Line extends LineLike> {
 
 export const groupLines = <Line extends LineLike>(lines: readonly Line[]): LineGroup<Line>[] => {
   const groups = new Map<string, { key: string; line: Line; lines: number; total: number }>();
-
   for (const line of lines) {
     const key = `${line.payeeId}|${normalizeText(line.text)}`;
     const group = groups.get(key);
-
     if (group === undefined) {
       groups.set(key, { key, line, lines: 1, total: line.lineTotal });
     } else {
@@ -32,13 +30,11 @@ export const groupLines = <Line extends LineLike>(lines: readonly Line[]): LineG
       group.total += line.lineTotal;
     }
   }
-
   return [...groups.values()];
 };
 
 export const matchesLine = (line: LineLike, query: string) => {
   const q = query.trim().toLowerCase();
-
   return (
     q === "" ||
     line.text.toLowerCase().includes(q) ||

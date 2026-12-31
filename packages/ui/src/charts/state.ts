@@ -18,18 +18,14 @@ type Report = typeof ChartReport.Type;
 const listen = (node: HTMLElement, signal: AbortSignal, send: (report: Report) => void) => {
   const point = (event: PointerEvent) => {
     const { left, top } = node.getBoundingClientRect();
-
     send(ChartReport.MovedPointer({ x: event.clientX - left, y: event.clientY - top }));
   };
-
   const leave = () => {
     send(ChartReport.LeftChart());
   };
-
   node.addEventListener("pointermove", point, { signal });
   node.addEventListener("pointerdown", point, { signal });
   node.addEventListener("pointercancel", leave, { signal });
-
   node.addEventListener(
     "pointerleave",
     (event) => {
@@ -72,11 +68,9 @@ export const WatchChart = Mount.makeStream("charts/WatchChart", {}, (node: HTMLE
       Effect.acquireRelease(
         Effect.sync(() => {
           const controller = new AbortController();
-
           listen(node, controller.signal, (report) => {
             Queue.offerUnsafe(queue, report);
           });
-
           return controller;
         }),
         (controller) =>
@@ -122,7 +116,6 @@ const ChartState = Html.component({
       const last = $.props.count - 1;
       const { index, keyed } = $.model;
       const step = keyed ? 1 : 0;
-
       const reached = {
         ArrowLeft: index - step,
         ArrowRight: index + step,
@@ -203,16 +196,12 @@ export const ChartFrame = <M, R, S>(
   },
 ) => {
   const readable = options.count > 0;
-
   const content = (chart: ChartParts) => {
     const reader = readable ? chart.reader(h.div) : h.div.attr("role", "group");
-
     if (chart.width === 0 || chart.height === 0) {
       return reader.class(READER).attr("aria-label", options.label);
     }
-
     const { drawn, shown } = options.draw(chart);
-
     return reader
       .class(READER)
       .attr("aria-label", options.label)
@@ -260,12 +249,10 @@ export const ChartFrame = <M, R, S>(
 
 export const remembered = <A>(make: (width: number, height: number) => A) => {
   let last: { readonly width: number; readonly height: number; readonly made: A } | null = null;
-
   return ({ width, height }: ChartView) => {
     if (last?.width !== width || last.height !== height) {
       last = { width, height, made: make(width, height) };
     }
-
     return last.made;
   };
 };

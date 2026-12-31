@@ -14,7 +14,6 @@ for (const [colorScheme, background] of surfaces) {
     await page.emulateMedia({ colorScheme });
     await page.goto(`${app.url}/budget`);
     await expectVisible(page.getByRole("button", { name: /^To Budget/u }));
-
     await expectEventually(
       () =>
         page.evaluate(() => ({
@@ -36,7 +35,6 @@ test("a report's chart takes up room on the page", async ({ app }) => {
   await expectVisible(chart);
   await expectEventually(async () => {
     const box = await chart.boundingBox();
-
     return (box?.height ?? 0) > 100;
   }, true);
 });

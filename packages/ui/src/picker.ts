@@ -45,7 +45,6 @@ export const Picker = Html.component({
   },
   view: (h, model) => {
     const depths = new Map(h.props.items.map((item) => [item.value, item.depth]));
-
     return Autocomplete(h, {
       props: {
         open: model.open,
@@ -181,17 +180,14 @@ export const ChoicePicker = Html.component({
     UpdatedText: ($, { text }) => {
       const next = $.evolve({ typed: text });
       const match = exactMatch($.props.items, text);
-
       if (match !== undefined) {
         return next.emit(ChoicePickerEvents.Picked({ value: match.value }));
       }
-
       return text.trim() === "" ? next.emit(ChoicePickerEvents.Picked({ value: null })) : next;
     },
   },
   view: (h, model) => {
     const { value, ...shared } = h.props;
-
     return h.div.on("focusout", ChoicePickerMessage.LeftPicker()).children(
       Picker(h, {
         props: { ...shared, value: model.typed ?? labelOf(shared.items, value) ?? "" },

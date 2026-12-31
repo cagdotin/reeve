@@ -37,7 +37,6 @@ describe("saving a custom report", () => {
   it.effect("saves at once when no widget shows it, then drops the exploration", () =>
     Effect.gen(function* saves() {
       const story = yield* start(saved);
-
       story
         .loaded("usage", { reportId: "r1", placements: [] })
         .send(picked("save"))
@@ -51,7 +50,6 @@ describe("saving a custom report", () => {
   it.effect("asks first when a widget shows it, and can save a copy instead", () =>
     Effect.gen(function* asks() {
       const story = yield* start(saved);
-
       story
         .loaded("usage", { reportId: "r1", placements: [placement] })
         .send(picked("save"))
@@ -69,7 +67,6 @@ describe("saving a custom report", () => {
   it.effect("renames without saving the settings shown", () =>
     Effect.gen(function* renames() {
       const story = yield* start(saved);
-
       story
         .loaded("usage", { reportId: "r1", placements: [placement] })
         .send(picked("rename"))

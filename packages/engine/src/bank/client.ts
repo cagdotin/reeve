@@ -20,7 +20,6 @@ const base64url = (value: Schema.JsonObject) =>
 
 export const signToken = (credentials: BankCredentials, now: number = nowMillis()): string => {
   const issued = Math.floor(now / 1000);
-
   const body = `${base64url({ typ: "JWT", alg: "RS256", kid: credentials.applicationId })}.${base64url(
     {
       iss: "enablebanking.com",
@@ -29,9 +28,7 @@ export const signToken = (credentials: BankCredentials, now: number = nowMillis(
       exp: issued + TOKEN_SECONDS,
     },
   )}`;
-
   const signature = sign("RSA-SHA256", Buffer.from(body), createPrivateKey(credentials.key));
-
   return `${body}.${signature.toString("base64url")}`;
 };
 
@@ -47,7 +44,6 @@ const refusal = (status: number, body: Schema.Json): BankError => {
   const fields = Option.getOrUndefined(decodeFailure(body));
   const code = fields?.error ?? String(status);
   const message = (fields?.message ?? `The bank provider answered ${status}`).slice(0, 200);
-
   return new BankError({ message, code });
 };
 
@@ -132,7 +128,6 @@ const unreadable = () =>
 
 const decoder = <A>(schema: Schema.Codec<A, unknown>) => {
   const read = Schema.decodeUnknownOption(schema);
-
   return (answer: Schema.Json): Effect.Effect<A, BankError> =>
     Option.match(read(answer), {
       onNone: () => Effect.fail(unreadable()),
@@ -144,7 +139,6 @@ const decodeLine = decoder(ProviderTransactionSchema);
 
 export const bankClient = (credentials: BankCredentials) => {
   const base = process.env.REEVE_ENABLE_BANKING_URL ?? DEFAULT_URL;
-
   const request = <A>(
     schema: Schema.Codec<A, unknown>,
     method: "GET" | "POST" | "DELETE",
@@ -156,9 +150,7 @@ export const bankClient = (credentials: BankCredentials) => {
         Authorization: `Bearer ${signToken(credentials)}`,
         "Content-Type": "application/json",
       };
-
       const outgoing = HttpClientRequest.make(method)(`${base}${path}`, { headers });
-
       const answer = yield* HttpClient.HttpClient.pipe(
         Effect.flatMap((client) =>
           client.execute(
@@ -189,11 +181,9 @@ export const bankClient = (credentials: BankCredentials) => {
             }),
         ),
       );
-
       if (!answer.ok) {
         return yield* refusal(answer.status, answer.body);
       }
-
       return yield* decoder(schema)(answer.body);
     });
 
@@ -265,41 +255,32 @@ export const bankClient = (credentials: BankCredentials) => {
       Effect.gen(function* transactions() {
         const lines: FetchedLine[] = [];
         let key: string | null = null;
-
         for (let page = 0; page < MAX_PAGES; page += 1) {
           const query = new URLSearchParams({
             date_from: input.from,
             date_to: input.to,
             transaction_status: "BOOK",
           });
-
           if (input.longest) {
             query.set("strategy", "longest");
           }
-
           if (key !== null) {
             query.set("continuation_key", key);
           }
-
           const answer: typeof TransactionPage.Type = yield* request(
             TransactionPage,
             "GET",
             `/accounts/${encodeURIComponent(input.account)}/transactions?${query}`,
           );
-
           for (const raw of answer.transactions) {
             lines.push({ decoded: yield* decodeLine(raw), raw });
           }
-
           const next: string | null = answer.continuation_key ?? null;
-
           if (next === null || next === key) {
             break;
           }
-
           key = next;
         }
-
         return lines;
       }),
 

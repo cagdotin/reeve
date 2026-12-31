@@ -23,7 +23,6 @@ const totalOf = (accounts: readonly Account[]) =>
 export const scopeMenu = ({ accounts, book, links, shown }: ScopeMenuInput): MenuGroup[] => {
   const live = accounts.filter(({ closed }) => !closed);
   const problems = new Map(links.map((link) => [link.account, bankProblem(link)]));
-
   const entry = (value: string, label: string, amount?: number): MenuEntry => ({
     value,
     label,
@@ -32,10 +31,8 @@ export const scopeMenu = ({ accounts, book, links, shown }: ScopeMenuInput): Men
     hint: amount === undefined ? undefined : money(book, amount),
     hintTone: amount !== undefined && amount < 0 ? "negative" : "plain",
   });
-
   const view = (name: keyof typeof VIEWS, of: readonly Account[]) =>
     entry(name, VIEWS[name].title, totalOf(of));
-
   const named = (account: Account): MenuEntry => ({
     ...entry(account.id, account.name, account.closed ? undefined : account.balance),
     warning: problems.get(account.id),

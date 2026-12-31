@@ -12,30 +12,22 @@ const combinedBalance = (result: Output<"forecast_balances">, date: string) =>
 
 describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, on 2024-03-10.", () => {
   let s: Scratch;
-
   let book: string;
-
   let checking: string;
-
   const link = (schedule: string, transaction: string) => {
     const db = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
-
     try {
       db.prepare("UPDATE transactions SET schedule_id = ? WHERE id = ?").run(schedule, transaction);
     } finally {
       db.close();
     }
   };
-
   const add = (date: string, amount: number, account = checking) =>
     s.call("create_transaction", { book, date, account, amount });
-
   const schedule = (input: Overrides<"create_schedule", "account" | "amountOp" | "dateOp">) =>
     s.call("create_schedule", { book, account: checking, amountOp: "is", dateOp: "is", ...input });
-
   const forecast = (input: Partial<BookInput<"forecast_balances">>) =>
     s.call("forecast_balances", { book, ...input });
-
   const byDate = (result: Output<"forecast_balances">, account = checking) =>
     Object.fromEntries(
       result.dataPoints
@@ -52,11 +44,9 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
       checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     }),
   );
-
   afterEach(() => {
     vi.useRealTimers();
   });
-
   describe("balance forecast", () => {
     it.effect("reconciles projected and recorded occurrences without double counting", () =>
       Effect.gen(function* reconcilesProjectedAndRecordedOccurrencesWithout() {
@@ -65,16 +55,13 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
           date: "2024-03-10",
           frequency: "monthly",
         });
-
         yield* add("2024-02-01", 100_000);
         link(salary.id, (yield* add("2024-03-10", 500_000)).id);
-
         const result = yield* forecast({
           accounts: [checking],
           from: "2024-03-01",
           to: "2024-04-30",
         });
-
         const points = byDate(result);
         expect(present(points["2024-03-09"]).balance).toBe(100_000);
         expect(points["2024-03-10"]).toMatchObject({
@@ -94,13 +81,11 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
       Effect.gen(function* showsTheRealRunningBalanceFor() {
         yield* add("2024-01-05", 1000);
         yield* add("2024-03-20", -200);
-
         const result = yield* forecast({
           accounts: [checking],
           from: "2024-01-01",
           to: "2024-04-30",
         });
-
         const points = byDate(result);
         expect(present(points["2024-01-01"]).balance).toBe(0);
         expect(present(points["2024-01-05"]).balance).toBe(1000);
@@ -152,11 +137,9 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
           from: "2024-03-01",
           to: "2024-03-31",
         });
-
         expect(error.message).toBe("Tracking budget forecasts require a Tracking Budget file.");
         yield* s.call("update_book", { book, budgetType: "tracking" });
         yield* add("2024-01-05", 1000);
-
         const result = yield* forecast({
           source: "tracking-budget",
           from: "2024-03-01",
@@ -184,7 +167,6 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
         const income = present(present(groups.find((group) => group.isIncome)).categories[0]).id;
         yield* s.call("set_budget", { book, month: "2024-04", category: income, amount: 500 });
         yield* s.call("set_budget", { book, month: "2024-04", category: food, amount: 200 });
-
         const result = yield* forecast({
           source: "tracking-budget",
           from: "2024-03-01",
@@ -202,11 +184,9 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
     it.effect("ignores reconstructed schedule occurrences before today", () =>
       Effect.gen(function* ignoresReconstructedScheduleOccurrencesBeforeToday() {
         yield* schedule({ amount: -100, date: "2024-01-15", frequency: "monthly" });
-
         const points = byDate(
           yield* forecast({ accounts: [checking], from: "2024-01-01", to: "2024-04-30" }),
         );
-
         expect(points["2024-03-14"]).toMatchObject({ balance: 0, transactions: [] });
         expect(points["2024-03-15"]).toMatchObject({
           balance: -100,
@@ -224,11 +204,9 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
       Effect.gen(function* doesNotDoubleCountDailyOccurrences() {
         const daily = yield* schedule({ amount: -5000, date: "2024-03-10", frequency: "daily" });
         link(daily.id, (yield* add("2024-03-10", -5000)).id);
-
         const points = byDate(
           yield* forecast({ accounts: [checking], from: "2024-03-10", to: "2024-03-12" }),
         );
-
         expect(points["2024-03-10"]).toMatchObject({ balance: -5000, transactions: [] });
         expect(points["2024-03-11"]).toMatchObject({
           balance: -10_000,
@@ -256,13 +234,11 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
             JSON.stringify([{ op: "set", field: "account", value: savings }]),
           );
           db.close();
-
           const result = yield* forecast({
             accounts: [checking, savings],
             from: "2024-03-01",
             to: "2024-04-30",
           });
-
           expect(byDate(result)["2024-03-20"]).toMatchObject({ balance: 0, transactions: [] });
           expect(byDate(result, savings)["2024-03-20"]).toMatchObject({
             balance: -250,
@@ -287,20 +263,17 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
           to: "2024-03-31",
           includeAccountless: true,
         });
-
         expect(combinedBalance(included, "2024-03-15")).toBe(-75);
         expect(included.lowestBalance).toMatchObject({ date: "2024-03-15", balance: -75 });
         expect(
           included.dataPoints.some((point) => point.accountId === "__unassigned_schedule__"),
         ).toBe(true);
-
         const excluded = yield* forecast({
           accounts: [checking],
           from: "2024-03-01",
           to: "2024-03-31",
           includeAccountless: false,
         });
-
         expect(combinedBalance(excluded, "2024-03-15")).toBe(0);
         expect(
           excluded.dataPoints.every((point) => point.accountId !== "__unassigned_schedule__"),
@@ -311,7 +284,6 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
     it.effect("does not project a recorded occurrence that report filters exclude", () =>
       Effect.gen(function* doesNotProjectARecordedOccurrence() {
         const bill = yield* schedule({ amount: -10_000, date: "2024-03-10", frequency: "monthly" });
-
         const recorded = yield* s.call("create_transaction", {
           book,
           date: "2024-03-10",
@@ -319,16 +291,13 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
           amount: -10_000,
           cleared: true,
         });
-
         link(bill.id, recorded.id);
-
         const result = yield* forecast({
           accounts: [checking],
           from: "2024-03-01",
           to: "2024-04-30",
           conditions: [{ field: "cleared", op: "is", value: false }],
         });
-
         const points = byDate(result);
         expect(points["2024-03-10"]).toMatchObject({
           balance: 0,
@@ -360,13 +329,11 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
         });
         const payees = yield* s.call("list_payees", { book });
         const grocery = present(payees.find((payee) => payee.name === "Grocery Store")).id;
-
         const result = yield* forecast({
           from: "2024-03-01",
           to: "2024-03-31",
           conditions: [{ field: "payee", op: "is", value: grocery }],
         });
-
         const points = byDate(result);
         expect(present(points["2024-03-09"]).balance).toBe(0);
         expect(present(points["2024-03-10"]).balance).toBe(-25);
@@ -380,16 +347,13 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
         const groups = yield* s.call("list_categories", { book });
         const food = present(present(groups[0]).categories[0]).id;
         const other = present(present(groups[0]).categories[1]).id;
-
         const bill = yield* schedule({
           amount: -75,
           date: "2024-03-15",
           frequency: "monthly",
           category: food,
         });
-
         yield* schedule({ amount: -40, date: "2024-03-16", frequency: "monthly", category: other });
-
         const points = byDate(
           yield* forecast({
             from: "2024-03-01",
@@ -420,7 +384,6 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
         yield* add("2024-03-11", 200, savings);
         const payees = yield* s.call("list_payees", { book });
         const grocery = present(payees.find((payee) => payee.name === "Grocery Store")).id;
-
         const mixed = yield* forecast({
           from: "2024-03-01",
           to: "2024-03-31",
@@ -430,16 +393,13 @@ describe("Actual's `server/forecast/app.test.ts`, through `forecast_balances`, o
             { field: "payee", op: "is", value: grocery },
           ],
         });
-
         expect(present(byDate(mixed)["2024-03-10"]).balance).toBe(-30);
         expect(present(byDate(mixed, savings)["2024-03-11"]).balance).toBe(200);
-
         const only = yield* forecast({
           from: "2024-03-01",
           to: "2024-03-31",
           conditions: [{ field: "account", op: "is", value: savings }],
         });
-
         expect(new Set(only.dataPoints.map((point) => point.accountId))).toEqual(
           new Set([savings]),
         );

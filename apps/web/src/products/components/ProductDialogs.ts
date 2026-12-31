@@ -19,7 +19,6 @@ export const ProductDialogs = <M>(
   { onCategorized, onClose, onDeleted }: ProductDialogsOptions<M>,
 ) => {
   const closes = { Closed: () => onClose };
-
   return h.div.class("contents").children(
     ProductRequestSchema.match(request, {
       Creating: () => NewProductDialog(h, { onEmit: closes }),

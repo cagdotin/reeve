@@ -15,7 +15,6 @@ interface DragHandleOptions {
 
 export const DragHandle = <M>(h: Html.H<M>, { describedBy, movable, name }: DragHandleOptions) => {
   const grip = Icon(h, GripVertical, "size-3.5 shrink-0");
-
   return movable
     ? h.button
         .class(

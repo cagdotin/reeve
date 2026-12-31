@@ -69,7 +69,6 @@ export const getForecastRange = (start: string, end: string, granularity: Granul
 
 const combinedBalanceBy = (forecast: ForecastLike, keyOf: (date: string) => string) => {
   const byKeyAndAccount = new Map<string, Map<string, number>>();
-
   for (const point of forecast.dataPoints) {
     const key = keyOf(point.date);
     const accounts = byKeyAndAccount.get(key) ?? new Map<string, number>();
@@ -99,35 +98,27 @@ export const buildBalanceForecastChartData = ({
   if (forecastData === null || forecastData.dataPoints.length === 0) {
     return [];
   }
-
   if (granularity === "Daily") {
     const combined = combinedBalanceBy(forecastData, (date) => date);
     const { startDate, endDate } = getForecastRange(start, end, granularity);
-
     const prior = [...combined.keys()]
       .filter((date) => date < startDate)
       .toSorted()
       .at(-1);
-
     let running = prior === undefined ? 0 : defined(combined.get(prior));
-
     return dayRange(startDate, endDate).map((date) => {
       running = combined.get(date) ?? running;
-
       return { date, balance: running };
     });
   }
-
   const combined = combinedBalanceBy(forecastData, (date) => date.slice(0, 7));
   const result: ChartDataPoint[] = [];
   let running = 0;
   const endMonth = monthOf(end);
-
   for (let month = monthOf(start); month <= endMonth; month = addMonths(month, 1)) {
     running = combined.get(month) ?? running;
     result.push({ date: month, balance: running });
   }
-
   return result;
 };
 
@@ -145,20 +136,16 @@ export const countForecastScheduledOccurrences = ({
   if (forecastData === null || forecastData === undefined || forecastData.dataPoints.length === 0) {
     return 0;
   }
-
   const { startDate, endDate } = getForecastRange(start, end, granularity);
   const keys = new Set<string>();
-
   for (const point of forecastData.dataPoints) {
     if (point.date < startDate || point.date > endDate) {
       continue;
     }
-
     for (const transaction of point.transactions) {
       keys.add(`${transaction.occurrenceDate ?? point.date}:${transaction.scheduleId}`);
     }
   }
-
   return keys.size;
 };
 
@@ -168,15 +155,12 @@ export const getZeroCrossingGradientOffset = (
   if (chartData.length === 0) {
     return null;
   }
-
   const balances = chartData.map((point) => point.balance);
   const min = Math.min(...balances);
   const max = Math.max(...balances);
-
   if (min >= 0 || max <= 0) {
     return null;
   }
-
   return (max / (max - min)) * 100;
 };
 
@@ -184,13 +168,11 @@ export const getLowestChartDataPoint = (
   chartData: readonly ChartDataPoint[],
 ): ChartDataPoint | undefined => {
   let [lowest] = chartData;
-
   for (const point of chartData) {
     if (lowest === undefined || point.balance < lowest.balance) {
       lowest = point;
     }
   }
-
   return lowest;
 };
 
@@ -233,11 +215,8 @@ export const buildForecastSeriesChart = ({
       lowestPoint: getLowestChartDataPoint(points),
     };
   });
-
   type Row = Record<string, string | number> & { date: string };
-
   const byDate = new Map<string, Row>();
-
   for (const line of lines) {
     for (const point of line.points) {
       const row: Row = byDate.get(point.date) ?? { date: point.date };
@@ -291,7 +270,6 @@ const join = (into: ForecastContributor, parts: ContributorParts) => {
 
 const occurrencesOf = (points: readonly ForecastDataPointLike[]) => {
   const occurrences = new Map<string, ForecastContributor>();
-
   for (const point of points) {
     for (const transaction of point.transactions) {
       const key = JSON.stringify([
@@ -306,9 +284,7 @@ const occurrencesOf = (points: readonly ForecastDataPointLike[]) => {
         isTransfer: transaction.isTransfer ?? false,
         isAccountless: transaction.isAccountless ?? false,
       };
-
       const occurrence = occurrences.get(key);
-
       if (occurrence === undefined) {
         occurrences.set(key, contributed(parts));
       } else {
@@ -316,21 +292,17 @@ const occurrencesOf = (points: readonly ForecastDataPointLike[]) => {
       }
     }
   }
-
   return [...occurrences.values()];
 };
 
 const bySchedule = (occurrences: readonly ForecastContributor[]) => {
   const groups = new Map<string, ForecastContributor>();
-
   for (const occurrence of occurrences) {
     if (occurrence.amount === 0) {
       continue;
     }
-
     const key = JSON.stringify([occurrence.scheduleId, occurrence.amount > 0]);
     const group = groups.get(key);
-
     if (group === undefined) {
       groups.set(key, contributed(occurrence));
     } else {
@@ -355,16 +327,12 @@ const balanceBefore = (point: ForecastDataPointLike) =>
 const edgeBalances = (points: readonly ForecastDataPointLike[]) => {
   const opening = new Map<string, ForecastDataPointLike>();
   const ending = new Map<string, ForecastDataPointLike>();
-
   for (const point of points) {
     const first = opening.get(point.accountId);
-
     if (first === undefined || point.date < first.date) {
       opening.set(point.accountId, point);
     }
-
     const last = ending.get(point.accountId);
-
     if (last === undefined || point.date > last.date) {
       ending.set(point.accountId, point);
     }
@@ -382,15 +350,12 @@ export const summarizeForecastContributors = (
   endDate: string,
 ): ForecastContributors | null => {
   const points = dataPoints.filter((point) => point.date >= startDate && point.date <= endDate);
-
   if (points.length === 0 || points.some((point) => point.recordedAmount === undefined)) {
     return null;
   }
-
   const occurrences = occurrencesOf(points);
   const contributors = bySchedule(occurrences);
   const { openingBalance, endingBalance } = edgeBalances(points);
-
   return {
     openingBalance,
     endingBalance,
@@ -442,9 +407,7 @@ const scheduleRequests = (
 ): ForecastRequest[] => {
   const within = (accounts: readonly string[] | undefined) =>
     scoped === undefined ? accounts : (accounts ?? scoped).filter((id) => scoped.includes(id));
-
   const lines = series.length === 0 ? [{ ...input, id: "balance", name: "" }] : series;
-
   return lines.map((line) => ({
     id: line.id,
     name: line.name,
@@ -458,33 +421,27 @@ const scheduleRequests = (
 export const balanceForecastReport = (book: Book, input: BalanceForecastInput) => {
   const now = currentMonth();
   const { latest } = transactionBounds(book);
-
   const { start, end } = resolveTimeFrame(
     input.start ?? now,
     input.end ?? addMonths(now, 11),
     input.mode ?? "static",
     latest === null ? null : intToDay(latest),
   );
-
   const tracking = input.source === "tracking-budget";
   const granularity: Granularity = tracking ? "Monthly" : (input.granularity ?? "Monthly");
   const from = firstDay(monthOf(start));
   const to = lastDay(monthOf(end));
   const scoped = scopeIds(book, input.scope);
-
   if (tracking && scoped !== undefined) {
     return invalid(
       "The tracking budget's forecast is budget-wide and cannot follow an account scope.",
     );
   }
-
   const series = tracking ? [] : (input.series ?? []).slice(0, MAX_FORECAST_SERIES);
   const requests = tracking ? [trackingRequest] : scheduleRequests(input, series, scoped);
   const source: ForecastSource = tracking ? "tracking-budget" : "schedules";
-
   const forecasts = requests.map(({ id, name: _name, accounts, ...filters }) => {
     const asked = { ...filters, from, to, source };
-
     return {
       id,
       forecast: forecastBalances(book, accounts === undefined ? asked : { ...asked, accounts }),
@@ -501,11 +458,9 @@ export const balanceForecastReport = (book: Book, input: BalanceForecastInput) =
     end,
     granularity,
   });
-
   const main = defined(forecasts[0]).forecast;
   const points = chart.lines[0]?.points ?? [];
   const range = getForecastRange(start, end, granularity);
-
   return {
     start,
     end,

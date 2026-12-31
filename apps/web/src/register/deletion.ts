@@ -41,7 +41,6 @@ export const bankLines = (
   transactions.flatMap((transaction) =>
     transaction.postings.flatMap(({ accountId, amount, importedId }) => {
       const link = links.find(({ account }) => account === accountId);
-
       return importedId === null || link === undefined ? [] : [{ transaction, link, amount }];
     }),
   );
@@ -69,7 +68,6 @@ export const copyOf = (
 ): HandEnteredCopy | null => {
   const { amount, link, transaction } = line;
   const apart = ({ date }: Transaction) => Math.abs(daysBetween(date, transaction.date));
-
   const [copy] = candidates
     .filter(
       ({ id, postings }) =>
@@ -82,7 +80,6 @@ export const copyOf = (
         ),
     )
     .toSorted((a, b) => apart(a) - apart(b));
-
   return copy === undefined
     ? null
     : { keep: copy.id, drop: transaction.id, payee: copy.payee, date: copy.date };
@@ -95,7 +92,6 @@ export const deletionTitle = ({ fromBank, ids, reconciled }: Deletion): string =
   if (fromBank === 0) {
     return `Delete ${reconciled === 1 ? "a reconciled transaction" : "reconciled transactions"}?`;
   }
-
   return ids.length === 1
     ? "Delete a transaction from the bank?"
     : `Delete ${plural(ids.length, "transaction")}?`;
@@ -108,7 +104,6 @@ const origin = ({ fromBank, gaps, ids }: Deletion): string =>
 
 export const deletionWords = (book: Book, deletion: Deletion): readonly string[] => {
   const { copy, fromBank, gaps, reconciled } = deletion;
-
   return [
     ...(fromBank === 0
       ? []

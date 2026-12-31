@@ -51,15 +51,12 @@ const codeOf = <M>(h: Html.H<M>, value: string) =>
 
 export const docViews = <M>(file: string, wide: boolean) => {
   const headings = wide ? WIDE_HEADINGS : HEADINGS;
-
   return {
     Heading: (h: Html.H<M>, { content: inline, level }: Markdown.Heading, content: Inlines<M>) => {
       const id = headingId(headingText(inline));
-
       if (level === 2) {
         return h.h2.id(id).class(headings[2]).children(content);
       }
-
       return level === 3
         ? h.h3.id(id).class(headings[3]).children(content)
         : h.h4.id(id).class(headings[4]).children(content);

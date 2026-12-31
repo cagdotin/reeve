@@ -10,11 +10,9 @@ describe("the account scope", () => {
     assert.strictEqual(scopeAt(AppRoute.Schedules({ search: { account: "abc" } })), "abc");
     assert.strictEqual(scopeAt(AppRoute.Rules()), "all");
   });
-
   it("reads the uncategorized queue as the budget accounts it draws on", () => {
     assert.strictEqual(scopeAt(register("uncategorized")), "budgeted");
   });
-
   it("becomes an operation's input and a phrase", () => {
     assert.deepStrictEqual(scopeInput("all"), {});
     assert.deepStrictEqual(scopeInput("budgeted"), { onBudget: true });

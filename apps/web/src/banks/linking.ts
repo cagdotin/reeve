@@ -61,7 +61,6 @@ export const feedTargets = (
   links: readonly Pick<BankLink, "account">[],
 ) => {
   const taken = new Set(links.map(({ account }) => account));
-
   return [
     { value: LEAVE_OUT, label: "Leave out" },
     { value: NEW_ACCOUNT, label: "A new account" },
@@ -92,17 +91,14 @@ export const linkRequests = (
 ): readonly LinkRequest[] =>
   connection.accounts.flatMap((offer) => {
     const choice = choiceOf(choices, offer);
-
     if (feedOf(links, offer) !== undefined || choice.target === LEAVE_OUT) {
       return [];
     }
-
     const request = {
       connection: connection.id,
       providerAccount: offer.id,
       ...targetOf(choice),
     };
-
     return [
       choice.historyStart === "" ? request : { ...request, historyStart: choice.historyStart },
     ];

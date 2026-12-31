@@ -15,24 +15,19 @@ const setup = Effect.fnUntraced(function* setup() {
   const book = (yield* s.call("create_book", { name: "Reports" })).id;
   const groups = yield* s.call("list_categories", { book });
   const [usual] = groups;
-
   const category = (name: string) =>
     groups.flatMap((g) => g.categories).find((c) => c.name === name);
-
   const food = category("Food");
   const bills = category("Bills");
   const income = category("Income");
   const savings = category("Savings");
-
   const checking = yield* s.call("create_account", {
     book,
     name: "Checking",
     balance: 100_000,
     date: "2026-01-01",
   });
-
   const card = yield* s.call("create_account", { book, name: "Visa", type: "liability" });
-
   const brokerage = yield* s.call("create_account", {
     book,
     name: "Brokerage",
@@ -40,10 +35,8 @@ const setup = Effect.fnUntraced(function* setup() {
     balance: 500_000,
     date: "2026-01-01",
   });
-
   const tx = (input: Overrides<"create_transaction", "account">) =>
     s.call("create_transaction", { book, account: checking.id, ...input });
-
   return { book, usual, food, bills, income, savings, checking, card, brokerage, tx };
 });
 
@@ -64,7 +57,6 @@ describe("net worth", () => {
         category: present(food).id,
       });
       yield* tx({ date: "2026-03-20", amount: -10_000, transferAccount: card.id });
-
       const report = yield* s.call("net_worth_report", { book, start: "2026-01", end: "2026-03" });
       expect(report.start, "A transfer between two accounts in the report changes nothing.").toBe(
         "2026-01-01",
@@ -104,23 +96,19 @@ describe("net worth", () => {
       Effect.gen(function* filtersAccountsAndTransactionsAndCounts() {
         const { book, checking, brokerage, tx } = yield* setup();
         yield* tx({ date: "2026-02-01", amount: -10_000, transferAccount: brokerage.id });
-
         const report = yield* s.call("net_worth_report", {
           book,
           start: "2026-01",
           end: "2026-02",
           accounts: [checking.id],
         });
-
         expect(report.points.map((p) => p.netWorth)).toEqual([100_000, 90_000]);
-
         const filtered = yield* s.call("net_worth_report", {
           book,
           start: "2026-01",
           end: "2026-02",
           conditions: [{ field: "account", op: "offBudget" }],
         });
-
         expect(filtered.points.map((p) => p.netWorth)).toEqual([500_000, 510_000]);
       }),
   );
@@ -129,17 +117,14 @@ describe("net worth", () => {
     Effect.gen(function* reportsByDayWeekAndYear() {
       const { book, food, tx } = yield* setup();
       yield* tx({ date: "2026-01-03", amount: -1000, category: present(food).id });
-
       const daily = yield* s.call("net_worth_report", {
         book,
         start: "2026-01",
         end: "2026-01",
         interval: "Daily",
       });
-
       expect(daily.points).toHaveLength(31);
       expect(daily.points.slice(0, 3).map((p) => p.netWorth)).toEqual([600_000, 600_000, 599_000]);
-
       const weekly = yield* s.call("net_worth_report", {
         book,
         start: "2026-01",
@@ -154,14 +139,12 @@ describe("net worth", () => {
       expect(weekly.points.map((p) => p.netWorth)).toEqual([
         599_000, 599_000, 599_000, 599_000, 599_000,
       ]);
-
       const yearly = yield* s.call("net_worth_report", {
         book,
         start: "2026-01",
         end: "2026-06",
         interval: "Yearly",
       });
-
       expect(yearly.points.map((p) => [p.date, p.netWorth])).toEqual([["2026", 599_000]]);
     }),
   );
@@ -181,7 +164,6 @@ describe("cash flow", () => {
       yield* tx({ date: "2026-02-04", amount: -5000, transferAccount: card.id });
       yield* tx({ date: "2026-02-05", amount: -40_000, transferAccount: brokerage.id });
       yield* tx({ date: "2026-02-06", amount: -3000, account: brokerage.id, category: null });
-
       const report = yield* s.call("cash_flow_report", { book, start: "2026-02", end: "2026-02" });
       expect(report.interval).toBe("Daily");
       expect(report.startingBalance).toBe(100_000);
@@ -201,13 +183,11 @@ describe("cash flow", () => {
         balance: 350_000,
       });
       expect(report.totalChange).toBe(298_000 - 350_000);
-
       const monthly = yield* s.call("cash_flow_report", {
         book,
         start: "2026-01",
         end: "2026-06",
       });
-
       expect(monthly.interval).toBe("Monthly");
       expect(monthly.startingBalance).toBe(0);
       expect(monthly.points.map((p) => [p.date, p.income, p.expenses])).toEqual([
@@ -225,7 +205,6 @@ describe("cash flow", () => {
         end: "2026-02",
         conditions: [{ field: "transfer", op: "is", value: false }],
       });
-
       expect(withoutTransfers.totalTransfers).toBe(0);
     }),
   );
@@ -288,7 +267,6 @@ describe("spending", () => {
     () =>
       Effect.gen(function* listsTheTransactionsBehindACategory() {
         const { book, food, bills, card, brokerage, tx } = yield* setup();
-
         const groceries = yield* tx({
           date: "2026-06-03",
           amount: -4200,
@@ -339,16 +317,13 @@ describe("spending", () => {
         });
         yield* s.call("create_account", { book, name: "Cash", balance: 5000, date: "2026-06-01" });
         yield* tx({ date: "2026-05-30", amount: -600, category: present(food).id });
-
         const report = yield* s.call("spending_report", { book, compare: "2026-06" });
         const figure = present(report.categories.find((c) => c.id === present(food).id)).compare;
-
         const records = yield* s.call("spending_transactions", {
           book,
           category: present(food).id,
           month: "2026-06",
         });
-
         expect(figure, "grocer, the split's food lines, the card, the refund, the transfer").toBe(
           -4200 - 5500 - 1800 + 700 - 20_000,
         );
@@ -384,7 +359,6 @@ describe("spending", () => {
           compare: "2026-06",
           conditions: [{ field: "account", op: "is", value: card.id }],
         });
-
         expect(filtered.total).toBe(
           present(filteredReport.categories.find((c) => c.id === present(food).id)).compare,
         );
@@ -424,7 +398,6 @@ describe("spending", () => {
             ),
           ).budget;
         });
-
         expect(yield* budget([])).toBe(-90_000);
         expect(yield* budget([{ field: "account", op: "is", value: "x" }])).toBe(-90_000);
         expect(
@@ -469,7 +442,6 @@ describe("summary", () => {
       yield* tx({ date: "2026-02-10", amount: -6000, category: present(food).id });
       yield* tx({ date: "2026-03-10", amount: -3000, category: present(food).id });
       yield* tx({ date: "2026-03-11", amount: -3000, category: present(bills).id });
-
       const base = {
         book,
         start: "2026-02",
@@ -496,14 +468,12 @@ describe("summary", () => {
       });
       const yearly = yield* s.call("summary_report", { ...base, content: "avgPerYear" });
       expect(yearly.divisor).toBeCloseTo(59 / 365.25);
-
       const share = yield* s.call("summary_report", {
         ...base,
         content: "percentage",
         conditions: [{ field: "category", op: "is", value: present(food).id }],
         divisorConditions: [{ field: "amount", op: "lt", value: 0 }],
       });
-
       expect(share).toMatchObject({ total: 75, dividend: -9000, divisor: -12_000 });
     }),
   );
@@ -512,14 +482,12 @@ describe("summary", () => {
     Effect.gen(function* countsBothSidesOfATransfer() {
       const { book, card, tx } = yield* setup();
       yield* tx({ date: "2026-02-10", amount: -6000, transferAccount: card.id });
-
       const report = yield* s.call("summary_report", {
         book,
         start: "2026-02",
         end: "2026-02",
         content: "avgPerTransact",
       });
-
       expect(report).toMatchObject({ total: 0, dividend: 0, divisor: 2 });
     }),
   );
@@ -546,11 +514,9 @@ describe("calendar", () => {
         expenseSize: 100,
       });
       expect(present(month).days[19]).toMatchObject({ income: 8000, incomeSize: 100 });
-
       const {
         months: [march],
       } = yield* s.call("calendar_report", { book, start: "2026-03", end: "2026-03" });
-
       expect(present(march).days).toHaveLength(35);
     }),
   );
@@ -575,7 +541,6 @@ describe("custom reports", () => {
       yield* tx({ date: "2026-03-05", amount: -2000 });
       yield* tx({ date: "2026-03-06", amount: -1000, transferAccount: card.id });
       yield* tx({ date: "2026-03-07", amount: -500, account: brokerage.id });
-
       const report = yield* custom(book, {});
       expect(report.groups.map((g) => [g.name, g.totalDebts])).toEqual([
         ["Food", -20_000],
@@ -590,14 +555,12 @@ describe("custom reports", () => {
       expect(report.intervals.map((i) => i.totalDebts)).toEqual([-12_000, -14_000]);
       expect(present(report.intervals[1]).stacked[present(food).id]).toBe(8000);
       expect(report.totalDebts).toBe(-26_000);
-
       const withOffBudget = yield* custom(book, { showOffBudget: true });
       expect(
         present(withOffBudget.groups.find((g) => g.uncategorizedId === "off_budget")).totalDebts,
       ).toBe(-500);
       const withoutUncategorized = yield* custom(book, { showUncategorized: false });
       expect(withoutUncategorized.groups.map((g) => g.name)).toEqual(["Food", "Bills"]);
-
       const grouped = yield* custom(book, { groupBy: "Group" });
       expect(grouped.groups.map((g) => [g.name, g.totalDebts])).toEqual([
         ["Usual Expenses", -23_000],
@@ -617,7 +580,6 @@ describe("custom reports", () => {
       yield* tx({ date: "2026-02-04", amount: 2000, category: present(food).id });
       yield* tx({ date: "2026-02-05", amount: 5000, category: present(bills).id });
       yield* tx({ date: "2026-02-06", amount: 90_000, category: present(income).id });
-
       const totals = Effect.fnUntraced(function* totals(
         balanceType: NonNullable<BookInput<"run_custom_report">["balanceType"]>,
         sortBy: BookInput<"run_custom_report">["sortBy"] = "desc",
@@ -627,7 +589,6 @@ describe("custom reports", () => {
           g.totalTotals,
         ]);
       });
-
       expect(yield* totals("Payment")).toEqual([["Food", -10_000]]);
       expect(yield* totals("Deposit")).toEqual([
         ["Income", 90_000],
@@ -655,11 +616,9 @@ describe("custom reports", () => {
       yield* s.call("update_category", { book, id: present(bills).id, hidden: true });
       yield* tx({ date: "2026-02-03", amount: -100, category: present(food).id });
       yield* tx({ date: "2026-02-03", amount: -200, category: present(bills).id });
-
       const names = Effect.fnUntraced(function* names(showHiddenCategories: boolean) {
         return (yield* custom(book, { showHiddenCategories })).groups.map((g) => g.name);
       });
-
       expect(yield* names(true)).toEqual(["Bills", "Food"]);
       expect(yield* names(false)).toEqual(["Food"]);
     }),
@@ -692,7 +651,6 @@ describe("custom reports", () => {
       yield* tx({ date: "2026-03-01", amount: -25, category: present(food).id });
       yield* tx({ date: "2026-04-10", amount: -10, category: present(food).id });
       yield* tx({ date: "2026-09-30", amount: -5, category: present(food).id });
-
       const quarterly = yield* custom(book, {
         startDate: "2026-01-01",
         endDate: "2026-09-30",
@@ -708,7 +666,6 @@ describe("custom reports", () => {
         ["2026-07", -5, "2026-09-30"],
       ]);
       expect(quarterly.totalDebts).toBe(-90);
-
       const weekly = yield* custom(book, {
         startDate: "2026-02-22",
         endDate: "2026-03-14",
@@ -790,7 +747,6 @@ describe("custom reports", () => {
         groupBy: "Tag",
         balanceType: "Budgeted",
       });
-
       expect(error.message).toBe("Budgeted reports cannot be split by tags.");
     }),
   );
@@ -842,14 +798,12 @@ describe("custom reports", () => {
         category: present(bills).id,
       });
       yield* tx({ date: "2026-03-04", amount: -1000, payee: "Grocer", category: present(food).id });
-
       const total = Effect.fnUntraced(function* total(
         conditions: readonly RuleCondition[],
         conditionsOp: "and" | "or" = "and",
       ) {
         return (yield* custom(book, { conditions, conditionsOp })).totalDebts;
       });
-
       expect(yield* total([{ field: "payee", op: "contains", value: "groc" }])).toBe(-2200);
       expect(yield* total([{ field: "notes", op: "hasTags", value: "#weekly" }])).toBe(-1200);
       expect(yield* total([{ field: "notes", op: "contains", value: "SHOP" }])).toBe(-1200);
@@ -881,7 +835,6 @@ describe("custom reports", () => {
     Effect.gen(function* savesRunsRenamesAndDeletesReport() {
       const { book, food, tx } = yield* setup();
       yield* tx({ date: "2026-02-03", amount: -1200, category: present(food).id });
-
       const saved = yield* s.call("create_custom_report", {
         book,
         name: "Food",
@@ -890,7 +843,6 @@ describe("custom reports", () => {
         endDate: "2026-02-28",
         groupBy: "Payee",
       });
-
       expect(saved).toMatchObject({ name: "Food", groupBy: "Payee", balanceType: "Payment" });
       expect((yield* s.fails("create_custom_report", { book, name: "Food" })).message).toBe(
         "There is already a report named Food",
@@ -906,20 +858,17 @@ describe("custom reports", () => {
       const run = yield* s.call("run_custom_report", { book, id: saved.id, groupBy: "Category" });
       expect(run.groups.map((g) => g.name)).toEqual(["Food"]);
       yield* s.call("create_custom_report", { book, name: "another" });
-
       const renamed = yield* s.call("update_custom_report", {
         book,
         id: saved.id,
         name: "Groceries",
       });
-
       expect(renamed).toMatchObject({ name: "Groceries", groupBy: "Payee" });
       expect((yield* s.call("list_custom_reports", { book })).map((r) => r.name)).toEqual([
         "another",
         "Groceries",
       ]);
       const [page] = yield* s.call("list_dashboard_pages", { book });
-
       const widget = yield* s.call("add_widget", {
         book,
         pageId: present(page).id,
@@ -944,11 +893,9 @@ describe("crossover", () => {
   it.effect("projects the balance until its withdrawals cover the expenses", () =>
     Effect.gen(function* projectsTheBalanceUntilItsWithdrawals() {
       const { book, food, brokerage, tx } = yield* setup();
-
       for (const month of ["01", "02", "03"]) {
         yield* tx({ date: `2026-${month}-10`, amount: -10_000, category: present(food).id });
       }
-
       const report = yield* s.call("crossover_report", {
         book,
         start: "2026-01",
@@ -998,7 +945,6 @@ describe("formula", () => {
           timeFrame: { start: "2026-02", end: "2026-02", mode: "static" },
         },
       } satisfies BookInput<"evaluate_formula">["queries"];
-
       const run = (formula: string) => s.call("evaluate_formula", { book, formula, queries });
       expect(yield* run('=QUERY("food")')).toEqual({ result: -20, error: null });
       expect((yield* run('=QUERY_COUNT("food")')).result).toBe(2);
@@ -1035,32 +981,25 @@ describe("dashboard", () => {
         width: 6,
       });
       expect((yield* s.call("list_dashboard_pages", { book })).length).toBe(1);
-
       const second = yield* s.call("create_dashboard_page", { book, name: "Trends" });
-
       const first = yield* s.call("add_widget", {
         book,
         pageId: second.id,
         type: "net-worth-card",
       });
-
       expect(first).toMatchObject({ x: 0, y: 0, width: 4, height: 2, availability: "available" });
-
       const next = yield* s.call("add_widget", {
         book,
         pageId: second.id,
         type: "cash-flow-card",
         width: 6,
       });
-
       expect(next).toMatchObject({ x: 4, y: 0 });
-
       const wrapped = yield* s.call("add_widget", {
         book,
         pageId: second.id,
         type: "spending-card",
       });
-
       expect(wrapped).toMatchObject({ x: 0, y: 2 });
       const tall = yield* s.call("create_dashboard_page", { book, name: "Tall" });
       yield* s.call("add_widget", {
@@ -1076,14 +1015,12 @@ describe("dashboard", () => {
         "a wrapped widget starts below the tallest widget, not the last",
       ).toMatchObject({ x: 0, y: 3 });
       yield* s.call("delete_dashboard_page", { book, id: tall.id });
-
       const moved = yield* s.call("update_widget", {
         book,
         id: wrapped.id,
         x: 8,
         config: { ...present(wrapped.config), title: "Spent" },
       });
-
       expect(moved).toMatchObject({ x: 8, y: 2, config: { title: "Spent" } });
       yield* s.call("update_widgets", {
         book,
@@ -1105,7 +1042,6 @@ describe("dashboard", () => {
         reportId: moved.reportId,
         config: moved.config,
       });
-
       yield* s.call("rename_dashboard_page", { book, id: second.id, name: "Later" });
       const reset = yield* s.call("reset_dashboard_page", { book, id: second.id });
       expect(reset).toMatchObject({ name: "Later" });
@@ -1122,7 +1058,6 @@ describe("tags", () => {
     Effect.gen(function* renamesATagAndRewritesIt() {
       const { book, tx } = yield* setup();
       const tag = yield* s.call("create_tag", { book, tag: "Reimbursable" });
-
       const matching = yield* tx({
         date: "2026-01-01",
         amount: -1000,
@@ -1140,15 +1075,12 @@ describe("tags", () => {
         amount: -1000,
         notes: "##Reimbursable #reimbursable #Reimbursable#Work",
       });
-
       expect(present((yield* s.call("list_tags", { book }))[0]).count).toBe(2);
       yield* s.call("update_tag", { book, id: tag.id, tag: "  ToBeReimbursed  " });
       expect((yield* s.call("list_tags", { book })).map((t) => t.tag)).toEqual(["ToBeReimbursed"]);
-
       const notes = Effect.fnUntraced(function* notes(id: string) {
         return (yield* s.call("get_transaction", { book, id })).notes;
       });
-
       expect(yield* notes(matching.id)).toBe("Lunch #ToBeReimbursed");
       expect(yield* notes(partial.id)).toBe("Dinner #ReimbursableLater");
       expect(yield* notes(odd.id)).toBe("##Reimbursable #reimbursable #ToBeReimbursed#Work");

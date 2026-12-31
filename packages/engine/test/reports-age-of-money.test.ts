@@ -18,14 +18,12 @@ const ages = (values: number[]) =>
 
 describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of money functions, and its transfer and off-budget scenarios through `age_of_money_report`. Actual's tests run on 2017-01-01; here that day is passed as `today`.", () => {
   const today = "2017-01-01";
-
   describe("calculateAgeOfMoney", () => {
     it("calculates age correctly with simple FIFO matching", () => {
       const result = calculateAgeOfMoney(
         [{ date: "2024-01-01", amount: 1000 }],
         [{ date: "2024-01-15", amount: -500 }],
       );
-
       expect(result.ages).toEqual([{ date: "2024-01-15", age: 14 }]);
       expect(result.insufficientData).toBe(false);
     });
@@ -38,7 +36,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         ],
         [{ date: "2024-02-01", amount: -400 }],
       );
-
       expect(result.ages.map((each) => each.age)).toEqual([31]);
     });
 
@@ -50,7 +47,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         ],
         [{ date: "2024-02-01", amount: -400 }],
       );
-
       expect(result.ages.map((each) => each.age)).toEqual([17]);
     });
 
@@ -63,7 +59,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
           { date: "2024-01-30", amount: -300 },
         ],
       );
-
       expect(result.ages.map((each) => each.age)).toEqual([9, 19, 29]);
       expect(result.insufficientData).toBe(false);
     });
@@ -73,7 +68,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         [{ date: "2024-01-01", amount: 100 }],
         [{ date: "2024-01-15", amount: -500 }],
       );
-
       expect(result.insufficientData).toBe(true);
     });
 
@@ -93,7 +87,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         [{ date: "2024-01-15", amount: 1000 }],
         [{ date: "2024-01-15", amount: -500 }],
       );
-
       expect(present(result.ages[0]).age).toBe(0);
     });
 
@@ -139,7 +132,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
     it("returns null for no ages", () => {
       expect(calculateAverageAge([])).toBeNull();
     });
-
     it("averages all, or the last N, rounded", () => {
       expect(calculateAverageAge(ages([10, 20, 30]), 10)).toBe(20);
       expect(calculateAverageAge(ages([5, 10, 15, 20, 25]), 3)).toBe(20);
@@ -176,7 +168,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         { id: "4", date: "2024-01-15", amount: 500 },
         { id: "5", date: "2024-01-20", amount: -1200 },
       ];
-
       const { income, expenses } = classifyFlows(flows);
       expect(income.map((flow) => flow.id)).toEqual(["1", "3", "4"]);
       expect(expenses.map((flow) => flow.id)).toEqual(["2", "5"]);
@@ -188,7 +179,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         { date: "2024-01-05", amount: 50 },
         { date: "2024-01-15", amount: -200 },
       ]);
-
       expect(calculateAgeOfMoney(income, expenses).ages).toEqual([{ date: "2024-01-15", age: 14 }]);
     });
   });
@@ -225,7 +215,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         "daily",
         today,
       );
-
       expect(data).toHaveLength(18);
       expect(present(data.at(-1)).date).toBe("2017-01-01");
     });
@@ -241,7 +230,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         "weekly",
         today,
       );
-
       expect(data.map((point) => point.date)).toEqual(["2016-12-12", "2016-12-19", "2016-12-26"]);
     });
 
@@ -275,24 +263,18 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
     const setup = Effect.fnUntraced(function* setup() {
       const book = (yield* s.call("create_book", { name: "Age" })).id;
       const groups = yield* s.call("list_categories", { book });
-
       const category = (name: string) =>
         present(groups.flatMap((g) => g.categories).find((c) => c.name === name)).id;
-
       const checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
       const savings = (yield* s.call("create_account", { book, name: "Savings" })).id;
-
       const card = (yield* s.call("create_account", { book, name: "Visa", type: "liability" })).id;
-
       const brokerage = (yield* s.call("create_account", {
         book,
         name: "Brokerage",
         onBudget: false,
       })).id;
-
       const tx = (input: Overrides<"create_transaction", "account">) =>
         s.call("create_transaction", { book, account: checking, ...input });
-
       return {
         book,
         checking,
@@ -312,7 +294,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         yield* tx({ date: "2024-01-10", amount: -300, category: food });
         yield* tx({ date: "2024-01-20", amount: -300, category: food });
         yield* tx({ date: "2024-02-05", amount: -300, category: food });
-
         const report = yield* s.call("age_of_money_report", {
           book,
           start: "2024-01",
@@ -354,18 +335,14 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
           yield* tx({ date: "2024-01-01", amount: 2000, category: income });
           yield* tx({ date: "2024-01-20", amount: -500, transferAccount: brokerage });
           yield* tx({ date: "2024-02-01", amount: -300, category: food });
-
           const spent = yield* s.call("age_of_money_report", {
             book,
             start: "2024-01",
             end: "2024-02",
           });
-
           expect(spent.currentAge).toBe(25);
-
           yield* tx({ date: "2024-02-10", amount: 2000, transferAccount: brokerage });
           yield* tx({ date: "2024-03-10", amount: -2500, category: food });
-
           const back = yield* s.call("age_of_money_report", {
             book,
             start: "2024-03",
@@ -387,15 +364,12 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
           const { book, tx, income, card, savings, checking } = yield* setup();
           yield* tx({ date: "2024-01-01", amount: 1000, category: income });
           yield* tx({ date: "2024-01-11", amount: -400, transferAccount: card });
-
           const all = yield* s.call("age_of_money_report", {
             book,
             start: "2024-01",
             end: "2024-01",
           });
-
           expect(all.currentAge).toBeNull();
-
           const cash = yield* s.call("age_of_money_report", {
             book,
             start: "2024-01",
@@ -414,22 +388,17 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
             end: "2024-01",
             conditions: [{ field: "account", op: "isNot", value: card }],
           });
-
           expect(notCard.currentAge).toBe(10);
-
           yield* tx({ date: "2024-01-21", amount: -100, transferAccount: savings });
-
           const both = yield* s.call("age_of_money_report", {
             book,
             start: "2024-01",
             end: "2024-01",
             conditions: [{ field: "account", op: "oneOf", value: [checking, savings] }],
           });
-
           expect(both.points, "Within the filtered accounts a transfer still nets out.").toEqual([
             { date: "2024-01", ageOfMoney: 10 },
           ]);
-
           const matches = yield* s.call("age_of_money_report", {
             book,
             start: "2024-01",
@@ -447,7 +416,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
     it.effect("counts opening balances as income and flags outflows no income covers", () =>
       Effect.gen(function* countsOpeningBalancesAsIncomeAnd() {
         const book = (yield* s.call("create_book", { name: "Open" })).id;
-
         const checking = yield* s.call("create_account", {
           book,
           name: "Checking",
@@ -467,7 +435,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
           start: "2024-01",
           end: "2024-01",
         });
-
         expect(report).toMatchObject({ currentAge: 30, insufficientData: true });
       }),
     );
@@ -478,7 +445,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
         yield* tx({ date: "2024-01-01", amount: 1000, category: income });
         yield* tx({ date: "2024-01-10", amount: -100, category: food });
         yield* tx({ date: "2024-01-24", amount: -100, category: food });
-
         const weekly = yield* s.call("age_of_money_report", {
           book,
           start: "2024-01",
@@ -499,7 +465,6 @@ describe("Actual's `age-of-money-spreadsheet.test.ts` on the engine's age of mon
           end: "2024-01",
           granularity: "daily",
         });
-
         expect(daily.points[0]).toEqual({ date: "2024-01-10", ageOfMoney: 9 });
         expect(daily.points.at(-1)).toEqual({ date: "2024-01-31", ageOfMoney: 16 });
       }),

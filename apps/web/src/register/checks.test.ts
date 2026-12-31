@@ -62,12 +62,9 @@ describe("narrowing to a check", () => {
     month: "2026-10",
     check: undefined,
   };
-
   const cleared = NarrowingSchema.ByStatus({ status: "cleared" });
-
   it("replaces a wider status, and a second click takes it off, leaving the rest", () => {
     const on = toggleNarrowing(filter, cleared);
-
     assert.isFalse(isNarrowed(filter, cleared));
     assert.deepStrictEqual(on.filters, { payees: ["p"], status: ["cleared"] });
     assert.deepStrictEqual(toggleNarrowing(on, cleared), { ...filter, filters: { payees: ["p"] } });
@@ -76,7 +73,6 @@ describe("narrowing to a check", () => {
   it("switches from one check to another", () => {
     const stale = toggleNarrowing(filter, NarrowingSchema.ByCheck({ check: "stale" }));
     const next = toggleNarrowing(stale, NarrowingSchema.ByCheck({ check: "uncategorized" }));
-
     assert.strictEqual(stale.check, "stale");
     assert.strictEqual(next.check, "uncategorized");
     assert.isUndefined(

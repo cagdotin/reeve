@@ -9,7 +9,6 @@ const named = (rule: RuleEntries, field: "category" | "category_group"): Readonl
       if (!("field" in entry) || entry.field !== field || !("value" in entry)) {
         return [];
       }
-
       return [entry.value].flat();
     }),
   );
@@ -23,7 +22,6 @@ export const groupRuleCount = (
 ): number =>
   rules.filter((rule) => {
     const categories = named(rule, "category");
-
     return (
       named(rule, "category_group").has(group.id) ||
       group.categories.some(({ id }) => categories.has(id))
@@ -34,6 +32,5 @@ export const rulesLine = (count: number): string => {
   if (count === 0) {
     return "No rules";
   }
-
   return count === 1 ? "1 rule" : `${count} rules`;
 };

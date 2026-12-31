@@ -74,7 +74,6 @@ export const Sidebar = Html.component({
     const { collapsed, layered, route } = h.props;
     const here = destinationOf(pathOf(route));
     const active = PAGES.findIndex(({ id }) => id === here?.id);
-
     if (layered) {
       return h.aside
         .key("layer")

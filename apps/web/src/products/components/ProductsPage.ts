@@ -55,7 +55,6 @@ import { UnassignedLines } from "./UnassignedLines.ts";
 
 const Actions = ProductsPageDefinition.fragment((h) => {
   const disabled = !isLoaded(h.queries.overview);
-
   return h.div.class("contents").children(
     h.a
       .class(buttonClass({ variant: "ghost" }))
@@ -92,7 +91,6 @@ const Selection = ProductsPageDefinition.fragment((h, { model, table }: Shown) =
   const products = selected.map(refOf);
   const toArchive = archiveTargets(selected, true).map(({ id }) => id);
   const toRestore = archiveTargets(selected, false).map(({ id }) => id);
-
   return products.length === 0
     ? null
     : h.div
@@ -145,7 +143,6 @@ const emptyText = (narrowed: boolean, products: number) => {
   if (narrowed) {
     return "No product matches.";
   }
-
   return products === 0
     ? "Products are the things receipts name. Assign one to a receipt line to start its price history."
     : "No product was bought in this range.";
@@ -160,7 +157,6 @@ const Table = ProductsPageDefinition.fragment((h, shown: Shown) => {
   const chosen = new Set(model.chosen);
   const narrowed = query.trim() !== "" || facetCount(filters) > 0 || moved;
   const earlier = narrowed || months === null ? 0 : boughtEarlier(products);
-
   return h.div.class("contents").children(
     FilterBar(h, {
       testId: "product-filters",
@@ -196,7 +192,6 @@ const Table = ProductsPageDefinition.fragment((h, shown: Shown) => {
     }),
     table.rows.map((entry) => {
       const { id, itemCategoryId } = entry.row;
-
       return ProductRow(h, {
         book: h.reads.book,
         entry,
@@ -245,7 +240,6 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
   update: ($, message) => {
     const tab = $.props.route.search.tab ?? null;
     const failed = Command.match(reported(ProductsPageMessage.FailedWrite));
-
     return ProductsPageMessage.match(message, {
       Requested: ({ request }) => $.evolve({ request }),
       ClosedRequest: () => $.evolve({ request: null }),
@@ -264,25 +258,21 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
       },
       ClickedCheck: ({ named }) => {
         const active = tab === "unassigned" && $.model.namedOnly === named;
-
         return $.evolve({ namedOnly: !active && named }).run(
           viewRoute(active ? null : "unassigned"),
         );
       },
       PickedCheckFilters: ({ filters }) => {
         const active = tab !== "unassigned" && sameFilters($.model.filters, filters);
-
         return $.evolve({ query: "", filters: () => (active ? {} : filters) }).run(viewRoute(null));
       },
       ClearedNamed: () => $.evolve({ namedOnly: false }),
       ClickedProduct: ({ name }) => {
         const next = $.evolve({ query: $.model.query === name ? "" : name });
-
         return tab === null ? next : next.run(viewRoute(null));
       },
       PickedFilters: ({ filters }) => {
         const next = $.evolve({ filters: () => filters });
-
         return tab === null ? next : next.run(viewRoute(null));
       },
       ChangedFilters: ({ filters }) => $.evolve({ filters: () => filters }),
@@ -317,7 +307,6 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
     const { request } = model;
     const categories = AsyncResult.getOrElse(h.queries.categories, () => []);
     const { tab } = h.props.route.search;
-
     return Page(h, {
       title: "Products",
       actions: Actions(h),

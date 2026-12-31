@@ -40,7 +40,6 @@ describe("the Rules page", () => {
   it.effect("starts on the payee the address names", () =>
     Effect.gen(function* starts() {
       const story = yield* page;
-
       assert.deepStrictEqual(story.model.filters, { payee: ["grocer"] });
     }),
   );
@@ -48,7 +47,6 @@ describe("the Rules page", () => {
   it.effect("a payee worth a rule opens its rule in the pane, and closes the list", () =>
     Effect.gen(function* picks() {
       const story = yield* page;
-
       story
         .send(RulesPageMessage.ChangedListing({ listing: "all" }))
         .send(RulesPageMessage.PickedPayee({ payee: "cafe", category: "food" }))
@@ -63,7 +61,6 @@ describe("the Rules page", () => {
   it.effect("forgets the selection once it is deleted, and says how many went", () =>
     Effect.gen(function* deletes() {
       const story = yield* page;
-
       story
         .send(RulesPageMessage.ToggledAll({ ids: ["a", "b"] }))
         .send(RulesPageMessage.RequestedDelete({ rules: overview.rules }));

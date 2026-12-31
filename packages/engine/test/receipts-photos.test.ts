@@ -47,7 +47,6 @@ describe("receipt photos", () => {
         exists: true,
       });
       expect(Buffer.from(yield* s.files.readFile(photo.path))).toEqual(JPEG);
-
       const second = yield* s.call("attach_receipt_photo", {
         book,
         receipt,
@@ -101,7 +100,6 @@ describe("receipt photos", () => {
         content: JPEG.toString("base64"),
         fileName: "a.jpg",
       });
-
       yield* s.call("delete_receipt_photo", { book, id: photo.id });
       expect(yield* s.files.exists(photo.path)).toBe(false);
       expect(yield* s.call("list_receipt_photos", { book, receipt })).toEqual([]);
@@ -120,7 +118,6 @@ describe("receipt photos", () => {
         content: JPEG.toString("base64"),
         fileName: "a.jpg",
       });
-
       yield* s.call("delete_receipt", { book, id: receipt });
       expect(yield* s.files.exists(receiptFolder())).toBe(false);
       yield* s.call("undo", { book });
@@ -140,14 +137,11 @@ describe("receipt photos", () => {
       yield* s.call("delete_receipt", { book, id: receipt });
       const trash = s.path.join(s.home, "receipts", book, ".trash");
       expect(yield* s.files.readDirectory(trash)).toEqual([receipt]);
-
       for (let n = 0; n < 100; n += 1) {
         yield* s.call("set_note", { book, id: "budget-2026-01", note: `note ${n}` });
       }
-
       const other = (yield* s.call("create_receipt", { book, date: "2026-10-11", total: 1 }))
         .receipt.id;
-
       yield* s.call("delete_receipt", { book, id: other });
       expect(
         yield* s.files.exists(s.path.join(trash, receipt)),
@@ -178,7 +172,6 @@ describe("receipt photos", () => {
         content: JPEG.toString("base64"),
         fileName: "a.jpg",
       });
-
       const path = s.path.join(folder, "backup.sqlite");
       const exported = yield* s.call("export_book", { book, path });
       expect(exported.photos).toBe(`${path}.receipts`);

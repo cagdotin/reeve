@@ -120,7 +120,6 @@ const hint = <M>(h: Html.H<M>, item: MenuEntry) =>
 const row = <M>(h: Html.H<M>, menu: MenuParts, item: MenuAction) => {
   if (item.kind === "radio" || item.kind === "check") {
     const element = h.div.class(CHECKED).attr("data-slot", `menu-${item.kind}-item`);
-
     const content = [
       h.span.class("col-start-1 -ms-0.5").children(item.checked === true ? Tick(h) : null),
       h.span

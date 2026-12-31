@@ -30,7 +30,6 @@ const storage = (message: string) => (cause: unknown) => new StorageError({ mess
 
 const advance = (book: Book): boolean => {
   const result = inTransaction(book.client, () => advanceSchedules(book));
-
   return result.posted.length + result.advanced.length + result.completed.length > 0;
 };
 
@@ -89,32 +88,26 @@ export class Books extends Context.Service<
             for (const book of open.values()) {
               book.client.close();
             }
-
             open.clear();
           }),
         );
 
         const handle = (id: string): Book => {
           const known = open.get(id);
-
           if (known !== undefined) {
             return known;
           }
-
           const file = bookFile(home, id);
           const existed = existsSync(file);
           const { db, client } = openDatabase(file);
           const book = { id, file, db, client };
-
           try {
             initializeDashboards(book);
           } catch (error) {
             client.close();
             throw error;
           }
-
           open.set(id, book);
-
           if (existed) {
             try {
               advance(book);
@@ -122,7 +115,6 @@ export class Books extends Context.Service<
               runHere(Effect.logError(`reeve: could not run the schedules of ${id}`, error));
             }
           }
-
           return book;
         };
 
@@ -144,20 +136,16 @@ export class Books extends Context.Service<
 
         const createSync = (input: NewBook): BookValue => {
           const name = input.name.trim();
-
           if (name === "") {
             throw new InvalidRequest({ message: "A book needs a name" });
           }
-
           mkdirSync(booksDir(home), { recursive: true });
           const taken = new Set(bookIds(home));
           const base = slugify(name);
           let id = base;
-
           for (let n = 2; taken.has(id); n += 1) {
             id = `${base}-${n}`;
           }
-
           const book = handle(id);
           inTransaction(
             book.client,
@@ -167,18 +155,15 @@ export class Books extends Context.Service<
                 currency: input.currency ?? "USD",
                 budgetType: input.budgetType ?? "envelope",
               });
-
               if (input.empty !== true) {
                 createDefaultCategories(book);
               }
             },
             { record: false },
           );
-
           if (readHomeConfig(home).defaultBook === undefined) {
             writeHomeConfig(home, { defaultBook: id });
           }
-
           return describe(book);
         };
 
@@ -190,26 +175,19 @@ export class Books extends Context.Service<
               if (!existsSync(bookFile(home, id))) {
                 return yield* new BookNotFound({ book: id });
               }
-
               return id;
             }
-
             const configured = readHomeConfig(home).defaultBook;
-
             if (configured !== undefined && existsSync(bookFile(home, configured))) {
               return configured;
             }
-
             const [first] = bookIds(home);
-
             if (first !== undefined) {
               return first;
             }
-
             const created = yield* tryStorage("Could not create the first book", () =>
               createSync({ name: "My Budget" }),
             );
-
             return created.id;
           },
         );
@@ -232,7 +210,6 @@ export class Books extends Context.Service<
             Effect.flatMap(resolve(id), (resolved) =>
               tryStorage("Could not set the default book", () => {
                 writeHomeConfig(home, { ...readHomeConfig(home), defaultBook: resolved });
-
                 return info(handle(resolved));
               }),
             ),
@@ -244,7 +221,6 @@ export class Books extends Context.Service<
                 open.delete(resolved);
                 removeBookFiles(home, resolved);
                 const config = readHomeConfig(home);
-
                 if (config.defaultBook === resolved) {
                   writeHomeConfig(home, {});
                 }

@@ -29,7 +29,6 @@ const reportFailedPage = Effect.fn("E2E.reportFailedPage")(function* logPageSnap
   const snapshot = yield* Effect.promise(() =>
     page.locator("body").ariaSnapshot({ timeout: 2000 }).catch(String),
   );
-
   yield* Effect.logError(`The page at ${page.url()} when the test failed:\n${snapshot}`);
 });
 
@@ -40,7 +39,6 @@ const serveApp = Effect.fn("E2E.serveApp")(function* serveFreshApp(
 ) {
   const fs = yield* FileSystem.FileSystem;
   const home = yield* fs.makeTempDirectoryScoped({ prefix: "reeve-e2e-home-" });
-
   const server = yield* Effect.acquireRelease(
     Effect.promise(() => startServer({ home, port: 0, webDir: inject("webDir") })),
     (started) => Effect.promise(() => started.close()),
@@ -50,7 +48,6 @@ const serveApp = Effect.fn("E2E.serveApp")(function* serveFreshApp(
     Effect.promise(() => browser.newContext({ viewport: { width: 1440, height: 900 } })),
     (opened) => Effect.promise(() => opened.close()),
   );
-
   context.setDefaultTimeout(10_000);
   const page = yield* Effect.promise(() => context.newPage());
   const errors: string[] = [];
@@ -58,17 +55,14 @@ const serveApp = Effect.fn("E2E.serveApp")(function* serveFreshApp(
   yield* Effect.promise(() =>
     use({ url: server.url, run: createOperations(server.url).run, page }),
   );
-
   if (task.result?.state === "fail") {
     yield* reportFailedPage(page);
   }
-
   return yield* errors.length === 0 ? Effect.void : new UncaughtPageErrors({ errors });
 });
 
 const launchChromium = Effect.fn("E2E.launchChromium")(function* launchHeadless() {
   const executablePath = yield* browserPath();
-
   return yield* Effect.promise(() => chromium.launch({ executablePath, headless: true }));
 });
 
@@ -79,7 +73,6 @@ export const test = base.extend<{ browser: Browser; app: App }>({
       const browser = await Effect.runPromise(
         launchChromium().pipe(Effect.provide(NodeServices.layer)),
       );
-
       await use(browser);
       await browser.close();
     },
@@ -98,7 +91,6 @@ export const expectText = async (locator: Locator, text: string) => {
   await expect
     .poll(async () => {
       const text2 = await locator.innerText();
-
       return text2.trim();
     }, poll)
     .toBe(text);
@@ -123,22 +115,18 @@ export const expectEventually = async <T>(read: () => T | Promise<T>, value: T) 
 export const expectValues = async (locator: Locator, values: readonly string[]) => {
   const read = () =>
     locator.evaluateAll((inputs: HTMLInputElement[]) => inputs.map((input) => input.value));
-
   await expect.poll(read, poll).toEqual(values);
 };
 
 export const expectAccountBalance = async (page: Page, name: string, balance: string) => {
   await expectVisible(page.getByRole("button", { name: `Accounts shown: ${name}` }));
-
   const shown = async () => {
     const text = await page
       .getByRole("main")
       .innerText()
       .catch(() => "");
-
     return /\bBalance\s+(?<balance>-?[\d,.]+)/u.exec(text)?.groups?.balance;
   };
-
   await expect.poll(shown, poll).toBe(balance);
 };
 
