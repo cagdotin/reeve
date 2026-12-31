@@ -35,32 +35,34 @@ packages/ui/src/             the styled kit, one file per control, plus styles.c
 
 What already exists, so look before you build:
 
-| Need                                     | Use                                                                                                             |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| The open book and its settings           | `reads: { book: OpenBook }`                                                                                     |
-| Header, rows, sorting, row menu, filters | `#components/table`, `#components/Facets`, `#components/facet-values`                                           |
-| A toolbar that is not a `FilterBar`      | `TableToolbar`, `TableSearch`, `TableFilterActions`, `FilterChip` (`#components/table`)                         |
-| A phone's list of transactions           | `TransactionList` (`#register/components/transaction-list`)                                                     |
-| A transaction opened from a figure       | `RecordEditor` (`#register/components/RecordEditor`) with `InspectDeletion.layer`; a schedule: `ScheduleRecord` |
-| A pane's form                            | `PaneSection`, `PaneField`, `PaneFacts`, `Ident`, `PaneActions` (`#pane/form`)                                  |
-| Fetch from a bank, with its toasts       | the `FetchFromBank` command (`#accounts/services/FetchFromBank`)                                                |
-| A date range and its presets             | `#components/RangeChoice`, `#components/insights`                                                               |
-| "Needs attention" strips                 | `#components/attention`                                                                                         |
-| The account scope                        | `#accounts/scope` (`scopeAt`, `scopeInput`, `scopeSearch`, `rescoped`), `ScopeNote`                             |
-| A payee's rules inside a pane            | `#rules/components/PayeeRules`, `#rules/sentence`, `#rules/draft`                                               |
-| A transaction's rules inside a pane      | `#rules/components/TransactionRules`                                                                            |
-| The rule editor, on any page             | `#rules/components/RuleEditor`                                                                                  |
-| Accounts, categories and payees by name  | `recordQueries`, `recordsOf` (`#rules/record-queries`), `namesOf`, `choicesOf`                                  |
-| Rows a person adds and removes in a form | `#components/keyed-rows`                                                                                        |
-| Money, or an amount edited in a cell     | `Money` and `AmountInput` in `#books/components`                                                                |
-| Pick a category                          | `#categories/components/CategorySelect`                                                                         |
-| A note on a group, a month or an account | `#notes/components/NotesButton`                                                                                 |
-| The records behind a figure              | `FigureRecordsList` in `#figures/components/figure-records`; Budget's `BudgetPane`                              |
-| Month names                              | `monthLabel` and `monthDays` (`#components/months`)                                                             |
-| Go to an address                         | `AppRoute.X.href(…)` in a link, `goToRoute(route)` or `replaceWith(route)` in update                            |
-| A toast                                  | `Notify.make({ title, type })`, `notifyFailure(problem)`                                                        |
-| A shortcut                               | a name in `KEYS` (`#keys/keys`), bound with `onKey(name, message)`                                              |
-| A saved preference                       | a name in `PREFERENCE_KEYS`, `SavePreference`, `Preferences`                                                    |
+| Need                                       | Use                                                                                                             |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| The open book and its settings             | `reads: { book: OpenBook }`                                                                                     |
+| Header, rows, sorting, row menu, filters   | `#components/table`, `#components/Facets`, `#components/facet-values`                                           |
+| A toolbar that is not a `FilterBar`        | `TableToolbar`, `TableSearch`, `TableFilterActions`, `FilterChip` (`#components/table`)                         |
+| A phone's list of transactions             | `TransactionList` (`#register/components/transaction-list`)                                                     |
+| A transaction opened from a figure         | `RecordEditor` (`#register/components/RecordEditor`) with `InspectDeletion.layer`; a schedule: `ScheduleRecord` |
+| A pane's form                              | `PaneSection`, `PaneField`, `PaneFacts`, `Ident`, `PaneActions` (`#pane/form`)                                  |
+| Fetch from a bank, with its toasts         | the `FetchFromBank` command (`#accounts/services/FetchFromBank`)                                                |
+| A date range and its presets               | `#components/RangeChoice`, `#components/insights`                                                               |
+| Sort, search and filter the rows of a list | `#components/rows`: `sortRows`, `mentions`, `flags`, `among`, `named`, `facetGroups`, `passesFacets`            |
+| A dashboard card that asks one question    | `widget({ name, props, query, input, view })` in `dashboards/components/widget.ts`                              |
+| "Needs attention" strips                   | `#components/attention`                                                                                         |
+| The account scope                          | `#accounts/scope` (`scopeAt`, `scopeInput`, `scopeSearch`, `rescoped`), `ScopeNote`                             |
+| A payee's rules inside a pane              | `#rules/components/PayeeRules`, `#rules/sentence`, `#rules/draft`                                               |
+| A transaction's rules inside a pane        | `#rules/components/TransactionRules`                                                                            |
+| The rule editor, on any page               | `#rules/components/RuleEditor`                                                                                  |
+| Accounts, categories and payees by name    | `recordQueries`, `recordsOf` (`#rules/record-queries`), `namesOf`, `choicesOf`                                  |
+| Rows a person adds and removes in a form   | `#components/keyed-rows`                                                                                        |
+| Money, or an amount edited in a cell       | `Money` and `AmountInput` in `#books/components`                                                                |
+| Pick a category                            | `#categories/components/CategorySelect`                                                                         |
+| A note on a group, a month or an account   | `#notes/components/NotesButton`                                                                                 |
+| The records behind a figure                | `FigureRecordsList` in `#figures/components/figure-records`; Budget's `BudgetPane`                              |
+| Month names                                | `monthLabel` and `monthDays` (`#components/months`)                                                             |
+| Go to an address                           | `AppRoute.X.href(…)` in a link, `goToRoute(route)` or `replaceWith(route)` in update                            |
+| A toast                                    | `Notify.make({ title, type })`, `notifyFailure(problem)`                                                        |
+| A shortcut                                 | a name in `KEYS` (`#keys/keys`), bound with `onKey(name, message)`                                              |
+| A saved preference                         | a name in `PREFERENCE_KEYS`, `SavePreference`, `Preferences`                                                    |
 
 ## 2. A page
 
@@ -89,7 +91,7 @@ Wire it up:
 
 1. `props: Schema.Struct({ route: AppRoute.subset(["Payees"]) })`. What the address says is read from `props.route`, never copied into the Model.
 2. Export `XPage`. The app provides every operation. Only a page that needs a browser service or a composed read of its own exports `XPageNoDeps` and then `XPage = XPageNoDeps.pipe(Component.provide(layer))`.
-3. In `pages.ts`, give the route a `Component.lazy(name, loadPart(() => import(…), (module) => module.XPage))`.
+3. In `pages.ts`, give the route a `lazyPart("XPage", () => import(…))`.
 
 The frame uses `FrameSlots` (`SlotOutlet` and `InSlot`) to move a page's own elements into the bar. Only `Page`, `PageAlert`, `PaneFrame` and `SidebarLayer` fill a slot. A page never does.
 

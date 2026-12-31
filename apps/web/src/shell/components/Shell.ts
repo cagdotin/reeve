@@ -7,7 +7,7 @@ import { OpenBook } from "#books/components/OpenBook";
 import { Connection } from "#connection/components/Connection";
 import { pageAt } from "#pages";
 import { Pane, PaneMessage } from "#pane/components/Pane";
-import { loadPart } from "#load-part";
+import { lazyPart } from "#load-part";
 import { AppRoute } from "#routes";
 import { ArrivalSchema } from "../place.ts";
 import type { Arrival } from "../place.ts";
@@ -16,13 +16,7 @@ import { Overlays } from "./Overlays.ts";
 import { Trail, TrailMessage } from "./Trail.ts";
 import { VisitSchema } from "../trail.ts";
 
-const Launcher = Component.lazy(
-  "Launcher",
-  loadPart(
-    () => import("#launcher/components/Launcher"),
-    (module) => module.Launcher,
-  ),
-);
+const Launcher = lazyPart("Launcher", () => import("#launcher/components/Launcher"));
 
 const ShellMessage = UiSchema.TaggedEnum({
   Arrived: { visit: VisitSchema, leftPage: Schema.Boolean },

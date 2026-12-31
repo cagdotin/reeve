@@ -11,7 +11,7 @@ import { AccountMenu } from "#accounts/components/AccountMenu";
 import { scopeAt, scopeTitle, UNCATEGORIZED } from "#accounts/scope";
 import { UpdateTransaction } from "#api/operations";
 import { ExportTransactions } from "#accounts/services/ExportTransactions";
-import { loadPart } from "#load-part";
+import { lazyPart } from "#load-part";
 import { goToRoute, replaceWith } from "#navigation";
 import { NotesButton } from "#notes/components/NotesButton";
 import { Pane, PaneMessage } from "#pane/components/Pane";
@@ -36,13 +36,7 @@ import type { RegisterPageModel } from "./register-page.ts";
 import { context, paneContent, phoneList, table } from "./register-body.ts";
 import { RegisterKeys } from "./RegisterKeys.ts";
 
-const AttachReceipt = Component.lazy(
-  "AttachReceipt",
-  loadPart(
-    () => import("#receipts/components/AttachReceipt"),
-    (module) => module.AttachReceipt,
-  ),
-);
+const AttachReceipt = lazyPart("AttachReceipt", () => import("#receipts/components/AttachReceipt"));
 
 const handles = RegisterPageDefinition.update(($) => $.model);
 

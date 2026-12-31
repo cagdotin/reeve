@@ -1,238 +1,90 @@
 import { isPageEnabled } from "@reeve/contract/features";
 import { AsyncResult } from "effect/reactivity";
-import { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Spinner } from "@reeve/ui/spinner";
 import { NotFound } from "#components/NotFound";
 import { PageAlert } from "#shell/components/PageAlert";
 import { pathOf } from "#shell/place";
-import { loadPart } from "./load-part.ts";
+import { lazyPart } from "./load-part.ts";
 import { AppRoute } from "./routes.ts";
 import type { AppRouteValue } from "./routes.ts";
 
-const BudgetPage = Component.lazy(
-  "BudgetPage",
-  loadPart(
-    () => import("#budget/components/BudgetPage"),
-    (module) => module.BudgetPage,
-  ),
-);
+const BudgetPage = lazyPart("BudgetPage", () => import("#budget/components/BudgetPage"));
 
-const HomePage = Component.lazy(
-  "HomePage",
-  loadPart(
-    () => import("#dashboards/components/HomePage"),
-    (module) => module.HomePage,
-  ),
-);
+const HomePage = lazyPart("HomePage", () => import("#dashboards/components/HomePage"));
 
-const PayeesPage = Component.lazy(
-  "PayeesPage",
-  loadPart(
-    () => import("#payees/components/PayeesPage"),
-    (module) => module.PayeesPage,
-  ),
-);
+const PayeesPage = lazyPart("PayeesPage", () => import("#payees/components/PayeesPage"));
 
-const RegisterPage = Component.lazy(
-  "RegisterPage",
-  loadPart(
-    () => import("#register/components/RegisterPage"),
-    (module) => module.RegisterPage,
-  ),
-);
+const RegisterPage = lazyPart("RegisterPage", () => import("#register/components/RegisterPage"));
 
-const RulesPage = Component.lazy(
-  "RulesPage",
-  loadPart(
-    () => import("#rules/components/RulesPage"),
-    (module) => module.RulesPage,
-  ),
-);
+const RulesPage = lazyPart("RulesPage", () => import("#rules/components/RulesPage"));
 
-const SchedulesPage = Component.lazy(
+const SchedulesPage = lazyPart(
   "SchedulesPage",
-  loadPart(
-    () => import("#schedules/components/SchedulesPage"),
-    (module) => module.SchedulesPage,
-  ),
+  () => import("#schedules/components/SchedulesPage"),
 );
 
-const ReportsPage = Component.lazy(
-  "ReportsPage",
-  loadPart(
-    () => import("#reports/components/ReportsPage"),
-    (module) => module.ReportsPage,
-  ),
-);
+const ReportsPage = lazyPart("ReportsPage", () => import("#reports/components/ReportsPage"));
 
-const ItemSpendingPage = Component.lazy(
+const ItemSpendingPage = lazyPart(
   "ItemSpendingPage",
-  loadPart(
-    () => import("#items/components/ItemSpendingPage"),
-    (module) => module.ItemSpendingPage,
-  ),
+  () => import("#items/components/ItemSpendingPage"),
 );
 
-const ProductsPage = Component.lazy(
-  "ProductsPage",
-  loadPart(
-    () => import("#products/components/ProductsPage"),
-    (module) => module.ProductsPage,
-  ),
-);
+const ProductsPage = lazyPart("ProductsPage", () => import("#products/components/ProductsPage"));
 
-const ProductPage = Component.lazy(
-  "ProductPage",
-  loadPart(
-    () => import("#products/components/ProductPage"),
-    (module) => module.ProductPage,
-  ),
-);
+const ProductPage = lazyPart("ProductPage", () => import("#products/components/ProductPage"));
 
-const ReceiptsPage = Component.lazy(
-  "ReceiptsPage",
-  loadPart(
-    () => import("#receipts/components/ReceiptsPage"),
-    (module) => module.ReceiptsPage,
-  ),
-);
+const ReceiptsPage = lazyPart("ReceiptsPage", () => import("#receipts/components/ReceiptsPage"));
 
-const ReceiptPage = Component.lazy(
-  "ReceiptPage",
-  loadPart(
-    () => import("#receipts/components/ReceiptPage"),
-    (module) => module.ReceiptPage,
-  ),
-);
+const ReceiptPage = lazyPart("ReceiptPage", () => import("#receipts/components/ReceiptPage"));
 
-const SettingsPage = Component.lazy(
-  "SettingsPage",
-  loadPart(
-    () => import("#settings/components/SettingsPage"),
-    (module) => module.SettingsPage,
-  ),
-);
+const SettingsPage = lazyPart("SettingsPage", () => import("#settings/components/SettingsPage"));
 
-const DocsPage = Component.lazy(
-  "DocsPage",
-  loadPart(
-    () => import("#docs/components/DocsPage"),
-    (module) => module.DocsPage,
-  ),
-);
+const DocsPage = lazyPart("DocsPage", () => import("#docs/components/DocsPage"));
 
-const NetWorthPage = Component.lazy(
-  "NetWorthPage",
-  loadPart(
-    () => import("#reports/components/NetWorthPage"),
-    (module) => module.NetWorthPage,
-  ),
-);
+const NetWorthPage = lazyPart("NetWorthPage", () => import("#reports/components/NetWorthPage"));
 
-const AgeOfMoneyPage = Component.lazy(
+const AgeOfMoneyPage = lazyPart(
   "AgeOfMoneyPage",
-  loadPart(
-    () => import("#reports/components/AgeOfMoneyPage"),
-    (module) => module.AgeOfMoneyPage,
-  ),
+  () => import("#reports/components/AgeOfMoneyPage"),
 );
 
-const BalanceForecastPage = Component.lazy(
+const BalanceForecastPage = lazyPart(
   "BalanceForecastPage",
-  loadPart(
-    () => import("#reports/components/BalanceForecastPage"),
-    (module) => module.BalanceForecastPage,
-  ),
+  () => import("#reports/components/BalanceForecastPage"),
 );
 
-const BudgetAnalysisPage = Component.lazy(
+const BudgetAnalysisPage = lazyPart(
   "BudgetAnalysisPage",
-  loadPart(
-    () => import("#reports/components/BudgetAnalysisPage"),
-    (module) => module.BudgetAnalysisPage,
-  ),
+  () => import("#reports/components/BudgetAnalysisPage"),
 );
 
-const CalendarPage = Component.lazy(
-  "CalendarPage",
-  loadPart(
-    () => import("#reports/components/CalendarPage"),
-    (module) => module.CalendarPage,
-  ),
-);
+const CalendarPage = lazyPart("CalendarPage", () => import("#reports/components/CalendarPage"));
 
-const CashFlowPage = Component.lazy(
-  "CashFlowPage",
-  loadPart(
-    () => import("#reports/components/CashFlowPage"),
-    (module) => module.CashFlowPage,
-  ),
-);
+const CashFlowPage = lazyPart("CashFlowPage", () => import("#reports/components/CashFlowPage"));
 
-const CrossoverPage = Component.lazy(
-  "CrossoverPage",
-  loadPart(
-    () => import("#reports/components/CrossoverPage"),
-    (module) => module.CrossoverPage,
-  ),
-);
+const CrossoverPage = lazyPart("CrossoverPage", () => import("#reports/components/CrossoverPage"));
 
-const CustomReportPage = Component.lazy(
+const CustomReportPage = lazyPart(
   "CustomReportPage",
-  loadPart(
-    () => import("#reports/components/CustomReportPage"),
-    (module) => module.CustomReportPage,
-  ),
+  () => import("#reports/components/CustomReportPage"),
 );
 
-const FormulaPage = Component.lazy(
-  "FormulaPage",
-  loadPart(
-    () => import("#reports/components/FormulaPage"),
-    (module) => module.FormulaPage,
-  ),
-);
+const FormulaPage = lazyPart("FormulaPage", () => import("#reports/components/FormulaPage"));
 
-const MonteCarloPage = Component.lazy(
+const MonteCarloPage = lazyPart(
   "MonteCarloPage",
-  loadPart(
-    () => import("#reports/components/MonteCarloPage"),
-    (module) => module.MonteCarloPage,
-  ),
+  () => import("#reports/components/MonteCarloPage"),
 );
 
-const SankeyPage = Component.lazy(
-  "SankeyPage",
-  loadPart(
-    () => import("#reports/components/SankeyPage"),
-    (module) => module.SankeyPage,
-  ),
-);
+const SankeyPage = lazyPart("SankeyPage", () => import("#reports/components/SankeyPage"));
 
-const SpendingPage = Component.lazy(
-  "SpendingPage",
-  loadPart(
-    () => import("#reports/components/SpendingPage"),
-    (module) => module.SpendingPage,
-  ),
-);
+const SpendingPage = lazyPart("SpendingPage", () => import("#reports/components/SpendingPage"));
 
-const SummaryPage = Component.lazy(
-  "SummaryPage",
-  loadPart(
-    () => import("#reports/components/SummaryPage"),
-    (module) => module.SummaryPage,
-  ),
-);
+const SummaryPage = lazyPart("SummaryPage", () => import("#reports/components/SummaryPage"));
 
-const TagsPage = Component.lazy(
-  "TagsPage",
-  loadPart(
-    () => import("#reports/components/TagsPage"),
-    (module) => module.TagsPage,
-  ),
-);
+const TagsPage = lazyPart("TagsPage", () => import("#reports/components/TagsPage"));
 
 export const pageAt = <M>(h: Html.H<M>, shown: AppRouteValue) => {
   const fallback = (result: AsyncResult.AsyncResult<never, unknown>) =>
