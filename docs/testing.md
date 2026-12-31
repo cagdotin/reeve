@@ -5,12 +5,31 @@ What reeve's tests cover, how property testing works here, and what is left to d
 
 ## Suites today
 
-| Suite      | Where                              | Run with                                          | Size (2026-11-03)                         |
-| ---------- | ---------------------------------- | ------------------------------------------------- | ----------------------------------------- |
-| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 1,824 tests, 31 s with the property suite |
-| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 37 files, about 3 min                     |
-| Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s        |
-| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 3,280 mutants, 71.89%, 92 min             |
+Counted on 2026-12-31. The machine was shared, so read the times as sizes.
+
+| Suite      | Where                              | Run with                                          | Size                                       |
+| ---------- | ---------------------------------- | ------------------------------------------------- | ------------------------------------------ |
+| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 2,576 tests, 42 s, 136 s of CPU            |
+| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 254 tests, 20 of them skipped, about 3 min |
+| Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s         |
+| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 3,280 mutants, 71.89%, 92 min              |
+
+## Where a test goes
+
+Put a test at the cheapest level that can see the break it is for:
+
+- A plain function: `*.test.ts` beside it.
+- A component's states, forms, guards and the commands it sends: `*.story.test.ts` or `*.scene.test.ts`
+  beside it. They run in milliseconds. They have no layout, focus or scrolling.
+- A component's queries against HTTP: `*.play.test.ts`, with the servers in `apps/web/src/testing/`.
+- What an operation does to the book: the package's `test/`, through `call(name, input)`.
+- Layout, focus, scrolling, dragging, history, live updates, and one full journey per page: `packages/e2e`.
+
+In a browser test, wait for what shows that the data is there before asserting that something is absent.
+An absence also holds on a page that has not drawn yet. Run a test in both themes only where it looks at
+the theme: `page-looks.e2e.ts` reads every word on every page in light and dark, and looks for what is cut
+off. `expectNothingCutOff` and `expectWordsReadIn` in `packages/e2e/test/looks.ts` do the same for a state
+that no page opens in.
 
 ## Frozen purchases
 
