@@ -45,7 +45,7 @@ export const ShortcutsDialog = Html.component({
                     group.rows.map(({ key, label }) =>
                       h.li
                         .key(`${key}${label}`)
-                        .class("flex h-7 items-center justify-between gap-3 text-[13px]")
+                        .class("flex h-7 items-center justify-between gap-3 text-sm")
                         .children(label, Kbd(h, "uppercase").children(key)),
                     ),
                   ),

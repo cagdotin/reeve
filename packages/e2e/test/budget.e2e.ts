@@ -1,4 +1,5 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
+import { expect } from "vitest";
 import { addMonths, currentMonth, today } from "@reeve/contract/rules";
 import {
   expectEventually,
@@ -24,6 +25,55 @@ test("budgeting an amount to a category takes it from To Budget", async ({ app }
   await page.reload();
   await expectVisible(page.getByRole("button", { name: "To Budget 750.00" }));
   await expectValues(food, ["250.00"]);
+});
+
+test("switching to another window keeps a half-typed amount, and leaving the cell saves it once", async ({
+  app,
+}) => {
+  const { page, run } = app;
+  await run("create_account", { name: "Checking", balance: 100_000 });
+  const month = today().slice(0, 7);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") {
+      writes.push(request.postData() ?? "");
+    }
+  });
+  await page.goto(`${app.url}/budget`);
+  const food = page.getByRole("textbox", { name: `Food budgeted in ${month}` });
+  await food.click();
+  await food.pressSequentially("25");
+  await food.dispatchEvent("blur");
+  await food.dispatchEvent("focus");
+  await food.pressSequentially("0");
+  await expectValues(food, ["250"]);
+  await expectVisible(page.getByRole("button", { name: "To Budget 1,000.00" }));
+  await page.keyboard.press("Tab");
+  await expectVisible(page.getByRole("button", { name: "To Budget 750.00" }));
+  expect(writes, "one write, of the whole amount").toHaveLength(1);
+  expect(writes[0]).toContain("25000");
+});
+
+test("a cell nobody typed in never overwrites a change made from another window", async ({
+  app,
+}) => {
+  const { page, run } = app;
+  await run("create_account", { name: "Checking", balance: 100_000 });
+  const month = today().slice(0, 7);
+  const groups = await run("list_categories", {});
+  const food = present(
+    groups.flatMap(({ categories }) => categories).find(({ name }) => name === "Food"),
+  );
+  await page.goto(`${app.url}/budget`);
+  const cell = page.getByRole("textbox", { name: `Food budgeted in ${month}` });
+  await cell.click();
+  await cell.dispatchEvent("blur");
+  await run("set_budget", { month, category: food.id, amount: 6000 });
+  await expectVisible(page.getByRole("button", { name: "To Budget 940.00" }));
+  await cell.dispatchEvent("focus");
+  await page.keyboard.press("Tab");
+  await expectValues(cell, ["60.00"]);
+  await expectVisible(page.getByRole("button", { name: "To Budget 940.00" }));
 });
 
 test("a category's budget menu changes only that category", async ({ app }) => {

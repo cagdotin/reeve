@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChoiceSchema } from "@reeve/ui/choice";
+import { surfaceClass } from "@reeve/ui/surface";
 import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { TAB_HELP, TABS } from "../../monte-carlo/choices.ts";
 import { PlanEdit } from "../../monte-carlo/plan.ts";
@@ -59,7 +60,7 @@ export const PlanEditor = Html.component({
     };
 
     return h.section
-      .class("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 rounded-xl border p-4")
+      .class(surfaceClass("card", "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 p-4"))
       .children(
         h.div.class("no-scrollbar -m-1 overflow-x-auto p-1").children(
           OutlineToggles(h, {

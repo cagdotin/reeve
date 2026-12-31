@@ -1,4 +1,4 @@
-import { AccountScope, SavedReport } from "@reeve/contract/catalog";
+import { AccountScope, SavedReportDefinition } from "@reeve/contract/catalog";
 import { Match, Schema } from "effect";
 import { Html } from "effect/ui/html";
 import {
@@ -25,7 +25,7 @@ const FORMULA_SIZE = 28;
 export const ReportWidget = Html.component({
   name: "ReportWidget",
   props: Schema.Struct({
-    report: SavedReport,
+    definition: SavedReportDefinition,
     fontSize: Schema.optional(Schema.Finite),
     scope: Schema.optional(AccountScope),
     target: Schema.NullOr(TargetSchema),
@@ -36,9 +36,9 @@ export const ReportWidget = Html.component({
   init: () => null,
   update: ($) => $.model,
   view: (h) => {
-    const { fontSize, report, scope, target } = h.props;
+    const { definition, fontSize, scope, target } = h.props;
     const shown = { scope, target };
-    return Match.value(report.definition).pipe(
+    return Match.value(definition).pipe(
       Match.discriminatorsExhaustive("type")({
         "net-worth": ({ settings }) => NetWorthBody(h, { props: { settings, ...shown } }),
         "cash-flow": ({ settings }) => CashFlowBody(h, { props: { settings, ...shown } }),
@@ -55,8 +55,7 @@ export const ReportWidget = Html.component({
           BalanceForecastBody(h, { props: { settings, ...shown } }),
         formula: ({ settings }) =>
           FormulaBody(h, { props: { settings, ...shown, fontSize: fontSize ?? FORMULA_SIZE } }),
-        custom: ({ settings }) =>
-          CustomBody(h, { props: { settings, ...shown, report: report.id } }),
+        custom: ({ settings }) => CustomBody(h, { props: { settings, ...shown } }),
         "monte-carlo": ({ settings }) => MonteCarloBody(h, { props: { settings, ...shown } }),
       }),
     );

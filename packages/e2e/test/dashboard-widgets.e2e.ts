@@ -4,11 +4,13 @@ import type { Page } from "playwright-core";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
 import { expectNothingCutOff, expectWordsReadIn } from "./looks.ts";
-import { present, storageFailureBody } from "../src/steps.ts";
+import { storageFailureBody } from "../src/steps.ts";
 
 const placement = { version: 1, title: null, presentation: {} } as const;
 
 const inherit = { accounts: { mode: "inherit" } } as const;
+
+const titled = (title: string) => ({ ...placement, title, scope: inherit });
 
 const seedDashboard = async ({ page, run, url }: App) => {
   const checking = await run("create_account", { name: "Checking", balance: 250_000 });
@@ -23,7 +25,8 @@ const seedDashboard = async ({ page, run, url }: App) => {
   const summary = await run("add_widget", {
     pageId: dashboard.id,
     type: "summary-card",
-    report: { name: "All money", settings: { content: { type: "sum" } } },
+    settings: { content: { type: "sum" } },
+    config: titled("All money"),
   });
 
   const recent = await run("add_widget", {
@@ -51,7 +54,7 @@ for (const viewport of ["desktop", "phone"] as const) {
     await expectNothingCutOff(page);
     await expectWordsReadIn(page, "dark");
     await card(page, "Net Worth").getByRole("link", { name: "Net Worth", exact: true }).click();
-    await page.waitForURL(`${app.url}/reports/net-worth?report=${netWorth.reportId}`);
+    await page.waitForURL(`${app.url}/reports/net-worth?widget=${netWorth.id}`);
   });
 }
 
@@ -105,7 +108,7 @@ test("a failed refresh keeps the figures it had and says so", async ({ app }) =>
   await expectHidden(summary.getByText("Could not refresh. Showing earlier figures."));
 });
 
-test("empty and unsupported widgets say so and offer what they can", async ({ app }) => {
+test("an empty widget says so beside one that has figures", async ({ app }) => {
   const { page, run } = app;
   const dashboard = await run("create_dashboard_page", { name: "Empty" });
   await run("add_widget", {
@@ -114,49 +117,21 @@ test("empty and unsupported widgets say so and offer what they can", async ({ ap
     config: { ...placement, scope: inherit, settings: {} },
   });
 
-  const budgetedOnly = await run("add_widget", {
+  await run("add_widget", {
     pageId: dashboard.id,
     type: "net-worth-card",
-    report: { name: "Budget net worth" },
-  });
-
-  await run("update_saved_report", {
-    id: present(budgetedOnly.reportId),
-    scope: { accounts: { mode: "budgeted" } },
-  });
-
-  const scoped = await run("add_widget", {
-    pageId: dashboard.id,
-    type: "custom-report",
-    report: { name: "Budget spending" },
-    config: { ...placement, scope: { accounts: { mode: "fixed", value: { mode: "budgeted" } } } },
-  });
-
-  await run("update_saved_report", {
-    id: present(scoped.reportId),
-    settings: { balanceType: "Budgeted" },
+    config: titled("Budget net worth"),
   });
   await page.goto(`${app.url}/?dashboard=${dashboard.id}`);
   await expectVisible(card(page, "Latest transactions").getByText("No transactions yet."));
   await expectVisible(
     card(page, "Budget net worth").getByRole("link", { name: "Budget net worth" }),
   );
-  const unsupported = card(page, "Budget spending");
-  await expectVisible(unsupported.getByText("This widget cannot be shown in reeve yet."));
-  await expectHidden(unsupported.getByRole("link"));
-  await unsupported.getByRole("button", { name: "Remove widget" }).click();
-  await expectHidden(unsupported);
-  await expectEventually(async () => {
-    const dashboardPages = await run("list_dashboard_pages", {});
-    return dashboardPages
-      .find((each) => each.id === dashboard.id)
-      ?.widgets.some((widget) => widget.id === scoped.id);
-  }, false);
 });
 
 test("widget settings change one placement without remounting the others", async ({ app }) => {
-  const { page, run } = app;
-  const { summary } = await seedDashboard(app);
+  const { page } = app;
+  await seedDashboard(app);
   const recent = card(page, "Latest transactions");
   await expectVisible(recent.getByText("Starting Balance"));
   await recent.evaluate((element) => {
@@ -170,8 +145,52 @@ test("widget settings change one placement without remounting the others", async
   await dialog.getByRole("button", { name: "Save" }).click();
   await expectVisible(card(page, "Cash on hand").getByText("2,500.00"));
   await expectEventually(() => recent.getAttribute("data-mounted"), "before-edit");
+});
+
+test("a widget opens as its own report, and saving there changes only that widget", async ({
+  app,
+}) => {
+  const { page, run } = app;
+  await run("create_account", { name: "Checking", balance: 250_000 });
+  const dashboard = await run("create_dashboard_page", { name: "Pace" });
+  const saved = await run("create_saved_report", {
+    name: "Food pace",
+    definition: {
+      version: 1,
+      type: "spending",
+      settings: { isLive: true, mode: "single-month" },
+      scope: { accounts: { mode: "all" } },
+    },
+  });
+  const place = () =>
+    run("add_widget", { pageId: dashboard.id, type: "spending-card", reportId: saved.id });
+  const first = await place();
+  const second = await place();
+  await page.goto(`${app.url}/reports/spending?widget=${first.id}`);
+  await expectVisible(page.getByRole("heading", { level: 1, name: "Food pace" }));
+  await page.getByRole("button", { name: "Average", exact: true }).click();
+  await page.getByRole("button", { name: "Rename" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename widget" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("My pace");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save widget" }).click();
+  await page.waitForURL(`${app.url}/reports/spending?widget=${first.id}`);
+  const shown = async (id: string) => {
+    const pages = await run("list_dashboard_pages", {});
+    const found = pages.flatMap(({ widgets }) => widgets).find((each) => each.id === id);
+    return [found?.config?.title, found?.definition?.settings];
+  };
+  await expectEventually(() => shown(first.id), ["My pace", { isLive: true, mode: "average" }]);
+  await expectEventually(
+    () => shown(second.id),
+    ["Food pace", { isLive: true, mode: "single-month" }],
+  );
   await expectEventually(async () => {
-    const savedReport = await run("get_saved_report", { id: present(summary.reportId) });
-    return savedReport.name;
-  }, "All money");
+    const kept = await run("get_saved_report", { id: saved.id });
+    return "definition" in kept && kept.definition;
+  }, saved.definition);
+  await page.getByRole("link", { name: "Pace", exact: true }).click();
+  await page.waitForURL(`${app.url}/?dashboard=${dashboard.id}`);
+  await expectVisible(card(page, "My pace"));
+  await expectVisible(card(page, "Food pace"));
 });

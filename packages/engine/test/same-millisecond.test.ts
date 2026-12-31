@@ -64,7 +64,8 @@ describe("transactions written in the same millisecond", () => {
       yield* s.call("redo");
       expect(yield* notesOf()).toEqual(left);
       yield* s.call("undo");
-      const path = s.path.join(s.home, "backup.sqlite");
+      const folder = yield* s.files.makeTempDirectoryScoped({ prefix: "reeve-backup-" });
+      const path = s.path.join(folder, "backup.sqlite");
       yield* s.call("export_book", { path });
       const { id: restored } = yield* s.call("restore_book", { path, name: "Restored" });
       expect(yield* notesOf(restored)).toEqual(NEWEST_FIRST);

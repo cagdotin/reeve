@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import {
   Amount,
   Day,
+  EnteredDay,
   EntryFields,
   PostingInput,
   RegisterPage,
@@ -106,7 +107,7 @@ export const transactions = {
     readonly: false,
     input: Schema.Struct({
       book: BookField,
-      date: Day,
+      date: EnteredDay,
       payee: Schema.optionalKey(Schema.NullOr(Schema.String)),
       notes: Schema.optionalKey(Schema.NullOr(Schema.String)),
       postings: Schema.Array(PostingInput),
@@ -125,7 +126,7 @@ export const transactions = {
       account: Schema.optionalKey(Schema.String).annotate({
         description: "The account whose register is edited",
       }),
-      date: Schema.optionalKey(Day),
+      date: Schema.optionalKey(EnteredDay),
       payee: EntryFields.payee,
       notes: EntryFields.notes,
       amount: Schema.optionalKey(Amount),
@@ -154,7 +155,7 @@ export const transactions = {
         description:
           "The account each id is seen from, for a selection across accounts; account covers the rest",
       }),
-      date: Schema.optionalKey(Day),
+      date: Schema.optionalKey(EnteredDay),
       payee: EntryFields.payee,
       notes: EntryFields.notes,
       category: EntryFields.category,

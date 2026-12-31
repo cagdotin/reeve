@@ -5,9 +5,6 @@ import type { Operation } from "./catalog.ts";
 import { BookChange, wireErrorsOf } from "./domain.ts";
 import { Validation } from "./validation.ts";
 import type { WireError } from "./domain.ts";
-import packageJson from "../package.json" with { type: "json" };
-
-export const VERSION: string = packageJson.version;
 
 type PathParamNames<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`
   ? Name | PathParamNames<`/${Rest}`>
@@ -157,7 +154,13 @@ export type Capabilities = typeof CapabilitiesSchema.Type;
 export { CapabilitiesSchema as Capabilities };
 
 const HealthSchema = Schema.Struct({
-  version: Schema.String,
+  version: Schema.String.annotate({
+    description: "The build of the server, to show and to diagnose with.",
+  }),
+  contract: Schema.String.annotate({
+    description:
+      "What the server and a client send each other. A client with another contract does not use the server.",
+  }),
   capabilities: CapabilitiesSchema,
 });
 

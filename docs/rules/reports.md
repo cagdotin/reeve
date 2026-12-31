@@ -1,52 +1,67 @@
 # Reports
 
 Home holds two tabs: Dashboards (named arrangements of widgets) and Reports (the report library
-and every report). A saved report is a named definition; a widget is a placement that shows one.
+and every report). A built-in report is a starting point with usual settings, a saved report is a
+starting point a person named, and a widget is a copy of either that lives on one dashboard.
 Report figures drill down to their exact transactions, and reports can follow an account scope.
 
 ## Home has two tabs, and a report keeps them
 
 Home's tabs are Dashboards (`/`, `/?dashboard=<id>`) and Reports (`/reports` and every
 `/reports/<type>` under it). Budget and Accounts are peers of Home; Reports is not a destination
-of its own. Individual reports keep the tabs: there is no back arrow or breadcrumb, the history
-buttons go back.
+of its own. Individual reports keep the tabs, followed by a link to All reports and the report's name.
+The link always leads to the list, or on a widget's report to the widget's dashboard, by its name;
+Back leads to wherever the report was opened from.
 
 - `/` is always the book's default dashboard, and `/?dashboard=<id>` any other, so a history entry
   keeps the dashboard it showed. An unknown id shows the default under an info alert.
 - Home, `h` and the Dashboards tab carry the last dashboard shown in the address. The Reports tab,
-  `r` and the launcher's Reports entry return to the last report address, filters included. Tabs
-  that return this way say `resumes` in `shell/nav.ts`; `shell/trail.ts` remembers the place
+  `r` and the launcher's Reports entry always open All reports: a tab that led to the last report
+  did nothing on that report. A tab that returns to its last place says `resumes` in `shell/nav.ts`; `shell/trail.ts` remembers the place
   per window and book, in memory, so a launch or reload starts on the default dashboard. It never
   becomes a persisted preference.
 - A report page goes through `ReportShell`, which is `Page` with the report's controls and the
-  report selector. A page under Reports that is not a `ReportShell` passes `ReportSelector` as its
+  link out. A page under Reports that is not a `ReportShell` passes `ReportName` as its
   `context`.
-- The bar's `context` slot holds the dashboard menu or the searchable report selector: All
-  reports, saved reports by name with their type, then the built-in reports in the library's
-  groups. Picking one opens its own address with no carried filters.
-- Built-in reports rename through a Rename action, since their name shows in the selector.
+- The bar's `context` slot holds the dashboard menu, or on a report the link and its name. A report
+  has no menu of the others: it hid the way out and repeated the list. The launcher jumps to one.
+- All reports lists the saved reports by name with their type, then the built-in reports in the
+  library's groups. Opening one carries no filters.
+- A saved report or a widget renames through a Rename action on its page.
 - A book with no accounts shows its default dashboard under a "Start with an account" alert.
 - Keep old addresses working: `/reports/library` redirects to `/reports`, `/reports?dashboard=`
   to that dashboard, and custom-report links still open. A direct link opens its report with
   nothing to go back to.
 
-Enforced by: `apps/web/src/shell/pages.test.ts` (`ReportShell` or `ReportSelector` on every
+Enforced by: `apps/web/src/shell/pages.test.ts` (`ReportShell` or `ReportName` on every
 page under Reports), `apps/web/src/shell/shell.test.ts`, `packages/e2e/test/home-navigation.e2e.ts`,
 `packages/e2e/test/dashboards.e2e.ts`
 
-## A dashboard places saved reports, it does not copy them
+## A widget owns what it shows
 
-A dashboard is a named arrangement of widget placements. A placement owns its layout, its
-presentation (title, font size, set in Widget settings) and an optional fixed account scope. It
-never holds a second, hidden report definition. Summary and work-list widgets (account balances,
-coming up, latest transactions) have local settings without being reports.
+A dashboard is a named arrangement of widgets. Each widget holds all of its own state: its size, its
+title and look (Widget settings), its report settings and its accounts. Nothing it shows is stored
+anywhere else, so one rule covers every way to make one: adding makes a separate copy.
 
-- Saved reports are linked: editing one updates every placement of it. The report page edits only
-  the definition. Duplicate report makes an independent definition and copies no placements.
-  Widget settings and Edit saved report are separate actions.
-- Before deleting a saved report in use, disclose its usage (`get_saved_report_usage`). Deleting
-  it removes the definition and its placements in one undo step. Removing a widget never deletes
-  its saved report.
+- Adding a built-in report starts from its usual settings and saves no report. Adding a saved report
+  copies its settings and accounts, and its name as the title. Copying a widget or duplicating a
+  dashboard copies each widget. No later change to the source, or to the copy, reaches the other.
+- A widget opens as its own report (`?widget=`). Save widget there writes its settings and, when it was
+  renamed, its title. Save as new report makes a saved report and leaves the widget alone.
+- A saved report exists only because a person named one. Adding, copying, resetting or removing a
+  widget never creates or deletes one. Deleting a saved report leaves the widgets made from it, and
+  the dialog says so.
+- `add_widget` and `add_page_widget` take `reportId` (copy that report) or `settings`, never both;
+  `update_widget` takes `settings`. Settings are checked when they are given, not when a title or a
+  size changes, so a widget naming an account that is gone can still be edited.
+- Account balances, coming up, latest transactions and the other local widgets have settings without
+  being reports.
+- Add widget opens the gallery, a dialog with a tab per question, opening on Your money. Each
+  widget is drawn as the dashboard draws it: the real component over the book's own data, in the
+  settings and size it is added with (`size` in `widget-specs.ts`), its name and a line on what it
+  does below. Saved reports, the last tab, holds every one the person named. A preview cannot be clicked
+  or focused, and reads nothing until it is near the screen.
+  Picking one adds it, closes the gallery and scrolls to it.
 - Each completed layout change saves, with undo. A phone arranges widgets with move controls, not
   drag.
 - Each book has a default dashboard. A new book starts with Today alone, an ordinary editable
@@ -54,35 +69,42 @@ coming up, latest transactions) have local settings without being reports.
 - `list_dashboard_pages` and the other list operations are pure reads. Initialization (Today, the
   default, converting old widget rows) runs once in one transaction behind the
   `homeInitializedVersion` setting, and clears the undo log when it converts old rows.
+- Widgets used to link a saved report (`report_id`). The migration that dropped the link gave each
+  widget the report's settings and shown name, and removed the reports that adding a widget had saved
+  under an automatic name. A linked report a person named stays.
 - Opaque legacy widget configuration stays stored but is never a writable input. New structured
   inputs reject unknown nested fields.
 
-Departure from Actual: Actual's widgets carry their own filters. reeve's report widgets link a
-saved report, so one edit reaches every dashboard showing it.
+Departure from Actual: Actual's built-in widgets hold their own settings too, but its custom reports
+are linked, so editing one changes every dashboard. In reeve a custom report's widget is a copy like
+any other.
 
 Enforced by: `packages/engine/test/dashboard-persistence.test.ts`,
-`packages/e2e/test/dashboards.e2e.ts`, `packages/e2e/test/dashboard-widgets.e2e.ts`,
+`packages/engine/test/widget-reports-migration.test.ts`,
+`apps/web/src/dashboards/gallery.test.ts`, `packages/e2e/test/dashboards.e2e.ts`, `packages/e2e/test/dashboard-widgets.e2e.ts`,
 `packages/e2e/test/dashboard-persistence.e2e.ts`
 
 ## Exploration lives in the address and never writes
 
 A report page's settings live in its address as `explore`, the whole settings object, present only
-while they differ from the saved report's (or the built-in defaults when no saved report is
-shown). Back, Forward and a reload show exactly what that entry showed, and nothing is written to
-the book. The address already names the report (`report=`, or `id=` on the custom report) and the
-type (the path), so `explore` holds only settings and has no version number.
+while they differ from what is saved: the widget's or the saved report's settings, or the built-in
+defaults when neither is shown. Back, Forward and a reload show exactly what that entry showed, and nothing is written to
+the book. The address already names the widget (`widget=`) or the report (`report=`, or `id=` on the
+custom report) and the type (the path), so `explore` holds only settings and has no version number.
 
 - Build a report page with `reportPage` (`reports/report-page.ts`) and `ReportShell`; a new report page needs
   nothing more.
 - A control change replaces the history entry, so Back leaves the report rather than undoing a
-  filter. Opening a report from a widget, the selector or the tabs pushes.
+  filter. Opening a report from a widget, All reports or the launcher pushes.
 - `explore` must be an object; anything else is dropped, and the operations reject settings they
   do not know. It has no size limit.
-- Only the Save menu writes. Save report writes the settings over the saved report and, when
-  widgets show it, first names them and offers Save as new report instead. Save as new report
+- Only the Save menu writes. Save widget or Save report writes the settings over what the page was
+  opened from and touches nothing else, so it never asks first. Save as new report
   makes an independent report with the shown settings and scope and replaces the address with it.
-  Revert to saved and Reset to defaults drop `explore`.
-- A `report=` or custom `id=` the book does not hold shows the type's defaults (with any
+  Revert to saved and Reset to defaults drop `explore`. Delete report is in the same menu for every
+  saved report; a widget is removed on its dashboard.
+- `findSource` (`reports/find-source.ts`) finds what an address names, for every report page.
+- A `widget=`, `report=` or custom `id=` the book does not hold shows the type's defaults (with any
   `explore`) under an info alert, offering only Save as new report. A 404 is not retried.
 
 Enforced by: `packages/e2e/test/exploration-history.e2e.ts`
@@ -148,18 +170,18 @@ Enforced by: `packages/e2e/test/report-drill-down.e2e.ts`,
 - Budget-wide and plan-wide reports never follow a scope: budget analysis, Sankey, crossover,
   formula, Monte Carlo, a custom report with `balanceType: "Budgeted"`, and a tracking budget's
   forecast. `SCOPED_REPORTS` and `followsScope` in `contract/src/rules.ts` name them for the engine
-  and the browser. Asking one of them to follow a scope is an `InvalidRequest`; a placement whose
-  saved report stops following a scope turns `unsupported` rather than show unscoped figures.
+  and the browser. Asking one of them to follow a scope is an `InvalidRequest`, and so is changing
+  a widget with a fixed or page scope to settings that stop following one.
 - `run_custom_report` with `id` uses the saved report's scope unless the input gives one.
-- A widget's scope is `effectiveScope`: what the full report explores, else the placement's fixed
-  scope, else the host page's scope, else the saved report's, else all accounts. A page's scope
-  replaces the saved report's rather than intersecting it.
+- A widget's scope is `effectiveScope`: its fixed scope, else the host page's scope, else its own
+  report settings' accounts, else all accounts. A page's scope replaces the widget's own rather than
+  intersecting it.
 - Local widgets take no fixed scope, since they would not apply it; `validateConfig` refuses one.
-- A placement with a fixed scope names it after its title ("Off-budget accounts · Fixed").
-- A widget whose effective scope differs from its saved report's opens the report with `scope=` in
-  the address (not `accounts=`, the register's account filter, since the router types every search
-  together). The page says so in an info alert with Use saved accounts. Save report writes only
-  settings, so it never changes the saved report's scope; Save as new report keeps the scope shown.
+- A widget with a fixed scope names it after its title ("Off-budget accounts · Fixed").
+- A widget's report opens with the accounts the widget shows. A `scope=` in the address explores
+  others (not `accounts=`, the register's account filter, since the router types every search
+  together). The page says so in an info alert with Use saved accounts. Saving writes only
+  settings, so it never changes the accounts; Save as new report keeps the scope shown.
 
 Enforced by: `packages/engine/test/report-scope.test.ts`,
 `packages/contract/test/report-scope.test.ts`, `packages/e2e/test/report-scope.e2e.ts`
@@ -176,9 +198,8 @@ or Schedules needs a product decision first.
 - A host holds at most three (`PAGE_WIDGET_LIMIT`) report widgets of types that follow a scope.
   Each is a full-width row (`x = 0`, `width = 12`, `height = 1`) whose `y` is its position,
   renumbered `0..n-1` after every add, move and remove.
-- `update_widget` changes a page widget's title, presentation and fixed scope and refuses layout;
-  `update_widgets` refuses page widgets; `remove_widget` removes one. Deleting the saved report
-  removes it with the other placements, and the usage list names the page.
+- `update_widget` changes a page widget's settings, title, presentation and fixed scope and refuses
+  layout; `update_widgets` refuses page widgets; `remove_widget` removes one.
 - Its widgets follow the page's account scope. Whether the stack is
   expanded is per device, never book data.
 - The web app does not render this stack yet; Transactions and Payees show records only. Keep

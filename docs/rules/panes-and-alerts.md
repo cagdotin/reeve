@@ -98,6 +98,16 @@ Report exploration is not a pane editor and is not guarded: the address keeps it
 Enforced by: `packages/e2e/test/pane.e2e.ts`, `packages/e2e/test/scope-effects.e2e.ts`,
 `packages/e2e/test/register.e2e.ts`
 
+## A field that saves when left keeps its draft when the window is
+
+A cell or field that saves on blur commits when the person moves on in the page, never when they
+switch to another app or the desktop app covers the page with a message: the browser fires the same
+`blur`, and a half-typed amount is not an answer. Wrap the message in `onceLeft`
+(`packages/ui/src/leaving.ts`); `TextInput`'s `onLeave` does. Coming back keeps the draft, and a
+cell nobody typed in never writes the figure it opened with.
+
+Enforced by: `packages/e2e/test/budget.e2e.ts`
+
 ## The Accounts tables share one row layout
 
 All four tabs render `Page width="window"` and fill the window without page padding or a maximum

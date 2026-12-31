@@ -332,31 +332,26 @@ describe("page widgets", () => {
     Effect.gen(function* takesOnlyReportsThatFollowAccounts() {
       const { book } = yield* setup();
       const worth = yield* netWorth(book);
-      const names = Effect.fnUntraced(function* names() {
-        return (yield* s.call("list_saved_reports", { book })).map((r) => r.name);
-      });
-      const before = yield* names();
       const refused = Effect.fnUntraced(function* refused(input: LooseInput) {
         return (yield* s.fails("add_page_widget", { book, host: "transactions", ...input }))._tag;
       });
-      expect(yield* refused({ type: "budget-analysis-card", report: {} })).toBe("InvalidRequest");
-      expect(yield* refused({ type: "crossover-card", report: {} })).toBe("InvalidRequest");
+      expect(yield* refused({ type: "budget-analysis-card" })).toBe("InvalidRequest");
+      expect(yield* refused({ type: "crossover-card" })).toBe("InvalidRequest");
       expect(yield* refused({ type: "home-insight", config: { ...config(), settings: {} } })).toBe(
         "InvalidRequest",
       );
       expect(
         yield* refused({
           type: "custom-report",
-          report: { settings: { balanceType: "Budgeted" } },
+          settings: { balanceType: "Budgeted" },
         }),
         "a budgeted custom report is budget-wide",
       ).toBe("InvalidRequest");
-      expect(yield* names(), "a refused add creates no report").toEqual(before);
       const spending = yield* s.call("add_page_widget", {
         book,
         host: "payees",
         type: "spending-card",
-        report: { settings: { mode: "single-month" } },
+        settings: { mode: "single-month" },
       });
       expect(spending.availability).toBe("available");
       for (let i = 0; i < 3; i += 1) {
@@ -419,43 +414,27 @@ describe("page widgets", () => {
     }),
   );
 
-  it.effect(
-    "goes with its saved report, and turns unavailable if the report stops following accounts",
-    () =>
-      Effect.gen(function* goesWithItsSavedReportAnd() {
-        const { book } = yield* setup();
-        const worth = yield* netWorth(book);
-        const widget = yield* embed(book, worth.id);
-        const usage = yield* s.call("get_saved_report_usage", { book, id: worth.id });
-        expect(usage.placements).toEqual([
-          expect.objectContaining({
-            id: widget.id,
-            host: "transactions",
-            pageName: "Transactions",
-          }),
-        ]);
-        yield* s.call("delete_saved_report", {
+  it.effect("outlives the report it came from, and refuses to stop following accounts", () =>
+    Effect.gen(function* outlivesTheReportItCameFrom() {
+      const { book } = yield* setup();
+      const worth = yield* netWorth(book);
+      const widget = yield* embed(book, worth.id);
+      yield* s.call("delete_saved_report", { book, id: worth.id });
+      expect(yield* stack(book)).toEqual([widget]);
+      const custom = yield* s.call("add_page_widget", {
+        book,
+        host: "payees",
+        type: "custom-report",
+      });
+      expect(
+        (yield* s.fails("update_widget", {
           book,
-          id: worth.id,
-          expectedPlacementIds: [widget.id],
-        });
-        expect(yield* stack(book)).toEqual([]);
-        yield* s.call("undo", { book });
-        expect((yield* stack(book)).map((w) => w.id)).toEqual([widget.id]);
-        const custom = yield* s.call("add_page_widget", {
-          book,
-          host: "payees",
-          type: "custom-report",
-          report: { name: "Payments" },
-        });
-
-        yield* s.call("update_saved_report", {
-          book,
-          id: present(custom.reportId),
+          id: custom.id,
           settings: { balanceType: "Budgeted" },
-        });
-        expect(present((yield* stack(book, "payees"))[0]).availability).toBe("unsupported");
-      }),
+        }))._tag,
+      ).toBe("InvalidRequest");
+      expect(yield* stack(book, "payees")).toEqual([custom]);
+    }),
   );
 
   it.effect("lets a dashboard placement fix a scope only where its report follows one", () =>

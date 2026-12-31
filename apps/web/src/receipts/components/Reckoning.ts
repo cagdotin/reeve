@@ -82,7 +82,7 @@ export const Reckoning = ReckoningDefinition.make({
 
     return h.div.class("grid gap-x-6 gap-y-3 @3xl:grid-cols-[minmax(0,1fr)_16rem]").children(
       Adjustments(h, { props: { receipt } }),
-      h.div.class("grid content-start gap-2 text-[13px]").children(
+      h.div.class("grid content-start gap-2 text-sm").children(
         h.dl(sums.map((sum) => Row(h, sum))),
         status.balanced
           ? h.p

@@ -48,7 +48,7 @@ export const CategoriesStep = Html.component({
           unresolved.map((line) =>
             h.div
               .key(line.id)
-              .class("flex items-center gap-2 text-[13px]")
+              .class("flex items-center gap-2 text-sm")
               .children(
                 h.span.class("min-w-0 flex-1 truncate").children(line.text),
                 BudgetCategorySelect(h, {

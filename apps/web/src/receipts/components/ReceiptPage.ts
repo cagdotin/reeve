@@ -11,6 +11,7 @@ import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Circle, CircleCheck, CircleDot, Ellipsis, Trash2 } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
+import { surfaceClass } from "@reeve/ui/surface";
 import { ofBook } from "#api/book-data";
 import { GetReceipt, ListCategories, ListItemCategories } from "#api/operations";
 import { Money } from "#books/components/Money";
@@ -104,7 +105,7 @@ const Headline = ReceiptPageDefinition.fragment((h, { receipt, status }: Standin
             next.stage === "finished" ? Icon(h, CircleCheck, "size-5 shrink-0 text-success") : null,
             next.label,
           ),
-        h.p.class("text-[13px] text-muted-foreground").children(next.detail),
+        h.p.class("text-sm text-muted-foreground").children(next.detail),
       ),
     h.div
       .class(
@@ -174,7 +175,7 @@ const Steps = ReceiptPageDefinition.fragment((h, status: ReceiptStatus) => {
 
 const Summary = ReceiptPageDefinition.fragment((h, { receipt, status }: Standing) =>
   h.section
-    .class("grid gap-3 rounded-xl border bg-card p-3")
+    .class(surfaceClass("card", "grid gap-3 p-3"))
     .attr("aria-label", "Summary")
     .children(
       Headline(h, { receipt, status }),
@@ -232,7 +233,7 @@ const Finishing = ReceiptPageDefinition.fragment(
     };
 
     return h.ol
-      .class("rounded-xl border bg-card p-3")
+      .class(surfaceClass("card", "p-3"))
       .attr("aria-label", "Finishing this receipt")
       .children(
         FINISHING.map(({ flag, step, title }, index) => {
@@ -251,7 +252,7 @@ const Finishing = ReceiptPageDefinition.fragment(
                         .children(Icon(h, CircleCheck, "size-5 shrink-0 text-success"))
                     : h.span
                         .class(
-                          "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] tabular-nums",
+                          "flex size-5 shrink-0 items-center justify-center rounded-full border text-2xs tabular-nums",
                           stage === step ? "border-ring font-medium" : "text-muted-foreground",
                         )
                         .children(String(index + 1)),
@@ -263,7 +264,7 @@ const Finishing = ReceiptPageDefinition.fragment(
                 .class(cn("grid min-w-0 gap-2", !last && "pb-5"))
                 .attr("aria-label", title)
                 .children(
-                  h.h3.class("flex h-5 items-center text-[13px] font-medium").children(title),
+                  h.h3.class("flex h-5 items-center text-sm font-medium").children(title),
                   contents[step](),
                 ),
             );

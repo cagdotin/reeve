@@ -1,6 +1,5 @@
-import { VERSION } from "@reeve/contract/api";
 import type { ServedApi } from "@reeve/contract/api";
-import { Books } from "@reeve/engine";
+import { Books, CONTRACT, VERSION } from "@reeve/engine";
 import { Effect, Stream } from "effect";
 import { HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
@@ -18,6 +17,7 @@ export const appLive = (api: ServedApi) =>
         .handle("health", () =>
           Effect.succeed({
             version: VERSION,
+            contract: CONTRACT,
             capabilities: { operations: true, mcp: true, openapi: true },
           }),
         )

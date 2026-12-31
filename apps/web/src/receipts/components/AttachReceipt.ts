@@ -9,6 +9,7 @@ import { Dialog } from "@reeve/ui/dialog";
 import { Icon } from "@reeve/ui/icon";
 import { Link, Plus } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { surfaceClass } from "@reeve/ui/surface";
 import { inBook } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { LinkPayment, ListReceipts } from "#api/operations";
@@ -107,7 +108,7 @@ export const AttachReceipt = Html.component({
           .map((receipt) =>
             h.div
               .key(receipt.id)
-              .class("flex items-center gap-3 rounded-lg border px-3 py-2 text-[13px]")
+              .class(surfaceClass("inset", "flex items-center gap-3 px-3 py-2 text-sm"))
               .children(
                 h.div
                   .class("grid min-w-0 flex-1 gap-1")

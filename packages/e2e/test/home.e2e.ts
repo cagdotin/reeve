@@ -174,10 +174,11 @@ test("Home widgets can be added to and removed from any dashboard", async ({ app
   await seedMonth(app);
   const dashboard = await run("create_dashboard_page", { name: "Mine" });
   await page.goto(`${app.url}/?dashboard=${dashboard.id}`);
-  const added = ["This month", "Category pace", "Account balances", "Coming up"];
+  const added = ["This month", "Categories", "Accounts", "Coming up"];
   await inOrder(added, async (label) => {
     await page.getByRole("button", { name: "Add widget" }).click();
-    await page.getByRole("menuitem", { name: label, exact: true }).click();
+    await page.getByRole("button", { name: `Add ${label}`, exact: true }).click();
+    await expectHidden(page.getByRole("dialog"));
   });
   await expectVisible(card(page, "Categories").getByRole("button", { name: /Groceries/u }));
   await expectVisible(card(page, "Accounts").getByRole("link", { name: /Checking/u }));

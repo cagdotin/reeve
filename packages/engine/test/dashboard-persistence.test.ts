@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { migrations } from "../src/db/migrations.gen.ts";
+import { openDatabase } from "../src/db/open.ts";
 import { reopen, scratch, present } from "./helpers.ts";
 import type { BookInput, Scratch } from "./helpers.ts";
 
@@ -275,11 +276,7 @@ describe("dashboard persistence", () => {
           expect((yield* s.fails(name, { book: "old", id: "host" }))._tag).toBe("InvalidRequest");
         }
         expect((yield* pages("old")).some((page) => page.id === "host")).toBe(false);
-        yield* s.call("delete_saved_report", {
-          book: "old",
-          id: "broken",
-          expectedPlacementIds: [],
-        });
+        yield* s.call("delete_saved_report", { book: "old", id: "broken" });
         yield* s.call("undo", { book: "old" });
         expect(yield* s.call("get_saved_report", { book: "old", id: "broken" })).toMatchObject({
           availability: "invalid-config",
@@ -317,86 +314,83 @@ describe("dashboard persistence", () => {
       }),
   );
 
-  it.effect(
-    "links copies and dashboard duplicates, but duplicates report definitions independently",
-    () =>
-      Effect.gen(function* linksCopiesAndDashboardDuplicatesBut() {
-        const { book, page } = yield* create();
-        const saved = yield* report(book);
-        const first = yield* add(book, page.id, saved.id);
-        const second = yield* s.call("copy_widget", { book, id: first.id, pageId: page.id });
-        const duplicate = yield* s.call("duplicate_dashboard_page", {
-          book,
-          id: page.id,
-          name: "Copy",
-        });
-        expect(duplicate.widgets.filter((w) => w.reportId === saved.id)).toHaveLength(2);
-        yield* s.call("update_saved_report", {
-          book,
-          id: saved.id,
-          settings: { mode: "trend" },
-          name: "Changed",
-        });
-        const linked = (yield* pages(book))
-          .flatMap((p) => p.widgets)
-          .filter((w) => w.reportId === saved.id);
-        expect(linked).toHaveLength(4);
-        yield* s.call("update_widget", {
-          book,
-          id: second.id,
-          config: { ...config(), title: "Only this card", presentation: { collapsed: true } },
-        });
-        expect(yield* s.call("get_saved_report", { book, id: saved.id })).toMatchObject({
-          name: "Changed",
-        });
-        const independent = yield* s.call("duplicate_saved_report", {
-          book,
-          id: saved.id,
-          name: "Independent",
-        });
-        expect(independent.id).not.toBe(saved.id);
-        expect(yield* s.call("get_saved_report_usage", { book, id: independent.id })).toMatchObject(
-          {
-            placements: [],
-          },
-        );
-        yield* s.call("remove_widget", { book, id: first.id });
-        expect(yield* s.call("get_saved_report", { book, id: saved.id })).toMatchObject({
-          id: saved.id,
-        });
-      }),
+  it.effect("gives every widget its own copy: no change reaches another widget or the report", () =>
+    Effect.gen(function* givesEveryWidgetItsOwnCopy() {
+      const { book, page } = yield* create();
+      const saved = yield* report(book);
+      const first = yield* add(book, page.id, saved.id);
+      expect(first).toMatchObject({
+        definition: saved.definition,
+        config: { title: "Savings" },
+      });
+      const second = yield* s.call("copy_widget", { book, id: first.id, pageId: page.id });
+      const duplicate = yield* s.call("duplicate_dashboard_page", {
+        book,
+        id: page.id,
+        name: "Copy",
+      });
+      yield* s.call("update_saved_report", {
+        book,
+        id: saved.id,
+        settings: { mode: "trend" },
+        name: "Changed",
+      });
+      const changed = yield* s.call("update_widget", {
+        book,
+        id: second.id,
+        settings: { interval: "Yearly" },
+        config: { ...config(), title: "Only this card", presentation: { collapsed: true } },
+      });
+      expect(changed.definition?.settings).toEqual({ interval: "Yearly" });
+      const others = (yield* pages(book))
+        .flatMap((p) => p.widgets)
+        .filter((w) => w.type === "net-worth-card" && w.id !== second.id);
+      expect(others.map((w) => [w.pageId, w.config?.title, w.definition?.settings])).toEqual([
+        [page.id, "Savings", { mode: "stacked" }],
+        [duplicate.id, "Savings", { mode: "stacked" }],
+        [duplicate.id, "Savings", { mode: "stacked" }],
+      ]);
+      expect(yield* s.call("get_saved_report", { book, id: saved.id })).toMatchObject({
+        name: "Changed",
+        definition: { settings: { mode: "trend" } },
+      });
+      yield* s.call("undo", { book });
+      expect(
+        (yield* pages(book)).flatMap((p) => p.widgets).find((w) => w.id === second.id),
+      ).toEqual(second);
+    }),
   );
 
-  it.effect(
-    "requires exact reviewed usage and restores report and placements in one undo step",
-    () =>
-      Effect.gen(function* requiresExactReviewedUsageAndRestores() {
-        const { book, page } = yield* create();
-        const saved = yield* report(book);
-        const first = yield* add(book, page.id, saved.id);
-        const second = yield* add(book, page.id, saved.id);
-        expect(
-          (yield* s.fails("delete_saved_report", {
-            book,
-            id: saved.id,
-            expectedPlacementIds: [first.id],
-          }))._tag,
-        ).toBe("InvalidRequest");
-        const usage = yield* s.call("get_saved_report_usage", { book, id: saved.id });
-        expect(usage.placements).toHaveLength(2);
-        yield* s.call("delete_saved_report", {
-          book,
-          id: saved.id,
-          expectedPlacementIds: [second.id, first.id],
-        });
-        expect((yield* s.fails("get_saved_report", { book, id: saved.id }))._tag).toBe("NotFound");
-        yield* s.call("undo", { book });
-        expect(
-          (yield* s.call("get_saved_report_usage", { book, id: saved.id })).placements,
-        ).toHaveLength(2);
-        yield* s.call("redo", { book });
-        expect((yield* s.fails("get_saved_report", { book, id: saved.id }))._tag).toBe("NotFound");
-      }),
+  it.effect("deletes a saved report without touching the widgets made from it", () =>
+    Effect.gen(function* deletesASavedReportWithoutTouching() {
+      const { book, page } = yield* create();
+      const saved = yield* report(book);
+      yield* add(book, page.id, saved.id);
+      const before = yield* pages(book);
+      yield* s.call("delete_saved_report", { book, id: saved.id });
+      expect((yield* s.fails("get_saved_report", { book, id: saved.id }))._tag).toBe("NotFound");
+      expect(yield* pages(book)).toEqual(before);
+      yield* s.call("undo", { book });
+      expect(yield* s.call("get_saved_report", { book, id: saved.id })).toEqual(saved);
+    }),
+  );
+
+  it.effect("changes a widget's title when its settings name an account that is gone", () =>
+    Effect.gen(function* changesAWidgetsTitleWhenIts() {
+      const { book, page } = yield* create();
+      const account = yield* s.call("create_account", { book, name: "Checking" });
+      const widget = yield* s.call("add_widget", {
+        book,
+        pageId: page.id,
+        type: "balance-forecast-card",
+        settings: { accounts: [account.id] },
+      });
+      yield* s.call("close_account", { book, id: account.id });
+      const titled = { ...present(widget.config), title: "Ahead" };
+      expect(yield* s.call("update_widget", { book, id: widget.id, config: titled })).toMatchObject(
+        { config: { title: "Ahead" }, definition: widget.definition },
+      );
+    }),
   );
 
   it.effect("keeps redo across identical definition, layout and default writes", () =>
@@ -508,55 +502,45 @@ describe("dashboard persistence", () => {
     }),
   );
 
-  it.effect("adds a report widget with a new linked report in one undo step", () =>
-    Effect.gen(function* addsAReportWidgetWithA() {
-      const { book, page } = yield* create();
-      const before = yield* s.call("list_saved_reports", { book });
-      const first = yield* s.call("add_widget", {
-        book,
-        pageId: page.id,
-        type: "summary-card",
-        report: { name: "Sum", settings: { content: { type: "sum" } } },
-        config: { ...config(), presentation: { fontSize: 32 } },
-      });
-
-      expect(
-        yield* s.call("get_saved_report", { book, id: present(first.reportId) }),
-      ).toMatchObject({
-        name: "Sum",
-        definition: { type: "summary", settings: { content: { type: "sum" } } },
-      });
-
-      const defaulted = yield* s.call("add_widget", {
-        book,
-        pageId: page.id,
-        type: "net-worth-card",
-      });
-
-      expect(
-        yield* s.call("get_saved_report", { book, id: present(defaulted.reportId) }),
-      ).toMatchObject({
-        name: "Net Worth",
-        definition: { type: "net-worth", settings: {} },
-      });
-      expect(
-        (yield* s.fails("add_widget", {
+  it.effect(
+    "adds a report widget with the settings given, or its type's, and saves no report",
+    () =>
+      Effect.gen(function* addsAReportWidgetWithThe() {
+        const { book, page } = yield* create();
+        expect(yield* s.call("list_saved_reports", { book })).toEqual([]);
+        const first = yield* s.call("add_widget", {
           book,
           pageId: page.id,
           type: "summary-card",
-          reportId: first.reportId,
-          report: {},
-        }))._tag,
-      ).toBe("InvalidRequest");
-      expect(
-        (yield* s.fails("add_widget", { book, pageId: page.id, type: "markdown-card", report: {} }))
-          ._tag,
-      ).toBe("InvalidRequest");
-      yield* s.call("undo", { book });
-      yield* s.call("undo", { book });
-      expect(yield* s.call("list_saved_reports", { book })).toEqual(before);
-      expect(present((yield* pages(book))[0]).widgets.some((w) => w.id === first.id)).toBe(false);
-    }),
+          settings: { content: { type: "sum" } },
+          config: { ...config(), presentation: { fontSize: 32 } },
+        });
+        expect(first).toMatchObject({
+          config: { title: null },
+          definition: { type: "summary", settings: { content: { type: "sum" } } },
+        });
+        expect(
+          yield* s.call("add_widget", { book, pageId: page.id, type: "net-worth-card" }),
+        ).toMatchObject({
+          config: { title: null },
+          definition: { type: "net-worth", settings: {} },
+        });
+        const saved = yield* report(book);
+        for (const input of [
+          { type: "net-worth-card", reportId: saved.id, settings: {} },
+          { type: "markdown-card", settings: {} },
+          { type: "summary-card", settings: { unknown: true } },
+        ]) {
+          expect((yield* s.fails("add_widget", { book, pageId: page.id, ...input }))._tag).toBe(
+            "InvalidRequest",
+          );
+        }
+        const insight = present(page.widgets[0]);
+        expect((yield* s.fails("update_widget", { book, id: insight.id, settings: {} }))._tag).toBe(
+          "InvalidRequest",
+        );
+        expect(yield* s.call("list_saved_reports", { book })).toEqual([saved]);
+      }),
   );
 
   it.effect("reorders, resets and changes defaults with reversible relationships", () =>
@@ -601,12 +585,22 @@ describe("dashboard persistence", () => {
           width: 4,
           availability: "available",
         });
-        expect(main.widgets.find((w) => w.id === "w1")?.reportId).not.toBe(
-          main.widgets.find((w) => w.id === "w2")?.reportId,
-        );
+        for (const id of ["w1", "w2"]) {
+          expect(main.widgets.find((w) => w.id === id)).toMatchObject({
+            config: { title: "Legacy" },
+            definition: { type: "net-worth", settings: { mode: "stacked" } },
+          });
+        }
+        expect(main.widgets.find((w) => w.id === "linked")).toMatchObject({
+          config: { title: "Short" },
+          definition: { type: "custom", settings: { groupBy: "Payee" } },
+        });
+        expect((yield* s.call("list_saved_reports", { book: "old" })).map((r) => r.name)).toEqual([
+          "Custom",
+        ]);
         expect(main.widgets.find((w) => w.id === "missing")).toMatchObject({
-          reportId: null,
-          availability: "missing-reference",
+          definition: null,
+          availability: "missing-report",
         });
         expect(main.widgets.find((w) => w.id === "malformed")?.availability).toBe("invalid-config");
         expect(inspect(file, "SELECT meta FROM widgets WHERE id = 'w1'")).toEqual([
@@ -662,7 +656,11 @@ describe("dashboard persistence", () => {
     (target) =>
       Effect.gen(function* rollsBackInitializationAndHistoryReset() {
         const file = yield* olderBook();
+        openDatabase(file).close();
         const db = new DatabaseSync(file);
+        db.exec(
+          "INSERT INTO undo_log (group_id, stack, statement) VALUES (1, 'undo', 'SELECT 1'), (2, 'redo', 'SELECT 1')",
+        );
         db.exec(
           target === "marker"
             ? "CREATE TRIGGER fail_home BEFORE INSERT ON settings WHEN new.key = 'homeInitializedVersion' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END"
@@ -682,39 +680,46 @@ describe("dashboard persistence", () => {
       }),
   );
 
-  it.effect("repairs unavailable cards explicitly and preserves linked backups and restore", () =>
-    Effect.gen(function* repairsUnavailableCardsExplicitlyAndPreserves() {
-      const file = yield* olderBook();
-      yield* pages("old");
-      const saved = yield* report("old");
-      expect(
-        (yield* s.fails("repair_widget", {
+  it.effect(
+    "repairs unavailable cards explicitly and keeps their settings in backups and restore",
+    () =>
+      Effect.gen(function* repairsUnavailableCardsExplicitlyAndPreserves() {
+        const file = yield* olderBook();
+        yield* pages("old");
+        const saved = yield* report("old");
+        expect(
+          (yield* s.fails("repair_widget", {
+            book: "old",
+            id: "w1",
+            type: "net-worth-card",
+            reportId: saved.id,
+            config: config(),
+          }))._tag,
+        ).toBe("InvalidRequest");
+        yield* s.call("repair_widget", {
           book: "old",
-          id: "w1",
+          id: "malformed",
           type: "net-worth-card",
           reportId: saved.id,
           config: config(),
-        }))._tag,
-      ).toBe("InvalidRequest");
-      yield* s.call("repair_widget", {
-        book: "old",
-        id: "malformed",
-        type: "net-worth-card",
-        reportId: saved.id,
-        config: config(),
-      });
-      expect(inspect(file, "SELECT meta FROM widgets WHERE id = 'malformed'")).toEqual([
-        { meta: "not json" },
-      ]);
-      const path = s.path.join(s.home, "backup.sqlite");
-      yield* s.call("export_book", { book: "old", path });
-      const restored = yield* s.call("restore_book", { path, name: "Restored" });
-      const restoredPages = yield* pages(restored.id);
-      expect(
-        restoredPages.flatMap((p) => p.widgets).find((w) => w.id === "malformed"),
-      ).toMatchObject({ reportId: saved.id, availability: "available" });
-      expect(restoredPages).toHaveLength(2);
-      expect(inspect(restored.file, "SELECT name FROM products")).toEqual([{ name: "Milk" }]);
-    }),
+        });
+        expect(inspect(file, "SELECT meta FROM widgets WHERE id = 'malformed'")).toEqual([
+          { meta: "not json" },
+        ]);
+        const folder = yield* s.files.makeTempDirectoryScoped({ prefix: "reeve-backup-" });
+        const path = s.path.join(folder, "backup.sqlite");
+        yield* s.call("export_book", { book: "old", path });
+        const restored = yield* s.call("restore_book", { path, name: "Restored" });
+        const restoredPages = yield* pages(restored.id);
+        expect(
+          restoredPages.flatMap((p) => p.widgets).find((w) => w.id === "malformed"),
+        ).toMatchObject({
+          config: { title: "Savings" },
+          definition: saved.definition,
+          availability: "available",
+        });
+        expect(restoredPages).toHaveLength(2);
+        expect(inspect(restored.file, "SELECT name FROM products")).toEqual([{ name: "Milk" }]);
+      }),
   );
 });

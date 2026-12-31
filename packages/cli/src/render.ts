@@ -19,7 +19,12 @@ const counterpartText = (counterpart: TransactionRow["counterpart"]): string =>
 
 const renderers = {
   list_books: (books) =>
-    books.length === 0 ? ["No books"] : books.map((book) => `${book.id.padEnd(24)} ${book.name}`),
+    books.length === 0
+      ? ["No books"]
+      : books.map(
+          ({ id, name, problem }) =>
+            `${id.padEnd(24)} ${problem === undefined ? name : `cannot be opened: ${problem}`}`,
+        ),
   list_accounts: (accounts) =>
     accounts.length === 0
       ? ["No accounts"]

@@ -1,6 +1,7 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cn } from "./cn.ts";
+import { onceLeft } from "./leaving.ts";
 import { SelectOnFocus } from "./select-on-focus.ts";
 
 export const inputFrameClass = (className?: string) =>
@@ -30,6 +31,12 @@ export const Input = <M, R = never>(
     .class(inputFrameClass(className))
     .attrs({ "data-size": "default", "data-slot": "input-control" })
     .children(control);
+
+export const cellClass = (className?: string) =>
+  cn(
+    "h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground/72 hover:border-input focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/24",
+    className,
+  );
 
 interface TextInputOptions<M> {
   readonly value: string;
@@ -81,7 +88,8 @@ export const TextInput = <M>(h: Html.H<M>, options: TextInputOptions<M>) => {
     .disabled(options.disabled === true)
     .value(options.value)
     .on("input", ({ value }) => options.onUpdate(value));
-  const left = options.onLeave === undefined ? control : control.on("blur", options.onLeave);
+  const left =
+    options.onLeave === undefined ? control : control.on("blur", onceLeft(options.onLeave));
   return Input(
     h,
     options.selectsOnFocus === true ? left.onMount(SelectOnFocus()) : left,

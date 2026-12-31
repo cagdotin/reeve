@@ -1,7 +1,7 @@
 import { today } from "@reeve/contract/rules";
 import type { ReceiptOverview } from "@reeve/contract/catalog";
 import type { ReceiptStage } from "@reeve/contract/receipts";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { FlowStrip, MonthBars, RankedBars } from "@reeve/ui/charts/strips";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { cn } from "@reeve/ui/cn";
@@ -9,6 +9,7 @@ import { Icon } from "@reeve/ui/icon";
 import { Sparkles } from "@reeve/ui/icons";
 import { HelpCard } from "@reeve/ui/preview-card";
 import { SegmentedToggle } from "@reeve/ui/segmented-toggle";
+import { surfaceClass } from "@reeve/ui/surface";
 import { AutoMatch } from "#api/operations";
 import { money } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
@@ -109,18 +110,18 @@ const passed = ({ arriving, passing, stage, waiting }: FlowStage) => {
 const Stage = ReceiptsPageDefinition.fragment(
   (h, flow: FlowStage, { active, most }: { active: boolean; most: number }) => {
     const { stage, waiting } = flow;
-    return h.button
+    return Pressable(
+      h,
+      "bare",
+      cn(
+        "grid min-w-0 gap-0 rounded-md px-1.5 pb-1 text-left enabled:hover:bg-accent",
+        "@xl:pt-15 @max-xl:grid-cols-[2rem_6rem_minmax(0,1fr)] @max-xl:items-center @max-xl:gap-2 @max-xl:py-1",
+        active && "bg-accent",
+        waiting === 0 && "text-muted-foreground",
+      ),
+    )
       .key(stage)
-      .class(
-        cn(
-          "grid min-w-0 gap-0 rounded-md px-1.5 pb-1 text-left outline-none enabled:cursor-pointer enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-          "@xl:pt-15 @max-xl:grid-cols-[2rem_6rem_minmax(0,1fr)] @max-xl:items-center @max-xl:gap-2 @max-xl:py-1",
-          active && "bg-accent",
-          waiting === 0 && "text-muted-foreground",
-        ),
-      )
       .attrs({
-        type: "button",
         "aria-pressed": `${active}`,
         "aria-label": `${waiting} ${wordsOf(stage)}`,
         title: passed(flow),
@@ -187,13 +188,13 @@ const Pipeline = ReceiptsPageDefinition.fragment((h, { list, overview }: Insight
   const flow = pipelineFlow(overview.pipeline);
   const most = flow[0]?.arriving ?? 0;
   return h.section
-    .class(cn("rounded-xl border bg-card p-3"))
+    .class(cn(surfaceClass("card", "p-3")))
     .attr("aria-label", "Receipt pipeline")
     .children(
       h.header
         .class("mb-2 flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1.5")
         .children(
-          h.h2.class("flex items-center gap-1.5 text-[13px] font-medium").children(
+          h.h2.class("flex items-center gap-1.5 text-sm font-medium").children(
             "Receipt pipeline",
             HelpCard(h, {
               key: "pipeline",

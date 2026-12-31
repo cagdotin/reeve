@@ -1,7 +1,6 @@
 import type { Tag } from "@reeve/contract/catalog";
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
 import { ageTicks, TARGET_AGE } from "./age.ts";
 import { readNumber, writtenNumber } from "./assumptions.ts";
@@ -15,9 +14,10 @@ import {
   withValue,
 } from "./conditions.ts";
 import { summaryInput } from "./inputs.ts";
-import { reportAt, reportChoices } from "./report-choices.ts";
+import { savedEntries } from "./library.ts";
 import { layerRange, layersOf } from "./sankey.ts";
-import { newReportName, saveConsequence } from "./saving.ts";
+import { newReportName } from "./saving.ts";
+import { ReportSource } from "./source.ts";
 import { summaryText } from "./summary.ts";
 import { matchingTags, newTag, tagChange, tagDraftOf } from "./tags.ts";
 
@@ -130,7 +130,7 @@ describe("a report's figures", () => {
   });
 });
 
-describe("the report selector", () => {
+describe("the saved reports", () => {
   const saved = [
     {
       id: "r2",
@@ -146,26 +146,36 @@ describe("the report selector", () => {
     { id: "r3", name: "Broken", createdAt: 0, availability: "unsupported" },
   ] as const;
 
-  it("marks the saved report the address opens, whatever is explored", () => {
-    const route = AppRoute.ReportSpending({
-      search: { report: "r2", explore: { mode: "budget" } },
-    });
-    const choice = reportChoices(saved).find(({ value }) => value === reportAt(route));
-    assert.deepInclude(choice, { label: "Rent", group: "Saved reports", hint: "Spending" });
-    assert.strictEqual(reportAt(AppRoute.ReportTags()), "/reports/tags");
-  });
-  it("leaves out what cannot be opened", () => {
-    assert.isFalse(reportChoices(saved).some(({ label }) => label === "Broken"));
+  const EXPECTED = [
+    { about: "Saved from Spending", label: "Rent", to: "/reports/spending?report=r2" },
+  ];
+
+  it("are listed by name, say what they were saved from, and leave out what cannot be opened", () => {
+    assert.deepStrictEqual(
+      savedEntries(saved).map(({ about, label, to }) => ({ about, label, to })),
+      EXPECTED,
+    );
   });
 });
 
 describe("saving a report", () => {
-  it("names the widgets it changes", () => {
-    const placement = { id: "w", pageId: "p", host: null, pageName: "Today", title: "Pace" };
-    assert.match(saveConsequence(null), /^Every widget/u);
-    assert.match(saveConsequence([placement]), /^The widget that/u);
-    assert.match(saveConsequence([placement, placement]), /^The 2 widgets/u);
+  it("names a copy apart from the report it copies, and keeps a widget's name", () => {
+    const definition = {
+      version: 1,
+      type: "summary",
+      settings: {},
+      scope: { accounts: { mode: "all" } },
+    } as const;
+    const config = { version: 1, title: null, presentation: {} } as const;
+    const held = { id: "r", name: "Summary", definition };
+    const placed = ReportSource.Widget({
+      ...held,
+      config: { ...config, scope: { accounts: { mode: "inherit" } } },
+      dashboard: { id: "p", name: "Today" },
+    });
     assert.strictEqual(newReportName("Summary", null), "Summary");
+    assert.strictEqual(newReportName("Summary", ReportSource.Report(held)), "Summary copy");
+    assert.strictEqual(newReportName("Summary", placed), "Summary");
   });
 });
 

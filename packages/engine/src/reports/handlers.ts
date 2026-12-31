@@ -38,7 +38,6 @@ import {
   savedReportOf,
   savedReportInfo,
   listSavedReports,
-  savedReportUsage,
   deleteSavedReport,
 } from "./saved-reports.ts";
 import { evaluateFormula } from "./formula.ts";
@@ -54,8 +53,7 @@ export const reportHandlers = {
   create_saved_report: createSavedReport,
   update_saved_report: updateSavedReport,
   duplicate_saved_report: duplicateSavedReport,
-  get_saved_report_usage: (book, input) => savedReportUsage(book, input.id),
-  delete_saved_report: deleteSavedReport,
+  delete_saved_report: (book, input) => deleteSavedReport(book, input.id),
   duplicate_dashboard_page: (book, input) => duplicateDashboardPage(book, input.id, input.name),
   reorder_dashboard_pages: (book, input) => reorderDashboardPages(book, input.ids),
   set_default_dashboard: (book, input) => setDefaultDashboard(book, input.id),
@@ -83,8 +81,7 @@ export const reportHandlers = {
   list_custom_reports: listCustomReports,
   create_custom_report: createCustomReport,
   update_custom_report: updateCustomReport,
-  delete_custom_report: (book, input) =>
-    deleteCustomReport(book, input.id, input.expectedPlacementIds),
+  delete_custom_report: (book, input) => deleteCustomReport(book, input.id),
 
   list_dashboard_pages: listDashboardPages,
   create_dashboard_page: (book, input) => createDashboardPage(book, input.name),

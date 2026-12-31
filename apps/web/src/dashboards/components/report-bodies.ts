@@ -283,7 +283,7 @@ export const AgeOfMoneyBody = widget({
                 .children(currentAge === null ? range : `${TREND[trend]} · ${range}`),
             ),
           insufficientData
-            ? h.span.class("text-[11px] text-warning-foreground").children("Incomplete data")
+            ? h.span.class("text-2xs text-warning-foreground").children("Incomplete data")
             : null,
         ),
       AgeOfMoneyGraph(h, { report, compact: true, class: CHART }),
@@ -358,9 +358,9 @@ export const FormulaBody = widget({
 
 export const CustomBody = widget({
   name: "CustomBody",
-  props: Schema.Struct({ settings: reportSettings.custom, ...shown, report: Schema.String }),
+  props: bodyProps(reportSettings.custom),
   query: RunCustomReport,
-  input: (book, { report, scope }) => writeTo(book, { id: report, ...scoped(scope) }),
+  input: (book, { scope, settings }) => writeTo(book, { ...settings, ...scoped(scope) }),
   view: (h, { answer: report, book, props: { settings } }) => [
     h.span.class("text-xs text-muted-foreground").children(rangeLabel(report.start, report.end)),
     h.div.class("min-h-0 flex-1").children(

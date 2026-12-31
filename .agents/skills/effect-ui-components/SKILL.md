@@ -46,6 +46,11 @@ What already exists, so look before you build:
 | Fetch from a bank, with its toasts         | `BankSync` (`#accounts/components/BankSync`), or the `FetchFromBank` command it runs                            |
 | A date range and its presets               | `#components/RangeChoice`, `#components/insights`                                                               |
 | Sort, search and filter the rows of a list | `#components/rows`: `sortRows`, `mentions`, `flags`, `among`, `named`, `facetGroups`, `passesFacets`            |
+| A box: card, inset, placeholder, control   | `surfaceClass(look)` (`@reeve/ui/surface`)                                                                      |
+| Something to press that is no `Button`     | `Pressable(h, look)` (`@reeve/ui/button`): `row`, `name`, `icon`, `bare`                                        |
+| A field in a table's cell                  | `cellClass` (`@reeve/ui/input`), `cellSelectClass` (`@reeve/ui/select`)                                         |
+| The rows of a dashboard widget             | `WidgetRows`, `WidgetRow` (`dashboards/components/widget-rows.ts`)                                              |
+| A dashboard widget's preview               | `gallerySections` (`dashboards/gallery.ts`) lists it; give its spec an `add.about`                              |
 | A dashboard card that asks one question    | `widget({ name, props, query, input, view })` in `dashboards/components/widget.ts`                              |
 | "Needs attention" strips                   | `#components/attention`                                                                                         |
 | The account scope                          | `#accounts/scope` (`scopeAt`, `scopeInput`, `scopeSearch`, `rescoped`), `ScopeNote`                             |

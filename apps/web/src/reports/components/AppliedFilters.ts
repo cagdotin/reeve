@@ -1,9 +1,11 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { X } from "@reeve/ui/icons";
 import { ChoiceSelect } from "@reeve/ui/select";
+import { surfaceClass } from "@reeve/ui/surface";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { namesOf } from "#rules/names";
@@ -55,9 +57,7 @@ export const AppliedFilters = Html.component({
     const chip = (condition: HeldCondition, key: string, index: number) =>
       h.span
         .key(key)
-        .class(
-          "inline-flex h-8 items-center overflow-hidden rounded-lg border border-input bg-popover text-sm shadow-xs/5 dark:bg-input/32",
-        )
+        .class(surfaceClass("control", "inline-flex h-8 items-center overflow-hidden text-sm"))
         .children(
           ConditionPopover(h, {
             key,
@@ -73,11 +73,12 @@ export const AppliedFilters = Html.component({
                 }),
             },
           }),
-          h.button
-            .class(
-              "flex h-full cursor-pointer items-center border-l border-input px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground",
-            )
-            .attrs({ type: "button", "aria-label": "Remove filter" })
+          Pressable(
+            h,
+            "bare",
+            "flex h-full items-center border-l border-input px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground",
+          )
+            .attrs({ "aria-label": "Remove filter" })
             .on("click", FiltersMessage.Changed({ conditions: without(index) }))
             .children(Icon(h, X, "size-3.5")),
         );

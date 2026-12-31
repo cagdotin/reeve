@@ -18,9 +18,9 @@ export const SectionTitle = <M>(
       h.div
         .class(cn(object !== undefined && "pe-56 max-md:pe-24"))
         .children(
-          h.div.class("text-[22px] font-semibold tracking-tight").children(title),
+          h.div.class("text-xl font-semibold tracking-tight").children(title),
           h.div
-            .class("mt-0.5 text-[15px] text-muted-foreground max-md:text-[13px] md:truncate")
+            .class("mt-0.5 text-md text-muted-foreground max-md:text-sm md:truncate")
             .children(subtitle),
         ),
       object === undefined

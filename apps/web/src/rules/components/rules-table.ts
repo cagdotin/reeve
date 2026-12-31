@@ -1,6 +1,7 @@
 import type { Book } from "@reeve/contract";
 import type { RuleActivity, RuleStage } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { seriesColor } from "@reeve/ui/charts/theme";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { cn } from "@reeve/ui/cn";
@@ -252,14 +253,9 @@ const Marks = <M>(h: Html.H<M>, { names, rule, scope }: RuleRowOptions<M>) => {
           class: "max-w-72",
           view: (trigger) =>
             trigger(
-              h.button
-                .class(
-                  "flex cursor-help rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                )
-                .attrs({
-                  type: "button",
-                  "aria-label": `Needs attention: ${problems.join(" ")}`,
-                }),
+              Pressable(h, "bare", "flex cursor-help rounded-sm").attrs({
+                "aria-label": `Needs attention: ${problems.join(" ")}`,
+              }),
             ).children(Icon(h, TriangleAlert, "size-3.5 text-warning")),
         }),
     rule.schedule === null
@@ -301,14 +297,8 @@ export const RuleRow = <M>(h: Html.H<M>, options: RuleRowOptions<M>) => {
         .class(cn(RUN, "text-xs", QUIET))
         .attr("title", `${stage} stage. Runs number ${rule.position}.`)
         .children(String(rule.position)),
-      h.button
-        .class(
-          cn(
-            SENTENCE,
-            "cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          ),
-        )
-        .attrs({ type: "button", title: ruleSentence(rule, names, format) })
+      Pressable(h, "bare", cn(SENTENCE, "text-left"))
+        .attrs({ title: ruleSentence(rule, names, format) })
         .on("click", options.onEdit)
         .children(
           ClauseText(h, {

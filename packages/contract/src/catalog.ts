@@ -18,6 +18,7 @@ import { Schema } from "effect";
 export {
   AccountScopeFields,
   BookField,
+  DEFAULT_BOOK,
   CLI_ANNOTATION,
   CliField,
   FileSuccess,
@@ -142,7 +143,6 @@ export {
   SavedReport,
   SavedReportDefinition,
   SavedReportInfo,
-  SavedReportUsage,
   SortBy,
   SpendingReport,
   SummaryContent,

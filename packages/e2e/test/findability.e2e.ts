@@ -52,12 +52,11 @@ for (const [name, viewport] of [
     await inOrder(REPORTS, async (report) => {
       await rail.getByRole("link", { name: "Home", exact: true }).click();
       await tabs.getByRole("link", { name: "Reports", exact: true }).click();
-      await page.getByRole("combobox", { name: /^Report: /u }).click();
-      await page.getByRole("option", { name: "All reports" }).click();
       await expectEventually(() => pathOf(page.url()), "/reports");
       await page
         .getByRole("main")
         .getByRole("link", { name: new RegExp(`^${report.label}`, "u") })
+        .and(page.locator(`[href="${report.to}"]`))
         .click();
       await expectEventually(() => pathOf(page.url()), report.to);
     });

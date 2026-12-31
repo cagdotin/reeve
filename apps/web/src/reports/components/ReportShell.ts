@@ -1,4 +1,4 @@
-import { AccountScope, SavedReport, SavedReportDefinition } from "@reeve/contract/catalog";
+import { AccountScope, SavedReportDefinition } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import type { View } from "effect/ui";
 import { UiSchema } from "effect/ui";
@@ -10,12 +10,12 @@ import { inBook } from "#api/book-data";
 import { ListAccounts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
-import type { AppRouteValue } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";
 import type { Loaded } from "#shell/components/Page";
 import { ReportRoute } from "../exploration.ts";
 import { changeSearch } from "../explore.ts";
-import { ReportSelector } from "./ReportSelector.ts";
+import { isWidget, ReportSource } from "../source.ts";
+import { ReportName } from "./ReportName.ts";
 import { ScopeAlert } from "./scope-alert.ts";
 import { SaveReportActions } from "./SaveReportActions.ts";
 
@@ -33,7 +33,7 @@ export const ReportShell = Html.component({
   props: Schema.Struct({
     route: ReportRoute,
     name: Schema.String,
-    saved: Schema.NullOr(SavedReport),
+    saved: Schema.NullOr(ReportSource),
     missing: Schema.Boolean,
     dirty: Schema.Boolean,
     explored: Schema.NullOr(AccountScope),
@@ -65,7 +65,7 @@ export const ReportShell = Html.component({
     const { bare = false, definition, dirty, explored, missing, name, route, saved } = h.props;
     return Page(h, {
       title: name,
-      context: ReportSelector(h, { props: { name, route } }),
+      context: ReportName(h, name, saved),
       actions: h.div.class("contents").children(
         h.slots.actions,
         saved === null
@@ -75,7 +75,11 @@ export const ReportShell = Html.component({
               .children(Icon(h, Pencil), h.span.class("max-md:hidden").children("Rename")),
         NameDialog(h, {
           key: "rename",
-          props: { open: model.renaming, title: "Rename report", name },
+          props: {
+            open: model.renaming,
+            title: isWidget(saved) ? "Rename widget" : "Rename report",
+            name,
+          },
           onEmit: {
             Saved: ({ name: next }) => ReportShellMessage.Renamed({ name: next }),
             Closed: () => ReportShellMessage.ClosedRename(),
@@ -109,18 +113,17 @@ export const ReportShell = Html.component({
 
 interface ReportLoadingOptions<M, R> {
   readonly name: string;
-  readonly route: AppRouteValue;
   readonly result: Loaded<unknown>;
   readonly actions?: View.Content<M, R>;
 }
 
 export const ReportLoading = <M, R = never>(
   h: Html.H<M>,
-  { actions, name, result, route }: ReportLoadingOptions<M, R>,
+  { actions, name, result }: ReportLoadingOptions<M, R>,
 ) =>
   Page(h, {
     title: name,
-    context: ReportSelector(h, { props: { name, route } }),
+    context: ReportName(h, name),
     actions: h.div
       .class("contents")
       .children(

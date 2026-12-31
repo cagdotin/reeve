@@ -3,6 +3,7 @@ import { ItemCategory, Receipt } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { surfaceClass } from "@reeve/ui/surface";
 import { DeleteLines, ReorderLines } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { movedIds } from "../live-line.ts";
@@ -53,7 +54,7 @@ export const Lines = Html.component({
     const { groups, itemCategories, receipt } = h.props;
     const { lines, payeeId } = receipt;
     return h.section
-      .class("overflow-hidden rounded-xl border bg-card")
+      .class(surfaceClass("card", "overflow-hidden"))
       .attr("aria-label", "Lines")
       .children(
         h.div

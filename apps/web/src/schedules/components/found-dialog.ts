@@ -1,10 +1,11 @@
 import type { Book } from "@reeve/contract";
 import type { DiscoveredSchedule } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { Icon } from "@reeve/ui/icon";
 import { Plus, X } from "@reeve/ui/icons";
+import { surfaceClass } from "@reeve/ui/surface";
 import { money } from "#books/format";
 import { foundKey } from "../schedules.ts";
 
@@ -27,16 +28,10 @@ const FoundRow = <M>(
   const amount = money(book, Math.abs(each.amount));
   return h.div
     .key(foundKey(each))
-    .class("flex items-center hover:bg-muted/40")
+    .class("flex items-center hover:bg-row-hover")
     .children(
-      h.button
-        .class(
-          "flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left text-[13px]",
-        )
-        .attrs({
-          type: "button",
-          "aria-label": `Make a schedule for ${each.payee ?? "no payee"}, ${amount}`,
-        })
+      Pressable(h, "bare", "flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left text-sm")
+        .attrs({ "aria-label": `Make a schedule for ${each.payee ?? "no payee"}, ${amount}` })
         .on("click", onPick(each))
         .children(
           Icon(h, Plus, "size-3.5 shrink-0 text-muted-foreground"),
@@ -71,10 +66,10 @@ export const FoundDialog = <M>(h: Html.H<M>, options: FoundDialogOptions<M>) => 
     children: [
       found.length === 0
         ? h.p
-            .class("py-6 text-center text-[13px] text-muted-foreground")
+            .class("py-6 text-center text-sm text-muted-foreground")
             .children("Nothing new repeats.")
         : h.div
-            .class("divide-y rounded-lg border")
+            .class(surfaceClass("inset", "divide-y"))
             .children(found.map((each) => FoundRow(h, each, options))),
     ],
     leave: null,

@@ -1,6 +1,6 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { addDays, today } from "@reeve/contract/rules";
-import { expectVisible, test } from "../src/fixtures.ts";
+import { expectHidden, expectVisible, test } from "../src/fixtures.ts";
 
 test("an Age of Money widget added to the dashboard shows how old the spent money is", async ({
   app,
@@ -20,7 +20,9 @@ test("an Age of Money widget added to the dashboard shows how old the spent mone
   });
   await page.goto(`${app.url}/`);
   await page.getByRole("button", { name: "Add widget" }).click();
-  await page.getByRole("menuitem", { name: "Age of Money" }).click();
+  await page.getByRole("button", { name: "Where you stand" }).click();
+  await page.getByRole("button", { name: "Add Age of Money" }).click();
+  await expectHidden(page.getByRole("dialog"));
   await expectVisible(page.getByText("Age of Money", { exact: true }));
   await expectVisible(page.getByText("45 days", { exact: true }));
 });

@@ -49,10 +49,17 @@ the pane and the target editor), `packages/e2e/test/page-looks.e2e.ts`
   moves neither the toggle nor the inset's top.
 - **The foot bar** (`shell/components/FootBar.ts`) holds Shortcuts and Docs as icons with tooltips
   naming them and their key, and the connection's state on the right, always shown on a computer.
+- **Back and Forward** follow the window's history from the top bar's buttons, the desktop app's
+  History menu (Cmd+[ and Cmd+]) and, on a Mac, two fingers across the trackpad. Electron has no
+  swipe of its own, so `desktop/swipe.ts` reads one from wheel events; a browser has its own, so there
+  the page adds none. What scrolls sideways under the pointer takes the swipe first, and a floating
+  layer is never swiped away. Every way obeys `shell/stepping.ts`, so none leaves the app's own history.
+- **What is one place is one history entry.** Stepping through Budget's months and changing a
+  report's controls replace the entry, so one Back leaves the page.
 - **No breadcrumbs.** Addresses are flat, so a trail would repeat what the sidebar marks.
 - **Drag regions stand down while a popup is open**, because Electron hands a drag region the
   clicks of whatever is drawn over it (`packages/ui/src/styles.css`).
-- **A phone has neither bar nor sidebar.** A bar of pages with search runs along its foot
+- **A phone has neither bar nor sidebar.** A bar of Back, the pages and search runs along its foot
   (`shell/components/PageBar.ts`), the page's tabs stick to its top, the header's contents open
   the page, and the connection shows only when lost.
 
@@ -60,6 +67,7 @@ The `navigation` landmark "Pages" is the sidebar's on a computer and the foot ba
 
 Enforced by: `packages/e2e/test/apps.e2e.ts` (sidebar order and Steward, folding, top bar, drag
 regions, account dropdown, book menu), `packages/e2e/test/footer.e2e.ts`,
+`packages/e2e/test/history-steps.e2e.ts`, `apps/web/src/desktop/swipe.test.ts`,
 `apps/web/src/shell/shell.test.ts` (Purchases is in no navigation while frozen)
 
 ## `shell/nav.ts` is the one registry of pages
@@ -127,6 +135,7 @@ at both widths), `packages/e2e/test/findability.e2e.ts` (the page scrolls under 
 
 Settings and Docs carry `sidebar: true` in `shell/nav.ts`. While open, their list takes the sidebar's
 place: "Back to app" to the page they were opened from, a box that filters the list, and the items.
+"Back to app" returns to that page's own history entry, so Back never leads into Settings again.
 The sidebar cannot fold there, so the toggle goes and Cmd+B does nothing.
 
 - Settings opens on General: `/settings` redirects to `/settings/general`. Its sections are

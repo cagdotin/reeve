@@ -3,6 +3,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { ScrollArea } from "@reeve/ui/scroll-area";
+import { surfaceClass } from "@reeve/ui/surface";
 import { money } from "#books/format";
 import { summaryText } from "../summary.ts";
 
@@ -112,8 +113,8 @@ export const DataTable = <M, Row>(
         ),
     );
 
-  return ScrollArea(h, { class: "h-auto rounded-lg border" }).children(
-    h.table.class("w-full text-[13px]").children(
+  return ScrollArea(h, { class: surfaceClass("inset", "h-auto") }).children(
+    h.table.class("w-full text-sm").children(
       h.thead.class("bg-muted/60 text-xs text-muted-foreground").children(
         h.tr.children(
           columns.map((column) =>

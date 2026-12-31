@@ -14,7 +14,7 @@ const explored = {
   scope: JsonParam(AccountScope),
 };
 
-const report = { report: TextParam, ...explored };
+const report = { report: TextParam, widget: TextParam, ...explored };
 
 const scoped = { account: TextParam };
 
@@ -51,7 +51,9 @@ export const AppRoute = Route.union(
     ReportCalendar: Route.make("/reports/calendar", { search: report }),
     ReportCashFlow: Route.make("/reports/cash-flow", { search: report }),
     ReportCrossover: Route.make("/reports/crossover", { search: report }),
-    ReportCustom: Route.make("/reports/custom", { search: { id: TextParam, ...explored } }),
+    ReportCustom: Route.make("/reports/custom", {
+      search: { id: TextParam, widget: TextParam, ...explored },
+    }),
     ReportFormula: Route.make("/reports/formula", { search: report }),
     ReportMonteCarlo: Route.make("/reports/monte-carlo", { search: report }),
     ReportNetWorth: Route.make("/reports/net-worth", { search: report }),

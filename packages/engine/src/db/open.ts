@@ -46,6 +46,8 @@ const UNDO_DEPTH = 100;
 
 const Named = rowReader(Schema.Struct({ name: Schema.String }));
 
+const Trigger = rowReader(Schema.Struct({ name: Schema.String, sql: Schema.String }));
+
 const LatestUndo = rowReader(Schema.Struct({ id: Schema.NullOr(Schema.Finite) }));
 
 const UndoStatement = rowReader(Schema.Struct({ statement: Schema.String }));
@@ -57,32 +59,57 @@ export const atomically = <A>(client: DatabaseSync, write: () => A): A => {
     client.exec("COMMIT");
     return result;
   } catch (error) {
-    client.exec("ROLLBACK");
+    if (client.isTransaction) {
+      client.exec("ROLLBACK");
+    }
     throw error;
   }
 };
 
-const migrate = (client: DatabaseSync) => {
+const HAS_MIGRATIONS = "SELECT name FROM sqlite_master WHERE name = '__migrations'";
+
+const appliedMigrations = (client: DatabaseSync): ReadonlySet<string> =>
+  Named.get(client.prepare(HAS_MIGRATIONS)) === undefined
+    ? new Set()
+    : new Set(Named.all(client.prepare("SELECT name FROM __migrations")).map((row) => row.name));
+
+const pendingMigrations = (client: DatabaseSync) => {
+  const applied = appliedMigrations(client);
+  return migrations.filter((migration) => !applied.has(migration.name));
+};
+
+const ABANDONED_MIGRATIONS = [
+  "20261109231458_chemical_marvex",
+  "20261110080611_tired_magus",
+  "20261110081823_clumsy_miracleman",
+];
+
+const refuseNewerBook = (client: DatabaseSync) => {
+  const known = new Set([
+    ...migrations.map((migration) => migration.name),
+    ...ABANDONED_MIGRATIONS,
+  ]);
+  const unknown = [...appliedMigrations(client)].filter((name) => !known.has(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `a newer reeve wrote this book: it has the update ${unknown.join(", ")}, which this reeve does not know. Update this reeve, or open the book with the newer one. Nothing in the book was changed`,
+    );
+  }
+};
+
+const applyMigrations = (client: DatabaseSync, pending: typeof migrations) => {
   client.exec(
     "CREATE TABLE IF NOT EXISTS __migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)",
   );
-  const applied = new Set(
-    Named.all(client.prepare("SELECT name FROM __migrations")).map((row) => row.name),
-  );
-  for (const migration of migrations) {
-    if (applied.has(migration.name)) {
-      continue;
-    }
-    atomically(client, () => {
-      for (const statement of migration.sql.split("--> statement-breakpoint")) {
-        if (statement.trim() !== "") {
-          client.exec(statement);
-        }
+  for (const migration of pending) {
+    for (const statement of migration.sql.split("--> statement-breakpoint")) {
+      if (statement.trim() !== "") {
+        client.exec(statement);
       }
-      client
-        .prepare("INSERT INTO __migrations (name, applied_at) VALUES (?, ?)")
-        .run(migration.name, nowMillis());
-    });
+    }
+    client
+      .prepare("INSERT INTO __migrations (name, applied_at) VALUES (?, ?)")
+      .run(migration.name, nowMillis());
   }
 };
 
@@ -91,51 +118,97 @@ export const quoteId = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const recordUndo = (statement: string) =>
   `INSERT INTO undo_log (group_id, stack, statement) SELECT group_id, stack, ${statement} FROM undo_state WHERE id = 1;`;
 
-const installUndoTriggers = (client: DatabaseSync) => {
-  client.exec(
-    "INSERT OR IGNORE INTO undo_state (id, group_id, stack, active) VALUES (1, 0, 'undo', 0)",
+const undoTriggersOf = (client: DatabaseSync, table: string): string[] => {
+  const columns = Named.all(client.prepare(`PRAGMA table_info(${quoteId(table)})`)).map(
+    (column) => column.name,
   );
-  for (const table of UNDONE_TABLES) {
-    const columns = Named.all(client.prepare(`PRAGMA table_info(${quoteId(table)})`)).map(
-      (column) => column.name,
-    );
-    const when = "WHEN (SELECT active FROM undo_state WHERE id = 1)";
-    const t = quoteId(table);
-    const assignments = columns
-      .map(
-        (column) =>
-          `'${quoteId(column).replaceAll("'", "''")} = ' || quote(old.${quoteId(column)})`,
-      )
-      .join(" || ', ' || ");
-    const names = ["rowid", ...columns.map(quoteId)].join(", ").replaceAll("'", "''");
-    const values = ["old.rowid", ...columns.map((column) => `quote(old.${quoteId(column)})`)].join(
-      " || ', ' || ",
-    );
-    client.exec(`
-      DROP TRIGGER IF EXISTS undo_${table}_insert;
-      DROP TRIGGER IF EXISTS undo_${table}_update;
-      DROP TRIGGER IF EXISTS undo_${table}_delete;
-      CREATE TRIGGER undo_${table}_insert AFTER INSERT ON ${t} ${when} BEGIN
+  const when = "WHEN (SELECT active FROM undo_state WHERE id = 1)";
+  const t = quoteId(table);
+  const assignments = columns
+    .map(
+      (column) => `'${quoteId(column).replaceAll("'", "''")} = ' || quote(old.${quoteId(column)})`,
+    )
+    .join(" || ', ' || ");
+  const names = ["rowid", ...columns.map(quoteId)].join(", ").replaceAll("'", "''");
+  const values = ["old.rowid", ...columns.map((column) => `quote(old.${quoteId(column)})`)].join(
+    " || ', ' || ",
+  );
+  return [
+    `CREATE TRIGGER undo_${table}_insert AFTER INSERT ON ${t} ${when} BEGIN
         ${recordUndo(`'DELETE FROM ${t.replaceAll("'", "''")} WHERE rowid = ' || new.rowid`)}
-      END;
-      CREATE TRIGGER undo_${table}_update AFTER UPDATE ON ${t} ${when} BEGIN
+      END`,
+    `CREATE TRIGGER undo_${table}_update AFTER UPDATE ON ${t} ${when} BEGIN
         ${recordUndo(`'UPDATE ${t.replaceAll("'", "''")} SET ' || ${assignments} || ' WHERE rowid = ' || old.rowid`)}
-      END;
-      CREATE TRIGGER undo_${table}_delete BEFORE DELETE ON ${t} ${when} BEGIN
+      END`,
+    `CREATE TRIGGER undo_${table}_delete BEFORE DELETE ON ${t} ${when} BEGIN
         ${recordUndo(`'INSERT INTO ${t.replaceAll("'", "''")} (${names}) VALUES (' || ${values} || ')'`)}
-      END;
-    `);
+      END`,
+  ];
+};
+
+const undoTriggers = (client: DatabaseSync) =>
+  UNDONE_TABLES.flatMap((table) => undoTriggersOf(client, table));
+
+const installedUndoTriggers = (client: DatabaseSync) =>
+  Trigger.all(
+    client.prepare(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name GLOB 'undo_*'",
+    ),
+  );
+
+const dropUndoTriggers = (client: DatabaseSync) => {
+  for (const { name } of installedUndoTriggers(client)) {
+    client.exec(`DROP TRIGGER ${quoteId(name)}`);
   }
 };
 
-export const openDatabase = (file: string): Database => {
+const isUpToDate = (client: DatabaseSync): boolean => {
+  if (pendingMigrations(client).length > 0) {
+    return false;
+  }
+  const installed = new Set(installedUndoTriggers(client).map((trigger) => trigger.sql));
+  const wanted = undoTriggers(client);
+  return installed.size === wanted.length && wanted.every((trigger) => installed.has(trigger));
+};
+
+const bringUpToDate = (client: DatabaseSync, copyBeforeMigrating?: () => void) => {
+  if (isUpToDate(client)) {
+    return;
+  }
+  atomically(client, () => {
+    refuseNewerBook(client);
+    if (isUpToDate(client)) {
+      return;
+    }
+    const pending = pendingMigrations(client);
+    if (pending.length > 0 && appliedMigrations(client).size > 0) {
+      copyBeforeMigrating?.();
+    }
+    dropUndoTriggers(client);
+    applyMigrations(client, pending);
+    client.exec(
+      "INSERT OR IGNORE INTO undo_state (id, group_id, stack, active) VALUES (1, 0, 'undo', 0)",
+    );
+    for (const trigger of undoTriggers(client)) {
+      client.exec(trigger);
+    }
+  });
+};
+
+export const openDatabase = (file: string, copyBeforeMigrating?: () => void): Database => {
   const client = new DatabaseSync(file, { timeout: 10_000 });
-  client.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;");
-  migrate(client);
-  installUndoTriggers(client);
-  const db = drizzle({ client });
+  try {
+    refuseNewerBook(client);
+    client.exec(
+      "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;",
+    );
+    bringUpToDate(client, copyBeforeMigrating);
+  } catch (error) {
+    client.close();
+    throw error;
+  }
   return {
-    db,
+    db: drizzle({ client }),
     client,
     close: () => {
       client.close();
@@ -176,29 +249,27 @@ export const inTransaction = <A>(
   });
 };
 
-export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): boolean => {
-  const latest = LatestUndo.one(
-    client.prepare("SELECT max(group_id) AS id FROM undo_log WHERE stack = ?"),
-    from,
-  );
-  if (latest.id === null) {
-    return false;
-  }
-  const statements = UndoStatement.all(
-    client.prepare("SELECT seq, statement FROM undo_log WHERE group_id = ? ORDER BY seq DESC"),
-    latest.id,
-  );
-
+export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): boolean =>
   inTransaction(
     client,
     () => {
+      const latest = LatestUndo.one(
+        client.prepare("SELECT max(group_id) AS id FROM undo_log WHERE stack = ?"),
+        from,
+      );
+      if (latest.id === null) {
+        return false;
+      }
+      const statements = UndoStatement.all(
+        client.prepare("SELECT seq, statement FROM undo_log WHERE group_id = ? ORDER BY seq DESC"),
+        latest.id,
+      );
       client.prepare("DELETE FROM undo_log WHERE group_id = ?").run(latest.id);
       client.exec("PRAGMA defer_foreign_keys = ON");
       for (const { statement } of statements) {
         client.exec(statement);
       }
+      return true;
     },
     { stack: from === "undo" ? "redo" : "undo" },
   );
-  return true;
-};

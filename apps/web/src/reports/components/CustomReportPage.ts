@@ -1,10 +1,7 @@
 import type { Book } from "@reeve/contract";
-import { NotFound } from "@reeve/contract";
-import type { CustomReportResult, SavedReportInfo } from "@reeve/contract/catalog";
-import { SavedReport } from "@reeve/contract/catalog";
+import type { CustomReportResult } from "@reeve/contract/catalog";
 import { monthOf } from "@reeve/contract/rules";
-import { Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
@@ -19,8 +16,8 @@ import {
   ChevronDown,
   Table,
 } from "@reeve/ui/icons";
-import { inBook, writeTo } from "#api/book-data";
-import { GetSavedReport, ListAccounts, RunCustomReport } from "#api/operations";
+import { inBook, ofBook, writeTo } from "#api/book-data";
+import { GetSavedReport, ListAccounts, ListDashboards, RunCustomReport } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Page, QueryBody } from "#shell/components/Page";
 import { amountOf } from "../custom.ts";
@@ -42,7 +39,9 @@ import {
 import type { CustomChangeMeta, CustomMeta } from "../custom-options.ts";
 import { exploredSearch } from "../exploration.ts";
 import { changeCustomSearch, CustomRoute } from "../explore-custom.ts";
+import { findSource } from "../find-source.ts";
 import { rangeLabel } from "../labels.ts";
+import { ReportSource } from "../source.ts";
 import { CustomOptions } from "./CustomOptions.ts";
 import { FilterButton, Filters } from "./filter-controls.ts";
 import { CustomGraph } from "./graphs/CustomGraph.ts";
@@ -50,7 +49,7 @@ import { CustomTable } from "./graphs/CustomTable.ts";
 import { MissingReportAlert } from "./MissingReportAlert.ts";
 import { pickFrom } from "./pick-from.ts";
 import { Figures, HEADLINE, MoneyFigure } from "./report-parts.ts";
-import { ReportSelector } from "./ReportSelector.ts";
+import { ReportName } from "./ReportName.ts";
 import { ScopeAlert } from "./scope-alert.ts";
 import { SaveCustomReport } from "./SaveCustomReport.ts";
 
@@ -141,7 +140,7 @@ const CustomReportBuilder = Html.component({
   name: "CustomReportBuilder",
   props: Schema.Struct({
     route: CustomRoute,
-    saved: Schema.NullOr(SavedReport),
+    saved: Schema.NullOr(ReportSource),
     missing: Schema.Boolean,
   }),
   model: Schema.Null,
@@ -179,10 +178,10 @@ const CustomReportBuilder = Html.component({
     const name = saved?.name ?? "New custom report";
     return Page(h, {
       title: name,
-      context: ReportSelector(h, { props: { name, route } }),
+      context: ReportName(h, name, saved),
       actions: SaveCustomReport(h, { props: { route, saved, dirty, settings, scope } }),
       children: [
-        missing ? MissingReportAlert(h) : null,
+        missing ? MissingReportAlert(h, route.search.widget !== undefined) : null,
         explored === null
           ? null
           : ScopeAlert(h, {
@@ -232,11 +231,6 @@ const CustomReportBuilder = Html.component({
 
 const TITLE = "Custom report";
 
-const isNotFound = Schema.is(NotFound);
-
-const customOf = (info: SavedReportInfo): SavedReport | null =>
-  "definition" in info && info.definition.type === "custom" ? info : null;
-
 export const CustomReportPage = Html.component({
   name: "CustomReportPage",
   props: Schema.Struct({ route: CustomRoute }),
@@ -252,36 +246,29 @@ export const CustomReportPage = Html.component({
           : { params: { book: reads.book.id, id: props.route.search.id } },
       dropPrevious: true,
     },
+    pages: {
+      query: ListDashboards,
+      args: ({ props, reads }) =>
+        props.route.search.widget === undefined ? undefined : ofBook({ reads }),
+    },
   },
 }).make({
   init: () => null,
   update: ($) => $.model,
   view: (h) => {
     const { route } = h.props;
-    const { saved: found } = h.queries;
-    const builder = (saved: SavedReport | null, missing: boolean) =>
-      CustomReportBuilder(h, { key: saved?.id ?? "new", props: { route, saved, missing } });
-    if (route.search.id === undefined) {
-      return builder(null, false);
-    }
-    if (Option.exists(AsyncResult.error(found), isNotFound)) {
-      return builder(null, true);
-    }
-    return Option.match(AsyncResult.value(found), {
-      onSome: (info) => {
-        const saved = customOf(info);
-        return builder(saved, saved === null);
-      },
-      onNone: () =>
-        Page(h, {
+    const { id: report, widget } = route.search;
+    const found = findSource("custom", { report, widget }, h.queries);
+    return "waiting" in found
+      ? Page(h, {
           title: TITLE,
-          context: ReportSelector(h, { props: { name: TITLE, route } }),
+          context: ReportName(h, TITLE),
           actions: Button(h, { variant: "ghost", disabled: true }).children(
             "Save",
             Icon(h, ChevronDown),
           ),
-          children: [QueryBody(h, found, () => h.div)],
-        }),
-    });
+          children: [QueryBody(h, found.waiting, () => h.div)],
+        })
+      : CustomReportBuilder(h, { key: found.saved?.id ?? "new", props: { route, ...found } });
   },
 });

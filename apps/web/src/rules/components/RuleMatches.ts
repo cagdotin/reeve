@@ -71,7 +71,7 @@ export const RuleMatches = Html.component({
           );
       }
 
-      return h.ul.class("grid text-[13px]").children(
+      return h.ul.class("grid text-sm").children(
         rows.map((row) =>
           h.li
             .key(row.postingId)

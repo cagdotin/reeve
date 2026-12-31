@@ -876,15 +876,11 @@ describe("custom reports", () => {
         reportId: saved.id,
       });
 
-      yield* s.call("delete_custom_report", {
-        book,
-        id: saved.id,
-        expectedPlacementIds: [widget.id],
-      });
+      yield* s.call("delete_custom_report", { book, id: saved.id });
       expect((yield* s.call("list_custom_reports", { book })).map((r) => r.name)).toEqual([
         "another",
       ]);
-      expect((yield* s.fails("remove_widget", { book, id: widget.id }))._tag).toBe("NotFound");
+      expect((yield* s.call("list_dashboard_pages", { book }))[0]?.widgets).toContainEqual(widget);
     }),
   );
 });
@@ -1039,7 +1035,7 @@ describe("dashboard", () => {
       expect(copied).toMatchObject({
         pageId: present(pages[0]).id,
         type: "spending-card",
-        reportId: moved.reportId,
+        definition: moved.definition,
         config: moved.config,
       });
       yield* s.call("rename_dashboard_page", { book, id: second.id, name: "Later" });

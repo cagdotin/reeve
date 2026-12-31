@@ -1,5 +1,6 @@
 import type { Book, RegisterRow } from "@reeve/contract";
 import type { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck, Lock } from "@reeve/ui/icons";
@@ -26,7 +27,7 @@ const itemContent = <M>(h: Html.H<M>, book: Book, row: RegisterRow, severalAccou
     h.span
       .class("flex min-w-0 flex-1 flex-col gap-0.5")
       .children(
-        h.span.class("truncate text-[15px]").children(title),
+        h.span.class("truncate text-md").children(title),
         h.span
           .class("flex min-w-0 items-center gap-1 text-xs text-muted-foreground")
           .children(
@@ -44,7 +45,7 @@ const itemContent = <M>(h: Html.H<M>, book: Book, row: RegisterRow, severalAccou
       .class("flex shrink-0 items-center gap-1.5")
       .children(
         h.span
-          .class(cn("text-[15px] tabular-nums", row.amount > 0 && "text-success-foreground"))
+          .class(cn("text-md tabular-nums", row.amount > 0 && "text-success-foreground"))
           .children(money(book, row.amount)),
         standing(h, row),
       ),
@@ -79,16 +80,7 @@ export const TransactionList = <M>(h: Html.H<M>, options: TransactionListOptions
             .children(
               onOpen === undefined
                 ? h.div.class(ITEM).children(content)
-                : h.button
-                    .class(
-                      cn(
-                        ITEM,
-                        "cursor-pointer outline-none active:bg-muted/60 focus-visible:bg-muted/60",
-                      ),
-                    )
-                    .attr("type", "button")
-                    .on("click", onOpen(row))
-                    .children(content),
+                : Pressable(h, "row", ITEM).on("click", onOpen(row)).children(content),
             );
         }),
       ]),

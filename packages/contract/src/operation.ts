@@ -115,6 +115,8 @@ export const jsonCodecOf = (schema: Schema.Top): Schema.Codec<unknown, unknown> 
 export const successSchemaOf = (operation: Operation): Schema.Top | null =>
   Schema.isSchema(operation.success) ? operation.success : null;
 
+export const DEFAULT_BOOK = "~";
+
 export const inOneBook = (operation: Operation): boolean => "book" in operation.input.fields;
 
 export const pathParams = (http: Http): string[] =>

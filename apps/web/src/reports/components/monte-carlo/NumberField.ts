@@ -3,6 +3,7 @@ import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { inputClass, Input } from "@reeve/ui/input";
+import { onceLeft } from "@reeve/ui/leaving";
 import { shownNumber, typedNumber } from "../../monte-carlo/typed-number.ts";
 
 const NumberFieldMessage = UiSchema.TaggedEnum({
@@ -63,7 +64,7 @@ export const NumberField = Html.component({
         .disabled(disabled === true)
         .value(draft ?? shownNumber(h.props))
         .on("input", ({ value }) => NumberFieldMessage.UpdatedDraft({ text: value }))
-        .on("blur", NumberFieldMessage.LeftField())
+        .on("blur", onceLeft(NumberFieldMessage.LeftField()))
         .on("keydown", ({ key }) => {
           if (key === "Enter") {
             return NumberFieldMessage.PressedEnter();

@@ -113,23 +113,27 @@ export const isCalendarDay = (value: string): boolean => {
   return month >= 1 && month <= 12 && day >= 1 && day <= monthLength(year, month);
 };
 
+export const hasFullYear = (dayOrMonth: string): boolean => dayOrMonth >= "1000";
+
+export const FULL_YEAR_NEEDED = "Write the year in full, such as 2026 rather than 0026";
+
+const pad = (value: number, width = 2) => String(value).padStart(width, "0");
+
 export const dayToInt = (day: string): number => Number(day.replaceAll("-", ""));
 
 export const intToDay = (value: number): string => {
-  const text = String(value);
+  const text = pad(value, 8);
   return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
 };
 
 export const monthToInt = (month: string): number => Number(month.replace("-", ""));
 
 export const intToMonth = (value: number): string => {
-  const text = String(value);
+  const text = pad(value, 6);
   return `${text.slice(0, 4)}-${text.slice(4, 6)}`;
 };
 
 export const monthOf = (day: string): string => day.slice(0, 7);
-
-const pad = (value: number, width = 2) => String(value).padStart(width, "0");
 
 const currentDate = (): Date => DateTime.toDate(DateTime.nowUnsafe());
 

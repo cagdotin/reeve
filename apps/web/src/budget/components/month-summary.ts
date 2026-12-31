@@ -1,6 +1,7 @@
 import type { Book, BudgetMonth, EnvelopeSummary, TrackingSummary } from "@reeve/contract";
 import { monthName } from "@reeve/contract/targets";
 import type { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Ellipsis } from "@reeve/ui/icons";
@@ -49,25 +50,22 @@ const envelope = <M>(
       onAsk,
       trigger: (trigger) =>
         trigger({
-          element: h.button
-            .class(
-              cn(
-                "flex min-w-28 cursor-pointer flex-col items-center rounded-lg px-3 py-1.5 outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring",
-                toBudgetTone(summary.toBudget),
-              ),
-            )
-            .attr("type", "button")
-            .children(
-              h.span
-                .class("text-[11px]")
-                .children(summary.toBudget < 0 ? "Overbudgeted" : "To Budget"),
-              " ",
-              Money(h, book, {
-                amount: summary.toBudget,
-                tone: "none",
-                class: "text-base font-semibold",
-              }),
+          element: Pressable(
+            h,
+            "bare",
+            cn(
+              "flex min-w-28 flex-col items-center rounded-lg px-3 py-1.5 hover:opacity-90",
+              toBudgetTone(summary.toBudget),
             ),
+          ).children(
+            h.span.class("text-2xs").children(summary.toBudget < 0 ? "Overbudgeted" : "To Budget"),
+            " ",
+            Money(h, book, {
+              amount: summary.toBudget,
+              tone: "none",
+              class: "text-base font-semibold",
+            }),
+          ),
         }),
     }),
   );
@@ -112,11 +110,8 @@ export const MonthSummary = <M>(h: Html.H<M>, options: MonthSummaryOptions<M>) =
         onAsk,
         trigger: (trigger) =>
           trigger({
-            element: h.button
-              .class(
-                "flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-              )
-              .attrs({ type: "button", "aria-label": `${name} actions` })
+            element: Pressable(h, "icon", "size-6")
+              .attrs({ "aria-label": `${name} actions` })
               .children(Icon(h, Ellipsis, "size-3.5")),
           }),
       }),

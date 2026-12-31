@@ -227,24 +227,20 @@ export const dashboardPages = sqliteTable(
   ],
 );
 
-export const widgets = sqliteTable(
-  "widgets",
-  {
-    id: id(),
-    pageId: text("page_id")
-      .notNull()
-      .references(() => dashboardPages.id, { onDelete: "cascade" }),
-    type: text("type").notNull(),
-    x: integer("x").notNull(),
-    y: integer("y").notNull(),
-    width: integer("width").notNull(),
-    height: integer("height").notNull(),
-    meta: text("meta"),
-    reportId: text("report_id").references(() => customReports.id, { onDelete: "restrict" }),
-    config: text("config", { mode: "json" }).$type<Schema.Json>(),
-  },
-  (table) => [index("widgets_report").on(table.reportId)],
-);
+export const widgets = sqliteTable("widgets", {
+  id: id(),
+  pageId: text("page_id")
+    .notNull()
+    .references(() => dashboardPages.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  x: integer("x").notNull(),
+  y: integer("y").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  meta: text("meta"),
+  config: text("config", { mode: "json" }).$type<Schema.Json>(),
+  definition: text("definition", { mode: "json" }).$type<Schema.Json>(),
+});
 
 export const customReports = sqliteTable("custom_reports", {
   id: id(),

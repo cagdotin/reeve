@@ -1,9 +1,10 @@
-import { SavedReport } from "@reeve/contract/catalog";
 import type { AccountScope, ReportType, SavedReportDefinition } from "@reeve/contract/catalog";
 import { Equal, Option, Schema } from "effect";
 import { AppRoute } from "#routes";
 import { reportScope } from "./scope.ts";
 import type { ReportScope } from "./scope.ts";
+import { ReportSource } from "./source.ts";
+import type { ReportSourceValue } from "./source.ts";
 
 export const ReportRoute = AppRoute.subset([
   "ReportAgeOfMoney",
@@ -24,7 +25,7 @@ export type ReportRouteValue = typeof ReportRoute.Type;
 
 export const ReportProps = Schema.Struct({
   route: ReportRoute,
-  saved: Schema.NullOr(SavedReport),
+  saved: Schema.NullOr(ReportSource),
   missing: Schema.Boolean,
 });
 
@@ -50,7 +51,10 @@ export interface Exploration<S> extends ReportScope {
   readonly dirty: boolean;
 }
 
-export const baseOf = <S extends Named>(spec: ReportSpec<S>, saved: SavedReport | null): S => {
+export const baseOf = <S extends Named>(
+  spec: ReportSpec<S>,
+  saved: ReportSourceValue | null,
+): S => {
   const held = saved === null ? null : spec.held(saved.definition);
   return saved === null || held === null
     ? spec.defaults()

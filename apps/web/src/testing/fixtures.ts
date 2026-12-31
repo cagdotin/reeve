@@ -304,7 +304,7 @@ export const widget = (type: string, fields: Partial<Widget> = {}): Widget => ({
   y: 0,
   width: 4,
   height: 2,
-  reportId: null,
+  definition: null,
   config: null,
   availability: "available",
   ...fields,

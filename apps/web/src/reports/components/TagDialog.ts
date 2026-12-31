@@ -2,7 +2,8 @@ import { Tag } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Badge } from "@reeve/ui/badge";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Dialog } from "@reeve/ui/dialog";
 import { TextInput } from "@reeve/ui/input";
@@ -30,15 +31,13 @@ export const TagChip = <M>(
   h: Html.H<M>,
   { color, name }: { readonly color: string | null; readonly name: string },
 ) =>
-  h.span
-    .class("inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-xs font-medium")
-    .children(
-      h.span
-        .class("size-2 rounded-full")
-        .attr("aria-hidden", "true")
-        .style({ backgroundColor: color ?? "var(--muted-foreground)" }),
-      `#${name}`,
-    );
+  Badge(h, { variant: "outline", class: "gap-1.5 px-1.5" }).children(
+    h.span
+      .class("size-2 rounded-full")
+      .attr("aria-hidden", "true")
+      .style({ backgroundColor: color ?? "var(--muted-foreground)" }),
+    `#${name}`,
+  );
 
 const saved = Command.map(whenDone(() => TagDialogMessage.SucceededSave()));
 
@@ -109,16 +108,16 @@ export const TagDialog = Html.component({
           "Color",
           h.div.class("flex flex-wrap items-center gap-1.5").children(
             SWATCHES.map((swatch) =>
-              h.button
+              Pressable(
+                h,
+                "bare",
+                cn(
+                  "size-6 rounded-full ring-offset-2 ring-offset-background",
+                  draft.color === swatch && "ring-2 ring-ring",
+                ),
+              )
                 .key(swatch)
-                .class(
-                  cn(
-                    "size-6 cursor-pointer rounded-full ring-offset-2 ring-offset-background",
-                    draft.color === swatch && "ring-2 ring-ring",
-                  ),
-                )
                 .attrs({
-                  type: "button",
                   "aria-label": `Color ${swatch}`,
                   "aria-pressed": draft.color === swatch ? "true" : "false",
                 })
