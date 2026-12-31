@@ -145,3 +145,22 @@ it.effect("keeps the rest of what the rule did", () =>
     expect(present(made.postings[0]).amount).toBe(-300);
   }),
 );
+
+it.effect("keeps a transfer off the budget when moving it there would count its category", () =>
+  Effect.gen(function* keepsATransferOffTheBudget() {
+    const broker = (yield* s.call("create_account", { name: "Broker", onBudget: false })).id;
+    yield* s.call("create_transaction", { date: today(), account: checking, amount: -100 });
+    const ledger = yield* s.call("list_ledger_accounts");
+    const uncategorized = present(ledger.find((each) => each.system === "uncategorized")).id;
+    yield* ruleForEveryone({ field: "account", value: checking });
+    const made = yield* s.call("create_transaction", {
+      date: today(),
+      account: broker,
+      amount: -300,
+      notes: "x",
+      transferAccount: savings,
+      category: uncategorized,
+    });
+    expect(made.postings.map((each) => each.accountId)).toEqual([broker, savings]);
+  }),
+);

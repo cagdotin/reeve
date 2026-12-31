@@ -68,6 +68,17 @@ interface NewTransaction {
   readonly importedPayee?: string | null;
 }
 
+const checkNamedCategory = (db: Db, { category }: PostingInput): boolean => {
+  if (category === undefined || category === null) {
+    return false;
+  }
+  const named = accountRow(db, category);
+  if (!isCategory(named)) {
+    invalid(`${named.name} is not a category`);
+  }
+  return true;
+};
+
 const checkPostings = (db: Db, postings: readonly PostingInput[]) => {
   if (postings.length < 2) {
     invalid("A transaction needs at least two postings");
@@ -79,11 +90,7 @@ const checkPostings = (db: Db, postings: readonly PostingInput[]) => {
   const touchesBudget = rows.some((row) => isBalance(row) && row.onBudget);
   for (const [index, posting] of postings.entries()) {
     const row = defined(rows[index]);
-    if (posting.category !== undefined && posting.category !== null) {
-      const category = accountRow(db, posting.category);
-      if (!isCategory(category)) {
-        invalid(`${category.name} is not a category`);
-      }
+    if (checkNamedCategory(db, posting)) {
       if (!isBalance(row) || row.onBudget) {
         invalid("Only an off-budget account's posting can name a category");
       }
@@ -243,13 +250,15 @@ export const moneyLeftUndone = (
   existing?: string,
 ): EntryDraft => {
   try {
-    if (existing === undefined) {
-      entryPostings(db, ruled, undefined, () => CHECKED_ONLY);
-    } else {
-      continuedPostings(
-        postingsOf(db, existing),
-        entryPostings(db, ruled, heldAccounts(db, existing)),
-      );
+    const postings =
+      existing === undefined
+        ? entryPostings(db, ruled, undefined, () => CHECKED_ONLY)
+        : entryPostings(db, ruled, heldAccounts(db, existing));
+    for (const posting of postings) {
+      checkNamedCategory(db, posting);
+    }
+    if (existing !== undefined) {
+      continuedPostings(postingsOf(db, existing), postings);
     }
     return ruled;
   } catch (error) {
