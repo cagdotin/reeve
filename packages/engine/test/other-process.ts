@@ -1,4 +1,6 @@
 import { Schema } from "effect";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- the processes wait for each other synchronously, between two node:sqlite calls.
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { inTransaction, openDatabase, reverseLatest } from "../src/db/open.ts";
 import { rowReader } from "../src/db/rows.ts";
 
@@ -11,6 +13,8 @@ const OPENERS = 2;
 const OPENS = 40;
 
 const NEW_BOOKS = 20;
+
+const UNDOERS = 3;
 
 const [role = "", file = ""] = process.argv.slice(2);
 
@@ -62,8 +66,18 @@ const openNewBooks = () => {
   return failed;
 };
 
+const waitForTheOthers = () => {
+  const started = `${file}.started`;
+  mkdirSync(started, { recursive: true });
+  writeFileSync(`${started}/${process.pid}`, "");
+  while (readdirSync(started).length < UNDOERS) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+  }
+};
+
 const undoAll = () => {
   const { client, close } = openDatabase(file);
+  waitForTheOthers();
   let undone = 0;
   while (reverseLatest(client, "undo")) {
     undone += 1;
