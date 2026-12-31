@@ -72,10 +72,10 @@ export const bookIds = (home: string): string[] =>
 
 export const removeBookFiles = (home: string, id: string) => {
   const file = bookFile(home, id);
-  for (const suffix of ["", "-wal", "-shm", "-opened"]) {
+  rmSync(receiptsDir(home, id), { recursive: true, force: true });
+  for (const suffix of ["", "-wal", "-shm", "-opened", "-opened.lock"]) {
     rmSync(`${file}${suffix}`, { force: true });
   }
-  rmSync(receiptsDir(home, id), { recursive: true, force: true });
 };
 
 export const isRunning = (pid: number) => {

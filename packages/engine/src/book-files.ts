@@ -1,15 +1,18 @@
 // @effect-diagnostics nodeBuiltinImport:off -- A book's file and its journal are looked at and moved synchronously beside node:sqlite.
 import { Option, Predicate, Schema } from "effect";
 import {
+  closeSync,
   constants,
   copyFileSync,
   existsSync,
   linkSync,
+  openSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
 } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { newId } from "./book.ts";
 import { isoOfMillis, nowMillis } from "./clock.ts";
 import { openDatabase } from "./db/open.ts";
@@ -20,6 +23,41 @@ const statOf = (file: string) => statSync(file, { bigint: true, throwIfNoEntry: 
 export const fileIdentity = (file: string): string | null => {
   const found = statOf(file);
   return found === undefined ? null : `${found.dev}:${found.ino}`;
+};
+
+const LOCK_WAIT_MS = 10_000;
+
+const BUSY = 5;
+
+export const whileLocked = <A>(file: string, run: () => A, wait = LOCK_WAIT_MS): A => {
+  const path = `${file}-opened.lock`;
+  for (;;) {
+    closeSync(openSync(path, "a"));
+    const identity = fileIdentity(path);
+    const wasDeleted = () => identity === null || fileIdentity(path) !== identity;
+    const lock = new DatabaseSync(path, { timeout: wait });
+    try {
+      try {
+        lock.exec("BEGIN EXCLUSIVE");
+      } catch (error) {
+        if (wasDeleted()) {
+          continue;
+        }
+        if (Predicate.hasProperty(error, "errcode") && error.errcode === BUSY) {
+          throw new Error(
+            `another reeve process has been opening or deleting ${file} for ${wait / 1000} s. Try again, or stop that process`,
+            { cause: error },
+          );
+        }
+        throw error;
+      }
+      if (!wasDeleted()) {
+        return run();
+      }
+    } finally {
+      lock.close();
+    }
+  }
 };
 
 const walIdentity = (file: string): string | null => {

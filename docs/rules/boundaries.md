@@ -74,7 +74,7 @@ SQLite file, as in Actual.
   Killed between those moves, it leaves the replaced photos in `<path>.partial-*/replaced-receipts`,
   and `restore_book` refuses that backup with what to do. The next export to that path that
   succeeds moves them on to `<path>.interrupted-*`. Deleting a book removes the file and its
-  `-wal`, `-shm` and `-opened` siblings.
+  `-wal`, `-shm`, `-opened` and `-opened.lock` siblings.
 - reeve backs a book up by itself into `<home>/backups/<id>/` (`engine/src/backups.ts`): a `daily`
   copy on the first open of a day and hourly while the book stays open if 24 hours have passed, one
   for each of the latest 7 days kept, and a `before-update` copy before a migration, 5 kept. A copy equal to the latest is not
@@ -100,6 +100,9 @@ SQLite file, as in Actual.
   the file and its `-wal` to `<id>.sqlite-opened` (`engine/src/book-files.ts`). When that `-wal` is
   still there and the file is another one, `Books` moves the `-wal` and `-shm` to
   `*.replaced-<time>` and logs it. Any other `-wal` belongs to the book and stays. Never delete one.
+- Creating, opening and deleting a book file happen inside `whileLocked`, an exclusive lock between
+  processes on `<id>.sqlite-opened.lock`. Look at a `-wal` only inside it: another process may
+  already have made the one that is there. A lock not free within 10 s fails and says so.
 - To bring a backup back, use `restore_book`, which makes a new book. Never copy or move a file over
   `books/<id>.sqlite`: a move is caught as above, but a copy into the same file (`cp`) cannot be
   told from the book's own writes and corrupts it.

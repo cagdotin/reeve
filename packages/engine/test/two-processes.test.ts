@@ -4,6 +4,8 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { expect, layer } from "@effect/vitest";
 import { inTransaction, openDatabase } from "../src/db/open.ts";
 import { rowReader } from "../src/db/rows.ts";
+import { whileLocked } from "../src/book-files.ts";
+import { reopen } from "./helpers.ts";
 
 const STEPS_KEPT = 100;
 
@@ -17,7 +19,7 @@ const scratchFile = Effect.gen(function* scratchFile() {
 });
 
 const run = Effect.fnUntraced(function* run(
-  role: "write" | "open" | "open-new" | "undo",
+  role: "write" | "open" | "open-new" | "undo" | "add-payees" | "count",
   file: string,
 ) {
   const path = yield* Path.Path;
@@ -94,6 +96,67 @@ layer(NodeServices.layer)("two processes on one book", (it) => {
         expect(failed).toEqual([0, 0, 0]);
       }),
     PROCESSES,
+  );
+
+  it.effect(
+    "opening a replaced book at once loses no write of either",
+    () =>
+      Effect.gen(function* losesNoWrite() {
+        const files = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* files.makeTempDirectoryScoped({ prefix: "reeve-replaced-" });
+        const first = yield* reopen(home);
+        const books: string[] = [];
+        for (let n = 0; n < 12; n += 1) {
+          const { id: book, file } = yield* first.call("create_book", { name: `Book ${n}` });
+          const { path: good } = yield* first.call("export_book", {
+            book,
+            path: path.join(yield* files.makeTempDirectoryScoped(), "good.sqlite"),
+          });
+          for (let payee = 0; payee < 30; payee += 1) {
+            yield* first.call("create_payee", { book, name: `Old ${payee}` });
+          }
+          yield* files.rename(good, file);
+          books.push(book);
+        }
+        const failed = yield* Effect.all([run("add-payees", home), run("add-payees", home)], {
+          concurrency: "unbounded",
+        });
+        const later = yield* reopen(home);
+        const kept: number[] = [];
+        for (const book of books) {
+          kept.push((yield* later.call("list_payees", { book })).length);
+        }
+        expect({ failed, kept }).toEqual({ failed: [0, 0], kept: books.map(() => 12) });
+        for (const id of books) {
+          expect(yield* later.call("check_book", { id })).toMatchObject({ ok: true });
+        }
+      }),
+    PROCESSES,
+  );
+
+  it.effect(
+    "a lock keeps them apart, also when one deletes the lock file",
+    () =>
+      Effect.gen(function* keepsThemApart() {
+        const files = yield* FileSystem.FileSystem;
+        const file = yield* scratchFile;
+        yield* files.writeFileString(file, "0");
+        yield* Effect.all([run("count", file), run("count", file)], { concurrency: "unbounded" });
+        expect(yield* files.readFileString(file)).toBe("400");
+      }),
+    PROCESSES,
+  );
+
+  it.effect("a lock another holds is refused after a wait", () =>
+    Effect.gen(function* isRefused() {
+      const file = yield* scratchFile;
+      whileLocked(file, () => {
+        expect(() => whileLocked(file, () => "both", 20)).toThrow(
+          `another reeve process has been opening or deleting ${file} for 0.02 s`,
+        );
+      });
+    }),
   );
 
   it.effect("opening a book that is up to date leaves its schema alone", () =>

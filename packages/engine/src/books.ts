@@ -13,6 +13,7 @@ import {
   refuseEmptiedFile,
   rememberWal,
   setAsideWalOfReplacedBook,
+  whileLocked,
 } from "./book-files.ts";
 import { inTransaction, openDatabase } from "./db/open.ts";
 import {
@@ -143,6 +144,22 @@ export class Books extends Context.Service<
           }
         };
 
+        const openFile = (id: string, file: string, purpose: "existing" | "new") => {
+          const isThere = existsSync(file);
+          if (!isThere && purpose === "existing") {
+            throw new Error(`${file} is gone`);
+          }
+          const asides = [isThere ? null : createBookFile(file), setAsideWalOfReplacedBook(file)];
+          const identity = fileIdentity(file);
+          const { db, client } = openDatabase(file, () => {
+            backUpBeforeUpdate(file, backupsDir(home, id));
+          });
+          if (identity !== null) {
+            rememberWal(file, identity);
+          }
+          return { book: { id, file, db, client, identity }, asides };
+        };
+
         const handle = (id: string, purpose: "existing" | "new" = "existing"): Book => {
           const file = bookFile(home, id);
           const found = fileIdentity(file);
@@ -153,28 +170,20 @@ export class Books extends Context.Service<
           }
           forget(id);
           const existed = found !== null;
-          if (!existed) {
-            if (purpose === "existing") {
-              throw new Error(`${file} is gone`);
-            }
-            logSetAside(id, createBookFile(file));
+          if (!existed && purpose === "existing") {
+            throw new Error(`${file} is gone`);
           }
-          logSetAside(id, setAsideWalOfReplacedBook(file));
-          const identity = found ?? fileIdentity(file);
-          const { db, client } = openDatabase(file, () => {
-            backUpBeforeUpdate(file, backupsDir(home, id));
-          });
-          if (identity !== null) {
-            rememberWal(file, identity);
+          const { book, asides } = whileLocked(file, () => openFile(id, file, purpose));
+          for (const aside of asides) {
+            logSetAside(id, aside);
           }
-          const book = { id, file, db, client, identity };
           if (existed) {
             runHere(backUp(book));
           }
           try {
             initializeDashboards(book);
           } catch (error) {
-            client.close();
+            book.client.close();
             throw error;
           }
           open.set(id, book);
@@ -312,18 +321,20 @@ export class Books extends Context.Service<
             ),
           ),
           check: Effect.fn("Books.check")((id: string) =>
-            Effect.flatMap(resolve(id), (resolved) =>
-              tryStorage(`Could not check the book ${resolved}`, () => {
-                const problems = problemsIn(resolved);
-                return {
-                  id: resolved,
-                  file: bookFile(home, resolved),
-                  ok: problems.length === 0,
-                  problems,
-                  backups: listBackups(backupsDir(home, resolved)),
-                  backupProblem: backupProblems.get(resolved) ?? null,
-                };
-              }),
+            resolve(id).pipe(
+              Effect.flatMap((resolved) =>
+                tryStorage(`Could not check the book ${resolved}`, () => {
+                  const problems = problemsIn(resolved);
+                  return {
+                    id: resolved,
+                    file: bookFile(home, resolved),
+                    ok: problems.length === 0,
+                    problems,
+                    backups: listBackups(backupsDir(home, resolved)),
+                    backupProblem: backupProblems.get(resolved) ?? null,
+                  };
+                }),
+              ),
             ),
           ),
           remove: Effect.fn("Books.remove")((id: string) =>
@@ -331,7 +342,9 @@ export class Books extends Context.Service<
               tryStorage("Could not delete the book", () => {
                 forget(resolved);
                 backupProblems.delete(resolved);
-                removeBookFiles(home, resolved);
+                whileLocked(bookFile(home, resolved), () => {
+                  removeBookFiles(home, resolved);
+                });
                 const config = readHomeConfig(home);
                 if (config.defaultBook === resolved) {
                   writeHomeConfig(home, {});

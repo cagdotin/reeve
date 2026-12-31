@@ -1,8 +1,12 @@
-import { Schema } from "effect";
+import { Effect, Exit, Layer, Logger, Schema } from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- the processes wait for each other synchronously, between two node:sqlite calls.
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { whileLocked } from "../src/book-files.ts";
+import { Books } from "../src/books.ts";
 import { inTransaction, openDatabase, reverseLatest } from "../src/db/open.ts";
 import { rowReader } from "../src/db/rows.ts";
+import { bookIds } from "../src/home.ts";
+import { runOperation } from "../src/operations.ts";
 
 const Count = rowReader(Schema.Struct({ count: Schema.Finite }));
 
@@ -15,6 +19,12 @@ const OPENS = 40;
 const NEW_BOOKS = 20;
 
 const UNDOERS = 3;
+
+const TOGETHER = 2;
+
+const PAYEES = 6;
+
+const COUNTED = 200;
 
 const [role = "", file = ""] = process.argv.slice(2);
 
@@ -66,18 +76,49 @@ const openNewBooks = () => {
   return failed;
 };
 
-const waitForTheOthers = () => {
-  const started = `${file}.started`;
+const waitForTheOthers = (at: string, processes: number) => {
+  const started = `${at}.started`;
   mkdirSync(started, { recursive: true });
   writeFileSync(`${started}/${process.pid}`, "");
-  while (readdirSync(started).length < UNDOERS) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+  let found = 0;
+  while (found < processes) {
+    found = readdirSync(started).length;
   }
+};
+
+const addPayeesToEveryBook = () =>
+  Effect.runSync(
+    Effect.gen(function* addPayees() {
+      let failed = 0;
+      for (const book of bookIds(file)) {
+        waitForTheOthers(`${file}/${book}`, TOGETHER);
+        for (let n = 0; n < PAYEES; n += 1) {
+          const added = yield* Effect.exit(
+            runOperation("create_payee", { book, name: `${process.pid} ${n}` }),
+          );
+          failed += Exit.isFailure(added) ? 1 : 0;
+        }
+      }
+      return failed;
+    }).pipe(Effect.provide(Books.layer({ home: file }).pipe(Layer.provideMerge(Logger.layer([]))))),
+  );
+
+const countWhileLocked = () => {
+  waitForTheOthers(file, TOGETHER);
+  for (let n = 0; n < COUNTED; n += 1) {
+    whileLocked(file, () => {
+      writeFileSync(file, String(Number(readFileSync(file, "utf-8")) + 1));
+      if (n % 2 === 0) {
+        rmSync(`${file}-opened.lock`);
+      }
+    });
+  }
+  return 0;
 };
 
 const undoAll = () => {
   const { client, close } = openDatabase(file);
-  waitForTheOthers();
+  waitForTheOthers(file, UNDOERS);
   let undone = 0;
   while (reverseLatest(client, "undo")) {
     undone += 1;
@@ -91,6 +132,8 @@ const roles = new Map([
   ["open", openAgainAndAgain],
   ["open-new", openNewBooks],
   ["undo", undoAll],
+  ["add-payees", addPayeesToEveryBook],
+  ["count", countWhileLocked],
 ]);
 
 process.stdout.write(String(roles.get(role)?.()));
