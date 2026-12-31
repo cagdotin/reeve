@@ -1,14 +1,16 @@
 import { describe, expect, it, layer } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
-import { connect } from "@reeve/client";
+import { connect, Connection } from "@reeve/client";
 import { availableCatalog, receipts } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
-import { Effect, FileSystem, Path, Schema, Stream } from "effect";
+import { Effect, FileSystem, Layer, Path, Schema, Stream } from "effect";
+import { CliOutput, Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { home as cliHome, reeve } from "../src/reeve.ts";
 import { SKILL } from "../src/skill.ts";
 import { FailureBody, Served, mcpSession } from "./served.ts";
 
-// oxlint-disable-next-line landmines/no-flake-masking-timeout -- Each of these tests starts the real CLI in its own process, about 2.4 s of CPU, which outlasts the 5 s default on a loaded machine.
+// oxlint-disable-next-line landmines/no-flake-masking-timeout -- This test starts the real CLI in its own process, about 2.4 s of CPU, which outlasts the 5 s default on a loaded machine.
 const CLI_START = { timeout: 20_000 };
 
 const receiptInput = { date: "2026-01-01", total: 100 };
@@ -43,6 +45,25 @@ const runCli = Effect.fnUntraced(function* runCli(args: readonly string[]) {
   return { stdout, stderr, status };
 }, Effect.scoped);
 
+const helpFor = Effect.fnUntraced(function* helpFor(command: readonly string[]) {
+  const { formatCliError, formatError, formatErrors, formatHelpDoc, formatVersion } =
+    CliOutput.defaultFormatter({ colors: false });
+  const help: string[] = [];
+  yield* Command.runWith(reeve, { version: "1.0.0" })([...command, "--help"]).pipe(
+    Effect.provideService(CliOutput.Formatter, {
+      formatCliError,
+      formatError,
+      formatErrors,
+      formatVersion,
+      formatHelpDoc: (doc) => {
+        help.push(formatHelpDoc(doc));
+        return "";
+      },
+    }),
+  );
+  return help.join("\n");
+});
+
 describe("purchases is frozen in the normal build", () => {
   it("is source-controlled off, with no public operations or automation setting", () => {
     expect(FEATURES.purchases).toBe(false);
@@ -70,6 +91,24 @@ describe("purchases is frozen in the normal build", () => {
         expect(yield* fs.readDirectory(scratch)).toEqual([]);
       }).pipe(Effect.provide(NodeServices.layer)),
   );
+
+  layer(Layer.provideMerge(Connection.layer({ home: cliHome }), NodeServices.layer))((help) => {
+    help.effect("the CLI's help offers no purchase command", () =>
+      Effect.gen(function* helpWithoutPurchases() {
+        const offered = yield* helpFor([]);
+        expect(offered).toContain("transactions");
+        expect(offered).not.toMatch(/receipts|products|items/u);
+      }),
+    );
+
+    help.effect("the CLI's help offers no purchase flag", () =>
+      Effect.gen(function* flagsWithoutPurchases() {
+        const offered = yield* helpFor(["books", "update"]);
+        expect(offered).toContain("--name");
+        expect(offered).not.toContain("auto-apply-receipts");
+      }),
+    );
+  });
 
   layer(Served.layer)((served) => {
     served.effect("does not publish purchase paths or the setting in OpenAPI", () =>
@@ -139,28 +178,6 @@ describe("purchases is frozen in the normal build", () => {
         });
         expect(called.error).toBeDefined();
       }),
-    );
-
-    served.effect(
-      "omits purchase commands from the real CLI",
-      () =>
-        Effect.gen(function* helpWithoutPurchases() {
-          const help = yield* runCli(["--help"]);
-          expect(help.stdout).toContain("transactions");
-          expect(help.stdout).not.toMatch(/receipts|products|items/u);
-        }),
-      CLI_START,
-    );
-
-    served.effect(
-      "omits purchase flags from the real CLI",
-      () =>
-        Effect.gen(function* flagsWithoutPurchases() {
-          const help = yield* runCli(["books", "update", "--help"]);
-          expect(help.status).toBe(0);
-          expect(help.stdout).not.toContain("auto-apply-receipts");
-        }),
-      CLI_START,
     );
 
     served.effect(
