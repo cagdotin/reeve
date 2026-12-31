@@ -5,6 +5,7 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Plus, Trash2 } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
+import { surfaceClass } from "@reeve/ui/surface";
 import { TextArea } from "@reeve/ui/textarea";
 import { writeTo } from "#api/book-data";
 import { EvaluateFormula } from "#api/operations";
@@ -64,7 +65,7 @@ const queryCard = (
     FormulaMessage.Changed({ change: { queries: withQuery(queries, name, change) } });
   return h.div
     .key(name)
-    .class("grid gap-2 rounded-lg border p-3")
+    .class(surfaceClass("inset", "grid gap-2 p-3"))
     .children(
       h.div.class("flex items-center gap-2").children(
         h.code.class("rounded bg-muted px-1.5 py-0.5 text-xs").children(`QUERY("${name}")`),
@@ -130,7 +131,7 @@ const FormulaReport = Html.component({
         body: [
           h.div
             .key("result")
-            .class("grid min-h-40 place-items-center rounded-xl border bg-card p-6")
+            .class(surfaceClass("card", "grid min-h-40 place-items-center p-6"))
             .children(
               QueryBody(h, h.queries.result, ({ error, result }) =>
                 error === null || error === ""

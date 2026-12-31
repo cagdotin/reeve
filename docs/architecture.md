@@ -125,10 +125,10 @@ container the grid is one column in reading order (row, column, id), and Move up
 exchange a card with its neighbour (`swapWithNeighbour`).
 
 Home holds Dashboards and Reports as two tabs ([reports rules](rules/reports.md)).
-`/reports` is All reports, and every report keeps the tabs, with the report selector
-(`reports/components/ReportSelector.ts`) in the bar's `context` slot after them. A tab marked
+`/reports` is All reports, and every report keeps the tabs, with a link to All
+reports and the report's name (`reports/components/ReportName.ts`) in the bar's `context` slot after them. A tab marked
 `resumes` in `shell/nav.ts` links to the page of it this window showed last in the book
-(`shell/trail.ts`, memory only), and so do the sidebar's Home, the phone bar, `h` and `r`.
+(`shell/trail.ts`, memory only), and so do the sidebar's Home, the phone bar and `h`; Reports always opens the list.
 `/reports/library` and `/reports?page=` redirect to `/reports` and `/?dashboard=`.
 A report page keeps its unsaved settings in the address as `explore`, replacing the history entry
 on each change, and its Save menu writes them over the saved report or into a new one

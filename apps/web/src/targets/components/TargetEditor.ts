@@ -19,6 +19,7 @@ import { Disclosure } from "@reeve/ui/disclosure";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck, Plus, Trash2, TriangleAlert } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { surfaceClass } from "@reeve/ui/surface";
 import { whenDone } from "#api/operation";
 import { ApplyCategoryTemplates, PreviewTargets, SetCategoryTargets } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
@@ -186,10 +187,7 @@ const targetCard = TargetEditorDefinition.fragment(
     return h.section
       .key(key)
       .class(
-        cn(
-          "grid gap-3 rounded-xl border bg-background p-3",
-          problem !== null && "border-destructive/40",
-        ),
+        cn(surfaceClass("card", "grid gap-3 p-3"), problem !== null && "border-destructive/40"),
       )
       .attr("aria-label", `Target ${index + 1}`)
       .children(
@@ -341,7 +339,7 @@ const doneBody = (h: Html.H<Message>, { category }: TargetRequest, done: Categor
     .class("grid gap-3")
     .children(
       h.div
-        .class("flex items-start gap-3 rounded-xl border border-success/30 bg-success/6 p-4")
+        .class(surfaceClass("card", "flex items-start gap-3 border-success/30 bg-success/6 p-4"))
         .children(
           Icon(h, CircleCheck, "mt-0.5 size-5 shrink-0 text-success-foreground"),
           h.div

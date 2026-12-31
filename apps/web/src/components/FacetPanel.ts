@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { indent } from "@reeve/ui/choice";
 import { cn } from "@reeve/ui/cn";
@@ -68,7 +69,7 @@ export const FacetPanel = Html.component({
           return h.label
             .key(option.value)
             .class(
-              "flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px] hover:bg-accent has-focus-visible:bg-accent",
+              "flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm hover:bg-accent has-focus-visible:bg-accent",
             )
             .children(
               Checkbox(h, {
@@ -108,12 +109,12 @@ export const FacetPanel = Html.component({
         .key(group.id)
         .class("not-first:mt-0.5")
         .children(
-          h.button
-            .class(
-              "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-start text-sm font-medium outline-none hover:bg-accent focus-visible:bg-accent",
-            )
+          Pressable(
+            h,
+            "bare",
+            "flex h-8 w-full items-center gap-2 rounded-md px-2 text-start text-sm font-medium hover:bg-accent focus-visible:bg-accent",
+          )
             .attrs({
-              type: "button",
               "data-facet-row": "",
               "aria-controls": panelId,
               "aria-expanded": expanded ? "true" : "false",
@@ -130,7 +131,7 @@ export const FacetPanel = Html.component({
                 ? null
                 : h.span
                     .class(
-                      "rounded-full bg-accent px-1.5 text-[11px] text-muted-foreground tabular-nums",
+                      "rounded-full bg-accent px-1.5 text-2xs text-muted-foreground tabular-nums",
                     )
                     .children(String(count)),
             ),

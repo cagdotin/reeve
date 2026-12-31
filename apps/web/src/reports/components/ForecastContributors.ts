@@ -2,7 +2,7 @@ import { BalanceForecastReport } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { OpenBook } from "#books/components/OpenBook";
 import { plural } from "#components/plural";
@@ -60,7 +60,7 @@ export const ForecastContributors = Html.component({
         .key(direction)
         .class("min-w-0 flex-[1_1_22rem]")
         .children(
-          h.table.class("w-full text-[13px]").children(
+          h.table.class("w-full text-sm").children(
             h.caption.class("mb-2 text-left font-medium").children(TITLES[direction]),
             h.thead
               .class("text-xs text-muted-foreground")
@@ -78,11 +78,7 @@ export const ForecastContributors = Html.component({
                   .class("border-t")
                   .children(
                     h.td.class("py-1").children(
-                      h.button
-                        .class(
-                          "cursor-pointer text-left font-medium underline underline-offset-2 hover:text-foreground/80",
-                        )
-                        .attr("type", "button")
+                      Pressable(h, "name", "font-medium underline hover:text-foreground/80")
                         .on(
                           "click",
                           ContributorsMessage.ClickedSchedule({ schedule: each.scheduleId }),

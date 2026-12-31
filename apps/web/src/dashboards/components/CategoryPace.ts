@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { inBook } from "#api/book-data";
 import { GetBudget } from "#api/operations";
@@ -17,6 +18,7 @@ import type { CategoryPace as Pace } from "../insight.ts";
 import { Meter } from "./Meter.ts";
 import { TONES } from "./MonthStatus.ts";
 import { WidgetResult } from "./widget-result.ts";
+import { PRESSED_NAME, ROW_LINE, WidgetRow } from "./widget-rows.ts";
 
 const DEFAULT_LIMIT = 14;
 
@@ -81,28 +83,25 @@ export const CategoryPace = Html.component({
               h.div.class("@container min-h-0 flex-1 overflow-hidden").children(
                 h.ul.class("grid gap-x-8 @lg:grid-cols-2").children(
                   pacesIn(view, limit).map((pace) =>
-                    h.li
-                      .key(pace.id)
-                      .class("border-b last:border-b-0")
-                      .children(
-                        h.button
-                          .class(
-                            "flex h-9 w-full items-center gap-2 text-start text-[13px] outline-none hover:text-foreground focus-visible:underline",
-                          )
-                          .attr("type", "button")
-                          .on("click", CategoryPaceMessage.ClickedCategory({ id: pace.id }))
-                          .children(
-                            h.span.class("min-w-0 flex-1 truncate").children(pace.name),
-                            h.span
-                              .class(cn("w-11 text-end text-[13px] tabular-nums", toneOf(pace)))
-                              .children(pace.percent === null ? "–" : `${pace.percent}%`),
-                            Meter(h, {
-                              percent: pace.percent ?? 0,
-                              over: pace.over,
-                              class: "max-sm:hidden",
-                            }),
-                          ),
-                      ),
+                    WidgetRow(h, pace.id, "@lg:nth-last-2:border-b-0").children(
+                      Pressable(
+                        h,
+                        "bare",
+                        cn(ROW_LINE, "gap-2 text-start focus-visible:ring-inset"),
+                      )
+                        .on("click", CategoryPaceMessage.ClickedCategory({ id: pace.id }))
+                        .children(
+                          h.span.class(PRESSED_NAME).children(pace.name),
+                          h.span
+                            .class(cn("w-11 text-end tabular-nums", toneOf(pace)))
+                            .children(pace.percent === null ? "–" : `${pace.percent}%`),
+                          Meter(h, {
+                            percent: pace.percent ?? 0,
+                            over: pace.over,
+                            class: "max-sm:hidden",
+                          }),
+                        ),
+                    ),
                   ),
                 ),
               ),

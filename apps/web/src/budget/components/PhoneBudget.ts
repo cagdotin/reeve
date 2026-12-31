@@ -10,7 +10,7 @@ import { CategoryTargets } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronRight, Target } from "@reeve/ui/icons";
@@ -61,7 +61,7 @@ const columnHeader = (h: H, title: string, labels: readonly string[], className?
     .key(`columns:${title}`)
     .class(
       cn(
-        "sticky top-(--sticky-top) z-10 flex items-center gap-1 border-y bg-background/95 py-1.5 ps-4 pe-3 text-[11px] text-muted-foreground backdrop-blur-sm",
+        "sticky top-(--sticky-top) z-10 flex items-center gap-1 border-y bg-background/95 py-1.5 ps-4 pe-3 text-2xs text-muted-foreground backdrop-blur-sm",
         className,
       ),
     )
@@ -82,12 +82,12 @@ const twoFigures = (
     : Money(h, book, {
         amount: budgeted,
         tone: "none",
-        class: cn(NUMBER, "text-[13px]", weight),
+        class: cn(NUMBER, "text-sm", weight),
       }),
   Money(h, book, {
     amount: spent,
     tone: "none",
-    class: cn(NUMBER, "text-[13px]", !income && "text-muted-foreground", weight),
+    class: cn(NUMBER, "text-sm", !income && "text-muted-foreground", weight),
   }),
 ];
 
@@ -101,7 +101,7 @@ const groupFigures = (h: H, phone: Phone, income: boolean, total: BudgetGroupMon
           Money(h, phone.book, {
             amount: shown.balance,
             tone: "balance",
-            class: "pe-1.5 text-[13px] font-medium",
+            class: "pe-1.5 text-sm font-medium",
           }),
         ),
   ];
@@ -116,7 +116,7 @@ const totals = (
   const plain = (amount: number, className?: string) =>
     Money(h, book, { amount, tone: "none", class: cn(NUMBER, className) });
   return h.span
-    .class("flex items-center gap-1 text-[11px] text-muted-foreground")
+    .class("flex items-center gap-1 text-2xs text-muted-foreground")
     .children(
       income && !tracking ? null : plain(total.budgeted),
       plain(total.spent),
@@ -133,10 +133,8 @@ const foldButton = (
     readonly onToggle: Message;
   },
 ) =>
-  h.button
-    .class(options.class)
+  Pressable(h, "bare", options.class)
     .attrs({
-      type: "button",
       "aria-expanded": options.collapsed ? "false" : "true",
       "aria-label": `${options.collapsed ? "Expand" : "Collapse"} ${options.name}`,
     })
@@ -146,25 +144,24 @@ const foldButton = (
     );
 
 const nameButton = (h: H, { category, hasChildren }: TreeRow, targeted: boolean) =>
-  h.button
-    .class(
-      "flex min-h-12 min-w-0 flex-1 cursor-pointer flex-col justify-center py-1.5 pe-1 text-left leading-tight outline-none active:bg-muted/60 focus-visible:bg-muted/60",
-    )
-    .attr("type", "button")
-    .children(
-      h.span.class("flex min-w-0 items-center gap-1").children(
-        h.span.class("line-clamp-2 text-sm break-words").children(category.name),
-        targeted
-          ? Icon(h, Target, "size-3.5 shrink-0 text-primary").attrs({
-              "aria-hidden": undefined,
-              "aria-label": "Has a target",
-            })
-          : null,
-      ),
-      hasChildren
-        ? h.span.class("truncate text-[11px] text-muted-foreground").children("incl. subcategories")
+  Pressable(
+    h,
+    "bare",
+    "flex min-h-12 min-w-0 flex-1 flex-col justify-center py-1.5 pe-1 text-left leading-tight active:bg-row-hover focus-visible:bg-row-hover",
+  ).children(
+    h.span.class("flex min-w-0 items-center gap-1").children(
+      h.span.class("line-clamp-2 text-sm break-words").children(category.name),
+      targeted
+        ? Icon(h, Target, "size-3.5 shrink-0 text-primary").attrs({
+            "aria-hidden": undefined,
+            "aria-label": "Has a target",
+          })
         : null,
-    );
+    ),
+    hasChildren
+      ? h.span.class("truncate text-2xs text-muted-foreground").children("incl. subcategories")
+      : null,
+  );
 
 const categoryItem = (h: H, phone: Phone, group: CategoryGroup, row: TreeRow) => {
   const { book, month, targets, tracking } = phone;
@@ -201,12 +198,12 @@ const categoryItem = (h: H, phone: Phone, group: CategoryGroup, row: TreeRow) =>
             onAsk: ask,
             trigger: nameButton(h, row, own !== null),
           }),
-          h.button
-            .class(
-              "flex shrink-0 cursor-pointer flex-col items-end justify-center gap-0.5 py-1.5 pe-3 outline-none active:bg-muted/60 focus-visible:bg-muted/60",
-            )
+          Pressable(
+            h,
+            "bare",
+            "flex shrink-0 flex-col items-end justify-center gap-0.5 py-1.5 pe-3 active:bg-row-hover focus-visible:bg-row-hover",
+          )
             .attrs({
-              type: "button",
               "aria-label": categoryLine(book, { name: category.name, income: isIncome, cell }),
             })
             .on("click", PhoneBudgetMessage.OpenedCategory({ category: category.id }))

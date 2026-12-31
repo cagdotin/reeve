@@ -7,6 +7,7 @@ import { Checkbox } from "@reeve/ui/checkbox";
 import { Label } from "@reeve/ui/field";
 import { Picker } from "@reeve/ui/picker";
 import { RadioGroup } from "@reeve/ui/radio-group";
+import { surfaceClass } from "@reeve/ui/surface";
 import { writeTo } from "#api/book-data";
 import { KeepPayeesApart, MergePayees } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
@@ -81,7 +82,7 @@ export const SuggestedGroup = Html.component({
   view: (h, model) => {
     const { group, kept, plan, text } = choiceOf(h.props, model);
     return h.section
-      .class("grid grid-cols-1 gap-2 rounded-lg border p-3")
+      .class(surfaceClass("inset", "grid grid-cols-1 gap-2 p-3"))
       .attr("aria-label", `Payees like ${kept.name}`)
       .children(
         RadioGroup(h, {

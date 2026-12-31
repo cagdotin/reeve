@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChoiceSchema } from "@reeve/ui/choice";
+import { surfaceClass } from "@reeve/ui/surface";
 import { OutlineToggles } from "@reeve/ui/toggle-group";
 import { TAB_HELP, TABS } from "../../monte-carlo/choices.ts";
 import { PlanEdit } from "../../monte-carlo/plan.ts";
@@ -58,7 +59,7 @@ export const PlanEditor = Html.component({
       tax: () => TaxBands(h, options),
     };
 
-    return h.section.class("grid min-w-0 gap-4 rounded-xl border p-4").children(
+    return h.section.class(surfaceClass("card", "grid min-w-0 gap-4 p-4")).children(
       OutlineToggles(h, {
         key: "tab",
         label: "Configuration",

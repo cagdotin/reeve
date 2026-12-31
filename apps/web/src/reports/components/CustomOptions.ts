@@ -2,6 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { cn } from "@reeve/ui/cn";
+import { surfaceClass } from "@reeve/ui/surface";
 import type { ReportMode } from "../custom.ts";
 import { graphOf, INTERVALS, MODES, SORTS, splitsFor, typesFor } from "../custom-options.ts";
 import type { CustomChangeMeta, CustomMeta } from "../custom-options.ts";
@@ -37,7 +38,7 @@ export const CustomOptions = <M>(
   { onChange, onMode, settings }: CustomOptionsProps<M>,
 ) => {
   const sorts = settings.mode === "total" && graphOf(settings) !== "AreaGraph";
-  return h.div.class("grid content-start gap-3 rounded-xl border p-3").children(
+  return h.div.class(surfaceClass("card", "grid content-start gap-3 p-3")).children(
     row(
       h,
       "Mode",

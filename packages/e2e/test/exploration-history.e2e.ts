@@ -97,10 +97,15 @@ test("Back from a widget's report restores the dashboard's scroll, Forward the e
   await page.getByRole("button", { name: "Go forward" }).click();
   await page.waitForURL(/explore=/u);
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
-  await page.getByRole("combobox", { name: /^Report: /u }).click();
-  await page.getByRole("combobox", { name: "Search reports" }).fill("cash");
-  await page.getByRole("option", { name: "Cash flow", exact: true }).click();
+  await page.getByRole("link", { name: "All reports" }).click();
+  await page.waitForURL(`${app.url}/reports`);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^Cash flow/u })
+    .click();
   await page.waitForURL(`${app.url}/reports/cash-flow`);
+  await page.getByRole("button", { name: "Go back" }).click();
+  await page.waitForURL(`${app.url}/reports`);
   await page.getByRole("button", { name: "Go back" }).click();
   await page.waitForURL(/explore=/u);
   await expectEventually(() => average(page).getAttribute("aria-pressed"), "true");
@@ -204,7 +209,7 @@ test("another book's report address shows this book's report, not the last book'
   const { spending } = await seedTallToday(app);
   const second = await run("create_book", { name: "Second" });
   await page.goto(`${app.url}/reports/spending?report=${spending.reportId}`);
-  await expectVisible(page.getByRole("combobox", { name: "Report: Groceries pace" }));
+  await expectVisible(page.getByRole("heading", { level: 1, name: "Groceries pace" }));
   await page.evaluate((id) => {
     localStorage.setItem("reeve:book", id);
   }, second.id);

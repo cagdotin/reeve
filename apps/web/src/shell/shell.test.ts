@@ -89,7 +89,7 @@ describe("the one registry of pages", () => {
 });
 
 describe("the trail of visits", () => {
-  it("returns Home and its tabs to what they last showed", () => {
+  it("returns Home to the dashboard last shown, and Reports to the whole list", () => {
     const trail = walk("/", "/reports/net-worth?report=r1", "/?dashboard=d2", "/budget");
     assert.isDefined(home);
     assert.isDefined(dashboards);
@@ -97,13 +97,23 @@ describe("the trail of visits", () => {
     if (home !== undefined && dashboards !== undefined && reports !== undefined) {
       assert.strictEqual(destinationHref(trail, home), "/?dashboard=d2");
       assert.strictEqual(tabHref(trail, dashboards), "/?dashboard=d2");
-      assert.strictEqual(tabHref(trail, reports), "/reports/net-worth?report=r1");
+      assert.strictEqual(tabHref(trail, reports), "/reports");
     }
   });
 
   it("leads back from Settings and Docs to the page before them", () => {
     const trail = walk("/budget", "/payees?account=a1", "/settings/general", "/settings/banks");
     assert.strictEqual(trail.returnTo, "/payees?account=a1");
+    assert.strictEqual(trail.returnIndex, 1);
+  });
+
+  it("knows no entry to go back to once Settings is all there is, or has overwritten it", () => {
+    assert.isNull(startingTrail(visit("/settings/general", 4)).returnIndex);
+    const later = walk("/settings/general", "/budget");
+    assert.strictEqual(later.returnIndex, 1);
+    const back = visited(later, visit("/settings/general", 0, false));
+    const over = visited(back, visit("/settings/banks", 1));
+    assert.deepStrictEqual([over.returnTo, over.returnIndex], ["/budget", null]);
   });
 
   it("goes forward only to pages already seen, until a new one is opened", () => {

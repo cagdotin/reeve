@@ -1,6 +1,6 @@
 import type { Book, PayeeActivity } from "@reeve/contract";
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
@@ -183,9 +183,8 @@ export const PayeeRow = <M>(h: Html.H<M>, options: PayeeRowOptions<M>) => {
             ),
           ),
       ),
-      h.button
-        .class(cn(NAME, "cursor-pointer truncate text-left hover:underline"))
-        .attrs({ type: "button", title: payee.name })
+      Pressable(h, "name", cn(NAME, "truncate"))
+        .attrs({ title: payee.name })
         .on("click", options.onEdit)
         .children(payee.name),
       h.span

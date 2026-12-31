@@ -12,6 +12,7 @@ import type { Problem } from "./backend.ts";
 import { hideProblem, showProblem } from "./problem-view.ts";
 import { stopBeforeExit } from "./quit.ts";
 import { isInstalled, linkCli } from "./cli-link.ts";
+import { installMenu } from "./menu.ts";
 
 const devUrl = process.env.REEVE_DEV_URL;
 
@@ -281,6 +282,7 @@ const serve = Effect.fnUntraced(function* serve(windows: Windows) {
 
 const openFirstWindow = Effect.fnUntraced(function* openFirstWindow(windows: Windows) {
   yield* Effect.promise(() => app.whenReady());
+  installMenu();
   if (devIcon !== undefined) {
     app.dock?.setIcon(devIcon);
   }

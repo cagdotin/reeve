@@ -1,6 +1,7 @@
 import type { Book } from "@reeve/contract";
 import type { ProductActivity } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { Sparkline } from "@reeve/ui/charts/sparkline";
 import { cn } from "@reeve/ui/cn";
@@ -138,12 +139,8 @@ const RowName = <M>(
     .style({ paddingInlineStart: depth > 0 && `${depth * STEP_REM}rem` })
     .children(
       folds
-        ? h.button
-            .class(
-              "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-            )
+        ? Pressable(h, "icon")
             .attrs({
-              type: "button",
               "aria-expanded": `${open}`,
               "aria-label": `${open ? "Hide" : "Show"} the kinds of ${row.name}`,
             })

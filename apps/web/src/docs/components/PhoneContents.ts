@@ -5,6 +5,7 @@ import { Button } from "@reeve/ui/button";
 import { BottomSheet } from "@reeve/ui/dialog";
 import { Icon } from "@reeve/ui/icon";
 import { List } from "@reeve/ui/icons";
+import { surfaceClass } from "@reeve/ui/surface";
 import { DOC_GROUPS, docLabel } from "../doc-list.ts";
 import type { DocEntry } from "../doc-list.ts";
 
@@ -17,7 +18,7 @@ const row = <M>(h: Html.H<M>, doc: DocEntry, inSection: boolean, onPick: M) =>
     .children(
       h.a
         .class(
-          "flex min-h-11 items-center px-3 py-2 text-[15px] outline-none active:bg-muted focus-visible:bg-muted",
+          "flex min-h-11 items-center px-3 py-2 text-md outline-none active:bg-row-hover focus-visible:bg-row-hover",
         )
         .attr("href", doc.path)
         .on("click", onPick)
@@ -37,7 +38,7 @@ export const PhoneContents = Html.component({
   },
   view: (h, { open }) =>
     h.div.class("contents").children(
-      Button(h, { variant: "ghost", class: "text-[13px]" })
+      Button(h, { variant: "ghost", class: "text-sm" })
         .on("click", PhoneContentsMessage.ClickedContents())
         .children(Icon(h, List), "Contents"),
       BottomSheet(h, {
@@ -54,7 +55,7 @@ export const PhoneContents = Html.component({
                 ? null
                 : h.h3.class("mb-1.5 px-1 text-xs text-muted-foreground").children(label),
               h.ul
-                .class("overflow-hidden rounded-xl border bg-background")
+                .class(surfaceClass("card", "overflow-hidden"))
                 .children(docs.map((doc) => row(h, doc, inSection, PhoneContentsMessage.Closed()))),
             ),
         ),

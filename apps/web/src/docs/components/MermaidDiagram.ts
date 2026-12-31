@@ -2,6 +2,7 @@ import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { ScrollArea } from "@reeve/ui/scroll-area";
+import { surfaceClass } from "@reeve/ui/surface";
 import { Theme } from "#theme/components/Theme";
 import { DrawDiagram } from "../queries/DrawDiagram.ts";
 import { ShowSvg } from "../services/ShowSvg.ts";
@@ -27,11 +28,14 @@ export const MermaidDiagram = Html.component({
         h.pre
           .key("source")
           .class(
-            "my-4 overflow-hidden rounded-lg border bg-card p-3 font-mono text-xs whitespace-pre-wrap",
+            surfaceClass(
+              "inset",
+              "my-4 overflow-hidden bg-card p-3 font-mono text-xs whitespace-pre-wrap",
+            ),
           )
           .children(h.props.chart),
       onSome: (svg) =>
-        ScrollArea(h, { class: "my-4 h-auto rounded-lg border bg-card" })
+        ScrollArea(h, { class: surfaceClass("inset", "my-4 h-auto bg-card") })
           .key("drawing")
           .children(
             h.figure

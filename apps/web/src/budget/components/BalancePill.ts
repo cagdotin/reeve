@@ -22,7 +22,7 @@ export const BalancePill = <M>(
     .class("flex items-center gap-1")
     .children(
       h.span
-        .class(cn("rounded-md px-1.5 text-[13px] tabular-nums", toneOf(balance, goal)))
+        .class(cn("rounded-md px-1.5 text-sm tabular-nums", toneOf(balance, goal)))
         .children(money(book, balance)),
       carryover
         ? h.span

@@ -15,6 +15,7 @@ export const TrailSchema = Schema.Struct({
   index: Schema.Finite,
   furthest: Schema.Finite,
   returnTo: Schema.String,
+  returnIndex: Schema.NullOr(Schema.Finite),
   places: Schema.Record(Schema.String, Schema.String),
 });
 
@@ -25,20 +26,28 @@ const placesAfter = (places: Trail["places"], { href, path }: Visit): Trail["pla
   return tab?.resumes === true ? { ...places, [tab.to]: href } : places;
 };
 
-const returnAfter = (returnTo: string, { href, path }: Visit) =>
-  destinationOf(path)?.sidebar === true ? returnTo : href;
+type Return = Pick<Trail, "returnTo" | "returnIndex">;
+
+const returnAfter = (before: Return, { href, index, path, pushed }: Visit): Return => {
+  if (destinationOf(path)?.sidebar !== true) {
+    return { returnTo: href, returnIndex: index };
+  }
+  const { returnIndex, returnTo } = before;
+  const overwritten = pushed && returnIndex !== null && returnIndex >= index;
+  return { returnTo, returnIndex: overwritten ? null : returnIndex };
+};
 
 export const startingTrail = (visit: Visit): Trail => ({
   index: visit.index,
   furthest: visit.index,
-  returnTo: returnAfter("/", visit),
+  ...returnAfter({ returnTo: "/", returnIndex: null }, visit),
   places: placesAfter({}, visit),
 });
 
 export const visited = (trail: Trail, visit: Visit): Trail => ({
   index: visit.index,
   furthest: visit.pushed ? visit.index : Math.max(trail.furthest, visit.index),
-  returnTo: returnAfter(trail.returnTo, visit),
+  ...returnAfter(trail, visit),
   places: placesAfter(trail.places, visit),
 });
 

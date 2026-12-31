@@ -1,10 +1,11 @@
 import type { Book } from "@reeve/contract";
 import type { RuleOverview } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
+import { surfaceClass } from "@reeve/ui/surface";
 import { day } from "#books/format";
 import { AttentionAlerts } from "#components/attention";
 import { sameFilters } from "#components/facet-values";
@@ -34,13 +35,9 @@ const SuggestionRow = <M>(
   payee: Suggestion,
   { book, onPayee }: RuleAlertsOptions<M>,
 ) =>
-  h.button
+  Pressable(h, "row", "gap-3 px-3 py-2 text-sm")
     .key(payee.id)
-    .class(
-      "flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left text-[13px] hover:bg-muted/40",
-    )
     .attrs({
-      type: "button",
       "aria-label": `New rule for ${payee.name}`,
       title: `${payee.unmatched} recent transactions no category rule matches, ${payee.uncategorized} uncategorized, last on ${day(book, payee.lastTransaction)}`,
     })
@@ -89,7 +86,7 @@ export const RuleAlerts = <M>(h: Html.H<M>, options: RuleAlertsOptions<M>) => {
       onClose: onListing(null),
       children: [
         h.div
-          .class("divide-y rounded-lg border")
+          .class(surfaceClass("inset", "divide-y"))
           .children(
             overview.suggestions
               .filter(({ uncategorized }) => !uncategorizedOnly || uncategorized > 0)

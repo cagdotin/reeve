@@ -5,6 +5,7 @@ import { Checkbox } from "@reeve/ui/checkbox";
 import { Icon } from "@reeve/ui/icon";
 import { Plus, X } from "@reeve/ui/icons";
 import { ScrollArea } from "@reeve/ui/scroll-area";
+import { surfaceClass } from "@reeve/ui/surface";
 import { AmountInput } from "#books/components/AmountInput";
 import type { Plan, PlanEditValue } from "../../monte-carlo/plan.ts";
 import type { NumberRule } from "../../monte-carlo/typed-number.ts";
@@ -151,9 +152,9 @@ export const EntryTable = <M, C extends View.Children<M>>(
   columns: readonly string[],
   rows: C,
 ) =>
-  ScrollArea(h, { class: "min-w-0 rounded-lg border" }).children(
+  ScrollArea(h, { class: surfaceClass("inset", "min-w-0") }).children(
     h.table
-      .class("w-full text-[13px]")
+      .class("w-full text-sm")
       .children(
         h.thead
           .class("bg-muted/60 text-xs text-muted-foreground")

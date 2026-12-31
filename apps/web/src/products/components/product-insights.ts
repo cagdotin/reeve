@@ -1,4 +1,5 @@
 import type { ProductMover, ProductOverview } from "@reeve/contract/catalog";
+import { Pressable } from "@reeve/ui/button";
 import { BAR_ROW, BarTrack, RankedBars } from "@reeve/ui/charts/strips";
 import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { cn } from "@reeve/ui/cn";
@@ -90,16 +91,12 @@ const Mover = ProductsPageDefinition.fragment(
     const { before, changePct, id, latest, name, payee, unit } = mover;
     const price = (amount: number) => priceText(amount, unit, (each) => money(book, each));
     return h.li.key(id).children(
-      h.button
-        .class(
-          cn(
-            BAR_ROW,
-            "grid grid-cols-[minmax(0,1fr)_auto_2.5rem_3rem]",
-            look.active && "bg-accent",
-          ),
-        )
+      Pressable(
+        h,
+        "bare",
+        cn(BAR_ROW, "grid grid-cols-[minmax(0,1fr)_auto_2.5rem_3rem]", look.active && "bg-accent"),
+      )
         .attrs({
-          type: "button",
           "aria-pressed": `${look.active}`,
           title: `${price(before)} before; ${price(latest)} at ${payee ?? "no store"} on ${day(book, mover.date)}`,
         })

@@ -18,7 +18,7 @@ import { CategoryDialog } from "#categories/components/CategoryDialog";
 import { CategoryRequestSchema } from "#categories/request";
 import { toggled } from "#components/insights";
 import { onKey } from "#keys/keys";
-import { goToRoute } from "#navigation";
+import { replaceWith } from "#navigation";
 import { Pane } from "#pane/components/Pane";
 import { SavePreference } from "#preferences/services/SavePreference";
 import { AppRoute } from "#routes";
@@ -116,7 +116,7 @@ const write = ($: Step, change: BudgetWrite) =>
   $.run(commandFor($.reads.book, change, (toast) => BudgetMonthsMessage.FinishedWrite({ toast })));
 
 const goToMonth = ($: Step, month: string) =>
-  $.run(goToRoute(AppRoute.Budget({ search: { month } })));
+  $.run(replaceWith(AppRoute.Budget({ search: { month } })));
 
 const reach = ($: Step) =>
   reachOf(

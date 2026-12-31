@@ -1,5 +1,6 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
-import type { Page } from "playwright-core";
+import { today as currentDay } from "@reeve/contract/rules";
+import type { Locator, Page } from "playwright-core";
 import {
   expectCount,
   expectEventually,
@@ -13,6 +14,8 @@ import { present, inOrder } from "../src/steps.ts";
 const TODAY = ["This month", "Categories", "Accounts", "Coming up", "Latest transactions"];
 
 const card = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+const heightOf = (region: Locator) => region.evaluate((element) => element.clientHeight);
 
 const selector = (page: Page) => page.getByRole("button", { name: /^Dashboard: /u });
 
@@ -51,6 +54,44 @@ test("a new book opens Today, whole, without any setup", async ({ app }) => {
   await expectEventually(() => menuItem(page, "Delete…").getAttribute("aria-disabled"), "true");
 });
 
+test("the widget gallery shows a widget as the dashboard then draws it", async ({ app }) => {
+  const { page, run } = app;
+  await run("create_account", { name: "Checking", balance: 100_000, date: currentDay() });
+  await page.goto(`${app.url}/`);
+  await expectVisible(card(page, "Latest transactions"));
+  await page.getByRole("button", { name: "Add widget" }).click();
+  const gallery = page.getByRole("dialog", { name: "Add a widget" });
+  const kind = (name: string) => gallery.getByRole("region", { name, exact: true });
+  const entry = (name: string) =>
+    gallery
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("button", { name: `Add ${name}` }) });
+  await expectVisible(kind("Your money"));
+  await expectVisible(entry("Accounts").getByText("Checking"));
+  await inOrder(["Where it went", "Make your own", "Where you stand"], async (name) => {
+    await gallery.getByRole("button", { name, exact: true }).click();
+    await expectVisible(kind(name));
+  });
+  await expectHidden(kind("Your money"));
+  const drawn = await heightOf(entry("Net Worth").locator("section"));
+  await gallery.getByRole("button", { name: "Add Net Worth" }).click();
+  await expectHidden(gallery);
+  await expectEventually(() => heightOf(card(page, "Net Worth")), drawn);
+  await expectEventually(
+    () =>
+      card(page, "Net Worth").evaluate((element) => {
+        const { bottom, top } = element.getBoundingClientRect();
+        return top >= 0 && bottom <= window.innerHeight;
+      }),
+    true,
+  );
+  await expectEventually(async () => {
+    const [first] = await dashboards(app);
+    const added = first?.widgets.find(({ type }) => type === "net-worth-card");
+    return [added?.width, added?.height];
+  }, [6, 3]);
+});
+
 test("a second dashboard is made, filled, kept over a reload and opened by default", async ({
   app,
 }) => {
@@ -63,7 +104,8 @@ test("a second dashboard is made, filled, kept over a reload and opened by defau
   await expectVisible(selector(page).getByText("Bills"));
   await expectVisible(page.getByText("This dashboard is empty"));
   await page.getByRole("button", { name: "Add widget" }).click();
-  await menuItem(page, "Coming up").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add Coming up" }).click();
+  await expectHidden(page.getByRole("dialog"));
   await expectVisible(card(page, "Coming up"));
   await page.reload();
   await expectVisible(selector(page).getByText("Bills"));

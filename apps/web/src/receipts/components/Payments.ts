@@ -9,6 +9,7 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Check, Link, Search, Unlink } from "@reeve/ui/icons";
 import { Spinner } from "@reeve/ui/spinner";
+import { surfaceClass } from "@reeve/ui/surface";
 import { LinkPayment, SuggestMatches, UnlinkPayment } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
@@ -59,7 +60,7 @@ const Payment = PaymentsDefinition.fragment((h, payment: ReceiptPayment) => {
   const { accountId, amount, transactionAmount, transactionId } = payment;
   return h.div
     .key(transactionId)
-    .class("flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px]")
+    .class(surfaceClass("inset", "flex items-center gap-2 px-2.5 py-1.5 text-sm"))
     .children(
       h.div.class("grid min-w-0 flex-1").children(
         h.span.class("truncate").children(payment.payee ?? "No payee"),
@@ -80,7 +81,7 @@ const Payment = PaymentsDefinition.fragment((h, payment: ReceiptPayment) => {
           amount === -transactionAmount
             ? null
             : h.span
-                .class("text-[11px] text-muted-foreground")
+                .class("text-2xs text-muted-foreground")
                 .children("of ", Money(h, book, { amount: -transactionAmount, tone: "none" })),
         ),
       payment.applied ? Badge(h, { variant: "success" }).children("Applied") : null,
@@ -96,7 +97,7 @@ const Match = PaymentsDefinition.fragment((h, match: MatchCandidate, linking: st
   const { sure, transactionId } = match;
   return h.div
     .key(transactionId)
-    .class("grid gap-1 rounded-lg border border-dashed px-2.5 py-1.5 text-[13px]")
+    .class(surfaceClass("placeholder", "grid gap-1 px-2.5 py-1.5 text-sm"))
     .children(
       h.div.class("flex items-center gap-2").children(
         h.span.class("min-w-0 flex-1 truncate").children(match.payee ?? "No payee"),
@@ -108,7 +109,7 @@ const Match = PaymentsDefinition.fragment((h, match: MatchCandidate, linking: st
           .on("click", PaymentsMessage.ClickedLink({ transaction: transactionId }))
           .children(Icon(h, Link), "Link"),
       ),
-      h.div.class("flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground").children(
+      h.div.class("flex flex-wrap items-center gap-1 text-2xs text-muted-foreground").children(
         h.span(`${day(book, match.date)} · ${match.account}`),
         Badge(h, { variant: sure ? "success" : "outline", size: "sm" }).children(
           sure ? Icon(h, Check) : null,

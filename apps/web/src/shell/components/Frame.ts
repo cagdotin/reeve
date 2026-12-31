@@ -11,6 +11,7 @@ import { destinationOf } from "../nav.ts";
 import { ArrivalSchema, pathOf, scrollPlace } from "../place.ts";
 import { SlotOutlet } from "../services/FrameSlots.ts";
 import { RememberScroll } from "../services/RememberScroll.ts";
+import { DesktopSteps } from "./DesktopSteps.ts";
 import { FootBar } from "./FootBar.ts";
 import { Lead } from "./Lead.ts";
 import { PageBar } from "./PageBar.ts";
@@ -108,6 +109,7 @@ export const Frame = Html.component({
           phone ? PageBar(h, { props: { route } }) : null,
         ),
         phone ? null : FootBar(h, {}),
+        DesktopSteps(h, {}),
         AppKeys(h, { props: { folds: !phone && !layered }, onEmit }),
       );
   },

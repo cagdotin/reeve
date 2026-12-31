@@ -31,7 +31,29 @@ neutral, so a figure's color stands out.
 - Color app code through the tokens, not hex, `rgb()` or Tailwind palette classes (`text-red-500`).
   Settings' illustrations (`settings/components/objects.ts`) draw their own colors.
 
-Enforced by: `packages/ui/test/tokens.test.ts` ("keeps %s neutral, so no brand color tints the app")
+Enforced by: `packages/ui/test/tokens.test.ts` ("keeps %s neutral, so no brand color tints the app"),
+`look/token-colors`
+
+## The app is built from the kit's pieces
+
+`packages/ui` owns every box, button, hover and type size, and the app picks one by name. Pieces drawn
+by hand drift: Accounts once had rounded rows with bent hairlines beside the straight ones of
+Categories.
+
+- A box is `surfaceClass(look)`: `card`, `inset`, `placeholder` or `control`. A card has no
+  shadow; what floats over the page has one. A field in a table is `cellClass` or `cellSelectClass`.
+- A button is `Button`. Anything else a person presses is `Pressable(h, look)`: `row`, `name`, `icon`,
+  or `bare` for no look of its own.
+- A list row is a straight hairline, `border-b last:border-b-0`, with no corners. The rows of a
+  dashboard widget are `WidgetRow` (`dashboards/components/widget-rows.ts`).
+- The pointer gets one of three answers: `hover:bg-row-hover` on a row or a card, `hover:bg-accent` on
+  a control, `hover:underline` on a name.
+- Type is set in the scale: `text-2xs` (11px), `text-xs`, `text-sm`, `text-md` (15px), `text-base`,
+  `text-lg`, `text-xl` and up.
+- When no piece fits, add a look to the kit, not classes to the app.
+
+Enforced by: `look/shared-surfaces`, `look/shared-buttons`, `look/shared-hover`, `look/type-scale`
+(`tools/oxlint/fence/oxlint-plugin-look.ts`), `tools/oxlint/test/look-rule.test.ts`
 
 ## Charts draw in the theme's colors
 

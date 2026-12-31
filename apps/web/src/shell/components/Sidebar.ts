@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import type { IconData } from "@reeve/ui/icon";
@@ -10,7 +10,7 @@ import { Kbd } from "@reeve/ui/kbd";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { Tooltip } from "@reeve/ui/tooltip";
 import { BookMenu } from "#books/components/BookMenu";
-import { goTo } from "#navigation";
+import { returnToApp } from "#navigation";
 import { AppRoute } from "#routes";
 import { destinationOf, DESTINATIONS, STEWARD } from "../nav.ts";
 import { pathOf } from "../place.ts";
@@ -69,7 +69,7 @@ export const Sidebar = Html.component({
   reads: { trail: Trail },
 }).make({
   init: () => null,
-  update: ($) => $.run(goTo($.reads.trail.returnTo)),
+  update: ($) => $.run(returnToApp($.reads.trail)),
   view: (h) => {
     const { collapsed, layered, route } = h.props;
     const here = destinationOf(pathOf(route));
@@ -144,11 +144,11 @@ export const Sidebar = Html.component({
                   disabled: !collapsed,
                   view: (trigger) =>
                     trigger(
-                      h.button.class(cn(ROW, "cursor-default text-muted-foreground/40")).attrs({
-                        type: "button",
-                        "aria-label": STEWARD.label,
-                        "aria-disabled": "true",
-                      }),
+                      Pressable(
+                        h,
+                        "bare",
+                        cn(ROW, "cursor-default text-muted-foreground/40"),
+                      ).attrs({ "aria-label": STEWARD.label, "aria-disabled": "true" }),
                     ).children(rowBody(h, { ...STEWARD, collapsed })),
                 }),
               ),

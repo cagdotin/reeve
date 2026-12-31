@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
+import { cellClass } from "@reeve/ui/input";
 
 const CellInputMessage = UiSchema.TaggedEnum({
   FocusedCell: {},
@@ -67,13 +68,7 @@ export const CellInput = Html.component({
     const { class: className, figure, label, placeholder, value } = h.props;
     return h.input
       .ref(Cell)
-      .class(
-        cn(
-          "h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-[13px] outline-none placeholder:text-muted-foreground/60 hover:border-input focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/24",
-          figure === true && "text-right tabular-nums",
-          className,
-        ),
-      )
+      .class(cn(cellClass(), figure === true && "text-right tabular-nums", className))
       .attrs({ "aria-label": label, placeholder })
       .value(model?.draft ?? value)
       .on("focus", CellInputMessage.FocusedCell())
