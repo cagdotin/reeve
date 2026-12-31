@@ -1,6 +1,5 @@
-import { SavedReport, SavedReportDefinition } from "@reeve/contract/catalog";
+import { SavedReportDefinition } from "@reeve/contract/catalog";
 import { Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
@@ -9,26 +8,28 @@ import { ChevronDown, Save } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { writeAt, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
-import { CreateSavedReport, SavedReportUsage, UpdateSavedReport } from "#api/operations";
+import { CreateSavedReport, UpdateSavedReport, UpdateWidget } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { NameDialog } from "#components/NameDialog";
 import { ReportRoute } from "../exploration.ts";
 import { changeSearch } from "../explore.ts";
-import { newReportName, updatePayload } from "../saving.ts";
+import { newReportName, saveLabel, updatePayload, widgetPayload } from "../saving.ts";
+import { isWidget, ReportSource } from "../source.ts";
+import { DeleteReportDialog } from "./DeleteReportDialog.ts";
 import { MissingReportAlert } from "./MissingReportAlert.ts";
-import { SavePrompt } from "./save-prompt.ts";
 
 const SAVE_AS = "save-as";
 
 const REVERT = "revert";
 
+const DELETE = "delete";
+
+const DialogSchema = Schema.Literals(["name", "delete"]);
+
 const SaveReportMessage = UiSchema.TaggedEnum({
   ClickedSave: {},
-  ConfirmedSave: {},
-  RequestedSaveAs: {},
   PickedItem: { value: Schema.String },
-  ClosedConfirm: {},
-  ClosedName: {},
+  ClosedDialog: {},
   NamedReport: { name: Schema.String },
   SucceededUpdate: {},
   SucceededCreate: { id: Schema.String },
@@ -39,87 +40,87 @@ const SaveReportDefinition = Html.component({
   props: Schema.Struct({
     route: ReportRoute,
     name: Schema.String,
-    saved: Schema.NullOr(SavedReport),
+    saved: Schema.NullOr(ReportSource),
     missing: Schema.Boolean,
     dirty: Schema.Boolean,
     definition: SavedReportDefinition,
   }),
-  model: Schema.Struct({ asking: Schema.Boolean, naming: Schema.Boolean }),
+  model: Schema.Struct({ dialog: Schema.NullOr(DialogSchema) }),
   message: SaveReportMessage,
   reads: { book: OpenBook },
-  queries: {
-    usage: {
-      query: SavedReportUsage,
-      args: ({ props, reads }) =>
-        props.saved === null || !props.dirty
-          ? undefined
-          : { params: { book: reads.book.id, id: props.saved.id } },
-    },
-  },
 });
 
 const handles = SaveReportDefinition.update(($) => $.model);
 
-const update = ($: Parameters<typeof handles>[0]) => {
-  const { definition, name, saved } = $.props;
-  return saved === null
-    ? $.evolve({ asking: false })
-    : $.evolve({ asking: false }).run(
-        UpdateSavedReport.make(
-          writeAt($.reads.book, saved.id, updatePayload(definition, name)),
-        ).pipe(Command.map(whenDone(() => SaveReportMessage.SucceededUpdate()))),
+const save = ($: Parameters<typeof handles>[0]) => {
+  const {
+    definition: { settings },
+    name,
+    saved,
+  } = $.props;
+  if (saved === null) {
+    return $.set({ dialog: "name" });
+  }
+  const done = whenDone(() => SaveReportMessage.SucceededUpdate());
+  return isWidget(saved)
+    ? $.run(
+        UpdateWidget.make(
+          writeAt($.reads.book, saved.id, widgetPayload(saved, settings, name)),
+        ).pipe(Command.map(done)),
+      )
+    : $.run(
+        UpdateSavedReport.make(writeAt($.reads.book, saved.id, updatePayload(settings, name))).pipe(
+          Command.map(done),
+        ),
       );
 };
 
+const pick = ($: Parameters<typeof handles>[0], value: string) => {
+  if (value === REVERT) {
+    return $.run(changeSearch($.props.route, { explore: undefined }));
+  }
+  return $.set({ dialog: value === DELETE ? "delete" : "name" });
+};
+
 export const SaveReportActions = SaveReportDefinition.make({
-  init: () => ({ asking: false, naming: false }),
+  init: () => ({ dialog: null }),
   update: ($, message) =>
     SaveReportMessage.match(message, {
-      ClickedSave: () => {
-        if ($.props.saved === null) {
-          return $.evolve({ naming: true });
-        }
-        const unused = AsyncResult.match($.queries.usage, {
-          onInitial: () => false,
-          onFailure: () => false,
-          onSuccess: ({ value }) => value.placements.length === 0,
-        });
-        return unused ? update($) : $.evolve({ asking: true });
-      },
-      ConfirmedSave: () => update($),
-      RequestedSaveAs: () => $.set({ asking: false, naming: true }),
-      PickedItem: ({ value }) =>
-        value === SAVE_AS
-          ? $.evolve({ naming: true })
-          : $.run(changeSearch($.props.route, { explore: undefined })),
-      ClosedConfirm: () => $.evolve({ asking: false }),
-      ClosedName: () => $.evolve({ naming: false }),
+      ClickedSave: () => save($),
+      PickedItem: ({ value }) => pick($, value),
+      ClosedDialog: () => $.set({ dialog: null }),
       NamedReport: ({ name }) =>
-        $.evolve({ naming: false }).run(
+        $.set({ dialog: null }).run(
           CreateSavedReport.make(
             writeTo($.reads.book, { name, definition: $.props.definition }),
           ).pipe(Command.map(whenDone(({ id }) => SaveReportMessage.SucceededCreate({ id })))),
         ),
       SucceededUpdate: () => $.run(changeSearch($.props.route, { explore: undefined })),
       SucceededCreate: ({ id }) =>
-        $.run(changeSearch($.props.route, { report: id, explore: undefined, scope: undefined })),
+        $.run(
+          changeSearch($.props.route, {
+            report: id,
+            widget: undefined,
+            explore: undefined,
+            scope: undefined,
+          }),
+        ),
     }),
   view: (h, model) => {
-    const { dirty, missing, name, saved } = h.props;
-    const placements = AsyncResult.getOrElse(h.queries.usage, () => null)?.placements ?? null;
+    const { dirty, missing, name, route, saved } = h.props;
     const updates = saved !== null;
     return h.div.class("contents").children(
-      missing ? MissingReportAlert(h) : null,
+      missing ? MissingReportAlert(h, route.search.widget !== undefined) : null,
       Button(h, {
         variant: dirty ? "default" : "ghost",
         disabled: updates && !dirty,
-        loading: h.isRunning(UpdateSavedReport) || h.isRunning(CreateSavedReport),
+        loading:
+          h.isRunning(UpdateSavedReport) ||
+          h.isRunning(UpdateWidget) ||
+          h.isRunning(CreateSavedReport),
       })
         .on("click", SaveReportMessage.ClickedSave())
-        .children(
-          Icon(h, Save),
-          h.span.class("max-md:sr-only").children(updates ? "Save report" : "Save as new report"),
-        ),
+        .children(Icon(h, Save), h.span.class("max-md:sr-only").children(saveLabel(saved))),
       Menu(h, {
         key: "more-saves",
         align: "end",
@@ -135,6 +136,15 @@ export const SaveReportActions = SaveReportDefinition.make({
               },
             ],
           },
+          ...(saved !== null && !isWidget(saved)
+            ? [
+                {
+                  id: "delete",
+                  separated: true,
+                  items: [{ value: DELETE, label: "Delete report…", danger: true }],
+                },
+              ]
+            : []),
         ],
         onPick: (value) => SaveReportMessage.PickedItem({ value }),
         trigger: (trigger) =>
@@ -147,23 +157,21 @@ export const SaveReportActions = SaveReportDefinition.make({
       NameDialog(h, {
         key: "save-as",
         props: {
-          open: model.naming,
+          open: model.dialog === "name",
           title: "Save as new report",
           name: newReportName(name, saved),
         },
         onEmit: {
           Saved: ({ name: picked }) => SaveReportMessage.NamedReport({ name: picked }),
-          Closed: () => SaveReportMessage.ClosedName(),
+          Closed: () => SaveReportMessage.ClosedDialog(),
         },
       }),
-      SavePrompt(h, {
-        open: model.asking,
-        name: saved?.name ?? "",
-        placements,
-        onClose: SaveReportMessage.ClosedConfirm(),
-        onSaveAs: SaveReportMessage.RequestedSaveAs(),
-        onSave: SaveReportMessage.ConfirmedSave(),
-      }),
+      saved !== null && !isWidget(saved)
+        ? DeleteReportDialog(h, {
+            props: { open: model.dialog === "delete", report: { id: saved.id, name: saved.name } },
+            onEmit: { Closed: () => SaveReportMessage.ClosedDialog() },
+          })
+        : null,
     );
   },
 });

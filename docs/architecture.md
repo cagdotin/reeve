@@ -95,10 +95,10 @@ on `engine`, and `ui` ← `apps/web`
 Each dashboard widget of Actual is an operation in `contract/src/catalog/reports.ts` with its engine
 code in `engine/src/reports/`, so agents get the same numbers as the web app's cards
 (`apps/web/src/dashboards/components/report-bodies.ts`) and full pages (`apps/web/src/reports/components/`). Saved
-definitions live in `custom_reports`; placements in `widgets` link through `report_id` and keep
-typed `config` for title, presentation and scope. A report widget renders its saved report's
-settings, and a full report page opened from it (`?report=`) saves back to that definition, so
-every linked placement follows. Local Home widgets need no saved report. Private legacy JSON stays
+reports live in `custom_reports`. A row of `widgets` holds everything its widget shows: the report's
+settings and accounts in `definition`, and its title, look and fixed scope in `config`. Adding a widget from
+a saved report copies it, and a full report page opened from a widget (`?widget=`) saves back to that widget
+only. Local Home widgets have no `definition`. Private legacy JSON stays
 unchanged. `reports/initialize.ts` converts old records and seeds Today once at book open, before
 schedule advancement. It clears pre-upgrade undo/redo once ([reports rules](rules/reports.md)); later writes use normal undo.
 
@@ -107,13 +107,12 @@ list, text), default title, minimum size, add-menu entry, font-size support, the
 settings Widget settings offers (Coming up's days ahead), content and where the widget leads.
 Home's old panels are its local widgets (`dashboards/components/`: the month's status, category pace, account balances, coming up) beside latest transactions and the spending report, and
 each reads its own query. Content that holds links of its own is not wrapped in the widget's target. `WidgetCard` renders any widget in whatever box its host gives it; `WidgetResult` (`widget-result.ts`) tells a first load, a failed load with Retry, an empty result and a failed refresh over kept figures apart. Types the
-registry does not know, missing saved reports and unreadable settings say so and offer Remove.
+registry does not know, old widgets whose report was already gone and unreadable settings say so and offer Remove.
 A report that follows accounts runs with its effective scope: the full report's, a fixed
-placement's, the page's for a widget on Transactions or Payees, else its saved
-report's (`effectiveScope` in `contract/src/rules.ts`). The report operations AND that `scope` with
+scope's, the page's for a widget on Transactions or Payees, else its own
+settings' (`effectiveScope` in `contract/src/rules.ts`). The report operations AND that `scope` with
 their conditions ([reports rules](rules/reports.md)).
-Dashboard listing is read-only. Saved report deletion checks the reviewed placement ids and removes
-those placements and the definition in one transaction. Default selection belongs to the book;
+Dashboard listing is read-only. Default selection belongs to the book;
 Transactions and Payees each hold an optional stack of up to three report widgets per book
 (`list_page_widgets`, `add_page_widget`, `move_page_widget`), in a `dashboard_pages` row with `host`
 set that the dashboard operations never touch. Home's Dashboards tab (`dashboards/components/HomePage.ts`) creates, renames, duplicates, reorders, resets and deletes dashboards and picks
@@ -128,12 +127,12 @@ exchange a card with its neighbour (`swapWithNeighbour`).
 
 Home holds Dashboards and Reports as two tabs ([reports rules](rules/reports.md)).
 `/reports` is All reports, and every report keeps the tabs, with a link to All
-reports and the report's name (`reports/components/ReportName.ts`) in the bar's `context` slot after them. A tab marked
+reports (or to its dashboard, for a widget's report) and the report's name (`reports/components/ReportName.ts`) in the bar's `context` slot after them. A tab marked
 `resumes` in `shell/nav.ts` links to the page of it this window showed last in the book
 (`shell/trail.ts`, memory only), and so do the sidebar's Home, the phone bar and `h`; Reports always opens the list.
 `/reports/library` and `/reports?page=` redirect to `/reports` and `/?dashboard=`.
 A report page keeps its unsaved settings in the address as `explore`, replacing the history entry
-on each change, and its Save menu writes them over the saved report or into a new one
+on each change, and its Save menu writes them over the widget or saved report it shows, or into a new one
 (`reports/explore.ts`, [reports rules](rules/reports.md)).
 Back and Forward return the page's one scroller to where that entry was (`shell/services/RememberScroll.ts`).
 A report figure that names an exact record set opens those records in the frame's pane, and a row

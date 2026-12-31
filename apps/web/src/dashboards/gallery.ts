@@ -1,9 +1,9 @@
-import { SavedReport, WidgetType as WidgetTypeSchema } from "@reeve/contract/catalog";
+import { SavedReportDefinition, WidgetType as WidgetTypeSchema } from "@reeve/contract/catalog";
 import type { SavedReportInfo } from "@reeve/contract/catalog";
 import { Schema } from "effect";
-import { REPORT_LIBRARY } from "#reports/library";
+import { REPORT_LIBRARY, savedEntries } from "#reports/library";
 import { COLUMNS } from "./grid-layout.ts";
-import { additionOf, isSavedReport, isWidgetType, WIDGETS } from "./widget-specs.ts";
+import { additionOf, cardOf, isWidgetType, WIDGETS } from "./widget-specs.ts";
 import type { WidgetSpec, WidgetType } from "./widget-specs.ts";
 
 export const GalleryEntrySchema = Schema.Struct({
@@ -11,7 +11,8 @@ export const GalleryEntrySchema = Schema.Struct({
   type: WidgetTypeSchema,
   name: Schema.String,
   about: Schema.String,
-  report: Schema.NullOr(SavedReport),
+  definition: Schema.NullOr(SavedReportDefinition),
+  reportId: Schema.NullOr(Schema.String),
 });
 
 export type GalleryEntry = typeof GalleryEntrySchema.Type;
@@ -25,35 +26,29 @@ export const YOUR_MONEY = "Your money";
 
 export const MAKE_YOUR_OWN = "Make your own";
 
-const SAVED = "Your custom reports";
+const SAVED = "Saved reports";
 
 const reportPath = ({ report }: WidgetSpec) => `/reports/${report}`;
 
-const decodeReport = Schema.decodeUnknownSync(SavedReport);
+const decodeDefinition = Schema.decodeUnknownSync(SavedReportDefinition);
 
-const usualReport = (type: WidgetType, name: string) => {
-  const spec = WIDGETS[type];
-  return spec.report === undefined
+const usualDefinition = ({ add, report }: WidgetSpec) =>
+  report === undefined
     ? null
-    : decodeReport({
-        id: `usual:${type}`,
-        name,
-        createdAt: 0,
-        definition: {
-          version: 1,
-          type: spec.report,
-          settings: spec.add?.settings ?? {},
-          scope: { accounts: { mode: "all" } },
-        },
+    : decodeDefinition({
+        version: 1,
+        type: report,
+        settings: add?.settings ?? {},
+        scope: { accounts: { mode: "all" } },
       });
-};
 
 const entryOf = (type: WidgetType, name: string, about: string): GalleryEntry => ({
   id: type,
   type,
   name,
   about,
-  report: usualReport(type, name),
+  definition: usualDefinition(WIDGETS[type]),
+  reportId: null,
 });
 
 const addable = Object.keys(WIDGETS)
@@ -88,22 +83,17 @@ const BUILT_IN: readonly GallerySection[] = [
 ];
 
 export const gallerySections = (reports: readonly SavedReportInfo[]): readonly GallerySection[] => {
-  const custom = reports
-    .values()
-    .filter(isSavedReport)
-    .filter(({ definition }) => definition.type === "custom")
-    .map((report) => ({
-      id: report.id,
-      type: "custom-report" as const,
-      name: report.name,
-      about: "A report you saved",
-      report,
-    }))
-    .toArray();
-  return custom.length === 0 ? BUILT_IN : [...BUILT_IN, { label: SAVED, entries: custom }];
+  const entries = savedEntries(reports).flatMap(({ about, label, report }) => {
+    const { definition, id } = report;
+    const type = cardOf(definition.type);
+    return type === undefined ? [] : [{ id, type, name: label, about, definition, reportId: id }];
+  });
+  return entries.length === 0
+    ? BUILT_IN
+    : [...BUILT_IN, { label: SAVED, entries: wideLast(entries) }];
 };
 
-export const placementFor = ({ id, type }: Pick<GalleryEntry, "id" | "type">) =>
-  type === "custom-report"
-    ? { type, reportId: id, width: WIDGETS[type].size.w, height: WIDGETS[type].size.h }
-    : additionOf(type);
+export const placementFor = ({ reportId, type }: Pick<GalleryEntry, "reportId" | "type">) => {
+  const { size } = WIDGETS[type];
+  return reportId === null ? additionOf(type) : { type, reportId, width: size.w, height: size.h };
+};

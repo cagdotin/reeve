@@ -103,16 +103,18 @@ test("old addresses land on All reports and on the dashboard they named", async 
   await expectVisible(dashboardSelector(page).getByText("Bills"));
 });
 
-test("All reports opens with the saved reports, and a report names itself beside the way back", async ({
+test("All reports opens with the saved reports, and one names itself beside the way back until deleted", async ({
   app,
 }) => {
   const { page, run } = app;
-  const dashboardPages = await run("list_dashboard_pages", {});
-  const pageId = present(dashboardPages[0]).id;
-  const widget = await run("add_widget", {
-    pageId,
-    type: "net-worth-card",
-    report: { name: "Family net worth" },
+  const report = await run("create_saved_report", {
+    name: "Family net worth",
+    definition: {
+      version: 1,
+      type: "net-worth",
+      settings: {},
+      scope: { accounts: { mode: "all" } },
+    },
   });
   await page.goto(`${app.url}/reports`);
   await expectText(
@@ -122,10 +124,16 @@ test("All reports opens with the saved reports, and a report names itself beside
   await expectCount(allReports(page), 0);
   const saved = page.getByRole("region", { name: "Saved reports" });
   await saved.getByRole("link", { name: /^Family net worth/u }).click();
-  await page.waitForURL(`${app.url}/reports/net-worth?report=${widget.reportId}`);
+  await page.waitForURL(`${app.url}/reports/net-worth?report=${report.id}`);
   await expectText(page.locator('[data-slot="report-name"]'), "Family net worth");
   await allReports(page).click();
   await page.waitForURL(`${app.url}/reports`);
+  await saved.getByRole("link", { name: /^Family net worth/u }).click();
+  await page.getByRole("button", { name: "More ways to save" }).click();
+  await page.getByRole("menuitem", { name: "Delete report…" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await page.waitForURL(`${app.url}/reports`);
+  await expectCount(saved, 0);
 });
 
 test("opening a widget's report makes Reports the current tab, and Back returns to the dashboard", async ({
@@ -141,7 +149,7 @@ test("opening a widget's report makes Reports the current tab, and Back returns 
     .getByRole("region", { name: "Net Worth", exact: true })
     .getByRole("link", { name: "Net Worth", exact: true })
     .click();
-  await page.waitForURL(`${app.url}/reports/net-worth?report=${widget.reportId}`);
+  await page.waitForURL(`${app.url}/reports/net-worth?widget=${widget.id}`);
   await expectText(currentTab(page), "Reports");
   await page.getByRole("button", { name: "Go back" }).click();
   await page.waitForURL(`${app.url}/`);

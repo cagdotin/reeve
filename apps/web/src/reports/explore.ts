@@ -12,6 +12,7 @@ import type {
 
 export interface SearchChange {
   readonly report?: string | undefined;
+  readonly widget?: string | undefined;
   readonly explore?: Explore;
   readonly scope?: AccountScope | undefined;
 }

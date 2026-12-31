@@ -829,19 +829,6 @@ export const PageHost = Schema.Literals(["transactions", "payees"]).annotate({
   description: "The operational pages that may hold widgets. Rules and Schedules hold none.",
 });
 
-export const SavedReportUsage = Schema.Struct({
-  reportId: Id,
-  placements: Schema.Array(
-    Schema.Struct({
-      id: Id,
-      pageId: Id,
-      host: Schema.NullOr(PageHost),
-      pageName: Schema.String,
-      title: Schema.String,
-    }),
-  ),
-});
-
 export const WidgetType = Schema.Literals([
   "net-worth-card",
   "cash-flow-card",
@@ -872,14 +859,12 @@ const WidgetSchema = Schema.Struct({
   y: Schema.Int,
   width: Schema.Int,
   height: Schema.Int,
-  reportId: Schema.NullOr(Id),
+  definition: Schema.NullOr(SavedReportDefinitionSchema).annotate({
+    description:
+      "The widget's own report settings and accounts, shared with no saved report or other widget; null when it is not a report widget or cannot be read",
+  }),
   config: Schema.NullOr(WidgetConfigSchema),
-  availability: Schema.Literals([
-    "available",
-    "missing-reference",
-    "unsupported",
-    "invalid-config",
-  ]),
+  availability: Schema.Literals(["available", "missing-report", "unsupported", "invalid-config"]),
 });
 
 export type Widget = typeof WidgetSchema.Type;
@@ -928,6 +913,16 @@ export type Tag = typeof TagSchema.Type;
 
 export { TagSchema as Tag };
 
+const widgetReportFields = {
+  reportId: Schema.optionalKey(Id).annotate({
+    description:
+      "The saved report a report widget starts from: it gets a copy of the report's settings and accounts, and its name as title",
+  }),
+  settings: Schema.optionalKey(Schema.Union(Object.values(reportSettings))).annotate({
+    description: "A report widget's own settings, instead of reportId",
+  }),
+};
+
 const PageId = IdField("Dashboard page id");
 
 const WidgetId = IdField("Widget id");
@@ -966,7 +961,8 @@ export const reports = {
     http: { method: "POST", path: "/books/:book/saved-reports" },
   },
   update_saved_report: {
-    description: "Replace supplied settings or scope of a linked report.",
+    description:
+      "Change a saved report's name, settings or scope. Widgets made from it keep their own.",
     readonly: false,
     idempotent: true,
     input: Schema.Struct({
@@ -981,7 +977,7 @@ export const reports = {
     http: { method: "PATCH", path: "/books/:book/saved-reports/:id" },
   },
   duplicate_saved_report: {
-    description: "Duplicate a report without copying placements.",
+    description: "Duplicate a saved report under a new name.",
     readonly: false,
     input: Schema.Struct({
       book: BookField,
@@ -993,36 +989,20 @@ export const reports = {
     http: { method: "POST", path: "/books/:book/saved-reports/:id/duplicate" },
     cli: {
       command: ["reports", "duplicate"],
-      description: "Duplicate a report without copying placements.",
-    },
-  },
-  get_saved_report_usage: {
-    description: "Review all placements linked to a report.",
-    readonly: true,
-    input: Schema.Struct({ book: BookField, id: IdField("Saved report id") }),
-    success: SavedReportUsage,
-    error: inBook(),
-    http: { method: "GET", path: "/books/:book/saved-reports/:id/usage" },
-    cli: {
-      command: ["reports", "usage"],
-      description: "Review all placements linked to a report.",
+      description: "Duplicate a saved report under a new name.",
     },
   },
   delete_saved_report: {
-    description: "Delete a report and its reviewed placements in one undo step.",
+    description: "Delete a saved report. Widgets made from it stay as they are.",
     readonly: false,
     destructive: true,
-    input: Schema.Struct({
-      book: BookField,
-      id: IdField("Saved report id"),
-      expectedPlacementIds: Schema.Array(Id),
-    }),
+    input: Schema.Struct({ book: BookField, id: IdField("Saved report id") }),
     success: Schema.Struct({ deleted: Id }),
     error: inBook(),
     http: { method: "DELETE", path: "/books/:book/saved-reports/:id" },
     cli: {
       command: ["reports", "remove"],
-      description: "Delete a report and its reviewed placements in one undo step.",
+      description: "Delete a saved report. Widgets made from it stay as they are.",
     },
   },
   set_default_dashboard: {
@@ -1045,7 +1025,7 @@ export const reports = {
     http: { method: "PUT", path: "/books/:book/dashboard-order" },
   },
   duplicate_dashboard_page: {
-    description: "Duplicate a dashboard with linked reports.",
+    description: "Duplicate a dashboard; each widget becomes an independent copy.",
     readonly: false,
     input: Schema.Struct({ book: BookField, id: PageId, name: Schema.NonEmptyString }),
     success: DashboardPageSchema,
@@ -1053,17 +1033,18 @@ export const reports = {
     http: { method: "POST", path: "/books/:book/dashboard/:id/duplicate" },
     cli: {
       command: ["dashboard", "duplicate"],
-      description: "Duplicate a dashboard with linked reports.",
+      description: "Duplicate a dashboard; each widget becomes an independent copy.",
     },
   },
   repair_widget: {
-    description: "Repair an unavailable widget while retaining legacy metadata.",
+    description:
+      "Repair an unavailable widget while retaining legacy metadata. A report widget takes its report from reportId or settings, or keeps its own when that can be read.",
     readonly: false,
     input: Schema.Struct({
       book: BookField,
       id: WidgetId,
       type: WidgetType,
-      reportId: optional(Id),
+      ...widgetReportFields,
       config: WidgetConfigSchema,
     }),
     success: WidgetSchema,
@@ -1367,14 +1348,10 @@ export const reports = {
     http: { method: "PATCH", path: "/books/:book/custom-reports/:id" },
   },
   delete_custom_report: {
-    description: "Delete a saved custom report and the dashboard widgets that show it.",
+    description: "Delete a saved custom report. Widgets made from it stay as they are.",
     readonly: false,
     destructive: true,
-    input: Schema.Struct({
-      book: BookField,
-      id: IdField("Custom report id"),
-      expectedPlacementIds: Schema.optionalKey(Schema.Array(Id)),
-    }),
+    input: Schema.Struct({ book: BookField, id: IdField("Custom report id") }),
     success: Schema.Struct({ deleted: Id }),
     error: inBook(),
     http: { method: "DELETE", path: "/books/:book/custom-reports/:id" },
@@ -1424,8 +1401,7 @@ export const reports = {
     cli: { command: ["dashboard", "delete"], description: "Delete a dashboard page" },
   },
   reset_dashboard_page: {
-    description:
-      "Replace a dashboard page's widgets with the Today template, retaining saved reports.",
+    description: "Replace a dashboard page's widgets with the Today template.",
     readonly: false,
     destructive: true,
     input: Schema.Struct({ book: BookField, id: PageId }),
@@ -1436,7 +1412,7 @@ export const reports = {
   },
   add_widget: {
     description:
-      "Add a widget to a dashboard page. Without x and y it goes after the last widget on the 12-column grid.",
+      "Add a widget to a dashboard page. A report widget holds its own settings: a copy of a saved report's (reportId), the ones given (settings) or its type's defaults. Without x and y it goes after the last widget on the 12-column grid.",
     readonly: false,
     input: Schema.Struct({
       book: BookField,
@@ -1446,18 +1422,7 @@ export const reports = {
       height: Schema.optionalKey(Schema.Int).annotate({ description: "Grid rows, 2 by default" }),
       x: Schema.optionalKey(Schema.Int),
       y: Schema.optionalKey(Schema.Int),
-      reportId: Schema.optionalKey(Id).annotate({
-        description: "The saved report a report widget shows",
-      }),
-      report: Schema.optionalKey(
-        Schema.Struct({
-          name: optional(Schema.NonEmptyString),
-          settings: optional(Schema.Union(Object.values(reportSettings))),
-        }),
-      ).annotate({
-        description:
-          "Create a saved report for this report widget and link it, instead of reportId; the name defaults to the report type's",
-      }),
+      ...widgetReportFields,
       config: Schema.optionalKey(WidgetConfigSchema),
     }),
     success: WidgetSchema,
@@ -1467,7 +1432,7 @@ export const reports = {
   },
   update_widget: {
     description:
-      "Move, resize or change a widget's placement settings; edit what a report widget shows with update_saved_report.",
+      "Move, resize or change a widget. settings replaces what a report widget shows and config its title, look and fixed accounts; no saved report or other widget changes.",
     readonly: false,
     idempotent: true,
     input: Schema.Struct({
@@ -1477,6 +1442,7 @@ export const reports = {
       y: Schema.optionalKey(Schema.Int),
       width: Schema.optionalKey(Schema.Int),
       height: Schema.optionalKey(Schema.Int),
+      settings: widgetReportFields.settings,
       config: Schema.optionalKey(WidgetConfigSchema),
     }),
     success: WidgetSchema,
@@ -1504,7 +1470,8 @@ export const reports = {
     cli: { command: ["dashboard", "remove"], description: "Remove a widget" },
   },
   copy_widget: {
-    description: "Copy a widget to the end of another (or the same) dashboard page.",
+    description:
+      "Copy a widget to the end of another (or the same) dashboard page, independent of the original.",
     readonly: false,
     input: Schema.Struct({
       book: BookField,
@@ -1528,19 +1495,13 @@ export const reports = {
   },
   add_page_widget: {
     description:
-      "Add a report widget below a page's others, at most three. Only reports that follow accounts may go there (net worth, cash flow, spending, summary, calendar, custom but not budgeted, balance forecast, age of money). The widget follows the page's account scope unless its config fixes one. Change its title, presentation or scope with update_widget and remove it with remove_widget.",
+      "Add a report widget below a page's others, at most three. Only reports that follow accounts may go there (net worth, cash flow, spending, summary, calendar, custom but not budgeted, balance forecast, age of money). The widget follows the page's account scope unless its config fixes one. Change its settings, title, presentation or scope with update_widget and remove it with remove_widget.",
     readonly: false,
     input: Schema.Struct({
       book: BookField,
       host: PageHost,
       type: WidgetType,
-      reportId: Schema.optionalKey(Id).annotate({ description: "The saved report it shows" }),
-      report: Schema.optionalKey(
-        Schema.Struct({
-          name: optional(Schema.NonEmptyString),
-          settings: optional(Schema.Union(Object.values(reportSettings))),
-        }),
-      ).annotate({ description: "Create a saved report for it instead of reportId" }),
+      ...widgetReportFields,
       config: Schema.optionalKey(ReportPlacementConfig),
     }),
     success: WidgetSchema,

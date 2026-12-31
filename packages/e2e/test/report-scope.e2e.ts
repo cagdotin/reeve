@@ -2,7 +2,6 @@
 import type { Page } from "playwright-core";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
-import { present } from "../src/steps.ts";
 
 const offBudget = { mode: "offbudget" } as const;
 
@@ -32,7 +31,7 @@ const scopeParam = (page: Page) => new URL(page.url()).searchParams.get("scope")
 
 for (const viewport of ["desktop", "phone"] as const) {
   test(`a fixed scope shows on its widget and opens its report on ${viewport}`, async ({ app }) => {
-    const { page, run } = app;
+    const { page } = app;
     if (viewport === "phone") {
       await page.setViewportSize({ width: 390, height: 844 });
     }
@@ -41,18 +40,22 @@ for (const viewport of ["desktop", "phone"] as const) {
     await expectVisible(card(page).getByText("5,000.00").first());
     await expectHidden(card(page).getByText("6,000.00"));
     await card(page).getByRole("link", { name: "Investments" }).click();
-    await page.waitForURL(/\/reports\/net-worth\?/u);
-    await expectEventually(() => scopeParam(page), JSON.stringify(offBudget));
-    const alert = page.getByRole("status").filter({ hasText: "Showing off-budget accounts" });
-    await expectVisible(alert);
+    await page.waitForURL(`${app.url}/reports/net-worth?widget=${widget.id}`);
     await expectVisible(page.getByText("5,000.00").first());
-    await alert.getByRole("button", { name: "Use saved accounts" }).click();
-    await expectEventually(() => scopeParam(page), null);
-    await expectHidden(alert);
-    await expectVisible(page.getByText("6,000.00").first());
-    await expectEventually(async () => {
-      const saved = await run("get_saved_report", { id: present(widget.reportId) });
-      return "definition" in saved && saved.definition.scope.accounts.mode;
-    }, "all");
+    await expectHidden(page.getByText("6,000.00"));
   });
 }
+
+test("an address with other accounts says so, and returns to the report's own", async ({ app }) => {
+  const { page } = app;
+  const { widget } = await seed(app);
+  const scope = encodeURIComponent(JSON.stringify({ mode: "budgeted" }));
+  await page.goto(`${app.url}/reports/net-worth?widget=${widget.id}&scope=${scope}`);
+  const alert = page.getByRole("status").filter({ hasText: "Showing budget accounts" });
+  await expectVisible(alert);
+  await expectVisible(page.getByText("1,000.00").first());
+  await alert.getByRole("button", { name: "Use saved accounts" }).click();
+  await expectEventually(() => scopeParam(page), null);
+  await expectHidden(alert);
+  await expectVisible(page.getByText("5,000.00").first());
+});

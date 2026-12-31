@@ -16,7 +16,8 @@ import {
 import { summaryInput } from "./inputs.ts";
 import { savedEntries } from "./library.ts";
 import { layerRange, layersOf } from "./sankey.ts";
-import { newReportName, saveConsequence } from "./saving.ts";
+import { newReportName } from "./saving.ts";
+import { ReportSource } from "./source.ts";
 import { summaryText } from "./summary.ts";
 import { matchingTags, newTag, tagChange, tagDraftOf } from "./tags.ts";
 
@@ -158,12 +159,23 @@ describe("the saved reports", () => {
 });
 
 describe("saving a report", () => {
-  it("names the widgets it changes", () => {
-    const placement = { id: "w", pageId: "p", host: null, pageName: "Today", title: "Pace" };
-    assert.match(saveConsequence(null), /^Every widget/u);
-    assert.match(saveConsequence([placement]), /^The widget that/u);
-    assert.match(saveConsequence([placement, placement]), /^The 2 widgets/u);
+  it("names a copy apart from the report it copies, and keeps a widget's name", () => {
+    const definition = {
+      version: 1,
+      type: "summary",
+      settings: {},
+      scope: { accounts: { mode: "all" } },
+    } as const;
+    const config = { version: 1, title: null, presentation: {} } as const;
+    const held = { id: "r", name: "Summary", definition };
+    const placed = ReportSource.Widget({
+      ...held,
+      config: { ...config, scope: { accounts: { mode: "inherit" } } },
+      dashboard: { id: "p", name: "Today" },
+    });
     assert.strictEqual(newReportName("Summary", null), "Summary");
+    assert.strictEqual(newReportName("Summary", ReportSource.Report(held)), "Summary copy");
+    assert.strictEqual(newReportName("Summary", placed), "Summary");
   });
 });
 

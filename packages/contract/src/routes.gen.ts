@@ -110,7 +110,6 @@ export const routes = {
   create_saved_report: ["POST", "/api/books/:book/saved-reports"],
   update_saved_report: ["PATCH", "/api/books/:book/saved-reports/:id"],
   duplicate_saved_report: ["POST", "/api/books/:book/saved-reports/:id/duplicate"],
-  get_saved_report_usage: ["GET", "/api/books/:book/saved-reports/:id/usage"],
   delete_saved_report: ["DELETE", "/api/books/:book/saved-reports/:id"],
   set_default_dashboard: ["PUT", "/api/books/:book/dashboard/:id/default"],
   reorder_dashboard_pages: ["PUT", "/api/books/:book/dashboard-order"],

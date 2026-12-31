@@ -146,13 +146,12 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `list_saved_reports`, `reeve reports definitions`: List saved report definitions.
 - `get_saved_report`, `reeve reports get <id>`: Read a saved report definition or its unavailable descriptor.
 - `create_saved_report`, no command: Create an independent saved report.
-- `update_saved_report`, no command: Replace supplied settings or scope of a linked report.
-- `duplicate_saved_report`, `reeve reports duplicate <id>`: Duplicate a report without copying placements.
-- `get_saved_report_usage`, `reeve reports usage <id>`: Review all placements linked to a report.
-- `delete_saved_report`, `reeve reports remove <id>`: Delete a report and its reviewed placements in one undo step.
+- `update_saved_report`, no command: Change a saved report's name, settings or scope.
+- `duplicate_saved_report`, `reeve reports duplicate <id>`: Duplicate a saved report under a new name.
+- `delete_saved_report`, `reeve reports remove <id>`: Delete a saved report.
 - `set_default_dashboard`, `reeve dashboard default <id>`: Choose the book default dashboard.
 - `reorder_dashboard_pages`, no command: Reorder all dashboards.
-- `duplicate_dashboard_page`, `reeve dashboard duplicate <id>`: Duplicate a dashboard with linked reports.
+- `duplicate_dashboard_page`, `reeve dashboard duplicate <id>`: Duplicate a dashboard; each widget becomes an independent copy.
 - `repair_widget`, no command: Repair an unavailable widget while retaining legacy metadata.
 - `net_worth_report`, `reeve reports net-worth`: Net worth over time, as Actual's net worth report: per interval the balance of each account, assets (positive balances), debt (negative balances), net worth and its change.
 - `cash_flow_report`, `reeve reports cash-flow`: Cash flow of the budget accounts, as Actual's cash flow report: income, expenses and transfers per day or month, and the running balance.
@@ -169,17 +168,17 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `list_custom_reports`, `reeve reports saved`: List the saved custom reports, by name.
 - `create_custom_report`, `reeve reports save <name>`: Save a custom report under a name no other report has.
 - `update_custom_report`, no command: Change a saved custom report; the fields given replace its own.
-- `delete_custom_report`, `reeve reports delete <id>`: Delete a saved custom report and the dashboard widgets that show it.
+- `delete_custom_report`, `reeve reports delete <id>`: Delete a saved custom report.
 - `list_dashboard_pages`, `reeve dashboard list`: List dashboards with their widgets and default selection.
 - `create_dashboard_page`, `reeve dashboard create <name>`: Add an empty dashboard page.
 - `rename_dashboard_page`, `reeve dashboard rename <id>`: Rename a dashboard page.
 - `delete_dashboard_page`, `reeve dashboard delete <id>`: Delete a dashboard page and its widgets; the last page stays.
-- `reset_dashboard_page`, `reeve dashboard reset <id>`: Replace a dashboard page's widgets with the Today template, retaining saved reports.
+- `reset_dashboard_page`, `reeve dashboard reset <id>`: Replace a dashboard page's widgets with the Today template.
 - `add_widget`, `reeve dashboard add`: Add a widget to a dashboard page.
-- `update_widget`, `reeve dashboard move <id>`: Move, resize or change a widget's placement settings; edit what a report widget shows with update_saved_report.
+- `update_widget`, `reeve dashboard move <id>`: Move, resize or change a widget.
 - `update_widgets`, no command: Change the layout of several widgets at once, as dragging on the grid does.
 - `remove_widget`, `reeve dashboard remove <id>`: Remove a widget from its page.
-- `copy_widget`, `reeve dashboard copy <id>`: Copy a widget to the end of another (or the same) dashboard page.
+- `copy_widget`, `reeve dashboard copy <id>`: Copy a widget to the end of another (or the same) dashboard page, independent of the original.
 - `list_page_widgets`, `reeve page-widgets list`: The widgets on an operational page (transactions or payees): one short stack per book, shared by every account, empty until a widget is added.
 - `add_page_widget`, `reeve page-widgets add`: Add a report widget below a page's others, at most three.
 - `move_page_widget`, `reeve page-widgets move <id>`: Move a page widget to a position in its page's stack, 0 at the top.

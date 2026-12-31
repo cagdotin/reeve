@@ -1,10 +1,11 @@
-import type { SavedReport } from "@reeve/contract/catalog";
+import type { SavedReportDefinition } from "@reeve/contract/catalog";
 import { describe, expect, it } from "@effect/vitest";
 import { widget } from "#testing/fixtures";
 import { COLUMNS } from "./grid-layout.ts";
 import { configFrom, draftOf } from "./widget-draft.ts";
 import {
   additionOf,
+  cardOf,
   specOf,
   widgetLabel,
   widgetName,
@@ -19,25 +20,19 @@ const inherit = { accounts: { mode: "inherit" as const } };
 
 const fixed = { accounts: { mode: "fixed" as const, value: { mode: "offbudget" as const } } };
 
-const saved: SavedReport = {
-  id: "r",
-  name: "Family",
-  createdAt: 0,
-  definition: {
-    version: 1,
-    type: "net-worth",
-    settings: {},
-    scope: { accounts: { mode: "budgeted" } },
-  },
+const definition: SavedReportDefinition = {
+  version: 1,
+  type: "net-worth",
+  settings: {},
+  scope: { accounts: { mode: "budgeted" } },
 };
 
 describe("a widget's name", () => {
-  it("is its own title, else its report's, else its kind's", () => {
+  it("is its own title, else its kind's", () => {
     const titled = widget("net-worth-card", {
       config: { ...placement, scope: inherit, title: "Mine" },
     });
-    expect(widgetName(titled, "Family")).toBe("Mine");
-    expect(widgetName(widget("net-worth-card"), "Family")).toBe("Family");
+    expect(widgetName(titled)).toBe("Mine");
     expect(widgetName(widget("net-worth-card"))).toBe("Net Worth");
     expect(widgetName(widget("future-thing-card"))).toBe("future thing");
     expect(widgetLabel(widget("markdown-card"))).toBe("text widget");
@@ -45,55 +40,50 @@ describe("a widget's name", () => {
 });
 
 describe("where a widget leads", () => {
-  it("opens its saved report, with a scope only when it shows another", () => {
-    const linked = widget("net-worth-card", { reportId: "r" });
-    expect(widgetTarget(linked, "Family")).toEqual({
-      href: "/reports/net-worth?report=r",
-      label: "Open Family",
+  it("opens its own report in full", () => {
+    expect(widgetTarget(widget("net-worth-card", { definition }))).toEqual({
+      href: "/reports/net-worth?widget=w",
+      label: "Open Net Worth",
     });
-    expect(widgetTarget(linked, "Family", { mode: "all" })?.href).toBe(
-      `/reports/net-worth?report=r&scope=${encodeURIComponent('{"mode":"all"}')}`,
-    );
+    expect(widgetTarget(widget("custom-report"))?.href).toBe("/reports/custom?widget=w");
   });
 
   it("opens a page for a summary, and nothing while unavailable", () => {
-    expect(widgetTarget(widget("upcoming-transactions"), "")?.href).toBe("/schedules");
-    expect(
-      widgetTarget(widget("category-pace", { availability: "invalid-config" }), ""),
-    ).toBeNull();
-    expect(widgetTarget(widget("markdown-card"), "")).toBeNull();
+    expect(widgetTarget(widget("upcoming-transactions"))?.href).toBe("/schedules");
+    expect(widgetTarget(widget("category-pace", { availability: "invalid-config" }))).toBeNull();
+    expect(widgetTarget(widget("markdown-card"))).toBeNull();
+  });
+
+  it("knows the card of every report type", () => {
+    expect(cardOf("balance-forecast")).toBe("balance-forecast-card");
+    expect(cardOf("custom")).toBe("custom-report");
   });
 });
 
 describe("a widget's accounts", () => {
-  it("are its report's until the placement fixes others", () => {
-    expect(widgetScopes({ ...placement, scope: inherit }, saved)).toEqual({
+  it("are its report settings' until its placement fixes others", () => {
+    expect(widgetScopes({ ...placement, scope: inherit }, definition)).toEqual({
       shown: { mode: "budgeted" },
-      opened: undefined,
       fixed: undefined,
     });
-    expect(widgetScopes({ ...placement, scope: fixed }, saved)).toEqual({
+    expect(widgetScopes({ ...placement, scope: fixed }, definition)).toEqual({
       shown: { mode: "offbudget" },
-      opened: { mode: "offbudget" },
       fixed: { mode: "offbudget" },
     });
   });
 
   it("are none for a report that follows no accounts", () => {
-    const sankey: SavedReport = {
-      ...saved,
-      definition: { ...saved.definition, type: "sankey", settings: {} },
-    };
+    const sankey: SavedReportDefinition = { ...definition, type: "sankey", settings: {} };
     expect(widgetScopes({ ...placement, scope: fixed }, sankey)).toEqual({});
   });
 });
 
 describe("adding a widget", () => {
-  it("makes a report for a report widget, and settings for a text or a list", () => {
+  it("gives every widget its settings", () => {
     expect(additionOf("formula-card")).toEqual({
       type: "formula-card",
       config: { ...placement, scope: inherit },
-      report: { settings: { formula: "=1+1" } },
+      settings: { formula: "=1+1" },
       width: 3,
       height: 2,
     });
