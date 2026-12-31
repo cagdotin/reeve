@@ -21,6 +21,8 @@ const KEYS = {
     label: "Search and commands",
     presses: [{ key: "k", mod: true, whileTyping: true }, { key: "/" }],
   },
+  back: { shown: ["⌘["], label: "Back", presses: [] },
+  forward: { shown: ["⌘]"], label: "Forward", presses: [] },
   sidebar: {
     shown: ["⌘B"],
     label: "Fold the sidebar",
@@ -77,7 +79,10 @@ const rowsOf = (...names: readonly KeyName[]) =>
   names.flatMap((name) => KEYS[name].shown.map((key) => ({ key, label: KEYS[name].label })));
 
 export const KEY_GROUPS: readonly KeyGroup[] = [
-  { label: "Anywhere", rows: rowsOf("launcher", "sidebar", "shortcuts", "undo", "redo") },
+  {
+    label: "Anywhere",
+    rows: rowsOf("launcher", "back", "forward", "sidebar", "shortcuts", "undo", "redo"),
+  },
   { label: "Go to", rows: PLACE_KEYS },
   { label: "Budget", rows: rowsOf("previousMonth", "nextMonth", "thisMonth") },
   {

@@ -13,7 +13,7 @@ export const Group = <M, C extends View.Children<M>>(h: Html.H<M>, label: string
           "grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-x-8 px-(--page-gutter) pt-2 pb-9 max-md:pt-4 max-md:pb-6 lg:grid-cols-[10rem_minmax(0,1fr)]",
         )
         .children(
-          h.h2.class("text-[15px] text-muted-foreground lg:pt-4").children(label),
+          h.h2.class("text-md text-muted-foreground lg:pt-4").children(label),
           h.div.children(children),
         ),
     );

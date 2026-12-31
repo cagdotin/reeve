@@ -283,7 +283,7 @@ export const AgeOfMoneyBody = widget({
                 .children(currentAge === null ? range : `${TREND[trend]} · ${range}`),
             ),
           insufficientData
-            ? h.span.class("text-[11px] text-warning-foreground").children("Incomplete data")
+            ? h.span.class("text-2xs text-warning-foreground").children("Incomplete data")
             : null,
         ),
       AgeOfMoneyGraph(h, { report, compact: true, class: CHART }),

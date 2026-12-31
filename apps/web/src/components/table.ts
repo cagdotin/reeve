@@ -1,6 +1,6 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowDown, ArrowUp, Ellipsis, Search, X } from "@reeve/ui/icons";
@@ -27,7 +27,7 @@ export const TableRow = <M, C extends View.Children<M>>(
     .key(key)
     .class(
       cn(
-        "group/row relative isolate flex h-9 items-center gap-2 border-b px-3 text-[13px] hover:bg-muted/40",
+        "group/row relative isolate flex h-9 items-center gap-2 border-b px-3 text-sm hover:bg-row-hover",
         onOpen !== undefined && "cursor-pointer",
         className,
       ),
@@ -35,9 +35,8 @@ export const TableRow = <M, C extends View.Children<M>>(
     .children(
       onOpen === undefined
         ? null
-        : h.button
-            .class("absolute inset-0 -z-10 cursor-pointer")
-            .attrs({ type: "button", tabindex: "-1", "aria-hidden": "true" })
+        : Pressable(h, "bare", "absolute inset-0 -z-10")
+            .attrs({ tabindex: "-1", "aria-hidden": "true" })
             .on("click", onOpen),
       ...children,
     );
@@ -88,16 +87,16 @@ export const SortHeader = <M, Key extends string>(
   { column, end = false, label, onSort, sort, title }: SortHeaderOptions<M, Key>,
 ) => {
   const active = sort.key === column;
-  return h.button
-    .class(
-      cn(
-        "inline-flex cursor-pointer items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        end && "flex-row-reverse",
-        active && "font-medium text-foreground",
-      ),
-    )
+  return Pressable(
+    h,
+    "bare",
+    cn(
+      "inline-flex items-center gap-1 rounded-sm hover:text-foreground",
+      end && "flex-row-reverse",
+      active && "font-medium text-foreground",
+    ),
+  )
     .attrs({
-      type: "button",
       "aria-label": `Sort by ${title ?? label}`,
       "aria-pressed": active ? "true" : "false",
       title,

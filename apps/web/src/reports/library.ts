@@ -1,4 +1,4 @@
-import type { AccountScope } from "@reeve/contract/catalog";
+import type { AccountScope, SavedReportInfo } from "@reeve/contract/catalog";
 import { isPageEnabled } from "@reeve/contract/features";
 import type { IconData } from "@reeve/ui/icon";
 import {
@@ -150,3 +150,28 @@ export const savedReportHref = (type: string, id: string, scope?: AccountScope):
   const search = scope === undefined ? {} : { scope: JSON.stringify(scope) };
   return `/reports/${type}?${new URLSearchParams({ report: id, ...search }).toString()}`;
 };
+
+const TYPES = new Map(
+  REPORT_LIBRARY.flatMap(({ reports }) => reports).map((entry) => [entry.to, entry]),
+);
+
+export const savedEntries = (saved: readonly SavedReportInfo[]): readonly ReportEntry[] =>
+  saved
+    .flatMap((report): readonly ReportEntry[] => {
+      if (!("definition" in report)) {
+        return [];
+      }
+      const { type } = report.definition;
+      const kind = TYPES.get(`/reports/${type}`);
+      return kind === undefined
+        ? []
+        : [
+            {
+              to: savedReportHref(type, report.id),
+              label: report.name,
+              about: `Saved from ${kind.label}`,
+              icon: kind.icon,
+            },
+          ];
+    })
+    .toSorted((a, b) => a.label.localeCompare(b.label));

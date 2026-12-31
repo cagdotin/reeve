@@ -1,6 +1,7 @@
 import type { Book } from "@reeve/contract";
 import type { ReceiptSort, ReceiptStatus, ReceiptSummary } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { seriesColor } from "@reeve/ui/charts/theme";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
@@ -64,11 +65,11 @@ const Progress = <M>(h: Html.H<M>, key: string, status: ReceiptStatus) => {
     text: words,
     view: (trigger) =>
       trigger(
-        h.button
-          .class(
-            "relative z-10 flex h-5 cursor-default items-center gap-0.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          )
-          .attrs({ type: "button", "aria-label": words.join(", ") }),
+        Pressable(
+          h,
+          "bare",
+          "relative z-10 flex h-5 cursor-default items-center gap-0.5 rounded-sm",
+        ).attrs({ "aria-label": words.join(", ") }),
       ).children(
         STEPS.map(({ flag, stage }) =>
           h.span

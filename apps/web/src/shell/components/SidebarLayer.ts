@@ -104,7 +104,7 @@ export const SidebarLayer = Html.component({
             .class("grid grid-cols-[minmax(0,1fr)] gap-4 px-2 pt-2 pb-4")
             .attr("aria-label", navLabel)
             .children(
-              h.h2.class("flex h-5 items-center px-3 text-[13px] font-medium").children(title),
+              h.h2.class("flex h-5 items-center px-3 text-sm font-medium").children(title),
               shown.map((group) =>
                 h.section
                   .key(group.id)
@@ -113,7 +113,7 @@ export const SidebarLayer = Html.component({
                     group.label === undefined
                       ? null
                       : h.h3
-                          .class("flex h-5 items-center px-3 text-[13px] text-muted-foreground")
+                          .class("flex h-5 items-center px-3 text-sm text-muted-foreground")
                           .children(group.label),
                     h.ul
                       .class("grid grid-cols-[minmax(0,1fr)] gap-0.5")
@@ -123,7 +123,7 @@ export const SidebarLayer = Html.component({
                   ),
               ),
               shown.length === 0
-                ? h.p.class("px-3 text-[13px] text-muted-foreground").children("Nothing matches.")
+                ? h.p.class("px-3 text-sm text-muted-foreground").children("Nothing matches.")
                 : null,
             ),
         ),

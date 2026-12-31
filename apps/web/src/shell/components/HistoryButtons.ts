@@ -1,9 +1,10 @@
 import { Schema } from "effect";
-import { Command, Router, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronLeft, ChevronRight } from "@reeve/ui/icons";
+import { stepping } from "../stepping.ts";
 import { canGoBack, canGoForward } from "../trail.ts";
 import { Trail } from "./Trail.ts";
 
@@ -17,8 +18,8 @@ export const HistoryButtons = Html.component({
 }).make({
   init: () => null,
   update: {
-    ClickedBack: ($) => $.run(Router.Back.make().pipe(Command.asNoop)),
-    ClickedForward: ($) => $.run(Router.Forward.make().pipe(Command.asNoop)),
+    ClickedBack: ($) => $.run(...stepping($.reads.trail, "back")),
+    ClickedForward: ($) => $.run(...stepping($.reads.trail, "forward")),
   },
   view: (h) => {
     const look = { variant: "ghost", size: "icon-xs" } as const;

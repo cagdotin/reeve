@@ -1,20 +1,22 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
-import { Search } from "@reeve/ui/icons";
+import { ChevronLeft, Search } from "@reeve/ui/icons";
 import { AppRoute } from "#routes";
 import { destinationOf, DESTINATIONS } from "../nav.ts";
 import { pathOf } from "../place.ts";
-import { destinationHref } from "../trail.ts";
+import { stepping } from "../stepping.ts";
+import { canGoBack, destinationHref } from "../trail.ts";
 import { Overlays, OverlaysMessage } from "./Overlays.ts";
 import { Trail } from "./Trail.ts";
 
 const ITEM =
   "flex size-9 items-center justify-center rounded-lg outline-none transition-colors duration-150 ease-fey focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-[18px]";
 
-const PageBarMessage = UiSchema.TaggedEnum({ ClickedSearch: {} });
+const PageBarMessage = UiSchema.TaggedEnum({ ClickedBack: {}, ClickedSearch: {} });
 
 export const PageBar = Html.component({
   name: "PageBar",
@@ -24,7 +26,11 @@ export const PageBar = Html.component({
   reads: { trail: Trail },
 }).make({
   init: () => null,
-  update: ($) => $.send(Overlays, OverlaysMessage.RequestedOverlay({ overlay: "launcher" })),
+  update: {
+    ClickedBack: ($) => $.run(...stepping($.reads.trail, "back")),
+    ClickedSearch: ($) =>
+      $.send(Overlays, OverlaysMessage.RequestedOverlay({ overlay: "launcher" })),
+  },
   view: (h) => {
     const here = destinationOf(pathOf(h.props.route));
     return h.nav
@@ -33,6 +39,11 @@ export const PageBar = Html.component({
       )
       .attr("aria-label", "Pages")
       .children(
+        Pressable(h, "bare", cn(ITEM, "text-muted-foreground disabled:opacity-40"))
+          .attr("aria-label", "Go back")
+          .disabled(!canGoBack(h.reads.trail))
+          .on("click", PageBarMessage.ClickedBack())
+          .children(Icon(h, ChevronLeft)),
         DESTINATIONS.map((destination) =>
           h.a
             .key(destination.id)
@@ -45,9 +56,8 @@ export const PageBar = Html.component({
             })
             .children(Icon(h, destination.icon)),
         ),
-        h.button
-          .class(cn(ITEM, "cursor-pointer text-muted-foreground"))
-          .attrs({ type: "button", "aria-label": "Search" })
+        Pressable(h, "bare", cn(ITEM, "text-muted-foreground"))
+          .attrs({ "aria-label": "Search" })
           .on("click", PageBarMessage.ClickedSearch())
           .children(Icon(h, Search)),
       );

@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Option, Schema } from "effect";
 import { Command, Router } from "effect/ui";
 import { AppRoute } from "./routes.ts";
 import type { AppRouteValue } from "./routes.ts";
@@ -15,3 +15,16 @@ export const goToRoute = (route: AppRouteValue) =>
 
 export const replaceWith = (route: AppRouteValue) =>
   Router.replace(AppRoute, route).pipe(Command.asNoop);
+
+const GoAttempt = Schema.TaggedStruct("Go", { index: Schema.Int });
+
+const goToEntry = (index: number) =>
+  Router.Retry.make({ attempt: GoAttempt.make({ index }) }).pipe(Command.asNoop);
+
+export const returnToApp = ({
+  returnIndex,
+  returnTo,
+}: {
+  readonly returnIndex: number | null;
+  readonly returnTo: string;
+}) => (returnIndex === null ? replaceWith(routeAt(returnTo)) : goToEntry(returnIndex));

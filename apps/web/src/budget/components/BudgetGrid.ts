@@ -12,7 +12,7 @@ import { Schema } from "effect";
 import type { View } from "effect/ui";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ChevronRight, Ellipsis } from "@reeve/ui/icons";
@@ -124,12 +124,8 @@ interface Row extends Section {
 type H = Html.H<Message>;
 
 const chevron = (h: H, label: string, collapsed: boolean, onToggle: Message) =>
-  h.button
-    .class(
-      "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-    )
+  Pressable(h, "icon")
     .attrs({
-      type: "button",
       "aria-label": collapsed ? `Expand ${label}` : `Collapse ${label}`,
       "aria-expanded": collapsed ? "false" : "true",
     })
@@ -150,9 +146,8 @@ const recordsButton = <C extends View.Children<Message>>(
     readonly children: C;
   },
 ) =>
-  h.button
-    .class(cn("block w-full min-w-0 cursor-pointer text-right hover:underline", className))
-    .attrs({ type: "button", tabindex: "-1" })
+  Pressable(h, "name", cn("block w-full min-w-0 text-right", className))
+    .attrs({ tabindex: "-1" })
     .on("click", onOpen)
     .children(...children);
 
@@ -160,7 +155,7 @@ const total = (h: H, book: Book, amount: number, balance = false) =>
   Money(h, book, {
     amount,
     tone: balance ? "balance" : "none",
-    class: "px-1.5 text-right text-[13px] font-medium",
+    class: "px-1.5 text-right text-sm font-medium",
   });
 
 const withTotal = <R>(h: H, book: Book, amount: number | null, figure: View.Content<Message, R>) =>
@@ -171,7 +166,7 @@ const withTotal = <R>(h: H, book: Book, amount: number | null, figure: View.Cont
         Money(h, book, {
           amount,
           tone: "none",
-          class: "px-1.5 text-right text-[11px] leading-4 text-muted-foreground",
+          class: "px-1.5 text-right text-2xs leading-4 text-muted-foreground",
         }),
       );
 
@@ -187,7 +182,7 @@ const groupName = (h: H, section: Section, movable: boolean) => {
       DragHandle(h, { name: group.name, describedBy, movable }),
       chevron(h, group.name, collapsed, ask(BudgetAskSchema.FoldGroup({ group: group.id }))),
       h.span
-        .class(cn("min-w-0 truncate text-[13px] font-medium", group.hidden && "opacity-60"))
+        .class(cn("min-w-0 truncate text-sm font-medium", group.hidden && "opacity-60"))
         .attr("title", group.name)
         .children(group.name),
       h.span.class("flex-1"),
@@ -222,10 +217,10 @@ const categoryName = (h: H, options: Row, movable: boolean) => {
       h.span
         .class("flex min-w-0 flex-col leading-tight")
         .children(
-          h.span.class("truncate text-[13px]").attr("title", category.name).children(category.name),
+          h.span.class("truncate text-sm").attr("title", category.name).children(category.name),
           hasChildren
             ? h.span
-                .class("truncate text-[11px] text-muted-foreground")
+                .class("truncate text-2xs text-muted-foreground")
                 .children("incl. subcategories")
             : null,
         ),
@@ -275,7 +270,7 @@ const groupCell = (h: H, section: Section, { groups, month }: Column) => {
           amount: sum?.spent ?? 0,
           tone: "none",
           label: `${group.name} ${isIncome ? "received" : "spent"} in ${month.month}`,
-          class: "px-1.5 text-right text-[13px] font-medium",
+          class: "px-1.5 text-right text-sm font-medium",
         }),
       ],
     }),
@@ -326,14 +321,12 @@ const budgetedCell = (h: H, month: string, category: Category, amount: number) =
       onAsk: ask,
       trigger: (trigger) =>
         trigger({
-          element: h.button
-            .class(
-              "absolute inset-y-0 left-0 flex w-5 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-hover/cell:opacity-100 hover:bg-accent focus-visible:opacity-100 data-popup-open:opacity-100",
-            )
-            .attrs({
-              type: "button",
-              "aria-label": `${category.name} budget actions for ${month}`,
-            })
+          element: Pressable(
+            h,
+            "icon",
+            "absolute inset-y-0 left-0 w-5 opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100",
+          )
+            .attrs({ "aria-label": `${category.name} budget actions for ${month}` })
             .children(Icon(h, Ellipsis, "size-3.5")),
         }),
     }),
@@ -357,11 +350,12 @@ const balanceCell = (h: H, { book, category, cell, month, tracking }: CellFacts)
     onAsk: ask,
     trigger: (trigger) =>
       trigger({
-        element: h.button
-          .class(
-            "flex h-7 w-full cursor-pointer items-center justify-end rounded-md px-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-          )
-          .attrs({ type: "button", "aria-label": `${category.name} balance` })
+        element: Pressable(
+          h,
+          "bare",
+          "flex h-7 w-full items-center justify-end rounded-md px-1.5 hover:bg-accent",
+        )
+          .attrs({ "aria-label": `${category.name} balance` })
           .children(BalancePill(h, book, cell)),
       }),
   });
@@ -381,7 +375,7 @@ const spentCell = (h: H, facts: CellFacts) => {
           amount: cell.spent,
           tone: "none",
           label: `${category.name} ${income ? "received" : "spent"} in ${month}`,
-          class: cn("px-1.5 text-right text-[13px]", !income && "text-muted-foreground"),
+          class: cn("px-1.5 text-right text-sm", !income && "text-muted-foreground"),
         }),
       ),
     ],

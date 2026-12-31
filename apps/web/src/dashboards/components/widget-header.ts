@@ -1,10 +1,11 @@
 import type { Html } from "effect/ui/html";
 import type { View } from "effect/ui";
-import { Button } from "@reeve/ui/button";
+import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowDown, ArrowUp, GripVertical } from "@reeve/ui/icons";
 import type { Arrangement } from "../arranging.ts";
+import { WIDGET_HEADER, WIDGET_TITLE } from "./widget-frame.ts";
 
 interface WidgetHeaderOptions<M, R> {
   readonly arrange: Arrangement | null;
@@ -42,7 +43,7 @@ export const WidgetHeader = <M, R = never>(
       .on("click", options.onStep(direction))
       .children(Icon(h, direction === "up" ? ArrowUp : ArrowDown));
 
-  return h.div.class("relative flex h-9 shrink-0 items-center gap-1.5 ps-3.5 pe-1.5").children(
+  return h.div.class(WIDGET_HEADER).children(
     dragged
       ? h.div
           .key("hold")
@@ -52,15 +53,16 @@ export const WidgetHeader = <M, R = never>(
       : null,
     arrange === null
       ? null
-      : h.button
+      : Pressable(
+          h,
+          "bare",
+          cn(
+            "relative -ms-2 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground",
+            dragged && HOLD,
+          ),
+        )
           .key("grip")
-          .class(
-            cn(
-              "relative -ms-2 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              dragged && HOLD,
-            ),
-          )
-          .attrs({ type: "button", "aria-label": `Arrange ${label}`, "aria-describedby": keysId })
+          .attrs({ "aria-label": `Arrange ${label}`, "aria-describedby": keysId })
           .on("pointerdown", grab, holding)
           .on("keydown", ({ key, shift }) => options.onKey(key, shift), { preventDefault: true })
           .children(Icon(h, GripVertical, "size-3.5")),
@@ -77,12 +79,7 @@ export const WidgetHeader = <M, R = never>(
           ),
     h.span
       .key("title")
-      .class(
-        cn(
-          "min-w-0 flex-1 truncate text-[13px] font-medium",
-          dragged && "pointer-events-none relative",
-        ),
-      )
+      .class(cn(WIDGET_TITLE, dragged && "pointer-events-none relative"))
       .children(options.title),
     stacked
       ? h.span

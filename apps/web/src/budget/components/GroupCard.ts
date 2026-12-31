@@ -2,6 +2,7 @@ import { CategoryGroup } from "@reeve/contract";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { StickyNote } from "@reeve/ui/icons";
 import { NotesButton } from "#notes/components/NotesButton";
@@ -43,15 +44,14 @@ export const GroupCard = Html.component({
     const { group, months, named } = h.props;
     const { afterNote, beforeNote } = groupActions(group, months);
     const hasNote = group.notes !== null && group.notes !== "";
-    const nameTrigger = h.button
-      .class(
-        cn(
-          "line-clamp-2 min-h-8 min-w-0 flex-1 cursor-pointer text-left text-sm font-medium break-words outline-none focus-visible:underline",
-          group.hidden && "opacity-60",
-        ),
-      )
-      .attr("type", "button")
-      .children(group.name);
+    const nameTrigger = Pressable(
+      h,
+      "name",
+      cn(
+        "line-clamp-2 min-h-8 min-w-0 flex-1 text-sm font-medium break-words",
+        group.hidden && "opacity-60",
+      ),
+    ).children(group.name);
 
     return h.div.class("contents").children(
       NotesButton(h, {

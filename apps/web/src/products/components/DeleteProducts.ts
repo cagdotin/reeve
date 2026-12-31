@@ -82,7 +82,7 @@ export const DeleteProductsDialog = Html.component({
       onClose: DeleteProductsMessage.Closed(),
       children: [
         h.ul
-          .class("grid list-disc gap-1.5 ps-4 text-[13px]")
+          .class("grid list-disc gap-1.5 ps-4 text-sm")
           .children(consequences.map((line) => h.li.key(line).children(line))),
       ],
       footer: [

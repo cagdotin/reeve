@@ -66,7 +66,7 @@ interface RowOptions<M> {
 }
 
 const Word = <M>(h: Html.H<M>, word: string) =>
-  h.span.class("text-left text-[13px] text-muted-foreground").children(word);
+  h.span.class("text-left text-sm text-muted-foreground").children(word);
 
 const RemoveButton = <M>(h: Html.H<M>, label: string, onRemove: M) =>
   Button(h, { size: "icon", variant: "ghost" })
@@ -87,10 +87,10 @@ const LockMark = <M>(h: Html.H<M>) =>
     );
 
 const Sentence = <M>(h: Html.H<M>, word: string, { lead, value }: Clause) => [
-  h.span.class("text-left text-[13px] text-muted-foreground max-md:hidden").children(word),
+  h.span.class("text-left text-sm text-muted-foreground max-md:hidden").children(word),
   h.span
     .class(
-      "flex h-8 min-w-0 items-center gap-1 truncate rounded-lg bg-muted/60 px-2 text-[13px] text-muted-foreground",
+      "flex h-8 min-w-0 items-center gap-1 truncate rounded-lg bg-muted/60 px-2 text-sm text-muted-foreground",
     )
     .children(lead, " ", h.span.class("truncate text-foreground").children(value)),
 ];

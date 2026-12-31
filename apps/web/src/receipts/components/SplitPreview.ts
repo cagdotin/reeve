@@ -100,7 +100,7 @@ const Shown = SplitPreviewDefinition.fragment((h, preview: SplitPreviewResult) =
       ),
     ),
     h.p
-      .class("text-[11px] text-muted-foreground")
+      .class("text-2xs text-muted-foreground")
       .children(remainderLine(preview, (amount) => money(book, amount))),
     applied
       ? h.span
@@ -137,7 +137,7 @@ export const SplitPreview = SplitPreviewDefinition.make({
     const { preview } = h.queries;
     const problem = failureOf(preview);
     const said = ready ? (Option.getOrNull(problem)?.message ?? null) : refused;
-    return h.div.class("grid gap-2 text-[13px]").children(
+    return h.div.class("grid gap-2 text-sm").children(
       several
         ? h.span
             .class(HINT)

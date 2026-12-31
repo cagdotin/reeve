@@ -1,6 +1,7 @@
 import type { Book, RegisterRow } from "@reeve/contract";
 import { FEATURES } from "@reeve/contract/features";
 import type { Html } from "effect/ui/html";
+import { Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
@@ -133,11 +134,8 @@ export const MonthRow = <M>(h: Html.H<M>, options: MonthRowOptions<M>) => {
           !options.selecting && "opacity-0 group-hover/month:opacity-100 focus-visible:opacity-100",
         ),
       }),
-      h.button
-        .class(
-          "cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        )
-        .attrs({ type: "button", title: `Show only ${label}` })
+      Pressable(h, "bare", "rounded-sm hover:text-foreground")
+        .attrs({ title: `Show only ${label}` })
         .on("click", options.onShow)
         .children(label),
     );
@@ -172,21 +170,16 @@ const clearedButton = <M>(h: Html.H<M>, row: RegisterRow, onToggle: M) => {
     text: tip,
     view: (trigger) =>
       trigger(
-        h.button
-          .class(
-            cn(
-              COLUMN.cleared,
-              "flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              row.reconciled
-                ? "cursor-default"
-                : "cursor-pointer hover:bg-accent hover:text-foreground",
-            ),
-          )
-          .attrs({
-            type: "button",
-            "aria-label": label,
-            "aria-disabled": row.reconciled ? "true" : undefined,
-          })
+        Pressable(
+          h,
+          "bare",
+          cn(
+            COLUMN.cleared,
+            "flex size-6 items-center justify-center rounded-md text-muted-foreground",
+            row.reconciled ? "cursor-default" : "hover:bg-accent hover:text-foreground",
+          ),
+        )
+          .attrs({ "aria-label": label, "aria-disabled": row.reconciled ? "true" : undefined })
           .on("click", () => (row.reconciled ? undefined : onToggle))
           .children(Icon(h, icon, look)),
       ),
@@ -216,17 +209,13 @@ export const RegisterRowView = <M>(h: Html.H<M>, options: RegisterRowOptions<M>)
   const { book, onEdit, row } = options;
   const notes = row.notes ?? "";
   const counterpart = otherSide(row);
-  const cell = (look: string) =>
-    h.button
-      .class(cn(look, "cursor-pointer truncate text-left"))
-      .attr("type", "button")
-      .on("click", onEdit);
+  const cell = (look: string) => Pressable(h, "name", cn(look, "truncate")).on("click", onEdit);
 
   return TableRow(h, {
     key: row.postingId,
     onOpen: onEdit,
     class: cn(
-      options.selected && "bg-accent/60 hover:bg-accent/70",
+      options.selected && "bg-accent/60 hover:bg-accent",
       options.open && "bg-accent hover:bg-accent",
     ),
     children: [
@@ -239,20 +228,11 @@ export const RegisterRowView = <M>(h: Html.H<M>, options: RegisterRowOptions<M>)
           !options.selecting && "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
         ),
       }),
-      h.button
-        .class(cn(COLUMN.date, "cursor-pointer text-left text-muted-foreground tabular-nums"))
-        .attr("type", "button")
+      Pressable(h, "name", cn(COLUMN.date, "text-muted-foreground tabular-nums"))
         .on("click", onEdit)
         .children(day(book, row.date)),
       options.severalAccounts
-        ? h.button
-            .class(
-              cn(
-                COLUMN.account,
-                "cursor-pointer truncate text-left text-muted-foreground hover:underline",
-              ),
-            )
-            .attr("type", "button")
+        ? Pressable(h, "name", cn(COLUMN.account, "truncate text-muted-foreground"))
             .on("click", options.onOpenAccount)
             .children(row.accountName)
         : null,

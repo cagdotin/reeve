@@ -6,10 +6,7 @@ import { TextInput } from "@reeve/ui/input";
 import type { CustomDates } from "./insights.ts";
 
 export const SelectedCount = <M>(h: Html.H<M>, count: number) =>
-  h.span
-    .key("selected")
-    .class("ms-2 text-[13px] text-muted-foreground")
-    .children(`${count} selected`);
+  h.span.key("selected").class("ms-2 text-sm text-muted-foreground").children(`${count} selected`);
 
 export const DeleteSelected = <M>(h: Html.H<M>, onDelete: M) =>
   Button(h, { variant: "ghost", class: "text-destructive-foreground" })

@@ -1,6 +1,6 @@
 import type { AccountScope, SavedReportInfo } from "@reeve/contract/catalog";
 import { Widget } from "@reeve/contract/catalog";
-import { Match, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -16,7 +16,6 @@ import { OpenBook } from "#books/components/OpenBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { scopeLabel } from "#reports/scope";
 import { ArrangementSchema, directionOf, DirectionSchema } from "../arranging.ts";
-import { localSettings } from "../widget-draft.ts";
 import {
   isSavedReport,
   isWidgetType,
@@ -26,15 +25,11 @@ import {
   widgetScopes,
   widgetTarget,
 } from "../widget-specs.ts";
-import type { WidgetTarget, WidgetType } from "../widget-specs.ts";
+import type { WidgetTarget } from "../widget-specs.ts";
 import { COPY, widgetMenu } from "../widget-menu.ts";
-import { AccountBalances } from "./AccountBalances.ts";
-import { CategoryPace } from "./CategoryPace.ts";
-import { ComingUp } from "./ComingUp.ts";
-import { LatestTransactions } from "./LatestTransactions.ts";
-import { Markdown } from "./Markdown.ts";
-import { MonthStatus } from "./MonthStatus.ts";
+import { LocalWidget } from "./LocalWidget.ts";
 import { ReportWidget } from "./ReportWidget.ts";
+import { WidgetBody, WidgetFrame } from "./widget-frame.ts";
 import { WidgetHeader } from "./widget-header.ts";
 import { Retry, WidgetLoading, WidgetNote } from "./widget-result.ts";
 import { WidgetSettings } from "./WidgetSettings.ts";
@@ -101,26 +96,6 @@ const guarded = WidgetCardDefinition.fragment((h, attempt: number) => ({
     }),
 }));
 
-const localBody = WidgetCardDefinition.fragment(
-  (h, type: WidgetType, target: WidgetTarget | null, attempt: number) => {
-    const guard = guarded(h, attempt);
-    const { config } = h.props.widget;
-    const { content, daysAhead, limit, text_align: align } = localSettings(config);
-    return Match.value(type).pipe(
-      Match.when("home-insight", () => MonthStatus(h, guard)),
-      Match.when("category-pace", () => CategoryPace(h, { ...guard, props: { limit } })),
-      Match.when("account-balances", () => AccountBalances(h, guard)),
-      Match.when("upcoming-transactions", () =>
-        ComingUp(h, { ...guard, props: { daysAhead, limit, target } }),
-      ),
-      Match.when("recent-transactions", () =>
-        LatestTransactions(h, { ...guard, props: { limit, target } }),
-      ),
-      Match.orElse(() => Markdown(h, content ?? "", align)),
-    );
-  },
-);
-
 const body = WidgetCardDefinition.fragment(
   (h, { saved, scope, target }: Shown, attempt: number) => {
     const { widget } = h.props;
@@ -139,7 +114,12 @@ const body = WidgetCardDefinition.fragment(
       return unavailable(UNAVAILABLE.unsupported);
     }
     if (spec.report === undefined) {
-      return localBody(h, widget.type, target, attempt);
+      return LocalWidget(h, {
+        type: widget.type,
+        config: widget.config,
+        target,
+        guard: guarded(h, attempt),
+      });
     }
     if (Option.isNone(AsyncResult.value(h.queries.reports))) {
       const failure = AsyncResult.error(h.queries.reports);
@@ -247,13 +227,7 @@ export const WidgetCard = WidgetCardDefinition.make({
         }),
     });
 
-    return h.section
-      .class(
-        cn(
-          "group/card flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-card",
-          arrange !== null && "ring-1 ring-ring/20",
-        ),
-      )
+    return WidgetFrame(h, cn("group/card", arrange !== null && "ring-1 ring-ring/20"))
       .attr("aria-label", isText ? "Text" : name)
       .children(
         WidgetHeader(h, {
@@ -270,9 +244,7 @@ export const WidgetCard = WidgetCardDefinition.make({
           },
           onStep: (direction) => WidgetCardMessage.PressedArrow({ direction, resize: false }),
         }),
-        h.div
-          .class("flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3.5 pb-3")
-          .children(body(h, { saved, scope: shown, target }, model.attempt)),
+        WidgetBody(h).children(body(h, { saved, scope: shown, target }, model.attempt)),
         config === null
           ? null
           : WidgetSettings(h, {
