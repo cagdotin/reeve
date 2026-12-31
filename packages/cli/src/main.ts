@@ -2,7 +2,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Connection } from "@reeve/client";
 import type { StorageError } from "@reeve/contract";
 import { VERSION } from "@reeve/contract/api";
-import { Console, Effect, Layer } from "effect";
+import { Console, Effect, Layer, Logger } from "effect";
 import { Command } from "effect/cli";
 import { home, reeve } from "./reeve.ts";
 
@@ -30,6 +30,11 @@ NodeRuntime.runMain(
       StorageError: (error) => fail(withCause(error)),
       PlatformError: (error) => fail(error.message),
     }),
-    Effect.provide(Connection.layer({ home }).pipe(Layer.provideMerge(NodeServices.layer))),
+    Effect.provide(
+      Connection.layer({ home }).pipe(
+        Layer.provideMerge(NodeServices.layer),
+        Layer.provideMerge(Logger.layer([Logger.withConsoleError(Logger.formatSimple)])),
+      ),
+    ),
   ),
 );

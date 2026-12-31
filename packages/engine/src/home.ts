@@ -21,6 +21,8 @@ export const bookFile = (home: string, id: string) => nodePath.join(booksDir(hom
 
 export const receiptsDir = (home: string, id: string) => nodePath.join(home, "receipts", id);
 
+export const backupsDir = (home: string, id: string) => nodePath.join(home, "backups", id);
+
 export const homeOfBook = (file: string) => nodePath.dirname(nodePath.dirname(file));
 
 export const writeFileAtomic = (file: string, content: string, mode?: number) => {

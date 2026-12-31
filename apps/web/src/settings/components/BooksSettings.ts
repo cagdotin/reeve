@@ -39,8 +39,12 @@ const BooksSettingsDefinition = Html.component({
   queries: { books: { query: ListBooks, args: () => ({}) } },
 });
 
-const troubleOf = ({ problem }: BookInfo): string | null =>
-  problem === undefined ? null : `Cannot be opened: ${problem}`;
+const troubleOf = ({ backupProblem, problem }: BookInfo): string | null => {
+  if (problem !== undefined) {
+    return `Cannot be opened: ${problem}`;
+  }
+  return backupProblem === undefined ? null : `Not backed up: ${backupProblem}`;
+};
 
 const bookRow = BooksSettingsDefinition.fragment((h, book: BookInfo) => {
   const isOpen = book.id === h.reads.book.id;
@@ -119,7 +123,7 @@ export const BooksSettings = BooksSettingsDefinition.make({
           open: confirming,
           title: `Delete ${deleting?.name ?? ""}?`,
           description:
-            "Its file is removed with every account, transaction and budget in it. This cannot be undone.",
+            "Its file is removed with every account, transaction and budget in it. This cannot be undone. Its automatic backups stay on this computer.",
           onClose: BooksSettingsMessage.ClosedDelete(),
           footer: [
             Button(h, { variant: "destructive", loading: h.isRunning(DeleteBook) })

@@ -91,6 +91,7 @@ export const handlers = {
     return readSettings(book.db);
   },
   set_default_book: (books, input) => books.setDefault(input.id),
+  check_book: (books, input) => books.check(input.id),
   delete_book: (books, input) => Effect.as(books.remove(input.id), { deleted: input.id }),
   undo: (book) => {
     const done = reverseLatest(book.client, "undo");

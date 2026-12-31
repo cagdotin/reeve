@@ -69,6 +69,17 @@ SQLite file, as in Actual.
   into a folder beside the target and moves them into place last, so a failure leaves the old
   backup. It refuses a path inside the home and a database with a journal beside it.
   Deleting a book removes the file and its `-wal` and `-shm` siblings.
+- reeve backs a book up by itself into `<home>/backups/<id>/` (`engine/src/backups.ts`): a `daily`
+  copy on the first open of a day and hourly while the book stays open if 24 hours have passed, 7
+  kept, and a `before-update` copy before a migration, 5 kept. A copy equal to the latest is not
+  kept twice. Rotation removes only files with reeve's own names, and only after the new copy
+  passed its check. The copies hold no receipt photos, and deleting a book leaves them.
+- Without a `before-update` copy no migration runs: the book stays as it was and opening it says why.
+  A failed `daily` copy does not stop the book: it is logged and told as `backupProblem` in
+  `list_books`, `check_book` and Settings.
+- A book with a migration this reeve does not know is refused before anything is written to it.
+- `check_book` (`engine/src/integrity.ts`) reports damage and unbalanced transactions, and lists the
+  automatic backups. It answers for a book that cannot be opened too.
 - One book never stops another. `list_books` lists a book that cannot be opened with its `problem`,
   and the hourly schedule run and automatic bank sync handle each book on its own, log a failure
   and go on. A `StorageError` from opening a book says why in its message.

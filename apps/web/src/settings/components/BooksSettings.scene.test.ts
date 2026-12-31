@@ -54,6 +54,20 @@ describe("the books on this computer", () => {
     }),
   );
 
+  it.effect("says when a book is not backed up", () =>
+    Effect.gen(function* notBackedUp() {
+      const scene = yield* second;
+      scene
+        .loaded("books", [
+          { id: "b2", name: "Second", file: "/tmp/b2.sqlite", backupProblem: "disk full" },
+        ])
+        .expect(HtmlLocator.role("paragraph"))
+        .toHaveText("Not backed up: disk full")
+        .expect(button("Open"))
+        .toExist();
+    }),
+  );
+
   it.effect("opens another book on its budget", () =>
     Effect.gen(function* opens() {
       const scene = yield* second;

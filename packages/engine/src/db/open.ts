@@ -78,6 +78,16 @@ const pendingMigrations = (client: DatabaseSync) => {
   return migrations.filter((migration) => !applied.has(migration.name));
 };
 
+const refuseNewerBook = (client: DatabaseSync) => {
+  const known = new Set(migrations.map((migration) => migration.name));
+  const unknown = [...appliedMigrations(client)].filter((name) => !known.has(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `a newer reeve wrote this book: it has the update ${unknown.join(", ")}, which this reeve does not know. Update this reeve, or open the book with the newer one. Nothing in the book was changed`,
+    );
+  }
+};
+
 const applyMigrations = (client: DatabaseSync, pending: typeof migrations) => {
   client.exec(
     "CREATE TABLE IF NOT EXISTS __migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)",
@@ -152,16 +162,21 @@ const isUpToDate = (client: DatabaseSync): boolean => {
   return installed.size === wanted.length && wanted.every((trigger) => installed.has(trigger));
 };
 
-const bringUpToDate = (client: DatabaseSync) => {
+const bringUpToDate = (client: DatabaseSync, copyBeforeMigrating?: () => void) => {
   if (isUpToDate(client)) {
     return;
   }
   atomically(client, () => {
+    refuseNewerBook(client);
     if (isUpToDate(client)) {
       return;
     }
+    const pending = pendingMigrations(client);
+    if (pending.length > 0 && appliedMigrations(client).size > 0) {
+      copyBeforeMigrating?.();
+    }
     dropUndoTriggers(client);
-    applyMigrations(client, pendingMigrations(client));
+    applyMigrations(client, pending);
     client.exec(
       "INSERT OR IGNORE INTO undo_state (id, group_id, stack, active) VALUES (1, 0, 'undo', 0)",
     );
@@ -171,13 +186,14 @@ const bringUpToDate = (client: DatabaseSync) => {
   });
 };
 
-export const openDatabase = (file: string): Database => {
+export const openDatabase = (file: string, copyBeforeMigrating?: () => void): Database => {
   const client = new DatabaseSync(file, { timeout: 10_000 });
   try {
+    refuseNewerBook(client);
     client.exec(
       "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;",
     );
-    bringUpToDate(client);
+    bringUpToDate(client, copyBeforeMigrating);
   } catch (error) {
     client.close();
     throw error;

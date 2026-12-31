@@ -1,9 +1,10 @@
 import { Effect, FileSystem, Path, Schema } from "effect";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { inTransaction, openDatabase, reverseLatest } from "../src/db/open.ts";
 import { migrations } from "../src/db/migrations.gen.ts";
 import { platform } from "./helpers.ts";
+import { writeOlderBook } from "./older-book.ts";
 
 const MOVED = migrations.findIndex((each) => each.sql.includes("DROP COLUMN `imported_id`"));
 
@@ -12,17 +13,10 @@ let folder: string;
 let file: string;
 
 const oldBook = (seed: string) => {
-  const client = new DatabaseSync(file);
-  for (const migration of migrations.slice(0, MOVED)) {
-    for (const statement of migration.sql.split("--> statement-breakpoint")) {
-      if (statement.trim() !== "") {
-        client.exec(statement);
-      }
-    }
-  }
-
-  client.exec(`
-    CREATE TABLE __migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL);
+  writeOlderBook(
+    file,
+    MOVED,
+    `
     INSERT OR IGNORE INTO undo_state (id, group_id, stack, active) VALUES (1, 1, 'undo', 0);
     CREATE TRIGGER undo_transactions_update AFTER UPDATE ON transactions BEGIN
       SELECT old.imported_id;
@@ -33,12 +27,8 @@ const oldBook = (seed: string) => {
     INSERT INTO undo_log (group_id, stack, statement)
       VALUES (1, 'undo', 'UPDATE transactions SET imported_id = NULL');
     ${seed}
-  `);
-  const insert = client.prepare("INSERT INTO __migrations (name, applied_at) VALUES (?, 0)");
-  for (const migration of migrations.slice(0, MOVED)) {
-    insert.run(migration.name);
-  }
-  client.close();
+  `,
+  );
 };
 
 const tx = (id: string, importedId: string | null, ...postings: [string, number, number][]) => `

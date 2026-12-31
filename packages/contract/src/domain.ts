@@ -120,11 +120,46 @@ const BookInfoSchema = Schema.Struct({
     description:
       "Why the book cannot be opened: damaged, locked by another process, or from a newer reeve. Its name is then its id.",
   }),
+  backupProblem: Schema.optionalKey(Schema.String).annotate({
+    description: "Why the latest automatic backup of the book failed.",
+  }),
 });
 
 export type BookInfo = typeof BookInfoSchema.Type;
 
 export { BookInfoSchema as BookInfo };
+
+const BookBackupSchema = Schema.Struct({
+  path: Schema.String,
+  takenAt: Schema.String.annotate({ description: "When it was taken, in ISO 8601 and UTC." }),
+  kind: Schema.Literals(["daily", "before-update"]).annotate({
+    description: "Taken once a day, or before a newer reeve changed how the book is stored.",
+  }),
+  bytes: Schema.Int,
+}).annotate({ description: "A copy of a book reeve took by itself, which restore_book reads." });
+
+export type BookBackup = typeof BookBackupSchema.Type;
+
+export { BookBackupSchema as BookBackup };
+
+const BookCheckSchema = Schema.Struct({
+  id: Id,
+  file: Schema.String,
+  ok: Schema.Boolean,
+  problems: Schema.Array(Schema.String).annotate({
+    description: "What is wrong with the book, one sentence each; empty when ok.",
+  }),
+  backups: Schema.Array(BookBackupSchema).annotate({
+    description: "The book's automatic backups, newest first.",
+  }),
+  backupProblem: Schema.NullOr(Schema.String).annotate({
+    description: "Why the latest automatic backup failed; null when it did not.",
+  }),
+});
+
+export type BookCheck = typeof BookCheckSchema.Type;
+
+export { BookCheckSchema as BookCheck };
 
 const AccountSchema = Schema.Struct({
   id: Id,

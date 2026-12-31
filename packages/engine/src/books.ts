@@ -1,13 +1,15 @@
 import { BookNotFound, InvalidRequest, StorageError } from "@reeve/contract";
-import type { Book as BookValue, BookChange, BookInfo } from "@reeve/contract";
+import type { Book as BookValue, BookChange, BookCheck, BookInfo } from "@reeve/contract";
 import { Context, Duration, Effect, Layer, PubSub, Schedule, Stream, Schema } from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
 import { existsSync, mkdirSync } from "node:fs";
 import type { OperationInput } from "./handler.ts";
 import { readSettings, writeSettings } from "./book.ts";
 import type { Book } from "./book.ts";
+import { backUpBeforeUpdate, backUpDaily, listBackups } from "./backups.ts";
 import { inTransaction, openDatabase } from "./db/open.ts";
 import {
+  backupsDir,
   bookFile,
   bookIds,
   booksDir,
@@ -15,6 +17,7 @@ import {
   removeBookFiles,
   writeHomeConfig,
 } from "./home.ts";
+import { problemsOf } from "./integrity.ts";
 import { createDefaultCategories } from "./ledger/categories.ts";
 import { initializeDashboards } from "./reports/initialize.ts";
 import { advanceSchedules } from "./schedules/schedules.ts";
@@ -45,12 +48,6 @@ const describe = (book: Book): BookValue => ({
   settings: readSettings(book.db),
 });
 
-const info = (book: Book): BookInfo => ({
-  id: book.id,
-  name: readSettings(book.db).name,
-  file: book.file,
-});
-
 const tryStorage = <A>(message: string, run: () => A) =>
   Effect.try({ try: run, catch: storage(message) });
 
@@ -71,6 +68,7 @@ export class Books extends Context.Service<
     readonly open: (id: string | undefined) => Effect.Effect<Book, BookNotFound | StorageError>;
     readonly describe: (book: Book) => BookValue;
     readonly setDefault: (id: string) => Effect.Effect<BookInfo, BookNotFound | StorageError>;
+    readonly check: (id: string) => Effect.Effect<BookCheck, BookNotFound | StorageError>;
     readonly remove: (id: string) => Effect.Effect<void, BookNotFound | StorageError>;
     readonly changed: (id: string) => Effect.Effect<void>;
     readonly changes: Stream.Stream<BookChange>;
@@ -84,6 +82,7 @@ export class Books extends Context.Service<
         const pubsub = yield* PubSub.unbounded<BookChange>();
         const runHere = Effect.runSyncWith(yield* Effect.context());
         const open = new Map<string, Book>();
+        const backupProblems = new Map<string, string>();
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             for (const book of open.values()) {
@@ -93,6 +92,25 @@ export class Books extends Context.Service<
           }),
         );
 
+        const info = (book: Book): BookInfo => {
+          const known = { id: book.id, name: readSettings(book.db).name, file: book.file };
+          const backupProblem = backupProblems.get(book.id);
+          return backupProblem === undefined ? known : { ...known, backupProblem };
+        };
+
+        const backUp = ({ id, client }: Book): Effect.Effect<void> =>
+          tryStorage(`Could not back up the book ${id}`, () => {
+            backUpDaily(client, backupsDir(home, id));
+            backupProblems.delete(id);
+          }).pipe(
+            Effect.tapError(({ message, cause }) =>
+              Effect.sync(() => backupProblems.set(id, reasonOf(cause))).pipe(
+                Effect.andThen(Effect.logError(message, cause)),
+              ),
+            ),
+            Effect.ignore,
+          );
+
         const handle = (id: string): Book => {
           const known = open.get(id);
           if (known !== undefined) {
@@ -100,8 +118,13 @@ export class Books extends Context.Service<
           }
           const file = bookFile(home, id);
           const existed = existsSync(file);
-          const { db, client } = openDatabase(file);
+          const { db, client } = openDatabase(file, () => {
+            backUpBeforeUpdate(file, backupsDir(home, id));
+          });
           const book = { id, file, db, client };
+          if (existed) {
+            runHere(backUp(book));
+          }
           try {
             initializeDashboards(book);
           } catch (error) {
@@ -133,6 +156,7 @@ export class Books extends Context.Service<
             Effect.forEach([...open.values()], (book) =>
               advanceAndAnnounce(book).pipe(
                 Effect.catch((error) => Effect.logError(error.message, error.cause)),
+                Effect.andThen(backUp(book)),
               ),
             ),
           ).pipe(
@@ -146,6 +170,14 @@ export class Books extends Context.Service<
             return info(handle(id));
           } catch (error) {
             return { id, name: id, file: bookFile(home, id), problem: reasonOf(error) };
+          }
+        };
+
+        const problemsIn = (id: string): readonly string[] => {
+          try {
+            return problemsOf(handle(id).client);
+          } catch (error) {
+            return [`The book cannot be read: ${reasonOf(error)}`];
           }
         };
 
@@ -230,11 +262,27 @@ export class Books extends Context.Service<
               }),
             ),
           ),
+          check: Effect.fn("Books.check")((id: string) =>
+            Effect.flatMap(resolve(id), (resolved) =>
+              tryStorage(`Could not check the book ${resolved}`, () => {
+                const problems = problemsIn(resolved);
+                return {
+                  id: resolved,
+                  file: bookFile(home, resolved),
+                  ok: problems.length === 0,
+                  problems,
+                  backups: listBackups(backupsDir(home, resolved)),
+                  backupProblem: backupProblems.get(resolved) ?? null,
+                };
+              }),
+            ),
+          ),
           remove: Effect.fn("Books.remove")((id: string) =>
             Effect.flatMap(resolve(id), (resolved) =>
               tryStorage("Could not delete the book", () => {
                 open.get(resolved)?.client.close();
                 open.delete(resolved);
+                backupProblems.delete(resolved);
                 removeBookFiles(home, resolved);
                 const config = readHomeConfig(home);
                 if (config.defaultBook === resolved) {
