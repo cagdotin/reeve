@@ -3,10 +3,8 @@ import { sql } from "drizzle-orm";
 import { isBalance, isCategory } from "../ledger/account-row.ts";
 import { counterpartyOfKept } from "../bank/rows.ts";
 import type { Db } from "../db/open.ts";
-import { patternFits } from "./condition.ts";
+import { conditionsHold } from "./condition.ts";
 import type { Condition } from "./condition.ts";
-import { extractTagsForFilter } from "./fields.ts";
-import { isList } from "./value.ts";
 import type { RuleTransaction } from "./value.ts";
 import { defined } from "../defined.ts";
 
@@ -151,56 +149,11 @@ export const registerTransactions = (
   return result;
 };
 
-const NAME_OPS = new Set(["contains", "doesNotContain", "matches"]);
-
-const nameMatches = ({ field, op, value }: Condition, row: RuleTransaction): boolean => {
-  const name = row._names?.[field] ?? null;
-  if (name === null) {
-    return false;
-  }
-  if (op === "matches") {
-    return patternFits(value, name);
-  }
-  const found = name.toLowerCase().includes(String(value).toLowerCase());
-  return op === "contains" ? found : !found;
-};
-
-const namesNothing = ({ op, value }: Condition): boolean => {
-  if (op === "oneOf" || op === "notOneOf") {
-    return isList(value) && value.length === 0;
-  }
-  return (
-    (op === "hasTags" || op === "hasAnyTag") && extractTagsForFilter(String(value)).length === 0
-  );
-};
-
-const matchesInQuery = (condition: Condition, row: RuleTransaction): boolean => {
-  const { field, op, type, value } = condition;
-  if (type === "id" && NAME_OPS.has(op)) {
-    return nameMatches(condition, row);
-  }
-  if (namesNothing(condition)) {
-    return false;
-  }
-  if (field === "category" && value === null && row.parent !== false) {
-    return op !== "is" && op !== "isNot" && condition.eval(row);
-  }
-  if (field === "category" && value === null && op === "is" && row.transfer !== false) {
-    return false;
-  }
-  return condition.eval(row);
-};
-
 export const rowMatches = (
   rows: readonly RuleTransaction[],
   conditions: readonly Condition[],
   conditionsOp: "and" | "or",
-) =>
-  rows.some((row) =>
-    conditionsOp === "or"
-      ? conditions.some((condition) => matchesInQuery(condition, row))
-      : conditions.every((condition) => matchesInQuery(condition, row)),
-  );
+) => rows.some((row) => conditionsHold(conditions, conditionsOp, row));
 
 export const matchingRows = (
   db: Db,

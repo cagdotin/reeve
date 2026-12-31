@@ -196,6 +196,22 @@ const mergedFields = (db: Db, existing: Candidate, current: EntryDraft, ruled: E
   };
 };
 
+const asItCame = (existing: Candidate, draft: EntryDraft, ruled: EntryDraft): EntryDraft => ({
+  ...ruled,
+  payee: draft.payee === null ? null : ruled.payee,
+  importedPayee: existing.importedPayee ?? draft.importedPayee,
+  notes: draft.notes,
+  cleared: draft.cleared,
+  category: draft.category,
+  transferAccount: draft.transferAccount,
+  splits: draft.splits,
+});
+
+const isHeldLine = (existing: Candidate, { importedId }: EntryDraft) =>
+  importedId !== null &&
+  existing.importedId !== null &&
+  isSameLine(existing.importedId, importedId);
+
 type Ruled = Step & { ruled: EntryDraft };
 
 const isRuled = (step: Step): step is Ruled => step.ruled !== null;
@@ -489,10 +505,17 @@ export const importInSlices = function* importInSlices(
     linked: options.linked ?? false,
   });
 
-  const merge = (row: RowToImport, ruled: EntryDraft, match: Candidate) => {
+  const merge = ({ draft, row }: Step, ruled: EntryDraft, match: Candidate) => {
     const isOpen = !match.reconciled && !merged.has(match.id);
     const { changed, learned } = isOpen
-      ? mergeInto(book, match, ruled, write)
+      ? mergeInto(
+          book,
+          match,
+          options.linked === true && isHeldLine(match, ruled)
+            ? asItCame(match, draft, ruled)
+            : ruled,
+          write,
+        )
       : { changed: false, learned: false };
     if (learned) {
       rules = rulesToRun(db);
@@ -510,7 +533,8 @@ export const importInSlices = function* importInSlices(
     });
   };
 
-  for (const { row, draft, ruled, match, refused } of steps) {
+  for (const step of steps) {
+    const { row, draft, ruled, match, refused } = step;
     yield;
     if (row.skip === true || ruled === null) {
       outcomes.push({ index: row.index, status: "skipped", transactionId: match?.id ?? null });
@@ -527,7 +551,7 @@ export const importInSlices = function* importInSlices(
     }
 
     if (match !== null && row.forceAdd !== true) {
-      merge(row, ruled, match);
+      merge(step, ruled, match);
       continue;
     }
     add(row, draft, ruled);

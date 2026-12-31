@@ -242,7 +242,7 @@ const tagPattern = (tag: string) =>
     "u",
   );
 
-export const patternFits = (pattern: RuleValue, text: string): boolean => {
+const patternFits = (pattern: RuleValue, text: string): boolean => {
   try {
     // oxlint-disable-next-line eslint/require-unicode-regexp -- A person's own pattern keeps the non-Unicode syntax Actual accepts; the u flag would reject some.
     return new RegExp(pattern === undefined ? "" : String(pattern)).test(text);
@@ -378,6 +378,25 @@ const MATCHERS: Record<
 const spacelessField = (field: RuleField): RuleField =>
   Predicate.isString(field) ? field.replaceAll(/\s+/gu, "") : field;
 
+const NAME_OPS = new Set(["contains", "doesNotContain", "matches"]);
+
+const nameTest = (op: string, value: RuleValue, name: string): boolean => {
+  if (op === "matches") {
+    return patternFits(value, name);
+  }
+  const found = name.toLowerCase().includes(String(value).toLowerCase());
+  return op === "contains" ? found : !found;
+};
+
+const namesNothing = (op: string, value: RuleValue): boolean => {
+  if (op === "oneOf" || op === "notOneOf") {
+    return isList(value) && value.length === 0;
+  }
+  return (
+    (op === "hasTags" || op === "hasAnyTag") && extractTagsForFilter(String(value)).length === 0
+  );
+};
+
 export class Condition {
   readonly field: string;
   readonly op: string;
@@ -414,7 +433,22 @@ export class Condition {
     return this.type === "string" ? (field ?? "") : field;
   }
 
+  private readsNoCategory(object: RuleFields): boolean {
+    return (
+      this.field === "category" &&
+      this.value === null &&
+      (object.parent === true || (this.op === "is" && object.transfer === true))
+    );
+  }
+
   eval(object: RuleFields): boolean {
+    if (this.type === "id" && NAME_OPS.has(this.op)) {
+      const name = object._names?.[this.field] ?? null;
+      return name !== null && nameTest(this.op, this.value, name);
+    }
+    if (namesNothing(this.op, this.value) || this.readsNoCategory(object)) {
+      return false;
+    }
     const field = this.comparable(object);
     if (field === undefined) {
       return false;
@@ -425,3 +459,12 @@ export class Condition {
     return this.test(Predicate.isString(field) ? field.toLowerCase() : field);
   }
 }
+
+export const conditionsHold = (
+  conditions: readonly Condition[],
+  conditionsOp: "and" | "or",
+  object: RuleFields,
+): boolean =>
+  conditionsOp === "or"
+    ? conditions.some((condition) => condition.eval(object))
+    : conditions.length > 0 && conditions.every((condition) => condition.eval(object));

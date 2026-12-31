@@ -2332,6 +2332,44 @@ describe("rules on the counterparty's account", () => {
 
 const creditorAt = (iban: string) => ({ creditor_account: { iban } });
 
+describe("rules on a payee's name", () => {
+  beforeEach(setUp);
+
+  it.effect("act on new lines, and leave the lines of earlier fetches as they are", () =>
+    Effect.gen(function* actOnNewLinesOnly() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const other = (yield* call("create_account", { name: "Savings" })).id;
+      const group = yield* call("create_category_group", { name: "Living" });
+      const food = (yield* call("create_category", { name: "Food", groupId: group.id })).id;
+      erste.lines = [
+        line("E1", day(3), -500, "Corner Grocer"),
+        line("E2", day(3), -600, "To savings"),
+      ];
+      yield* sync(giro);
+      const before = yield* rows(giro);
+      yield* call("create_rule", {
+        conditions: [{ field: "payee", op: "contains", value: "grocer" }],
+        actions: [
+          { op: "set", field: "category", value: food },
+          { op: "set", field: "notes", value: "HIT" },
+        ],
+        recategorize: false,
+      });
+      yield* call("create_rule", {
+        conditions: [{ field: "payee", op: "contains", value: "savings" }],
+        actions: [{ op: "set", field: "transfer_account", value: other }],
+      });
+      expect(yield* sync(giro)).toMatchObject({ added: 0, updated: 0, unchanged: 2 });
+      expect(yield* rows(giro)).toEqual(before);
+
+      erste.lines.push(line("E3", day(1), -700, "Corner Grocer"));
+      expect(yield* sync(giro)).toMatchObject({ added: 1, updated: 0 });
+      const added = present((yield* rows(giro)).find((row) => row.amount === -700));
+      expect(added).toMatchObject({ notes: "HIT", counterpart: { id: food } });
+    }),
+  );
+});
+
 describe("rules suggested from account numbers", () => {
   beforeEach(setUp);
   const suggestions = Effect.fnUntraced(function* suggestions() {

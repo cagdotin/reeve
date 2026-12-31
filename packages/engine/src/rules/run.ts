@@ -113,7 +113,7 @@ const runRulesOn = (
       const before = current;
       ensureBalance(rule.actions);
       current = ruled(rule, current);
-      settle(db, current);
+      settle(db, current, before);
       onRan?.(rule, before, current);
     }
   }

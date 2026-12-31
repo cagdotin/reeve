@@ -1,7 +1,7 @@
 import { Predicate } from "effect";
 import { Action } from "./action.ts";
 import type { ActionOptions } from "./action.ts";
-import { Condition } from "./condition.ts";
+import { Condition, conditionsHold } from "./condition.ts";
 import type { ConditionOptions } from "./condition.ts";
 import { isList, ruleValueOf, setField } from "./value.ts";
 import type { RuleField, RuleTransaction, SplitError } from "./value.ts";
@@ -175,12 +175,7 @@ export class Rule {
   }
 
   evalConditions(object: RuleTransaction): boolean {
-    if (this.conditions.length === 0) {
-      return false;
-    }
-    return this.conditionsOp === "or"
-      ? this.conditions.some((condition) => condition.eval(object))
-      : this.conditions.every((condition) => condition.eval(object));
+    return conditionsHold(this.conditions, this.conditionsOp, object);
   }
 
   execActions(object: RuleTransaction): RuleTransaction {

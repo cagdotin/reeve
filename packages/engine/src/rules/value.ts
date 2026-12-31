@@ -33,8 +33,11 @@ export interface SplitError {
   readonly difference: number;
 }
 
+export type Names = Readonly<Partial<Record<string, string | null>>>;
+
 export interface RuleFields {
   readonly _account?: { readonly offbudget: number };
+  readonly _names?: Names;
   readonly [field: string]: RuleField;
 }
 
@@ -71,7 +74,7 @@ export interface RuleTransaction {
   _account?: { readonly offbudget: number };
   _account_name?: string;
   _category_name?: string;
-  _names?: Readonly<Partial<Record<string, string | null>>>;
+  _names?: Names;
   _balanceOfPrefetched?: ReadonlyMap<string, number> | undefined;
   _ruleErrors?: string[];
   [field: string]: RuleField;
@@ -80,6 +83,7 @@ export interface RuleTransaction {
 export type RuleField =
   | RuleValue
   | SplitError
+  | Names
   | ReadonlyMap<string, number>
   | readonly RuleTransaction[];
 

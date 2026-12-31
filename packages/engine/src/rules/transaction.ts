@@ -91,10 +91,24 @@ const categoryInfo = (db: Db, id: string | null) => {
   return row === undefined ? undefined : { name: row.name, group: row.groupId };
 };
 
+const accountInfo = (db: Db, id: string | null) => {
+  const row = findAccount(db, id);
+  return row === undefined
+    ? undefined
+    : { name: row.name, budget: { offbudget: row.onBudget ? 0 : 1 } };
+};
+
+const payeeName = (db: Db, payee: string | null) =>
+  payee?.startsWith(NEW_PAYEE) === true
+    ? payee.slice(NEW_PAYEE.length)
+    : nameOf(db, t.payees, payee);
+
+const groupName = (db: Db, id: string | null) => nameOf(db, t.categoryGroups, id);
+
 const enrich = (db: Db, trans: EntryTransaction) => {
-  const account = findAccount(db, trans.account);
+  const account = accountInfo(db, trans.account);
   if (account !== undefined) {
-    trans._account = { offbudget: account.onBudget ? 0 : 1 };
+    trans._account = account.budget;
     trans._account_name = account.name;
   }
   const category = categoryInfo(db, trans.category ?? null);
@@ -102,6 +116,12 @@ const enrich = (db: Db, trans: EntryTransaction) => {
     trans._category_name = category.name;
     trans.category_group = category.group;
   }
+  trans._names = {
+    payee: trans.payee_name ?? null,
+    account: account?.name ?? null,
+    category: category?.name ?? null,
+    category_group: groupName(db, category?.group ?? null),
+  };
 };
 
 export const toRuleTransaction = (
@@ -136,7 +156,27 @@ export const toRuleTransaction = (
   return trans;
 };
 
-export const settle = (db: Db, trans: RuleTransaction) => {
+const nameAgain = (db: Db, trans: RuleTransaction, before: RuleTransaction) => {
+  const names = { ...trans._names };
+  if (trans.payee !== before.payee) {
+    names.payee = payeeName(db, trans.payee ?? null);
+    trans.payee_name = names.payee;
+  }
+  if (trans.account !== before.account) {
+    const account = accountInfo(db, trans.account ?? null);
+    names.account = account?.name ?? null;
+    if (account !== undefined) {
+      trans._account = account.budget;
+    }
+  }
+  if (trans.category !== before.category) {
+    names.category = categoryInfo(db, trans.category ?? null)?.name ?? null;
+    names.category_group = groupName(db, trans.category_group ?? null);
+  }
+  trans._names = names;
+};
+
+export const settle = (db: Db, trans: RuleTransaction, before: RuleTransaction = trans) => {
   if (trans.payee === "new") {
     const name = Predicate.isString(trans.payee_name) ? blankToNull(trans.payee_name) : null;
     trans.payee = name === null ? null : (payeeNamed(db, name) ?? `${NEW_PAYEE}${name}`);
@@ -147,6 +187,7 @@ export const settle = (db: Db, trans: RuleTransaction) => {
   } else {
     trans.category_group = category.group;
   }
+  nameAgain(db, trans, before);
 };
 
 const existingCategory = (db: Db, id: string | null): string | null =>

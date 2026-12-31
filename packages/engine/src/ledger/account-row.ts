@@ -47,7 +47,7 @@ export const categoryRow = (db: Db, id: string): AccountRow => {
   return row !== undefined && isCategory(row) ? row : notFound("category", id);
 };
 
-type Named = typeof t.accounts | typeof t.payees;
+type Named = typeof t.accounts | typeof t.categoryGroups | typeof t.payees;
 
 export const nameOf = (db: Db, table: Named, id: string | null): string | null =>
   id === null
