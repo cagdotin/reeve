@@ -164,27 +164,29 @@ const decodeTransaction = Schema.decodeUnknownSync(Transaction);
 
 const decodeDone = Schema.decodeUnknownSync(Schema.Struct({ done: Schema.Boolean }));
 
-const runStep = Effect.fnUntraced(function* runStep(
-  context: Context,
-  timeline: Timeline,
-  tally: Tally,
-  step: Step,
-) {
+const openContext = Effect.gen(function* openContext() {
+  const world = yield* openWorld;
+  const pools = emptyPools();
+  for (const group of yield* world.call("list_categories")) {
+    pools.groups.push(group.id);
+    for (const category of group.categories) {
+      pools.categories.push(category.id);
+    }
+  }
+  return { world, pools } satisfies Context;
+});
+
+const takeStep = Effect.fnUntraced(function* takeStep(context: Context, tally: Tally, step: Step) {
   const { world, pools } = context;
   const drawnInput = step.input(context);
   const input = Effect.isEffect(drawnInput) ? yield* drawnInput : drawnInput;
-  const before = present(timeline.states[timeline.at]);
-  const whole = { ...world.dump(), ...world.bookkeeping() };
-  const stepBefore = world.latestUndoStep();
   const outcome = yield* attempt(world, step.op, input);
   const counts = count(tally, step.op);
   if (!outcome.ok) {
     counts.refused += 1;
     const reason = outcome.why.replaceAll(/[0-9a-f-]{36}|-?\d+/gu, "#");
     counts.reasons.set(reason, (counts.reasons.get(reason) ?? 0) + 1);
-    refusalChangedNothing(whole, world.fullDump(), step.op, outcome.why);
-    yield* noRuleRefuses(world, step.op, input, outcome.why);
-    return `${step.op} refused: ${outcome.why}`;
+    return { input, outcome };
   }
   counts.ok += 1;
   if (step.made !== undefined) {
@@ -195,6 +197,25 @@ const runStep = Effect.fnUntraced(function* runStep(
   }
   if (refreshTransactionsAfter.has(step.op)) {
     yield* allTransactions(context);
+  }
+  return { input, outcome };
+});
+
+const runStep = Effect.fnUntraced(function* runStep(
+  context: Context,
+  timeline: Timeline,
+  tally: Tally,
+  step: Step,
+) {
+  const { world } = context;
+  const before = present(timeline.states[timeline.at]);
+  const whole = { ...world.dump(), ...world.bookkeeping() };
+  const stepBefore = world.latestUndoStep();
+  const { input, outcome } = yield* takeStep(context, tally, step);
+  if (!outcome.ok) {
+    refusalChangedNothing(whole, world.fullDump(), step.op, outcome.why);
+    yield* noRuleRefuses(world, step.op, input, outcome.why);
+    return `${step.op} refused: ${outcome.why}`;
   }
   if (step.op === "undo" || step.op === "redo") {
     const { done } = decodeDone(outcome.value);
@@ -208,35 +229,46 @@ const runStep = Effect.fnUntraced(function* runStep(
   return `${step.op} ok`;
 });
 
-export const runSequence = Effect.fnUntraced(function* runSequence(
-  steps: readonly Step[],
-  tally: Tally = new Map(),
-  finish: (world: World) => Effect.Effect<void, OperationFailure> = () => Effect.void,
-) {
-  const world = yield* openWorld;
-  const pools = emptyPools();
-  for (const group of yield* world.call("list_categories")) {
-    pools.groups.push(group.id);
-    for (const category of group.categories) {
-      pools.categories.push(category.id);
-    }
-  }
-  const context: Context = { world, pools };
-  const timeline: Timeline = { states: [stateOf(world, new Map())], at: 0 };
-  const trace: string[] = [];
+const checkSetup = Effect.gen(function* checkSetup() {
+  const context = yield* openContext;
+  const timeline: Timeline = { states: [stateOf(context.world, new Map())], at: 0 };
   for (const step of SETUP) {
-    const outcome = yield* runStep(context, timeline, tally, step);
-    if (outcome.includes(" refused: ")) {
-      throw new Error(`The setup was refused: ${outcome}`);
+    yield* runStep(context, timeline, new Map(), step);
+  }
+  return timeline.states;
+}).pipe(Effect.scoped);
+
+let statesOfTheCheckedSetup: readonly State[] | undefined;
+
+const setUp = Effect.fnUntraced(function* setUp(tally: Tally) {
+  statesOfTheCheckedSetup ??= yield* checkSetup;
+  const states = [...statesOfTheCheckedSetup];
+  const context = yield* openContext;
+  const { world, pools } = context;
+  for (const step of SETUP) {
+    const { outcome } = yield* takeStep(context, tally, step);
+    if (!outcome.ok) {
+      throw new Error(`The setup was refused: ${step.op}: ${outcome.why}`);
     }
   }
-
+  restored(present(states.at(-1)).dump, world.dump(), "the setup again, unchecked,");
   for (const account of yield* world.call("list_ledger_accounts")) {
     if (account.system !== null) {
       pools.system.push(account.id);
     }
   }
+  const timeline: Timeline = { states, at: states.length - 1 };
+  return { context, timeline };
+});
 
+export const runSequence = Effect.fnUntraced(function* runSequence(
+  steps: readonly Step[],
+  tally: Tally = new Map(),
+  finish: (world: World) => Effect.Effect<void, OperationFailure> = () => Effect.void,
+) {
+  const { context, timeline } = yield* setUp(tally);
+  const { world } = context;
+  const trace: string[] = [];
   for (const [index, step] of steps.entries()) {
     const outcome = yield* runStep(context, timeline, tally, step).pipe(
       Effect.catchDefect((defect) =>

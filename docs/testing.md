@@ -173,8 +173,13 @@ copies of a purchase, a habit with one payee, a rule for every other payee, and 
 note. Random steps then pick those on purpose part of the time. Without this, K3, K12, K13 and K17 took 70 to 260
 runs on the default seed.
 
-At the default of 75 runs the file takes 15.2 s (5 runs, 15.14 to 15.48 s, one machine). At 750 runs it takes 137 s, so
-time grows with the run count.
+The setup never changes, so `properties/run.ts` checks it once per test file, step by step in a book of its own.
+Every run then writes it again unchecked, and stops when the book differs from the checked one. The states an undo
+can reach inside the setup come from the checked one.
+
+At the default of 75 runs the file took 15.2 s (5 runs, 15.14 to 15.48 s, one machine) when every run checked the
+setup, and 137 s at 750, so time grows with the run count. Checking it once takes 16 to 19 s of processor time
+against 29 to 34 s (two runs of each in turn, on a busy machine).
 
 The run counts move when a generator's weights change, since the same seed then draws other steps. Rerun the
 benchmark after such a change and set `DEFAULT_RUNS` in `properties/budget.ts` to the largest count on the
