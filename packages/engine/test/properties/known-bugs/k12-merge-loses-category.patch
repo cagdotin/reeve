@@ -1,11 +1,11 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -734,7 +734,7 @@ export const mergeTransactions = (
+@@ -565,7 +565,7 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
      }
    }
  
--  if (takesCounter) {
-+  if (takesCounter && drop === null) {
-     db.delete(t.postings)
-       .where(
-         inArray(
+-  const { gives, takes } = takesCounter
++  const { gives, takes } = takesCounter && drop === null
+     ? { gives: counter, takes: drop.postings.filter((posting) => posting.id !== dropped.id) }
+     : { gives: [], takes: [] };
+   keepImportedRows(db, drop.id, keep.id);

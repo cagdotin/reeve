@@ -1,6 +1,6 @@
 --- a/packages/engine/src/ledger/transactions.ts
 +++ b/packages/engine/src/ledger/transactions.ts
-@@ -656,13 +656,6 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
+@@ -538,13 +538,6 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
    );
    const counter = keep.postings.filter((posting) => posting.id !== kept.id);
    const takesCounter = counter.every((posting) => isUncategorized(db, posting));
@@ -14,7 +14,7 @@
    changeRow(db, t.transactions, keep.id, {
      payeeId: keep.payeeId ?? drop.payeeId,
      notes: keep.notes ?? drop.notes,
-@@ -671,14 +664,11 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
+@@ -553,14 +546,11 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
    });
  
    for (const posting of drop.postings) {
@@ -24,7 +24,7 @@
 -      : keep.postings.find((each) => each.accountId === posting.accountId);
 +    const match = keep.postings.find((each) => each.accountId === posting.accountId);
      if (match !== undefined && (posting.cleared || posting.reconciled)) {
-       changeRow(db, t.postings, match.id, {
+       markPosting(db, match.id, {
          cleared: match.cleared || posting.cleared,
 -        reconciled: match.reconciled || (shared && posting.reconciled),
 +        reconciled: match.reconciled || posting.reconciled,

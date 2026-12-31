@@ -1,15 +1,9 @@
 import { Schema } from "effect";
 import type { PostingInput, SplitInput, Transaction } from "@reeve/contract";
-import {
-  dayToInt,
-  FULL_YEAR_NEEDED,
-  hasFullYear,
-  intToDay,
-  isBalanced,
-} from "@reeve/contract/rules";
+import { intToDay } from "@reeve/contract/rules";
 import { InvalidRequest, NotFound } from "@reeve/contract";
-import { and, asc, eq, inArray } from "drizzle-orm";
-import { invalid, newId, notFound, systemAccount } from "../book.ts";
+import { and, eq, inArray } from "drizzle-orm";
+import { invalid, notFound, systemAccount } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
@@ -18,13 +12,20 @@ import { rulesToRun, runRules } from "../rules/run.ts";
 import type { EntryContext, RulesToRun } from "../rules/run.ts";
 import { payeeIdFor } from "./payees.ts";
 import { defined } from "../defined.ts";
-import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 import { accountRow, balanceAccount, isBalance, isCategory } from "./account-row.ts";
 import type { AccountRow } from "./account-row.ts";
-
-type PostingRow = typeof t.postings.$inferSelect;
+import {
+  absorbTransaction,
+  checkNamedCategory,
+  continuedPostings,
+  insertTransaction,
+  markPosting,
+  postingsOf,
+  replacePostings,
+  storedDay,
+} from "./postings.ts";
 
 export interface EntryDraft {
   readonly date: string;
@@ -61,87 +62,6 @@ export const entryOf = (given: EntryGiven): EntryDraft => ({
   importedId: given.importedId ?? null,
   scheduleId: given.scheduleId ?? null,
 });
-
-interface NewTransaction {
-  readonly date: string;
-  readonly payee: string | null;
-  readonly notes: string | null;
-  readonly postings: readonly (PostingInput & {
-    readonly reconciled?: boolean;
-    readonly importedId?: string | null;
-  })[];
-  readonly scheduleId?: string | null;
-  readonly importedPayee?: string | null;
-}
-
-const checkNamedCategory = (db: Db, { category }: PostingInput): boolean => {
-  if (category === undefined || category === null) {
-    return false;
-  }
-  const named = accountRow(db, category);
-  if (!isCategory(named)) {
-    invalid(`${named.name} is not a category`);
-  }
-  return true;
-};
-
-const checkPostings = (db: Db, postings: readonly PostingInput[]) => {
-  if (postings.length < 2) {
-    invalid("A transaction needs at least two postings");
-  }
-  if (!isBalanced(postings.map((posting) => posting.amount))) {
-    invalid("The postings of a transaction must sum to zero");
-  }
-  const rows = postings.map((posting) => accountRow(db, posting.account));
-  const touchesBudget = rows.some((row) => isBalance(row) && row.onBudget);
-  for (const [index, posting] of postings.entries()) {
-    const row = defined(rows[index]);
-    if (checkNamedCategory(db, posting)) {
-      if (!isBalance(row) || row.onBudget) {
-        invalid("Only an off-budget account's posting can name a category");
-      }
-      if (!touchesBudget) {
-        invalid("A category counts only on a transfer from a budget account");
-      }
-    }
-  }
-};
-
-const storedDay = (day: string) =>
-  hasFullYear(day) ? dayToInt(day) : invalid(`${day}: ${FULL_YEAR_NEEDED}`);
-
-export const insertTransaction = (db: Db, input: NewTransaction, id: string = newId()): string => {
-  checkPostings(db, input.postings);
-  db.insert(t.transactions)
-    .values({
-      id,
-      date: storedDay(input.date),
-      payeeId: payeeIdFor(db, input.payee),
-      notes: input.notes,
-      scheduleId: input.scheduleId ?? null,
-      importedPayee: input.importedPayee ?? null,
-      createdAt: nowMillis(),
-    })
-    .run();
-
-  for (const [index, posting] of input.postings.entries()) {
-    db.insert(t.postings)
-      .values({
-        id: newId(),
-        transactionId: id,
-        accountId: posting.account,
-        amount: posting.amount,
-        memo: posting.memo ?? null,
-        categoryId: posting.category ?? null,
-        cleared: posting.cleared ?? false,
-        reconciled: posting.reconciled ?? false,
-        sortOrder: index,
-        importedId: posting.importedId ?? null,
-      })
-      .run();
-  }
-  return id;
-};
 
 const counterPosting = (
   db: Db,
@@ -211,14 +131,6 @@ export const entryPostings = (
     ...lines.map((line) => counterPosting(db, own, line, held, uncategorized)),
   ];
 };
-
-const postingsOf = (db: Db, id: string): PostingRow[] =>
-  db
-    .select()
-    .from(t.postings)
-    .where(eq(t.postings.transactionId, id))
-    .orderBy(asc(t.postings.sortOrder))
-    .all();
 
 export const getTransaction = (db: Db, id: string): Transaction => {
   const row =
@@ -364,49 +276,6 @@ export const createJournalEntry = (
     }),
   );
 
-const continuedPostings = (
-  old: readonly PostingRow[],
-  postings: readonly PostingInput[],
-): (PostingRow | undefined)[] => {
-  const free = old.toSorted((a, b) => Number(b.reconciled) - Number(a.reconciled));
-  const take = (matches: (row: PostingRow) => boolean) => {
-    const index = free.findIndex(matches);
-    return index === -1 ? undefined : free.splice(index, 1)[0];
-  };
-  const same = postings.map((posting) =>
-    take((row) => row.accountId === posting.account && row.amount === posting.amount),
-  );
-  if (free.some((row) => row.reconciled)) {
-    invalid("The posting is reconciled: its amount and account cannot change");
-  }
-  return postings.map(
-    (posting, index) => same[index] ?? take((row) => row.accountId === posting.account),
-  );
-};
-
-const replacePostings = (db: Db, id: string, postings: readonly PostingInput[]) => {
-  checkPostings(db, postings);
-  const continued = continuedPostings(postingsOf(db, id), postings);
-  db.delete(t.postings).where(eq(t.postings.transactionId, id)).run();
-  for (const [index, posting] of postings.entries()) {
-    const before = continued[index];
-    db.insert(t.postings)
-      .values({
-        id: before?.id ?? newId(),
-        transactionId: id,
-        accountId: posting.account,
-        amount: posting.amount,
-        memo: posting.memo === undefined ? (before?.memo ?? null) : posting.memo,
-        categoryId: posting.category ?? null,
-        cleared: posting.cleared ?? before?.cleared ?? false,
-        reconciled: before?.reconciled ?? false,
-        sortOrder: index,
-        importedId: before?.importedId ?? null,
-      })
-      .run();
-  }
-};
-
 export const heldAccounts = (db: Db, id: string): ReadonlySet<string> =>
   new Set(
     postingsOf(db, id)
@@ -545,12 +414,9 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
   const next = nextDraft(draft, change);
   if (sameLines(next, draft)) {
     if (next.cleared !== draft.cleared) {
-      changeRow(
-        db,
-        t.postings,
-        defined(current.postings.find((p) => p.accountId === change.account)).id,
-        { cleared: next.cleared },
-      );
+      markPosting(db, defined(current.postings.find((p) => p.accountId === change.account)).id, {
+        cleared: next.cleared,
+      });
     }
     return getTransaction(db, change.id);
   }
@@ -692,40 +558,26 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
       ? kept
       : keep.postings.find((each) => each.accountId === posting.accountId);
     if (match !== undefined && (posting.cleared || posting.reconciled)) {
-      changeRow(db, t.postings, match.id, {
+      markPosting(db, match.id, {
         cleared: match.cleared || posting.cleared,
         reconciled: match.reconciled || (shared && posting.reconciled),
       });
     }
   }
 
-  if (takesCounter) {
-    db.delete(t.postings)
-      .where(
-        inArray(
-          t.postings.id,
-          counter.map((posting) => posting.id),
-        ),
-      )
-      .run();
-    const taken = drop.postings.filter((posting) => posting.id !== dropped.id);
-    const ids = (postings: typeof taken) => postings.map((posting) => posting.id);
-    db.update(t.postings)
-      .set({ transactionId: keep.id })
-      .where(inArray(t.postings.id, ids(taken)))
-      .run();
-    const cleared = new Set(
-      counter.filter((posting) => posting.cleared).map((posting) => posting.accountId),
-    );
-    db.update(t.postings)
-      .set({ cleared: true })
-      .where(inArray(t.postings.id, ids(taken.filter((posting) => cleared.has(posting.accountId)))))
-      .run();
-  }
+  const { gives, takes } = takesCounter
+    ? { gives: counter, takes: drop.postings.filter((posting) => posting.id !== dropped.id) }
+    : { gives: [], takes: [] };
   keepImportedRows(db, drop.id, keep.id);
-  db.delete(t.transactions).where(eq(t.transactions.id, drop.id)).run();
+  absorbTransaction(db, { into: keep.id, from: drop.id, gives, takes });
+  const cleared = new Set(
+    gives.filter((posting) => posting.cleared).map((posting) => posting.accountId),
+  );
+  for (const { id } of takes.filter((posting) => cleared.has(posting.accountId))) {
+    markPosting(db, id, { cleared: true });
+  }
   if (kept.importedId === null && dropped.importedId !== null) {
-    changeRow(db, t.postings, kept.id, { importedId: dropped.importedId });
+    markPosting(db, kept.id, { importedId: dropped.importedId });
   }
   return getTransaction(db, keep.id);
 };
@@ -771,13 +623,17 @@ export const makeTransfer = (book: Book, input: BookInput<"make_transfer">): Tra
   const offBudgetSide = crossesBudget ? unbudgeted : null;
   const budgetSide = offBudgetSide === to ? from : to;
   const category = offBudgetSide === null ? null : named(budgetSide);
-  db.delete(t.postings)
-    .where(inArray(t.postings.id, [from.counter.id, to.counter.id]))
-    .run();
-  changeRow(db, t.postings, to.own.id, { transactionId: from.tx.id, sortOrder: 1 });
+  keepImportedRows(db, to.tx.id, from.tx.id);
+  absorbTransaction(db, {
+    into: from.tx.id,
+    from: to.tx.id,
+    gives: [from.counter],
+    takes: [to.own],
+  });
+  markPosting(db, to.own.id, { sortOrder: 1 });
 
   if (offBudgetSide !== null) {
-    changeRow(db, t.postings, offBudgetSide.own.id, { categoryId: category });
+    markPosting(db, offBudgetSide.own.id, { categoryId: category });
   }
 
   changeRow(db, t.transactions, from.tx.id, {
@@ -785,7 +641,5 @@ export const makeTransfer = (book: Book, input: BookInput<"make_transfer">): Tra
     notes: from.tx.notes ?? to.tx.notes,
     importedPayee: from.tx.importedPayee ?? to.tx.importedPayee,
   });
-  keepImportedRows(db, to.tx.id, from.tx.id);
-  db.delete(t.transactions).where(eq(t.transactions.id, to.tx.id)).run();
   return getTransaction(db, from.tx.id);
 };

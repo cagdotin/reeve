@@ -29,6 +29,7 @@ import { nowMillis } from "../clock.ts";
 import { filled } from "./filled.ts";
 import { changeRow } from "../db/change.ts";
 import { balanceAccount } from "../ledger/account-row.ts";
+import { markPosting } from "../ledger/postings.ts";
 
 export interface RowToImport {
   readonly index: number;
@@ -374,7 +375,7 @@ const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: bo
     notes,
     ...(takesPayee && { payeeId: payeeIdFor(db, ruled.payee) }),
   });
-  changeRow(db, t.postings, existing.postingId, { importedId, cleared });
+  markPosting(db, existing.postingId, { importedId, cleared });
 
   if (transferAccount !== null) {
     updateTransaction(book, { id: existing.id, account, transferAccount, cleared });

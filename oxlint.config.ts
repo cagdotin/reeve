@@ -48,6 +48,7 @@ export default defineConfig({
       specifier: "./tools/oxlint/fence/oxlint-plugin-patterns.ts",
     },
     { name: "look", specifier: "./tools/oxlint/fence/oxlint-plugin-look.ts" },
+    { name: "ledger", specifier: "./tools/oxlint/fence/oxlint-plugin-ledger.ts" },
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
     { name: "landmines", specifier: "./tools/oxlint/landmines/index.ts" },
     {
@@ -309,6 +310,7 @@ export default defineConfig({
     "landmines/no-flake-masking-timeout": ["warn", { check: "timeout" }],
     "landmines/no-test-doubles": "warn",
     "landmines/no-unsignaled-poll": "warn",
+    "ledger/one-postings-path": "error",
     "no-comments/directive-reason": "error",
     "no-comments/no-comments": "error",
     "oxc/no-accumulating-spread": "error",

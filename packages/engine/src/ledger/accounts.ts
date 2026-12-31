@@ -1,11 +1,11 @@
 import type { Account, LedgerAccount } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { invalid, newId, notesOf, systemAccount } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
-import { insertTransaction } from "./transactions.ts";
+import { insertTransaction, reconcileCleared } from "./postings.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { nextPlace, reorder } from "./order.ts";
@@ -200,16 +200,8 @@ export const reconcileAccount = (book: Book, input: BookInput<"reconcile_account
     });
   }
 
-  const result = book.db
-    .update(t.postings)
-    .set({ reconciled: true })
-    .where(
-      and(
-        eq(t.postings.accountId, input.id),
-        eq(t.postings.cleared, true),
-        eq(t.postings.reconciled, false),
-      ),
-    )
-    .run();
-  return { reconciled: Number(result.changes), adjustment: difference === 0 ? null : difference };
+  return {
+    reconciled: reconcileCleared(book.db, input.id),
+    adjustment: difference === 0 ? null : difference,
+  };
 };

@@ -13,8 +13,28 @@ its account, on any side of the transaction. A reconciled posting goes on with t
 amount, or the write fails. A cleared mark and a memo stay until a write names them; `memo: null`
 clears a memo.
 
-Enforced by: `continuedPostings` in `packages/engine/src/ledger/transactions.ts`,
+Enforced by: `continuedPostings` in `packages/engine/src/ledger/postings.ts`,
 `packages/engine/test/properties/properties.test.ts` (rules 3, 7)
+
+## Postings are written in one module
+
+`packages/engine/src/ledger/postings.ts` holds every write of the `postings` table; call it, or add a
+function there. A write that changes what a transaction sums to (`insertTransaction`,
+`replacePostings`, `absorbTransaction` for merges and transfers) checks the balance. A write that
+cannot (`markPosting`, `reconcileCleared`, `movePostings`) takes no amount and no transaction, so it
+checks nothing. Deleting a transaction takes all its postings with it.
+
+Three writers go around it, each named where it stands:
+
+- Undo and redo replay rows of a state that was checked when it was written. They go through
+  unbalanced states on the way, one row at a time.
+- A restore copies a backup as it is, because refusing one could leave a person without a book.
+  `check_book` names what does not balance in it.
+- A migration is SQL. `pnpm check:rules` refuses one that writes postings until it is listed in
+  `scripts/postings-writes.ts`.
+
+Enforced by: `ledger/one-postings-path` in `tools/oxlint/fence/oxlint-plugin-ledger.ts`,
+`tools/oxlint/test/ledger-rule.test.ts`, `packages/engine/test/postings-path.test.ts`
 
 ## Saying a transaction again writes nothing
 

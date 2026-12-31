@@ -318,8 +318,10 @@ export const restoreInto = (book: Book, backupFile: string, name: string | undef
         const columns = Named.all(client.prepare(`PRAGMA main.table_info(${quoteId(table)})`))
           .map((column) => quoteId(column.name))
           .join(", ");
+        // oxlint-disable-next-line ledger/one-postings-path -- A restore copies every table of a backup as it is, and `check_book` names what does not balance.
         client.exec(`DELETE FROM main.${quoteId(table)}`);
         client.exec(
+          // oxlint-disable-next-line ledger/one-postings-path -- A restore copies every table of a backup as it is, and `check_book` names what does not balance.
           `INSERT INTO main.${quoteId(table)} (${columns}) SELECT ${columns} FROM backup.${quoteId(table)} ORDER BY rowid`,
         );
       }
