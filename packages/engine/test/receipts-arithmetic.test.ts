@@ -235,6 +235,11 @@ describe("allocation", () => {
     expect(allocate(-100, [1, 2]).reduce((a, b) => a + b, 0)).toBe(-100);
     expect(allocate(5, [100, -100]).reduce((a, b) => a + b, 0)).toBe(5);
   });
+
+  it("loses no cent when the lines nearly cancel", () => {
+    const shares = allocate(-12_729_862, [1_514_906_603, -1_514_906_600]);
+    expect(shares.reduce((a, b) => a + b, 0)).toBe(-12_729_862);
+  });
 });
 
 const line = (

@@ -88,6 +88,9 @@ fresh scratch book. [Ledger rules](rules/ledger.md) say what they changed.
 | `tracking.test.ts`       | 15      | In a tracking book, through operations, saved in a month plus Uncategorized is what the budget accounts gained.                                                                                                                                                                                                                                                |
 | `apply-rules.test.ts`    | 20      | Twice is once for rules that set fixed values on fields no condition reads, splitting rules included. When reeve learned a rule that reads the payee one of them sets, the third run is the second. A rule never makes it refuse, whatever it does to the money.                                                                                               |
 
+`allocate` promises its total only where every exact share fits a safe integer: lines that nearly cancel, such as
+-19,999,999.82 and 19,999,999.83, can make a share no number holds to the cent.
+
 `apply_rules` twice is not once for every rule. `append-notes` and `prepend-notes` grow on every run, as in
 Actual's `action.ts`, and a rule that feeds another's condition takes a second run, because the rules run once each
 in rank order. A rule reeve learned ("payee is X" sets a category) is such a rule: a drawn rule that sets the payee
