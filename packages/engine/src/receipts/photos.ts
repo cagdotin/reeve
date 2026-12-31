@@ -11,10 +11,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import nodePath from "node:path";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import { homeOfBook, receiptsDir } from "../home.ts";
+import { nextPlace } from "../ledger/order.ts";
 import * as r from "./schema.ts";
 import type { ReceiptPhoto } from "./types.ts";
 import { nowMillis } from "../clock.ts";
@@ -155,12 +156,12 @@ export const attachPhoto = (book: Book, input: BookInput<"attach_receipt_photo">
   if (!mimeType.startsWith("image/") && mimeType !== "application/pdf") {
     invalid("A receipt photo is an image or a PDF");
   }
-  const position =
-    (book.db
-      .select({ max: sql<number | null>`max(${r.receiptPhotos.position})` })
-      .from(r.receiptPhotos)
-      .where(eq(r.receiptPhotos.receiptId, input.receipt))
-      .get()?.max ?? 0) + 1;
+  const position = nextPlace(
+    book.db,
+    r.receiptPhotos,
+    r.receiptPhotos.position,
+    eq(r.receiptPhotos.receiptId, input.receipt),
+  );
   const folder = receiptDir(book, input.receipt);
   mkdirSync(folder, { recursive: true });
   const stem = `${position}-${slug(nodePath.basename(name, nodePath.extname(name)))}`;

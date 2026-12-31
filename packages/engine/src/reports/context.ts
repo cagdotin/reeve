@@ -1,5 +1,6 @@
 import { Predicate, Schema } from "effect";
 import { readSettings } from "../book.ts";
+import { treeOrder } from "../ledger/order.ts";
 import { namesRow } from "./lines.ts";
 import type { Condition } from "./lines.ts";
 import type { Book } from "../book.ts";
@@ -15,7 +16,7 @@ const CategoryRowSchema = Schema.Struct({
   group_name: Schema.String,
   group_hidden: Schema.Finite,
   is_income: Schema.Finite,
-  parent_id: Schema.NullOr(Schema.String),
+  parentId: Schema.NullOr(Schema.String),
 });
 
 export type CategoryRow = typeof CategoryRowSchema.Type;
@@ -39,22 +40,12 @@ const BudgetedRows = rowReader(
   }),
 );
 
-const inTreeOrder = (rows: readonly CategoryRow[]): CategoryRow[] => {
-  const ids = new Set(rows.map((row) => row.id));
-  const children = Map.groupBy(rows, (row) =>
-    row.parent_id !== null && ids.has(row.parent_id) ? row.parent_id : null,
-  );
-  const visit = (parent: string | null): CategoryRow[] =>
-    (children.get(parent) ?? []).flatMap((row) => [row, ...visit(row.id)]);
-  return visit(null);
-};
-
 export const categoryRows = (book: Book): CategoryRow[] =>
-  inTreeOrder(
+  treeOrder(
     CategoryRows.all(
       book.client.prepare(
         `SELECT c.id, c.name, c.hidden, g.id AS group_id, g.name AS group_name, g.hidden AS group_hidden,
-           g.is_income, c.parent_id
+           g.is_income, c.parent_id AS "parentId"
          FROM accounts c JOIN category_groups g ON g.id = c.group_id
          WHERE c.type IN ('expense', 'income') AND c.system IS NULL
          ORDER BY g.is_income, g.sort_order, g.name, c.sort_order, c.name`,

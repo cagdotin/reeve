@@ -3,7 +3,9 @@ import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import { categoryRow } from "../ledger/account-row.ts";
-import { reorder } from "../ledger/accounts.ts";
+import { categoryLevels } from "@reeve/contract/rules";
+import { defined } from "../defined.ts";
+import { reorder, treeOrder } from "../ledger/order.ts";
 import { itemBudgetCategory, itemSubtree, loadContext } from "./context.ts";
 import type { ItemCategoryRow } from "./context.ts";
 import * as r from "./schema.ts";
@@ -17,27 +19,19 @@ type Row = typeof r.itemCategories.$inferSelect;
 export const listItemCategories = (book: Book): ItemCategory[] => {
   const context = loadContext(book);
   const rows = [...context.itemCategories.values()];
-  const children = Map.groupBy(
+  const levels = categoryLevels(rows);
+  return treeOrder(
     rows.toSorted((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
-    (row) =>
-      row.parentId !== null && context.itemCategories.has(row.parentId) ? row.parentId : null,
-  );
-
-  const visit = (parent: string | null, depth: number): ItemCategory[] =>
-    (children.get(parent) ?? []).flatMap((row) => [
-      {
-        id: row.id,
-        name: row.name,
-        parentId: row.parentId,
-        budgetCategoryId: row.budgetCategoryId,
-        effectiveBudgetCategoryId: itemBudgetCategory(context, row.id),
-        hidden: row.hidden,
-        sortOrder: row.sortOrder,
-        depth,
-      },
-      ...visit(row.id, depth + 1),
-    ]);
-  return visit(null, 0);
+  ).map((row) => ({
+    id: row.id,
+    name: row.name,
+    parentId: row.parentId,
+    budgetCategoryId: row.budgetCategoryId,
+    effectiveBudgetCategoryId: itemBudgetCategory(context, row.id),
+    hidden: row.hidden,
+    sortOrder: row.sortOrder,
+    depth: defined(levels.get(row.id)),
+  }));
 };
 
 export const itemCategoryRow = (db: Db, id: string): Row =>

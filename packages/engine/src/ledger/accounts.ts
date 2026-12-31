@@ -9,6 +9,7 @@ import { dropFromRules, namedInRule } from "./rule-references.ts";
 import { insertTransaction } from "./transactions.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import { nextPlace, reorder } from "./order.ts";
 import { changeRow } from "../db/change.ts";
 import { balanceAccount, balanceAccounts, isBalance, accountRow } from "./account-row.ts";
 import type { BalanceAccountRow } from "./account-row.ts";
@@ -86,13 +87,6 @@ export const listLedgerAccounts = (book: Book): LedgerAccount[] =>
       groupId: row.groupId,
     }));
 
-const nextSortOrder = (db: Db) =>
-  (db
-    .select({ max: sql<number | null>`max(${t.accounts.sortOrder})` })
-    .from(t.accounts)
-    .where(balanceAccounts)
-    .get()?.max ?? 0) + 1;
-
 export const createAccount = (book: Book, input: BookInput<"create_account">): Account => {
   const id = newId();
   book.db
@@ -102,7 +96,7 @@ export const createAccount = (book: Book, input: BookInput<"create_account">): A
       name: input.name.trim(),
       type: input.type ?? "asset",
       onBudget: input.onBudget ?? true,
-      sortOrder: nextSortOrder(book.db),
+      sortOrder: nextPlace(book.db, t.accounts, t.accounts.sortOrder, balanceAccounts),
       createdAt: nowMillis(),
     })
     .run();
@@ -128,17 +122,6 @@ export const updateAccount = (book: Book, input: BookInput<"update_account">): A
     onBudget: input.onBudget,
   });
   return getAccount(book, input.id);
-};
-
-export const reorder = (ids: readonly string[], id: string, before: string | null | undefined) => {
-  const rest = ids.filter((each) => each !== id);
-  const at = before === null || before === undefined ? -1 : rest.indexOf(before);
-  if (at === -1) {
-    rest.push(id);
-  } else {
-    rest.splice(at, 0, id);
-  }
-  return rest;
 };
 
 export const moveAccount = (book: Book, input: BookInput<"move_account">) => {

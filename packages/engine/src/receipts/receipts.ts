@@ -7,11 +7,12 @@ import { Schema } from "effect";
 import { existsSync, readFileSync } from "node:fs";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
 import nodePath from "node:path";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import { getPayee, payeeIdFor } from "../ledger/payees.ts";
+import { nextPlace } from "../ledger/order.ts";
 import { blankToNull } from "../ledger/text.ts";
 import { aliasMatch } from "./aliases.ts";
 import { checkBudgetCategory, itemCategoryRow } from "./categories.ts";
@@ -180,18 +181,16 @@ const insertAdjustment = (
     readonly description?: string | null;
   },
 ) => {
-  const position =
-    (db
-      .select({ max: sql<number | null>`max(${r.receiptAdjustments.position})` })
-      .from(r.receiptAdjustments)
-      .where(eq(r.receiptAdjustments.receiptId, receiptId))
-      .get()?.max ?? 0) + 1;
-
   db.insert(r.receiptAdjustments)
     .values({
       id: newId(),
       receiptId,
-      position,
+      position: nextPlace(
+        db,
+        r.receiptAdjustments,
+        r.receiptAdjustments.position,
+        eq(r.receiptAdjustments.receiptId, receiptId),
+      ),
       kind: input.kind,
       amount: input.amount,
       description: textOrNull(input.description),

@@ -1,4 +1,5 @@
 import { nearestInTree } from "@reeve/contract/receipts";
+import { categorySubtree } from "@reeve/contract/rules";
 import { eq } from "drizzle-orm";
 import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -61,34 +62,8 @@ export const effectiveItemCategory = (context: Context, line: LineCategories): s
 export const effectiveBudgetCategory = (context: Context, line: LineCategories): string | null =>
   line.budgetCategoryId ?? itemBudgetCategory(context, effectiveItemCategory(context, line));
 
-export const itemSubtree = (context: Context, id: string): Set<string> => {
-  const children = Map.groupBy(context.itemCategories.values(), (row) => row.parentId);
-  const ids = new Set<string>();
-  const visit = (at: string) => {
-    if (ids.has(at)) {
-      return;
-    }
-    ids.add(at);
-    for (const child of children.get(at) ?? []) {
-      visit(child.id);
-    }
-  };
-  visit(id);
-  return ids;
-};
+export const itemSubtree = (context: Context, id: string): Set<string> =>
+  categorySubtree([...context.itemCategories.values()], id);
 
-export const productSubtree = (context: Context, id: string): Set<string> => {
-  const children = Map.groupBy(context.products.values(), (row) => row.parentId);
-  const ids = new Set<string>();
-  const visit = (at: string) => {
-    if (ids.has(at)) {
-      return;
-    }
-    ids.add(at);
-    for (const child of children.get(at) ?? []) {
-      visit(child.id);
-    }
-  };
-  visit(id);
-  return ids;
-};
+export const productSubtree = (context: Context, id: string): Set<string> =>
+  categorySubtree([...context.products.values()], id);

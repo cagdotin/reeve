@@ -1,10 +1,11 @@
 import type { Category, CategoryGroup } from "@reeve/contract";
+import { categoryLevels, categorySubtree } from "@reeve/contract/rules";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound, notesOf, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
-import { reorder } from "./accounts.ts";
+import { nextPlace, reorder, treeOrder } from "./order.ts";
 import { dropFromRules, moveInRules } from "./rule-references.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
@@ -30,16 +31,6 @@ const toCategory = (row: AccountRow, notes: Map<string, string>): Category => ({
   notes: notes.get(row.id) ?? null,
   description: row.description,
 });
-
-const treeOrder = (rows: readonly AccountRow[]): AccountRow[] => {
-  const ids = new Set(rows.map((row) => row.id));
-  const children = Map.groupBy(rows, (row) =>
-    row.parentId !== null && ids.has(row.parentId) ? row.parentId : null,
-  );
-  const visit = (parent: string | null): AccountRow[] =>
-    (children.get(parent) ?? []).flatMap((row) => [row, ...visit(row.id)]);
-  return visit(null);
-};
 
 export const listCategories = (book: Book): CategoryGroup[] => {
   const notes = notesOf(book.db);
@@ -79,11 +70,6 @@ export const createCategoryGroup = (
   input: BookInput<"create_category_group">,
 ): CategoryGroup => {
   const id = newId();
-  const max =
-    book.db
-      .select({ max: sql<number | null>`max(${t.categoryGroups.sortOrder})` })
-      .from(t.categoryGroups)
-      .get()?.max ?? 0;
 
   book.db
     .insert(t.categoryGroups)
@@ -91,7 +77,7 @@ export const createCategoryGroup = (
       id,
       name: input.name.trim(),
       isIncome: input.isIncome ?? false,
-      sortOrder: max + 1,
+      sortOrder: nextPlace(book.db, t.categoryGroups, t.categoryGroups.sortOrder),
       description: blankToNull(input.description),
     })
     .run();
@@ -197,37 +183,18 @@ const siblingIds = (db: Db, groupId: string, parent: string | null) =>
 
 const maxDepth = (book: Book) => readSettings(book.db).categoryDepth;
 
-const depthOf = (db: Db, id: string): number => {
-  const parents = new Map(categoryRows(db).map((row) => [row.id, row.parentId]));
-  let depth = 0;
-  for (
-    let at: string | null | undefined = id;
-    at !== undefined && at !== null;
-    at = parents.get(at)
-  ) {
-    depth += 1;
-  }
-  return depth;
-};
-
-const subtreeOf = (db: Db, id: string): string[] => {
-  const children = Map.groupBy(categoryRows(db), (row) => row.parentId);
-  const visit = (at: string): string[] => [
-    at,
-    ...(children.get(at) ?? []).flatMap((row) => visit(row.id)),
-  ];
-  return visit(id);
-};
+const depthOf = (db: Db, id: string): number =>
+  defined(categoryLevels(categoryRows(db)).get(id)) + 1;
 
 const heightOf = (db: Db, id: string): number => {
-  const children = Map.groupBy(categoryRows(db), (row) => row.parentId);
-  const visit = (at: string): number =>
-    1 + Math.max(0, ...(children.get(at) ?? []).map((row) => visit(row.id)));
-  return visit(id);
+  const rows = categoryRows(db);
+  const levels = categoryLevels(rows);
+  const deepest = [...categorySubtree(rows, id)].map((each) => defined(levels.get(each)));
+  return Math.max(...deepest) - defined(levels.get(id)) + 1;
 };
 
-export const deepestNesting = (book: Book): number =>
-  Math.max(0, ...categoryRows(book.db).map((row) => depthOf(book.db, row.id)));
+const deepestNesting = (book: Book): number =>
+  Math.max(-1, ...categoryLevels(categoryRows(book.db)).values()) + 1;
 
 export const checkCategoryDepth = (book: Book, depth: number) => {
   if (!Number.isInteger(depth) || depth < 1) {
@@ -313,7 +280,7 @@ export const moveCategory = (book: Book, input: BookInput<"move_category">): Cat
   const category = categoryRow(book.db, input.id);
   const target = moveTarget(book.db, category, input);
   const parent = target === null ? null : parentRow(book.db, target);
-  const subtree = subtreeOf(book.db, category.id);
+  const subtree = [...categorySubtree(categoryRows(book.db), category.id)];
   if (parent !== null) {
     if (subtree.includes(parent.id)) {
       invalid("A category cannot move under itself or its subcategories");

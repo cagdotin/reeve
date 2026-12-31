@@ -573,6 +573,9 @@ export const categorySubtree = (categories: readonly TreeNode[], id: string): Se
   const children = Map.groupBy(categories, (category) => category.parentId);
   const ids = new Set<string>();
   const visit = (at: string) => {
+    if (ids.has(at)) {
+      return;
+    }
     ids.add(at);
     for (const child of children.get(at) ?? []) {
       visit(child.id);
