@@ -1,14 +1,14 @@
---- a/packages/engine/src/ledger/transactions.ts
-+++ b/packages/engine/src/ledger/transactions.ts
-@@ -347,6 +347,7 @@ const postingsOf = (db: Db, id: string): PostingRow[] =>
- const continuedPostings = (
+--- a/packages/engine/src/ledger/postings.ts
++++ b/packages/engine/src/ledger/postings.ts
+@@ -108,6 +108,7 @@ export const postingsOf = (db: Db, id: string): PostingRow[] =>
+ export const continuedPostings = (
    old: readonly PostingRow[],
    postings: readonly PostingInput[],
 +  unchecked = false,
  ): (PostingRow | undefined)[] => {
    const free = old.toSorted((a, b) => Number(b.reconciled) - Number(a.reconciled));
    const take = (matches: (row: PostingRow) => boolean) => {
-@@ -356,7 +357,7 @@ const continuedPostings = (
+@@ -117,7 +118,7 @@ export const continuedPostings = (
    const same = postings.map((posting) =>
      take((row) => row.accountId === posting.account && row.amount === posting.amount),
    );
@@ -17,12 +17,12 @@
      invalid("The posting is reconciled: its amount and account cannot change");
    }
    return postings.map(
-@@ -364,9 +365,14 @@ const continuedPostings = (
+@@ -125,9 +126,14 @@ export const continuedPostings = (
    );
  };
  
--const replacePostings = (db: Db, id: string, postings: readonly PostingInput[]) => {
-+const replacePostings = (
+-export const replacePostings = (db: Db, id: string, postings: readonly PostingInput[]) => {
++export const replacePostings = (
 +  db: Db,
 +  id: string,
 +  postings: readonly PostingInput[],
@@ -34,7 +34,9 @@
    db.delete(t.postings).where(eq(t.postings.transactionId, id)).run();
    for (const [index, posting] of postings.entries()) {
      const before = continued[index];
-@@ -511,7 +517,7 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
+--- a/packages/engine/src/ledger/transactions.ts
++++ b/packages/engine/src/ledger/transactions.ts
+@@ -400,7 +400,7 @@ const changeTransaction = (book: Book, change: TransactionChange): Transaction =
      for (const posting of change.postings) {
        accountRow(db, posting.account);
      }

@@ -1,6 +1,6 @@
---- a/packages/engine/src/ledger/transactions.ts
-+++ b/packages/engine/src/ledger/transactions.ts
-@@ -402,7 +402,7 @@ const replacePostings = (db: Db, id: string, postings: readonly PostingInput[])
+--- a/packages/engine/src/ledger/postings.ts
++++ b/packages/engine/src/ledger/postings.ts
+@@ -139,7 +139,7 @@ export const replacePostings = (db: Db, id: string, postings: readonly PostingIn
          amount: posting.amount,
          memo: posting.memo === undefined ? (before?.memo ?? null) : posting.memo,
          categoryId: posting.category ?? null,

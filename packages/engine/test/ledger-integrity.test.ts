@@ -483,6 +483,87 @@ describe("merging transactions", () => {
     }),
   );
 
+  it.effect("gives an uncategorized off-budget copy the other's transfer, category and all", () =>
+    Effect.gen(function* givesAnOffBudgetCopyTheTransfer() {
+      const [a, b] = [
+        yield* entry(1000, { account: savings }),
+        yield* transfer({ category: food }),
+      ];
+      yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+      expect(present(yield* postingOn(a.id, savings)).categoryId).toBe(food);
+      expect(present(yield* postingOn(a.id, checking)).categoryId).toBe(null);
+      expect(present(yield* categoryIn(food)).spent).toBe(-1000);
+      yield* s.call("undo");
+      expect(present(yield* postingOn(a.id, savings)).categoryId).toBe(null);
+      expect(yield* s.call("get_transaction", { id: b.id })).toEqual(b);
+      expect(present(yield* categoryIn(food)).spent).toBe(-1000);
+      yield* s.call("redo");
+      expect(present(yield* postingOn(a.id, savings)).categoryId).toBe(food);
+    }),
+  );
+
+  it.effect("gives an uncategorized off-budget copy the category of the split line it is", () =>
+    Effect.gen(function* givesAnOffBudgetCopyTheSplitLine() {
+      const pension = (yield* s.call("create_account", { name: "Pension", onBudget: false })).id;
+      const a = yield* entry(600, { account: savings });
+      const b = yield* entry(-1000, {
+        splits: [
+          { amount: -600, transferAccount: savings, category: food },
+          { amount: -300, transferAccount: pension, category: bills },
+          { amount: -100, category: general },
+        ],
+      });
+      yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+      expect(present(yield* postingOn(a.id, savings)).categoryId).toBe(food);
+      expect(present(yield* postingOn(a.id, pension)).categoryId).toBe(bills);
+      expect(present(yield* categoryIn(food)).spent).toBe(-600);
+      expect(present(yield* categoryIn(general)).spent).toBe(-100);
+    }),
+  );
+
+  it.effect(
+    "leaves behind a category that counts nowhere since the account joined the budget",
+    () =>
+      Effect.gen(function* leavesACategoryThatCountsNowhere() {
+        const a = yield* entry(1000, { account: savings });
+        const b = yield* transfer({ category: food });
+        yield* s.call("update_account", { id: savings, onBudget: true });
+        yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+        expect(present(yield* postingOn(a.id, savings)).categoryId).toBe(null);
+        expect(present(yield* postingOn(a.id, checking)).amount).toBe(-1000);
+      }),
+  );
+
+  it.effect("puts no transfer category on an off-budget copy with a category of its own", () =>
+    Effect.gen(function* putsNoCategoryBesideItsOwn() {
+      const [a, b] = [
+        yield* entry(1000, { account: savings, category: general }),
+        yield* transfer({ category: food }),
+      ];
+      const merged = yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+      expect(merged.postings.map((each) => [each.accountId, each.categoryId])).toEqual([
+        [savings, null],
+        [general, null],
+      ]);
+    }),
+  );
+
+  it.effect("keeps a transfer's category over an uncategorized or another category's copy", () =>
+    Effect.gen(function* keepsATransferCategory() {
+      const keep = (yield* transfer({ category: food })).id;
+      const copies = [
+        yield* entry(1000, { account: savings }),
+        yield* entry(-1000),
+        yield* transfer({ category: general }),
+      ];
+      for (const { id: drop } of copies) {
+        yield* s.call("merge_transactions", { keep, drop });
+        expect(present(yield* postingOn(keep, savings)).categoryId).toBe(food);
+      }
+      expect(present(yield* categoryIn(food)).spent).toBe(-1000);
+    }),
+  );
+
   it.effect("keeps the kept category when both have one", () =>
     Effect.gen(function* keepsTheKeptCategoryWhenBoth() {
       const [a, b] = [

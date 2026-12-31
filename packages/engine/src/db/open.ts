@@ -136,15 +136,22 @@ const undoTriggersOf = (client: DatabaseSync, table: string): string[] => {
   const values = ["old.rowid", ...columns.map((column) => `quote(old.${quoteId(column)})`)].join(
     " || ', ' || ",
   );
+  const quoted = t.replaceAll("'", "''");
+  // oxlint-disable-next-line ledger/one-postings-path -- Undo and redo put back rows an earlier write already checked, one row at a time.
+  const undoInsert = `'DELETE FROM ${quoted} WHERE rowid = ' || new.rowid`;
+  // oxlint-disable-next-line ledger/one-postings-path -- Undo and redo put back rows an earlier write already checked, one row at a time.
+  const undoUpdate = `'UPDATE ${quoted} SET ' || ${assignments} || ' WHERE rowid = ' || old.rowid`;
+  // oxlint-disable-next-line ledger/one-postings-path -- Undo and redo put back rows an earlier write already checked, one row at a time.
+  const undoDelete = `'INSERT INTO ${quoted} (${names}) VALUES (' || ${values} || ')'`;
   return [
     `CREATE TRIGGER undo_${table}_insert AFTER INSERT ON ${t} ${when} BEGIN
-        ${recordUndo(`'DELETE FROM ${t.replaceAll("'", "''")} WHERE rowid = ' || new.rowid`)}
+        ${recordUndo(undoInsert)}
       END`,
     `CREATE TRIGGER undo_${table}_update AFTER UPDATE ON ${t} ${when} BEGIN
-        ${recordUndo(`'UPDATE ${t.replaceAll("'", "''")} SET ' || ${assignments} || ' WHERE rowid = ' || old.rowid`)}
+        ${recordUndo(undoUpdate)}
       END`,
     `CREATE TRIGGER undo_${table}_delete BEFORE DELETE ON ${t} ${when} BEGIN
-        ${recordUndo(`'INSERT INTO ${t.replaceAll("'", "''")} (${names}) VALUES (' || ${values} || ')'`)}
+        ${recordUndo(undoDelete)}
       END`,
   ];
 };

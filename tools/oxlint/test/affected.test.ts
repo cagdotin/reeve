@@ -81,6 +81,7 @@ layer(NodeServices.layer)("what a change can break", (it) => {
         "vitest.config.ts",
         "packages/engine/package.json",
         "tools/oxlint/fence/oxlint-plugin-no-comments.ts",
+        "tools/oxlint/fence/postings-writes.ts",
         "scripts/affected.ts",
         "a-new-root-file.txt",
       ]) {

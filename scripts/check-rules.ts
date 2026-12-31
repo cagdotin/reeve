@@ -1,6 +1,7 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, FileSystem, Option, Path, Schema, pipe } from "effect";
 
+import { migrationWritesPostings } from "../tools/oxlint/fence/postings-writes.ts";
 import { mayHoldReact, reactIn } from "./react-stays-out.ts";
 import { ChildProcessSpawner } from "effect/process";
 import { runCommand } from "./run-command.ts";
@@ -141,6 +142,17 @@ const checks = Effect.gen(function* checks() {
     return [...new Set([...sinceHead, ...sinceBase])].map(
       (file) => `${file} is a committed migration: write a new one with pnpm db:generate instead`,
     );
+  });
+
+  const migrationsLeavePostings = Effect.gen(function* migrationsLeavePostings() {
+    const files = yield* walk(MIGRATIONS, (file) => file.endsWith(".sql"));
+    const found = yield* pipe(
+      files,
+      Effect.forEach((file) =>
+        read(file).pipe(Effect.map((text) => migrationWritesPostings({ file, text }))),
+      ),
+    );
+    return found.flat();
   });
 
   const effectPinnedExactly = Effect.gen(function* effectPinnedExactly() {
@@ -292,6 +304,7 @@ const checks = Effect.gen(function* checks() {
   >([
     [GENERATED_IN_SYNC, generatedInSync],
     ["committed migrations never change", committedMigrationsUnchanged],
+    ["migrations leave postings alone", migrationsLeavePostings],
     ["Effect is pinned to one version", effectPinnedExactly],
     ["Accounts tabs edit in the pane", accountsTabsEditInThePane],
     ["PageAlert is the page's only alert", onePageAlert],

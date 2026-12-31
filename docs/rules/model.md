@@ -15,11 +15,14 @@ an HTTP path. The first call without a book creates "My Budget".
 ## A transaction is two or more postings that sum to zero
 
 A positive amount is a debit. Balances, reports and the budget are queries over one table of
-postings, so nothing is kept in step and nothing goes stale after an edit. Every write path checks
-postings the same way: at least two, balanced, and a category only where the next section allows it.
-An unbalanced transaction cannot be written.
+postings, so nothing is kept in step and nothing goes stale after an edit. `packages/engine/src/ledger/postings.ts`
+is the only module that writes them, apart from undo, a restore and migrations
+([ledger.md](ledger.md#postings-are-written-in-one-module)). Adding a transaction or replacing its
+postings checks that there are at least two, that they balance, and that a category stands only where
+a later section allows it. A merge or a transfer that moves postings checks the count and the balance,
+not the category.
 
-Enforced by: `checkPostings` in `packages/engine/src/ledger/transactions.ts`,
+Enforced by: `checkPostings` in `packages/engine/src/ledger/postings.ts`,
 `packages/engine/test/properties/properties.test.ts` (rule 1 `transactionsBalance`)
 
 ## Every account is a row of `accounts` with a type
@@ -42,9 +45,11 @@ posting may name it in `category_id`, and it is neither parent nor child.
 A posting on an off-budget asset or liability, in a transaction that also touches a budget
 account, may carry `category_id`: the category that transfer counts against, as Actual lets such a
 transfer have a category. Only such a posting may name one, and the category must be a real
-income or expense category.
+income or expense category. `checkPostings` refuses any other when postings are added or replaced;
+`make_transfer` and deleting a category into another set it without that check, from categories they
+have looked up themselves, and a merge copies the dropped copy's only where one may stand.
 
-Enforced by: `checkPostings` in `packages/engine/src/ledger/transactions.ts`,
+Enforced by: `checkPostings` in `packages/engine/src/ledger/postings.ts`,
 `packages/engine/test/properties/properties.test.ts` (rule 4 `referencesExist`)
 
 ## Categories nest inside groups, and each one is its own envelope

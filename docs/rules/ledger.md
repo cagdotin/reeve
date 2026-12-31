@@ -13,8 +13,29 @@ its account, on any side of the transaction. A reconciled posting goes on with t
 amount, or the write fails. A cleared mark and a memo stay until a write names them; `memo: null`
 clears a memo.
 
-Enforced by: `continuedPostings` in `packages/engine/src/ledger/transactions.ts`,
+Enforced by: `continuedPostings` in `packages/engine/src/ledger/postings.ts`,
 `packages/engine/test/properties/properties.test.ts` (rules 3, 7)
+
+## Postings are written in one module
+
+`packages/engine/src/ledger/postings.ts` holds every write of the `postings` table; call it, or add a
+function there. A write that changes what a transaction sums to (`insertTransaction`,
+`replacePostings`, `absorbTransaction` for merges and transfers) checks the balance. A merge that
+moves no posting, because the kept copy has its own category, is not checked: a kept copy that is
+already out of balance stays so. A write that cannot change the sum (`markPosting`,
+`reconcileCleared`, `movePostings`) takes no amount and no transaction, so it checks nothing. Deleting a transaction takes all its postings with it.
+
+Three writers go around it, each named where it stands:
+
+- Undo and redo replay rows of a state that was checked when it was written. They go through
+  unbalanced states on the way, one row at a time.
+- A restore copies a backup as it is, because refusing one could leave a person without a book.
+  `check_book` names what does not balance in it.
+- A migration is SQL. `pnpm check:rules` refuses one that writes postings until it is listed in
+  `tools/oxlint/fence/postings-writes.ts`.
+
+Enforced by: `ledger/one-postings-path` in `tools/oxlint/fence/oxlint-plugin-ledger.ts`,
+`tools/oxlint/test/ledger-rule.test.ts`, `packages/engine/test/postings-path.test.ts`
 
 ## Saying a transaction again writes nothing
 
@@ -95,7 +116,8 @@ Enforced by: `deleteConfirmed` in `packages/engine/src/ledger/transactions.ts`,
 ## A merge keeps both copies' agreements
 
 `merge_transactions` needs a shared account and amount. An uncategorized kept copy takes the other's
-category, split or transfer. Marks the dropped copy had stay, and so does a cleared mark on the line
+category, split or transfer. On an off-budget account the shared posting holds a transfer's category,
+so it takes that too, while the transfer crosses the budget. Marks the dropped copy had stay, and so does a cleared mark on the line
 the kept copy gives up when what it takes posts on that account. A merge refuses to lose a reconciled
 posting: when both copies are reconciled on the shared amount, or when the dropped copy has a
 reconciled posting elsewhere and the kept copy has its own category. The kept copy takes a reconciled

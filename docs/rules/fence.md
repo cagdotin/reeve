@@ -13,8 +13,8 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
   it in `Effect.fn("Owner.operation")`, or `Effect.fnUntraced` where a span adds nothing.
 - `pnpm lint`: type-aware Oxlint from `oxlint.config.ts`: Ultracite's core rules, the vendored
   `anti-slop` and `landmines` plugins in `tools/oxlint/`, and the plugins in `tools/oxlint/fence/`
-  (`no-comments`, `effect-tests`, `rat-stack-patterns`, `rat-stack-boundaries`, and `look`, which keeps
-  the app on the kit's pieces), next to the import boundaries.
+  (`no-comments`, `effect-tests`, `rat-stack-patterns`, `rat-stack-boundaries`, `look`, which keeps
+  the app on the kit's pieces, and `ledger`, which keeps writes of postings in one module), next to the import boundaries.
 - `pnpm check:rules` (`scripts/check-rules.ts`): what lint cannot see, one line per rule. "React stays
   out" fails on a manifest or the lockfile naming React, an import of React or of a library that needs
   it, and a `.tsx` or `.jsx` file (`scripts/react-stays-out.ts`).

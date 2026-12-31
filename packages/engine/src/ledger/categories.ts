@@ -15,6 +15,7 @@ import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 import { categoryAccounts, categoryRow, findAccount } from "./account-row.ts";
 import type { AccountRow } from "./account-row.ts";
+import { movePostings } from "./postings.ts";
 
 type GroupRow = typeof t.categoryGroups.$inferSelect;
 
@@ -123,8 +124,7 @@ const transferCategory = (db: Db, from: string, to: string) => {
   if (target.type !== source.type) {
     invalid("Transfer to a category of the same kind, income or expense");
   }
-  db.update(t.postings).set({ accountId: to }).where(eq(t.postings.accountId, from)).run();
-  db.update(t.postings).set({ categoryId: to }).where(eq(t.postings.categoryId, from)).run();
+  movePostings(db, { from, to });
   const budgets = db.select().from(t.budgets).where(eq(t.budgets.categoryId, from)).all();
   for (const row of budgets) {
     const moved = { ...row, categoryId: to };
