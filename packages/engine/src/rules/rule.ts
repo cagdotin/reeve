@@ -4,7 +4,7 @@ import type { ActionOptions } from "./action.ts";
 import { Condition } from "./condition.ts";
 import type { ConditionOptions } from "./condition.ts";
 import { isList, ruleValueOf, setField } from "./value.ts";
-import type { RuleField, RuleTransaction, RuleValue, SplitError } from "./value.ts";
+import type { RuleField, RuleTransaction, SplitError } from "./value.ts";
 import { defined } from "../defined.ts";
 
 export type { RuleTransaction } from "./value.ts";
@@ -194,10 +194,6 @@ export class Rule {
   apply(object: RuleTransaction): RuleTransaction {
     return { ...object, ...this.exec(object) };
   }
-
-  getId(): string | undefined {
-    return this.id;
-  }
 }
 
 const OP_SCORES = new Map([
@@ -237,38 +233,16 @@ export const rankRules = (rules: Iterable<Rule>): Rule[] => {
   ];
 };
 
-const namedIds = function* namedIds(rule: Rule, field: string): Generator<RuleValue> {
-  for (const condition of rule.conditions) {
-    if (condition.type !== "id" || condition.field !== field) {
-      continue;
-    }
-    if (condition.op === "is" || condition.op === "isNot") {
-      yield condition.value;
-    } else if (
-      (condition.op === "oneOf" || condition.op === "notOneOf") &&
-      isList(condition.value)
-    ) {
-      yield* condition.value;
-    }
-  }
-
-  for (const action of rule.actions) {
-    if (action.type === "id" && action.field === field && action.op === "set") {
-      yield action.value;
-    }
-  }
-};
-
-export const iterateIds = (
-  rules: readonly Rule[],
-  fieldName: string,
-  func: (rule: Rule, id: RuleValue) => boolean | undefined,
-) => {
-  for (const rule of rules) {
-    for (const id of namedIds(rule, fieldName)) {
-      if (func(rule, id) === true) {
-        break;
-      }
-    }
-  }
-};
+export const namesId = ({ conditions, actions }: Rule, field: string, id: string): boolean =>
+  conditions.some(
+    ({ type, field: own, op, value }) =>
+      type === "id" &&
+      own === field &&
+      (op === "is" || op === "isNot"
+        ? value === id
+        : (op === "oneOf" || op === "notOneOf") && isList(value) && value.includes(id)),
+  ) ||
+  actions.some(
+    ({ type, field: own, op, value }) =>
+      type === "id" && own === field && op === "set" && value === id,
+  );

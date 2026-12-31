@@ -367,7 +367,6 @@ export class Condition {
   readonly field: string;
   readonly op: string;
   readonly options: ConditionOptions | null | undefined;
-  readonly rawValue: RuleValue;
   readonly type: FieldType;
   readonly value: RuleValue;
   private readonly test: FieldTest;
@@ -384,7 +383,6 @@ export class Condition {
       assert(value !== undefined && value !== null, "no-null", `Field cannot be empty: ${field}`);
     }
     const matcher = MATCHERS[type]({ op, field, value }, options);
-    this.rawValue = value;
     this.op = op;
     this.field = field;
     this.value = matcher.value;
@@ -410,12 +408,5 @@ export class Condition {
       return object._account?.offbudget === (this.op === "onBudget" ? 0 : 1);
     }
     return this.test(Predicate.isString(field) ? field.toLowerCase() : field);
-  }
-
-  serialize() {
-    const data = { op: this.op, field: this.field, value: this.rawValue, type: this.type };
-    return this.options === null || this.options === undefined
-      ? data
-      : { ...data, options: this.options };
   }
 }

@@ -5,6 +5,7 @@ import type { Action } from "./action.ts";
 import { execActions, rankRules } from "./rule.ts";
 import type { Rule } from "./rule.ts";
 import type { EntryTransaction } from "./value.ts";
+import { keptCounterparty } from "./query.ts";
 import { loadRules } from "./store.ts";
 import {
   actionsReferenceBalance,
@@ -22,6 +23,17 @@ export interface EntryContext {
   readonly counterpartyAccount?: string | null;
 }
 
+export const contextOf = (
+  db: Db,
+  id: string,
+  { account, importedId }: EntryDraft,
+  reconciled: boolean,
+): EntryContext => ({
+  id,
+  reconciled,
+  counterpartyAccount: keptCounterparty(db, account, importedId),
+});
+
 const ruled = (rule: Rule, trans: EntryTransaction): EntryTransaction => ({
   ...trans,
   ...rule.execActions(trans),
@@ -30,11 +42,16 @@ const ruled = (rule: Rule, trans: EntryTransaction): EntryTransaction => ({
 const scheduleRuleIds = (db: Db) =>
   db.select({ id: t.schedules.id, ruleId: t.schedules.ruleId }).from(t.schedules).all();
 
-export const runRulesOn = (
+interface RunOptions {
+  readonly rules?: readonly Rule[];
+  readonly onRan?: (rule: Rule, before: EntryTransaction, after: EntryTransaction) => void;
+}
+
+const runRulesOn = (
   db: Db,
   trans: EntryTransaction,
-  rules: readonly Rule[] = loadRules(db).map((each) => each.rule),
-  onRan?: (rule: Rule, before: EntryTransaction, after: EntryTransaction) => void,
+  rules: readonly Rule[],
+  onRan: RunOptions["onRan"],
 ): EntryTransaction => {
   const ranked = rankRules(rules);
   const schedules = scheduleRuleIds(db);
@@ -55,7 +72,7 @@ export const runRulesOn = (
   };
 
   const runsOn = (rule: Rule, on: EntryTransaction): boolean => {
-    const id = rule.getId();
+    const { id } = rule;
     if (id !== undefined && ownRule !== undefined) {
       if (id === ownRule) {
         return true;
@@ -93,14 +110,14 @@ export const runRules = (
   db: Db,
   entry: EntryDraft,
   context: EntryContext = {},
+  { rules = loadRules(db).map((each) => each.rule), onRan }: RunOptions = {},
 ): EntryDraft | null => {
-  const rules = loadRules(db).map((each) => each.rule);
   if (rules.length === 0) {
     return entry;
   }
   useBookFormulaPreferences(db);
   const original = toRuleTransaction(db, entry, context);
-  return fromRuleTransaction(db, entry, runRulesOn(db, original, rules), original);
+  return fromRuleTransaction(db, entry, runRulesOn(db, original, rules, onRan), original);
 };
 
 export const applyActions = (

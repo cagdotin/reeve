@@ -1,14 +1,8 @@
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import { draftFrom, updateTransaction } from "../ledger/transactions.ts";
-import { keptCounterparty } from "./query.ts";
-import { runRulesOn } from "./run.ts";
+import { contextOf, runRules } from "./run.ts";
 import { loadRules } from "./store.ts";
-import {
-  fromRuleTransaction,
-  toRuleTransaction,
-  useBookFormulaPreferences,
-} from "./transaction.ts";
 import type { BookInput } from "../handler.ts";
 
 interface PendingCategory {
@@ -59,15 +53,10 @@ export const pendingCategories = (book: Book, scope: PendingScope): PendingCateg
   if (rules.length === 0) {
     return [];
   }
-  useBookFormulaPreferences(db);
   return found.flatMap((row) => {
     const entry = draftFrom(db, row.transaction_id, row.account_id);
-    const original = toRuleTransaction(db, entry, {
-      id: row.transaction_id,
-      reconciled: row.reconciled === 1,
-      counterpartyAccount: keptCounterparty(db, row.account_id, entry.importedId),
-    });
-    const after = fromRuleTransaction(db, entry, runRulesOn(db, original, rules), original);
+    const context = contextOf(db, row.transaction_id, entry, row.reconciled === 1);
+    const after = runRules(db, entry, context, { rules });
     return after === null ||
       after.category === null ||
       after.splits !== null ||

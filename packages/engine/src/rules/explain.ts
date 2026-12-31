@@ -8,13 +8,10 @@ import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { draftFrom, getTransaction } from "../ledger/transactions.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
-import { keptCounterparty, registerTransactions, rowMatches } from "./query.ts";
-import { rankRules } from "./rule.ts";
-import type { Rule } from "./rule.ts";
+import { registerTransactions, rowMatches } from "./query.ts";
 import type { EntryTransaction, RuleTransaction, RuleValue } from "./value.ts";
-import { runRulesOn } from "./run.ts";
-import { loadRules, entityOf } from "./store.ts";
-import { toRuleTransaction, useBookFormulaPreferences } from "./transaction.ts";
+import { contextOf, runRules } from "./run.ts";
+import { rankedRules, entityOf } from "./store.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 import { nameOf } from "../ledger/account-row.ts";
@@ -169,38 +166,31 @@ export const transactionRules = (
   }
   const { accountId, postingId } = side.match;
   const current = draftFrom(db, input.id, accountId);
-  const loaded = loadRules(db);
-  const entities = new Map(loaded.map(({ entity, rule }) => [rule, entity]));
-  const ranked = rankRules(loaded.map(({ rule }) => rule));
+  const ranked = rankedRules(db);
+  const entities = new Map(ranked.map(({ rule, entity }) => [rule, entity]));
   const origin =
     current.importedId === null && current.importedPayee === null ? "entered" : "imported";
-  useBookFormulaPreferences(db);
   const fields = fieldsOf(db);
   const applied: TransactionRules["applied"][number][] = [];
-  runRulesOn(
-    db,
-    toRuleTransaction(db, arrival(db, current, origin), {
-      id: input.id,
-      reconciled: transaction.postings.find((each) => each.id === postingId)?.reconciled ?? false,
-      counterpartyAccount: keptCounterparty(db, accountId, current.importedId),
-    }),
-    ranked,
-    (rule: Rule, before, after) => {
+  const reconciled =
+    transaction.postings.find((each) => each.id === postingId)?.reconciled ?? false;
+  runRules(db, arrival(db, current, origin), contextOf(db, input.id, current, reconciled), {
+    rules: ranked.map(({ rule }) => rule),
+    onRan: (rule, before, after) => {
       const changes = changesOf(fields, before, after, current);
       if (changes.length > 0) {
         applied.push({ rule: entityOf(defined(entities.get(rule))), changes });
       }
     },
-  );
+  });
 
   return {
     origin,
     applied,
-    matching: ranked
-      .filter(
-        (rule) =>
-          rule.conditions.length > 0 && rowMatches(side.rows, rule.conditions, rule.conditionsOp),
-      )
-      .map((rule) => entityOf(defined(entities.get(rule)))),
+    matching: ranked.flatMap(({ rule, entity }) =>
+      rule.conditions.length > 0 && rowMatches(side.rows, rule.conditions, rule.conditionsOp)
+        ? [entityOf(entity)]
+        : [],
+    ),
   };
 };

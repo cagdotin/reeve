@@ -14,7 +14,8 @@ import { invalid, newId, notFound } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { assert, RuleError } from "./rule-error.ts";
-import { Rule } from "./rule.ts";
+import { rankRules, Rule } from "./rule.ts";
+import { defined } from "../defined.ts";
 import type { ActionData, ConditionData, Stage } from "./rule.ts";
 import type { ConditionOptions } from "./condition.ts";
 import { idsIn, ruleValueOf } from "./value.ts";
@@ -220,6 +221,11 @@ export const loadRules = (db: Db): LoadedRule[] =>
     .orderBy(asc(t.rules.createdAt), sql`rowid`)
     .all()
     .flatMap((row) => loadRule(row) ?? []);
+
+export const rankedRules = (db: Db): LoadedRule[] => {
+  const loaded = new Map(loadRules(db).map((each) => [each.rule, each]));
+  return rankRules(loaded.keys()).map((rule) => defined(loaded.get(rule)));
+};
 
 export const getRuleRow = (db: Db, id: string): RuleRow =>
   db.select().from(t.rules).where(eq(t.rules.id, id)).get() ?? notFound("rule", id);

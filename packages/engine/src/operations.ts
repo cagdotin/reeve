@@ -17,7 +17,6 @@ import {
   moveBudgetCategoryReceipts,
   movePayeeReceipts,
   moveTransactionReceipts,
-  receiptAppliedTransactions,
   restoreLegacyPhotos,
 } from "./receipts/compatibility.ts";
 import { reportHandlers } from "./reports/handlers.ts";
@@ -216,9 +215,6 @@ export const handlers = {
   ...templateHandlers,
   ...receiptHandlers,
   ...bankHandlers,
-  create_rule: (book, input) => ruleHandlers.create_rule(book, input, receiptAppliedTransactions),
-  update_rule: (book, input) => ruleHandlers.update_rule(book, input, receiptAppliedTransactions),
-  preview_rule: (book, input) => ruleHandlers.preview_rule(book, input, receiptAppliedTransactions),
 } satisfies { readonly [K in OperationName]: Handler<K> };
 
 type AnyOperationError = OperationError<OperationName>;

@@ -10,8 +10,8 @@ import { daysBetween, ruleDisagrees } from "../ledger/payee-insights.ts";
 import type { Condition } from "./condition.ts";
 import { currentDay, subDays } from "./dates.ts";
 import { registerTransactions, rowMatches } from "./query.ts";
-import { rankRules } from "./rule.ts";
-import { categorySetBy, loadRules, namedValues, entityOf } from "./store.ts";
+import type { Rule } from "./rule.ts";
+import { categorySetBy, rankedRules, namedValues, entityOf } from "./store.ts";
 import type { StoredAction, StoredCondition, StoredRule } from "./types.ts";
 import { idsIn, isList, ruleValueOf } from "./value.ts";
 import type { RuleTransaction, RuleValue } from "./value.ts";
@@ -311,8 +311,6 @@ const suggestionsFrom = (
     );
 };
 
-type Ranked = ReturnType<typeof rankRules>[number];
-
 const noMonths = () => Array.from({ length: TREND_MONTHS }, () => 0);
 
 const scopeRows = (db: Db, ids: readonly string[]): RuleTransaction[] => {
@@ -378,10 +376,8 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
       .all()
       .map(({ rule, ...schedule }) => [rule, schedule]),
   );
-  const loaded = loadRules(db);
-  const storedOf = new Map(loaded.map(({ entity, rule }) => [rule, entity]));
-  const ranked = rankRules(loaded.map(({ rule }) => rule));
-  const entities = ranked.map((rule) => defined(storedOf.get(rule)));
+  const ranked = rankedRules(db);
+  const entities = ranked.map(({ entity }) => entity);
   const duplicates = duplicatedRules(entities);
   const conflicts = conflictingRules(entities);
   const lookup = staleLookup(db);
@@ -390,7 +386,7 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
   const activeMonths = noMonths();
   let active = 0;
   let activeBefore = 0;
-  const canAct = (rule: Ranked) => {
+  const canAct = (rule: Rule) => {
     const limits = accountLimits(rule);
     return (
       !scoped ||
@@ -399,7 +395,7 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
     );
   };
 
-  const poolOf = (rule: Ranked, conditions: readonly Condition[]): readonly Entry[] => {
+  const poolOf = (rule: Rule, conditions: readonly Condition[]): readonly Entry[] => {
     if (conditions.length === 0) {
       return [];
     }
@@ -407,7 +403,7 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
     return candidates?.map((order) => defined(entries[order])) ?? entries;
   };
 
-  const matchesOf = (rule: Ranked) => {
+  const matchesOf = (rule: Rule) => {
     const conditions = cheapestFirst(rule.conditions);
     const dayOf = new Map<string, string>();
     let recent = false;
@@ -444,11 +440,10 @@ export const ruleActivity = (book: Book, input: BookInput<"rule_activity">): Rul
     }
   };
 
-  const rules = ranked.flatMap((rule, position) => {
+  const rules = ranked.flatMap(({ rule, entity }, position) => {
     if (!canAct(rule)) {
       return [];
     }
-    const entity = defined(storedOf.get(rule));
     const setsCategory = entity.actions.some(
       (action) => action.op === "set" && action.field === "category",
     );

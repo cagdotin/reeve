@@ -1,11 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 import { Action } from "../src/rules/action.ts";
 import { Condition, parseDateString } from "../src/rules/condition.ts";
-import { iterateIds, rankRules, Rule } from "../src/rules/rule.ts";
+import { namesId, rankRules, Rule } from "../src/rules/rule.ts";
 import type { ActionData, ConditionData } from "../src/rules/rule.ts";
 
 const expectOrder = (rules: Rule[], ids: string[]) => {
-  expect(rules.map((r) => r.getId())).toEqual(ids);
+  expect(rules.map((r) => r.id)).toEqual(ids);
 };
 
 const testsNotesTemplate =
@@ -941,7 +941,7 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
       expectOrder(rankRules(rules), ["id1", "id4", "id5", "id2", "id3"]);
     });
 
-    test("iterateIds finds all the ids", () => {
+    test("namesId finds the rules that name an id", () => {
       const rules = [
         noteRule(
           "first",
@@ -964,11 +964,14 @@ describe("Ported from Actual's loot-core/src/server/rules/index.test.ts (RuleInd
           { op: "lt", field: "amount", value: 10 },
         ]),
       ];
-      const foundRules: (string | undefined)[] = [];
-      iterateIds(rules, "payee", (found) => {
-        foundRules.push(found.getId());
-      });
-      expect(foundRules).toEqual(["first", "second", "second", "third"]);
+      const naming = (id: string) =>
+        rules.flatMap((rule) => (namesId(rule, "payee", id) ? [rule.id] : []));
+      expect(["id1", "id2", "id3", "id5"].map(naming)).toEqual([
+        ["first"],
+        ["second"],
+        ["second", "third"],
+        [],
+      ]);
     });
   });
 });

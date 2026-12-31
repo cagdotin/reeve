@@ -109,7 +109,6 @@ export class Action {
   readonly field: string | null;
   readonly op: ActionOp;
   readonly options: ActionOptions | null | undefined;
-  readonly rawValue: RuleValue;
   readonly type: FieldType | null;
   readonly value: RuleValue;
   private readonly template: Template | undefined;
@@ -124,7 +123,6 @@ export class Action {
     this.op = op;
     this.field = target.field;
     this.type = target.type;
-    this.rawValue = value;
     this.value = value;
     this.options = options;
   }
@@ -243,12 +241,5 @@ export class Action {
     } catch (error) {
       errors.push(`Error executing formula for "${field}": ${errorMessage(error)}`);
     }
-  }
-
-  serialize() {
-    const data = { op: this.op, field: this.field, value: this.value, type: this.type };
-    return this.options === null || this.options === undefined
-      ? data
-      : { ...data, options: this.options };
   }
 }
