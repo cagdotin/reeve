@@ -17,11 +17,7 @@
     "noImplicitOverride": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "jsx": "react-jsx",
     "types": ["node"],
-    "paths": {
-      "@/*": ["./apps/web/src/*"]
-    },
     "plugins": [
       {
         "name": "@effect/language-service",
@@ -110,9 +106,7 @@
     "apps/landing/src",
     "apps/landing/vite.config.ts",
     "apps/web",
-    "apps/web-next",
     "packages/ui",
-    "packages/ui-next",
     "tools/oxlint/.canary"
   ],
   "include": [

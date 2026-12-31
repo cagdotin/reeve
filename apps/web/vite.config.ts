@@ -1,34 +1,38 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Vite loads this config synchronously in Node before any app code runs, so it resolves paths and reads server.json with Node directly.
+// @effect-diagnostics nodeBuiltinImport:off -- Vite loads this config synchronously in Node before any app code runs, so it reads server.json with Node directly.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, URL } from "node:url";
-import mdx from "@mdx-js/rollup";
 import tailwindcss from "@tailwindcss/vite";
-import { tanstackRouter } from "@tanstack/router-plugin/vite";
-import react from "@vitejs/plugin-react";
-import remarkGfm from "remark-gfm";
+import { Option, Schema } from "effect";
+import { markdown } from "effect/ui/html/MarkdownVite";
 import { defineConfig } from "vite";
 import type { Plugin, ProxyOptions } from "vite";
+import { BrandBlocks } from "./src/docs/brand/vocabulary.ts";
+
+const DEFAULT_SERVER = "http://127.0.0.1:4620";
+
+const decodeServer = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ url: Schema.String })),
+);
 
 const home =
   process.env.REEVE_HOME ??
   path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "reeve");
 
+const announced = () => {
+  try {
+    return decodeServer(readFileSync(path.join(home, "server.json"), "utf-8"));
+  } catch {
+    return Option.none();
+  }
+};
+
 const target = () => {
   const port = process.env.REEVE_API_PORT;
 
-  if (port !== undefined) {
-    return `http://127.0.0.1:${port}`;
-  }
-
-  try {
-    // SAFETY: server.json is written by the Reeve server with a string url, and a missing or unreadable file falls to the catch below.
-    return (JSON.parse(readFileSync(path.join(home, "server.json"), "utf-8")) as { url: string })
-      .url;
-  } catch {
-    return "http://127.0.0.1:4620";
-  }
+  return port === undefined
+    ? Option.match(announced(), { onNone: () => DEFAULT_SERVER, onSome: ({ url }) => url })
+    : `http://127.0.0.1:${port}`;
 };
 
 const proxy: ProxyOptions = {
@@ -50,44 +54,49 @@ const proxy: ProxyOptions = {
   },
 };
 
-const docsMdx = (): Plugin => {
-  // SAFETY: @mdx-js/rollup returns a Rollup plugin, and Vite runs Rollup plugin hooks unchanged.
-  const plugin = mdx({
-    include: /\.mdx$/u,
-    mdExtensions: [],
-    remarkPlugins: [remarkGfm],
-  }) as Plugin;
+const DOC_TITLE = "?doc-title";
 
-  // SAFETY: @mdx-js/rollup defines transform as a plain function of the code and the module id.
-  const compile = plugin.transform as (code: string, id: string) => unknown;
+const docTitles = (): Plugin => ({
+  name: "reeve-doc-titles",
+  enforce: "pre",
+  load(id) {
+    if (!id.endsWith(DOC_TITLE)) {
+      return null;
+    }
 
-  return {
-    ...plugin,
-    enforce: "pre",
-    transform(code, id) {
-      // SAFETY: Vite passes whatever the MDX transform returns straight to Rollup, so its result type does not matter here.
-      return id.includes("?raw") ? undefined : (compile.call(this, code, id) as undefined);
-    },
-  };
-};
+    const file = id.slice(0, -DOC_TITLE.length);
+    const title = /^#\s+(?<title>.+)$/mu.exec(readFileSync(file, "utf-8"))?.groups?.title;
+
+    return `export default ${JSON.stringify(title?.replaceAll(/[`*_]/gu, "") ?? path.basename(file))};`;
+  },
+});
+
+const DOCUMENT = "?doc";
+
+const compiler = markdown({ islands: BrandBlocks });
+
+const documents = (): Plugin => ({
+  name: "reeve-documents",
+  enforce: "pre",
+  load(id) {
+    if (!id.endsWith(DOCUMENT)) {
+      return null;
+    }
+
+    const file = id.slice(0, -DOCUMENT.length);
+
+    this.addWatchFile(file);
+
+    return compiler.transform(readFileSync(file, "utf-8"), file);
+  },
+});
 
 export default defineConfig({
-  plugins: [
-    docsMdx(),
-    tanstackRouter({ target: "react", autoCodeSplitting: true }),
-    react({ include: /\.(?:mdx|[jt]sx?)$/u }),
-    tailwindcss(),
-  ],
-  resolve: {
-    alias: { "@": fileURLToPath(new URL("src", import.meta.url)) },
-    dedupe: ["react"],
-  },
+  plugins: [docTitles(), documents(), tailwindcss()],
+  build: { target: "es2024" },
   server: {
     port: 5620,
     strictPort: true,
-    proxy: {
-      "/api": proxy,
-      "/mcp": proxy,
-    },
+    proxy: { "/api": proxy, "/mcp": proxy },
   },
 });

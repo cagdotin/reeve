@@ -33,7 +33,7 @@ Vitest run already gets a scratch `REEVE_HOME`.
   home and those ports: to look at a change, start a server on a scratch home and port instead
   (`REEVE_HOME=<tmp> REEVE_PORT=<port> pnpm --filter @reeve/server dev`, then
   `REEVE_API_PORT=<port> npx vite --port <web-port> --strictPort` in `apps/web`).
-- `pnpm check`: format check, lint, React Doctor, typecheck (tsc, then Effect's diagnostics through
+- `pnpm check`: format check, lint, typecheck (tsc, then Effect's diagnostics through
   `@effect/tsgo`), `pnpm check:rules`, tests, and the property suite when the engine or the
   contract changed (together `pnpm check:push`, the pre-push hook),
   end-to-end tests, then `pnpm check:desktop`, which builds the web app and `apps/desktop`, fails

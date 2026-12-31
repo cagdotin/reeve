@@ -1,6 +1,6 @@
-import { Button, ButtonLink } from "@reeve/ui-next/button";
-import { cn } from "@reeve/ui-next/cn";
-import { Icon } from "@reeve/ui-next/icon";
+import { Button, ButtonLink } from "@reeve/ui/button";
+import { cn } from "@reeve/ui/cn";
+import { Icon } from "@reeve/ui/icon";
 import { Effect, Option, Schema } from "effect";
 import { Component, Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -163,7 +163,7 @@ const Entry = FaqDefinition.fragment(
                   ),
               ),
             CopyButton(h, {
-              key: "gutter",
+              key: `gutter-${item.question}`,
               props: {
                 look: "gutter",
                 label: `Copy link to “${item.question}”`,
@@ -186,7 +186,7 @@ const Entry = FaqDefinition.fragment(
                   .children(Highlighted(h, item.answer, query, MARK)),
                 h.div.class("mt-3").children(
                   CopyButton(h, {
-                    key: "inline",
+                    key: `inline-${item.question}`,
                     props: { look: "inline", label: "Copy link", copied: "Link copied", source },
                   }),
                 ),

@@ -77,7 +77,7 @@ only answers on this computer and asks for no credentials.
 ## Develop
 
 ```sh
-pnpm check              # format, lint, react-doctor, typecheck, unit + e2e tests, desktop bundle check
+pnpm check              # format, lint, typecheck, unit + e2e tests, desktop bundle check
 pnpm catalog:generate   # after changing an operation in packages/contract/src/catalog/
 pnpm db:generate        # after changing the Drizzle schema
 ```

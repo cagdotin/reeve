@@ -10,6 +10,6 @@ you are about to do. Beside the rules:
 - [specs/](specs/purchases-freeze.md): Purchases' freeze, its history and its future needs, and the
   [bank line provenance](specs/bank-line-provenance.md) plan (`explain_transaction` and
   `rebuild_transactions`, REE-126 and REE-127).
-- [brand/](brand/README.mdx): logos, icons, brand colors and type.
+- [brand/](brand/README.md): logos, icons, brand colors and type.
 
 Each doc says what holds now. When the code changes, the doc changes in the same commit.

@@ -138,6 +138,10 @@ for (const theme of ["light", "dark"] as const) {
       .locator('[data-slot="scroll-area-viewport"]')
       .filter({ has: page.getByRole("main") });
 
+    await expectEventually(
+      () => viewport.evaluate((node) => node.scrollWidth - node.clientWidth >= 150),
+      true,
+    );
     await viewport.evaluate((node) => {
       node.scrollLeft = 150;
     });

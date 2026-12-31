@@ -15,8 +15,8 @@ export const env = {
 
 export const include = [
   "packages/*/test/**/*.test.ts",
-  "packages/ui-next/src/charts/**/*.test.ts",
-  "apps/*/src/**/*.test.{ts,tsx}",
+  "packages/ui/src/charts/**/*.test.ts",
+  "apps/*/src/**/*.test.ts",
 ];
 
 const ENGINE = "packages/engine/test/**/*.test.ts";

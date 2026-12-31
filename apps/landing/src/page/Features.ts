@@ -1,4 +1,4 @@
-import { Icon } from "@reeve/ui-next/icon";
+import { Icon } from "@reeve/ui/icon";
 import type { Html } from "effect/ui/html";
 import { ArrowRight } from "lucide";
 import { TILES } from "#demos/tiles";

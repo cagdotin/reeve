@@ -1,6 +1,6 @@
-import { Button, buttonClass } from "@reeve/ui-next/button";
-import { cn } from "@reeve/ui-next/cn";
-import { Icon } from "@reeve/ui-next/icon";
+import { Button, buttonClass } from "@reeve/ui/button";
+import { cn } from "@reeve/ui/cn";
+import { Icon } from "@reeve/ui/icon";
 import { ArrowUp, Paperclip, Square, X } from "lucide";
 import { liveReply, MOST_FILES, openProject } from "#steward/desk";
 import type { Desk } from "#steward/desk";

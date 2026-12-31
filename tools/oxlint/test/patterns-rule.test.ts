@@ -190,7 +190,7 @@ describe("rat-stack pattern rules", () => {
   );
 
   lintTest("requires stable Effect UI row keys and typed event dispatch", (fixture) => {
-    for (const views of ["apps/web-next/src/payees/components", "packages/ui-next/src"]) {
+    for (const views of ["apps/web/src/payees/components", "packages/ui/src"]) {
       fixture(
         views,
         "rows.map((row, position) => h.li.key(position).children(row.label));",
@@ -203,7 +203,7 @@ describe("rat-stack pattern rules", () => {
       ).passes();
     }
 
-    fixture("apps/web/src/components", "rows.map((row) => h.li(row.label));").passes();
+    fixture("packages/server/src", "rows.map((row) => h.li(row.label));").passes();
   });
 
   lintTest(

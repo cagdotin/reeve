@@ -1,4 +1,4 @@
-import { Icon } from "@reeve/ui-next/icon";
+import { Icon } from "@reeve/ui/icon";
 import { Effect, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

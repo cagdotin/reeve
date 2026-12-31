@@ -1,5 +1,5 @@
-import { Button } from "@reeve/ui-next/button";
-import { Icon } from "@reeve/ui-next/icon";
+import { Button } from "@reeve/ui/button";
+import { Icon } from "@reeve/ui/icon";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

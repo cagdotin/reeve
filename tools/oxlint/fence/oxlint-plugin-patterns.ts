@@ -1527,10 +1527,10 @@ const noSleepInLoop = defineRule({
     };
   },
   meta: {
-    docs: { description: "Sleeping retry loops belong in lifecycle machines." },
+    docs: { description: "Sleeping retry loops belong in a Schedule." },
     messages: {
       machine:
-        "This loop yields Effect.sleep. A hand-rolled retry or polling loop hides its states, cancellation, and resumption. Fix: move the loop into an XState lifecycle machine with declared `createEffectLogic` actors.",
+        "This loop yields Effect.sleep. A hand-rolled retry or polling loop hides its states, cancellation, and resumption. Fix: repeat or retry the work with a `Schedule`: `Effect.repeat(work, schedule)` or `Effect.retry(work, schedule)`.",
     },
     type: "problem",
   },
@@ -1630,7 +1630,7 @@ const unkeyedHtmlRow = (node: ESTree.Expression): boolean => {
 };
 
 const isEffectUiView = (filename: string) =>
-  /^(?:apps\/web-next|apps\/landing|packages\/ui-next)\/src\//u.test(filename);
+  /^(?:apps\/web|apps\/landing|packages\/ui)\/src\//u.test(filename);
 
 const effectUiViewBoundaries = defineRule({
   create(context) {

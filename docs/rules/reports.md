@@ -15,7 +15,7 @@ buttons go back.
   keeps the dashboard it showed. An unknown id shows the default under an info alert.
 - Home, `h` and the Dashboards tab carry the last dashboard shown in the address. The Reports tab,
   `r` and the launcher's Reports entry return to the last report address, filters included. Tabs
-  that return this way say `resumes` in `lib/nav.ts`; `lib/home-session.ts` remembers the place
+  that return this way say `resumes` in `shell/nav.ts`; `shell/trail.ts` remembers the place
   per window and book, in memory, so a launch or reload starts on the default dashboard. It never
   becomes a persisted preference.
 - A report page goes through `ReportShell`, which is `Page` with the report's controls and the
@@ -30,8 +30,8 @@ buttons go back.
   to that dashboard, and custom-report links still open. A direct link opens its report with
   nothing to go back to.
 
-Enforced by: `apps/web/src/lib/page-routes.test.ts` (`ReportShell` or `ReportSelector` on every
-page under Reports), `apps/web/src/lib/nav.test.ts`, `packages/e2e/test/home-navigation.e2e.ts`,
+Enforced by: `apps/web/src/shell/pages.test.ts` (`ReportShell` or `ReportSelector` on every
+page under Reports), `apps/web/src/shell/shell.test.ts`, `packages/e2e/test/home-navigation.e2e.ts`,
 `packages/e2e/test/dashboards.e2e.ts`
 
 ## A dashboard places saved reports, it does not copy them
@@ -72,8 +72,8 @@ shown). Back, Forward and a reload show exactly what that entry showed, and noth
 the book. The address already names the report (`report=`, or `id=` on the custom report) and the
 type (the path), so `explore` holds only settings and has no version number.
 
-- Build a report page on `useReportState` and `useSavedReport`
-  (`components/reports/report-state.ts`); a new report page needs nothing more.
+- Build a report page with `reportPage` (`reports/report-page.ts`) and `ReportShell`; a new report page needs
+  nothing more.
 - A control change replaces the history entry, so Back leaves the report rather than undoing a
   filter. Opening a report from a widget, the selector or the tabs pushes.
 - `explore` must be an object; anything else is dropped, and the operations reject settings they
@@ -89,7 +89,7 @@ Enforced by: `packages/e2e/test/exploration-history.e2e.ts`
 
 ## Scroll follows history
 
-`useScrollMemory` (`lib/scroll-memory.ts`) records the scroller's position per history entry, in
+`RememberScroll` (`shell/services/RememberScroll.ts`) records the scroller's position per history entry, in
 memory for the window. Back, Forward and Go restore it once the router renders, retrying each
 frame for up to 4 s while queries fill the page, and stop as soon as the person scrolls. A push or
 replace to a new place starts at the top. Another dashboard is a new place; the account pages stay
@@ -101,11 +101,11 @@ Enforced by: `packages/e2e/test/exploration-history.e2e.ts`
 
 A drill-down is an engine operation beside its report, built from the report's own line query, so
 its list always reconciles to the figure. Each row carries `counted` (what it adds to the figure)
-and `total` is their sum; the browser renders it with `FigureRecordsPane`
-(`components/figure-records.tsx`) in the frame's pane, never the register.
+and `total` is their sum; the browser renders it with `FigureRecordsList`
+(`figures/components/figure-records.ts`) in the frame's pane, never the register.
 
 - A report without such an operation shows no record action. To add one, write its records
-  operation returning `FigureRecords` and a button on the figure that opens `FigureRecordsPane`.
+  operation returning `FigureRecords` and a button on the figure that opens them in the pane.
 - `spending_transactions`: one category's figure in one month under the report's filters. A split
   counts only its lines in the category; a transfer from a budget account to an off-budget one
   counts when it names the category; off-budget activity and opening balances do not count. On
@@ -179,7 +179,7 @@ or Schedules needs a product decision first.
 - `update_widget` changes a page widget's title, presentation and fixed scope and refuses layout;
   `update_widgets` refuses page widgets; `remove_widget` removes one. Deleting the saved report
   removes it with the other placements, and the usage list names the page.
-- Its widgets follow the page's account scope through `WidgetHostContext`. Whether the stack is
+- Its widgets follow the page's account scope. Whether the stack is
   expanded is per device, never book data.
 - The web app does not render this stack yet; Transactions and Payees show records only. Keep
   balance, clearing and reconciliation facts there as operational content, not widgets.

@@ -1,6 +1,20 @@
 {
   "extends": "../../tsconfig.json",
-  "compilerOptions": { "plugins": [] },
-  "include": ["src"],
+  "compilerOptions": {
+    "types": [],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedExperimentalApis": ["effect/ui"],
+        "allowedUnstableApis": [
+          "@effect/platform-node/NodeServices",
+          "@effect/vitest",
+          "effect/FileSystem",
+          "effect/Path"
+        ]
+      }
+    ]
+  },
+  "include": ["src", "test"],
   "exclude": []
 }

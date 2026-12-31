@@ -1,23 +1,22 @@
 # Shell
 
 The web app's frame and pages: the sidebar, the bars across the window's top and foot, the one
-registry of pages, the `Page` component every route renders, the phone layout, Settings and Docs,
+registry of pages, the `Page` component every page renders, the phone layout, Settings and Docs,
 the launcher and the pickers. All of it lives in `apps/web/src`.
 
 ## One app, one set of routes; the phone layout is below `md`
 
-The phone layout is the same app below Tailwind's `md` (768px). `useIsMobile()` from
-`@reeve/ui/hooks/use-media-query` is true below it, as `max-md:` classes are.
+The phone layout is the same app below Tailwind's `md` (768px). The `Screen` provider's `phone` (`shell/components/Screen.ts`) is true below it, as `max-md:` classes are.
 
 - Reflow with `max-md:` classes when a layout only rearranges.
-- Switch a whole component on `useIsMobile()` when the phone wants something else, and put the
-  phone component in `components/mobile/`.
+- Switch a whole component on `reads.screen.phone` when the phone wants something else, as `BudgetMonths` does
+  with `PhoneBudget`.
 - Never add a route for the phone.
 - Never change the layout at `md` and above for phone work.
 - Check a screen at 390x844 and at desktop width, in light and dark.
 
 No page scrolls sideways at 390px. A table that cannot fold scrolls sideways inside a component
-through `ScrollArea`, never in a route.
+through `ScrollArea`, never in a page's own file.
 
 Dragging categories in the budget grid is desktop only; a phone does everything else through the
 same row card.
@@ -25,16 +24,15 @@ same row card.
 Departure from Actual: Actual ships a separate mobile UI with its own routes. reeve keeps one set
 of routes so a page cannot exist on one width and not the other.
 
-Enforced by: `apps/web/src/lib/page-routes.test.ts` (only `accounts.$account.tsx`,
-`budget.index.tsx` and `docs.$.tsx` call `useIsMobile(`), `packages/e2e/test/findability.e2e.ts`
-("no page scrolls sideways on a phone"), `oxlint.config.ts` (`apps/web/src/routes/**` may not import
-`scroll-area`)
+Enforced by: `apps/web/src/shell/pages.test.ts` (which components read `Screen`: the register, Budget, Docs,
+the pane and the target editor), `packages/e2e/test/findability.e2e.ts`
+("no page scrolls sideways on a phone"), `oxlint.config.ts` (a `*Page.ts` may not import `scroll-area`)
 
 ## The frame: a sidebar beside a rounded inset, a bar on top, a bar at the foot
 
-`components/app-frame.tsx` draws the window.
+`shell/components/Frame.ts` draws the window.
 
-- **The sidebar** (`components/app-sidebar.tsx`) runs down the window's left. It holds the book's
+- **The sidebar** (`shell/components/Sidebar.ts`) runs down the window's left. It holds the book's
   menu, then the destinations from `nav.ts` that have no `sidebar` flag (Home, Budget, Accounts),
   then Steward as a disabled button with no route. Purchases shows only while `FEATURES.purchases`
   is on, and it is off (purchases is frozen). Settings opens from the book's menu.
@@ -49,31 +47,32 @@ Enforced by: `apps/web/src/lib/page-routes.test.ts` (only `accounts.$account.tsx
   part keeps to the sidebar's width), then the page's tabs or back arrow and title, then the page's
   `context`, and at its end the page's actions and, last, the account scope. Folding the sidebar
   moves neither the toggle nor the inset's top.
-- **The foot bar** (`components/app-footer.tsx`) holds Shortcuts and Docs as icons with tooltips
+- **The foot bar** (`shell/components/FootBar.ts`) holds Shortcuts and Docs as icons with tooltips
   naming them and their key, and the connection's state on the right, always shown on a computer.
 - **No breadcrumbs.** Addresses are flat, so a trail would repeat what the sidebar marks.
 - **Drag regions stand down while a popup is open**, because Electron hands a drag region the
-  clicks of whatever is drawn over it (`apps/web/src/index.css`).
+  clicks of whatever is drawn over it (`packages/ui/src/styles.css`).
 - **A phone has neither bar nor sidebar.** A bar of pages with search runs along its foot
-  (`components/mobile/page-bar.tsx`), the page's tabs stick to its top, the header's contents open
+  (`shell/components/PageBar.ts`), the page's tabs stick to its top, the header's contents open
   the page, and the connection shows only when lost.
 
 The `navigation` landmark "Pages" is the sidebar's on a computer and the foot bar's on a phone.
 
 Enforced by: `packages/e2e/test/apps.e2e.ts` (sidebar order and Steward, folding, top bar, drag
 regions, account dropdown, book menu), `packages/e2e/test/footer.e2e.ts`,
-`apps/web/src/lib/purchases.test.ts` (Purchases is in no navigation while frozen)
+`apps/web/src/shell/shell.test.ts` (Purchases is in no navigation while frozen)
 
-## `lib/nav.ts` is the one registry of pages
+## `shell/nav.ts` is the one registry of pages
 
-Every destination and tab is declared once in `apps/web/src/lib/nav.ts`. The sidebar, the phone's
+Every destination and tab is declared once in `apps/web/src/shell/nav.ts`. The sidebar, the phone's
 page bar, the foot bar, each page's tabs, the launcher and the findability test all read it.
 `leadOf` tells the frame whether a path shows its destination's tabs, a back arrow or nothing.
 
 - A new page goes into `nav.ts` first.
 - Never write a second list of pages in a component.
 
-Enforced by: `packages/e2e/test/findability.e2e.ts` (every page is reached by clicking from Home at
+Enforced by: `apps/web/src/shell/shell.test.ts` (every address in it is a page, every key leads to one place),
+`packages/e2e/test/findability.e2e.ts` (every page is reached by clicking from Home at
 both widths, and found by search). It only catches a page its own list names, so start at the
 registry.
 
@@ -86,53 +85,47 @@ their own names, which name domains.
 
 The register's filters live in its address, so another page can link to a filtered register.
 
-## Every route renders `Page`
+## Every page renders `Page`
 
-`components/page.tsx` gives the frame a page's `title`, `actions` and `context`, and renders the
+`shell/components/Page.ts` gives the frame a page's `title`, `actions` and `context`, and renders the
 one `<main>`. `ReportShell` is `Page` plus a report's controls.
 
 - **No title block.** A page opens on its data. The title is the page's only `h1`: shown beside
   the back arrow, for screen readers under tabs.
 - **`width` is `column` or `window`, nothing else.** `column` holds the max width, the gutters and
   `@container`, so cards query the page without a wrapper. `window` holds none: Budget, the
-  Accounts tabs (Transactions, Payees, Rules, Schedules), Settings and Docs fill the window. A
-  route adds no padding around its content.
+  Accounts tabs (Transactions, Payees, Rules, Schedules), Settings and Docs fill the window. A page adds no padding around its content.
 - **The gutter is `--page-gutter`**, set on the frame's page. Content of a `window` page that keeps
   to the gutter reads it.
-- **Wait on `data === undefined`, never on `isPending`**, so rows kept through a scope change or a
-  refresh never turn into a spinner. A page with two queries that matter passes
-  `{ data: first.data, error: first.error ?? second.error }`. `QueryBody` is the same wait for one
-  region under controls that stay.
+- **Wait through `QueryBody`.** It shows the spinner only before the first value, so rows kept through a scope
+  change or a refresh never turn into one. A page with two queries that matter gives it
+  `AsyncResult.all({ first, second })`, each named.
 - **A failure is a `PageAlert`**: "This could not be loaded" with no data, "This could not be
   refreshed" over kept rows.
-- **Actions show in every state.** An action that needs the data sets
-  `disabled={query.data === undefined}`; a menu that needs data to draw shows a disabled button of
+- **Actions show in every state.** An action that needs the data is disabled with `!isLoaded(result)`; a menu that needs data to draw shows a disabled button of
   the same look until then.
-- **State an action opens lives above `Page`** and reaches the content as props, since a render
-  function cannot hold hooks.
+- **State an action opens lives in the page's Model**, beside what its content reads.
 - Not a `className`, `phone`, `empty` or `toolbar` prop on `Page`: they would bring back per-page
-  overrides. Not route `staticData` or layout routes either: actions and titles are dynamic, and a
-  layout route cannot see a child's query.
+  overrides. Not a title or actions kept in `routes.ts` either: both depend on what the page has read.
 
-Enforced by: `apps/web/src/lib/page-routes.test.ts` (every page route goes through `Page` or
-`ReportShell`, none draws `main`), `oxlint.config.ts` (routes import neither `react-dom`, the
-spinner nor `scroll-area`), `packages/e2e/test/findability.e2e.ts` (exactly one `main`, same
+Enforced by: `apps/web/src/shell/pages.test.ts` (every page goes through `Page` or `ReportShell`, none draws
+`main`), `oxlint.config.ts` (a `*Page.ts` imports neither the spinner nor `scroll-area`), `packages/e2e/test/findability.e2e.ts` (exactly one `main`, same
 content width), `packages/e2e/test/page.e2e.ts`
 
 ## A page has one scroller
 
-Everything right of the sidebar scrolls as one, `AppFrame`'s `ScrollArea`, wherever the pointer is,
+Everything right of the sidebar scrolls as one, the frame's own scroller, wherever the pointer is,
 with no scroll bars. Never give a page a scroller of its own. Only overlays (dialogs, popups,
 sheets) scroll themselves, and a wide table or code block scrolls sideways through `ScrollArea`.
 
 What sticks uses `top-(--sticky-top)`, which clears a phone's tabs (0 elsewhere).
 
 Enforced by: `packages/e2e/test/findability.e2e.ts` (one scroller and no scroll bar on every page
-at both widths; the page scrolls under the header), `oxlint.config.ts` (no `scroll-area` in routes)
+at both widths; the page scrolls under the header), `oxlint.config.ts` (no `scroll-area` in a `*Page.ts`)
 
 ## Settings and Docs replace the sidebar with their own list
 
-Settings and Docs carry `sidebar: true` in `nav.ts`. While open, their list takes the sidebar's
+Settings and Docs carry `sidebar: true` in `shell/nav.ts`. While open, their list takes the sidebar's
 place: "Back to app" to the page they were opened from, a box that filters the list, and the items.
 The sidebar cannot fold there, so the toggle goes and Cmd+B does nothing.
 
@@ -151,17 +144,17 @@ sheet)
 
 ## The docs are built into the bundle
 
-`lib/docs.ts` loads `docs/**/*.md(x)` with Vite's `import.meta.glob`, so a new document appears by
-itself and a packaged app, which has no repo, still has them. Links between documents stay in the
+`docs/documents.ts` in the web app loads every file under `docs/` with Vite's `import.meta.glob`, and
+`vite.config.ts` compiles them at build time with Effect UI's Markdown plugin. So a new document appears by
+itself, no parser ships, and a packaged app, which has no repo, still has them. Links between documents stay in the
 app, web addresses open outside, and a link to a file outside `docs/` is plain text. Mermaid loads
 with the first diagram, so nothing else pays for its size.
 
-Enforced by: `apps/web/src/lib/doc-paths.test.ts`, `packages/e2e/test/docs.e2e.ts`
+Enforced by: `apps/web/src/docs/doc-paths.test.ts`, `packages/e2e/test/docs.e2e.ts`
 
 ## The launcher is search and commands
 
-`components/launcher.tsx` is devl's launcher, owned and adapted; `command-palette.tsx` only says
-what it holds. It opens from the top bar's search icon, the phone bar, `/` or Cmd+K, as a modal
+`launcher/components/Launcher.ts` draws it and `launcher/actions.ts` says what it holds. It opens from the top bar's search icon, the phone bar, `/` or Cmd+K, as a modal
 dialog.
 
 - The top level stays short: Recent, Go to, Browse and Actions. Accounts, Dashboards, Reports,
@@ -195,7 +188,7 @@ card, collapse all)
 A value picked from a list of names (a category, a payee, an account) uses the register's picker
 family:
 
-- `ChoicePicker` (`components/picker.tsx`) for one id.
-- `CategorySelect` (`components/category-select.tsx`) for a category; it is a `ChoicePicker`.
-- `ChoicesCombobox` (`components/choice-select.tsx`) for several, as chips.
-- A plain `ChoiceSelect` (`components/choice-select.tsx`) only for a short fixed list.
+- `ChoicePicker` (`@reeve/ui/picker`) for one id.
+- `CategorySelect` (`categories/components/CategorySelect.ts`) for a category; it is a `ChoicePicker`.
+- `ChoicesCombobox` (`@reeve/ui/choices-combobox`) for several, as chips.
+- A plain `ChoiceSelect` (`@reeve/ui/select`) only for a short fixed list.

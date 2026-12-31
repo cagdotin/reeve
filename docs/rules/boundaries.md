@@ -34,11 +34,9 @@ The browser bundle (`apps/web`, `apps/landing`, the desktop preload) never impor
 Drizzle or Node modules: it reads and writes through the server. It may import any entry of
 `@reeve/contract`, whose own lint keeps out Node and the engine, and Effect.
 
-Use Effect in the browser where it replaces hand-written code (state machines, retries, validating
-with the contract's schemas). It costs about 15 KB gzipped, 28 KB with Schema and Stream.
+The web app and the landing page are Effect UI, so React has no place in the repo: no dependency, no import and no `.tsx` file. A library that needs React, even as a peer, would bring it back.
 
-Enforced by: `oxlint.config.ts` (`apps/web/src/**`, `apps/landing/src/**` and
-`apps/desktop/src/preload.ts`)
+Enforced by: `oxlint.config.ts` (`apps/web/src/**`, `apps/landing/src/**` and `apps/desktop/src/preload.ts`), `scripts/check-rules.ts` ("React stays out")
 
 ## A book is one SQLite file, read through Drizzle
 
@@ -149,13 +147,9 @@ MCP at `/mcp` and the built web app, with OpenAPI at `/api/openapi.json`.
 The catalog already says each operation's method, path and the split of its input, so the web app
 never repeats them.
 
-- Call an operation in `apps/web` only through `run(name, input)` from `lib/api.ts`
-  (`createOperations` in `@reeve/contract/operations`, over the generated `routes.gen.ts`). It
-  takes the same flat input MCP and the CLI take. Never fetch a route by hand.
-- Key every query of a book by `["book", id, name, input]` (`bookKey`, `bookQuery`). A mutation in
-  a book invalidates `["book", id]` when it settles.
-- The change feed (`/api/events`) sends `{ book }` after each write and a `ping` every 25 s; the
-  sync provider invalidates that book's queries, and every query after a reconnect. So a change
+- Call an operation in `apps/web` only through `ReeveClient` (`api/services/ReeveClient.ts`), the client the contract's `Api` gives. A read is a `UiHttpApi.QueryService` in the slice's `queries/`, a write a `UiHttpApi.CommandService` in its `services/`, one operation to a file. Never fetch a route by hand, and never fetch in a component.
+- Tag every read of a book with `BookData` (`api/book-data.ts`). A write names `invalidates: refreshesBook`.
+- The change feed (`/api/events`) sends `{ book }` after each write and a `ping` every 25 s; `connection/` refreshes that book's queries, and every query after a reconnect. So a change
   from anywhere, undo from the CLI included, refreshes every view of that book and no other.
 
 ## The server has no authentication and listens on loopback only
@@ -234,7 +228,7 @@ ignored and write wrong data that looks right.
 
 Enforced by: `packages/engine/test/inputs.test.ts`, `packages/cli/test/inputs.test.ts`
 
-## Arithmetic runs in the engine, not in React
+## Arithmetic runs in the engine, not in the browser
 
 Every surface (web, CLI, MCP, agents) reaches the same operations, so arithmetic only the browser
 runs is arithmetic agents cannot use.

@@ -1,4 +1,4 @@
-import { cn } from "@reeve/ui-next/cn";
+import { cn } from "@reeve/ui/cn";
 import type { Html } from "effect/ui/html";
 import { Section, SplitHeading } from "#page/heading";
 

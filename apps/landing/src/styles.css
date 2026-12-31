@@ -1,12 +1,10 @@
-@import "tailwindcss";
-@import "@reeve/ui-next/styles.css";
+@import "@reeve/ui/styles.css";
 
 @source ".";
 @source not "../../../packages/ui/src";
-@source not "../../../packages/ui-next/src";
-@source "../../../packages/ui-next/src/button.ts";
-@source "../../../packages/ui-next/src/input.ts";
-@source "../../../packages/ui-next/src/scroll-area.ts";
+@source "../../../packages/ui/src/button.ts";
+@source "../../../packages/ui/src/input.ts";
+@source "../../../packages/ui/src/scroll-area.ts";
 
 @custom-variant waiting (&:where([data-shown="false"], [data-shown="false"] *));
 @custom-variant shown (&:where([data-shown="true"], [data-shown="true"] *));

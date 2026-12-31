@@ -1,4 +1,4 @@
-import { Icon } from "@reeve/ui-next/icon";
+import { Icon } from "@reeve/ui/icon";
 import { Folder, MessageSquare, Plus } from "lucide";
 import { chatsIn } from "#steward/desk";
 import type { Desk, Project } from "#steward/desk";

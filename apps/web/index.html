@@ -3,7 +3,6 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" />
     <title>reeve</title>
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
@@ -11,21 +10,29 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <script>
-      // Apply the theme before first paint to avoid a flash.
-      try {
-        const pref = localStorage.getItem("reeve:theme");
-        if (
-          pref === "dark" ||
-          (pref !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)
-        ) {
-          document.documentElement.classList.add("dark");
-        }
-      } catch {}
-    </script>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script src="/theme.js"></script>
   </head>
   <body>
+    <svg aria-hidden="true" class="absolute size-0">
+      <filter
+        id="segments-goo"
+        color-interpolation-filters="sRGB"
+        x="-20%"
+        y="-50%"
+        width="140%"
+        height="200%"
+      >
+        <feGaussianBlur in="SourceGraphic" result="blur" stdDeviation="4" />
+        <feColorMatrix
+          in="blur"
+          result="goo"
+          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8"
+        />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+    </svg>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -23,7 +23,7 @@ build while skipped.
 
 `purchases-frozen.test.ts` in the engine and CLI test folders verifies disabled operations, public
 schemas, HTTP/MCP/CLI discovery, old populated books, applied splits, reference maintenance, undo,
-and backup/restore with photos. `apps/web/src/lib/purchases.test.ts` and
+and backup/restore with photos. `apps/web/src/shell/shell.test.ts` and
 `packages/e2e/test/purchases-frozen.e2e.ts` verify hidden entry points and guarded direct links,
 including no purchase queries from the register on desktop or phone.
 

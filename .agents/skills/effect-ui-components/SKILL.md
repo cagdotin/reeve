@@ -1,20 +1,20 @@
 ---
 name: effect-ui-components
-description: Build, port or change UI in apps/web-next or packages/ui-next with Effect UI and the styled effect/ui/kit. Use for any page, pane, component, query, command, style or UI test of reeve's new web app, and for moving a React page to it.
+description: Build or change UI in apps/web or packages/ui with Effect UI and the styled effect/ui/kit. Use for any page, pane, component, query, command, style or UI test of the web app, the landing page or the kit.
 ---
 
 # Effect UI in reeve
 
-`apps/web-next` is the new web app and `packages/ui-next` its styled kit. There is no React, no store and no `async`. A component is a **Model**, **Messages**, an **update** that folds a Message into the next Model plus **Commands**, and a **view**. The plan is [docs/specs/effect-ui-migration.md](../../../docs/specs/effect-ui-migration.md). What a person sees is governed by [shell](../../../docs/rules/shell.md), [panes and alerts](../../../docs/rules/panes-and-alerts.md) and [look](../../../docs/rules/look.md).
+`apps/web` is the web app and `packages/ui` its styled kit. There is no store and no `async`. A component is a **Model**, **Messages**, an **update** that folds a Message into the next Model plus **Commands**, and a **view**. The plan is [docs/specs/effect-ui-migration.md](../../../docs/specs/effect-ui-migration.md). What a person sees is governed by [shell](../../../docs/rules/shell.md), [panes and alerts](../../../docs/rules/panes-and-alerts.md) and [look](../../../docs/rules/look.md).
 
-**Payees (`apps/web-next/src/payees/`) is the reference page.** Read it before writing one, and copy its shape.
+**Payees (`apps/web/src/payees/`) is the reference page.** Read it before writing one, and copy its shape.
 
 Framework guides: `node_modules/effect/ai-docs/src/90_ui/*/LLMS.md` (`01_basics`, then `03_headless`, `04_data`, `07_browser`, `08_routing`, `10_testing`, `11_kit`). Every export in `node_modules/effect/src/ui/**` has an example in its docs.
 
 ## 1. Where things go
 
 ```
-apps/web-next/src/
+apps/web/src/
   main.ts, App.ts, app-layer.ts   start, providers, and the layers every page shares
   routes.ts                       AppRoute: every address and its search parameters
   pages.ts                        which component draws each route, each loaded lazily
@@ -25,12 +25,12 @@ apps/web-next/src/
     services/                     one file per write, and browser services
     components/                   PascalCase, one component per file
     *.ts                          plain rules in kebab case, tests beside them
-packages/ui-next/src/             the styled kit, one file per control, plus styles.css
+packages/ui/src/             the styled kit, one file per control, plus styles.css
 ```
 
-- Import across slices with `#` (`#shell/components/Page`), within a slice by relative path, and the kit by file (`@reeve/ui-next/button`).
-- The app may import `effect`, `@reeve/contract` and `@reeve/ui-next`. It never imports `effect/ui/kit` or `lucide`: wrap the control in `packages/ui-next`, and add an icon to `packages/ui-next/src/icons.ts`.
-- `packages/ui-next` knows nothing of books, routes or the server.
+- Import across slices with `#` (`#shell/components/Page`), within a slice by relative path, and the kit by file (`@reeve/ui/button`).
+- The app may import `effect`, `@reeve/contract` and `@reeve/ui`. It never imports `effect/ui/kit` or `lucide`: wrap the control in `packages/ui`, and add an icon to `packages/ui/src/icons.ts`.
+- `packages/ui` knows nothing of books, routes or the server.
 - Domain rules come from `@reeve/contract/rules`. Money and dates are shown with `money`, `day` and `parseMoney` from `#books/format`. Never rewrite them.
 
 What already exists, so look before you build:
@@ -153,58 +153,55 @@ A write has no `staleTime` or `tags`, and `invalidates: refreshesBook`.
 **Kit pieces** come in two forms:
 
 - View functions take options and Messages: `Button`, `Checkbox`, `Switch`, `TextInput`, `TextArea`, `LabeledField`, `Dialog`, `AlertDialog`, `BottomSheet`, `Menu`, `Popover`, `Tooltip`, `HelpCard`, `RadioGroup`, `Segments`, `Badge`, `Empty`, `ScrollArea`.
-- Components keep their own open state and take `props` and `onEmit`: `ChoiceSelect` (a short list), `ChoicePicker` (a searchable list, answers a value or `null`), `Picker` (free text with suggestions), `ChoicesCombobox` (several, as chips), `DatePicker` (days as `yyyy-MM-dd`).
+- Components keep their own open state and take `props` and `onEmit`: `ChoiceSelect` (a short list), `ChoicePicker` (a searchable list, answers a value or `null`), `Picker` (free text with suggestions), `ChoicesCombobox` (several, as chips).
 
-A `Menu`, `Dialog`, `Checkbox` or `RadioGroup` needs a `key` that is unique in its parent. Several Menus under one key share their state.
+A `Menu`, `Dialog`, `Checkbox` or `RadioGroup` needs a `key` that is unique in the component that draws it. Elements between do not count, so a row's checkbox is `select-${row.id}`, never `select`. Two under one key share their state.
 
 **The browser.** Focus, measuring and scrolling are mounts (`Mount.makeStream`, kept in `services/`). A key handler that must call `preventDefault` uses `answerKeys` (`#shell/services/listen`), because a Stream runs after the browser has already acted.
 
 ## 6. Styling
 
-- Tailwind classes, carried over from the React component word for word. Tokens and fonts are `packages/ui/src/styles.css`; new CSS goes in `packages/ui-next/src/styles.css`, and only when a class cannot say it.
+- Style with Tailwind classes. The tokens, the fonts and all CSS of its own are in `packages/ui/src/styles.css`; add CSS there, and only when a class cannot say it.
 - Join conditional classes with `cn`. Write each class whole: Tailwind cannot see one built from pieces.
-- Style state through the kit's attributes. They differ from Base UI's in places, so check the kit module's docs: `data-popup-open`, `data-open`, `data-closed`, `data-highlighted`, `data-selected`, `data-pressed`, `data-starting-style`, `data-ending-style`.
-- Class lists that use `in-data-[slot=…]` need the same `data-slot` on the parent. Carry it over too.
+- Style state through the kit's attributes. Check the kit module's docs for which a part sets: `data-popup-open`, `data-open`, `data-closed`, `data-highlighted`, `data-selected`, `data-pressed`, `data-starting-style`, `data-ending-style`.
+- Class lists that use `in-data-[slot=…]` need the same `data-slot` on the parent.
 
 ## 7. Tests
 
 - **Plain rules** (`payee-changes.test.ts`): most logic. No view.
 - **Story** (`Pane.story.test.ts`): each transition of a component with real states.
 - **Scene** (`PayeeEditor.scene.test.ts`): the view, a person's clicks, and what was run or sent. Give providers with `scene.shared(OpenBook, book).shared(Pane, pane)`, settle a command with `.resolve` or `.fail`, acknowledge a message with `.sent`, and acknowledge a mount with `.expectMount`.
-- **Play** (`Connection.play.test.ts`, `packages/ui-next/test/controls.play.test.ts`): kit behaviour, real commands, time (`TestClock`). `#testing/refusing-server` is a server that refuses.
+- **Play** (`Connection.play.test.ts`, `packages/ui/test/controls.play.test.ts`): kit behaviour, real commands, time (`TestClock`). `#testing/refusing-server` is a server that refuses.
 - Find elements by role and name. Test files sit beside the code in the app, and in `test/` in the kit.
-- **The browser suite is the measure of parity:**
+- **The browser suite is the last word:**
 
 ```sh
-(cd apps/web-next && npx vite build)
-REEVE_E2E_WEB_DIR=$PWD/apps/web-next/dist pnpm test:e2e <files>
+pnpm test:e2e <files>
 ```
 
-A test changes only where it leans on React's own markup, never on what a person sees.
+It builds the app in development mode, so a repeated component key or an unsettled part fails there and not in
+production, where it only misbehaves. A test finds things as a person does, by role and name.
 
-## 8. Porting a React page
+## 8. A new page, in order
 
-1. Read the page in `apps/web/src`, everything it imports, its rules file and its browser tests. List every action, word, empty state, key, saved preference and search parameter.
-2. Check section 1's table and `packages/ui-next/src` for what exists.
-3. Add the reads and writes, one file each.
-4. Move the plain logic into tested functions. `apps/web/src/lib` is often already framework-free: carry over the function and its tests.
-5. Build the page with `Page` and `QueryBody`, then the pane with `definePane` and `PaneFrame`.
-6. Add the route in `pages.ts`.
-7. Keep every accessible name, role, `data-testid` and address.
-8. Run the browser tests that visit the page until they pass.
-9. Compare it with the React app from the same scratch book at 1440x900 and 390x844, light and dark, with its menus, pane and empty state open. Look at the pictures.
-10. `pnpm check:push`: no lint findings, type errors or Effect diagnostics, no comments and no suppressions.
+1. Read its rules file, and check section 1's table and `packages/ui/src` for what exists.
+2. Add the reads and writes, one file each, and the plain logic as tested functions.
+3. Build the page with `Page` and `QueryBody`, then the pane with `definePane` and `PaneFrame`.
+4. Add its address to `routes.ts`, its component to `pages.ts` and its place to `shell/nav.ts`.
+5. Give every control a role and a name, and write a browser test that uses them.
+6. Look at it at 1440x900 and 390x844, light and dark, with its menus, pane and empty state open.
+7. `pnpm check:affected`: no lint findings, type errors or Effect diagnostics, no comments and no suppressions.
 
 To look at it, use a scratch home and free ports, never 4620 or 5620:
 
 ```sh
 REEVE_HOME=$(mktemp -d) REEVE_PORT=<port> pnpm --filter @reeve/server dev
-REEVE_API_PORT=<port> npx vite --port <web-port> --strictPort   # in apps/web-next
+REEVE_API_PORT=<port> npx vite --port <web-port> --strictPort   # in apps/web
 ```
 
-Purchases (receipts, products, item spending) is ported like any other page and hidden behind `FEATURES.purchases`: its addresses are in `routes.ts` and its destination in `nav.ts`, and `pageAt` shows "not found" while the flag is off. Its browser tests need a build with the flag on.
+Purchases (receipts, products, item spending) is hidden behind `FEATURES.purchases`: its addresses are in `routes.ts` and its destination in `nav.ts`, and `pageAt` shows "not found" while the flag is off. Its browser tests need a build with the flag on.
 
-No library may need React, not even as a peer: `pnpm --filter @reeve/web-next why react` prints nothing, and the same for `@reeve/ui-next`.
+No library may need React, not even as a peer: `pnpm check:rules` fails on one.
 
 ## 9. Things that cost time
 

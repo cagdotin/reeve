@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict --severity error,warning"
   },
   "dependencies": {
-    "@reeve/ui-next": "workspace:*",
+    "@reeve/ui": "workspace:*",
     "effect": "4.2.2",
     "lucide": "1.61.0"
   },

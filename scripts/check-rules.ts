@@ -2,6 +2,8 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, FileSystem, Option, Path, Schema, Stream, pipe } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { mayHoldReact, reactIn } from "./react-stays-out.ts";
+
 class RuleCheckFailed extends Schema.TaggedError<RuleCheckFailed>()("RuleCheckFailed", {
   command: Schema.String,
   status: Schema.Finite,
@@ -41,15 +43,18 @@ const GENERATED_IN_SYNC = "generated files match their sources";
 const MIGRATIONS = "packages/engine/drizzle";
 
 const ACCOUNTS_TAB_DIALOGS = new Set([
-  "apps/web/src/components/payees/payee-dialogs.tsx",
-  "apps/web/src/components/payees/suggested-merges.tsx",
-  "apps/web/src/components/register/account-menu.tsx",
-  "apps/web/src/components/register/import-dialog.tsx",
-  "apps/web/src/components/rules/account-suggestions.tsx",
-  "apps/web/src/components/rules/rule-dialogs.tsx",
-  "apps/web/src/components/rules/rule-suggestions.tsx",
-  "apps/web/src/components/schedules/schedule-dialogs.tsx",
+  "apps/web/src/payees/components/DeleteDialog.ts",
+  "apps/web/src/payees/components/MergeDialog.ts",
+  "apps/web/src/payees/components/SuggestedMerges.ts",
+  "apps/web/src/register/components/ImportDialog.ts",
+  "apps/web/src/rules/components/AccountSuggestions.ts",
+  "apps/web/src/rules/components/DeleteRules.ts",
+  "apps/web/src/rules/components/rule-alerts.ts",
+  "apps/web/src/schedules/components/DeleteSchedule.ts",
+  "apps/web/src/schedules/components/found-dialog.ts",
 ]);
+
+const PAGE_ALERT = "apps/web/src/shell/components/PageAlert.ts";
 
 const isManifest = (file: string) => file.endsWith("/package.json");
 
@@ -195,7 +200,7 @@ const checks = Effect.gen(function* checks() {
     const files = yield* pipe(
       ["payees", "rules", "schedules", "register"],
       Effect.forEach((dir) =>
-        walk(`apps/web/src/components/${dir}`, (file) => file.endsWith(".tsx")),
+        walk(`apps/web/src/${dir}/components`, (file) => !file.endsWith(".test.ts")),
       ),
     );
 
@@ -203,29 +208,49 @@ const checks = Effect.gen(function* checks() {
       files.flat(),
       Effect.filter((file) =>
         read(file).pipe(
-          Effect.map((text) => /<Dialog\b/u.test(text) && !ACCOUNTS_TAB_DIALOGS.has(file)),
+          Effect.map(
+            (text) => /(?<!\w)(?:Bar)?Dialog\(h,/u.test(text) && !ACCOUNTS_TAB_DIALOGS.has(file),
+          ),
         ),
       ),
     );
 
     return dialogs.map(
       (file) =>
-        `${file} opens a Dialog: details and create/edit forms on the Accounts tabs go in SplitPanel; ` +
+        `${file} opens a Dialog: details and create/edit forms on the Accounts tabs go in the pane; ` +
         "only a confirmation, merge, import or suggestion list is a dialog (allowlist in scripts/check-rules.ts)",
     );
   });
 
   const onePageAlert = Effect.gen(function* onePageAlert() {
-    const files = yield* walk("apps/web/src", (file) => /\.tsx?$/u.test(file));
+    const files = yield* walk(
+      "apps/web/src",
+      (file) => file !== PAGE_ALERT && file.endsWith(".ts") && !file.endsWith(".test.ts"),
+    );
 
     const alerts = yield* pipe(
       files,
-      Effect.filter((file) => read(file).pipe(Effect.map((text) => text.includes('role="alert"')))),
+      Effect.filter((file) =>
+        read(file).pipe(Effect.map((text) => /\brole"?: "alert"|"role", "alert"/u.test(text))),
+      ),
     );
 
     return alerts.map(
-      (file) => `${file} sets role="alert": say it through PageAlert (components/page-alert.tsx)`,
+      (file) => `${file} sets role="alert": say it through PageAlert (${PAGE_ALERT})`,
     );
+  });
+
+  const reactStaysOut = Effect.gen(function* reactStaysOut() {
+    const listed = yield* git("ls-files", "--cached", "--others", "--exclude-standard");
+
+    const present = yield* pipe(listed.split("\n").filter(mayHoldReact), Effect.filter(exists));
+
+    const found = yield* pipe(
+      present,
+      Effect.forEach((file) => read(file).pipe(Effect.map((text) => reactIn({ file, text })))),
+    );
+
+    return found.flat();
   });
 
   const docLinksResolve = Effect.gen(function* docLinksResolve() {
@@ -306,6 +331,7 @@ const checks = Effect.gen(function* checks() {
     ["Effect is pinned to one version", effectPinnedExactly],
     ["Accounts tabs edit in the pane", accountsTabsEditInThePane],
     ["PageAlert is the page's only alert", onePageAlert],
+    ["React stays out", reactStaysOut],
     ["doc links resolve", docLinksResolve],
     ["no decision numbers", noDecisionNumbers],
     ["every rules file is in RULES.md", rulesIndexed],

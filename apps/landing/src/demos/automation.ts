@@ -1,5 +1,5 @@
-import { cn } from "@reeve/ui-next/cn";
-import { Icon } from "@reeve/ui-next/icon";
+import { cn } from "@reeve/ui/cn";
+import { Icon } from "@reeve/ui/icon";
 import type { Html } from "effect/ui/html";
 import { FileText, MessageSquare, Zap } from "lucide";
 import type { Frame, Script } from "#demos/script";

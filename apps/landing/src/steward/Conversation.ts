@@ -1,4 +1,4 @@
-import { Icon } from "@reeve/ui-next/icon";
+import { Icon } from "@reeve/ui/icon";
 import { Composer } from "#steward/Composer";
 import { isDone, openProject } from "#steward/desk";
 import type { Ask, Chat, Desk, Reply } from "#steward/desk";
@@ -65,6 +65,7 @@ const StewardLine = StewardDefinition.fragment((h, reply: Reply) => {
           shown === null ? Thinking(h) : Prose(h, text.slice(0, shown), !done),
           done
             ? ReplyActions(h, {
+                key: `actions-${id}`,
                 props: { text },
                 onEmit: { Retried: () => StewardMessage.ClickedRetry({ id }) },
               })

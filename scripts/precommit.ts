@@ -260,9 +260,7 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
     const isInstalled =
       (yield* fs.exists(installed)) && (yield* fs.readFileString(installed)) === manifests;
 
-    if (isInstalled) {
-      yield* pnpm(["--silent", "--filter", "@reeve/web", "run", "postinstall"]);
-    } else {
+    if (!isInstalled) {
       yield* fs.remove(installed, { force: true });
       yield* pnpm([
         "install",

@@ -8,12 +8,12 @@ the file in the same commit. Never add a file that only records a change: edit t
 
 A rule that a machine can check lives in the check, not here. Its error message says what to do:
 
-- `oxlint.config.ts`: import boundaries (package direction, the browser bundle, what a route may use)
+- `oxlint.config.ts`: import boundaries (package direction, the browser bundle, what a page may use)
   and the fence's lint rules ([fence rules](fence.md)).
 - `scripts/check-rules.ts` (`pnpm check:rules`): generated files, migrations, Effect's pin, dialogs
-  on the Accounts tabs, page alerts, doc links, this index.
+  on the Accounts tabs, page alerts, React staying out, doc links, this index.
 - The tests: the ledger's properties (`docs/testing.md`), every surface's input parsing, and the
-  web app's structure (`apps/web/src/lib/*.test.ts`, `packages/e2e/test/findability.e2e.ts`).
+  web app's structure (`apps/web/src/shell/*.test.ts`, `packages/e2e/test/findability.e2e.ts`).
 
 | When you are about to                                                                                                   | Read                                                                           |
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -35,4 +35,4 @@ A rule that a machine can check lives in the check, not here. Its error message 
 | Add a test, or a property of the ledger                                                                                 | [docs/testing.md](../testing.md)                                               |
 | Work deep in bank sync or payee derivation                                                                              | [docs/bank-sync.md](../bank-sync.md), [docs/bank-payees.md](../bank-payees.md) |
 | Bring Purchases back or change its freeze                                                                               | [docs/specs/purchases-freeze.md](../specs/purchases-freeze.md)                 |
-| Make a logo, an icon or a brand asset                                                                                   | [docs/brand/README.mdx](../brand/README.mdx)                                   |
+| Make a logo, an icon or a brand asset                                                                                   | [docs/brand/README.md](../brand/README.md)                                     |

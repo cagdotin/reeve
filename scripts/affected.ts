@@ -109,7 +109,7 @@ export const dependentsOf = (graph: Graph, changed: Iterable<string>) => {
   return reached;
 };
 
-const testFile = /\.test\.tsx?$/u;
+const isTest = (file: string) => file.endsWith(".test.ts");
 
 const prose = /^(?:AGENTS|CLAUDE|README|RULES)\.md$|^LICENSE$|^\.agents\/|^\.github\//u;
 
@@ -154,7 +154,7 @@ export const planFor = (graph: Graph, files: readonly string[]): Plan => {
   const changed = files.flatMap((file) => {
     const node = nodeOf(file);
 
-    return node === undefined || testFile.test(file) ? [] : [node];
+    return node === undefined || isTest(file) ? [] : [node];
   });
 
   const reached = dependentsOf(
@@ -166,7 +166,7 @@ export const planFor = (graph: Graph, files: readonly string[]): Plan => {
   readsDocs.delete("docs");
 
   const wholeSuites = new Set([...reached, ...readsDocs]);
-  const editedTests = files.filter((file) => testFile.test(file));
+  const editedTests = files.filter((file) => isTest(file));
   const loneTests = editedTests.filter((file) => !wholeSuites.has(nodeOf(file) ?? ""));
 
   return {

@@ -28,12 +28,17 @@ erasable: no enums, namespaces or parameter properties.
 
 Enforced by: `tsconfig.json` (`erasableSyntaxOnly`, `allowImportingTsExtensions`), `pnpm typecheck`
 
-## The UI kit is coss ui, through devl
+## Screens are Effect UI, drawn with `packages/ui`
 
-Follow the `devl` skill in `.agents/skills/`. `npx shadcn@latest add @devl/<slug>` (or
-`@coss/<name>`), run in `apps/web`, writes the component into `packages/ui`.
+Follow the `effect-ui-components` skill in `.agents/skills/`. The app imports controls from `@reeve/ui`, never
+`effect/ui/kit` itself, so every control looks the same. A new control is a wrapper in `packages/ui`.
 
 - Controls are one height, an input's. Use the `icon-xs` size for an icon in a table row or chip.
 - A `Button` sizes its own icon: do not size the icon inside it.
+- Give a component in a list a `key` made from the row's id. A component's key has to be unique in the
+  component that draws it, whatever elements lie between; two that share one share their state. The
+  end-to-end tests run a development build, which refuses to draw a repeated key.
 - Pick elements in end-to-end tests by role and accessible name; give a control without one an
   `aria-label` in its component.
+
+Enforced by: `oxlint.config.ts` (`apps/web/src/**` may not import `effect/ui/kit`), `pnpm test:e2e`

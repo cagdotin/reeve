@@ -45,7 +45,6 @@ layer(NodeServices.layer)("what a change can break", (it) => {
       expect(planFor(graph, ["packages/contract/src/domain.ts"]).tests).toEqual(
         expect.arrayContaining([
           "apps/web/",
-          "apps/web-next/",
           "packages/cli/",
           "packages/contract/",
           "packages/engine/",
@@ -59,7 +58,7 @@ layer(NodeServices.layer)("what a change can break", (it) => {
     Effect.gen(function* reachesByPath() {
       const graph = yield* repository;
 
-      expect(planFor(graph, ["packages/ui/src/styles.css"]).packages).toContain("packages/ui-next");
+      expect(planFor(graph, ["packages/ui/src/styles.css"]).packages).toContain("apps/web");
       expect(planFor(graph, ["docs/testing.md"]).tests).toContain("apps/web/");
     }),
   );
@@ -94,6 +93,6 @@ layer(NodeServices.layer)("what a change can break", (it) => {
     expect(needsProperties(["packages/engine/src/ledger/categories.ts"])).toBe(true);
     expect(needsProperties(["packages/contract/src/rules.ts"])).toBe(true);
     expect(needsProperties(["packages/engine/test/properties/steps.ts"])).toBe(true);
-    expect(needsProperties(["apps/web/src/main.tsx", "docs/testing.md"])).toBe(false);
+    expect(needsProperties(["apps/web/src/main.ts", "docs/testing.md"])).toBe(false);
   });
 });

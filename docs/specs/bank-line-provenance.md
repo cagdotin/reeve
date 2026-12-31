@@ -266,7 +266,7 @@ rebuild the transactions it touched. Undo takes back a rebuild that went wrong.
 ## Backtest: rebuild as a dry run in the rule editor
 
 The rule editor already shows what a draft rule matches, live (`MatchPreview` in
-`apps/web/src/components/rules/rule-editor.tsx`, from `preview_rule`). The backtest turns that
+`apps/web/src/rules/components/RuleEditor.ts`, from `preview_rule`). The backtest turns that
 count into before and after: `rebuild_transactions` with `dryRun` and the draft rule in place of
 the saved one, over the lines it matches.
 

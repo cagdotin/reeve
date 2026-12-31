@@ -32,7 +32,7 @@ test("a report's chart takes up room on the page", async ({ app }) => {
   const { page, run } = app;
   await run("create_account", { name: "Checking", balance: 100_000 });
   await page.goto(`${app.url}/reports/cash-flow`);
-  const chart = page.locator('.recharts-responsive-container, [data-slot="chart"]').first();
+  const chart = page.locator('[data-slot="chart"]').first();
   await expectVisible(chart);
   await expectEventually(async () => {
     const box = await chart.boundingBox();

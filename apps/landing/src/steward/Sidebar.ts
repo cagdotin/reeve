@@ -1,8 +1,8 @@
-import { Button } from "@reeve/ui-next/button";
-import { cn } from "@reeve/ui-next/cn";
-import { Icon } from "@reeve/ui-next/icon";
-import { inputClass, inputFrameClass } from "@reeve/ui-next/input";
-import { ScrollArea } from "@reeve/ui-next/scroll-area";
+import { Button } from "@reeve/ui/button";
+import { cn } from "@reeve/ui/cn";
+import { Icon } from "@reeve/ui/icon";
+import { inputClass, inputFrameClass } from "@reeve/ui/input";
+import { ScrollArea } from "@reeve/ui/scroll-area";
 import { ChevronRight, PanelLeftClose, Search, SquarePen, X } from "lucide";
 import type { View } from "effect/ui";
 import { Glide } from "#motion/glide";

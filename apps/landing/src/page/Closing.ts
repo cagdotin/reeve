@@ -1,5 +1,5 @@
-import { ButtonLink } from "@reeve/ui-next/button";
-import { cn } from "@reeve/ui-next/cn";
+import { ButtonLink } from "@reeve/ui/button";
+import { cn } from "@reeve/ui/cn";
 import type { Html } from "effect/ui/html";
 import { DOWNLOAD } from "#links";
 import { GreenPanel } from "#page/GreenPanel";

@@ -1,4 +1,4 @@
-import { ButtonLink } from "@reeve/ui-next/button";
+import { ButtonLink } from "@reeve/ui/button";
 import type { Html } from "effect/ui/html";
 import { DOWNLOAD, REPO, SECTIONS } from "#links";
 

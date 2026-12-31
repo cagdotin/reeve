@@ -62,7 +62,7 @@ Existing receipt engine tests switch the capability on through `test/purchases-o
 6. The retained enabled engine tests pass. Format, lint, typecheck, normal tests, financial browser tests, and desktop bundle checks pass or their specific failures are recorded.
 7. Generated routes and the skill match the disabled capability. No private fixtures or real-home verification are used.
 
-Key regression suites are `packages/engine/test/purchases-frozen.test.ts`, `packages/cli/test/purchases-frozen.test.ts`, `apps/web/src/lib/purchases.test.ts`, and `packages/e2e/test/purchases-frozen.e2e.ts`.
+Key regression suites are `packages/engine/test/purchases-frozen.test.ts`, `packages/cli/test/purchases-frozen.test.ts`, `apps/web/src/shell/shell.test.ts`, and `packages/e2e/test/purchases-frozen.e2e.ts`.
 
 ## Returning later
 

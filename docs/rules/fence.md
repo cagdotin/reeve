@@ -13,8 +13,10 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
   it in `Effect.fn("Owner.operation")`, or `Effect.fnUntraced` where a span adds nothing.
 - `pnpm lint`: type-aware Oxlint from `oxlint.config.ts`: Ultracite's core rules, the vendored
   `anti-slop` and `landmines` plugins in `tools/oxlint/`, and the plugins in `tools/oxlint/fence/`
-  (`no-comments`, `effect-tests`, `rat-stack-patterns`, `rat-stack-boundaries`), next to the
-  import boundaries and React rules.
+  (`no-comments`, `effect-tests`, `rat-stack-patterns`, `rat-stack-boundaries`), next to the import boundaries.
+- `pnpm check:rules` (`scripts/check-rules.ts`): what lint cannot see, one line per rule. "React stays
+  out" fails on a manifest or the lockfile naming React, an import of React or of a library that needs
+  it, and a `.tsx` or `.jsx` file (`scripts/react-stays-out.ts`).
 - `pnpm check:landmines`: budgeted test sleeps, timeouts, doubles and polls against
   `tools/oxlint/landmines/baseline.json`; every budget entry needs a reason.
 - `pnpm test:fence`: fixture tests that run real Oxlint and the strict Effect checker against
@@ -25,8 +27,7 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
   own under `~/.cache/reeve/precommit` and runs `pnpm check:affected` there, so unstaged files
   cannot fix or break the result. The directory is kept with its `node_modules`, and is installed
   again when a manifest or the lockfile changes. Deleting it is always safe.
-- `pnpm check:affected` (`scripts/check-affected.ts`): format, then lint, types, React Doctor and
-  tests of the changed packages and of every package that uses them. `scripts/affected.ts` reads
+- `pnpm check:affected` (`scripts/check-affected.ts`): format, then lint, types and tests of the changed packages and of every package that uses them. `scripts/affected.ts` reads
   that from the manifests and from relative paths into another package. A file it does not know, a
   manifest, a tsconfig or a lint rule checks everything.
 - `pnpm check:push`, the pre-push hook, checks everything. It adds the property suite when the
@@ -60,6 +61,5 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
 - Loosening `oxlint.config.ts`, the diagnostics map in `tsconfig.json`, `lefthook.yml` or
   `scripts/vcs-command-policy.js` needs the owner's sign-off. Tightening needs none.
 
-Enforced by: `pnpm check:push` (`lockfile:check`, `format:check`, `lint`, `react-doctor`,
-`typecheck`, `check:rules`, `check:landmines`, `test:fence`, `test`, the property suite) and the
+Enforced by: `pnpm check:push` (`lockfile:check`, `format:check`, `lint`, `typecheck`, `check:rules`, `check:landmines`, `test:fence`, `test`, the property suite) and the
 hooks above.

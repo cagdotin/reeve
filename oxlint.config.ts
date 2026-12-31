@@ -1,14 +1,22 @@
 import { defineConfig } from "oxlint";
 import core from "ultracite/oxlint/core";
 
-const reactFolders = ["apps/web/**", "packages/ui/**"];
+const outsideTheBrowserBundle = {
+  group: ["@reeve/engine", "@reeve/engine/*", "drizzle-orm", "drizzle-orm/*", "node:*"],
+  message: "The browser bundle may not hold engine code: talk to the server through ReeveClient.",
+};
+
+const onlyThroughTheKit = {
+  group: ["effect/ui/kit", "effect/ui/kit/*"],
+  message:
+    "The app draws the kit through @reeve/ui, so every control looks the same: add or extend a wrapper there.",
+};
 
 export default defineConfig({
   extends: [core],
   categories: {
     correctness: "error",
   },
-  plugins: [...(core.plugins ?? []), "react", "react-perf", "jsx-a11y"],
   env: {
     browser: true,
     node: true,
@@ -17,7 +25,6 @@ export default defineConfig({
     ...(core.ignorePatterns ?? []),
     "dist/**",
     "coverage/**",
-    "apps/web/src/routeTree.gen.ts",
     ".agents/skills/**",
     ".claude/**",
     "packages/engine/src/db/migrations.gen.ts",
@@ -26,7 +33,6 @@ export default defineConfig({
     "scripts/hooks/**",
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/landmines/**",
-    ...reactFolders,
   ],
   jsPlugins: [
     "./tools/oxlint/fence/oxlint-plugin-effect-tests.ts",
@@ -58,15 +64,6 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/ui/src/components/**"],
-      rules: {
-        "jsx-a11y/prefer-tag-over-role": "off",
-        "jsx-a11y/click-events-have-key-events": "off",
-        "jsx-a11y/no-noninteractive-element-interactions": "off",
-        "jsx-a11y/anchor-has-content": "off",
-      },
-    },
-    {
       files: ["packages/contract/src/**"],
       rules: {
         "no-restricted-imports": [
@@ -83,16 +80,16 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/ui/src/**"],
+      files: ["packages/ui/**"],
       rules: {
         "no-restricted-imports": [
           "error",
           {
             patterns: [
               {
-                group: ["@/**", "**/apps/**", "@reeve/*", "@reeve/*/**", "!@reeve/ui/**", "node:*"],
+                group: ["**/apps/**", "@reeve/*", "@reeve/*/**", "!@reeve/ui/**", "node:*"],
                 message:
-                  "@reeve/ui is the UI kit the app and the plugins' web halves share: it imports no reeve package and no app.",
+                  "@reeve/ui is the UI kit: it imports `effect` and icon data, no reeve package and no app.",
               },
             ],
           },
@@ -100,126 +97,31 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/ui-next/**"],
+      files: ["apps/web/src/**"],
       rules: {
         "no-restricted-imports": [
           "error",
-          {
-            patterns: [
-              {
-                group: ["**/apps/**", "@reeve/*", "@reeve/*/**", "!@reeve/ui-next/**", "node:*"],
-                message:
-                  "@reeve/ui-next is the UI kit: it imports `effect` and icon data, no reeve package and no app.",
-              },
-              {
-                group: ["react", "react-dom", "react/*", "lucide-react", "@base-ui/*"],
-                message: "The Effect UI kit has no React: wrap a part of `effect/ui/kit` instead.",
-              },
-            ],
-          },
+          { patterns: [outsideTheBrowserBundle, onlyThroughTheKit] },
         ],
       },
     },
     {
-      files: ["apps/web-next/src/**"],
+      files: ["apps/web/src/**/components/?*Page.ts"],
       rules: {
         "no-restricted-imports": [
           "error",
           {
             patterns: [
+              outsideTheBrowserBundle,
+              onlyThroughTheKit,
               {
-                group: [
-                  "@reeve/engine",
-                  "@reeve/engine/*",
-                  "drizzle-orm",
-                  "drizzle-orm/*",
-                  "node:*",
-                ],
-                message:
-                  "The browser bundle may not hold engine code: talk to the server through ReeveClient.",
-              },
-              {
-                group: [
-                  "react",
-                  "react-dom",
-                  "react/*",
-                  "lucide-react",
-                  "@reeve/ui",
-                  "@reeve/ui/*",
-                ],
-                message: "The Effect UI app has no React: use @reeve/ui-next.",
-              },
-              {
-                group: ["effect/ui/kit", "effect/ui/kit/*"],
-                message:
-                  "The app draws the kit through @reeve/ui-next, so every control looks the same: add or extend a wrapper there.",
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      files: ["apps/web-next/src/**", "apps/landing/src/**", "packages/ui-next/**"],
-      rules: {
-        "rat-stack-patterns/effect-ui-view-boundaries": "error",
-        "unicorn/filename-case": ["error", { cases: { kebabCase: true, pascalCase: true } }],
-      },
-    },
-    {
-      files: ["apps/web/src/**", "apps/desktop/src/preload.ts"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: [
-                  "@reeve/engine",
-                  "@reeve/engine/*",
-                  "drizzle-orm",
-                  "drizzle-orm/*",
-                  "node:*",
-                ],
-                message:
-                  "The browser bundle may not hold engine code: talk to the server through @reeve/contract/client.",
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      files: ["apps/web/src/routes/**"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: ["react-dom"],
-                message:
-                  "A route gives its title and actions to Page, which portals them: no portals in a route.",
-              },
-              {
-                group: ["@reeve/ui/components/spinner"],
+                group: ["@reeve/ui/spinner"],
                 message: "A page waits through Page's query or QueryBody, which show the spinner.",
               },
               {
-                group: ["@reeve/ui/components/scroll-area"],
+                group: ["@reeve/ui/scroll-area"],
                 message:
                   "A page has one scroller, the frame's. A table wider than the page scrolls sideways in ScrollArea, inside its own component.",
-              },
-              {
-                group: [
-                  "@reeve/engine",
-                  "@reeve/engine/*",
-                  "drizzle-orm",
-                  "drizzle-orm/*",
-                  "node:*",
-                ],
-                message:
-                  "The browser bundle may not hold engine code: talk to the server through @reeve/contract/client.",
               },
             ],
           },
@@ -227,20 +129,16 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/**/*.test.ts", "apps/web/src/**/*.test.tsx"],
+      files: ["apps/landing/src/**", "apps/desktop/src/preload.ts"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: ["@reeve/engine", "@reeve/engine/*"],
-                message:
-                  "The browser bundle may not hold engine code: talk to the server through @reeve/contract/client.",
-              },
-            ],
-          },
-        ],
+        "no-restricted-imports": ["error", { patterns: [outsideTheBrowserBundle] }],
+      },
+    },
+    {
+      files: ["apps/web/src/**", "apps/landing/src/**", "packages/ui/**"],
+      rules: {
+        "rat-stack-patterns/effect-ui-view-boundaries": "error",
+        "unicorn/filename-case": ["error", { cases: { kebabCase: true, pascalCase: true } }],
       },
     },
     {
@@ -326,40 +224,6 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/landing/src/**"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: [
-                  "@reeve/engine",
-                  "@reeve/engine/*",
-                  "drizzle-orm",
-                  "drizzle-orm/*",
-                  "node:*",
-                ],
-                message:
-                  "The browser bundle may not hold engine code: talk to the server through @reeve/contract/client.",
-              },
-              {
-                group: [
-                  "react",
-                  "react-dom",
-                  "react/*",
-                  "lucide-react",
-                  "@reeve/ui",
-                  "@reeve/ui/*",
-                ],
-                message: "The landing page has no React: use @reeve/ui-next.",
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
       files: [
         "**/*.{test,spec,test-d,spec-d}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
         "**/__tests__/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
@@ -381,10 +245,8 @@ export default defineConfig({
     {
       files: [
         "apps/web/src/**",
-        "apps/web-next/src/**",
         "apps/landing/src/**",
         "packages/ui/src/**",
-        "packages/ui-next/src/**",
         "apps/desktop/src/preload.ts",
       ],
       rules: {
@@ -392,20 +254,13 @@ export default defineConfig({
       },
     },
     {
-      files: [
-        "apps/web/src/components/**",
-        "apps/web/src/routes/**",
-        "apps/web-next/src/**/components/**",
-      ],
+      files: ["apps/web/src/**/components/**"],
       rules: {
         "rat-stack-boundaries/no-feature-transport": "error",
       },
     },
   ],
   rules: {
-    "react/react-in-jsx-scope": "off",
-    "react-hooks/exhaustive-deps": "off",
-    "jsx-a11y/no-autofocus": "off",
     "import/no-unassigned-import": "off",
     "typescript/no-base-to-string": "off",
     "typescript/restrict-template-expressions": "off",

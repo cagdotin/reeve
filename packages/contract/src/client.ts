@@ -1,4 +1,4 @@
-// @effect-diagnostics asyncFunction:off globalFetch:off extendsNativeError:off -- The browser calls operations through TanStack Query, which takes a Promise and matches failures with instanceof ApiError.
+// @effect-diagnostics asyncFunction:off globalFetch:off extendsNativeError:off -- `connect()` and the end-to-end tests await operations as Promises and match failures with instanceof ApiError.
 import type { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 import { Option, Predicate, Schema } from "effect";
 import type { Api } from "./api.ts";

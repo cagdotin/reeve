@@ -19,9 +19,7 @@ interface Step {
   readonly args: readonly string[];
 }
 
-const REACT = new Set(["apps/web", "packages/ui"]);
-
-const OWN_PROJECT = new Set(["apps/landing", "apps/web-next", "packages/ui-next"]);
+const OWN_PROJECT = new Set(["apps/landing", "apps/web", "packages/ui"]);
 
 const STATIC_STEPS_AT_ONCE = 3;
 
@@ -78,41 +76,22 @@ const staticSteps = (plan: Plan): readonly Step[] => {
       { name: "lockfile", args: ["lockfile:check"] },
       { name: "format", args: ["format:check"] },
       { name: "lint", args: ["lint"] },
-      { name: "react doctor", args: ["react-doctor"] },
       { name: "types", args: ["typecheck"] },
     ];
   }
 
   const tools = plan.tools ? ["scripts", "tools"] : [];
-  const react = plan.packages.filter((name) => REACT.has(name));
   const own = plan.packages.filter((name) => OWN_PROJECT.has(name));
-  const linted = [...plan.packages.filter((name) => !react.includes(name)), ...tools];
+  const linted = [...plan.packages, ...tools];
 
-  const inRootProject =
-    plan.tools || plan.packages.some((name) => !react.includes(name) && !own.includes(name));
+  const inRootProject = plan.tools || plan.packages.some((name) => !own.includes(name));
 
   return [
     { name: "format", args: ["format:check"] },
     ...(linted.length === 0
       ? []
       : [{ name: "lint", args: ["exec", "oxlint", "--deny-warnings", ...linted] }]),
-    ...(react.length === 0
-      ? []
-      : [
-          {
-            name: "lint react",
-            args: [
-              "exec",
-              "oxlint",
-              "--config",
-              "oxlint.react.config.ts",
-              "--deny-warnings",
-              ...react,
-            ],
-          },
-          { name: "react doctor", args: ["react-doctor"] },
-        ]),
-    ...[...(inRootProject ? ["."] : []), ...react, ...own].map((project) => ({
+    ...[...(inRootProject ? ["."] : []), ...own].map((project) => ({
       name: `types ${project}`,
       args: ["exec", "effect-tsgo", "tsc", "--noEmit", "-p", project],
     })),

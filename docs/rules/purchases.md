@@ -22,7 +22,7 @@ turns it on. A stored `autoApplyReceipts` setting cannot enable it.
 - Automatic receipt application checks the capability itself, not only the stored setting.
 
 Enforced by: `packages/engine/test/purchases-frozen.test.ts`,
-`packages/cli/test/purchases-frozen.test.ts`, `apps/web/src/lib/purchases.test.ts`,
+`packages/cli/test/purchases-frozen.test.ts`, `apps/web/src/shell/shell.test.ts`,
 `packages/e2e/test/purchases-frozen.e2e.ts`
 
 ## Do no purchase feature work

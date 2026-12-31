@@ -12,30 +12,30 @@ The earlier rationale for receipts, auto-apply and the receipts and products pag
 
 ## Source map
 
-| Concern                                                    | Baseline source                                                                                                  |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Inputs, outputs, operation metadata, CLI declarations      | `packages/contract/src/catalog/receipts.ts`                                                                      |
-| Browser-safe arithmetic, text matching, units, split plans | `packages/contract/src/receipts.ts`                                                                              |
-| Tables and foreign keys                                    | `packages/engine/src/receipts/schema.ts`                                                                         |
-| Handler composition and auto-apply triggers                | `packages/engine/src/receipts/handlers.ts`, `auto.ts`                                                            |
-| Receipt writes and JSON import                             | `packages/engine/src/receipts/receipts.ts`                                                                       |
-| Receipt reads, computed status, warnings                   | `packages/engine/src/receipts/view.ts`                                                                           |
-| Paying ledger side and payment claims                      | `packages/engine/src/receipts/ledger.ts`, `matching.ts`                                                          |
-| Split loading, comparison, preview, application            | `packages/engine/src/receipts/split.ts`, `apply.ts`                                                              |
-| Category inheritance and trees                             | `packages/engine/src/receipts/context.ts`, `categories.ts`                                                       |
-| Products, aliases, assignment                              | `packages/engine/src/receipts/products.ts`, `aliases.ts`, `assign.ts`                                            |
-| Unit price history, changes, store ranking, spending       | `packages/engine/src/receipts/prices.ts`                                                                         |
-| Receipt overview and server-side list behavior             | `packages/engine/src/receipts/receipt-activity.ts`                                                               |
-| Product overview and product summaries                     | `packages/engine/src/receipts/product-activity.ts`                                                               |
-| Files and photo metadata                                   | `packages/engine/src/receipts/photos.ts`                                                                         |
-| Ledger compatibility callbacks                             | `packages/engine/src/receipts/references.ts`, `packages/engine/src/operations.ts`                                |
-| Backup and file ownership                                  | `packages/engine/src/imports/export.ts`, `packages/engine/src/home.ts`                                           |
-| Photo streaming outside the JSON catalog                   | `packages/server/src/receipt-photos.ts`                                                                          |
-| Pages                                                      | `apps/web/src/routes/receipts.index.tsx`, `receipts.$receipt.tsx`, `products.index.tsx`, `products.$product.tsx` |
-| Receipt and product controls                               | `apps/web/src/components/receipts/`, `apps/web/src/components/products/`                                         |
-| Register integration                                       | `apps/web/src/components/register/receipt-cells.tsx`                                                             |
-| Client-side page models                                    | `apps/web/src/lib/receipts.ts`, `receipt-pages.ts`, `products.ts`                                                |
-| Navigation and bundled documentation                       | `apps/web/src/lib/nav.ts`, `docs.ts`                                                                             |
+| Concern                                                    | Baseline source                                                                                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Inputs, outputs, operation metadata, CLI declarations      | `packages/contract/src/catalog/receipts.ts`                                                                                                                  |
+| Browser-safe arithmetic, text matching, units, split plans | `packages/contract/src/receipts.ts`                                                                                                                          |
+| Tables and foreign keys                                    | `packages/engine/src/receipts/schema.ts`                                                                                                                     |
+| Handler composition and auto-apply triggers                | `packages/engine/src/receipts/handlers.ts`, `auto.ts`                                                                                                        |
+| Receipt writes and JSON import                             | `packages/engine/src/receipts/receipts.ts`                                                                                                                   |
+| Receipt reads, computed status, warnings                   | `packages/engine/src/receipts/view.ts`                                                                                                                       |
+| Paying ledger side and payment claims                      | `packages/engine/src/receipts/ledger.ts`, `matching.ts`                                                                                                      |
+| Split loading, comparison, preview, application            | `packages/engine/src/receipts/split.ts`, `apply.ts`                                                                                                          |
+| Category inheritance and trees                             | `packages/engine/src/receipts/context.ts`, `categories.ts`                                                                                                   |
+| Products, aliases, assignment                              | `packages/engine/src/receipts/products.ts`, `aliases.ts`, `assign.ts`                                                                                        |
+| Unit price history, changes, store ranking, spending       | `packages/engine/src/receipts/prices.ts`                                                                                                                     |
+| Receipt overview and server-side list behavior             | `packages/engine/src/receipts/receipt-activity.ts`                                                                                                           |
+| Product overview and product summaries                     | `packages/engine/src/receipts/product-activity.ts`                                                                                                           |
+| Files and photo metadata                                   | `packages/engine/src/receipts/photos.ts`                                                                                                                     |
+| Ledger compatibility callbacks                             | `packages/engine/src/receipts/references.ts`, `packages/engine/src/operations.ts`                                                                            |
+| Backup and file ownership                                  | `packages/engine/src/imports/export.ts`, `packages/engine/src/home.ts`                                                                                       |
+| Photo streaming outside the JSON catalog                   | `packages/server/src/receipt-photos.ts`                                                                                                                      |
+| Pages                                                      | `ReceiptsPage.ts` and `ReceiptPage.ts` in `apps/web/src/receipts/components/`, `ProductsPage.ts` and `ProductPage.ts` in `apps/web/src/products/components/` |
+| Receipt and product controls                               | `apps/web/src/receipts/components/`, `apps/web/src/products/components/`                                                                                     |
+| Register integration                                       | `apps/web/src/register/components/receipt-cells.ts`                                                                                                          |
+| Client-side page models                                    | `apps/web/src/receipts/`, `apps/web/src/products/`                                                                                                           |
+| Navigation and bundled documentation                       | `apps/web/src/shell/nav.ts`, `docs/doc-list.ts`                                                                                                              |
 
 Unless a table gives a complete path, file names in the following sections refer to `packages/engine/src/receipts/`.
 
@@ -297,7 +297,7 @@ Deleting evidence moves files into the book's `.trash/<receipt>/` directory. Whe
 - `imports/export.ts` copies photo files into `<backup>.receipts` beside an exported book. Restore uses that sibling directory when present. Backup copies omit `.trash`. Copying only SQLite loses external evidence files. CSV ledger exports are not a receipt interchange format.
 - `home.ts` owns receipt folder naming and removes a book's receipt folder when that book is deleted.
 - `autoApplyReceipts` and `auto_applied` remain stored historical data. Their retention does not justify active purchase automation while the global capability is off.
-- `apps/web/src/lib/docs.ts` eagerly includes `docs/**/*.md` and MDX. New reference documents can appear in the built app even when purchase navigation is hidden unless documentation discovery also filters them.
+- `apps/web/src/docs/documents.ts` includes every `docs/**/*.md`. New reference documents can appear in the built app even when purchase navigation is hidden unless documentation discovery also filters them.
 
 These hooks distinguish unavailable functionality from data removal. Removing handlers or menus alone is not a complete freeze. Removing persistence or merge hooks would instead change the meaning of existing books.
 
@@ -318,7 +318,7 @@ The following suites are reconstruction evidence at the baseline. They remain us
 | `packages/engine/test/product-activity-truth.test.ts`                              | Deletion's effect on kinds' categories and auto-apply, exclusion of free or discount prices, historical comparison windows, alias search, named-line count and list agreement.                                                                                                            |
 | `packages/engine/test/properties/receipts.test.ts`                                 | Generated receipt arithmetic and ledger behavior invariants.                                                                                                                                                                                                                              |
 | `packages/engine/test/found-by-properties/a-receipt-with-a-tip-of-its-own.test.ts` | Regression for applied-status detection when a tip remainder goes to an explicitly named category.                                                                                                                                                                                        |
-| `apps/web/src/lib/receipt-pages.test.ts`, `products.test.ts`                       | Client-side page models and filtering semantics.                                                                                                                                                                                                                                          |
+| The tests in `apps/web/src/receipts/` and `apps/web/src/products/`                 | Client-side page models and filtering semantics.                                                                                                                                                                                                                                          |
 | `packages/e2e/test/receipts.e2e.ts`                                                | Receipt apply appears in the real register, automatic apply, pipeline and checks, live typing and adjustment, photo add/open/delete, deletion retains the split, all-time search, zero-total validation, custom ranges.                                                                   |
 | `packages/e2e/test/products.e2e.ts`                                                | Movers and checks open matching tables, old query addresses, grouped assignment, product details and aliases, product deletion consequences, archive, creation, category tree, alias search, mixed-selection archive.                                                                     |
 

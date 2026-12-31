@@ -1,6 +1,6 @@
-import { cn } from "@reeve/ui-next/cn";
-import { Icon } from "@reeve/ui-next/icon";
-import { buttonClass } from "@reeve/ui-next/button";
+import { cn } from "@reeve/ui/cn";
+import { Icon } from "@reeve/ui/icon";
+import { buttonClass } from "@reeve/ui/button";
 import { Effect, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

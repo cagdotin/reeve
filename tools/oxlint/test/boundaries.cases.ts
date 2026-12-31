@@ -66,7 +66,7 @@ tester.run("rat-stack-boundaries/no-cross-layer-imports", rule("no-cross-layer-i
     {
       code: 'import { Money } from "@reeve/contract";',
       errors: [direction("packages/ui", "packages/contract", "nothing")],
-      filename: at("packages/ui/src/lib/utils.ts"),
+      filename: at("packages/ui/src/cn.ts"),
     },
     {
       code: 'import { app } from "@reeve/web";',
@@ -76,7 +76,7 @@ tester.run("rat-stack-boundaries/no-cross-layer-imports", rule("no-cross-layer-i
     {
       code: 'import { handlers } from "@reeve/engine";',
       errors: [direction("apps/web", "packages/engine", "packages/contract, packages/ui")],
-      filename: at("apps/web/src/main.tsx"),
+      filename: at("apps/web/src/main.ts"),
     },
   ],
   valid: [
@@ -97,8 +97,8 @@ tester.run("rat-stack-boundaries/no-cross-layer-imports", rule("no-cross-layer-i
       filename: at("apps/desktop/src/main.ts"),
     },
     {
-      code: 'import { Button } from "@reeve/ui/components/button"; import { Money } from "@reeve/contract";',
-      filename: at("apps/web/src/main.tsx"),
+      code: 'import { Button } from "@reeve/ui/button"; import { Money } from "@reeve/contract";',
+      filename: at("apps/web/src/main.ts"),
     },
   ],
 });
@@ -108,7 +108,7 @@ tester.run("rat-stack-boundaries/no-browser-server-imports", rule("no-browser-se
     {
       code: 'import { handlers } from "@reeve/engine";',
       errors: [{ data: { module: "@reeve/engine" }, messageId: "processImport" }],
-      filename: at("apps/web/src/main.tsx"),
+      filename: at("apps/web/src/main.ts"),
     },
     {
       code: 'import { connect } from "@reeve/client";',
@@ -118,22 +118,22 @@ tester.run("rat-stack-boundaries/no-browser-server-imports", rule("no-browser-se
     {
       code: 'import { serve } from "@reeve/server";',
       errors: [{ data: { module: "@reeve/server" }, messageId: "processImport" }],
-      filename: at("apps/landing/src/main.tsx"),
+      filename: at("apps/landing/src/main.ts"),
     },
     {
       code: 'import { readFile } from "node:fs/promises";',
       errors: [{ data: { module: "node:fs/promises" }, messageId: "serverImport" }],
-      filename: at("packages/ui/src/lib/utils.ts"),
+      filename: at("packages/ui/src/cn.ts"),
     },
     {
       code: 'import { Command } from "effect/cli";',
       errors: [{ data: { module: "effect/cli" }, messageId: "serverImport" }],
-      filename: at("apps/web/src/main.tsx"),
+      filename: at("apps/web/src/main.ts"),
     },
     {
       code: 'import { ipcRenderer } from "electron";',
       errors: [{ data: { module: "electron" }, messageId: "serverImport" }],
-      filename: at("apps/web/src/main.tsx"),
+      filename: at("apps/web/src/main.ts"),
     },
     {
       code: 'import { app, contextBridge } from "electron";',
@@ -143,8 +143,8 @@ tester.run("rat-stack-boundaries/no-browser-server-imports", rule("no-browser-se
   ],
   valid: [
     {
-      code: 'import { Schema } from "effect"; import { Money } from "@reeve/contract"; import { createOperations } from "@reeve/contract/operations"; import { Button } from "@reeve/ui/components/button";',
-      filename: at("apps/web/src/main.tsx"),
+      code: 'import { Schema } from "effect"; import { Money } from "@reeve/contract"; import { createOperations } from "@reeve/contract/operations"; import { Button } from "@reeve/ui/button";',
+      filename: at("apps/web/src/main.ts"),
     },
     {
       code: 'import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";',
@@ -164,41 +164,41 @@ tester.run("rat-stack-boundaries/no-feature-transport", rule("no-feature-transpo
     {
       code: 'const load = () => fetch("/api/health");',
       errors: transport,
-      filename: at("apps/web/src/components/register/account-menu.tsx"),
+      filename: at("apps/web/src/register/components/AccountMenu.ts"),
     },
     {
       code: 'const load = () => window.fetch("/api/health");',
       errors: transport,
-      filename: at("apps/web/src/routes/index.tsx"),
+      filename: at("apps/web/src/dashboards/components/HomePage.ts"),
     },
     {
       code: 'import { HttpClient } from "effect/http";',
       errors: transport,
-      filename: at("apps/web/src/components/page.tsx"),
+      filename: at("apps/web/src/shell/components/Page.ts"),
     },
     {
       code: "const { fetch: get } = globalThis;",
       errors: transport,
-      filename: at("apps/web/src/components/page.tsx"),
+      filename: at("apps/web/src/shell/components/Page.ts"),
     },
     {
       code: 'import { HttpClient } from "effect/http";',
       errors: transport,
-      filename: at("apps/web-next/src/payees/components/PayeesPage.ts"),
+      filename: at("apps/web/src/payees/components/PayeesPage.ts"),
     },
   ],
   valid: [
     {
       code: 'import { HttpClient } from "effect/http";',
-      filename: at("apps/web-next/src/api/services/ReeveClient.ts"),
+      filename: at("apps/web/src/api/services/ReeveClient.ts"),
     },
     {
       code: 'const load = () => fetch("/api/health");',
-      filename: at("apps/web/src/lib/api.ts"),
+      filename: at("apps/web/src/api/services/ReeveClient.ts"),
     },
     {
       code: 'const fetch = (id: string) => id; const load = () => fetch("REE-1");',
-      filename: at("apps/web/src/components/page.tsx"),
+      filename: at("apps/web/src/shell/components/Page.ts"),
     },
     {
       code: 'const load = () => fetch("/api/health");',
@@ -287,7 +287,7 @@ tester.run(
     valid: [
       {
         code: "const title = document.title;",
-        filename: at("apps/web/src/main.tsx"),
+        filename: at("apps/web/src/main.ts"),
       },
       {
         code: "const title = window.document.title;",
@@ -309,7 +309,7 @@ tester.run(
     valid: [
       {
         code: 'import { readFileSync } from "node:fs";',
-        filename: at("apps/web/src/lib/nav.test.ts"),
+        filename: at("apps/web/src/shell/shell.test.ts"),
       },
     ],
   },

@@ -374,3 +374,48 @@ test("custom dates narrow the table and the figures over it", async ({ app }) =>
   await expectHidden(filters.getByRole("textbox", { name: "From" }));
   await expectVisible(filters.getByText("2 of 2"));
 });
+
+test("a row's Attach receipt links a receipt near it, or starts one from it", async ({ app }) => {
+  const { page, run } = app;
+  const checking = await run("create_account", { name: "Checking", balance: 100_000 });
+
+  await run("create_transaction", {
+    account: checking.id,
+    date: today(),
+    amount: -4520,
+    payee: "Corner Grocer",
+  });
+  await run("create_transaction", {
+    account: checking.id,
+    date: addDays(today(), -1),
+    amount: -820,
+    payee: "Bakery",
+  });
+  await run("create_receipt", { date: today(), payee: "Corner Grocer", total: 4520 });
+
+  const actions = page.getByRole("button", { name: "Transaction actions" });
+  const dialog = page.getByRole("dialog", { name: "Attach a receipt" });
+
+  await page.goto(`${app.url}/accounts/${checking.id}`);
+  await actions.nth(0).click();
+  await page.getByRole("menuitem", { name: "Attach receipt…" }).click();
+  await dialog.getByRole("button", { name: "Link", exact: true }).click();
+  await expectHidden(dialog);
+  await actions.nth(0).click();
+  await expectVisible(page.getByRole("menuitem", { name: "Open receipt" }));
+  await page.keyboard.press("Escape");
+
+  await actions.nth(2).click();
+  await page.getByRole("menuitem", { name: "Attach receipt…" }).click();
+  await dialog.getByRole("button", { name: "New receipt from this transaction" }).click();
+  const create = page.getByRole("dialog", { name: "New receipt" });
+  await expectValues(create.getByRole("combobox", { name: "Store" }), ["Bakery"]);
+  await create.getByRole("button", { name: "Create receipt" }).click();
+  await page.waitForURL(/\/receipts\/./u);
+
+  await expectEventually(async () => {
+    const { receipts } = await run("list_receipts", {});
+
+    return receipts.map(({ status, total }) => `${total} paid ${status.paidAmount}`).toSorted();
+  }, ["4520 paid 4520", "820 paid 820"]);
+});
