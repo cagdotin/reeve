@@ -325,29 +325,18 @@ export const bankHandlers = {
         ? defaultHistoryStart(book, account)
         : dayToInt(input.historyStart);
 
+    const linked = {
+      connectionId: connection.id,
+      providerAccountId: offer.id,
+      identificationHash: offer.identificationHash,
+      currency: offer.currency,
+      historyStart,
+    };
+    const fresh = { status: "new", statusMessage: null, lastSyncedAt: null } as const;
     book.db
       .insert(bankLinks)
-      .values({
-        accountId: account,
-        connectionId: connection.id,
-        providerAccountId: offer.id,
-        identificationHash: offer.identificationHash,
-        currency: offer.currency,
-        historyStart,
-      })
-      .onConflictDoUpdate({
-        target: bankLinks.accountId,
-        set: {
-          connectionId: connection.id,
-          providerAccountId: offer.id,
-          identificationHash: offer.identificationHash,
-          currency: offer.currency,
-          historyStart,
-          status: "new",
-          statusMessage: null,
-          lastSyncedAt: null,
-        },
-      })
+      .values({ accountId: account, ...linked })
+      .onConflictDoUpdate({ target: bankLinks.accountId, set: { ...linked, ...fresh } })
       .run();
     return linkValue(book, linkRow(book, account));
   },

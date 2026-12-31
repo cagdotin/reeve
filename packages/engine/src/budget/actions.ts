@@ -13,7 +13,7 @@ import { invalid, notesOf, readSettings, setNote } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
 import { categoryRow, isCategory } from "../ledger/account-row.ts";
-import { budgetRow, computeMonths, rangeOf } from "./view.ts";
+import { budgetAt, budgetRow, computeMonths, rangeOf } from "./view.ts";
 import type { BookInput } from "../handler.ts";
 
 const typeOf = (book: Book): BudgetType => readSettings(book.db).budgetType;
@@ -57,13 +57,7 @@ const upsert = (
   book.db
     .update(t.budgets)
     .set(change)
-    .where(
-      and(
-        eq(t.budgets.budgetType, type),
-        eq(t.budgets.month, monthToInt(month)),
-        eq(t.budgets.categoryId, category),
-      ),
-    )
+    .where(budgetAt(type, month, category))
     .run();
 };
 

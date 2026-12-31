@@ -196,6 +196,14 @@ export const entryPostings = (
   ];
 };
 
+const postingsOf = (db: Db, id: string): PostingRow[] =>
+  db
+    .select()
+    .from(t.postings)
+    .where(eq(t.postings.transactionId, id))
+    .orderBy(asc(t.postings.sortOrder))
+    .all();
+
 export const getTransaction = (db: Db, id: string): Transaction => {
   const row =
     db
@@ -205,13 +213,6 @@ export const getTransaction = (db: Db, id: string): Transaction => {
       .where(eq(t.transactions.id, id))
       .get() ?? notFound("transaction", id);
 
-  const postings = db
-    .select()
-    .from(t.postings)
-    .where(eq(t.postings.transactionId, id))
-    .orderBy(asc(t.postings.sortOrder))
-    .all();
-
   return {
     id: row.tx.id,
     date: intToDay(row.tx.date),
@@ -220,7 +221,7 @@ export const getTransaction = (db: Db, id: string): Transaction => {
     notes: row.tx.notes,
     scheduleId: row.tx.scheduleId,
     importedPayee: row.tx.importedPayee,
-    postings: postings.map((posting) => ({
+    postings: postingsOf(db, id).map((posting) => ({
       id: posting.id,
       accountId: posting.accountId,
       amount: posting.amount,
@@ -337,14 +338,6 @@ export const createJournalEntry = (
       postings: input.postings,
     }),
   );
-
-const postingsOf = (db: Db, id: string): PostingRow[] =>
-  db
-    .select()
-    .from(t.postings)
-    .where(eq(t.postings.transactionId, id))
-    .orderBy(asc(t.postings.sortOrder))
-    .all();
 
 const continuedPostings = (
   old: readonly PostingRow[],

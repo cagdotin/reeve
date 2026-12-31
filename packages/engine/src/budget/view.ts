@@ -175,9 +175,6 @@ export const computeMonths = (book: Book, until?: string): Computed => {
   };
 };
 
-export const monthOf = (computed: Computed, month: string): MonthResult | undefined =>
-  computed.months.get(month);
-
 export const getBudget = (book: Book, input: BookInput<"get_budget">): BudgetView => {
   const first = input.month ?? currentMonth();
   const count = Math.min(12, Math.max(1, input.count ?? 1));
@@ -271,15 +268,16 @@ const emptyMonth = (
         },
 });
 
+export const budgetAt = (type: BudgetType, month: string, category: string) =>
+  and(
+    eq(t.budgets.budgetType, type),
+    eq(t.budgets.month, monthToInt(month)),
+    eq(t.budgets.categoryId, category),
+  );
+
 export const budgetRow = (book: Book, type: BudgetType, month: string, category: string) =>
   book.db
     .select()
     .from(t.budgets)
-    .where(
-      and(
-        eq(t.budgets.budgetType, type),
-        eq(t.budgets.month, monthToInt(month)),
-        eq(t.budgets.categoryId, category),
-      ),
-    )
+    .where(budgetAt(type, month, category))
     .get();
