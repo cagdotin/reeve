@@ -1,6 +1,16 @@
 import { BookNotFound, InvalidRequest, StorageError } from "@reeve/contract";
 import type { Book as BookValue, BookChange, BookCheck, BookInfo } from "@reeve/contract";
-import { Context, Duration, Effect, Layer, PubSub, Schedule, Stream, Schema } from "effect";
+import {
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  PubSub,
+  Schedule,
+  Semaphore,
+  Stream,
+  Schema,
+} from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
 import { existsSync, mkdirSync } from "node:fs";
 import type { OperationInput } from "./handler.ts";
@@ -85,6 +95,9 @@ export class Books extends Context.Service<
     readonly setDefault: (id: string) => Effect.Effect<BookInfo, BookNotFound | StorageError>;
     readonly check: (id: string) => Effect.Effect<BookCheck, BookNotFound | StorageError>;
     readonly remove: (id: string) => Effect.Effect<void, BookNotFound | StorageError>;
+    readonly inTurn: (
+      id: string,
+    ) => <A, E, R>(write: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
     readonly changed: (id: string) => Effect.Effect<void>;
     readonly changes: Stream.Stream<BookChange>;
   }
@@ -98,6 +111,14 @@ export class Books extends Context.Service<
         const runHere = Effect.runSyncWith(yield* Effect.context());
         const open = new Map<string, OpenBook>();
         const backupProblems = new Map<string, string>();
+        const turns = new Map<string, Semaphore.Semaphore>();
+        const inTurn =
+          (id: string) =>
+          <A, E, R>(write: Effect.Effect<A, E, R>) => {
+            const turn = turns.get(id) ?? Semaphore.makeUnsafe(1);
+            turns.set(id, turn);
+            return turn.withPermit(write);
+          };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             for (const book of open.values()) {
@@ -207,7 +228,7 @@ export class Books extends Context.Service<
           const failed = `Could not run the schedules of ${id}`;
           const book = yield* tryStorage(failed, () => handle(id));
           yield* backUp(book);
-          if (yield* tryStorage(failed, () => advance(book))) {
+          if (yield* inTurn(id)(tryStorage(failed, () => advance(book)))) {
             yield* PubSub.publish(pubsub, { book: id });
           }
         });
@@ -344,19 +365,22 @@ export class Books extends Context.Service<
           ),
           remove: Effect.fn("Books.remove")((id: string) =>
             Effect.flatMap(resolve(id), (resolved) =>
-              tryStorage("Could not delete the book", () => {
-                forget(resolved);
-                backupProblems.delete(resolved);
-                whileLocked(bookFile(home, resolved), () => {
-                  removeBookFiles(home, resolved);
-                });
-                const config = readHomeConfig(home);
-                if (config.defaultBook === resolved) {
-                  writeHomeConfig(home, {});
-                }
-              }),
+              inTurn(resolved)(
+                tryStorage("Could not delete the book", () => {
+                  forget(resolved);
+                  backupProblems.delete(resolved);
+                  whileLocked(bookFile(home, resolved), () => {
+                    removeBookFiles(home, resolved);
+                  });
+                  const config = readHomeConfig(home);
+                  if (config.defaultBook === resolved) {
+                    writeHomeConfig(home, {});
+                  }
+                }),
+              ),
             ),
           ),
+          inTurn,
           changed: Effect.fn("Books.changed")((id: string) =>
             Effect.asVoid(PubSub.publish(pubsub, { book: id })),
           ),

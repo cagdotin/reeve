@@ -15,13 +15,16 @@ import {
   updateTransaction,
 } from "../ledger/transactions.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
-import { runRules } from "../rules/run.ts";
+import { learnCategories } from "../rules/learn.ts";
+import { rulesToRun, runRules } from "../rules/run.ts";
 import type { EntryContext } from "../rules/run.ts";
 import { pairClosest } from "./closest.ts";
 import { importedRows, isSameLine, referenceOf } from "./imported-rows.ts";
 import type { ImportedRows } from "./imported-rows.ts";
 import { titleCase } from "./title.ts";
 import { defined } from "../defined.ts";
+import { atOnce } from "../slices.ts";
+import type { Slices } from "../slices.ts";
 import { nowMillis } from "../clock.ts";
 import { filled } from "./filled.ts";
 import { changeRow } from "../db/change.ts";
@@ -326,7 +329,12 @@ const matchRows = (
   matchClosest(db, unknown, taken, earlier, options.strict);
 };
 
-const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: boolean): boolean => {
+interface Merged {
+  readonly changed: boolean;
+  readonly learned: boolean;
+}
+
+const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: boolean): Merged => {
   const { db } = book;
   const { account } = ruled;
   const current = draftFrom(db, existing.id, account);
@@ -346,7 +354,7 @@ const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: bo
     category !== null ||
     transferAccount !== null;
   if (!changed || !write) {
-    return changed;
+    return { changed, learned: false };
   }
   changeRow(db, t.transactions, existing.id, {
     importedPayee,
@@ -359,9 +367,10 @@ const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: bo
     updateTransaction(book, { id: existing.id, account, transferAccount, cleared });
     joinOtherLeg(book, existing.id, { ...ruled, transferAccount });
   } else if (category !== null) {
-    updateTransaction(book, { id: existing.id, account, category, cleared });
+    updateTransaction(book, { id: existing.id, account, category, cleared }, { learn: false });
+    return { changed, learned: learnCategories(db, [existing.id]) };
   }
-  return true;
+  return { changed, learned: false };
 };
 
 export const joinOtherLeg = (book: Book, id: string, ruled: EntryDraft): string | null => {
@@ -414,12 +423,12 @@ const rememberLine = (db: Db, account: string, ruled: EntryDraft, was: string | 
     .run();
 };
 
-export const importRows = (
+export const importInSlices = function* importInSlices(
   book: Book,
   account: string,
   rows: readonly RowToImport[],
   options: ImportOptions,
-): ImportResult => {
+): Slices<ImportResult> {
   const { db } = book;
   balanceAccount(db, account);
   const write = !options.dryRun;
@@ -429,12 +438,13 @@ export const importRows = (
   const outcomes: { index: number; status: ImportStatus; transactionId: string | null }[] = [];
   const earlier = importedRows(db);
   const merged = new Set<string>();
+  let rules = rulesToRun(db);
   const add = (row: RowToImport, draft: EntryDraft, ruled: EntryDraft | null) => {
     if (!write) {
       outcomes.push({ index: row.index, status: "new", transactionId: null });
       return;
     }
-    const id = addEntry(db, draft, { context: lineContext(row) });
+    const id = addEntry(db, draft, { context: lineContext(row), rules });
     if (id === null) {
       outcomes.push({ index: row.index, status: "skipped", transactionId: null });
     } else {
@@ -456,21 +466,24 @@ export const importRows = (
         const draft = draftOf(account, row, false);
         add(row, draft, draft);
       }
+      yield;
     }
     return { added, updated, skipped, rows: outcomes, dryRun: options.dryRun };
   }
 
-  const steps = rows.map((row): Step => {
+  const steps: Step[] = [];
+  for (const row of rows) {
     const draft = draftOf(account, row, options.titleCase);
-    const ruled = runRules(db, draft, lineContext(row));
-    return {
+    const ruled = runRules(db, draft, lineContext(row), { rules });
+    steps.push({
       row,
       draft,
       ruled: ruled === null ? null : moneyLeftUndone(db, draft, ruled),
       match: null,
       refused: null,
-    };
-  });
+    });
+    yield;
+  }
   matchRows(db, account, steps, earlier, {
     strict: options.strictIdChecking ?? true,
     linked: options.linked ?? false,
@@ -478,7 +491,12 @@ export const importRows = (
 
   const merge = (row: RowToImport, ruled: EntryDraft, match: Candidate) => {
     const isOpen = !match.reconciled && !merged.has(match.id);
-    const changed = isOpen && mergeInto(book, match, ruled, write);
+    const { changed, learned } = isOpen
+      ? mergeInto(book, match, ruled, write)
+      : { changed: false, learned: false };
+    if (learned) {
+      rules = rulesToRun(db);
+    }
     merged.add(match.id);
     if (write) {
       rememberLine(db, account, ruled, match.importedId);
@@ -493,6 +511,7 @@ export const importRows = (
   };
 
   for (const { row, draft, ruled, match, refused } of steps) {
+    yield;
     if (row.skip === true || ruled === null) {
       outcomes.push({ index: row.index, status: "skipped", transactionId: match?.id ?? null });
       continue;
@@ -518,3 +537,6 @@ export const importRows = (
   }
   return { added, updated, skipped, rows: outcomes, dryRun: options.dryRun };
 };
+
+export const importRows = (...given: Parameters<typeof importInSlices>): ImportResult =>
+  atOnce(importInSlices(...given));

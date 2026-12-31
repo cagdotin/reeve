@@ -10,7 +10,7 @@ import { draftFrom, getTransaction } from "../ledger/transactions.ts";
 import type { EntryDraft } from "../ledger/transactions.ts";
 import { registerTransactions, rowMatches } from "./query.ts";
 import type { EntryTransaction, RuleTransaction, RuleValue } from "./value.ts";
-import { contextOf, runRules } from "./run.ts";
+import { contextOf, rulesToRun, runRules } from "./run.ts";
 import { rankedRules, shownRule } from "./store.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
@@ -175,7 +175,10 @@ export const transactionRules = (
   const reconciled =
     transaction.postings.find((each) => each.id === postingId)?.reconciled ?? false;
   runRules(db, arrival(db, current, origin), contextOf(db, input.id, current, reconciled), {
-    rules: ranked.map(({ rule }) => rule),
+    rules: rulesToRun(
+      db,
+      ranked.map(({ rule }) => rule),
+    ),
     onRan: (rule, before, after) => {
       const changes = changesOf(fields, before, after, current);
       if (changes.length > 0) {

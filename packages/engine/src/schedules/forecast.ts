@@ -17,7 +17,7 @@ import { computeMonths } from "../budget/view.ts";
 import { entryOf } from "../ledger/transactions.ts";
 import { prepare, readLines, whereOf, namesRow } from "../reports/lines.ts";
 import type { Condition } from "../reports/lines.ts";
-import { runRules } from "../rules/run.ts";
+import { rulesToRun, runRules } from "../rules/run.ts";
 import { dayOf, getNextDate, isRecurrence, parseDay } from "./recurrence.ts";
 import type { DateValue } from "./recurrence.ts";
 import { loadSchedule } from "./schedules.ts";
@@ -303,6 +303,7 @@ const futureOccurrences = (
     };
   };
   const occurrences: Occurrence[] = [];
+  const rules = rulesToRun(book.db);
   for (const schedule of schedules) {
     if (schedule.amount === null || schedule.date === null || schedule.nextDate === null) {
       continue;
@@ -341,6 +342,8 @@ const futureOccurrences = (
       const ruled = runRules(
         book.db,
         entryOf({ ...entry, account: schedule.accountId, scheduleId: schedule.row.id }),
+        {},
+        { rules },
       );
       if (ruled === null) {
         continue;

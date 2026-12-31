@@ -177,6 +177,15 @@ Enforced by: `packages/engine/test/stored-never-fails.test.ts`,
 `packages/engine/test/rules-stored-shapes.test.ts`,
 `packages/engine/test/schedules-stored-shapes.test.ts`
 
+## Rules are read once per operation
+
+`rulesToRun` reads, compiles and ranks the rules, with what each row needs beside them. An
+operation that runs rules on many rows calls it once and passes the result to `runRules` or
+`addEntry`. An import reads them again only after a merge taught reeve a rule, so the lines after it
+follow that rule.
+
+Enforced by: `packages/engine/test/large-writes.test.ts`
+
 ## The Rules page
 
 `rule_activity` gives each rule, in run order, its matches in a range, per month over twelve months

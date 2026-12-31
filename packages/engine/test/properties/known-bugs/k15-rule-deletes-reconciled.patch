@@ -1,7 +1,7 @@
 --- a/packages/engine/src/rules/handlers.ts
 +++ b/packages/engine/src/rules/handlers.ts
 @@ -226,9 +226,6 @@ const applyRules = (
-         : applyActions(db, before, actions, context);
+         : applyActions(db, before, actions, context, rules.preferences);
  
      if (after === null) {
 -      if (reconciledTransactions(db, [row.transactionId]).size > 0) {

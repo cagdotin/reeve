@@ -6,7 +6,9 @@ import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
 import * as t from "../db/schema.ts";
-import type { BookInput, DomainHandlers } from "../handler.ts";
+import type { BookInput, DomainHandlers, OperationSuccess } from "../handler.ts";
+import { atOnce } from "../slices.ts";
+import type { Slices } from "../slices.ts";
 import { listRegister } from "../ledger/register.ts";
 import {
   deleteTransactions,
@@ -33,10 +35,10 @@ import { joinOtherLeg } from "../imports/reconcile.ts";
 import { matchingRows } from "./query.ts";
 import type { RegisterMatch } from "./query.ts";
 import { namesId } from "./rule.ts";
-import { fillRuleCategories, pendingCategories } from "./pending.ts";
+import { fillInSlices, fillRuleCategories, pendingCategories } from "./pending.ts";
 import { namedInRule } from "../ledger/rule-references.ts";
 import { receiptAppliedTransactions } from "../receipts/compatibility.ts";
-import { applyActions, contextOf, runRules } from "./run.ts";
+import { applyActions, contextOf, rulesToRun, runRules } from "./run.ts";
 import {
   deleteRules,
   categorySetBy,
@@ -174,7 +176,10 @@ const writeBack = (book: Book, id: string, before: EntryDraft, after: EntryDraft
   return true;
 };
 
-const applyRules = (book: Book, input: BookInput<"apply_rules">) => {
+export const applyRules = function* applyRules(
+  book: Book,
+  input: BookInput<"apply_rules">,
+): Slices<OperationSuccess<"apply_rules">> {
   const { db } = book;
   let actions: Action[] | undefined;
   let selection: Selection = input;
@@ -192,11 +197,15 @@ const applyRules = (book: Book, input: BookInput<"apply_rules">) => {
     actions = actionsOf({ actions: input.actions });
   }
   const rows = selectRows(book, selection);
-  const was = new Map(
-    rows.map((row) => [row.transactionId, JSON.stringify(getTransaction(db, row.transactionId))]),
-  );
+  const rules = rulesToRun(db);
+  const was = new Map<string, string>();
+  for (const { transactionId } of rows) {
+    was.set(transactionId, JSON.stringify(getTransaction(db, transactionId)));
+    yield;
+  }
   const deleted = new Set<string>();
   for (const row of rows) {
+    yield;
     if (deleted.has(row.transactionId)) {
       continue;
     }
@@ -209,8 +218,8 @@ const applyRules = (book: Book, input: BookInput<"apply_rules">) => {
     const context = contextOf(db, row.transactionId, before, reconciled);
     const after =
       actions === undefined
-        ? runRules(db, before, context)
-        : applyActions(db, before, actions, context);
+        ? runRules(db, before, context, { rules })
+        : applyActions(db, before, actions, context, rules.preferences);
 
     if (after === null) {
       if (reconciledTransactions(db, [row.transactionId]).size > 0) {
@@ -229,18 +238,20 @@ const applyRules = (book: Book, input: BookInput<"apply_rules">) => {
     }
   }
   if (actions !== undefined) {
-    fillRuleCategories(book, { ids: [...was.keys()].filter((id) => !deleted.has(id)) });
+    yield* fillInSlices(book, { ids: [...was.keys()].filter((id) => !deleted.has(id)) });
   }
-  return {
-    updated: [...was].flatMap(([id, json]): Transaction[] => {
-      if (deleted.has(id)) {
-        return [];
-      }
-      const transaction = getTransaction(db, id);
-      return JSON.stringify(transaction) === json ? [] : [transaction];
-    }),
-    deleted: [...deleted],
-  };
+  const updated: Transaction[] = [];
+  for (const [id, json] of was) {
+    yield;
+    if (deleted.has(id)) {
+      continue;
+    }
+    const transaction = getTransaction(db, id);
+    if (JSON.stringify(transaction) !== json) {
+      updated.push(transaction);
+    }
+  }
+  return { updated, deleted: [...deleted] };
 };
 
 interface Recategorization {
@@ -363,7 +374,7 @@ export const ruleHandlers = {
     return carryOut(book, updateRule(book.db, id, change), wanted, categorySetBy(before.actions));
   },
   delete_rules: (book, input) => deleteRules(book.db, input.ids),
-  apply_rules: applyRules,
+  apply_rules: (book, input) => atOnce(applyRules(book, input)),
   preview_rule: (book, input) => {
     const stored = input.rule === undefined ? undefined : getRuleRow(book.db, input.rule);
     const conditions = input.conditions ?? stored?.conditions;

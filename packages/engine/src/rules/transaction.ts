@@ -9,20 +9,17 @@ import type { EntryDraft } from "../ledger/transactions.ts";
 import { payeeNamed } from "../ledger/payees.ts";
 import { blankToNull } from "../ledger/text.ts";
 import type { Action } from "./action.ts";
-import {
-  extractBalanceOfLiterals,
-  formulaPreferencesFor,
-  setFormulaPreferences,
-} from "./formula.ts";
+import { extractBalanceOfLiterals, formulaPreferencesFor } from "./formula.ts";
+import type { FormulaPreferences } from "./formula.ts";
 import type { EntryTransaction, RuleTransaction, RuleValue } from "./value.ts";
 import type { EntryContext } from "./run.ts";
 import { findAccount, isBalance, nameOf } from "../ledger/account-row.ts";
 
 const NEW_PAYEE = "new:";
 
-export const useBookFormulaPreferences = (db: Db) => {
+export const bookFormulaPreferences = (db: Db): FormulaPreferences => {
   const settings = readSettings(db);
-  setFormulaPreferences(formulaPreferencesFor(settings.currency, settings.numberFormat));
+  return formulaPreferencesFor(settings.currency, settings.numberFormat);
 };
 
 export const runningBalance = (

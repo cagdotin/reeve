@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { migrations } from "./migrations.gen.ts";
 import { nowMillis } from "../clock.ts";
 import { rowReader } from "./rows.ts";
+import type { Slices } from "../slices.ts";
 
 export type Db = NodeSQLiteDatabase;
 
@@ -196,8 +197,22 @@ const bringUpToDate = (client: DatabaseSync, copyBeforeMigrating?: () => void) =
   });
 };
 
+const connect = (file: string) => new DatabaseSync(file, { timeout: 10_000 });
+
+export const openWriter = (file: string): Database => {
+  const client = connect(file);
+  client.exec("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;");
+  return {
+    db: drizzle({ client }),
+    client,
+    close: () => {
+      client.close();
+    },
+  };
+};
+
 export const openDatabase = (file: string, copyBeforeMigrating?: () => void): Database => {
-  const client = new DatabaseSync(file, { timeout: 10_000 });
+  const client = connect(file);
   try {
     refuseNewerBook(client);
     client.exec(
@@ -217,37 +232,59 @@ export const openDatabase = (file: string, copyBeforeMigrating?: () => void): Da
   };
 };
 
+type UndoStack = "undo" | "redo";
+
+const startUndoStep = (client: DatabaseSync, stack?: UndoStack) => {
+  client
+    .prepare(
+      "UPDATE undo_state SET group_id = (SELECT coalesce(max(group_id), 0) + 1 FROM undo_log), stack = ?, active = 1 WHERE id = 1",
+    )
+    .run(stack ?? "undo");
+};
+
+const endUndoStep = (client: DatabaseSync, stack?: UndoStack) => {
+  client.exec("UPDATE undo_state SET active = 0 WHERE id = 1");
+  if (stack === undefined) {
+    client.exec(
+      `DELETE FROM undo_log WHERE stack = 'redo'
+         AND EXISTS (SELECT 1 FROM undo_log, undo_state
+           WHERE undo_log.stack = 'undo' AND undo_log.group_id = undo_state.group_id)`,
+    );
+  }
+  client
+    .prepare(
+      `DELETE FROM undo_log WHERE stack = 'undo' AND group_id NOT IN
+        (SELECT DISTINCT group_id FROM undo_log WHERE stack = 'undo' ORDER BY group_id DESC LIMIT ?)`,
+    )
+    .run(UNDO_DEPTH);
+};
+
 export const inTransaction = <A>(
   client: DatabaseSync,
   write: () => A,
-  options: { readonly record?: boolean; readonly stack?: "undo" | "redo" } = {},
+  options: { readonly record?: boolean; readonly stack?: UndoStack } = {},
 ): A => {
   if (options.record === false) {
     return atomically(client, write);
   }
   return atomically(client, () => {
-    client
-      .prepare(
-        "UPDATE undo_state SET group_id = (SELECT coalesce(max(group_id), 0) + 1 FROM undo_log), stack = ?, active = 1 WHERE id = 1",
-      )
-      .run(options.stack ?? "undo");
+    startUndoStep(client, options.stack);
     const result = write();
-    client.exec("UPDATE undo_state SET active = 0 WHERE id = 1");
-    if (options.stack === undefined) {
-      client.exec(
-        `DELETE FROM undo_log WHERE stack = 'redo'
-           AND EXISTS (SELECT 1 FROM undo_log, undo_state
-             WHERE undo_log.stack = 'undo' AND undo_log.group_id = undo_state.group_id)`,
-      );
-    }
-    client
-      .prepare(
-        `DELETE FROM undo_log WHERE stack = 'undo' AND group_id NOT IN
-          (SELECT DISTINCT group_id FROM undo_log WHERE stack = 'undo' ORDER BY group_id DESC LIMIT ?)`,
-      )
-      .run(UNDO_DEPTH);
+    endUndoStep(client, options.stack);
     return result;
   });
+};
+
+export const inSlicedTransaction = function* inSlicedTransaction<A>(
+  client: DatabaseSync,
+  write: () => Slices<A>,
+): Slices<A> {
+  client.exec("BEGIN IMMEDIATE");
+  startUndoStep(client);
+  const result = yield* write();
+  endUndoStep(client);
+  client.exec("COMMIT");
+  return result;
 };
 
 export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): boolean =>

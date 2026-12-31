@@ -8,11 +8,12 @@ import {
 import type { OperationName } from "@reeve/contract/catalog";
 import { Effect, Predicate } from "effect";
 import { InvalidRequest } from "@reeve/contract";
-import type { Handler, OperationError, OperationSuccess } from "./handler.ts";
-import { importHandlers } from "./imports/handlers.ts";
+import type { Handler, OperationError, OperationSuccess, SlicedHandler } from "./handler.ts";
+import type { Slices } from "./slices.ts";
+import { importHandlers, importTransactions } from "./imports/handlers.ts";
 import { bankHandlers } from "./bank/handlers.ts";
 import { receiptHandlers } from "./receipts/handlers.ts";
-import { runInBook } from "./run-in-book.ts";
+import { runInBook, runInSlices } from "./run-in-book.ts";
 import type { DomainError } from "./run-in-book.ts";
 import {
   moveBudgetCategoryReceipts,
@@ -22,7 +23,7 @@ import {
 } from "./receipts/compatibility.ts";
 import { reportHandlers } from "./reports/handlers.ts";
 import { projectionHandlers } from "./reports/projections.ts";
-import { ruleHandlers } from "./rules/handlers.ts";
+import { applyRules, ruleHandlers } from "./rules/handlers.ts";
 import { scheduleHandlers } from "./schedules/handlers.ts";
 import { templateHandlers } from "./templates/handlers.ts";
 import { refuseNoteOnNothing, setNote, writeSettings, readSettings } from "./book.ts";
@@ -229,12 +230,24 @@ type AnyHandler = (
   books?: Books["Service"],
 ) => AnyOperationSuccess | Effect.Effect<AnyOperationSuccess, AnyOperationError>;
 
+type AnySlicedHandler = (book: Book, input: CheckedInput) => Slices<AnyOperationSuccess>;
+
 type CheckedInput = Effect.Success<ReturnType<typeof checkInput>>;
 
 const handlerOf = (name: OperationName): AnyHandler =>
   // SAFETY: `handlers` satisfies Handler<K> for every name, and runOperation gives the handler that name's own checked input and owner.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TypeScript cannot relate a name chosen at runtime to its own handler's input.
   handlers[name] as AnyHandler;
+
+const slicedHandlers = {
+  apply_rules: applyRules,
+  import_transactions: importTransactions,
+} satisfies { readonly [K in OperationName]?: SlicedHandler<K> };
+
+const slicedHandlerOf = (name: OperationName) =>
+  // SAFETY: `slicedHandlers` satisfies SlicedHandler<K> for every name in it, and runOperation gives the handler that name's own checked input.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TypeScript cannot relate a name chosen at runtime to its own handler's input.
+  (slicedHandlers as Partial<Record<OperationName, AnySlicedHandler>>)[name];
 
 const isOperationName = (name: string): name is OperationName => Object.hasOwn(handlers, name);
 
@@ -267,12 +280,20 @@ export const runOperation: (
     if (operation.network === true) {
       return yield* answered(handler(book, rest, books));
     }
-    const ownTransaction = name === "undo" || name === "redo";
-    return yield* runInBook(books, book, operation.readonly || ownTransaction, () =>
-      handler(book, rest),
-    ).pipe(
+    const sliced = slicedHandlerOf(name);
+    if (sliced !== undefined) {
+      return yield* runInSlices(books, book, (writer) => sliced(writer, rest));
+    }
+    if (name === "undo" || name === "redo") {
+      return yield* books
+        .inTurn(book.id)(runInBook(books, book, true, () => handler(book, rest)))
+        .pipe(
+          Effect.flatMap(answered),
+          Effect.tap(() => books.changed(book.id)),
+        );
+    }
+    return yield* runInBook(books, book, operation.readonly, () => handler(book, rest)).pipe(
       Effect.flatMap(answered),
-      Effect.tap(() => (ownTransaction ? books.changed(book.id) : Effect.void)),
     );
   },
 );
