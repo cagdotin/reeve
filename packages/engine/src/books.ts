@@ -13,6 +13,7 @@ import {
   bookFile,
   bookIds,
   booksDir,
+  hasBook,
   readHomeConfig,
   removeBookFiles,
   writeHomeConfig,
@@ -241,13 +242,13 @@ export class Books extends Context.Service<
         ) => Effect.Effect<string, BookNotFound | StorageError> = Effect.fnUntraced(
           function* resolveBook(id) {
             if (id !== undefined) {
-              if (!existsSync(bookFile(home, id))) {
+              if (!hasBook(home, id)) {
                 return yield* new BookNotFound({ book: id });
               }
               return id;
             }
             const configured = readHomeConfig(home).defaultBook;
-            if (configured !== undefined && existsSync(bookFile(home, configured))) {
+            if (configured !== undefined && hasBook(home, configured)) {
               return configured;
             }
             const [first] = bookIds(home);

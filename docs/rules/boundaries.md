@@ -46,6 +46,9 @@ SQLite file, as in Actual.
 - A book is `<home>/books/<id>.sqlite`. `<home>` is `REEVE_HOME`, else `$XDG_CONFIG_HOME/reeve`,
   else `~/.config/reeve` (`defaultHome` in `engine/src/home.ts`). The id is a slug of the book's
   name, made unique with a number.
+- A book id is one file name: `bookFile` (`engine/src/home.ts`), which every path to a book comes
+  from, refuses one that names a folder, `.`, `..` or nothing with `BookNotFound`, on every surface
+  and in `config.json`. A file a person put in `books/` keeps its name as its id, spaces included.
 - `<home>/config.json` names the default book. An operation that takes `book` uses it when `book`
   is left out or is `~`; with no default the first book is used, and with no book at all the first
   call creates "My Budget" (`Books` in `engine/src/books.ts`).
@@ -165,10 +168,15 @@ MCP at `/mcp` and the built web app, with OpenAPI at `/api/openapi.json`.
 - A request that fails its schema is an `InvalidRequest`. An `/api` path with no endpoint is a JSON
   404 `{ _tag: "RouteNotFound", message }`, never the web app. A body of a content type the route
   does not take is a 415 with an `InvalidRequest` body.
+- Every 500 is a `StorageError` body that says what failed, and is logged with its request
+  (`ReadableServerErrors` in `packages/server/src/failures.ts`). An answer the operation's schema
+  cannot write is one too: the message names the field.
 - A query `null` is an empty value (`?field=`), read back as null for a field that takes it.
 - The typed client uses each schema's `Type` as the wire type, so keep domain schemas free of
   transforms.
 - Pin `effect` to an exact version in every `package.json`: the HttpApi modules are unstable.
+
+Enforced by: `packages/cli/test/server-failures.test.ts`
 
 ## The browser calls operations by name
 
@@ -187,12 +195,23 @@ reeve runs for one person on one computer, so there is no token, session or pair
 - Bind to `127.0.0.1` only (`LOOPBACK` in `packages/server/src/index.ts`). Add no option that binds
   elsewhere, and no authentication.
 - The server refuses a request whose `Host` is not a loopback address with a 403, against DNS
-  rebinding. A page on another origin is stopped by the browser: operations take only JSON, which
-  needs a preflight nothing grants.
+  rebinding.
+- It refuses every request another website makes with a 403 (`OwnPagesOnly` in
+  `packages/server/src/own-pages-only.ts`), whatever the path. A browser sends a `POST` with no body
+  without asking first, so no preflight protects an operation that takes none.
+  - An `Origin` has to be `http://` plus the request's `Host`. Another port of this computer is
+    another website, and so is `null`.
+  - An image, a script, a frame and a plain `GET` carry no `Origin`, so `Sec-Fetch-Site` decides:
+    `cross-site` and `same-site` are refused. Only a link that opens a page of the app passes, never
+    one into `/api` or `/mcp`.
+  - A request with neither header passes: the CLI, the desktop app and MCP clients send none.
+- A proxy in front of the server keeps the browser's `Host`, as the Vite dev server does.
+- Add no CORS header and no allowed origin.
 - `server.json` holds no secret.
 - Reaching reeve from another device would have to be designed as one piece first.
 
-Enforced by: `packages/cli/test/server-host.test.ts`
+Enforced by: `packages/cli/test/server-host.test.ts`, `packages/cli/test/own-pages-only.test.ts`,
+`packages/e2e/test/other-websites.e2e.ts`
 
 ## Clients find the server through server.json
 
