@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { BankError, Day, Id } from "../domain.ts";
+import { BankError, Day, EnteredDay, Id } from "../domain.ts";
 import { BookField, cli, IdField, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
 import { Rule } from "./rules.ts";
@@ -263,7 +263,7 @@ export const bank = {
       account: Schema.optionalKey(Schema.String),
       name: Schema.optionalKey(Schema.String),
       onBudget: Schema.optionalKey(Schema.Boolean),
-      historyStart: Schema.optionalKey(Day),
+      historyStart: Schema.optionalKey(EnteredDay),
     }),
     success: BankLinkSchema,
     error: inBook(),

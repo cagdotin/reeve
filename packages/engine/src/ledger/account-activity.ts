@@ -1,4 +1,12 @@
-import { addDays, addMonths, dayToInt, intToDay, lastDay, monthRange } from "@reeve/contract/rules";
+import {
+  addDays,
+  addMonths,
+  dayToInt,
+  intToDay,
+  intToMonth,
+  lastDay,
+  monthRange,
+} from "@reeve/contract/rules";
 import type { catalog } from "@reeve/contract/catalog";
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
@@ -30,11 +38,6 @@ const OPENING_ROW = sql`t.id IN (
   SELECT e.transaction_id FROM postings e JOIN accounts x ON x.id = e.account_id
   WHERE x.type = 'equity')`;
 
-const monthOfInt = (value: number) => {
-  const text = String(value);
-  return `${text.slice(0, 4)}-${text.slice(4, 6)}`;
-};
-
 type Input = BookInput<"account_activity">;
 
 const scopeOf = (book: Book, input: Input): string[] =>
@@ -57,7 +60,7 @@ const movedByMonth = (book: Book, scope: readonly string[], uncategorized: boole
              ${uncategorized ? sql`AND ${UNCATEGORIZED_ROW}` : sql``}
            GROUP BY t.date / 100`,
       )
-      .map((row): [string, Moved] => [monthOfInt(row.month), row]),
+      .map((row): [string, Moved] => [intToMonth(row.month), row]),
   );
 
 interface Leg {
@@ -106,7 +109,7 @@ const categoryLegs = (book: Book, scope: readonly string[], uncategorized: boole
        ${uncategorized ? sql`WHERE c.system = 'uncategorized'` : sql``}
        GROUP BY t.date / 100, q.account_id, t.payee_id`,
   );
-  return rows.map((row) => ({ ...row, month: monthOfInt(row.month) }));
+  return rows.map((row) => ({ ...row, month: intToMonth(row.month) }));
 };
 
 const rankBy = (
