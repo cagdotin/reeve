@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
-import { looselyParseAmount, parseDate } from "../src/imports/fields.ts";
+import { looselyParseAmount, parseOfxAmount } from "../src/imports/amounts.ts";
+import { parseDate } from "../src/imports/fields.ts";
 import { html2Plain } from "../src/imports/parse/ofx.ts";
 import { titleCase } from "../src/imports/title.ts";
 import { scratch, present } from "./helpers.ts";
@@ -125,6 +126,9 @@ describe("date parsing", () => {
     ["2046 31 2020", "mm dd yyyy"],
     ["2011 31 2020", "mm dd yy"],
     ["2020", "mm dd yy"],
+    ["6 Dec 2020", "mm dd yyyy"],
+    ["Dec 6, 2020", "dd mm yyyy"],
+    ["20110112", "dd mm yyyy"],
   ];
   it.each(invalidInputs)("does not parse %j as %s", (value, order) => {
     expect(parseDate(value, order)).toBe(null);
@@ -281,6 +285,80 @@ describe("looselyParseAmount", () => {
     expect(looselyParseAmount("(3.4 €)")).toBe(-3.4);
     expect(looselyParseAmount("1.500 €")).toBe(1500);
   });
+  it.each([
+    ["12.50-", -12.5],
+    ["12,50 -", -12.5],
+    ["1.234,56-", -1234.56],
+    ["–12,50", -12.5],
+    ["-$5.00", -5],
+    ["€ -5", -5],
+    ["+12.50", 12.5],
+    ["(-3)", -3],
+    ["(3.45) €", -3.45],
+    ["$(3.45)", -3.45],
+    ["-0.00", 0],
+  ])("reads the sign of %j wherever the bank writes it", (text, amount) => {
+    expect(looselyParseAmount(text)).toBe(amount);
+  });
+  it.each([
+    ["0.125", 0.125],
+    ["1234.567", 1234.567],
+    ["1,234.567", 1234.567],
+    ["12.340000000000001", 12.340000000000002],
+    ["1,234,567", 1_234_567],
+    ["1 234 567,8", 1_234_567.8],
+    ["Rs.50", 50],
+    ["Fr. 12.50", 12.5],
+  ])("reads %j the one way it can be read", (text, amount) => {
+    expect(looselyParseAmount(text)).toBe(amount);
+  });
+  it.each([
+    "",
+    " ",
+    "-",
+    "n/a",
+    "#REF!",
+    "1e3",
+    "1.5E+05",
+    "--5",
+    "-5-",
+    "12-50",
+    "(5",
+    "5)",
+    "5.-",
+    "5,–",
+    "50%",
+    "12.50 DR",
+    "12.50 CR",
+    "S 12,50",
+    "2024-01-02",
+    "01/02/2024",
+    "01.02.2024",
+    "1.234 567",
+    "1,23,45",
+    "12 50",
+    "9".repeat(20),
+  ])("does not guess what %j is", (text) => {
+    expect(looselyParseAmount(text)).toBe(null);
+  });
+});
+
+describe("parseOfxAmount", () => {
+  it.each([
+    ["-30.000", -30],
+    ["-3.77000", -3.77],
+    ["-19,78", -19.78],
+    ["1,234.56", 1234.56],
+    ["1.234,56", 1234.56],
+    ["12.50-", -12.5],
+    ["(30.00)", -30],
+    ["$30.00", 30],
+  ])("reads %j, where one mark is always the decimal mark", (text, amount) => {
+    expect(parseOfxAmount(text)).toBe(amount);
+  });
+  it.each(["", "n/a", "1e3", "1.2.3"])("does not guess what %j is", (text) => {
+    expect(parseOfxAmount(text)).toBe(null);
+  });
 });
 
 describe("titleCase", () => {
@@ -415,7 +493,7 @@ describe("file import", () => {
       const result = yield* preview({ path: fixture(name), dateField: "Könyvelés dátuma" });
       expect(result.rows).toHaveLength(2);
       expect(result.columns).toEqual(expect.arrayContaining(Object.keys(hungarian)));
-      expect(present(result.rows[0]).amount).toBeTypeOf("number");
+      expect(result.rows.map((row) => row.amount)).toEqual([10_000, 10_000]);
       expect(result.dateFormat).toBe("yyyy mm dd");
     }),
   );
@@ -509,6 +587,15 @@ describe("file import", () => {
       ]);
     }),
   );
+});
+
+const ofxEntry = (day: string, amount: string) =>
+  `<STMTTRN><DTPOSTED>${day}</DTPOSTED><TRNAMT>${amount}</TRNAMT><NAME>A</NAME></STMTTRN>`;
+
+const dated = (...dates: readonly string[]) => ({
+  content: ["Date;Payee;Amount", ...dates.map((date) => `${date};A;10`)].join("\n"),
+  fileType: "csv" as const,
+  delimiter: ";",
 });
 
 describe("CSV options", () => {
@@ -634,6 +721,131 @@ describe("CSV options", () => {
         fileType: "csv",
       });
       expect(error.message).toContain("Unable to parse date nope");
+    }),
+  );
+
+  const amounts = Effect.fnUntraced(function* amounts(
+    lines: readonly string[],
+    input: Partial<BookInput<"preview_import">> = {},
+  ) {
+    const { errors, rows } = yield* preview({
+      content: lines.join("\n"),
+      fileType: "csv",
+      ...input,
+    });
+    return { errors, amounts: rows.map((row) => row.amount) };
+  });
+
+  it.effect("reports rows whose amount it cannot read, and imports none of the file", () =>
+    Effect.gen(function* reportsRowsWhoseAmountItCannot() {
+      const lines = [
+        "Date,Payee,Amount",
+        "2024-01-05,A,n/a",
+        "2024-01-04,B,",
+        "2024-01-03,C,1e3",
+        "2024-01-02,D,12.50-",
+      ];
+      expect(yield* amounts(lines)).toEqual({
+        amounts: [-1250],
+        errors: [
+          { index: 0, message: "Unable to read the amount n/a" },
+          { index: 1, message: "Unable to read the amount (empty)" },
+          { index: 2, message: "Unable to read the amount 1e3" },
+        ],
+      });
+      const error = yield* s.fails("import_transactions", {
+        book,
+        account,
+        content: lines.join("\n"),
+        fileType: "csv",
+      });
+      expect(error.message).toContain("Row 1: Unable to read the amount n/a (and 2 more)");
+      expect((yield* s.call("list_transactions", { book, account })).rows).toEqual([]);
+    }),
+  );
+
+  it.effect("asks for one of the inflow and outflow columns, not both and not neither", () =>
+    Effect.gen(function* asksForOneOfTheInflow() {
+      const lines = [
+        "Date,In,Out",
+        "2024-01-06,10.00,-",
+        "2024-01-05,0.00,12.50",
+        "2024-01-04,,-3.00",
+        "2024-01-03,,",
+        "2024-01-02,10.00,12.50",
+        "2024-01-01,n/a,12.50",
+      ];
+      expect(yield* amounts(lines, { inflowField: "In", outflowField: "Out" })).toEqual({
+        amounts: [1000, -1250, -300],
+        errors: [
+          { index: 3, message: "Unable to read the amount (empty)" },
+          { index: 4, message: "Unable to read the amount 10.00 and 12.50" },
+          { index: 5, message: "Unable to read the amount n/a and 12.50" },
+        ],
+      });
+    }),
+  );
+
+  it.effect(
+    "reports OFX and QIF entries without a readable amount or day, and reads the rest",
+    () =>
+      Effect.gen(function* reportsOfxAndQifEntriesWithout() {
+        const ofx = yield* preview({
+          fileName: "bank.ofx",
+          content: `<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>${[
+            ofxEntry("20240102", "-19,78"),
+            ofxEntry("20240103", "n/a"),
+            ofxEntry("20241399", "5.00"),
+          ].join("")}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`,
+        });
+        expect(ofx.rows.map((row) => [row.date, row.amount])).toEqual([["2024-01-02", -1978]]);
+        expect(ofx.errors).toEqual([
+          { index: 1, message: "Unable to read the amount n/a" },
+          { index: 2, message: "Unable to parse date 2024-13-99 with given date format" },
+        ]);
+        const qif = yield* preview({
+          fileName: "bank.qif",
+          content: "!Type:Bank\nD2024-01-02\nT5.00-\n^\nD2024-01-03\nTn/a\n^\nT1.00\n^\n^\n",
+        });
+        expect(qif.rows.map((row) => [row.date, row.amount])).toEqual([["2024-01-02", -500]]);
+        expect(qif.errors).toEqual([
+          { index: 1, message: "Unable to read the amount n/a" },
+          { index: 2, message: "Unable to parse date (empty) with given date format" },
+        ]);
+      }),
+  );
+
+  it.effect.each([
+    { dates: ["12/01/26"], choices: ["yy mm dd", "mm dd yy", "dd mm yy"] },
+    { dates: ["03/04/2026", "05/06/2026"], choices: ["mm dd yyyy", "dd mm yyyy"] },
+  ])("asks which order $dates are in", ({ choices, dates }) =>
+    Effect.gen(function* asksWhichOrderDatesAreIn() {
+      const result = yield* preview(dated(...dates));
+      expect(result).toMatchObject({ dateFormat: null, rows: [], errors: [] });
+      expect(result.dateFormatChoices).toEqual(choices);
+      const error = yield* s.fails("import_transactions", { book, account, ...dated(...dates) });
+      expect(error.message).toContain(`give dateFormat, one of ${choices.join(", ")}`);
+      const given = yield* preview({
+        ...dated(...dates),
+        dateFormat: present(result.dateFormatChoices.at(-1)),
+      });
+      expect(given.dateFormatChoices).toEqual([]);
+      expect(given.rows).toHaveLength(dates.length);
+    }),
+  );
+
+  it.effect.each([
+    { dates: ["03/04/2026", "25/04/2026"], day: "2026-04-03" },
+    { dates: ["03/04/2026", "Total", "04/25/2026"], day: "2026-03-04" },
+    { dates: ["05/05/2026"], day: "2026-05-05" },
+    { dates: ["6 Dec 2026"], day: "2026-12-06" },
+    { dates: ["Dec 6, 2026"], day: "2026-12-06" },
+    { dates: ["12/01/2026", "31/01/2026"], day: "2026-01-12" },
+  ])("reads the order of $dates from every row", ({ dates, day }) =>
+    Effect.gen(function* readsTheOrderOfDatesFrom() {
+      const result = yield* preview(dated(...dates));
+      expect(result.dateFormatChoices).toEqual([]);
+      expect(present(result.rows.find((row) => row.index === 0)).date).toBe(day);
     }),
   );
 

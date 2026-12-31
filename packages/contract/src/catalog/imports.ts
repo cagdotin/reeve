@@ -126,11 +126,16 @@ const ImportPreviewSchema = Schema.Struct({
     description: "The CSV mapping used, given or detected; null for the other file types.",
   }),
   dateFormat: Schema.NullOr(ImportDateFormatSchema).annotate({
-    description: "The date order used for CSV and QIF, given or detected.",
+    description:
+      "The date order used for CSV and QIF, given or detected; null for the other file types, and when dateFormatChoices asks for one.",
+  }),
+  dateFormatChoices: Schema.Array(ImportDateFormatSchema).annotate({
+    description:
+      "The orders a CSV's or QIF's dates fit when the file does not tell which it uses. Then no row is read: ask the person and give one as dateFormat. Empty otherwise.",
   }),
   rows: Schema.Array(ImportPreviewRowSchema),
   errors: Schema.Array(ImportRowError).annotate({
-    description: "Rows left out because their date could not be read.",
+    description: "Rows left out because their date or amount could not be read.",
   }),
 });
 
@@ -199,7 +204,8 @@ const FileFields = {
     "The inOutField value that means an outflow; giving it turns the in/out column on",
   ),
   dateFormat: Schema.optionalKey(ImportDateFormatSchema).annotate({
-    description: "The order of CSV and QIF dates; detected from the first row by default",
+    description:
+      "The order of CSV and QIF dates; detected from all rows by default, and required when they fit more than one order",
   }),
   flipAmount: optionalFlag("Flip the sign of every amount"),
   multiplier: Schema.optionalKey(Schema.Number).annotate({

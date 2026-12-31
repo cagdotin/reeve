@@ -181,6 +181,29 @@ Departure from Actual: Actual takes a file's payee as written, trimmed and title
 
 Enforced by: `packages/engine/test/imports-parse.test.ts`
 
+## What a bank file does not say is asked, not guessed
+
+A wrong amount or day looks right in the register, so a value reeve cannot read is a row error in
+`preview_import`, next to the rows it can read. `import_transactions` of a file with a row error
+imports nothing and names the row; the web dialog imports the rows it shows.
+
+- **Amounts** (`imports/amounts.ts`): blank, `n/a`, `1e3`, `12-50`, `5.-` and an amount beside `DR` or
+  `CR` are errors. A minus counts on either side and as any dash, and parentheses are negative. Three
+  places after a single mark are thousands (`3.456` is 3456), unless they cannot be (`0.125`,
+  `1234.567`, `1,234.567`). In OFX a single mark is always the decimal mark. With separate inflow and
+  outflow columns, a row fills exactly one; a dash or 0 leaves a column empty.
+- **Dates**: the order of a CSV's or QIF's dates is the one that reads the most rows of the whole file,
+  and a month's name has to stand where the order has the month. When several orders fit and give
+  different days, `dateFormatChoices` lists them, no row is read, and the person picks (**Date order**
+  in the dialog, `dateFormat` elsewhere). Years run from 1900 to 2099.
+- A QIF entry without an amount or a day is an error, not dropped.
+
+Departures from Actual: Actual reads an amount it cannot parse as 0.00, `12.50-` as 12.50, `1e3` as
+13.00 and `0.125` as 125.00, takes the first order that fits the first row (`12/01/26` is 2012-01-26),
+and drops such QIF entries without a word.
+
+Enforced by: `packages/engine/test/imports-parse.test.ts`, `packages/e2e/test/import.e2e.ts`
+
 ## Merges and renames follow later imports
 
 `merge_payees` and `update_payee` take `renameImports`: the imported names on the payee's

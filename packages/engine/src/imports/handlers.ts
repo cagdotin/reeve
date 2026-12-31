@@ -28,9 +28,20 @@ const rowsToImport = (
     }
     return input.rows.map((row, index) => ({ ...row, index }));
   }
-  const { rows, errors } = prepareFile(book, input);
+  const { dateFormatChoices, errors, rows } = prepareFile(book, input);
+  if (dateFormatChoices.length > 0) {
+    invalid(
+      `The dates in this file fit more than one order: give dateFormat, one of ${dateFormatChoices.join(", ")}`,
+    );
+  }
   const [error] = errors;
-  return error === undefined ? rows : invalid(error.message);
+  if (error !== undefined) {
+    const others = errors.length === 1 ? "" : ` (and ${errors.length - 1} more)`;
+    invalid(
+      `Row ${error.index + 1}: ${error.message}${others}. Nothing was imported: fix the file, or import the rows preview_import can read`,
+    );
+  }
+  return rows;
 };
 
 export const importHandlers = {
