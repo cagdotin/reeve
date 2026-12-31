@@ -7,15 +7,10 @@ import nodePath from "node:path";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import * as t from "../db/schema.ts";
-import {
-  amountToInteger,
-  applyFieldMappings,
-  initialDateFormat,
-  initialMapping,
-  parseAmountFields,
-  parseDate,
-} from "./fields.ts";
-import type { AmountOptions, RawCell, RawRow } from "./fields.ts";
+import { amountToInteger, amountWords, parseAmountFields } from "./amounts.ts";
+import type { AmountOptions } from "./amounts.ts";
+import { applyFieldMappings, dateOrderOf, initialMapping, parseDate } from "./fields.ts";
+import type { RawCell, RawRow } from "./fields.ts";
 import { fileTypeOf, parseFile } from "./parse/file.ts";
 import type { FileContent, ParseOptions } from "./parse/file.ts";
 import { filled } from "./filled.ts";
@@ -45,6 +40,7 @@ interface Prepared {
   readonly columns: string[];
   readonly mapping: ImportMapping | null;
   readonly dateFormat: ImportDateFormat | null;
+  readonly dateFormatChoices: readonly ImportDateFormat[];
   readonly rows: PreparedRow[];
   readonly errors: { readonly index: number; readonly message: string }[];
 }
@@ -139,6 +135,20 @@ const dateFieldOf = (fileType: ImportFileType, mapping: ImportMapping | null) =>
   return fileType === "qif" ? { column: "date" } : null;
 };
 
+const dateOrderFor = (
+  { dateFormat }: FileInput,
+  rows: readonly RawRow[],
+  dateField: ReturnType<typeof dateFieldOf>,
+): ReturnType<typeof dateOrderOf> => {
+  if (dateField === null) {
+    return { format: null, choices: [] };
+  }
+  const { column } = dateField;
+  return dateFormat === undefined
+    ? dateOrderOf(rows.map((row) => (column === null ? null : row[column])))
+    : { format: dateFormat, choices: [] };
+};
+
 const amountOptionsOf = (input: FileInput, mapping: ImportMapping | null): AmountOptions => ({
   splitMode: mapping !== null && (mapping.inflow !== null || mapping.outflow !== null),
   inOutMode: mapping !== null && input.outValue !== undefined,
@@ -147,19 +157,18 @@ const amountOptionsOf = (input: FileInput, mapping: ImportMapping | null): Amoun
   multiplier: input.multiplier ?? 1,
 });
 
-const rowPreparer = (book: Book, input: FileInput, mapping: ImportMapping | null) => {
-  const amountOptions = amountOptionsOf(input, mapping);
+const rowPreparer = (book: Book, input: FileInput) => {
   const findCategory = categoryNamed(book);
   const importNotes = input.importNotes ?? true;
   const derivePayees = input.derivePayees ?? true;
-  return (cells: RawRow, index: number, date: string): PreparedRow => {
+  return (cells: RawRow, index: number, date: string, amount: number): PreparedRow => {
     const categoryName = nonEmpty(cells.category);
     const filed = text(cells.payee_name);
     const derived = derivePayees ? derivedPayee(filed) : null;
     return {
       index,
       date,
-      amount: amountToInteger(parseAmountFields(cells, amountOptions)),
+      amount: amountToInteger(amount),
       payee: derived ?? filed,
       importedPayee: derived ?? text(cells.imported_payee),
       notes: importNotes ? (nonEmpty(cells.notes) ?? (derived === null ? null : filed)) : null,
@@ -183,22 +192,37 @@ export const prepareFile = (book: Book, input: FileInput): Prepared => {
   const fileType = input.fileType ?? fileTypeOf(name) ?? invalid("Invalid file type");
   const raw = parseFile(fileType, content, parseOptionsOf(input, name));
   const mapping = fileType === "csv" ? mappingOf(input, raw) : null;
-  const dateField = dateFieldOf(fileType, mapping);
-  const dateFormat =
-    dateField === null ? null : (input.dateFormat ?? initialDateFormat(raw, dateField.column));
-  const preparedRow = rowPreparer(book, input, mapping);
+  const { choices: dateFormatChoices, format: dateFormat } = dateOrderFor(
+    input,
+    raw,
+    dateFieldOf(fileType, mapping),
+  );
+  const amountOptions = amountOptionsOf(input, mapping);
+  const preparedRow = rowPreparer(book, input);
   const rows: PreparedRow[] = [];
   const errors: { index: number; message: string }[] = [];
-  for (const [index, row] of raw.entries()) {
+  for (const [index, row] of dateFormatChoices.length > 0 ? [] : raw.entries()) {
     const cells = mapping === null ? row : applyFieldMappings(row, mapping);
-    const date = dateFormat === null ? text(cells.date) : parseDate(cells.date, dateFormat);
-    if (date === null) {
+    const unreadable = mapping === null ? text(cells.unreadable) : null;
+    const date = parseDate(cells.date, dateFormat ?? "yyyy mm dd");
+    if (date !== null && input.startDate !== undefined && date < input.startDate) {
+      continue;
+    }
+    const amount = parseAmountFields(cells, amountOptions);
+    if (unreadable !== null) {
+      errors.push({ index, message: unreadable });
+    } else if (date === null) {
       errors.push({
         index,
         message: `Unable to parse date ${nonEmpty(cells.date) ?? "(empty)"} with given date format`,
       });
-    } else if (input.startDate === undefined || date >= input.startDate) {
-      rows.push(preparedRow(cells, index, date));
+    } else if (amount === null) {
+      errors.push({
+        index,
+        message: `Unable to read the amount ${amountWords(cells, amountOptions)}`,
+      });
+    } else {
+      rows.push(preparedRow(cells, index, date, amount));
     }
   }
 
@@ -207,6 +231,7 @@ export const prepareFile = (book: Book, input: FileInput): Prepared => {
     columns: mapping !== null && raw[0] !== undefined ? Object.keys(raw[0]) : [],
     mapping,
     dateFormat,
+    dateFormatChoices,
     rows: rows.toSorted(latestFirst),
     errors,
   };

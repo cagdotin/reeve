@@ -1,3 +1,4 @@
+import { ImportDateFormat } from "@reeve/contract/catalog";
 import type { ImportPreview, ImportStatus } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 
@@ -37,6 +38,7 @@ export const ImportOptionsSchema = Schema.Struct({
   inflowField: Schema.optionalKey(Schema.String),
   outflowField: Schema.optionalKey(Schema.String),
   categoryField: Schema.optionalKey(Schema.String),
+  dateFormat: Schema.optionalKey(ImportDateFormat),
   hasHeaderRow: Schema.optionalKey(Schema.Boolean),
   flipAmount: Schema.optionalKey(Schema.Boolean),
 });
@@ -57,6 +59,17 @@ export const columnOf = (
   { mapping }: ImportPreview,
   { detected, field }: (typeof IMPORT_FIELDS)[number],
 ): string => options[field] ?? mapping?.[detected] ?? NO_COLUMN;
+
+const DATE_ORDERS: readonly ImportDateFormat[] = ImportDateFormat.literals;
+
+export const dateOrders = ({ dateFormatChoices }: ImportPreview) =>
+  (dateFormatChoices.length === 0 ? DATE_ORDERS : dateFormatChoices).map((value) => ({
+    value,
+    label: value.toUpperCase(),
+  }));
+
+export const hasDateOrder = ({ dateFormat, dateFormatChoices }: ImportPreview): boolean =>
+  dateFormat !== null || dateFormatChoices.length > 0;
 
 export const STATUS: Readonly<
   Record<

@@ -659,7 +659,7 @@ describe("syncing", () => {
   it.effect("gives a line no number when it cannot be imported", () =>
     Effect.gen(function* givesALineNoNumberWhen() {
       const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
-      const valid = line(null, day(3), -500, "Shop", { transaction_date: day(4) });
+      const valid = line(null, day(3), -500, "Shop", { transaction_date: "0001-01-01" });
       erste.lines = [{ ...valid, booking_date: "26/08/2026" }, valid];
       expect(yield* sync(giro)).toMatchObject({ added: 1, conflicts: 1 });
       erste.lines = [valid];
@@ -667,6 +667,170 @@ describe("syncing", () => {
         yield* sync(giro),
         "the line keeps its id once the unreadable one is gone",
       ).toMatchObject({ added: 0, unchanged: 1 });
+    }),
+  );
+
+  it.effect.each(["0001-01-01", "2026-13-99"])(
+    "leaves out a line dated %s and takes the others",
+    (bookingDate) =>
+      Effect.gen(function* leavesOutALineDatedAnd() {
+        const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+        erste.lines = [
+          { ...line("E1", day(3), -500, "Shop"), booking_date: bookingDate },
+          line("E2", day(2), -700, "Shop"),
+        ];
+        expect(yield* sync(giro)).toMatchObject({ status: "attention", added: 1, conflicts: 1 });
+        expect(yield* balance(present(giro))).toBe(-700);
+      }),
+  );
+
+  it.effect("keeps a line's id when the bank corrects the day of another with its reference", () =>
+    Effect.gen(function* keepsALineSIdWhen() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const good = line("R1", day(3), -500, "Shop");
+      const corrected = line("R1", day(2), -700, "Cafe");
+      for (const extra of [{}, { value_date: day(4) }]) {
+        erste.lines = [good, { ...corrected, ...extra, booking_date: "0001-01-01" }];
+        expect(yield* sync(giro, { force: true })).toMatchObject({ conflicts: 1 });
+      }
+      erste.lines = [good, corrected];
+      expect(yield* sync(giro, { force: true })).toMatchObject({ added: 1, conflicts: 0 });
+      expect(yield* balance(present(giro))).toBe(-1200);
+    }),
+  );
+
+  it.effect("keeps a line's id beside one in another currency with its reference", () =>
+    Effect.gen(function* keepsALineSIdBeside() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const dollars = {
+        ...line("R1", day(3), -700, "Shop"),
+        transaction_amount: { amount: "7.00", currency: "USD" },
+      };
+      erste.lines = [line("R1", day(3), -500, "Shop")];
+      yield* sync(giro);
+      erste.lines = [line("R1", day(3), -500, "Shop"), dollars];
+      expect(yield* sync(giro)).toMatchObject({ added: 0, unchanged: 1, conflicts: 1 });
+    }),
+  );
+
+  it.effect("takes a line without a real booking day on its value day, and keeps it once", () =>
+    Effect.gen(function* takesALineWithoutAReal() {
+      erste.balances = [{ type: "CLBD", amount: "1000.00" }];
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const late = line("E1", "0001-01-01", -500, "Shop", { value_date: day(5) });
+      const unnamed = line(null, "0001-01-01", -300, "Cafe", { value_date: day(6) });
+      erste.lines = [late, unnamed];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 2, message: null });
+      const held = yield* rows(present(giro));
+      expect(held.map((row) => [row.date, row.amount, row.notes])).toEqual([
+        [day(5), -500, null],
+        [day(6), -300, null],
+        [day(7), 100_800, null],
+      ]);
+      erste.lines = [
+        { ...late, booking_date: day(4) },
+        { ...unnamed, booking_date: day(4) },
+      ];
+      expect(yield* sync(giro)).toMatchObject({ added: 0, unchanged: 2 });
+    }),
+  );
+
+  it.effect("says that the starting balance counts a line it had to leave out", () =>
+    Effect.gen(function* saysThatTheStartingBalanceCounts() {
+      erste.balances = [{ type: "CLBD", amount: "1000.00" }];
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      erste.lines = [line("E1", "0001-01-01", -500, "Shop"), line("E2", day(2), -700, "Shop")];
+      const result = present(yield* sync(giro));
+      expect(result.message).toContain("The starting balance counts what was left out");
+      const start = (yield* rows(present(giro))).find((row) => row.payee === "Starting Balance");
+      expect(start).toMatchObject({
+        amount: 100_700,
+        notes: "Counts 1 line the bank sent that could not be taken",
+      });
+      expect(present(yield* sync(giro)).message).not.toContain("starting balance");
+    }),
+  );
+
+  it.effect("keeps two alike lines of a day that come in separate fetches", () =>
+    Effect.gen(function* keepsTwoAlikeLinesOfA() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      for (const id of ["E1", "E2"]) {
+        erste.lines = [line(id, day(3), -290, "Subway")];
+        expect(yield* sync(giro)).toMatchObject({ added: 1 });
+      }
+      expect(yield* balance(present(giro))).toBe(-580);
+    }),
+  );
+
+  it.effect("takes every line of a bank that gives them all one reference", () =>
+    Effect.gen(function* takesEveryLineOfABank() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const [first, second, third] = [
+        line("R", day(30), -450, "Rewe"),
+        line("R", day(20), -700, "Aldi"),
+        line("R", day(2), -999, "Spar"),
+      ];
+      for (const lines of [[first], [first, second], [second], [third], [third]]) {
+        erste.lines = lines;
+        const result = yield* sync(giro, { force: true });
+        expect(result).toMatchObject({ status: "ok", dismissed: 0 });
+      }
+      expect(yield* balance(present(giro))).toBe(-2149);
+    }),
+  );
+
+  it.effect("finds a line an older version stored under the plain reference", () =>
+    Effect.gen(function* findsALineAnOlderVersion() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const good = line("R1", day(5), -450, "Rewe");
+      const unreadable = {
+        ...line("R1", day(4), -700, "Aldi"),
+        transaction_amount: { amount: "n/a", currency: "EUR" },
+      };
+      erste.lines = [good];
+      yield* sync(giro);
+      const file = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
+      file.exec("DELETE FROM imported_rows");
+      file.close();
+      erste.lines = [good, unreadable];
+      expect(yield* sync(giro)).toMatchObject({ added: 0, dismissed: 0, conflicts: 1 });
+      erste.lines = [good, line("R1", day(5), -450, "Aldi")];
+      expect(yield* sync(giro)).toMatchObject({ added: 1, unchanged: 1 });
+      expect(yield* balance(present(giro))).toBe(-900);
+    }),
+  );
+
+  it.effect("takes a line for the row a file dated days earlier, and the other way round", () =>
+    Effect.gen(function* takesALineForTheRow() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      const filed = (...days: readonly number[]) => ({
+        account: present(giro),
+        fileName: "bank.csv",
+        content: ["Date,Payee,Amount", ...days.map((back) => `${day(back)},Rewe,-4.50`)].join("\n"),
+      });
+      yield* call("import_transactions", filed(22));
+      erste.lines = [line("E1", day(20), -450, "Rewe"), line("E2", day(10), -450, "Rewe")];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 1, updated: 1 });
+      const again = yield* call("import_transactions", filed(22, 12));
+      expect(again.rows.map((row) => row.status)).toEqual(["duplicate", "duplicate"]);
+      expect(yield* balance(present(giro))).toBe(-900);
+    }),
+  );
+
+  it.effect("says so when a new line may be one a file gave on another day", () =>
+    Effect.gen(function* saysSoWhenANewLine() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      yield* call("import_transactions", {
+        account: present(giro),
+        rows: [{ date: day(20), amount: -450, payee: "Rewe" }],
+      });
+      erste.lines = [line("E1", day(19), -450, "Rewe")];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", updated: 1 });
+      erste.lines = [...erste.lines, line("E2", day(17), -450, "Rewe")];
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 1, conflicts: 0 });
+      expect(result.message).toContain("1 new line may already be here");
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", message: null });
     }),
   );
 

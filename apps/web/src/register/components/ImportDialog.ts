@@ -27,8 +27,10 @@ import { plural } from "#components/plural";
 import { Notify, notifyFailure } from "#toasts/services/Notify";
 import {
   columnOf,
+  dateOrders,
   duplicatesIn,
   errorWords,
+  hasDateOrder,
   IMPORT_FIELDS,
   ImportOptionsSchema,
   NO_COLUMN,
@@ -126,6 +128,30 @@ const previewRow = ImportDialogDefinition.fragment(
             status === null ? null : Badge(h, { variant: status.variant }).children(status.label),
           ),
       );
+  },
+);
+
+const dateOrder = ImportDialogDefinition.fragment(
+  (h, preview: ImportPreview, options: ImportOptions) => {
+    const isAsked = preview.dateFormatChoices.length > 0;
+    return h.div.class(surfaceClass("inset", "flex flex-col gap-1 p-3 text-sm")).children(
+      h.span.class("text-xs text-muted-foreground").children("Date order"),
+      ChoiceSelect(h, {
+        key: "date-order",
+        label: "Date order",
+        placeholder: "Choose…",
+        class: "max-w-56",
+        items: dateOrders(preview),
+        value: preview.dateFormat,
+        onPick: (dateFormat) =>
+          ImportDialogMessage.ChangedOptions({ options: { ...options, dateFormat } }),
+      }),
+      isAsked
+        ? h.p
+            .class("text-xs text-warning-foreground")
+            .children("The dates in this file fit more than one order. Choose the one it uses.")
+        : null,
+    );
   },
 );
 
@@ -260,6 +286,7 @@ export const ImportDialog = ImportDialogDefinition.make({
               .on("change", ({ files }) => ImportDialogMessage.ChoseFiles({ files })),
           ),
         preview?.fileType === "csv" ? mapping(h, preview, options) : null,
+        preview !== null && hasDateOrder(preview) ? dateOrder(h, preview, options) : null,
         unread === null ? null : h.p.class("text-xs text-warning-foreground").children(unread),
         preview === null
           ? null

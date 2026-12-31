@@ -77,7 +77,13 @@ reference plus a digest of its content; a line sent twice whole keeps one id. A 
 reference takes `derived-` plus a digest of its day (the purchase's own day first), amount,
 currency, direction, parties and remittance (`lineIds`, Actual's `deriveTransactionId`); identical
 lines in one fetch are separate purchases and take `-1`, `-2` in the bank's order, and a line that
-cannot be imported takes no number.
+cannot be imported takes no number. It still counts when `lineIds` looks for a shared reference, so the
+other lines keep their ids once the bank corrects it. Lines in another currency never count. A line
+that was stored under the plain reference is found by its day, amount and payee (`storedId`) and takes its
+new id, and `seen_imports` forgets the old one, or the bank's next line with it would count as left out.
+
+A line without a real booking day comes in on its value day, else its purchase day, unless its id is made
+from the day that is wrong: that id changes with the correction, so the line is left out until then.
 
 Departures from Actual: Actual stores a transfer as two rows, each with an `imported_id`; reeve has
 one transaction, so the id sits on the posting. Actual takes one id per reference.
@@ -136,7 +142,8 @@ Enforced by: `packages/engine/test/bank-sync.test.ts`
 
 Fetch booked lines only: banks change or drop pending lines, which would be the one thing a fetch
 had to take back. The first fetch of an empty account sets a starting balance only from a balance
-of booked money, dated the day before the oldest line, so the running balance reads true. The
+of booked money, dated the day before the oldest line, so the running balance reads true. A line left
+out of that fetch is inside the starting balance: its notes and the sync's message say so. The
 default first day is the day after the latest transaction up to today (one dated ahead says nothing
 about what the bank gave). The consent asks for the longest the bank allows
 (`maximum_consent_validity`); accounts carry over a renewed consent by `identification_hash`.
@@ -180,6 +187,36 @@ and a fetch of one shop give the same imported payee, so one rename rule covers 
 Departure from Actual: Actual takes a file's payee as written, trimmed and title-cased.
 
 Enforced by: `packages/engine/test/imports-parse.test.ts`
+
+## What a bank file does not say is asked, not guessed
+
+A wrong amount or day looks right in the register, so a value reeve cannot read is a row error in
+`preview_import`, next to the rows it can read. `import_transactions` of a file with a row error
+imports nothing and names the row; the web dialog imports the rows it shows.
+
+- **Amounts** (`imports/amounts.ts`): blank, `n/a`, `1e3`, `12-50`, `5.-` and an amount beside `DR` or
+  `CR`, or another word for a direction (`minus`, `Lastschrift`), are errors; `S$`, `C$` and a currency in parentheses are not. A minus counts on either side and as
+  any dash, and parentheses are negative. Three places after a single mark are thousands (`3.456` is
+  3456), unless they cannot be (`0.125`, `1234.567`, `1,234.567`). OFX has no thousands mark, but some
+  banks write one: `1,000` follows the decimal mark of the file's other amounts and balances, and is an
+  error when they do not tell; `1.000` is then 1.00. With separate inflow and outflow columns, a row
+  fills exactly one; a dash or 0 leaves a column empty.
+- **Dates**: the order of a CSV's or QIF's dates is the one that reads the most rows of the whole file,
+  and a month's name has to stand where the order has the month. When several orders fit and give
+  different days, `dateFormatChoices` lists them, no row is read, and the person picks (**Date order**
+  in the dialog, `dateFormat` elsewhere). Years run from 1900 to 2099: `0001-01-01` is a row error in a
+  file, and an unreadable line in a fetch, which takes the other lines.
+- A QIF or CAMT entry without an amount or a day is an error, not dropped. A CAMT entry takes the
+  booking date when its value date is empty or no real day, and has to say whether it is a credit or a
+  debit. A batch becomes one row per part only when the parts have amounts that make up its total;
+  otherwise it is one row of the total.
+
+Departures from Actual: Actual reads an amount it cannot parse as 0.00, `12.50-` as 12.50, `1e3` as
+13.00 and `0.125` as 125.00, takes the first order that fits the first row (`12/01/26` is 2012-01-26),
+drops such QIF and CAMT entries without a word, fails a whole CAMT file over an empty value date, takes a
+CAMT entry with no direction as a credit, and splits a batch whatever its parts add up to.
+
+Enforced by: `packages/engine/test/imports-parse.test.ts`, `packages/e2e/test/import.e2e.ts`
 
 ## Merges and renames follow later imports
 

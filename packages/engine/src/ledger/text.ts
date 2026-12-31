@@ -7,3 +7,6 @@ export const blankToNull = (text: Text): string | null => {
 
 export const givenText = (text: Text): string | null | undefined =>
   text === undefined ? undefined : blankToNull(text);
+
+export const foldedName = (name: string): string =>
+  name.trim().normalize("NFC").toUpperCase().toLowerCase();

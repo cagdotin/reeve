@@ -23,6 +23,7 @@ const UNDONE_TABLES = [
   "dismissed_account_suggestions",
   "transactions",
   "postings",
+  "imported_rows",
   "budgets",
   "budget_months",
   "notes",

@@ -20,6 +20,12 @@ export const writeOlderRule = (file: string, rule: string, actions: readonly unk
   client.close();
 };
 
+export const writeDoubledPayee = (file: string, id: string, name: string) => {
+  const client = new DatabaseSync(file);
+  client.prepare("INSERT INTO payees (id, name) VALUES (?, ?)").run(id, name);
+  client.close();
+};
+
 const RootPage = rowReader(Schema.Struct({ rootpage: Schema.Finite, page_size: Schema.Finite }));
 
 export const damageTable = ({ file }: { readonly file: string }, table: string) => {

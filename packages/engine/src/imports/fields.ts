@@ -1,6 +1,7 @@
 import { Predicate } from "effect";
 import type { ImportDateFormat, ImportMapping } from "./types.ts";
 import type { XmlValue } from "./parse/xml.ts";
+import { looselyParseAmount } from "./amounts.ts";
 import * as d from "date-fns";
 
 export const DATE_FORMATS: readonly ImportDateFormat[] = [
@@ -11,37 +12,6 @@ export const DATE_FORMATS: readonly ImportDateFormat[] = [
   "dd mm yyyy",
   "dd mm yy",
 ];
-
-const MAX_SAFE_NUMBER = 2 ** 51 - 1;
-
-export const leadingNumber = (text: string): number => {
-  const number = /^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/iu.exec(text);
-  return number === null ? Number.NaN : Number(number[0]);
-};
-
-const safeAmount = (digits: string): number | null => {
-  const amount = leadingNumber(digits);
-  return Number.isNaN(amount) || Math.abs(amount * 100) > MAX_SAFE_NUMBER ? null : amount;
-};
-
-const digitsOf = (value: string) => value.replaceAll(/[^0-9-]/gu, "");
-
-const withMinusSign = (amount: string) =>
-  amount.startsWith("(") && amount.endsWith(")")
-    ? amount.replaceAll("−", "").replace("(", "-").replace(")", "")
-    : amount.replaceAll("−", "-");
-
-export const looselyParseAmount = (text: string): number | null => {
-  const amount = withMinusSign(text.trim());
-  const decimals = /[.,](?:\d{4,9}|\d{1,2})[^\d.,]*$/u.exec(amount);
-  if (decimals === null) {
-    return safeAmount(digitsOf(amount));
-  }
-  const whole = digitsOf(amount.slice(0, decimals.index));
-  return safeAmount(`${whole}.${digitsOf(amount.slice(decimals.index + 1))}`);
-};
-
-export const amountToInteger = (amount: number): number => Math.round(amount * 100);
 
 const twoDigits = (part: string | undefined) => (part?.length === 1 ? `0${part}` : part);
 
@@ -113,12 +83,26 @@ const DATE_READERS: Readonly<Record<ImportDateFormat, (text: string) => DatePart
   },
 };
 
+const monthNameAt = (text: string): number | null => {
+  for (const [name] of MONTH_NAMES) {
+    const found = name.exec(text);
+    if (found !== null) {
+      return text.slice(0, found.index).match(/\d+/gu)?.length ?? 0;
+    }
+  }
+  return null;
+};
+
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- A cell of any type is this function's input: whatever is not text reads as no date.
 export const parseDate = (value: unknown, order: ImportDateFormat): string | null => {
   if (!Predicate.isString(value)) {
     return null;
   }
-  const { year, month, day } = DATE_READERS[order](value);
+  const named = monthNameAt(value);
+  const { year = "", month, day } = DATE_READERS[order](value);
+  if ((named !== null && order.split(" ")[named] !== "mm") || !/^(?:19|20)\d{2}$/u.test(year)) {
+    return null;
+  }
   const parsed = `${year}-${twoDigits(month)}-${twoDigits(day)}`;
   return d.isValid(d.parseISO(parsed)) ? parsed : null;
 };
@@ -159,7 +143,14 @@ export const initialMapping = (rows: readonly RawRow[]): ImportMapping => {
     named("date") ?? fields.find(([, value]) => /^\d+[-/]\d+[-/]\d+$/u.test(String(value))),
   );
   const amount = columnOf(
-    named("amount") ?? fields.find(([, value]) => /^-?[.,\d]+$/u.test(String(value))),
+    named("amount") ??
+      fields.find(
+        ([name, value]) =>
+          name !== date &&
+          Predicate.isString(value) &&
+          /^-?[.,\d]+$/u.test(value) &&
+          looselyParseAmount(value) !== null,
+      ),
   );
   const category = columnOf(named("category"));
   const payee = columnOf(
@@ -179,73 +170,24 @@ export const initialMapping = (rows: readonly RawRow[]): ImportMapping => {
   return { ...EMPTY_MAPPING, date, amount, payee, notes, inOut, category };
 };
 
-export const initialDateFormat = (
-  rows: readonly RawRow[],
-  dateField: string | null,
-): ImportDateFormat => {
-  const [first] = rows;
-  if (first === undefined || dateField === null) {
-    return "yyyy mm dd";
-  }
-  const date = first[dateField];
-  const found =
-    date === undefined || date === null
-      ? undefined
-      : DATE_FORMATS.find((format) => parseDate(date, format) !== null);
-  return found ?? "mm dd yyyy";
-};
-
-const numberIn = (cell: RawCell): number | null => {
-  if (Predicate.isString(cell)) {
-    return looselyParseAmount(cell);
-  }
-  return Predicate.isNumber(cell) ? cell : null;
-};
-
-const amountIn = (cell: RawCell): number => {
-  const amount = numberIn(cell) ?? 0;
-  return amount === 0 ? 0 : amount;
-};
-
-export interface AmountOptions {
-  readonly splitMode: boolean;
-  readonly inOutMode: boolean;
-  readonly outValue: string;
-  readonly flipAmount: boolean;
-  readonly multiplier: number;
+interface DateOrder {
+  readonly format: ImportDateFormat | null;
+  readonly choices: readonly ImportDateFormat[];
 }
 
-export const parseAmountFields = (row: RawRow, options: AmountOptions): number => {
-  const value = { outflow: 0, inflow: 0 };
-  if (options.splitMode && !options.inOutMode) {
-    const outflow = Math.abs(amountIn(row.outflow));
-    value.outflow = outflow === 0 ? 0 : -outflow;
-    value.inflow = outflow === 0 ? Math.abs(amountIn(row.inflow)) : 0;
-  } else {
-    const amount = amountIn(row.amount);
-    if (amount >= 0) {
-      value.inflow = amount;
-    } else {
-      value.outflow = amount;
-    }
+export const dateOrderOf = (dates: readonly RawCell[]): DateOrder => {
+  const texts = [...new Set(dates)].filter(Predicate.isString);
+  const readings = DATE_FORMATS.map((format) => {
+    const days = texts.map((text) => parseDate(text, format));
+    return { format, days: days.join(" "), read: days.filter((day) => day !== null).length };
+  });
+  const most = Math.max(...readings.map(({ read }) => read));
+  const fitting = readings.filter(({ read }) => read === most);
+  const [first] = fitting;
+  if (most === 0 || first === undefined) {
+    return { format: "yyyy mm dd", choices: [] };
   }
-
-  if (options.inOutMode) {
-    const amount = value.outflow || value.inflow;
-    if (row.inOut === options.outValue) {
-      value.outflow = -Math.abs(amount);
-      value.inflow = 0;
-    } else {
-      value.inflow = Math.abs(amount);
-      value.outflow = 0;
-    }
-  }
-
-  if (options.flipAmount) {
-    const { inflow } = value;
-    value.inflow = Math.abs(value.outflow);
-    value.outflow = -Math.abs(inflow);
-  }
-  const multiplier = options.multiplier || 1;
-  return value.outflow * multiplier || value.inflow * multiplier;
+  return fitting.every(({ days }) => days === first.days)
+    ? { format: first.format, choices: [] }
+    : { format: null, choices: fitting.map(({ format }) => format) };
 };

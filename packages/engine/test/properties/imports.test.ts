@@ -1,6 +1,7 @@
 import { Effect, FileSystem, Path } from "effect";
 import { DatabaseSync } from "node:sqlite";
 import * as fc from "fast-check";
+import { addDays } from "@reeve/contract/rules";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { runsOr, SEED } from "./budget.ts";
 import { runSequence } from "./run.ts";
@@ -38,7 +39,13 @@ const row = fc.record({
 
 type Row = typeof row extends fc.Arbitrary<infer A> ? A : never;
 
-const dayOf = (each: Row) => `2026-06-${String(each.day).padStart(2, "0")}`;
+interface Line extends Omit<Row, "id" | "notes" | "payee"> {
+  readonly id: string | null;
+  readonly payee: string;
+  readonly notes: string | null;
+}
+
+const dayOf = (each: Pick<Row, "day">) => `2026-06-${String(each.day).padStart(2, "0")}`;
 
 const decimal = (cents: number) => (cents / 100).toFixed(2);
 
@@ -46,7 +53,7 @@ const quoted = (text: string) => `"${text.replaceAll('"', '""')}"`;
 
 const escaped = (text: string) => text.replaceAll("&", "&amp;");
 
-const FILES: Record<Exclude<Format, "rows">, (rows: readonly Row[]) => object> = {
+const FILES: Record<Exclude<Format, "rows">, (rows: readonly Line[]) => object> = {
   csv: (rows) => ({
     fileName: "bank.csv",
     content: [
@@ -97,13 +104,13 @@ const FILES: Record<Exclude<Format, "rows">, (rows: readonly Row[]) => object> =
   }),
 };
 
-const bankRow = (each: Row) => {
+const bankRow = (each: Line) => {
   const plain = { date: dayOf(each), amount: each.amount, payee: each.payee };
   const noted = each.notes === null ? plain : { ...plain, notes: each.notes };
   return each.id === null ? noted : { ...noted, importedId: each.id };
 };
 
-const importInput = (format: Format, rows: readonly Row[]) =>
+const importInput = (format: Format, rows: readonly Line[]) =>
   format === "rows"
     ? {
         rows: rows.map(bankRow),
@@ -139,7 +146,7 @@ const balanceOf = Effect.fnUntraced(function* balanceOf(
   const { rows } = yield* world.call("list_transactions", {});
   return rows
     .filter((each) => accounts.includes(each.accountId))
-    .reduce((total, each) => total + each.amount, 0);
+    .reduce((sum, each) => sum + each.amount, 0);
 });
 
 const withCategories = Effect.fnUntraced(function* withCategories(world: World) {
@@ -162,7 +169,7 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
   const account = (yield* world.call("create_account", { name: "Checking" })).id;
   const other = (yield* world.call("create_account", { name: "Card" })).id;
   for (const [each, named] of already) {
-    const unnamed = { date: dayOf(each), account, amount: each.amount };
+    const unnamed = { date: dayOf(each), account, amount: each.amount, notes: each.notes };
     yield* world.call("create_transaction", named ? { ...unnamed, payee: each.payee } : unnamed);
   }
   yield* addRule(world, rule, yield* withCategories(world), other);
@@ -195,8 +202,13 @@ const secondImportChangesNothing = Effect.fnUntraced(function* secondImportChang
   expect(dumpDifference(dump, world.dump()), "the second import").toBeNull();
 });
 
-const competing = (payee: Row["payee"]) =>
-  row.map((each) => ({ ...each, day: (each.day % 10) + 1, amount: 2500, payee, id: null }));
+const competing = row.map((each): Row => ({
+  ...each,
+  day: (each.day % 10) + 1,
+  amount: 2500,
+  payee: each.payee === "REWE" ? "REWE" : "Aldi Süd",
+  id: null,
+}));
 
 describe("importing a bank file", () => {
   it.effect(
@@ -224,10 +236,247 @@ describe("importing a bank file", () => {
       checkProperty(
         [
           fc.constantFrom<Format>("csv", "qif"),
-          fc.array(competing("REWE"), { minLength: 2, maxLength: 8 }),
-          fc.array(fc.tuple(competing("Aldi Süd"), fc.boolean()), { minLength: 1, maxLength: 3 }),
+          fc.array(competing, { minLength: 2, maxLength: 8 }),
+          fc.array(fc.tuple(competing, fc.boolean()), { minLength: 1, maxLength: 4 }),
+          ruleDraw,
         ],
-        (format, rows, already) => secondImportChangesNothing(format, rows, already, "none"),
+        secondImportChangesNothing,
+        importSettings,
+      ),
+    {
+      // oxlint-disable-next-line landmines/no-flake-masking-timeout -- REEVE_PROPERTY_RUNS scales this property far past the default budget (pnpm test:properties, the benchmark)
+      timeout: NEVER,
+    },
+  );
+});
+
+const HISTORY_NOTES = { each: "card", same: "card", none: null } as const;
+
+const purchase = fc.record({
+  day: fc.integer({ min: 1, max: 28 }),
+  amount: fc.constantFrom(-450, -450, -450, -1000),
+  payee: fc.constantFrom("REWE", "REWE", "Aldi Süd"),
+  entered: fc.option(fc.record({ after: fc.integer({ min: -4, max: 4 }), named: fc.boolean() }), {
+    nil: null,
+  }),
+});
+
+const cash = fc.record({
+  day: fc.integer({ min: 1, max: 28 }),
+  amount: fc.constantFrom(-450, -1000),
+  payee: fc.constantFrom("REWE", "Bakery", null),
+});
+
+const statementDays = fc
+  .tuple(fc.integer({ min: 1, max: 28 }), fc.integer({ min: 1, max: 28 }))
+  .map(([a, b]) => ({ from: Math.min(a, b), to: Math.max(a, b) }));
+
+const moneyIn = (each: readonly { readonly amount: number }[]) =>
+  each.reduce((sum, { amount }) => sum + amount, 0);
+
+const inJune = (day: number) => addDays("2026-06-01", day - 1);
+
+const REACH = 7;
+
+type Purchase = typeof purchase extends fc.Arbitrary<infer A> ? A : never;
+
+type Statement = typeof statementDays extends fc.Arbitrary<infer A> ? A : never;
+
+const shownOn = (purchases: readonly Purchase[], { from, to }: Statement, hasIds: boolean) => {
+  const inOrder = [...purchases.entries()].toSorted(([, a], [, b]) => a.day - b.day);
+  const start = from % inOrder.length;
+  return hasIds
+    ? inOrder.slice(start, start + 1 + (to % inOrder.length))
+    : inOrder.filter(([, { day }]) => day >= from && day <= to);
+};
+
+const statementsKeepEveryPurchase = Effect.fnUntraced(function* statementsKeepEveryPurchase(
+  format: Format,
+  noted: keyof typeof HISTORY_NOTES,
+  hasIds: boolean,
+  purchases: readonly Purchase[],
+  strays: readonly (typeof cash extends fc.Arbitrary<infer A> ? A : never)[],
+  statements: readonly Statement[],
+) {
+  const world = yield* openWorld;
+  const account = (yield* world.call("create_account", { name: "Checking" })).id;
+  const entries = [
+    ...purchases.flatMap(({ amount, day, entered, payee }) =>
+      entered === null
+        ? []
+        : [{ amount, date: inJune(day + entered.after), payee: entered.named ? payee : null }],
+    ),
+    ...strays.map(({ amount, day, payee }) => ({ amount, date: inJune(day), payee })),
+  ];
+  const untaken = new Map<string, (typeof entries)[number]>();
+  for (const entry of entries) {
+    untaken.set((yield* world.call("create_transaction", { ...entry, account })).id, entry);
+  }
+  const heldBy = new Map<number, string>();
+  for (const statement of statements) {
+    const shown = shownOn(purchases, statement, hasIds);
+    if (shown.length === 0) {
+      continue;
+    }
+    const rows = shown.map(([place, { amount, day, payee }]) => ({
+      amount,
+      day,
+      payee,
+      notes: noted === "each" ? `card ${place}` : HISTORY_NOTES[noted],
+      id: hasIds ? `line-${place}` : null,
+    }));
+    const result = yield* world.call("import_transactions", {
+      account,
+      ...importInput(format, rows),
+    });
+    for (const { index, transactionId } of result.rows) {
+      const [place] = present(shown[index]);
+      const id = present(transactionId);
+      expect(heldBy.get(place) ?? id, "a purchase finds the transaction it had").toBe(id);
+      heldBy.set(place, id);
+      untaken.delete(id);
+    }
+    expect(new Set(heldBy.values()).size, "each purchase has a transaction of its own").toBe(
+      heldBy.size,
+    );
+    for (const { index, status } of result.rows) {
+      const [, { amount, day }] = present(shown[index]);
+      const reachable = [...untaken.values()].filter(
+        (entry) =>
+          entry.amount === amount &&
+          entry.date >= addDays(inJune(day), -REACH) &&
+          entry.date <= addDays(inJune(day), REACH),
+      );
+      expect(status === "new" ? reachable : [], "a row is added beside an open entry").toEqual([]);
+    }
+  }
+  expect(yield* balanceOf(world, account), "every purchase once, and every open entry").toBe(
+    moneyIn([...heldBy.keys()].map((place) => present(purchases[place]))) +
+      moneyIn([...untaken.values()]),
+  );
+});
+
+const sourcesAgree = Effect.fnUntraced(function* sourcesAgree(
+  purchases: readonly {
+    readonly day: number;
+    readonly late: number;
+    readonly alike: boolean;
+  }[],
+  statements: readonly (readonly [boolean, Statement])[],
+) {
+  const world = yield* openWorld;
+  const account = (yield* world.call("create_account", { name: "Checking" })).id;
+  const heldBy = new Map<string, string>();
+  for (const [fromBank, { from, to }] of statements) {
+    const shown = [...purchases.entries()].flatMap(([place, { alike, day, late }]) => {
+      const dated = fromBank ? day + late : day;
+      const amount = alike ? -450 : -1000 - place;
+      return dated >= from && dated <= to ? [{ place, alike, date: inJune(dated), amount }] : [];
+    });
+    if (shown.length === 0) {
+      continue;
+    }
+    const { rows } = yield* world.call("import_transactions", {
+      account,
+      rows: shown.map(({ amount, date, place }) => ({
+        amount,
+        date,
+        payee: "Rewe",
+        ...(fromBank && { importedId: `line-${place}` }),
+      })),
+    });
+    const taken = rows.map(({ transactionId }) => present(transactionId));
+    expect(new Set(taken).size, "no two rows of a file share a transaction").toBe(taken.length);
+    for (const { index, transactionId } of rows) {
+      const { alike, place } = present(shown[index]);
+      const source = alike ? `${fromBank} ${place}` : `${place}`;
+      const id = present(transactionId);
+      expect(heldBy.get(source) ?? id, "a purchase finds the transaction it had").toBe(id);
+      heldBy.set(source, id);
+    }
+    for (const kind of ["true", "false"]) {
+      const ids = [...heldBy].flatMap(([source, id]) => (source.startsWith(kind) ? [id] : []));
+      expect(new Set(ids).size, "no two purchases of one source share a transaction").toBe(
+        ids.length,
+      );
+    }
+  }
+});
+
+describe("importing overlapping statements", () => {
+  it.effect(
+    "keeps every purchase on a transaction of its own, whatever was entered by hand",
+    () =>
+      checkProperty(
+        [
+          fc.constantFrom<Format>("csv", "qif", "rows"),
+          fc.constantFrom<keyof typeof HISTORY_NOTES>("each", "same", "none"),
+          fc.constant(false),
+          fc.array(purchase, { minLength: 1, maxLength: 9 }),
+          fc.array(cash, { maxLength: 2 }),
+          fc.array(statementDays, { minLength: 2, maxLength: 4 }),
+        ],
+        statementsKeepEveryPurchase,
+        importSettings,
+      ),
+    {
+      // oxlint-disable-next-line landmines/no-flake-masking-timeout -- REEVE_PROPERTY_RUNS scales this property far past the default budget (pnpm test:properties, the benchmark)
+      timeout: NEVER,
+    },
+  );
+
+  it.effect(
+    "does so for lines with bank ids, alike on one day and cut between two statements",
+    () =>
+      checkProperty(
+        [
+          fc.constantFrom<Format>("ofx", "rows"),
+          fc.constantFrom<keyof typeof HISTORY_NOTES>("same", "none"),
+          fc.constant(true),
+          fc.oneof(
+            fc.array(purchase, { minLength: 1, maxLength: 9 }),
+            fc.array(
+              purchase.map((each) => ({
+                ...each,
+                day: 5,
+                amount: -450 as const,
+                payee: "REWE" as const,
+                entered: null,
+              })),
+              { minLength: 2, maxLength: 5 },
+            ),
+          ),
+          fc.array(cash, { maxLength: 2 }),
+          fc.array(statementDays, { minLength: 2, maxLength: 4 }),
+        ],
+        statementsKeepEveryPurchase,
+        importSettings,
+      ),
+    {
+      // oxlint-disable-next-line landmines/no-flake-masking-timeout -- REEVE_PROPERTY_RUNS scales this property far past the default budget (pnpm test:properties, the benchmark)
+      timeout: NEVER,
+    },
+  );
+
+  it.effect(
+    "gives each purchase one transaction when a file and the bank date it differently",
+    () =>
+      checkProperty(
+        [
+          fc.array(
+            fc.record({
+              day: fc.integer({ min: 1, max: 24 }),
+              late: fc.integer({ min: 0, max: 3 }),
+              alike: fc.boolean(),
+            }),
+            {
+              minLength: 1,
+              maxLength: 8,
+            },
+          ),
+          fc.array(fc.tuple(fc.boolean(), statementDays), { minLength: 2, maxLength: 5 }),
+        ],
+        sourcesAgree,
         importSettings,
       ),
     {

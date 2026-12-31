@@ -34,7 +34,8 @@ rules, schedules) do not drift into new designs.
 - Test reeve against the rules it states, not against Actual's output. No suite runs Actual as an
   oracle ([testing](../testing.md)).
 - Bank-file parsers follow Actual's (`transactions/import/`), so a file Actual reads reads the same
-  in reeve. Reading a file differently has no upside.
+  in reeve. The exception is where Actual guesses: a wrong amount or day is worse than a row error
+  ([bank rules](bank.md#what-a-bank-file-does-not-say-is-asked-not-guessed)).
 
 ## The name is reeve, lowercase
 

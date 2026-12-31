@@ -1,10 +1,8 @@
-import { leadingNumber } from "../fields.ts";
-
 interface Division {
   category?: string;
   subcategory?: string;
   description?: string;
-  amount?: number;
+  amount?: string;
 }
 
 interface QifTransaction {
@@ -58,8 +56,7 @@ const readDetail = (transaction: QifTransaction, division: Division, line: strin
       return { ...division, description: value };
     }
     case "$": {
-      const amount = leadingNumber(value);
-      transaction.division = [...(transaction.division ?? []), { ...division, amount }];
+      transaction.division = [...(transaction.division ?? []), { ...division, amount: value }];
       return {};
     }
     default: {

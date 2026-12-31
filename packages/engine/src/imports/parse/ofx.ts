@@ -1,5 +1,4 @@
 import { Predicate } from "effect";
-import { leadingNumber } from "../fields.ts";
 import { child, childrenOf, parseXml } from "./xml.ts";
 import type { XmlValue } from "./xml.ts";
 
@@ -127,26 +126,9 @@ export const ofx2json = (ofx: string) => {
 
   return {
     headers,
+    balances: [...body.matchAll(/<BALAMT>(?<amount>[^<]*)/gu)].map(
+      ({ groups }) => groups?.amount ?? "",
+    ),
     transactions: statementTransactions(parseBody(`<OFX>${body}`)).map(mapTransaction),
   };
-};
-
-export const parseOfxAmount = (amount: string | undefined): number | null => {
-  if (amount === undefined) {
-    return null;
-  }
-  let cleaned = amount.trim();
-  if (cleaned.startsWith("(") && cleaned.endsWith(")")) {
-    cleaned = `-${cleaned.slice(1, -1)}`;
-  }
-  cleaned = cleaned.replaceAll(/[^\d.-]/gu, "");
-  const point = cleaned.indexOf(".");
-  if (point !== -1) {
-    cleaned = `${cleaned.slice(0, point)}.${cleaned.slice(point + 1).replaceAll(".", "")}`;
-  }
-  if (cleaned === "" || cleaned === "-" || cleaned === ".") {
-    return null;
-  }
-  const parsed = leadingNumber(cleaned);
-  return Number.isNaN(parsed) ? null : parsed;
 };

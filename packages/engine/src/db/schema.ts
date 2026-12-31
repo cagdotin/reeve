@@ -148,6 +148,28 @@ export const seenImports = sqliteTable(
   (table) => [primaryKey({ columns: [table.accountId, table.importedId] })],
 );
 
+export const importedRows = sqliteTable(
+  "imported_rows",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    date: integer("date").notNull(),
+    amount: integer("amount").notNull(),
+    payee: text("payee"),
+    notes: text("notes"),
+    importedId: text("imported_id"),
+  },
+  (table) => [
+    index("imported_rows_transaction").on(table.transactionId),
+    index("imported_rows_account").on(table.accountId),
+  ],
+);
+
 export const budgets = sqliteTable(
   "budgets",
   {

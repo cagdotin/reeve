@@ -1,11 +1,11 @@
 import type { Payee } from "@reeve/contract";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { dropFromRules, moveInRules, namedInRule } from "./rule-references.ts";
-import { blankToNull, givenText } from "./text.ts";
+import { blankToNull, foldedName, givenText } from "./text.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 
@@ -29,15 +29,28 @@ export const listPayees = (book: Book): Payee[] => payeeRows(book.db);
 export const getPayee = (db: Db, id: string): Payee =>
   payeeRows(db, eq(t.payees.id, id))[0] ?? notFound("payee", id);
 
+const foldedMatch = (db: Db, name: string, except?: string) => {
+  const wanted = foldedName(name);
+  return db
+    .select({ id: t.payees.id, name: t.payees.name })
+    .from(t.payees)
+    .where(except === undefined ? undefined : ne(t.payees.id, except))
+    .orderBy(sql`rowid`)
+    .all()
+    .find((each) => foldedName(each.name) === wanted);
+};
+
 export const payeeNamed = (db: Db, name: string | null | undefined): string | null => {
   const wanted = blankToNull(name);
-  return wanted === null
-    ? null
-    : (db
-        .select({ id: t.payees.id })
-        .from(t.payees)
-        .where(sql`lower(${t.payees.name}) = lower(${wanted})`)
-        .get()?.id ?? null);
+  if (wanted === null) {
+    return null;
+  }
+  const exact = db
+    .select({ id: t.payees.id })
+    .from(t.payees)
+    .where(eq(t.payees.name, wanted))
+    .get();
+  return exact?.id ?? foldedMatch(db, wanted)?.id ?? null;
 };
 
 export const payeeIdFor = (db: Db, name: string | null | undefined): string | null => {
@@ -58,11 +71,10 @@ export const createPayee = (book: Book, input: BookInput<"create_payee">): Payee
 };
 
 const refuseTakenName = (db: Db, id: string, name: string) => {
-  const taken = db
-    .select({ name: t.payees.name })
-    .from(t.payees)
-    .where(and(sql`lower(${t.payees.name}) = lower(${name})`, ne(t.payees.id, id)))
-    .get();
+  if (getPayee(db, id).name === name) {
+    return;
+  }
+  const taken = foldedMatch(db, name, id);
   if (taken !== undefined) {
     invalid(`There is already a payee named ${taken.name}: merge them`);
   }

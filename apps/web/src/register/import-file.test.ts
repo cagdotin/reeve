@@ -2,6 +2,7 @@ import type { ImportPreview } from "@reeve/contract/catalog";
 import { assert, describe, it } from "@effect/vitest";
 import {
   columnOf,
+  dateOrders,
   duplicatesIn,
   errorWords,
   IMPORT_FIELDS,
@@ -32,10 +33,14 @@ const preview = (fields: Partial<ImportPreview> = {}): ImportPreview => ({
   columns: ["When", "Who"],
   mapping: null,
   dateFormat: null,
+  dateFormatChoices: [],
   rows: [line(1, "new"), line(2, "duplicate"), line(3, "update")],
   errors: [],
   ...fields,
 });
+
+const offeredOrders = (fields: Partial<ImportPreview>) =>
+  dateOrders(preview(fields)).map(({ value }) => value);
 
 describe("importing a bank file", () => {
   it("leaves out what is already there until a person says otherwise", () => {
@@ -61,6 +66,14 @@ describe("importing a bank file", () => {
       assert.strictEqual(columnOf({}, preview(), date), "__none__");
     }
     assert.deepStrictEqual(withColumn(chosen, "dateField", "__none__"), { flipAmount: true });
+  });
+
+  it("offers only the date orders the file fits when it asks for one", () => {
+    assert.deepStrictEqual(offeredOrders({ dateFormatChoices: ["mm dd yyyy", "dd mm yyyy"] }), [
+      "mm dd yyyy",
+      "dd mm yyyy",
+    ]);
+    assert.lengthOf(offeredOrders({ dateFormat: "yyyy mm dd" }), 6);
   });
 
   it("names the first three rows it could not read", () => {

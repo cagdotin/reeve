@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { addDays, today } from "@reeve/contract/rules";
-import { scratch, inBook, present } from "./helpers.ts";
+import { scratch, inBook, present, writeDoubledPayee } from "./helpers.ts";
 import type { BookInput, Scratch } from "./helpers.ts";
 
 let s: Scratch;
@@ -82,6 +82,79 @@ describe("payee descriptions", () => {
   );
 });
 
+const payeeNames = () =>
+  call("list_payees").pipe(Effect.map((all) => all.map((each) => each.name).toSorted()));
+
+describe("one payee whatever the case, in every alphabet", () => {
+  const spellings = [
+    ["Bäckerei", "BÄCKEREI"],
+    ["Ταβέρνα Νίκος", "ΤΑΒΈΡΝΑ ΝΊΚΟΣ"],
+    ["Пекарня", "ПЕКАРНЯ"],
+    ["Gasthof Straß", "GASTHOF STRASS"],
+  ] as const;
+
+  it.effect("is found by an entered transaction and an import", () =>
+    Effect.gen(function* isFoundByAnEnteredTransaction() {
+      for (const [index, [name, shouted]] of spellings.entries()) {
+        yield* payee(name);
+        yield* spend(shouted, "2026-10-01");
+        yield* call("import_transactions", {
+          account: checking,
+          titleCasePayees: false,
+          rows: [{ date: "2026-10-02", amount: -2000 - index, payee: shouted }],
+        });
+      }
+      expect(yield* payeeNames()).toEqual(spellings.map(([name]) => name).toSorted());
+    }),
+  );
+
+  it.effect("keeps names that differ in their accents apart", () =>
+    Effect.gen(function* keepsNamesThatDifferInTheir() {
+      yield* payee("Bäckerei");
+      yield* spend("BACKEREI", "2026-10-01");
+      expect(yield* payeeNames()).toEqual(["BACKEREI", "Bäckerei"]);
+    }),
+  );
+
+  it.effect("gets the payee's category rule when a transaction arrives in another case", () =>
+    Effect.gen(function* getsThePayeeSCategoryRule() {
+      yield* setter(yield* payee("Bäckerei"), bills);
+      const created = yield* call("create_transaction", {
+        account: checking,
+        date: "2026-10-01",
+        amount: -1000,
+        payee: "BÄCKEREI",
+      });
+      const { rows } = yield* call("list_transactions", { account: checking });
+      expect(
+        present(rows.find((each) => each.transactionId === created.id)).counterpart,
+      ).toMatchObject({ name: "Bills" });
+    }),
+  );
+
+  it.effect("leaves payees already doubled apart until they are merged", () =>
+    Effect.gen(function* leavesPayeesAlreadyDoubledApartUntil() {
+      const older = yield* payee("Bäckerei");
+      writeDoubledPayee(s.path.join(s.home, "books", `${book}.sqlite`), "doubled", "BÄCKEREI");
+      for (const name of ["Bäckerei", "BÄCKEREI", "bäckerei", "bÄckerei"]) {
+        yield* spend(name, "2026-10-01");
+      }
+      const counts = (yield* call("list_payees")).map((each) => [each.id, each.transactionCount]);
+      expect(Object.fromEntries(counts)).toEqual({ [older]: 3, doubled: 1 });
+      const saved = yield* call("update_payee", {
+        id: "doubled",
+        name: "BÄCKEREI",
+        description: "Bread",
+      });
+      expect(saved.description).toBe("Bread");
+      const { groups } = yield* call("suggest_payee_merges", {});
+      expect(groups.map((group) => group.map((each) => each.id).toSorted())).toEqual([
+        [older, "doubled"].toSorted(),
+      ]);
+    }),
+  );
+});
+
 describe("renaming a payee", () => {
   it.effect("refuses a name another payee has, in any case", () =>
     Effect.gen(function* refusesANameAnotherPayeeHas() {
@@ -91,6 +164,16 @@ describe("renaming a payee", () => {
         /already a payee/u,
       );
       expect((yield* call("list_payees")).map((each) => each.name)).toEqual(["Bila", "Billa"]);
+    }),
+  );
+
+  it.effect("refuses another payee's name in another case outside ASCII", () =>
+    Effect.gen(function* refusesAnotherPayeeSNameOutside() {
+      yield* payee("Bäckerei");
+      const id = yield* payee("Konditorei");
+      expect((yield* Effect.flip(call("update_payee", { id, name: "BÄCKEREI" }))).message).toMatch(
+        /already a payee named Bäckerei/u,
+      );
     }),
   );
 

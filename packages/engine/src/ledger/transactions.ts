@@ -627,6 +627,13 @@ export const duplicateTransactions = (book: Book, ids: readonly string[]): Trans
 const isUncategorized = (db: Db, posting: { readonly accountId: string }) =>
   accountRow(db, posting.accountId).system === "uncategorized";
 
+const keepImportedRows = (db: Db, from: string, to: string) =>
+  db
+    .update(t.importedRows)
+    .set({ transactionId: to })
+    .where(eq(t.importedRows.transactionId, from))
+    .run();
+
 export const mergeTransactions = (book: Book, input: BookInput<"merge_transactions">) => {
   const { db } = book;
   if (input.keep === input.drop) {
@@ -699,6 +706,7 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
       .where(inArray(t.postings.id, ids(taken.filter((posting) => cleared.has(posting.accountId)))))
       .run();
   }
+  keepImportedRows(db, drop.id, keep.id);
   db.delete(t.transactions).where(eq(t.transactions.id, drop.id)).run();
   if (kept.importedId === null && dropped.importedId !== null) {
     changeRow(db, t.postings, kept.id, { importedId: dropped.importedId });
@@ -761,6 +769,7 @@ export const makeTransfer = (book: Book, input: BookInput<"make_transfer">): Tra
     notes: from.tx.notes ?? to.tx.notes,
     importedPayee: from.tx.importedPayee ?? to.tx.importedPayee,
   });
+  keepImportedRows(db, to.tx.id, from.tx.id);
   db.delete(t.transactions).where(eq(t.transactions.id, to.tx.id)).run();
   return getTransaction(db, from.tx.id);
 };
