@@ -9,6 +9,7 @@ import {
   expectVisible,
   test,
 } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { inOrder, monthLabel, present } from "../src/steps.ts";
 
 test("a starting balance takes a new amount and stays a starting balance", async ({ app }) => {
@@ -248,10 +249,7 @@ test("a phone shows the balances above a list that still adds, with no sideways 
   await expectVisible(page.getByLabel("Balances").getByText("990.00", { exact: true }));
   await expectVisible(page.getByRole("button", { name: /Corner Grocer/u }));
   await expectHidden(page.getByRole("button", { name: "Where the money went" }));
-  await expectEventually(
-    () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    true,
-  );
+  await expectNothingCutOff(page);
   await expectEventually(
     () =>
       page.evaluate(() =>

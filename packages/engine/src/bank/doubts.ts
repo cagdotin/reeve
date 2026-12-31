@@ -1,0 +1,117 @@
+import { intToDay } from "@reeve/contract/rules";
+import { Option, Predicate, Schema } from "effect";
+import type { Book } from "../book.ts";
+import { nowMillis } from "../clock.ts";
+import { rowReader } from "../db/rows.ts";
+import { RawLine } from "./client.ts";
+
+const DOUBT_DAYS = 7;
+
+const NAMED_AT_MOST = 3;
+
+const DAY_MS = 86_400_000;
+
+const Count = rowReader(Schema.Struct({ count: Schema.Finite }));
+
+const julianDay = (table: string) =>
+  `julianday(substr(${table}.date, 1, 4) || '-' || substr(${table}.date, 5, 2) || '-' || substr(${table}.date, 7, 2))`;
+
+const PERHAPS_DOUBLE = `
+  SELECT count(*) AS count FROM seen_imports came
+  JOIN postings own ON own.account_id = came.account_id AND own.imported_id = came.imported_id
+  JOIN transactions line ON line.id = own.transaction_id
+  WHERE came.account_id = ? AND came.first_seen_at >= ?
+    AND abs(line.created_at - came.first_seen_at) < 60000
+    AND NOT EXISTS (
+      SELECT 1 FROM imported_rows its
+      WHERE its.transaction_id = line.id AND its.account_id = own.account_id AND its.imported_id IS NULL
+    )
+    AND EXISTS (
+      SELECT 1 FROM postings near
+      JOIN transactions other ON other.id = near.transaction_id
+      JOIN imported_rows filed ON filed.transaction_id = other.id AND filed.account_id = near.account_id
+      JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
+      WHERE near.account_id = own.account_id AND near.amount = own.amount AND other.id != line.id
+        AND other.payee_id IS line.payee_id
+        AND filed.imported_id IS NULL AND filed.date != seen.date
+        AND abs(${julianDay("filed")} - ${julianDay("line")}) <= 7
+    )`;
+
+const Taken = rowReader(
+  Schema.Struct({
+    id: Schema.String,
+    date: Schema.Finite,
+    amount: Schema.Finite,
+    payee: Schema.NullOr(Schema.String),
+    importedPayee: Schema.NullOr(Schema.String),
+    kept: Schema.NullOr(Schema.String),
+    filedDate: Schema.Finite,
+    filedPayee: Schema.NullOr(Schema.String),
+    nowPayee: Schema.NullOr(Schema.String),
+  }),
+);
+
+type TakenRow = ReturnType<typeof Taken.one>;
+
+const TAKEN_FOR_EARLIER = `
+  SELECT seen.imported_id AS id, taken.date, seen.amount, seen.payee, taken.payee AS importedPayee,
+    seen.line AS kept, filed.date AS filedDate, filed.payee AS filedPayee, payees.name AS nowPayee
+  FROM seen_imports seen
+  JOIN imported_rows taken ON taken.account_id = seen.account_id AND taken.imported_id = seen.imported_id
+  JOIN imported_rows filed ON filed.transaction_id = taken.transaction_id
+    AND filed.account_id = seen.account_id AND filed.imported_id IS NULL
+  JOIN transactions tx ON tx.id = taken.transaction_id
+  LEFT JOIN payees ON payees.id = tx.payee_id
+  WHERE seen.account_id = ? AND seen.first_seen_at >= ?
+  ORDER BY taken.date, taken.id`;
+
+const decodeKept = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ line: RawLine })),
+);
+
+const daysOf = ({ date, kept }: TakenRow): ReadonlySet<string> => {
+  const line = Option.getOrUndefined(decodeKept(kept))?.line;
+  const days = [line?.booking_date, line?.value_date, line?.transaction_date];
+  return new Set([intToDay(date), ...days.filter(Predicate.isString)]);
+};
+
+const isSameName = (one: string | null, other: string | null) =>
+  one !== null && one.toLowerCase() === other?.toLowerCase();
+
+const agrees = (row: TakenRow) =>
+  daysOf(row).has(intToDay(row.filedDate)) ||
+  (row.filedPayee !== null &&
+    (isSameName(row.importedPayee, row.filedPayee) || isSameName(row.payee, row.nowPayee)));
+
+const takenForEarlier = (rows: readonly TakenRow[], from: number) =>
+  [...Map.groupBy(rows, ({ id }) => id).values()].flatMap((filed) =>
+    filed.every((row) => row.filedDate < from && !agrees(row)) ? filed.slice(0, 1) : [],
+  );
+
+const perhapsDouble = (lines: number) =>
+  `${lines} new line${lines === 1 ? "" : "s"} may already be here from a file that gives another day. Look for a double, and merge the two if it is one`;
+
+const perhapsLost = (lines: readonly TakenRow[]) => {
+  const named = lines
+    .slice(0, NAMED_AT_MOST)
+    .map(
+      ({ amount, date, filedDate }) =>
+        `${(amount / 100).toFixed(2)} on ${intToDay(date)} for the one on ${intToDay(filedDate)}`,
+    );
+  const more = lines.length - named.length;
+  const all = more === 0 ? named : [...named, `${more} more`];
+  return `${lines.length} line${lines.length === 1 ? " was" : "s were"} taken for a transaction imported from before the first day, with another payee and day: ${all.join("; ")}. If they are two purchases, add the missing one by hand`;
+};
+
+export const doubtsOf = (book: Book, account: string, from: number): readonly string[] => {
+  const since = nowMillis() - DOUBT_DAYS * DAY_MS;
+  const { count } = Count.one(book.client.prepare(PERHAPS_DOUBLE), account, since);
+  const taken = takenForEarlier(
+    Taken.all(book.client.prepare(TAKEN_FOR_EARLIER), account, since),
+    from,
+  );
+  return [
+    ...(count === 0 ? [] : [perhapsDouble(count)]),
+    ...(taken.length === 0 ? [] : [perhapsLost(taken)]),
+  ];
+};

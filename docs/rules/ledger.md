@@ -113,8 +113,9 @@ Postings, transactions, budgets, notes, and rules' conditions and actions name o
 - Deleting a category into another repoints its rules; deleting it outright takes it out of them, as
   deleting a payee does; a deleted group takes the rules that need it.
 - A transfer or journal entry cannot count against Uncategorized or any system account.
-- Closing an empty account takes it out of the rules that name it and removes its note. An empty
-  account a schedule names stays, closed.
+- Closing an account never deletes it, not even an empty one: its rules, note, schedules, bank link and
+  memory of seen lines stay, so undo and `reopen_account` bring all of it back. Departure from Actual,
+  which deletes an empty account when it is closed.
 - `set_note` needs an account, a category, a group or a budget month. Deleting a group takes its note.
 - `delete_schedule` unlinks the transactions it posted. `move_budget` answers `NotFound` for a missing
   category.
@@ -146,6 +147,11 @@ purchase on a transaction of its own. A row looks for its transaction in this or
 3. The closest one of the same amount within 7 days (`pairClosest`): the same payee before any other,
    then the days apart, then equal notes, then the first entered.
 
+A fetch also matches in step 3 what a file brought in from before the fetch's first day: the bank often
+books a purchase a day or more after the day a file gives it. When neither the payee nor any day of the line
+agrees with that row, the match stays and the sync names it with its days and amount, as it may hide a
+purchase (`bank/doubts.ts`).
+
 Step 3 leaves out what is another purchase for sure. A row with an id never takes a transaction that
 holds, or once took, a line with another id. A row without one takes a transaction that an earlier row
 without an id took only on that row's day, which may be the same line in another format. Between the two
@@ -163,7 +169,7 @@ What only a bank id can decide:
 - Two alike lines of one day without ids, when each file holds a different one of them.
 - Which line of the bank is a file's row, when several of one amount are near and the days differ. A wrong
   pick shows up as a double later, or hides a purchase that only one of the two sources has. A fetch that
-  adds a line beside such a pick says so (`doubtfulLines` in `bank/sync.ts`).
+  adds a line beside such a pick says so (`bank/doubts.ts`).
 - Rows imported before `imported_rows` existed have no record until their file is imported again. Until
   then only step 3 finds them.
 

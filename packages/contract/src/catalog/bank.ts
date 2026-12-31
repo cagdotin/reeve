@@ -283,7 +283,7 @@ export const bank = {
   },
   sync_bank_accounts: {
     description:
-      "Fetch booked transactions for one linked account, or all of them, and import them: rules run, existing transactions are matched and nothing already there is added twice. Each account's outcome is in its result, not an error. A bank allows about 4 fetches a day when no person is present, so a fifth is refused unless force is set. A fetch that adds something is one undo step, and undoing it leaves those lines out of later fetches until restore_dismissed_imports.",
+      "Fetch booked transactions for one linked account, or every one that is not closed, and import them: rules run, existing transactions are matched and nothing already there is added twice. Each account's outcome is in its result, not an error. A bank allows about 4 fetches a day when no person is present, so a fifth is refused unless force is set. A fetch that adds something is one undo step, and undoing it leaves those lines out of later fetches until restore_dismissed_imports.",
     readonly: false,
     network: true,
     input: Schema.Struct({

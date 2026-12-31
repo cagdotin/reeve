@@ -104,10 +104,10 @@ test("the page says what rules match and what needs attention, and a check filte
     recategorize: false,
   });
   await page.goto(`${app.url}/rules`);
+  await expectText(page.getByText(/\d+ of 3$/u), "3 of 3");
   await inOrder(["Summary", "How they run", "Payees worth a rule"], async (gone) => {
     await expectHidden(page.getByRole("region", { name: gone }));
   });
-  await expectText(page.getByText(/\d+ of 3$/u), "3 of 3");
   const attention = page.getByRole("status");
   const conflict = attention.getByRole("button", { name: /conflict/u });
   await expectVisible(attention.getByRole("button", { name: /1 matched nothing in 12 months/u }));

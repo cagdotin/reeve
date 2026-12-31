@@ -2,11 +2,16 @@ import { Effect } from "effect";
 import { today } from "@reeve/contract/rules";
 import { beforeEach, expect, it } from "@effect/vitest";
 import { scratch, present } from "../helpers.ts";
-import type { RuleAction, Scratch } from "../helpers.ts";
+import type { Scratch } from "../helpers.ts";
 
 let s: Scratch;
 
 let empty: string;
+
+const accountNow = Effect.fnUntraced(function* accountNow() {
+  const accounts = yield* s.call("list_accounts", { closed: true });
+  return present(accounts.find((each) => each.id === empty));
+});
 
 beforeEach(() =>
   Effect.gen(function* setUp() {
@@ -15,50 +20,34 @@ beforeEach(() =>
   }),
 );
 
-const setsNotes: RuleAction[] = [{ op: "set", field: "notes", value: "seen" }];
-
-it.effect("takes the account out of the rules that name it, as deleting a category does", () =>
-  Effect.gen(function* takesTheAccountOutOfThe() {
-    const needs = yield* s.call("create_rule", {
-      conditions: [{ op: "is", field: "account", value: empty }],
-      actions: setsNotes,
-    });
-
-    const moves = yield* s.call("create_rule", {
-      conditions: [{ op: "contains", field: "notes", value: "x" }],
-      actions: [{ op: "set", field: "account", value: empty }, ...setsNotes],
-    });
-    expect((yield* s.call("close_account", { id: empty })).deleted).toBe(true);
-    yield* s.fails("get_rule", { id: needs.id });
-    expect((yield* s.call("get_rule", { id: moves.id })).actions).toEqual(setsNotes);
-    yield* s.call("undo");
-    expect((yield* s.call("get_rule", { id: needs.id })).id).toBe(needs.id);
-    expect((yield* s.call("get_rule", { id: moves.id })).actions).toHaveLength(2);
-  }),
-);
-
-it.effect("takes the account's note with it", () =>
-  Effect.gen(function* takesTheAccountSNoteWith() {
+it.effect("keeps the account, its note and the rules that name it", () =>
+  Effect.gen(function* keepsTheAccountItsNoteAnd() {
     yield* s.call("set_note", { id: empty, note: "old" });
+    const { id } = yield* s.call("create_rule", {
+      conditions: [{ op: "is", field: "account", value: empty }],
+      actions: [{ op: "set", field: "notes", value: "seen" }],
+    });
+    const rule = yield* s.call("get_rule", { id });
     yield* s.call("close_account", { id: empty });
-    yield* s.fails("set_note", { id: empty, note: "again" });
+    expect(yield* accountNow()).toMatchObject({ closed: true, notes: "old" });
+    expect(yield* s.call("get_rule", { id })).toEqual(rule);
     yield* s.call("undo");
-    expect((yield* s.call("set_note", { id: empty, note: "again" })).note).toBe("again");
+    expect(yield* accountNow()).toMatchObject({ closed: false, notes: "old" });
+    yield* s.call("redo");
+    yield* s.call("reopen_account", { id: empty });
+    expect(yield* accountNow()).toMatchObject({ closed: false, notes: "old" });
   }),
 );
 
-it.effect("keeps an account a schedule needs, closed", () =>
-  Effect.gen(function* keepsAnAccountAScheduleNeeds() {
+it.effect("keeps the schedule that names it", () =>
+  Effect.gen(function* keepsTheScheduleThatNamesIt() {
     const schedule = yield* s.call("create_schedule", {
       account: empty,
       amount: -100,
       date: today(),
     });
-    expect((yield* s.call("close_account", { id: empty })).deleted).toBe(false);
-    const account = (yield* s.call("list_accounts", { closed: true })).find(
-      (each) => each.id === empty,
-    );
-    expect(present(account).closed).toBe(true);
+    yield* s.call("close_account", { id: empty });
+    expect((yield* accountNow()).closed).toBe(true);
     expect((yield* s.call("get_schedule", { id: schedule.id })).id).toBe(schedule.id);
   }),
 );

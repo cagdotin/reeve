@@ -137,7 +137,7 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `remove_bank_connection`, `reeve bank remove <id>`: End a consent at the provider and unlink its accounts.
 - `link_bank_account`, `reeve bank link`: Feed a ledger account from a bank account of a consent.
 - `unlink_bank_account`, `reeve bank unlink <account>`: Stop feeding an account from its bank.
-- `sync_bank_accounts`, `reeve bank sync`: Fetch booked transactions for one linked account, or all of them, and import them: rules run, existing transactions are matched and nothing already there is added twice.
+- `sync_bank_accounts`, `reeve bank sync`: Fetch booked transactions for one linked account, or every one that is not closed, and import them: rules run, existing transactions are matched and nothing already there is added twice.
 - `list_dismissed_imports`, `reeve bank dismissed`: The lines an account has taken and no longer holds, deleted or undone.
 - `suggest_account_rules`, `reeve bank suggestions`: Rules worth making on a counterparty's account number, from the bank lines reeve keeps: an account whose lines (two or more, under one imported payee) all land on one payee, or one of the person's own linked accounts.
 - `accept_account_suggestion`, no command: Make the rule suggest_account_rules offers for an account number: a pre-stage rule that sets the payee, or one that makes its lines transfers to the person's own account, applied to the lines already in, each joined with the other bank's copy of the movement.

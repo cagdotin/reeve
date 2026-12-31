@@ -94,13 +94,12 @@ export { ProviderTransactionSchema as ProviderTransaction };
 
 export const RawLine = Schema.Record(Schema.String, Schema.Json);
 
-export interface FetchedLine {
-  readonly decoded: ProviderTransaction;
-  readonly raw: typeof RawLine.Type;
-}
+export type FetchedLine =
+  | { readonly decoded: ProviderTransaction; readonly raw: typeof RawLine.Type }
+  | { readonly decoded: null; readonly raw: Schema.Json };
 
 const TransactionPage = Schema.Struct({
-  transactions: Schema.Array(RawLine),
+  transactions: Schema.Array(Schema.Json),
   continuation_key: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
@@ -135,7 +134,15 @@ const decoder = <A>(schema: Schema.Codec<A, unknown>) => {
     });
 };
 
-const decodeLine = decoder(ProviderTransactionSchema);
+const decodeRaw = Schema.decodeUnknownOption(RawLine);
+
+const decodeLine = Schema.decodeUnknownOption(ProviderTransactionSchema);
+
+const readLine = (sent: Schema.Json): FetchedLine =>
+  Option.getOrElse(Option.all({ decoded: decodeLine(sent), raw: decodeRaw(sent) }), () => ({
+    decoded: null,
+    raw: sent,
+  }));
 
 export const bankClient = (credentials: BankCredentials) => {
   const base = process.env.REEVE_ENABLE_BANKING_URL ?? DEFAULT_URL;
@@ -273,16 +280,23 @@ export const bankClient = (credentials: BankCredentials) => {
             "GET",
             `/accounts/${encodeURIComponent(input.account)}/transactions?${query}`,
           );
-          for (const raw of answer.transactions) {
-            lines.push({ decoded: yield* decodeLine(raw), raw });
-          }
+          lines.push(...answer.transactions.map(readLine));
           const next: string | null = answer.continuation_key ?? null;
-          if (next === null || next === key) {
-            break;
+          if (next === null) {
+            return lines;
+          }
+          if (next === key) {
+            return yield* new BankError({
+              message: `The bank repeated a page of its lines from ${input.from} on, so some are missing and none were taken`,
+              code: null,
+            });
           }
           key = next;
         }
-        return lines;
+        return yield* new BankError({
+          message: `The bank has more than ${MAX_PAGES} pages of lines from ${input.from} on, so none were taken. Unlink the account and link it again with a later first day`,
+          code: null,
+        });
       }),
 
     balances: (account: string): Effect.Effect<readonly ProviderBalance[], BankError> =>

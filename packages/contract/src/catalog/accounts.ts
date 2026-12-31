@@ -201,7 +201,7 @@ export const accounts = {
   },
   close_account: {
     description:
-      "Close an account. A remaining balance is moved first: to transferAccount as a transfer, or, for an on-budget account closing into the budget, to category. An account without transactions is deleted instead.",
+      "Close an account. A remaining balance is moved first: to transferAccount as a transfer, or, for an on-budget account closing into the budget, to category. It keeps its transactions, note, rules, schedules and bank link, and reopen_account opens it again.",
     readonly: false,
     input: Schema.Struct({
       book: BookField,
@@ -209,7 +209,7 @@ export const accounts = {
       transferAccount: Schema.optionalKey(Schema.String),
       category: Schema.optionalKey(Schema.String),
     }),
-    success: Schema.Struct({ id: Schema.String, deleted: Schema.Boolean }),
+    success: Schema.Struct({ id: Schema.String }),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/accounts/:id/close" },
     cli: { command: ["accounts", "close"], description: "Close an account" },

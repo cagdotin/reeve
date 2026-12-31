@@ -172,6 +172,11 @@ const dismissed = (book: Book, account: string) =>
     .all()
     .map((row) => ({ ...row, date: intToDay(row.date) }));
 
+const removeLink = (book: Book, account: string) => {
+  book.db.delete(t.leftOutLines).where(eq(t.leftOutLines.accountId, account)).run();
+  book.db.delete(bankLinks).where(eq(bankLinks.accountId, account)).run();
+};
+
 const asFailure = <A>(run: () => A) => Effect.try({ try: run, catch: failure });
 
 export const bankHandlers = {
@@ -291,7 +296,13 @@ export const bankHandlers = {
       yield* Effect.ignore(bankClient(credentials).closeSession(row.sessionId));
     }
     yield* runQuietly(books, book, () => {
-      book.db.delete(bankLinks).where(eq(bankLinks.connectionId, input.id)).run();
+      for (const link of book.db
+        .select()
+        .from(bankLinks)
+        .where(eq(bankLinks.connectionId, input.id))
+        .all()) {
+        removeLink(book, link.accountId);
+      }
       book.db.delete(bankConnections).where(eq(bankConnections.id, input.id)).run();
     });
     return { removed: true };
@@ -343,7 +354,7 @@ export const bankHandlers = {
 
   unlink_bank_account: (book, input) => {
     linkRow(book, input.account);
-    book.db.delete(bankLinks).where(eq(bankLinks.accountId, input.account)).run();
+    removeLink(book, input.account);
     return { removed: true };
   },
 

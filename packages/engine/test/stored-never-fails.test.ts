@@ -102,7 +102,7 @@ const everythingElseWorks = Effect.fnUntraced(function* everythingElseWorks({ s,
   yield* s.call("merge_payees", { target: present(target).id, merge: [present(merged).id] });
   yield* s.call("delete_payees", { ids: [present(gone).id] });
   expect((yield* s.fails("get_rule", { id: needs.id }))._tag).toBe("NotFound");
-  expect(yield* s.call("close_account", { id: empty })).toMatchObject({ deleted: true });
+  expect(yield* s.call("close_account", { id: empty })).toEqual({ id: empty });
 });
 
 const restoredFrom = Effect.fnUntraced(function* restoredFrom({ s }: World) {

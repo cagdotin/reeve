@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+import { expectNothingCutOff } from "./looks.ts";
 import { inOrder, present, storageFailureBody } from "../src/steps.ts";
 
 const card = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
@@ -59,51 +60,42 @@ test("a book with no accounts starts with one, then shows the month", async ({ a
 });
 
 for (const viewport of ["desktop", "phone"] as const) {
-  for (const theme of ["light", "dark"] as const) {
-    test(`Home's figures match the operations on ${viewport} in ${theme}`, async ({ app }) => {
-      const { page, run } = app;
-      await page.setViewportSize(
-        viewport === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 },
-      );
-      await page.emulateMedia({ colorScheme: theme });
-      await seedMonth(app);
-      const budget = await run("get_budget", { month: currentMonth(), count: 1 });
-      const { summary } = present(budget.months[0]);
-      const accounts = await run("list_accounts", {});
-      const net = accounts.reduce((sum, account) => sum + account.balance, 0);
-      if (summary.type !== "envelope") {
-        throw new Error("The book should budget in envelopes");
-      }
-      await page.goto(app.url);
-      const text = (name: RegExp) => async () => {
-        const shown = await page.getByRole("link", { name }).first().textContent();
-        return shown?.replaceAll(/\s+/gu, " ");
-      };
-      await expectEventually(text(/^To budget/u), `To budget ${money(summary.toBudget)}`);
-      await expectEventually(
-        text(/^Uncategorized/u),
-        `Uncategorized ${budget.uncategorized.count}`,
-      );
-      await expectVisible(card(page, "Categories").getByRole("button", { name: /Groceries 15%/u }));
-      const balances = card(page, "Accounts");
-      await expectVisible(balances.getByText(money(net), { exact: true }));
-      await expectVisible(balances.getByRole("link", { name: /^Savings.*1,000\.00$/u }));
-      const coming = card(page, "Coming up");
-      await expectVisible(coming.getByText("Phone bill"));
-      await expectHidden(coming.getByText("Car insurance"));
-      await expectVisible(card(page, "Latest transactions").getByText("Kiosk"));
-      await expectEventually(
-        () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        true,
-      );
-      await card(page, "Categories")
-        .getByRole("button", { name: /Groceries/u })
-        .click();
-      const panel = page.getByRole("region", { name: "Panel", exact: true });
-      await expectVisible(panel.getByText(/^Spent from Groceries in /u));
-      assert.equal(new URL(page.url()).pathname, "/", "a category opens its month in the pane");
-    });
-  }
+  test(`Home's figures match the operations on ${viewport}`, async ({ app }) => {
+    const { page, run } = app;
+    await page.setViewportSize(
+      viewport === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    );
+    await seedMonth(app);
+    const budget = await run("get_budget", { month: currentMonth(), count: 1 });
+    const { summary } = present(budget.months[0]);
+    const accounts = await run("list_accounts", {});
+    const net = accounts.reduce((sum, account) => sum + account.balance, 0);
+    if (summary.type !== "envelope") {
+      throw new Error("The book should budget in envelopes");
+    }
+    await page.goto(app.url);
+    const text = (name: RegExp) => async () => {
+      const shown = await page.getByRole("link", { name }).first().textContent();
+      return shown?.replaceAll(/\s+/gu, " ");
+    };
+    await expectEventually(text(/^To budget/u), `To budget ${money(summary.toBudget)}`);
+    await expectEventually(text(/^Uncategorized/u), `Uncategorized ${budget.uncategorized.count}`);
+    await expectVisible(card(page, "Categories").getByRole("button", { name: /Groceries 15%/u }));
+    const balances = card(page, "Accounts");
+    await expectVisible(balances.getByText(money(net), { exact: true }));
+    await expectVisible(balances.getByRole("link", { name: /^Savings.*1,000\.00$/u }));
+    const coming = card(page, "Coming up");
+    await expectVisible(coming.getByText("Phone bill"));
+    await expectHidden(coming.getByText("Car insurance"));
+    await expectVisible(card(page, "Latest transactions").getByText("Kiosk"));
+    await expectNothingCutOff(page);
+    await card(page, "Categories")
+      .getByRole("button", { name: /Groceries/u })
+      .click();
+    const panel = page.getByRole("region", { name: "Panel", exact: true });
+    await expectVisible(panel.getByText(/^Spent from Groceries in /u));
+    assert.equal(new URL(page.url()).pathname, "/", "a category opens its month in the pane");
+  });
 }
 
 test("each Home card fails on its own and recovers on retry", async ({ app }) => {
@@ -146,6 +138,7 @@ test("the Today dashboard shows every Home widget and its settings", async ({ ap
   await inOrder(
     ["This month", "Categories", "Accounts", "Coming up", "Latest transactions"],
     async (name) => {
+      await expectVisible(card(page, name));
       await expectHidden(card(page, name).getByText("This widget cannot be shown in reeve yet."));
     },
   );

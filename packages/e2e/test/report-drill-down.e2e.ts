@@ -117,8 +117,8 @@ test("a Spending figure opens its transactions in the pane, a row its editor, an
   await expectVisible(page.getByText("Bakery").first());
   await page.getByRole("button", { name: "Go back" }).click();
   await page.waitForURL(reportUrl);
-  await expectHidden(pane(page));
   await expectText(foodCell(page), "-123.00");
+  await expectHidden(pane(page));
 });
 
 test("a filtered report offers no register handoff, since the register cannot express its filters", async ({
