@@ -122,12 +122,12 @@ export const Dialog = <M, C extends View.Children<M> = [], F extends View.Childr
               .attr("data-slot", "dialog-panel")
               .children(options.children),
           ),
-      options.footer === undefined
+      options.footer === undefined && options.leave === undefined
         ? null
         : h.div
             .class(FOOTER)
             .attr("data-slot", "dialog-footer")
-            .children(Leave(h, options.leave, options.onClose), ...options.footer),
+            .children(Leave(h, options.leave, options.onClose), ...(options.footer ?? [])),
     ),
   ]);
 

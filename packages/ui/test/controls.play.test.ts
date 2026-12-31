@@ -69,6 +69,7 @@ const Bench = Html.component({
         description: "Two become one.",
         onClose: Heard.Closed(),
         children: [h.p("Which one?")],
+        leave: "Done",
       }),
     ),
 });
@@ -89,6 +90,14 @@ layer(TestHost.layer(), { buildPerTest: true })("the styled kit", (it) => {
       const play = yield* HtmlPlay.make(Bench, {});
       yield* play.expect(role("dialog", { name: "Merge" })).toExist();
       yield* play.click(role("button", { name: "Close" }));
+      yield* play.expect(role("dialog", { name: "Merge" })).toBeAbsent();
+    }),
+  );
+
+  it.effect("a dialog with no footer of its own still has the way out it names", () =>
+    Effect.gen(function* leaves() {
+      const play = yield* HtmlPlay.make(Bench, {});
+      yield* play.click(role("button", { name: "Done" }));
       yield* play.expect(role("dialog", { name: "Merge" })).toBeAbsent();
     }),
   );
