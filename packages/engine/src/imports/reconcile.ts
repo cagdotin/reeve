@@ -48,6 +48,7 @@ export interface ImportOptions {
   readonly titleCase: boolean;
   readonly strictIdChecking?: boolean;
   readonly linked?: boolean;
+  readonly from?: number;
 }
 
 interface Candidate {
@@ -238,13 +239,24 @@ const matchByIds = (
   });
 };
 
+interface Matching {
+  readonly account: string;
+  readonly strict: boolean;
+  readonly linked: boolean;
+  readonly from: number | null;
+}
+
 const pairGroup = (
   db: Db,
   group: readonly Ruled[],
   open: readonly Candidate[],
   earlier: ImportedRows,
-  strict: boolean,
+  { account, from, strict }: Matching,
 ) => {
+  const cameInBefore = (existing: Candidate) =>
+    from !== null &&
+    existing.date < from &&
+    (existing.importedPayee !== null || earlier.holds(existing.id, account));
   const pairs = pairClosest(
     group.map((step) => ({
       step,
@@ -262,6 +274,7 @@ const pairGroup = (
       days: FUZZY_DAYS,
       fits: ({ step }, { existing }) =>
         earlier.isOpenTo(existing.id, step.ruled.account, step.row) &&
+        !(step.ruled.account === account && cameInBefore(existing)) &&
         !(strict && step.ruled.importedId !== null && existing.importedId !== null),
     },
   );
@@ -275,7 +288,7 @@ const matchClosest = (
   steps: readonly Ruled[],
   taken: ReadonlySet<string>,
   earlier: ImportedRows,
-  strict: boolean,
+  matching: Matching,
 ) => {
   for (const [account, landing] of Map.groupBy(steps, ({ ruled }) => ruled.account)) {
     const days = landing.map(({ ruled }) => ruled.date).toSorted();
@@ -288,7 +301,7 @@ const matchClosest = (
       .filter(({ id }) => !taken.has(id));
     const candidates = Map.groupBy(open, ({ amount }) => amount);
     for (const [amount, group] of Map.groupBy(landing, ({ ruled }) => ruled.amount)) {
-      pairGroup(db, group, candidates.get(amount) ?? [], earlier, strict);
+      pairGroup(db, group, candidates.get(amount) ?? [], earlier, matching);
     }
   }
 };
@@ -298,14 +311,8 @@ const recordedMatch = (db: Db, id: string, ruled: EntryDraft): Candidate | null 
     .where(and(eq(t.postings.transactionId, id), eq(t.postings.amount, ruled.amount)))
     .get() ?? null;
 
-const matchRows = (
-  db: Db,
-  account: string,
-  steps: readonly Step[],
-  earlier: ImportedRows,
-  options: { readonly strict: boolean; readonly linked: boolean },
-) => {
-  const withoutId = matchByIds(db, account, steps.filter(isRuled), options.linked);
+const matchRows = (db: Db, steps: readonly Step[], earlier: ImportedRows, matching: Matching) => {
+  const withoutId = matchByIds(db, matching.account, steps.filter(isRuled), matching.linked);
   const taken = new Set(steps.flatMap(({ match }) => (match === null ? [] : [match.id])));
   const unknown = withoutId.filter((step) => {
     const { row, ruled } = step;
@@ -323,7 +330,7 @@ const matchRows = (
       taken.add(match.id);
     }
   }
-  matchClosest(db, unknown, taken, earlier, options.strict);
+  matchClosest(db, unknown, taken, earlier, matching);
 };
 
 const mergeInto = (book: Book, existing: Candidate, ruled: EntryDraft, write: boolean): boolean => {
@@ -471,9 +478,11 @@ export const importRows = (
       refused: null,
     };
   });
-  matchRows(db, account, steps, earlier, {
+  matchRows(db, steps, earlier, {
+    account,
     strict: options.strictIdChecking ?? true,
     linked: options.linked ?? false,
+    from: options.from ?? null,
   });
 
   const merge = (row: RowToImport, ruled: EntryDraft, match: Candidate) => {

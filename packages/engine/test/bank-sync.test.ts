@@ -1071,6 +1071,85 @@ describe("what a person did stays done", () => {
   );
 });
 
+const linkAgain = Effect.fnUntraced(function* linkAgain(account: string, back: number) {
+  const { links } = yield* call("bank_status");
+  const { connection, providerAccount } = present(links.find((each) => each.account === account));
+  yield* call("unlink_bank_account", { account });
+  yield* call("link_bank_account", {
+    connection,
+    providerAccount,
+    account,
+    historyStart: day(back),
+  });
+});
+
+const forgetBankIds = () => {
+  const file = new DatabaseSync(s.path.join(s.home, "books", `${book}.sqlite`));
+  file.exec(
+    "UPDATE postings SET imported_id = NULL; DELETE FROM seen_imports; DELETE FROM imported_rows",
+  );
+  file.close();
+};
+
+describe("a line beside one from before the fetch's first day", () => {
+  beforeEach(setUp);
+  const fee = line(null, day(20), -2050, "Fee");
+  const next = line("E1", day(18), -2050, "Fee");
+
+  it.effect("comes in beside a line that has no id of the bank's own", () =>
+    Effect.gen(function* comesInBesideALineThat() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      erste.lines = [fee];
+      yield* sync(giro);
+      yield* linkAgain(present(giro), 19);
+      erste.lines = [fee, next];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 1, updated: 0 });
+      expect(yield* balance(present(giro))).toBe(-4100);
+    }),
+  );
+
+  it.effect("comes in beside a line an older version stored without an id, and says so", () =>
+    Effect.gen(function* comesInBesideALineAn() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      erste.lines = [fee];
+      yield* sync(giro);
+      forgetBankIds();
+      yield* linkAgain(present(giro), 19);
+      erste.lines = [fee, next];
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 1, updated: 0, conflicts: 0 });
+      expect(result.message).toContain("1 new line may already be here");
+      expect(yield* balance(present(giro))).toBe(-4100);
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 0, message: null });
+    }),
+  );
+
+  it.effect("comes in beside a file's row, and says so", () =>
+    Effect.gen(function* comesInBesideAFileS() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      yield* call("import_transactions", {
+        account: present(giro),
+        rows: [{ date: day(20), amount: -2050 }],
+      });
+      yield* linkAgain(present(giro), 19);
+      erste.lines = [next];
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 1, updated: 0 });
+      expect(result.message).toContain("1 new line may already be here");
+    }),
+  );
+
+  it.effect("still takes an entry made by hand", () =>
+    Effect.gen(function* stillTakesAnEntryMadeBy() {
+      const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+      yield* call("create_transaction", { account: giro, date: day(20), amount: -2050 });
+      yield* linkAgain(present(giro), 19);
+      erste.lines = [next];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 0, updated: 1 });
+    }),
+  );
+});
+
 describe("a linked account that is closed", () => {
   beforeEach(setUp);
 

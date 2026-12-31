@@ -293,28 +293,36 @@ const failLink = (
 
 const Count = rowReader(Schema.Struct({ count: Schema.Finite }));
 
+const julianDay = (table: string) =>
+  `julianday(substr(${table}.date, 1, 4) || '-' || substr(${table}.date, 5, 2) || '-' || substr(${table}.date, 7, 2))`;
+
+const daysFromLine = (table: string) => `abs(${julianDay(table)} - ${julianDay("line")})`;
+
 const DOUBTFUL = `
   SELECT count(*) AS count FROM transactions line
   JOIN postings own ON own.transaction_id = line.id AND own.account_id = ?
   WHERE line.id IN (SELECT value FROM json_each(?)) AND EXISTS (
     SELECT 1 FROM postings near
     JOIN transactions other ON other.id = near.transaction_id
-    JOIN imported_rows filed ON filed.transaction_id = other.id AND filed.account_id = near.account_id
-    JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
+    LEFT JOIN imported_rows filed ON filed.transaction_id = other.id AND filed.account_id = near.account_id
+    LEFT JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
     WHERE near.account_id = own.account_id AND near.amount = own.amount AND other.id != line.id
-      AND other.payee_id IS line.payee_id
-      AND filed.imported_id IS NULL AND filed.date != seen.date
-      AND abs(julianday(substr(filed.date, 1, 4) || '-' || substr(filed.date, 5, 2) || '-' || substr(filed.date, 7, 2))
-        - julianday(substr(line.date, 1, 4) || '-' || substr(line.date, 5, 2) || '-' || substr(line.date, 7, 2))) <= 7
+      AND (
+        (other.payee_id IS line.payee_id AND filed.imported_id IS NULL AND filed.date != seen.date
+          AND ${daysFromLine("filed")} <= 7)
+        OR (near.imported_id IS NULL AND other.date < ?
+          AND (other.imported_payee IS NOT NULL OR filed.id IS NOT NULL)
+          AND ${daysFromLine("other")} <= 7)
+      )
   )`;
 
-const doubtfulLines = (book: Book, account: string, added: readonly string[]) =>
-  Count.one(book.client.prepare(DOUBTFUL), account, JSON.stringify(added)).count;
+const doubtfulLines = (book: Book, account: string, added: readonly string[], from: number) =>
+  Count.one(book.client.prepare(DOUBTFUL), account, JSON.stringify(added), from).count;
 
 const doubtMessage = (lines: number) =>
   lines === 0
     ? null
-    : `${lines} new line${lines === 1 ? "" : "s"} may already be here from a file that gives another day. Look for a double, and merge the two if it is one`;
+    : `${lines} new line${lines === 1 ? "" : "s"} may already be here, from a file that gives another day or from before this fetch's first day. Look for a double, and merge the two if it is one`;
 
 const syncOne = Effect.fnUntraced(function* syncOne(
   book: Book,
@@ -369,7 +377,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       start: link.historyStart,
     });
     const balance = pickBalance(balances, link.currency);
-    const options = { reconcile: true, titleCase: true, linked: true };
+    const options = { reconcile: true, titleCase: true, linked: true, from };
     const preview = yield* runInBook(books, book, true, () =>
       importRows(book, account, rows, { ...options, dryRun: true }),
     );
@@ -384,7 +392,7 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       const startsOff = setsStart
         ? ". The starting balance counts what was left out, so correct it if that comes in later"
         : "";
-      const doubt = doubtMessage(doubtfulLines(book, account, result.added));
+      const doubt = doubtMessage(doubtfulLines(book, account, result.added, from));
       const problems = [
         ...(conflicts > 0 ? [`${reason}${startsOff}`] : []),
         ...(doubt === null ? [] : [doubt]),
