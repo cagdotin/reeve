@@ -1,6 +1,6 @@
 import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
-export function resolveIdentifier(
+function resolveIdentifier(
   sourceCode: SourceCode,
   identifier: ESTree.Node & { readonly name: string }
 ): Variable | null {
@@ -13,7 +13,7 @@ export function resolveIdentifier(
   return null;
 }
 
-export type EffectModule = "Context" | "Effect" | "Layer" | "ManagedRuntime";
+type EffectModule = "Context" | "Effect" | "Layer" | "ManagedRuntime";
 
 const effectModules: ReadonlySet<string> = new Set<EffectModule>([
   "Context",
@@ -132,7 +132,7 @@ export function moduleCallName(
     : null;
 }
 
-export interface ServiceClass {
+interface ServiceClass {
   readonly node: ESTree.Class;
   readonly name: string | null;
   readonly options: ESTree.ObjectExpression | null;
@@ -165,50 +165,6 @@ export function serviceClass(
   };
 }
 
-export function enclosingClass(node: ESTree.Node): ESTree.Class | null {
-  let current: ESTree.Node | null = node.parent;
-  while (current !== null) {
-    if (current.type === "ClassBody")
-      return current.parent.type === "ClassDeclaration" ||
-        current.parent.type === "ClassExpression"
-        ? current.parent
-        : null;
-    current = current.parent;
-  }
-  return null;
-}
-
-function isClassReference(
-  node: ESTree.Node | null | undefined,
-  service: ServiceClass
-): boolean {
-  if (node === null || node === undefined) return false;
-  const expression = unwrapNode(node);
-  if (expression.type === "ThisExpression") return true;
-  return (
-    expression.type === "Identifier" &&
-    service.name !== null &&
-    expression.name === service.name
-  );
-}
-
-export function classMemberName(
-  node: ESTree.Node | null | undefined,
-  service: ServiceClass
-): string | null {
-  if (node === null || node === undefined) return null;
-  const expression = unwrapNode(node);
-  if (
-    expression.type !== "MemberExpression" ||
-    expression.computed ||
-    expression.property.type !== "Identifier" ||
-    !isClassReference(expression.object, service)
-  ) {
-    return null;
-  }
-  return expression.property.name;
-}
-
 export function keyName(key: ESTree.Node): string | null {
   if (key.type === "Identifier" || key.type === "PrivateIdentifier")
     return key.name;
@@ -231,14 +187,14 @@ function objectProperty(
   return null;
 }
 
-export interface StaticMember {
+interface StaticMember {
   readonly name: string;
   readonly node: ESTree.PropertyDefinition | ESTree.MethodDefinition;
 
   readonly value: ESTree.Expression | null;
 }
 
-export function staticMembers(node: ESTree.Class): readonly StaticMember[] {
+function staticMembers(node: ESTree.Class): readonly StaticMember[] {
   const members: StaticMember[] = [];
   for (const element of node.body.body) {
     if (

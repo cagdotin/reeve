@@ -128,7 +128,7 @@ export const actionsMenu = (
   ];
 };
 
-export type Question = "reset" | "delete";
+type Question = "reset" | "delete";
 
 export const questionOf = (
   question: Question,

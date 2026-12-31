@@ -19,7 +19,7 @@ interface Step {
   readonly args: readonly string[];
 }
 
-const OWN_PROJECT = new Set(["apps/landing", "apps/web", "packages/ui"]);
+const OWN_PROJECT = new Set(["apps/web", "packages/ui"]);
 
 const STATIC_STEPS_AT_ONCE = 3;
 

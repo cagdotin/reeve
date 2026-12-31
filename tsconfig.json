@@ -102,19 +102,12 @@
       }
     ]
   },
-  "exclude": [
-    "apps/landing/src",
-    "apps/landing/vite.config.ts",
-    "apps/web",
-    "packages/ui",
-    "tools/oxlint/.canary"
-  ],
+  "exclude": ["apps/web", "packages/ui", "tools/oxlint/.canary"],
   "include": [
     "packages/*/src",
     "packages/*/test",
     "apps/*/src",
     "apps/*/*.config.ts",
-    "apps/landing/scripts",
     "vitest.config.ts",
     "packages/e2e/vitest.config.ts",
     "scripts/*.ts",

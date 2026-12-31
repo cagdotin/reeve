@@ -242,15 +242,10 @@ h.div.style({ height: `${rowsHeight(rows.length)}px` }).children(
 `TrendLine` and `Sparkline` are in `sparkline`, `LineKey` in `parts`, `RowsChart` in `rows`, and
 `RankedBars`, `BarTrack`, `MonthBars`, `SplitBar` and `FlowStrip` in `strips`.
 
-## Tests and the gallery
+## Tests
 
 A browser test finds a chart by its role and label, `getByRole("application", { name: "Cash flow" })`,
 and its box by `[data-slot="chart"]`. A compact sankey is a `group`. In a Scene or Play, give the
 chart a size with `mounted(WatchChart, ChartReport.Resized({ width: 600, height: 320 }))` from `state`.
 
-The geometry is in `geometry/`, pure and covered by properties. `gallery/` draws every piece from
-fixed data. Run it in `apps/web`, and add `?dark` for Night:
-
-```sh
-npx vite ../../packages/ui/src/charts/gallery --config vite.config.ts --port 5660 --strictPort
-```
+The geometry is in `geometry/`, pure and covered by properties.

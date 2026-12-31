@@ -1,6 +1,6 @@
 ---
 name: effect-ui-components
-description: Build or change UI in apps/web or packages/ui with Effect UI and the styled effect/ui/kit. Use for any page, pane, component, query, command, style or UI test of the web app, the landing page or the kit.
+description: Build or change UI in apps/web or packages/ui with Effect UI and the styled effect/ui/kit. Use for any page, pane, component, query, command, style or UI test of the web app or the kit.
 ---
 
 # Effect UI in reeve

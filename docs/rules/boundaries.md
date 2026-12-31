@@ -30,13 +30,13 @@ Enforced by: `oxlint.config.ts` `no-restricted-imports` (`packages/contract/src/
 
 ## The browser bundle never holds the engine
 
-The browser bundle (`apps/web`, `apps/landing`, the desktop preload) never imports `@reeve/engine`,
+The browser bundle (`apps/web`, the desktop preload) never imports `@reeve/engine`,
 Drizzle or Node modules: it reads and writes through the server. It may import any entry of
 `@reeve/contract`, whose own lint keeps out Node and the engine, and Effect.
 
-The web app and the landing page are Effect UI, so React has no place in the repo: no dependency, no import and no `.tsx` file. A library that needs React, even as a peer, would bring it back.
+The web app is Effect UI, so React has no place in the repo: no dependency, no import and no `.tsx` file. A library that needs React, even as a peer, would bring it back.
 
-Enforced by: `oxlint.config.ts` (`apps/web/src/**`, `apps/landing/src/**` and `apps/desktop/src/preload.ts`), `scripts/check-rules.ts` ("React stays out")
+Enforced by: `oxlint.config.ts` (`apps/web/src/**` and `apps/desktop/src/preload.ts`), `scripts/check-rules.ts` ("React stays out")
 
 ## A book is one SQLite file, read through Drizzle
 

@@ -4,7 +4,6 @@ import path from "node:path";
 import { definePlugin, defineRule } from "@oxlint/plugins";
 import type { Context, Definition, ESTree, Reference, Scope, Variable } from "@oxlint/plugins";
 
-import { auditedStringRegexes } from "./source-regex-policy.ts";
 import { budgetMessage } from "../landmines/finding.ts";
 
 type RuleContext = Context;
@@ -397,32 +396,18 @@ const isEffectCall = (node: ESTree.Node, member: string, context: RuleContext) =
   );
 };
 
-const flagModules = new Set(["@rat-stack/core/flags", "@rat-stack/flags"]);
-
 const cacheConstructors = ["cached", "cachedWithTTL", "cachedInvalidateWithTTL"];
 
-const isAlchemyModule = (module: string) =>
-  module.startsWith("alchemy") || module.startsWith("@alchemy.run/");
-
 const isInitializationCall = (node: ESTree.CallExpression, context: RuleContext) => {
-  const scope = context.sourceCode.getScope(node);
-  const identity = importIdentity(node.callee, scope, context);
-
-  if (identity !== null && isAlchemyModule(identity.module)) {
-    return true;
-  }
-
   if (node.callee.type !== "MemberExpression") {
     return false;
   }
 
-  const object = importIdentity(node.callee.object, scope, context);
+  const object = importIdentity(node.callee.object, context.sourceCode.getScope(node), context);
 
   return (
     object !== null &&
-    ((object.module === "effect" && object.name === "Layer") ||
-      object.module === "effect/Layer" ||
-      isAlchemyModule(object.module))
+    ((object.module === "effect" && object.name === "Layer") || object.module === "effect/Layer")
   );
 };
 
@@ -525,7 +510,7 @@ const noSharedPendingCache = defineRule({
     },
     messages: {
       pendingCache:
-        "Effect.cached* at this scope shares pending work across requests. One request's interruption or failure then reaches every caller waiting on it. Fix: cache completed values only at module, service, or Worker initialization scope, or move the cache into the request; a scoped exception names its lifetime with `-- <reason>`.",
+        "Effect.cached* at this scope shares pending work across requests. One request's interruption or failure then reaches every caller waiting on it. Fix: cache completed values only at module or service scope, or move the cache into the request; a scoped exception names its lifetime with `-- <reason>`.",
     },
     type: "problem",
   },
@@ -735,7 +720,7 @@ const noModuleLevelMutableState = defineRule({
     },
     messages: {
       moduleState:
-        "Module-level let and var hold state that outlives one request. Every request a Worker isolate or server process handles shares it, so one request's state leaks into the next. Fix: keep the state in a `Ref` inside a Layer, a Durable Object, or the database.",
+        "Module-level let and var hold state that outlives one request. Every request the process handles shares it, so one request's state leaks into the next. Fix: keep the state in a `Ref` inside a Layer, or in the database.",
     },
     type: "problem",
   },
@@ -813,25 +798,7 @@ const isLayerOwnedConstruction = (node: ESTree.CallExpression, context: RuleCont
   );
 };
 
-const isDurableObjectInstanceField = (field: ESTree.PropertyDefinition, context: RuleContext) => {
-  const owner = field.parent?.parent;
-
-  const superclass =
-    owner?.type === "ClassDeclaration" || owner?.type === "ClassExpression"
-      ? owner.superClass
-      : null;
-
-  const identity =
-    superclass === null
-      ? null
-      : importIdentity(superclass, context.sourceCode.getScope(field), context);
-
-  return (
-    !field.static && identity?.module === "cloudflare:workers" && identity.name === "DurableObject"
-  );
-};
-
-const sharedWaiterOwner = (node: ESTree.Node, context: RuleContext): ESTree.Node | null => {
+const sharedWaiterOwner = (node: ESTree.Node): ESTree.Node | null => {
   let current = node.parent;
 
   while (current !== null) {
@@ -844,7 +811,7 @@ const sharedWaiterOwner = (node: ESTree.Node, context: RuleContext): ESTree.Node
     }
 
     if (current.type === "PropertyDefinition") {
-      return isDurableObjectInstanceField(current, context) ? null : current;
+      return current;
     }
 
     if (
@@ -871,7 +838,7 @@ const sharedWaiters = defineRule({
     return {
       CallExpression(node) {
         if (
-          sharedWaiterOwner(node, context) !== null &&
+          sharedWaiterOwner(node) !== null &&
           isWaitingConstructor(node, context) &&
           !isLayerOwnedConstruction(node, context)
         ) {
@@ -883,11 +850,11 @@ const sharedWaiters = defineRule({
   meta: {
     docs: {
       description:
-        "Keep Deferred, Cache, Ref, Semaphore, Queue, Latch, PubSub, PartitionedSemaphore, and TxSemaphore construction out of module const bindings and class fields outside Durable Object instances. In drovr #2344 and #2348, cross-request waiters in a Worker isolate made another caller hang or receive a 503.",
+        "Keep Deferred, Cache, Ref, Semaphore, Queue, Latch, PubSub, PartitionedSemaphore, and TxSemaphore construction out of module const bindings and class fields, where every request would wait on the same one.",
     },
     messages: {
       sharedWaiter:
-        "This waiting primitive lives at module level or outside a Durable Object instance. Worker request contexts then share its pending work, so another caller hangs or gets a 503. Fix: construct it inside a request-owned Effect or a Durable Object instance; for Layers use `Layer.effect(Tag, Ref.make(...))`, not `Layer.succeed(Tag, Ref.makeUnsafe(...))`, and never store it or its run result in a module const.",
+        "This waiting primitive lives at module level or in a class field. Every request then shares its pending work, so another caller hangs. Fix: construct it inside a request-owned Effect; for Layers use `Layer.effect(Tag, Ref.make(...))`, not `Layer.succeed(Tag, Ref.makeUnsafe(...))`, and never store it or its run result in a module const.",
     },
     type: "problem",
   },
@@ -986,497 +953,6 @@ const contractBindingMatchesName = defineRule({
         'This binding does not match the contract name "{{name}}". Matching names keep imports, search, and the catalog lined up. Fix: rename it to `{{expected}}Contract` or `{{expected}}`.',
     },
     type: "suggestion",
-  },
-});
-
-const isCapabilityWatcherModule = (module: string) =>
-  /^@[^/]+\/capability(?:\/actor-watch)?$/u.test(module);
-
-const callTarget = (node: ESTree.CallExpression) => {
-  const callee = unwrapExpression(node.callee);
-
-  if (callee.type !== "MemberExpression") {
-    return { expression: callee, method: null };
-  }
-
-  const method = staticPropertyName(callee);
-
-  return method === "call" || method === "apply"
-    ? { expression: unwrapExpression(callee.object), method }
-    : { expression: callee, method: null };
-};
-
-const callTargetIdentity = (
-  node: ESTree.CallExpression,
-  context: RuleContext,
-): ImportIdentity | null =>
-  importIdentity(callTarget(node).expression, context.sourceCode.getScope(node), context);
-
-const callArgument = (node: ESTree.CallExpression, index: number): ESTree.Expression | null => {
-  const { method } = callTarget(node);
-
-  if (method === "call") {
-    const argument = node.arguments[index + 1];
-
-    return argument === undefined || argument.type === "SpreadElement" ? null : argument;
-  }
-
-  if (method === "apply") {
-    const [, argumentList] = node.arguments;
-
-    if (argumentList?.type !== "ArrayExpression") {
-      return null;
-    }
-
-    const argument = argumentList.elements[index];
-
-    return argument === null || argument === undefined || argument.type === "SpreadElement"
-      ? null
-      : argument;
-  }
-
-  const argument = node.arguments[index];
-
-  return argument === undefined || argument.type === "SpreadElement" ? null : argument;
-};
-
-const isTransparentWrapper = (parent: ESTree.Node, child: ESTree.Node) => {
-  if (parent.type === "AwaitExpression" || parent.type === "YieldExpression") {
-    return parent.argument === child;
-  }
-
-  return (
-    (parent.type === "ChainExpression" ||
-      parent.type === "ParenthesizedExpression" ||
-      parent.type === "TSAsExpression" ||
-      parent.type === "TSNonNullExpression" ||
-      parent.type === "TSSatisfiesExpression" ||
-      parent.type === "TSTypeAssertion" ||
-      parent.type === "TSInstantiationExpression") &&
-    parent.expression === child
-  );
-};
-
-const expressionForVariable = (
-  node: ESTree.CallExpression,
-  context: RuleContext,
-): ESTree.VariableDeclarator | null => {
-  let current: ESTree.Node = node;
-  let ancestor: ESTree.Node | null = current.parent;
-
-  while (ancestor !== null) {
-    if (isTransparentWrapper(ancestor, current)) {
-      current = ancestor;
-      ancestor = current.parent;
-      continue;
-    }
-
-    if (ancestor.type === "VariableDeclarator" && ancestor.init === current) {
-      return ancestor;
-    }
-
-    if (
-      ancestor.type === "AssignmentExpression" &&
-      ancestor.right === current &&
-      ancestor.left.type === "Identifier"
-    ) {
-      const definition = declarationOf(
-        ancestor.left.name,
-        context.sourceCode.getScope(ancestor.left),
-      );
-
-      return definition?.node.type === "VariableDeclarator" ? definition.node : null;
-    }
-
-    return null;
-  }
-
-  return null;
-};
-
-const variableBinding = (
-  identifier: IdentifierNode,
-  context: RuleContext,
-  seen = new Set<Definition["node"]>(),
-): ESTree.VariableDeclarator | null => {
-  const variable = variableOf(identifier.name, context.sourceCode.getScope(identifier));
-
-  const definition = variable?.defs[0];
-
-  if (
-    definition?.type !== "Variable" ||
-    definition.node.type !== "VariableDeclarator" ||
-    seen.has(definition.node)
-  ) {
-    return null;
-  }
-
-  seen.add(definition.node);
-
-  const initializer = definition.node.init === null ? null : unwrapExpression(definition.node.init);
-
-  if (initializer?.type === "Identifier" && variable !== undefined && isStableVariable(variable)) {
-    return variableBinding(initializer, context, seen) ?? definition.node;
-  }
-
-  return definition.node;
-};
-
-const watchEffectActors = defineRule({
-  create(context) {
-    if (!isRuntimeSource(workspacePath(context.filename))) {
-      return {};
-    }
-
-    const started: {
-      readonly binding: ESTree.VariableDeclarator | null;
-      readonly node: ESTree.CallExpression;
-    }[] = [];
-
-    const watchedBindings = new Set<ESTree.VariableDeclarator>();
-    const watchedCalls = new Set<ESTree.CallExpression>();
-
-    const bindingIsStable = (binding: ESTree.VariableDeclarator, actor: ESTree.CallExpression) => {
-      if (binding.id.type !== "Identifier") {
-        return false;
-      }
-
-      const variable = variableOf(binding.id.name, context.sourceCode.getScope(binding));
-
-      return (
-        variable !== undefined &&
-        variable.references.every(
-          (reference) =>
-            !reference.isWrite() ||
-            reference.init ||
-            (reference.writeExpr !== null && isNodeWithin(actor, reference.writeExpr)),
-        )
-      );
-    };
-
-    return {
-      CallExpression(node) {
-        const identity = callTargetIdentity(node, context);
-
-        if (identity?.module === "@xstate/effect" && identity.name === "createEffectActor") {
-          started.push({ binding: expressionForVariable(node, context), node });
-        }
-
-        if (
-          identity === null ||
-          !isCapabilityWatcherModule(identity.module) ||
-          identity.name !== "watchActor"
-        ) {
-          return;
-        }
-
-        const argument = callArgument(node, 1);
-
-        if (argument === null) {
-          return;
-        }
-
-        const actor = unwrapExpression(argument);
-
-        if (actor.type === "Identifier") {
-          const binding = variableBinding(actor, context);
-
-          if (binding !== null) {
-            watchedBindings.add(binding);
-          }
-
-          return;
-        }
-
-        if (actor.type === "CallExpression") {
-          watchedCalls.add(actor);
-        }
-      },
-      "Program:exit"() {
-        for (const actor of started) {
-          const watched =
-            actor.binding === null
-              ? watchedCalls.has(actor.node)
-              : watchedBindings.has(actor.binding) && bindingIsStable(actor.binding, actor.node);
-
-          if (!watched) {
-            context.report({ messageId: "unwatched", node: actor.node });
-          }
-        }
-      },
-    };
-  },
-  meta: {
-    docs: {
-      description: "Hand every Effect-backed actor to watchActor so devtools can inspect it.",
-    },
-    messages: {
-      unwatched:
-        'This createEffectActor result is never passed to watchActor. Without it, rat_list_actors cannot see this machine. Fix: call `watchActor("<machine>", actor)` from `@rat-stack/capability/actor-watch` after `createEffectActor`; it is a no-op until devtools provides a watcher.',
-    },
-    type: "suggestion",
-  },
-});
-
-const isLearnSnippet = (filename: string) =>
-  /(?:^|\/)\.brain\/data\/learn-cards\/.+\.ts$/u.test(filename);
-
-const primitiveServiceTypes = new Set([
-  "TSAnyKeyword",
-  "TSBigIntKeyword",
-  "TSBooleanKeyword",
-  "TSLiteralType",
-  "TSNumberKeyword",
-  "TSStringKeyword",
-  "TSSymbolKeyword",
-  "TSUnknownKeyword",
-]);
-
-const serviceDeclaration = (superClass: ESTree.Expression | null) => {
-  if (superClass?.type !== "CallExpression") {
-    return null;
-  }
-
-  const factory = superClass.callee;
-
-  if (
-    factory.type !== "CallExpression" ||
-    factory.callee.type !== "MemberExpression" ||
-    staticPropertyName(factory.callee) !== "Service"
-  ) {
-    return null;
-  }
-
-  const [key] = superClass.arguments;
-
-  return {
-    key: key === undefined || key.type === "SpreadElement" ? null : key,
-    operations: factory.typeArguments?.params[1] ?? null,
-  };
-};
-
-const staticLayerOf = (body: ESTree.ClassBody) =>
-  body.body.find(
-    (member) =>
-      member.type === "PropertyDefinition" &&
-      member.static &&
-      member.key.type === "Identifier" &&
-      member.key.name === "layer",
-  );
-
-const learnSnippetIdiom = defineRule({
-  create(context) {
-    if (!isLearnSnippet(workspacePath(context.filename))) {
-      return {};
-    }
-
-    const checkService = (node: ESTree.Class) => {
-      const service = serviceDeclaration(node.superClass);
-
-      if (service === null) {
-        return;
-      }
-
-      if (service.operations !== null && primitiveServiceTypes.has(service.operations.type)) {
-        context.report({ messageId: "operations", node: service.operations });
-      }
-
-      const key = service.key === null ? null : stringValue(service.key);
-
-      if (key === null || !key.includes("/")) {
-        context.report({
-          messageId: "namespacedKey",
-          node: service.key ?? node,
-        });
-      }
-
-      const layer = staticLayerOf(node.body);
-
-      const className = node.id?.name;
-
-      const usesOf =
-        layer !== undefined &&
-        className !== undefined &&
-        context.sourceCode.getText(layer).includes(`${className}.of(`);
-
-      if (!usesOf) {
-        context.report({ messageId: "staticLayer", node: layer ?? node });
-      }
-    };
-
-    return {
-      CallExpression(node) {
-        if (
-          node.callee.type === "MemberExpression" &&
-          staticPropertyName(node.callee)?.startsWith("provideService") === true
-        ) {
-          context.report({ messageId: "provideLayer", node });
-        }
-      },
-      ClassDeclaration: checkService,
-      ClassExpression: checkService,
-    };
-  },
-  meta: {
-    docs: {
-      description: "Keep learn card snippets on the installed effect/AGENTS.md service idiom.",
-    },
-    messages: {
-      namespacedKey:
-        'This service key has no namespace. Two services with the same bare key share one identifier. Fix: give the service a namespaced key such as `"myapp/Greeter"`.',
-      operations:
-        "This service holds a primitive value instead of operations. A service is a set of effectful operations, and a primitive belongs in Config or a Context.Reference. Fix: shape the service as operations, for example `{ readonly greet: (name: string) => Effect.Effect<string> }`.",
-      provideLayer:
-        "This provides the service with provideService. A provideService call hides how the implementation is built. Fix: provide the service's static layer at the edge with `Effect.provide(Service.layer)`.",
-      staticLayer:
-        "This service has no static layer beside it. The implementation belongs beside the interface, where a reader finds both. Fix: attach `static readonly layer` to the service and build its value with `Service.of(...)`.",
-    },
-    type: "problem",
-  },
-});
-
-const rawSourceNames = new Set([
-  "frontmatter",
-  "markdown",
-  "rawText",
-  "source",
-  "sourceText",
-  "svx",
-]);
-
-const isRawSourceIdentifier = (node: ESTree.Node) =>
-  node.type === "Identifier" && rawSourceNames.has(node.name);
-
-const auditedExpressions = new Set(
-  auditedStringRegexes.filter((entry) => entry.reason !== "").map((entry) => entry.expression),
-);
-
-const auditedContentRegex = defineRule({
-  create(context) {
-    const requireAudit = (node: ESTree.Node) => {
-      const expression = context.sourceCode.getText(node);
-
-      if (!auditedExpressions.has(expression)) {
-        context.report({ data: { expression }, messageId: "unaudited", node });
-      }
-    };
-
-    return {
-      CallExpression(node) {
-        const { callee } = node;
-
-        if (callee.type !== "MemberExpression" || callee.property.type !== "Identifier") {
-          return;
-        }
-
-        const method = callee.property.name;
-
-        const sourceArgument =
-          (method === "exec" || method === "test") && node.arguments.some(isRawSourceIdentifier);
-
-        const sourceReceiver =
-          (method === "match" || method === "matchAll" || method === "search") &&
-          isRawSourceIdentifier(callee.object);
-
-        if (sourceArgument || sourceReceiver) {
-          context.report({ messageId: "sourceRegex", node });
-        }
-      },
-      Literal(node) {
-        if ("regex" in node && node.regex !== undefined) {
-          requireAudit(node);
-        }
-      },
-      NewExpression(node) {
-        if (node.callee.type === "Identifier" && node.callee.name === "RegExp") {
-          requireAudit(node);
-        }
-      },
-    };
-  },
-  meta: {
-    docs: {
-      description:
-        "Keep regular expressions in the content pipeline to audited expressions over parsed values, never over svx source.",
-    },
-    messages: {
-      sourceRegex:
-        "A regular expression over raw svx source is forbidden. A regex over source breaks on the nesting, fences, and quoting the parser handles. Fix: parse the source with `apps/site/scripts/svx-ast.ts` and match parsed values instead.",
-      unaudited:
-        "Unaudited regular expression {{expression}}. Every content regex carries a recorded reason, so source matching stays reviewable. Fix: match a parsed value, or add the expression and its reason to `apps/site/scripts/source-regex-policy.ts`.",
-    },
-    type: "problem",
-  },
-});
-
-const flagRemovalDate = defineRule({
-  create(context) {
-    return {
-      CallExpression(node) {
-        const identity = importIdentity(node.callee, context.sourceCode.getScope(node), context);
-
-        const direct = node.callee.type === "Identifier" && node.callee.name === "defineFlag";
-
-        if (!direct && !(identity?.name === "defineFlag" && flagModules.has(identity.module))) {
-          return;
-        }
-
-        const options = node.arguments.at(2);
-
-        const removal =
-          options?.type === "ObjectExpression"
-            ? options.properties.find(
-                (property) =>
-                  property.type === "Property" && staticPropertyKeyName(property) === "removeBy",
-              )
-            : undefined;
-
-        const date = removal?.type === "Property" ? stringValue(removal.value) : null;
-
-        if (date === null || !/^\d{4}-\d{2}-\d{2}$/u.test(date)) {
-          context.report({ messageId: "removeBy", node });
-        }
-      },
-    };
-  },
-  meta: {
-    docs: {
-      description: "Every feature flag declares its removal date at the call site.",
-    },
-    messages: {
-      removeBy:
-        'This defineFlag options object has no removeBy date literal. A flag without a removal date never gets cleaned up. Fix: add `removeBy: "YYYY-MM-DD"` as a string literal.',
-    },
-    type: "problem",
-  },
-});
-
-const retainNeedsStagePolicy = defineRule({
-  create(context) {
-    return {
-      CallExpression(node) {
-        if (node.arguments.length !== 0) {
-          return;
-        }
-
-        const identity = importIdentity(node.callee, context.sourceCode.getScope(node), context);
-
-        if (
-          identity?.name === "retain" &&
-          (identity.module === "alchemy/RemovalPolicy" || identity.module === "alchemy")
-        ) {
-          context.report({ messageId: "policy", node });
-        }
-      },
-    };
-  },
-  meta: {
-    docs: { description: "Resource retention needs an explicit stage policy." },
-    messages: {
-      policy:
-        'This retain call has no stage policy. Unconditional retention leaves destroyed non-production stages orphaned. Fix: pass `Stage.pipe(Effect.map((stage) => stage === "prod"))`, or add a reasoned `rat-stack-patterns/retain-needs-stage-policy` disable directive for shared irreplaceable resources.',
-    },
-    type: "problem",
   },
 });
 
@@ -1629,8 +1105,7 @@ const unkeyedHtmlRow = (node: ESTree.Expression): boolean => {
   return staticPropertyName(value) !== "key" && unkeyedHtmlRow(value.object);
 };
 
-const isEffectUiView = (filename: string) =>
-  /^(?:apps\/web|apps\/landing|packages\/ui)\/src\//u.test(filename);
+const isEffectUiView = (filename: string) => /^(?:apps\/web|packages\/ui)\/src\//u.test(filename);
 
 const effectUiViewBoundaries = defineRule({
   create(context) {
@@ -2370,17 +1845,17 @@ const hoistSchemaCompile = defineRule({
     messages: {
       asserts: budgetMessage(
         "This `{{call}}` checks against a schema built inside a function body",
-        "Effect caches a compiled parser per schema AST, and a schema built on each call has a new AST, so every call misses that cache and compiles again; Workers pay that CPU on every request",
+        "Effect caches a compiled parser per schema AST, and a schema built on each call has a new AST, so every call misses that cache and compiles again",
         "move the schema to a module-level `const` and pass it, as in `Schema.asserts(Body, input)`, or record why it stays in `tools/oxlint/landmines/baseline.json`",
       ),
       derived: budgetMessage(
         "This `{{call}}` compiles a schema derived inside a function body",
-        "Effect caches a compiled parser per schema AST, and a schema derived on each call has a new AST, so every call misses that cache and compiles again; Workers pay that CPU on every request",
+        "Effect caches a compiled parser per schema AST, and a schema derived on each call has a new AST, so every call misses that cache and compiles again",
         "hoist the schema and its compiled function to a module-level `const`, for example `const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))`, or record why it stays in `tools/oxlint/landmines/baseline.json`",
       ),
       literal: budgetMessage(
         "This `{{call}}` compiles a schema literal built inside a function body",
-        "Every call allocates the whole schema tree again, and Effect's per-AST parser cache cannot match a new AST, so each call compiles the full parser; Workers pay that CPU on every request",
+        "Every call allocates the whole schema tree again, and Effect's per-AST parser cache cannot match a new AST, so each call compiles the full parser",
         "move the schema literal and its compiled function to module-level constants, for example `const decodeBody = Schema.decodeUnknownSync(Body)`, or record why it stays in `tools/oxlint/landmines/baseline.json`",
       ),
     },
@@ -2392,20 +1867,15 @@ export default definePlugin({
   meta: { name: "rat-stack-patterns" },
   rules: {
     "acquire-release-constructs-in-acquire-body": acquireReleaseConstructsInAcquireBody,
-    "audited-content-regex": auditedContentRegex,
     "contract-binding-matches-name": contractBindingMatchesName,
     "effect-try-needs-catch": effectTryNeedsCatch,
     "effect-ui-view-boundaries": effectUiViewBoundaries,
-    "flag-removal-date": flagRemovalDate,
     "hoist-schema-compile": hoistSchemaCompile,
-    "learn-snippet-idiom": learnSnippetIdiom,
     "no-hand-rolled-hex": noHandRolledHex,
     "no-module-level-mutable-state": noModuleLevelMutableState,
     "no-shared-pending-cache": noSharedPendingCache,
     "no-sleep-in-loop": noSleepInLoop,
-    "retain-needs-stage-policy": retainNeedsStagePolicy,
     "shared-waiters": sharedWaiters,
     "tagged-error-no-message-only": taggedErrorNoMessageOnly,
-    "watch-effect-actors": watchEffectActors,
   },
 });

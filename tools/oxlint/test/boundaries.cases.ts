@@ -118,7 +118,7 @@ tester.run("rat-stack-boundaries/no-browser-server-imports", rule("no-browser-se
     {
       code: 'import { serve } from "@reeve/server";',
       errors: [{ data: { module: "@reeve/server" }, messageId: "processImport" }],
-      filename: at("apps/landing/src/main.ts"),
+      filename: at("apps/web/src/boot.ts"),
     },
     {
       code: 'import { readFile } from "node:fs/promises";',

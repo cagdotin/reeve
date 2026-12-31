@@ -16,26 +16,14 @@ const rules = [
   "rat-stack-patterns/contract-binding-matches-name",
   "rat-stack-patterns/effect-try-needs-catch",
   "rat-stack-patterns/effect-ui-view-boundaries",
-  "rat-stack-patterns/flag-removal-date",
   "rat-stack-patterns/hoist-schema-compile",
-  "rat-stack-patterns/learn-snippet-idiom",
   "rat-stack-patterns/no-hand-rolled-hex",
   "rat-stack-patterns/no-module-level-mutable-state",
   "rat-stack-patterns/no-shared-pending-cache",
-  "rat-stack-patterns/retain-needs-stage-policy",
   "rat-stack-patterns/shared-waiters",
   "rat-stack-patterns/tagged-error-no-message-only",
   "rat-stack-patterns/no-sleep-in-loop",
-  "rat-stack-patterns/watch-effect-actors",
 ];
-
-const notApplicable = {
-  "rat-stack-patterns/flag-removal-date": "reeve declares no feature flags.",
-  "rat-stack-patterns/learn-snippet-idiom": "reeve has no learn deck.",
-  "rat-stack-patterns/retain-needs-stage-policy": "reeve deploys no Alchemy stages.",
-  "rat-stack-patterns/watch-effect-actors":
-    "reeve has no @xstate/effect actors and no devtools ActorWatch.",
-} satisfies Readonly<Record<string, string>>;
 
 const budgetedRules = new Set<string>(
   budgetRuleIds.filter((rule) => rule.startsWith("rat-stack-patterns/")),
@@ -207,30 +195,6 @@ describe("rat-stack pattern rules", () => {
   });
 
   lintTest(
-    "requires a retention policy through direct, renamed and namespace imports",
-    (fixture) => {
-      for (const source of [
-        'import { retain } from "alchemy/RemovalPolicy"; resource.pipe(retain());',
-        'import { retain as keep } from "alchemy/RemovalPolicy"; resource.pipe(keep());',
-        'import * as Policy from "alchemy/RemovalPolicy"; resource.pipe(Policy.retain());',
-        'import { retain } from "alchemy"; resource.pipe(retain());',
-      ]) {
-        fixture("packages/flags/src", source).rejects("This retain call has no stage policy");
-      }
-
-      for (const source of [
-        'import { retain } from "alchemy/RemovalPolicy"; resource.pipe(retain(Stage.pipe(Effect.map((stage) => stage === "prod"))));',
-        'import { retainInProd } from "./retention"; resource.pipe(retainInProd);',
-        'import { retain } from "other"; retain();',
-        "const retain = () => {}; retain();",
-        'import { retain } from "alchemy/RemovalPolicy"; function work(retain) { retain(); }',
-        'import { retain } from "alchemy/RemovalPolicy";\n// oxlint-disable-next-line rat-stack-patterns/retain-needs-stage-policy -- This adopted zone belongs to production in every stage.\nresource.pipe(retain());',
-      ]) {
-        fixture("apps/infra", source).passes();
-      }
-    },
-  );
-  lintTest(
     "keeps sleeping loops in machines without flagging unrelated sleep functions",
     (fixture) => {
       const message = "This loop yields Effect.sleep";
@@ -331,26 +295,17 @@ describe("rat-stack pattern rules", () => {
     },
   );
 
-  lintTest(
-    "allows only DurableObject instance fields, not static fields or unrelated subclasses",
-    (fixture) => {
-      for (const declaration of [
-        "class Other extends Base { pending = Deferred.makeUnsafe(); }",
-        "class Owner extends DurableObject { static pending = Deferred.makeUnsafe(); }",
-        "class Other { pending = Deferred.makeUnsafe(); }",
-      ]) {
-        fixture(
-          "apps/site/src",
-          `import { Deferred } from "effect"; import { DurableObject } from "cloudflare:workers"; ${declaration}`,
-        ).rejects("This waiting primitive lives at module level");
-      }
-
+  lintTest("rejects a waiter in a class field, static or not", (fixture) => {
+    for (const field of [
+      "pending = Deferred.makeUnsafe();",
+      "static pending = Deferred.makeUnsafe();",
+    ]) {
       fixture(
         "apps/site/src",
-        'import { Deferred } from "effect"; import { DurableObject as Owner } from "cloudflare:workers"; class State extends Owner { pending = Deferred.makeUnsafe(); }',
-      ).passes();
-    },
-  );
+        `import { Deferred } from "effect"; class Owner extends Base { ${field} }`,
+      ).rejects("This waiting primitive lives at module level");
+    }
+  });
 
   for (const [primitive, make] of [
     ["Deferred", "make"],
@@ -391,7 +346,6 @@ describe("rat-stack pattern rules", () => {
         for (const source of [
           `import { ${primitive} as P, Effect, Layer } from "effect"; export const layer = Layer.effect(Tag, Effect.gen(function* () { const local = yield* P.${make}(1); return local; }));`,
           `import { ${primitive} as P } from "effect"; export const fetch = () => { const local = P.${make}(1); return local; };`,
-          `import { ${primitive} as P } from "effect"; import { DurableObject } from "cloudflare:workers"; export class Owner extends DurableObject { pending = P.${make}(1); }`,
           `const ${primitive} = { ${make}: () => 1 }; export const ordinary = ${primitive}.${make}(1);`,
           `import { ${primitive} as P } from "other-library"; export const ordinary = P.${make}(1);`,
         ]) {
@@ -409,34 +363,10 @@ describe("rat-stack pattern rules", () => {
     });
   }
 
-  lintTest(
-    "rejects missing removal dates through direct, aliased, and namespace declarations",
-    (fixture) => {
-      const message = "has no removeBy date literal";
-
-      for (const source of [
-        'defineFlag("test", Schema.Boolean, { default: false, owner: "test" });',
-        'import { defineFlag as flag } from "@rat-stack/core/flags"; flag("test", Schema.Boolean, { default: false, owner: "test" });',
-        'import * as flags from "@rat-stack/flags"; flags.defineFlag("test", Schema.Boolean, { default: false, owner: "test", removeBy: "soon" });',
-      ]) {
-        fixture("packages/core/src", source).rejects(message);
-      }
-
-      fixture(
-        "packages/core/src",
-        'defineFlag("test", Schema.Boolean, { default: false, owner: "test", removeBy: "2027-01-01" });',
-      ).passes();
-    },
-  );
-  it("turns every applicable pattern rule on in the repo config", () => {
+  it("turns every pattern rule on in the repo config", () => {
     const configSource = readFileSync(path.join(repoRoot, "oxlint.config.ts"), "utf-8");
 
     for (const rule of rules) {
-      if (Object.hasOwn(notApplicable, rule)) {
-        expect(configSource).not.toContain(`"${rule}"`);
-        continue;
-      }
-
       const severity = budgetedRules.has(rule) ? "warn" : "error";
 
       expect(configSource).toContain(`"${rule}": "${severity}"`);
@@ -640,73 +570,4 @@ describe("rat-stack pattern rules", () => {
       result.passes();
     },
   );
-
-  lintTest(
-    "flags a primitive service provided with provideService in a learn snippet",
-    (fixture) => {
-      const primitive =
-        'import { Context, Effect } from "effect";\n\nexport class Greeting extends Context.Service<Greeting, string>()("Greeting") {}\n\nexport const main = Effect.gen(function* greet() { return yield* Greeting; }).pipe(Effect.provideService(Greeting, "hi"));\n';
-
-      const snippet = fixture(".brain/data/learn-cards", primitive);
-
-      const runtime = fixture("packages/core/src", primitive);
-
-      snippet.rejects("This service holds a primitive value instead of operations");
-      snippet.rejects("This service key has no namespace");
-      snippet.rejects("This service has no static layer beside it");
-      snippet.rejects("This provides the service with provideService");
-      runtime.passes();
-    },
-  );
-
-  lintTest("flags an Effect-backed actor that is never watched", (fixture) => {
-    const result = fixture(
-      "packages/core/src",
-      'import { createEffectActor } from "@xstate/effect";\n\nexport const start = (machine: never) => createEffectActor(machine);\n',
-    );
-
-    result.rejects("This createEffectActor result is never passed to watchActor");
-  });
-
-  lintTest("matches actor bindings instead of unrelated or computed watcher calls", (fixture) => {
-    const unrelated = fixture(
-      "packages/core/src",
-      'import { createEffectActor as makeActor } from "@xstate/effect";\n\nexport const actor = makeActor(machine);\nwatchActor("other", otherActor);\n',
-    );
-
-    const computed = fixture(
-      "packages/core/src",
-      'import { createEffectActor } from "@xstate/effect";\n\nexport const actor = createEffectActor(machine);\nwatcher[watchActor]("other", otherActor);\n',
-    );
-
-    unrelated.rejects("This createEffectActor result is never passed to watchActor");
-    computed.rejects("This createEffectActor result is never passed to watchActor");
-  });
-
-  lintTest("tracks watched actors by binding and permits tests that start actors", (fixture) => {
-    const watched = fixture(
-      "packages/core/src",
-      'import { watchActor } from "@rat-stack/capability/actor-watch";\nimport { createEffectActor } from "@xstate/effect";\nimport { Effect } from "effect";\n\nexport const start = (machine: never) =>\n  Effect.gen(function* startMachine() {\n    const actor = yield* createEffectActor(machine);\n\n    yield* watchActor("machine", actor);\n  });\n',
-    );
-
-    const partialWatch = fixture(
-      "packages/core/src",
-      'import { watchActor } from "@rat-stack/capability/actor-watch";\nimport { createEffectActor as makeActor } from "@xstate/effect";\n\nexport const start = (first: never, second: never) => {\n  const firstActor = makeActor(first);\n  const secondActor = makeActor(second);\n\n  watchActor("first", firstActor);\n  return secondActor;\n};\n',
-    );
-
-    const called = fixture(
-      "packages/core/src",
-      'import { watchActor } from "@rat-stack/capability/actor-watch";\nimport { createEffectActor } from "@xstate/effect";\n\nexport const start = (machine: never) => {\n  const actor = createEffectActor.call(undefined, machine);\n\n  watchActor.call(undefined, "machine", actor);\n};\n',
-    );
-
-    const test = fixture(
-      "packages/core/test",
-      'import { createEffectActor } from "@xstate/effect";\n\nexport const start = (machine: never) => createEffectActor(machine);\n',
-    );
-
-    partialWatch.rejects("This createEffectActor result is never passed to watchActor");
-    called.passes();
-    watched.passes();
-    test.passes();
-  });
 });
