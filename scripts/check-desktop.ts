@@ -13,11 +13,10 @@ import {
   Path,
   Predicate,
   Schema,
-  Stream,
 } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { parseSync } from "oxc-parser";
+import { runCommand } from "./run-command.ts";
 
 class CheckDesktopFailed extends Schema.TaggedError<CheckDesktopFailed>()("CheckDesktopFailed", {
   reason: Schema.String,
@@ -167,31 +166,14 @@ const decodeMessage = Schema.decodeUnknownOption(ChildMessage);
 const checkDesktop = Effect.gen(function* checkDesktop() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const http = yield* HttpClient.HttpClient;
   const root = path.join(import.meta.dirname, "..");
   const dist = path.join(root, "apps/desktop/dist");
   const webDir = path.join(root, "apps/web/dist");
   const started = yield* Clock.currentTimeMillis;
-  const run = (program: string, args: readonly string[], options: ChildProcess.CommandOptions) =>
-    Effect.scoped(
-      Effect.gen(function* capture() {
-        const handle = yield* spawner.spawn(ChildProcess.make(program, args, options));
-        const [stdout, stderr, status] = yield* Effect.all(
-          [
-            Stream.mkString(Stream.decodeText(handle.stdout)),
-            Stream.mkString(Stream.decodeText(handle.stderr)),
-            handle.exitCode,
-          ],
-          { concurrency: "unbounded" },
-        );
-        return { status, stdout, stderr };
-      }),
-    );
-
   yield* Effect.all(
     ["@reeve/web", "@reeve/desktop"].map((filter) =>
-      run("pnpm", ["--filter", filter, "build"], { cwd: root }).pipe(
+      runCommand("pnpm", ["--filter", filter, "build"], { cwd: root }).pipe(
         Effect.flatMap(({ status, stdout, stderr }) =>
           status === 0
             ? Effect.void
@@ -291,7 +273,7 @@ const checkDesktop = Effect.gen(function* checkDesktop() {
       : failed(`the bundled server did not close cleanly\n${stderr}`);
   });
   yield* Effect.scoped(smokeServer);
-  const cli = yield* run(
+  const cli = yield* runCommand(
     process.execPath,
     [
       path.join(scratch, "cli.mjs"),

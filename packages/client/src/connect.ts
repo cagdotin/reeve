@@ -9,12 +9,13 @@ import {
 } from "@reeve/contract/catalog";
 import type { Operation, OperationInput } from "@reeve/contract/catalog";
 import { pathParamProblem } from "@reeve/contract/client";
-import { Books, DEFAULT_BOOK, readServerInfo } from "@reeve/engine";
+import { Books, DEFAULT_BOOK, isRunning, readServerInfo } from "@reeve/engine";
 import { Context, Duration, Effect, Layer, Option, Predicate, Schema, pipe } from "effect";
 import type { Scope } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import type { HttpClientError } from "effect/http";
 import type { Backend, ClientError } from "./backend.ts";
+import { errorCode } from "./backend.ts";
 import { embeddedBackend } from "./embedded.ts";
 import { remoteBackend } from "./remote.ts";
 
@@ -33,22 +34,6 @@ export class Connection extends Context.Service<
 }
 
 const PROBE_TIMEOUT = Duration.seconds(2);
-
-const isRunning = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return Predicate.hasProperty(error, "code") && error.code === "EPERM";
-  }
-};
-
-const errorCode = (cause: unknown): string | undefined =>
-  Predicate.hasProperty(cause, "cause") &&
-  Predicate.hasProperty(cause.cause, "code") &&
-  Predicate.isString(cause.cause.code)
-    ? cause.cause.code
-    : undefined;
 
 const HealthBody = Schema.Struct({
   version: Schema.String,

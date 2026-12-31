@@ -1,16 +1,6 @@
 import { findServer } from "@reeve/client";
-import { readServerInfo } from "@reeve/engine";
-import {
-  Clock,
-  Duration,
-  Effect,
-  Fiber,
-  Option,
-  Predicate,
-  Result,
-  Schedule,
-  Schema,
-} from "effect";
+import { isRunning, readServerInfo } from "@reeve/engine";
+import { Clock, Duration, Effect, Fiber, Option, Result, Schedule, Schema } from "effect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- the server child reports that it listens over Node IPC, which effect/process does not carry.
 import { spawn } from "node:child_process";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- the type of the child spawned above.
@@ -68,15 +58,6 @@ const RESTARTS = 5;
 const FIRST_DELAY_MS = 500;
 
 const LOG_LINES = 20;
-
-const isRunning = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return Predicate.hasProperty(error, "code") && error.code === "EPERM";
-  }
-};
 
 const locate = (home: string) =>
   findServer(home).pipe(

@@ -1,6 +1,5 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Config, Effect, FileSystem, Path, Schema, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Config, Effect, FileSystem, Path, Schema } from "effect";
 
 import {
   baselineDrift,
@@ -9,6 +8,7 @@ import {
   growthWithoutReason,
   readBaseline,
 } from "../tools/oxlint/landmines/baseline.ts";
+import { runCommand } from "./run-command.ts";
 
 class LandminesCheckFailed extends Schema.TaggedError<
   LandminesCheckFailed,
@@ -17,27 +17,12 @@ class LandminesCheckFailed extends Schema.TaggedError<
 
 const baselinePath = "tools/oxlint/landmines/baseline.json";
 
-const run = Effect.fn("runLandminesCheckCommand")(function* runCommand(
+const run = Effect.fn("runLandminesCheckCommand")(function* run(
   cwd: string,
   program: string,
   args: readonly string[],
 ) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const output = yield* Effect.scoped(
-    Effect.gen(function* capture() {
-      const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd }));
-      const [stdout, stderr, status] = yield* Effect.all(
-        [
-          Stream.mkString(Stream.decodeText(handle.stdout)),
-          Stream.mkString(Stream.decodeText(handle.stderr)),
-          handle.exitCode,
-        ],
-        { concurrency: "unbounded" },
-      );
-      return { status, stderr, stdout };
-    }),
-  );
-
+  const output = yield* runCommand(program, args, { cwd });
   if (output.status !== 0) {
     return yield* new LandminesCheckFailed({
       message: `\`${program}\` exited ${output.status} during the Landmines check. Partial results cannot prove the baseline. Fix: inspect the output and rerun \`pnpm check:landmines\`.\n${output.stderr}\n${output.stdout}`,

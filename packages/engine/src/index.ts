@@ -14,4 +14,10 @@ export type {
 
 export type { Book } from "./book.ts";
 
-export { defaultHome, readServerInfo, removeServerInfo, writeServerInfo } from "./home.ts";
+export {
+  defaultHome,
+  isRunning,
+  readServerInfo,
+  removeServerInfo,
+  writeServerInfo,
+} from "./home.ts";

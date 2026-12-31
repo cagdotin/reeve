@@ -1,6 +1,6 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Effect, Path, Schema, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Effect, Path, Schema } from "effect";
+import { runCommand } from "./run-command.ts";
 
 const Entry = Schema.fromJsonString(
   Schema.Struct({
@@ -29,38 +29,21 @@ const decodeReport = Schema.decodeUnknownEffect(Report);
 
 const ledger = Effect.gen(function* ledger() {
   const path = yield* Path.Path;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = path.resolve(import.meta.dirname, "..");
-  const stdout = yield* Effect.scoped(
-    Effect.gen(function* lint() {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(
-          process.execPath,
-          [
-            "node_modules/oxlint/bin/oxlint",
-            "-c",
-            "tools/oxlint/fence/oxlint-debt-ledger.config.ts",
-            "--format",
-            "json",
-            "apps",
-            "packages",
-            "scripts",
-            "tools",
-          ],
-          { cwd: root },
-        ),
-      );
-
-      const [text] = yield* Effect.all(
-        [
-          Stream.mkString(Stream.decodeText(handle.stdout)),
-          Stream.mkString(Stream.decodeText(handle.stderr)),
-          handle.exitCode,
-        ],
-        { concurrency: "unbounded" },
-      );
-      return text;
-    }),
+  const { stdout } = yield* runCommand(
+    process.execPath,
+    [
+      "node_modules/oxlint/bin/oxlint",
+      "-c",
+      "tools/oxlint/fence/oxlint-debt-ledger.config.ts",
+      "--format",
+      "json",
+      "apps",
+      "packages",
+      "scripts",
+      "tools",
+    ],
+    { cwd: root },
   );
   const report = yield* decodeReport(stdout);
   const entries = yield* Effect.all(

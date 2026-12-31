@@ -14,9 +14,9 @@ import {
 import type { Operation, OperationInput } from "@reeve/contract/catalog";
 import { ApiError, createClient } from "@reeve/contract/client";
 import type { RequestParts } from "@reeve/contract/client";
-import { Effect, Predicate, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import type { Backend, ClientError } from "./backend.ts";
-import { isClientError } from "./backend.ts";
+import { errorCode, isClientError } from "./backend.ts";
 
 const COMMON_ERRORS = [InvalidRequest, BookNotFound, StorageError];
 
@@ -34,13 +34,6 @@ const errorCodec = (error: Schema.Top) => {
   }
   return codec;
 };
-
-const errorCode = (cause: unknown): string | undefined =>
-  Predicate.hasProperty(cause, "cause") &&
-  Predicate.hasProperty(cause.cause, "code") &&
-  Predicate.isString(cause.cause.code)
-    ? cause.cause.code
-    : undefined;
 
 const unreachable = (url: string, cause: unknown) => {
   const code = errorCode(cause);

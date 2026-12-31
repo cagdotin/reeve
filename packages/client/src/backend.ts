@@ -8,7 +8,7 @@ import {
   StorageError,
 } from "@reeve/contract";
 import type { Operation, OperationInput } from "@reeve/contract/catalog";
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import type { Effect } from "effect";
 
 const ClientErrorSchema = Schema.Union([
@@ -24,6 +24,13 @@ const ClientErrorSchema = Schema.Union([
 export type ClientError = typeof ClientErrorSchema.Type;
 
 export const isClientError = Schema.is(ClientErrorSchema);
+
+export const errorCode = (cause: unknown): string | undefined =>
+  Predicate.hasProperty(cause, "cause") &&
+  Predicate.hasProperty(cause.cause, "code") &&
+  Predicate.isString(cause.cause.code)
+    ? cause.cause.code
+    : undefined;
 
 export interface Backend {
   readonly run: (

@@ -1,8 +1,9 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Console, Effect, FileSystem, Option, Path, Schema, Stream, pipe } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Console, Effect, FileSystem, Option, Path, Schema, pipe } from "effect";
 
 import { mayHoldReact, reactIn } from "./react-stays-out.ts";
+import { ChildProcessSpawner } from "effect/process";
+import { runCommand } from "./run-command.ts";
 
 class RuleCheckFailed extends Schema.TaggedError<RuleCheckFailed>()("RuleCheckFailed", {
   command: Schema.String,
@@ -64,19 +65,9 @@ const checks = Effect.gen(function* checks() {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = path.resolve(import.meta.dirname, "..");
   const run = (program: string, args: readonly string[]) =>
-    Effect.scoped(
-      Effect.gen(function* capture() {
-        const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd: root }));
-        const [stdout, stderr, status] = yield* Effect.all(
-          [
-            Stream.mkString(Stream.decodeText(handle.stdout)),
-            Stream.mkString(Stream.decodeText(handle.stderr)),
-            handle.exitCode,
-          ],
-          { concurrency: "unbounded" },
-        );
-        return { status, stdout: stdout.trim(), stderr } satisfies CommandOutput;
-      }),
+    runCommand(program, args, { cwd: root }).pipe(
+      Effect.map((output): CommandOutput => ({ ...output, stdout: output.stdout.trim() })),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     );
 
   const runOrFail = (program: string, args: readonly string[]) =>

@@ -3,11 +3,12 @@ import { cpSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { parseArgs } from "node:util";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Clock, Console, Effect, FileSystem, Path, Queue, Schema, Stream, pipe } from "effect";
+import { Clock, Console, Effect, FileSystem, Path, Queue, Schema, pipe } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { DEFAULT_RUNS, DEFAULT_SEED } from "../packages/engine/test/properties/budget.ts";
 import { KNOWN_BUGS } from "../packages/engine/test/properties/known-bugs/bugs.ts";
 import type { KnownBug } from "../packages/engine/test/properties/known-bugs/bugs.ts";
+import { runCommand } from "./run-command.ts";
 
 class BenchmarkFailed extends Schema.TaggedError<
   BenchmarkFailed,
@@ -128,6 +129,9 @@ const INPUTS_IT_DOES_NOT_KNOW = ["confirmReconciled"];
 
 const SKIPPED_IN_A_COPY = new Set(["dist", "release", ".vite", ".turbo"]);
 
+const run = (program: string, args: readonly string[], cwd: string) =>
+  runCommand(program, args, { cwd, stdin: "ignore" });
+
 const makeBenchmark = Effect.gen(function* makeBenchmark() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -140,23 +144,6 @@ const makeBenchmark = Effect.gen(function* makeBenchmark() {
       .pipe(Effect.flatMap((folder) => fs.realPath(folder))),
     (folder) => Effect.orDie(removeTree(folder)),
   );
-
-  const run = Effect.fnUntraced(function* run(
-    program: string,
-    args: readonly string[],
-    cwd: string,
-  ) {
-    const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd, stdin: "ignore" }));
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        Stream.mkString(Stream.decodeText(handle.stdout)),
-        Stream.mkString(Stream.decodeText(handle.stderr)),
-        handle.exitCode,
-      ],
-      { concurrency: "unbounded" },
-    );
-    return { status, stdout, stderr };
-  }, Effect.scoped);
 
   const vitest = Effect.fnUntraced(function* vitest(
     root: string,
