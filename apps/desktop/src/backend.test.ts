@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, expect, layer } from "@effect/vitest";
-import { readServerInfo, writeServerInfo } from "@reeve/engine";
-import { startServer } from "@reeve/server";
-import { Deferred, Duration, Effect, FileSystem, Option, Queue, Schema } from "effect";
+import { findServer } from "@reeve/client";
+import { writeServerInfo } from "@reeve/engine";
+import { Deferred, Duration, Effect, FileSystem, Predicate, Queue, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- the server the app did not start is a real process the test freezes with signals.
 import { spawn } from "node:child_process";
@@ -42,7 +42,7 @@ const supervised = Effect.fnUntraced(function* supervised(
       binary,
       script: LISTENING_CHILD,
       patience: { every: Duration.millis(100), misses: 3 },
-      stopWithin: Duration.millis(200),
+      stopWithin: Duration.millis(50),
       onServer: (url) => Queue.offer(window, { kind: "server", url }).pipe(Effect.asVoid),
       onProblem: Effect.fnUntraced(function* onProblem(problem) {
         const answered = yield* Deferred.make<boolean>();
@@ -78,13 +78,6 @@ const pidAt = (url: string) =>
     Effect.provide(FetchHttpClient.layer),
   );
 
-const versionServersWrite = Effect.fnUntraced(function* versionServersWrite(home: string) {
-  const server = yield* Effect.promise(() => startServer({ home, port: 0 }));
-  const written = yield* readServerInfo(home);
-  yield* Effect.promise(() => server.close());
-  return Option.getOrThrow(written).version;
-});
-
 const listeningServer = (version: string) =>
   Effect.acquireRelease(
     Effect.sync(() =>
@@ -106,6 +99,16 @@ const listeningServer = (version: string) =>
       ),
     ),
   );
+
+const attachableServer = Effect.fnUntraced(function* attachableServer(home: string) {
+  const other = yield* listeningServer("another version");
+  yield* writeServerInfo(home, { url: other.url, pid: other.pid, version: "another version" });
+  const mismatch = yield* Effect.flip(findServer(home));
+  assert(Predicate.isTagged(mismatch, "ServerMismatch"), "the client names the version it expects");
+  const server = yield* listeningServer(mismatch.expected);
+  yield* writeServerInfo(home, { url: server.url, pid: server.pid, version: mismatch.expected });
+  return server;
+});
 
 layer(NodeServices.layer, { excludeTestServices: true })("the desktop app's server", (it) => {
   it.effect("says why there is no server when the child cannot be spawned", () =>
@@ -148,9 +151,7 @@ layer(NodeServices.layer, { excludeTestServices: true })("the desktop app's serv
   it.effect("only tells about a hung server it did not start", () =>
     Effect.gen(function* hungAndNotOurs() {
       const home = yield* scratchHome;
-      const version = yield* versionServersWrite(home);
-      const { child, url, pid } = yield* listeningServer(version);
-      yield* writeServerInfo(home, { url, pid, version });
+      const { child, url, pid } = yield* attachableServer(home);
       yield* Effect.scoped(
         Effect.gen(function* attachedApp() {
           const window = yield* supervised(home);
