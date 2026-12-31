@@ -82,6 +82,8 @@ ipcMain.handle("reeve:show-folder", (_event, folder) =>
   Effect.runPromise(showFolder(decodeText(folder))),
 );
 
+const lastRoutes = new WeakMap<Electron.BrowserWindow, string>();
+
 const render = Effect.fn("Desktop.render")(function* render(
   window: Electron.BrowserWindow,
   view: View,
@@ -89,19 +91,22 @@ const render = Effect.fn("Desktop.render")(function* render(
   if (view.kind === "waiting") {
     return;
   }
+  const shown = URL.parse(window.webContents.getURL());
+  if (shown?.protocol === "http:") {
+    lastRoutes.set(window, shown.pathname + shown.search + shown.hash);
+  }
   if (view.kind === "problem") {
     yield* Effect.promise(() => window.loadURL(problemPage(view.problem)));
     return;
   }
   const target = new URL(devUrl ?? view.url);
-  const shown = URL.parse(window.webContents.getURL());
   if (shown?.origin === target.origin) {
     return;
   }
   if (devUrl !== undefined) {
     yield* waitFor(devUrl);
   }
-  const route = shown?.protocol === "http:" ? shown.pathname + shown.search + shown.hash : "/";
+  const route = lastRoutes.get(window) ?? "/";
   yield* Effect.promise(() => window.loadURL(new URL(route, target).href));
 });
 
