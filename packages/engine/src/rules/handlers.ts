@@ -6,6 +6,7 @@ import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { accountsInScope, hasScope } from "../ledger/account-scope.ts";
 import * as t from "../db/schema.ts";
+import type { Db } from "../db/open.ts";
 import type { BookInput, DomainHandlers, OperationSuccess } from "../handler.ts";
 import { atOnce } from "../slices.ts";
 import type { Slices } from "../slices.ts";
@@ -34,11 +35,12 @@ import { transactionRules } from "./explain.ts";
 import { joinOtherLeg } from "../imports/reconcile.ts";
 import { matchingRows } from "./query.ts";
 import type { RegisterMatch } from "./query.ts";
-import { namesId } from "./rule.ts";
+import { namesId, setsOnEntry } from "./rule.ts";
 import { fillInSlices, fillRuleCategories, pendingCategories } from "./pending.ts";
 import { namedInRule } from "../ledger/rule-references.ts";
 import { receiptAppliedTransactions } from "../receipts/compatibility.ts";
 import { applyActions, contextOf, rulesToRun, runRules } from "./run.ts";
+import type { EntryContext, RulesToRun } from "./run.ts";
 import {
   deleteRules,
   categorySetBy,
@@ -130,16 +132,23 @@ const movedPostings = (
   id: string,
   before: EntryDraft,
   after: EntryDraft,
+  setsCleared: boolean,
 ): NonNullable<TransactionChange["postings"]> => {
   const [own, ...lines] = entryPostings(db, after, heldAccounts(db, id));
   const { cleared: _cleared, ...unsaid } = defined(own);
-  const saysCleared = after.cleared || before.cleared;
+  const saysCleared = setsCleared || after.cleared || before.cleared;
   return [saysCleared ? { ...unsaid, cleared: after.cleared } : unsaid, ...lines];
 };
 
-const lineChange = (book: Book, id: string, before: EntryDraft, after: EntryDraft) => {
+const lineChange = (
+  book: Book,
+  id: string,
+  before: EntryDraft,
+  after: EntryDraft,
+  setsCleared: boolean,
+) => {
   if (after.account !== before.account) {
-    return { postings: movedPostings(book, id, before, after) };
+    return { postings: movedPostings(book, id, before, after, setsCleared) };
   }
   const isSame =
     after.amount === before.amount &&
@@ -162,8 +171,12 @@ const transactionChange = (
   id: string,
   before: EntryDraft,
   after: EntryDraft,
+  setsCleared: boolean,
 ): TransactionChange => {
-  const change: Mutable<TransactionChange> = { id, ...lineChange(book, id, before, after) };
+  const change: Mutable<TransactionChange> = {
+    id,
+    ...lineChange(book, id, before, after, setsCleared),
+  };
   if (after.date !== before.date) {
     change.date = after.date;
   }
@@ -176,7 +189,13 @@ const transactionChange = (
   return change;
 };
 
-const writeBack = (book: Book, id: string, before: EntryDraft, after: EntryDraft) => {
+const writeBack = (
+  book: Book,
+  id: string,
+  before: EntryDraft,
+  after: EntryDraft,
+  setsCleared = false,
+) => {
   const { db } = book;
   if (JSON.stringify(before) === JSON.stringify(after)) {
     return false;
@@ -185,8 +204,33 @@ const writeBack = (book: Book, id: string, before: EntryDraft, after: EntryDraft
     scheduleId: after.scheduleId === before.scheduleId ? undefined : after.scheduleId,
     importedPayee: after.importedPayee === before.importedPayee ? undefined : after.importedPayee,
   });
-  updateTransaction(book, transactionChange(book, id, before, after), { learn: false });
+  updateTransaction(book, transactionChange(book, id, before, after, setsCleared), {
+    learn: false,
+  });
   return true;
+};
+
+const ruledBy = (
+  db: Db,
+  before: EntryDraft,
+  context: EntryContext,
+  rules: RulesToRun,
+  actions: readonly Action[] | undefined,
+) => {
+  if (actions !== undefined) {
+    return {
+      after: applyActions(db, before, actions, context, rules.preferences),
+      setsCleared: setsOnEntry(actions, "cleared"),
+    };
+  }
+  const ran: Action[] = [];
+  const after = runRules(db, before, context, {
+    rules,
+    onRan: (rule) => {
+      ran.push(...rule.actions);
+    },
+  });
+  return { after, setsCleared: setsOnEntry(ran, "cleared") };
 };
 
 export const applyRules = function* applyRules(
@@ -229,11 +273,7 @@ export const applyRules = function* applyRules(
     const before = draftFrom(db, row.transactionId, row.accountId);
     const reconciled = postings.find(({ id }) => id === row.postingId)?.reconciled ?? false;
     const context = contextOf(db, row.transactionId, before, reconciled);
-    const after =
-      actions === undefined
-        ? runRules(db, before, context, { rules })
-        : applyActions(db, before, actions, context, rules.preferences);
-
+    const { after, setsCleared } = ruledBy(db, before, context, rules, actions);
     if (after === null) {
       if (reconciledTransactions(db, [row.transactionId]).size > 0) {
         continue;
@@ -242,7 +282,7 @@ export const applyRules = function* applyRules(
       deleted.add(row.transactionId);
     } else {
       const written = moneyLeftUndone(db, before, after, row.transactionId);
-      writeBack(book, row.transactionId, before, written);
+      writeBack(book, row.transactionId, before, written, setsCleared);
       const joined =
         before.transferAccount === null ? joinOtherLeg(book, row.transactionId, written) : null;
       if (joined !== null) {
