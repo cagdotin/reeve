@@ -27,6 +27,8 @@ const TRASH = ".trash";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
+const DIGEST_IN_NAME = 12;
+
 const INLINE_BYTES = 5 * 1024 * 1024;
 
 const MIME_TYPES: ReadonlyMap<string, string> = new Map([
@@ -153,8 +155,9 @@ export const attachPhoto = (book: Book, input: BookInput<"attach_receipt_photo">
   if (mimeType === undefined) {
     return invalid(`Unknown kind of file ${name}: give mimeType (an image or a PDF)`);
   }
-  if (!mimeType.startsWith("image/") && mimeType !== "application/pdf") {
-    invalid("A receipt photo is an image or a PDF");
+  const kind = EXTENSIONS.get(mimeType);
+  if (kind === undefined) {
+    return invalid("A receipt photo is a JPEG, PNG, WebP, GIF, HEIC or TIFF image, or a PDF");
   }
   const position = nextPlace(
     book.db,
@@ -164,12 +167,10 @@ export const attachPhoto = (book: Book, input: BookInput<"attach_receipt_photo">
   );
   const folder = receiptDir(book, input.receipt);
   mkdirSync(folder, { recursive: true });
-  const stem = `${position}-${slug(nodePath.basename(name, nodePath.extname(name)))}`;
-  const suffix = MIME_TYPES.has(extension) ? extension : (EXTENSIONS.get(mimeType) ?? "");
-  let fileName = `${stem}${suffix}`;
-  for (let n = 2; existsSync(nodePath.join(folder, fileName)); n += 1) {
-    fileName = `${stem}-${n}${suffix}`;
-  }
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const stem = slug(nodePath.basename(name, nodePath.extname(name)));
+  const suffix = MIME_TYPES.has(extension) ? extension : kind;
+  const fileName = `${position}-${stem}-${sha256.slice(0, DIGEST_IN_NAME)}${suffix}`;
   const id = newId();
   book.db
     .insert(r.receiptPhotos)
@@ -180,7 +181,7 @@ export const attachPhoto = (book: Book, input: BookInput<"attach_receipt_photo">
       fileName,
       mimeType,
       size: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
+      sha256,
       createdAt: nowMillis(),
     })
     .run();

@@ -34,16 +34,17 @@ describe("receipt photos", () => {
   it.effect("copies a file into the receipts folder and lists it", () =>
     Effect.gen(function* copiesAFileIntoTheReceipts() {
       const source = s.path.join(folder, "IMG 0001.JPG");
+      const digest = (yield* sha256(JPEG)).slice(0, 12);
       yield* s.files.writeFile(source, JPEG);
       const photo = yield* s.call("attach_receipt_photo", { book, receipt, path: source });
       expect(photo).toMatchObject({
         receiptId: receipt,
         position: 1,
-        fileName: "1-img-0001.jpg",
+        fileName: `1-img-0001-${digest}.jpg`,
         mimeType: "image/jpeg",
         size: JPEG.length,
         sha256: yield* sha256(JPEG),
-        path: s.path.join(receiptFolder(), "1-img-0001.jpg"),
+        path: s.path.join(receiptFolder(), `1-img-0001-${digest}.jpg`),
         exists: true,
       });
       expect(Buffer.from(yield* s.files.readFile(photo.path))).toEqual(JPEG);
@@ -54,11 +55,8 @@ describe("receipt photos", () => {
         fileName: "scan.pdf",
       });
 
-      expect(second).toMatchObject({
-        position: 2,
-        fileName: "2-scan.pdf",
-        mimeType: "application/pdf",
-      });
+      expect(second).toMatchObject({ position: 2, mimeType: "application/pdf" });
+      expect(second.fileName).toMatch(/^2-scan-[0-9a-f]{12}\.pdf$/u);
       expect((yield* s.call("list_receipt_photos", { book, receipt })).map((p) => p.id)).toEqual([
         photo.id,
         second.id,
@@ -107,6 +105,45 @@ describe("receipt photos", () => {
       const [restored] = yield* s.call("list_receipt_photos", { book, receipt });
       expect(restored).toMatchObject({ id: photo.id, exists: true });
       expect(Buffer.from(yield* s.files.readFile(photo.path))).toEqual(JPEG);
+    }),
+  );
+
+  it.effect("keeps two photos of one name apart through deletes and undo", () =>
+    Effect.gen(function* keepsTwoPhotosOfOneName() {
+      const attach = (bytes: Buffer) =>
+        s.call("attach_receipt_photo", {
+          book,
+          receipt,
+          content: bytes.toString("base64"),
+          fileName: "image.jpg",
+        });
+      const shown = Effect.fnUntraced(function* shown() {
+        const [photo] = yield* s.call("list_receipt_photos", { book, receipt });
+        return Buffer.from(yield* s.files.readFile(present(photo).path));
+      });
+      const other = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
+      const first = yield* attach(JPEG);
+      yield* s.call("delete_receipt_photo", { book, id: first.id });
+      const second = yield* attach(other);
+      yield* s.call("delete_receipt_photo", { book, id: second.id });
+      yield* s.call("undo", { book });
+      expect(yield* shown(), "the second photo is back").toEqual(other);
+      yield* s.call("undo", { book });
+      yield* s.call("undo", { book });
+      expect(yield* shown(), "the first photo is back, with its own picture").toEqual(JPEG);
+    }),
+  );
+
+  it.effect("refuses an image that can carry a script", () =>
+    Effect.gen(function* refusesAnImageThatCanCarry() {
+      const problem = yield* s.fails("attach_receipt_photo", {
+        book,
+        receipt,
+        content: Buffer.from("<svg/>").toString("base64"),
+        fileName: "a.svg",
+        mimeType: "image/svg+xml",
+      });
+      expect(problem._tag).toBe("InvalidRequest");
     }),
   );
 
