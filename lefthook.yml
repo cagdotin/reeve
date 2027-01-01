@@ -11,7 +11,7 @@ pre-commit:
 
     - name: staged tree
       run: >-
-        staged_hook=$(git show :scripts/precommit.ts) && node scripts/heavy.ts node --input-type=module-typescript -e "$staged_hook"
+        staged_hook=$(git show :scripts/precommit.ts) && REEVE_HEAVY_NAME='git commit' node scripts/heavy.ts node --input-type=module-typescript -e "$staged_hook"
 
 pre-push:
   jobs:

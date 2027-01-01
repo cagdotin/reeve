@@ -41,6 +41,9 @@ Vitest run already gets a scratch `REEVE_HOME`.
   starts the bundled server and CLI outside the repo.
 - `pnpm check:affected` checks what your uncommitted changes can break. Run it while working; the
   pre-commit hook runs it on the staged tree.
+- Heavy commands run one at a time on this machine, direct Vitest and Oxlint runs included. One that
+  prints `Waiting, not stuck` starts by itself: let it wait. Put `node scripts/heavy.ts` in front of a
+  direct `tsc` or build ([fence rules](docs/rules/fence.md)).
 - `pnpm test` runs Vitest without the property suite; `npx vitest run packages/engine` runs the engine's tests. Engine tests
   use `scratch()` and `call(name, input)` from `packages/engine/test/helpers.ts`.
 - `pnpm test:e2e` runs `packages/e2e/test/*.e2e.ts`: it builds the web app, starts the real server

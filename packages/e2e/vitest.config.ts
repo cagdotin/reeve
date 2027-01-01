@@ -1,8 +1,11 @@
 import { defineConfig } from "vitest/config";
 
+import { oneTestRunAtATime } from "../../scripts/slot.ts";
+
 const workersBeforeChromiumAndServersOverloadTheMachine = 4;
 
 export default defineConfig({
+  plugins: [oneTestRunAtATime()],
   test: {
     root: import.meta.dirname,
     include: ["test/**/*.e2e.ts", "../../apps/pi/test/**/*.e2e.ts"],

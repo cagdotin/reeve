@@ -33,8 +33,18 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
   manifest, a tsconfig or a lint rule checks everything.
 - `pnpm check:push`, the pre-push hook, checks everything. It adds the property suite when the
   engine, the contract or the suite differs from `origin/master`.
-- `scripts/heavy.ts` lets two heavy commands run at once on the machine, across worktrees. The rest
-  wait. A command that dies frees its slot.
+- One heavy command runs at a time on the machine, across worktrees; the rest wait and say what holds
+  the slot. Waiting is not hanging: let it wait, with a long timeout or in the background, and do not
+  start a second copy. The slot is a lock in `~/.cache/reeve/slots` (`scripts/slot.ts`), so a command
+  that ends, is interrupted or dies frees it, and a limited command may run others.
+  - Package scripts that lint, check types, build or test start with `node scripts/heavy.ts`. Put it in
+    front of any other heavy command: `node scripts/heavy.ts npx tsc --noEmit -p apps/web`.
+  - Vitest called directly waits too: `oneTestRunAtATime()` in `vitest.config.ts` and in the e2e and
+    fence configs. Watch mode holds the slot only while tests run. So does Oxlint, through
+    `oxlint.config.ts`; an editor's Oxlint server does not.
+  - Nothing catches a direct `tsc`, `effect-tsgo`, `vite build` or `stryker`, `vitest list`,
+    Vitest or Oxlint with another config, or Vitest started inside a package's folder, where it does not
+    find the root config: run from the root, and use the package script or `scripts/heavy.ts`.
 - `scripts/vcs-command-policy.js` blocks every hook bypass (`--no-verify`, `git commit -n`,
   `LEFTHOOK=0`, `core.hooksPath`, writes under `.git/hooks`, ...). Claude Code
   (`.claude/settings.json`) and Cursor (`.cursor/hooks.json`) call it through
