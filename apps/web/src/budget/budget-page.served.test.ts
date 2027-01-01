@@ -51,6 +51,24 @@ it.live("a category's budget menu changes only that category", () =>
   }),
 );
 
+it.live("applying targets from a category's card budgets only that category", () =>
+  Effect.gen(function* applies() {
+    const { open, run, spending } = yield* bookWithAccount;
+    const [first, second] = spending;
+    assert(first !== undefined && second !== undefined);
+    for (const { id } of [first, second]) {
+      yield* run("set_note", { id, note: "#template 50" });
+    }
+    const page = yield* open("/budget");
+    yield* page.click(button(`${first.name} options`));
+    yield* page.click(
+      Locator.inside(dialog(first.name), button(`Apply targets to ${monthName(month)}`)),
+    );
+    yield* page.expect(box(`${first.name} budgeted in ${month}`)).toHaveValue("50.00");
+    yield* page.expect(box(`${second.name} budgeted in ${month}`)).toHaveValue("");
+  }),
+);
+
 it.live("the budget's months and hidden categories are options in one menu", () =>
   Effect.gen(function* views() {
     const { open, run, spending } = yield* bookWithAccount;

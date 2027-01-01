@@ -79,26 +79,28 @@ layer(hostAt("/payees"), { buildPerTest: true })("the Payees page as a person us
     }),
   );
 
-  it.effect("while a save is in flight the pane says so and nothing closes it", () =>
-    Effect.gen(function* holds() {
-      const released = yield* Deferred.make<null>();
-      const { play, sent } = yield* written(Deferred.await(released));
-      const title = HtmlLocator.role("heading", { name: "Edit Grocer" });
-      const description = HtmlLocator.label("Description");
-      const busy = Locator.attr("aria-busy", "true");
-      yield* play.click(button("Grocer"));
-      yield* play.type(description, "Corner shop");
-      yield* play.click(button("Save"));
-      assert.deepStrictEqual(yield* sent, ["update"]);
-      yield* play.expect(busy).toExist();
-      yield* play.expect(Locator.attr("data-loading")).toHaveText("Save");
-      yield* play.expect(Locator.attr("data-loading")).toBeDisabled();
-      yield* play.expect(button("Close panel")).toBeDisabled();
-      yield* play.expect(description).toBeDisabled();
-      yield* play.expect(title).toExist();
-      yield* Deferred.succeed(released, null);
-      yield* play.expect(title).toBeAbsent();
-      yield* play.expect(busy).toBeAbsent();
-    }),
+  it.effect(
+    "while a save is in flight the pane says so, and its fields and its close button are disabled",
+    () =>
+      Effect.gen(function* holds() {
+        const released = yield* Deferred.make<null>();
+        const { play, sent } = yield* written(Deferred.await(released));
+        const title = HtmlLocator.role("heading", { name: "Edit Grocer" });
+        const description = HtmlLocator.label("Description");
+        const busy = Locator.attr("aria-busy", "true");
+        yield* play.click(button("Grocer"));
+        yield* play.type(description, "Corner shop");
+        yield* play.click(button("Save"));
+        assert.deepStrictEqual(yield* sent, ["update"]);
+        yield* play.expect(busy).toExist();
+        yield* play.expect(Locator.attr("data-loading")).toHaveText("Save");
+        yield* play.expect(Locator.attr("data-loading")).toBeDisabled();
+        yield* play.expect(button("Close panel")).toBeDisabled();
+        yield* play.expect(description).toBeDisabled();
+        yield* play.expect(title).toExist();
+        yield* Deferred.succeed(released, null);
+        yield* play.expect(title).toBeAbsent();
+        yield* play.expect(busy).toBeAbsent();
+      }),
   );
 });

@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { today } from "@reeve/contract/rules";
+import { FillSlot } from "#shell/services/FrameSlots";
 import { newBook } from "#testing/served-app";
 
 const button = (name: string) => HtmlLocator.role("button", { name });
@@ -45,6 +46,7 @@ it.live("a save that fails keeps the editor open with the error inside the pane"
     yield* page.click(button("Close panel"));
     yield* page.click(button("Save and continue"));
     yield* page.expect(HtmlLocator.role("alert")).toHaveText(/The amount is not a number/u);
+    yield* page.expectMount(FillSlot({ slot: "pane-alerts" }));
     yield* page.expect(pane).toHaveText("Transaction");
     yield* page.expect(payment).toHaveValue("lots");
     yield* page.expect(asked).toBeAbsent();

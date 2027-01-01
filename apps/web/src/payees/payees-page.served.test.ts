@@ -115,27 +115,40 @@ it.live("a payee gets a description, and renaming it onto another merges the two
   }),
 );
 
-it.live("the selection drops payees a search hides, and merging it asks which to keep", () =>
-  Effect.gen(function* merges() {
-    const { open, run } = yield* bookWithAccount;
-    yield* run("create_payee", { name: "Alpha" });
-    yield* run("create_payee", { name: "Beta" });
-    const page = yield* open("/payees");
-    const search = HtmlLocator.label("Search payees");
-    yield* showAllTime(page);
-    yield* page.click(select("Alpha"));
-    yield* page.click(select("Beta"));
-    yield* page.expect(Locator.text("2 selected")).toExist();
-    yield* page.type(search, "Alpha");
-    yield* page.expect(Locator.text("1 selected")).toExist();
-    yield* page.type(search, "");
-    yield* page.click(button("Merge…"));
-    const dialog = HtmlLocator.role("dialog", { name: "Merge 2 payees" });
-    yield* page.click(Locator.inside(dialog, HtmlLocator.role("radio", { name: /Beta/u })));
-    yield* page.click(Locator.inside(dialog, button("Merge")));
-    yield* page.expect(button("Alpha")).toBeAbsent();
-    yield* page.expect(button("Beta")).toExist();
-  }),
+it.live(
+  "the selection drops payees a search hides, and merging it asks which to keep and whether imports follow",
+  () =>
+    Effect.gen(function* merges() {
+      const { imported, open, payees, run } = yield* bookWithAccount;
+      yield* run("create_payee", { name: "Alpha" });
+      yield* run("create_payee", { name: "Beta" });
+      const page = yield* open("/payees");
+      const search = HtmlLocator.label("Search payees");
+      yield* showAllTime(page);
+      yield* page.click(select("Alpha"));
+      yield* page.click(select("Beta"));
+      yield* page.expect(Locator.text("2 selected")).toExist();
+      yield* page.type(search, "Alpha");
+      yield* page.expect(Locator.text("1 selected")).toExist();
+      yield* page.type(search, "");
+      yield* page.click(button("Merge…"));
+      const dialog = HtmlLocator.role("dialog", { name: "Merge 2 payees" });
+      yield* page.click(Locator.inside(dialog, HtmlLocator.role("radio", { name: /Beta/u })));
+      yield* page.click(Locator.inside(dialog, HtmlLocator.label("Send later imports to Beta")));
+      yield* page.click(Locator.inside(dialog, button("Merge")));
+      yield* page.expect(button("Alpha")).toBeAbsent();
+      yield* page.expect(button("Beta")).toExist();
+      yield* imported("Alpha");
+      assert.deepStrictEqual(yield* payees, ["Alpha 1", "Beta 0"]);
+      assert.lengthOf(yield* run("list_rules", {}), 0);
+      const again = yield* open("/payees");
+      yield* showAllTime(again);
+      yield* again.click(select("Alpha"));
+      yield* again.click(select("Beta"));
+      yield* again.click(button("Merge…"));
+      yield* again.click(Locator.inside(dialog, button("Merge")));
+      assert.lengthOf(yield* run("list_rules", {}), 1);
+    }),
 );
 
 it.live("deleting a payee says what it does to its rules, and a schedule blocks it", () =>

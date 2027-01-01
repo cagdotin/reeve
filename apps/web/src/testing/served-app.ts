@@ -4,6 +4,7 @@ import type { Input, Output } from "@reeve/contract/operations";
 import { Context, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Router } from "effect/ui";
+import type { Mount } from "effect/ui";
 import { HtmlMount } from "effect/ui/html";
 import type { Html } from "effect/ui/html";
 import { HtmlPlay } from "effect/ui/html/testing";
@@ -101,6 +102,7 @@ const openApp = Effect.fnUntraced(function* openApp(
   return {
     root: play.root,
     expect: (on: Locator.Locator) => play.expect(on),
+    expectMount: (mount: Mount.Any) => play.expectMount(mount),
     click: (on: Locator.Locator) => acted(play.click(on)),
     type: (on: Locator.Locator, text: string) => acted(play.type(on, text)),
     press: (key: string, held: Partial<Html.KeyPayload> = {}) => acted(play.press(key, held)),
@@ -129,3 +131,10 @@ export const newBook = Effect.gen(function* newBook() {
 });
 
 export type ServedPage = Effect.Success<ReturnType<typeof openApp>>;
+
+const coldStartBeforeTheFirstTestIsTimed = newBook.pipe(
+  Effect.flatMap(({ open }) => open("/")),
+  Effect.scoped,
+);
+
+await Effect.runPromise(coldStartBeforeTheFirstTestIsTimed);

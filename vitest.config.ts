@@ -23,6 +23,8 @@ export const serverForPageTests = [`${import.meta.dirname}/packages/e2e/src/page
 
 const ENGINE = "packages/engine/test/**/*.test.ts";
 
+const SERVED = "apps/web/src/**/*.served.test.ts";
+
 const PROPERTIES = "packages/engine/test/properties/**";
 
 const ENGINE_TESTS = `${import.meta.dirname}/packages/engine/test`;
@@ -75,12 +77,21 @@ export default defineConfig({
         test: {
           name: "unit",
           env,
-          globalSetup: serverForPageTests,
           include: [
             ...include.filter((pattern) => !pattern.startsWith("packages/*")),
             "packages/!(engine)/test/**/*.test.ts",
             TURNS_PURCHASES_ON_AND_OFF,
           ],
+          exclude: [SERVED],
+        },
+      },
+      {
+        test: {
+          name: "served",
+          env,
+          include: [SERVED],
+          isolate: false,
+          globalSetup: serverForPageTests,
         },
       },
       {

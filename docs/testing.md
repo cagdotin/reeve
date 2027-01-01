@@ -5,11 +5,11 @@ What reeve's tests cover, how property testing works here, and what is left to d
 
 ## Suites today
 
-Counted on 2027-01-01. The machine was shared, so read the times as sizes.
+Counted on 2027-01-01. Times move with what else the machine does, so read them as sizes.
 
 | Suite      | Where                              | Run with                                          | Size                                       |
 | ---------- | ---------------------------------- | ------------------------------------------------- | ------------------------------------------ |
-| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 3,169 tests, 2 min, 309 s of CPU           |
+| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 3,172 tests, 43 s, 205 s of CPU            |
 | End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 198 tests, 18 of them skipped, about 3 min |
 | Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s         |
 | Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 4 files: 1,340 mutants, 84.10%             |
@@ -28,9 +28,11 @@ Put a test at the cheapest level that can see the break it is for:
   and host a page needs, over a server that refuses; give it the operations the test answers.
 - A journey through a page that saves, or that the engine answers: `*.served.test.ts` in the slice, as
   `apps/web/src/payees/payees-page.served.test.ts` does. `newBook` (`apps/web/src/testing/served-app.ts`) makes a book on a
-  real server and opens the whole app on it without a browser, so nothing is faked and `run` reads back what was stored.
-  Seed the book before `open`. Opening again is a reload. It has no layout, no Escape for a dialog, no `localStorage`,
-  and does not put an alert in its place on the page: a play checks that with `expectMount(FillSlot(…))`.
+  real server and opens the whole app on it without a browser, so the operations are real and `run` reads back what was stored.
+  Preferences are faked: they stay in memory, one set per book. Seed the book before `open`. Opening again is a reload.
+  An act waits for the requests it sent, not for delayed ones, such as the target editor's preview after 300 ms.
+  It has no layout, no Escape for a dialog, no `localStorage`, and does not put an alert in its place on the page:
+  check that with `expectMount(FillSlot(…))`. The files share a worker (`isolate: false`), so leave no state in a module.
 - What an operation does to the book: the package's `test/`, through `call(name, input)`.
 - Layout, focus, scrolling, dragging, history, live updates, and the main journeys through the app: `packages/e2e`. A form that only
   saves, as in the General and Books settings, needs none.
