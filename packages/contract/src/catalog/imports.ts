@@ -110,6 +110,10 @@ const ImportPreviewRowSchema = Schema.Struct({
     description: "Null when no account was given to compare with.",
   }),
   match: Schema.NullOr(Id).annotate({ description: "The existing transaction it matches." }),
+  mayBeHere: Schema.Boolean.annotate({
+    description:
+      "A new row beside one of the same amount that the bank sent, within 7 days: it may be in the account already. Ask the person; nothing is left out for it.",
+  }),
 });
 
 export type ImportPreviewRow = typeof ImportPreviewRowSchema.Type;
@@ -160,6 +164,10 @@ const ImportResultSchema = Schema.Struct({
   }),
   rows: Schema.Array(ImportOutcome),
   dryRun: Schema.Boolean,
+  warning: Schema.NullOr(Schema.String).annotate({
+    description:
+      "New rows that may already be in the account, as the bank sent them, by amount and day. Tell the person; all of them were added.",
+  }),
 });
 
 export type ImportResult = typeof ImportResultSchema.Type;
@@ -253,7 +261,7 @@ export const imports = {
   },
   import_transactions: {
     description:
-      "Import transactions into an account from rows (preview_import's rows without their index, categoryName, status and match) or from a bank file with the same options. Rules run on each. With reconcile (the default) a row matches an existing transaction by importedId, else by amount within 7 days, preferring the same payee; a match is updated (cleared, imported id and payee, missing payee, category and notes) instead of duplicated. dryRun reports what would happen without writing.",
+      "Import transactions into an account from rows (preview_import's rows without their index, categoryName, status, match and mayBeHere) or from a bank file with the same options. Rules run on each. With reconcile (the default) a row matches an existing transaction by importedId, else by amount within 7 days, preferring the same payee; a match is updated (cleared, imported id and payee, missing payee, category and notes) instead of duplicated. dryRun reports what would happen without writing.",
     readonly: false,
     input: Schema.Struct({
       book: BookField,

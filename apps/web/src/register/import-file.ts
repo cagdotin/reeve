@@ -103,6 +103,13 @@ export const rowsToImport = ({ rows }: ImportPreview, skipped: readonly number[]
     }),
   );
 
+export const importedToast = (added: number, updated: number, warning: string | null) => {
+  const title = `Imported ${added} new, updated ${updated}`;
+  return warning === null
+    ? { type: "success" as const, title }
+    : { type: "warning" as const, title, description: warning };
+};
+
 const NAMED_ERRORS = 3;
 
 export const errorWords = ({ errors }: ImportPreview): string | null =>

@@ -204,6 +204,8 @@ A file's own id and the bank's id are never joined, also when day, amount and pa
 are one purchase depends on what was deleted, undone or edited before, and every rule tried for it lost
 a real purchase in random sequences. A fetch adds the line and names it when a row of its amount within
 7 days holds only a file's id (`bank/doubts.ts`): a double can be merged, a lost purchase cannot be seen.
+In the other order, the preview marks a new row that has a line of the bank's beside it, of its amount within
+7 days and of any age, and the import's result names it. The row is still added.
 
 Step 3 leaves out what is another purchase for sure. A row with an id never takes a transaction that
 holds, or once took, a line with another id. A row without one takes a transaction that an earlier row

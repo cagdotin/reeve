@@ -15,6 +15,7 @@ import { hasFile, prepareFile } from "./prepare.ts";
 import { ruleHandlers } from "../rules/handlers.ts";
 import { listSchedules } from "../schedules/schedules.ts";
 import { importInSlices, importRows } from "./reconcile.ts";
+import { besideTheBanks, warningOfBanks } from "../bank/doubts.ts";
 import { atOnce } from "../slices.ts";
 import type { RowToImport } from "./reconcile.ts";
 
@@ -51,35 +52,47 @@ const rowsToImport = (
   return rows;
 };
 
-export const importTransactions = (book: Book, input: BookInput<"import_transactions">) =>
-  importInSlices(book, input.account, rowsToImport(book, input), {
+export const importTransactions = function* importTransactions(
+  book: Book,
+  input: BookInput<"import_transactions">,
+) {
+  const rows = rowsToImport(book, input);
+  const result = yield* importInSlices(book, input.account, rows, {
     reconcile: input.reconcile ?? true,
     dryRun: input.dryRun ?? false,
     titleCase: input.titleCasePayees ?? true,
   });
+  const doubles = besideTheBanks(book, input.account, rows, result.rows);
+  return { ...result, warning: warningOfBanks(doubles) };
+};
 
 export const importHandlers = {
   preview_import: (book, input) => {
     const prepared = prepareFile(book, input);
-    const outcomes =
+    const compared =
       input.account === undefined
-        ? undefined
-        : new Map(
-            importRows(book, input.account, prepared.rows, {
-              reconcile: true,
-              dryRun: true,
-              titleCase: true,
-            }).rows.map((outcome) => [outcome.index, outcome]),
-          );
+        ? []
+        : importRows(book, input.account, prepared.rows, {
+            reconcile: true,
+            dryRun: true,
+            titleCase: true,
+          }).rows;
+    const outcomes = new Map(compared.map((outcome) => [outcome.index, outcome]));
+    const doubles = new Set(
+      input.account === undefined
+        ? []
+        : besideTheBanks(book, input.account, prepared.rows, compared).map(({ index }) => index),
+    );
 
     return {
       ...prepared,
       rows: prepared.rows.map((row) => {
-        const outcome = outcomes?.get(row.index);
+        const outcome = outcomes.get(row.index);
         return {
           ...row,
           status: outcome?.status ?? null,
           match: outcome !== undefined && outcome.status !== "new" ? outcome.transactionId : null,
+          mayBeHere: doubles.has(row.index),
         };
       }),
     };

@@ -1666,6 +1666,108 @@ describe("a purchase a file gave with an id of its own", () => {
   );
 });
 
+describe("a file imported after a sync took the purchases", () => {
+  beforeEach(setUp);
+
+  let giro: string;
+
+  const synced = Effect.fnUntraced(function* synced(...lines: readonly FakeLine[]) {
+    giro = present((yield* connect("Erste Bank", [erste], ["Giro"]))[0]);
+    erste.lines = [...lines];
+    yield* sync(giro);
+  });
+
+  const file = (...purchases: readonly (readonly [string, number, number])[]) => ({
+    account: giro,
+    fileName: "bank.ofx",
+    content: `<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>${purchases
+      .map(
+        ([id, back, cents]) =>
+          `<STMTTRN><DTPOSTED>${day(back).replaceAll("-", "")}</DTPOSTED><TRNAMT>${(cents / 100).toFixed(2)}</TRNAMT><FITID>${id}</FITID><NAME>Baker</NAME></STMTTRN>`,
+      )
+      .join("")}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`,
+  });
+
+  const marks = Effect.fnUntraced(function* marks(
+    ...purchases: readonly (readonly [string, number, number])[]
+  ) {
+    const preview = yield* call("preview_import", file(...purchases));
+    return new Map(preview.rows.map((row) => [row.importedId, row.mayBeHere]));
+  });
+
+  it.effect("marks and names the rows that may be here, and still takes them", () =>
+    Effect.gen(function* marksAndNames() {
+      yield* synced(coffee("E1", 30), coffee("E2", 30));
+      ageSeenLines(20);
+      const bought = [
+        ["FIT1", 30, -350],
+        ["FIT2", 30, -350],
+      ] as const;
+      expect(yield* marks(...bought)).toEqual(
+        new Map([
+          ["FIT1", true],
+          ["FIT2", true],
+        ]),
+      );
+      const before = yield* rows(giro);
+      const result = yield* call("import_transactions", file(...bought));
+      expect(result.added).toHaveLength(2);
+      expect(result.warning).toBe(
+        `2 new rows may already be here from the bank: -3.50 on ${day(30)}; -3.50 on ${day(30)}. Look for a double, and merge the two if it is one`,
+      );
+      expect(yield* rows(giro)).toHaveLength(before.length + 2);
+      yield* call("undo", {});
+      expect(yield* rows(giro)).toHaveLength(before.length);
+    }),
+  );
+
+  it.effect("marks a row of the same amount within 7 days of a line, and no other", () =>
+    Effect.gen(function* marksWithinSevenDays() {
+      yield* synced(coffee("E1", 30));
+      expect(yield* marks(["NEAR", 23, -350], ["FAR", 38, -350], ["OTHER", 30, -351])).toEqual(
+        new Map([
+          ["NEAR", true],
+          ["FAR", false],
+          ["OTHER", false],
+        ]),
+      );
+    }),
+  );
+
+  it.effect("says nothing of rows that are not new, or beside a file's own rows", () =>
+    Effect.gen(function* saysNothing() {
+      yield* synced(coffee("E1", 30));
+      const untold = yield* call("import_transactions", {
+        account: giro,
+        rows: [{ date: day(30), amount: -350 }],
+      });
+      expect(untold).toMatchObject({ added: [], warning: null });
+      yield* call("import_transactions", file(["OLD", 60, -900]));
+      const again = yield* call("import_transactions", file(["OLD", 60, -900]));
+      expect(again.warning).toBeNull();
+      expect(yield* marks(["OLD", 60, -900], ["NEXT", 60, -900])).toEqual(
+        new Map([
+          ["OLD", false],
+          ["NEXT", false],
+        ]),
+      );
+    }),
+  );
+
+  it.effect("knows the bank's line after it was merged into a file's row", () =>
+    Effect.gen(function* knowsAMergedLine() {
+      yield* synced(coffee("E1", 30));
+      const filed = yield* call("import_transactions", file(["FIT1", 30, -350]));
+      const sent = present((yield* rows(giro)).find((row) => row.transactionId !== filed.added[0]));
+      yield* call("merge_transactions", {
+        keep: present(filed.added[0]),
+        drop: sent.transactionId,
+      });
+      expect(yield* marks(["OTHERFILE", 29, -350])).toEqual(new Map([["OTHERFILE", true]]));
+    }),
+  );
+});
+
 describe("a line beside one from before the fetch's first day", () => {
   beforeEach(setUp);
   const imported = Effect.fnUntraced(function* imported(payee: string) {
