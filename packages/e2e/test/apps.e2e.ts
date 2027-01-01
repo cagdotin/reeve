@@ -13,9 +13,7 @@ import {
 import { expectNothingCutOff } from "./looks.ts";
 import { present, inOrder } from "../src/steps.ts";
 
-test("the sidebar lists the pages in order, each with the tabs beside it, and Steward does nothing yet", async ({
-  app,
-}) => {
+test("the sidebar lists the pages in order, each with the tabs beside it", async ({ app }) => {
   const { page } = app;
   await page.goto(`${app.url}/`);
   await expectVisible(page.getByRole("heading", { level: 1, name: "Today" }));
@@ -25,12 +23,8 @@ test("the sidebar lists the pages in order, each with the tabs beside it, and St
       rail
         .locator("a[aria-label], button[aria-label]")
         .evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))),
-    ["Home", "Budget", "Accounts", ...(FEATURES.purchases ? ["Purchases"] : []), "Steward"],
+    ["Home", "Budget", "Accounts", ...(FEATURES.purchases ? ["Purchases"] : [])],
   );
-  const steward = rail.getByRole("button", { name: "Steward" });
-  await expectEventually(() => steward.getAttribute("aria-disabled"), "true");
-  await steward.click({ force: true });
-  await page.waitForURL(`${app.url}/`);
   const tabs = page.getByRole("navigation", { name: "Section" });
   await rail.getByRole("link", { name: "Budget", exact: true }).click();
   await page.waitForURL(`${app.url}/budget`);

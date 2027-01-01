@@ -33,9 +33,9 @@ the pane and the target editor), `packages/e2e/test/page-looks.e2e.ts`
 `shell/components/Frame.ts` draws the window.
 
 - **The sidebar** (`shell/components/Sidebar.ts`) runs down the window's left. It holds the book's
-  menu, then the destinations from `nav.ts` that have no `sidebar` flag (Home, Budget, Accounts),
-  then Steward as a disabled button with no route. Purchases shows only while `FEATURES.purchases`
-  is on, and it is off (purchases is frozen). Settings opens from the book's menu.
+  menu, then the destinations from `nav.ts` that have no `sidebar` flag (Home, Budget, Accounts).
+  Purchases shows only while `FEATURES.purchases` is on, and it is off (purchases is frozen).
+  Settings opens from the book's menu.
 - **It folds to a rail of icons** from the top bar's toggle or Cmd+B, and remembers that in the
   browser (`reeve:sidebar-collapsed`). A window under 1024px starts folded until a person chooses.
 - **The sidebar has no accounts.** The Accounts pages' dropdown is the one list of accounts: it
@@ -65,7 +65,7 @@ the pane and the target editor), `packages/e2e/test/page-looks.e2e.ts`
 
 The `navigation` landmark "Pages" is the sidebar's on a computer and the foot bar's on a phone.
 
-Enforced by: `packages/e2e/test/apps.e2e.ts` (sidebar order and Steward, folding, top bar, drag
+Enforced by: `packages/e2e/test/apps.e2e.ts` (sidebar order, folding, top bar, drag
 regions, account dropdown, book menu), `packages/e2e/test/footer.e2e.ts`,
 `packages/e2e/test/history-steps.e2e.ts`, `apps/web/src/desktop/swipe.test.ts`,
 `apps/web/src/shell/shell.test.ts` (Purchases is in no navigation while frozen)

@@ -3,8 +3,6 @@
   <img alt="reeve" src="docs/logo-light.svg" height="64">
 </picture>
 
-**Your financial steward.**
-
 Local-first personal budgeting on a double-entry ledger. reeve does what
 [Actual Budget](https://github.com/actualbudget/actual) does (envelope or tracking budgets,
 accounts, rules, schedules, reports, budget targets) and runs on one computer only. It has no accounts

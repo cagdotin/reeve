@@ -117,13 +117,13 @@ describe("a book a newer reeve wrote", () => {
 });
 
 describe("a book with the three updates of an abandoned experiment", () => {
-  const PROPOSALS = "SELECT id, conversation, body FROM steward_proposals ORDER BY id";
+  const PROPOSALS = "SELECT id, conversation, body FROM experiment_proposals ORDER BY id";
 
   const seed = `
     INSERT INTO accounts (id, name, type, on_budget, created_at) VALUES ('giro', 'Giro', 'asset', 1, 0);
-    CREATE TABLE steward_proposals (id TEXT PRIMARY KEY, conversation TEXT NOT NULL, body TEXT);
-    CREATE INDEX steward_proposals_conversation ON steward_proposals (conversation);
-    INSERT INTO steward_proposals VALUES ('p1', 'c1', 'move 5'), ('p2', 'c1', NULL);
+    CREATE TABLE experiment_proposals (id TEXT PRIMARY KEY, conversation TEXT NOT NULL, body TEXT);
+    CREATE INDEX experiment_proposals_conversation ON experiment_proposals (conversation);
+    INSERT INTO experiment_proposals VALUES ('p1', 'c1', 'move 5'), ('p2', 'c1', NULL);
     INSERT INTO __migrations VALUES
       ('20261109231458_chemical_marvex', 0),
       ('20261110080611_tired_magus', 0),

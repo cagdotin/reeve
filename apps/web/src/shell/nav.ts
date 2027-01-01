@@ -5,7 +5,6 @@ import {
   Bot,
   CalendarClock,
   ChartColumn,
-  ConciergeBell,
   FileText,
   House,
   Landmark,
@@ -132,8 +131,6 @@ const destinations: readonly Destination[] = [
 ];
 
 export const DESTINATIONS = destinations.filter(({ to }) => isPageEnabled(to));
-
-export const STEWARD = { label: "Steward", icon: ConciergeBell } as const;
 
 export const isTabAt = (tab: Tab, path: string) =>
   tab.root === "/" ? path === "/" : isWithin(path, tab.root);

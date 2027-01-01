@@ -34,7 +34,6 @@ export {
   CircleCheck,
   CircleDot,
   CircleQuestionMark,
-  ConciergeBell,
   Copy,
   CornerDownLeft,
   CornerUpRight,

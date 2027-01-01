@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button, Pressable } from "@reeve/ui/button";
+import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import type { IconData } from "@reeve/ui/icon";
@@ -12,7 +12,7 @@ import { Tooltip } from "@reeve/ui/tooltip";
 import { BookMenu } from "#books/components/BookMenu";
 import { returnToApp } from "#navigation";
 import { AppRoute } from "#routes";
-import { destinationOf, DESTINATIONS, STEWARD } from "../nav.ts";
+import { destinationOf, DESTINATIONS } from "../nav.ts";
 import { pathOf } from "../place.ts";
 import { SlotOutlet } from "../services/FrameSlots.ts";
 import { destinationHref } from "../trail.ts";
@@ -136,21 +136,6 @@ export const Sidebar = Html.component({
                       ).children(rowBody(h, { ...destination, collapsed })),
                   }),
                 ),
-                Tooltip(h, {
-                  key: "steward",
-                  text: `${STEWARD.label}: coming soon`,
-                  side: "right",
-                  sideOffset: 10,
-                  disabled: !collapsed,
-                  view: (trigger) =>
-                    trigger(
-                      Pressable(
-                        h,
-                        "bare",
-                        cn(ROW, "cursor-default text-muted-foreground/40"),
-                      ).attrs({ "aria-label": STEWARD.label, "aria-disabled": "true" }),
-                    ).children(rowBody(h, { ...STEWARD, collapsed })),
-                }),
               ),
             ),
           ),
