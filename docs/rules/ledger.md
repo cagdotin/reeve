@@ -30,7 +30,8 @@ Three writers go around it, each named where it stands:
 - Undo and redo replay rows of a state that was checked when it was written. They go through
   unbalanced states on the way, one row at a time.
 - A restore copies a backup as it is, because refusing one could leave a person without a book.
-  `check_book` names what does not balance in it.
+  `check_book` names what does not balance in it. A backup with a row that names a missing row
+  cannot be copied, so `restore_book` refuses it and says which.
 - A migration is SQL. `pnpm check:rules` refuses one that writes postings until it is listed in
   `tools/oxlint/fence/postings-writes.ts`.
 
