@@ -15,6 +15,7 @@ export interface Book {
   readonly client: DatabaseSync;
   readonly authors: StepAuthors;
   readonly caller: string | null;
+  readonly report: (message: string, cause: unknown) => void;
 }
 
 // @effect-diagnostics-next-line cryptoRandomUUID:off -- Ids and temp names are drawn synchronously inside a node:sqlite transaction, outside any Effect.

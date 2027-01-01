@@ -7,23 +7,31 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  rmdirSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import nodePath from "node:path";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
+import { Effect } from "effect";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
-import { homeOfBook, receiptsDir } from "../home.ts";
+import { homeOfBook, photoTrashDir, receiptsDir } from "../home.ts";
 import { nextPlace } from "../ledger/order.ts";
 import * as r from "./schema.ts";
 import type { ReceiptPhoto } from "./types.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
+import type { Books } from "../books.ts";
+import { atomically, inTransaction } from "../db/open.ts";
+import { failure, inTurn, runInBook } from "../run-in-book.ts";
+import type { DomainError } from "../run-in-book.ts";
+import { recordAuthor } from "../step-authors.ts";
+import { isConverted, toJpeg } from "./photo-conversion.ts";
+import { photoKindOf } from "./photo-kind.ts";
+import type { PhotoKind } from "./photo-kind.ts";
 
 type PhotoRow = typeof r.receiptPhotos.$inferSelect;
-
-const TRASH = ".trash";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
@@ -31,29 +39,23 @@ const DIGEST_IN_NAME = 12;
 
 const INLINE_BYTES = 5 * 1024 * 1024;
 
-const MIME_TYPES: ReadonlyMap<string, string> = new Map([
-  [".jpg", "image/jpeg"],
-  [".jpeg", "image/jpeg"],
-  [".png", "image/png"],
-  [".webp", "image/webp"],
-  [".gif", "image/gif"],
-  [".heic", "image/heic"],
-  [".heif", "image/heif"],
-  [".tif", "image/tiff"],
-  [".tiff", "image/tiff"],
-  [".pdf", "application/pdf"],
-]);
-
-const EXTENSIONS: ReadonlyMap<string, string> = new Map(
-  [...MIME_TYPES].map(([extension, mime]) => [mime, extension]),
-);
+const EXTENSIONS: Record<PhotoKind, readonly [string, ...string[]]> = {
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+  "image/gif": [".gif"],
+  "image/heic": [".heic", ".heif"],
+  "image/tiff": [".tiff", ".tif"],
+  "application/pdf": [".pdf"],
+};
 
 const bookPhotosDir = (book: Book) => receiptsDir(homeOfBook(book.file), book.id);
 
 const receiptDir = (book: Book, receiptId: string) => nodePath.join(bookPhotosDir(book), receiptId);
 
-const trashDir = (book: Book, receiptId: string) =>
-  nodePath.join(bookPhotosDir(book), TRASH, receiptId);
+const bookTrashDir = (book: Book) => photoTrashDir(bookPhotosDir(book));
+
+const trashDir = (book: Book, receiptId: string) => nodePath.join(bookTrashDir(book), receiptId);
 
 const photoFile = (book: Book, row: PhotoRow): string => {
   const file = nodePath.join(receiptDir(book, row.receiptId), row.fileName);
@@ -66,7 +68,7 @@ const photoFile = (book: Book, row: PhotoRow): string => {
 };
 
 export const restorePhotoFiles = (book: Book): void => {
-  if (!existsSync(nodePath.join(bookPhotosDir(book), TRASH))) {
+  if (!existsSync(bookTrashDir(book))) {
     return;
   }
   for (const row of book.db.select().from(r.receiptPhotos).all()) {
@@ -116,6 +118,16 @@ interface PhotoBytes {
   readonly name: string;
 }
 
+interface Upload extends PhotoBytes {
+  readonly kind: PhotoKind;
+}
+
+interface Photo extends Upload {
+  readonly uploadSha256: string;
+}
+
+const digestOf = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
 const photoFromPath = (path: string, fileName: string | undefined): PhotoBytes => {
   if (!existsSync(path) || !statSync(path).isFile()) {
     invalid(`${path} is not a file`);
@@ -136,13 +148,10 @@ const readPhoto = (source: BookInput<"attach_receipt_photo">): PhotoBytes => {
   if (source.content === undefined) {
     return invalid("Give a path or base64 content");
   }
-  if (source.fileName === undefined && source.mimeType === undefined) {
-    invalid("Name the content with fileName or mimeType");
-  }
   return { bytes: Buffer.from(source.content, "base64"), name: source.fileName ?? "photo" };
 };
 
-export const attachPhoto = (book: Book, input: BookInput<"attach_receipt_photo">): ReceiptPhoto => {
+const readUpload = (input: BookInput<"attach_receipt_photo">): Upload => {
   const { bytes, name } = readPhoto(input);
   if (bytes.length === 0) {
     invalid("The photo is empty");
@@ -150,66 +159,170 @@ export const attachPhoto = (book: Book, input: BookInput<"attach_receipt_photo">
   if (bytes.length > MAX_BYTES) {
     invalid("A photo may be at most 50 MB");
   }
-  const extension = nodePath.extname(name).toLowerCase();
-  const mimeType = input.mimeType ?? MIME_TYPES.get(extension);
-  if (mimeType === undefined) {
-    return invalid(`Unknown kind of file ${name}: give mimeType (an image or a PDF)`);
-  }
-  const kind = EXTENSIONS.get(mimeType);
+  const kind = photoKindOf(bytes);
   if (kind === undefined) {
-    return invalid("A receipt photo is a JPEG, PNG, WebP, GIF, HEIC or TIFF image, or a PDF");
+    return invalid(
+      `${name} is no photo reeve knows: attach a JPEG, PNG, WebP, GIF, HEIC or TIFF image, or a PDF`,
+    );
   }
+  return { bytes, name, kind };
+};
+
+const preparePhoto = Effect.fnUntraced(function* preparePhoto(
+  input: BookInput<"attach_receipt_photo">,
+): Effect.fn.Return<Photo, DomainError> {
+  const upload = yield* Effect.try({ try: () => readUpload(input), catch: failure });
+  const uploadSha256 = digestOf(upload.bytes);
+  return isConverted(upload.kind)
+    ? {
+        name: upload.name,
+        bytes: yield* toJpeg(upload.bytes, upload.kind, upload.name),
+        kind: "image/jpeg",
+        uploadSha256,
+      }
+    : { ...upload, uploadSha256 };
+});
+
+const fileNameOf = (position: number, sha256: string, { name, kind }: Photo) => {
+  const extension = nodePath.extname(name);
+  const own = extension.toLowerCase();
+  const suffix = EXTENSIONS[kind].includes(own) ? own : EXTENSIONS[kind][0];
+  const stem = slug(nodePath.basename(name, extension));
+  return `${position}-${sha256.slice(0, DIGEST_IN_NAME)}-${stem}${suffix}`;
+};
+
+const insertPhoto = (book: Book, receiptId: string, photo: Photo): PhotoRow => {
   const position = nextPlace(
     book.db,
     r.receiptPhotos,
     r.receiptPhotos.position,
-    eq(r.receiptPhotos.receiptId, input.receipt),
+    eq(r.receiptPhotos.receiptId, receiptId),
   );
-  const folder = receiptDir(book, input.receipt);
-  mkdirSync(folder, { recursive: true });
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const stem = slug(nodePath.basename(name, nodePath.extname(name)));
-  const suffix = MIME_TYPES.has(extension) ? extension : kind;
-  const fileName = `${position}-${sha256.slice(0, DIGEST_IN_NAME)}-${stem}${suffix}`;
-  const id = newId();
-  book.db
+  const sha256 = digestOf(photo.bytes);
+  return book.db
     .insert(r.receiptPhotos)
     .values({
-      id,
-      receiptId: input.receipt,
+      id: newId(),
+      receiptId,
       position,
-      fileName,
-      mimeType,
-      size: bytes.length,
+      fileName: fileNameOf(position, sha256, photo),
+      mimeType: photo.kind,
+      size: photo.bytes.length,
       sha256,
+      uploadSha256: photo.uploadSha256,
       createdAt: nowMillis(),
     })
-    .run();
-  writeFileSync(nodePath.join(folder, fileName), bytes);
-  return photoView(book, photoRow(book, id));
+    .returning()
+    .get();
+};
+
+const attempted = (book: Book, work: string, run: () => void) => {
+  try {
+    run();
+  } catch (error) {
+    book.report(`could not ${work}`, error);
+  }
+};
+
+const pruneReceiptTrash = (book: Book, receiptId: string) => {
+  const isUndoable = book.client.prepare(
+    "SELECT 1 FROM undo_log WHERE instr(statement, ?) > 0 AND instr(statement, ?) > 0 LIMIT 1",
+  );
+  const folder = trashDir(book, receiptId);
+  for (const name of readdirSync(folder)) {
+    if (isUndoable.get(receiptId, name) === undefined) {
+      rmSync(nodePath.join(folder, name), { recursive: true, force: true });
+    }
+  }
+  if (readdirSync(folder).length === 0) {
+    rmdirSync(folder);
+  }
 };
 
 const pruneTrash = (book: Book) => {
-  const trash = nodePath.join(bookPhotosDir(book), TRASH);
+  const trash = bookTrashDir(book);
   if (!existsSync(trash)) {
     return;
   }
-  const mentions = book.client.prepare(
-    "SELECT 1 FROM undo_log WHERE instr(statement, ?) > 0 LIMIT 1",
-  );
-  for (const receiptId of readdirSync(trash)) {
-    for (const row of book.db
-      .select()
-      .from(r.receiptPhotos)
-      .where(eq(r.receiptPhotos.receiptId, receiptId))
-      .all()) {
-      photoFile(book, row);
-    }
-    if (mentions.get(receiptId) === undefined) {
-      rmSync(nodePath.join(trash, receiptId), { recursive: true, force: true });
+  restorePhotoFiles(book);
+  for (const entry of readdirSync(trash, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      pruneReceiptTrash(book, entry.name);
+    } else {
+      rmSync(nodePath.join(trash, entry.name), { force: true });
     }
   }
 };
+
+const removeUnnamed = (book: Book, receiptId: string, fileName: string) => {
+  const named = book.db
+    .select({ id: r.receiptPhotos.id })
+    .from(r.receiptPhotos)
+    .where(and(eq(r.receiptPhotos.receiptId, receiptId), eq(r.receiptPhotos.fileName, fileName)))
+    .get();
+  if (named === undefined) {
+    rmSync(nodePath.join(receiptDir(book, receiptId), fileName), { force: true });
+  }
+};
+
+type RequireReceipt = (book: Book, receipt: string) => Pick<ReceiptPhoto, "id">;
+
+const savePhoto = (
+  book: Book,
+  receiptId: string,
+  photo: Photo,
+  requireReceipt: RequireReceipt,
+): ReceiptPhoto => {
+  let written: string | undefined;
+  const write = () => {
+    requireReceipt(book, receiptId);
+    const row = insertPhoto(book, receiptId, photo);
+    mkdirSync(receiptDir(book, receiptId), { recursive: true });
+    written = row.fileName;
+    writeFileSync(nodePath.join(receiptDir(book, receiptId), written), photo.bytes);
+    return photoView(book, row);
+  };
+  try {
+    return inTransaction(book.client, write, { onStep: recordAuthor(book) });
+  } catch (error) {
+    const left = written;
+    if (left !== undefined) {
+      attempted(book, `remove the photo ${left}, which was not saved`, () => {
+        atomically(book.client, () => {
+          removeUnnamed(book, receiptId, left);
+        });
+      });
+    }
+    throw error;
+  }
+};
+
+export const attachPhoto = Effect.fn("receipts.attachPhoto")(
+  function* attachPhoto(
+    books: Books["Service"],
+    book: Pick<Book, "id">,
+    input: BookInput<"attach_receipt_photo">,
+    requireReceipt: RequireReceipt,
+  ): Effect.fn.Return<ReceiptPhoto, DomainError> {
+    yield* runInBook(books, book, true, (current) => requireReceipt(current, input.receipt));
+    const photo = yield* preparePhoto(input);
+    return yield* inTurn(books, book.id, (current) =>
+      Effect.try({
+        try: () => {
+          const saved = savePhoto(current, input.receipt, photo, requireReceipt);
+          attempted(current, "empty the trash of receipt photos", () => {
+            atomically(current.client, () => {
+              pruneTrash(current);
+            });
+          });
+          return saved;
+        },
+        catch: failure,
+      }),
+    );
+  },
+  Effect.catchTag("BankError", Effect.die),
+);
 
 const moveToTrash = (book: Book, receiptId: string, fileName: string) => {
   const file = nodePath.join(receiptDir(book, receiptId), fileName);
@@ -218,6 +331,27 @@ const moveToTrash = (book: Book, receiptId: string, fileName: string) => {
   }
   mkdirSync(trashDir(book, receiptId), { recursive: true });
   renameSync(file, nodePath.join(trashDir(book, receiptId), fileName));
+};
+
+export const keepingPhotoFiles = (book: Book, reverse: () => boolean): boolean => {
+  const rows = () => book.db.select().from(r.receiptPhotos).all();
+  const before = rows();
+  const done = reverse();
+  const after = rows();
+  const kept = new Set(after.map((row) => row.id));
+  for (const row of before.filter(({ id }) => !kept.has(id))) {
+    attempted(book, `move the photo ${row.fileName} to the trash`, () => {
+      moveToTrash(book, row.receiptId, row.fileName);
+    });
+  }
+  if (existsSync(bookTrashDir(book))) {
+    for (const row of after) {
+      attempted(book, `bring back the photo ${row.fileName}`, () => {
+        photoFile(book, row);
+      });
+    }
+  }
+  return done;
 };
 
 export const deletePhoto = (book: Book, id: string) => {

@@ -62,6 +62,7 @@ export interface Operation {
   readonly destructive?: boolean;
   readonly idempotent?: boolean;
   readonly network?: true;
+  readonly opensOwnWrites?: true;
   readonly writesFiles?: true;
   readonly input: Schema.Struct<Schema.Struct.Fields>;
   readonly success: Schema.Top | FileSuccess;

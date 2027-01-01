@@ -71,5 +71,9 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
   {
     "name": "20270101110959_needy_vulcan",
     "sql": "ALTER TABLE `receipt_lines` ADD `applied_category_id` text REFERENCES accounts(id) ON DELETE SET NULL;"
+  },
+  {
+    "name": "20270101120006_rare_black_panther",
+    "sql": "ALTER TABLE `receipt_photos` ADD `upload_sha256` text DEFAULT '' NOT NULL;--> statement-breakpoint\nUPDATE `receipt_photos` SET `upload_sha256` = `sha256`;--> statement-breakpoint\n-- Undoing a deletion from before this column puts the row back without it, so that step fills it in.\nUPDATE `undo_log` SET `statement` = `statement` || '; UPDATE \"receipt_photos\" SET \"upload_sha256\" = \"sha256\" WHERE \"upload_sha256\" = '''''\nWHERE `statement` LIKE 'INSERT INTO \"receipt_photos\" %';\n"
   }
 ];

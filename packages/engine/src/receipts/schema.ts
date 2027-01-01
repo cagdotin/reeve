@@ -164,6 +164,7 @@ export const receiptPhotos = sqliteTable(
     mimeType: text("mime_type").notNull(),
     size: integer("size").notNull(),
     sha256: text("sha256").notNull(),
+    uploadSha256: text("upload_sha256").notNull().default(""),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [index("receipt_photos_receipt").on(table.receiptId)],

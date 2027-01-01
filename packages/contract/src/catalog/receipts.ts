@@ -1155,15 +1155,15 @@ export const receipts = {
 
   attach_receipt_photo: {
     description:
-      "Attach a photo (or PDF) of a receipt: a file on this computer by path, or base64 content with a fileName. It is copied into the receipts folder.",
+      "Attach a photo (or PDF) of a receipt: a file on this computer by path, or base64 content, best with a fileName. Its bytes say what kind it is, whatever its name. It is copied into the receipts folder; a HEIC or TIFF becomes a JPEG there, which needs macOS.",
     readonly: false,
+    opensOwnWrites: true,
     input: Schema.Struct({
       book,
       receipt: receiptField,
       path: optional(Schema.String, "A file on this computer").annotate(cli({ positional: true })),
       content: optional(Schema.String, "The file's bytes as base64, instead of path"),
       fileName: optional(Schema.String, "The file's name, with content"),
-      mimeType: optional(Schema.String, "By default from the file's extension"),
     }),
     success: ReceiptPhotoSchema,
     error: inBook(),

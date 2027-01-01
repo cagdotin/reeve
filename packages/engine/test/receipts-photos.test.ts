@@ -141,7 +141,6 @@ describe("receipt photos", () => {
         receipt,
         content: Buffer.from("<svg/>").toString("base64"),
         fileName: "a.svg",
-        mimeType: "image/svg+xml",
       });
       expect(problem._tag).toBe("InvalidRequest");
     }),

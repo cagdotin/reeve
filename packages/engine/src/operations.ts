@@ -19,7 +19,7 @@ import {
   moveBudgetCategoryReceipts,
   movePayeeReceipts,
   moveTransactionReceipts,
-  restoreLegacyPhotos,
+  keepingPhotoFiles,
 } from "./receipts/compatibility.ts";
 import { reportHandlers } from "./reports/handlers.ts";
 import { projectionHandlers } from "./reports/projections.ts";
@@ -98,15 +98,16 @@ export const handlers = {
   check_book: (books, input) => books.check(input.id),
   delete_book: (books, input) => Effect.as(books.remove(input.id), { deleted: input.id }),
   undo: (book, { by }) => {
-    const done = reverseLatest(book.client, "undo", {
-      refuse: by === undefined ? undefined : refuseStepOfAnother(book, by),
-    });
-    if (done) {
-      restoreLegacyPhotos(book);
-    }
-    return { done };
+    const refuse = by === undefined ? undefined : refuseStepOfAnother(book, by);
+    return {
+      done: keepingPhotoFiles(book, () => reverseLatest(book.client, "undo", { refuse })),
+    };
   },
-  redo: (book) => ({ done: reverseLatest(book.client, "redo", { onStep: recordAuthor(book) }) }),
+  redo: (book) => ({
+    done: keepingPhotoFiles(book, () =>
+      reverseLatest(book.client, "redo", { onStep: recordAuthor(book) }),
+    ),
+  }),
   set_note: (book, input) => {
     refuseNoteOnNothing(book.db, input.id);
     return { id: input.id, note: setNote(book.db, input.id, input.note) };
@@ -283,7 +284,7 @@ export const runOperation: (
     const { book: named, ...rest } = input;
     const bookId = Predicate.isString(named) && named !== DEFAULT_BOOK ? named : undefined;
     const book = yield* books.open(bookId);
-    if (operation.network === true) {
+    if (operation.network === true || operation.opensOwnWrites === true) {
       return yield* answered(handler(book, rest, books));
     }
     const sliced = slicedHandlerOf(name);

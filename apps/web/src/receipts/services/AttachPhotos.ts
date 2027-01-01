@@ -26,11 +26,7 @@ export class AttachPhotos extends Command.Service<AttachPhotos>()("receipts/Atta
             const content = Base64.encode(yield* HtmlFiles.readAsBytes(file));
             yield* client.operations.attach_receipt_photo({
               params: { book, receipt },
-              payload: {
-                content,
-                fileName: file.name,
-                ...(file.type !== "" && { mimeType: file.type }),
-              },
+              payload: { content, fileName: file.name },
             });
           }),
           { discard: true },

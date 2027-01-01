@@ -64,13 +64,44 @@ code, and keeps the line's pack size with it. A pack size given later is remembe
 
 Enforced by: `packages/engine/test/receipts-products.test.ts`
 
-## A photo's file is named after its content
+## A photo is what its bytes say, and its file is named after them
 
-The name holds part of the file's SHA-256 before its own name, so two photos called `image.jpg` never share a file,
-also in the trash. Only the types in `receipts/photos.ts` are accepted: an SVG can carry a script,
-and photos are served from the app's own origin.
+The first bytes decide the kind, never the name: JPEG, PNG, WebP, GIF, HEIC, TIFF or PDF. Anything else
+is refused: an SVG can carry a script, and photos are served from the app's own origin.
 
-Enforced by: `packages/engine/test/receipts-photos.test.ts`
+The file's name holds part of the stored file's SHA-256 before its own name, so two photos called
+`image.jpg` never share a file, also in the trash. Photos attached by older versions keep their names
+without it.
+
+Enforced by: `packages/engine/test/receipts-photos.test.ts`,
+`packages/engine/test/receipts-photo-conversion.test.ts`
+
+## A HEIC or TIFF photo is kept as a JPEG
+
+Browsers do not show HEIC or TIFF, so attaching one stores a JPEG made by macOS's `sips` and does not
+keep the original. Every other kind is stored as it came.
+
+- `sha256` is the hash of the stored file. `upload_sha256` is the hash of the bytes that were uploaded.
+  They differ only for a converted photo. Compare `upload_sha256` to recognize the same upload, since
+  converting one file twice may give different bytes.
+- Conversion happens before the book's write turn, so other changes do not wait for it. The receipt is
+  checked before it and again in the write.
+- Without `sips`, and for a damaged or cut file or a TIFF of several pages, attaching is refused with
+  what to do, and nothing is kept.
+- A HEIC or TIFF stored before this shows as a link to its file.
+
+Enforced by: `packages/engine/test/receipts-photo-conversion.test.ts`,
+`apps/web/src/receipts/measures.test.ts`
+
+## A photo's file follows its row
+
+Deleting a photo, undoing an attach or redoing a delete moves the file to the book's `.trash`, and
+bringing the row back brings the file back. A trashed file is removed by a later attach or delete, once
+no undo or redo step names it. Undo has happened once its rows are changed: a file that cannot be moved
+then is logged, and undo still answers `done`.
+
+Enforced by: `packages/engine/test/receipts-photo-conversion.test.ts`,
+`packages/engine/test/receipts-photos.test.ts`
 
 ## Legacy data stays intact
 

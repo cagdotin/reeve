@@ -6,7 +6,7 @@ export { movePayments as moveTransactionReceipts } from "./matching.ts";
 
 export { receiptAppliedTransactions } from "./view.ts";
 
-export { restorePhotoFiles as restoreLegacyPhotos } from "./photos.ts";
+export { keepingPhotoFiles, restorePhotoFiles as restoreLegacyPhotos } from "./photos.ts";
 
 export const movePayeeReceipts = (book: Book, from: readonly string[], to: string) => {
   const others = from.filter((id) => id !== to);

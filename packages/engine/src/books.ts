@@ -201,7 +201,11 @@ export class Books extends Context.Service<
           if (identity !== null) {
             rememberWal(file, identity);
           }
-          const book = { id, file, db, client, identity, authors: noStepAuthors(), caller: null };
+          const report = (message: string, cause: unknown) => {
+            runHere(Effect.logError(`The book ${id}: ${message}`, cause));
+          };
+          const authors = noStepAuthors();
+          const book = { id, file, db, client, identity, authors, caller: null, report };
           return { book, asides };
         };
 

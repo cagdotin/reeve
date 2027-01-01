@@ -7,6 +7,10 @@ import type { Choice } from "@reeve/ui/choice";
 export const photoUrl = (book: string, photo: string) =>
   `/api/books/${encodeURIComponent(book)}/receipt-photos/${encodeURIComponent(photo)}/file`;
 
+const SHOWN_IMAGES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+export const isShownImage = (mimeType: string) => SHOWN_IMAGES.has(mimeType);
+
 const PRICE_SCALE = 10_000;
 
 export const parsePrice = (text: string, money: MoneyFormat): number | null => {

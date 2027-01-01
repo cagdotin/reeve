@@ -21,12 +21,14 @@ const openOn = Effect.fnUntraced(function* openOn(day: number, payee?: string) {
   return listed?.backupProblem;
 }, Effect.scoped);
 
+const bytesOf = (content: string) => `%PDF-${content}`;
+
 const attach = (content: string) =>
   s.call("attach_receipt_photo", {
     book: "test",
     receipt,
-    content: Buffer.from(content).toString("base64"),
-    fileName: `${content}.png`,
+    content: Buffer.from(bytesOf(content)).toString("base64"),
+    fileName: `${content}.pdf`,
   });
 
 const backups = (...parts: string[]) => s.path.join(s.home, "backups", "test", ...parts);
@@ -97,7 +99,7 @@ describe("the photos of the automatic backups", () => {
       expect(restored.missingPhotos).toEqual([]);
       const photos = yield* s.call("list_receipt_photos", { book: restored.id, receipt });
       expect(photos).toHaveLength(1);
-      expect(yield* s.files.readFileString(present(photos[0]).path)).toBe("kept");
+      expect(yield* s.files.readFileString(present(photos[0]).path)).toBe(bytesOf("kept"));
       expect(yield* s.files.readDirectory(s.path.join(s.home, "receipts", restored.id))).toEqual([
         receipt,
       ]);
@@ -218,7 +220,7 @@ describe("the photos of the automatic backups", () => {
         client.prepare("UPDATE receipt_photos SET file_name = '1-img.png'").run();
         client.close();
         const path = s.path.join(s.path.dirname(present(photo).path), "1-img.png");
-        yield* s.files.writeFileString(path, content);
+        yield* s.files.writeFileString(path, bytesOf(content));
         return present(photo).id;
       });
       const old = yield* rename("old");

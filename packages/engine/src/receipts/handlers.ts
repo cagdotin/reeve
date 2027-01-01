@@ -110,10 +110,7 @@ export const receiptHandlers = {
   receipt_split_preview: splitPreview,
   apply_receipt_to_transaction: applyReceipt,
 
-  attach_receipt_photo: (book, input) => {
-    receiptRow(book, input.receipt);
-    return attachPhoto(book, input);
-  },
+  attach_receipt_photo: (book, input, books) => attachPhoto(books, book, input, receiptRow),
   list_receipt_photos: (book, input) => {
     receiptRow(book, input.receipt);
     return listPhotos(book, input.receipt);

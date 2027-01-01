@@ -64,8 +64,9 @@ SQLite file, as in Actual.
   needs migration files at run time.
 - Never edit a committed migration.
 - A write operation is one `BEGIN IMMEDIATE` transaction. An operation declared `network: true`
-  gets none: it opens one around each write so no HTTP call holds the lock. Two processes on one
-  book take turns through SQLite's lock.
+  gets none: it opens one around each write so no HTTP call holds the lock. So does one declared
+  `opensOwnWrites: true`, whose slow work on this computer (`attach_receipt_photo` converting a
+  photo) comes before its write. Two processes on one book take turns through SQLite's lock.
 - An operation that can touch every transaction (`apply_rules`, `import_transactions`) is a
   generator that yields between rows (`slicedHandlers` in `engine/src/operations.ts`).
   `runInSlices` runs it as one transaction on a connection of its own and lets the server answer
@@ -216,7 +217,8 @@ whose types differ from its entry, fails)
      for its errors.
    - Give a `cli` entry when it makes sense on the command line. Fields with no command-line form,
      such as arrays of structs, are left out of the CLI automatically.
-   - Declare `network: true` when the handler calls the network.
+   - Declare `network: true` when the handler calls the network, and `opensOwnWrites: true` when it
+     waits for something else, such as another program.
    - `readonly: true` means the operation leaves the book alone: it runs without the book's turn and
      without a transaction. One that still writes files on this computer (`export_book`, whose
      `VACUUM INTO` cannot run in a transaction, and which has to work during a large import) is

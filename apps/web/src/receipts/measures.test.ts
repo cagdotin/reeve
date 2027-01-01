@@ -2,7 +2,14 @@ import { formatAmount } from "@reeve/contract/rules";
 import type { MoneyFormat } from "@reeve/contract/rules";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { displayUnit, formatPrice, parsePrice, parseQuantity, photoUrl } from "./measures.ts";
+import {
+  displayUnit,
+  formatPrice,
+  isShownImage,
+  parsePrice,
+  parseQuantity,
+  photoUrl,
+} from "./measures.ts";
 
 const formats = fc.constantFrom<MoneyFormat["numberFormat"]>(
   "comma-dot",
@@ -48,5 +55,14 @@ describe("the unit a price is shown per", () => {
 describe("a photo's address", () => {
   it("escapes what the ids hold", () => {
     expect(photoUrl("a/b", "c d")).toBe("/api/books/a%2Fb/receipt-photos/c%20d/file");
+  });
+});
+
+describe("a photo the page shows", () => {
+  it("is a picture a browser can draw, so not a PDF or an old HEIC or TIFF", () => {
+    expect(isShownImage("image/jpeg")).toBe(true);
+    for (const other of ["image/heic", "image/heif", "image/tiff", "application/pdf"]) {
+      expect(isShownImage(other)).toBe(false);
+    }
   });
 });

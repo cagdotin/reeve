@@ -10,7 +10,7 @@ import { FileText, ImagePlus, Trash2 } from "@reeve/ui/icons";
 import { surfaceClass } from "@reeve/ui/surface";
 import { DeletePhoto } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { photoUrl } from "../measures.ts";
+import { isShownImage, photoUrl } from "../measures.ts";
 import { AttachPhotos } from "../services/AttachPhotos.ts";
 import { PhotoZoom } from "./PhotoZoom.ts";
 
@@ -32,8 +32,6 @@ const PhotosDefinition = Html.component({
 });
 
 const PhotoFile = Html.ref("PhotoFile", "input");
-
-const isImage = ({ mimeType }: ReceiptPhoto) => mimeType.startsWith("image/");
 
 const AddPhoto = PhotosDefinition.fragment((h) =>
   h.div.class("contents").children(
@@ -59,7 +57,7 @@ const Shown = PhotosDefinition.fragment((h, photo: ReceiptPhoto) => {
   return h.div
     .class(surfaceClass("inset", "group/photo relative overflow-hidden bg-muted/30"))
     .children(
-      isImage(photo) && photo.exists
+      isShownImage(photo.mimeType) && photo.exists
         ? Pressable(h, "bare", "block w-full cursor-zoom-in")
             .on("click", PhotosMessage.ClickedPhoto())
             .children(
@@ -101,7 +99,7 @@ const Thumbnail = PhotosDefinition.fragment(
       .attrs({ "aria-label": `Show ${photo.fileName}` })
       .on("click", PhotosMessage.ClickedThumbnail({ index }))
       .children(
-        isImage(photo)
+        isShownImage(photo.mimeType)
           ? h.img
               .class("size-full object-cover")
               .attrs({ src: photoUrl(h.reads.book.id, photo.id), alt: "" })
