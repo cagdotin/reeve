@@ -142,6 +142,11 @@ Postings, transactions, budgets, notes, and rules' conditions and actions name o
 - Closing an account never deletes it, not even an empty one: its rules, note, schedules, bank link and
   memory of seen lines stay, so undo and `reopen_account` bring all of it back. Departure from Actual,
   which deletes an empty account when it is closed.
+- Only `delete_account` deletes an account, and only one with no posting on it (`empty` in
+  `list_accounts`; a balance of 0 is not that). It refuses one that a rule, schedule, saved report or
+  dashboard widget names, and changes none of them: dropping an account from a condition would widen
+  it. Its note, its imported rows (left by a transaction that has since moved), its bank link and its
+  memory of bank lines go with it, and one undo brings them back.
 - `set_note` needs an account, a category, a group or a budget month. Deleting a group takes its note.
 - `delete_schedule` unlinks the transactions it posted. `move_budget` answers `NotFound` for a missing
   category.

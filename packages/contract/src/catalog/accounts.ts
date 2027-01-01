@@ -224,6 +224,17 @@ export const accounts = {
     http: { method: "POST", path: "/books/:book/accounts/:id/reopen" },
     cli: { command: ["accounts", "reopen"], description: "Reopen a closed account" },
   },
+  delete_account: {
+    description:
+      "Delete an account that has no transaction, open or closed, with its note, its bank link and its memory of bank lines; undo brings them back. An account with a transaction is refused (close_account keeps it), and so is one that a rule, schedule, saved report or dashboard widget names.",
+    readonly: false,
+    destructive: true,
+    input: Schema.Struct({ book: BookField, id: AccountId }),
+    success: Schema.Struct({ deleted: Schema.String }),
+    error: inBook(),
+    http: { method: "DELETE", path: "/books/:book/accounts/:id" },
+    cli: { command: ["accounts", "delete"], description: "Delete an account with no transactions" },
+  },
   reconcile_account: {
     description:
       "Reconcile an account with a bank statement: when its cleared balance differs from balance, a cleared adjustment transaction makes up the difference (when adjust is true); then every cleared posting is locked as reconciled.",

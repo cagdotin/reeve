@@ -18,6 +18,7 @@ export const routes = {
   move_account: ["POST", "/api/books/:book/accounts/:id/move"],
   close_account: ["POST", "/api/books/:book/accounts/:id/close"],
   reopen_account: ["POST", "/api/books/:book/accounts/:id/reopen"],
+  delete_account: ["DELETE", "/api/books/:book/accounts/:id"],
   reconcile_account: ["POST", "/api/books/:book/accounts/:id/reconcile"],
   list_categories: ["GET", "/api/books/:book/categories"],
   create_category_group: ["POST", "/api/books/:book/category-groups"],

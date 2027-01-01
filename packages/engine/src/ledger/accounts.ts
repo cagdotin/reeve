@@ -1,6 +1,6 @@
 import type { Account, LedgerAccount } from "@reeve/contract";
 import { today } from "@reeve/contract/rules";
-import { asc, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { invalid, newId, notesOf, systemAccount } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
@@ -9,6 +9,7 @@ import { insertTransaction, reconcileCleared } from "./postings.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { nextPlace, reorder } from "./order.ts";
+import { namesOfAccount } from "./account-references.ts";
 import { changeRow } from "../db/change.ts";
 import { balanceAccount, balanceAccounts, isBalance, accountRow } from "./account-row.ts";
 import type { BalanceAccountRow } from "./account-row.ts";
@@ -49,6 +50,7 @@ const toAccount = (
     cleared: total.cleared,
     uncleared: total.balance - total.cleared,
     notes: notes.get(row.id) ?? null,
+    empty: !totals.has(row.id),
   };
 };
 
@@ -177,6 +179,22 @@ export const reopenAccount = (book: Book, id: string): Account => {
   balanceAccount(book.db, id);
   changeRow(book.db, t.accounts, id, { closed: false });
   return getAccount(book, id);
+};
+
+export const deleteAccount = (book: Book, id: string) => {
+  const { name } = balanceAccount(book.db, id);
+  if (!getAccount(book, id).empty) {
+    invalid(`${name} has transactions, so it cannot be deleted: close it with close_account`);
+  }
+  const named = namesOfAccount(book.db, id);
+  if (named.length > 0) {
+    invalid(
+      `${name} cannot be deleted while it is named by ${new Intl.ListFormat("en").format(named)}: change or delete those first`,
+    );
+  }
+  book.db.delete(t.notes).where(eq(t.notes.id, id)).run();
+  book.db.delete(t.accounts).where(eq(t.accounts.id, id)).run();
+  return { deleted: id };
 };
 
 export const reconcileAccount = (book: Book, input: BookInput<"reconcile_account">) => {

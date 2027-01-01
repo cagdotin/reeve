@@ -163,6 +163,7 @@ export const account = (id: string, fields: Partial<Account> = {}): Account => (
   cleared: 0,
   uncleared: 0,
   notes: null,
+  empty: false,
   ...fields,
 });
 

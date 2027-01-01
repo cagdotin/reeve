@@ -122,6 +122,11 @@ as a `conflict` for a person, not an update. `list_dismissed_imports` and
 `restore_dismissed_imports` (**Left out…** in Settings → Banks) are the way back. Deleting a bank
 transaction asks first and offers merge, since the balance check then shows the gap.
 
+`delete_account` takes an empty account's link, `seen_imports` and `left_out_lines` with it, and no
+sync brings it back: only `link_bank_account` makes an account, when a person asks. Undo puts the
+rows back. It leaves the link out when its consent was removed since, or the bank account feeds
+another account by then.
+
 Departure from Actual: Actual reimports a deleted line by default and updates on a changed amount.
 
 Enforced by: `packages/engine/test/bank-sync.test.ts` (deleted line left out, undo)

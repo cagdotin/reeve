@@ -195,6 +195,9 @@ const AccountSchema = Schema.Struct({
     description: "Sum of the postings not cleared. In minor units.",
   }),
   notes: Schema.NullOr(Schema.String),
+  empty: Schema.Boolean.annotate({
+    description: "Has no transaction, so delete_account takes it. A balance of 0 is not the same.",
+  }),
 }).annotate({
   description:
     "An asset or liability account: checking, savings, a credit card, a loan, an investment.",

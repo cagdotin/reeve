@@ -12,6 +12,7 @@ export const AccountActionSchema = Schema.Literals([
   "move",
   "reopen",
   "close",
+  "delete",
 ]);
 
 const BANKS = {
@@ -25,12 +26,19 @@ const EXPORT = { value: "export", label: "Export CSV", icon: Download };
 
 const RENAME = { value: "rename", label: "Rename…" };
 
-export const accountMenu = ({ closed, onBudget }: Account): readonly MenuGroup[] =>
-  closed
+const DELETE = { value: "delete", label: "Delete account…", danger: true };
+
+export const accountMenu = ({ closed, empty, onBudget }: Account): readonly MenuGroup[] => {
+  const deletion = empty ? [DELETE] : [];
+  return closed
     ? [
         { id: "files", items: [BANKS, EXPORT] },
         { id: "account", separated: true, items: [RENAME] },
-        { id: "life", separated: true, items: [{ value: "reopen", label: "Reopen account" }] },
+        {
+          id: "life",
+          separated: true,
+          items: [{ value: "reopen", label: "Reopen account" }, ...deletion],
+        },
       ]
     : [
         {
@@ -49,6 +57,7 @@ export const accountMenu = ({ closed, onBudget }: Account): readonly MenuGroup[]
         {
           id: "life",
           separated: true,
-          items: [{ value: "close", label: "Close account…", danger: true }],
+          items: [{ value: "close", label: "Close account…", danger: true }, ...deletion],
         },
       ];
+};

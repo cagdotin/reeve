@@ -2625,3 +2625,87 @@ describe("a sync while large imports run", () => {
     }),
   );
 });
+
+const links = () => Effect.map(call("bank_status"), (status) => status.links);
+
+describe("deleting a linked account", () => {
+  beforeEach(setUp);
+
+  const emptied = Effect.fnUntraced(function* emptied() {
+    const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+    erste.lines = [line("E1", day(3), -500, "Shop")];
+    yield* sync(giro);
+    const ids = (yield* rows(present(giro))).map(({ transactionId }) => transactionId);
+    yield* call("delete_transactions", { ids });
+    return present(giro);
+  });
+
+  it.effect("keeps a sync and a renewed consent from bringing it back", () =>
+    Effect.gen(function* staysDeleted() {
+      const giro = yield* emptied();
+      yield* call("delete_account", { id: giro });
+      expect(yield* links()).toEqual([]);
+      yield* call("sync_bank_accounts", {});
+      yield* call("begin_bank_link", { bank: "Erste Bank", country: "AT" });
+      yield* call("complete_bank_link", { redirectUrl: "good-code" });
+      yield* call("sync_bank_accounts", {});
+      expect(yield* call("list_accounts", { closed: true })).toEqual([]);
+      expect(yield* links()).toEqual([]);
+    }),
+  );
+
+  it.effect("gives back the link and the memory of seen lines on undo", () =>
+    Effect.gen(function* undoesWithTheLink() {
+      const giro = yield* emptied();
+      const before = yield* links();
+      yield* call("delete_account", { id: giro });
+      yield* call("undo");
+      expect(yield* links()).toEqual(before);
+      expect(yield* call("list_dismissed_imports", { account: giro })).toHaveLength(1);
+      expect(yield* sync(giro)).toMatchObject({ added: 0, dismissed: 1 });
+      yield* call("redo");
+      expect(yield* links()).toEqual([]);
+      yield* call("undo");
+      expect(yield* call("list_dismissed_imports", { account: giro })).toHaveLength(1);
+      expect(yield* links()).toHaveLength(1);
+    }),
+  );
+
+  it.effect("leaves the link away on undo when its consent has ended since", () =>
+    Effect.gen(function* consentEnded() {
+      const giro = yield* emptied();
+      const { connections } = yield* call("bank_status");
+      yield* call("delete_account", { id: giro });
+      yield* call("remove_bank_connection", { id: present(connections[0]).id });
+      yield* call("undo");
+      expect((yield* call("list_accounts")).map(({ id }) => id)).toEqual([giro]);
+      expect(yield* links()).toEqual([]);
+    }),
+  );
+
+  it.effect("leaves the link away on undo when the bank account feeds another since", () =>
+    Effect.gen(function* relinked() {
+      const giro = yield* emptied();
+      const { connections } = yield* call("bank_status");
+      const other = (yield* call("create_account", { name: "Again" })).id;
+      yield* call("delete_account", { id: giro });
+      yield* call("link_bank_account", {
+        connection: present(connections[0]).id,
+        providerAccount: erste.uid,
+        account: other,
+      });
+      yield* call("undo");
+      expect(yield* call("list_accounts")).toHaveLength(2);
+      expect((yield* links()).map(({ account }) => account)).toEqual([other]);
+    }),
+  );
+
+  it.effect("keeps an unlink unlinked on undo", () =>
+    Effect.gen(function* unlinkStays() {
+      const giro = yield* emptied();
+      yield* call("unlink_bank_account", { account: giro });
+      yield* call("undo");
+      expect(yield* links()).toEqual([]);
+    }),
+  );
+});

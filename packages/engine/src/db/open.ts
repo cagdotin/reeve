@@ -45,6 +45,14 @@ const UNDONE_TABLES = [
   "receipt_photos",
 ];
 
+const GOES_WITH_ITS_ACCOUNT = {
+  seen_imports: () => "",
+  left_out_lines: () => "",
+  bank_links: () =>
+    ` || ' WHERE EXISTS (SELECT 1 FROM bank_connections WHERE id = ' || quote(old.connection_id)
+      || ') AND NOT EXISTS (SELECT 1 FROM bank_links WHERE provider_account_id = ' || quote(old.provider_account_id) || ')'`,
+};
+
 const UNDO_DEPTH = 100;
 
 const Named = rowReader(Schema.Struct({ name: Schema.String }));
@@ -121,10 +129,27 @@ export const quoteId = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const recordUndo = (statement: string) =>
   `INSERT INTO undo_log (group_id, stack, statement) SELECT group_id, stack, ${statement} FROM undo_state WHERE id = 1;`;
 
+const columnsOf = (client: DatabaseSync, table: string) =>
+  Named.all(client.prepare(`PRAGMA table_info(${quoteId(table)})`)).map((column) => column.name);
+
+const literals = (columns: readonly string[]) =>
+  columns.map((column) => `quote(old.${quoteId(column)})`).join(" || ', ' || ");
+
+const cascadeTriggersOf = (client: DatabaseSync) =>
+  Object.entries(GOES_WITH_ITS_ACCOUNT).map(([table, onlyWhere]) => {
+    const columns = columnsOf(client, table);
+    const names = columns.map(quoteId).join(", ").replaceAll("'", "''");
+    // oxlint-disable-next-line ledger/one-postings-path -- Undo puts back rows that went with their account; none is a posting.
+    const back = `'INSERT INTO ${quoteId(table)} (${names}) SELECT ' || ${literals(columns)}${onlyWhere()}`;
+    return `CREATE TRIGGER undo_${table}_delete BEFORE DELETE ON ${quoteId(table)}
+      WHEN (SELECT active FROM undo_state WHERE id = 1)
+        AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = old.account_id) BEGIN
+        ${recordUndo(back)}
+      END`;
+  });
+
 const undoTriggersOf = (client: DatabaseSync, table: string): string[] => {
-  const columns = Named.all(client.prepare(`PRAGMA table_info(${quoteId(table)})`)).map(
-    (column) => column.name,
-  );
+  const columns = columnsOf(client, table);
   const when = "WHEN (SELECT active FROM undo_state WHERE id = 1)";
   const t = quoteId(table);
   const assignments = columns
@@ -156,8 +181,10 @@ const undoTriggersOf = (client: DatabaseSync, table: string): string[] => {
   ];
 };
 
-const undoTriggers = (client: DatabaseSync) =>
-  UNDONE_TABLES.flatMap((table) => undoTriggersOf(client, table));
+const undoTriggers = (client: DatabaseSync) => [
+  ...UNDONE_TABLES.flatMap((table) => undoTriggersOf(client, table)),
+  ...cascadeTriggersOf(client),
+];
 
 const installedUndoTriggers = (client: DatabaseSync) =>
   Trigger.all(
