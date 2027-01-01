@@ -276,10 +276,6 @@ const SKIPPED_TABLES = new Set([
   "bank_links",
 ]);
 
-const ABANDONED_TABLE = "steward_proposals";
-
-const isCopied = (table: string) => !SKIPPED_TABLES.has(table) && table !== ABANDONED_TABLE;
-
 export const openBackup = (path: string) => {
   const file = nodePath.resolve(path);
   if (!existsSync(file)) {
@@ -292,30 +288,18 @@ export const openBackup = (path: string) => {
   const cleanup = () => {
     rmSync(folder, { recursive: true, force: true });
   };
-  const opened = () => {
+  try {
     const database = openDatabase(copy);
     const settings = readSettings(drizzle({ client: database.client }));
-    const broken = missingReferences(database.client, isCopied);
     database.client.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;");
     database.close();
-    return { settings, broken };
-  };
-  let backup: ReturnType<typeof opened>;
-  try {
-    backup = opened();
+    return { file: copy, settings, cleanup };
   } catch (error) {
     cleanup();
     return invalid(
       `${file} is not a reeve backup: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  if (backup.broken.length > 0) {
-    cleanup();
-    return invalid(
-      `${file} cannot be restored, because it is damaged. ${backup.broken.join(". ")}. Nothing was changed: restore another backup, such as one of the automatic ones check_book lists`,
-    );
-  }
-  return { file: copy, settings: backup.settings, cleanup };
 };
 
 const Named = rowReader(Schema.Struct({ name: Schema.String }));
@@ -340,6 +324,12 @@ export const restoreInto = (book: Book, backupFile: string, name: string | undef
         client.exec(
           // oxlint-disable-next-line ledger/one-postings-path -- A restore copies every table of a backup as it is, and `check_book` names what does not balance.
           `INSERT INTO main.${quoteId(table)} (${columns}) SELECT ${columns} FROM backup.${quoteId(table)} ORDER BY rowid`,
+        );
+      }
+      const broken = missingReferences(client);
+      if (broken.length > 0) {
+        invalid(
+          `This backup cannot be restored, because it is damaged. ${broken.join(". ")}. Nothing was changed: restore another backup, such as one of the automatic ones check_book lists`,
         );
       }
       if (name !== undefined) {

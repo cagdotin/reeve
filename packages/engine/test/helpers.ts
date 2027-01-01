@@ -28,14 +28,14 @@ export const writeDoubledPayee = (file: string, id: string, name: string) => {
 
 const RootPage = rowReader(Schema.Struct({ rootpage: Schema.Finite, page_size: Schema.Finite }));
 
-export const damageTable = ({ file }: { readonly file: string }, table: string) => {
+export const damageTable = ({ file }: { readonly file: string }, tableOrIndex: string) => {
   const client = new DatabaseSync(file);
   client.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   const { rootpage, page_size: size } = RootPage.one(
     client.prepare(
-      "SELECT rootpage, page_size FROM sqlite_master, pragma_page_size WHERE type = 'table' AND name = ?",
+      "SELECT rootpage, page_size FROM sqlite_master, pragma_page_size WHERE name = ?",
     ),
-    table,
+    tableOrIndex,
   );
   client.close();
   const descriptor = openSync(file, "r+");

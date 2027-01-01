@@ -347,11 +347,10 @@ describe("book backup", () => {
       yield* s.call("create_transaction", { book, account, date: "2026-01-02", amount: -100 });
       const path = yield* backUpWithSchedule();
       inFile(path, damage);
-      const books = s.path.join(s.home, "books");
       const read = Effect.gen(function* read() {
         return {
           backup: yield* s.files.readFile(path),
-          files: (yield* s.files.readDirectory(books)).toSorted(),
+          files: (yield* s.files.readDirectory(s.home, { recursive: true })).toSorted(),
           listed: yield* s.call("list_books"),
         };
       });
@@ -363,16 +362,51 @@ describe("book backup", () => {
     }),
   );
 
-  it.effect("restores a backup whose broken references are in rows it does not copy", () =>
-    Effect.gen(function* restoresDespiteRowsNotCopied() {
+  it.effect.each([
+    [
+      "the index of a table others name is damaged",
+      (file: string) => {
+        damageTable({ file }, "sqlite_autoindex_rules_1");
+      },
+    ],
+    [
+      "a table it does not copy is damaged",
+      (file: string) => {
+        damageTable({ file }, "bank_links");
+      },
+    ],
+    [
+      "broken references are in rows it does not copy",
+      (file: string) => {
+        inFile(
+          file,
+          `INSERT INTO bank_links (account_id, connection_id, provider_account_id, history_start, status)
+             VALUES ('gone', 'gone', 'x', 0, 'new')`,
+        );
+      },
+    ],
+    [
+      "broken references are in a table reeve does not have",
+      (file: string) => {
+        inFile(
+          file,
+          `CREATE TABLE extra (account_id TEXT REFERENCES accounts (id));
+             INSERT INTO extra VALUES ('gone')`,
+        );
+      },
+    ],
+  ] as const)("restores all of a backup when %s", ([, damage]) =>
+    Effect.gen(function* restoresAllOfTheBackup() {
+      yield* s.call("create_transaction", { book, account, date: "2026-01-02", amount: -100 });
       const path = yield* backUpWithSchedule();
-      inFile(
-        path,
-        `INSERT INTO bank_links (account_id, connection_id, provider_account_id, history_start, status)
-           VALUES ('gone', 'gone', 'x', 0, 'new')`,
-      );
+      damage(path);
       const { id } = yield* s.call("restore_book", { path });
-      expect(yield* s.call("list_schedules", { book: id })).toHaveLength(1);
+      expect(yield* s.call("export_transactions", { book: id })).toEqual(
+        yield* s.call("export_transactions", { book }),
+      );
+      expect(yield* s.call("list_schedules", { book: id })).toEqual(
+        yield* s.call("list_schedules", { book }),
+      );
     }),
   );
 });

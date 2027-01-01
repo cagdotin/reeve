@@ -16,18 +16,14 @@ const UNBALANCED = `
     GROUP BY t.id HAVING count(p.id) < 2 OR sum(p.amount) != 0
   )`;
 
-export const missingReferences = (
-  client: DatabaseSync,
-  among: (table: string) => boolean = () => true,
-): string[] =>
+export const missingReferences = (client: DatabaseSync): string[] =>
   Orphans.all(
     client.prepare(
       `SELECT "table", parent, count(*) AS count FROM pragma_foreign_key_check GROUP BY 1, 2`,
     ),
-  ).flatMap(({ table, parent, count }) =>
-    among(table)
-      ? [`Rows of ${quoteId(table)} that name a missing row of ${quoteId(parent)}: ${count}`]
-      : [],
+  ).map(
+    ({ table, parent, count }) =>
+      `Rows of ${quoteId(table)} that name a missing row of ${quoteId(parent)}: ${count}`,
   );
 
 const unbalancedTransactions = (client: DatabaseSync): string[] => {
