@@ -1,11 +1,9 @@
-import type { CategoryGroup } from "@reeve/contract";
 import type { ItemCategory } from "@reeve/contract/catalog";
 import { UNITS } from "@reeve/contract/receipts";
 import type { Unit } from "@reeve/contract/receipts";
 import type { Html } from "effect/ui/html";
-import { FolderTree, Tag } from "@reeve/ui/icons";
+import { FolderTree } from "@reeve/ui/icons";
 import { cellSelectClass, ChoiceSelect } from "@reeve/ui/select";
-import { categoryChoices } from "#categories/options";
 import { itemCategoryItems, UNIT_LABELS } from "../measures.ts";
 
 const NONE = "none";
@@ -77,33 +75,6 @@ export const ItemCategorySelect = <M>(h: Html.H<M>, options: ItemCategorySelectO
       value === null
         ? { text: nameOf(effective) ?? "Item category…", class: "text-muted-foreground" }
         : { text: nameOf(value) ?? "", class: "" },
-    onPick: (event) => options.onPick(chosen(event)),
-  });
-};
-
-interface BudgetCategorySelectOptions<M> extends CellSelectOptions<M, string> {
-  readonly groups: readonly CategoryGroup[];
-  readonly effective: string | null;
-  readonly inheritLabel?: string;
-  readonly placeholder?: string;
-}
-
-export const BudgetCategorySelect = <M>(h: Html.H<M>, options: BudgetCategorySelectOptions<M>) => {
-  const { effective, value } = options;
-  const inherited =
-    effective === null
-      ? { text: options.placeholder ?? "Budget category…", class: "text-warning-foreground" }
-      : { text: effective, class: "text-muted-foreground" };
-
-  return ChoiceSelect(h, {
-    key: options.key,
-    label: "Budget category",
-    class: cellSelectClass(options.class),
-    icon: Tag,
-    leading: { value: NONE, label: options.inheritLabel ?? "Inherit from the item category" },
-    items: categoryChoices({ groups: options.groups }),
-    value: value ?? NONE,
-    shown: value === null ? inherited : { text: effective ?? "", class: "" },
     onPick: (event) => options.onPick(chosen(event)),
   });
 };

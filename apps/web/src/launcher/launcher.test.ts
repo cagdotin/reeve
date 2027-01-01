@@ -73,6 +73,15 @@ describe("the launcher", () => {
     }
   });
 
+  it("starts a receipt or a product from any page", () => {
+    for (const [query, to] of [
+      ["new receipt", "/receipts?new=yes"],
+      ["new product", "/products?new=yes"],
+    ] as const) {
+      assert.deepStrictEqual(sectionsOf(view({ query }))[0]?.items[0]?.deed, { kind: "go", to });
+    }
+  });
+
   it("remembers the last three picks, newest first and once each", () => {
     let recent = readRecent(null);
     for (const id of ["a", "b", "c", "b", "d"]) {

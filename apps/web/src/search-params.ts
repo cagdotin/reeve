@@ -30,3 +30,11 @@ export const IdsParam = JsonParam(Schema.Array(Schema.String));
 export const MonthParam = Schema.optional(
   Schema.String.pipe(Schema.check(Schema.isPattern(/^\d{4}-\d{2}$/u))),
 );
+
+export const DayParam = Schema.optional(
+  Schema.String.pipe(Schema.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))),
+);
+
+export const RangeParam = Schema.optional(
+  Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:all|custom|[1-9]\d{0,2})$/u))),
+);

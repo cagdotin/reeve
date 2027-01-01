@@ -85,10 +85,10 @@ const Payment = PaymentsDefinition.fragment((h, payment: ReceiptPayment) => {
                 .children("of ", Money(h, book, { amount: -transactionAmount, tone: "none" })),
         ),
       payment.applied ? Badge(h, { variant: "success" }).children("Applied") : null,
-      Button(h, { size: "icon-xs", variant: "ghost" })
-        .attrs({ "aria-label": "Unlink", title: "Unlink: the transaction stays as it is" })
+      Button(h, { variant: "ghost" })
+        .attr("title", "The transaction stays as it is")
         .on("click", PaymentsMessage.ClickedUnlink({ transaction: transactionId }))
-        .children(Icon(h, Unlink)),
+        .children(Icon(h, Unlink), "Unlink"),
     );
 });
 
@@ -113,7 +113,7 @@ const Match = PaymentsDefinition.fragment((h, match: MatchCandidate, linking: st
         h.span(`${day(book, match.date)} · ${match.account}`),
         Badge(h, { variant: sure ? "success" : "outline", size: "sm" }).children(
           sure ? Icon(h, Check) : null,
-          `${Math.round(match.score * 100)}%`,
+          sure ? "Sure" : `Guess, ${Math.round(match.score * 100)}%`,
         ),
         match.reasons.map((reason) =>
           h.span.key(reason).class("rounded bg-muted px-1").children(reason),

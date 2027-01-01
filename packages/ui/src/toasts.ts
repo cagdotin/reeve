@@ -86,23 +86,22 @@ export const Toasts = <M>(
               "pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm",
             )
             .children(
-              h.div
-                .class("flex gap-2")
-                .children(
-                  icon(h, toast.type),
-                  h.div
-                    .class("flex flex-col gap-0.5")
-                    .children(
-                      toasts
-                        .title({ element: h.p.class("font-medium"), toast })
-                        .children(toast.title ?? ""),
-                      toast.description === undefined
-                        ? null
-                        : toasts
-                            .description({ element: h.p.class("text-muted-foreground"), toast })
-                            .children(toast.description),
-                    ),
+              h.div.class("flex gap-2").children(
+                icon(h, toast.type),
+                h.div.class("flex flex-col gap-0.5").children(
+                  toasts
+                    .title({ element: h.p.class("font-medium"), toast })
+                    .children(toast.title ?? ""),
+                  toast.description === undefined
+                    ? null
+                    : toasts
+                        .description({
+                          element: h.p.class("whitespace-pre-line text-muted-foreground"),
+                          toast,
+                        })
+                        .children(toast.description),
                 ),
+              ),
               action === null
                 ? null
                 : toasts

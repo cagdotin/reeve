@@ -32,8 +32,8 @@ import {
   UpdateItemCategory,
 } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
+import { CategorySelect } from "#categories/components/CategorySelect";
 import { CellInput } from "#components/CellInput";
-import { BudgetCategorySelect } from "#receipts/components/line-selects";
 import { categoryMoves } from "../category-moves.ts";
 import type { CategoryMove } from "../category-moves.ts";
 
@@ -110,16 +110,21 @@ const Row = ItemCategoriesDefinition.fragment(
               },
             }),
           ),
-        BudgetCategorySelect(h, {
-          key: `budget-category-${id}`,
-          groups: all.groups,
-          class: "w-52 shrink-0",
-          value: category.budgetCategoryId,
-          effective: effective?.name ?? null,
-          inheritLabel: parent === undefined ? "None" : `From ${parent.name}`,
-          placeholder: "No budget category",
-          onPick: (picked) => ItemCategoriesMessage.PickedBudgetCategory({ id, category: picked }),
-        }),
+        h.div.class("w-52 shrink-0").children(
+          CategorySelect(h, {
+            key: `budget-category-${id}`,
+            label: "Budget category",
+            placeholder: "No budget category",
+            groups: all.groups,
+            value: category.budgetCategoryId,
+            inherited: {
+              name: effective?.name ?? null,
+              from: parent === undefined ? "None" : `From ${parent.name}`,
+            },
+            onPick: (picked) =>
+              ItemCategoriesMessage.PickedBudgetCategory({ id, category: picked }),
+          }),
+        ),
         Menu(h, {
           key: `actions-${id}`,
           align: "end",

@@ -1,12 +1,14 @@
 import { RegisterRow } from "@reeve/contract";
 import { UiSchema } from "effect/ui";
 import { definePane } from "#pane/components/Pane";
+import { ReceiptSourceSchema } from "#receipts/source";
 import { RuleDraftSchema } from "#rules/draft";
 
 export const TransactionRequestSchema = UiSchema.TaggedEnum({
   Adding: {},
   Editing: { row: RegisterRow },
   Categorizing: {},
+  AddingReceipt: { source: ReceiptSourceSchema },
   WritingRule: { rule: RuleDraftSchema },
 });
 

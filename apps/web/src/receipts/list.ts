@@ -1,6 +1,5 @@
 import { RECEIPT_CHECKS, RECEIPT_SORTS } from "@reeve/contract/catalog";
 import type { ReceiptCheck, ReceiptOverview, ReceiptSort } from "@reeve/contract/catalog";
-import { RECEIPT_STAGES } from "@reeve/contract/receipts";
 import type { ReceiptStage } from "@reeve/contract/receipts";
 import { daysInMonth } from "@reeve/contract/rules";
 import { format, parseISO } from "date-fns";
@@ -9,17 +8,20 @@ import { chosen, facetCount, FacetValueSchema } from "#components/facet-values";
 import type { FacetGroup } from "#components/facet-values";
 import { customSpan, nextSort, rangeStart } from "#components/insights";
 import type { CustomDates } from "#components/insights";
+import { RECEIPT_STAGE_FILTERS } from "#routes";
 import { STEPS } from "./progress.ts";
 
-const DEFAULT_MONTHS = 3;
+export const DEFAULT_MONTHS = 3;
 
 export const PAGE_SIZE = 50;
 
 export const NO_STORE = "none";
 
+const NO_CATEGORY = "none";
+
 const DESCENDING_FIRST: ReadonlySet<ReceiptSort> = new Set(["date", "lines", "total"]);
 
-const StageSchema = Schema.Literals([...RECEIPT_STAGES, "unfinished"]);
+const StageSchema = Schema.Literals(RECEIPT_STAGE_FILTERS);
 
 const FocusSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("stage"), stage: StageSchema }),
@@ -27,13 +29,6 @@ const FocusSchema = Schema.Union([
 ]);
 
 type ReceiptFocus = typeof FocusSchema.Type;
-
-export const CategoryFocusSchema = Schema.Struct({
-  id: Schema.NullOr(Schema.String),
-  name: Schema.String,
-});
-
-type CategoryFocus = typeof CategoryFocusSchema.Type;
 
 export const ReceiptSortKeySchema = Schema.Literals(RECEIPT_SORTS);
 
@@ -43,7 +38,7 @@ export const ReceiptListSchema = Schema.Struct({
   query: Schema.String,
   filters: FacetValueSchema,
   focus: Schema.NullOr(FocusSchema),
-  category: Schema.NullOr(CategoryFocusSchema),
+  category: Schema.NullOr(Schema.String),
   month: Schema.NullOr(Schema.String),
   sort: Schema.Struct({ key: ReceiptSortKeySchema, descending: Schema.Boolean }),
   limit: Schema.Finite,
@@ -127,11 +122,18 @@ export const toggleStore = (list: ReceiptList, id: string | null) => {
   });
 };
 
-export const isSameCategory = (a: CategoryFocus | null, b: CategoryFocus) =>
-  a?.id === b.id && a.name === b.name;
+export const categoryKey = (id: string | null) => id ?? NO_CATEGORY;
 
-export const toggleCategory = (list: ReceiptList, category: CategoryFocus) =>
-  narrowBy(list, { category: isSameCategory(list.category, category) ? null : category });
+export const toggleCategory = (list: ReceiptList, id: string | null) =>
+  narrowBy(list, { category: list.category === categoryKey(id) ? null : categoryKey(id) });
+
+export const categoryName = (
+  category: string,
+  categories: readonly { readonly id: string; readonly name: string }[],
+) =>
+  category === NO_CATEGORY
+    ? "No item category"
+    : (categories.find(({ id }) => id === category)?.name ?? "One item category");
 
 export const toggleMonth = (list: ReceiptList, month: string) =>
   narrowBy(list, { month: list.month === month ? null : month });
@@ -210,11 +212,11 @@ const datesOf = (list: ReceiptList, today: string) => {
   };
 };
 
-const categoryInput = (category: CategoryFocus | null) => {
+const categoryInput = (category: string | null) => {
   if (category === null) {
     return {};
   }
-  return category.id === null ? { noItemCategory: true } : { itemCategoryId: category.id };
+  return category === NO_CATEGORY ? { noItemCategory: true } : { itemCategoryId: category };
 };
 
 export const listInput = (list: ReceiptList, today: string) => {

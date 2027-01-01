@@ -158,7 +158,7 @@ const offEdges = () => {
 const offScale = () =>
   [
     ...document.querySelectorAll<HTMLElement>(
-      '[data-slot="button"], [data-slot="input-control"], [data-slot="select-trigger"], [data-slot="toggle-group"]',
+      '[data-slot="button"], [data-slot="input-control"], [data-slot="select-trigger"], [data-slot="toggle-group"], [data-slot="cell"]',
     ),
   ]
     .flatMap((control) => {
@@ -190,7 +190,7 @@ export const expectPagesLookRight = async (
     if (to !== "/budget") {
       await expectEventually(async () => `${to} ${await page.evaluate(offEdges)}`, `${to} 0 0 0`);
     }
-    if (viewport !== PHONE && !to.startsWith("/receipts/")) {
+    if (viewport !== PHONE) {
       await expectEventually(async () => `${to}: ${await page.evaluate(offScale)}`, `${to}: `);
     }
     const themes = index % 2 === 0 ? (["light", "dark"] as const) : (["dark", "light"] as const);

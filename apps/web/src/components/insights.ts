@@ -78,3 +78,17 @@ export const nextSort = <Key extends string>(
 
 export const toggled = (ids: readonly string[], id: string): readonly string[] =>
   ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id];
+
+export const monthsIn = (range: string | undefined, usual: number) => {
+  if (range === ALL_TIME) {
+    return null;
+  }
+  return range === undefined || range === CUSTOM_RANGE ? usual : Number(range);
+};
+
+export const rangeOf = (months: number | null, usual: number) => {
+  if (months === null) {
+    return ALL_TIME;
+  }
+  return months === usual ? undefined : String(months);
+};

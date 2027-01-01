@@ -10,9 +10,18 @@ import { sameFilters } from "#components/facet-values";
 import { InsightCard, InsightEmpty, InsightPanel } from "#components/insight-card";
 import { StatAllClear, StatButton, StatStrip, StatTile } from "#components/stat-strip";
 import { displayUnit } from "#receipts/measures";
+import { AppRoute } from "#routes";
 import { priceText } from "../prices.ts";
-import { attentionItems, CATEGORY_FILTER, topCategories, topProducts } from "../products.ts";
-import type { ProductCheck, ProductView } from "../products.ts";
+import {
+  attentionItems,
+  CATEGORY_FILTER,
+  listsLines,
+  topCategories,
+  topProducts,
+} from "../products.ts";
+import type { ProductCheck } from "../products.ts";
+import { productsAt } from "../search.ts";
+import type { ProductsFilter } from "../search.ts";
 import { perUnit, PriceChange } from "./price-text.ts";
 import { ProductsPageDefinition, ProductsPageMessage } from "./products-page.ts";
 import type { ProductsModel } from "./products-page.ts";
@@ -20,10 +29,8 @@ import type { ProductsModel } from "./products-page.ts";
 interface Insights {
   readonly model: ProductsModel;
   readonly overview: ProductOverview;
+  readonly filter: ProductsFilter;
 }
-
-const toggledView = (current: ProductView, view: Exclude<ProductView, null>) =>
-  ProductsPageMessage.SelectedView({ view: current === view ? null : view });
 
 const Summary = ProductsPageDefinition.fragment(
   (h, { attention, movers, summary }: ProductOverview, checksPassed: number | null) => {
@@ -61,7 +68,7 @@ const Summary = ProductsPageDefinition.fragment(
         title: "Products whose latest price moved 1% or more. Lists them in the table.",
         active: view === "changes",
         disabled: moved === 0,
-        onPick: toggledView(view, "changes"),
+        onPick: ProductsPageMessage.SelectedView({ view: view === "changes" ? null : "changes" }),
         stat: {
           label: "Price movers",
           value: String(moved),
@@ -71,9 +78,11 @@ const Summary = ProductsPageDefinition.fragment(
       StatButton(h, {
         label: `${attention.unassigned} unassigned lines`,
         title: `Across the book, whatever the range. ${format(unassignedSpent)} of them in this range.`,
-        active: view === "unassigned",
-        disabled: attention.unassigned === 0 && view !== "unassigned",
-        onPick: toggledView(view, "unassigned"),
+        active: listsLines(view),
+        disabled: attention.unassigned === 0 && !listsLines(view),
+        onPick: ProductsPageMessage.SelectedView({
+          view: listsLines(view) ? null : "unassigned",
+        }),
         stat: {
           label: "Unassigned",
           value: String(attention.unassigned),
@@ -215,10 +224,10 @@ const PriceMovers = ProductsPageDefinition.fragment(
   },
 );
 
-const TopProducts = ProductsPageDefinition.fragment((h, { model, overview }: Insights) => {
+const TopProducts = ProductsPageDefinition.fragment((h, { filter, model, overview }: Insights) => {
   const { book } = h.reads;
   const top = topProducts(overview.products);
-  const ranged = model.months !== null;
+  const ranged = filter.months !== null;
   return InsightCard(h, {
     title: "Top products",
     aside: "by spending",
@@ -247,10 +256,10 @@ const TopProducts = ProductsPageDefinition.fragment((h, { model, overview }: Ins
   });
 });
 
-const Categories = ProductsPageDefinition.fragment((h, { model, overview }: Insights) => {
+const Categories = ProductsPageDefinition.fragment((h, { filter, overview }: Insights) => {
   const { book } = h.reads;
   const ranked = topCategories(overview.categories);
-  const ranged = model.months !== null;
+  const ranged = filter.months !== null;
   return InsightCard(h, {
     title: "Item categories",
     aside: "by spending",
@@ -261,7 +270,7 @@ const Categories = ProductsPageDefinition.fragment((h, { model, overview }: Insi
             h,
             ranked.map(({ id, lines, name, previousSpent, spent }) => {
               const filters = CATEGORY_FILTER(id);
-              const active = sameFilters(model.filters, filters);
+              const active = sameFilters(filter.filters, filters);
               return {
                 key: id ?? "none",
                 label: name,
@@ -280,28 +289,30 @@ const Categories = ProductsPageDefinition.fragment((h, { model, overview }: Insi
   });
 });
 
-const isActiveCheck = (
-  { filters, view: opens }: ProductCheck,
-  shown: Pick<ProductsModel, "filters" | "namedOnly"> & { readonly view: ProductView },
-) =>
-  opens === undefined
-    ? shown.view !== "unassigned" && sameFilters(shown.filters, filters ?? {})
-    : shown.view === "unassigned" && shown.namedOnly === (opens === "named");
+const isActiveCheck = ({ filters, view }: ProductCheck, shown: ProductsFilter) =>
+  listsLines(view)
+    ? shown.view === view
+    : !listsLines(shown.view) && sameFilters(shown.filters, filters);
+
+const checkHref = (check: ProductCheck, shown: ProductsFilter) =>
+  AppRoute.print(
+    productsAt(
+      isActiveCheck(check, shown)
+        ? { ...shown, view: null, filters: {} }
+        : { ...shown, view: check.view, filters: check.filters },
+    ),
+  );
 
 export const ProductInsights = ProductsPageDefinition.fragment((h, insights: Insights) => {
-  const { model, overview } = insights;
+  const { filter, model, overview } = insights;
   const checks = attentionItems(overview.attention);
   const clear = checks.every(({ count }) => count === 0);
-  const shown = { ...model, view: h.props.route.search.tab ?? null };
   return InsightPanel(h).children(
     Summary(h, overview, clear ? checks.length : null),
     AttentionAlerts(h, {
       items: checks,
-      isActive: (check) => isActiveCheck(check, shown),
-      onChoose: ({ filters, view }) =>
-        view === undefined
-          ? ProductsPageMessage.PickedCheckFilters({ filters: filters ?? {} })
-          : ProductsPageMessage.ClickedCheck({ named: view === "named" }),
+      isActive: (check) => isActiveCheck(check, filter),
+      hrefOf: (check) => checkHref(check, filter),
     }),
     h.div
       .class("grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-6")

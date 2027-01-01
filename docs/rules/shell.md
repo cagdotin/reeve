@@ -121,7 +121,7 @@ A page's address names the page, not a section it sits in: `/budget`, `/accounts
 get no redirects, since nothing outside the app links to them. The HTTP API, CLI and MCP tools keep
 their own names, which name domains.
 
-The register's filters live in its address, so another page can link to a filtered register.
+The filters of the register, Receipts and Products live in the address, so another page can link to a filtered list.
 
 ## Every page renders `Page`
 
@@ -228,6 +228,8 @@ A value picked from a list of names (a category, a payee, an account) uses the r
 family:
 
 - `ChoicePicker` (`@reeve/ui/picker`) for one id.
-- `CategorySelect` (`categories/components/CategorySelect.ts`) for a category; it is a `ChoicePicker`.
+- `CategorySelect` (`categories/components/CategorySelect.ts`) for a category; it is a `ChoicePicker`. With `inherited`
+  it says which category counts while none is picked, and how to go back to it.
+- `ProductPicker` (`products/components/ProductPicker.ts`) for a receipt line's product; it is a `Picker`.
 - `ChoicesCombobox` (`@reeve/ui/choices-combobox`) for several, as chips.
 - A plain `ChoiceSelect` (`@reeve/ui/select`) only for a short fixed list.

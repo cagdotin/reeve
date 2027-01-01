@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Moon,
   Package,
+  ReceiptText,
   Redo2,
   Settings,
   Undo2,
@@ -95,6 +96,25 @@ const PURCHASES: readonly LauncherAction[] = [
   },
 ];
 
+const NEW_PURCHASES: readonly LauncherAction[] = [
+  {
+    id: "do:new-receipt",
+    label: "New receipt",
+    icon: ReceiptText,
+    group: DO,
+    keywords: "add photo purchase",
+    deed: { kind: "go", to: AppRoute.Receipts.href({ search: { new: "yes" } }) },
+  },
+  {
+    id: "do:new-product",
+    label: "New product",
+    icon: Package,
+    group: DO,
+    keywords: "add item",
+    deed: { kind: "go", to: AppRoute.Products.href({ search: { new: "yes" } }) },
+  },
+];
+
 const steps = [
   { page: "accounts", label: "Accounts", icon: Landmark },
   { page: "dashboards", label: "Dashboards", icon: LayoutGrid },
@@ -137,6 +157,7 @@ export const topActions = ({
       ? []
       : [{ id: `page:${page}`, label, icon, group: BROWSE, deed: { kind: "step", page } }],
   ),
+  ...NEW_PURCHASES,
   {
     id: "do:undo",
     label: "Undo",

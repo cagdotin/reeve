@@ -1,15 +1,34 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
+import type { Page } from "playwright-core";
+import { expect } from "vitest";
 import { addDays, today } from "@reeve/contract/rules";
 import {
   expectEventually,
   expectHidden,
-  expectText,
   expectValues,
   expectVisible,
   openAccount,
   test,
 } from "../src/fixtures.ts";
 import { present } from "../src/steps.ts";
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/7yMK/gAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+const photo = { name: "till.png", mimeType: "image/png", buffer: PNG };
+
+const notAPhoto = { name: "notes.png", mimeType: "image/png", buffer: Buffer.from("milk") };
+
+const panelOf = (page: Page) => page.getByRole("region", { name: "Panel", exact: true });
+
+const choose = async (page: Page, button: string, files: readonly (typeof photo)[]) => {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: button }).click();
+  const opened = await chooser;
+  await opened.setFiles([...files]);
+};
 
 test("a receipt linked to a transaction and applied splits it in the register", async ({ app }) => {
   const { page, run } = app;
@@ -22,7 +41,7 @@ test("a receipt linked to a transaction and applied splits it in the register", 
   });
   await page.goto(`${app.url}/receipts`);
   await page.getByRole("button", { name: "New receipt" }).click();
-  const create = page.getByRole("dialog", { name: "New receipt" });
+  const create = panelOf(page);
   await create.getByRole("combobox", { name: "Store" }).fill("Corner Grocer");
   await page.keyboard.press("Tab");
   await create.getByRole("textbox", { name: "Total paid" }).fill("30.00");
@@ -40,7 +59,7 @@ test("a receipt linked to a transaction and applied splits it in the register", 
       .getByRole("combobox", { name: "Budget category" });
     await select.click();
     await page.getByRole("option", { name: category, exact: true }).click();
-    await expectText(select, category);
+    await expectValues(select, [category]);
   };
   await addLine("Bread", "10.00");
   await addLine("Dish soap", "20.00");
@@ -121,11 +140,14 @@ test("the pipeline, checks and cards narrow the list, on the server", async ({ a
   await expectVisible(filters.getByText("3 of 3"));
   const toMatch = page.getByRole("button", { name: "1 match next" });
   await toMatch.click();
+  await page.waitForURL(`${app.url}/receipts?stage=match`);
   await expectVisible(filters.getByText("1 of 1"));
   await expectVisible(page.getByRole("link", { name: "Hardware Barn" }));
   await toMatch.click();
+  await page.waitForURL(`${app.url}/receipts`);
   await expectVisible(filters.getByText("3 of 3"));
-  await page.getByRole("button", { name: "1 don't add up" }).click();
+  await page.getByRole("link", { name: "1 don't add up" }).click();
+  await page.waitForURL(/[?&]check=off/u);
   await expectVisible(filters.getByText("1 of 1"));
   await expectVisible(page.getByRole("button", { name: "Stop showing doesn't add up" }));
   await page.getByRole("button", { name: "Stop showing doesn't add up" }).click();
@@ -144,7 +166,7 @@ test("the pipeline, checks and cards narrow the list, on the server", async ({ a
     page.getByRole("button", { name: "Unbalanced, Unmatched, Categorized, Not applied" }),
   );
   await page.keyboard.press("n");
-  await expectVisible(page.getByRole("dialog", { name: "New receipt" }));
+  await expectVisible(panelOf(page).getByRole("heading", { name: "New receipt" }));
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Auto-match" }).click();
   await expectVisible(page.getByText("Linked 0 receipts"));
@@ -183,23 +205,40 @@ test("a photo can be added, opened and removed", async ({ app }) => {
   const { page, run } = app;
   const { receipt } = await run("create_receipt", { date: today(), total: 100 });
   await page.goto(`${app.url}/receipts/${receipt.id}`);
-  const png = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/7yMK/gAAAABJRU5ErkJggg==",
-    "base64",
-  );
-
-  await page.getByLabel("Photo file").setInputFiles({
-    name: "till.png",
-    mimeType: "image/png",
-    buffer: png,
-  });
+  await choose(page, "Add photos", [notAPhoto, photo]);
+  await expectVisible(page.getByText("notes.png was not attached"));
   await expectVisible(page.getByRole("img", { name: "till.png" }));
   await page.getByRole("img", { name: "till.png" }).click();
   await expectVisible(page.getByRole("button", { name: "Zoom in" }));
   await page.keyboard.press("Escape");
   await page.getByRole("region", { name: "Photo" }).hover();
   await page.getByRole("button", { name: "Delete photo" }).click();
-  await expectVisible(page.getByText("No photo of this receipt."));
+  await expectVisible(page.getByText("No photo yet. Drop one here."));
+});
+
+test("the palette starts a receipt, which keeps its good photos when one is refused", async ({
+  app,
+}) => {
+  const { page, run } = app;
+  await page.goto(`${app.url}/budget`);
+  await expectVisible(page.getByRole("heading", { level: 1 }));
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox").fill("new receipt");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(`${app.url}/receipts`);
+  const create = panelOf(page);
+  await create.getByRole("combobox", { name: "Store" }).fill("Corner Grocer");
+  await create.getByRole("textbox", { name: "Total paid" }).fill("12.50");
+  await choose(page, "Choose photos", [notAPhoto, photo]);
+  await expectVisible(create.getByText("till.png"));
+  await create.getByRole("button", { name: "Create receipt" }).click();
+  await page.waitForURL(/\/receipts\/./u);
+  await expectVisible(page.getByText("notes.png was not attached"));
+  await expectVisible(page.getByRole("img", { name: "till.png" }));
+  await expectEventually(async () => {
+    const { receipts } = await run("list_receipts", {});
+    return receipts.map(({ payee, photoCount, total }) => [payee, total, photoCount]);
+  }, [["Corner Grocer", 1250, 1]]);
 });
 
 test("deleting asks first, says the split stays, and leaves the split", async ({ app }) => {
@@ -278,6 +317,75 @@ test("a search looks across all time, and filters offer it", async ({ app }) => 
   await page.getByRole("button", { name: "Show all time" }).click();
   await expectVisible(filters.getByText("0 of 0"));
   await expectHidden(page.getByRole("button", { name: "Show all time" }));
+});
+
+test("switching to another window keeps what a line's pickers hold", async ({ app }) => {
+  const { page, run } = app;
+  const groups = await run("list_categories", {});
+  const food = present(present(groups[0]).categories.find(({ name }) => name === "Food"));
+  const { receipt } = await run("create_receipt", {
+    date: today(),
+    payee: "Corner Grocer",
+    total: 1000,
+    lines: [{ text: "Bread", lineTotal: 1000, budgetCategoryId: food.id }],
+  });
+  await page.goto(`${app.url}/receipts/${receipt.id}`);
+  const line = page.getByRole("group", { name: "Bread" });
+  const category = line.getByRole("combobox", { name: "Budget category" });
+  await category.click();
+  await category.fill("");
+  await category.dispatchEvent("focusout");
+  await category.dispatchEvent("focusin");
+  await expectValues(category, [""]);
+  const categoryOf = async () => {
+    const { lines } = await run("get_receipt", { id: receipt.id });
+    return present(lines[0]).budgetCategoryId;
+  };
+  expect(await categoryOf(), "nothing is saved while the window is elsewhere").toBe(food.id);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  const product = line.getByRole("combobox", { name: "Product" });
+  await product.click();
+  const similar = page.getByRole("checkbox", { name: "Also set it on other lines like this" });
+  await similar.click();
+  await product.fill("Rye");
+  await product.dispatchEvent("focusout");
+  await product.dispatchEvent("focusin");
+  await expectValues(product, ["Rye"]);
+  await expectVisible(
+    page.getByRole("checkbox", { name: "Also set it on other lines like this", checked: false }),
+  );
+});
+
+test("the product picker offers nothing of an earlier search while the next is on its way", async ({
+  app,
+}) => {
+  const { page, run } = app;
+  await run("create_product", { name: "Brush" });
+  await run("create_product", { name: "Bread" });
+  const { receipt } = await run("create_receipt", {
+    date: today(),
+    payee: "Corner Grocer",
+    total: 1000,
+    lines: [{ text: "Loaf", lineTotal: 1000 }],
+  });
+  const held = Promise.withResolvers<null>();
+  await page.route(/query=Brea/u, async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  await page.goto(`${app.url}/receipts/${receipt.id}`);
+  const product = page
+    .getByRole("group", { name: "Loaf" })
+    .getByRole("combobox", { name: "Product" });
+  await product.click();
+  await product.fill("Br");
+  await expectVisible(page.getByRole("option", { name: "Brush" }));
+  await product.fill("Brea");
+  await expectHidden(page.getByRole("option", { name: "Brush" }));
+  held.resolve(null);
+  await page.getByRole("option", { name: "Bread", exact: true }).click();
+  await expectValues(product, ["Bread"]);
 });
 
 test("a receipt's total can't be zero, wherever it is typed", async ({ app }) => {
@@ -360,7 +468,7 @@ test("a row's Attach receipt links a receipt near it, or starts one from it", as
   await actions.nth(2).click();
   await page.getByRole("menuitem", { name: "Attach receipt…" }).click();
   await dialog.getByRole("button", { name: "New receipt from this transaction" }).click();
-  const create = page.getByRole("dialog", { name: "New receipt" });
+  const create = panelOf(page);
   await expectValues(create.getByRole("combobox", { name: "Store" }), ["Bakery"]);
   await create.getByRole("button", { name: "Create receipt" }).click();
   await page.waitForURL(/\/receipts\/./u);

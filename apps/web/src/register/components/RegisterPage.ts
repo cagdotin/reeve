@@ -150,7 +150,10 @@ const prompts = RegisterPageDefinition.fragment(
           : AttachReceipt(h, {
               key: `attach:${attaching.transactionId}`,
               props: { source: attaching },
-              onEmit: { Closed: () => RegisterPageMessage.ClosedAttach() },
+              onEmit: {
+                Closed: () => RegisterPageMessage.ClosedAttach(),
+                RequestedNew: () => RegisterPageMessage.RequestedReceipt({ source: attaching }),
+              },
               fallback: () => h.div.attr("hidden", ""),
             }),
       ),
@@ -243,6 +246,11 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
       ClosedFirstAccount: () => $.evolve({ addingAccount: false }),
       ClickedAttach: ({ source }) => $.evolve({ attaching: source }),
       ClosedAttach: () => $.evolve({ attaching: null }),
+      RequestedReceipt: ({ source }) =>
+        $.evolve({ attaching: null }).send(
+          Pane,
+          transactionPane.open(TransactionRequestSchema.AddingReceipt({ source })),
+        ),
     }),
   view: (h, model) => {
     const { route } = h.props;

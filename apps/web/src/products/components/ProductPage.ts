@@ -14,6 +14,7 @@ import { nextSort, rangeStart } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
 import { FilterBar, FilterChip, TableEmpty } from "#components/table";
 import { goToRoute } from "#navigation";
+import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import {
@@ -23,11 +24,11 @@ import {
   PURCHASE_SORT,
   sortPurchases,
 } from "../prices.ts";
-import { refOf } from "../request.ts";
+import { ProductEditSchema, productPane, refOf } from "../request.ts";
 import { DeleteProductsDialog } from "./DeleteProducts.ts";
 import { MergeProductsDialog } from "./MergeProducts.ts";
 import { ProductCards, ProductStats } from "./product-cards.ts";
-import { EditProductDialog } from "./ProductForm.ts";
+import { ProductEditor } from "./ProductEditor.ts";
 import { ProductHero } from "./product-hero.ts";
 import { ProductPageDefinition, ProductPageMessage } from "./product-page.ts";
 import type { ProductPageState } from "./product-page.ts";
@@ -148,14 +149,6 @@ const Dialogs = ProductPageDefinition.fragment(
       return null;
     }
     const dialogs = {
-      editing: () =>
-        EditProductDialog(h, {
-          props: {
-            product,
-            categories: AsyncResult.getOrElse(h.queries.categories, () => []),
-          },
-          onEmit: closes,
-        }),
       merging: () =>
         MergeProductsDialog(h, { props: { products: [refOf(product)] }, onEmit: closes }),
       deleting: () =>
@@ -179,6 +172,8 @@ export const ProductPage = ProductPageDefinition.make({
   }),
   update: {
     OpenedDialog: ($, { dialog }) => $.evolve({ dialog }),
+    ClickedEdit: ($, { product }) =>
+      $.send(Pane, productPane.open(ProductEditSchema.Editing({ product }))),
     ClickedArchive: ($, { archived }) =>
       $.run(
         UpdateProduct.make(writeAt($.reads.book, $.props.route.params.product, { archived })).pipe(
@@ -208,6 +203,8 @@ export const ProductPage = ProductPageDefinition.make({
   view: (h, model) => {
     const { product: result } = h.queries;
     const loaded = AsyncResult.value(result);
+    const categories = AsyncResult.getOrElse(h.queries.categories, () => []);
+    const request = productPane.shown(h.reads.pane);
     return Page(h, {
       title: Option.match(loaded, { onNone: () => "", onSome: ({ name }) => name }),
       actions: ProductMenu(h),
@@ -226,7 +223,7 @@ export const ProductPage = ProductPageDefinition.make({
               ProductCards(h, {
                 product,
                 everyone,
-                categories: AsyncResult.getOrElse(h.queries.categories, () => []),
+                categories,
                 best: advice?.store ?? null,
                 model,
               }),
@@ -238,6 +235,12 @@ export const ProductPage = ProductPageDefinition.make({
           onNone: () => null,
           onSome: (product) => Dialogs(h, product, model.dialog),
         }),
+        request?._tag === "Editing"
+          ? ProductEditor(h, {
+              key: `edit:${h.reads.pane.opened}`,
+              props: { product: request.product, categories },
+            })
+          : null,
       ],
     });
   },

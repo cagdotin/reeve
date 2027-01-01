@@ -1,9 +1,11 @@
+import { Product } from "@reeve/contract/catalog";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Schema } from "effect";
 import { inBook, ofBook } from "#api/book-data";
 import { GetProduct, ListItemCategories, ListProducts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
+import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { PURCHASE_SORTS } from "../prices.ts";
 import { ALL_PRODUCTS } from "../products.ts";
@@ -14,12 +16,13 @@ const SortKeySchema = Schema.Literals(PURCHASE_SORTS);
 
 const NamesSchema = Schema.Literals(["aliases", "kinds"]);
 
-const DialogSchema = Schema.NullOr(Schema.Literals(["editing", "merging", "deleting"]));
+const DialogSchema = Schema.NullOr(Schema.Literals(["merging", "deleting"]));
 
 const PickedStoreSchema = Schema.Struct({ payeeId: Schema.NullOr(Schema.String) });
 
 export const ProductPageMessage = UiSchema.TaggedEnum({
   OpenedDialog: { dialog: DialogSchema },
+  ClickedEdit: { product: Product },
   ClickedArchive: { archived: Schema.Boolean },
   DeletedProduct: {},
   ToggledStore: { store: PickedStoreSchema },
@@ -47,7 +50,7 @@ export const ProductPageDefinition = Html.component({
   props: Schema.Struct({ route: AppRoute.subset(["Product"]) }),
   model: ProductPageModel,
   message: ProductPageMessage,
-  reads: { book: OpenBook },
+  reads: { book: OpenBook, pane: Pane },
   queries: {
     product: {
       query: GetProduct,

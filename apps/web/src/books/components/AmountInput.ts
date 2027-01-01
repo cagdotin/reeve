@@ -76,6 +76,7 @@ export const AmountInput = Html.component({
       .class(cn(cellClass("pb-px text-right tabular-nums disabled:pointer-events-none"), className))
       .attrs({
         "aria-label": label,
+        "data-slot": "cell",
         inputmode: "decimal",
         placeholder: blank ? money(book, 0) : undefined,
       })

@@ -7,6 +7,7 @@ import { Button, ButtonLink } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
 import { scopeAt, scopeSearch, UNCATEGORIZED } from "#accounts/scope";
+import { lazyPart } from "#load-part";
 import { AttentionAlerts } from "#components/attention";
 import { Facets } from "#components/Facets";
 import { monthLabel } from "#components/months";
@@ -44,6 +45,8 @@ import { SelectionBar } from "./SelectionBar.ts";
 import { TransactionList } from "./transaction-list.ts";
 import type { Selection } from "../selection.ts";
 import { RegisterPageDefinition, RegisterPageMessage } from "./register-page.ts";
+
+const NewReceipt = lazyPart("NewReceipt", () => import("#receipts/components/NewReceipt"));
 
 interface RegisterData {
   readonly query: string;
@@ -339,6 +342,7 @@ export const paneContent = RegisterPageDefinition.fragment(
           props: { selection: data.selection, groups },
           onEmit: { Saved: () => RegisterPageMessage.CategorizedSelection() },
         }),
+      AddingReceipt: ({ source }) => NewReceipt(h, { key: `receipt:${opened}`, props: { source } }),
       WritingRule: ({ rule }) =>
         RuleEditor(h, {
           key: `rule:${opened}`,

@@ -17,10 +17,14 @@ import { plural } from "#components/plural";
 import { DateSpan } from "#components/selection";
 import { FilterBar, FilterChip } from "#components/table";
 import { onKey } from "#keys/keys";
+import { Pane } from "#pane/components/Pane";
+import { replaceWith, whileAsked } from "#navigation";
+import { AppRoute } from "#routes";
 import { FailureNote, isLoaded, Page, QueryBody } from "#shell/components/Page";
 import { Notify } from "#toasts/services/Notify";
 import { summaryTarget } from "../deletion.ts";
 import {
+  categoryName,
   customFrom,
   emptyTable,
   focusName,
@@ -36,17 +40,18 @@ import {
   storeGroup,
   storesOf,
   toggleCategory,
-  toggleCheck,
   toggleMonth,
   toggleStage,
   toggleStore,
   toggleUnfinished,
 } from "../list.ts";
 import type { ReceiptList } from "../list.ts";
+import { receiptPane, ReceiptRequestSchema } from "../request.ts";
+import { listFrom, receiptsAt } from "../search.ts";
 import { DeleteReceiptDialog } from "./DeleteReceipt.ts";
-import { NewReceiptDialog } from "./NewReceipt.ts";
+import { NewReceipt } from "./NewReceipt.ts";
 import { ReceiptInsights } from "./receipt-insights.ts";
-import { ReceiptsPageDefinition, ReceiptsPageMessage, receiptsDialog } from "./receipts-page.ts";
+import { ReceiptsPageDefinition, ReceiptsPageMessage } from "./receipts-page.ts";
 import { ReceiptRow, ReceiptsHeader } from "./receipts-table.ts";
 
 const rangeAt = ({ custom, months }: ReceiptList) => {
@@ -81,6 +86,11 @@ const Range = ReceiptsPageDefinition.fragment((h, list: ReceiptList) =>
 const Bar = ReceiptsPageDefinition.fragment(
   (h, list: ReceiptList, overview: ReceiptOverview, counts: { shown: number; total: number }) => {
     const { category, filters, focus, month, query, sort } = list;
+    const named = (id: string) =>
+      categoryName(
+        id,
+        AsyncResult.getOrElse(h.queries.categories, () => []),
+      );
     return FilterBar(h, {
       testId: "receipt-filters",
       search: "Search lines, notes, stores",
@@ -117,8 +127,8 @@ const Bar = ReceiptsPageDefinition.fragment(
         category === null
           ? null
           : FilterChip(h, {
-              label: category.name,
-              clearLabel: `Stop showing ${category.name}`,
+              label: named(category),
+              clearLabel: `Stop showing ${named(category)}`,
               onClear: ReceiptsPageMessage.ClearedCategory(),
             }),
         month === null
@@ -182,40 +192,74 @@ const Rows = ReceiptsPageDefinition.fragment((h, list: ReceiptList, overview: Re
   );
 });
 
+const OPENED = {
+  query: "",
+  sort: OPENING.sort,
+  limit: PAGE_SIZE,
+  steering: false,
+  byMonth: false,
+  deleting: null,
+};
+
+const handles = ReceiptsPageDefinition.update(($) => $.model);
+
+type Step = Parameters<typeof handles>[0];
+
+const openNew = ($: Step) => $.send(Pane, receiptPane.open(ReceiptRequestSchema.Creating()));
+
+const show = ($: Step, next: ReceiptList) => {
+  const { limit, query, sort } = next;
+  const route = receiptsAt(next);
+  const moves = AppRoute.print(route) !== AppRoute.print($.props.route);
+  const shown = $.evolve({ limit, query, sort, steering: moves });
+  return moves ? shown.run(replaceWith(route)) : shown;
+};
+
 export const ReceiptsPage = ReceiptsPageDefinition.make({
-  init: () => ({ list: OPENING, byMonth: false, dialog: null }),
-  subscriptions: () => [
+  init: () => OPENED,
+  onPropsChange: ({ route }, previous) =>
+    AppRoute.print(route) === AppRoute.print(previous.route)
+      ? undefined
+      : ReceiptsPageMessage.ChangedAddress(),
+  subscriptions: ({ props: { route } }) => [
+    ...whileAsked(route.search.new !== undefined, ReceiptsPageMessage.AskedNew()),
     HtmlSubscription.keySequences(onKey("addTransaction", ReceiptsPageMessage.RequestedNew())),
   ],
   update: ($, message) => {
-    const { list } = $.model;
-    const show = (next: ReceiptList) => $.evolve({ list: next });
+    const list = listFrom($.props.route.search, $.model);
     return ReceiptsPageMessage.match(message, {
-      RequestedNew: () => $.evolve({ dialog: receiptsDialog.Creating() }),
-      RequestedDelete: ({ receipt }) =>
-        $.evolve({ dialog: receiptsDialog.Deleting({ target: summaryTarget(receipt) }) }),
-      ClosedDialog: () => $.evolve({ dialog: null }),
-      UpdatedQuery: ({ query }) => show(narrowBy(list, { query })),
-      ChangedFilters: ({ filters }) => show(narrowBy(list, { filters })),
+      RequestedNew: () => openNew($),
+      AskedNew: () => {
+        const { new: _asked, ...search } = $.props.route.search;
+        return openNew($).run(replaceWith(AppRoute.Receipts({ search })));
+      },
+      ChangedAddress: () =>
+        $.model.steering
+          ? $.evolve({ steering: false })
+          : $.evolve({ query: "", limit: PAGE_SIZE }),
+      RequestedDelete: ({ receipt }) => $.evolve({ deleting: summaryTarget(receipt) }),
+      ClosedDelete: () => $.evolve({ deleting: null }),
+      UpdatedQuery: ({ query }) => show($, narrowBy(list, { query })),
+      ChangedFilters: ({ filters }) => show($, narrowBy(list, { filters })),
       PickedRange: ({ value }) =>
         show(
+          $,
           value === CUSTOM_RANGE
             ? customFrom(list, today())
             : inRange(list, value === ALL_TIME ? null : Number(value)),
         ),
-      ChangedDates: ({ from, to }) => show(inCustomRange(list, { from, to })),
-      ClickedSort: ({ key }) => show(sortBy(list, key)),
-      ClickedStage: ({ stage }) => show(toggleStage(list, stage)),
-      ClickedUnfinished: () => show(toggleUnfinished(list)),
-      ClickedCheck: ({ check }) => show(toggleCheck(list, check)),
-      ClickedStore: ({ store }) => show(toggleStore(list, store)),
-      ClickedCategory: ({ category }) => show(toggleCategory(list, category)),
-      ClickedMonth: ({ month }) => show(toggleMonth(list, month)),
-      ClearedFocus: () => show(narrowBy(list, { focus: null })),
-      ClearedCategory: () => show(narrowBy(list, { category: null })),
-      ClearedMonth: () => show(narrowBy(list, { month: null })),
-      ClickedAllTime: () => show(inRange(list, null)),
-      ClickedMore: () => show({ ...list, limit: list.limit + PAGE_SIZE }),
+      ChangedDates: ({ from, to }) => show($, inCustomRange(list, { from, to })),
+      ClickedSort: ({ key }) => show($, sortBy(list, key)),
+      ClickedStage: ({ stage }) => show($, toggleStage(list, stage)),
+      ClickedUnfinished: () => show($, toggleUnfinished(list)),
+      ClickedStore: ({ store }) => show($, toggleStore(list, store)),
+      ClickedCategory: ({ category }) => show($, toggleCategory(list, category)),
+      ClickedMonth: ({ month }) => show($, toggleMonth(list, month)),
+      ClearedFocus: () => show($, narrowBy(list, { focus: null })),
+      ClearedCategory: () => show($, narrowBy(list, { category: null })),
+      ClearedMonth: () => show($, narrowBy(list, { month: null })),
+      ClickedAllTime: () => show($, inRange(list, null)),
+      ClickedMore: () => show($, { ...list, limit: list.limit + PAGE_SIZE }),
       ToggledMonths: ({ byMonth }) => $.evolve({ byMonth }),
       ClickedAutoMatch: () =>
         $.run(
@@ -241,27 +285,11 @@ export const ReceiptsPage = ReceiptsPageDefinition.make({
         ),
     });
   },
-  view: (h, { byMonth, dialog, list }) => {
+  view: (h, model) => {
+    const { byMonth, deleting } = model;
     const { overview } = h.queries;
-    const Dialogs = () =>
-      dialog === null
-        ? null
-        : receiptsDialog.match(dialog, {
-            Creating: () =>
-              NewReceiptDialog(h, {
-                props: { source: null },
-                onEmit: { Closed: () => ReceiptsPageMessage.ClosedDialog() },
-              }),
-            Deleting: ({ target }) =>
-              DeleteReceiptDialog(h, {
-                props: { target },
-                onEmit: {
-                  Closed: () => ReceiptsPageMessage.ClosedDialog(),
-                  Deleted: () => ReceiptsPageMessage.ClosedDialog(),
-                },
-              }),
-          });
-
+    const list = listFrom(h.props.route.search, model);
+    const request = receiptPane.shown(h.reads.pane);
     return Page(h, {
       title: "Receipts",
       actions: Button(h, { variant: "ghost", disabled: !isLoaded(overview) })
@@ -276,7 +304,18 @@ export const ReceiptsPage = ReceiptsPageDefinition.make({
               Rows(h, list, value),
             ),
         ),
-        Dialogs(),
+        request === null
+          ? null
+          : NewReceipt(h, { key: `new:${h.reads.pane.opened}`, props: { source: null } }),
+        deleting === null
+          ? null
+          : DeleteReceiptDialog(h, {
+              props: { target: deleting },
+              onEmit: {
+                Closed: () => ReceiptsPageMessage.ClosedDelete(),
+                Deleted: () => ReceiptsPageMessage.ClosedDelete(),
+              },
+            }),
       ],
     });
   },

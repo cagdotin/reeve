@@ -1,20 +1,15 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, UiSchema } from "effect/ui";
-import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ItemCategory, ReceiptUnit } from "@reeve/contract/catalog";
 import type { ProductSuggestion } from "@reeve/contract/catalog";
-import { Button, Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
-import { cn } from "@reeve/ui/cn";
 import { Label } from "@reeve/ui/field";
-import { Icon } from "@reeve/ui/icon";
-import type { IconData } from "@reeve/ui/icon";
 import { Box, Plus, Sparkles, X } from "@reeve/ui/icons";
-import { cellClass, TextInput } from "@reeve/ui/input";
-import { ControlledPopover } from "@reeve/ui/popover";
-import { ScrollArea } from "@reeve/ui/scroll-area";
+import { onceLeft } from "@reeve/ui/leaving";
+import { Picker } from "@reeve/ui/picker";
+import type { PickerItem } from "@reeve/ui/picker";
 import { inBook, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { AssignProduct, CreateProduct, ListProducts, SuggestProducts } from "#api/operations";
@@ -24,6 +19,12 @@ const SUGGESTED = 6;
 
 const FOUND = 8;
 
+const CREATE = "create";
+
+const CLEAR = "clear";
+
+const NOT = "not:";
+
 const REASONS: Record<ProductSuggestion["reason"], string> = {
   alias: "alias",
   "store-alias": "store alias",
@@ -31,6 +32,8 @@ const REASONS: Record<ProductSuggestion["reason"], string> = {
   name: "name",
   "alias-text": "alias text",
 };
+
+const percent = (score: number) => `${Math.round(score * 100)}%`;
 
 const PickedLineSchema = Schema.Struct({
   id: Schema.String,
@@ -42,25 +45,29 @@ const PickedLineSchema = Schema.Struct({
   product: Schema.NullOr(Schema.String),
 });
 
-const ProductPickerMessage = UiSchema.TaggedEnum({
-  Opened: {},
-  Closed: {},
-  UpdatedSearch: { search: Schema.String },
+const RemembersSchema = Schema.Struct({ remember: Schema.Boolean, similar: Schema.Boolean });
+
+export const ProductPickerMessage = UiSchema.TaggedEnum({
+  Entered: {},
+  Left: {},
+  UpdatedText: { text: Schema.String },
+  PickedItem: { item: Schema.String },
   ToggledRemember: { remember: Schema.Boolean },
   ToggledSimilar: { similar: Schema.Boolean },
-  PickedProduct: { product: Schema.NullOr(Schema.String) },
-  ClickedCreate: { name: Schema.String },
-  ClickedReject: { product: Schema.String },
+  CreatedProduct: { product: Schema.String, remembers: RemembersSchema },
 });
 
 const ProductPickerDefinition = Html.component({
   name: "ProductPicker",
-  props: Schema.Struct({ line: PickedLineSchema, payeeId: Schema.NullOr(Schema.String) }),
+  props: Schema.Struct({
+    line: PickedLineSchema,
+    payeeId: Schema.NullOr(Schema.String),
+    class: Schema.optional(Schema.String),
+  }),
   model: Schema.Struct({
-    open: Schema.Boolean,
-    search: Schema.String,
-    remember: Schema.Boolean,
-    similar: Schema.Boolean,
+    entered: Schema.Boolean,
+    typed: Schema.NullOr(Schema.String),
+    ...RemembersSchema.fields,
   }),
   message: ProductPickerMessage,
   reads: { book: OpenBook },
@@ -68,7 +75,7 @@ const ProductPickerDefinition = Html.component({
     suggestions: {
       query: SuggestProducts,
       args: ({ model, props: { line, payeeId }, reads }) =>
-        model.open
+        model.entered
           ? inBook(reads.book, {
               text: line.text,
               limit: SUGGESTED,
@@ -79,200 +86,181 @@ const ProductPickerDefinition = Html.component({
     },
     found: {
       query: ListProducts,
-      args: ({ model, reads }) =>
-        model.open && model.search.trim() !== ""
-          ? inBook(reads.book, { query: model.search.trim(), limit: FOUND })
-          : undefined,
+      dropPrevious: true,
+      args: ({ model: { entered, typed }, reads }) => {
+        const query = typed?.trim() ?? "";
+        return entered && query !== "" ? inBook(reads.book, { query, limit: FOUND }) : undefined;
+      },
     },
   },
 });
 
-type Message = typeof ProductPickerMessage.Type;
+const creating = (name: string): readonly PickerItem[] =>
+  name === "" ? [] : [{ value: CREATE, label: `Create “${name}”`, icon: Plus }];
 
-const Option = (
-  h: Html.H<Message>,
-  icon: IconData,
-  onPick: Message,
-  children: View.Children<Message, never>,
-) =>
-  Pressable(
-    h,
-    "bare",
-    "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent",
-  )
-    .on("click", onPick)
-    .children(Icon(h, icon, "size-3.5 text-muted-foreground"), ...children);
+const suggestedItems = (
+  text: string,
+  suggestions: readonly ProductSuggestion[],
+): readonly PickerItem[] =>
+  suggestions.flatMap(({ product, productId, reason, score }, row) => {
+    const place = { group: `Suggestions for “${text}”`, row };
+    return [
+      {
+        ...place,
+        value: productId,
+        label: product,
+        icon: Sparkles,
+        hint: score === 1 ? REASONS[reason] : `${REASONS[reason]} · ${percent(score)}`,
+      },
+      {
+        ...place,
+        value: NOT + productId,
+        label: `Not ${product}`,
+        icon: X,
+        iconOnly: true,
+        stays: true,
+      },
+    ];
+  });
 
-const Suggestions = ProductPickerDefinition.fragment((h) => {
-  const { suggestions } = h.queries;
-  const each = AsyncResult.getOrElse(suggestions, () => []);
-  return h.div.class("contents").children(
-    h.p
-      .class("px-2 pt-1 pb-0.5 text-2xs font-medium text-muted-foreground")
-      .children(`Suggestions for “${h.props.line.text}”`),
-    each.map(({ product, productId, reason, score }) =>
-      h.div
-        .key(productId)
-        .class("group/item flex items-center")
-        .children(
-          Option(h, Sparkles, ProductPickerMessage.PickedProduct({ product: productId }), [
-            h.span.class("min-w-0 flex-1 truncate").children(product),
-            h.span
-              .class("text-2xs text-muted-foreground")
-              .children(`${REASONS[reason]} · ${Math.round(score * 100)}%`),
-          ]),
-          Button(h, { size: "icon", variant: "ghost" })
-            .attrs({
-              title: "Not this product: never suggest it for this text",
-              "aria-label": `Not ${product}`,
-            })
-            .on("click", ProductPickerMessage.ClickedReject({ product: productId }))
-            .children(Icon(h, X)),
-        ),
-    ),
-    AsyncResult.isSuccess(suggestions) && each.length === 0
-      ? h.p.class("px-2 py-1.5 text-xs text-muted-foreground").children("No suggestions.")
-      : null,
-  );
-});
-
-const Panel = ProductPickerDefinition.fragment(
-  (h, { remember, search, similar }: { remember: boolean; search: string; similar: boolean }) => {
-    const { line, payeeId } = h.props;
-    const typed = search.trim();
-    const found = AsyncResult.getOrElse(h.queries.found, () => ({ products: [], total: 0 }));
-    const name = typed === "" ? line.text.trim() : typed;
-    return h.div.class("grid w-full").children(
-      h.div.class("border-b p-2").children(
-        TextInput(h, {
-          type: "search",
-          autofocus: true,
-          label: "Search products",
-          placeholder: "Search products",
-          value: search,
-          onUpdate: (text) => ProductPickerMessage.UpdatedSearch({ search: text }),
+const Remembering = ProductPickerDefinition.fragment(
+  (h, { remember, similar }: typeof RemembersSchema.Type) =>
+    h.div.class("grid gap-1.5 border-t p-2.5").children(
+      Label(h, "text-xs font-normal sm:text-xs").children(
+        Checkbox(h, {
+          key: "remember",
+          checked: remember && h.props.payeeId !== null,
+          disabled: h.props.payeeId === null,
+          onToggle: (on) => ProductPickerMessage.ToggledRemember({ remember: on }),
         }),
+        "Remember for this store",
       ),
-      ScrollArea(h, { class: "h-auto max-h-64" }).children(
-        h.div
-          .class("grid p-1")
-          .children(
-            typed === ""
-              ? Suggestions(h)
-              : found.products.map((product) =>
-                  Option(h, Box, ProductPickerMessage.PickedProduct({ product: product.id }), [
-                    h.span.class("min-w-0 flex-1 truncate").children(product.name),
-                  ]).key(product.id),
-                ),
-            name === ""
-              ? null
-              : Option(h, Plus, ProductPickerMessage.ClickedCreate({ name }), [
-                  h.span.class("min-w-0 flex-1 truncate").children(`Create “${name}”`),
-                ]).key("create"),
-          ),
+      Label(h, "text-xs font-normal sm:text-xs").children(
+        Checkbox(h, {
+          key: "similar",
+          checked: similar,
+          onToggle: (on) => ProductPickerMessage.ToggledSimilar({ similar: on }),
+        }),
+        "Also set it on other lines like this",
       ),
-      h.div.class("grid gap-1.5 border-t p-2.5 text-xs").children(
-        Label(h, "text-xs font-normal sm:text-xs").children(
-          Checkbox(h, {
-            key: "remember",
-            checked: remember && payeeId !== null,
-            disabled: payeeId === null,
-            onToggle: (on) => ProductPickerMessage.ToggledRemember({ remember: on }),
-          }),
-          "Remember for this store",
-        ),
-        Label(h, "text-xs font-normal sm:text-xs").children(
-          Checkbox(h, {
-            key: "similar",
-            checked: similar,
-            onToggle: (on) => ProductPickerMessage.ToggledSimilar({ similar: on }),
-          }),
-          "Also set it on other lines like this",
-        ),
-        line.productId === null
-          ? null
-          : Button(h, { variant: "ghost", class: "justify-self-start" })
-              .on("click", ProductPickerMessage.PickedProduct({ product: null }))
-              .children(Icon(h, X), "Clear product"),
-      ),
-    );
-  },
+    ),
 );
 
-const CLOSED = { open: false, search: "", remember: true, similar: true };
+const UNTOUCHED = { entered: false, typed: null, remember: true, similar: true };
+
+const nameToCreate = (typed: string | null, text: string) =>
+  typed === null || typed.trim() === "" ? text.trim() : typed.trim();
 
 export const ProductPicker = ProductPickerDefinition.make({
-  init: () => CLOSED,
+  init: () => UNTOUCHED,
   update: ($, message) => {
     const { book } = $.reads;
     const { line, payeeId } = $.props;
+    const { remember, similar } = $.model;
+    const params = { book: book.id, line: line.id };
+    const assign = (product: string, remembers: typeof RemembersSchema.Type) =>
+      $.evolve({ typed: null }).run(
+        AssignProduct.make({
+          params,
+          payload: {
+            productId: product,
+            remember: remembers.remember && payeeId !== null,
+            applyToSimilar: remembers.similar,
+          },
+        }).pipe(Command.asNoop),
+      );
     return ProductPickerMessage.match(message, {
-      Opened: () => $.evolve({ open: true }),
-      Closed: () => $.set(CLOSED),
-      UpdatedSearch: ({ search }) => $.evolve({ search }),
-      ToggledRemember: ({ remember }) => $.evolve({ remember }),
-      ToggledSimilar: ({ similar }) => $.evolve({ similar }),
-      PickedProduct: ({ product }) =>
-        $.run(
-          AssignProduct.make({
-            params: { book: book.id, line: line.id },
-            payload:
-              product === null
-                ? { productId: null }
-                : {
-                    productId: product,
-                    remember: $.model.remember && payeeId !== null,
-                    applyToSimilar: $.model.similar,
-                  },
-          }).pipe(Command.map(whenDone(() => ProductPickerMessage.Closed()))),
-        ),
-      ClickedCreate: ({ name }) =>
-        $.run(
-          CreateProduct.make(
-            writeTo(book, {
-              name,
-              ...(line.unit !== null && { unit: line.unit }),
-              ...(line.itemCategoryId !== null && { itemCategoryId: line.itemCategoryId }),
-            }),
-          ).pipe(
-            Command.map(whenDone(({ id }) => ProductPickerMessage.PickedProduct({ product: id }))),
-          ),
-        ),
-      ClickedReject: ({ product }) =>
-        $.run(
-          AssignProduct.make({
-            params: { book: book.id, line: line.id },
-            payload: { notProductId: product },
-          }).pipe(Command.asNoop),
-        ),
+      Entered: () => $.evolve({ entered: true }),
+      Left: () => $.set(UNTOUCHED),
+      UpdatedText: ({ text }) => $.evolve({ typed: text }),
+      ToggledRemember: (toggled) => $.evolve({ remember: toggled.remember }),
+      ToggledSimilar: (toggled) => $.evolve({ similar: toggled.similar }),
+      CreatedProduct: ({ product, remembers }) => assign(product, remembers),
+      PickedItem: ({ item }) => {
+        if (item === CLEAR) {
+          return $.evolve({ typed: null }).run(
+            AssignProduct.make({ params, payload: { productId: null } }).pipe(Command.asNoop),
+          );
+        }
+        if (item === CREATE) {
+          return $.run(
+            CreateProduct.make(
+              writeTo(book, {
+                name: nameToCreate($.model.typed, line.text),
+                ...(line.unit !== null && { unit: line.unit }),
+                ...(line.itemCategoryId !== null && { itemCategoryId: line.itemCategoryId }),
+              }),
+            ).pipe(
+              Command.map(
+                whenDone(({ id }) =>
+                  ProductPickerMessage.CreatedProduct({
+                    product: id,
+                    remembers: { remember, similar },
+                  }),
+                ),
+              ),
+            ),
+          );
+        }
+        return item.startsWith(NOT)
+          ? $.run(
+              AssignProduct.make({
+                params,
+                payload: { notProductId: item.slice(NOT.length) },
+              }).pipe(Command.asNoop),
+            )
+          : assign(item, { remember, similar });
+      },
     });
   },
   view: (h, model) => {
-    const { product } = h.props.line;
-    return ControlledPopover(h, {
-      key: "product",
-      align: "start",
-      class: "w-80",
-      open: model.open,
-      onOpen: ProductPickerMessage.Opened(),
-      onClose: ProductPickerMessage.Closed(),
-      trigger: (trigger) =>
-        trigger({
-          element: Pressable(
-            h,
-            "bare",
-            cn(
-              cellClass("flex items-center gap-1.5 text-left text-xs"),
-              product === null && "text-muted-foreground",
+    const { line } = h.props;
+    const { found, suggestions } = h.queries;
+    const typed = model.typed?.trim() ?? "";
+    const { products } = AsyncResult.getOrElse(found, () => ({ products: [], total: 0 }));
+    const searched = AsyncResult.isSuccess(found);
+    const named = products.some(({ name }) => name.toLowerCase() === typed.toLowerCase());
+    const items =
+      typed === ""
+        ? [
+            ...suggestedItems(
+              line.text,
+              AsyncResult.getOrElse(suggestions, () => []),
             ),
-          )
-            .attr("aria-label", product === null ? "Assign a product" : `Product: ${product}`)
-            .children(
-              Icon(h, Box, "size-3.5 shrink-0 opacity-60"),
-              h.span.class("truncate").children(product ?? "Product…"),
-            ),
+            ...creating(line.text.trim()),
+            ...(line.productId === null ? [] : [{ value: CLEAR, label: "No product", icon: X }]),
+          ]
+        : [
+            ...products.map(({ id, name }) => ({ value: id, label: name, icon: Box })),
+            ...(searched && !named ? creating(typed) : []),
+          ];
+    return h.div
+      .class("min-w-0")
+      .on("focusin", ProductPickerMessage.Entered())
+      .on("focusout", ({ within }) =>
+        within ? undefined : onceLeft(ProductPickerMessage.Left())(),
+      )
+      .children(
+        Picker(h, {
+          key: "product",
+          props: {
+            label: "Product",
+            placeholder: "Product…",
+            cell: true,
+            icon: Box,
+            found: true,
+            class: h.props.class,
+            items,
+            value: model.typed ?? line.product ?? "",
+          },
+          onEmit: {
+            Updated: ({ item, value }) =>
+              item === null
+                ? ProductPickerMessage.UpdatedText({ text: value })
+                : ProductPickerMessage.PickedItem({ item }),
+          },
+          slots: { footer: Remembering(h, model) },
         }),
-      children: () => [Panel(h, model)],
-    });
+      );
   },
 });

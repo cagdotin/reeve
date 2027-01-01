@@ -1,13 +1,25 @@
-import { AccountScope } from "@reeve/contract/catalog";
+import { AccountScope, RECEIPT_CHECKS } from "@reeve/contract/catalog";
+import { RECEIPT_STAGES } from "@reeve/contract/receipts";
 import { Schema } from "effect";
 import { Route } from "effect/ui";
-import { IdsParam, JsonParam, MonthParam, TextParam } from "./search-params.ts";
+import {
+  DayParam,
+  IdsParam,
+  JsonParam,
+  MonthParam,
+  RangeParam,
+  TextParam,
+} from "./search-params.ts";
 
 export const SETTINGS_IDS = ["general", "books", "banks", "appearance", "agents"] as const;
 
 export type SettingsId = (typeof SETTINGS_IDS)[number];
 
-const PRODUCT_TABS = ["unassigned", "changes"] as const;
+export const PRODUCT_TABS = ["unassigned", "named", "changes"] as const;
+
+export const RECEIPT_STAGE_FILTERS = [...RECEIPT_STAGES, "unfinished"] as const;
+
+const Opening = Schema.optional(Schema.Literal("yes"));
 
 const explored = {
   explore: JsonParam(Schema.Record(Schema.String, Schema.Unknown)),
@@ -62,10 +74,30 @@ export const AppRoute = Route.union(
     ReportSummary: Route.make("/reports/summary", { search: report }),
     ReportTags: Route.make("/reports/tags"),
     ReportItems: Route.make("/reports/items"),
-    Receipts: Route.make("/receipts"),
+    Receipts: Route.make("/receipts", {
+      search: {
+        range: RangeParam,
+        from: DayParam,
+        to: DayParam,
+        month: MonthParam,
+        store: IdsParam,
+        status: IdsParam,
+        category: TextParam,
+        stage: Schema.optional(Schema.Literals(RECEIPT_STAGE_FILTERS)),
+        check: Schema.optional(Schema.Literals(RECEIPT_CHECKS)),
+        new: Opening,
+      },
+    }),
     Receipt: Route.make("/receipts/:receipt", { params: { receipt: Schema.String } }),
     Products: Route.make("/products", {
-      search: { tab: Schema.optional(Schema.Literals(PRODUCT_TABS)) },
+      search: {
+        tab: Schema.optional(Schema.Literals(PRODUCT_TABS)),
+        range: RangeParam,
+        category: IdsParam,
+        price: IdsParam,
+        status: IdsParam,
+        new: Opening,
+      },
     }),
     Product: Route.make("/products/:product", { params: { product: Schema.String } }),
     Docs: Route.make("/docs/*"),

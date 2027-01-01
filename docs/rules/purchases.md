@@ -15,13 +15,29 @@ the rest.
   CLI and the skill have them by themselves. The MCP instructions and the skill also say how to add a receipt.
   Pi's `POLICY` names each one ([pi rules](pi.md)).
 - The web app has Purchases in its navigation, with Receipts and Products as its tabs, item spending in the report
-  library, both lists in the palette, the receipt mark and menu on each register row, and "Apply receipts
-  automatically" in Settings.
+  library, both lists in the palette with "New receipt" and "New product", the receipt mark and menu on each
+  register row, and "Apply receipts automatically" in Settings.
 - `autoApplyReceipts` is off until a person turns it on for a book.
 
 Enforced by: `packages/cli/test/purchases-surfaces.test.ts`, `apps/pi/src/policy.test.ts`,
 `apps/web/src/shell/shell.test.ts`, `packages/e2e/test/findability.e2e.ts`,
 `packages/engine/test/receipts-auto-apply.test.ts` ("is off by default")
+
+## A receipt and a product are made in the pane
+
+- New receipt takes the store, the day, the total and the photos in one go. It opens from Receipts, the
+  palette, and "Attach receipt…" on a register row, which starts it from that transaction.
+- Creating makes the receipt first and then attaches the photos one by one. A refused photo undoes nothing: the
+  receipt and the other photos stay, and one message names each refused file with its reason. Attaching
+  several files on the receipt page does the same. A full-page receipt stays a page.
+- The filters of both lists are in the address (`receipts/search.ts`, `products/search.ts`), so a check or a
+  badge is a plain link. The typed search, the sort and the number of rows are not. A link clears the typed
+  search. The page's own filters keep it and replace the history entry.
+- `?new=yes` opens the pane once and is then dropped from the address.
+
+Enforced by: `apps/web/src/receipts/search.test.ts`, `apps/web/src/products/search.test.ts`,
+`apps/web/src/receipts/components/NewReceipt.story.test.ts`, `apps/web/src/receipts/photos.test.ts`,
+`packages/e2e/test/receipts.e2e.ts`
 
 ## One operation changes a whole receipt or product
 

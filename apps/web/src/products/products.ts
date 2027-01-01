@@ -5,6 +5,7 @@ import type { FacetValue } from "#components/facet-values";
 import type { Sort } from "#components/insights";
 import { byName, facetGroups, flags, passesFacets, sortRows } from "#components/rows";
 import type { Facet } from "#components/rows";
+import type { PRODUCT_TABS } from "#routes";
 
 export const ALL_PRODUCTS = 500;
 
@@ -24,15 +25,20 @@ export const PRODUCT_SORTS = [
 
 export type ProductSortKey = (typeof PRODUCT_SORTS)[number];
 
-export const PRODUCT_VIEWS = ["unassigned", "changes"] as const;
+export type ProductView = (typeof PRODUCT_TABS)[number] | null;
 
-export type ProductView = (typeof PRODUCT_VIEWS)[number] | null;
+export const listsLines = (view: ProductView) => view === "unassigned" || view === "named";
 
 export type ProductSort = Sort<ProductSortKey>;
 
-export const DEFAULT_SORT: ProductSort = { key: "spent", descending: true };
+const DEFAULT_SORT: ProductSort = { key: "spent", descending: true };
 
-export const CHANGE_SORT: ProductSort = { key: "change", descending: true };
+const CHANGE_SORT: ProductSort = { key: "change", descending: true };
+
+export const sortOf = (
+  { sort }: { readonly sort: ProductSort | null },
+  view: ProductView,
+): ProductSort => sort ?? (view === "changes" ? CHANGE_SORT : DEFAULT_SORT);
 
 export const DESCENDING_FIRST: ReadonlySet<ProductSortKey> = new Set([
   "price",
@@ -273,15 +279,13 @@ export const CATEGORY_FILTER = (id: string | null): FacetValue => ({
   category: [id ?? NO_CATEGORY],
 });
 
-type AttentionView = "unassigned" | "named";
-
 export interface ProductCheck {
   readonly id: string;
   readonly count: number;
   readonly open: string;
   readonly title?: string;
-  readonly view?: AttentionView;
-  readonly filters?: FacetValue;
+  readonly view: ProductView;
+  readonly filters: FacetValue;
 }
 
 export const attentionItems = (attention: ProductOverview["attention"]): ProductCheck[] => [
@@ -290,6 +294,7 @@ export const attentionItems = (attention: ProductOverview["attention"]): Product
     open: attention.unassigned === 1 ? "line without a product" : "lines without a product",
     count: attention.unassigned,
     view: "unassigned",
+    filters: {},
   },
   {
     id: "named",
@@ -299,6 +304,7 @@ export const attentionItems = (attention: ProductOverview["attention"]): Product
       "The line's text is exactly a product's name or alias for its store: one click assigns it.",
     count: attention.named,
     view: "named",
+    filters: {},
   },
   {
     id: "uncategorized",
@@ -308,6 +314,7 @@ export const attentionItems = (attention: ProductOverview["attention"]): Product
         : "bought with no item category",
     title: "Their spending lands in “No item category”.",
     count: attention.uncategorized,
+    view: null,
     filters: { status: ["uncategorized"] },
   },
   {
@@ -316,6 +323,7 @@ export const attentionItems = (attention: ProductOverview["attention"]): Product
     title:
       "Products with the same name, or an alias that names both. An alias naming two products fills in neither.",
     count: attention.duplicates,
+    view: null,
     filters: { status: ["duplicate"] },
   },
   {
@@ -327,6 +335,7 @@ export const attentionItems = (attention: ProductOverview["attention"]): Product
     title:
       "A line counted in pieces needs the product's size, and a line in another kind of unit cannot be compared.",
     count: attention.unmeasured,
+    view: null,
     filters: { price: ["unmeasured"] },
   },
 ];

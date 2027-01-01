@@ -17,7 +17,6 @@ import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
 import { ReceiptSourceSchema } from "../source.ts";
-import { NewReceiptDialog } from "./NewReceipt.ts";
 import { StatusBadges } from "./status-badges.ts";
 
 const CANDIDATES = 50;
@@ -29,15 +28,12 @@ const AttachReceiptMessage = UiSchema.TaggedEnum({
   FailedLink: {},
 });
 
-export const AttachReceiptEvents = UiSchema.TaggedEnum({ Closed: {} });
+export const AttachReceiptEvents = UiSchema.TaggedEnum({ Closed: {}, RequestedNew: {} });
 
 export const AttachReceipt = Html.component({
   name: "AttachReceiptDialog",
   props: Schema.Struct({ source: ReceiptSourceSchema }),
-  model: Schema.Struct({
-    creating: Schema.Boolean,
-    linking: Schema.NullOr(Schema.String),
-  }),
+  model: Schema.Struct({ linking: Schema.NullOr(Schema.String) }),
   message: AttachReceiptMessage,
   events: AttachReceiptEvents,
   reads: { book: OpenBook },
@@ -54,7 +50,7 @@ export const AttachReceipt = Html.component({
     },
   },
 }).make({
-  init: () => ({ creating: false, linking: null }),
+  init: () => ({ linking: null }),
   update: {
     ClickedLink: ($, { receipt }) =>
       $.evolve({ linking: receipt }).run(
@@ -70,7 +66,7 @@ export const AttachReceipt = Html.component({
           ),
         ),
       ),
-    ClickedNew: ($) => $.evolve({ creating: true }),
+    ClickedNew: ($) => $.emit(AttachReceiptEvents.RequestedNew()),
     Closed: ($) => $.emit(AttachReceiptEvents.Closed()),
     FailedLink: ($) => $.evolve({ linking: null }),
   },
@@ -79,12 +75,6 @@ export const AttachReceipt = Html.component({
     const { book } = h.reads;
     const paid = -source.amount;
     const { receipts } = h.queries;
-    if (model.creating) {
-      return NewReceiptDialog(h, {
-        props: { source },
-        onEmit: { Closed: () => AttachReceiptMessage.Closed() },
-      });
-    }
     const off = ({ status, total }: (typeof near)[number]) =>
       Math.abs(total - status.paidAmount - paid);
     const near = AsyncResult.getOrElse(receipts, () => ({ receipts: [], total: 0 })).receipts;

@@ -14,12 +14,13 @@ import { writeAt } from "#api/book-data";
 import { UpdateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, moneyOf, parseMoney } from "#books/format";
+import { CategorySelect } from "#categories/components/CategorySelect";
 import { CellInput } from "#components/CellInput";
 import { ProductPicker } from "#products/components/ProductPicker";
 import { LiveLineSchema, mismatchOf, typedLine } from "../live-line.ts";
 import type { LiveLine } from "../live-line.ts";
 import { formatPrice, parsePrice, parseQuantity, textOrNull } from "../measures.ts";
-import { BudgetCategorySelect, ItemCategorySelect, UnitSelect } from "./line-selects.ts";
+import { ItemCategorySelect, UnitSelect } from "./line-selects.ts";
 
 const FigureSchema = Schema.Literals(["quantity", "unitPrice", "lineTotal"]);
 
@@ -249,9 +250,9 @@ export const LineRow = LineRowDefinition.make({
             mismatch === null
               ? null
               : h.span
-                  .class("pointer-events-none absolute end-1.5 top-1.5")
+                  .class("pointer-events-none absolute end-1.5 inset-y-0 flex items-center")
                   .attrs({ role: "img", title: differs, "aria-label": differs })
-                  .children(Icon(h, TriangleAlert, "size-4 text-warning")),
+                  .children(Icon(h, TriangleAlert, "size-3.5 text-warning")),
           ),
         ),
         h.div
@@ -267,11 +268,16 @@ export const LineRow = LineRowDefinition.make({
               effective: line.effectiveItemCategoryId,
               onPick: (category) => LineRowMessage.PickedItemCategory({ category }),
             }),
-            BudgetCategorySelect(h, {
+            CategorySelect(h, {
               key: "budget-category",
+              label: "Budget category",
+              placeholder: "Budget category…",
               groups,
               value: line.budgetCategoryId,
-              effective: line.effectiveBudgetCategory,
+              inherited: {
+                name: line.effectiveBudgetCategory,
+                from: "From the item category",
+              },
               onPick: (category) => LineRowMessage.PickedBudgetCategory({ category }),
             }),
           ),

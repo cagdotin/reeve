@@ -1,21 +1,22 @@
 import { Receipt } from "@reeve/contract/catalog";
 import type { ReceiptPhoto } from "@reeve/contract/catalog";
 import { Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
-import { Html, HtmlCommand } from "effect/ui/html";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
+import { FileDrop } from "@reeve/ui/file-drop";
 import { Icon } from "@reeve/ui/icon";
 import { FileText, ImagePlus, Trash2 } from "@reeve/ui/icons";
 import { surfaceClass } from "@reeve/ui/surface";
 import { DeletePhoto } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { isShownImage, photoUrl } from "../measures.ts";
+import { PHOTO_TYPES } from "../photos.ts";
 import { AttachPhotos } from "../services/AttachPhotos.ts";
 import { PhotoZoom } from "./PhotoZoom.ts";
 
 const PhotosMessage = UiSchema.TaggedEnum({
-  ClickedAdd: {},
   PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
   ClickedThumbnail: { index: Schema.Finite },
   ClickedPhoto: {},
@@ -30,27 +31,6 @@ const PhotosDefinition = Html.component({
   message: PhotosMessage,
   reads: { book: OpenBook },
 });
-
-const PhotoFile = Html.ref("PhotoFile", "input");
-
-const AddPhoto = PhotosDefinition.fragment((h) =>
-  h.div.class("contents").children(
-    Button(h, { variant: "ghost", loading: h.isRunning(AttachPhotos) })
-      .on("click", PhotosMessage.ClickedAdd())
-      .children(Icon(h, ImagePlus), "Add photo"),
-    h.input
-      .ref(PhotoFile)
-      .class("hidden")
-      .attrs({
-        type: "file",
-        accept: "image/*,application/pdf",
-        multiple: "",
-        "aria-label": "Photo file",
-      })
-      .value("")
-      .on("change", ({ files }) => PhotosMessage.PickedFiles({ files })),
-  ),
-);
 
 const Shown = PhotosDefinition.fragment((h, photo: ReceiptPhoto) => {
   const url = photoUrl(h.reads.book.id, photo.id);
@@ -110,17 +90,14 @@ const Thumbnail = PhotosDefinition.fragment(
 export const Photos = PhotosDefinition.make({
   init: () => ({ shown: 0, zoomed: false }),
   update: {
-    ClickedAdd: ($) => $.run(HtmlCommand.showPicker(PhotoFile, () => Component.noop)),
     PickedFiles: ($, { files }) =>
-      files.length === 0
-        ? $.model
-        : $.run(
-            AttachPhotos.make({
-              book: $.reads.book.id,
-              receipt: $.props.receipt.id,
-              files,
-            }).pipe(Command.asNoop),
-          ),
+      $.run(
+        AttachPhotos.make({
+          book: $.reads.book.id,
+          receipt: $.props.receipt.id,
+          files,
+        }).pipe(Command.asNoop),
+      ),
     ClickedThumbnail: ($, { index }) => $.evolve({ shown: index }),
     ClickedPhoto: ($) => $.evolve({ zoomed: true }),
     ClosedZoom: ($) => $.evolve({ zoomed: false }),
@@ -131,39 +108,63 @@ export const Photos = PhotosDefinition.make({
     const { photos } = h.props.receipt;
     const index = Math.min(model.shown, photos.length - 1);
     const photo = photos[index];
+    const dropping = {
+      key: "photos",
+      accept: PHOTO_TYPES,
+      variant: "ghost" as const,
+      loading: h.isRunning(AttachPhotos),
+      onFiles: (files: readonly File[]) => PhotosMessage.PickedFiles({ files }),
+    };
+    const words = [Icon(h, ImagePlus), "Add photos"];
     if (photo === undefined) {
-      return h.div
-        .class("flex items-center gap-2 border-t pt-2 text-xs text-muted-foreground")
-        .children(h.span.class("flex-1").children("No photo of this receipt."), AddPhoto(h));
+      return FileDrop(h, {
+        ...dropping,
+        class: surfaceClass(
+          "placeholder",
+          "flex items-center gap-2 p-3 text-sm text-muted-foreground",
+        ),
+        children: (choose) => [
+          h.span.class("flex-1").children("No photo yet. Drop one here."),
+          choose.children(...words),
+        ],
+      });
     }
 
     return h.section
-      .class(surfaceClass("card", "grid gap-2 p-3"))
+      .class("min-w-0")
       .attr("aria-label", "Photo")
       .children(
-        h.div
-          .class("flex items-center gap-2")
-          .children(
-            h.span
-              .class("flex-1 text-sm font-medium")
-              .children(photos.length === 1 ? "Photo" : `${photos.length} photos`),
-            AddPhoto(h),
-          ),
-        Shown(h, photo),
-        photos.length === 1
-          ? null
-          : h.div
-              .class("flex flex-wrap gap-1.5")
+        FileDrop(h, {
+          ...dropping,
+          class: surfaceClass("card", "grid gap-2 p-3"),
+          children: (choose) => [
+            h.div
+              .class("flex items-center gap-2")
               .children(
-                photos.map((each, at) => Thumbnail(h, each, { index: at, shown: at === index })),
+                h.span
+                  .class("flex-1 text-sm font-medium")
+                  .children(photos.length === 1 ? "Photo" : `${photos.length} photos`),
+                choose.children(...words),
               ),
-        model.zoomed
-          ? PhotoZoom(h, {
-              key: photo.id,
-              props: { name: photo.fileName, url: photoUrl(h.reads.book.id, photo.id) },
-              onEmit: { Closed: () => PhotosMessage.ClosedZoom() },
-            })
-          : null,
+            Shown(h, photo),
+            photos.length === 1
+              ? null
+              : h.div
+                  .class("flex flex-wrap gap-1.5")
+                  .children(
+                    photos.map((each, at) =>
+                      Thumbnail(h, each, { index: at, shown: at === index }),
+                    ),
+                  ),
+            model.zoomed
+              ? PhotoZoom(h, {
+                  key: photo.id,
+                  props: { name: photo.fileName, url: photoUrl(h.reads.book.id, photo.id) },
+                  onEmit: { Closed: () => PhotosMessage.ClosedZoom() },
+                })
+              : null,
+          ],
+        }),
       );
   },
 });

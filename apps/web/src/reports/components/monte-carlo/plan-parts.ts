@@ -111,7 +111,7 @@ export const MoneyInput = <M>(
 ) =>
   AmountInput(h, {
     key,
-    props: { ...props, class: "h-8 w-32 border-input bg-background" },
+    props: { ...props, class: "h-8 sm:h-8 w-32 border-input bg-background" },
     onEmit: { Committed: ({ amount }) => onCommit(Math.max(0, amount)) },
   });
 

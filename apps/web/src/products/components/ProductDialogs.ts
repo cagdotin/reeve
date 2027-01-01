@@ -5,7 +5,6 @@ import { CategorizeProductsDialog } from "./CategorizeProducts.ts";
 import { DeleteProductsDialog } from "./DeleteProducts.ts";
 import { ItemCategoriesDialog } from "./ItemCategories.ts";
 import { MergeProductsDialog } from "./MergeProducts.ts";
-import { NewProductDialog } from "./NewProduct.ts";
 
 interface ProductDialogsOptions<M> {
   readonly onClose: M;
@@ -21,7 +20,6 @@ export const ProductDialogs = <M>(
   const closes = { Closed: () => onClose };
   return h.div.class("contents").children(
     ProductRequestSchema.match(request, {
-      Creating: () => NewProductDialog(h, { onEmit: closes }),
       ManagingCategories: () => ItemCategoriesDialog(h, { onEmit: closes }),
       Merging: ({ products }) => MergeProductsDialog(h, { props: { products }, onEmit: closes }),
       Deleting: ({ products }) =>

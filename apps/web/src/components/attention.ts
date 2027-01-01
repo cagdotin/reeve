@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, ButtonLink } from "@reeve/ui/button";
 import { PageAlert } from "#shell/components/PageAlert";
 
 export interface AttentionCheck {
@@ -9,19 +9,24 @@ export interface AttentionCheck {
   readonly title?: string;
 }
 
-interface AttentionOptions<M, Item> {
+type Choosing<M, Item> =
+  | { readonly onChoose: (item: Item) => M }
+  | { readonly hrefOf: (item: Item) => string };
+
+type AttentionOptions<M, Item> = Choosing<M, Item> & {
   readonly items: readonly Item[];
   readonly isActive: (item: Item) => boolean;
-  readonly onChoose: (item: Item) => M;
-}
+};
 
 export const AttentionAlerts = <M, Item extends AttentionCheck>(
   h: Html.H<M>,
-  { isActive, items, onChoose }: AttentionOptions<M, Item>,
+  options: AttentionOptions<M, Item>,
 ) =>
-  items.flatMap((item) => {
+  options.items.flatMap((item) => {
     const name = `${item.count} ${item.open}`;
-    const active = isActive(item);
+    const active = options.isActive(item);
+    const words = active ? "Show all" : "Show";
+    const named = { "aria-label": name, title: item.title };
     return item.count === 0
       ? []
       : [
@@ -29,14 +34,15 @@ export const AttentionAlerts = <M, Item extends AttentionCheck>(
             key: `check-${item.id}`,
             variant: "warning",
             title: name,
-            action: Button(h, { variant: "ghost" })
-              .attrs({
-                "aria-pressed": active ? "true" : "false",
-                "aria-label": name,
-                title: item.title,
-              })
-              .on("click", onChoose(item))
-              .children(active ? "Show all" : "Show"),
+            action:
+              "hrefOf" in options
+                ? ButtonLink(h, options.hrefOf(item), { variant: "ghost" })
+                    .attrs({ ...named, "aria-current": active ? "true" : undefined })
+                    .children(words)
+                : Button(h, { variant: "ghost" })
+                    .attrs({ ...named, "aria-pressed": active ? "true" : "false" })
+                    .on("click", options.onChoose(item))
+                    .children(words),
           }),
         ];
   });

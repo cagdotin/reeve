@@ -48,6 +48,7 @@ export const RegisterPageMessage = UiSchema.TaggedEnum({
   ClosedFirstAccount: {},
   ClickedAttach: { source: ReceiptSourceSchema },
   ClosedAttach: {},
+  RequestedReceipt: { source: ReceiptSourceSchema },
 });
 
 export const RegisterPageModel = Schema.Struct({

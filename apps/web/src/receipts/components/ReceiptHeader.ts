@@ -31,8 +31,11 @@ const Labelled = <M, R>(
   className?: string,
 ) =>
   h.div
-    .class(cn("grid min-w-0 gap-1", className))
+    .class(cn("grid min-w-0 content-start gap-1", className))
     .children(h.span.class("text-xs text-muted-foreground").children(label), control);
+
+const isRenamed = ({ payee, printedStore }: Receipt) =>
+  payee !== null && printedStore !== null && printedStore !== payee;
 
 export const ReceiptHeader = Html.component({
   name: "ReceiptHeader",
@@ -91,6 +94,7 @@ export const ReceiptHeader = Html.component({
           h,
           "Store",
           h.div
+            .class("grid gap-1")
             .on("focusout", ({ within }) => (within ? undefined : ReceiptHeaderMessage.LeftStore()))
             .children(
               StorePicker(h, {
@@ -100,6 +104,11 @@ export const ReceiptHeader = Html.component({
                     ReceiptHeaderMessage.UpdatedStore({ store: text, payeeId }),
                 },
               }),
+              isRenamed(receipt)
+                ? h.span
+                    .class("truncate text-xs text-muted-foreground")
+                    .children(`Printed as ${receipt.printedStore ?? ""}`)
+                : null,
             ),
           "col-span-2 @2xl:col-span-1",
         ),
@@ -128,7 +137,7 @@ export const ReceiptHeader = Html.component({
           h,
           "Total paid",
           AmountInput(h, {
-            props: { label: "Total paid", class: "h-8 border-input", value: receipt.total },
+            props: { label: "Total paid", class: "border-input sm:h-8", value: receipt.total },
             onEmit: {
               Committed: ({ amount }) => ReceiptHeaderMessage.CommittedTotal({ total: amount }),
             },
@@ -142,7 +151,7 @@ export const ReceiptHeader = Html.component({
               props: {
                 label: "Notes",
                 placeholder: "Notes",
-                class: "border-input",
+                class: "border-input sm:h-8",
                 value: receipt.notes ?? "",
               },
               onEmit: {

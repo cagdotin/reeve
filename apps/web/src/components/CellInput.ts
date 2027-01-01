@@ -73,7 +73,7 @@ export const CellInput = Html.component({
     return h.input
       .ref(Cell)
       .class(cn(cellClass(), figure === true && "text-right tabular-nums", className))
-      .attrs({ "aria-label": label, placeholder })
+      .attrs({ "aria-label": label, "data-slot": "cell", placeholder })
       .value(model?.draft ?? value)
       .on("focus", CellInputMessage.FocusedCell())
       .on("input", (input) => CellInputMessage.UpdatedDraft({ text: input.value }))

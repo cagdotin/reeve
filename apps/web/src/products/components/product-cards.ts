@@ -153,8 +153,8 @@ const Details = ProductPageDefinition.fragment(
     return InsightCard(h, {
       title: "Details",
       aside: Button(h, { variant: "ghost" })
-        .on("click", ProductPageMessage.OpenedDialog({ dialog: "editing" }))
-        .children(Icon(h, Pencil), "Edit…"),
+        .on("click", ProductPageMessage.ClickedEdit({ product }))
+        .children(Icon(h, Pencil), "Edit"),
       children: [
         h.dl.class("grid").children(
           Fact(h, "Item category", [

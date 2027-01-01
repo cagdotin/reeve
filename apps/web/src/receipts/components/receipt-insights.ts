@@ -17,14 +17,16 @@ import { InsightCard, InsightEmpty, InsightGrid, InsightPanel } from "#component
 import { monthInRange } from "#components/insights";
 import { plural } from "#components/plural";
 import { StatAllClear, StatButton, StatStrip, StatTile } from "#components/stat-strip";
+import { AppRoute } from "#routes";
 import {
-  isSameCategory,
+  categoryKey,
   monthLabel,
   sameFocus,
   shortMonth,
   spanOf,
   stageIs,
   storesOf,
+  toggleCheck,
 } from "../list.ts";
 import type { ReceiptList } from "../list.ts";
 import {
@@ -36,6 +38,7 @@ import {
 } from "../overview.ts";
 import { pipelineFlow, STEPS } from "../progress.ts";
 import type { FlowStage } from "../progress.ts";
+import { receiptsAt } from "../search.ts";
 import { ReceiptsPageDefinition, ReceiptsPageMessage } from "./receipts-page.ts";
 
 interface Insights {
@@ -317,8 +320,8 @@ const InRange = ReceiptsPageDefinition.fragment((h, { list, overview }: Insights
           previous: Math.max(0, previous),
           shown: money(book, spent),
           tooltip: `${plural(lines, "line")}, ${money(book, previous)} the period before. Tax and discounts are shared out over the lines.`,
-          active: isSameCategory(list.category, { id, name }),
-          onPick: ReceiptsPageMessage.ClickedCategory({ category: { id, name } }),
+          active: list.category === categoryKey(id),
+          onPick: ReceiptsPageMessage.ClickedCategory({ category: id }),
         })),
       );
 });
@@ -360,7 +363,7 @@ export const ReceiptInsights = ReceiptsPageDefinition.fragment((h, insights: Ins
     AttentionAlerts(h, {
       items,
       isActive: ({ check }) => sameFocus(list.focus, { kind: "check", check }),
-      onChoose: ({ check }) => ReceiptsPageMessage.ClickedCheck({ check }),
+      hrefOf: ({ check }) => AppRoute.print(receiptsAt(toggleCheck(list, check))),
     }),
     InsightGrid(h, 2).children(TopStores(h, insights), WhereItWent(h, insights)),
   );

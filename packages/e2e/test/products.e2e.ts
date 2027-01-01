@@ -1,4 +1,5 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
+import type { Page } from "playwright-core";
 import type { Input } from "@reeve/contract/operations";
 import { addDays, today } from "@reeve/contract/rules";
 import {
@@ -9,6 +10,8 @@ import {
   test,
 } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
+
+const panelOf = (page: Page) => page.getByRole("region", { name: "Panel", exact: true });
 
 type ReceiptLines = NonNullable<Input<"create_receipt">["lines"]>;
 
@@ -88,7 +91,7 @@ test("the page says what got dearer, what it costs and what is open, each a way 
   await expectHidden(row("Rice"));
   await categories.getByRole("button", { name: /^No item category/u }).click();
   const attention = page.getByRole("status");
-  await attention.getByRole("button", { name: /likely duplicates/u }).click();
+  await attention.getByRole("link", { name: /likely duplicates/u }).click();
   await expectVisible(row("bare-thing"));
   await expectHidden(row("Milk"));
   await row("Bare thing").click();
@@ -154,9 +157,8 @@ test("assigning a line takes a click, and lines printed alike go with it", async
     const unassignedLines = await run("list_unassigned_lines", {});
     return unassignedLines.total;
   }, 3);
-  await page.getByRole("button", { name: "Assign a product" }).first().click();
-  await page.getByRole("searchbox", { name: "Search products" }).fill("Deposit");
-  await page.getByRole("button", { name: "Create “Deposit”" }).click();
+  await page.getByRole("combobox", { name: "Product" }).first().fill("Deposit");
+  await page.getByText("Create “Deposit”").click();
   await expectEventually(async () => {
     const products2 = await run("list_products", { query: "Deposit" });
     return products2.products.length;
@@ -191,11 +193,10 @@ test("a product's page says where to buy, and its fields, aliases and kinds are 
   await page.goto(`${app.url}/products/${milk.id}`);
   const details = page.getByRole("region", { name: "Details" });
   await expectVisible(details.getByText("Dairy"));
-  await details.getByRole("button", { name: "Edit…" }).click();
-  const form = page.getByRole("dialog");
+  await details.getByRole("button", { name: "Edit" }).click();
+  const form = panelOf(page);
   await form.getByRole("textbox", { name: "Notes" }).fill("Fresh only");
-  await form.getByRole("textbox", { name: "Notes" }).press("Enter");
-  await form.getByRole("button", { name: "Done" }).click();
+  await form.getByRole("button", { name: "Save" }).click();
   await expectVisible(details.getByText("Fresh only"));
   await expectEventually(async () => {
     const product = await run("get_product", { id: milk.id });
@@ -285,7 +286,7 @@ test("new products, archiving, and the item category tree", async ({ app }) => {
   await page.keyboard.press("Escape");
   await expectHidden(tree);
   await page.getByRole("button", { name: "New product" }).click();
-  const form = page.getByRole("dialog");
+  const form = panelOf(page);
   await form.getByRole("textbox", { name: "Name" }).fill("Saffron");
   await form.getByRole("button", { name: "Create product" }).click();
   await page.waitForURL(/\/products\/[^/?]+$/u);

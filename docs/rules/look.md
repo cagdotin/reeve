@@ -71,6 +71,7 @@ Categories.
 
 - A box is `surfaceClass(look)`: `card`, `inset`, `placeholder` or `control`. A card has no
   shadow; what floats over the page has one. A field in a table is `cellClass` or `cellSelectClass`.
+  On a computer a control is 32px tall, or 24px in a table row (`packages/e2e/test/page-checks.ts`).
 - A button is `Button`. Anything else a person presses is `Pressable(h, look)`: `row`, `name`, `icon`,
   or `bare` for no look of its own.
 - A list row is a straight hairline, `border-b last:border-b-0`, with no corners. The rows of a

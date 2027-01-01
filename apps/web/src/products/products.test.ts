@@ -5,7 +5,6 @@ import {
   attentionItems,
   boughtEarlier,
   categorySubtree,
-  DEFAULT_SORT,
   matchesSearch,
   passesFilters,
   productFilterGroups,
@@ -13,6 +12,7 @@ import {
   sortProducts,
   topCategories,
   topProducts,
+  sortOf,
 } from "./products.ts";
 
 const product = (name: string, fields: Partial<ProductActivity> = {}): ProductActivity => ({
@@ -74,7 +74,7 @@ const table = (
     query: "",
     filters: {},
     categories: [],
-    sort: DEFAULT_SORT,
+    sort: sortOf({ sort: null }, null),
     open: new Set(),
     ranged: true,
     ...options,

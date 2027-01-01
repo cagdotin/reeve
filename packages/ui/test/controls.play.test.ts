@@ -8,7 +8,7 @@ import { Button } from "#button";
 import { ChoicesCombobox } from "#choices-combobox";
 import { Dialog } from "#dialog";
 import { Menu } from "#menu";
-import { ChoicePicker } from "#picker";
+import { ChoicePicker, Picker } from "#picker";
 import { ChoiceSelect } from "#select";
 
 const FOOD = [
@@ -43,6 +43,30 @@ const Bench = Html.component({
       ChoicePicker(h, {
         props: { items: FOOD, value: "f1", label: "Category" },
         onEmit: { Picked: ({ value }) => heard(`picker ${value}`) },
+      }),
+      ChoicePicker(h, {
+        key: "cell",
+        props: {
+          items: FOOD,
+          value: "f1",
+          label: "Line category",
+          cell: true,
+          none: "From the item category",
+        },
+        onEmit: { Picked: ({ value }) => heard(`cell ${value}`) },
+      }),
+      Picker(h, {
+        key: "rows",
+        props: {
+          label: "Product",
+          value: "",
+          found: true,
+          items: [
+            { value: "p1", label: "Milk", row: 0 },
+            { value: "not:p1", label: "Not Milk", row: 0, iconOnly: true, stays: true },
+          ],
+        },
+        onEmit: { Updated: ({ item }) => heard(`row ${item}`) },
       }),
       ChoicesCombobox(h, {
         props: { items: FOOD, value: ["f1", "f2"], label: "Categories" },
@@ -122,6 +146,43 @@ layer(TestHost.layer(), { buildPerTest: true })("the styled kit", (it) => {
       yield* play.expect(log).toHaveText("picker f2");
       yield* play.type(field, "");
       yield* play.expect(log).toHaveText("picker f2 | picker null");
+    }),
+  );
+
+  it.effect("a cell changes nothing while typing, only once it is left on an exact name", () =>
+    Effect.gen(function* cell() {
+      const play = yield* bench;
+      const field = role("combobox", { name: "Line category" });
+      yield* play.click(field);
+      yield* play.type(field, "bills");
+      yield* play.expect(log).toHaveText("");
+      yield* play.blur(field);
+      yield* play.expect(log).toHaveText("cell f2");
+      yield* play.focus(field);
+      yield* play.type(field, "bil");
+      yield* play.blur(field);
+      yield* play.expect(log).toHaveText("cell f2");
+    }),
+  );
+
+  it.effect("a cell offers a way back to nothing of its own", () =>
+    Effect.gen(function* none() {
+      const play = yield* bench;
+      yield* play.click(role("combobox", { name: "Line category" }));
+      yield* play.click(role("option", { name: "From the item category" }));
+      yield* play.expect(log).toHaveText("cell null");
+    }),
+  );
+
+  it.effect("a row holds a second choice, which leaves the list open", () =>
+    Effect.gen(function* rows() {
+      const play = yield* bench;
+      yield* play.click(role("combobox", { name: "Product" }));
+      yield* play.click(role("gridcell", { name: "Not Milk" }));
+      yield* play.expect(log).toHaveText("row not:p1");
+      yield* play.click(role("gridcell", { name: "Milk" }));
+      yield* play.expect(log).toHaveText("row not:p1 | row p1");
+      yield* play.expect(role("gridcell", { name: "Milk" })).toBeAbsent();
     }),
   );
 

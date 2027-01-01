@@ -1,6 +1,7 @@
-import { ReceiptUnit } from "@reeve/contract/catalog";
+import { Product, ReceiptUnit } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
+import { definePane } from "#pane/components/Pane";
 
 const ProductRefSchema = Schema.Struct({
   id: Schema.String,
@@ -15,7 +16,6 @@ type ProductRef = typeof ProductRefSchema.Type;
 export const refOf = ({ id, name, unit }: ProductRef): ProductRef => ({ id, name, unit });
 
 export const ProductRequestSchema = UiSchema.TaggedEnum({
-  Creating: {},
   ManagingCategories: {},
   Merging: { products: ProductRefsSchema },
   Deleting: { products: ProductRefsSchema },
@@ -23,6 +23,13 @@ export const ProductRequestSchema = UiSchema.TaggedEnum({
 });
 
 export type ProductRequest = typeof ProductRequestSchema.Type;
+
+export const ProductEditSchema = UiSchema.TaggedEnum({
+  Creating: {},
+  Editing: { product: Product },
+});
+
+export const productPane = definePane(ProductEditSchema);
 
 export const countOf = (products: readonly ProductRef[]) => {
   const [first] = products;

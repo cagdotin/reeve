@@ -7,28 +7,31 @@ import { Archive, ArchiveRestore, ChartColumn, FolderTree, Merge, Plus } from "@
 import { writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { UpdateProducts } from "#api/operations";
-import { facetCount, sameFilters } from "#components/facet-values";
+import { facetCount } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { nextSort, toggled } from "#components/insights";
 import { RangeChoice } from "#components/RangeChoice";
 import { DeleteSelected, SelectedCount } from "#components/selection";
 import { FilterBar, FilterChip, TableEmpty } from "#components/table";
-import { replaceWith } from "#navigation";
+import { replaceWith, whileAsked } from "#navigation";
+import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import {
   archiveTargets,
   boughtEarlier,
-  CHANGE_SORT,
-  DEFAULT_MONTHS,
-  DEFAULT_SORT,
   DESCENDING_FIRST,
+  listsLines,
   productFilterGroups,
   productTable,
+  sortOf,
 } from "../products.ts";
-import type { ProductTable, ProductView } from "../products.ts";
-import { ProductRequestSchema, refOf } from "../request.ts";
+import type { ProductTable } from "../products.ts";
+import { ProductEditSchema, productPane, ProductRequestSchema, refOf } from "../request.ts";
+import { filterFrom, productsAt } from "../search.ts";
+import type { ProductsFilter } from "../search.ts";
 import { ProductDialogs } from "./ProductDialogs.ts";
+import { ProductEditor } from "./ProductEditor.ts";
 import { ProductInsights } from "./product-insights.ts";
 import { ProductsPageDefinition, ProductsPageMessage } from "./products-page.ts";
 import type { ProductsModel } from "./products-page.ts";
@@ -55,7 +58,7 @@ const Actions = ProductsPageDefinition.fragment((h) => {
       .children(Icon(h, FolderTree), h.span.class("max-md:hidden").children("Item categories")),
     Button(h, { variant: "ghost", disabled })
       .attrs({ "aria-label": "New product", title: "New product" })
-      .on("click", ProductsPageMessage.Requested({ request: ProductRequestSchema.Creating() }))
+      .on("click", ProductsPageMessage.RequestedNew())
       .children(Icon(h, Plus), h.span.class("max-md:hidden").children("New product")),
   );
 });
@@ -65,6 +68,7 @@ interface Shown {
   readonly overview: ProductOverview;
   readonly categories: readonly ItemCategory[];
   readonly table: ProductTable;
+  readonly filter: ProductsFilter;
 }
 
 const Selection = ProductsPageDefinition.fragment((h, { model, table }: Shown) => {
@@ -131,10 +135,11 @@ const emptyText = (narrowed: boolean, products: number) => {
 };
 
 const Table = ProductsPageDefinition.fragment((h, shown: Shown) => {
-  const { categories, model, overview, table } = shown;
+  const { categories, filter, model, overview, table } = shown;
   const { products } = overview;
-  const { filters, months, query, sort } = model;
-  const moved = h.props.route.search.tab === "changes";
+  const { filters, months, view } = filter;
+  const { query } = model;
+  const moved = view === "changes";
   const names = new Map(categories.map(({ id, name }) => [id, name]));
   const chosen = new Set(model.chosen);
   const narrowed = query.trim() !== "" || facetCount(filters) > 0 || moved;
@@ -152,7 +157,7 @@ const Table = ProductsPageDefinition.fragment((h, shown: Shown) => {
         onEmit: { Picked: (range) => ProductsPageMessage.PickedRange({ months: range.months }) },
       }),
       head: ProductsHeader(h, {
-        sort,
+        sort: sortOf(model, view),
         onSort: (key) => ProductsPageMessage.ClickedSort({ key }),
       }),
       filters: [
@@ -199,66 +204,73 @@ const Table = ProductsPageDefinition.fragment((h, shown: Shown) => {
   );
 });
 
-const isChangeSort = ({ key, descending }: ProductsModel["sort"]) =>
-  key === CHANGE_SORT.key && descending === CHANGE_SORT.descending;
+const handles = ProductsPageDefinition.update(($) => $.model);
 
-const viewRoute = (view: ProductView) =>
-  replaceWith(view === null ? AppRoute.Products() : AppRoute.Products({ search: { tab: view } }));
+type Step = Parameters<typeof handles>[0];
+
+const openNew = ($: Step) => $.send(Pane, productPane.open(ProductEditSchema.Creating()));
+
+const show = ($: Step, filter: ProductsFilter, query = $.model.query) => {
+  const route = productsAt(filter);
+  const moves = AppRoute.print(route) !== AppRoute.print($.props.route);
+  const shown = $.evolve({ query, steering: moves });
+  return moves ? shown.run(replaceWith(route)) : shown;
+};
+
+const OPENED = {
+  sort: null,
+  query: "",
+  steering: false,
+  chosen: [],
+  unfolded: [],
+  compareTo: "average" as const,
+  request: null,
+};
 
 export const ProductsPage = ProductsPageDefinition.make({
-  init: ({ props }) => ({
-    months: DEFAULT_MONTHS,
-    sort: props.route.search.tab === "changes" ? CHANGE_SORT : DEFAULT_SORT,
-    query: "",
-    filters: {},
-    chosen: [],
-    unfolded: [],
-    compareTo: "average" as const,
-    namedOnly: false,
-    request: null,
-  }),
+  init: () => OPENED,
+  subscriptions: ({ props: { route } }) =>
+    whileAsked(route.search.new !== undefined, ProductsPageMessage.AskedNew()),
+  onPropsChange: ({ route }, previous) =>
+    AppRoute.print(route) === AppRoute.print(previous.route)
+      ? undefined
+      : ProductsPageMessage.ChangedAddress({
+          tab: route.search.tab !== previous.route.search.tab,
+        }),
   update: ($, message) => {
-    const tab = $.props.route.search.tab ?? null;
+    const filter = filterFrom($.props.route.search);
     return ProductsPageMessage.match(message, {
       Requested: ({ request }) => $.evolve({ request }),
       ClosedRequest: () => $.evolve({ request: null }),
       Categorized: () => $.evolve({ request: null, chosen: [] }),
-      SelectedView: ({ view }) => {
-        if (view === "changes") {
-          return $.evolve({ namedOnly: false, sort: CHANGE_SORT, filters: {}, query: "" }).run(
-            viewRoute(view),
-          );
-        }
-
+      RequestedNew: () => openNew($),
+      AskedNew: () => {
+        const { new: _asked, ...search } = $.props.route.search;
+        return openNew($).run(replaceWith(AppRoute.Products({ search })));
+      },
+      ChangedAddress: ({ tab }) => {
+        const { query, sort, steering } = $.model;
         return $.evolve({
-          namedOnly: false,
-          sort: isChangeSort($.model.sort) ? DEFAULT_SORT : $.model.sort,
-        }).run(viewRoute(view));
+          steering: false,
+          query: steering ? query : "",
+          sort: () => (tab ? null : sort),
+        });
       },
-      ClickedCheck: ({ named }) => {
-        const active = tab === "unassigned" && $.model.namedOnly === named;
-        return $.evolve({ namedOnly: !active && named }).run(
-          viewRoute(active ? null : "unassigned"),
-        );
-      },
-      PickedCheckFilters: ({ filters }) => {
-        const active = tab !== "unassigned" && sameFilters($.model.filters, filters);
-        return $.evolve({ query: "", filters: () => (active ? {} : filters) }).run(viewRoute(null));
-      },
-      ClearedNamed: () => $.evolve({ namedOnly: false }),
-      ClickedProduct: ({ name }) => {
-        const next = $.evolve({ query: $.model.query === name ? "" : name });
-        return tab === null ? next : next.run(viewRoute(null));
-      },
-      PickedFilters: ({ filters }) => {
-        const next = $.evolve({ filters: () => filters });
-        return tab === null ? next : next.run(viewRoute(null));
-      },
-      ChangedFilters: ({ filters }) => $.evolve({ filters: () => filters }),
+      SelectedView: ({ view }) =>
+        view === "changes"
+          ? show($, { ...filter, view, filters: {} }, "")
+          : show($, { ...filter, view }),
+      ClickedProduct: ({ name }) =>
+        show($, { ...filter, view: null }, $.model.query === name ? "" : name),
+      PickedFilters: ({ filters }) => show($, { ...filter, view: null, filters }),
+      ChangedFilters: ({ filters }) => show($, { ...filter, filters }),
       UpdatedQuery: ({ query }) => $.evolve({ query }),
-      PickedRange: ({ months }) => $.evolve({ months }),
+      PickedRange: ({ months }) => show($, { ...filter, months }),
       PickedCompare: ({ compareTo }) => $.evolve({ compareTo }),
-      ClickedSort: ({ key }) => $.evolve({ sort: nextSort($.model.sort, key, DESCENDING_FIRST) }),
+      ClickedSort: ({ key }) => {
+        const sort = nextSort(sortOf($.model, filter.view), key, DESCENDING_FIRST);
+        return $.evolve({ sort: () => sort });
+      },
       ToggledProduct: ({ id }) => $.evolve({ chosen: toggled($.model.chosen, id) }),
       ToggledKinds: ({ id }) => $.evolve({ unfolded: toggled($.model.unfolded, id) }),
       ClickedArchive: ({ archived, id }) =>
@@ -277,7 +289,9 @@ export const ProductsPage = ProductsPageDefinition.make({
   view: (h, model) => {
     const { request } = model;
     const categories = AsyncResult.getOrElse(h.queries.categories, () => []);
-    const { tab } = h.props.route.search;
+    const filter = filterFrom(h.props.route.search);
+    const { filters, months, view } = filter;
+    const creating = productPane.shown(h.reads.pane)?._tag === "Creating";
     return Page(h, {
       title: "Products",
       actions: Actions(h),
@@ -285,29 +299,35 @@ export const ProductsPage = ProductsPageDefinition.make({
         QueryBody(h, h.queries.overview, (overview) => {
           const table = productTable(overview.products, {
             query: model.query,
-            filters: model.filters,
+            filters,
             categories,
-            sort: model.sort,
+            sort: sortOf(model, view),
             open: new Set(model.unfolded),
-            ranged: model.months !== null,
-            moved: tab === "changes",
+            ranged: months !== null,
+            moved: view === "changes",
           });
 
           return h.div.class("contents").children(
             overview.products.length > 0 || overview.attention.unassigned > 0
-              ? ProductInsights(h, { model, overview })
+              ? ProductInsights(h, { model, overview, filter })
               : null,
-            tab === "unassigned"
+            listsLines(view)
               ? UnassignedLines(h, {
-                  props: { namedOnly: model.namedOnly },
+                  props: { namedOnly: view === "named" },
                   onEmit: {
-                    ClearedNamed: () => ProductsPageMessage.ClearedNamed(),
+                    ClearedNamed: () => ProductsPageMessage.SelectedView({ view: "unassigned" }),
                     Left: () => ProductsPageMessage.SelectedView({ view: null }),
                   },
                 })
-              : Table(h, { model, overview, categories, table }),
+              : Table(h, { model, overview, categories, table, filter }),
           );
         }),
+        creating
+          ? ProductEditor(h, {
+              key: `new:${h.reads.pane.opened}`,
+              props: { product: null, categories },
+            })
+          : null,
         request === null
           ? null
           : ProductDialogs(h, request, {

@@ -7,27 +7,27 @@ import { ListItemCategories, ProductActivity } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { FacetValueSchema } from "#components/facet-values";
 import { rangeStart } from "#components/insights";
-import { AppRoute } from "#routes";
-import { PRODUCT_SORTS, PRODUCT_VIEWS } from "../products.ts";
+import { Pane } from "#pane/components/Pane";
+import { AppRoute, PRODUCT_TABS } from "#routes";
+import { PRODUCT_SORTS } from "../products.ts";
 import { ProductRequestSchema } from "../request.ts";
+import { filterFrom } from "../search.ts";
 
 const CompareSchema = Schema.Literals(["average", "previous"]);
 
 const SortKeySchema = Schema.Literals(PRODUCT_SORTS);
 
-export const ViewSchema = Schema.NullOr(Schema.Literals(PRODUCT_VIEWS));
+export const ViewSchema = Schema.NullOr(Schema.Literals(PRODUCT_TABS));
 
 const Ids = Schema.Array(Schema.String);
 
 const ProductsPageModel = Schema.Struct({
-  months: Schema.NullOr(Schema.Finite),
-  sort: Schema.Struct({ key: SortKeySchema, descending: Schema.Boolean }),
+  sort: Schema.NullOr(Schema.Struct({ key: SortKeySchema, descending: Schema.Boolean })),
   query: Schema.String,
-  filters: FacetValueSchema,
+  steering: Schema.Boolean,
   chosen: Ids,
   unfolded: Ids,
   compareTo: CompareSchema,
-  namedOnly: Schema.Boolean,
   request: Schema.NullOr(ProductRequestSchema),
 });
 
@@ -38,9 +38,9 @@ export const ProductsPageMessage = UiSchema.TaggedEnum({
   ClosedRequest: {},
   Categorized: {},
   SelectedView: { view: ViewSchema },
-  ClickedCheck: { named: Schema.Boolean },
-  PickedCheckFilters: { filters: FacetValueSchema },
-  ClearedNamed: {},
+  RequestedNew: {},
+  AskedNew: {},
+  ChangedAddress: { tab: Schema.Boolean },
   ClickedProduct: { name: Schema.String },
   PickedFilters: { filters: FacetValueSchema },
   ChangedFilters: { filters: FacetValueSchema },
@@ -63,13 +63,13 @@ export const ProductsPageDefinition = Html.component({
   props: Schema.Struct({ route: AppRoute.subset(["Products"]) }),
   model: ProductsPageModel,
   message: ProductsPageMessage,
-  reads: { book: OpenBook },
+  reads: { book: OpenBook, pane: Pane },
   queries: {
     overview: {
       query: ProductActivity,
-      args: ({ model, reads }) => {
+      args: ({ model, props, reads }) => {
         const { compareTo } = model;
-        const since = sinceOf(model.months);
+        const since = sinceOf(filterFrom(props.route.search).months);
         return inBook(reads.book, since === undefined ? { compareTo } : { since, compareTo });
       },
     },

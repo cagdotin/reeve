@@ -33,9 +33,11 @@ import { ReceiptHeader } from "./ReceiptHeader.ts";
 import { Reckoning } from "./Reckoning.ts";
 import { SplitPreview } from "./SplitPreview.ts";
 
-const StepSchema = Schema.Literals(["balance", "match", "categorize", "apply"]);
+const StepSchema = Schema.Literals(["lines", "balance", "match", "categorize", "apply"]);
 
 type Step = typeof StepSchema.Type;
+
+const LINES_CARD = Html.ref("LinesCard", "div");
 
 const STEP_ITEMS = {
   balance: Html.ref("BalanceStep", "li"),
@@ -43,6 +45,13 @@ const STEP_ITEMS = {
   categorize: Html.ref("CategorizeStep", "li"),
   apply: Html.ref("ApplyStep", "li"),
 };
+
+const IN_VIEW = { behavior: "smooth", block: "center" } as const;
+
+const scrolledTo = (step: Step) =>
+  step === "lines"
+    ? HtmlCommand.scrollIntoView(LINES_CARD, () => Component.noop, IN_VIEW)
+    : HtmlCommand.scrollIntoView(STEP_ITEMS[step], () => Component.noop, IN_VIEW);
 
 const ReceiptPageMessage = UiSchema.TaggedEnum({
   Retotaled: { line: Schema.String, total: Schema.NullOr(Schema.Finite) },
@@ -73,12 +82,26 @@ const ReceiptPageDefinition = Html.component({
   },
 });
 
-const ACTIONS: Record<ReceiptStage, { readonly step: Step; readonly label: string } | null> = {
+interface StepAction {
+  readonly step: Step;
+  readonly label: string;
+}
+
+const ADD_LINES: StepAction = { step: "lines", label: "Add the lines" };
+
+const ACTIONS: Record<ReceiptStage, StepAction | null> = {
   balance: { step: "balance", label: "See what's off" },
   match: { step: "match", label: "Find the payment" },
   categorize: { step: "categorize", label: "See the lines" },
   apply: { step: "apply", label: "Review the split" },
   finished: null,
+};
+
+const actionOf = (stage: ReceiptStage, empty: boolean, unpriced: boolean) => {
+  if (unpriced) {
+    return null;
+  }
+  return empty && stage !== "match" ? ADD_LINES : ACTIONS[stage];
 };
 
 interface Standing {
@@ -89,12 +112,17 @@ interface Standing {
 const Headline = ReceiptPageDefinition.fragment((h, { receipt, status }: Standing) => {
   const { book } = h.reads;
   const next = nextStep(status, receipt.total, (amount) => money(book, amount));
-  const nothingToPay = receipt.total === 0 && next.stage === "match";
-  const action = status.lineCount === 0 || nothingToPay ? null : ACTIONS[next.stage];
+  const action = actionOf(next.stage, status.lineCount === 0, receipt.total === 0);
+  const step = STEPS.findIndex(({ stage }) => stage === next.stage) + 1;
   return h.div.class("flex flex-wrap items-start justify-between gap-x-6 gap-y-2").children(
     h.div
       .class("grid min-w-0 gap-0.5")
       .children(
+        next.stage === "finished"
+          ? null
+          : h.span
+              .class("text-xs text-muted-foreground")
+              .children(`Next: step ${step} of ${STEPS.length}`),
         h.h2
           .class(
             cn(
@@ -319,13 +347,7 @@ export const ReceiptPageNoDeps = ReceiptPageDefinition.make({
       const { [line]: _settled, ...live } = $.model.live;
       return $.evolve({ live: () => (total === null ? live : { ...live, [line]: total }) });
     },
-    ClickedStep: ($, { step }) =>
-      $.run(
-        HtmlCommand.scrollIntoView(STEP_ITEMS[step], () => Component.noop, {
-          behavior: "smooth",
-          block: "center",
-        }),
-      ),
+    ClickedStep: ($, { step }) => $.run(scrolledTo(step)),
     ClickedDelete: ($) => $.evolve({ deleting: true }),
     ClosedDelete: ($) => $.evolve({ deleting: false }),
     DeletedReceipt: ($) => $.run(goToRoute(AppRoute.Receipts())),
@@ -355,14 +377,18 @@ export const ReceiptPageNoDeps = ReceiptPageDefinition.make({
               DuplicateAlerts(h, receipt),
               h.div.class("contents @5xl:grid @5xl:min-w-0 @5xl:gap-3").children(
                 h.div.class("order-1 min-w-0").children(Summary(h, standing)),
-                h.div.class("order-3 min-w-0").children(
-                  Lines(h, {
-                    props: { receipt, groups, itemCategories },
-                    onEmit: {
-                      Retotaled: ({ line, total }) => ReceiptPageMessage.Retotaled({ line, total }),
-                    },
-                  }),
-                ),
+                h.div
+                  .ref(LINES_CARD)
+                  .class("order-3 min-w-0")
+                  .children(
+                    Lines(h, {
+                      props: { receipt, groups, itemCategories },
+                      onEmit: {
+                        Retotaled: ({ line, total }) =>
+                          ReceiptPageMessage.Retotaled({ line, total }),
+                      },
+                    }),
+                  ),
                 h.div.class("order-4 min-w-0").children(Finishing(h, standing, groups)),
               ),
               photographed

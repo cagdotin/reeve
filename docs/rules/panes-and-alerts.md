@@ -120,7 +120,7 @@ Enforced by: `packages/e2e/test/accounts-tables.e2e.ts`
 
 ## Dialogs confirm; they never hold a record's form
 
-A record's details and its create or edit form go in the pane. A dialog holds a confirmation
+A record's details and its create or edit form go in the pane, a receipt's and a product's too. A dialog holds a confirmation
 (delete, merge) or work that is not one record: reviewing suggestions
 (payees worth a rule, look-alike payees, account numbers), found schedules, an import, and the
 account's own actions (rename, reconcile, close). Pickers and menus stay popups.

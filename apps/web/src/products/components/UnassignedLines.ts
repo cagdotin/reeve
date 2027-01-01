@@ -91,7 +91,7 @@ const Row = UnassignedDefinition.fragment(
     const { code, id, payee, payeeId, receiptId, suggestions, text } = line;
     return TableRow(h, {
       key,
-      class: "min-h-9 flex-wrap gap-y-1 py-1",
+      class: "h-auto min-h-9 flex-wrap gap-y-1 py-1",
       children: [
         h.span.class(DATE).children(day(book, line.date)),
         h.span

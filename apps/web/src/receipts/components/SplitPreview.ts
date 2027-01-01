@@ -108,7 +108,7 @@ const Shown = SplitPreviewDefinition.fragment((h, preview: SplitPreviewResult) =
           .children(
             Icon(h, CircleCheck, "size-3.5"),
             h.props.automatic
-              ? "Applied automatically: the transaction carries this split."
+              ? "Applied automatically: the transaction carries this split. Give a line another category to change it."
               : "The transaction carries this split.",
           )
       : ApplyButton(h, "default"),

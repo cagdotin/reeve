@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  categoryName,
   customFrom,
   emptyTable,
   focusName,
@@ -84,10 +85,10 @@ describe("listInput", () => {
     expect(listInput({ ...base, focus: { kind: "check", check: "old" } }, TODAY)).toMatchObject({
       check: "old",
     });
-    expect(listInput({ ...base, category: { id: "c", name: "Food" } }, TODAY)).toMatchObject({
+    expect(listInput({ ...base, category: "c" }, TODAY)).toMatchObject({
       itemCategoryId: "c",
     });
-    expect(listInput({ ...base, category: { id: null, name: "None" } }, TODAY)).toMatchObject({
+    expect(listInput({ ...base, category: "none" }, TODAY)).toMatchObject({
       noItemCategory: true,
     });
   });
@@ -102,7 +103,7 @@ describe("narrowing the list", () => {
     (list) => toggleUnfinished(list),
     (list) => toggleCheck(list, "old"),
     (list) => toggleStore(list, "hofer"),
-    (list) => toggleCategory(list, { id: null, name: "No item category" }),
+    (list) => toggleCategory(list, null),
     (list) => toggleMonth(list, "2026-02"),
     (list) => sortBy(list, "total"),
     (list) => narrowBy(list, { query: "tea" }),
@@ -147,6 +148,11 @@ describe("narrowing the list", () => {
     expect(focusName({ kind: "stage", stage: "match" })).toBe("Match next");
     expect(focusName({ kind: "stage", stage: "unfinished" })).toBe("Still to finish");
     expect(focusName({ kind: "check", check: "off" })).toBe("Doesn't add up");
+  });
+  it("names its category, one from before this book included", () => {
+    expect(categoryName("none", [])).toBe("No item category");
+    expect(categoryName("c", [{ id: "c", name: "Dairy" }])).toBe("Dairy");
+    expect(categoryName("gone", [])).toBe("One item category");
   });
   it("offers no store only when a receipt has none", () => {
     const choices = [{ id: "p", name: "Hofer" }];

@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html";
 import { writeAt } from "#api/book-data";
 import { UpdateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { BudgetCategorySelect } from "./line-selects.ts";
+import { CategorySelect } from "#categories/components/CategorySelect";
 
 const CategoriesStepMessage = UiSchema.TaggedEnum({
   PickedCategory: { line: Schema.String, category: Schema.NullOr(Schema.String) },
@@ -53,15 +53,21 @@ export const CategoriesStep = Html.component({
               .class("flex items-center gap-2 text-sm")
               .children(
                 h.span.class("min-w-0 flex-1 truncate").children(line.text),
-                BudgetCategorySelect(h, {
-                  key: line.id,
-                  groups: h.props.groups,
-                  value: line.budgetCategoryId,
-                  effective: line.effectiveBudgetCategory,
-                  class: "w-44 border-input bg-background not-dark:bg-background",
-                  onPick: (category) =>
-                    CategoriesStepMessage.PickedCategory({ line: line.id, category }),
-                }),
+                h.div.class("w-44 shrink-0").children(
+                  CategorySelect(h, {
+                    label: "Budget category",
+                    placeholder: "Budget category…",
+                    groups: h.props.groups,
+                    value: line.budgetCategoryId,
+                    inherited: {
+                      name: line.effectiveBudgetCategory,
+                      from: "From the item category",
+                    },
+                    class: "border-input bg-background",
+                    onPick: (category) =>
+                      CategoriesStepMessage.PickedCategory({ line: line.id, category }),
+                  }),
+                ),
               ),
           ),
         );

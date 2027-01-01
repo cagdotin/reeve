@@ -34,7 +34,7 @@ export const Input = <M, R = never>(
 
 export const cellClass = (className?: string) =>
   cn(
-    "h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground/72 hover:border-input focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/24",
+    "h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground/72 hover:border-input focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/24 sm:h-6",
     className,
   );
 

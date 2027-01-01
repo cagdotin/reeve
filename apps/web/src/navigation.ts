@@ -1,5 +1,5 @@
-import { Option, Schema } from "effect";
-import { Command, Router } from "effect/ui";
+import { Option, Schema, Stream } from "effect";
+import { Command, Router, Subscription } from "effect/ui";
 import { AppRoute } from "./routes.ts";
 import type { AppRouteValue } from "./routes.ts";
 
@@ -15,6 +15,9 @@ export const goToRoute = (route: AppRouteValue) =>
 
 export const replaceWith = (route: AppRouteValue) =>
   Router.replace(AppRoute, route).pipe(Command.asNoop);
+
+export const whileAsked = <M>(asked: boolean, message: M) =>
+  asked ? [Subscription.make("asked", [], () => Stream.make(message))] : [];
 
 const GoAttempt = Schema.TaggedStruct("Go", { index: Schema.Int });
 
