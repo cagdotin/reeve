@@ -121,6 +121,7 @@ layer(NodeServices.layer)("what a change can break", (it) => {
     expect(needsProperties(["packages/engine/src/ledger/categories.ts"])).toBe(true);
     expect(needsProperties(["packages/contract/src/rules.ts"])).toBe(true);
     expect(needsProperties(["packages/engine/test/properties/steps.ts"])).toBe(true);
+    expect(needsProperties(["packages/engine/test/fake-enable-banking.ts"])).toBe(true);
     expect(needsProperties(["apps/web/src/main.ts", "docs/testing.md"])).toBe(false);
   });
 });

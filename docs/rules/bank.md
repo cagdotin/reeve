@@ -44,7 +44,7 @@ nothing undoable does not erase redo, for any operation (`inTransaction`). Bank 
 undone, so linking, unlinking and letting a line back are no undo steps. One account's failure
 lands on its link and its result, not on the whole call.
 
-Enforced by: `packages/engine/test/bank-sync.test.ts`, `packages/engine/test/bank-sync-converges.test.ts`
+Enforced by: `packages/engine/test/bank-sync.test.ts`, `packages/engine/test/properties/bank.test.ts`
 
 ## Four fetches a day per link
 
@@ -134,7 +134,8 @@ unlinked account is recoverable, a wrongly linked one is not.
 
 Departure from Actual: Actual reimports a deleted line by default and updates on a changed amount.
 
-Enforced by: `packages/engine/test/bank-sync.test.ts` (deleted line left out, undo)
+Enforced by: `packages/engine/test/bank-sync.test.ts` (deleted line left out, undo),
+`packages/engine/test/properties/bank.test.ts`
 
 ## Every line is kept whole
 

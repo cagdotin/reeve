@@ -81,12 +81,14 @@ each run, and a setup step that is refused fails the run. A check may read table
 | 11. Rollover in a month is what the latest `set_carryover` at or before it said, off when none did, in every month, also past the budget's range.                                                                                                                      | `rolloverAsSaid`, with what was said kept in the `Timeline` | holds  |
 | 12. A merge needs a shared account and amount. The kept copy keeps its counter postings, or takes the dropped copy's when it is uncategorized, and the shared posting stays cleared if either was. A kept transfer can take categories it lacks from the dropped copy. | `mergeKeepsBothCopies`                                      | holds  |
 | 13. A write about a transaction changes only rules for "payee is X" that set a category, which learning owns.                                                                                                                                                          | `onlyLearningRewritesRules`                                 | holds  |
+| 14. A bank line taken once and then deleted or undone stays out of every later fetch.                                                                                                                                                                                  | `deletedLinesStayOut`, in `properties/bank.test.ts`         | holds  |
+| 15. Fetching an account again changes nothing.                                                                                                                                                                                                                         | `secondFetchChangedNothing`, in `properties/bank.test.ts`   | holds  |
 
 Rule 4 also refuses a posting whose category is a system account. The dump for rules 5 and 6 is every table, rowids included. Rule 6 leaves out `undo_log` and
 `undo_state`, which undoing has to change, and the tables undo must not touch: `seen_imports`,
 `bank_connections` and `bank_links` ([bank rules](rules/bank.md)). A separate test checks that every other table but
 `__migrations` has undo triggers, covering tables no step writes. One write changes the book
-without an undo step: an import of only duplicates files its rows in `imported_rows` ([ledger rules](rules/ledger.md)).
+without an undo step: an import or a fetch of only duplicates files its rows in `imported_rows` ([ledger rules](rules/ledger.md)).
 Rule 6 allows that and nothing else, and expects each filed row wherever undo or redo leaves its transaction and account.
 
 Separately, an operation may refuse with `InvalidRequest` or `NotFound`, but any other failure, `StorageError` included, fails the run. `StorageError` means a handler hit something it did not expect.
@@ -124,6 +126,7 @@ fresh scratch book. [Ledger rules](rules/ledger.md) say what they changed.
 | `tracking.test.ts`       | 15      | In a tracking book, through operations, saved in a month plus Uncategorized is what the budget accounts gained.                                                                                                                                                                                                                                                                                           |
 | `apply-rules.test.ts`    | 20      | Twice is once for rules that set fixed values on fields no condition reads, splitting rules included. When reeve learned a rule that reads the payee one of them sets, the third run is the second. A rule never makes it refuse, whatever it does to the money.                                                                                                                                          |
 | `categorize.test.ts`     | 75      | `categorize_transactions` between entries, edits, reconciling, deleted categories, undo and redo keeps rules 1 to 13, and makes or changes no learned rule either.                                                                                                                                                                                                                                        |
+| `bank.test.ts`           | 25      | Fetches from the fake bank among the op suite's steps, deletes of fetched lines and undo: rules 1 to 15, and an account's balance is its lines.                                                                                                                                                                                                                                                           |
 
 `allocate` promises its total only where every exact share fits a safe integer: lines that nearly cancel, such as
 -19,999,999.82 and 19,999,999.83, can make a share no number holds to the cent.
@@ -391,9 +394,16 @@ run 1440 on `6d9675b`: a merge took a cleared mark off the line it replaced. The
 fixes, though the bug was still there, because they changed the path the run takes. The shortened sequence still failed.
 So replay a failure's sequence, not only its seed, before calling it fixed.
 
-`packages/engine/test/bank-sync-converges.test.ts` is not a property test by this page's terms yet:
-it drives random fetches, deletes and undo from a seeded generator of its own, and checks that a
-second fetch finds nothing to do. It moves onto the harness when that lands.
+`properties/bank.test.ts` draws fetches in a file of its own, so the op suite's draws and the table of known bugs do not
+move with it. It links the setup's Checking and its empty account to the fake bank, and remembers for itself which lines a
+fetch brought in: reading `seen_imports` for that would pass a book that never writes it. A test on the frozen clock sets
+the fake bank's `validUntil`, or the consent has ended, every fetch is refused and the rules hold over nothing. The file
+fails when the bank does not answer, or when no fetch had a deleted line to leave out.
+
+Two faults in `imports/reconcile.ts` prove rule 14: a deleted line comes back, and `seen_imports` is never written.
+At 25 runs the file catches the first on 31 of 31 seeds and the second on 24 of 24, within 9 runs each time. The
+generator it replaced, `bank-sync-converges.test.ts`, caught each on 44 of 80 seeds and ran 8 of them. The file takes
+about 3.5 s, where the generator took 2.5 to 3 s (two to three runs each, a busy machine).
 
 ## Plan
 

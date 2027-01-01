@@ -288,9 +288,11 @@ export const restored = (expected: Dump, actual: Dump, what: string) => {
 
 const rowsIn = (dump: Dump, table: string) => dumpedRows(dump[table] ?? "[]");
 
+const FILES_ROWS = new Set(["import_transactions", "sync_bank_accounts"]);
+
 export const rowsFiledBy = ({ op }: Write, before: Dump, after: Dump) => {
   const known = new Set(rowsIn(before, "imported_rows").map((row) => row.id));
-  return op === "import_transactions"
+  return FILES_ROWS.has(op)
     ? rowsIn(after, "imported_rows").filter((row) => !known.has(row.id))
     : [];
 };
@@ -705,5 +707,39 @@ export const onlyLearningRewritesRules = (before: RuleBodies, after: RuleBodies,
     if (!before.has(id) && !(LEARNS.has(op) && learnable(body))) {
       throw broken(`made rule ${id}: ${body}`);
     }
+  }
+};
+
+export const heldLines = (world: World): ReadonlySet<string> =>
+  new Set(
+    world.db
+      .all<{ id: string }>("SELECT imported_id AS id FROM postings WHERE imported_id IS NOT NULL")
+      .map(({ id }) => id),
+  );
+
+export const deletedLinesStayOut = (
+  goneBeforeTheFetch: ReadonlySet<string>,
+  held: ReadonlySet<string>,
+) => {
+  const back = [...goneBeforeTheFetch].filter((id) => held.has(id));
+  if (back.length > 0) {
+    throw new RuleBroken({
+      rule: "Rule 14: a bank line taken once and deleted or undone stays out of later fetches",
+      detail: `the fetch brought back ${back.join(", ")}`,
+    });
+  }
+};
+
+export const secondFetchChangedNothing = (
+  before: Dump,
+  after: Dump,
+  { added, updated }: { readonly added: number; readonly updated: number },
+) => {
+  const difference = dumpDifference(undone(before), undone(after));
+  if (difference !== null || added + updated > 0) {
+    throw new RuleBroken({
+      rule: "Rule 15: a second fetch finds nothing to do",
+      detail: `it added ${added}, updated ${updated} and changed:\n${difference ?? "nothing"}`,
+    });
   }
 };

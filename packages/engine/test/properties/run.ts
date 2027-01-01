@@ -268,16 +268,28 @@ const setUp = Effect.fnUntraced(function* setUp(tally: Tally) {
   return { context, timeline };
 });
 
+interface Hooks {
+  readonly begin?: (context: Context) => Effect.Effect<void, OperationFailure>;
+  readonly afterWrite?: (step: Step, context: Context) => Effect.Effect<void, OperationFailure>;
+  readonly finish?: (world: World) => Effect.Effect<void, OperationFailure>;
+}
+
 export const runSequence = Effect.fnUntraced(function* runSequence(
   steps: readonly Step[],
   tally: Tally = new Map(),
-  finish: (world: World) => Effect.Effect<void, OperationFailure> = () => Effect.void,
+  {
+    begin = () => Effect.void,
+    afterWrite: check = () => Effect.void,
+    finish = () => Effect.void,
+  }: Hooks = {},
 ) {
   const { context, timeline } = yield* setUp(tally);
   const { world } = context;
+  yield* begin(context);
   const trace: string[] = [];
   for (const [index, step] of steps.entries()) {
     const outcome = yield* runStep(context, timeline, tally, step).pipe(
+      Effect.tap((said) => (said === `${step.op} ok` ? check(step, context) : Effect.void)),
       Effect.catchDefect((defect) =>
         Effect.die(
           Schema.is(RuleBroken)(defect)
