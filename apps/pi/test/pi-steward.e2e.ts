@@ -1,4 +1,4 @@
-// @effect-diagnostics asyncFunction:off globalDate:off -- Pi's members and hooks are promises, and the plugin holds no Effect runtime.
+// @effect-diagnostics asyncFunction:off globalDate:off nodeBuiltinImport:off -- Pi's members and hooks are promises, and the plugin holds no Effect runtime, and Pi runs this facet in Node.
 import {
   BACKGROUND_CONTEXT as context,
   NO_KIND,
@@ -12,6 +12,10 @@ import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { testHarness } from "@earendil-works/pi-roam/v1/testing";
 import type { TestHarness } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { once } from "node:events";
+import { writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { present } from "../../../packages/e2e/src/steps.ts";
 import { LedgerKind, ReviewKind } from "../src/contract.ts";
@@ -23,6 +27,7 @@ import type { Pi } from "./pi.ts";
 const BOOK = "my-budget";
 
 interface World {
+  release?: string;
   pi?: Pi;
   agent?: TestHarness;
 }
@@ -55,6 +60,7 @@ beforeAll(async () => {
   const pi = await startPi(release, async (run) => {
     await run("create_account", { name: "Giro", balance: 250_000 });
   });
+  started.release = release;
   started.pi = pi;
   const agent = await testHarness(pi.server, { plugins: [release] }, context);
   started.agent = agent;
@@ -201,5 +207,47 @@ describe("reeve's server under Pi", () => {
         { timeout: 20_000 },
       )
       .toBe(false);
+  });
+
+  it("says so when another version of reeve runs, leaves it alone, and tries again when asked", async () => {
+    const other = createServer((_request, response) => {
+      response.end(JSON.stringify({ version: "0.0.0+old", contract: "old" }));
+    });
+    other.listen(0, "127.0.0.1");
+    await once(other, "listening");
+    const address = other.address();
+    const port = address instanceof Object ? address.port : 0;
+    const pi = await startPi(
+      present(started.release, "the plugin"),
+      async () => {
+        await Promise.resolve();
+      },
+      (home) => {
+        writeFileSync(
+          path.join(home, "server.json"),
+          JSON.stringify({
+            url: `http://127.0.0.1:${port}`,
+            pid: process.pid,
+            version: "0.0.0+old",
+          }),
+        );
+      },
+    );
+    const budget = await pi.openBudget();
+    const thing = await pi.ledgerOf(budget, pi.me);
+    await pi.as(pi.me, async (ctx) => {
+      const held = await ctx.get(LedgerKind.contract, { workspace: budget, thing });
+      const ledgerRef = present(withTicks(held, "read"));
+      await ledgerRef.wake(ctx);
+      const problem = await until(ledgerRef.server, ({ kind }) => kind === "problem", ctx);
+      expect(problem).toMatchObject({ title: "Another version of reeve is running" });
+      expect(other.listening).toBe(true);
+
+      other.close();
+      other.closeAllConnections();
+      await ledgerRef.wake(ctx);
+      await until(ledgerRef.server, ({ kind }) => kind === "ready", ctx);
+    });
+    await pi.close();
   });
 });

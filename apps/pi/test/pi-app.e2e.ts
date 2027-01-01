@@ -157,6 +157,33 @@ describe("reeve in Pi Roam", () => {
     await page.close();
   });
 
+  it("offers a page to someone with unsaved edits instead of opening it", async () => {
+    const { pi, browser } = world();
+    const budget = await pi.openBudget();
+    const session = await chatIn(pi, budget, [
+      script(`return await ${tool("open")}({ href: "/budget" });`),
+    ]);
+    const page = await openPage(browser, pi, pi.me);
+    await page.goto(`${pi.origin}/at/w/${session}`);
+    await page.getByRole("link", { name: "Accounts" }).first().click();
+    await page.getByRole("button", { name: "Add transaction" }).click();
+    const notes = page.getByRole("textbox", { name: "Notes" });
+    await notes.fill("Half written");
+    await page
+      .getByRole("textbox", { name: /message/iu })
+      .first()
+      .fill("Show me the budget.");
+    await page.keyboard.press("Enter");
+    await expectVisible(page.getByText("You have edits that are not saved"));
+    expect(page.url()).toContain("/-/accounts/all");
+    expect(await notes.inputValue()).toBe("Half written");
+
+    await page.getByRole("button", { name: "Not now" }).click();
+    await expectGone(page.getByText("You have edits that are not saved"));
+    expect(await notes.inputValue()).toBe("Half written");
+    await page.close();
+  });
+
   it("lets someone with Viewer look, and refuses their change", async () => {
     const { pi, browser } = world();
     const budget = await pi.openBudget();

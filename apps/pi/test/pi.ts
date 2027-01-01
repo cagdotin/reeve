@@ -69,11 +69,12 @@ export const startReeve = async (release: string, home: string) => {
   };
 };
 
-export const startPi = async (release: string, seed: Seed) => {
+export const startPi = async (release: string, seed: Seed, prepare?: (home: string) => void) => {
   const home = scratch("home");
   const first = await startReeve(release, home);
   await seed(first.run);
   await first.stop();
+  prepare?.(home);
   process.env.REEVE_HOME = home;
   const server = await testServer({ plugins: [release, TEST_MODEL_PROVIDER] }, context);
   const me = await owner(server, context);
