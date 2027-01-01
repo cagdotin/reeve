@@ -743,6 +743,25 @@ describe("Actual's transaction-rules.test.ts and formula-action-integration.test
       }),
     );
 
+    it.effect("applying one rule renames the payee, not only sets the category", () =>
+      Effect.gen(function* appliesEveryAction() {
+        const { rule, add, call, bills, checking, payee } = yield* setup();
+        const grocer = yield* payee("Corner Grocer");
+        yield* add({ payee: "Corner Grocer" });
+        const made = yield* rule({
+          conditions: [{ field: "payee", op: "is", value: grocer }],
+          actions: [
+            { op: "set", field: "payee_name", value: "Grocer" },
+            { op: "set", field: "category", value: bills },
+          ],
+          recategorize: false,
+        });
+        yield* call("apply_rules", { rule: made.id });
+        const { rows } = yield* call("list_transactions", { account: checking });
+        expect(rows.map((row) => row.payee)).toEqual(["Grocer"]);
+      }),
+    );
+
     it.effect("undoes applying rules in one step", () =>
       Effect.gen(function* undoesApplyingRulesInOneStep() {
         const { rule, call, lowes, ids } = yield* seed();

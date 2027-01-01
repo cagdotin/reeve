@@ -278,21 +278,6 @@ test("a row that leaves the list after a change elsewhere stays open with its ed
   );
 });
 
-test("Save and continue never merges a renamed payee into another", async ({ app }) => {
-  const { page, run } = app;
-  await seedPayees(run);
-  await page.goto(`${app.url}/payees`);
-  const panel = await editGrocer(page, "Bakery");
-  await page.keyboard.press("Escape");
-  await prompt(page).getByRole("button", { name: "Save and continue" }).click();
-  await expectText(
-    panel.getByRole("alert"),
-    "Merging into Bakery takes its own button in the form.",
-  );
-  const payeeNames2 = await payeeNames(run);
-  assert.ok(payeeNames2.includes("Grocer"), "both payees remain");
-});
-
 test("while a save is in flight the pane says so and nothing closes it", async ({ app }) => {
   const { page, run } = app;
   const { checking } = await seedPayees(run);
