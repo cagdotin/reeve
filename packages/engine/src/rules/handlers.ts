@@ -233,6 +233,16 @@ const ruledBy = (
   return { after, setsCleared: setsOnEntry(ran, "cleared") };
 };
 
+const keepingCategories = (before: EntryDraft, after: EntryDraft | null): EntryDraft | null =>
+  after === null
+    ? null
+    : {
+        ...after,
+        category: before.category,
+        splits: before.splits,
+        transferAccount: before.transferAccount,
+      };
+
 export const applyRules = function* applyRules(
   book: Book,
   input: BookInput<"apply_rules">,
@@ -260,6 +270,7 @@ export const applyRules = function* applyRules(
     was.set(transactionId, JSON.stringify(getTransaction(db, transactionId)));
     yield;
   }
+  const applied = receiptAppliedTransactions(book, [...was.keys()]);
   const deleted = new Set<string>();
   for (const row of rows) {
     yield;
@@ -273,7 +284,8 @@ export const applyRules = function* applyRules(
     const before = draftFrom(db, row.transactionId, row.accountId);
     const reconciled = postings.find(({ id }) => id === row.postingId)?.reconciled ?? false;
     const context = contextOf(db, row.transactionId, before, reconciled);
-    const { after, setsCleared } = ruledBy(db, before, context, rules, actions);
+    const { after: ruled, setsCleared } = ruledBy(db, before, context, rules, actions);
+    const after = applied.has(row.transactionId) ? keepingCategories(before, ruled) : ruled;
     if (after === null) {
       if (reconciledTransactions(db, [row.transactionId]).size > 0) {
         continue;

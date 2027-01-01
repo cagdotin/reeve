@@ -178,7 +178,7 @@ export const Payments = PaymentsDefinition.make({
             .children("A cash purchase needs a transaction on a cash account to link to.")
         : null,
       receipt.warnings.flatMap(({ code, message }) =>
-        code === "unpaid" || code === "overpaid"
+        code === "unpaid" || code === "overpaid" || code === "overclaimed"
           ? [PageAlert(h, { key: `receipt-${code}`, variant: "warning", title: message })]
           : [],
       ),

@@ -1,3 +1,5 @@
+import { formatAmount } from "./rules.ts";
+
 export const RECEIPT_TOLERANCE = 1;
 
 const decimal = (value: number): { readonly digits: bigint; readonly scale: number } => {
@@ -357,17 +359,35 @@ export type SplitPlan =
     }
   | { readonly ok: false; readonly reason: string };
 
-export const planSplit = (input: SplitPlanInput): SplitPlan => {
-  const claimed = sum(input.receipts.map((receipt) => receipt.amount));
-  const unclaimed = input.amount - claimed;
-  const [only] = input.receipts;
-  const spread =
-    input.remainderCategory === null &&
+export const claimProblem = (amount: number, claims: readonly number[]): string | null => {
+  const claimed = sum(claims);
+  const fits =
+    claims.every((claim) => Math.sign(claim) === Math.sign(amount)) &&
+    Math.abs(claimed) <= Math.abs(amount);
+  return fits
+    ? null
+    : `Receipts claim ${formatAmount(claimed)} of a transaction of ${formatAmount(amount)}: correct the transaction or unlink a receipt`;
+};
+
+const isTip = ({ receipts, remainderCategory }: SplitPlanInput, unclaimed: number): boolean => {
+  const [only] = receipts;
+  return (
+    remainderCategory === null &&
     unclaimed !== 0 &&
-    input.receipts.length === 1 &&
+    receipts.length === 1 &&
     only !== undefined &&
-    Math.sign(unclaimed) === Math.sign(only.amount) &&
-    Math.abs(unclaimed) <= Math.abs(only.amount) * TIP_RATIO;
+    Math.abs(unclaimed) <= Math.abs(only.amount) * TIP_RATIO
+  );
+};
+
+export const planSplit = (input: SplitPlanInput): SplitPlan => {
+  const claims = input.receipts.map((receipt) => receipt.amount);
+  const problem = claimProblem(input.amount, claims);
+  if (problem !== null) {
+    return { ok: false, reason: problem };
+  }
+  const unclaimed = input.amount - sum(claims);
+  const spread = isTip(input, unclaimed);
   const totals = new Map<string, number>();
   for (const receipt of input.receipts) {
     const unresolved = receipt.lines.filter((line) => line.budgetCategoryId === null).length;

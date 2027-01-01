@@ -109,19 +109,11 @@ const kindLinesSay = ({ count, kindLines, changes }: DeleteFacts, autoApply: boo
     lines.push(`${reach} changes from ${first.from} to ${first.to}.`);
   }
 
-  if (changes.some((each) => each.to !== null)) {
-    lines.push(
-      autoApply
-        ? "Auto-apply is on, so where a budget category changes with it, a receipt that was applied, or that this makes ready, is applied again and its transaction's split changes to match."
-        : "Where a budget category changes with it, a receipt already applied stops counting as applied until you apply it again. Its transaction stays as it is.",
-    );
-  }
-
-  if (changes.some((each) => each.to === null)) {
-    lines.push(
-      "Where a line is left with no budget category, its receipt stops counting as categorized and applied, and its transaction stays as it is.",
-    );
-  }
+  lines.push(
+    autoApply && changes.some((each) => each.to !== null)
+      ? "A receipt already applied keeps its categories and its split. Auto-apply is on, so one that this makes ready is applied."
+      : "A receipt already applied keeps its categories and its split.",
+  );
   return lines;
 };
 
@@ -133,7 +125,7 @@ export const deleteConsequences = (
   if (facts.purchases > 0) {
     lines.push(
       `${plural(facts.purchases, "purchase line")} ${facts.purchases === 1 ? "stays on its receipt with its amount, and goes" : "stay on their receipts with their amounts, and go"} back to the unassigned lines, so ${facts.count === 1 ? "its" : "their"} price history goes.`,
-      "A line that took its budget category through the product loses it, unless it has its own. Its receipt then stops counting as categorized and applied, and its transaction stays as it is.",
+      "On a receipt not applied yet, a line that took its budget category through the product loses it. A receipt already applied keeps its categories and its split.",
     );
   } else if (facts.kindLines === 0) {
     lines.push(`No receipt line uses ${them}.`);

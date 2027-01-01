@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { intToDay } from "@reeve/contract/rules";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
-import { aliasMatch, aliasTexts, rejectedProducts, upsertAlias } from "./aliases.ts";
+import { aliasMatch, aliasTexts, rejectedProducts, rememberProduct } from "./aliases.ts";
 import { loadContext, productRow } from "./context.ts";
 import { namedBy } from "./product-activity.ts";
 import { lineRow } from "./receipts.ts";
@@ -92,16 +92,19 @@ export const assignLineProduct = (book: Book, input: BookInput<"assign_line_prod
   if (input.productId !== null) {
     productRow(db, input.productId);
   }
-  changeRow(db, r.receiptLines, line.id, { productId: input.productId });
+  changeRow(db, r.receiptLines, line.id, {
+    productId: input.productId,
+    appliedCategoryId: input.productId === line.productId ? undefined : null,
+  });
 
   const alias =
     input.remember === true && input.productId !== null
-      ? upsertAlias(book, {
+      ? rememberProduct(book, {
           productId: input.productId,
           text: line.text,
           payeeId: receipt.payeeId,
           code: line.code,
-          rejected: false,
+          packSize: line.packSize,
         })
       : null;
   let updatedLines: string[] = [];
@@ -125,7 +128,10 @@ export const assignLineProduct = (book: Book, input: BookInput<"assign_line_prod
 
     if (updatedLines.length > 0) {
       db.update(r.receiptLines)
-        .set({ productId: input.productId })
+        .set({
+          productId: input.productId,
+          packSize: sql`coalesce(${r.receiptLines.packSize}, ${line.packSize})`,
+        })
         .where(inArray(r.receiptLines.id, updatedLines))
         .run();
     }

@@ -38,6 +38,40 @@ The owner decided on 2027-01-01 to enable all of it, built in, once it is audite
 - Turning it on is its own commit, the last one: flip the flag, run `pnpm catalog:generate`, run the
   retained suites. Never switch it on during other work.
 
+## What applying a receipt may change
+
+- Applying never invents money. A plan is refused when receipts claim more than the transaction, or
+  go the other way, which an edit or a merge can cause after the link. The receipt warns
+  (`overclaimed`).
+- An applied receipt is settled. Applying keeps each line's budget category on the line
+  (`applied_category_id`), so a later change to an item category or a product reaches only receipts
+  not applied yet. Giving the line another product, item category or budget category clears it.
+- Automatic application never replaces a split a person made, whether before the receipt was linked
+  or after it was applied. It replaces only a split the receipt itself wrote. A person can still
+  apply by hand.
+- `apply_rules` and a saved rule keep the categories of a transaction a receipt was applied to. The
+  rest of the rule still runs.
+
+Enforced by: `packages/engine/test/receipts-matching.test.ts`,
+`packages/engine/test/receipts-auto-apply.test.ts`,
+`packages/engine/test/product-activity-truth.test.ts`,
+`packages/engine/test/properties/receipts.test.ts`
+
+## What is remembered of a product
+
+Remembering a product for a line replaces the product remembered before for the same store, text and
+code, and keeps the line's pack size with it. A pack size given later is remembered too.
+
+Enforced by: `packages/engine/test/receipts-products.test.ts`
+
+## A photo's file is named after its content
+
+The name ends in part of the file's SHA-256, so two photos called `image.jpg` never share a file,
+also in the trash. Only the types in `receipts/photos.ts` are accepted: an SVG can carry a script,
+and photos are served from the app's own origin.
+
+Enforced by: `packages/engine/test/receipts-photos.test.ts`
+
 ## Legacy data stays intact
 
 The ledger needs no receipt to read a transaction. An applied receipt split is an ordinary

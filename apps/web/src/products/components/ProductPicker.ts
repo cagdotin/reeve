@@ -246,9 +246,9 @@ export const ProductPicker = ProductPickerDefinition.make({
         ),
       ClickedReject: ({ product }) =>
         $.run(
-          RejectAlias.make(writeTo(book, { productId: product, text: line.text, payeeId })).pipe(
-            Command.asNoop,
-          ),
+          RejectAlias.make(
+            writeTo(book, { productId: product, text: line.text, code: line.code, payeeId }),
+          ).pipe(Command.asNoop),
         ),
     });
   },

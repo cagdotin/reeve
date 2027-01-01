@@ -107,6 +107,9 @@ export const receiptLines = sqliteTable(
     budgetCategoryId: text("budget_category_id").references(() => accounts.id, {
       onDelete: "set null",
     }),
+    appliedCategoryId: text("applied_category_id").references(() => accounts.id, {
+      onDelete: "set null",
+    }),
     notes: text("notes"),
   },
   (table) => [

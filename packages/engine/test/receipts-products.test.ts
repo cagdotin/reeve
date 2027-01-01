@@ -207,6 +207,8 @@ describe("aliases", () => {
   );
 });
 
+const bought = (text: string) => ({ text, lineTotal: 600 });
+
 describe("assigning products", () => {
   it.effect("remembers a store alias and applies it to similar lines", () =>
     Effect.gen(function* remembersAStoreAliasAndApplies() {
@@ -230,6 +232,55 @@ describe("assigning products", () => {
       expect(unassigned.lines.map((line) => line.payee)).toEqual(["Other"]);
       const later = yield* buy("2026-10-05", "Grocer", [{ text: "MLK", lineTotal: 100 }]);
       expect(present(later.lines[0]).productId).toBe(milk.id);
+    }),
+  );
+
+  it.effect("a remembered product that is corrected is the only one remembered", () =>
+    Effect.gen(function* aRememberedProductThatIsCorrected() {
+      const oat = yield* product("Oat");
+      const soy = yield* product("Soy");
+      const first = yield* buy("2026-10-01", "Grocer", [bought("BIO DRINK")]);
+      for (const { id } of [oat, soy]) {
+        yield* s.call("assign_line_product", {
+          book,
+          line: present(first.lines[0]).id,
+          productId: id,
+          remember: true,
+        });
+      }
+      const next = yield* buy("2026-10-02", "Grocer", [bought("BIO DRINK")]);
+      expect(present(next.lines[0]).productId).toBe(soy.id);
+    }),
+  );
+
+  it.effect("remembers the pack size, given before or after the product", () =>
+    Effect.gen(function* remembersThePackSizeGivenBefore() {
+      const eggs = yield* product("Eggs");
+      const cola = yield* product("Cola");
+      const first = yield* buy("2026-10-01", "Grocer", [
+        { ...bought("EGGS"), packSize: 6 },
+        bought("COLA"),
+      ]);
+      const earlier = yield* buy("2026-10-01", "Grocer", [bought("EGGS")]);
+      const assign = (id: string, productId: string) =>
+        s.call("assign_line_product", {
+          book,
+          line: id,
+          productId,
+          remember: true,
+          applyToSimilar: true,
+        });
+      yield* assign(present(first.lines[0]).id, eggs.id);
+      yield* assign(present(first.lines[1]).id, cola.id);
+      yield* s.call("update_receipt_line", {
+        book,
+        id: present(first.lines[1]).id,
+        packSize: 6,
+      });
+      const similar = yield* s.call("get_receipt", { book, id: earlier.id });
+      expect(present(similar.lines[0]).packSize, "the line like it").toBe(6);
+      const next = yield* buy("2026-10-02", "Grocer", [bought("EGGS"), bought("COLA")]);
+      expect(next.lines.map(({ packSize }) => packSize)).toEqual([6, 6]);
     }),
   );
 

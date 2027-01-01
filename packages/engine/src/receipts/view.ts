@@ -1,4 +1,9 @@
-import { computedLineTotal, lineMismatch, receiptTotals } from "@reeve/contract/receipts";
+import {
+  claimProblem,
+  computedLineTotal,
+  lineMismatch,
+  receiptTotals,
+} from "@reeve/contract/receipts";
 import { dayToInt, intToDay, formatAmount } from "@reeve/contract/rules";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { notFound } from "../book.ts";
@@ -197,6 +202,16 @@ const warningsOf = (loaded: Loaded, row: ReceiptRow, status: ReceiptStatus): Rec
           },
     );
   }
+  for (const { transactionId } of loaded.payments.get(row.id) ?? []) {
+    const side = loaded.transactions.get(transactionId)?.side ?? null;
+    const claims = loaded.claims
+      .filter((claim) => claim.transactionId === transactionId)
+      .map((claim) => claim.amount);
+    const problem = side === null ? null : claimProblem(-side.amount, claims);
+    if (problem !== null) {
+      warnings.push({ code: "overclaimed", message: problem, lineId: null });
+    }
+  }
   return warnings;
 };
 
@@ -333,12 +348,12 @@ export const receiptAppliedTransactions = (
   if (transactionIds.length === 0) {
     return new Set();
   }
+  const wanted = new Set(transactionIds);
   const receiptIds = book.db
-    .selectDistinct({ id: r.receiptPayments.receiptId })
+    .select({ id: r.receiptPayments.receiptId, transactionId: r.receiptPayments.transactionId })
     .from(r.receiptPayments)
-    .where(inArray(r.receiptPayments.transactionId, [...transactionIds]))
     .all()
-    .map((row) => row.id);
+    .flatMap((row) => (wanted.has(row.transactionId) ? [row.id] : []));
   if (receiptIds.length === 0) {
     return new Set();
   }

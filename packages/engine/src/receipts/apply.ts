@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { isPlanApplied } from "@reeve/contract/receipts";
 import type { SplitPlan } from "@reeve/contract/receipts";
 import { InvalidRequest } from "@reeve/contract";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import { categoryRow } from "../ledger/account-row.ts";
@@ -182,14 +182,29 @@ export const applyReceipt = (book: Book, input: BookInput<"apply_receipt_to_tran
   }
   const context = loadContext(book);
   const transactions = linkedTransactions(book, input.id, input.transaction).map((id) =>
-    write(book, planTransaction(book, context, id, remainderCategory)),
+    write(book, context, planTransaction(book, context, id, remainderCategory)),
   );
   changeRow(book.db, r.receipts, input.id, { autoApplied: false });
   return { receipt: getReceipt(book, input.id), transactions };
 };
 
-const write = (book: Book, { transaction, plan: split }: Planned) =>
-  updateTransaction(
+const keepCategories = (book: Book, context: Context, receiptIds: readonly string[]) => {
+  const lines = book.db
+    .select()
+    .from(r.receiptLines)
+    .where(inArray(r.receiptLines.receiptId, [...receiptIds]))
+    .all();
+  for (const line of lines) {
+    const appliedCategoryId = effectiveBudgetCategory(context, line);
+    if (appliedCategoryId !== line.appliedCategoryId) {
+      changeRow(book.db, r.receiptLines, line.id, { appliedCategoryId });
+    }
+  }
+};
+
+const write = (book: Book, context: Context, { transaction, plan: split, receiptIds }: Planned) => {
+  keepCategories(book, context, receiptIds);
+  return updateTransaction(
     book,
     {
       id: transaction.id,
@@ -209,18 +224,20 @@ const write = (book: Book, { transaction, plan: split }: Planned) =>
     },
     { learn: false },
   );
+};
 
 export const autoApply = (book: Book, id: string, transactionId: string): boolean => {
+  const context = loadContext(book);
   let planned: Planned;
   try {
-    planned = planTransaction(book, loadContext(book), transactionId, null);
+    planned = planTransaction(book, context, transactionId, null);
   } catch (error) {
     if (Schema.is(InvalidRequest)(error)) {
       return false;
     }
     throw error;
   }
-  write(book, planned);
+  write(book, context, planned);
   changeRow(book.db, r.receipts, id, { autoApplied: true });
   return true;
 };

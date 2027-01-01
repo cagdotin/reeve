@@ -54,13 +54,18 @@ export const itemBudgetCategory = (
     (id) => context.itemCategories.get(id)?.budgetCategoryId,
   );
 
-type LineCategories = Pick<LineRow, "itemCategoryId" | "budgetCategoryId" | "productId">;
+export const effectiveItemCategory = (
+  context: Context,
+  line: Pick<LineRow, "itemCategoryId" | "productId">,
+): string | null => line.itemCategoryId ?? productItemCategory(context, line.productId);
 
-export const effectiveItemCategory = (context: Context, line: LineCategories): string | null =>
-  line.itemCategoryId ?? productItemCategory(context, line.productId);
-
-export const effectiveBudgetCategory = (context: Context, line: LineCategories): string | null =>
-  line.budgetCategoryId ?? itemBudgetCategory(context, effectiveItemCategory(context, line));
+export const effectiveBudgetCategory = (
+  context: Context,
+  line: Pick<LineRow, "itemCategoryId" | "productId" | "budgetCategoryId" | "appliedCategoryId">,
+): string | null =>
+  line.budgetCategoryId ??
+  line.appliedCategoryId ??
+  itemBudgetCategory(context, effectiveItemCategory(context, line));
 
 export const itemSubtree = (context: Context, id: string): Set<string> =>
   categorySubtree([...context.itemCategories.values()], id);

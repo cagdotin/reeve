@@ -68,12 +68,12 @@ describe("deleteConsequences follows the engine", () => {
     expect(text).toContain("changes from Food to General");
   });
 
-  it("says the split follows with auto-apply on, and stays with it off", () => {
-    expect(say(chain, ["Mid"], true)).toContain("split changes to match");
-    expect(say(chain, ["Mid"], true)).not.toContain("stay as it is");
-    const off = say(chain, ["Mid"], false);
-    expect(off).toContain("stops counting as applied until you apply it again");
-    expect(off).not.toContain("split changes");
+  it("says an applied receipt stays, and with auto-apply on that a ready one is applied", () => {
+    for (const auto of [true, false]) {
+      expect(say(chain, ["Mid"], auto)).toContain("already applied keeps its categories");
+    }
+    expect(say(chain, ["Mid"], true)).toContain("one that this makes ready is applied");
+    expect(say(chain, ["Mid"], false)).not.toContain("makes ready");
   });
 
   it("says a kind loses the category with nothing above", () => {
@@ -81,8 +81,8 @@ describe("deleteConsequences follows the engine", () => {
     for (const auto of [true, false]) {
       const text = say(rows, ["Mid"], auto);
       expect(text).toContain("loses Food");
-      expect(text).toContain("stops counting as categorized and applied");
-      expect(text).not.toContain("split changes");
+      expect(text).toContain("already applied keeps its categories");
+      expect(text).not.toContain("makes ready");
     }
   });
 
@@ -112,7 +112,7 @@ describe("deleteConsequences follows the engine", () => {
     const rows = [row("Mid", "Grand", "food", 4), row("Grand", null, "general", 0)];
     const text = say(rows, ["Mid"], true);
     expect(text).toContain("4 purchase lines stay on their receipts");
-    expect(text).toContain("its transaction stays as it is");
+    expect(text).toContain("already applied keeps its categories and its split");
   });
   it("says no line uses it only when none does", () => {
     expect(say([row("Bare", null, null, 0)], ["Bare"], true)).toContain("No receipt line uses it");

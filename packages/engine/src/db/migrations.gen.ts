@@ -67,5 +67,9 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
   {
     "name": "20261231133009_majestic_nico_minoru",
     "sql": "ALTER TABLE `bank_links` ADD `awaits_start` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `bank_links` ADD `missed_from` integer;--> statement-breakpoint\nALTER TABLE `bank_links` ADD `missed_to` integer;--> statement-breakpoint\nALTER TABLE `bank_links` ADD `missed_at` integer;"
+  },
+  {
+    "name": "20270101110959_needy_vulcan",
+    "sql": "ALTER TABLE `receipt_lines` ADD `applied_category_id` text REFERENCES accounts(id) ON DELETE SET NULL;"
   }
 ];

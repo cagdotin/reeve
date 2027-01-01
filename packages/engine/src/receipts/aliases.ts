@@ -1,5 +1,5 @@
 import { normalizeText } from "@reeve/contract/receipts";
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -63,6 +63,52 @@ const sameScope = (payeeId: string | null, key: string, code: string | null) =>
     eq(r.productAliases.key, key),
     code === null ? isNull(r.productAliases.code) : eq(r.productAliases.code, code),
   );
+
+const ofLine = (line: {
+  readonly payeeId: string | null;
+  readonly text: string;
+  readonly code: string | null;
+}) => sameScope(line.payeeId, normalizeText(line.text), blankToNull(line.code));
+
+interface RememberedLine {
+  readonly productId: string;
+  readonly payeeId: string | null;
+  readonly text: string;
+  readonly code: string | null;
+  readonly packSize: number | null;
+}
+
+export const rememberProduct = (book: Book, line: RememberedLine): ProductAlias => {
+  book.db
+    .delete(r.productAliases)
+    .where(
+      and(
+        ofLine(line),
+        ne(r.productAliases.productId, line.productId),
+        eq(r.productAliases.rejected, false),
+      ),
+    )
+    .run();
+  const { packSize, ...alias } = line;
+  return upsertAlias(book, {
+    ...alias,
+    ...(packSize !== null && { packSize }),
+    rejected: false,
+  });
+};
+
+export const rememberPackSize = (db: Db, line: RememberedLine): void => {
+  db.update(r.productAliases)
+    .set({ packSize: line.packSize })
+    .where(
+      and(
+        ofLine(line),
+        eq(r.productAliases.productId, line.productId),
+        eq(r.productAliases.rejected, false),
+      ),
+    )
+    .run();
+};
 
 export const upsertAlias = (
   book: Book,

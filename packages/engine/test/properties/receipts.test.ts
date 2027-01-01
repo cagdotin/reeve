@@ -7,7 +7,7 @@ import {
   planSplit,
   receiptTotals,
 } from "@reeve/contract/receipts";
-import type { SplitPlanInput } from "@reeve/contract/receipts";
+import type { SplitPlanInput, SplitReceipt } from "@reeve/contract/receipts";
 import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { runsOr, SEED } from "./budget.ts";
@@ -65,22 +65,59 @@ const canHoldEveryShare = (total: number, each: readonly number[]) => {
 
 const category = fc.constantFrom("a", "b", "c", "d");
 
-const receipt = (id: string) =>
-  fc.record({
-    id: fc.constant(id),
-    amount: smallCents,
-    lines: fc.array(fc.record({ budgetCategoryId: category, lineTotal: smallCents }), {
-      minLength: 1,
-      maxLength: 6,
-    }),
-  });
+const claimed = fc.record({
+  amount: fc.integer({ min: 1, max: 1_000_000 }),
+  lines: fc.array(fc.record({ budgetCategoryId: category, lineTotal: smallCents }), {
+    minLength: 1,
+    maxLength: 6,
+  }),
+});
 
-const plan: fc.Arbitrary<SplitPlanInput> = fc.record({
-  amount: smallCents,
-  receipts: fc.oneof(fc.tuple(receipt("r1")), fc.tuple(receipt("r1"), receipt("r2"))),
+const claims = {
+  receipts: fc.array(claimed, { minLength: 1, maxLength: 2 }),
+  isRefund: fc.boolean(),
   remainderCategory: fc.option(category, { nil: null }),
   currentCategory: fc.option(fc.option(category, { nil: null }), { nil: undefined }),
-});
+};
+
+const planOf = (
+  {
+    receipts,
+    isRefund,
+    ...rest
+  }: {
+    readonly receipts: readonly {
+      readonly amount: number;
+      readonly lines: SplitReceipt["lines"];
+    }[];
+    readonly isRefund: boolean;
+    readonly remainderCategory: string | null;
+    readonly currentCategory: string | null | undefined;
+  },
+  unclaimed: number,
+): SplitPlanInput => {
+  const way = isRefund ? -1 : 1;
+  return {
+    ...rest,
+    amount: way * (sum(receipts.map(({ amount }) => amount)) + unclaimed),
+    receipts: receipts.map(({ amount, lines }, index) => ({
+      id: `r${index}`,
+      amount: way * amount,
+      lines,
+    })),
+  };
+};
+
+const plan: fc.Arbitrary<SplitPlanInput> = fc
+  .record({
+    ...claims,
+    unclaimed: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 1_000_000 })),
+  })
+  .map(({ unclaimed, ...drawn }) => planOf(drawn, unclaimed));
+
+const overclaimed: fc.Arbitrary<SplitPlanInput> = fc
+  .record({ ...claims, missing: fc.integer({ min: 1, max: 3_000_000 }) })
+  .map(({ missing, ...drawn }) => planOf(drawn, -missing));
 
 beforeAll(freezeOnlyDate);
 
@@ -224,6 +261,15 @@ describe("receipt arithmetic", () => {
           current.set(on, (current.get(on) ?? 0) + result.remainder.amount);
         }
         expect(isPlanApplied(result, current)).toBe(true);
+      }),
+      pure,
+    );
+  });
+
+  it("a split plan is refused when receipts claim more than the transaction, or go the other way", () => {
+    fc.assert(
+      fc.property(overclaimed, (input) => {
+        expect(planSplit(input).ok).toBe(false);
       }),
       pure,
     );

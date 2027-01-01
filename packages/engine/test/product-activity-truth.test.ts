@@ -127,38 +127,31 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
     return { mid, kind, receipt };
   });
 
-  it.effect("with auto-apply on, a kind's category changes and the split follows", () =>
-    Effect.gen(function* withAutoApplyOnAKind() {
-      const { mid, receipt } = yield* applied({ grand: true, on: "kind", auto: true });
-      yield* s.call("delete_product", { book, id: mid.id });
-      expect(yield* spent(food)).toBe(0);
-      expect(yield* spent(general)).toBe(1000);
-      expect((yield* get(receipt.id)).status.applied).toBe(true);
-    }),
-  );
-
-  it.effect("with auto-apply off, the split stays and the receipt stops counting as applied", () =>
-    Effect.gen(function* withAutoApplyOffTheSplit() {
-      const { mid, receipt } = yield* applied({ grand: true, on: "kind", auto: false });
-      yield* s.call("delete_product", { book, id: mid.id });
-      expect(yield* spent(food)).toBe(1000);
-      const { status } = yield* get(receipt.id);
-      expect(status.categorized).toBe(true);
-      expect(status.applied).toBe(false);
-    }),
-  );
-
-  it.effect.each([true, false])(
-    "with nothing above, a kind loses its category and the split stays (auto %s)",
-    (auto) =>
-      Effect.gen(function* withNothingAboveAKindLoses() {
-        const { mid, receipt } = yield* applied({ grand: false, on: "kind", auto });
+  it.effect.each([
+    { grand: true, auto: true },
+    { grand: true, auto: false },
+    { grand: false, auto: true },
+    { grand: false, auto: false },
+  ])(
+    "an applied receipt keeps a kind's category and its split (under a grandparent $grand, auto $auto)",
+    ({ grand, auto }) =>
+      Effect.gen(function* anAppliedReceiptKeepsAKind() {
+        const { mid, receipt } = yield* applied({ grand, on: "kind", auto });
         yield* s.call("delete_product", { book, id: mid.id });
         expect(yield* spent(food)).toBe(1000);
-        const { status } = yield* get(receipt.id);
-        expect(status.categorized).toBe(false);
-        expect(status.applied).toBe(false);
+        expect(yield* spent(general)).toBe(0);
+        expect((yield* get(receipt.id)).status).toMatchObject({ categorized: true, applied: true });
       }),
+  );
+
+  it.effect("a receipt not applied yet loses the category with the product", () =>
+    Effect.gen(function* aReceiptNotAppliedYetLoses() {
+      const { mid } = yield* applied({ grand: false, on: "mid", auto: false });
+      const waiting = yield* buy(DAY, "Grocer", mid.id, 300);
+      expect(waiting.status.categorized).toBe(true);
+      yield* s.call("delete_product", { book, id: mid.id });
+      expect((yield* get(waiting.id)).status.categorized).toBe(false);
+    }),
   );
 
   it.effect("with auto-apply on, a receipt this makes ready is applied", () =>
@@ -197,7 +190,7 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
   );
 
   it.effect.each([true, false])(
-    "its own lines lose the category and the split stays (auto %s)",
+    "an applied receipt's own lines lose the product and keep the category (auto %s)",
     (auto) =>
       Effect.gen(function* itsOwnLinesLoseTheCategory() {
         const { mid, receipt } = yield* applied({ grand: true, on: "mid", auto });
@@ -205,8 +198,7 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
         expect(yield* spent(food)).toBe(1000);
         const view = yield* get(receipt.id);
         expect(present(view.lines[0]).productId).toBeNull();
-        expect(view.status.categorized).toBe(false);
-        expect(view.status.applied).toBe(false);
+        expect(view.status).toMatchObject({ categorized: true, applied: true });
       }),
   );
 });

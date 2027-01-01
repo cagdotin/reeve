@@ -220,7 +220,6 @@ interface SpendingLine {
   readonly line_total: number;
   readonly product_id: string | null;
   readonly item_category_id: string | null;
-  readonly budget_category_id: string | null;
 }
 
 const spendingLines = (book: Book, input: BookInput<"item_spending">): SpendingLine[] => {
@@ -236,7 +235,7 @@ const spendingLines = (book: Book, input: BookInput<"item_spending">): SpendingL
   }
   return book.db.all<SpendingLine>(
     sql`SELECT r.id AS receipt_id, r.total, r.payee_id, p.name AS payee, l.id AS line_id,
-         l.line_total, l.product_id, l.item_category_id, l.budget_category_id
+         l.line_total, l.product_id, l.item_category_id
        FROM receipts r JOIN receipt_lines l ON l.receipt_id = r.id
        LEFT JOIN payees p ON p.id = r.payee_id
        WHERE ${sql.join(where, sql` AND `)} ORDER BY r.date, r.id, l.position`,
@@ -307,7 +306,6 @@ export const itemSpending = (book: Book, input: BookInput<"item_spending">) => {
   for (const row of rows) {
     const itemCategory = effectiveItemCategory(context, {
       itemCategoryId: row.item_category_id,
-      budgetCategoryId: row.budget_category_id,
       productId: row.product_id,
     });
     if (subtree !== null && (itemCategory === null || !subtree.has(itemCategory))) {

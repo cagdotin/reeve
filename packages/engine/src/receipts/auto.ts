@@ -3,7 +3,9 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import { inList } from "../ledger/sql.ts";
+import { changeRow } from "../db/change.ts";
 import { autoApply } from "./apply.ts";
+import { ledgerTransactions } from "./ledger.ts";
 import * as r from "./schema.ts";
 import type { Receipt } from "./types.ts";
 import { getReceipt, summaries } from "./view.ts";
@@ -15,6 +17,8 @@ interface State {
   readonly transactionId: string;
   readonly ready: boolean;
   readonly applied: boolean;
+  readonly autoApplied: boolean;
+  readonly isSplit: boolean;
 }
 
 const soleClaims = (book: Book, touched: Touched): Map<string, string> => {
@@ -42,17 +46,30 @@ const states = (book: Book, touched: Touched): Map<string, State> => {
     .where(inArray(r.receipts.id, [...claims.keys()]))
     .all();
 
+  const transactions = ledgerTransactions(book, [...claims.values()]);
+  const applyingItself = new Set(rows.filter((row) => row.autoApplied).map((row) => row.id));
+
   return new Map(
-    summaries(book, rows).map(({ id, status }) => [
-      id,
-      {
-        transactionId: defined(claims.get(id)),
-        ready: status.balanced && status.matched && status.categorized,
-        applied: status.applied,
-      },
-    ]),
+    summaries(book, rows).map(({ id, status }) => {
+      const transactionId = defined(claims.get(id));
+      return [
+        id,
+        {
+          transactionId,
+          ready: status.balanced && status.matched && status.categorized,
+          applied: status.applied,
+          autoApplied: applyingItself.has(id),
+          isSplit: defined(transactions.get(transactionId)).currentCategory === undefined,
+        },
+      ];
+    }),
   );
 };
+
+const changedByHand = (was: State) => was.ready && !was.applied;
+
+const ownsSplit = (was: State | undefined, transactionId: string) =>
+  was !== undefined && was.transactionId === transactionId && (was.applied || was.autoApplied);
 
 type CurrentReceipt = (receipt: Receipt) => Receipt;
 
@@ -88,12 +105,20 @@ export const autoApplying =
     const result = handler(book, input);
     const after = states(book, scope === "all" ? "all" : [...scope, ...created(result)]);
     const applied = new Set<string>();
+    for (const [id, was] of before) {
+      if (was.autoApplied && changedByHand(was)) {
+        changeRow(book.db, r.receipts, id, { autoApplied: false });
+      }
+    }
     for (const [id, state] of after) {
       if (!state.ready || state.applied) {
         continue;
       }
       const was = before.get(id);
-      if (was !== undefined && was.ready && !was.applied) {
+      if (was !== undefined && changedByHand(was)) {
+        continue;
+      }
+      if (state.isSplit && !ownsSplit(was, state.transactionId)) {
         continue;
       }
       if (autoApply(book, id, state.transactionId)) {

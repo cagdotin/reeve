@@ -168,7 +168,7 @@ export const RECEIPT_SORTS = ["date", "store", "lines", "total", "progress"] as 
 export type ReceiptSort = (typeof RECEIPT_SORTS)[number];
 
 const ReceiptWarningSchema = Schema.Struct({
-  code: Schema.Literals(["line_total_mismatch", "unbalanced", "unpaid", "overpaid"]),
+  code: Schema.Literals(["line_total_mismatch", "unbalanced", "unpaid", "overpaid", "overclaimed"]),
   message: Schema.String,
   lineId: Schema.NullOr(Id),
 });

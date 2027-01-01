@@ -14,7 +14,7 @@ import type { Db } from "../db/open.ts";
 import { getPayee, payeeIdFor } from "../ledger/payees.ts";
 import { nextPlace } from "../ledger/order.ts";
 import { blankToNull } from "../ledger/text.ts";
-import { aliasMatch } from "./aliases.ts";
+import { aliasMatch, rememberPackSize } from "./aliases.ts";
 import { checkBudgetCategory, itemCategoryRow } from "./categories.ts";
 import { productRow } from "./context.ts";
 import { linkPayment, suggestMatches } from "./matching.ts";
@@ -103,7 +103,7 @@ const lineValues = (
   payeeId: string | null,
   input: ReceiptLineInput,
   label: string,
-): Omit<LineRow, "id" | "receiptId" | "position"> => {
+): Omit<LineRow, "id" | "receiptId" | "position" | "appliedCategoryId"> => {
   const amounts = lineAmounts(input, label);
   const code = textOrNull(input.code);
   const { productId, packSize } = lineProduct(db, payeeId, input, code);
@@ -325,6 +325,13 @@ export const lineRow = (db: Db, id: string): LineRow =>
   db.select().from(r.receiptLines).where(eq(r.receiptLines.id, id)).get() ??
   notFound("receipt line", id);
 
+type Sorting = Pick<LineRow, "productId" | "itemCategoryId" | "budgetCategoryId">;
+
+const isSortedAlike = (a: Sorting, b: Sorting) =>
+  a.productId === b.productId &&
+  a.itemCategoryId === b.itemCategoryId &&
+  a.budgetCategoryId === b.budgetCategoryId;
+
 export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) => {
   const { db } = book;
   const row = lineRow(db, input.id);
@@ -352,12 +359,20 @@ export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) 
       ? kept
       : { ...kept, lineTotal: input.lineTotal ?? row.lineTotal };
 
-  changeRow(
-    db,
-    r.receiptLines,
-    row.id,
-    lineValues(db, receipt.payeeId, merged, `Line ${row.position}`),
-  );
+  const values = lineValues(db, receipt.payeeId, merged, `Line ${row.position}`);
+  changeRow(db, r.receiptLines, row.id, {
+    ...values,
+    appliedCategoryId: isSortedAlike(row, values) ? undefined : null,
+  });
+  if (input.packSize !== undefined && values.productId !== null) {
+    rememberPackSize(db, {
+      productId: values.productId,
+      payeeId: receipt.payeeId,
+      text: values.text,
+      code: values.code,
+      packSize: values.packSize,
+    });
+  }
   return getReceipt(book, row.receiptId);
 };
 

@@ -33,5 +33,10 @@ export const moveBudgetCategoryReceipts = (book: Book, from: readonly string[], 
       .set({ budgetCategoryId: to })
       .where(eq(r.receiptLines.budgetCategoryId, id))
       .run();
+    book.db
+      .update(r.receiptLines)
+      .set({ appliedCategoryId: to })
+      .where(eq(r.receiptLines.appliedCategoryId, id))
+      .run();
   }
 };

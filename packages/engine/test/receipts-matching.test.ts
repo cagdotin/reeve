@@ -355,3 +355,92 @@ describe("applying a receipt", () => {
     }),
   );
 });
+
+describe("a receipt that claims more than its transaction", () => {
+  const balances = Effect.fnUntraced(function* balances(id: string) {
+    return (yield* s.call("get_transaction", { book, id })).postings.map(({ amount }) => amount);
+  });
+
+  it.effect("is refused after the transaction was corrected to less, and says why", () =>
+    Effect.gen(function* isRefusedAfterTheTransactionWas() {
+      const tx = yield* spend(10_000, "2026-10-10");
+      const { receipt: r } = yield* receipt(10_000, { payments: [{ transactionId: tx.id }] });
+      yield* s.call("update_transaction", { book, id: tx.id, account: checking, amount: -8000 });
+      const before = yield* balances(tx.id);
+      const problem = yield* s.fails("apply_receipt_to_transaction", { book, id: r.id });
+      expect(problem.message).toContain("claim 100.00 of a transaction of 80.00");
+      expect(yield* balances(tx.id)).toEqual(before);
+      const read = yield* s.call("get_receipt", { book, id: r.id });
+      expect(read.warnings.map(({ code }) => code)).toContain("overclaimed");
+    }),
+  );
+
+  it.effect("is refused after two copies that each had a receipt were merged", () =>
+    Effect.gen(function* isRefusedAfterTwoCopiesThat() {
+      const one = yield* spend(1000, "2026-10-10");
+      const two = yield* spend(1000, "2026-10-10");
+      const { receipt: a } = yield* receipt(1000, { payments: [{ transactionId: one.id }] });
+      const { receipt: b } = yield* receipt(1000, { payments: [{ transactionId: two.id }] });
+      yield* s.call("merge_transactions", { book, keep: one.id, drop: two.id });
+      expect(
+        (yield* s.fails("apply_receipt_to_transaction", { book, id: a.id })).message,
+      ).toContain("claim 20.00 of a transaction of 10.00");
+      yield* s.call("unlink_receipt_payment", { book, receipt: b.id, transaction: one.id });
+      expect(
+        (yield* s.call("apply_receipt_to_transaction", { book, id: a.id })).receipt.status.applied,
+        "one receipt fits",
+      ).toBe(true);
+    }),
+  );
+
+  it.effect("is refused when the transaction now goes the other way", () =>
+    Effect.gen(function* isRefusedWhenTheTransactionNow() {
+      const tx = yield* spend(1000, "2026-10-10");
+      const { receipt: r } = yield* receipt(1000, { payments: [{ transactionId: tx.id }] });
+      yield* s.call("update_transaction", { book, id: tx.id, account: checking, amount: 5000 });
+      expect((yield* s.fails("apply_receipt_to_transaction", { book, id: r.id }))._tag).toBe(
+        "InvalidRequest",
+      );
+    }),
+  );
+});
+
+describe("a reconciled transaction", () => {
+  it.effect("stays reconciled, with its amount, when a receipt is applied to it", () =>
+    Effect.gen(function* staysReconciledWithItsAmountWhen() {
+      const tx = yield* spend(1000, "2026-10-10");
+      yield* s.call("update_transaction", { book, id: tx.id, account: checking, cleared: true });
+      yield* s.call("reconcile_account", { book, id: checking, balance: -1000 });
+      const { receipt: r } = yield* receipt(1000, { payments: [{ transactionId: tx.id }] });
+      yield* s.call("apply_receipt_to_transaction", { book, id: r.id });
+      const { postings } = yield* s.call("get_transaction", { book, id: tx.id });
+      expect(postings.find(({ accountId }) => accountId === checking)).toMatchObject({
+        amount: -1000,
+        reconciled: true,
+      });
+      expect(postings.find(({ accountId }) => accountId === food)?.amount).toBe(1000);
+    }),
+  );
+});
+
+describe("apply_rules over an applied receipt", () => {
+  it.effect("keeps the receipt's category and still does the rest of the rule", () =>
+    Effect.gen(function* keepsTheReceiptSCategoryAnd() {
+      const tx = yield* spend(1000, "2026-10-10");
+      const { receipt: r } = yield* receipt(1000, { payments: [{ transactionId: tx.id }] });
+      yield* s.call("apply_receipt_to_transaction", { book, id: r.id });
+      yield* s.call("apply_rules", {
+        book,
+        ids: [tx.id],
+        actions: [
+          { op: "set", field: "category", value: bills },
+          { op: "set", field: "notes", value: "weekly shop" },
+        ],
+      });
+      const after = yield* s.call("get_transaction", { book, id: tx.id });
+      expect(after.postings.map(({ accountId }) => accountId)).toContain(food);
+      expect(after.notes).toBe("weekly shop");
+      expect((yield* s.call("get_receipt", { book, id: r.id })).status.applied).toBe(true);
+    }),
+  );
+});

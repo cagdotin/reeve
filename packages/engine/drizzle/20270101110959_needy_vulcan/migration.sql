@@ -1,0 +1,1 @@
+ALTER TABLE `receipt_lines` ADD `applied_category_id` text REFERENCES accounts(id) ON DELETE SET NULL;
