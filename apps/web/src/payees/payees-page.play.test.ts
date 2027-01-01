@@ -1,30 +1,20 @@
 import { assert, layer } from "@effect/vitest";
 import { Effect, Layer, Ref, Schema } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { Component, Router } from "effect/ui";
+import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { TestHost } from "effect/ui/testing";
 import * as operations from "#api/operations";
-import { OpenBook } from "#books/components/OpenBook";
-import { Connection } from "#connection/components/Connection";
-import { Pane } from "#pane/components/Pane";
 import { PaneDock } from "#pane/components/PaneDock";
-import { Preferences } from "#preferences/services/Preferences";
 import { AppRoute } from "#routes";
 import { Screen } from "#shell/components/Screen";
-import { book, payee, payeeActivity, payeeOverview } from "#testing/fixtures";
-import { appLayer } from "../app-layer.ts";
+import { payee, payeeActivity, payeeOverview } from "#testing/fixtures";
+import { app, hostAt, shellProviders } from "#testing/page-setup";
 import { PayeesPage } from "./components/PayeesPage.ts";
 
-const refusing = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 502 }))),
-  ),
-);
-
-const app = appLayer.pipe(Layer.provide(Preferences.layerMemory()), Layer.provide(refusing));
+const onComputer = Component.provide([
+  { provider: Screen, props: () => ({ initialPhone: false }) },
+  ...shellProviders,
+]);
 
 const Docked = Html.component({
   name: "Docked",
@@ -59,28 +49,15 @@ const written = Effect.fnUntraced(function* written() {
     operations.TryMergePayees.toLayer(() => record("merge").pipe(Effect.as(payee("Bakery")))),
   );
   const play = yield* HtmlPlay.make(
-    Docked.pipe(
-      Component.provide(Layer.mergeAll(app, answers)),
-      Component.provide([
-        { provider: OpenBook, props: () => ({ book }) },
-        { provider: Connection, props: () => ({ book: book.id }) },
-        { provider: Screen, props: () => ({ initialPhone: false }) },
-        Pane,
-      ]),
-    ),
+    Docked.pipe(Component.provide(Layer.mergeAll(app, answers)), onComputer),
     {},
   );
   return { play, sent: Ref.get(sent) };
 });
 
-const services = Layer.mergeAll(
-  app,
-  Router.memory({ routes: AppRoute, url: AppRoute.Payees.href() }),
-).pipe(Layer.provideMerge(TestHost.layer()));
-
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name });
 
-layer(services, { buildPerTest: true })("the Payees page as a person uses it", (it) => {
+layer(hostAt("/payees"), { buildPerTest: true })("the Payees page as a person uses it", (it) => {
   it.effect("Save and continue never merges a renamed payee into another, and says why", () =>
     Effect.gen(function* refuses() {
       const { play, sent } = yield* written();

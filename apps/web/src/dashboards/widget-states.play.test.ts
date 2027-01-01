@@ -3,20 +3,14 @@ import { StorageError } from "@reeve/contract";
 import type { SavedReportDefinition, ScheduledTransaction } from "@reeve/contract/catalog";
 import { addDays, currentMonth, today } from "@reeve/contract/rules";
 import { Deferred, Effect, Layer } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { Component, Router } from "effect/ui";
+import { Component } from "effect/ui";
 import { HtmlMount } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Locator, TestHost } from "effect/ui/testing";
+import { Locator } from "effect/ui/testing";
 import * as operations from "#api/operations";
-import { OpenBook } from "#books/components/OpenBook";
-import { Connection } from "#connection/components/Connection";
-import { Pane } from "#pane/components/Pane";
-import { Preferences } from "#preferences/services/Preferences";
 import { AppRoute } from "#routes";
 import {
   account,
-  book,
   budgetCell,
   budgetMonth,
   budgetView,
@@ -26,18 +20,12 @@ import {
   registerRow,
   widget,
 } from "#testing/fixtures";
-import { appLayer } from "../app-layer.ts";
+import { app, hostAt, inShell } from "#testing/page-setup";
 import { HomePage } from "./components/HomePage.ts";
 
 type Operation = "budget" | "accounts" | "schedules" | "transactions" | "netWorth" | "summary";
 
 type Outages = Map<Operation, Effect.Effect<never, StorageError>>;
-
-const shared = Component.provide([
-  { provider: OpenBook, props: () => ({ book }) },
-  { provider: Connection, props: () => ({ book: book.id }) },
-  Pane,
-]);
 
 const refused = (message: string) => new StorageError({ message, cause: null });
 
@@ -105,15 +93,6 @@ const server = (answers: typeof figures, outages: Outages) => {
     operations.SummaryReport.toLayer(() => answer("summary")),
   );
 };
-
-const unreachable = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 502 }))),
-  ),
-);
-
-const app = appLayer.pipe(Layer.provide(Preferences.layerMemory()), Layer.provide(unreachable));
 
 const report = (type: "net-worth" | "summary"): SavedReportDefinition => ({
   version: 1,
@@ -205,19 +184,13 @@ const open = Effect.fnUntraced(function* open(
           operations.ListDashboards.toLayer(() => Effect.succeed([page])),
         ),
       ),
-      shared,
+      inShell,
     ),
     { route: AppRoute.Home() },
   );
   yield* play.mounted(HtmlMount.Size, { width: 1200, height: 800 });
   return play;
 });
-
-const host = Layer.mergeAll(
-  app,
-  Preferences.layerMemory(),
-  Router.memory({ routes: AppRoute, url: "/" }),
-).pipe(Layer.provideMerge(TestHost.layer()));
 
 const kinds: readonly Card[] = [
   "month",
@@ -242,7 +215,7 @@ const unavailable = [
   { availability: "invalid-config", says: "Its settings could not be read." },
 ] as const;
 
-layer(host, { buildPerTest: true })("Home's widgets", (it) => {
+layer(hostAt("/"), { buildPerTest: true })("Home's widgets", (it) => {
   describe.each(kinds)("the %s widget", (card) => {
     const neighbour: Card = card === "accounts" ? "latest" : "accounts";
 
@@ -259,6 +232,7 @@ layer(host, { buildPerTest: true })("Home's widgets", (it) => {
           yield* Deferred.fail(answered, refused("The disk is gone"));
           yield* play.expect(words(card, FAILED)).toExist();
           yield* play.expect(words(card, "The disk is gone")).toExist();
+          yield* play.expect(within(card, Locator.text(/Nothing due/u))).toBeAbsent();
           yield* play.expect(loading(card)).toBeAbsent();
           yield* play.expect(retry(card)).toExist();
           yield* play.expect(region(neighbour)).toHaveText(shows[neighbour]);
@@ -272,46 +246,19 @@ layer(host, { buildPerTest: true })("Home's widgets", (it) => {
     );
   });
 
-  it.effect("each card fails on its own, with no empty words for schedules that failed", () =>
-    Effect.gen(function* apart() {
-      const outages: Outages = new Map([
-        ["budget", Effect.fail(refused("The budget is unavailable"))],
-        ["schedules", Effect.fail(refused("Schedules are unavailable"))],
-      ]);
-      const play = yield* open([cards.categories, cards.coming, cards.accounts, cards.latest], {
-        outages,
-      });
-      yield* play.expect(words("categories", FAILED)).toExist();
-      yield* play.expect(within("coming", Locator.text(/Nothing due/u))).toBeAbsent();
-      yield* play.expect(words("coming", "Schedules are unavailable")).toExist();
-      yield* play.expect(region("accounts")).toHaveText(shows.accounts);
-      yield* play.expect(region("latest")).toHaveText(shows.latest);
-      outages.delete("budget");
-      yield* play.click(retry("categories"));
-      yield* play.expect(region("categories")).toHaveText(shows.categories);
-      yield* play.expect(words("coming", "Schedules are unavailable")).toExist();
-    }),
-  );
-
   describe.each(emptied)("an empty $card widget", ({ card, says }) => {
-    it.effect("says so in its own words", () =>
+    it.effect("says so in its own words, beside a net worth that keeps its title link", () =>
       Effect.gen(function* empty() {
-        const play = yield* open([cards[card]], { answers: nothing });
+        const play = yield* open([cards[card], cards.netWorth], { answers: nothing });
         yield* play.expect(words(card, says)).toExist();
         yield* play.expect(words(card, FAILED)).toBeAbsent();
         yield* play.expect(loading(card)).toBeAbsent();
+        yield* play
+          .expect(within("netWorth", HtmlLocator.role("link", { name: "Net Worth" })))
+          .toHaveAttribute("href", "/reports/net-worth?widget=net");
       }),
     );
   });
-
-  it.effect("an empty widget leaves the title link of the net worth beside it", () =>
-    Effect.gen(function* beside() {
-      const play = yield* open([cards.latest, cards.netWorth], { answers: nothing });
-      yield* play.expect(words("latest", "No transactions yet.")).toExist();
-      const title = within("netWorth", HtmlLocator.role("link", { name: "Net Worth" }));
-      yield* play.expect(title).toHaveAttribute("href", "/reports/net-worth?widget=net");
-    }),
-  );
 
   describe.each(unavailable)("a widget that is $availability", ({ availability, says }) => {
     it.effect("says why and offers to remove it, beside one that has figures", () =>

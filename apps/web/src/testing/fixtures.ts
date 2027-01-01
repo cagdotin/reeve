@@ -45,8 +45,10 @@ export const book: Book = {
   },
 };
 
+export const idOf = (name: string) => `id-of-${name}`;
+
 export const payee = (name: string, fields: Partial<Payee> = {}): Payee => ({
-  id: name,
+  id: idOf(name),
   name,
   description: null,
   favorite: false,
@@ -95,7 +97,7 @@ export const scheduleActivity = (
   name: string,
   fields: Partial<ScheduleActivity> = {},
 ): ScheduleActivity => ({
-  id: name,
+  id: idOf(name),
   name,
   ruleId: "r",
   nextDate: "2026-11-10",
@@ -402,7 +404,7 @@ export const productOverview = (): ProductOverview => ({
 });
 
 export const tag = (name: string, fields: Partial<Tag> = {}): Tag => ({
-  id: name,
+  id: idOf(name),
   tag: name,
   color: null,
   description: null,

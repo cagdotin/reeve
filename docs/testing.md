@@ -24,9 +24,11 @@ Put a test at the cheapest level that can see the break it is for:
 - A page with the menus, dialogs and panes it opens, its loading and failed states, or its queries against HTTP:
   `*.play.test.ts`. A scene does not draw child components; a play mounts them all over fake operations, as
   `apps/web/src/schedules/components/SchedulesPage.play.test.ts` does. `apps/web/src/shell/page-states.play.test.ts` has a
-  row for each main page that loads data: add a new one to it. A refusing server is in `apps/web/src/testing/`.
+  row for each main page that loads data: add a new one to it. `apps/web/src/testing/page-setup.ts` has the providers, layers
+  and host a page needs, over a server that refuses; give it the operations the test answers.
 - What an operation does to the book: the package's `test/`, through `call(name, input)`.
-- Layout, focus, scrolling, dragging, history, live updates, and one full journey per page: `packages/e2e`.
+- Layout, focus, scrolling, dragging, history, live updates, and the main journeys through the app: `packages/e2e`. A form that only
+  saves, as in the General and Books settings, needs none.
 
 In a browser test, wait for what shows that the data is there before asserting that something is absent.
 An absence also holds on a page that has not drawn yet. Run a test in both themes only where it looks at

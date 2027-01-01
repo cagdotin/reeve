@@ -25,7 +25,7 @@ import { RefreshBook } from "#connection/services/RefreshBook";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { FrameSlots } from "#shell/services/FrameSlots";
-import { book, scheduleActivity } from "#testing/fixtures";
+import { book, idOf, scheduleActivity } from "#testing/fixtures";
 import { refusingServer } from "#testing/refusing-server";
 import { DismissedKeys } from "../queries/DismissedKeys.ts";
 import { Dismissed } from "../services/Dismissed.ts";
@@ -143,6 +143,7 @@ const carTax = scheduleActivity("Car tax", {
 });
 
 const rent = scheduleActivity("Rent", {
+  date: { start: "2026-11-05", frequency: "monthly", interval: 1 },
   status: "upcoming",
   nextDate: "2026-11-05",
   expected: -120_000,
@@ -225,9 +226,23 @@ layer(services, { buildPerTest: true })("the Schedules page as a person uses it"
       yield* play.expect(button("Old magazine")).toExist();
       yield* play.click(button("Old magazine options"));
       yield* play.click(HtmlLocator.role("menuitem", { name: "Restore" }));
-      assert.deepStrictEqual(yield* sent, [["restore", "b1/Old magazine"]]);
+      assert.deepStrictEqual(yield* sent, [["restore", `b1/${idOf("Old magazine")}`]]);
     }),
   );
+
+  for (const [item, operation] of [
+    ["Skip next date", "skip"],
+    ["Complete", "complete"],
+  ] as const) {
+    it.effect(`"${item}" in a row's menu changes that schedule`, () =>
+      Effect.gen(function* changes() {
+        const { play, sent } = yield* shown(rent, gym);
+        yield* play.click(button("Rent options"));
+        yield* play.click(HtmlLocator.role("menuitem", { name: item }));
+        assert.deepStrictEqual(yield* sent, [[operation, `b1/${idOf("Rent")}`]]);
+      }),
+    );
+  }
 
   it.effect("Delete… asks first and says what stays, and Cancel deletes nothing", () =>
     Effect.gen(function* asks() {
@@ -250,7 +265,7 @@ layer(services, { buildPerTest: true })("the Schedules page as a person uses it"
       yield* play.click(button("Rent options"));
       yield* play.click(HtmlLocator.role("menuitem", { name: "Delete…" }));
       yield* play.click(button("Delete"));
-      assert.deepStrictEqual(yield* sent, [["delete", "b1/Rent"]]);
+      assert.deepStrictEqual(yield* sent, [["delete", `b1/${idOf("Rent")}`]]);
       yield* play.expect(dialog).toBeAbsent();
       yield* play.expect(button("Rent")).toBeAbsent();
       yield* play.expect(button("Gym")).toExist();

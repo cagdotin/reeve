@@ -1,0 +1,44 @@
+import { Layer } from "effect";
+import type { HttpClient } from "effect/http";
+import { Component, Router } from "effect/ui";
+import { TestHost } from "effect/ui/testing";
+import { BankSync } from "#accounts/components/BankSync";
+import { OpenBook } from "#books/components/OpenBook";
+import { Connection } from "#connection/components/Connection";
+import { Pane } from "#pane/components/Pane";
+import { Preferences } from "#preferences/services/Preferences";
+import { AppRoute } from "#routes";
+import { Overlays } from "#shell/components/Overlays";
+import { Trail } from "#shell/components/Trail";
+import { Theme } from "#theme/components/Theme";
+import { appLayer } from "../app-layer.ts";
+import { book } from "./fixtures.ts";
+import { refusingHttp } from "./refusing-server.ts";
+
+const themed = { initial: "system", initialSystemDark: false } as const;
+
+const start = { href: "/", path: "/", index: 0, pushed: true };
+
+export const appOver = (http: Layer.Layer<HttpClient.HttpClient>) =>
+  appLayer.pipe(Layer.provide(Preferences.layerMemory()), Layer.provide(http));
+
+export const app = appOver(refusingHttp);
+
+export const shellProviders = [
+  { provider: OpenBook, props: () => ({ book }) },
+  { provider: Connection, props: () => ({ book: book.id }) },
+  { provider: Theme, props: () => themed },
+  { provider: Trail, props: () => ({ start }) },
+  Overlays,
+  BankSync,
+  Pane,
+] as const;
+
+export const inShell = Component.provide(shellProviders);
+
+export const bareHostAt = (url: string) =>
+  Layer.mergeAll(Preferences.layerMemory(), Router.memory({ routes: AppRoute, url })).pipe(
+    Layer.provideMerge(TestHost.layer()),
+  );
+
+export const hostAt = (url: string) => app.pipe(Layer.provideMerge(bareHostAt(url)));

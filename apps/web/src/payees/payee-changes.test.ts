@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { payee, payeeActivity } from "#testing/fixtures";
+import { idOf, payee, payeeActivity } from "#testing/fixtures";
 import { deletionOf } from "./deletion.ts";
 import { describeMerge, planMerge } from "./merge-plan.ts";
 import { draftOf, isEdited, planSave } from "./save-plan.ts";
@@ -30,7 +30,11 @@ describe("saving a payee", () => {
       kind: "refuse",
       reason: "Merging into Billa takes its own button in the form.",
     });
-    assert.deepInclude(plan("billa", true), { kind: "merge", target: "Billa", merge: "Bila" });
+    assert.deepInclude(plan("billa", true), {
+      kind: "merge",
+      target: idOf("Billa"),
+      merge: idOf("Bila"),
+    });
   });
 
   it("refuses an empty name, and a new payee under a taken one", () => {
@@ -49,9 +53,16 @@ describe("merging payees that look like one", () => {
   const choose = (text: string) =>
     planMerge({ everyone: book, included: [spar, dankt], kept: spar, text });
   it("keeps the chosen payee, renames it, or joins another", () => {
-    assert.deepInclude(choose("Spar"), { merge: ["Spar Dankt"], rename: null, outside: false });
-    assert.deepInclude(choose("SPAR AG"), { merge: ["Spar Dankt"], rename: "SPAR AG" });
-    assert.deepInclude(choose("interspar"), { merge: ["Spar", "Spar Dankt"], outside: true });
+    assert.deepInclude(choose("Spar"), {
+      merge: [idOf("Spar Dankt")],
+      rename: null,
+      outside: false,
+    });
+    assert.deepInclude(choose("SPAR AG"), { merge: [idOf("Spar Dankt")], rename: "SPAR AG" });
+    assert.deepInclude(choose("interspar"), {
+      merge: [idOf("Spar"), idOf("Spar Dankt")],
+      outside: true,
+    });
   });
 
   it("says which of the three it does", () => {

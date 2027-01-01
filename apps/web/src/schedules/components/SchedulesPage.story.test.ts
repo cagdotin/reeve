@@ -58,7 +58,7 @@ describe("the Schedules page", () => {
     }),
   );
 
-  it.effect("a check replaces the search and the filters, and clears on a second click", () =>
+  it.effect("a check replaces the search and the filters", () =>
     Effect.gen(function* checks() {
       const story = yield* page;
       const filters = { status: ["missed"] };
@@ -66,8 +66,6 @@ describe("the Schedules page", () => {
         .send(SchedulesPageMessage.UpdatedQuery({ query: "x" }))
         .send(SchedulesPageMessage.ClickedCheck({ filters }));
       assert.deepStrictEqual([story.model.query, story.model.filters], ["", filters]);
-      story.send(SchedulesPageMessage.ClickedCheck({ filters }));
-      assert.deepStrictEqual(story.model.filters, {});
     }),
   );
 

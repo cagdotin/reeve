@@ -1,12 +1,12 @@
 import { assert, layer } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
 import { Router } from "effect/ui";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { Desktop } from "#desktop/services/Desktop";
 import { Preferences } from "#preferences/services/Preferences";
 import { AppRoute } from "#routes";
+import { refusingHttp } from "#testing/refusing-server";
 import { App } from "./App.ts";
 
 const boot = {
@@ -20,15 +20,8 @@ const boot = {
   launcherRecent: null,
 } as const;
 
-const refusing = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 502 }))),
-  ),
-);
-
 const host = Layer.mergeAll(
-  refusing,
+  refusingHttp,
   Desktop.layerNone,
   Preferences.layerMemory(),
   Router.memory({ routes: AppRoute, url: "/reports?page=d1" }),
@@ -40,7 +33,8 @@ layer(host, { buildPerTest: true })("the app", (it) => {
       const router = yield* Router.Router;
       const { route } = yield* Router.props(AppRoute);
       yield* HtmlPlay.make(App, { route, boot });
-      assert.strictEqual(router.location().url, "/?dashboard=d1");
+      const { index, url } = router.location();
+      assert.deepStrictEqual({ index, url }, { index: 0, url: "/?dashboard=d1" });
     }),
   );
 });

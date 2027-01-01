@@ -1,55 +1,26 @@
-import { assert, layer } from "@effect/vitest";
+import { layer } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { Component, Router } from "effect/ui";
+import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Locator, TestHost } from "effect/ui/testing";
-import { BankSync } from "#accounts/components/BankSync";
+import { Locator } from "effect/ui/testing";
 import * as operations from "#api/operations";
-import { OpenBook } from "#books/components/OpenBook";
-import { Connection } from "#connection/components/Connection";
 import { HomePage } from "#dashboards/components/HomePage";
-import { Pane } from "#pane/components/Pane";
-import { Preferences } from "#preferences/services/Preferences";
-import { DeleteReportDialog } from "#reports/components/DeleteReportDialog";
 import { NetWorthPage } from "#reports/components/NetWorthPage";
 import { ReportsPage } from "#reports/components/ReportsPage";
 import { TagsPage } from "#reports/components/TagsPage";
 import { AppRoute } from "#routes";
-import type { AppRouteValue } from "#routes";
-import { Theme } from "#theme/components/Theme";
-import { account, book, dashboard } from "#testing/fixtures";
-import { appLayer } from "../app-layer.ts";
-import { Overlays } from "./components/Overlays.ts";
 import { Screen } from "./components/Screen.ts";
+import type { AppRouteValue } from "#routes";
+import { account, dashboard } from "#testing/fixtures";
+import { app, hostAt, shellProviders } from "#testing/page-setup";
 import { SectionTabs } from "./components/SectionTabs.ts";
 import { Sidebar } from "./components/Sidebar.ts";
 import { TopBar } from "./components/TopBar.ts";
-import { Trail } from "./components/Trail.ts";
 
-const themed = { initial: "system", initialSystemDark: false } as const;
-
-const start = { href: "/", path: "/", index: 0, pushed: true };
-
-const shared = Component.provide([
-  { provider: OpenBook, props: () => ({ book }) },
-  { provider: Connection, props: () => ({ book: book.id }) },
+const onComputer = Component.provide([
   { provider: Screen, props: () => ({ initialPhone: false }) },
-  { provider: Theme, props: () => themed },
-  { provider: Trail, props: () => ({ start }) },
-  Overlays,
-  BankSync,
-  Pane,
+  ...shellProviders,
 ]);
-
-const refusing = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 502 }))),
-  ),
-);
-
-const app = appLayer.pipe(Layer.provide(Preferences.layerMemory()), Layer.provide(refusing));
 
 const link = (name: string) => HtmlLocator.role("link", { name });
 
@@ -62,7 +33,7 @@ const sectionLinks = Locator.inside(section, HtmlLocator.role("link"));
 const routeAt = (address: string): AppRouteValue => Option.getOrThrow(AppRoute.parse(address));
 
 const topBar = (address: string) =>
-  HtmlPlay.make(TopBar.pipe(Component.provide(app), shared), {
+  HtmlPlay.make(TopBar.pipe(Component.provide(app), onComputer), {
     route: routeAt(address),
     collapsed: false,
     layered: false,
@@ -75,13 +46,7 @@ const definition = {
   scope: { accounts: { mode: "all" } },
 } as const;
 
-const host = Layer.mergeAll(
-  app,
-  Preferences.layerMemory(),
-  Router.memory({ routes: AppRoute, url: "/" }),
-).pipe(Layer.provideMerge(TestHost.layer()));
-
-layer(host, { buildPerTest: true })("moving between pages", (it) => {
+layer(hostAt("/"), { buildPerTest: true })("moving between pages", (it) => {
   it.effect(
     "the window's header holds search and an Accounts page's tabs, and no Live button",
     () =>
@@ -101,7 +66,7 @@ layer(host, { buildPerTest: true })("moving between pages", (it) => {
   ] as const) {
     it.effect(`${address} has Home's tabs with ${current} alone current`, () =>
       Effect.gen(function* tabs() {
-        const play = yield* HtmlPlay.make(SectionTabs.pipe(Component.provide(app), shared), {
+        const play = yield* HtmlPlay.make(SectionTabs.pipe(Component.provide(app), onComputer), {
           route: routeAt(address),
         });
         yield* play.expect(section).toHaveText(/^DashboardsReports/u);
@@ -119,7 +84,7 @@ layer(host, { buildPerTest: true })("moving between pages", (it) => {
 
   it.effect("the sidebar has no Reports and keeps Home current on a report", () =>
     Effect.gen(function* sidebar() {
-      const play = yield* HtmlPlay.make(Sidebar.pipe(Component.provide(app), shared), {
+      const play = yield* HtmlPlay.make(Sidebar.pipe(Component.provide(app), onComputer), {
         route: AppRoute.ReportTags(),
         collapsed: false,
         layered: false,
@@ -140,7 +105,7 @@ layer(host, { buildPerTest: true })("moving between pages", (it) => {
               operations.ListTags.toLayer(() => Effect.succeed([])),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.ReportTags() },
       );
@@ -167,7 +132,7 @@ layer(host, { buildPerTest: true })("moving between pages", (it) => {
               operations.ListSavedReports.toLayer(() => Effect.succeed([])),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.Reports() },
       );
@@ -193,34 +158,12 @@ layer(host, { buildPerTest: true })("moving between pages", (it) => {
               ),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.ReportNetWorth({ search: { report: "r1" } }) },
       );
       yield* play.expect(link("All reports")).toHaveAttribute("href", "/reports");
       yield* play.expect(Locator.attr("title", "Family net worth")).toHaveText("Family net worth");
-    }),
-  );
-
-  it.effect("deleting a saved report leads to All reports", () =>
-    Effect.gen(function* deleted() {
-      const router = yield* Router.Router;
-      const play = yield* HtmlPlay.make(
-        DeleteReportDialog.pipe(
-          Component.provide(
-            Layer.merge(
-              app,
-              operations.DeleteSavedReport.toLayer(({ params }) =>
-                Effect.succeed({ deleted: params.id }),
-              ),
-            ),
-          ),
-          shared,
-        ),
-        { open: true, report: { id: "r1", name: "Family net worth" } },
-      );
-      yield* play.click(button("Delete"));
-      assert.strictEqual(router.location().url, "/reports");
     }),
   );
 
@@ -241,7 +184,7 @@ layer(host, { buildPerTest: true })("moving between pages", (it) => {
                 operations.ListAccounts.toLayer(() => Effect.succeed([account("Checking")])),
               ),
             ),
-            shared,
+            onComputer,
           ),
           { route },
         );

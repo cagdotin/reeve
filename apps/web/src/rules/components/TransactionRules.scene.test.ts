@@ -25,7 +25,7 @@ const shown = Effect.fnUntraced(function* shown(behind: RulesBehind) {
         category("fun", "Living", null, "Fun"),
       ]),
     ])
-    .loaded("payees", [payee("spar", { name: "Spar" })])
+    .loaded("payees", [payee("Spar", { id: "spar" })])
     .loaded("behind", behind);
 });
 

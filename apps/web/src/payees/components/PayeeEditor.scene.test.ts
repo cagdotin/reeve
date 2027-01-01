@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { TryMergePayees, TryUpdatePayee } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Pane, PaneMessage } from "#pane/components/Pane";
-import { book, pane, payee, payeeActivity } from "#testing/fixtures";
+import { book, pane, idOf, payee, payeeActivity } from "#testing/fixtures";
 import { PayeeEditor } from "./PayeeEditor.ts";
 
 const everyone = [payee("Bila"), payee("Billa")];
@@ -28,7 +28,7 @@ describe("PayeeEditor", () => {
         .sent(Pane, PaneMessage.StartedSave())
         .expectExact(
           TryUpdatePayee.make({
-            params: { book: "b1", id: "Bila" },
+            params: { book: "b1", id: idOf("Bila") },
             payload: {
               name: "Bila",
               description: "The baker",

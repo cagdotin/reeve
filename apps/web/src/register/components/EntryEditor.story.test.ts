@@ -25,7 +25,7 @@ const sources = {
   account: null,
   accounts: [account("checking", { name: "Checking" }), account("card", { name: "Card" })],
   groups: [categoryGroup("Living", [category("food", "Living", null, "Food")])],
-  payees: [payee("spar", { name: "Spar" }), payee("billa", { name: "Billa" })],
+  payees: [payee("Spar", { id: "spar" }), payee("Billa", { id: "billa" })],
 };
 
 const editing = Effect.fnUntraced(function* editing(edited: typeof row | null) {

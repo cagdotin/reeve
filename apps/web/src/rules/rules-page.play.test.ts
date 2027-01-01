@@ -1,27 +1,22 @@
 import { assert, layer } from "@effect/vitest";
 import type { RuleOverview, Schedule } from "@reeve/contract/catalog";
 import { Context, Effect, Layer, Option, Predicate, Ref } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { Component, Router } from "effect/ui";
+import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Locator, TestHost } from "effect/ui/testing";
+import { Locator } from "effect/ui/testing";
 import * as operations from "#api/operations";
-import { OpenBook } from "#books/components/OpenBook";
-import { Connection } from "#connection/components/Connection";
-import { Pane } from "#pane/components/Pane";
-import { Preferences } from "#preferences/services/Preferences";
 import { AppRoute } from "#routes";
 import {
-  book,
   category,
   categoryGroup,
   payee,
   registerRow,
   ruleActivity,
   ruleOverview,
+  transaction,
 } from "#testing/fixtures";
+import { app, hostAt, inShell } from "#testing/page-setup";
 import { Notify } from "#toasts/services/Notify";
-import { appLayer } from "../app-layer.ts";
 import { RulesPage } from "./components/RulesPage.ts";
 
 type Sent = readonly [string, unknown];
@@ -66,11 +61,11 @@ const answers = Layer.mergeAll(
   ),
   operations.ListPayees.toLayer(() =>
     Effect.succeed([
-      payee("grocer", { name: "Corner Grocer" }),
-      payee("amzn", { name: "Amzn Mktp" }),
-      payee("cafe", { name: "Cafe" }),
-      payee("shop", { name: "Shop" }),
-      payee("landlord", { name: "Landlord" }),
+      payee("Corner Grocer", { id: "grocer" }),
+      payee("Amzn Mktp", { id: "amzn" }),
+      payee("Cafe", { id: "cafe" }),
+      payee("Shop", { id: "shop" }),
+      payee("Landlord", { id: "landlord" }),
     ]),
   ),
   operations.ListRules.toLayer(() => Effect.succeed([])),
@@ -91,6 +86,15 @@ const answers = Layer.mergeAll(
       const state = yield* Server;
       return ({ payload }) =>
         Ref.update(state.sent, (all): readonly Sent[] => [...all, ["create", payload]]).pipe(
+          Effect.andThen(
+            Ref.update(state.overview, (before) => ({
+              ...before,
+              rules: [
+                ...before.rules,
+                ruleActivity("made", { conditions: payload.conditions, actions: payload.actions }),
+              ],
+            })),
+          ),
           Effect.andThen(Ref.get(state.matching)),
           Effect.map((total) => ({
             id: "made",
@@ -112,7 +116,7 @@ const answers = Layer.mergeAll(
       const state = yield* Server;
       return ({ payload }) =>
         Ref.update(state.sent, (all): readonly Sent[] => [...all, ["apply", payload]]).pipe(
-          Effect.as({ updated: [], deleted: ["t0"] }),
+          Effect.as({ updated: [transaction("t0")], deleted: [] }),
         );
     }),
   ),
@@ -125,28 +129,9 @@ const answers = Layer.mergeAll(
   ),
 );
 
-const refusing = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 502 }))),
-  ),
-);
+const Page = RulesPage.pipe(Component.provide(Layer.mergeAll(app, answers)), inShell);
 
-const app = appLayer.pipe(Layer.provide(Preferences.layerMemory()), Layer.provide(refusing));
-
-const Page = RulesPage.pipe(
-  Component.provide(Layer.mergeAll(app, answers)),
-  Component.provide([
-    { provider: OpenBook, props: () => ({ book }) },
-    { provider: Connection, props: () => ({ book: book.id }) },
-    Pane,
-  ]),
-);
-
-const services = Layer.mergeAll(
-  app,
-  Router.memory({ routes: AppRoute, url: AppRoute.Rules.href() }),
-).pipe(Layer.provideMerge(server), Layer.provideMerge(TestHost.layer()));
+const services = hostAt("/rules").pipe(Layer.provideMerge(server));
 
 const rent: Schedule = {
   id: "s1",
@@ -235,40 +220,43 @@ layer(services, { buildPerTest: true })("the Rules page as a person uses it", (i
     }),
   );
 
-  it.effect("a payee worth a rule opens the editor filled in, and saving says what it set", () =>
-    Effect.gen(function* suggests() {
-      const { play, sent } = yield* shown(
-        {
-          ...ruleOverview([]),
-          suggestionCount: 1,
-          suggestions: [
-            {
-              id: "amzn",
-              name: "Amzn Mktp",
-              unmatched: 3,
-              uncategorized: 3,
-              category: null,
-              categoryName: null,
-              lastTransaction: "2026-03-05",
-            },
-          ],
-        },
-        { matching: 3 },
-      );
-      yield* play.click(button("Review"));
-      yield* play.click(button("New rule for Amzn Mktp"));
-      yield* play.expect(panelTitle("New rule")).toExist();
-      yield* play.expect(combobox("Value")).toHaveValue("Amzn Mktp");
-      yield* play.expect(Locator.text("3 existing transactions match.")).toExist();
-      yield* play.click(combobox("New value"));
-      yield* play.click(option("Food"));
-      yield* play
-        .expect(Locator.text("Saving will set Food on 3 existing transactions."))
-        .toExist();
-      yield* play.click(button("Save rule"));
-      assert.deepStrictEqual((yield* sent).at(-1), ["toast", "Set Food on 3 transactions"]);
-      yield* play.expect(panelTitle("New rule")).toBeAbsent();
-    }),
+  it.effect(
+    "a payee worth a rule opens the editor filled in, and the saved rule joins the list",
+    () =>
+      Effect.gen(function* suggests() {
+        const { play, sent } = yield* shown(
+          {
+            ...ruleOverview([]),
+            suggestionCount: 1,
+            suggestions: [
+              {
+                id: "amzn",
+                name: "Amzn Mktp",
+                unmatched: 3,
+                uncategorized: 3,
+                category: null,
+                categoryName: null,
+                lastTransaction: "2026-03-05",
+              },
+            ],
+          },
+          { matching: 3 },
+        );
+        yield* play.click(button("Review"));
+        yield* play.click(button("New rule for Amzn Mktp"));
+        yield* play.expect(panelTitle("New rule")).toExist();
+        yield* play.expect(combobox("Value")).toHaveValue("Amzn Mktp");
+        yield* play.expect(Locator.text("3 existing transactions match.")).toExist();
+        yield* play.click(combobox("New value"));
+        yield* play.click(option("Food"));
+        yield* play
+          .expect(Locator.text("Saving will set Food on 3 existing transactions."))
+          .toExist();
+        yield* play.click(button("Save rule"));
+        assert.deepStrictEqual((yield* sent).at(-1), ["toast", "Set Food on 3 transactions"]);
+        yield* play.expect(panelTitle("New rule")).toBeAbsent();
+        yield* play.expect(button(/Amzn Mktp/u)).toExist();
+      }),
   );
 
   it.effect("a schedule's rule keeps what the schedule owns, and cannot be deleted here", () =>

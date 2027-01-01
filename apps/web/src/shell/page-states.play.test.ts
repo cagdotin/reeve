@@ -1,40 +1,31 @@
 import { describe, layer } from "@effect/vitest";
 import { StorageError } from "@reeve/contract";
 import { Deferred, Effect, Layer, Option, Schema } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { Component, Router } from "effect/ui";
+import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { TestHost } from "effect/ui/testing";
-import { BankSync } from "#accounts/components/BankSync";
 import * as operations from "#api/operations";
-import { OpenBook } from "#books/components/OpenBook";
 import { BudgetPageNoDeps } from "#budget/components/BudgetPage";
 import { SavedView } from "#budget/queries/SavedView";
 import { UNFOLDED } from "#budget/folding";
-import { Connection } from "#connection/components/Connection";
 import { HomePage } from "#dashboards/components/HomePage";
 import { pageAt } from "#pages";
-import { Pane } from "#pane/components/Pane";
 import { PayeesPage } from "#payees/components/PayeesPage";
-import { Preferences } from "#preferences/services/Preferences";
 import { ProductsPage } from "#products/components/ProductsPage";
 import { ReceiptsPage } from "#receipts/components/ReceiptsPage";
 import { RegisterPage } from "#register/components/RegisterPage";
 import { InspectDeletion } from "#register/services/InspectDeletion";
 import { TagsPage } from "#reports/components/TagsPage";
 import { AppRoute } from "#routes";
+import { Screen } from "#shell/components/Screen";
 import { RulesPage } from "#rules/components/RulesPage";
 import { DismissedKeys } from "#schedules/queries/DismissedKeys";
 import { SchedulesPageNoDeps } from "#schedules/components/SchedulesPage";
 import { SaveDismissed } from "#schedules/services/SaveDismissed";
 import { Dismissed } from "#schedules/services/Dismissed";
-import { Screen } from "#shell/components/Screen";
 import { CheckTemplates } from "#targets/services/CheckTemplates";
-import { Theme } from "#theme/components/Theme";
 import {
   account,
-  book,
   budgetCell,
   budgetMonth,
   budgetView,
@@ -52,33 +43,18 @@ import {
   scheduleOverview,
   tag,
 } from "#testing/fixtures";
-import { appLayer } from "../app-layer.ts";
+import { app, hostAt, shellProviders } from "#testing/page-setup";
+
+const onComputer = Component.provide([
+  { provider: Screen, props: () => ({ initialPhone: false }) },
+  ...shellProviders,
+]);
 
 type Gate = <A>(value: A) => Effect.Effect<A, StorageError>;
-
-const themed = { initial: "system", initialSystemDark: false } as const;
-
-const shared = Component.provide([
-  { provider: OpenBook, props: () => ({ book }) },
-  { provider: Connection, props: () => ({ book: book.id }) },
-  { provider: Screen, props: () => ({ initialPhone: false }) },
-  { provider: Theme, props: () => themed },
-  BankSync,
-  Pane,
-]);
 
 const dismissedLayer = Layer.mergeAll(DismissedKeys.layer, SaveDismissed.layer).pipe(
   Layer.provide(Dismissed.layerBrowser),
 );
-
-const refusing = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 502 }))),
-  ),
-);
-
-const app = appLayer.pipe(Layer.provide(Preferences.layerMemory()), Layer.provide(refusing));
 
 const groceries = categoryGroup("Everyday", [category("Food", "Everyday")]);
 
@@ -104,7 +80,7 @@ const pages = [
               ),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.Rules() },
       ),
@@ -125,7 +101,7 @@ const pages = [
               operations.ListPayees.toLayer(() => Effect.succeed([])),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.Payees() },
       ),
@@ -147,7 +123,7 @@ const pages = [
               operations.FindSchedules.toLayer(() => Effect.succeed([])),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.Schedules() },
       ),
@@ -166,7 +142,7 @@ const pages = [
               operations.ListAccounts.toLayer(() => Effect.succeed([account("Checking")])),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.Home() },
       ),
@@ -184,7 +160,7 @@ const pages = [
               operations.ListTags.toLayer(() => gate([tag("holiday")])),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.ReportTags() },
       ),
@@ -218,7 +194,7 @@ const pages = [
               operations.ListTargets.toLayer(() => Effect.succeed([])),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.Budget() },
       ),
@@ -237,7 +213,7 @@ const pages = [
               operations.ListReceipts.toLayer(() => Effect.succeed({ receipts: [], total: 0 })),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.Receipts() },
       ),
@@ -256,7 +232,7 @@ const pages = [
               operations.ListItemCategories.toLayer(() => Effect.succeed([])),
             ),
           ),
-          shared,
+          onComputer,
         ),
         { route: AppRoute.Products() },
       ),
@@ -282,7 +258,7 @@ const register = (gates: { readonly accounts: Gate; readonly rows: Gate }) =>
           operations.ListPayees.toLayer(() => Effect.succeed([])),
         ),
       ),
-      shared,
+      onComputer,
     ),
     { route: AppRoute.Register({ params: { account: "checking" } }) },
   );
@@ -305,13 +281,7 @@ const spinner = HtmlLocator.role("status", { name: "Loading" });
 
 const alert = HtmlLocator.role("alert");
 
-const host = Layer.mergeAll(
-  app,
-  Preferences.layerMemory(),
-  Router.memory({ routes: AppRoute, url: "/" }),
-).pipe(Layer.provideMerge(TestHost.layer()));
-
-layer(host, { buildPerTest: true })("a page's data", (it) => {
+layer(hostAt("/"), { buildPerTest: true })("a page's data", (it) => {
   describe.each(pages)("$name", ({ action, open, row }) => {
     it.effect("waits with a spinner and its action disabled until it comes", () =>
       Effect.gen(function* waits() {
@@ -377,34 +347,24 @@ layer(host, { buildPerTest: true })("a page's data", (it) => {
   });
 
   describe("an address with no page", () => {
-    const missing = Effect.fnUntraced(function* missing() {
-      const route = Option.getOrThrow(AppRoute.parse("/no-such-page"));
-      const Shown = Html.component({
-        name: "Shown",
-        model: Schema.Null,
-        message: Schema.Never,
-      })
-        .make({
-          init: () => null,
-          update: ($) => $.model,
-          view: (h) => h.div(pageAt(h, route)),
+    it.effect("says so in the one main, under a title", () =>
+      Effect.gen(function* missing() {
+        const route = Option.getOrThrow(AppRoute.parse("/no-such-page"));
+        const Shown = Html.component({
+          name: "Shown",
+          model: Schema.Null,
+          message: Schema.Never,
         })
-        .pipe(shared);
-      return yield* HtmlPlay.make(Shown, {});
-    });
-
-    it.effect("says there is no such page", () =>
-      Effect.gen(function* says() {
-        const play = yield* missing();
+          .make({
+            init: () => null,
+            update: ($) => $.model,
+            view: (h) => h.div(pageAt(h, route)),
+          })
+          .pipe(onComputer);
+        const play = yield* HtmlPlay.make(Shown, {});
         yield* play.expect(HtmlLocator.role("main")).toHaveText("There is no such page.");
-      }),
-    );
-
-    it.effect("still has the page's title and one main", () =>
-      Effect.gen(function* titled() {
-        const play = yield* missing();
-        yield* play.expect(HtmlLocator.role("heading", { level: 1, name: "Not found" })).toExist();
         yield* play.expect(HtmlLocator.role("main")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("heading", { level: 1, name: "Not found" })).toExist();
       }),
     );
   });

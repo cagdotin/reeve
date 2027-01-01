@@ -88,7 +88,7 @@ const editor = (
         .shared(OpenBook, book)
         .loaded("accounts", [])
         .loaded("categories", [USUAL])
-        .loaded("payees", [payee("grocer", { name: "Corner Grocer" })])
+        .loaded("payees", [payee("Corner Grocer", { id: "grocer" })])
         .loaded("rules", [])
         .loaded("schedules", schedules)
         .loaded("preview", { rows: [grocerRow], total: preview.transactions, ...preview })

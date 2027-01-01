@@ -48,19 +48,19 @@ describe("the launcher", () => {
   it("puts a label that starts with the text before one that only mentions it", () => {
     assert.strictEqual(sectionsOf(view({ query: "rules" }))[0]?.items[0]?.label, "Rules");
   });
-  for (const { label, to } of [
-    ...DESTINATIONS.flatMap((destination): readonly { label: string; to: string }[] =>
-      destination.tabs.length === 0 ? [destination] : destination.tabs,
-    ),
-    ...REPORT_LIBRARY.flatMap(({ reports }) => reports),
-  ]) {
-    it(`finds ${label} by its name and goes to ${to}`, () => {
+  it("finds every page and report by its name, at its own address", () => {
+    for (const { label, to } of [
+      ...DESTINATIONS.flatMap((destination): readonly { label: string; to: string }[] =>
+        destination.tabs.length === 0 ? [destination] : destination.tabs,
+      ),
+      ...REPORT_LIBRARY.flatMap(({ reports }) => reports),
+    ]) {
       const first = sectionsOf(view({ query: label }))
         .flatMap(({ items }) => items)
         .find((item) => item.label.startsWith(label));
-      assert.deepStrictEqual(first?.deed, { kind: "go", to });
-    });
-  }
+      assert.deepStrictEqual(first?.deed, { kind: "go", to }, label);
+    }
+  });
 
   it("searches only the page it stepped into", () => {
     assert.deepStrictEqual(labels({ page: "accounts" }), [["Accounts", ["Checking"]]]);

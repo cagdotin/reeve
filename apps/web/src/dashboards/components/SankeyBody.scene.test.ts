@@ -23,7 +23,7 @@ const retry = HtmlLocator.role("button", { name: "Retry" });
 const failed = Locator.text("This widget could not be loaded.");
 
 describe("SankeyBody", () => {
-  it.effect("says it is loading, then why it failed, and tries again when asked", () =>
+  it.effect("says it is loading, then why it failed, and recovers when asked", () =>
     Effect.gen(function* retries() {
       const scene = yield* measured;
       scene
@@ -38,15 +38,7 @@ describe("SankeyBody", () => {
         .toBeAbsent()
         .click(retry)
         .expectExact(RefreshBook)
-        .resolve(RefreshBook, Component.noop);
-    }),
-  );
-
-  it.effect("shows its range after a failure, with no failure words left", () =>
-    Effect.gen(function* recovers() {
-      const scene = yield* measured;
-      scene
-        .loadFailed("report", new StorageError({ message: "The disk is gone", cause: null }))
+        .resolve(RefreshBook, Component.noop)
         .loaded("report", {
           start: "2026-01",
           end: "2026-03",

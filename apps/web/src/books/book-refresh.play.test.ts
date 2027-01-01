@@ -2,18 +2,15 @@ import { layer } from "@effect/vitest";
 import type { Book, BookInfo } from "@reeve/contract";
 import { Effect, Layer, Option, Ref, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { DeleteBook, ListBooks, UpdateBook } from "#api/operations";
-import { Preferences } from "#preferences/services/Preferences";
 import { book } from "#testing/fixtures";
-import { appLayer } from "../app-layer.ts";
+import { appOver } from "#testing/page-setup";
+import { serverAnswering } from "#testing/refusing-server";
 import { LastBook } from "./queries/LastBook.ts";
-
-const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const renamed: Book = { ...book, settings: { ...book.settings, name: "Household" } };
 
@@ -21,33 +18,23 @@ const trial: BookInfo = { id: "b2", name: "Trial", file: "/tmp/b2.sqlite" };
 
 const kept: BookInfo = { id: "b1", name: "Kept", file: "/tmp/b1.sqlite" };
 
-const server = Layer.effect(
-  HttpClient.HttpClient,
-  Effect.gen(function* server() {
+const app = Layer.unwrap(
+  Effect.gen(function* answering() {
     const open = yield* Ref.make(book);
     const books = yield* Ref.make([kept, trial]);
-    return HttpClient.make((request, url) => {
-      const answer = (body: Effect.Effect<unknown>) =>
-        body.pipe(
-          Effect.map((value) =>
-            HttpClientResponse.fromWeb(
-              request,
-              new Response(json(value), { headers: { "content-type": "application/json" } }),
-            ),
-          ),
-        );
-      if (request.method === "PATCH") {
-        return answer(Ref.set(open, renamed).pipe(Effect.as(renamed.settings)));
-      }
-      if (request.method === "DELETE") {
-        return answer(Ref.set(books, [kept]).pipe(Effect.as({ deleted: trial.id })));
-      }
-      return answer(url.pathname.endsWith("/books") ? Ref.get(books) : Ref.get(open));
-    }).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://reeve.test")));
+    return appOver(
+      serverAnswering(({ method }, { pathname }) => {
+        if (method === "PATCH") {
+          return Ref.set(open, renamed).pipe(Effect.as(renamed.settings));
+        }
+        if (method === "DELETE") {
+          return Ref.set(books, [kept]).pipe(Effect.as({ deleted: trial.id }));
+        }
+        return pathname.endsWith("/books") ? Ref.get(books) : Ref.get(open);
+      }),
+    );
   }),
 );
-
-const app = appLayer.pipe(Layer.provide(Preferences.layerMemory()), Layer.provide(server));
 
 const Message = UiSchema.TaggedEnum({ ClickedRename: {}, ClickedDelete: {} });
 
