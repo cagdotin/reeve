@@ -2,117 +2,257 @@
 import type { Context, JsonValue, SessionId } from "@earendil-works/pi-roam/v1";
 import type { AgentCalls } from "./agent-calls.ts";
 import type { ChangePreview } from "./contract.ts";
+import { CannotNameError } from "./cannot-name.ts";
+import { isObject, money, NamedThings, objectsIn, oneLine } from "./named-things.ts";
+import type { JsonObject, Kind, Read } from "./named-things.ts";
 import type { OperationInput } from "./policy.ts";
+import { actionsInWords, conditionsInWords, ruleInWords } from "./rule-words.ts";
 
-const NAMED_IN = [
-  "list_accounts",
-  "list_categories",
-  "list_payees",
-  "list_rules",
-  "list_schedules",
-  "list_tags",
-  "list_dashboard_pages",
-  "list_saved_reports",
-  "list_custom_reports",
-] as const;
+const TRANSACTION = { id: "transaction", ids: "transaction" } as const;
 
-const TRANSACTIONS = /transaction|make_transfer/u;
+type Refers = Readonly<Record<string, Kind>>;
+
+const REFERENCES = {
+  apply_rules: { rule: "rule", ids: "transaction", account: "account" },
+  delete_book: { id: "book" },
+  delete_category: { id: "category", transferCategory: "category" },
+  delete_category_group: { id: "category", transferCategory: "category" },
+  delete_custom_report: { id: "custom report" },
+  delete_dashboard_page: { id: "dashboard" },
+  delete_payees: { ids: "payee" },
+  delete_rules: { ids: "rule" },
+  delete_saved_report: { id: "saved report" },
+  delete_schedule: { id: "schedule" },
+  delete_tags: { ids: "tag" },
+  delete_transactions: TRANSACTION,
+  link_bank_account: {
+    connection: "bank connection",
+    providerAccount: "bank account",
+    account: "account",
+  },
+  make_transfer: { from: "transaction", to: "transaction" },
+  merge_payees: { target: "payee", merge: "payee" },
+  merge_transactions: { keep: "transaction", drop: "transaction" },
+  preview_import: { account: "account" },
+  remove_bank_connection: { id: "bank connection" },
+  remove_widget: { id: "widget" },
+  reset_dashboard_page: { id: "dashboard" },
+  set_default_book: { id: "book" },
+  sync_bank_accounts: { account: "account" },
+  unlink_bank_account: { account: "account" },
+} as const satisfies Readonly<Record<string, Refers>>;
+
+export const REFERS: ReadonlyMap<string, Refers> = new Map(Object.entries<Refers>(REFERENCES));
 
 const MOST_LISTED = 20;
 
-const LONGEST = 400;
+const EVERY_ROW = 1_000_000;
 
-type JsonObject = Readonly<Record<string, JsonValue>>;
+const spaced = (name: string) =>
+  name.replaceAll("_", " ").replaceAll(/(?<=[a-z])[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`);
 
-const isObject = (value: JsonValue | undefined): value is JsonObject =>
-  value instanceof Object && !Array.isArray(value);
+const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-const objectsIn = (value: JsonValue): readonly JsonObject[] => {
-  if (Array.isArray(value)) {
-    return value.flatMap(objectsIn);
+const AN_ID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
+
+const plainWords = (value: JsonValue): string => {
+  if (value === true || value === false) {
+    return value ? "yes" : "no";
   }
-  return isObject(value) ? [value, ...Object.values(value).flatMap(objectsIn)] : [];
-};
-
-const textsIn = (value: JsonValue): readonly string[] => {
+  if (value === null || value === "") {
+    return "nothing";
+  }
   if (Array.isArray(value)) {
-    return value.flatMap(textsIn);
+    return value.length === 0 ? "nothing" : value.map((each) => plainWords(each)).join("; ");
   }
   if (isObject(value)) {
-    return Object.values(value).flatMap(textsIn);
+    return Object.entries(value)
+      .map(([name, each]) => `${spaced(name)}: ${plainWords(each)}`)
+      .join(", ");
   }
-  return value === null || value === true || value === false ? [] : [String(value)];
+  const text = oneLine(String(value));
+  if (AN_ID.test(text)) {
+    throw new CannotNameError(`${text} names nothing a person could recognize`);
+  }
+  return text;
 };
 
-const short = (text: string) => (text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text);
-
-const titleOf = (operation: string) => {
-  const words = operation.replaceAll("_", " ");
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-};
-
-const amountOf = (value: JsonValue | undefined) => (Number(value ?? 0) / 100).toFixed(2);
-
-const transactionLine = (transaction: JsonObject, names: ReadonlyMap<string, string>) => {
-  const payee = transaction.payee ?? "no payee";
-  const postings = objectsIn(transaction.postings ?? []);
-  const sides = postings.flatMap(({ accountId, amount }) => {
-    const account = names.get(String(accountId));
-    return account === undefined ? [] : [`${account} ${amountOf(amount)}`];
+const transactionWords = async (found: JsonObject, things: NamedThings) => {
+  const postings = objectsIn(found.postings ?? []);
+  const accounts = await things.all("account");
+  const sides = postings.flatMap(({ accountId, amount, reconciled }) => {
+    const account = accounts.find((each) => each.id === accountId);
+    return account === undefined
+      ? []
+      : [
+          `${oneLine(String(account.name))} ${money(amount)}${reconciled === true ? " (reconciled)" : ""}`,
+        ];
   });
-  return [transaction.date, payee, sides.join(", ")].map(String).join(" · ");
+  const payee = oneLine(String(found.payee ?? "no payee"));
+  const notes = found.notes ?? "";
+  return [
+    String(found.date),
+    payee,
+    sides.join(", "),
+    ...(notes === "" ? [] : [JSON.stringify(oneLine(String(notes), 80))]),
+  ].join(" · ");
+};
+
+const rowWords = ({ date, payee, accountName, amount }: JsonObject) =>
+  [date, payee ?? "no payee", `${String(accountName)} ${money(amount)}`]
+    .map((each) => oneLine(String(each)))
+    .join(" · ");
+
+const numbered = (lines: readonly string[]) => [
+  ...lines.slice(0, MOST_LISTED).map((line, at) => `${at + 1}. ${line}`),
+  ...(lines.length > MOST_LISTED ? [`… and ${lines.length - MOST_LISTED} more`] : []),
+];
+
+interface Said {
+  readonly lines: readonly string[];
+  readonly about: readonly JsonValue[];
+}
+
+const steady = ({ balance: _running, ...row }: JsonObject): JsonValue => row;
+
+const thingWords = async (kind: Kind, id: string, things: NamedThings) => {
+  if (kind === "transaction") {
+    const found = await things.lookUp(kind, id);
+    return { line: await transactionWords(found, things), about: found };
+  }
+  if (kind === "rule") {
+    const found = await things.lookUp(kind, id);
+    return { line: await ruleInWords(found, things), about: found };
+  }
+  return { line: await things.name(kind, id), about: id };
+};
+
+const fieldSaid = async (
+  name: string,
+  value: JsonValue,
+  input: OperationInput,
+  kind: Kind | undefined,
+  things: NamedThings,
+): Promise<Said> => {
+  const label = sentence(spaced(name));
+  if (kind !== undefined && value !== null) {
+    const ids = (Array.isArray(value) ? value : [value]).map(String);
+    const said = await Promise.all(ids.map(async (id) => await thingWords(kind, id, things)));
+    const about = said.map((each) => each.about);
+    const lines = said.map(({ line }) => line);
+    return name === "ids"
+      ? { lines: numbered(lines), about }
+      : {
+          lines: [`${name === "id" ? sentence(kind) : label}: ${lines.join("; ")}`],
+          about,
+        };
+  }
+  if (name === "conditions") {
+    const words = await conditionsInWords(value, input.conditionsOp, things);
+    return { lines: [`Only where ${words}`], about: [] };
+  }
+  if (name === "conditionsOp") {
+    return { lines: [], about: [] };
+  }
+  if (name === "actions") {
+    return { lines: [`What it does: ${await actionsInWords(value, things)}`], about: [] };
+  }
+  return { lines: [`${label}: ${plainWords(value)}`], about: [] };
+};
+
+const given = (input: Readonly<Record<string, JsonValue | undefined>>): OperationInput =>
+  Object.fromEntries(
+    Object.entries(input).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]])),
+  );
+
+const reachOfRules = async (
+  input: OperationInput,
+  things: NamedThings,
+  read: Read,
+): Promise<Said> => {
+  const { book, account, conditions, conditionsOp, rule, actions, ids } = input;
+  const rules = await things.all("rule");
+  const everyRule =
+    rule === undefined && actions === undefined
+      ? await Promise.all(
+          rules
+            .filter((each) => each.actions !== undefined && each.conditions !== undefined)
+            .map(async (each) => await ruleInWords(each, things)),
+        )
+      : [];
+  const ruleLines =
+    everyRule.length === 0 ? [] : ["It runs every rule of this book:", ...numbered(everyRule)];
+  if (ids !== undefined) {
+    return { lines: ruleLines, about: [...rules] };
+  }
+  const scope = given({ book, account, limit: EVERY_ROW });
+  const matched =
+    conditions === undefined && rule === undefined
+      ? await read("list_transactions", scope)
+      : await read("preview_rule", {
+          ...scope,
+          ...given(conditions === undefined ? { rule } : { conditions, conditionsOp }),
+        });
+  const rows = isObject(matched) && Array.isArray(matched.rows) ? matched.rows : [];
+  const found = rows.filter((row) => isObject(row));
+  return {
+    lines: [
+      ...ruleLines,
+      `On ${found.length === 1 ? "1 transaction" : `${found.length} transactions`}:`,
+      ...numbered(found.map(rowWords)),
+    ],
+    about: [...rules, ...found.map(steady)],
+  };
+};
+
+const SAYS = new Map(
+  Object.entries({
+    redo: "Puts back the change that was undone last in this book, whoever made and undid it. reeve does not tell which change that is.",
+    sync_bank_accounts: "Asks the bank for new transactions and adds them to the book.",
+    begin_bank_link: "Starts a new consent at a bank, which the person then gives at the bank.",
+    remove_bank_connection: "Ends the consent at the bank. Undo does not bring it back.",
+    delete_book: "Deletes the whole book. Undo does not bring it back.",
+  }),
+);
+
+const sealOf = async (about: JsonValue) => {
+  const bytes = new TextEncoder().encode(JSON.stringify(about));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Buffer.from(digest).toString("hex");
 };
 
 export const previewOf = async (
-  calls: AgentCalls,
+  calls: Pick<AgentCalls, "named" | "send">,
   name: string,
   input: OperationInput,
   session: SessionId,
   ctx: Context,
 ): Promise<ChangePreview> => {
-  const operation = calls.operation(name);
-  if (operation === undefined) {
-    return { title: titleOf(name), details: [] };
-  }
-  const names = new Map<string, string>();
-  const read = async (reader: string, asked: OperationInput) => {
-    const source = calls.operation(reader);
-    try {
-      return source === undefined ? null : await calls.send(source, asked, session, ctx);
-    } catch {
-      return null;
-    }
-  };
+  const read: Read = async (reader, asked) =>
+    await calls.send(calls.named(reader), asked, session, ctx);
   const { book } = input;
-  if (operation.inBook && book !== undefined) {
-    const lists = await Promise.all(NAMED_IN.map(async (reader) => await read(reader, { book })));
-    for (const each of lists.flatMap(objectsIn)) {
-      if (each.id !== undefined && each.name !== undefined) {
-        names.set(String(each.id), String(each.name));
-      }
-    }
-  }
-  const fields = Object.entries(input).filter(([field]) => field !== "book");
-  const unnamed = TRANSACTIONS.test(name)
-    ? fields.flatMap(([, value]) => textsIn(value)).filter((text) => !names.has(text))
-    : [];
-  const listed = await Promise.all(
-    unnamed.slice(0, MOST_LISTED).map(async (id) => {
-      const found = await read("get_transaction", { book: book ?? "", id });
-      return isObject(found) ? [[id, transactionLine(found, names)] as const] : [];
-    }),
+  const things = new NamedThings(read, book === undefined ? null : String(book));
+  const refers = REFERS.get(name) ?? {};
+  const inBook =
+    calls.named(name).inBook && book !== undefined
+      ? [`In the book ${JSON.stringify(await things.name("book", String(book)))}`]
+      : [];
+  const said = await Promise.all(
+    Object.entries(input)
+      .filter(([field]) => field !== "book")
+      .map(async ([field, value]) => await fieldSaid(field, value, input, refers[field], things)),
   );
-  for (const [id, line] of listed.flat()) {
-    names.set(id, line);
-  }
-  const labelled = fields.flatMap(([field, value]) => {
-    const texts = textsIn(value).map((text) => names.get(text) ?? text);
-    const more = texts.length > MOST_LISTED ? [`and ${texts.length - MOST_LISTED} more`] : [];
-    const shown = [...texts.slice(0, MOST_LISTED).map(short), ...more];
-    if (field === "ids") {
-      return shown;
-    }
-    return [`${field}: ${shown.length === 0 ? String(value) : shown.join(", ")}`];
-  });
-  return { title: titleOf(name), details: labelled };
+  const reach = name === "apply_rules" ? [await reachOfRules(input, things, read)] : [];
+  const all = [...said, ...reach];
+  const title = sentence(spaced(name));
+  const details = [
+    ...inBook,
+    ...[SAYS.get(name) ?? []].flat(),
+    ...all.flatMap(({ lines }) => lines),
+  ];
+  return {
+    title,
+    details,
+    seal: await sealOf([name, input, title, details, all.flatMap(({ about }) => about)]),
+  };
 };

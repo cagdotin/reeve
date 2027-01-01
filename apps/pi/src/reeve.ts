@@ -18,6 +18,7 @@ export const Reeve = reevePlugin.local("reeve", {
     address: nullable(str()),
     changed: event(BookChange),
     wake: method(),
+    startAgain: method(),
   },
 });
 
@@ -95,8 +96,13 @@ export const serveReeve = (host: FacetHost<PiRoamPrincipal>) => {
       status: self.derive([status], ([value]) => value),
       address: self.derive([address], ([value]) => value),
       changed,
+      // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
       wake: async () => {
         wanted.set(true);
+        return null;
+      },
+      // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
+      startAgain: async () => {
         if (status.value.kind === "problem") {
           supervisor?.retry();
           status.set({ kind: "starting" });

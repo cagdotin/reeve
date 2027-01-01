@@ -101,6 +101,7 @@ export const servePlace = (host: FacetHost<PiRoamPrincipal>) => {
           return kept?.workspace ?? null;
         }, ctx),
       keep: async ({ workspace }, ctx) =>
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         await self.tx(async (tx) => {
           tx.put(places, { name: THE_ONE, workspace });
           return null;

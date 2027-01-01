@@ -47,6 +47,7 @@ export const webFile = (catalog: Catalog) => {
       kind: "bytes",
       mime,
       size: content.length,
+      // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
       read: async (offset, length) => content.subarray(offset, offset + length),
       headers: FOREVER,
     };

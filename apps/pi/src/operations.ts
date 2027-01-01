@@ -1,3 +1,4 @@
+// @effect-diagnostics extendsNativeError:off -- the plugin holds no Effect runtime.
 import { arr, bool, obj, str } from "@earendil-works/pi-roam/v1";
 import type { JsonValue, Static } from "@earendil-works/pi-roam/v1";
 import { AnyJson } from "./parsed.ts";
@@ -82,18 +83,38 @@ const queryOf = (input: readonly (readonly [string, JsonValue])[]) =>
 
 const DEFAULT_BOOK = "~";
 
-export const requestOf = (operation: ReeveOperation, input: OperationInput) => {
+export class UnsafeRequestError extends Error {
+  override readonly name = "UnsafeRequestError";
+}
+
+type Resolve = ReturnType<typeof resolver>;
+
+const pathOf = (operation: ReeveOperation, input: OperationInput, resolve: Resolve) => {
+  const segments = segmentsOf(operation.path).map((segment) => {
+    const name = parameterOf(segment);
+    if (name === undefined) {
+      return segment;
+    }
+    const value = textOf(input[name] ?? (name === "book" ? DEFAULT_BOOK : ""));
+    if (CLIMBS.has(value)) {
+      throw new UnsafeRequestError(`${name} cannot be ${JSON.stringify(value)}`);
+    }
+    return value;
+  });
+  const path = rebuilt(segments);
+  const { pathname } = new URL(path, "http://reeve");
+  const reached = resolve(operation.method, pathname);
+  if (pathname !== path || reached?.operation.name !== operation.name || reached.path !== path) {
+    throw new UnsafeRequestError(`this input does not reach ${operation.name}`);
+  }
+  return path;
+};
+
+export const requestOf = (operation: ReeveOperation, input: OperationInput, resolve: Resolve) => {
   const inPath = new Set(
     segmentsOf(operation.path).flatMap((segment) => parameterOf(segment) ?? []),
   );
-  const path = rebuilt(
-    segmentsOf(operation.path).map((segment) => {
-      const name = parameterOf(segment);
-      return name === undefined
-        ? segment
-        : textOf(input[name] ?? (name === "book" ? DEFAULT_BOOK : ""));
-    }),
-  );
+  const path = pathOf(operation, input, resolve);
   const rest = Object.entries(input).filter(([name]) => !inPath.has(name));
   if (operation.method === "GET") {
     const query = queryOf(rest);

@@ -37,9 +37,47 @@ describe("what Pi may do to the budget", () => {
   it("asks a person before a file on this computer is read or written", () => {
     expect(kindFor("preview_import", { path: "/Users/ann/statement.csv" })).toBe("ask");
     expect(kindFor("preview_import", { content: "date,amount" })).toBe("free");
-    expect(kindFor("import_transactions", { path: "/Users/ann/statement.csv" })).toBe("ask");
     expect(kindFor("export_book", { path: "/Users/ann/backup" })).toBe("ask");
     expect(rightFor("preview_import", { path: "/etc/passwd" })).toBe("manage");
+  });
+
+  it("asks before reeve may fetch from the bank by itself", () => {
+    expect(kindFor("update_book", { bankAutoSync: true })).toBe("ask");
+    expect(kindFor("update_book", { bankAutoSync: false })).toBe("ask");
+    expect(kindFor("update_book", { name: "Household" })).toBe("free");
+  });
+
+  it.each([
+    ["create_transaction", { category: "c" }],
+    [
+      "create_transaction",
+      {
+        splits: [
+          { amount: 1, category: null },
+          { amount: 2, category: "c" },
+        ],
+      },
+    ],
+    ["update_transaction", { id: "t", category: "c" }],
+    ["update_transaction", { id: "t", splits: [{ amount: 1, category: "c" }] }],
+    ["update_transactions", { ids: ["t"], category: "c" }],
+    ["import_transactions", { rows: [{ date: "2026-12-01", amount: 1, category: "c" }] }],
+    ["import_transactions", { content: "date,amount,category" }],
+    ["import_transactions", { path: "/Users/ann/statement.csv" }],
+  ])("refuses %s with %j, which would teach reeve a rule", (operation, input) => {
+    const verdict = verdictFor(operation, input);
+    expect(verdict.kind === "refused" ? verdict.why : verdict.kind).toContain(
+      "categorize_transactions",
+    );
+  });
+
+  it.each([
+    ["create_transaction", { payee: "Billa" }],
+    ["update_transaction", { id: "t", category: null, notes: "n" }],
+    ["update_transaction", { id: "t", splits: [{ amount: 1 }] }],
+    ["import_transactions", { rows: [{ date: "2026-12-01", amount: 1, category: null }] }],
+  ])("lets %s with %j through", (operation, input) => {
+    expect(kindFor(operation, input)).toBe("free");
   });
 
   it("refuses bank secrets, rule learning, a bare undo and what it does not know", () => {

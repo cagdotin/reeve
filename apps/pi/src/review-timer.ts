@@ -1,5 +1,5 @@
 // @effect-diagnostics asyncFunction:off globalDate:off -- Pi's members and hooks are promises, and the plugin holds no Effect runtime.
-import { contribute, sessionOf, sleep } from "@earendil-works/pi-roam/v1";
+import { contribute, reportError, sessionOf, sleep } from "@earendil-works/pi-roam/v1";
 import type { Ctx, FacetHost, PiRoamPrincipal, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { callerKey, makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -43,6 +43,30 @@ const sessionFor = async (
   return made.workspace;
 };
 
+interface Due {
+  readonly every: (typeof SCHEDULED)[number];
+  readonly period: string;
+  readonly row: Review;
+}
+
+const runReview = async ({ every, period, row }: Due, now: Date, ctx: Ctx<PiRoamPrincipal>) => {
+  const store = await ctx.get(ReviewStore, {});
+  const session = await sessionFor(row, ctx);
+  if (session !== undefined) {
+    const control = await ctx.get(SessionControl, { session: sessionOf(session) });
+    await control.send(
+      {
+        text: REVIEW_REQUESTS[every],
+        author: AUTHOR,
+        requestId: `reeve-review-${row.review}-${period}`,
+        whenBusy: "followUp",
+      },
+      ctx,
+    );
+  }
+  await store.ran({ review: row.review, period, ranAt: now.getTime() }, ctx);
+};
+
 export const runDueReviews = async (now: Date, ctx: Ctx<PiRoamPrincipal>) => {
   const store = await ctx.get(ReviewStore, {});
   const pages = await Promise.all(
@@ -52,25 +76,13 @@ export const runDueReviews = async (now: Date, ctx: Ctx<PiRoamPrincipal>) => {
       return items.filter((row) => row.period !== period).map((row) => ({ every, period, row }));
     }),
   );
-  for (const { every, period, row } of pages.flat()) {
-    // oxlint-disable-next-line no-await-in-loop -- reviews start one after another.
-    const session = await sessionFor(row, ctx);
-    if (session !== undefined) {
+  for (const due of pages.flat()) {
+    try {
       // oxlint-disable-next-line no-await-in-loop -- reviews start one after another.
-      const control = await ctx.get(SessionControl, { session: sessionOf(session) });
-      // oxlint-disable-next-line no-await-in-loop -- a review counts as run only once its chat has taken it.
-      await control.send(
-        {
-          text: REVIEW_REQUESTS[every],
-          author: AUTHOR,
-          requestId: `reeve-review-${row.review}-${period}`,
-          whenBusy: "followUp",
-        },
-        ctx,
-      );
+      await runReview(due, now, ctx);
+    } catch (error) {
+      reportError(`cagin.reeve: the review ${due.row.review} did not start`, error, ctx);
     }
-    // oxlint-disable-next-line no-await-in-loop -- a review counts as run only once its chat has taken it.
-    await store.ran({ review: row.review, period, ranAt: now.getTime() }, ctx);
   }
 };
 

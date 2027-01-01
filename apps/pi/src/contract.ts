@@ -104,7 +104,7 @@ const DescribedOperationSchema = obj({
 
 export { DescribedOperationSchema as DescribedOperation, OperationRowSchema as OperationRow };
 
-const ChangePreviewSchema = obj({ title: str(), details: arr(str()) });
+const ChangePreviewSchema = obj({ title: str(), details: arr(str()), seal: str() });
 
 export type ChangePreview = Static<typeof ChangePreviewSchema>;
 
@@ -151,14 +151,15 @@ export const LedgerKind = reevePlugin.thing("ledger", {
   state: {
     server: ServerStatusSchema,
     web: str(),
-    pages: arr(OpenPageSchema),
   },
   methods: {
     wake: method(),
+    startAgain: method(),
+    screens: method(undefined, arr(OpenPageSchema)),
     operations: method(obj({ query: str({ max: 200 }) }), arr(OperationRowSchema)),
     describe: method(obj({ names: arr(str({ max: 100 })) }), arr(DescribedOperationSchema)),
     run: method(
-      obj({ ...OPERATION_CALL, tool: oneOf("read", "write"), approved: bool() }),
+      obj({ ...OPERATION_CALL, tool: oneOf("read", "write"), approved: nullable(str()) }),
       obj({ result: AnyJson }),
     ),
     preview: method(obj(OPERATION_CALL), ChangePreviewSchema),
@@ -179,13 +180,13 @@ export const LedgerKind = reevePlugin.thing("ledger", {
     write: {
       label: messages.message("tickWrite"),
       for: "people",
-      gives: ["read"],
+      gives: ["read", "startAgain"],
       atLeast: participant,
     },
     work: {
       label: messages.message("tickWork"),
       for: "agents",
-      gives: ["pages", "operations", "describe", "run", "preview", "undo", "show"],
+      gives: ["screens", "operations", "describe", "run", "preview", "undo", "show"],
       atLeast: participant,
     },
     manage: {

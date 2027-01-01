@@ -15,12 +15,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type {
   Admit,
+  CallerKey,
+  Ctx,
   FacetHost,
   ParamsOf,
   PiRoamPrincipal,
   Presence,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey, Gives } from "@earendil-works/pi-roam/v1/server";
+import { callerKey, Gives, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import {
   Ask,
   AskOutcome,
@@ -43,7 +45,7 @@ export const OpenPages = reevePlugin.local("open-pages", {
   version: 1,
   params: {},
   members: {
-    byLedger: map(arr(OpenPage)),
+    told: method(obj({ ledger: LedgerId, session: SessionId }), arr(OpenPage)),
     asks: map(arr(Ask)),
     said: method(obj({ ...PAGE_OF, shown: nullable(PageShown) })),
     answered: method(obj({ ...PAGE_OF, ask: str(), outcome: AskOutcome })),
@@ -78,6 +80,11 @@ const NO_PAGE = {
   why: "Nobody has reeve open now. Say where to find it instead.",
 } as const;
 
+const mayWriteTo = async (session: SessionId, key: CallerKey, ctx: Ctx<PiRoamPrincipal>) => {
+  const { answer } = await ctx.get(SessionAccess, { session, callerKey: key });
+  return answer.value?.ticks.includes("send") === true;
+};
+
 export const servePages = (host: FacetHost<PiRoamPrincipal>) => {
   host.serve(OpenPages, (_params, self) => {
     const references = host.references(ReevePage);
@@ -92,11 +99,20 @@ export const servePages = (host: FacetHost<PiRoamPrincipal>) => {
           ? [
               {
                 ledger: hold.params.ledger,
+                key: callerKey(hold.principal),
                 open: { page, person, name: hold.principal.name, shown },
               },
             ]
           : [];
       });
+
+    const toldTo = async (ledger: LedgerId, session: SessionId, ctx: Ctx<PiRoamPrincipal>) => {
+      const pages = latestLast(references.value).filter((each) => each.ledger === ledger);
+      const told = await Promise.all(
+        pages.map(async ({ open, key }) => ((await mayWriteTo(session, key, ctx)) ? [open] : [])),
+      );
+      return told.flat();
+    };
 
     const withdraw = (page: string, ask: string) => {
       const { [page]: own = [], ...others } = asks.value;
@@ -105,20 +121,16 @@ export const servePages = (host: FacetHost<PiRoamPrincipal>) => {
     };
 
     return {
-      byLedger: self.derive([references, said], ([held]) => {
-        const pages: Record<string, OpenPage[]> = {};
-        for (const { ledger, open } of latestLast(held)) {
-          pages[ledger] = [...(pages[ledger] ?? []), open];
-        }
-        return pages;
-      }),
+      told: async ({ ledger, session }, ctx) => await toldTo(ledger, session, ctx),
       asks: self.derive([asks], ([all]) => all),
+      // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
       said: async ({ page, person, shown }) => {
         const held = new Set(references.value.map(({ params }) => params.page));
         const others = said.value.filter(([each]) => each !== page && held.has(each));
         said.set(shown === null ? others : [...others, [page, { person, shown }]]);
         return null;
       },
+      // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
       answered: async ({ person, ask, outcome }) => {
         const waits = waiting.get(ask);
         if (waits?.person === person) {
@@ -127,10 +139,8 @@ export const servePages = (host: FacetHost<PiRoamPrincipal>) => {
         return null;
       },
       show: async ({ ledger, session, person, href, select }, ctx) => {
-        const pages = latestLast(references.value)
-          .filter((each) => each.ledger === ledger)
-          .map(({ open }) => open)
-          .filter((open) => person === null || open.person === person);
+        const told = await toldTo(ledger, session, ctx);
+        const pages = told.filter((open) => person === null || open.person === person);
         const target = pages.findLast(({ shown }) => shown.session === session) ?? pages.at(-1);
         if (target === undefined) {
           return NO_PAGE;

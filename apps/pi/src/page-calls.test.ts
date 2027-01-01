@@ -11,11 +11,13 @@ const echoing = () => {
   const asked: CallArgs[] = [];
   const pieces: number[] = [];
   const calls: LedgerCalls = {
+    // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
     upload: async ({ id, piece }) => {
       pieces.push(piece.length);
       transfers.add(id, piece);
       return null;
     },
+    // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
     call: async (args) => {
       asked.push(args);
       const { body, more } = transfers.first(
@@ -23,6 +25,7 @@ const echoing = () => {
       );
       return { status: 200, type: args.type, disposition: null, body, rest: more };
     },
+    // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
     rest: async ({ id }) => transfers.next(id),
   };
   return { access: calls, asked, pieces };

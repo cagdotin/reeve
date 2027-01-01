@@ -17,8 +17,10 @@ type PageHost = ReturnType<typeof useHost>;
 
 const loadPage = async (script: string): Promise<MountReeve> => {
   const { href } = new URL(script, location.href);
+  // oxlint-disable-next-line rat-stack-boundaries/no-browser-globals-on-server -- this file runs in Pi's page.
   const loaded = () => window.caginReevePages?.get(href);
   const { promise, resolve, reject } = Promise.withResolvers<Event>();
+  // oxlint-disable-next-line rat-stack-boundaries/no-browser-globals-on-server -- this file runs in Pi's page.
   const element = document.createElement("script");
   if (loaded() === undefined) {
     element.addEventListener("load", resolve);
@@ -27,6 +29,7 @@ const loadPage = async (script: string): Promise<MountReeve> => {
     element.addEventListener("error", () => {
       reject(new Error(`${href} did not load`));
     });
+    // oxlint-disable-next-line rat-stack-boundaries/no-browser-globals-on-server -- this file runs in Pi's page.
     document.head.append(element);
     await promise.finally(() => {
       element.remove();
@@ -48,6 +51,7 @@ const ignore = () => {
 const NOBODY_LISTENS: Moves = { onNavigate: ignore, onGo: ignore, onAsk: ignore };
 
 export class MountedReeve {
+  // oxlint-disable-next-line rat-stack-boundaries/no-browser-globals-on-server -- this file runs in Pi's page.
   readonly element = document.createElement("div");
   readonly calls = new PageCalls(location.origin);
   #page: ReeveApp | undefined;

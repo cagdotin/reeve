@@ -14,7 +14,6 @@ import { resolver } from "./operations.ts";
 import { forgetPlace, servePlace } from "./place.ts";
 import { OpenPages, servePages } from "./pages.ts";
 import { reevePlugin } from "./plugin.ts";
-import { previewOf } from "./preview.ts";
 import { serveReviewTimer } from "./review-timer.ts";
 import { serveReviews } from "./reviews.ts";
 import { Reeve, serveReeve } from "./reeve.ts";
@@ -70,8 +69,10 @@ export default defineFacet((host, facet) => {
         server: () => reeve.status,
         web: () => self.derive([], () => script),
         changed: () => reeve.changed,
-        pages: () => self.derive([pages.byLedger], ([byLedger]) => byLedger[thing] ?? []),
+        screens: async (ctx) => await pages.told({ ledger: thing, session: agentsOf(caller) }, ctx),
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         operations: async ({ query }) => calls.find(query),
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         describe: async ({ names }) => calls.describe(names),
         run: async ({ operation, input, tool, approved }, ctx) => ({
           result: await calls.run(
@@ -82,21 +83,24 @@ export default defineFacet((host, facet) => {
           ),
         }),
         preview: async ({ operation, input }, ctx) =>
-          await previewOf(calls, operation, input, agentsOf(caller), ctx),
+          await calls.preview(operation, input, agentsOf(caller), ctx),
         undo: async ({ book }, ctx) => ({ result: await calls.undo(book, agentsOf(caller), ctx) }),
         show: async (asked, ctx) =>
           await pages.show({ ledger: thing, session: agentsOf(caller), ...asked }, ctx),
         wake: async (ctx) => await reeve.wake(ctx),
+        startAgain: async (ctx) => await reeve.startAgain(ctx),
         call: async (args, ctx) =>
           await callAsPerson(
             args,
             { reeve, resolve, transfers, holds: (right) => granted.has(right) },
             ctx,
           ),
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         upload: async ({ id, piece }) => {
           transfers.add(id, piece);
           return null;
         },
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         rest: async ({ id }) => transfers.next(id),
       };
     },

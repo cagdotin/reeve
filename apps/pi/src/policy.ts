@@ -189,8 +189,15 @@ const MAY_NAME_A_FILE: ReadonlySet<string> = new Set(["import_transactions", "pr
 
 const given = (input: OperationInput, name: string) => (input[name] ?? null) !== null;
 
-export const ruleOf = (operation: string, input: OperationInput): Rule | undefined =>
-  MAY_NAME_A_FILE.has(operation) && given(input, "path") ? "machine" : POLICY.get(operation);
+const switchesTheBankOn = (operation: string, input: OperationInput) =>
+  operation === "update_book" && given(input, "bankAutoSync");
+
+export const ruleOf = (operation: string, input: OperationInput): Rule | undefined => {
+  if (MAY_NAME_A_FILE.has(operation) && given(input, "path")) {
+    return "machine";
+  }
+  return switchesTheBankOn(operation, input) ? "ask" : POLICY.get(operation);
+};
 
 export type Right = "read" | "write" | "manage";
 
@@ -226,17 +233,49 @@ const VERDICTS: Readonly<Record<Rule, Verdict>> = {
   secret: refused("Bank credentials are the owner's: they set them in reeve's Settings."),
 };
 
+const hasCategory = (lines: JsonValue | undefined) =>
+  Array.isArray(lines) &&
+  lines.some((line) => line instanceof Object && "category" in line && line.category !== null);
+
+const WRITES_A_CATEGORY: ReadonlySet<string> = new Set([
+  "create_transaction",
+  "update_transaction",
+  "update_transactions",
+]);
+
+const INSTEAD = new Map(
+  Object.entries({
+    create_transaction:
+      "A category here would teach reeve a rule. Create the transaction without one, then give it its category with categorize_transactions. Split lines with categories are a person's to enter.",
+    update_transaction:
+      "A category here would teach reeve a rule. Use categorize_transactions. Split lines with categories are a person's to enter.",
+    update_transactions: "A category here would teach reeve a rule. Use categorize_transactions.",
+    import_transactions:
+      "Categories in an import can teach reeve rules. Read the file with preview_import, import its rows without category, then use categorize_transactions.",
+  }),
+);
+
+const teachesACategory = (operation: string, input: OperationInput) =>
+  operation === "import_transactions"
+    ? !Array.isArray(input.rows) || hasCategory(input.rows)
+    : WRITES_A_CATEGORY.has(operation) && (given(input, "category") || hasCategory(input.splits));
+
 export const verdictFor = (operation: string, input: OperationInput): Verdict => {
   if (operation === "undo") {
     return refused("Use the undo tool: it takes back only this session's own latest change.");
   }
-  if (operation === "update_transactions" && given(input, "category")) {
+  if (teachesACategory(operation, input)) {
     return refused(
-      "update_transactions with a category also teaches reeve a rule. Use categorize_transactions.",
+      INSTEAD.get(operation) ?? "Use categorize_transactions: it teaches reeve no rule.",
     );
   }
   const rule = ruleOf(operation, input);
   return rule === undefined
     ? refused(`reeve in Pi has no rule for ${operation}, so agents may not use it.`)
     : VERDICTS[rule];
+};
+
+export const usually = (operation: string): Verdict => {
+  const rule = POLICY.get(operation);
+  return rule === undefined || operation === "undo" ? verdictFor(operation, {}) : VERDICTS[rule];
 };

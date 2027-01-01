@@ -12,7 +12,8 @@ it, whose agents work on the same book.
   browser or a desktop app that attaches to the same server (`reeve/site`), the server and its
   supervisor (`reeve/*.mjs`), and the catalog as data (`reeve/operations.json`).
 - React and `.tsx` are allowed in this folder only. Pi's members and hooks are promises, so the Effect
-  diagnostics about them are off per file, with the reason.
+  diagnostics about them are off per file, and a lint rule per line, each with the reason. React is the
+  only exemption `oxlint.config.ts` gives.
 - Put a rule about money in the engine, never here.
 
 Enforced by: `oxlint.config.ts` (`apps/pi/src/**`), `scripts/check-rules.ts` ("React stays out")
@@ -22,7 +23,8 @@ Enforced by: `oxlint.config.ts` (`apps/pi/src/**`), `scripts/check-rules.ts` ("R
 - The page calls reeve through the `ledger` thing, over Pi's signed-in connection. Nothing listens
   on another port and no route carries book data. The plugin's only HTTP route serves the built page.
 - A call is judged by the operation its method and path resolve to (`operations.ts`), then sent at the
-  path rebuilt from that operation. A path that resolves to nothing is refused.
+  path rebuilt from that operation. A path that resolves to nothing is refused. An agent's ids are data:
+  one that is empty, `.` or `..` is refused, and the finished URL must resolve to the operation asked for.
 - Ticks: `read` (Viewer), `write` (Participant), `manage` (Admin: files on the computer, whole books,
   bank credentials). The `work` tick is the agents'.
 - A body over 512 KB travels in pieces. Changes travel as an event, which the page turns back into the
@@ -37,8 +39,11 @@ Enforced by: `apps/pi/src/operations.test.ts`, `apps/pi/src/page-calls.test.ts`,
   the server `server.json` names, or starts one on a free port and starts it again when it dies. It is
   the desktop app's `backend.ts`, so both apps share every rule about attaching. It stops with Pi, and
   never stops a server it did not start.
-- A server with another contract is a message in the app with Try again.
+- A server with another contract is a message in the app with Try again. Only that button tries again:
+  opening the app or an agent's call starts reeve, and never restarts a busy attempt.
 - The home is `REEVE_HOME` in Pi's environment, else reeve's default. Tests set it.
+- One home has one server. `pnpm dev` on the real home and Pi compete for it: whichever starts second
+  attaches to the first, or says that another version runs. Give a dev server a scratch home.
 
 Enforced by: `apps/pi/test/pi-steward.e2e.ts` ("comes back when it dies"), `apps/desktop/src/backend.test.ts`
 
@@ -57,24 +62,36 @@ Enforced by: `apps/pi/test/pi-steward.e2e.ts` ("comes back when it dies"), `apps
 - Add a new operation to the table with the change that adds it. Deletes, merges, banks, and what undo
   cannot take back are `ask`. `apply_rules` is too: a rule can delete, and it reaches every transaction.
 - `import_transactions` and `preview_import` are `machine` when they name a `path`.
-- `update_transactions` with a category is refused, because it teaches a rule:
-  `categorize_transactions` does not.
-- The approval shows names, dates and amounts, never ids (`preview.ts`).
+- `update_book` with `bankAutoSync` is `ask`: reeve would then fetch from the bank by itself.
+- A category an agent gives must not teach a rule. Creating, updating or importing transactions with one
+  is refused, split lines too, and so is an import of a whole file: `categorize_transactions` teaches
+  nothing.
+- The approval names the book and says every field of the input in words (`preview.ts`): names, dates,
+  amounts, rules as sentences, flags as yes or no. When an id names nothing, nobody is asked and the
+  agent hears why. An operation that takes a new id needs its line in `REFERENCES`.
+- What is approved is what runs. The preview carries a seal over what it showed, and the rules and
+  transactions behind it. After the yes reeve looks again, and refuses when the seal differs.
+- Only a person's answer approves. Pi lets no agent answer a request, and a call whose arguments cannot
+  be read is blocked.
+- Undo holds the last 100 steps of a book, people's and agents' together (`UNDO_DEPTH`).
 - Every agent's request carries `X-Reeve-Caller: pi:<session>`, and undo passes the same name as `by`.
   Agents always name the book.
 
-Enforced by: `apps/pi/src/policy.test.ts`, `apps/pi/test/pi-app.e2e.ts` ("lets Pi act beside it")
+Enforced by: `apps/pi/src/policy.test.ts`, `apps/pi/src/preview.test.ts`,
+`apps/pi/test/pi-app.e2e.ts` ("lets only a person answer")
 
 ## What is on screen
 
 - Each open page tells the server what it shows. The agents' prompt lists it by person, and `open`
   acts on the page beside the chat that asked. It never throws away unsaved edits: the page offers
   the move and the person decides.
-- Names, payees, notes and bank texts are data. Say so wherever they reach a prompt, and quote them.
+- It lists only the screens of people who may write to the session's agents.
+- Names, payees, notes and bank texts are data. Say so wherever they reach a prompt, and quote them, on
+  one line and short. An id is printed bare only when it looks like one (`prompt.ts`).
 - Pi's address holds reeve's: path segments as they are, the query as a last segment after `~`.
   reeve's element stays alive while the person is elsewhere in Pi.
 
-Enforced by: `apps/pi/src/route.test.ts`, `apps/pi/test/pi-app.e2e.ts` ("opens from Home")
+Enforced by: `apps/pi/src/prompt.test.ts`, `apps/pi/src/route.test.ts`, `apps/pi/test/pi-app.e2e.ts` ("opens from Home")
 
 ## The steward's place
 

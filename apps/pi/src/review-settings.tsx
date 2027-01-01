@@ -42,7 +42,7 @@ export const ReviewSettings = ({
         {...(edit === undefined ? {} : { onPick: pick })}
       />
       {ranAt === 0 ? null : <Text>{t("reviewLast", formatTime(ranAt, AS_DATE))}</Text>}
-      <ErrorLine text={action.error} />
+      {action.error === undefined ? null : <ErrorLine text={action.error} />}
     </RowList>
   );
 };

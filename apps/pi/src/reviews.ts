@@ -3,6 +3,7 @@ import {
   eq,
   int,
   method,
+  nullable,
   obj,
   opt,
   PersonId,
@@ -42,7 +43,9 @@ export const ReviewStore = reevePlugin.local("review-store", {
       that: obj({ every: str<Every>() }),
     }),
     start: method(obj({ review: ReviewId, budget: WorkspaceId })),
-    choose: method(obj({ review: ReviewId, every: Every, person: opt(PersonId), period: str() })),
+    choose: method(
+      obj({ review: ReviewId, every: Every, person: nullable(PersonId), period: str() }),
+    ),
     settle: method(obj({ review: ReviewId, session: WorkspaceId })),
     ran: method(obj({ review: ReviewId, period: str(), ranAt: int() })),
     forget: method(obj({ review: ReviewId })),
@@ -66,26 +69,34 @@ export const serveReviews = (host: FacetHost<PiRoamPrincipal>, now: () => Date) 
         },
       ),
       start: async ({ review, budget }, ctx) =>
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         await self.tx(async (tx) => {
           tx.put(rows, { review, budget, every: "off", period: "", ranAt: NEVER });
           return null;
         }, ctx),
       choose: async ({ review, every, person, period }, ctx) =>
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         await self.tx(async (tx) => {
-          tx.update(rows, { review }, { every, person, period });
+          tx.update(rows, { review }, { every, period });
+          if (person !== null) {
+            tx.update(rows, { review }, { person });
+          }
           return null;
         }, ctx),
       settle: async ({ review, session }, ctx) =>
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         await self.tx(async (tx) => {
           tx.update(rows, { review }, { session });
           return null;
         }, ctx),
       ran: async ({ review, period, ranAt }, ctx) =>
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         await self.tx(async (tx) => {
           tx.update(rows, { review }, { period, ranAt });
           return null;
         }, ctx),
       forget: async ({ review }, ctx) =>
+        // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
         await self.tx(async (tx) => {
           tx.delete(rows, { review });
           return null;
@@ -105,7 +116,7 @@ export const serveReviews = (host: FacetHost<PiRoamPrincipal>, now: () => Date) 
               review: thing,
               every,
               period: every === "off" ? "" : periodOf(every, now()),
-              person: caller.kind === "person" ? caller.person : undefined,
+              person: caller.kind === "person" ? caller.person : null,
             },
             ctx,
           ),

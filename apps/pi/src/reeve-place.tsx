@@ -1,7 +1,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useAction, useHost, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
-import type { ViewRoute } from "@earendil-works/pi-roam/v1/web";
+import type { Access, ViewRoute } from "@earendil-works/pi-roam/v1/web";
 import { useEffectEvent, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import styles from "./app.module.css";
 import { LedgerKind } from "./contract.ts";
@@ -9,19 +9,20 @@ import type { LedgerId, ServerStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { mountedOn } from "./mounted.ts";
 import { Note, Problem } from "./notes.tsx";
-import type { LedgerAccess } from "./page-calls.ts";
 import type { ReeveHost } from "./reeve-page.d.ts";
 import { pageRoute } from "./route.ts";
 import type { ReeveRoute } from "./route.ts";
 
 const SERVER = ["server"] as const;
 
+type Retry = Access<typeof LedgerKind.contract, "write">["startAgain"];
+
 interface ServerNoticeProps {
   readonly status: ServerStatus;
-  readonly read: LedgerAccess | undefined;
+  readonly retry: Retry | undefined;
 }
 
-const ServerNotice = ({ status, read }: ServerNoticeProps) => {
+const ServerNotice = ({ status, retry }: ServerNoticeProps) => {
   const { t } = useMessages(messages);
   const reeve = mountedOn(useHost());
   const action = useAction();
@@ -29,14 +30,14 @@ const ServerNotice = ({ status, read }: ServerNoticeProps) => {
   if (status.kind === "problem") {
     return (
       <Problem detail={status.detail} title={status.title}>
-        {read === undefined || status.retry === null ? null : (
+        {retry === undefined || status.retry === null ? null : (
           <Button
             onClick={() => {
-              void action.run((ctx) => read.wake(ctx));
+              void action.run((ctx) => retry(ctx));
             }}
             pending={action.pending}
           >
-            {t("tryAgain")}
+            {status.retry}
           </Button>
         )}
       </Problem>
@@ -98,7 +99,7 @@ export const ReevePlace = ({ budget, ledger, route, onAsk }: ReevePlaceProps) =>
       <div className={styles.reeve} ref={place} />
       {hold.kind === "ready" ? (
         <ServerNotice
-          read={hold.held.can.read}
+          retry={hold.held.can.write?.startAgain}
           status={hold.held.data.server ?? { kind: "idle" }}
         />
       ) : null}

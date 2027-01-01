@@ -2,11 +2,13 @@
 import { invalid } from "@earendil-works/pi-roam/v1";
 import type { Context, JsonValue, Reference, SessionId } from "@earendil-works/pi-roam/v1";
 import { ask } from "./call.ts";
-import { requestOf } from "./operations.ts";
+import { requestOf, resolver, UnsafeRequestError } from "./operations.ts";
 import type { Catalog, ReeveOperation } from "./operations.ts";
+import { CannotNameError } from "./cannot-name.ts";
 import { AnyJson, JsonRecord, parsed } from "./parsed.ts";
-import { verdictFor } from "./policy.ts";
+import { usually, verdictFor } from "./policy.ts";
 import type { OperationInput } from "./policy.ts";
+import { previewOf } from "./preview.ts";
 import type { Reeve } from "./reeve.ts";
 
 const DEFAULT_BOOK = "~";
@@ -17,10 +19,10 @@ const callerOf = (session: SessionId) => `pi:${session}`;
 
 const refuse = (why: string) => invalid("args", `reeve: ${why}`);
 
-const useOf = (operation: ReeveOperation) => verdictFor(operation.name, {}).kind;
+const useOf = (operation: ReeveOperation) => usually(operation.name).kind;
 
 const toolOf = ({ name, readonly }: ReeveOperation): RunAs["tool"] =>
-  readonly && verdictFor(name, {}).kind === "free" ? "read" : "write";
+  readonly && usually(name).kind === "free" ? "read" : "write";
 
 const matches = (words: readonly string[], { name, description }: ReeveOperation) => {
   const text = `${name.replaceAll("_", " ")} ${name} ${description}`.toLowerCase();
@@ -37,18 +39,20 @@ const checkBook = (operation: ReeveOperation, { book }: OperationInput) => {
 
 interface RunAs {
   readonly tool: "read" | "write";
-  readonly approved: boolean;
+  readonly approved: string | null;
   readonly session: SessionId;
 }
 
 export class AgentCalls {
   readonly #catalog: Catalog;
   readonly #byName: ReadonlyMap<string, ReeveOperation>;
+  readonly #resolve: ReturnType<typeof resolver>;
   readonly #reeve: Reference<typeof Reeve>;
 
   constructor(catalog: Catalog, reeve: Reference<typeof Reeve>) {
     this.#catalog = catalog;
     this.#byName = new Map(catalog.operations.map((each) => [each.name, each]));
+    this.#resolve = resolver(catalog.operations);
     this.#reeve = reeve;
   }
 
@@ -69,7 +73,7 @@ export class AgentCalls {
 
   describe(names: readonly string[]) {
     return names.map((name) => {
-      const operation = this.#named(name);
+      const operation = this.named(name);
       return {
         name,
         description: operation.description,
@@ -80,7 +84,7 @@ export class AgentCalls {
   }
 
   async run(name: string, input: OperationInput, { tool, approved, session }: RunAs, ctx: Context) {
-    const operation = this.#named(name);
+    const operation = this.named(name);
     checkBook(operation, input);
     if (tool === "read" && !operation.readonly) {
       throw refuse(`${name} changes the budget. Run it with the write tool.`);
@@ -89,15 +93,36 @@ export class AgentCalls {
     if (verdict.kind === "refused") {
       throw refuse(verdict.why);
     }
-    if (verdict.kind === "ask" && !approved) {
-      throw refuse(`${name} needs a person's approval. Run it with the write tool.`);
+    if (verdict.kind === "ask") {
+      if (approved === null) {
+        throw refuse(`${name} needs a person's approval. Run it with the write tool.`);
+      }
+      const { seal } = await this.preview(name, input, session, ctx);
+      if (seal !== approved) {
+        throw refuse(
+          "the budget changed after a person approved this, so nothing was done. Read it again and ask anew.",
+        );
+      }
     }
     return await this.send(operation, input, session, ctx);
   }
 
+  async preview(name: string, input: OperationInput, session: SessionId, ctx: Context) {
+    const operation = this.named(name);
+    checkBook(operation, input);
+    this.#requestFor(operation, input);
+    try {
+      return await previewOf(this, name, input, session, ctx);
+    } catch (error) {
+      throw error instanceof CannotNameError
+        ? refuse(`nobody was asked about ${name}: ${error.message}. Nothing was changed.`)
+        : error;
+    }
+  }
+
   async undo(book: string, session: SessionId, ctx: Context) {
     const input = { book, by: callerOf(session) };
-    const operation = this.#named("undo");
+    const operation = this.named("undo");
     checkBook(operation, input);
     return await this.send(operation, input, session, ctx);
   }
@@ -112,7 +137,7 @@ export class AgentCalls {
       this.#reeve,
       {
         method: operation.method,
-        ...requestOf(operation, input),
+        ...this.#requestFor(operation, input),
         type: JSON_TYPE,
         caller: callerOf(session),
       },
@@ -126,15 +151,21 @@ export class AgentCalls {
     return answer.type?.startsWith(JSON_TYPE) === true ? (parsed(AnyJson, text) ?? null) : text;
   }
 
-  operation(name: string) {
-    return this.#byName.get(name);
-  }
-
-  #named(name: string) {
+  named(name: string) {
     const operation = this.#byName.get(name);
     if (operation === undefined) {
       throw refuse(`there is no operation ${name}. The operations tool finds them.`);
     }
     return operation;
+  }
+
+  #requestFor(operation: ReeveOperation, input: OperationInput) {
+    try {
+      return requestOf(operation, input, this.#resolve);
+    } catch (error) {
+      throw error instanceof UnsafeRequestError
+        ? refuse(`${operation.name}: ${error.message}. Nothing was sent.`)
+        : error;
+    }
   }
 }

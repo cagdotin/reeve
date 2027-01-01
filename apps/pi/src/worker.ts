@@ -15,11 +15,10 @@ import {
 import type { Reference, SessionId, WithTicks } from "@earendil-works/pi-roam/v1";
 import { chord, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { approvalGate } from "./approval-gate.ts";
+import { approvalGate, approvedSeal } from "./approval-gate.ts";
 import { DescribedOperation, LedgerKind, OpenPage, OperationRow } from "./contract.ts";
 import { AnyJson, JsonRecord } from "./parsed.ts";
 import { reevePlugin } from "./plugin.ts";
-import { verdictFor } from "./policy.ts";
 import { BUDGET_PROMPT, screenPrompt } from "./prompt.ts";
 
 type Ledger = WithTicks<typeof LedgerKind.contract, ["work"]>;
@@ -46,7 +45,8 @@ const toolsOf = (ledger: Ledger) => [
     parameters: obj({}),
     structuredOutputSchema: obj({ pages: arr(OpenPage) }),
     replay: "safe",
-    execute: async () => answered({ pages: ledger.pages.value }),
+    execute: async (_input, _api, context) =>
+      answered({ pages: await chord(async (ctx) => await ledger.screens(ctx), context) }),
   }),
   defineTool({
     name: named("open"),
@@ -109,7 +109,7 @@ const toolsOf = (ledger: Ledger) => [
     execute: async ({ operation, input }, _api, context) =>
       answered(
         await chord(
-          async (ctx) => await ledger.run({ operation, input, tool: "read", approved: false }, ctx),
+          async (ctx) => await ledger.run({ operation, input, tool: "read", approved: null }, ctx),
           context,
         ),
       ),
@@ -120,22 +120,15 @@ const toolsOf = (ledger: Ledger) => [
       "Runs an operation that changes the budget, as one undo step. One that deletes, merges, reaches a bank or a file waits until a person approved it in this chat.",
     parameters: obj({ operation: OPERATION, input: INPUT }),
     structuredOutputSchema: Result,
-    execute: async ({ operation, input }, _api, context) =>
-      answered(
+    execute: async ({ operation, input }, api, context) => {
+      const approved = await approvedSeal(operation, input, api, context);
+      return answered(
         await chord(
-          async (ctx) =>
-            await ledger.run(
-              {
-                operation,
-                input,
-                tool: "write",
-                approved: verdictFor(operation, input).kind === "ask",
-              },
-              ctx,
-            ),
+          async (ctx) => await ledger.run({ operation, input, tool: "write", approved }, ctx),
           context,
         ),
-      ),
+      );
+    },
   }),
   defineTool({
     name: named("undo"),
@@ -167,7 +160,11 @@ export default defineFacet((host) => {
         hooks: [approvalGate(named("write"), ledger)],
         prompt: [
           { key: "reeve", render: () => BUDGET_PROMPT },
-          { key: "reeve-screen", render: () => screenPrompt(ledger.pages.value, session) },
+          {
+            key: "reeve-screen",
+            render: async (_request, context) =>
+              screenPrompt(await chord(async (ctx) => await ledger.screens(ctx), context), session),
+          },
         ],
       };
     });

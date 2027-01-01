@@ -18,10 +18,6 @@ const reeveStaysOutOfThePiPlugin = {
     "Pi builds the plugin's sources from a folder of their own: bundle what it needs of reeve into release/reeve (scripts/package-pi.ts).",
 };
 
-const piMembersAnswerWithPromises = ["apps/pi/src/**"];
-
-const runsInPisPage = ["apps/pi/src/mounted.ts", "apps/pi/src/scheme.ts"];
-
 const drawnIllustrations = ["apps/web/src/settings/components/objects.ts"];
 
 export default defineConfig({
@@ -147,18 +143,6 @@ export default defineConfig({
       excludeFiles: ["**/*.test.ts"],
       rules: {
         "no-restricted-imports": ["error", { patterns: [reeveStaysOutOfThePiPlugin] }],
-      },
-    },
-    {
-      files: piMembersAnswerWithPromises,
-      rules: {
-        "require-await": "off",
-      },
-    },
-    {
-      files: runsInPisPage,
-      rules: {
-        "rat-stack-boundaries/no-browser-globals-on-server": "off",
       },
     },
     {

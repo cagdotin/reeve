@@ -2,6 +2,8 @@
 import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
   BACKGROUND_CONTEXT as context,
+  Request,
+  RequestInbox,
   sessionOf,
   withTicks,
   Workspace,
@@ -154,6 +156,64 @@ describe("reeve in Pi Roam", () => {
     await expect.poll(() => page.url(), poll).toContain("/-/budget");
     const left = await pi.operations()("list_transactions", { query: "Doubled charge" });
     expect(left.rows).toStrictEqual([]);
+    await page.close();
+  });
+
+  it("lets only a person answer, and does not run what changed since they were asked", async () => {
+    const { pi, browser } = world();
+    const run = pi.operations();
+    const [giro] = await run("list_accounts", {});
+    const spend = async (date: string) =>
+      await run("create_transaction", {
+        account: present(giro).id,
+        date,
+        amount: -900,
+        payee: "Kiosk",
+      });
+    const kiosks = async () => {
+      const { rows } = await run("list_transactions", { query: "Kiosk" });
+      return rows.length;
+    };
+    await spend("2026-12-03");
+    const budget = await pi.openBudget();
+    const applies = script(
+      `return await ${tool("write")}({ operation: "apply_rules", input: { book: "${BOOK}", actions: [{ op: "delete-transaction" }], conditions: [{ field: "amount", op: "is", value: -900 }] } });`,
+    );
+    const session = await chatIn(pi, budget, [applies]);
+    const page = await openPage(browser, pi, pi.me);
+    await page.goto(`${pi.origin}/at/w/${session}`);
+    await page
+      .getByRole("textbox", { name: /message/iu })
+      .first()
+      .fill("Tidy the kiosk.");
+    await page.keyboard.press("Enter");
+    await expectVisible(page.getByText("On 1 transaction:"));
+    await expectVisible(page.getByText(/In the book/u));
+
+    const request = await pi.as(pi.me, async (ctx) => {
+      const inbox = await ctx.get(RequestInbox, {});
+      const { rows } = await inbox.actionablePage({ limit: 10 }, ctx);
+      return present(rows[0]).request;
+    });
+    for (const agents of [sessionOf(session), sessionOf(budget)]) {
+      // oxlint-disable-next-line no-await-in-loop -- each agent tries after the other.
+      await expect(
+        pi.server.host.root(
+          async (ctx) => {
+            const asked = await ctx.get(Request, { request });
+            await present(asked.answer)({ answer: { allow: true } }, ctx);
+          },
+          context,
+          { principal: { kind: "worker", session: agents } },
+        ),
+      ).rejects.toThrow("the request is not given to this caller");
+    }
+    expect(await kiosks()).toBe(1);
+
+    await spend("2026-12-04");
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expectVisible(page.getByText("1 failed"));
+    expect(await kiosks()).toBe(2);
     await page.close();
   });
 
