@@ -148,7 +148,7 @@ describe("product_activity", () => {
     }),
   );
 
-  it.effect("reads price changes as price_changes does, per unit, in both directions", () =>
+  it.effect("reads price changes per unit, in both directions", () =>
     Effect.gen(function* readsPriceChangesAsPriceChanges() {
       const milk = yield* product("Milk", { unit: "l", size: 1, sizeUnit: "l" });
       const rice = yield* product("Rice", { unit: "kg" });
@@ -162,7 +162,6 @@ describe("product_activity", () => {
         { text: "Rice", productId: rice.id, quantity: 2, unit: "kg", lineTotal: 600 },
       ]);
       const overview = yield* activity({ since });
-      const changes = yield* s.call("price_changes", { book, from: since, compareTo: "average" });
       expect(overview.movers.dearerCount).toBe(1);
       expect(overview.movers.cheaperCount).toBe(1);
       expect(overview.movers.dearer[0]).toMatchObject({
@@ -172,9 +171,7 @@ describe("product_activity", () => {
         changePct: 50,
       });
       expect(overview.movers.cheaper[0]).toMatchObject({ id: rice.id, changePct: -25 });
-      expect(present(rowOf(overview, milk.id).change).changePct).toBe(
-        present(changes.find((each) => each.productId === milk.id)).changePct,
-      );
+      expect(rowOf(overview, milk.id).change).toMatchObject({ changePct: 50 });
     }),
   );
 
@@ -236,9 +233,13 @@ describe("product_activity", () => {
       Effect.gen(function* countsUnassignedLinesAndThoseA() {
         yield* product("Milk");
         const eggs = yield* product("Eggs");
-        yield* s.call("create_alias", { book, productId: eggs.id, text: "EIER 10ER" });
+        yield* s.call("update_product", { book, id: eggs.id, aliases: [{ text: "EIER 10ER" }] });
         const store = (yield* s.call("create_payee", { book, name: "Hofer" })).id;
-        yield* s.call("reject_alias", { book, productId: eggs.id, text: "EIER 6ER" });
+        yield* s.call("update_product", {
+          book,
+          id: eggs.id,
+          aliases: [{ text: "EIER 6ER", rejected: true }],
+        });
         yield* buy(dayBefore(3), "Hofer", [
           { text: "Unknown thing", lineTotal: 100 },
           { text: "EIER 6ER", lineTotal: 100 },
@@ -247,11 +248,10 @@ describe("product_activity", () => {
         yield* product("Butter");
         const receipt = yield* buy(dayBefore(1), "Hofer", [{ text: "Tofu", lineTotal: 50 }]);
         const tofu = yield* product("Tofu block");
-        yield* s.call("create_alias", {
+        yield* s.call("update_product", {
           book,
-          productId: tofu.id,
-          text: "Tofu",
-          payeeId: store,
+          id: tofu.id,
+          aliases: [{ text: "Tofu", payeeId: store }],
         });
         yield* buy(dayBefore(1), "Billa", [{ text: "Tofu", lineTotal: 50 }]);
         expect(
@@ -259,7 +259,11 @@ describe("product_activity", () => {
           "Lines that came before the name or the alias.",
         ).toBeNull();
         expect(present(receipt.lines[0]).productId).toBeNull();
-        const { attention, summary } = yield* activity();
+        const { attention, products, summary } = yield* activity();
+        expect(products.find(({ id }) => id === eggs.id)).toMatchObject({
+          aliases: ["eier 10er"],
+          rejectedAliases: 1,
+        });
         expect(attention.unassigned).toBe(5);
         expect(
           attention.named,
@@ -300,8 +304,8 @@ describe("product_activity", () => {
         yield* archivedProduct("Whole milk");
         const x = yield* product("Soap bar");
         const y = yield* product("Hand soap");
-        yield* s.call("create_alias", { book, productId: x.id, text: "SEIFE" });
-        yield* s.call("create_alias", { book, productId: y.id, text: "seife" });
+        yield* s.call("update_product", { book, id: x.id, aliases: [{ text: "SEIFE" }] });
+        yield* s.call("update_product", { book, id: y.id, aliases: [{ text: "seife" }] });
         const overview = yield* activity();
         expect(rowOf(overview, a.id).duplicates).toEqual([b.id]);
         expect(rowOf(overview, near.id).duplicates).toEqual([]);
@@ -332,7 +336,7 @@ describe("product_activity", () => {
   );
 });
 
-describe("product_summary", () => {
+describe("a product's figures", () => {
   it.effect("totals a product with its kinds, in its unit, with what each kind took", () =>
     Effect.gen(function* totalsAProductWithItsKinds() {
       const milk = yield* product("Milk", { unit: "l", size: 1, sizeUnit: "l" });
@@ -347,7 +351,7 @@ describe("product_summary", () => {
       yield* buy(dayBefore(10), "Billa", [
         { text: "Milk", productId: milk.id, quantity: 1, unit: "kg", lineTotal: 90 },
       ]);
-      const summary = yield* s.call("product_summary", { book, id: milk.id });
+      const { summary, kinds } = yield* s.call("get_product", { book, id: milk.id });
       expect(summary.spent).toBe(440);
       expect(summary.purchases).toBe(3);
       expect(summary.quantity).toBe(2.5);
@@ -355,17 +359,19 @@ describe("product_summary", () => {
       expect(summary.firstBought).toBe(dayBefore(30));
       expect(summary.lastBought).toBe(dayBefore(10));
       expect(summary.intervalDays).toBe(10);
-      expect(summary.kinds).toEqual([
+      const [kind] = kinds;
+      expect(kind?.lastPrice).not.toBeNull();
+      expect(kinds).toEqual([
         {
-          id: oat.id,
-          name: "Oat",
-          archived: false,
+          ...oat,
+          purchaseCount: 1,
+          lastPrice: kind?.lastPrice,
           spent: 150,
           purchases: 1,
           lastBought: dayBefore(20),
         },
       ]);
-      const oats = yield* s.call("product_summary", { book, id: oat.id });
+      const { summary: oats } = yield* s.call("get_product", { book, id: oat.id });
       expect(oats.spent).toBe(150);
       expect(oats.intervalDays).toBeNull();
     }),
@@ -383,7 +389,7 @@ describe("product_summary", () => {
         ],
         { total: 440, adjustments: [{ kind: "tax", amount: 40 }] },
       );
-      const summary = yield* s.call("product_summary", { book, id: milk.id });
+      const { summary } = yield* s.call("get_product", { book, id: milk.id });
       expect(summary.spent).toBe(rowOf(yield* activity(), milk.id).rollup.spent);
       expect(summary.spent).toBe(330);
     }),
@@ -394,45 +400,53 @@ describe("product_summary", () => {
     () =>
       Effect.gen(function* needsThreeDaysBoughtForAn() {
         const milk = yield* product("Milk");
-        expect(yield* s.call("product_summary", { book, id: milk.id })).toMatchObject({
-          spent: 0,
-          purchases: 0,
-          firstBought: null,
-          lastBought: null,
-          intervalDays: null,
-          quantity: 0,
+        expect(yield* s.call("get_product", { book, id: milk.id })).toMatchObject({
+          summary: {
+            spent: 0,
+            purchases: 0,
+            firstBought: null,
+            lastBought: null,
+            intervalDays: null,
+            quantity: 0,
+          },
           kinds: [],
+          stores: [],
+          history: [],
         });
         yield* buy(dayBefore(9), "Hofer", [{ text: "m", productId: milk.id, lineTotal: 1 }]);
         yield* buy(dayBefore(9), "Billa", [{ text: "m", productId: milk.id, lineTotal: 1 }]);
         yield* buy(dayBefore(3), "Hofer", [{ text: "m", productId: milk.id, lineTotal: 1 }]);
-        expect((yield* s.call("product_summary", { book, id: milk.id })).intervalDays).toBeNull();
+        expect(
+          (yield* s.call("get_product", { book, id: milk.id })).summary.intervalDays,
+        ).toBeNull();
       }),
   );
 });
 
-describe("delete_product", () => {
+describe("delete_products", () => {
   it.effect("leaves its lines unassigned, drops its aliases, lifts its kinds, and undoes", () =>
     Effect.gen(function* leavesItsLinesUnassignedDropsIts() {
       const top = yield* product("Dairy things");
       const milk = yield* product("Milk", { parentId: top.id });
       const oat = yield* product("Oat", { parentId: milk.id });
-      yield* s.call("create_alias", { book, productId: milk.id, text: "MILCH" });
+      yield* s.call("update_product", { book, id: milk.id, aliases: [{ text: "MILCH" }] });
       yield* buy(dayBefore(2), "Hofer", [{ text: "MILCH", lineTotal: 120 }]);
       const before = yield* activity();
       expect(rowOf(before, milk.id).totalPurchases).toBe(1);
-      yield* s.call("delete_product", { book, id: milk.id });
+      yield* s.call("delete_products", { book, ids: [milk.id] });
       const after = yield* activity();
       expect(after.attention.unassigned).toBe(1);
       expect(after.summary.spent).toBe(120);
       expect(rowOf(after, oat.id).parentId).toBe(top.id);
-      expect(yield* s.call("list_aliases", { book })).toEqual([]);
+      expect(yield* s.call("suggest_products", { book, text: "MILCH" })).toEqual([]);
       yield* s.call("undo", { book });
       const restored = yield* activity();
       expect(rowOf(restored, milk.id).totalPurchases).toBe(1);
       expect(restored.attention.unassigned).toBe(0);
       expect(rowOf(restored, oat.id).parentId).toBe(milk.id);
-      expect((yield* s.call("list_aliases", { book })).map((each) => each.text)).toEqual(["MILCH"]);
+      expect(
+        (yield* s.call("get_product", { book, id: milk.id })).aliases.map(({ text }) => text),
+      ).toEqual(["MILCH"]);
     }),
   );
 });

@@ -82,7 +82,10 @@ ${
   \`link_receipt_payment\` → assign products (\`list_unassigned_lines\`, \`suggest_products\`,
   \`assign_line_product\` with \`remember\`) → \`apply_receipt_to_transaction\` splits the bank
   transaction by budget category. Attach the
-  photo with \`attach_receipt_photo\`; \`reeve receipts import <file.json>\` takes the same JSON.
+  photo with \`attach_receipt_photo\`. Put a receipt right with one \`update_receipt\`: it takes the header, and
+  lines and adjustments as changes, by id. On the command line, \`--lines\`, \`--adjustments\` and \`--payments\`
+  each name a JSON file with that list.
+  \`get_product\` says what a thing cost over time and where it is cheapest.
   With the book setting \`autoApplyReceipts\` on (\`update_book\`; off by default), a receipt
   applies itself as soon as it is balanced, categorized and paid by one transaction that pays only it
   (\`autoApplied\` says so). One that was already ready and not applied, such as one whose

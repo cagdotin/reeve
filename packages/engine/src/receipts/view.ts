@@ -302,7 +302,10 @@ export const summaries = (book: Book, rows: readonly ReceiptRow[]): ReceiptSumma
     ...header(loaded, row),
     duplicates: duplicates.get(row.id) ?? [],
     photoCount: photoCounts.get(row.id) ?? 0,
-    transactionIds: (loaded.payments.get(row.id) ?? []).map((payment) => payment.transactionId),
+    payments: (loaded.payments.get(row.id) ?? []).map(({ transactionId, amount }) => ({
+      transactionId,
+      amount,
+    })),
     status: statusOf(loaded, row),
   }));
 };
@@ -322,6 +325,11 @@ export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
   }
   if (query.payeeIds !== undefined) {
     where.push(sql`r.payee_id IN (${inList(query.payeeIds)})`);
+  }
+  if (query.transaction !== undefined) {
+    where.push(
+      sql`r.id IN (SELECT receipt_id FROM receipt_payments WHERE transaction_id = ${query.transaction})`,
+    );
   }
   if (query.query !== undefined && query.query.trim() !== "") {
     const like = `%${query.query.trim().toLowerCase()}%`;

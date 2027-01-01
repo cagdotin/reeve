@@ -2,18 +2,13 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Schema } from "effect";
 import { inBook, ofBook } from "#api/book-data";
-import {
-  CheapestStores,
-  GetProduct,
-  ListItemCategories,
-  ListProducts,
-  PriceHistory,
-  ProductSummary,
-} from "#api/operations";
+import { GetProduct, ListItemCategories, ListProducts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
 import { PURCHASE_SORTS } from "../prices.ts";
 import { ALL_PRODUCTS } from "../products.ts";
+
+const ALL_PURCHASES = 1_000_000;
 
 const SortKeySchema = Schema.Literals(PURCHASE_SORTS);
 
@@ -58,25 +53,7 @@ export const ProductPageDefinition = Html.component({
       query: GetProduct,
       args: ({ props, reads }) => ({
         params: { book: reads.book.id, id: props.route.params.product },
-      }),
-    },
-    history: {
-      query: PriceHistory,
-      args: ({ props, reads }) => ({
-        params: { book: reads.book.id, id: props.route.params.product },
-        query: { includeChildren: true },
-      }),
-    },
-    stores: {
-      query: CheapestStores,
-      args: ({ props, reads }) => ({
-        params: { book: reads.book.id, id: props.route.params.product },
-      }),
-    },
-    summary: {
-      query: ProductSummary,
-      args: ({ props, reads }) => ({
-        params: { book: reads.book.id, id: props.route.params.product },
+        query: { limit: ALL_PURCHASES },
       }),
     },
     everyone: {

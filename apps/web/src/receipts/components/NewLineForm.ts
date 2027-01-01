@@ -5,8 +5,9 @@ import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Plus } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
+import { writeAt } from "#api/book-data";
 import { whenDone } from "#api/operation";
-import { AddLines } from "#api/operations";
+import { UpdateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
 import { EMPTY_LINE, NewLineSchema, readLine } from "../new-line.ts";
@@ -36,10 +37,9 @@ export const NewLineForm = Html.component({
       return line === null
         ? $.model
         : $.run(
-            AddLines.make({
-              params: { book: $.reads.book.id, receipt: $.props.receipt },
-              payload: { lines: [line] },
-            }).pipe(Command.map(whenDone(() => NewLineFormMessage.SucceededAdd()))),
+            UpdateReceipt.make(writeAt($.reads.book, $.props.receipt, { lines: [line] })).pipe(
+              Command.map(whenDone(() => NewLineFormMessage.SucceededAdd())),
+            ),
           );
     },
     SucceededAdd: ($) => $.set(EMPTY_LINE),
@@ -88,7 +88,7 @@ export const NewLineForm = Html.component({
           type: "submit",
           variant: "outline",
           disabled: line === null,
-          loading: h.isRunning(AddLines),
+          loading: h.isRunning(UpdateReceipt),
         }).children("Add"),
       );
   },

@@ -35,6 +35,7 @@ const product = (name: string, fields: Partial<ProductActivity> = {}): ProductAc
   unmeasured: 0,
   duplicates: [],
   aliases: [],
+  rejectedAliases: 0,
   ...fields,
 });
 

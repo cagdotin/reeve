@@ -11,7 +11,7 @@ import { Icon } from "@reeve/ui/icon";
 import { ArrowDown, ArrowUp, EllipsisVertical, Trash2, TriangleAlert } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { writeAt } from "#api/book-data";
-import { UpdateLine } from "#api/operations";
+import { UpdateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { money, moneyOf, parseMoney } from "#books/format";
 import { CellInput } from "#components/CellInput";
@@ -143,9 +143,9 @@ export const LineRow = LineRowDefinition.make({
       $.evolve({ live: () => ({}) }).emit(LineRowEvents.Retotaled({ total: null }));
     const save = (payload: LineChange) =>
       $.run(
-        UpdateLine.make(writeAt(book, line.id, payload)).pipe(
-          Command.map(() => LineRowMessage.SettledSave()),
-        ),
+        UpdateReceipt.make(
+          writeAt(book, line.receiptId, { lines: [{ id: line.id, ...payload }] }),
+        ).pipe(Command.map(() => LineRowMessage.SettledSave())),
       );
 
     return LineRowMessage.match(message, {

@@ -106,11 +106,11 @@ const renderers = {
     `${receipt.date}${receipt.time === null ? "" : ` ${receipt.time}`}  ${receipt.payee ?? "(no store)"}  ${receipt.id}`,
     ...receipt.lines.map(
       (line) =>
-        `  ${String(line.position).padStart(3)}  ${line.text.padEnd(30).slice(0, 30)} ${String(line.quantity).padStart(6)} ${(line.unit ?? "").padEnd(5)}${money(line.lineTotal)}  ${line.product ?? "-"} / ${line.effectiveBudgetCategory ?? "no category"}`,
+        `  ${String(line.position).padStart(3)}  ${line.text.padEnd(30).slice(0, 30)} ${String(line.quantity).padStart(6)} ${(line.unit ?? "").padEnd(5)}${money(line.lineTotal)}  ${line.product ?? "-"} / ${line.effectiveBudgetCategory ?? "no category"}  ${line.id}`,
     ),
     ...receipt.adjustments.map(
       (adjustment) =>
-        `       ${`${adjustment.kind}${adjustment.description === null ? "" : ` ${adjustment.description}`}`.padEnd(43).slice(0, 43)}${money(adjustment.amount)}`,
+        `       ${`${adjustment.kind}${adjustment.description === null ? "" : ` ${adjustment.description}`}`.padEnd(43).slice(0, 43)}${money(adjustment.amount)}  ${adjustment.id}`,
     ),
     `       ${"Expected".padEnd(43)}${money(receipt.status.expectedTotal)}`,
     `       ${"Total".padEnd(43)}${money(receipt.total)}`,
@@ -118,17 +118,30 @@ const renderers = {
       (payment) =>
         `  paid ${formatAmount(payment.amount)} by ${payment.transactionId} (${payment.date}, ${payment.account ?? "?"})${payment.applied ? " applied" : ""}`,
     ),
-    ...receipt.photos.map((photo) => `  photo ${photo.path}`),
+    ...receipt.photos.map((photo) => `  photo ${photo.path}  ${photo.id}`),
     `  ${receiptFlags(receipt.status)}`,
     ...receipt.warnings.map((warning) => `  ! ${warning.message}`),
   ],
-  product_price_history: ({ unit, points }) =>
-    points.length === 0
-      ? ["No purchases"]
-      : points.map(
-          (point) =>
-            `${point.date}  ${(point.payee ?? "").padEnd(20).slice(0, 20)} ${String(point.quantity).padStart(7)} ${(point.unit ?? "").padEnd(5)}${money(point.lineTotal)}  ${point.pricePerBase === null ? "-" : `${formatAmount(Math.round(point.pricePerBase))}/${unit}`}`,
-        ),
+  get_product: ({ name, id, unit, aliases, kinds, summary, stores, history }) => {
+    const price = (value: number | null) =>
+      value === null ? "-" : `${formatAmount(Math.round(value))}/${unit}`;
+    return [
+      `${name}  ${id}`,
+      `  ${summary.purchases} purchases, ${formatAmount(summary.spent)}${summary.lastBought === null ? "" : `, last bought ${summary.lastBought}`}`,
+      ...kinds.map((kind) => `  kind   ${kind.name}  ${kind.purchases} purchases  ${kind.id}`),
+      ...aliases.map(
+        (alias) =>
+          `  ${alias.rejected ? "not  " : "alias"}  ${alias.text}${alias.code === null ? "" : ` (${alias.code})`}  ${alias.payee ?? "any store"}  ${alias.id}`,
+      ),
+      ...stores.map(
+        (store) => `  store  ${(store.payee ?? "(no store)").padEnd(20)} ${price(store.latest)}`,
+      ),
+      ...history.map(
+        (point) =>
+          `${point.date}  ${(point.payee ?? "").padEnd(20).slice(0, 20)} ${String(point.quantity).padStart(7)} ${(point.unit ?? "").padEnd(5)}${money(point.lineTotal)}  ${price(point.pricePerBase)}${point.productId === id ? "" : `  ${point.product}`}`,
+      ),
+    ];
+  },
 } satisfies {
   readonly [K in OperationName]?: (result: OperationSuccess<K>) => readonly string[];
 };

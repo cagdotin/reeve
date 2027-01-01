@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as fc from "fast-check";
-import { mismatchOf, movedIds, typedLine } from "./live-line.ts";
+import { beforeWhenMoved, mismatchOf, typedLine } from "./live-line.ts";
 
 const line = { quantity: 2, unitPrice: 150, lineTotal: 300 };
 
@@ -21,21 +21,21 @@ describe("typedLine", () => {
 
 const ids = fc.uniqueArray(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 8 });
 
-describe("movedIds", () => {
-  it("moves one line a place and keeps the others in order", () => {
+describe("beforeWhenMoved", () => {
+  it("names the line that follows once one has moved a place", () => {
     fc.assert(
       fc.property(ids, fc.nat(), fc.constantFrom(-1 as const, 1 as const), (all, seed, by) => {
         const index = seed % all.length;
+        fc.pre(index + by >= 0 && index + by < all.length);
         const id = all[index] ?? "";
-        const moved = movedIds(all, id, by);
-        expect(moved.filter((each) => each !== id)).toEqual(all.filter((each) => each !== id));
-        if (index + by >= 0 && index + by < all.length) {
-          expect(moved.indexOf(id)).toBe(index + by);
-        }
+        const others = all.filter((each) => each !== id);
+        const before = beforeWhenMoved(all, id, by);
+        expect(before === null ? others.length : others.indexOf(before ?? "")).toBe(index + by);
       }),
     );
   });
-  it("leaves the order alone for a line that is gone", () => {
-    expect(movedIds(["a", "b"], "c", 1)).toEqual(["a", "b"]);
+  it("says nothing for a line that is gone or already first", () => {
+    expect(beforeWhenMoved(["a", "b"], "c", 1)).toBeUndefined();
+    expect(beforeWhenMoved(["a", "b"], "a", -1)).toBeUndefined();
   });
 });

@@ -250,17 +250,19 @@ reachable bug is missed. Add a new known bug as a patch and an entry in `bugs.ts
 
 ## Write operations
 
-The generator covers 51 of the catalog's 108 write operations. The report of `pnpm test:properties`
+The generator covers 51 of the catalog's 122 write operations. The report of `pnpm test:properties`
 derives both lists from the catalog and the keys of `STEP_KINDS`, with how often each operation ran and
 why it was refused. A run of 500 or more fails if a covered operation never succeeds.
 
-Not covered (57):
+Not covered (71):
 
 - `categorize_transactions`, which has a sequence of its own in `categorize.test.ts`: one more step in the
   generator changes what every seed draws, and K3 was then caught only after 135 runs.
-- Receipts, products, aliases and item categories (29).
+- Receipts, products and item categories (19).
 - Templates and targets (6).
-- Dashboards, widgets and custom reports (12).
+- Dashboards, widgets, saved and custom reports (22).
+- Banks (11). `bank.test.ts` draws the fetches in a sequence of its own.
+- `keep_payees_apart`, `make_transfer` and `apply_rule_categories`.
 - Tags (4).
 - Books: `create_book`, `update_book`, `set_default_book`, `delete_book`, `restore_book` (5).
 

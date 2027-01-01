@@ -41,7 +41,15 @@ const row = (
   parentId: string | null,
   itemCategoryId: string | null,
   totalPurchases: number,
-) => ({ id, name: id, parentId, itemCategoryId, totalPurchases });
+) => ({
+  id,
+  name: id,
+  parentId,
+  itemCategoryId,
+  totalPurchases,
+  aliases: [],
+  rejectedAliases: 0,
+});
 
 describe("deleteConsequences follows the engine", () => {
   const names = new Map([
@@ -53,7 +61,7 @@ describe("deleteConsequences follows the engine", () => {
     rows: readonly ReturnType<typeof row>[],
     ids: readonly string[],
     autoApply: boolean,
-  ) => deleteConsequences({ ...deleteFacts(rows, ids, names), aliases: 0, autoApply }).join(" ");
+  ) => deleteConsequences({ ...deleteFacts(rows, ids, names), autoApply }).join(" ");
 
   const chain = [
     row("Grand", null, "general", 0),
@@ -106,6 +114,14 @@ describe("deleteConsequences follows the engine", () => {
     expect(facts.kindLines).toBe(3);
     expect(facts.changes).toEqual([{ lines: 3, from: "Food", to: "General" }]);
     expect(facts.kinds).toBe(1);
+  });
+
+  it("counts rejected aliases too, since they go as well", () => {
+    const rows = [
+      { ...row("Milk", null, null, 0), aliases: ["milch"], rejectedAliases: 2 },
+      { ...row("Oat", "Milk", null, 0), aliases: ["hafer"], rejectedAliases: 4 },
+    ];
+    expect(deleteFacts(rows, ["Milk"], names).aliases).toBe(3);
   });
 
   it("says its own lines' splits stay", () => {

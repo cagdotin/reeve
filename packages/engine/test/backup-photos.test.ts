@@ -97,7 +97,7 @@ describe("the photos of the automatic backups", () => {
       yield* s.call("delete_book", { id: "test" });
       const restored = yield* s.call("restore_book", { path });
       expect(restored.missingPhotos).toEqual([]);
-      const photos = yield* s.call("list_receipt_photos", { book: restored.id, receipt });
+      const { photos } = yield* s.call("get_receipt", { book: restored.id, id: receipt });
       expect(photos).toHaveLength(1);
       expect(yield* s.files.readFileString(present(photos[0]).path)).toBe(bytesOf("kept"));
       expect(yield* s.files.readDirectory(s.path.join(s.home, "receipts", restored.id))).toEqual([
@@ -166,7 +166,7 @@ describe("the photos of the automatic backups", () => {
       const { path } = present((yield* copies)[0]);
       const restored = yield* s.call("restore_book", { path });
       expect(restored.missingPhotos).toEqual([gone.id]);
-      const photos = yield* s.call("list_receipt_photos", { book: restored.id, receipt });
+      const { photos } = yield* s.call("get_receipt", { book: restored.id, id: receipt });
       expect(photos.map(({ exists }) => exists)).toEqual([false, true]);
     }),
   );
@@ -215,7 +215,7 @@ describe("the photos of the automatic backups", () => {
     Effect.gen(function* sameName() {
       yield* attach("old");
       const rename = Effect.fnUntraced(function* renameLikeAnOlderReeve(content: string) {
-        const [photo] = yield* s.call("list_receipt_photos", { book: "test", receipt });
+        const [photo] = (yield* s.call("get_receipt", { book: "test", id: receipt })).photos;
         const client = new DatabaseSync(s.path.join(s.home, "books", "test.sqlite"));
         client.prepare("UPDATE receipt_photos SET file_name = '1-img.png'").run();
         client.close();

@@ -22,8 +22,13 @@ export const typedLine = (line: Figures, live: LiveLine): Figures => {
 
 export const mismatchOf = (line: Figures, live: LiveLine) => lineMismatch(typedLine(line, live));
 
-export const movedIds = (ids: readonly string[], id: string, by: -1 | 1): readonly string[] => {
-  const index = ids.indexOf(id);
+export const beforeWhenMoved = (
+  ids: readonly string[],
+  id: string,
+  by: -1 | 1,
+): string | null | undefined => {
+  const from = ids.indexOf(id);
   const others = ids.filter((each) => each !== id);
-  return index === -1 ? ids : others.toSpliced(index + by, 0, id);
+  const to = from + by;
+  return from === -1 || to < 0 ? undefined : (others[to] ?? null);
 };

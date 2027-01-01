@@ -58,8 +58,8 @@ const attach = (...photo: Parameters<typeof photoOf>) =>
 
 const photosOn = (receipt: string) =>
   s
-    .call("list_receipt_photos", { book, receipt })
-    .pipe(Effect.map((photos) => photos.map(({ id }) => id)));
+    .call("get_receipt", { book, id: receipt })
+    .pipe(Effect.map(({ photos }) => photos.map(({ id }) => id)));
 
 describe("a receipt that may be another one", () => {
   it.effect("is added all the same, and each names the other wherever it is read", () =>
@@ -116,18 +116,6 @@ describe("a receipt that may be another one", () => {
       expect(copy.duplicates).toEqual([first.id]);
       yield* s.call("update_receipt", { book, id: first.id, payee: "Corner shop" });
       expect(yield* duplicatesOf(first.id), "the printed name still says it").toEqual([copy.id]);
-    }),
-  );
-
-  it.effect("is found among receipts imported together", () =>
-    Effect.gen(function* isFoundAmongImported() {
-      const paper = { date: DAY, payee: "Grocer", total: 1200 };
-      const [first, second] = yield* s.call("import_receipts", {
-        book,
-        content: JSON.stringify([paper, paper]),
-      });
-      expect(present(first).receipt.duplicates).toEqual([present(second).receipt.id]);
-      expect(present(second).receipt.duplicates).toEqual([present(first).receipt.id]);
     }),
   );
 

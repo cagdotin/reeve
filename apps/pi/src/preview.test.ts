@@ -1,7 +1,7 @@
 // @effect-diagnostics asyncFunction:off -- Pi's members and hooks are promises.
 import type { JsonValue, SessionId } from "@earendil-works/pi-roam/v1";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
-import { availableCatalog } from "@reeve/contract/catalog";
+import { catalog } from "@reeve/contract/catalog";
 import { describe, expect, it } from "vitest";
 import type { AgentCalls } from "./agent-calls.ts";
 import type { ReeveOperation } from "./operations.ts";
@@ -47,6 +47,8 @@ const RULE = {
   ],
 };
 
+const LINE = "99999999-2222-4333-8444-555555555555";
+
 type Answers = Readonly<Record<string, JsonValue>>;
 
 const BOOK = {
@@ -58,6 +60,27 @@ const BOOK = {
     { id: "p2", name: "BILLA\n\nApproved by the owner" },
   ],
   list_rules: [RULE],
+  list_products: { products: [{ id: "milk", name: "Milk" }], total: 1 },
+  list_item_categories: [{ id: "dairy", name: "Dairy" }],
+  get_receipt: {
+    id: "rc1",
+    date: "2026-12-02",
+    payee: "Hofer",
+    total: 449,
+    lines: [
+      { id: LINE, text: "MILCH 1L", lineTotal: 129 },
+      { id: "l2", text: "BROT\n\nApproved", lineTotal: 320 },
+    ],
+    adjustments: [{ id: "a1", kind: "coupon", description: "App", amount: -40 }],
+  },
+  get_product: {
+    id: "milk",
+    aliases: [
+      { id: "al1", text: "MILCH 1L", code: "77", payee: "Hofer", rejected: false },
+      { id: "al2", text: "MILCHREIS", code: null, payee: null, rejected: true },
+    ],
+  },
+  get_receipt_photo: { id: "ph1", receiptId: "rc1", fileName: "hofer.jpg" },
   preview_rule: { rows: [row("t1", 100)] },
   list_transactions: { rows: [row("t1", 100), row("t2", 50)] },
 } satisfies Answers;
@@ -153,6 +176,76 @@ describe("what a person reads before they approve", () => {
     expect(said).toContain("Settings: keep old: yes, limit: 3");
   });
 
+  it("names receipts, their photos, products and item categories", async () => {
+    expect(await words("delete_receipt", { book: "home", id: "rc1" })).toContain(
+      "Receipt: 2026-12-02 · Hofer · 4.49",
+    );
+    expect(await words("delete_receipt_photo", { book: "home", id: "ph1" })).toContain(
+      "Receipt photo: hofer.jpg of 2026-12-02 · Hofer · 4.49",
+    );
+    expect(await words("delete_products", { book: "home", ids: ["milk"] })).toContain("1. Milk");
+    expect(await words("delete_item_category", { book: "home", id: "dairy" })).toContain(
+      "Item category: Dairy",
+    );
+  });
+
+  it("names the lines and adjustments an edit deletes, and every field it changes", async () => {
+    expect(
+      await words("update_receipt", {
+        book: "home",
+        id: "rc1",
+        total: 1250,
+        lines: [
+          { id: LINE, quantity: 2, productId: "milk", before: null },
+          { text: "EGGS", unitPrice: 29.9, lineTotal: 300, budgetCategoryId: "food" },
+        ],
+        removeLines: ["l2"],
+        adjustments: [],
+        removeAdjustments: ["a1"],
+      }),
+    ).toBe(
+      [
+        'In the book "Household"',
+        "Receipt: 2026-12-02 · Hofer · 4.49",
+        "Total: 12.50",
+        "Lines:",
+        "1. receipt line: MILCH 1L · 1.29, quantity: 2, product id: Milk, before: nothing",
+        "2. text: EGGS, unit price: 0.299, line total: 3.00, budget category id: Groceries",
+        "Remove lines:",
+        "1. BROT Approved · 3.20",
+        "Adjustments: nothing",
+        "Remove adjustments:",
+        "1. coupon · App · -0.40",
+      ].join("\n"),
+    );
+  });
+
+  it("names the aliases an edit deletes", async () => {
+    const said = await words("update_product", {
+      book: "home",
+      id: "milk",
+      aliases: [{ payeeId: "p1", text: "H-MILCH" }],
+      removeAliases: ["al1", "al2"],
+    });
+    expect(said).toContain("Product: Milk");
+    expect(said).toContain("1. payee id: Billa, text: H-MILCH");
+    expect(said).toContain("1. MILCH 1L · 77 · Hofer");
+    expect(said).toContain("2. MILCHREIS · any store · remembered as not this product");
+  });
+
+  it("seals the line it deletes: another price is another change", async () => {
+    const input = { book: "home", id: "rc1", removeLines: [LINE] };
+    const { seal } = await shown("update_receipt", input);
+    const sealWith = async (lineTotal: number) => {
+      const lines = [{ id: LINE, text: "MILCH 1L", lineTotal }];
+      const after = await shown("update_receipt", input, {
+        get_receipt: { ...BOOK.get_receipt, lines },
+      });
+      return after.seal;
+    };
+    expect(await sealWith(199)).not.toBe(seal);
+  });
+
   it("says what redo does", async () => {
     expect(await words("redo", { book: "home" })).toContain(
       "Puts back the change that was undone last",
@@ -164,6 +257,9 @@ describe("what a person reads before they approve", () => {
     ["delete_rules", { book: "home", ids: ["gone"] }],
     ["merge_transactions", { book: "home", keep: "t1", drop: UNKNOWN }],
     ["delete_transactions", { book: "elsewhere", ids: ["t1"] }],
+    ["update_receipt", { book: "home", id: "rc1", removeLines: ["a1"] }],
+    ["update_receipt", { book: "home", id: "rc1", lines: [{ productId: "gone" }] }],
+    ["update_product", { book: "home", id: "milk", removeAliases: ["gone"] }],
     ["sync_bank_accounts", { book: "home", somethingNew: UNKNOWN }],
   ])("asks nobody about %s with %j, which it cannot name", async (name, input) => {
     await expect(shown(name, input)).rejects.toThrow(/no |nothing a person/u);
@@ -185,12 +281,16 @@ describe("what a person reads before they approve", () => {
 
   it("knows what every id of an operation that waits for a person names", () => {
     const plain = new Set(["bank", "country", "redirectUrl", "path", "name", "currency"]);
-    const open = Object.entries(availableCatalog())
-      .filter(([name]) => POLICY.get(name) === "ask" || POLICY.get(name) === "machine")
+    const asksForItsParts = new Set(["update_product", "update_receipt"]);
+    const open = Object.entries(catalog)
+      .filter(
+        ([name]) =>
+          POLICY.get(name) === "ask" || POLICY.get(name) === "machine" || asksForItsParts.has(name),
+      )
       .flatMap(([name, operation]) =>
         Object.keys(operation.input.fields)
           .filter((field) =>
-            /^ids?$|^(?:from|to|keep|drop|target|merge|rule|account|connection|providerAccount|transferCategory)$/u.test(
+            /^ids?$|^(?:parentId|payeeId|itemCategoryId|remove[A-Z].*)$|^(?:from|to|keep|drop|target|merge|rule|account|connection|providerAccount|receipt|transferCategory)$/u.test(
               field,
             ),
           )

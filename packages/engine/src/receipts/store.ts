@@ -6,7 +6,8 @@ import type { Db } from "../db/open.ts";
 import { defined } from "../defined.ts";
 import { areKeptApart } from "../ledger/payee-likeness.ts";
 import { getPayee, isPayeeUsed, mergePayees, payeeIdFor, payeeNamed } from "../ledger/payees.ts";
-import { givenText } from "../ledger/text.ts";
+import type { BookInput } from "../handler.ts";
+import { blankToNull, givenText } from "../ledger/text.ts";
 import { copyStoreAliases, moveStoreAliases } from "./aliases.ts";
 import type { LedgerTransaction } from "./ledger.ts";
 import * as r from "./schema.ts";
@@ -32,27 +33,51 @@ const rememberedStore = (db: Db, printed: string, corrected?: ReceiptRow): strin
           (each.id !== corrected.id && each.payeeId !== corrected.payeeId)),
     )?.payeeId ?? null;
 
-export const storeOf = (
+type StoreInput = Pick<BookInput<"create_receipt">, "payee" | "payeeId" | "printedStore">;
+
+export const storeOf = (db: Db, { payee, payeeId = null, printedStore }: StoreInput) => {
+  const name = blankToNull(payee);
+  const printed = printedStore === undefined ? name : blankToNull(printedStore);
+  if (payeeId !== null) {
+    getPayee(db, payeeId);
+    return { payeeId, printedStore: printed };
+  }
+  const remembered = name === null || printedStore !== undefined ? null : rememberedStore(db, name);
+  return { payeeId: remembered ?? payeeIdFor(db, name), printedStore: printed };
+};
+
+const correctedPayee = (
   db: Db,
-  input: { readonly payee?: string | null; readonly payeeId?: string | null },
-  corrected?: ReceiptRow,
-) => {
-  const name = givenText(input.payee);
-  const { payeeId } = input;
+  name: string | null | undefined,
+  payeeId: string | null | undefined,
+  receipt: ReceiptRow,
+): string | null => {
   if (payeeId !== undefined && payeeId !== null) {
     getPayee(db, payeeId);
-    return { payeeId, printedStore: name };
+    return payeeId;
   }
   if (name === undefined || name === null) {
-    return name === null || payeeId === null ? { payeeId: null, printedStore: null } : {};
+    return name === null || payeeId === null ? null : receipt.payeeId;
   }
-  return corrected === undefined
-    ? { payeeId: rememberedStore(db, name) ?? payeeIdFor(db, name), printedStore: name }
-    : {
-        payeeId:
-          payeeNamed(db, name) ?? rememberedStore(db, name, corrected) ?? payeeIdFor(db, name),
-        printedStore: corrected.printedStore ?? name,
-      };
+  return receipt.payeeId !== null && isSameName(name, getPayee(db, receipt.payeeId).name)
+    ? receipt.payeeId
+    : (payeeNamed(db, name) ?? rememberedStore(db, name, receipt) ?? payeeIdFor(db, name));
+};
+
+export const correctedStoreOf = (db: Db, input: StoreInput, receipt: ReceiptRow) => {
+  const name = givenText(input.payee);
+  const payeeId = correctedPayee(db, name, input.payeeId, receipt);
+  if (input.printedStore !== undefined) {
+    return { payeeId, printedStore: blankToNull(input.printedStore) };
+  }
+  if (payeeId === receipt.payeeId) {
+    return {};
+  }
+  if (payeeId === null) {
+    return { payeeId, printedStore: null };
+  }
+  const isByName = payeeId !== input.payeeId;
+  return { payeeId, printedStore: receipt.printedStore ?? (isByName ? name : null) };
 };
 
 export const movePayeeReceipts = (book: Book, from: readonly string[], to: string) => {

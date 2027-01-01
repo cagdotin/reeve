@@ -4,9 +4,10 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { surfaceClass } from "@reeve/ui/surface";
-import { DeleteLines, ReorderLines } from "#api/operations";
+import { writeAt } from "#api/book-data";
+import { UpdateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { movedIds } from "../live-line.ts";
+import { beforeWhenMoved } from "../live-line.ts";
 import { LineRow } from "./LineRow.ts";
 import { NewLineForm } from "./NewLineForm.ts";
 
@@ -35,19 +36,19 @@ export const Lines = Html.component({
   init: () => null,
   update: ($, message) => {
     const { receipt } = $.props;
-    const params = { book: $.reads.book.id, receipt: receipt.id };
+    const change = (payload: Parameters<typeof UpdateReceipt.make>[0]["payload"]) =>
+      $.run(UpdateReceipt.make(writeAt($.reads.book, receipt.id, payload)).pipe(Command.asNoop));
     return LinesMessage.match(message, {
       Retotaled: ({ line, total }) => $.emit(LinesEvents.Retotaled({ line, total })),
       Moved: ({ by, line }) => {
-        const ids = movedIds(
+        const before = beforeWhenMoved(
           receipt.lines.map(({ id }) => id),
           line,
           by,
         );
-        return $.run(ReorderLines.make({ params, payload: { ids } }).pipe(Command.asNoop));
+        return before === undefined ? $.model : change({ lines: [{ id: line, before }] });
       },
-      Deleted: ({ line }) =>
-        $.run(DeleteLines.make({ params, payload: { ids: [line] } }).pipe(Command.asNoop)),
+      Deleted: ({ line }) => change({ removeLines: [line] }),
     });
   },
   view: (h) => {

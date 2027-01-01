@@ -1,4 +1,4 @@
-import type { PricePoint, Product, ProductSummary } from "@reeve/contract/catalog";
+import type { PricePoint, ProductDetail, ProductSummary } from "@reeve/contract/catalog";
 import type { Unit } from "@reeve/contract/receipts";
 import { daysBetween, today } from "@reeve/contract/rules";
 import type { Html } from "effect/ui/html";
@@ -39,7 +39,7 @@ const Compared = <M>(h: Html.H<M>, label: string, before: number | null, now: nu
 interface NextTimeOptions {
   readonly advice: BuyAdvice<StoreLike>;
   readonly unit: Unit;
-  readonly summary: ProductSummary | undefined;
+  readonly summary: ProductSummary;
   readonly kind: string | undefined;
 }
 
@@ -47,7 +47,7 @@ const NextTime = ProductPageDefinition.fragment(
   (h, { advice, kind, summary, unit }: NextTimeOptions) => {
     const { book } = h.reads;
     const price = (amount: number) => priceText(amount, unit, (each) => money(book, each));
-    const rhythm = summary === undefined ? null : rhythmText(summary, today());
+    const rhythm = rhythmText(summary, today());
     const notes = [
       ...adviceNotes(advice, { price, day: (date) => day(book, date) }, kind),
       ...(rhythm === null ? [] : [rhythm]),
@@ -180,23 +180,20 @@ const PriceChart = ProductPageDefinition.fragment(
 );
 
 interface HeroOptions {
-  readonly product: Product;
-  readonly points: readonly PricePoint[];
+  readonly product: ProductDetail;
   readonly ranged: readonly PricePoint[];
-  readonly unit: Unit;
   readonly advice: BuyAdvice<StoreLike> | null;
-  readonly summary: ProductSummary | undefined;
-  readonly names: ReadonlyMap<string, string>;
 }
 
 export const ProductHero = ProductPageDefinition.fragment((h, options: HeroOptions) => {
   const { book } = h.reads;
-  const { advice, names, points, product, ranged, summary, unit } = options;
+  const { advice, product, ranged } = options;
+  const { history: points, summary, unit } = product;
   const move = priceMove(points);
   const shown = displayUnit(unit);
-  const kindOf = (id: string | undefined) =>
-    id === undefined || id === product.id ? undefined : names.get(id);
-  const latestKind = kindOf(move?.latest.productId);
+  const kindOf = (point: PricePoint | undefined) =>
+    point === undefined || point.productId === product.id ? undefined : point.product;
+  const latestKind = kindOf(move?.latest);
   return h.section
     .class(
       surfaceClass(
@@ -252,7 +249,7 @@ export const ProductHero = ProductPageDefinition.fragment((h, options: HeroOptio
               advice,
               unit,
               summary,
-              kind: kindOf(latestAt(points, advice.store.payeeId)?.productId),
+              kind: kindOf(latestAt(points, advice.store.payeeId)),
             }),
       ),
       move === null ? null : PriceChart(h, { points: ranged, unit, advice }),

@@ -1,11 +1,12 @@
 import type { ItemCategory, ProductOverview } from "@reeve/contract/catalog";
-import { Layer } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component } from "effect/ui";
+import { Command } from "effect/ui";
 import { Button, buttonClass } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, ArchiveRestore, ChartColumn, FolderTree, Merge, Plus } from "@reeve/ui/icons";
+import { writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
+import { UpdateProducts } from "#api/operations";
 import { facetCount, sameFilters } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { nextSort, toggled } from "#components/insights";
@@ -27,8 +28,6 @@ import {
 } from "../products.ts";
 import type { ProductTable, ProductView } from "../products.ts";
 import { ProductRequestSchema, refOf } from "../request.ts";
-import { ChangeProducts } from "../services/ChangeProducts.ts";
-import { DeleteProducts } from "../services/DeleteProducts.ts";
 import { ProductDialogs } from "./ProductDialogs.ts";
 import { ProductInsights } from "./product-insights.ts";
 import { ProductsPageDefinition, ProductsPageMessage } from "./products-page.ts";
@@ -206,7 +205,7 @@ const isChangeSort = ({ key, descending }: ProductsModel["sort"]) =>
 const viewRoute = (view: ProductView) =>
   replaceWith(view === null ? AppRoute.Products() : AppRoute.Products({ search: { tab: view } }));
 
-export const ProductsPageNoDeps = ProductsPageDefinition.make({
+export const ProductsPage = ProductsPageDefinition.make({
   init: ({ props }) => ({
     months: DEFAULT_MONTHS,
     sort: props.route.search.tab === "changes" ? CHANGE_SORT : DEFAULT_SORT,
@@ -264,15 +263,11 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
       ToggledKinds: ({ id }) => $.evolve({ unfolded: toggled($.model.unfolded, id) }),
       ClickedArchive: ({ archived, id }) =>
         $.run(
-          ChangeProducts.make({
-            book: $.reads.book.id,
-            ids: [id],
-            change: { archived },
-          }).pipe(Command.asNoop),
+          UpdateProducts.make(writeTo($.reads.book, { ids: [id], archived })).pipe(Command.asNoop),
         ),
       ClickedArchiveSelected: ({ archived, ids }) =>
         $.run(
-          ChangeProducts.make({ book: $.reads.book.id, ids, change: { archived } }).pipe(
+          UpdateProducts.make(writeTo($.reads.book, { ids, archived })).pipe(
             Command.map(whenDone(() => ProductsPageMessage.ArchivedSelected())),
           ),
         ),
@@ -324,7 +319,3 @@ export const ProductsPageNoDeps = ProductsPageDefinition.make({
     });
   },
 });
-
-const productsLayer = Layer.mergeAll(ChangeProducts.layer, DeleteProducts.layer);
-
-export const ProductsPage = ProductsPageNoDeps.pipe(Component.provide(productsLayer));

@@ -21,10 +21,14 @@ const READS = [
   "get_book",
   "get_budget",
   "get_category_targets",
+  "get_product",
+  "get_receipt",
+  "get_receipt_photo",
   "get_rule",
   "get_saved_report",
   "get_schedule",
   "get_transaction",
+  "item_spending",
   "list_accounts",
   "list_banks",
   "list_books",
@@ -32,9 +36,12 @@ const READS = [
   "list_custom_reports",
   "list_dashboard_pages",
   "list_dismissed_imports",
+  "list_item_categories",
   "list_ledger_accounts",
   "list_page_widgets",
   "list_payees",
+  "list_products",
+  "list_receipts",
   "list_rules",
   "list_saved_reports",
   "list_schedule_dates",
@@ -43,6 +50,7 @@ const READS = [
   "list_tags",
   "list_targets",
   "list_transactions",
+  "list_unassigned_lines",
   "monte_carlo_report",
   "net_worth_report",
   "payee_activity",
@@ -51,6 +59,9 @@ const READS = [
   "preview_import",
   "preview_recurrence",
   "preview_rule",
+  "product_activity",
+  "receipt_activity",
+  "receipt_split_preview",
   "rule_activity",
   "run_custom_report",
   "run_rules",
@@ -61,8 +72,11 @@ const READS = [
   "spending_transactions",
   "suggest_account_rules",
   "suggest_payee_merges",
+  "suggest_products",
+  "suggest_receipt_matches",
   "summary_report",
   "transaction_rules",
+  "transactions_with_receipts",
 ] as const;
 
 const UNDOABLE_WRITES = [
@@ -72,8 +86,12 @@ const UNDOABLE_WRITES = [
   "apply_budget_action",
   "apply_category_templates",
   "apply_group_templates",
+  "apply_receipt_to_transaction",
   "apply_rule_categories",
   "apply_templates",
+  "assign_line_product",
+  "attach_receipt_photo",
+  "auto_match_receipts",
   "categorize_transactions",
   "cleanup_templates",
   "close_account",
@@ -86,9 +104,12 @@ const UNDOABLE_WRITES = [
   "create_category_group",
   "create_custom_report",
   "create_dashboard_page",
+  "create_item_category",
   "create_journal_entry",
   "create_payee",
   "create_payee_rename_rule",
+  "create_product",
+  "create_receipt",
   "create_rule",
   "create_saved_report",
   "create_schedule",
@@ -102,10 +123,12 @@ const UNDOABLE_WRITES = [
   "hold_for_next_month",
   "import_transactions",
   "keep_payees_apart",
+  "link_receipt_payment",
   "move_account",
   "move_budget",
   "move_category",
   "move_category_group",
+  "move_item_category",
   "move_page_widget",
   "overwrite_templates",
   "post_schedule_transaction",
@@ -125,12 +148,17 @@ const UNDOABLE_WRITES = [
   "set_note",
   "skip_schedule_date",
   "undo",
+  "unlink_receipt_payment",
   "update_account",
   "update_book",
   "update_category",
   "update_category_group",
   "update_custom_report",
+  "update_item_category",
   "update_payee",
+  "update_product",
+  "update_products",
+  "update_receipt",
   "update_rule",
   "update_saved_report",
   "update_schedule",
@@ -151,7 +179,11 @@ const DELETES_MERGES_AND_BANKS = [
   "delete_category_group",
   "delete_custom_report",
   "delete_dashboard_page",
+  "delete_item_category",
   "delete_payees",
+  "delete_products",
+  "delete_receipt",
+  "delete_receipt_photo",
   "delete_rules",
   "delete_saved_report",
   "delete_schedule",
@@ -160,6 +192,7 @@ const DELETES_MERGES_AND_BANKS = [
   "link_bank_account",
   "make_transfer",
   "merge_payees",
+  "merge_products",
   "merge_transactions",
   "redo",
   "remove_bank_connection",
@@ -186,18 +219,39 @@ export const POLICY: ReadonlyMap<string, Rule> = new Map([
 
 export type OperationInput = Readonly<Record<string, JsonValue>>;
 
-const MAY_NAME_A_FILE: ReadonlySet<string> = new Set(["import_transactions", "preview_import"]);
+const MAY_NAME_A_FILE: ReadonlySet<string> = new Set([
+  "attach_receipt_photo",
+  "import_transactions",
+  "preview_import",
+]);
 
 const given = (input: OperationInput, name: string) => (input[name] ?? null) !== null;
 
 const switchesTheBankOn = (operation: string, input: OperationInput) =>
   operation === "update_book" && given(input, "bankAutoSync");
 
+const DELETED_PARTS: ReadonlyMap<string, readonly string[]> = new Map(
+  Object.entries({
+    update_product: ["removeAliases"],
+    update_receipt: ["removeLines", "removeAdjustments"],
+  }),
+);
+
+export const isEmptyList = (value: JsonValue | undefined) =>
+  Array.isArray(value) && value.length === 0;
+
+const deletesParts = (operation: string, input: OperationInput) =>
+  (DELETED_PARTS.get(operation) ?? []).some(
+    (field) => given(input, field) && !isEmptyList(input[field]),
+  );
+
 export const ruleOf = (operation: string, input: OperationInput): Rule | undefined => {
   if (MAY_NAME_A_FILE.has(operation) && given(input, "path")) {
     return "machine";
   }
-  return switchesTheBankOn(operation, input) ? "ask" : POLICY.get(operation);
+  return switchesTheBankOn(operation, input) || deletesParts(operation, input)
+    ? "ask"
+    : POLICY.get(operation);
 };
 
 export type Right = "read" | "write" | "manage";

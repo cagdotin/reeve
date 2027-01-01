@@ -4,6 +4,7 @@ import { books } from "./catalog/books.ts";
 import { budget } from "./catalog/budget.ts";
 import { categories } from "./catalog/categories.ts";
 import { imports } from "./catalog/imports.ts";
+import { products } from "./catalog/products.ts";
 import { projections } from "./catalog/projections.ts";
 import { receipts } from "./catalog/receipts.ts";
 import { reportRuns } from "./catalog/report-runs.ts";
@@ -75,26 +76,37 @@ export {
 export { ReportRun, reportRuns } from "./catalog/report-runs.ts";
 
 export {
-  AdjustmentKind,
   ItemCategory,
   LastPrice,
-  MatchCandidate,
   PricePoint,
   Product,
   ProductActivity,
   ProductAlias,
+  ProductAliasInput,
+  ProductDetail,
+  ProductKind,
   ProductMover,
   ProductOverview,
+  ProductStore,
   ProductSuggestion,
   ProductSummary,
+} from "./catalog/products.ts";
+
+export { ReceiptUnit } from "./catalog/purchase-fields.ts";
+
+export {
+  AdjustmentKind,
+  MatchCandidate,
   RECEIPT_CHECKS,
   RECEIPT_SORTS,
   Receipt,
   ReceiptAdjustment,
+  ReceiptAdjustmentChange,
   ReceiptAdjustmentInput,
   ReceiptInput,
   ReceiptInputFields,
   ReceiptLine,
+  ReceiptLineChange,
   ReceiptLineInput,
   ReceiptOverview,
   ReceiptPayment,
@@ -102,10 +114,8 @@ export {
   ReceiptPhoto,
   ReceiptStatus,
   ReceiptSummary,
-  ReceiptUnit,
   ReceiptWarning,
   SplitPreview,
-  receipts,
 } from "./catalog/receipts.ts";
 
 export type { ReceiptCheck, ReceiptSort } from "./catalog/receipts.ts";
@@ -210,6 +220,8 @@ export {
   templates,
 } from "./catalog/templates.ts";
 
+export const purchases = { ...receipts, ...products } satisfies Record<string, Operation>;
+
 export const catalog = {
   ...books,
   ...accounts,
@@ -224,10 +236,10 @@ export const catalog = {
   ...projections,
   ...reportRuns,
   ...templates,
-  ...receipts,
+  ...purchases,
 } satisfies Record<string, Operation>;
 
-const purchasesOperations = new Set(Object.keys(receipts));
+const purchasesOperations = new Set(Object.keys(purchases));
 
 export const isOperationEnabled = (name: string): boolean =>
   FEATURES.purchases || !purchasesOperations.has(name);

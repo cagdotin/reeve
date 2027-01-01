@@ -72,3 +72,15 @@ export const itemSubtree = (context: Context, id: string): Set<string> =>
 
 export const productSubtree = (context: Context, id: string): Set<string> =>
   categorySubtree([...context.products.values()], id);
+
+export const productLineage = (context: Context, id: string): string[] => {
+  const ids = [id];
+  for (
+    let at = context.products.get(id)?.parentId ?? null;
+    at !== null && !ids.includes(at);
+    at = context.products.get(at)?.parentId ?? null
+  ) {
+    ids.push(at);
+  }
+  return ids;
+};

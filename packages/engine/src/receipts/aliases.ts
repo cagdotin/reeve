@@ -11,7 +11,6 @@ import { productRow } from "./context.ts";
 import * as r from "./schema.ts";
 import type { ProductAlias } from "./types.ts";
 import { nowMillis } from "../clock.ts";
-import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 
 type AliasRow = typeof r.productAliases.$inferSelect;
@@ -45,17 +44,8 @@ const aliasRows = (db: Db, where?: SQL) =>
 const getAlias = (db: Db, id: string): ProductAlias =>
   aliasRows(db, eq(r.productAliases.id, id))[0] ?? notFound("product alias", id);
 
-export const listAliases = (book: Book, input: BookInput<"list_aliases">): ProductAlias[] =>
-  aliasRows(
-    book.db,
-    and(
-      input.productId === undefined ? undefined : eq(r.productAliases.productId, input.productId),
-      input.payeeId === undefined
-        ? undefined
-        : or(eq(r.productAliases.payeeId, input.payeeId), isNull(r.productAliases.payeeId)),
-      input.rejected === undefined ? undefined : eq(r.productAliases.rejected, input.rejected),
-    ),
-  );
+export const aliasesOf = (db: Db, productId: string): ProductAlias[] =>
+  aliasRows(db, eq(r.productAliases.productId, productId));
 
 const sameScope = (payeeId: string | null, key: string, code: string | null) =>
   and(
@@ -166,10 +156,18 @@ export const upsertAlias = (
   return getAlias(db, id);
 };
 
-export const deleteAlias = (book: Book, id: string) => {
-  getAlias(book.db, id);
-  book.db.delete(r.productAliases).where(eq(r.productAliases.id, id)).run();
-  return { deleted: id };
+export const deleteAliases = (db: Db, productId: string, ids: readonly string[]) => {
+  const own = new Set(aliasesOf(db, productId).map((alias) => alias.id));
+  for (const id of ids) {
+    if (!own.has(id)) {
+      invalid(`The alias ${id} is not on product ${productId}`);
+    }
+  }
+  if (ids.length > 0) {
+    db.delete(r.productAliases)
+      .where(inArray(r.productAliases.id, [...ids]))
+      .run();
+  }
 };
 
 export const rejectedProducts = (
@@ -336,6 +334,7 @@ export const aliasTexts = (db: Db) =>
     .select({
       productId: r.productAliases.productId,
       text: r.productAliases.text,
+      key: r.productAliases.key,
       payeeId: r.productAliases.payeeId,
       rejected: r.productAliases.rejected,
     })

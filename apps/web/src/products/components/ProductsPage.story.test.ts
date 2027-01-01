@@ -7,14 +7,14 @@ import { AppRoute } from "#routes";
 import { book } from "#testing/fixtures";
 import { ProductRequestSchema } from "../request.ts";
 import { ProductsPageMessage } from "./products-page.ts";
-import { ProductsPageNoDeps } from "./ProductsPage.ts";
+import { ProductsPage } from "./ProductsPage.ts";
 
 const at = (tab?: "changes" | "unassigned") => ({
   route: AppRoute.Products({ search: tab === undefined ? {} : { tab } }),
 });
 
 const opened = (props: ReturnType<typeof at>) =>
-  Story.make(ProductsPageNoDeps, props).pipe(
+  Story.make(ProductsPage, props).pipe(
     Effect.map((story) =>
       story.shared(OpenBook, book).keepPending("overview").keepPending("categories"),
     ),

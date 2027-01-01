@@ -9,9 +9,9 @@ import { Ban, Plus, Trash2 } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { ControlledPopover } from "@reeve/ui/popover";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { writeTo } from "#api/book-data";
+import { writeAt } from "#api/book-data";
 import { whenDone } from "#api/operation";
-import { CreateAlias, DeleteAlias, RejectAlias } from "#api/operations";
+import { UpdateProduct } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 
 const ANY = "any";
@@ -107,23 +107,30 @@ export const Aliases = AliasesDefinition.make({
         return text === ""
           ? $.model
           : $.run(
-              CreateAlias.make(
-                writeTo(book, {
-                  productId: product,
-                  text,
-                  ...(store !== ANY && { payeeId: store }),
-                  ...(code !== "" && { code }),
+              UpdateProduct.make(
+                writeAt(book, product, {
+                  aliases: [
+                    {
+                      text,
+                      ...(store !== ANY && { payeeId: store }),
+                      ...(code !== "" && { code }),
+                    },
+                  ],
                 }),
               ).pipe(Command.map(whenDone(() => AliasesMessage.SucceededCreate()))),
             );
       },
       SucceededCreate: () => $.evolve({ open: false, text: "", code: "" }),
-      ClickedReject: ({ alias: { code, payeeId, productId, text } }) =>
+      ClickedReject: ({ alias: { code, payeeId, text } }) =>
         $.run(
-          RejectAlias.make(writeTo(book, { code, payeeId, productId, text })).pipe(Command.asNoop),
+          UpdateProduct.make(
+            writeAt(book, product, { aliases: [{ code, payeeId, text, rejected: true }] }),
+          ).pipe(Command.asNoop),
         ),
       ClickedDelete: ({ id }) =>
-        $.run(DeleteAlias.make({ params: { book: book.id, id } }).pipe(Command.asNoop)),
+        $.run(
+          UpdateProduct.make(writeAt(book, product, { removeAliases: [id] })).pipe(Command.asNoop),
+        ),
     });
   },
   view: (h, { code, open, store, text }) => {
@@ -174,7 +181,7 @@ export const Aliases = AliasesDefinition.make({
                 Button(h, {
                   type: "submit",
                   disabled: text.trim() === "",
-                  loading: h.isRunning(CreateAlias),
+                  loading: h.isRunning(UpdateProduct),
                 }).children("Add"),
               ),
           ],

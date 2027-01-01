@@ -149,13 +149,11 @@ describe("aliases", () => {
       const milk = yield* product("Milk");
       const oat = yield* product("Oat milk");
       const store = yield* s.call("create_payee", { book, name: "Grocer" });
-      yield* s.call("create_alias", { book, productId: milk.id, text: "MILK 1L" });
-      yield* s.call("create_alias", {
+      yield* s.call("update_product", { book, id: milk.id, aliases: [{ text: "MILK 1L" }] });
+      yield* s.call("update_product", {
         book,
-        productId: oat.id,
-        text: "milk  1l",
-        payeeId: store.id,
-        packSize: 2,
+        id: oat.id,
+        aliases: [{ text: "milk  1l", payeeId: store.id, packSize: 2 }],
       });
       let receipt = yield* buy("2026-10-01", "Grocer", [{ text: " Milk 1L ", lineTotal: 100 }]);
       expect(receipt.lines[0]).toMatchObject({
@@ -166,11 +164,10 @@ describe("aliases", () => {
       });
       receipt = yield* buy("2026-10-01", "Elsewhere", [{ text: "MILK 1L", lineTotal: 100 }]);
       expect(present(receipt.lines[0]).productId).toBe(milk.id);
-      yield* s.call("reject_alias", {
+      yield* s.call("update_product", {
         book,
-        productId: oat.id,
-        text: "MILK 1L",
-        payeeId: store.id,
+        id: oat.id,
+        aliases: [{ text: "MILK 1L", payeeId: store.id, rejected: true }],
       });
       receipt = yield* buy("2026-10-02", "Grocer", [{ text: "MILK 1L", lineTotal: 100 }]);
       expect(present(receipt.lines[0]).productId).toBe(milk.id);
@@ -180,9 +177,8 @@ describe("aliases", () => {
         payeeId: store.id,
       });
       expect(suggestions.map((each) => each.productId)).not.toContain(oat.id);
-      const rejected = yield* s.call("list_aliases", { book, rejected: true });
-      expect(rejected).toEqual([
-        expect.objectContaining({ productId: oat.id, payee: "Grocer", key: "milk 1l" }),
+      expect((yield* s.call("get_product", { book, id: oat.id })).aliases).toEqual([
+        expect.objectContaining({ payee: "Grocer", key: "milk 1l", packSize: 2, rejected: true }),
       ]);
       receipt = yield* buy("2026-10-02", "Grocer", [
         { text: "MILK 1L", lineTotal: 100, productId: null },
@@ -195,8 +191,12 @@ describe("aliases", () => {
     Effect.gen(function* matchByCodeAndStayOut() {
       const a = yield* product("A");
       const b = yield* product("B");
-      yield* s.call("create_alias", { book, productId: a.id, text: "THING", code: "4011" });
-      yield* s.call("create_alias", { book, productId: b.id, text: "THING" });
+      yield* s.call("update_product", {
+        book,
+        id: a.id,
+        aliases: [{ text: "THING", code: "4011" }],
+      });
+      yield* s.call("update_product", { book, id: b.id, aliases: [{ text: "THING" }] });
       let receipt = yield* buy("2026-10-01", "Grocer", [
         { text: "something else", code: "4011", lineTotal: 1 },
       ]);
@@ -208,6 +208,8 @@ describe("aliases", () => {
 });
 
 const bought = (text: string) => ({ text, lineTotal: 600 });
+
+const on = (line: string | undefined, input = {}) => ({ book, line: present(line), ...input });
 
 describe("assigning products", () => {
   it.effect("remembers a store alias and applies it to similar lines", () =>
@@ -225,7 +227,7 @@ describe("assigning products", () => {
         remember: true,
         applyToSimilar: true,
       });
-      expect(result.alias).toMatchObject({ productId: milk.id, payee: "Grocer", text: "MLK" });
+      expect(result.aliases).toMatchObject([{ productId: milk.id, payee: "Grocer", text: "MLK" }]);
       expect(result.updatedLines).toEqual([present(second.lines[0]).id]);
       expect(present(result.receipt.lines[0]).productId).toBe(milk.id);
       unassigned = yield* s.call("list_unassigned_lines", { book });
@@ -272,10 +274,10 @@ describe("assigning products", () => {
         });
       yield* assign(present(first.lines[0]).id, eggs.id);
       yield* assign(present(first.lines[1]).id, cola.id);
-      yield* s.call("update_receipt_line", {
+      yield* s.call("update_receipt", {
         book,
-        id: present(first.lines[1]).id,
-        packSize: 6,
+        id: first.id,
+        lines: [{ id: present(first.lines[1]).id, packSize: 6 }],
       });
       const similar = yield* s.call("get_receipt", { book, id: earlier.id });
       expect(present(similar.lines[0]).packSize, "the line like it").toBe(6);
@@ -284,12 +286,68 @@ describe("assigning products", () => {
     }),
   );
 
+  it.effect("remembers what a text is not, at that store, and takes it off the line", () =>
+    Effect.gen(function* remembersWhatATextIsNot() {
+      const milk = yield* product("Milk");
+      const oat = yield* product("Oat");
+      const sold = [{ text: "MILK", lineTotal: 100, productId: milk.id }];
+      const line = present((yield* buy("2026-10-01", "Grocer", sold)).lines[0]).id;
+      const assign = (input: Omit<BookInput<"assign_line_product">, "line">) =>
+        s.call("assign_line_product", { book, line, ...input });
+      const result = yield* assign({ notProductId: milk.id });
+      expect(result.aliases).toMatchObject([
+        { productId: milk.id, payee: "Grocer", text: "MILK", rejected: true },
+      ]);
+      expect(present(result.receipt.lines[0]).productId).toBeNull();
+      const suggested = (payeeId: string | null) =>
+        s
+          .call("suggest_products", { book, text: "MILK", ...(payeeId !== null && { payeeId }) })
+          .pipe(Effect.map((each) => each.map(({ product: name }) => name)));
+      expect(yield* suggested(result.receipt.payeeId)).toEqual([]);
+      expect(yield* suggested(null), "anywhere else it may be").toEqual(["Milk"]);
+      const fixed = yield* assign({ productId: oat.id, notProductId: milk.id, remember: true });
+      expect(present(fixed.receipt.lines[0]).productId).toBe(oat.id);
+      expect(fixed.aliases.map(({ product: name, rejected }) => [name, rejected])).toEqual([
+        ["Milk", true],
+        ["Oat", false],
+      ]);
+      const kept = yield* assign({ notProductId: milk.id });
+      expect(present(kept.receipt.lines[0]).productId, "another product stays").toBe(oat.id);
+      yield* s.fails("assign_line_product", {
+        book,
+        line,
+        productId: oat.id,
+        notProductId: oat.id,
+      });
+    }),
+  );
+
+  it.effect("remembers the product a line has, and refuses a call that says nothing", () =>
+    Effect.gen(function* remembersWhatItHas() {
+      const milk = yield* product("Milk");
+      const { lines } = yield* buy("2026-10-01", "Grocer", [
+        { text: "MILK", lineTotal: 100, productId: milk.id },
+        { text: "BREAD", lineTotal: 200 },
+      ]);
+      const [known, unknown] = lines.map(({ id }) => id);
+      const { aliases } = yield* s.call("assign_line_product", on(known, { remember: true }));
+      expect(aliases).toMatchObject([{ productId: milk.id, text: "MILK", rejected: false }]);
+      for (const input of [
+        on(known),
+        on(known, { remember: false }),
+        on(unknown, { remember: true }),
+      ]) {
+        expect((yield* s.fails("assign_line_product", input))._tag).toBe("InvalidRequest");
+      }
+    }),
+  );
+
   it.effect("suggests by alias, then by words in names and alias texts", () =>
     Effect.gen(function* suggestsByAliasThenByWords() {
       const organic = yield* product("Organic Whole Milk");
       yield* product("Whole Wheat Bread");
       yield* product("Dish soap");
-      yield* s.call("create_alias", { book, productId: organic.id, text: "ORG WH MLK" });
+      yield* s.call("update_product", { book, id: organic.id, aliases: [{ text: "ORG WH MLK" }] });
       const byWords = yield* s.call("suggest_products", { book, text: "WHOLE MILK ORGANIC 1L" });
       expect(byWords[0]).toMatchObject({ productId: organic.id, reason: "name" });
       expect(byWords.map((each) => each.product)).not.toContain("Dish soap");
@@ -313,7 +371,7 @@ describe("products", () => {
         sizeUnit: "l",
       });
       const dup = yield* product("Oat Milk", { unit: "l" });
-      yield* s.call("create_alias", { book, productId: dup.id, text: "OATLY" });
+      yield* s.call("update_product", { book, id: dup.id, aliases: [{ text: "OATLY" }] });
       yield* buy("2026-10-01", "Grocer", [
         { text: "OAT", lineTotal: 200, quantity: 2, productId: oat.id },
       ]);
@@ -340,11 +398,106 @@ describe("products", () => {
       expect(
         (yield* s.fails("merge_products", { book, target: oat.id, merge: [milk.id] }))._tag,
       ).toBe("InvalidRequest");
-      yield* s.call("delete_product", { book, id: milk.id });
+      yield* s.call("delete_products", { book, ids: [milk.id] });
       expect((yield* s.call("get_product", { book, id: oat.id })).parentId).toBeNull();
       expect((yield* s.fails("create_product", { book, name: "X", size: 1 }))._tag).toBe(
         "InvalidRequest",
       );
+    }),
+  );
+});
+
+describe("one write on several products or aliases", () => {
+  const all = Effect.fnUntraced(function* all() {
+    return (yield* s.call("list_products", { book, archived: true })).products;
+  });
+
+  it.effect("changes them in one undo step, and none when one of them cannot", () =>
+    Effect.gen(function* changesThemInOneStep() {
+      const drinks = yield* s.call("create_item_category", { book, name: "Drinks" });
+      const top = yield* product("Dairy things");
+      const milk = yield* product("Milk");
+      const oat = yield* product("Oat", { parentId: milk.id });
+      const before = yield* all();
+      const changed = yield* s.call("update_products", {
+        book,
+        ids: [oat.id, milk.id, oat.id],
+        itemCategoryId: drinks.id,
+        parentId: top.id,
+        archived: true,
+      });
+      const change = { itemCategoryId: drinks.id, parentId: top.id, archived: true };
+      expect(changed).toMatchObject([
+        { id: oat.id, ...change },
+        { id: milk.id, ...change },
+      ]);
+      yield* s.call("undo", { book });
+      expect(yield* all()).toEqual(before);
+      for (const wrong of [
+        { ids: [top.id, milk.id], parentId: oat.id },
+        { ids: [oat.id, "gone"], archived: true },
+        { ids: [oat.id], itemCategoryId: "gone" },
+      ]) {
+        yield* s.fails("update_products", { book, ...wrong });
+        expect(yield* all()).toEqual(before);
+      }
+    }),
+  );
+
+  it.effect("deletes them in one undo step, and none when one is unknown", () =>
+    Effect.gen(function* deletesThemInOneStep() {
+      const top = yield* product("Dairy things");
+      const milk = yield* product("Milk", { parentId: top.id });
+      const oat = yield* product("Oat", { parentId: milk.id });
+      const barista = yield* product("Barista", { parentId: oat.id });
+      const before = yield* all();
+      yield* s.fails("delete_products", { book, ids: [milk.id, "gone"] });
+      expect(yield* all()).toEqual(before);
+      const { deleted } = yield* s.call("delete_products", { book, ids: [milk.id, oat.id] });
+      expect(deleted).toEqual([milk.id, oat.id]);
+      expect((yield* all()).map(({ id, parentId }) => [id, parentId])).toEqual([
+        [barista.id, top.id],
+        [top.id, null],
+      ]);
+      yield* s.call("undo", { book });
+      expect(yield* all()).toEqual(before);
+    }),
+  );
+
+  it.effect("adds and deletes a product's aliases with its fields, and only its own", () =>
+    Effect.gen(function* changesAliases() {
+      const milk = yield* product("Milk");
+      const oat = yield* product("Oat");
+      const change = (id: string, input: Omit<BookInput<"update_product">, "id">) =>
+        s.call("update_product", { book, id, ...input });
+      const first = yield* change(milk.id, { aliases: [{ text: "MILCH" }, { text: "MLK" }] });
+      const foreign = present((yield* change(oat.id, { aliases: [{ text: "HAFER" }] })).aliases[0]);
+      const gone = present(first.aliases.find(({ text }) => text === "MLK")).id;
+      const next = yield* change(milk.id, {
+        notes: "the white one",
+        aliases: [
+          { text: "milch", rejected: true },
+          { text: "VOLLMILCH", code: "77" },
+        ],
+        removeAliases: [gone],
+      });
+      expect(next).toMatchObject({
+        notes: "the white one",
+        aliases: [
+          { text: "milch", rejected: true },
+          { text: "VOLLMILCH", code: "77", rejected: false },
+        ],
+      });
+      yield* s.fails("update_product", {
+        book,
+        id: milk.id,
+        notes: null,
+        removeAliases: [foreign.id],
+      });
+      const { notes, aliases } = yield* s.call("get_product", { book, id: milk.id });
+      expect({ notes, aliases }).toEqual({ notes: next.notes, aliases: next.aliases });
+      yield* s.call("undo", { book });
+      expect((yield* s.call("get_product", { book, id: milk.id })).aliases).toEqual(first.aliases);
     }),
   );
 });
@@ -376,22 +529,26 @@ describe("prices", () => {
       yield* buy("2026-09-10", "Grocer", [
         { text: "MILK KG?", quantity: 1, unit: "kg", lineTotal: 100, productId: milk.id },
       ]);
-      const own = yield* s.call("product_price_history", { book, id: milk.id });
-      expect(own.unit).toBe("l");
-      expect(own.points.map((each) => each.pricePerBase)).toEqual([200, null]);
-      const all = yield* s.call("product_price_history", {
+      const { history, stores } = yield* s.call("get_product", { book, id: milk.id });
+      expect(history.map((each) => [each.date, each.product, each.pricePerBase])).toEqual([
+        ["2026-09-01", "Milk 500ml", 150],
+        ["2026-09-05", "Milk", 200],
+        ["2026-09-09", "Milk 1 gallon-ish", 199.9782],
+        ["2026-09-10", "Milk", null],
+      ]);
+      const ranged = yield* s.call("get_product", {
         book,
         id: milk.id,
-        includeChildren: true,
+        from: "2026-09-05",
+        to: "2026-09-09",
       });
-
-      expect(all.points.map((each) => [each.date, each.pricePerBase])).toEqual([
-        ["2026-09-01", 150],
-        ["2026-09-05", 200],
-        ["2026-09-09", 199.9782],
-        ["2026-09-10", null],
-      ]);
-      const stores = yield* s.call("cheapest_stores", { book, id: milk.id });
+      expect(ranged.history).toEqual(history.slice(1, 3));
+      const latest = yield* s.call("get_product", { book, id: milk.id, limit: 2 });
+      expect(latest.history, "the latest, still oldest first").toEqual(history.slice(2));
+      expect(ranged, "only the history is narrowed").toMatchObject({
+        stores,
+        summary: { purchases: 4 },
+      });
       expect(stores).toEqual([
         expect.objectContaining({
           payee: "Grocer",
@@ -443,27 +600,25 @@ describe("prices", () => {
       yield* buy("2026-10-03", "Baker", [
         { text: "RICE", quantity: 2, unit: "kg", lineTotal: 402, productId: rice.id },
       ]);
-      const changes = yield* s.call("price_changes", {
-        book,
-        from: "2026-10-01",
-        to: "2026-10-31",
+      const changes = Effect.fnUntraced(function* changes(input: BookInput<"product_activity">) {
+        const { products } = yield* s.call("product_activity", { book, ...input });
+        return products.flatMap(({ name, change }) =>
+          change === null ? [] : [[name, change.before, change.changePct]],
+        );
       });
-      expect(changes.map((each) => [each.product, each.before, each.changePct])).toEqual([
-        ["Eggs", 25, 40],
-      ]);
-      const all = yield* s.call("price_changes", { book, from: "2026-10-01", minChangePct: 0.1 });
-      expect(all.map((each) => each.product)).toEqual(["Eggs", "Rice"]);
-      const average = yield* s.call("price_changes", {
-        book,
-        from: "2026-09-15",
-        to: "2026-10-31",
-        compareTo: "average",
-      });
-
+      const october = { since: "2026-10-01", until: "2026-10-31" };
       expect(
-        average,
+        yield* changes({ ...october, compareTo: "previous" }),
+        "rice moved by half a percent, which is no change",
+      ).toEqual([["Eggs", 25, 40]]);
+      expect(
+        yield* changes({ since: "2026-09-15", until: "2026-10-31", compareTo: "average" }),
         "The window before the range is as long as the range: 2026-07-30 to 2026-09-14.",
-      ).toEqual([expect.objectContaining({ product: "Eggs", before: 27.5, changePct: 27.27 })]);
+      ).toEqual([["Eggs", 27.5, 27.27]]);
+      expect(
+        yield* changes({ since: "2026-08-01", until: "2026-08-31", compareTo: "previous" }),
+        "what came after the range does not count",
+      ).toEqual([["Eggs", 30, -16.67]]);
     }),
   );
 });

@@ -2,24 +2,30 @@ import { normalizeText } from "@reeve/contract/receipts";
 import { eq, inArray, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
-import { listAliases, moveAliases } from "./aliases.ts";
+import { aliasesOf, aliasTexts, deleteAliases, moveAliases, upsertAlias } from "./aliases.ts";
 import { itemCategoryRow } from "./categories.ts";
 import {
   productRow,
   itemSubtree,
   loadContext,
   productItemCategory,
+  productLineage,
   productSubtree,
 } from "./context.ts";
 import type { Context, ProductRow } from "./context.ts";
-import { lastPurchases } from "./prices.ts";
+import { cheapestStores, lastPurchases, pricePoints } from "./prices.ts";
+import { productSummary } from "./product-activity.ts";
 import * as r from "./schema.ts";
 import type { Product } from "./types.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
+import { defined } from "../defined.ts";
 
 type Purchases = ReturnType<typeof lastPurchases>;
+
+const productOf = (context: Context, id: string): ProductRow =>
+  context.products.get(id) ?? notFound("product", id);
 
 const toProduct = (context: Context, purchases: Purchases, row: ProductRow): Product => {
   const last = purchases.last.get(row.id);
@@ -50,14 +56,17 @@ const toProduct = (context: Context, purchases: Purchases, row: ProductRow): Pro
   };
 };
 
-const productView = (book: Book, id: string): Product => {
+const productViews = (book: Book, ids: readonly string[]): Product[] => {
   const context = loadContext(book);
-  return toProduct(context, lastPurchases(book, context), productRow(book.db, id));
+  const purchases = lastPurchases(book, context, ids);
+  return ids.map((id) => toProduct(context, purchases, productOf(context, id)));
 };
+
+const productView = (book: Book, id: string): Product => defined(productViews(book, [id])[0]);
 
 export const listProducts = (book: Book, input: BookInput<"list_products">) => {
   const context = loadContext(book);
-  const purchases = lastPurchases(book, context);
+  const purchases = lastPurchases(book, context, null);
   let rows = [...context.products.values()];
   if (input.archived !== true) {
     rows = rows.filter((row) => !row.archived);
@@ -65,7 +74,7 @@ export const listProducts = (book: Book, input: BookInput<"list_products">) => {
   if (input.query !== undefined && input.query.trim() !== "") {
     const query = normalizeText(input.query);
     const aliased = new Set(
-      listAliases(book, {})
+      aliasTexts(book.db)
         .filter((alias) => !alias.rejected && alias.key.includes(query))
         .map((alias) => alias.productId),
     );
@@ -100,23 +109,36 @@ export const listProducts = (book: Book, input: BookInput<"list_products">) => {
   };
 };
 
-export const getProduct = (book: Book, id: string) => {
+export const getProduct = (book: Book, { id, from, to, limit = 100 }: BookInput<"get_product">) => {
   const context = loadContext(book);
-  const purchases = lastPurchases(book, context);
-  const row = context.products.get(id) ?? notFound("product", id);
+  const product = productOf(context, id);
+  const ids = [...productSubtree(context, id)];
+  const purchases = lastPurchases(book, context, ids);
+  const { summary, kinds } = productSummary(book, context, id);
+  const points = pricePoints(book, context, product, ids);
+  const ranged = points.filter(
+    ({ date }) => (from === undefined || date >= from) && (to === undefined || date <= to),
+  );
   return {
-    ...toProduct(context, purchases, row),
-    aliases: listAliases(book, { productId: id }),
-    children: [...context.products.values()]
-      .filter((each) => each.parentId === id)
-      .toSorted((a, b) => a.name.localeCompare(b.name))
-      .map((each) => toProduct(context, purchases, each)),
+    ...toProduct(context, purchases, product),
+    aliases: aliasesOf(book.db, id),
+    kinds: [...kinds]
+      .map(([kind, { spent, purchases: bought, lastBought }]) => ({
+        ...toProduct(context, purchases, productOf(context, kind)),
+        spent,
+        purchases: bought,
+        lastBought,
+      }))
+      .toSorted((a, b) => a.name.localeCompare(b.name)),
+    summary,
+    stores: cheapestStores(points),
+    history: ranged.slice(Math.max(0, ranged.length - limit)),
   };
 };
 
 type ProductFields = Partial<BookInput<"update_product">>;
 
-const checkFields = (book: Book, id: string | null, fields: ProductFields) => {
+const checkFields = (book: Book, ids: readonly string[], fields: ProductFields) => {
   if (fields.name !== undefined && fields.name.trim() === "") {
     invalid("A product needs a name");
   }
@@ -128,7 +150,8 @@ const checkFields = (book: Book, id: string | null, fields: ProductFields) => {
   }
   if (fields.parentId !== undefined && fields.parentId !== null) {
     productRow(book.db, fields.parentId);
-    if (id !== null && productSubtree(loadContext(book), id).has(fields.parentId)) {
+    const above = new Set(productLineage(loadContext(book), fields.parentId));
+    if (ids.some((id) => above.has(id))) {
       invalid("A product cannot be under itself or a product under it");
     }
   }
@@ -141,7 +164,7 @@ const sizeOk = (size: number | null, sizeUnit: string | null) => {
 };
 
 export const createProduct = (book: Book, input: BookInput<"create_product">): Product => {
-  checkFields(book, null, input);
+  checkFields(book, [], input);
   sizeOk(input.size ?? null, input.sizeUnit ?? null);
   const id = newId();
   book.db
@@ -161,19 +184,36 @@ export const createProduct = (book: Book, input: BookInput<"create_product">): P
   return productView(book, id);
 };
 
-export const updateProduct = (book: Book, input: BookInput<"update_product">): Product => {
+export const updateProduct = (book: Book, input: BookInput<"update_product">) => {
   const row = productRow(book.db, input.id);
-  checkFields(book, row.id, input);
+  checkFields(book, [row.id], input);
   sizeOk(
     input.size === undefined ? row.size : input.size,
     input.sizeUnit === undefined ? row.sizeUnit : input.sizeUnit,
   );
-  const { id, ...fields } = input;
+  const { id, aliases = [], removeAliases = [], ...fields } = input;
   changeRow(book.db, r.products, id, { ...fields, name: fields.name?.trim() });
-  return productView(book, row.id);
+  deleteAliases(book.db, id, removeAliases);
+  for (const { rejected = false, ...alias } of aliases) {
+    upsertAlias(book, { ...alias, productId: id, rejected });
+  }
+  return { ...productView(book, id), aliases: aliasesOf(book.db, id) };
 };
 
-export const deleteProduct = (book: Book, id: string) => {
+export const updateProducts = (book: Book, input: BookInput<"update_products">): Product[] => {
+  const { ids: given, ...fields } = input;
+  const ids = [...new Set(given)];
+  for (const id of ids) {
+    productRow(book.db, id);
+  }
+  checkFields(book, ids, fields);
+  if (ids.length > 0 && Object.keys(fields).length > 0) {
+    book.db.update(r.products).set(fields).where(inArray(r.products.id, ids)).run();
+  }
+  return productViews(book, ids);
+};
+
+const deleteProduct = (book: Book, id: string) => {
   const row = productRow(book.db, id);
   book.db
     .update(r.products)
@@ -181,7 +221,14 @@ export const deleteProduct = (book: Book, id: string) => {
     .where(eq(r.products.parentId, id))
     .run();
   book.db.delete(r.products).where(eq(r.products.id, id)).run();
-  return { deleted: id };
+};
+
+export const deleteProducts = (book: Book, ids: readonly string[]) => {
+  const deleted = [...new Set(ids)];
+  for (const id of deleted) {
+    deleteProduct(book, id);
+  }
+  return { deleted };
 };
 
 export const mergeProducts = (book: Book, input: BookInput<"merge_products">): Product => {

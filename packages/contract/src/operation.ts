@@ -12,6 +12,10 @@ const CliFieldSchema = Schema.Struct({
   clear: Schema.optionalKey(Schema.String).annotate({
     description: "The help of `--no-<name>`, which sets a nullable field to null.",
   }),
+  file: Schema.optionalKey(Schema.Boolean).annotate({
+    description:
+      "The flag names a JSON file that holds the value: for a list of structs, which no flag can spell.",
+  }),
   omit: Schema.optionalKey(Schema.Boolean).annotate({
     description: "No flag at all: a secret on a command line lands in the shell's history.",
   }),

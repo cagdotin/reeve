@@ -240,7 +240,7 @@ describe("a photo no browser shows", () => {
         expect(problem._tag, name).toBe("InvalidRequest");
         expect(problem.message).toContain(`could not read ${name}`);
       }
-      expect(yield* s.call("list_receipt_photos", { book, receipt })).toEqual([]);
+      expect((yield* s.call("get_receipt", { book, id: receipt })).photos).toEqual([]);
       expect(yield* filesOfBook()).toEqual([]);
     }),
   );
@@ -255,7 +255,7 @@ describe("a photo no browser shows", () => {
         expect(problem._tag).toBe("InvalidRequest");
         expect(problem.message).toContain("only macOS can read");
       }
-      expect(yield* s.call("list_receipt_photos", { book, receipt })).toEqual([]);
+      expect((yield* s.call("get_receipt", { book, id: receipt })).photos).toEqual([]);
       expect(yield* filesOfBook()).toEqual([]);
       const jpeg = yield* s
         .call("attach_receipt_photo", upload(JPEG, "a.jpg"))
@@ -353,7 +353,7 @@ describe("the files of photos", () => {
       const trash = s.path.join(s.home, "receipts", book, ".trash");
       yield* s.files.writeFileString(trash, "in the way");
       expect(yield* s.call("undo", { book })).toEqual({ done: true });
-      expect(yield* s.call("list_receipt_photos", { book, receipt })).toEqual([]);
+      expect((yield* s.call("get_receipt", { book, id: receipt })).photos).toEqual([]);
       expect(yield* s.files.exists(photo.path), "it could not be moved").toBe(true);
       expect(yield* s.call("redo", { book })).toEqual({ done: true });
       const second = yield* s.call("attach_receipt_photo", upload(JPEG, "b.jpg"));
@@ -447,9 +447,9 @@ describe("photos attached before reeve kept the upload's hash", () => {
   it.effect("still show, go, come back and are exported under their old names", () =>
     Effect.gen(function* stillWork() {
       const { kept } = yield* olderBook();
-      const older = { book: "older", receipt: "paper" };
+      const older = { book: "older", id: "paper" };
       const shown = Effect.fnUntraced(function* shown(of: typeof older) {
-        const photos = yield* s.call("list_receipt_photos", of);
+        const { photos } = yield* s.call("get_receipt", of);
         return yield* Effect.all(
           photos.map(({ fileName, exists, path }) =>
             s.files
@@ -471,14 +471,14 @@ describe("photos attached before reeve kept the upload's hash", () => {
       const path = s.path.join(folder, "older-copy.sqlite");
       yield* s.call("export_book", { book: "older", path });
       const restored = yield* s.call("restore_book", { path, name: "Restored" });
-      expect(yield* shown({ book: restored.id, receipt: "paper" })).toEqual(asAttached);
+      expect(yield* shown({ book: restored.id, id: "paper" })).toEqual(asAttached);
     }),
   );
 
   it.effect("come back with their hash when a deletion from before is undone", () =>
     Effect.gen(function* comeBackWithTheirHash() {
       const { file, kept, deleted } = yield* olderBook();
-      yield* s.call("list_receipt_photos", { book: "older", receipt: "paper" });
+      yield* s.call("get_receipt", { book: "older", id: "paper" });
       const hashes = () => {
         const { client, close } = openDatabase(file);
         const rows = client
@@ -490,7 +490,7 @@ describe("photos attached before reeve kept the upload's hash", () => {
       expect(hashes()).toEqual([{ hash: kept.sha256 }]);
       yield* s.call("undo", { book: "older" });
       expect(hashes()).toEqual([{ hash: kept.sha256 }, { hash: deleted.sha256 }]);
-      const photos = yield* s.call("list_receipt_photos", { book: "older", receipt: "paper" });
+      const { photos } = yield* s.call("get_receipt", { book: "older", id: "paper" });
       expect(photos.map((photo) => photo.exists)).toEqual([true, true]);
       yield* s.call("redo", { book: "older" });
       expect(hashes()).toEqual([{ hash: kept.sha256 }]);

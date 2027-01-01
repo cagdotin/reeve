@@ -17,13 +17,7 @@ import { ControlledPopover } from "@reeve/ui/popover";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { inBook, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
-import {
-  AssignProduct,
-  CreateProduct,
-  ListProducts,
-  RejectAlias,
-  SuggestProducts,
-} from "#api/operations";
+import { AssignProduct, CreateProduct, ListProducts, SuggestProducts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 
 const SUGGESTED = 6;
@@ -246,9 +240,10 @@ export const ProductPicker = ProductPickerDefinition.make({
         ),
       ClickedReject: ({ product }) =>
         $.run(
-          RejectAlias.make(
-            writeTo(book, { productId: product, text: line.text, code: line.code, payeeId }),
-          ).pipe(Command.asNoop),
+          AssignProduct.make({
+            params: { book: book.id, line: line.id },
+            payload: { notProductId: product },
+          }).pipe(Command.asNoop),
         ),
     });
   },

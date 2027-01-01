@@ -217,7 +217,8 @@ whose types differ from its entry, fails)
    - The input is one flat struct. A `book: BookField` field makes it run in a book; use `inBook()`
      for its errors.
    - Give a `cli` entry when it makes sense on the command line. Fields with no command-line form,
-     such as arrays of structs, are left out of the CLI automatically.
+     such as arrays of structs, are left out of the CLI automatically. `cli({ file: true })` on such a
+     field gives it a flag that names a JSON file (`packages/cli/test/json-files.test.ts`).
    - Declare `network: true` when the handler calls the network, and `opensOwnWrites: true` when it
      waits for something else, such as another program.
    - `readonly: true` means the operation leaves the book alone: it runs without the book's turn and

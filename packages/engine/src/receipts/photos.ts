@@ -96,15 +96,6 @@ const photoRow = (book: Book, id: string): PhotoRow =>
   book.db.select().from(r.receiptPhotos).where(eq(r.receiptPhotos.id, id)).get() ??
   notFound("receipt photo", id);
 
-export const listPhotos = (book: Book, receiptId: string): ReceiptPhoto[] =>
-  book.db
-    .select()
-    .from(r.receiptPhotos)
-    .where(eq(r.receiptPhotos.receiptId, receiptId))
-    .orderBy(asc(r.receiptPhotos.position))
-    .all()
-    .map((row) => photoView(book, row));
-
 const slug = (name: string) =>
   name
     .normalize("NFKD")

@@ -2,7 +2,7 @@ import "./purchases-on.ts";
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
-import type { BookInput, Overrides, Scratch } from "./helpers.ts";
+import type { BookInput, Output, Overrides, Scratch } from "./helpers.ts";
 
 let s: Scratch;
 
@@ -111,86 +111,173 @@ describe("creating receipts", () => {
       expect((yield* s.call("list_receipts", { book })).total).toBe(0);
     }),
   );
-
-  it.effect("imports receipts from JSON, idempotent by externalId", () =>
-    Effect.gen(function* importsReceiptsFromJsonIdempotentBy() {
-      const content = JSON.stringify([
-        {
-          date: "2026-10-01",
-          payee: "Grocer",
-          total: 100,
-          externalId: "x1",
-          lines: [{ text: "A", lineTotal: 100 }],
-        },
-        {
-          date: "2026-10-02",
-          payee: "Baker",
-          total: 250,
-          lines: [{ text: "B", quantity: 2, unitPrice: 125 }],
-        },
-      ]);
-      const results = yield* s.call("import_receipts", { book, content });
-      expect(results.map((each) => each.created)).toEqual([true, true]);
-      expect(present(results[1]).receipt.status.balanced).toBe(true);
-      const bad = yield* s.fails("import_receipts", { book, content: '{"date":"nope"}' });
-      expect(bad._tag).toBe("InvalidRequest");
-      const again = yield* s.call("import_receipts", {
-        book,
-        content: JSON.stringify({ date: "2026-10-01", total: 1, externalId: "x1" }),
-      });
-      expect(present(again[0]).created).toBe(false);
-    }),
-  );
 });
 
-describe("editing receipts", () => {
-  it.effect("adds, updates, reorders and deletes lines and adjustments", () =>
-    Effect.gen(function* addsUpdatesReordersAndDeletesLines() {
-      const { receipt } = yield* create({ total: 600, lines: [{ text: "A", lineTotal: 100 }] });
-      let next = yield* s.call("add_receipt_lines", {
-        book,
-        receipt: receipt.id,
-        lines: [{ text: "B", lineTotal: 200 }],
-        before: present(receipt.lines[0]).id,
-      });
+const textsOf = ({ lines }: Output<"get_receipt">) =>
+  lines.map((line) => [line.position, line.text]);
 
-      expect(next.lines.map((line) => [line.position, line.text])).toEqual([
-        [1, "B"],
-        [2, "A"],
-      ]);
-      const a = present(next.lines[1]).id;
-      next = yield* s.call("update_receipt_line", { book, id: a, quantity: 3, unitPrice: 100 });
-      expect(present(next.lines[1]).lineTotal).toBe(300);
-      next = yield* s.call("reorder_receipt_lines", { book, receipt: receipt.id, ids: [a] });
-      expect(next.lines.map((line) => line.text)).toEqual(["A", "B"]);
-      next = yield* s.call("add_receipt_adjustment", {
-        book,
-        receipt: receipt.id,
-        kind: "tax",
-        amount: 100,
-      });
-      expect(next.status.balanced).toBe(true);
-      next = yield* s.call("update_receipt_adjustment", {
-        book,
-        id: present(next.adjustments[0]).id,
-        amount: 50,
-      });
-      expect(next.status.difference).toBe(50);
-      next = yield* s.call("delete_receipt_adjustment", {
-        book,
-        id: present(next.adjustments[0]).id,
-      });
-      next = yield* s.call("delete_receipt_lines", { book, receipt: receipt.id, ids: [a] });
-      expect(next.lines.map((line) => [line.position, line.text])).toEqual([[1, "B"]]);
-      next = yield* s.call("update_receipt", {
-        book,
+const update = (input: BookInput<"update_receipt">) => s.call("update_receipt", { book, ...input });
+
+describe("editing receipts", () => {
+  const filled = Effect.fnUntraced(function* filled() {
+    const { receipt } = yield* create({
+      total: 600,
+      notes: "weekly",
+      lines: [
+        { text: "A", quantity: 2, unitPrice: 50 },
+        { text: "B", lineTotal: 200 },
+        { text: "C", lineTotal: 300 },
+      ],
+      adjustments: [
+        { kind: "tax", amount: 40, description: "VAT" },
+        { kind: "coupon", amount: -40 },
+      ],
+    });
+    const [a, b, c] = receipt.lines.map(({ id }) => id);
+    const [tax, coupon] = receipt.adjustments.map(({ id }) => id);
+    return {
+      receipt,
+      a: present(a),
+      b: present(b),
+      c: present(c),
+      tax: present(tax),
+      coupon: present(coupon),
+    };
+  });
+
+  it.effect("changes its header, lines and adjustments in one write and one undo step", () =>
+    Effect.gen(function* changesAllInOneWrite() {
+      const { receipt, a, b, c, tax, coupon } = yield* filled();
+      const next = yield* update({
         id: receipt.id,
         payee: "Other",
-        total: 200,
-        time: "09:30",
+        total: 950,
+        lines: [
+          { text: "D", lineTotal: 250, before: c },
+          { id: a, quantity: 3, before: null },
+          { id: c, notes: "for the cake" },
+        ],
+        removeLines: [b],
+        adjustments: [
+          { kind: "tip", amount: 200, before: tax },
+          { id: tax, amount: 50 },
+        ],
+        removeAdjustments: [coupon],
       });
-      expect(next).toMatchObject({ payee: "Other", total: 200, time: "09:30" });
-      expect(next.status.balanced).toBe(true);
+      expect(next).toMatchObject({
+        payee: "Other",
+        total: 950,
+        notes: "weekly",
+        lines: [
+          { position: 1, text: "D", lineTotal: 250 },
+          { id: c, position: 2, text: "C", lineTotal: 300, notes: "for the cake" },
+          { id: a, position: 3, text: "A", quantity: 3, unitPrice: 50, lineTotal: 150 },
+        ],
+        adjustments: [
+          { position: 1, kind: "tip", amount: 200 },
+          { id: tax, position: 2, kind: "tax", amount: 50, description: "VAT" },
+        ],
+        status: { balanced: true },
+      });
+      yield* s.call("undo", { book });
+      expect(yield* s.call("get_receipt", { book, id: receipt.id })).toEqual(receipt);
+    }),
+  );
+
+  it.effect("places lines before another, last when new, and keeps them when not told", () =>
+    Effect.gen(function* placesLines() {
+      const { receipt, a, c } = yield* filled();
+      const { id } = receipt;
+      const added = yield* update({
+        id,
+        lines: [
+          { text: "D", lineTotal: 1 },
+          { id: c, before: a },
+        ],
+      });
+      expect(textsOf(added)).toEqual([
+        [1, "C"],
+        [2, "A"],
+        [3, "B"],
+        [4, "D"],
+      ]);
+      const renamed = yield* update({ id, lines: [{ id: a, text: "AA" }] });
+      expect(textsOf(renamed)).toEqual([
+        [1, "C"],
+        [2, "AA"],
+        [3, "B"],
+        [4, "D"],
+      ]);
+      expect(present(renamed.lines[1]).lineTotal, "a new text is no new price").toBe(100);
+    }),
+  );
+
+  type Filled = Effect.Success<ReturnType<typeof filled>>;
+
+  const refused: readonly (readonly [
+    string,
+    (own: Filled, other: Filled) => Omit<BookInput<"update_receipt">, "id">,
+  ])[] = [
+    ["a line of another receipt", (_, other) => ({ lines: [{ id: other.a, text: "X" }] })],
+    ["deleting a line of another receipt", (_, other) => ({ removeLines: [other.a] })],
+    [
+      "a place before a line of another receipt",
+      ({ a }, other) => ({ lines: [{ id: a, before: other.a }] }),
+    ],
+    [
+      "an adjustment of another receipt",
+      (_, other) => ({ adjustments: [{ id: other.tax, amount: 1 }] }),
+    ],
+    [
+      "deleting an adjustment of another receipt",
+      (_, other) => ({ removeAdjustments: [other.tax] }),
+    ],
+    [
+      "a line given twice",
+      ({ a }) => ({
+        lines: [
+          { id: a, text: "X" },
+          { id: a, text: "Y" },
+        ],
+      }),
+    ],
+    [
+      "a line both changed and deleted",
+      ({ a }) => ({ lines: [{ id: a, text: "X" }], removeLines: [a] }),
+    ],
+    [
+      "a line before one that is deleted",
+      ({ a, b }) => ({ lines: [{ id: a, before: b }], removeLines: [b] }),
+    ],
+    ["a line before itself", ({ a }) => ({ lines: [{ id: a, before: a }] })],
+    ["a new line without its text", () => ({ lines: [{ lineTotal: 1 }] })],
+    ["a new adjustment without its amount", () => ({ adjustments: [{ kind: "tax" }] })],
+  ];
+
+  it.effect.each(refused)("refuses %s, and then changes nothing", ([_, wrong]) =>
+    Effect.gen(function* refusesAndChangesNothing() {
+      const own = yield* filled();
+      const other = yield* filled();
+      const input = wrong(own, other);
+      const error = yield* s.fails("update_receipt", {
+        book,
+        id: own.receipt.id,
+        notes: "changed",
+        ...input,
+        lines: [{ text: "New", lineTotal: 1 }, ...(input.lines ?? [])],
+      });
+      expect(error._tag).toBe("InvalidRequest");
+      for (const { receipt } of [own, other]) {
+        const {
+          duplicates: _own,
+          warnings: _says,
+          ...after
+        } = yield* s.call("get_receipt", {
+          book,
+          id: receipt.id,
+        });
+        expect(receipt).toMatchObject(after);
+      }
     }),
   );
 
@@ -301,10 +388,10 @@ describe("categories of lines", () => {
         ]);
         expect(present(receipt.lines[0]).effectiveBudgetCategory).toBe("Food");
         expect(receipt.status).toMatchObject({ categorized: false, uncategorizedLines: 1 });
-        const fixed = yield* s.call("update_receipt_line", {
+        const fixed = yield* s.call("update_receipt", {
           book,
-          id: present(receipt.lines[2]).id,
-          itemCategoryId: dairy.id,
+          id: receipt.id,
+          lines: [{ id: present(receipt.lines[2]).id, itemCategoryId: dairy.id }],
         });
         expect(fixed.status.categorized).toBe(true);
       }),

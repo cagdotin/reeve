@@ -2,7 +2,6 @@ import { baseQuantity, normalizeText, pricePerBase, words } from "@reeve/contrac
 import type { PricedLine, ProductMeasure } from "@reeve/contract/receipts";
 import { daysBetween, intToDay, monthOf } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
-import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import { inList } from "../ledger/sql.ts";
 import { currentDay } from "../rules/dates.ts";
@@ -10,6 +9,7 @@ import {
   effectiveItemCategory,
   loadContext,
   productItemCategory,
+  productLineage,
   productSubtree,
 } from "./context.ts";
 import type { Context } from "./context.ts";
@@ -52,18 +52,6 @@ const pricedLine = (line: LineRow): PricedLine => ({
   packSize: line.pack_size,
 });
 
-const lineage = (context: Context, id: string): string[] => {
-  const ids = [id];
-  for (
-    let at = context.products.get(id)?.parentId ?? null;
-    at !== null && !ids.includes(at);
-    at = context.products.get(at)?.parentId ?? null
-  ) {
-    ids.push(at);
-  }
-  return ids;
-};
-
 const addTo = <Key, Value>(map: Map<Key, Set<Value>>, key: Key, value: Value) =>
   map.set(key, (map.get(key) ?? new Set<Value>()).add(value));
 
@@ -91,9 +79,9 @@ const duplicatesOf = (context: Context, aliases: readonly AliasRow[]) => {
       continue;
     }
     for (const id of ids) {
-      const above = lineage(context, id);
+      const above = productLineage(context, id);
       for (const other of ids) {
-        if (!above.includes(other) && !lineage(context, other).includes(id)) {
+        if (!above.includes(other) && !productLineage(context, other).includes(id)) {
           addTo(duplicates, id, other);
         }
       }
@@ -158,11 +146,11 @@ const moversOf = (
   input: BookInput<"product_activity">,
   today: string,
 ) => {
-  const upToToday = { to: today, compareTo: input.compareTo ?? "average" };
-  const changes = priceChanges(
-    book,
-    input.since === undefined ? upToToday : { ...upToToday, from: input.since },
-  ).map((change) => ({
+  const changes = priceChanges(book, {
+    from: input.since,
+    to: input.until ?? today,
+    compareTo: input.compareTo ?? "average",
+  }).map((change) => ({
     id: change.productId,
     name: change.product,
     unit: change.unit,
@@ -290,7 +278,7 @@ const productTallies = (context: Context, purchases: readonly Purchase[], period
       continue;
     }
     count(defined(own.get(productId)), purchase, periods);
-    const above = lineages.get(productId) ?? lineage(context, productId);
+    const above = lineages.get(productId) ?? productLineage(context, productId);
     lineages.set(productId, above);
     for (const id of above) {
       count(defined(rolled.get(id)), purchase, periods);
@@ -332,16 +320,15 @@ export const productActivity = (book: Book, input: BookInput<"product_activity">
   const aliases = book.db.select().from(r.productAliases).all();
   const duplicates = duplicatesOf(context, aliases);
   const kinds = Map.groupBy(context.products.values(), (row) => row.parentId);
-  const aliasKeys = Map.groupBy(
-    aliases.filter((alias) => !alias.rejected),
-    (alias) => alias.productId,
-  );
+  const aliasesByProduct = Map.groupBy(aliases, (alias) => alias.productId);
 
   const products = [...context.products.values()]
     .toSorted((a, b) => a.name.localeCompare(b.name))
     .map((row) => {
       const tally = defined(own.get(row.id));
       const change = changes.get(row.id);
+      const ownAliases = aliasesByProduct.get(row.id) ?? [];
+      const accepted = ownAliases.filter((alias) => !alias.rejected);
       return {
         id: row.id,
         name: row.name,
@@ -370,7 +357,8 @@ export const productActivity = (book: Book, input: BookInput<"product_activity">
               },
         unmeasured: unmeasured.get(row.id) ?? 0,
         duplicates: [...(duplicates.get(row.id) ?? [])],
-        aliases: (aliasKeys.get(row.id) ?? []).map((alias) => alias.key),
+        aliases: accepted.map((alias) => alias.key),
+        rejectedAliases: ownAliases.length - accepted.length,
       };
     });
   const isNamed = namedBy(context, aliases);
@@ -408,9 +396,7 @@ export const productActivity = (book: Book, input: BookInput<"product_activity">
   };
 };
 
-export const productSummary = (book: Book, id: string) => {
-  const context = loadContext(book);
-  const product = context.products.get(id) ?? notFound("product", id);
+export const productSummary = (book: Book, context: Context, id: string) => {
   const ids = [...productSubtree(context, id)];
   const lines = book.db.all<LineRow>(
     sql`SELECT ${LINE_COLUMNS} FROM receipts r JOIN receipt_lines l ON l.receipt_id = r.id
@@ -420,9 +406,7 @@ export const productSummary = (book: Book, id: string) => {
   const shares = sharesOf(lines);
   const subtree = new Set(ids);
   const mine = lines.filter((line) => line.product_id !== null && subtree.has(line.product_id));
-  const children = [...context.products.values()]
-    .filter((row) => row.parentId === id)
-    .toSorted((a, b) => a.name.localeCompare(b.name));
+  const children = [...context.products.values()].filter((row) => row.parentId === id);
   const branchOf = new Map(
     children.flatMap((child) =>
       [...productSubtree(context, child.id)].map((each) => [each, child.id] as const),
@@ -465,31 +449,22 @@ export const productSummary = (book: Book, id: string) => {
   const first = days[0] ?? null;
   const last = days.at(-1) ?? null;
   return {
-    unit: unitOf(product.unit) ?? "piece",
-    spent,
-    purchases: mine.length,
-    firstBought: first,
-    lastBought: last,
-    intervalDays:
-      days.length < 3
-        ? null
-        : Math.round((daysBetween(defined(first), defined(last)) / (days.length - 1)) * 10) / 10,
-    quantity: Math.round(quantity * 1000) / 1000,
-    unmeasured,
-    months: [...months.values()].map((month) => ({
-      ...month,
-      quantity: Math.round(month.quantity * 1000) / 1000,
-    })),
-    kinds: children.map((child) => {
-      const tally = defined(branches.get(child.id));
-      return {
-        id: child.id,
-        name: child.name,
-        archived: child.archived,
-        spent: tally.spent,
-        purchases: tally.purchases,
-        lastBought: tally.lastBought,
-      };
-    }),
+    kinds: branches,
+    summary: {
+      spent,
+      purchases: mine.length,
+      firstBought: first,
+      lastBought: last,
+      intervalDays:
+        days.length < 3
+          ? null
+          : Math.round((daysBetween(defined(first), defined(last)) / (days.length - 1)) * 10) / 10,
+      quantity: Math.round(quantity * 1000) / 1000,
+      unmeasured,
+      months: [...months.values()].map((month) => ({
+        ...month,
+        quantity: Math.round(month.quantity * 1000) / 1000,
+      })),
+    },
   };
 };

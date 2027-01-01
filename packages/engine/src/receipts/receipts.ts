@@ -1,32 +1,39 @@
-import { ReceiptInput } from "@reeve/contract/catalog";
-import type { AdjustmentKind } from "@reeve/contract/catalog";
+import type {
+  ReceiptAdjustmentChange,
+  ReceiptAdjustmentInput,
+  ReceiptInput,
+  ReceiptLineChange,
+} from "@reeve/contract/catalog";
 import { lineAmount } from "@reeve/contract/receipts";
 import { dayToInt } from "@reeve/contract/rules";
-import { Schema } from "effect";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
-import { existsSync, readFileSync } from "node:fs";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Book operations run synchronously inside a node:sqlite transaction, so the file work beside them stays synchronous.
-import nodePath from "node:path";
-import { asc, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
-import { nextPlace } from "../ledger/order.ts";
 import { blankToNull } from "../ledger/text.ts";
 import { aliasMatch, rememberPackSize } from "./aliases.ts";
 import { checkBudgetCategory, itemCategoryRow } from "./categories.ts";
 import { productRow } from "./context.ts";
 import { linkPayment, suggestMatches } from "./matching.ts";
+import { changeParts } from "./parts.ts";
 import { trashReceiptFolder } from "./photos.ts";
 import * as r from "./schema.ts";
-import { storeOf } from "./store.ts";
+import { correctedStoreOf, storeOf } from "./store.ts";
 import type { ReceiptLineInput } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
+import type { ReceiptRow } from "./view.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 
 type LineRow = typeof r.receiptLines.$inferSelect;
+
+type ReceiptChange = BookInput<"update_receipt">;
+
+type ReceiptParts = Pick<
+  ReceiptChange,
+  "lines" | "removeLines" | "adjustments" | "removeAdjustments"
+>;
 
 type Text = string | null | undefined;
 
@@ -112,75 +119,24 @@ const lineValues = (
   };
 };
 
-const lineIds = (db: Db, receiptId: string) =>
-  db
-    .select({ id: r.receiptLines.id })
-    .from(r.receiptLines)
-    .where(eq(r.receiptLines.receiptId, receiptId))
-    .orderBy(asc(r.receiptLines.position))
-    .all()
-    .map((row) => row.id);
-
-const renumberLines = (db: Db, ids: readonly string[]) => {
-  for (const [index, id] of ids.entries()) {
-    changeRow(db, r.receiptLines, id, { position: index + 1 });
-  }
-};
-
-const insertLines = (
-  book: Book,
-  receiptId: string,
-  lines: readonly ReceiptLineInput[],
-  before: string | null = null,
+const insertLine = (
+  db: Db,
+  { payeeId }: ReceiptRow,
+  part: Pick<LineRow, "id" | "receiptId" | "position">,
+  line: ReceiptLineInput,
 ) => {
-  const { db } = book;
-  const receipt = receiptRow(book, receiptId);
-  const existing = lineIds(db, receiptId);
-  if (before !== null && !existing.includes(before)) {
-    notFound("receipt line", before);
-  }
-  const added = lines.map((line, index) => {
-    const id = newId();
-    db.insert(r.receiptLines)
-      .values({
-        id,
-        receiptId,
-        position: existing.length + index + 1,
-        ...lineValues(db, receipt.payeeId, line, `Line ${existing.length + index + 1}`),
-      })
-      .run();
-    return id;
-  });
-
-  if (before !== null) {
-    const at = existing.indexOf(before);
-    renumberLines(db, [...existing.slice(0, at), ...added, ...existing.slice(at)]);
-  }
+  db.insert(r.receiptLines)
+    .values({ ...part, ...lineValues(db, payeeId, line, `Line ${part.position}`) })
+    .run();
 };
 
 const insertAdjustment = (
   db: Db,
-  receiptId: string,
-  input: {
-    readonly kind: AdjustmentKind;
-    readonly amount: number;
-    readonly description?: string | null;
-  },
+  part: Pick<LineRow, "id" | "receiptId" | "position">,
+  { kind, amount, description }: ReceiptAdjustmentInput,
 ) => {
   db.insert(r.receiptAdjustments)
-    .values({
-      id: newId(),
-      receiptId,
-      position: nextPlace(
-        db,
-        r.receiptAdjustments,
-        r.receiptAdjustments.position,
-        eq(r.receiptAdjustments.receiptId, receiptId),
-      ),
-      kind: input.kind,
-      amount: input.amount,
-      description: textOrNull(input.description),
-    })
+    .values({ ...part, kind, amount, description: textOrNull(description) })
     .run();
 };
 
@@ -228,9 +184,12 @@ export const createReceipt = (book: Book, input: ReceiptInput): Added => {
       createdAt: nowMillis(),
     })
     .run();
-  insertLines(book, id, input.lines ?? []);
-  for (const adjustment of input.adjustments ?? []) {
-    insertAdjustment(db, id, adjustment);
+  const receipt = receiptRow(book, id);
+  for (const [index, line] of (input.lines ?? []).entries()) {
+    insertLine(db, receipt, { id: newId(), receiptId: id, position: index + 1 }, line);
+  }
+  for (const [index, adjustment] of (input.adjustments ?? []).entries()) {
+    insertAdjustment(db, { id: newId(), receiptId: id, position: index + 1 }, adjustment);
   }
   for (const payment of input.payments ?? []) {
     const link = { receipt: id, transaction: payment.transactionId };
@@ -239,74 +198,11 @@ export const createReceipt = (book: Book, input: ReceiptInput): Added => {
   return { id, created: true };
 };
 
-const decodeReceipts = Schema.decodeUnknownSync(
-  Schema.Union([ReceiptInput, Schema.Array(ReceiptInput)]),
-);
-
-export const importReceipts = (book: Book, input: BookInput<"import_receipts">) => {
-  let text: string;
-  if (input.path !== undefined) {
-    if (input.content !== undefined) {
-      invalid("Give a path or content, not both");
-    }
-    const path = nodePath.resolve(input.path);
-    if (!existsSync(path)) {
-      invalid(`${path} does not exist`);
-    }
-    text = readFileSync(path, "utf-8");
-  } else if (input.content === undefined) {
-    return invalid("Give a path or content");
-  } else {
-    text = input.content;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    return invalid(`Not JSON: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  let decoded: ReceiptInput | readonly ReceiptInput[];
-  try {
-    decoded = decodeReceipts(parsed);
-  } catch (error) {
-    return invalid(`Not a receipt: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  const list = "total" in decoded ? [decoded] : decoded;
-  return list.map((receipt) => createReceipt(book, receipt));
-};
-
-export const updateReceipt = (book: Book, input: BookInput<"update_receipt">) => {
-  const { db } = book;
-  const store = storeOf(db, input, receiptRow(book, input.id));
-  if (input.total !== undefined) {
-    checkTotal(input.total);
-  }
-  const externalId = givenText(input.externalId);
-  if (externalId !== undefined && externalId !== null) {
-    const other = receiptNamed(db, externalId);
-    if (other !== undefined && other !== input.id) {
-      invalid(`Receipt ${other} already has externalId ${externalId}`);
-    }
-  }
-  changeRow(db, r.receipts, input.id, {
-    ...store,
-    date: input.date === undefined ? undefined : dayToInt(input.date),
-    time: givenText(input.time),
-    total: input.total,
-    notes: givenText(input.notes),
-    externalId,
-  });
-};
-
 export const deleteReceipt = (book: Book, id: string) => {
   receiptRow(book, id);
   book.db.delete(r.receipts).where(eq(r.receipts.id, id)).run();
   trashReceiptFolder(book, id);
   return { deleted: id };
-};
-
-export const addLines = (book: Book, input: BookInput<"add_receipt_lines">) => {
-  insertLines(book, input.receipt, input.lines, input.before ?? null);
 };
 
 export const lineRow = (db: Db, id: string): LineRow =>
@@ -320,10 +216,12 @@ const isSortedAlike = (a: Sorting, b: Sorting) =>
   a.itemCategoryId === b.itemCategoryId &&
   a.budgetCategoryId === b.budgetCategoryId;
 
-export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) => {
-  const { db } = book;
-  const row = lineRow(db, input.id);
-  const receipt = receiptRow(book, row.receiptId);
+const changeLine = (
+  db: Db,
+  { payeeId }: ReceiptRow,
+  row: LineRow,
+  input: Omit<ReceiptLineChange, "id" | "before">,
+) => {
   const repriced =
     input.lineTotal === undefined &&
     (input.quantity !== undefined || input.unitPrice !== undefined);
@@ -347,7 +245,7 @@ export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) 
       ? kept
       : { ...kept, lineTotal: input.lineTotal ?? row.lineTotal };
 
-  const values = lineValues(db, receipt.payeeId, merged, `Line ${row.position}`);
+  const values = lineValues(db, payeeId, merged, `Line ${row.position}`);
   changeRow(db, r.receiptLines, row.id, {
     ...values,
     appliedCategoryId: isSortedAlike(row, values) ? undefined : null,
@@ -355,7 +253,7 @@ export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) 
   if (input.packSize !== undefined && values.productId !== null) {
     rememberPackSize(db, {
       productId: values.productId,
-      payeeId: receipt.payeeId,
+      payeeId,
       text: values.text,
       code: values.code,
       packSize: values.packSize,
@@ -363,55 +261,80 @@ export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) 
   }
 };
 
-export const deleteLines = (book: Book, input: BookInput<"delete_receipt_lines">) => {
+const changeLines = (book: Book, id: string, { lines, removeLines }: ReceiptParts) => {
   const { db } = book;
-  receiptRow(book, input.receipt);
-  for (const id of input.ids) {
-    if (lineRow(db, id).receiptId !== input.receipt) {
-      invalid(`Line ${id} is not on receipt ${input.receipt}`);
-    }
-  }
-
-  if (input.ids.length > 0) {
-    db.delete(r.receiptLines)
-      .where(inArray(r.receiptLines.id, [...input.ids]))
-      .run();
-  }
-  renumberLines(db, lineIds(db, input.receipt));
-};
-
-export const reorderLines = (book: Book, input: BookInput<"reorder_receipt_lines">) => {
-  const { db } = book;
-  receiptRow(book, input.receipt);
-  const existing = lineIds(db, input.receipt);
-  for (const id of input.ids) {
-    if (!existing.includes(id)) {
-      invalid(`Line ${id} is not on receipt ${input.receipt}`);
-    }
-  }
-  renumberLines(db, [...new Set([...input.ids, ...existing])]);
-  return getReceipt(book, input.receipt);
-};
-
-export const addAdjustment = (book: Book, input: BookInput<"add_receipt_adjustment">) => {
-  receiptRow(book, input.receipt);
-  insertAdjustment(book.db, input.receipt, input);
-};
-
-export const adjustmentRow = (db: Db, id: string) =>
-  db.select().from(r.receiptAdjustments).where(eq(r.receiptAdjustments.id, id)).get() ??
-  notFound("receipt adjustment", id);
-
-export const updateAdjustment = (book: Book, input: BookInput<"update_receipt_adjustment">) => {
-  const { db } = book;
-  const row = adjustmentRow(db, input.id);
-  changeRow(db, r.receiptAdjustments, row.id, {
-    kind: input.kind,
-    amount: input.amount,
-    description: givenText(input.description),
+  const receipt = receiptRow(book, id);
+  changeParts<ReceiptLineChange>(db, "line", id, {
+    entries: lines,
+    remove: removeLines,
+    insert: (part, { text, ...line }) => {
+      insertLine(
+        db,
+        receipt,
+        part,
+        text === undefined ? invalid("A new line needs its text") : { ...line, text },
+      );
+    },
+    change: (part, line) => {
+      changeLine(db, receipt, lineRow(db, part.id), line);
+    },
   });
 };
 
-export const deleteAdjustment = (book: Book, id: string) => {
-  book.db.delete(r.receiptAdjustments).where(eq(r.receiptAdjustments.id, id)).run();
+const changeAdjustments = (
+  { db }: Book,
+  id: string,
+  { adjustments, removeAdjustments }: ReceiptParts,
+) => {
+  changeParts<ReceiptAdjustmentChange>(db, "adjustment", id, {
+    entries: adjustments,
+    remove: removeAdjustments,
+    insert: (part, { kind, amount, description = null }) => {
+      insertAdjustment(
+        db,
+        part,
+        kind === undefined || amount === undefined
+          ? invalid("A new adjustment needs its kind and amount")
+          : { kind, amount, description },
+      );
+    },
+    change: (part, { kind, amount, description }) => {
+      changeRow(db, r.receiptAdjustments, part.id, {
+        kind,
+        amount,
+        description: givenText(description),
+      });
+    },
+  });
+};
+
+const changeHeader = (book: Book, id: string, input: ReceiptChange) => {
+  const { db } = book;
+  const store = correctedStoreOf(db, input, receiptRow(book, id));
+  if (input.total !== undefined) {
+    checkTotal(input.total);
+  }
+  const externalId = givenText(input.externalId);
+  if (externalId !== undefined && externalId !== null) {
+    const other = receiptNamed(db, externalId);
+    if (other !== undefined && other !== id) {
+      invalid(`Receipt ${other} already has externalId ${externalId}`);
+    }
+  }
+  changeRow(db, r.receipts, id, {
+    ...store,
+    date: input.date === undefined ? undefined : dayToInt(input.date),
+    time: givenText(input.time),
+    total: input.total,
+    notes: givenText(input.notes),
+    externalId,
+  });
+};
+
+export const updateReceipt = (book: Book, input: ReceiptChange) => {
+  const { id, lines, removeLines, adjustments, removeAdjustments, ...header } = input;
+  changeHeader(book, id, input);
+  changeLines(book, id, input);
+  changeAdjustments(book, id, input);
+  return { isHeaderGiven: Object.keys(header).length > 0 };
 };

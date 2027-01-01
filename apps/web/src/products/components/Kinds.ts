@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ProductSummary } from "@reeve/contract/catalog";
+import { ProductDetail } from "@reeve/contract/catalog";
 import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
@@ -21,7 +21,7 @@ export const Kinds = Html.component({
   name: "Kinds",
   props: Schema.Struct({
     product: Schema.String,
-    kinds: ProductSummary.fields.kinds,
+    kinds: ProductDetail.fields.kinds,
     candidates: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
   }),
   model: Schema.Null,

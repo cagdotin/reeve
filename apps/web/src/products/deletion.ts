@@ -6,6 +6,8 @@ interface DeleteRow {
   readonly parentId: string | null;
   readonly itemCategoryId: string | null;
   readonly totalPurchases: number;
+  readonly aliases: readonly string[];
+  readonly rejectedAliases: number;
 }
 
 interface DeleteFacts {
@@ -13,6 +15,7 @@ interface DeleteFacts {
   readonly purchases: number;
   readonly kindLines: number;
   readonly kinds: number;
+  readonly aliases: number;
   readonly parent: string | null;
   readonly changes: readonly {
     readonly lines: number;
@@ -78,6 +81,7 @@ export const deleteFacts = (
     count: chosen.length,
     purchases: chosen.reduce((sum, row) => sum + row.totalPurchases, 0),
     kindLines,
+    aliases: chosen.reduce((sum, row) => sum + row.aliases.length + row.rejectedAliases, 0),
     kinds: rows.filter(
       (row) => !going.has(row.id) && row.parentId !== null && going.has(row.parentId),
     ).length,
@@ -118,7 +122,7 @@ const kindLinesSay = ({ count, kindLines, changes }: DeleteFacts, autoApply: boo
 };
 
 export const deleteConsequences = (
-  facts: DeleteFacts & { readonly aliases: number; readonly autoApply: boolean },
+  facts: DeleteFacts & { readonly autoApply: boolean },
 ): string[] => {
   const them = facts.count === 1 ? "it" : "them";
   const lines: string[] = [];

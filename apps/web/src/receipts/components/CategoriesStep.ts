@@ -4,7 +4,7 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { writeAt } from "#api/book-data";
-import { UpdateLine } from "#api/operations";
+import { UpdateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { BudgetCategorySelect } from "./line-selects.ts";
 
@@ -32,9 +32,11 @@ export const CategoriesStep = Html.component({
   update: {
     PickedCategory: ($, { category, line }) =>
       $.run(
-        UpdateLine.make(writeAt($.reads.book, line, { budgetCategoryId: category })).pipe(
-          Command.asNoop,
-        ),
+        UpdateReceipt.make(
+          writeAt($.reads.book, $.props.receipt.id, {
+            lines: [{ id: line, budgetCategoryId: category }],
+          }),
+        ).pipe(Command.asNoop),
       ),
   },
   view: (h) => {

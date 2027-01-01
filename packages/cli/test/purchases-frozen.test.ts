@@ -1,7 +1,7 @@
 import { describe, expect, it, layer } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
 import { connect, Connection } from "@reeve/client";
-import { availableCatalog, receipts } from "@reeve/contract/catalog";
+import { availableCatalog, purchases } from "@reeve/contract/catalog";
 import { FEATURES } from "@reeve/contract/features";
 import { Effect, FileSystem, Layer, Path, Schema, Stream } from "effect";
 import { CliOutput, Command } from "effect/cli";
@@ -68,7 +68,7 @@ describe("purchases is frozen in the normal build", () => {
   it("is source-controlled off, with no public operations or automation setting", () => {
     expect(FEATURES.purchases).toBe(false);
     const operations = availableCatalog();
-    for (const name of Object.keys(receipts)) {
+    for (const name of Object.keys(purchases)) {
       expect(operations).not.toHaveProperty(name);
     }
     expect(operations).toHaveProperty("update_book");
@@ -119,7 +119,7 @@ describe("purchases is frozen in the normal build", () => {
           Schema.Struct({ paths: Schema.Record(Schema.String, Schema.Json) }),
         )(yield* response.json);
         expect(yield* response.text).not.toMatch(/receipt-photos/u);
-        for (const operation of Object.values(receipts)) {
+        for (const operation of Object.values(purchases)) {
           expect(document.paths).not.toHaveProperty([
             `/api${operation.http.path.replaceAll(/:(?<key>\w+)/gu, "{$<key>}")}`,
           ]);
@@ -132,7 +132,7 @@ describe("purchases is frozen in the normal build", () => {
       () =>
         Effect.gen(function* frozenRoutes() {
           const { send } = yield* Served;
-          for (const { http } of Object.values(receipts)) {
+          for (const { http } of Object.values(purchases)) {
             const path = http.path.replaceAll(/:(?<key>\w+)/gu, (_, key: string) =>
               key === "book" ? "~" : "missing",
             );
@@ -169,7 +169,7 @@ describe("purchases is frozen in the normal build", () => {
         const listed = yield* call("tools/list", {});
         const names = listed.result?.tools?.map((tool) => tool.name);
         expect(names).toContain("create_transaction");
-        for (const name of Object.keys(receipts)) {
+        for (const name of Object.keys(purchases)) {
           expect(names).not.toContain(name);
         }
         const called = yield* call("tools/call", {

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { receipts } from "@reeve/contract/catalog";
+import { purchases } from "@reeve/contract/catalog";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
@@ -75,7 +75,7 @@ const rows = (file: string, table: string) => {
 describe("existing purchase data while the feature is frozen", () => {
   it.effect("rejects every frozen operation before creating a default book", () =>
     Effect.gen(function* rejectsEveryFrozenOperationBeforeCreating() {
-      for (const name of Object.keys(receipts)) {
+      for (const name of Object.keys(purchases)) {
         expect({ name, tag: (yield* s.fails(name))._tag }).toEqual({ name, tag: "InvalidRequest" });
       }
       expect(yield* s.files.exists(s.path.join(s.home, "books"))).toBe(false);

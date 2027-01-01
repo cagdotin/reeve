@@ -57,10 +57,9 @@ describe("receipt photos", () => {
 
       expect(second).toMatchObject({ position: 2, mimeType: "application/pdf" });
       expect(second.fileName).toMatch(/^2-[0-9a-f]{12}-scan\.pdf$/u);
-      expect((yield* s.call("list_receipt_photos", { book, receipt })).map((p) => p.id)).toEqual([
-        photo.id,
-        second.id,
-      ]);
+      expect((yield* s.call("get_receipt", { book, id: receipt })).photos.map((p) => p.id)).toEqual(
+        [photo.id, second.id],
+      );
       expect((yield* s.call("get_receipt", { book, id: receipt })).photos).toHaveLength(2);
       const read = yield* s.call("get_receipt_photo", { book, id: photo.id, content: true });
       expect(Buffer.from(present(read.content), "base64")).toEqual(JPEG);
@@ -100,9 +99,9 @@ describe("receipt photos", () => {
       });
       yield* s.call("delete_receipt_photo", { book, id: photo.id });
       expect(yield* s.files.exists(photo.path)).toBe(false);
-      expect(yield* s.call("list_receipt_photos", { book, receipt })).toEqual([]);
+      expect((yield* s.call("get_receipt", { book, id: receipt })).photos).toEqual([]);
       yield* s.call("undo", { book });
-      const [restored] = yield* s.call("list_receipt_photos", { book, receipt });
+      const [restored] = (yield* s.call("get_receipt", { book, id: receipt })).photos;
       expect(restored).toMatchObject({ id: photo.id, exists: true });
       expect(Buffer.from(yield* s.files.readFile(photo.path))).toEqual(JPEG);
     }),
@@ -118,7 +117,7 @@ describe("receipt photos", () => {
           fileName: "image.jpg",
         });
       const shown = Effect.fnUntraced(function* shown() {
-        const [photo] = yield* s.call("list_receipt_photos", { book, receipt });
+        const [photo] = (yield* s.call("get_receipt", { book, id: receipt })).photos;
         return Buffer.from(yield* s.files.readFile(present(photo).path));
       });
       const other = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
@@ -217,7 +216,7 @@ describe("receipt photos", () => {
         ),
       ).toEqual(JPEG);
       const restored = yield* s.call("restore_book", { path, name: "Restored" });
-      const [copy] = yield* s.call("list_receipt_photos", { book: restored.id, receipt });
+      const [copy] = (yield* s.call("get_receipt", { book: restored.id, id: receipt })).photos;
       expect(copy).toMatchObject({
         exists: true,
         path: s.path.join(s.home, "receipts", restored.id, receipt, photo.fileName),

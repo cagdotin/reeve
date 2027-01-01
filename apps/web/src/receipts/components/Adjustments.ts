@@ -1,5 +1,5 @@
 import { AdjustmentKind, Receipt } from "@reeve/contract/catalog";
-import type { ReceiptAdjustment } from "@reeve/contract/catalog";
+import type { ReceiptAdjustment, ReceiptAdjustmentChange } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { constUndefined } from "effect/Function";
 import { Command, UiSchema } from "effect/ui";
@@ -7,7 +7,8 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Plus, Trash2 } from "@reeve/ui/icons";
-import { AddAdjustment, DeleteAdjustment, UpdateAdjustment } from "#api/operations";
+import { writeAt } from "#api/book-data";
+import { UpdateReceipt } from "#api/operations";
 import { AmountInput } from "#books/components/AmountInput";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
@@ -87,29 +88,18 @@ const Row = AdjustmentsDefinition.fragment(
 export const Adjustments = AdjustmentsDefinition.make({
   init: () => null,
   update: ($, message) => {
-    const book = $.reads.book.id;
-    const change = (
-      id: string,
-      payload: {
-        readonly kind?: AdjustmentKind;
-        readonly amount?: number;
-        readonly description?: string | null;
-      },
-    ) => $.run(UpdateAdjustment.make({ params: { book, id }, payload }).pipe(Command.asNoop));
+    const save = (payload: Parameters<typeof UpdateReceipt.make>[0]["payload"]) =>
+      $.run(
+        UpdateReceipt.make(writeAt($.reads.book, $.props.receipt.id, payload)).pipe(Command.asNoop),
+      );
+    const change = (adjustment: ReceiptAdjustmentChange) => save({ adjustments: [adjustment] });
 
     return AdjustmentsMessage.match(message, {
-      ClickedAdd: () =>
-        $.run(
-          AddAdjustment.make({
-            params: { book, receipt: $.props.receipt.id },
-            payload: { kind: "tax", amount: 0 },
-          }).pipe(Command.asNoop),
-        ),
-      PickedKind: ({ id, kind }) => change(id, { kind }),
-      CommittedDescription: ({ id, text }) => change(id, { description: textOrNull(text) }),
-      CommittedAmount: ({ amount, id }) => change(id, { amount }),
-      ClickedDelete: ({ id }) =>
-        $.run(DeleteAdjustment.make({ params: { book, id } }).pipe(Command.asNoop)),
+      ClickedAdd: () => change({ kind: "tax", amount: 0 }),
+      PickedKind: ({ id, kind }) => change({ id, kind }),
+      CommittedDescription: ({ id, text }) => change({ id, description: textOrNull(text) }),
+      CommittedAmount: ({ amount, id }) => change({ id, amount }),
+      ClickedDelete: ({ id }) => save({ removeAdjustments: [id] }),
     });
   },
   view: (h) => {

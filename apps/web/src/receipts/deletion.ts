@@ -18,7 +18,7 @@ export const summaryTarget = (receipt: ReceiptSummary): DeleteTarget => ({
   payee: receipt.payee,
   date: receipt.date,
   photoCount: receipt.photoCount,
-  paymentCount: receipt.transactionIds.length,
+  paymentCount: receipt.payments.length,
   applied: receipt.status.applied,
 });
 

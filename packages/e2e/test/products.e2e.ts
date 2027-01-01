@@ -143,7 +143,7 @@ test("the old addresses still lead to the moved prices and the unassigned lines"
 test("assigning a line takes a click, and lines printed alike go with it", async ({ app }) => {
   const { page, run } = app;
   const { rice } = await seed(app);
-  await run("create_alias", { productId: rice.id, text: "Mystery" });
+  await run("update_product", { id: rice.id, aliases: [{ text: "Mystery" }] });
   await page.goto(`${app.url}/products`);
   await page
     .getByRole("region", { name: "Summary" })
@@ -175,7 +175,7 @@ test("a product's page says where to buy, and its fields, aliases and kinds are 
 }) => {
   const { page, run } = app;
   const { milk, dairy } = await seed(app);
-  await run("create_alias", { productId: milk.id, text: "VOLLMILCH" });
+  await run("update_product", { id: milk.id, aliases: [{ text: "VOLLMILCH" }] });
   await page.goto(`${app.url}/products/${milk.id}`);
   const price = page.getByRole("region", { name: "Price" });
   await expectVisible(price.getByText("Latest price"));
@@ -300,7 +300,7 @@ test("a search finds aliases, and Archive on a mixed selection archives all of i
 }) => {
   const { page, run } = app;
   const { milk, oat, rice } = await seed(app);
-  await run("create_alias", { productId: rice.id, text: "BASMATI 1KG" });
+  await run("update_product", { id: rice.id, aliases: [{ text: "BASMATI 1KG" }] });
   await run("update_product", { id: milk.id, archived: true });
   await page.goto(`${app.url}/products`);
   const search = page.getByRole("searchbox", { name: "Search products" });

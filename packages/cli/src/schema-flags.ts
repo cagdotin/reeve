@@ -26,7 +26,18 @@ const ListKind = Schema.TaggedStruct("list", {}).annotate({
   description: "A list's items come as repeated flags, comma lists or both, which its help says.",
 });
 
-const ValueKindSchema = Schema.Union([TextKind, NumberKind, BooleanKind, ChoiceKind, ListKind]);
+const FileKind = Schema.TaggedStruct("file", {}).annotate({
+  description: "The flag names a JSON file that holds the value.",
+});
+
+const ValueKindSchema = Schema.Union([
+  TextKind,
+  NumberKind,
+  BooleanKind,
+  ChoiceKind,
+  ListKind,
+  FileKind,
+]);
 
 type ValueKind = typeof ValueKindSchema.Type;
 
@@ -107,17 +118,18 @@ const isAbsent = (member: SchemaAST.AST) =>
 
 const field = (key: string, ast: SchemaAST.AST): Field => {
   const members = SchemaAST.isUnion(ast) ? ast.types : [ast];
-  const cliField = Schema.decodeUnknownOption(CliField)(SchemaAST.resolve(ast)?.[CLI_ANNOTATION]);
+  const cliField = Option.getOrElse(
+    Schema.decodeUnknownOption(CliField)(SchemaAST.resolve(ast)?.[CLI_ANNOTATION]),
+    (): CliField => ({}),
+  );
+  const values = members.filter((member) => !isAbsent(member));
   return {
     key,
     name: kebab(key),
-    kind: valueKind(
-      key,
-      members.filter((member) => !isAbsent(member)),
-    ),
+    kind: cliField.file === true ? FileKind.make({}) : valueKind(key, values),
     optional: SchemaAST.isOptional(ast),
     nullable: members.some(SchemaAST.isNull),
-    cli: Option.getOrElse(cliField, () => ({})),
+    cli: cliField,
     description: SchemaAST.resolveDescription(ast),
   };
 };
@@ -134,6 +146,7 @@ const scalarFlag = (name: string, kind: ScalarKind): Flag.Flag<unknown> =>
     number: (): Flag.Flag<unknown> => Flag.Finite(name),
     boolean: (): Flag.Flag<unknown> => Flag.Boolean(name),
     choice: ({ choices }): Flag.Flag<unknown> => Flag.Literals(name, choices),
+    file: (): Flag.Flag<unknown> => Flag.FileParse(name, { format: "json" }),
   });
 
 const argumentOf = ({ key, name, kind }: Field): Argument.Argument<unknown> =>
@@ -145,6 +158,9 @@ const argumentOf = ({ key, name, kind }: Field): Argument.Argument<unknown> =>
       throw unsupported(key, `a ${_tag} cannot be positional`);
     },
     list: ({ _tag }): Argument.Argument<unknown> => {
+      throw unsupported(key, `a ${_tag} cannot be positional`);
+    },
+    file: ({ _tag }): Argument.Argument<unknown> => {
       throw unsupported(key, `a ${_tag} cannot be positional`);
     },
   });
@@ -167,19 +183,19 @@ const described = <A>(spec: Field, flag: Flag.Flag<A>): Flag.Flag<A> =>
     (self) => (spec.cli.alias === undefined ? self : Flag.withAlias(self, spec.cli.alias)),
   );
 
-const asList = (spec: Field): Field => ({
+const withHint = (spec: Field, hint: string): Field => ({
   ...spec,
-  description: [spec.description, "repeat it or separate with commas"]
-    .filter((part) => part !== undefined)
-    .join("; "),
+  description: [spec.description, hint].filter((part) => part !== undefined).join("; "),
 });
 
 const isList = Schema.is(ListKind);
 
+const isFile = Schema.is(FileKind);
+
 const isBooleanKind = Schema.is(BooleanKind);
 
 const listParam = (spec: Field, mayBeAbsent: boolean): SlotParam =>
-  described(asList(spec), Flag.String(spec.name)).pipe(
+  described(withHint(spec, "repeat it or separate with commas"), Flag.String(spec.name)).pipe(
     Flag.atLeast(0),
     Flag.map((values) =>
       mayBeAbsent && values.length === 0 ? Option.none() : Option.some(values.flatMap(listItems)),
@@ -187,7 +203,10 @@ const listParam = (spec: Field, mayBeAbsent: boolean): SlotParam =>
   );
 
 const scalarParam = (spec: Field, kind: ScalarKind, mayBeAbsent: boolean): SlotParam => {
-  const flag = described(spec, scalarFlag(spec.name, kind));
+  const flag = described(
+    isFile(kind) ? withHint(spec, "a JSON file that holds them") : spec,
+    scalarFlag(spec.name, kind),
+  );
   if (mayBeAbsent) {
     return Flag.optional(flag);
   }

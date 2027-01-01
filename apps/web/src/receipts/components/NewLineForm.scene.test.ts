@@ -2,7 +2,7 @@ import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { AddLines } from "#api/operations";
+import { UpdateReceipt } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { book } from "#testing/fixtures";
 import { NewLineForm } from "./NewLineForm.ts";
@@ -26,12 +26,12 @@ describe("NewLineForm", () => {
         .toExist()
         .click(add)
         .expectExact(
-          AddLines.make({
-            params: { book: "b1", receipt: "r1" },
+          UpdateReceipt.make({
+            params: { book: "b1", id: "r1" },
             payload: { lines: [{ text: "Milk", quantity: 2, unitPrice: 165 }] },
           }),
         )
-        .resolve(AddLines, Component.noop)
+        .resolve(UpdateReceipt, Component.noop)
         .expect(field("New line text"))
         .toHaveValue("Milk");
     }),

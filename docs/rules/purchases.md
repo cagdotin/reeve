@@ -11,7 +11,7 @@ shared by the engine and the browser, with no environment override, book flag or
 turns it on. A stored `autoApplyReceipts` setting cannot enable it.
 
 - The complete `catalog` keeps the receipt definitions for types and tests. Every public surface
-  and generator reads `availableCatalog()`, which drops every receipt operation and the
+  and generator reads `availableCatalog()`, which drops every operation of receipts and products and the
   `update_book.autoApplyReceipts` input: HTTP and OpenAPI, MCP, the CLI, the skill, the browser's
   route table and `connect()`.
 - The runner rejects a frozen operation before it opens a book, so a stale agent cannot reach it
@@ -37,6 +37,23 @@ The owner decided on 2027-01-01 to enable all of it, built in, once it is audite
   Mark what was guessed, so a person can check and change it. Ask about the rest.
 - Turning it on is its own commit, the last one: flip the flag, run `pnpm catalog:generate`, run the
   retained suites. Never switch it on during other work.
+
+## One operation changes a whole receipt or product
+
+- `create_receipt` and `update_receipt` take the whole receipt: header, lines, adjustments. An update
+  names only what changes: a line or adjustment with an id is changed, one without is added, and
+  `removeLines` and `removeAdjustments` name what goes. `update_product` does the same with `aliases`
+  and `removeAliases`.
+- Each call is one undo step. When one part is refused, nothing of the call is kept.
+- Several products: `update_products` sets the same fields on all of them, `delete_products` deletes
+  them. One undo step each.
+- `get_receipt` answers with the photos and payments, `get_product` with everything about one product:
+  aliases, kinds, totals, stores and price history. Do not add an operation that reads one part of them.
+- The history is the latest 100 purchases unless `limit` says otherwise, because it grows with every
+  purchase. `from`, `to` and `limit` narrow only the history: totals and stores count every purchase.
+
+Enforced by: `packages/engine/test/receipts.test.ts`,
+`packages/engine/test/receipts-products.test.ts`, `packages/cli/test/json-files.test.ts`
 
 ## What applying a receipt may change
 
@@ -64,7 +81,7 @@ Enforced by: `packages/engine/test/receipts-matching.test.ts`,
 Settling links a waiting receipt to its one sure transaction, then applies it if `autoApplyReceipts` is
 on. It runs inside the write that caused it: one undo step, and the answer shows the result.
 
-- What arrives: a receipt created, imported or given a new header; a transaction created, duplicated,
+- What arrives: a receipt created or given a header field by `update_receipt`; a transaction created, duplicated,
   edited, imported, fetched, posted by a schedule, kept by a merge or changed by `apply_rules`; the
   transactions of a payee that was renamed or merged into another. Editing a receipt's lines, and
   deleting anything, links nothing. A receipt's own store moving in a payee merge is no arrival.
@@ -97,11 +114,16 @@ before the column have their payee's name there.
   the transaction's payee counts, not the bank's text: a REWE receipt paid through PayPal stays REWE's.
 - The products remembered for the receipt's lines are copied to the new payee. When the old payee has no
   receipt left and nothing else uses it (`isPayeeUsed`), the rest moves too and the payee is deleted.
-- On create and import, a name finds the payee of the latest receipt printed so, then the payee of that
-  name, else makes one. On update, a name is a correction: the payee of that name, then that of the
-  latest other receipt printed so with another payee, else a new one.
-- A correction, typed or by id, keeps the printed name, so it teaches the next receipt. Giving `payee`
-  and `payeeId` together corrects the printed name. Clearing the store clears it.
+- `payee` and `payeeId` only mean the payee, and the id wins. `printedStore` only means the printed text and
+  never decides the payee.
+- On create, a name finds the payee of the latest receipt printed so, then the payee of that name, else
+  makes one. Left out, `printedStore` is that name. Given, `payee` is only the payee's name.
+- On update, the name of the receipt's own payee changes nothing. Any other, its printed name included, is
+  a correction: the payee of that name, then that of the latest other receipt printed so with another
+  payee, else a new one. What else the update holds makes no difference.
+- Sending back what `get_receipt` answered changes nothing.
+- A correction, typed or by id, keeps the printed name, so it teaches the next receipt. Null for the payee
+  clears it and the printed name, unless a name or an id is given beside it.
 - Whenever aliases move or are copied to another payee, what that payee already remembers of a text or a
   code wins.
 - It is part of the linking write, so one undo reverses it. Unlinking, or changing how much a payment
@@ -114,6 +136,10 @@ Enforced by: `packages/engine/test/receipts-store.test.ts`,
 
 Remembering a product for a line replaces the product remembered before for the same store, text and
 code, and keeps the line's pack size with it. A pack size given later is remembered too.
+
+"Not that product" is remembered as well, as a rejected alias: `notProductId` of `assign_line_product` for
+a line's own text, `aliases` with `rejected` of `update_product` for any text. It is not suggested for that
+text again. A line that has the product loses it.
 
 Enforced by: `packages/engine/test/receipts-products.test.ts`
 

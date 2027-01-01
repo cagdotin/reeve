@@ -1,9 +1,8 @@
-import type { PricePoint, Product } from "@reeve/contract/catalog";
-import type { Unit } from "@reeve/contract/receipts";
+import type { PricePoint, Product, ProductDetail } from "@reeve/contract/catalog";
 import { today } from "@reeve/contract/rules";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component } from "effect/ui";
+import { Command } from "effect/ui";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, Ellipsis, Merge, Trash2 } from "@reeve/ui/icons";
@@ -16,7 +15,7 @@ import { RangeChoice } from "#components/RangeChoice";
 import { FilterBar, FilterChip, TableEmpty } from "#components/table";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
-import { FailureNote, isLoaded, Page, QueryBody } from "#shell/components/Page";
+import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import {
   buyAdvice,
   matchesPurchase,
@@ -24,9 +23,7 @@ import {
   PURCHASE_SORT,
   sortPurchases,
 } from "../prices.ts";
-import type { StoreLike } from "../prices.ts";
 import { refOf } from "../request.ts";
-import { DeleteProducts } from "../services/DeleteProducts.ts";
 import { DeleteProductsDialog } from "./DeleteProducts.ts";
 import { MergeProductsDialog } from "./MergeProducts.ts";
 import { ProductCards, ProductStats } from "./product-cards.ts";
@@ -77,74 +74,72 @@ const ProductMenu = ProductPageDefinition.fragment((h) => {
 });
 
 interface Purchases {
-  readonly product: Product & { readonly children: readonly Product[] };
-  readonly points: readonly PricePoint[];
+  readonly product: ProductDetail;
   readonly ranged: readonly PricePoint[];
-  readonly unit: Unit;
-  readonly names: ReadonlyMap<string, string>;
-  readonly stores: readonly StoreLike[];
   readonly model: ProductPageState;
 }
 
-const PurchasesSection = ProductPageDefinition.fragment((h, purchases: Purchases) => {
-  const { model, names, points, product, ranged, stores, unit } = purchases;
-  const { months, query, sort, store } = model;
-  const kinds = product.children.length > 0;
-  const shown = sortPurchases(
-    ranged.filter(
-      (point) =>
-        matchesPurchase(point, query) && (store === null || point.payeeId === store.payeeId),
-    ),
-    sort,
-  );
-
-  return h.div.class("contents").children(
-    FilterBar(h, {
-      testId: "purchase-filters",
-      search: "Search stores",
-      query,
-      onQuery: (text) => ProductPageMessage.UpdatedQuery({ query: text }),
-      shown: shown.length,
-      total: points.length,
-      range: RangeChoice(h, {
-        props: { months },
-        onEmit: { Picked: (range) => ProductPageMessage.PickedRange({ months: range.months }) },
-      }),
-      head: PurchasesHeader(
-        h,
-        { sort, onSort: (key) => ProductPageMessage.ClickedSort({ key }) },
-        kinds,
+const PurchasesSection = ProductPageDefinition.fragment(
+  (h, { model, product, ranged }: Purchases) => {
+    const { history, stores, unit } = product;
+    const { months, query, sort, store } = model;
+    const kinds = product.kinds.length > 0;
+    const shown = sortPurchases(
+      ranged.filter(
+        (point) =>
+          matchesPurchase(point, query) && (store === null || point.payeeId === store.payeeId),
       ),
-      filters: [
-        store === null
-          ? null
-          : FilterChip(h, {
-              label: stores.find(({ payeeId }) => payeeId === store.payeeId)?.payee ?? "No store",
-              clearLabel: "Show every store",
-              onClear: ProductPageMessage.ClearedStore(),
-            }),
-      ],
-    }),
-    shown.map((point) =>
-      PurchaseRow(h, {
-        book: h.reads.book,
-        point,
-        unit,
-        kinds,
-        kind: point.productId === product.id ? undefined : names.get(point.productId),
-        onUnassign: ProductPageMessage.ClickedUnassign({ line: point.lineId }),
-      }),
-    ),
-    isLoaded(h.queries.history) && shown.length === 0
-      ? TableEmpty(
+      sort,
+    );
+
+    return h.div.class("contents").children(
+      FilterBar(h, {
+        testId: "purchase-filters",
+        search: "Search stores",
+        query,
+        onQuery: (text) => ProductPageMessage.UpdatedQuery({ query: text }),
+        shown: shown.length,
+        total: history.length,
+        range: RangeChoice(h, {
+          props: { months },
+          onEmit: { Picked: (range) => ProductPageMessage.PickedRange({ months: range.months }) },
+        }),
+        head: PurchasesHeader(
           h,
-          points.length === 0
-            ? "No purchases yet. Assign this product to a receipt line to start its price history."
-            : "No purchase matches.",
-        )
-      : null,
-  );
-});
+          { sort, onSort: (key) => ProductPageMessage.ClickedSort({ key }) },
+          kinds,
+        ),
+        filters: [
+          store === null
+            ? null
+            : FilterChip(h, {
+                label: stores.find(({ payeeId }) => payeeId === store.payeeId)?.payee ?? "No store",
+                clearLabel: "Show every store",
+                onClear: ProductPageMessage.ClearedStore(),
+              }),
+        ],
+      }),
+      shown.map((point) =>
+        PurchaseRow(h, {
+          book: h.reads.book,
+          point,
+          unit,
+          kinds,
+          kind: point.productId === product.id ? undefined : point.product,
+          onUnassign: ProductPageMessage.ClickedUnassign({ line: point.lineId }),
+        }),
+      ),
+      shown.length === 0
+        ? TableEmpty(
+            h,
+            history.length === 0
+              ? "No purchases yet. Assign this product to a receipt line to start its price history."
+              : "No purchase matches.",
+          )
+        : null,
+    );
+  },
+);
 
 const Dialogs = ProductPageDefinition.fragment(
   (h, product: Product, dialog: ProductPageState["dialog"]) => {
@@ -173,7 +168,7 @@ const Dialogs = ProductPageDefinition.fragment(
   },
 );
 
-export const ProductPageNoDeps = ProductPageDefinition.make({
+export const ProductPage = ProductPageDefinition.make({
   init: () => ({
     dialog: null,
     store: null,
@@ -211,43 +206,32 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
       ),
   },
   view: (h, model) => {
-    const { history, product: result } = h.queries;
+    const { product: result } = h.queries;
     const loaded = AsyncResult.value(result);
     return Page(h, {
       title: Option.match(loaded, { onNone: () => "", onSome: ({ name }) => name }),
       actions: ProductMenu(h),
       children: [
         QueryBody(h, result, (product) => {
-          const { points, unit } = AsyncResult.getOrElse(history, () => ({
-            points: [],
-            unit: product.unit,
-          }));
-          const stores = AsyncResult.getOrElse(h.queries.stores, () => []);
-          const summary = Option.getOrUndefined(AsyncResult.value(h.queries.summary));
           const { products: everyone } = AsyncResult.getOrElse(h.queries.everyone, () => ({
             products: [],
           }));
-          const names = new Map(everyone.map(({ id, name }) => [id, name]));
           const since = model.months === null ? null : rangeStart(today(), model.months);
-          const ranged = points.filter(({ date }) => since === null || date >= since);
-          const advice = buyAdvice(stores, today());
+          const ranged = product.history.filter(({ date }) => since === null || date >= since);
+          const advice = buyAdvice(product.stores, today());
           return h.div.class("contents").children(
-            FailureNote(h, history),
             InsightPanel(h).children(
-              ProductHero(h, { product, points, ranged, unit, advice, summary, names }),
-              ProductStats(h, summary, unit),
+              ProductHero(h, { product, ranged, advice }),
+              ProductStats(h, product),
               ProductCards(h, {
                 product,
                 everyone,
                 categories: AsyncResult.getOrElse(h.queries.categories, () => []),
-                stores,
                 best: advice?.store ?? null,
-                summary,
-                unit,
                 model,
               }),
             ),
-            PurchasesSection(h, { product, points, ranged, unit, names, stores, model }),
+            PurchasesSection(h, { product, ranged, model }),
           );
         }),
         Option.match(loaded, {
@@ -258,5 +242,3 @@ export const ProductPageNoDeps = ProductPageDefinition.make({
     });
   },
 });
-
-export const ProductPage = ProductPageNoDeps.pipe(Component.provide(DeleteProducts.layer));

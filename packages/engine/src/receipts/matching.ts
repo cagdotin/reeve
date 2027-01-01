@@ -12,7 +12,7 @@ import * as r from "./schema.ts";
 import { isApplied, splitLines } from "./split.ts";
 import type { MatchCandidate } from "./types.ts";
 import { takePayeeOf } from "./store.ts";
-import { receiptRow, summaries } from "./view.ts";
+import { receiptRow } from "./view.ts";
 import type { ReceiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
@@ -300,20 +300,6 @@ export const autoMatch = (book: Book, range: DateRange) => {
     }
   }
   return { linked, ambiguous, unmatched };
-};
-
-export const transactionReceipts = (book: Book, transactionId: string) => {
-  getTransaction(book.db, transactionId);
-  const payments = book.db
-    .select()
-    .from(r.receiptPayments)
-    .where(eq(r.receiptPayments.transactionId, transactionId))
-    .all();
-  const rows = payments.map((payment) => receiptRow(book, payment.receiptId));
-  return summaries(book, rows).map((summary, index) => ({
-    ...summary,
-    paidByTransaction: defined(payments[index]).amount,
-  }));
 };
 
 export const transactionsWithReceipts = (

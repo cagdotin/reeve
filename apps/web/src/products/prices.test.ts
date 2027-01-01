@@ -26,6 +26,7 @@ const point = (
   lineId: `${date}${payeeId}`,
   receiptId: "r",
   productId: "p",
+  product: "P",
   date,
   payeeId,
   payee: payeeId,

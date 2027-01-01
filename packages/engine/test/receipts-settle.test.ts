@@ -86,6 +86,12 @@ const paidBy = Effect.fnUntraced(function* paidBy(id: string) {
   return (yield* get(id)).payments.map((payment) => payment.transactionId);
 });
 
+const changeLine = (
+  id: string,
+  lineId: string,
+  change: Omit<NonNullable<BookInput<"update_receipt">["lines"]>[number], "id">,
+) => call("update_receipt", { id, lines: [{ id: lineId, ...change }] });
+
 const unlink = (receipt: string, transaction: string) =>
   call("unlink_receipt_payment", { receipt, transaction });
 
@@ -355,11 +361,33 @@ describe("a receipt that waits for its transaction", () => {
       const tx = yield* spend(1000, { category: food });
       const { id } = yield* add(1000, { lines: [] });
       const lineOf = (text: string, lineTotal: number, budgetCategoryId: string) =>
-        call("add_receipt_lines", { receipt: id, lines: [{ text, lineTotal, budgetCategoryId }] });
+        call("update_receipt", { id, lines: [{ text, lineTotal, budgetCategoryId }] });
       yield* lineOf("Apples", 700, food);
       expect((yield* lineOf("Lamp oil", 300, bills)).autoApplied).toBe(true);
       const { postings } = yield* call("get_transaction", { id: tx.id });
       expect(postings.map(({ amount }) => amount)).toEqual([-1000, 700, 300]);
+    }),
+  );
+
+  it.effect("is linked and applied by one edit of its header and lines, undone in one step", () =>
+    Effect.gen(function* isLinkedAndAppliedByOneEdit() {
+      const tx = yield* spend(1000, { category: food });
+      const before = yield* add(900, { lines: [{ text: "Apples", lineTotal: 700 }] });
+      expect(before.payments).toEqual([]);
+      const edited = yield* call("update_receipt", {
+        id: before.id,
+        total: 1000,
+        lines: [
+          { id: present(before.lines[0]).id, budgetCategoryId: food },
+          { text: "Lamp oil", lineTotal: 300, budgetCategoryId: bills },
+        ],
+      });
+      expect(edited).toMatchObject({ autoApplied: true, payments: [{ transactionId: tx.id }] });
+      const { postings } = yield* call("get_transaction", { id: tx.id });
+      expect(postings.map(({ amount }) => amount)).toEqual([-1000, 700, 300]);
+      yield* call("undo");
+      expect(yield* get(before.id)).toEqual(before);
+      expect(yield* call("get_transaction", { id: tx.id })).toEqual(tx);
     }),
   );
 
@@ -411,9 +439,9 @@ describe("a receipt that waits for its transaction", () => {
       const linked = yield* get(id);
       expect(yield* paidBy(id)).toEqual([tx.id]);
       expect(linked.status.applied).toBe(false);
-      const edited = yield* call("update_receipt_line", {
-        id: present(linked.lines[0]).id,
-        budgetCategoryId: food,
+      const edited = yield* call("update_receipt", {
+        id,
+        lines: [{ id: present(linked.lines[0]).id, budgetCategoryId: food }],
       });
       expect(edited.status.applied).toBe(true);
     }),
@@ -455,21 +483,6 @@ describe("a receipt whose transaction is already there", () => {
       expect(created.suggestions).toEqual([]);
       yield* call("undo");
       expect(yield* call("get_transaction", { id: tx.id })).toEqual(tx);
-    }),
-  );
-
-  it.effect("waits when import_receipts brings two that want the same transaction", () =>
-    Effect.gen(function* waitsWhenImportReceiptsBringsTwo() {
-      yield* spend();
-      const other = yield* spend(2000);
-      const results = yield* call("import_receipts", {
-        content: JSON.stringify([receiptOf(), receiptOf(), receiptOf(2000)]),
-      });
-      expect(results.map(({ receipt }) => receipt.payments.map((p) => p.transactionId))).toEqual([
-        [],
-        [],
-        [other.id],
-      ]);
     }),
   );
 
@@ -605,7 +618,7 @@ describe("a receipt unlinked by hand", () => {
       "a line of it is edited",
       {},
       ({ receipt }) =>
-        call("update_receipt_line", { id: present(receipt.lines[0]).id, budgetCategoryId: bills }),
+        changeLine(receipt.id, present(receipt.lines[0]).id, { budgetCategoryId: bills }),
     ],
     [
       "it gets a new date",
@@ -776,14 +789,14 @@ describe("a receipt unlinked by hand", () => {
     Effect.gen(function* doesNotRewriteASplitMade() {
       yield* applyByItself();
       const { receipt } = yield* unlinked();
-      yield* call("update_receipt_line", { id: present(receipt.lines[0]).id, lineTotal: 600 });
+      yield* changeLine(receipt.id, present(receipt.lines[0]).id, { lineTotal: 600 });
       const splits = [
         { category: bills, amount: -500 },
         { category: food, amount: -500 },
       ];
       const other = yield* spend(1000, { payee: "Someone", splits });
       yield* call("link_receipt_payment", { receipt: receipt.id, transaction: other.id });
-      yield* call("update_receipt_line", { id: present(receipt.lines[0]).id, lineTotal: 700 });
+      yield* changeLine(receipt.id, present(receipt.lines[0]).id, { lineTotal: 700 });
       expect((yield* get(receipt.id)).status).toMatchObject({ balanced: true, matched: true });
       expect(yield* call("get_transaction", { id: other.id })).toEqual(other);
     }),
@@ -812,10 +825,7 @@ describe("with autoApplyReceipts off, as it is at first", () => {
       const { receipt } = yield* call("create_receipt", receiptOf());
       expect(receipt.status).toMatchObject({ balanced: true, matched: true, applied: false });
       expect(yield* paidBy(receipt.id)).toEqual([tx.id]);
-      yield* call("update_receipt_line", {
-        id: present(receipt.lines[0]).id,
-        budgetCategoryId: bills,
-      });
+      yield* changeLine(receipt.id, present(receipt.lines[0]).id, { budgetCategoryId: bills });
       yield* call("update_receipt", { id: receipt.id, notes: "weekly shop" });
       expect(ledger()).toEqual(before);
     }),
@@ -873,7 +883,10 @@ describe("receipts and transactions from before settling existed, none linked", 
       yield* importRow({ amount: -3100, payee: "Someone" });
       yield* spend(5300, { payee: "Someone" });
       expect(yield* get(old.id)).toEqual(before);
-      yield* call("update_receipt_line", { id: old.line, notes: "for the cake" });
+      yield* call("update_receipt", {
+        id: old.id,
+        lines: [{ id: old.line, notes: "for the cake" }],
+      });
       expect(yield* paidBy(old.id)).toEqual([]);
       expect(tablesOf("products", "product_aliases")).toEqual(products);
     }),
@@ -901,8 +914,6 @@ describe("receipts and transactions from before settling existed, none linked", 
     }),
   );
 });
-
-const priceLine = (id: string, lineTotal: number) => call("update_receipt_line", { id, lineTotal });
 
 const halves = () => [
   { category: bills, amount: -500 },
@@ -936,29 +947,29 @@ describe("a transaction that a receipt split by itself", () => {
   ])[] = [
     [
       "split by hand while the receipt does not add up",
-      ({ tx, apples }) =>
+      ({ tx, id, apples }) =>
         Effect.gen(function* splitWhileUnbalanced() {
-          yield* priceLine(apples, 600);
+          yield* changeLine(id, apples, { lineTotal: 600 });
           yield* splitByHand(tx.id);
           return tx.id;
         }),
     ],
     [
       "split by hand before the setting is turned off and on",
-      ({ tx, apples }) =>
+      ({ tx, id, apples }) =>
         Effect.gen(function* splitBeforeTheSettingIsOff() {
           yield* splitByHand(tx.id);
           yield* call("update_book", { autoApplyReceipts: false });
-          yield* priceLine(apples, 600);
+          yield* changeLine(id, apples, { lineTotal: 600 });
           yield* applyByItself();
           return tx.id;
         }),
     ],
     [
       "merged into one split by hand",
-      ({ tx, apples }) =>
+      ({ tx, id, apples }) =>
         Effect.gen(function* mergeIntoOneSplitByHand() {
-          yield* priceLine(apples, 600);
+          yield* changeLine(id, apples, { lineTotal: 600 });
           const other = yield* spend(1000, { splits: halves() });
           yield* call("merge_transactions", { keep: other.id, drop: tx.id });
           return other.id;
@@ -966,9 +977,9 @@ describe("a transaction that a receipt split by itself", () => {
     ],
     [
       "given one category by hand while the receipt does not add up",
-      ({ tx, apples }) =>
+      ({ tx, id, apples }) =>
         Effect.gen(function* categorizeWhileUnbalanced() {
-          yield* priceLine(apples, 600);
+          yield* changeLine(id, apples, { lineTotal: 600 });
           yield* call("update_transaction", {
             id: tx.id,
             account: checking,
@@ -979,9 +990,9 @@ describe("a transaction that a receipt split by itself", () => {
     ],
     [
       "given a note on one part by hand while the receipt does not add up",
-      ({ tx, apples }) =>
+      ({ tx, id, apples }) =>
         Effect.gen(function* noteAPartWhileUnbalanced() {
-          yield* priceLine(apples, 600);
+          yield* changeLine(id, apples, { lineTotal: 600 });
           yield* call("update_transaction", {
             id: tx.id,
             account: checking,
@@ -990,7 +1001,7 @@ describe("a transaction that a receipt split by itself", () => {
               { category: bills, amount: -300 },
             ],
           });
-          yield* call("update_receipt_line", { id: apples, budgetCategoryId: bills });
+          yield* changeLine(id, apples, { budgetCategoryId: bills });
           return tx.id;
         }),
     ],
@@ -1001,7 +1012,7 @@ describe("a transaction that a receipt split by itself", () => {
       const split = yield* splitByReceipt();
       const changed = yield* change(split);
       const before = yield* call("get_transaction", { id: changed });
-      const again = yield* priceLine(split.apples, 700);
+      const again = yield* changeLine(split.id, split.apples, { lineTotal: 700 });
       expect(again.status).toMatchObject({ balanced: true, matched: true });
       expect(yield* call("get_transaction", { id: changed })).toEqual(before);
       expect(again.autoApplied).toBe(false);
@@ -1010,8 +1021,8 @@ describe("a transaction that a receipt split by itself", () => {
 
   it.effect("follows the receipt again after an automatic change of it is undone", () =>
     Effect.gen(function* followsTheReceiptAgainAfterAn() {
-      const { tx, apples, lamp } = yield* splitByReceipt();
-      yield* call("update_receipt_line", { id: lamp, budgetCategoryId: food });
+      const { tx, id, apples, lamp } = yield* splitByReceipt();
+      yield* changeLine(id, lamp, { budgetCategoryId: food });
       expect(yield* amountsOf(tx.id)).toEqual([
         [checking, -1000],
         [food, 1000],
@@ -1022,14 +1033,14 @@ describe("a transaction that a receipt split by itself", () => {
         [food, 700],
         [bills, 300],
       ]);
-      yield* call("update_receipt_line", { id: apples, budgetCategoryId: bills });
+      yield* changeLine(id, apples, { budgetCategoryId: bills });
       expect(yield* amountsOf(tx.id)).toEqual([
         [checking, -1000],
         [bills, 1000],
       ]);
       yield* call("undo");
       yield* call("redo");
-      const followed = yield* call("update_receipt_line", { id: lamp, budgetCategoryId: food });
+      const followed = yield* changeLine(id, lamp, { budgetCategoryId: food });
       expect(followed.autoApplied).toBe(true);
       expect(yield* amountsOf(tx.id)).toEqual([
         [checking, -1000],
@@ -1055,10 +1066,10 @@ describe("a transaction that a receipt split by itself", () => {
 
   it.effect("follows the receipt after it is merged into the bank's copy", () =>
     Effect.gen(function* followsTheReceiptAfterItIs() {
-      const { tx, lamp } = yield* splitByReceipt();
+      const { tx, id, lamp } = yield* splitByReceipt();
       const copy = yield* spend();
       yield* call("merge_transactions", { keep: copy.id, drop: tx.id });
-      yield* call("update_receipt_line", { id: lamp, budgetCategoryId: food });
+      yield* changeLine(id, lamp, { budgetCategoryId: food });
       expect(yield* amountsOf(copy.id)).toEqual([
         [checking, -1000],
         [food, 1000],
@@ -1068,13 +1079,13 @@ describe("a transaction that a receipt split by itself", () => {
 
   it.effect("follows the receipt after one of its categories is deleted into another", () =>
     Effect.gen(function* followsTheReceiptAfterOneOf() {
-      const { tx, lamp } = yield* splitByReceipt();
+      const { tx, id, lamp } = yield* splitByReceipt();
       const { id: fun } = yield* call("create_category", {
         name: "Fun",
         groupId: present((yield* call("list_categories"))[0]).id,
       });
       yield* call("delete_category", { id: bills, transferCategory: fun });
-      yield* call("update_receipt_line", { id: lamp, budgetCategoryId: food });
+      yield* changeLine(id, lamp, { budgetCategoryId: food });
       expect(yield* amountsOf(tx.id)).toEqual([
         [checking, -1000],
         [food, 1000],
@@ -1090,9 +1101,9 @@ describe("a transaction that a receipt split by itself", () => {
       client.close();
       const before = yield* call("get_transaction", { id: tx.id });
       expect((yield* get(id)).autoApplied).toBe(false);
-      yield* priceLine(apples, 600);
-      yield* priceLine(apples, 700);
-      yield* call("update_receipt_line", { id: lamp, budgetCategoryId: food });
+      yield* changeLine(id, apples, { lineTotal: 600 });
+      yield* changeLine(id, apples, { lineTotal: 700 });
+      yield* changeLine(id, lamp, { budgetCategoryId: food });
       expect(yield* call("get_transaction", { id: tx.id })).toEqual(before);
     }),
   );
@@ -1118,10 +1129,7 @@ describe("a receipt linked while autoApplyReceipts was off", () => {
         const before = yield* call("get_transaction", { id: tx.id });
         yield* applyByItself();
         yield* call("update_item_category", { id: fruit.id, budgetCategoryId: bills });
-        yield* call("update_receipt_line", {
-          id: present(lines[0]).id,
-          budgetCategoryId: bills,
-        });
+        yield* changeLine(id, present(lines[0]).id, { budgetCategoryId: bills });
         expect(yield* call("get_transaction", { id: tx.id })).toEqual(before);
       }),
   );
@@ -1174,8 +1182,8 @@ describe("a write whose receipt cannot be settled", () => {
         amount: -500,
         splits: [{ category: food, amount: -500 }],
       });
-      yield* call("update_receipt_line", { id: present(lines[0]).id, lineTotal: 600 });
-      yield* call("update_receipt_line", { id: present(lines[0]).id, lineTotal: 700 });
+      yield* changeLine(id, present(lines[0]).id, { lineTotal: 600 });
+      yield* changeLine(id, present(lines[0]).id, { lineTotal: 700 });
       expect((yield* get(id)).status.applied).toBe(false);
       expect(reported).toEqual([]);
     }),

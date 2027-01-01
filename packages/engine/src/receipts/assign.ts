@@ -1,14 +1,22 @@
 import { normalizeText, wordOverlap } from "@reeve/contract/receipts";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { intToDay } from "@reeve/contract/rules";
+import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
-import { aliasMatch, aliasTexts, rejectedProducts, rememberProduct } from "./aliases.ts";
+import {
+  aliasMatch,
+  aliasTexts,
+  rejectedProducts,
+  rememberProduct,
+  upsertAlias,
+} from "./aliases.ts";
 import { loadContext, productRow } from "./context.ts";
+import type { LineRow } from "./context.ts";
 import { namedBy } from "./product-activity.ts";
 import { lineRow } from "./receipts.ts";
 import * as r from "./schema.ts";
-import type { ProductSuggestion } from "./types.ts";
+import type { ProductAlias, ProductSuggestion } from "./types.ts";
 import { lineView, receiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
@@ -85,30 +93,49 @@ export const suggestProducts = (
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
+const assignedProduct = (
+  db: Db,
+  line: LineRow,
+  { productId, notProductId, remember, applyToSimilar }: BookInput<"assign_line_product">,
+) => {
+  if (productId === undefined && notProductId === undefined) {
+    const usesItsProduct = remember === true || applyToSimilar === true;
+    return usesItsProduct && line.productId !== null
+      ? line.productId
+      : invalid("Give the line's product (productId), or one its text is not (notProductId)");
+  }
+  for (const id of [productId, notProductId]) {
+    if (id !== undefined && id !== null) {
+      productRow(db, id);
+    }
+  }
+  if (notProductId !== undefined && productId === notProductId) {
+    invalid("A line cannot get the product its text is not");
+  }
+  if (productId !== undefined) {
+    return productId;
+  }
+  return line.productId === notProductId ? null : line.productId;
+};
+
 export const assignLineProduct = (book: Book, input: BookInput<"assign_line_product">) => {
   const { db } = book;
   const line = lineRow(db, input.line);
   const receipt = receiptRow(book, line.receiptId);
-  if (input.productId !== null) {
-    productRow(db, input.productId);
+  const productId = assignedProduct(db, line, input);
+  if (productId !== line.productId) {
+    changeRow(db, r.receiptLines, line.id, { productId, appliedCategoryId: null });
   }
-  changeRow(db, r.receiptLines, line.id, {
-    productId: input.productId,
-    appliedCategoryId: input.productId === line.productId ? undefined : null,
-  });
-
-  const alias =
-    input.remember === true && input.productId !== null
-      ? rememberProduct(book, {
-          productId: input.productId,
-          text: line.text,
-          payeeId: receipt.payeeId,
-          code: line.code,
-          packSize: line.packSize,
-        })
-      : null;
+  const printed = { text: line.text, payeeId: receipt.payeeId, code: line.code };
+  const aliases: ProductAlias[] = [];
+  if (input.notProductId !== undefined) {
+    aliases.push(upsertAlias(book, { ...printed, productId: input.notProductId, rejected: true }));
+  }
+  if (input.remember === true && productId !== null) {
+    aliases.push(rememberProduct(book, { ...printed, productId, packSize: line.packSize }));
+  }
   let updatedLines: string[] = [];
-  if (input.applyToSimilar === true && input.productId !== null) {
+  if (input.applyToSimilar === true && productId !== null) {
     const key = normalizeText(line.text);
     updatedLines = db
       .select({ id: r.receiptLines.id, text: r.receiptLines.text })
@@ -129,14 +156,14 @@ export const assignLineProduct = (book: Book, input: BookInput<"assign_line_prod
     if (updatedLines.length > 0) {
       db.update(r.receiptLines)
         .set({
-          productId: input.productId,
+          productId,
           packSize: sql`coalesce(${r.receiptLines.packSize}, ${line.packSize})`,
         })
         .where(inArray(r.receiptLines.id, updatedLines))
         .run();
     }
   }
-  return { alias, updatedLines };
+  return { aliases, updatedLines };
 };
 
 interface UnassignedRow {

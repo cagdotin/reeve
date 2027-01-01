@@ -6,7 +6,8 @@ import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { CircleCheck } from "@reeve/ui/icons";
-import { AddAdjustment } from "#api/operations";
+import { writeAt } from "#api/book-data";
+import { UpdateReceipt } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { money } from "#books/format";
@@ -58,14 +59,17 @@ export const Reckoning = ReckoningDefinition.make({
   update: {
     ClickedBalance: ($) =>
       $.run(
-        AddAdjustment.make({
-          params: { book: $.reads.book.id, receipt: $.props.receipt.id },
-          payload: {
-            kind: "rounding",
-            amount: $.props.status.difference,
-            description: "Difference",
-          },
-        }).pipe(Command.asNoop),
+        UpdateReceipt.make(
+          writeAt($.reads.book, $.props.receipt.id, {
+            adjustments: [
+              {
+                kind: "rounding",
+                amount: $.props.status.difference,
+                description: "Difference",
+              },
+            ],
+          }),
+        ).pipe(Command.asNoop),
       ),
   },
   view: (h) => {
@@ -95,7 +99,7 @@ export const Reckoning = ReckoningDefinition.make({
               key: "receipt-balance",
               variant: "warning",
               title: `${money(h.reads.book, Math.abs(difference))} ${difference > 0 ? "missing from" : "more than"} the total.`,
-              action: Button(h, { variant: "ghost", loading: h.isRunning(AddAdjustment) })
+              action: Button(h, { variant: "ghost", loading: h.isRunning(UpdateReceipt) })
                 .on("click", ReckoningMessage.ClickedBalance())
                 .children("Balance with an adjustment"),
             }),

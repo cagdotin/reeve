@@ -137,7 +137,7 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
     ({ grand, auto }) =>
       Effect.gen(function* anAppliedReceiptKeepsAKind() {
         const { mid, receipt } = yield* applied({ grand, on: "kind", auto });
-        yield* s.call("delete_product", { book, id: mid.id });
+        yield* s.call("delete_products", { book, ids: [mid.id] });
         expect(yield* spent(food)).toBe(1000);
         expect(yield* spent(general)).toBe(0);
         expect((yield* get(receipt.id)).status).toMatchObject({ categorized: true, applied: true });
@@ -149,7 +149,7 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
       const { mid } = yield* applied({ grand: false, on: "mid", auto: false });
       const waiting = yield* buy(DAY, "Grocer", mid.id, 300);
       expect(waiting.status.categorized).toBe(true);
-      yield* s.call("delete_product", { book, id: mid.id });
+      yield* s.call("delete_products", { book, ids: [mid.id] });
       expect((yield* get(waiting.id)).status.categorized).toBe(false);
     }),
   );
@@ -183,7 +183,7 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
         payments: [{ transactionId: tx.id }],
       });
       expect(receipt.status.applied).toBe(false);
-      yield* s.call("delete_product", { book, id: mid.id });
+      yield* s.call("delete_products", { book, ids: [mid.id] });
       expect((yield* get(receipt.id)).status.applied).toBe(true);
       expect(yield* spent(general)).toBe(1000);
     }),
@@ -194,7 +194,7 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
     (auto) =>
       Effect.gen(function* itsOwnLinesLoseTheCategory() {
         const { mid, receipt } = yield* applied({ grand: true, on: "mid", auto });
-        yield* s.call("delete_product", { book, id: mid.id });
+        yield* s.call("delete_products", { book, ids: [mid.id] });
         expect(yield* spent(food)).toBe(1000);
         const view = yield* get(receipt.id);
         expect(present(view.lines[0]).productId).toBeNull();
@@ -203,7 +203,7 @@ describe("what deleting a product does to its kinds' lines, as the dialog says i
   );
 });
 
-describe("cheapest_stores", () => {
+describe("a product's stores", () => {
   it.effect("leaves out free lines and coupons, and a store with nothing else", () =>
     Effect.gen(function* leavesOutFreeLinesAndCoupons() {
       const tea = yield* product("Tea");
@@ -212,7 +212,7 @@ describe("cheapest_stores", () => {
       yield* buy(dayBefore(3), "Couponer", tea.id, -100);
       yield* buy(dayBefore(2), "Mixed", tea.id, 300);
       yield* buy(dayBefore(1), "Mixed", tea.id, 0);
-      const stores = yield* s.call("cheapest_stores", { book, id: tea.id });
+      const { stores } = yield* s.call("get_product", { book, id: tea.id });
       expect(stores.map((each) => each.payee)).toEqual(["Shop", "Mixed"]);
       expect(present(stores[1]).latest).toBe(300);
       expect(present(stores[1]).average).toBe(300);
@@ -243,8 +243,6 @@ describe("price changes skip free and discount lines", () => {
       const tea = yield* seedTea();
       expect(rowOf(yield* activity(), tea.id).change).toBeNull();
       expect(rowOf(yield* activity({ compareTo: "previous" }), tea.id).change).toBeNull();
-      expect(yield* s.call("price_changes", { book, compareTo: "average" })).toEqual([]);
-      expect(yield* s.call("price_changes", { book })).toEqual([]);
     }),
   );
 
@@ -252,10 +250,7 @@ describe("price changes skip free and discount lines", () => {
     Effect.gen(function* aDiscountLineIsNotThe() {
       const soap = yield* seedSoap();
       const { change } = rowOf(yield* activity({ compareTo: "previous" }), soap.id);
-      expect(change).toMatchObject({ before: 300, latest: 400 });
-      const [old] = yield* s.call("price_changes", { book });
-      expect(old).toMatchObject({ before: 300, changePct: 33.33 });
-      expect(present(old).latest.pricePerBase).toBe(400);
+      expect(change).toMatchObject({ before: 300, latest: 400, changePct: 33.33 });
     }),
   );
 });
@@ -288,8 +283,12 @@ describe("what is searched and what counts as named", () => {
   it.effect("sends the texts of a product's aliases, but not the rejected ones", () =>
     Effect.gen(function* sendsTheTextsOfAProduct() {
       const milk = yield* product("Milk");
-      yield* s.call("create_alias", { book, productId: milk.id, text: "HMILCH 1L" });
-      yield* s.call("reject_alias", { book, productId: milk.id, text: "OAT DRINK" });
+      yield* s.call("update_product", { book, id: milk.id, aliases: [{ text: "HMILCH 1L" }] });
+      yield* s.call("update_product", {
+        book,
+        id: milk.id,
+        aliases: [{ text: "OAT DRINK", rejected: true }],
+      });
       expect(rowOf(yield* activity(), milk.id).aliases).toEqual(["hmilch 1l"]);
     }),
   );

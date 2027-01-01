@@ -132,8 +132,20 @@ describe("payments", () => {
       next = yield* s.call("link_receipt_payment", { book, receipt: r.id, transaction: b.id });
       expect(present(next.payments[1]).amount).toBe(400);
       expect(next.status.matched).toBe(true);
-      const of = yield* s.call("list_transaction_receipts", { book, transaction: b.id });
-      expect(of).toEqual([expect.objectContaining({ id: r.id, paidByTransaction: 400 })]);
+      yield* receipt(5000);
+      const of = yield* s.call("list_receipts", { book, transaction: b.id });
+      expect(of).toEqual({
+        receipts: [
+          expect.objectContaining({
+            id: r.id,
+            payments: [
+              { transactionId: a.id, amount: 600 },
+              { transactionId: b.id, amount: 400 },
+            ],
+          }),
+        ],
+        total: 1,
+      });
       const marks = yield* s.call("transactions_with_receipts", { book, account: card });
       expect(marks).toEqual([{ transactionId: b.id, receiptIds: [r.id], applied: false }]);
       next = yield* s.call("unlink_receipt_payment", { book, receipt: r.id, transaction: a.id });
@@ -312,10 +324,10 @@ describe("applying a receipt", () => {
       expect(preview.remainder).toEqual({ amount: -6000, categoryId: general });
       expect(yield* budgetSpent(general)).toBe(-6000);
       expect(yield* budgetSpent(food)).toBe(-4000);
-      yield* s.call("update_receipt_line", {
+      yield* s.call("update_receipt", {
         book,
-        id: present(r.lines[0]).id,
-        budgetCategoryId: bills,
+        id: r.id,
+        lines: [{ id: present(r.lines[0]).id, budgetCategoryId: bills }],
       });
       expect((yield* s.call("get_receipt", { book, id: r.id })).status.applied).toBe(false);
       yield* s.call("apply_receipt_to_transaction", { book, id: r.id });

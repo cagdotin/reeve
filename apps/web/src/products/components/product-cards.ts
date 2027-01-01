@@ -1,5 +1,4 @@
-import type { ItemCategory, Product, ProductAlias, ProductSummary } from "@reeve/contract/catalog";
-import type { Unit } from "@reeve/contract/receipts";
+import type { ItemCategory, Product, ProductDetail } from "@reeve/contract/catalog";
 import { daysBetween, today } from "@reeve/contract/rules";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
@@ -24,18 +23,8 @@ import { perUnit } from "./price-text.ts";
 import { ProductPageDefinition, ProductPageMessage } from "./product-page.ts";
 import type { ProductPageState } from "./product-page.ts";
 
-const NEVER = {
-  firstBought: null,
-  lastBought: null,
-  intervalDays: null,
-  unmeasured: 0,
-  spent: 0,
-  purchases: 0,
-  quantity: 0,
-};
-
 export const ProductStats = ProductPageDefinition.fragment(
-  (h, summary: ProductSummary | undefined, unit: Unit) => {
+  (h, { summary, unit }: ProductDetail) => {
     const { book } = h.reads;
     const {
       firstBought: first,
@@ -43,7 +32,7 @@ export const ProductStats = ProductPageDefinition.fragment(
       lastBought: last,
       unmeasured,
       ...all
-    } = summary ?? NEVER;
+    } = summary;
 
     return StatStrip(h, "@2xl:grid-cols-4").children(
       StatTile(
@@ -85,20 +74,15 @@ export const ProductStats = ProductPageDefinition.fragment(
 );
 
 interface CardsOptions {
-  readonly product: Product & {
-    readonly aliases: readonly ProductAlias[];
-    readonly children: readonly Product[];
-  };
+  readonly product: ProductDetail;
   readonly everyone: readonly Product[];
   readonly categories: readonly ItemCategory[];
-  readonly stores: readonly StoreLike[];
   readonly best: StoreLike | null;
-  readonly summary: ProductSummary | undefined;
-  readonly unit: Unit;
   readonly model: ProductPageState;
 }
 
-const Stores = ProductPageDefinition.fragment((h, { best, model, stores, unit }: CardsOptions) => {
+const Stores = ProductPageDefinition.fragment((h, { best, model, product }: CardsOptions) => {
+  const { stores, unit } = product;
   const { book } = h.reads;
   const price = (amount: number) => priceText(amount, unit, (each) => money(book, each));
   const most = Math.max(1, ...stores.flatMap(({ average, latest }) => [latest, average]));
@@ -204,45 +188,43 @@ const NAMES = [
   { value: "kinds", label: "Kinds" },
 ];
 
-const Names = ProductPageDefinition.fragment(
-  (h, { everyone, model, product, stores, summary }: CardsOptions) => {
-    const tab = model.names ?? (product.children.length > 0 ? "kinds" : "aliases");
-    const under = withKinds(everyone, product.id);
-    const above = parentsOf(everyone, product.id);
-    return InsightCard(h, {
-      title: "Names",
-      aside: SegmentedToggle(h, {
-        key: "names",
-        label: "Show",
-        items: NAMES,
-        value: tab,
-        onPick: (value) =>
-          ProductPageMessage.PickedNames({ names: value === "kinds" ? "kinds" : "aliases" }),
-      }),
-      children: [
-        tab === "aliases"
-          ? Aliases(h, {
-              props: {
-                product: product.id,
-                aliases: product.aliases,
-                stores: stores.flatMap(({ payee, payeeId }) =>
-                  payeeId === null ? [] : [{ value: payeeId, label: payee ?? "" }],
-                ),
-              },
-            })
-          : Kinds(h, {
-              props: {
-                product: product.id,
-                kinds: summary?.kinds ?? [],
-                candidates: everyone.flatMap(({ archived, id, name }) =>
-                  archived || under.has(id) || above.has(id) ? [] : [{ value: id, label: name }],
-                ),
-              },
-            }),
-      ],
-    });
-  },
-);
+const Names = ProductPageDefinition.fragment((h, { everyone, model, product }: CardsOptions) => {
+  const tab = model.names ?? (product.kinds.length > 0 ? "kinds" : "aliases");
+  const under = withKinds(everyone, product.id);
+  const above = parentsOf(everyone, product.id);
+  return InsightCard(h, {
+    title: "Names",
+    aside: SegmentedToggle(h, {
+      key: "names",
+      label: "Show",
+      items: NAMES,
+      value: tab,
+      onPick: (value) =>
+        ProductPageMessage.PickedNames({ names: value === "kinds" ? "kinds" : "aliases" }),
+    }),
+    children: [
+      tab === "aliases"
+        ? Aliases(h, {
+            props: {
+              product: product.id,
+              aliases: product.aliases,
+              stores: product.stores.flatMap(({ payee, payeeId }) =>
+                payeeId === null ? [] : [{ value: payeeId, label: payee ?? "" }],
+              ),
+            },
+          })
+        : Kinds(h, {
+            props: {
+              product: product.id,
+              kinds: product.kinds,
+              candidates: everyone.flatMap(({ archived, id, name }) =>
+                archived || under.has(id) || above.has(id) ? [] : [{ value: id, label: name }],
+              ),
+            },
+          }),
+    ],
+  });
+});
 
 export const ProductCards = ProductPageDefinition.fragment((h, options: CardsOptions) =>
   InsightGrid(h, 3).children(Stores(h, options), Details(h, options), Names(h, options)),

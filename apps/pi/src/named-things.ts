@@ -5,13 +5,20 @@ import type { OperationInput } from "./policy.ts";
 
 export type Kind =
   | "account"
+  | "alias"
   | "bank account"
   | "bank connection"
   | "book"
   | "category"
   | "custom report"
   | "dashboard"
+  | "item category"
   | "payee"
+  | "product"
+  | "receipt"
+  | "receipt adjustment"
+  | "receipt line"
+  | "receipt photo"
   | "rule"
   | "saved report"
   | "schedule"
@@ -48,7 +55,31 @@ interface Reader {
   readonly input?: OperationInput;
 }
 
-const READERS: Readonly<Record<Exclude<Kind, "transaction">, Reader>> = {
+const EVERY_ROW = 1_000_000;
+
+const SINGLE_READERS = {
+  receipt: "get_receipt",
+  "receipt photo": "get_receipt_photo",
+  transaction: "get_transaction",
+} as const;
+
+export type Single = keyof typeof SINGLE_READERS;
+
+const PARTS = {
+  alias: { operation: "get_product", list: "aliases", input: { limit: 0 } },
+  "receipt adjustment": { operation: "get_receipt", list: "adjustments", input: {} },
+  "receipt line": { operation: "get_receipt", list: "lines", input: {} },
+} as const;
+
+export type Part = keyof typeof PARTS;
+
+type Listed = Exclude<Kind, Single | Part>;
+
+export const isSingle = (kind: Kind): kind is Single => kind in SINGLE_READERS;
+
+export const isPart = (kind: Kind): kind is Part => kind in PARTS;
+
+const READERS: Readonly<Record<Listed, Reader>> = {
   account: { operation: "list_accounts", input: { closed: true } },
   "bank account": { operation: "bank_status" },
   "bank connection": { operation: "bank_status" },
@@ -56,7 +87,9 @@ const READERS: Readonly<Record<Exclude<Kind, "transaction">, Reader>> = {
   category: { operation: "list_categories" },
   "custom report": { operation: "list_custom_reports" },
   dashboard: { operation: "list_dashboard_pages" },
+  "item category": { operation: "list_item_categories" },
   payee: { operation: "list_payees" },
+  product: { operation: "list_products", input: { archived: true, limit: EVERY_ROW } },
   rule: { operation: "list_rules" },
   "saved report": { operation: "list_saved_reports" },
   schedule: { operation: "list_schedules" },
@@ -81,30 +114,50 @@ const cannotName = (kind: Kind, id: string) =>
 export class NamedThings {
   readonly #read: Read;
   readonly #book: string | null;
+  readonly #whole: string | null;
   readonly #lists = new Map<string, Promise<readonly JsonObject[]>>();
+  readonly #wholes = new Map<string, Promise<JsonValue>>();
 
-  constructor(read: Read, book: string | null) {
+  constructor(read: Read, book: string | null, whole: string | null) {
     this.#read = read;
     this.#book = book;
+    this.#whole = whole;
   }
 
-  async #transaction(id: string): Promise<JsonObject> {
+  async #part(kind: Part, id: string): Promise<JsonObject> {
+    const { input, list, operation } = PARTS[kind];
+    const reading =
+      this.#wholes.get(operation) ??
+      this.#read(operation, { ...input, book: this.#book, id: this.#whole });
+    this.#wholes.set(operation, reading);
+    const whole = await reading.catch(() => null);
+    const parts = isObject(whole) ? whole[list] : null;
+    const found = Array.isArray(parts)
+      ? parts.filter((part) => isObject(part)).find((part) => part.id === id)
+      : undefined;
+    if (found === undefined) {
+      throw cannotName(kind, id);
+    }
+    return found;
+  }
+
+  async #single(kind: Single, id: string): Promise<JsonObject> {
     try {
-      const found = await this.#read("get_transaction", { book: this.#book, id });
+      const found = await this.#read(SINGLE_READERS[kind], { book: this.#book, id });
       if (isObject(found)) {
         return found;
       }
     } catch {
-      throw cannotName("transaction", id);
+      throw cannotName(kind, id);
     }
-    throw cannotName("transaction", id);
+    throw cannotName(kind, id);
   }
 
   async #objects(operation: string, input: OperationInput) {
     return objectsIn(await this.#read(operation, input));
   }
 
-  async #listed(kind: Exclude<Kind, "transaction">) {
+  async #listed(kind: Listed) {
     const { operation, input } = READERS[kind];
     const known = this.#lists.get(operation);
     if (known !== undefined) {
@@ -118,8 +171,11 @@ export class NamedThings {
   }
 
   async lookUp(kind: Kind, id: string): Promise<JsonObject> {
-    if (kind === "transaction") {
-      return await this.#transaction(id);
+    if (isSingle(kind)) {
+      return await this.#single(kind, id);
+    }
+    if (isPart(kind)) {
+      return await this.#part(kind, id);
     }
     const listed = await this.#listed(kind);
     const found = listed.find((each) => each.id === id);
@@ -129,11 +185,11 @@ export class NamedThings {
     return found;
   }
 
-  async all(kind: Exclude<Kind, "transaction">) {
+  async all(kind: Listed) {
     return await this.#listed(kind);
   }
 
-  async name(kind: Exclude<Kind, "transaction" | "rule">, id: string) {
+  async name(kind: Exclude<Listed, "rule">, id: string) {
     const name = titleOf(await this.lookUp(kind, id));
     if (name === undefined) {
       throw cannotName(kind, id);

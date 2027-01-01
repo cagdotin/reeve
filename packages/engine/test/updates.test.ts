@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "@effect/vitest";
 import { DatabaseSync } from "node:sqlite";
 import "./purchases-on.ts";
-import { inBook, present, scratch } from "./helpers.ts";
+import { inBook, scratch } from "./helpers.ts";
 
 const filledBook = Effect.gen(function* filledBook() {
   const s = yield* scratch;
@@ -69,7 +69,6 @@ const filledBook = Effect.gen(function* filledBook() {
       update_item_category: itemCategory,
       update_product: product,
       update_receipt: receipt.id,
-      update_receipt_adjustment: present(receipt.adjustments[0]).id,
     },
   };
 });

@@ -4,14 +4,13 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
-import { allOfBook, ofBook } from "#api/book-data";
+import { allOfBook, ofBook, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
-import { ListAliases, ListItemCategories, ProductActivity } from "#api/operations";
+import { DeleteProducts, ListItemCategories, ProductActivity } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { isLoaded } from "#shell/components/Page";
 import { deleteConsequences, deleteFacts } from "../deletion.ts";
 import { countOf, ProductRefsSchema } from "../request.ts";
-import { DeleteProducts } from "../services/DeleteProducts.ts";
 
 const DeleteProductsMessage = UiSchema.TaggedEnum({
   ClickedDelete: {},
@@ -29,7 +28,6 @@ export const DeleteProductsDialog = Html.component({
   events: DeleteProductsEvents,
   reads: { book: OpenBook },
   queries: {
-    aliases: { query: ListAliases, args: allOfBook },
     activity: { query: ProductActivity, args: allOfBook },
     categories: { query: ListItemCategories, args: ofBook },
   },
@@ -38,10 +36,9 @@ export const DeleteProductsDialog = Html.component({
   update: {
     ClickedDelete: ($) =>
       $.run(
-        DeleteProducts.make({
-          book: $.reads.book.id,
-          ids: $.props.products.map(({ id }) => id),
-        }).pipe(Command.map(whenDone(() => DeleteProductsMessage.SucceededDelete()))),
+        DeleteProducts.make(
+          writeTo($.reads.book, { ids: $.props.products.map(({ id }) => id) }),
+        ).pipe(Command.map(whenDone(() => DeleteProductsMessage.SucceededDelete()))),
       ),
     Closed: ($) => $.emit(DeleteProductsEvents.Closed()),
     SucceededDelete: ($) => $.emit(DeleteProductsEvents.Deleted()),
@@ -66,9 +63,6 @@ export const DeleteProductsDialog = Html.component({
               ]),
             ),
           ),
-          aliases: AsyncResult.getOrElse(h.queries.aliases, () => []).filter(({ productId }) =>
-            ids.includes(productId),
-          ).length,
           autoApply: h.reads.book.settings.autoApplyReceipts,
         }),
     });
@@ -78,7 +72,7 @@ export const DeleteProductsDialog = Html.component({
       open: true,
       class: "max-w-md",
       title: `Delete ${countOf(products)}?`,
-      description: `${products.length > 1 ? "Each is its own step to undo. " : ""}To keep the history but stop offering ${them}, archive ${them} instead.`,
+      description: `To keep the history but stop offering ${them}, archive ${them} instead.`,
       onClose: DeleteProductsMessage.Closed(),
       children: [
         h.ul

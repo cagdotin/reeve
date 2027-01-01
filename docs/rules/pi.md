@@ -64,7 +64,10 @@ Enforced by: `apps/pi/test/pi-steward.e2e.ts` ("comes back when it dies"), `apps
 
 - Add a new operation to the table with the change that adds it. Deletes, merges, banks, and what undo
   cannot take back are `ask`. `apply_rules` is too: a rule can delete, and it reaches every transaction.
-- `import_transactions` and `preview_import` are `machine` when they name a `path`.
+- `import_transactions`, `preview_import` and `attach_receipt_photo` are `machine` when they name a `path`.
+- An edit that deletes a part is `ask`: `removeLines` and `removeAdjustments` of `update_receipt`,
+  `removeAliases` of `update_product`. The test fails for a new field called `remove…` or `delete…` that
+  asks nobody.
 - `update_book` with `bankAutoSync` is `ask`: reeve would then fetch from the bank by itself.
 - A category an agent gives must not teach a rule. Creating, updating or importing transactions with one
   is refused, split lines too, and so is an import of a whole file: `categorize_transactions` teaches

@@ -5,13 +5,12 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Dialog } from "@reeve/ui/dialog";
 import { ChoiceSelect } from "@reeve/ui/select";
-import { ofBook } from "#api/book-data";
+import { ofBook, writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
-import { ListItemCategories } from "#api/operations";
+import { ListItemCategories, UpdateProducts } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { itemCategoryItems } from "#receipts/measures";
 import { countOf, ProductRefsSchema } from "../request.ts";
-import { ChangeProducts } from "../services/ChangeProducts.ts";
 
 const NONE = "none";
 
@@ -43,11 +42,12 @@ export const CategorizeProductsDialog = Html.component({
       return category === null
         ? $.model
         : $.run(
-            ChangeProducts.make({
-              book: $.reads.book.id,
-              ids: $.props.products.map(({ id }) => id),
-              change: { itemCategoryId: category === NONE ? null : category },
-            }).pipe(Command.map(whenDone(() => CategorizeMessage.SucceededSet()))),
+            UpdateProducts.make(
+              writeTo($.reads.book, {
+                ids: $.props.products.map(({ id }) => id),
+                itemCategoryId: category === NONE ? null : category,
+              }),
+            ).pipe(Command.map(whenDone(() => CategorizeMessage.SucceededSet()))),
           );
     },
     Closed: ($) => $.emit(CategorizeEvents.Closed()),
@@ -73,7 +73,7 @@ export const CategorizeProductsDialog = Html.component({
         }),
       ],
       footer: [
-        Button(h, { disabled: category === null, loading: h.isRunning(ChangeProducts) })
+        Button(h, { disabled: category === null, loading: h.isRunning(UpdateProducts) })
           .on("click", CategorizeMessage.ClickedSet())
           .children("Set"),
       ],

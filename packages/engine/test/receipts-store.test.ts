@@ -141,10 +141,6 @@ describe("a receipt whose printed store the bank names otherwise", () => {
       expect(yield* get(older.id)).toEqual(older);
       const next = yield* add({ payee: " rewe  markt GMBH ", total: 300 });
       expect(next).toMatchObject({ payeeId, printedStore: "rewe  markt GMBH" });
-      const [imported] = yield* call("import_receipts", {
-        content: JSON.stringify({ date: TODAY, payee: PRINTED, total: 400 }),
-      });
-      expect(present(imported).receipt).toMatchObject({ payeeId });
     }),
   );
 
@@ -205,10 +201,39 @@ describe("the printed store", () => {
       const byId = yield* add({ payee: null, payeeId: rewe.id });
       expect(byId).toMatchObject({ payee: "REWE", printedStore: null });
       for (const none of [{ payee: null }, { payeeId: null }]) {
-        yield* call("update_receipt", { id, payee: PRINTED, payeeId: rewe.id });
+        yield* call("update_receipt", { id, payeeId: rewe.id, printedStore: PRINTED });
         const cleared = yield* call("update_receipt", { id, ...none });
         expect(cleared).toMatchObject({ payeeId: null, printedStore: null });
       }
+    }),
+  );
+
+  it.effect("is corrected by itself, also to the payee's own name", () =>
+    Effect.gen(function* isCorrectedByItself() {
+      const { id } = yield* add();
+      const { payeeId } = yield* spend("REWE");
+      const own = yield* call("update_receipt", { id, printedStore: "REWE" });
+      expect(own).toMatchObject({ payeeId, printedStore: "REWE" });
+      const other = yield* call("update_receipt", { id, printedStore: " Spar " });
+      expect(other).toMatchObject({ payeeId, printedStore: "Spar" });
+      expect(yield* payees()).toEqual(["REWE"]);
+      expect(yield* add({ payee: "Spar", total: 300 })).toMatchObject({ payeeId });
+      const gone = yield* call("update_receipt", { id, printedStore: null });
+      expect(gone).toMatchObject({ payeeId, printedStore: null });
+    }),
+  );
+
+  it.effect("stands beside the payee's name on a new receipt, and never picks the payee", () =>
+    Effect.gen(function* standsBesideTheName() {
+      const center = yield* call("create_payee", { name: "REWE Center" });
+      yield* add({ payee: "REWE", payeeId: center.id, total: 700 });
+      const both = yield* add({ payee: "REWE", printedStore: PRINTED, total: 300 });
+      expect(both, "the payee of that name").toMatchObject({
+        payee: "REWE",
+        printedStore: PRINTED,
+      });
+      const alone = yield* add({ payee: null, printedStore: PRINTED, total: 200 });
+      expect(alone).toMatchObject({ payeeId: null, printedStore: PRINTED });
     }),
   );
 
@@ -377,6 +402,74 @@ describe("a receipt that took the payee of a look-alike", () => {
     }),
   );
 
+  it.effect("keeps the store it moved to when a whole header comes back with an edit", () =>
+    Effect.gen(function* keepsItsStore() {
+      const { id } = yield* add();
+      const { payeeId } = yield* spend("REWE");
+      const moved = yield* get(id);
+      expect(moved).toMatchObject({ payeeId, payee: "REWE", printedStore: PRINTED });
+      const { date, externalId, payee, printedStore, time, total } = moved;
+      const asRead = { id, date, externalId, payee, payeeId, printedStore, time, total };
+      const edited = { ...moved, notes: "weekly" };
+      expect(yield* call("update_receipt", { ...asRead, notes: "weekly" })).toEqual(edited);
+      const byName = { ...asRead, payeeId: null };
+      expect(yield* call("update_receipt", byName), "its name without its id").toEqual(edited);
+      expect(yield* payees()).toEqual(["REWE"]);
+    }),
+  );
+
+  it.effect("gets its store back by the printed name, whatever else the edit holds", () =>
+    Effect.gen(function* getsItBackInAnyEdit() {
+      const { id } = yield* add();
+      yield* spend("REWE");
+      const fixed = yield* call("update_receipt", { id, payee: PRINTED, notes: "x", total: 900 });
+      expect(fixed).toMatchObject({ payee: PRINTED, printedStore: PRINTED, notes: "x" });
+    }),
+  );
+
+  it.effect("loses its store only when nothing says which", () =>
+    Effect.gen(function* losesItsStore() {
+      const hofer = yield* call("create_payee", { name: "Hofer" });
+      const { id } = yield* add({ payee: "Hofer KG" });
+      const same = yield* call("update_receipt", {
+        id,
+        payee: "Hofer KG",
+        payeeId: null,
+        notes: "x",
+      });
+      expect(same).toMatchObject({ payee: "Hofer KG", printedStore: "Hofer KG", notes: "x" });
+      const spaced = yield* call("update_receipt", { id, payee: " hofer  KG" });
+      expect(spaced, "its own name written otherwise").toEqual(same);
+      const byId = yield* call("update_receipt", { id, payee: null, payeeId: hofer.id });
+      expect(byId).toMatchObject({ payee: "Hofer", printedStore: "Hofer KG" });
+      const cleared = yield* call("update_receipt", { id, payee: null, payeeId: null });
+      expect(cleared).toMatchObject({ payeeId: null, printedStore: null });
+    }),
+  );
+
+  it.effect("goes by the id when an edit gives a name too", () =>
+    Effect.gen(function* goesByTheId() {
+      const aldi = yield* call("create_payee", { name: "Aldi" });
+      const { id } = yield* add({ payee: null, payeeId: aldi.id });
+      const hofer = yield* call("create_payee", { name: "Hofer" });
+      expect(yield* call("update_receipt", { id, payee: "Aldi", payeeId: hofer.id })).toMatchObject(
+        { payee: "Hofer", printedStore: null },
+      );
+      expect(yield* payees()).toHaveLength(2);
+    }),
+  );
+
+  it.effect("keeps its printed name when a header without a store comes back", () =>
+    Effect.gen(function* keepsItsPrintedName() {
+      const { id, payeeId } = yield* add();
+      yield* call("delete_payees", { ids: [present(payeeId)] });
+      const storeless = yield* get(id);
+      expect(storeless).toMatchObject({ payeeId: null, printedStore: PRINTED });
+      const echoed = yield* call("update_receipt", { id, payee: null, payeeId: null, total: 900 });
+      expect(echoed).toMatchObject({ payeeId: null, printedStore: PRINTED, total: 900 });
+    }),
+  );
+
   it.effect("stays where a typed name put it when another similar payee pays", () =>
     Effect.gen(function* staysWhereItWasPut() {
       const { id } = yield* add();
@@ -493,15 +586,18 @@ describe("what was remembered under the stray payee", () => {
       const milk = yield* product("Milk");
       const bread = yield* product("Bread");
       const first = yield* remembered({}, milk);
-      yield* call("create_alias", { productId: bread, payeeId: first.payeeId, text: "BROT" });
+      yield* call("update_product", {
+        id: bread,
+        aliases: [{ payeeId: first.payeeId, text: "BROT" }],
+      });
       const tx = yield* spend("REWE", 200);
       yield* link(first.id, tx.id);
       expect(yield* payees()).toEqual(["REWE"]);
       const rewe = present(tx.payeeId);
       expect(yield* suggested(rewe, "BROT"), "also what its lines did not use").toEqual([bread]);
-      expect(yield* call("cheapest_stores", { id: milk })).toMatchObject([
-        { payeeId: rewe, payee: "REWE" },
-      ]);
+      expect(yield* call("get_product", { id: milk })).toMatchObject({
+        stores: [{ payeeId: rewe, payee: "REWE" }],
+      });
       const next = yield* add({ total: 210, lines: [{ text: "Milch 1l", lineTotal: 210 }] });
       expect(next).toMatchObject({ payeeId: rewe, lines: [{ productId: milk }] });
     }),
@@ -548,8 +644,11 @@ describe("what was remembered under the stray payee", () => {
   it.effect.each(ways)("gives way to the store's product of the same text, in %s", ([_, bring]) =>
     Effect.gen(function* givesWayByText() {
       const { rewe, stray, milk, oat } = yield* stores();
-      yield* call("create_alias", { productId: milk, payeeId: rewe, text: "MILCH" });
-      yield* call("create_alias", { productId: oat, payeeId: stray, text: "MILCH", code: "123" });
+      yield* call("update_product", { id: milk, aliases: [{ payeeId: rewe, text: "MILCH" }] });
+      yield* call("update_product", {
+        id: oat,
+        aliases: [{ payeeId: stray, text: "MILCH", code: "123" }],
+      });
       yield* bring(stray, rewe);
       expect(yield* lookedUp(rewe)).toEqual([milk, milk]);
     }),
@@ -559,8 +658,11 @@ describe("what was remembered under the stray payee", () => {
     Effect.gen(function* givesWayByCode() {
       const { rewe, stray, milk, oat } = yield* stores();
       const vollmilch = { text: "VOLLMILCH", code: "123" };
-      yield* call("create_alias", { productId: milk, payeeId: rewe, ...vollmilch });
-      yield* call("create_alias", { productId: oat, payeeId: stray, text: "MILCH", code: "123" });
+      yield* call("update_product", { id: milk, aliases: [{ payeeId: rewe, ...vollmilch }] });
+      yield* call("update_product", {
+        id: oat,
+        aliases: [{ payeeId: stray, text: "MILCH", code: "123" }],
+      });
       yield* bring(stray, rewe);
       expect(yield* lookedUp(rewe)).toEqual([null, milk]);
     }),
@@ -569,8 +671,14 @@ describe("what was remembered under the stray payee", () => {
   it.effect.each(ways)("rejects nothing the store accepted, in %s", ([_, bring]) =>
     Effect.gen(function* rejectsNothingAccepted() {
       const { rewe, stray, milk } = yield* stores();
-      yield* call("create_alias", { productId: milk, payeeId: rewe, text: "MILCH", code: "123" });
-      yield* call("reject_alias", { productId: milk, payeeId: stray, text: "MILCH" });
+      yield* call("update_product", {
+        id: milk,
+        aliases: [{ payeeId: rewe, text: "MILCH", code: "123" }],
+      });
+      yield* call("update_product", {
+        id: milk,
+        aliases: [{ payeeId: stray, text: "MILCH", rejected: true }],
+      });
       yield* bring(stray, rewe);
       expect(yield* lookedUp(rewe)).toEqual([milk, milk]);
     }),
@@ -579,8 +687,11 @@ describe("what was remembered under the stray payee", () => {
   it.effect.each(ways)("keeps a text and a code of it apart as they were, in %s", ([_, bring]) =>
     Effect.gen(function* keepsThemApart() {
       const { rewe, stray, milk, oat } = yield* stores();
-      yield* call("create_alias", { productId: milk, payeeId: stray, text: "MILCH" });
-      yield* call("create_alias", { productId: oat, payeeId: stray, text: "MILCH", code: "123" });
+      yield* call("update_product", { id: milk, aliases: [{ payeeId: stray, text: "MILCH" }] });
+      yield* call("update_product", {
+        id: oat,
+        aliases: [{ payeeId: stray, text: "MILCH", code: "123" }],
+      });
       const before = yield* lookedUp(stray);
       yield* bring(stray, rewe);
       expect(yield* lookedUp(rewe)).toEqual(before);

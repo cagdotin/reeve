@@ -2,10 +2,9 @@ import { allocate, isUnit, nearestInTree, pricePerBase } from "@reeve/contract/r
 import type { ProductMeasure, Unit } from "@reeve/contract/receipts";
 import { addDays, daysBetween, dayToInt, intToDay } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
-import { notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import { inList } from "../ledger/sql.ts";
-import { effectiveItemCategory, itemSubtree, loadContext, productSubtree } from "./context.ts";
+import { effectiveItemCategory, itemSubtree, loadContext } from "./context.ts";
 import type { Context, ProductRow } from "./context.ts";
 import type { PricePoint } from "./types.ts";
 import { defined } from "../defined.ts";
@@ -33,17 +32,14 @@ export const unitOf = (value: string | null): Unit | null =>
 const purchases = (
   book: Book,
   productIds: readonly string[] | null,
-  range: { readonly from?: string; readonly to?: string },
+  to?: string,
 ): PurchaseRow[] => {
   const where = [sql`l.product_id IS NOT NULL`];
   if (productIds !== null) {
     where.push(sql`l.product_id IN (${inList(productIds)})`);
   }
-  if (range.from !== undefined) {
-    where.push(sql`r.date >= ${dayToInt(range.from)}`);
-  }
-  if (range.to !== undefined) {
-    where.push(sql`r.date <= ${dayToInt(range.to)}`);
+  if (to !== undefined) {
+    where.push(sql`r.date <= ${dayToInt(to)}`);
   }
   return book.db.all<PurchaseRow>(
     sql`SELECT l.id AS line_id, r.id AS receipt_id, l.product_id, r.date, r.payee_id, p.name AS payee,
@@ -80,6 +76,7 @@ const point = (context: Context, product: ProductRow, row: PurchaseRow): PricePo
   lineId: row.line_id,
   receiptId: row.receipt_id,
   productId: row.product_id,
+  product: context.products.get(row.product_id)?.name ?? "",
   date: intToDay(row.date),
   payeeId: row.payee_id,
   payee: row.payee,
@@ -98,24 +95,21 @@ const point = (context: Context, product: ProductRow, row: PurchaseRow): PricePo
   ),
 });
 
-const productOf = (context: Context, id: string): ProductRow =>
-  context.products.get(id) ?? notFound("product", id);
+export const pricePoints = (
+  book: Book,
+  context: Context,
+  product: ProductRow,
+  ids: readonly string[],
+): PricePoint[] => purchases(book, ids).map((row) => point(context, product, row));
 
-export const priceHistory = (book: Book, input: BookInput<"product_price_history">) => {
-  const context = loadContext(book);
-  const product = productOf(context, input.id);
-  const ids =
-    input.includeChildren === true ? [...productSubtree(context, product.id)] : [product.id];
-  return {
-    unit: unitOf(product.unit) ?? "piece",
-    points: purchases(book, ids, input).map((row) => point(context, product, row)),
-  };
-};
-
-export const lastPurchases = (book: Book, context: Context) => {
+export const lastPurchases = (
+  book: Book,
+  context: Context,
+  productIds: readonly string[] | null,
+) => {
   const counts = new Map<string, number>();
   const last = new Map<string, PricePoint>();
-  for (const row of purchases(book, null, {})) {
+  for (const row of purchases(book, productIds)) {
     counts.set(row.product_id, (counts.get(row.product_id) ?? 0) + 1);
     const product = context.products.get(row.product_id);
     if (product !== undefined) {
@@ -130,13 +124,17 @@ const average = (values: readonly number[]) =>
 
 const round = (value: number, places = 4) => Math.round(value * 10 ** places) / 10 ** places;
 
-export const priceChanges = (book: Book, input: BookInput<"price_changes">) => {
+const MIN_CHANGE_PCT = 1;
+
+interface ChangeRange {
+  readonly from: string | undefined;
+  readonly to: string;
+  readonly compareTo: "average" | "previous";
+}
+
+export const priceChanges = (book: Book, { from, to, compareTo }: ChangeRange) => {
   const context = loadContext(book);
-  const minimum = input.minChangePct ?? 1;
-  const byProduct = Map.groupBy(
-    purchases(book, null, input.to === undefined ? {} : { to: input.to }),
-    (row) => row.product_id,
-  );
+  const byProduct = Map.groupBy(purchases(book, null, to), (row) => row.product_id);
 
   return [...byProduct]
     .flatMap(([productId, rows]) => {
@@ -148,20 +146,18 @@ export const priceChanges = (book: Book, input: BookInput<"price_changes">) => {
         .map((row) => point(context, product, row))
         .filter((each) => (each.pricePerBase ?? 0) > 0);
       const latest = points.at(-1);
-      if (latest === undefined || (input.from !== undefined && latest.date < input.from)) {
+      if (latest === undefined || (from !== undefined && latest.date < from)) {
         return [];
       }
       const earlier = points.slice(0, -1);
       let before: number | undefined;
-      if (input.compareTo === "average") {
+      if (compareTo === "average") {
         const windowStart =
-          input.from === undefined
-            ? undefined
-            : addDays(input.from, -(daysBetween(input.from, input.to ?? latest.date) + 1));
+          from === undefined ? undefined : addDays(from, -(daysBetween(from, to) + 1));
 
         const prior = earlier.filter(
           (each) =>
-            (input.from === undefined || each.date < input.from) &&
+            (from === undefined || each.date < from) &&
             (windowStart === undefined || each.date >= windowStart),
         );
         before =
@@ -173,7 +169,7 @@ export const priceChanges = (book: Book, input: BookInput<"price_changes">) => {
         return [];
       }
       const changePct = round(((defined(latest.pricePerBase) - before) / before) * 100, 2);
-      if (Math.abs(changePct) < minimum) {
+      if (Math.abs(changePct) < MIN_CHANGE_PCT) {
         return [];
       }
       return [
@@ -190,12 +186,8 @@ export const priceChanges = (book: Book, input: BookInput<"price_changes">) => {
     .toSorted((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct));
 };
 
-export const cheapestStores = (book: Book, id: string) => {
-  const context = loadContext(book);
-  const product = productOf(context, id);
-  const points = purchases(book, [...productSubtree(context, product.id)], {})
-    .map((row) => point(context, product, row))
-    .filter((each) => (each.pricePerBase ?? 0) > 0);
+export const cheapestStores = (history: readonly PricePoint[]) => {
+  const points = history.filter((each) => (each.pricePerBase ?? 0) > 0);
   return [...Map.groupBy(points, (each) => each.payeeId ?? "")]
     .map(([, group]) => {
       const latest = defined(group.at(-1));
