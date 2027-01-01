@@ -157,7 +157,7 @@ export class Books extends Context.Service<
 
         const backUp = ({ id, client }: Book): Effect.Effect<void> =>
           tryStorage(`Could not back up the book ${id}`, () => {
-            const warning = backUpDaily(client, backupsDir(home, id));
+            const warning = backUpDaily(client, home, id);
             if (warning === null) {
               backupProblems.delete(id);
             } else if (backupProblems.get(id) !== warning) {
@@ -196,7 +196,7 @@ export class Books extends Context.Service<
           const asides = [isThere ? null : createBookFile(file), setAsideWalOfReplacedBook(file)];
           const identity = fileIdentity(file);
           const { db, client } = openDatabase(file, () => {
-            backUpBeforeUpdate(file, backupsDir(home, id));
+            backUpBeforeUpdate(file, home, id);
           });
           if (identity !== null) {
             rememberWal(file, identity);

@@ -104,16 +104,17 @@ export const importHandlers = {
         (error) => new StorageError({ message: `Could not open ${created.id}`, cause: error }),
       );
 
-      yield* Effect.try({
+      const missingPhotos = yield* Effect.try({
         try: () => {
           restoreInto(book, backup.file, input.name);
-          restorePhotos(book, input.path);
+          return restorePhotos(book, input.path);
         },
         catch: storage("Could not restore the backup"),
       }).pipe(Effect.tapError(() => Effect.ignore(books.remove(book.id))));
       yield* books.changed(book.id);
       return {
         ...books.describe(book),
+        missingPhotos,
         unreadable: {
           rules: unreadableIds(ruleHandlers.list_rules(book, {})),
           schedules: unreadableIds(listSchedules(book, {})),

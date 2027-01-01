@@ -22,6 +22,10 @@ export const flushToDisk = (file: string) => {
   }
 };
 
+export const refuseWhatIsNoBook = (client: DatabaseSync) => {
+  Count.one(client.prepare("SELECT count(*) AS count FROM settings"));
+};
+
 const refuseUnreadableCopy = (file: string) => {
   const client = new DatabaseSync(file, { readOnly: true });
   try {
@@ -29,7 +33,7 @@ const refuseUnreadableCopy = (file: string) => {
     if (problem !== undefined) {
       throw new Error(`The copy of the book is damaged: ${problem}`);
     }
-    Count.one(client.prepare("SELECT count(*) AS count FROM settings"));
+    refuseWhatIsNoBook(client);
   } finally {
     client.close();
   }

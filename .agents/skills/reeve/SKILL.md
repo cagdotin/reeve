@@ -129,7 +129,7 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `import_transactions`, `reeve import run [<path>]`: Import transactions into an account from rows (preview_import's rows without their index, categoryName, status and match) or from a bank file with the same options.
 - `export_transactions`, `reeve export csv`: Export transactions as CSV text, as Actual's account export: Account, Date, Payee, Notes, Category_Group, Category, Amount, Split_Amount, Cleared, newest first, a split as its total and one line per part.
 - `export_book`, `reeve export book <path>`: Write a consistent copy of the whole book (its SQLite file) to a path on this computer, as a backup that restore_book reads.
-- `restore_book`, `reeve books restore <path>`: Restore a backup that export_book wrote as a new book, with the backup's name unless name is given, and the receipt photos in the folder <path>.receipts beside it if there is one.
+- `restore_book`, `reeve books restore <path>`: Restore a backup as a new book, with the backup's name unless name is given: one export_book wrote, with the receipt photos in the folder <path>.receipts beside it, or an automatic one check_book lists, with the photos in the folder receipts beside it.
 - `set_bank_credentials`, `reeve bank credentials`: Set up the Enable Banking application this computer uses.
 - `remove_bank_credentials`, `reeve bank forget-key`: Delete the Enable Banking key from the reeve home.
 - `list_banks`, `reeve bank banks`: The banks the provider reaches in a country (two letters, as AT).

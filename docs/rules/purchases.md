@@ -89,13 +89,15 @@ let it be edited. The freeze never unapplies one and deletes no schema or user d
 - A rule that recategorizes existing transactions leaves alone those an applied receipt split
   (`receiptAppliedTransactions`). Removing that protection is a behavior change, not cleanup.
 - Keep the migrations, receipt tables, undo triggers, photo storage, trash recovery and backup
-  sidecars. Undo and redo reverse compatibility changes. `export_book` and `restore_book` keep
-  receipt rows and photos.
+  sidecars. Undo and redo reverse compatibility changes. `export_book`,
+  the automatic backups and `restore_book` keep receipt rows and photos ([boundaries
+  rules](boundaries.md)). The backups copy a photo once, by name, so a new photo's name holds part of its
+  hash. Give changed bytes a new name.
 - The compatibility code maintains references only. It must not grow into matching, itemization or
   automatic application.
 
 Enforced by: `packages/engine/test/purchases-frozen.test.ts` (applied splits, recategorization,
-merges with undo and redo, backup and restore)
+merges with undo and redo, backup and restore), `packages/engine/test/backup-photos.test.ts`
 
 ## Frozen code still builds and its tests still run
 

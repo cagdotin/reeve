@@ -140,7 +140,7 @@ const BookInfoSchema = Schema.Struct({
   }),
   backupProblem: Schema.optionalKey(Schema.String).annotate({
     description:
-      "What is wrong with the book's automatic backups: the latest failed, the book is damaged so no older one is deleted, or the book holds far less than one of them.",
+      "What is wrong with the book's automatic backups: the latest failed, the book is damaged so no older one is deleted, the book holds far less than one of them, or receipt photos are in none of them.",
   }),
 });
 
@@ -174,7 +174,7 @@ const BookCheckSchema = Schema.Struct({
   }),
   backupProblem: Schema.NullOr(Schema.String).annotate({
     description:
-      "What is wrong with the automatic backups: the latest failed, the book is damaged so no older one is deleted, or the book holds far less than one of them. Null when nothing is.",
+      "What is wrong with the automatic backups: the latest failed, the book is damaged so no older one is deleted, the book holds far less than one of them, or receipt photos are in none of them. Null when nothing is.",
   }),
 });
 

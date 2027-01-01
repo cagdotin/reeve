@@ -2,9 +2,10 @@ import { Effect, Logger, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";
+import { isoOfMillis, nowMillis } from "../src/clock.ts";
 import { migrations } from "../src/db/migrations.gen.ts";
 import { rowReader } from "../src/db/rows.ts";
-import { damageTable, present, reopen, scratch } from "./helpers.ts";
+import { damageTable, present, reopen, scratch, sha256 } from "./helpers.ts";
 import type { Scratch } from "./helpers.ts";
 import { writeOlderBook } from "./older-book.ts";
 
@@ -38,6 +39,8 @@ const migrationsIn = (file: string) =>
   );
 
 const bookFile = (id: string) => s.path.join(s.home, "books", `${id}.sqlite`);
+
+const photoOf = (...folders: string[]) => s.path.join(s.home, ...folders, "r1", "1-photo.jpg");
 
 const again = Effect.suspend(() => reopen(s.home).pipe(Effect.provide(logs)));
 
@@ -93,6 +96,76 @@ describe("a book an older reeve wrote", () => {
       expect(migrationsIn(bookFile("old"))).toBe(APPLIED);
       yield* s.files.remove(s.path.join(s.home, "backups"));
       expect(yield* s.call("list_accounts", { book: "old" })).toHaveLength(1);
+    }),
+  );
+});
+
+describe("a book with receipt photos an older reeve wrote", () => {
+  const WITH_RECEIPTS =
+    migrations.findIndex(({ sql }) => sql.includes("CREATE TABLE `receipt_photos`")) + 1;
+
+  beforeEach(() =>
+    Effect.gen(function* olderBookWithAPhoto() {
+      const digest = yield* sha256(Buffer.from("photo"));
+      yield* s.files.makeDirectory(s.path.join(s.home, "books"));
+      writeOlderBook(
+        bookFile("old"),
+        WITH_RECEIPTS,
+        `INSERT INTO receipts (id, date, total, created_at) VALUES ('r1', 20260101, 100, 0);
+         INSERT INTO receipt_photos (id, receipt_id, position, file_name, mime_type, size, sha256, created_at)
+           VALUES ('p1', 'r1', 1, '1-photo.jpg', 'image/jpeg', 5, '${digest}', 0)`,
+      );
+      yield* s.files.makeDirectory(s.path.dirname(photoOf("receipts", "old")), { recursive: true });
+      yield* s.files.writeFileString(photoOf("receipts", "old"), "photo");
+    }),
+  );
+
+  const backUpTodayWithoutThePhoto = Effect.gen(function* backUpTodayWithoutThePhoto() {
+    const folder = s.path.join(s.home, "backups", "old");
+    yield* s.files.makeDirectory(folder, { recursive: true });
+    const taken = isoOfMillis(nowMillis()).replaceAll(":", "-");
+    const copy = s.path.join(folder, `${taken}-daily.sqlite`);
+    yield* s.files.copyFile(bookFile("old"), copy);
+    inSql(copy, (client) => {
+      client.exec("DELETE FROM receipt_photos");
+    });
+  });
+
+  const copyBeforeUpdate = Effect.gen(function* copyBeforeUpdate() {
+    const { backups } = yield* s.call("check_book", { id: "old" });
+    return present(backups.find(({ kind }) => kind === "before-update")).path;
+  });
+
+  it.effect("is copied with them before it is migrated, while Purchases is off", () =>
+    Effect.gen(function* isCopiedWithThem() {
+      yield* s.call("list_accounts", { book: "old" });
+      expect(migrationsIn(yield* copyBeforeUpdate)).toBe(WITH_RECEIPTS);
+      const restored = yield* s.call("restore_book", { path: yield* copyBeforeUpdate });
+      expect(restored.missingPhotos).toEqual([]);
+      expect(yield* s.files.readFileString(photoOf("receipts", restored.id))).toBe("photo");
+    }),
+  );
+
+  it.effect("is migrated also when a photo cannot be copied", () =>
+    Effect.gen(function* isMigratedAnyway() {
+      yield* backUpTodayWithoutThePhoto;
+      yield* s.files.chmod(photoOf("receipts", "old"), 0o000);
+      const [listed] = yield* s.call("list_books");
+      expect(listed?.backupProblem).toContain("could not be copied to the backups: 1 (");
+      expect(migrationsIn(bookFile("old"))).toBe(migrations.length);
+      expect(migrationsIn(yield* copyBeforeUpdate)).toBe(WITH_RECEIPTS);
+    }),
+  );
+
+  it.effect("is migrated also when the folder for the photos is in the way", () =>
+    Effect.gen(function* isMigratedWithoutThePool() {
+      const folder = s.path.join(s.home, "backups", "old");
+      yield* s.files.makeDirectory(folder, { recursive: true });
+      yield* s.files.writeFileString(s.path.join(folder, "receipts"), "in the way");
+      const [listed] = yield* s.call("list_books");
+      expect(listed?.problem).toBeUndefined();
+      expect(listed?.backupProblem).toContain("could not be copied to the backups");
+      expect(migrationsIn(bookFile("old"))).toBe(migrations.length);
     }),
   );
 });

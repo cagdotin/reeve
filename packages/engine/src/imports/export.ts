@@ -16,12 +16,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
+import { bringPhotosOfBackup, photosNamedBy } from "../backup-photos.ts";
 import { invalid, readSettings, writeSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import { flushToDisk, writeCheckedCopy } from "../db/copy.ts";
 import { atomically, openDatabase, quoteId } from "../db/open.ts";
 import { rowReader } from "../db/rows.ts";
-import { homeOfBook, receiptsDir } from "../home.ts";
+import { homeOfBook, PHOTO_TRASH, receiptsDir } from "../home.ts";
 import { missingReferences } from "../integrity.ts";
 import { restoreLegacyPhotos } from "../receipts/compatibility.ts";
 import * as t from "../db/schema.ts";
@@ -134,11 +135,14 @@ const REPLACED_PHOTOS = "replaced-receipts";
 const backupPhotosDir = (path: string) => `${nodePath.resolve(path)}.receipts`;
 
 const copyPhotos = (from: string, to: string) => {
-  cpSync(from, to, { recursive: true, filter: (source) => nodePath.basename(source) !== ".trash" });
+  cpSync(from, to, {
+    recursive: true,
+    filter: (source) => nodePath.basename(source) !== PHOTO_TRASH,
+  });
 };
 
 const hasPhotos = (folder: string) =>
-  existsSync(folder) && readdirSync(folder).some((name) => name !== ".trash");
+  existsSync(folder) && readdirSync(folder).some((name) => name !== PHOTO_TRASH);
 
 interface BackupFiles {
   readonly file: string;
@@ -252,11 +256,17 @@ export const exportBook = (book: Book, input: BookInput<"export_book">) => {
   return { path, bytes: statSync(path).size, photos: withPhotos ? target.photos : null };
 };
 
-export const restorePhotos = (book: Book, backupPath: string) => {
+export const restorePhotos = (book: Book, backupPath: string): string[] => {
+  const receipts = receiptsDir(homeOfBook(book.file), book.id);
   const photos = backupPhotosDir(backupPath);
   if (hasPhotos(photos)) {
-    copyPhotos(photos, receiptsDir(homeOfBook(book.file), book.id));
+    copyPhotos(photos, receipts);
   }
+  return bringPhotosOfBackup(
+    photosNamedBy(book.client),
+    nodePath.resolve(backupPath),
+    receipts,
+  ).map(({ id }) => id);
 };
 
 const refuseInterruptedExport = (file: string) => {

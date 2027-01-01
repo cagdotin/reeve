@@ -31,6 +31,10 @@ export const hasBook = (home: string, id: string) => isBookId(id) && existsSync(
 
 export const receiptsDir = (home: string, id: string) => nodePath.join(home, "receipts", id);
 
+export const PHOTO_TRASH = ".trash";
+
+export const photoTrashDir = (receipts: string) => nodePath.join(receipts, PHOTO_TRASH);
+
 export const backupsDir = (home: string, id: string) => nodePath.join(home, "backups", id);
 
 export const backedUpIds = (home: string): string[] =>

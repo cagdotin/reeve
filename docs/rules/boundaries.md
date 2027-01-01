@@ -92,7 +92,27 @@ SQLite file, as in Actual.
   each of the latest 7 days kept, and a `before-update` copy before a migration, 5 kept. A copy
   equal to the latest is not kept twice. Rotation removes only files with reeve's own names, and only
   after the new copy passed its check. A copy dated after now, from a clock that ran ahead, does not
-  count and is not removed. The copies hold no receipt photos.
+  count and is not removed.
+- The copies of a book share one folder of receipt photos, `<home>/backups/<id>/receipts/<receipt>/<file>`
+  (`engine/src/backup-photos.ts`). A photo's file never changes under its name, so it is copied once, by
+  name and not by content, through a `.partial` file, flushed and renamed. Each backup copies the photos
+  its copy's rows name and the folder lacks, also when the copy equals the latest and while Purchases is
+  off. A row's file may still lie in the trash, and is copied from there. A photo in the trash that no
+  row names is not copied: a restored book has no undo steps to bring it back.
+- A photo leaves that folder when no `*.sqlite` file beside it names it, whoever named that file, under the
+  caution of the rotation: after the new copy passed its check, never while the book is damaged, and not
+  while one of those files cannot be read or is no book. A photo that cannot be removed stays, silently.
+- Photos never cost the book its copy, nor stop a migration. The copy gets its name first, then the
+  photos follow. What could not be copied, and a photo whose file is gone and that no backup holds, is told
+  as `backupProblem`, the gone one only while the book still names it. While a warning stands, each open
+  and each hour tries the photos of every copy again, so a
+  backup killed between the copy and its photos is finished too.
+- `restore_book` brings photos from `<path>.receipts`, and those still missing from the folder `receipts`
+  beside the backup. Move an automatic copy together with that folder. A photo it finds in neither, or
+  cannot copy from the shared folder, does not stop the restore: its id is in `missingPhotos`.
+  Older reeves could give a deleted photo's name to another photo, so a photo from the shared folder
+  whose SHA-256 is not the row's counts as missing too.
+  Enforced by: `packages/engine/test/backup-photos.test.ts`, `packages/engine/test/backups.test.ts`
 - Rotation also keeps the newest copy with the most balanced transactions, and the one with the most
   accounts, as long as the book has fewer, so a copy from before a loss stays until the book has
   regrown. `backupProblem` tells it when the book has under half.

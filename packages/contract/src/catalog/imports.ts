@@ -329,7 +329,7 @@ export const imports = {
   },
   restore_book: {
     description:
-      "Restore a backup that export_book wrote as a new book, with the backup's name unless name is given, and the receipt photos in the folder <path>.receipts beside it if there is one.",
+      "Restore a backup as a new book, with the backup's name unless name is given: one export_book wrote, with the receipt photos in the folder <path>.receipts beside it, or an automatic one check_book lists, with the photos in the folder receipts beside it.",
     readonly: false,
     input: Schema.Struct({
       path: Schema.String.annotate({
@@ -342,6 +342,10 @@ export const imports = {
     }),
     success: Schema.Struct({
       ...Book.fields,
+      missingPhotos: Schema.Array(Id).annotate({
+        description:
+          "Receipt photos the backup names whose file it does not hold or that could not be copied. Their receipts are restored without the picture.",
+      }),
       unreadable: Schema.Struct({ rules: Schema.Array(Id), schedules: Schema.Array(Id) }).annotate({
         description:
           "Rules and schedules the backup holds in a form reeve cannot read. They are kept; list_rules and list_schedules say why.",

@@ -15,10 +15,12 @@ import {
 } from "node:fs";
 import nodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { keepPhotos, removeUnnamedPhotos } from "./backup-photos.ts";
 import { newId } from "./book.ts";
 import { isoOfMillis, nowMillis } from "./clock.ts";
 import { writeCheckedCopy } from "./db/copy.ts";
 import { rowReader } from "./db/rows.ts";
+import { backupsDir, receiptsDir } from "./home.ts";
 import { problemsOf } from "./integrity.ts";
 
 type BackupKind = BookBackup["kind"];
@@ -189,44 +191,59 @@ const removeInterrupted = (folder: string) => {
   }
 };
 
-const backUp = (client: DatabaseSync, folder: string, kind: BackupKind): string | null => {
+const UNFINISHED =
+  "The latest backup was interrupted before its receipt photos were copied. Opening the book copies them";
+
+const warningOf = (...problems: readonly (string | null)[]): string | null => {
+  const told = problems.filter((problem) => problem !== null);
+  return told.length === 0 ? null : told.join(". ");
+};
+
+const backUp = (client: DatabaseSync, home: string, id: string, kind: BackupKind) => {
+  const folder = backupsDir(home, id);
   mkdirSync(folder, { recursive: true });
   removeInterrupted(folder);
   const copy = nodePath.join(folder, `${newId()}.partial`);
   try {
     writeCheckedCopy(client, copy);
     keepUnlessUnchanged(copy, folder, kind);
+    noteWarning(folder, UNFINISHED);
+    const photos = keepPhotos({ client, backups: folder, receipts: receiptsDir(home, id) });
     const damage = damageOf(client);
     if (damage === null) {
       rotate(client, folder, kind);
+      removeUnnamedPhotos(folder);
     }
-    return noteWarning(folder, damage ?? shrinkageOf(client, folder));
+    return noteWarning(folder, warningOf(damage ?? shrinkageOf(client, folder), photos));
   } finally {
     rmSync(copy, { force: true });
   }
 };
 
-const isDue = (folder: string) => {
+export const backUpDaily = (client: DatabaseSync, home: string, id: string): string | null => {
+  const folder = backupsDir(home, id);
   const [newest] = takenUntilNow(folder, "daily");
-  return newest === undefined || localDay(statSync(newest.path).mtimeMs) !== localDay(nowMillis());
-};
-
-export const backUpDaily = (client: DatabaseSync, folder: string): string | null => {
-  if (isDue(folder)) {
-    return backUp(client, folder, "daily");
+  if (newest === undefined || localDay(statSync(newest.path).mtimeMs) !== localDay(nowMillis())) {
+    return backUp(client, home, id, "daily");
   }
   return existsSync(warningFile(folder))
-    ? noteWarning(folder, damageOf(client) ?? shrinkageOf(client, folder))
+    ? noteWarning(
+        folder,
+        warningOf(
+          damageOf(client) ?? shrinkageOf(client, folder),
+          keepPhotos({ client, backups: folder, receipts: receiptsDir(home, id) }),
+        ),
+      )
     : null;
 };
 
-export const backUpBeforeUpdate = (file: string, folder: string) => {
+export const backUpBeforeUpdate = (file: string, home: string, id: string) => {
   const reader = new DatabaseSync(file, { readOnly: true });
   try {
-    backUp(reader, folder, "before-update");
+    backUp(reader, home, id, "before-update");
   } catch (error) {
     throw new Error(
-      `reeve has to update this book and could not copy it to ${folder} first (${error instanceof Error ? error.message : String(error)}). Nothing in the book was changed. Make room for a copy there, then open it again`,
+      `reeve has to update this book and could not copy it to ${backupsDir(home, id)} first (${error instanceof Error ? error.message : String(error)}). Nothing in the book was changed. Make room for a copy there, then open it again`,
       { cause: error },
     );
   } finally {
