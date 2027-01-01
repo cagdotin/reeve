@@ -38,7 +38,7 @@ API, MCP tools, a `reeve` CLI and an agent skill.
 reeve isn't packaged yet, so run it from a checkout:
 
 ```sh
-mise run setup      # Node 26, pnpm 12, gitleaks, the dependencies and the test browser
+mise run setup      # Node 26, pnpm 12, gitleaks and the dependencies
 pnpm dev            # the desktop app (Electron + Vite)
 pnpm dev:web        # or: API + Vite, in your browser
 ```

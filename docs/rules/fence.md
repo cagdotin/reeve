@@ -27,12 +27,15 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
 - `lefthook.yml` pre-commit: `scripts/precommit.ts` checks out the Git index into a directory of its
   own under `~/.cache/reeve/precommit` and runs `pnpm check:affected` there, so unstaged files
   cannot fix or break the result. The directory is kept with its `node_modules`, and is installed
-  again when a manifest or the lockfile changes. Deleting it is always safe.
+  again when a manifest or the lockfile changes, without what another branch left in a package's
+  `node_modules`. Deleting it is always safe.
 - `pnpm check:affected` (`scripts/check-affected.ts`): format, then lint, types and tests of the changed packages and of every package that uses them. `scripts/affected.ts` reads
   that from the manifests and from relative paths into another package. A file it does not know, a
   manifest, a tsconfig or a lint rule checks everything.
 - `pnpm check:push`, the pre-push hook, checks everything. It adds the property suite when the
   engine, the contract or the suite differs from `origin/master`.
+- `pnpm check:affected` and `pnpm check:push` do not repeat a step that passed on the same inputs
+  ([below](#what-is-not-run-twice)).
 - One heavy command runs at a time on the machine, across worktrees; the rest wait and say what holds
   the slot. Waiting is not hanging: let it wait, with a long timeout or in the background, and do not
   start a second copy. The slot is a lock in `~/.cache/reeve/slots` (`scripts/slot.ts`), so a command
@@ -49,6 +52,44 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
   `LEFTHOOK=0`, `core.hooksPath`, writes under `.git/hooks`, ...). Claude Code
   (`.claude/settings.json`) and Cursor (`.cursor/hooks.json`) call it through
   `scripts/hooks/block-git-no-verify.mjs`.
+
+## What is not run twice
+
+Format, lint, types, `check:rules` and `check:landmines` keep a record of each pass, never of a
+failure, in `~/.cache/reeve/checks` (`scripts/check-passes.ts`). Every worktree and pre-commit
+folder on the machine shares it. A step with a record prints `same` instead of `ok`, and the last
+line names every step that was not run. `REEVE_CHECK_FORCE=1` runs them all, as in
+`REEVE_CHECK_FORCE=1 pnpm check:push`; a step that then fails loses its record. CI neither reads nor
+writes records.
+
+A record counts only for the same (`scripts/check-inputs.ts`):
+
+- step and arguments: a full pass does not stand in for a narrower one;
+- content of every file git does not ignore, tracked or not, with its executable bit;
+- content of the installed packages that an import can reach, so the `effect-tsgo` patch and a
+  `node_modules` that differs from the lockfile count. The first check after an install reads them
+  all, about 12 s of CPU. Later ones read a package again only when a file's size, times or inode changed;
+- Node, operating system, time zone and locale, and the environment variables that are passed on.
+  A remembered step gets only the variables listed in `check-inputs.ts`, so no other can matter;
+- for `check:rules`, the migrations in `HEAD`, in the merge base with `origin/master` and in the index.
+
+A pass is not kept when any of these, or a file's times, changed while the step ran. Two
+exceptions compare content only: the files `check:rules` generates, and `effect-tsgo`'s own package, whose
+permissions it sets at every start. No record is
+read or kept, and the output says why, when something a step could read is outside that list: an
+ignored file such as `dist/`, a link out of the checkout, a file hidden by this machine's own git
+excludes, or a configuration file or `node_modules` in a parent folder. A record lasts a week.
+Deleting the folder is always safe.
+
+These always run, because their result depends on more than that:
+
+- `pnpm test`: tests read today's date, and many draw random cases with `it.prop`;
+- `pnpm test:fence`: some of its tests draw random cases too;
+- the property suite, the browser tests and `check:desktop`;
+- `lockfile:check`: it reads pnpm's store and the user's pnpm settings.
+
+Before giving another step a record (`remember` in `scripts/check-affected.ts`), show that it reads
+nothing else: no clock, random seed, network, git state or file outside the checkout.
 
 ## The standard
 
