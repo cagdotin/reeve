@@ -205,7 +205,54 @@ const bringUpToDate = (client: DatabaseSync, copyBeforeMigrating?: () => void) =
   });
 };
 
-const connect = (file: string | URL) => new DatabaseSync(file, { timeout: 10_000 });
+const LOCK_WAIT_MS = 10_000;
+
+const connect = (file: string | URL) => new DatabaseSync(file, { timeout: LOCK_WAIT_MS });
+
+const SQLITE_BUSY = 5;
+
+const SQLITE_BUSY_RECOVERY = 261;
+
+const SQLITE_BUSY_SNAPSHOT = 517;
+
+const SQLITE_BUSY_TIMEOUT = 773;
+
+export const isBusy = Schema.is(
+  Schema.Struct({
+    errcode: Schema.Literals([
+      SQLITE_BUSY,
+      SQLITE_BUSY_RECOVERY,
+      SQLITE_BUSY_SNAPSHOT,
+      SQLITE_BUSY_TIMEOUT,
+    ]),
+  }),
+);
+
+const waitAtMost = (client: DatabaseSync, millis: number) => {
+  client.exec(`PRAGMA busy_timeout = ${Math.max(0, millis)}`);
+};
+
+const waitForExclusiveLock = (client: DatabaseSync) => {
+  client.exec("BEGIN EXCLUSIVE; ROLLBACK;");
+};
+
+const switchToWal = (client: DatabaseSync) => {
+  const deadline = nowMillis() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      client.exec("PRAGMA journal_mode = WAL");
+      waitAtMost(client, LOCK_WAIT_MS);
+      return;
+    } catch (error) {
+      if (!isBusy(error) || nowMillis() >= deadline) {
+        throw error;
+      }
+    }
+    waitAtMost(client, deadline - nowMillis());
+    waitForExclusiveLock(client);
+    waitAtMost(client, deadline - nowMillis());
+  }
+};
 
 const existing = (file: string): URL => {
   const url = pathToFileURL(file);
@@ -229,9 +276,8 @@ export const openDatabase = (file: string, copyBeforeMigrating?: () => void): Da
   const client = connect(file);
   try {
     refuseNewerBook(client);
-    client.exec(
-      "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;",
-    );
+    switchToWal(client);
+    client.exec("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;");
     bringUpToDate(client, copyBeforeMigrating);
   } catch (error) {
     client.close();

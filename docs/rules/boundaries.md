@@ -120,6 +120,10 @@ SQLite file, as in Actual.
 - Creating, opening and deleting a book file happen inside `whileLocked`, an exclusive lock between
   processes on `<id>.sqlite-opened.lock`. Look at a `-wal` only inside it: another process may
   already have made the one that is there. A lock not free within 10 s fails and says so.
+- SQLite does not wait for a lock when a connection that already reads asks to write, because two that
+  both wait would never end. The switch to WAL does that, so `openDatabase` waits for the lock itself
+  (`switchToWal`), 10 s at most, and tries again. Start any other write with `BEGIN IMMEDIATE`, which
+  waits.
 - To bring a backup back, use `restore_book`, which makes a new book. Never copy or move a file over
   `books/<id>.sqlite`: a move is caught as above, but a copy into the same file (`cp`) cannot be
   told from the book's own writes and corrupts it.
