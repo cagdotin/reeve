@@ -2,13 +2,13 @@
 
 ## Confirmed intent
 
-Personal itemized purchases are wanted later. reeve focuses on finance now, so purchases, receipts, products, and item categories are frozen and hidden rather than developed further.
+The owner wants itemized personal purchases later. reeve focuses on finance now, so purchases, receipts, products, and item categories are frozen and hidden, and nobody develops them further.
 
-The freeze is not a decision to discard existing purchase data. Existing books, ledger splits, and receipt attachments need to remain compatible. The retained implementation is a reference, not the approved design of a future product.
+The freeze does not discard existing purchase data. Existing books, ledger splits, and receipt attachments must keep working. The retained implementation is a reference, not the approved design of a future product.
 
-On 2027-01-01 the owner decided that all of Purchases returns, built in, after an audit and redesign (epic REE-230). Receipts come from the web app, or from an agent through MCP or the CLI, with the photo uploaded beside them. reeve gets no AI model of its own. Reading a photo on the computer itself is a later task (REE-231). [Purchases rules](../rules/purchases.md) hold the decision. The source-controlled `FEATURES.purchases = false` capability belongs to the freeze implementation. It is not a user preference or a commitment to a future extension system.
+On 2027-01-01 the owner decided that all of Purchases returns, built in, after an audit and redesign (epic REE-230). Receipts come from the web app, or from an agent through MCP or the CLI, with the photo uploaded beside them. reeve gets no AI model of its own. Reading a photo on the computer itself is a later task (REE-231). [Purchases rules](../rules/purchases.md) hold the decision. The source-controlled `FEATURES.purchases = false` capability belongs to the freeze implementation. It is not a user preference, and it does not commit reeve to a future extension system.
 
-[Purchases implementation reference](purchases-reference.md) records what existed at the pre-freeze baseline. Its entities, operations, screens, defaults, and arithmetic describe current choices, not confirmed future requirements.
+[Purchases implementation reference](purchases-reference.md) records what existed just before the freeze. Its entities, operations, screens, defaults, and arithmetic describe current choices, not confirmed future requirements.
 
 ## Candidate jobs to validate
 
@@ -21,7 +21,7 @@ These jobs come from the retained implementation. They are candidates for future
 - Find what an item cost before and compare comparable prices at stores.
 - Find unfinished itemization work without making routine budgeting harder.
 
-Inventory, equipment tracking, shopping lists, OCR, and model integration are not confirmed scope. Historical documents mention some of these as possible extensions, not delivered capabilities or promises.
+Inventory, equipment tracking, shopping lists, OCR, and model integration are not confirmed as part of it. Historical documents mention some of these as possible extensions, not as things that were built or promised.
 
 ## Criteria for returning to the work
 
@@ -29,7 +29,7 @@ These are proposed review criteria, not a delivery date or an instruction to re-
 
 - The person using reeve chooses which purchase jobs matter and supplies representative, non-private acceptance examples.
 - Finance work has room for the chosen scope and its maintenance cost.
-- A small end-to-end workflow demonstrates value before the old operation list or screens become a backlog.
+- A small workflow proves useful from start to end before the old operation list or screens become a backlog.
 - The chosen design explains its ledger boundary, ownership of existing data and files, undo behavior, and backup and restore behavior.
 - A scratch-book compatibility check proves that the design preserves old books and already-applied ledger splits.
 - Enabled behavior has tests, while the default-disabled build still hides entry points and rejects unavailable operations consistently.

@@ -8,6 +8,7 @@ import { PaneDock } from "#pane/components/PaneDock";
 import { SavePreference } from "#preferences/services/SavePreference";
 import { AppRoute } from "#routes";
 import { Theme } from "#theme/components/Theme";
+import { bodyClass, foldOf, layoutOf } from "../layout.ts";
 import { destinationOf } from "../nav.ts";
 import { ArrivalSchema, pathOf, scrollPlace } from "../place.ts";
 import { SlotOutlet } from "../services/FrameSlots.ts";
@@ -31,23 +32,25 @@ export const Frame = Html.component({
     initialPaneWidth: Schema.NullOr(Schema.String),
     initialWindowWidth: Schema.Finite,
   }),
-  model: Schema.Struct({ folded: Schema.Boolean }),
+  model: Schema.Struct({ folded: Schema.Boolean, docsFolded: Schema.Boolean }),
   message: FrameMessage,
   reads: { screen: Screen, theme: Theme },
   slots: ["page"],
 }).make({
-  init: ($) => ({ folded: $.props.initialFolded }),
+  init: ($) => ({ folded: $.props.initialFolded, docsFolded: false }),
   update: ($) =>
-    $.evolve({ folded: (folded) => !folded }).run(
-      SavePreference.make({ name: "sidebarCollapsed", value: $.model.folded ? "0" : "1" }),
-    ),
+    layoutOf(pathOf($.props.route)).docs
+      ? $.evolve({ docsFolded: (folded) => !folded })
+      : $.evolve({ folded: (folded) => !folded }).run(
+          SavePreference.make({ name: "sidebarCollapsed", value: $.model.folded ? "0" : "1" }),
+        ),
   view: (h, model) => {
     const { arrival, route } = h.props;
     const { phone } = h.reads.screen;
     const quiet = h.reads.theme.shell === "quiet" && !phone;
     const destination = destinationOf(pathOf(route));
-    const layered = destination?.sidebar === true;
-    const collapsed = model.folded && !layered;
+    const { bare, layered } = layoutOf(pathOf(route));
+    const { collapsed, folds } = foldOf(pathOf(route), { ...model, quiet });
     const onEmit = { ToggledSidebar: () => FrameMessage.ToggledSidebar() };
     const phoneHeader = [
       Lead(h, { props: { route } }),
@@ -94,7 +97,7 @@ export const Frame = Html.component({
         ),
     );
 
-    const bar = phone ? null : TopBar(h, { props: { route, collapsed, layered }, onEmit });
+    const bar = phone ? null : TopBar(h, { props: { route, collapsed, folds }, onEmit });
     const dock = PaneDock(h, {
       props: {
         initialHostWidth: h.props.initialWindowWidth,
@@ -110,15 +113,15 @@ export const Frame = Html.component({
       .children(
         quiet ? null : bar,
         h.div
-          .class("flex min-h-0 flex-1 max-md:flex-col")
+          .class(bodyClass(bare && !quiet))
           .children(
-            phone ? null : Sidebar(h, { props: { route, collapsed, layered }, onEmit }),
+            phone || bare ? null : Sidebar(h, { props: { route, collapsed, layered }, onEmit }),
             quiet ? h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(bar, dock) : dock,
             phone ? PageBar(h, { props: { route } }) : null,
           ),
         phone || quiet ? null : FootBar(h, { props: { place: "bar", layered }, onEmit }),
         DesktopSteps(h, {}),
-        AppKeys(h, { props: { folds: !phone && !layered }, onEmit }),
+        AppKeys(h, { props: { folds: !phone && folds }, onEmit }),
       );
   },
 });

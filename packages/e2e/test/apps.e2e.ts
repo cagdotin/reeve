@@ -469,7 +469,7 @@ test("settings keeps a book's settings on one page, and the theme on its own", a
   await expectVisible(page.getByRole("searchbox", { name: "Filter Settings" }));
   await page.keyboard.press("d");
   await page.waitForURL(`${app.url}/docs`);
-  await page.getByRole("button", { name: "Go back" }).click();
+  await page.goBack();
   await page.waitForURL(`${app.url}/settings/general`);
 });
 

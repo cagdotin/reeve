@@ -6,7 +6,7 @@ import { LabeledField, TextField } from "@reeve/ui/field";
 import { FileInput } from "@reeve/ui/input";
 import { whenDone } from "#api/operation";
 import { RemoveBankCredentials, SetBankCredentials } from "#api/operations";
-import { Group, Row } from "#settings/components/layout";
+import { Row } from "#settings/components/layout";
 import { FileSchema, ReadKeyFile } from "../services/ReadKeyFile.ts";
 
 const CONTROL_PANEL = "https://enablebanking.com/cp/applications";
@@ -101,59 +101,57 @@ export const KeySetup = KeySetupDefinition.make({
   },
   view: (h, model) => {
     if (!model.editing) {
-      return Group(h, "Enable Banking", [savedKey(h)]);
+      return savedKey(h);
     }
-    return Group(h, "Enable Banking", [
-      h.form
-        .class("flex max-w-xl flex-col gap-4 py-4")
-        .attr("data-secret", "")
-        .on("submit", KeySetupMessage.Submitted())
-        .children(
-          h.p
-            .class("text-sm text-muted-foreground")
-            .children(
-              "reeve reads your banks through an application you register yourself, free, at ",
-              h.a
-                .class("underline")
-                .attrs({ href: CONTROL_PANEL, target: "_blank", rel: "noreferrer" })
-                .children("Enable Banking"),
-              ". Register it for production, link your own accounts to it there, and give reeve the key it downloads. The key stays in this computer's reeve folder and never leaves it.",
-            ),
-          TextField(h, "Application ID", {
-            required: true,
-            value: model.applicationId,
-            onUpdate: (applicationId) => KeySetupMessage.UpdatedApplication({ applicationId }),
-          }),
-          LabeledField(h, "Private key (.pem file)", (id) =>
-            FileInput(h, {
-              id,
-              accept: ".pem",
-              required: true,
-              onChoose: (files) => KeySetupMessage.ChoseKeyFile({ files }),
-            }),
+    return h.form
+      .class("flex max-w-xl flex-col gap-4 py-4")
+      .attr("data-secret", "")
+      .on("submit", KeySetupMessage.Submitted())
+      .children(
+        h.p
+          .class("text-sm text-muted-foreground")
+          .children(
+            "reeve reads your banks through an application you register yourself, free, at ",
+            h.a
+              .class("underline")
+              .attrs({ href: CONTROL_PANEL, target: "_blank", rel: "noreferrer" })
+              .children("Enable Banking"),
+            ". Register it for production, link your own accounts to it there, and give reeve the key it downloads. The key stays in this computer's reeve folder and never leaves it.",
           ),
-          TextField(h, "Redirect address", {
+        TextField(h, "Application ID", {
+          required: true,
+          value: model.applicationId,
+          onUpdate: (applicationId) => KeySetupMessage.UpdatedApplication({ applicationId }),
+        }),
+        LabeledField(h, "Private key (.pem file)", (id) =>
+          FileInput(h, {
+            id,
+            accept: ".pem",
             required: true,
-            value: model.redirectUrl,
-            onUpdate: (redirectUrl) => KeySetupMessage.UpdatedRedirect({ redirectUrl }),
+            onChoose: (files) => KeySetupMessage.ChoseKeyFile({ files }),
           }),
-          h.p
-            .class("text-xs text-muted-foreground")
-            .children(
-              "Register this same address for the application. It only has to start with https: nothing needs to answer there.",
-            ),
-          h.div.class("flex gap-2").children(
-            Button(h, {
-              type: "submit",
-              disabled: model.key === null || h.isRunning(SetBankCredentials),
-            }).children("Save"),
-            h.props.applicationId === null
-              ? null
-              : Button(h, { variant: "ghost" })
-                  .on("click", KeySetupMessage.ClickedCancel())
-                  .children("Cancel"),
-          ),
         ),
-    ]);
+        TextField(h, "Redirect address", {
+          required: true,
+          value: model.redirectUrl,
+          onUpdate: (redirectUrl) => KeySetupMessage.UpdatedRedirect({ redirectUrl }),
+        }),
+        h.p
+          .class("text-xs text-muted-foreground")
+          .children(
+            "Register this same address for the application. It only has to start with https: nothing needs to answer there.",
+          ),
+        h.div.class("flex gap-2").children(
+          Button(h, {
+            type: "submit",
+            disabled: model.key === null || h.isRunning(SetBankCredentials),
+          }).children("Save"),
+          h.props.applicationId === null
+            ? null
+            : Button(h, { variant: "ghost" })
+                .on("click", KeySetupMessage.ClickedCancel())
+                .children("Cancel"),
+        ),
+      );
   },
 });

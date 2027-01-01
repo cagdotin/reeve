@@ -2,6 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { FEATURES } from "@reeve/contract/features";
 import { Option } from "effect";
 import { AppRoute } from "#routes";
+import { docTabs } from "#docs/doc-tabs";
+import { foldOf, layoutOf } from "./layout.ts";
 import { DESTINATIONS, destinationOf, leadOf } from "./nav.ts";
 import { pathOf } from "./place.ts";
 import {
@@ -85,6 +87,54 @@ describe("the one registry of pages", () => {
     for (const path of ["/budget", "/docs/rules/shell", "/nowhere"]) {
       assert.strictEqual(leadOf(path).kind, "none", path);
     }
+  });
+});
+
+const openTab = (path: string) => docTabs(path)?.find(({ active }) => active)?.label;
+
+describe("the docs in the frame", () => {
+  it("fill the window on their front page, and bring their list under it", () => {
+    assert.deepStrictEqual(layoutOf("/docs"), { bare: true, docs: true, layered: false });
+    assert.deepStrictEqual(layoutOf("/docs/nowhere"), { bare: true, docs: true, layered: false });
+    assert.deepStrictEqual(layoutOf("/docs/rules/shell"), {
+      bare: false,
+      docs: true,
+      layered: true,
+    });
+    assert.deepStrictEqual(layoutOf("/settings/general"), {
+      bare: false,
+      docs: false,
+      layered: true,
+    });
+    assert.deepStrictEqual(layoutOf("/budget"), { bare: false, docs: false, layered: false });
+  });
+
+  it("fold on their own, apart from the app's sidebar", () => {
+    const folding = { folded: true, docsFolded: false, quiet: false };
+    const document = "/docs/rules/shell";
+    assert.deepStrictEqual(foldOf(document, folding), { folds: true, collapsed: false });
+    assert.deepStrictEqual(foldOf("/budget", folding), { folds: true, collapsed: true });
+    const docsFolded = { folded: false, docsFolded: true, quiet: false };
+    assert.deepStrictEqual(foldOf(document, docsFolded), { folds: true, collapsed: true });
+    assert.deepStrictEqual(foldOf("/budget", docsFolded), { folds: true, collapsed: false });
+    assert.deepStrictEqual(foldOf("/docs", docsFolded), { folds: false, collapsed: true });
+    assert.deepStrictEqual(foldOf("/settings/general", folding), {
+      folds: false,
+      collapsed: false,
+    });
+  });
+
+  it("keep their list open where the bar has no toggle to bring it back", () => {
+    const quiet = { folded: true, docsFolded: true, quiet: true };
+    assert.deepStrictEqual(foldOf("/docs/rules/shell", quiet), { folds: false, collapsed: false });
+  });
+
+  it("have tabs on every document, with the rules and plans under Technical", () => {
+    assert.isUndefined(docTabs("/docs"));
+    assert.isUndefined(docTabs("/budget"));
+    assert.strictEqual(openTab("/docs/guides/budget"), "Guides");
+    assert.strictEqual(openTab("/docs/rules/shell"), "Technical");
+    assert.strictEqual(openTab("/docs/specs/purchases-needs"), "Technical");
   });
 });
 

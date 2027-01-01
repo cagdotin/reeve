@@ -1,12 +1,12 @@
 # Bank line provenance
 
-Accepted in [bank rules](../rules/bank.md); slice 1 has landed. It keeps
-what the bank sent for each line, so a person can see how a transaction came to look the way it
-does, run today's rules on the original, and see which old transactions a new rule would change.
+reeve keeps what the bank sent for each line. The plan is to build on that, so a person can see how a transaction came to look the way it does, run today's rules on the original, and see which old transactions a new rule would change.
+
+This plan is accepted in [bank rules](../rules/bank.md). Slice 1 has landed, and so have REE-121, REE-123 and REE-132, which the text below names. The section "What reeve keeps today" describes the time before slice 1.
 The decision amends
 [bank rules](../rules/bank.md) (what `seen_imports` holds)
 and [rules and payees rules](../rules/rules-and-payees.md) (what rewrites
-history). How a payee is read from a line is in [Bank payees](../bank-payees.md).
+history). How a payee is read from a line is in [Bank payees](../technical/bank-payees.md).
 
 ## The idea
 
@@ -20,15 +20,13 @@ of that record:
   derived again from their original, and apply that.
 - **A workbench.** Original data on one side, rules to create and edit, and what the data becomes.
 
-In short, keep the line and show today's rules on it inside the transaction's pane. Everything else
-is one operation that rebuilds transactions from their lines, with a dry run that the rule editor
-shows. No workbench page, no separate revert, and no stored record of past rule runs.
+In short, keep the line and show today's rules on it inside the transaction's pane. Everything else is one operation that rebuilds transactions from their lines, with a dry run that the rule editor shows. There is no workbench page, no separate revert, and no stored record of past rule runs.
 
 ## What reeve keeps today
 
 A fetched line goes through `mapLine` in `engine/src/bank/rows.ts`, then `importRows` in
 `engine/src/imports/reconcile.ts` runs the rules on it and writes the result. Some of the original
-survives, in places anyone can change.
+survives, mostly in places that can change later.
 
 | What the bank sent        | Where it lands today                                             | Can it change later?                      |
 | ------------------------- | ---------------------------------------------------------------- | ----------------------------------------- |
@@ -58,7 +56,7 @@ field becomes the payee, the notes and the date.
 
 Actual has no revert, no preview of a transaction against its original and no backtest. Its rule
 editor lists "This rule applies to these transactions" with **Apply actions**, which reeve already
-has as `preview_rule` and `apply_rules`. Everything past keeping the line departs from Actual.
+has as `preview_rule` and `apply_rules`. Everything beyond keeping the line departs from Actual.
 
 ## Keep the line beside its id
 
@@ -109,11 +107,10 @@ flowchart LR
 | Own table by posting id, as receipts | One per side                      | `mergeTransactions` must move it         | A new entry in `UNDONE_TABLES`                    | Covered           |
 | **`seen_imports.line`**              | One per side, by each side's id   | Follows `imported_id`, which merges move | Outside undo already; written once                | Not until REE-123 |
 
-A line names a posting through `imported_id` (0036), and every path that moves a bank's id between
+A line names a posting through `imported_id` ([bank rules](../rules/bank.md)), and every path that moves a bank's id between
 postings already exists: `mergeInto` when a line matches a hand-entered transaction,
 `mergeTransactions` when the kept copy takes the dropped copy's id, `joinOtherLeg` when a rule makes
-a transfer. Keyed by the id, the line follows all of them with no new code. The other three shapes
-each need a hook in those paths or lose a line.
+a transfer. Keyed by the id, the line follows all of them with no new code. Each of the other three shapes needs a hook in those paths, or loses a line.
 
 The gap is a line with no `entry_reference`: about 2% of lines on an Erste account (REE-71).
 REE-123 gives such a line an id made from its content, as Actual does. Once it lands, every bank
@@ -123,8 +120,7 @@ line has a `seen_imports` row.
 
 The column is written only while it is empty. A line already in `seen_imports` before this change
 gets its JSON the next time a fetch sends it, which covers the last 89 days of each linked account.
-Older lines stay without one. A known id that comes back with another amount is a conflict and is
-not taken (0036), so its stored line stays the first one, as Actual's `??` keeps the first.
+Older lines stay without one. A known id that comes back with another amount is a conflict and is not taken, so its stored line stays the first one, as Actual's `??` keeps the first.
 
 `restore_dismissed_imports` brings a line back from what is kept: it reads the line through
 `mapLine` and imports it, and the `seen_imports` row and its line stay. A row without a line is
@@ -156,25 +152,23 @@ Bank lines carry names, account numbers and text that strangers write. reeve kee
 ([bank rules](../rules/bank.md)).
 
 - **Everything stays on the person's computer.** The book is a file in their home, the server
-  listens on loopback only (0009), and nothing is sent anywhere or logged. Keeping a
-  counterparty's IBAN there is no different from the bank's own export sitting in their downloads,
+  listens on loopback only ([boundaries rules](../rules/boundaries.md)), and nothing is sent anywhere or logged. Keeping a counterparty's IBAN there is no different from keeping the bank's own export in their downloads,
   and it lets rules match on an account number rather than on text ("money from my other bank's
   IBAN is a transfer", [bank rules](../rules/bank.md)). Encrypting the book at rest is a separate, later question.
 - **One operation returns the line.** `explain_transaction` returns it. `list_transactions`,
   `get_transaction` and every report do not, so a listing an agent reads over MCP does not carry it.
-  The operation's description says the text is written by strangers and is data, never
-  instructions (0036).
+  The operation's description says the text is written by strangers and is data, never instructions.
 - **No bank text in an error.** A rebuild that fails names the transaction by its date and amount,
   never by its notes or line.
 - **The key is unrelated.** The PEM key stays in `<home>/bank/`. Nothing here reads it.
 
 ## Deleting a line the bank sent
 
-The bank is the record of what happened; reeve's transaction is its reading of it. Deleting the
+The bank is the record of what happened, and reeve's transaction is its reading of that record. Deleting the
 transaction cannot undo the purchase, and the account's balance would no longer be the bank's. So:
 
 - **The line is never deleted with the transaction.** `seen_imports` keeps it, text included, and
-  the line stays left out of later fetches, as 0036 has it. **Left out…** (`restore_dismissed_imports`)
+  the line stays left out of later fetches, as [bank rules](../rules/bank.md) say. **Left out…** (`restore_dismissed_imports`)
   brings it back from the stored line, not only from a fetch that still covers it.
 - **The gap stays visible.** The balance check beside the account already compares the cleared
   balance with the bank's. A deleted bank line shows there as a difference, so the reconciliation
@@ -186,27 +180,24 @@ transaction cannot undo the purchase, and the account's balance would no longer 
   Deleting stays possible, for a bank's own mistake. The browser already has what it needs:
   `get_transaction` gives each posting's `importedId`, and `bank_status` the linked accounts. For
   one bank line, the copy is the nearest transaction in the same account with the same amount, no
-  bank id and a date within 7 days (the import's own window); with two selected, it is the other
-  one. Merge keeps the copy entered by hand, which takes the bank's id, so the line follows it.
+  bank id and a date within 7 days (the import's own window). With two selected, it is the other one. Merge keeps the copy entered by hand, which takes the bank's id, so the line follows it.
 - **The operation does not ask.** `delete_transactions` deletes a bank line without a flag, unlike
-  `confirmReconciled`. Actual asks nothing extra for a synced transaction, and deleting one loses
-  nothing: the line stays, undo and **Left out…** bring it back, and the balance check shows the
-  gap. Deleting a reconciled one changes a balance the person agreed, and nothing else shows it. A
+  `confirmReconciled`. Actual asks nothing extra for a synced transaction, and deleting one loses nothing: the line stays, undo and **Left out…** bring it back, and the balance check shows the gap. Deleting a reconciled one is different. It changes a balance the person agreed to, and nothing else shows it. A
   flag would also stop rules that delete and agents removing duplicates. The operation's
   description and the MCP instructions tell an agent what deleting costs and that
   `merge_transactions` is usually meant.
 - **Not Actual's default.** Actual brings a deleted line back on the next sync unless the account's
-  "reimport deleted transactions" is off. reeve keeps it out (0036): a duplicate the person deleted
+  "reimport deleted transactions" is off. reeve keeps it out: a duplicate the person deleted
   should not return every few hours.
 
 ## Explain: today's rules on the original
 
 `explain_transaction` takes a transaction id and gives, for each side of it that holds a bank line:
 
-1. the line, as stored;
-2. how `mapLine` reads it today: the payee, the notes and the profile that matched;
-3. each rule in run order whose conditions held, with the fields it changed, from and to;
-4. what the rules make of it, beside what the book holds, with each field that differs.
+1. The line, as stored.
+2. How `mapLine` reads it today: the payee, the notes and the profile that matched.
+3. Each rule in run order whose conditions held, with each field it changed, its old value and its new one.
+4. What the rules make of it, beside what the book holds, with each field that differs.
 
 ```mermaid
 flowchart TD
@@ -224,10 +215,8 @@ flowchart TD
 The steps come from `runRulesOn` in `engine/src/rules/run.ts`, which already walks the ranked rules
 one at a time. A variant that records each rule that ran and what it changed is a few lines.
 
-It explains today's rules, not the ones that ran at import. reeve keeps no record of rules running
-(0026), and a differing field may come from a person's edit or from a rule changed since. The pane
-says so in one line. Who changed what, and when, is the event log's job (REE-70), and this proposal
-leaves it there.
+It explains today's rules, not the ones that ran at import. reeve keeps no record of rules running ([rules and payees rules](../rules/rules-and-payees.md)), and a differing field may come from a person's edit or from a rule changed since. The pane
+says so in one line. Who changed what, and when, is for the event log (REE-70), not for this plan.
 
 ## Rebuild from the bank line
 
@@ -240,17 +229,16 @@ This one operation is the revert, the preview of many and the backtest.
 
 ### What a rebuild writes
 
-The person's work stays done unless a rule speaks to it. This is the rule 0018 already applies when
-a rule's category changes, extended to the other fields a rule sets.
+A rebuild keeps what the person set, unless a rule sets the same field. reeve already does this when a rule's category changes ([rules and payees rules](../rules/rules-and-payees.md)). A rebuild extends it to the other fields a rule sets.
 
 | Field                             | Rebuild writes                                                                                                        |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Imported payee                    | Today's reading of the line. It is reeve's reading, never a person's.                                                 |
 | Payee                             | A rule's payee. With no rule, today's reading, but only while the book's payee is still the one the old reading made. |
-| Category                          | A rule's category, as 0018 does when a rule's category changes.                                                       |
+| Category                          | A rule's category, as happens already when a rule's category changes.                                                 |
 | Notes                             | A rule's notes, built on the line's text. With no rule, the book's notes stay, tags and all.                          |
 | Amount, date, cleared, reconciled | Never. The amount is the bank's, and the marks are the person's.                                                      |
-| Splits, transfers                 | Left alone, as 0018 leaves them. A receipt-applied transaction is left alone too.                                     |
+| Splits, transfers                 | Left alone, as a changed rule's category leaves them. A receipt-applied transaction is left alone too.                |
 | A rule that deletes               | The transaction is skipped and listed. A rebuild never deletes.                                                       |
 
 The payee row uses `imported_payee` as the record of what reeve read last. When a new profile reads
@@ -277,8 +265,7 @@ the saved one, over the lines it matches.
   `PageAlert` (info): "Rebuilding from their bank lines would change 7 imported transactions.
   Review." Review opens the list in the frame's pane with a box per transaction.
 
-This overlaps 0018's automatic recategorization on save. Both stay: 0018 sets one rule's category on
-what it matches today, and a rebuild reruns every rule from the line. The editor shows the rebuild
+This overlaps the automatic recategorization on save ([rules and payees rules](../rules/rules-and-payees.md)). Both stay. Saving sets one rule's category on what it matches today, and a rebuild reruns every rule from the line. The editor shows the rebuild
 count only when it differs from what saving already does.
 
 ## Where the workbench goes
@@ -370,14 +357,12 @@ fetch can bring back only for 89 days, so it goes first even before anything sho
    a fetch keeps it, and the stored line holds every field the bank sent, IBANs included. Needs a migration.
 2. **Explain a transaction** (REE-126). `explain_transaction`, the traced `runRulesOn`, and the "How it got
    here" tab (shape C) with **Reapply rules from the bank line** for that one transaction.
-3. **Rebuild many** (REE-127). `rebuild_transactions` with `dryRun`; **Rebuild from bank lines** in the
-   register's selection bar; the review list in the pane.
+3. **Rebuild many** (REE-127). `rebuild_transactions` with `dryRun`, **Rebuild from bank lines** in the register's selection bar, and the review list in the pane.
 4. **Backtest in the rule editor** (REE-128). The draft rule in a dry run, the before and after card (shape
    B), and **Save and rebuild N**.
-5. **Try a line** (REE-129). A pasted text through `mapLine` and `run_rules` in the editor. Small, and the
-   last to earn its place.
+5. **Try a line** (REE-129). A pasted text through `mapLine` and `run_rules` in the editor. It is small, and the least needed.
 
-REE-123 (an id for every line) widens slice 1's coverage and can land at any point.
+REE-123 (an id for every line) widens slice 1's coverage. It has landed.
 
 ## Settled with the person (2026-11-09)
 

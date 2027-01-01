@@ -145,23 +145,21 @@ const priorityField = (h: Html.H<Message>, entry: Entry) => {
     ? Disclosure(h, {
         key: `more:${key}`,
         label: "More options",
-        children: [
-          h.div.class("pt-3").children(
-            fieldsAt(h, key).count(
-              "Priority",
-              target.priority,
-              (priority) =>
-                TargetEditorMessage.ChangedTarget({
-                  entry: { key, target: { ...target, priority } },
-                }),
-              {
-                min: 0,
-                description:
-                  "When there isn't enough money for every target, lower numbers get money first. 0 comes first.",
-              },
-            ),
+        children: h.div.class("pt-3").children(
+          fieldsAt(h, key).count(
+            "Priority",
+            target.priority,
+            (priority) =>
+              TargetEditorMessage.ChangedTarget({
+                entry: { key, target: { ...target, priority } },
+              }),
+            {
+              min: 0,
+              description:
+                "When there isn't enough money for every target, lower numbers get money first. 0 comes first.",
+            },
           ),
-        ],
+        ),
       })
     : null;
 };
@@ -239,11 +237,9 @@ const unreadable = (h: Html.H<Message>, lines: CategoryTargets["unreadable"]) =>
         Disclosure(h, {
           key: "unreadable",
           label: "Show the lines",
-          children: [
-            h.ul
-              .class("grid gap-1 pt-2 font-mono text-xs")
-              .children(lines.map(({ line }) => h.li.key(line).children(line))),
-          ],
+          children: h.ul
+            .class("grid gap-1 pt-2 font-mono text-xs")
+            .children(lines.map(({ line }) => h.li.key(line).children(line))),
         }),
       ),
     );
@@ -252,20 +248,18 @@ const savedLines = (h: Html.H<Message>, lines: readonly string[]) =>
   Disclosure(h, {
     key: "lines",
     label: "Advanced: how this is stored",
-    children: [
-      h.div
-        .class("grid gap-1.5 pt-2")
-        .children(
-          h.p
-            .class("text-xs text-muted-foreground")
-            .children(
-              "Targets are kept as lines in the category's notes, the way Actual writes them. They change only through this dialog.",
-            ),
-          h.pre
-            .class("rounded-lg bg-muted/60 p-2.5 font-mono text-xs break-all whitespace-pre-wrap")
-            .children(lines.join("\n")),
-        ),
-    ],
+    children: h.div
+      .class("grid gap-1.5 pt-2")
+      .children(
+        h.p
+          .class("text-xs text-muted-foreground")
+          .children(
+            "Targets are kept as lines in the category's notes, the way Actual writes them. They change only through this dialog.",
+          ),
+        h.pre
+          .class("rounded-lg bg-muted/60 p-2.5 font-mono text-xs break-all whitespace-pre-wrap")
+          .children(lines.join("\n")),
+      ),
   });
 
 const previewText = TargetEditorDefinition.fragment((h, ready: boolean) => {

@@ -3,7 +3,7 @@ import { expectEventually, test } from "../src/fixtures.ts";
 
 test("a link to a heading scrolls there, within a document and on arrival", async ({ app }) => {
   const { page } = app;
-  await page.goto(`${app.url}/docs/testing`);
+  await page.goto(`${app.url}/docs/technical/testing`);
   const bugs = page.getByRole("heading", { name: "Known bugs caught" });
 
   const isNearTop = async () => {
@@ -15,6 +15,6 @@ test("a link to a heading scrolls there, within a document and on arrival", asyn
   await page.getByRole("link", { name: "the known-bug table" }).click();
   await expectEventually(isNearTop, true);
   await page.goto("about:blank");
-  await page.goto(`${app.url}/docs/testing#known-bugs-caught`);
+  await page.goto(`${app.url}/docs/technical/testing#known-bugs-caught`);
   await expectEventually(isNearTop, true);
 });

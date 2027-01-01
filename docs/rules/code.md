@@ -4,27 +4,28 @@ How code is written here, whatever the package.
 
 ## The code is the documentation
 
-Code carries no prose comments. Agents copy comments, and a comment that explains a workaround spreads
-the workaround. Say it in a name, a named type or schema, a smaller function, a structure that makes
-the invalid case impossible, a test, a commit message, or a file in `docs/`.
+Write no prose comments in code. Say it in a name, a named type or schema, a smaller function, a structure that
+makes the invalid case impossible, a test, a commit message, or a file in `docs/`. Agents copy comments, and a
+comment that explains a workaround spreads the workaround.
 
-- Two kinds survive. A tool directive, with its reason inline after `--`:
-  `// oxlint-disable-next-line <rule> -- <reason>`, `// @effect-diagnostics-next-line <rule>:off -- <reason>`,
-  `// @ts-expect-error -- <reason>`. And a one-line `SAFETY:` comment above a type assertion, naming
-  the invariant that makes the assertion safe.
+- Two kinds of comment are allowed:
+  - A tool directive, with its reason inline after `--`:
+    `// oxlint-disable-next-line <rule> -- <reason>`, `// @effect-diagnostics-next-line <rule>:off -- <reason>`,
+    `// @ts-expect-error -- <reason>`.
+  - A one-line `SAFETY:` comment above a type assertion, naming the invariant that makes the assertion safe.
 - Plain JS files may keep JSDoc blocks made only of type tags (`@param {string} command`), because
   that is their type syntax.
 - In a test, the assertion message documents the step.
-- `oxlint --fix` deletes prose comments. Move anything a comment knows into a name, a test, the commit
-  or `docs/` before running it.
+- `oxlint --fix` deletes prose comments. Before running it, move anything a comment knows into a name, a test,
+  the commit or `docs/`.
 
 Enforced by: `no-comments/no-comments`, `no-comments/directive-reason`,
 `anti-slop/require-safety-comment-for-type-assertion` (`oxlint.config.ts`), `pnpm lint`
 
 ## Node runs the TypeScript sources
 
-There is no build step outside the bundles, so imports name their `.ts` extension and syntax stays
-erasable: no enums, namespaces or parameter properties.
+Imports name their `.ts` extension and syntax stays erasable: no enums, namespaces or parameter properties. Node
+runs the sources directly, and there is no build step outside the bundles.
 
 Enforced by: `tsconfig.json` (`erasableSyntaxOnly`, `allowImportingTsExtensions`), `pnpm typecheck`
 

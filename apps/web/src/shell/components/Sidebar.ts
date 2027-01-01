@@ -101,22 +101,39 @@ export const Sidebar = Html.component({
         })
       : null;
     const here = destinationOf(pathOf(route));
+    const docs = here?.id === "docs";
     const active = PAGES.findIndex(({ id }) => id === here?.id);
     if (layered) {
       return h.aside
         .key("layer")
-        .class("flex w-(--sidebar-width) shrink-0 flex-col overflow-hidden")
+        .class(
+          cn(
+            "flex shrink-0 flex-col overflow-hidden transition-[width] duration-200 ease-fey",
+            collapsed ? "w-2" : "w-(--sidebar-width)",
+          ),
+        )
         .attrs({ "aria-label": "Sidebar", "data-slot": "sidebar" })
         .children(
           h.div
-            .class("px-(--sidebar-inset) pt-0.5 pb-2")
+            .class(
+              cn(
+                "flex min-h-0 w-(--sidebar-width) flex-1 flex-col transition-[visibility] duration-200",
+                collapsed && "invisible",
+              ),
+            )
             .children(
-              Button(h, { variant: "ghost", class: "w-full justify-start" })
-                .on("click", SidebarMessage.ClickedBack())
-                .children(Icon(h, ChevronLeft), "Back to app"),
+              docs
+                ? null
+                : h.div
+                    .class("px-(--sidebar-inset) pt-0.5 pb-2")
+                    .children(
+                      Button(h, { variant: "ghost", class: "w-full justify-start" })
+                        .on("click", SidebarMessage.ClickedBack())
+                        .children(Icon(h, ChevronLeft), "Back to app"),
+                    ),
+              SlotOutlet(h, "layer").class(cn("flex min-h-0 flex-1 flex-col", docs && "pt-0.5")),
+              foot,
             ),
-          SlotOutlet(h, "layer").class("flex min-h-0 flex-1 flex-col"),
-          foot,
         );
     }
 

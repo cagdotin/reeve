@@ -1,14 +1,31 @@
 # reeve docs
 
-[The rules index](rules/README.md) (`RULES.md` at the repo root) says which file to read for what
-you are about to do. Beside the rules:
+Pick a path. Each one starts wide and goes deeper only where you follow it.
 
-- [architecture.md](architecture.md): which process and package does what.
-- [testing.md](testing.md): what the tests cover, and how to add a property test.
-- [bank-sync.md](bank-sync.md) and [bank-payees.md](bank-payees.md): bank sync and payee derivation
-  in depth.
-- [specs/](specs/purchases-freeze.md): Purchases' freeze, its history and its future needs, and the
-  [bank line provenance](specs/bank-line-provenance.md) plan (`explain_transaction` and
-  `rebuild_transactions`, REE-126 and REE-127).
+::::Paths
 
-Each doc says what holds now. When the code changes, the doc changes in the same commit.
+:::Path{track="guides"}
+
+## [Guides](guides/README.md)
+
+For using reeve. Set up your book, bring in your money, and learn what each page does.
+
+- [Set up reeve](guides/set-up.md)
+- [Connect a bank](guides/connect-a-bank.md)
+- [Budget your month](guides/budget.md)
+
+:::
+
+:::Path{track="technical"}
+
+## [Technical](technical/README.md)
+
+For understanding reeve, or changing it. Start with the whole system on one page.
+
+- [How reeve works](technical/README.md)
+- [Every cent has two sides](technical/ledger.md)
+- [Change reeve](technical/contributing.md)
+
+:::
+
+::::

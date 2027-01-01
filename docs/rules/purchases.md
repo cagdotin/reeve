@@ -6,14 +6,14 @@ financial transactions are not part of it and stay fully supported.
 
 ## Purchases is off, on every surface
 
-`FEATURES.purchases` in `packages/contract/src/features.ts` is `false`. It is a source constant,
-shared by the engine and the browser, with no environment override, book flag or setting that
-turns it on. A stored `autoApplyReceipts` setting cannot enable it.
+No surface offers Purchases, because `FEATURES.purchases` in `packages/contract/src/features.ts` is
+`false`. It is a source constant that the engine and the browser share. No environment override, book
+flag or setting turns it on. A stored `autoApplyReceipts` setting cannot enable it.
 
 - The complete `catalog` keeps the receipt definitions for types and tests. Every public surface
   and generator reads `availableCatalog()`, which drops every receipt operation and the
-  `update_book.autoApplyReceipts` input: HTTP and OpenAPI, MCP, the CLI, the skill, the browser's
-  route table and `connect()`.
+  `update_book.autoApplyReceipts` input. Those surfaces are HTTP and OpenAPI, MCP, the CLI, the skill,
+  the browser's route table and `connect()`.
 - The runner rejects a frozen operation before it opens a book, so a stale agent cannot reach it
   through embedded execution or stdio MCP.
 - The web app offers no purchase entry point (navigation, shortcuts, palette, report library,
@@ -27,21 +27,21 @@ Enforced by: `packages/engine/test/purchases-frozen.test.ts`,
 
 ## Purchases is coming back, whole
 
-The owner decided on 2027-01-01 to enable all of it, built in, once it is audited and redesigned
-(epic REE-230). The flag stays off until that work is done.
+Keep the flag off until Purchases is audited and redesigned (epic REE-230). On 2027-01-01 the owner
+decided to enable all of it, built in, once that work is done.
 
 - A receipt is made in the web app, or by an agent through MCP or the CLI, and its photo is
   uploaded to it. reeve reads nothing from the photo and calls no AI model ([scope](scope.md)).
   Reading it with what the computer itself has is a later task (REE-231).
 - Apply without asking when the receipt adds up, one match is sure and every line has a category.
   Mark what was guessed, so a person can check and change it. Ask about the rest.
-- Turning it on is its own commit, the last one: flip the flag, run `pnpm catalog:generate`, run the
+- Turning it on is its own commit, the last one. Flip the flag, run `pnpm catalog:generate`, and run the
   retained suites. Never switch it on during other work.
 
 ## What applying a receipt may change
 
 - Applying never invents money. A plan is refused when receipts claim more than the transaction, or
-  go the other way, which an edit or a merge can cause after the link. The receipt warns
+  go the other way. An edit or a merge after the link can cause either. The receipt warns
   (`overclaimed`).
 - An applied receipt is settled. Applying keeps each line's budget category on the line
   (`applied_category_id`), so a later change to an item category or a product reaches only receipts
@@ -66,26 +66,29 @@ Enforced by: `packages/engine/test/receipts-products.test.ts`
 
 ## A photo's file is named after its content
 
-The name holds part of the file's SHA-256 before its own name, so two photos called `image.jpg` never share a file,
-also in the trash. Only the types in `receipts/photos.ts` are accepted: an SVG can carry a script,
-and photos are served from the app's own origin.
+The file's name holds part of the SHA-256 of its content, before the photo's own name. So two photos
+called `image.jpg` never share a file, also in the trash.
+
+Accept only the types in `receipts/photos.ts`. An SVG can carry a script, and photos are served from the
+app's own origin.
 
 Enforced by: `packages/engine/test/receipts-photos.test.ts`
 
 ## Legacy data stays intact
 
-The ledger needs no receipt to read a transaction. An applied receipt split is an ordinary
-balanced transaction: keep its postings, categories, amounts, cleared and reconciled state, and
-let it be edited. The freeze never unapplies one and deletes no schema or user data.
+The freeze never unapplies a receipt split and deletes no schema or user data. An applied receipt split
+is an ordinary balanced transaction. Keep its postings, categories, amounts, cleared and reconciled
+state, and let it be edited. The ledger needs no receipt to read a transaction.
 
 - No ledger table or ledger file names a receipt. Receipt tables point at `transactions`, `payees`
-  and category `accounts` by id; a financial deletion cascades or clears those references through
+  and category `accounts` by id. A financial deletion cascades or clears those references through
   the foreign keys.
-- Ledger code reaches receipts only through `packages/engine/src/receipts/compatibility.ts`, called
-  from `engine/src/operations.ts` and the book export (`imports/export.ts`, for photo files). It
-  keeps references right when the ledger merges what they point at: payee merges carry receipts
-  and aliases, a category deletion with a replacement carries receipt lines and item categories,
-  and transaction merges and transfer formation carry payment claims.
+- Ledger code reaches receipts only through `packages/engine/src/receipts/compatibility.ts`. Two places
+  call it: `engine/src/operations.ts` and the book export (`imports/export.ts`, for photo files).
+- That code keeps references right when the ledger merges what they point at:
+  - Payee merges carry receipts and aliases.
+  - A category deletion with a replacement carries receipt lines and item categories.
+  - Transaction merges and transfer formation carry payment claims.
 - A rule that recategorizes existing transactions leaves alone those an applied receipt split
   (`receiptAppliedTransactions`). Removing that protection is a behavior change, not cleanup.
 - Keep the migrations, receipt tables, undo triggers, photo storage, trash recovery and backup
@@ -99,10 +102,12 @@ merges with undo and redo, backup and restore)
 
 ## Frozen code still builds and its tests still run
 
-Frozen source typechecks. The receipt engine tests mock the capability on and keep the historical
-behavior; the frozen tests above prove the disabled state on older populated books. The receipt
-browser suites run only with the capability on, so a skipped one is no evidence the enabled
-product works.
+Frozen source must typecheck, and its tests must run.
+
+- The receipt engine tests mock the capability on and keep the historical behavior.
+- The frozen tests above prove the disabled state on older populated books.
+- The receipt browser suites run only with the capability on. So a skipped one is no evidence that the
+  enabled product works.
 
 ## Where its history lives
 

@@ -8,7 +8,7 @@ Where each kind of text goes:
 - **`docs/rules/<topic>.md`, if it needs judgment.** What holds today, the why when it is not obvious, and every departure from Actual. A rule a check enforces gets only an `Enforced by:` line there, never the instruction again.
 - **`RULES.md`** indexes the topic files: one row per file saying when to read it. `scripts/check-rules.ts` fails when a file has no row.
 - **`AGENTS.md`** holds how to work in this repo: the toolchain, how to verify, where tasks live, and a pointer to `RULES.md`. It restates no rule.
-- **`docs/`** beside the rules: architecture, testing, deep dives, specs. `docs/README.md` lists them, and the Docs app builds `docs/**/*.md` into the bundle.
+- **`docs/`** beside the rules: guides for a person who uses reeve, technical pages for one who changes it, and plans. [Docs rules](../../../../docs/rules/docs.md) say what goes where. A new document also goes into `apps/web/src/docs/contents.ts`.
 - **Agent memory** holds nothing about this repo.
 
 1. List what the change makes untrue. Search `RULES.md`, `docs/`, `AGENTS.md` and `README.md` for every package, file, command, flag and port the diff touches.

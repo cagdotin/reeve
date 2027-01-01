@@ -1,4 +1,4 @@
-# The runs that take too long for a commit or a push: docs/testing.md has what they measure.
+# The runs that take too long for a commit or a push: docs/technical/testing.md has what they measure.
 name: Nightly
 
 on:

@@ -15,7 +15,7 @@ interface KeyInfo {
   readonly presses: readonly Press[];
 }
 
-const KEYS = {
+export const KEYS = {
   launcher: {
     shown: ["⌘K", "/"],
     label: "Search and commands",

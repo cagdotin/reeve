@@ -59,7 +59,7 @@ layer(NodeServices.layer)("what a change can break", (it) => {
       const graph = yield* repository;
 
       expect(planFor(graph, ["packages/ui/src/styles.css"]).packages).toContain("apps/web");
-      expect(planFor(graph, ["docs/testing.md"]).tests).toContain("apps/web/");
+      expect(planFor(graph, ["docs/technical/testing.md"]).tests).toContain("apps/web/");
     }),
   );
 
@@ -122,6 +122,6 @@ layer(NodeServices.layer)("what a change can break", (it) => {
     expect(needsProperties(["packages/contract/src/rules.ts"])).toBe(true);
     expect(needsProperties(["packages/engine/test/properties/steps.ts"])).toBe(true);
     expect(needsProperties(["packages/engine/test/fake-enable-banking.ts"])).toBe(true);
-    expect(needsProperties(["apps/web/src/main.ts", "docs/testing.md"])).toBe(false);
+    expect(needsProperties(["apps/web/src/main.ts", "docs/technical/testing.md"])).toBe(false);
   });
 });

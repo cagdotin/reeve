@@ -186,7 +186,7 @@ test("Budget fills the window while it loads, with its actions in the top bar, a
 
 for (const [address, list, count] of [
   ["/settings/general", "Section", 5],
-  ["/docs", "Documents", 0],
+  ["/docs/guides", "Documents", 0],
 ] as const) {
   for (const folded of [false, true]) {
     test(`${address} lists its pages in the sidebar, opened directly with the sidebar ${folded ? "folded" : "open"}`, async ({
@@ -208,7 +208,7 @@ for (const [address, list, count] of [
       if (count > 0) {
         await expectCount(links, count);
       }
-      await expectVisible(sidebar.getByRole("button", { name: "Back to app" }));
+      await expectVisible(page.getByRole("button", { name: "Back to app" }));
     });
   }
 }

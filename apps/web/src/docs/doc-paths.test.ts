@@ -28,9 +28,9 @@ describe("resolveDocLink", () => {
       to: "/docs/rules/scope",
       hash: "context",
     });
-    expect(resolveDocLink("rules/scope.md", "../architecture.md")).toEqual({
+    expect(resolveDocLink("rules/scope.md", "../technical/packages.md")).toEqual({
       kind: "doc",
-      to: "/docs/architecture",
+      to: "/docs/technical/packages",
       hash: undefined,
     });
     expect(resolveDocLink("README.md", "rules/")).toEqual({
