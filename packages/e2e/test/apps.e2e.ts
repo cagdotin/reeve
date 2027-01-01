@@ -7,7 +7,6 @@ import {
   expectEventually,
   expectHidden,
   expectPillSlidesTo,
-  expectText,
   expectVisible,
   test,
 } from "../src/fixtures.ts";
@@ -409,35 +408,6 @@ test("on a phone the same card edits a category, and rows do not drag", async ({
   await expectNothingCutOff(page);
 });
 
-test("on a phone, Reports is a tab of Home, and Home stays active on a report", async ({ app }) => {
-  const { page } = app;
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${app.url}/budget`);
-  const bar = page.getByRole("navigation", { name: "Pages" });
-  await expectVisible(bar.getByRole("link", { name: "Home" }));
-  await expectCount(bar.getByRole("link", { name: "Reports" }), 0);
-  await bar.getByRole("link", { name: "Home" }).click();
-  await page.waitForURL(`${app.url}/`);
-  await page
-    .getByRole("navigation", { name: "Section" })
-    .getByRole("link", { name: "Reports" })
-    .click();
-  await page.waitForURL(`${app.url}/reports`);
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: /^Cash flow/u })
-    .click();
-  await page.waitForURL(`${app.url}/reports/cash-flow`);
-  await expectEventually(
-    () => bar.getByRole("link", { name: "Budget" }).getAttribute("aria-current"),
-    null,
-  );
-  await expectEventually(
-    () => bar.getByRole("link", { name: "Home" }).getAttribute("aria-current"),
-    "page",
-  );
-});
-
 test("the account dropdown lists every account, adds one and leads to the banks", async ({
   app,
 }) => {
@@ -599,19 +569,6 @@ test("a long file path stays inside a phone's card", async ({ app }) => {
     const box = await name.boundingBox();
     return box !== null && box.x + box.width <= 390;
   }, true);
-});
-
-test("the window's header holds a page's tabs and actions", async ({ app }) => {
-  const { page } = app;
-  await page.goto(`${app.url}/accounts`);
-  const header = page.getByRole("banner");
-  await expectVisible(header.getByRole("navigation", { name: "Section" }));
-  await expectVisible(
-    header.getByRole("button", {
-      name: "Search and commands",
-    }),
-  );
-  await expectCount(header.getByRole("button", { name: /^Live/u }), 0);
 });
 
 test("the header shows only the current page's tabs and actions, however many pages were opened", async ({
@@ -815,24 +772,6 @@ test("the pill lands on its tab at once when the page moves to another destinati
   });
   await expectEventually(() => positions.length <= 3, true);
   await expectVisible(tabs.getByRole("link", { name: "Schedules" }));
-});
-
-test("a report keeps Home's tabs with Reports current, and a link back to All reports", async ({
-  app,
-}) => {
-  const { page } = app;
-  await page.goto(`${app.url}/reports`);
-  const tabs = page.getByRole("navigation", { name: "Section" });
-  await expectCount(tabs.locator('[aria-current="page"]'), 1);
-  await expectText(tabs.locator('[aria-current="page"]'), "Reports");
-  await page.goto(`${app.url}/reports/tags`);
-  const bar = page.getByRole("banner");
-  await expectText(bar.getByRole("heading", { level: 1 }), "Tags");
-  await expectText(tabs.locator('[aria-current="page"]'), "Reports");
-  await expectCount(bar.getByRole("button", { name: "Back", exact: true }), 0);
-  await bar.getByRole("link", { name: "All reports" }).click();
-  await page.waitForURL(`${app.url}/reports`);
-  await expectCount(bar.getByRole("link", { name: "All reports" }), 0);
 });
 
 test("the window's drag regions stand down while a menu hangs over them", async ({ app }) => {

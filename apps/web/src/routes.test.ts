@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { AppRoute } from "./routes.ts";
+import { AppRoute, movedTo } from "./routes.ts";
 
 const reprinted = (address: string) =>
   Option.map(AppRoute.parse(address), (route) => decodeURIComponent(AppRoute.print(route)));
@@ -51,6 +51,16 @@ describe("addresses", () => {
   ] as const) {
     it(`${old} lands on ${now}`, () => {
       assert.deepStrictEqual(reprinted(old), Option.some(now));
+    });
+  }
+  for (const [old, now] of [
+    ["/reports?page=d1", "/?dashboard=d1"],
+    ["/reports", null],
+    ["/?dashboard=d1", null],
+  ] as const) {
+    it(`${old} ${now === null ? "stays where it is" : `moves to ${now}`}`, () => {
+      const moved = movedTo(Option.getOrThrow(AppRoute.parse(old)));
+      assert.strictEqual(moved === null ? null : AppRoute.print(moved), now);
     });
   }
   it("drops a search param that does not fit", () => {

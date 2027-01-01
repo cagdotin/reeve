@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { FEATURES } from "@reeve/contract/features";
 import { book } from "#testing/fixtures";
+import { REPORT_LIBRARY } from "#reports/library";
+import { DESTINATIONS } from "#shell/nav";
 import { startingTrail } from "#shell/trail";
 import { launcherPages, topActions } from "./actions.ts";
 import { readRecent, sectionsOf, withRecent } from "./launcher.ts";
@@ -46,6 +48,20 @@ describe("the launcher", () => {
   it("puts a label that starts with the text before one that only mentions it", () => {
     assert.strictEqual(sectionsOf(view({ query: "rules" }))[0]?.items[0]?.label, "Rules");
   });
+  for (const { label, to } of [
+    ...DESTINATIONS.flatMap((destination): readonly { label: string; to: string }[] =>
+      destination.tabs.length === 0 ? [destination] : destination.tabs,
+    ),
+    ...REPORT_LIBRARY.flatMap(({ reports }) => reports),
+  ]) {
+    it(`finds ${label} by its name and goes to ${to}`, () => {
+      const first = sectionsOf(view({ query: label }))
+        .flatMap(({ items }) => items)
+        .find((item) => item.label.startsWith(label));
+      assert.deepStrictEqual(first?.deed, { kind: "go", to });
+    });
+  }
+
   it("searches only the page it stepped into", () => {
     assert.deepStrictEqual(labels({ page: "accounts" }), [["Accounts", ["Checking"]]]);
     assert.deepStrictEqual(labels({ page: "accounts", query: "rules" }), []);

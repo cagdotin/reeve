@@ -1,5 +1,5 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
-import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
+import { expectEventually, expectVisible, test } from "../src/fixtures.ts";
 import { DESTINATIONS, REPORTS, SEARCH_SHORTCUTS_INTO_A_PAGE, pagesOf } from "../src/pages.ts";
 import type { AppPage } from "../src/pages.ts";
 import { inOrder } from "../src/steps.ts";
@@ -98,26 +98,6 @@ test("these tests know every page and report the app's search offers", async ({ 
     offeredIn("Settings"),
     labelsOf(DESTINATIONS.filter((destination) => destination.id === "settings").flatMap(pagesOf)),
   );
-});
-
-test("every page and report is also a search away", async ({ app }) => {
-  const { page, run } = app;
-  await run("create_account", { name: "Checking", balance: 100_000 });
-  await page.goto(`${app.url}/`);
-  const input = page.getByPlaceholder(/Search pages, accounts/u);
-  const targets = [...DESTINATIONS.flatMap(pagesOf), ...REPORTS];
-  await expectVisible(page.getByRole("button", { name: "Search and commands" }));
-  await inOrder(targets, async (target) => {
-    await page.keyboard.press("ControlOrMeta+k");
-    await expectVisible(input);
-    await input.fill(target.label);
-    await page
-      .getByRole("option", { name: new RegExp(`^${target.label}`, "u") })
-      .first()
-      .click();
-    await expectEventually(() => pathOf(page.url()), target.to);
-    await expectHidden(input);
-  });
 });
 
 test("the whole page scrolls under the header, wherever the pointer is", async ({ app }) => {
