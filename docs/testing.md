@@ -38,11 +38,6 @@ Put a test at the cheapest level that can see the break it is for:
 - Layout, focus, scrolling, dragging, history, live updates, and the main journeys through the app: `packages/e2e`. A form that only
   saves, as in the General and Books settings, needs none.
 
-The browser tests run in Playwright's headless shell, the revision that the pinned `playwright-core` expects.
-`mise run setup` and CI install it with `pnpm browser:install`; run that again when `playwright-core` changes.
-`REEVE_E2E_BROWSER` names another browser. Without either, the tests use an installed Chromium, Chrome, Brave or Edge,
-which costs more CPU, and say so once. They never download a browser (`packages/e2e/src/browser.ts`).
-
 In a browser test, wait for what shows that the data is there before asserting that something is absent.
 An absence also holds on a page that has not drawn yet. Run a test in both themes only where it looks at
 the theme: the `page-looks*.e2e.ts` files read the words on every page, in light and dark on a computer and in
