@@ -11,6 +11,9 @@ tracking), payees, rules, schedules, budget targets, tags, reports and dashboard
 the data on one machine, so there is no merge, no conflict resolution and no account to sign in to.
 
 - Never add a sync server, CRDT sync, authentication, the YNAB or Actual importers, or self-update.
+- Never add a cloud AI model, an agent or a key for one. reeve may read text from a photo with what
+  the computer itself has. Everything smarter is an agent outside reeve, which works through MCP or
+  the CLI like any other client.
 - Keep importing bank files (CSV, OFX, QFX, QIF, CAMT), exporting transactions as CSV, and backing
   up and restoring a book (`export_book`, `restore_book`).
 - Bank sync is in, read only, through a provider the person registers themselves. Its rules are in

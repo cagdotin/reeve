@@ -25,18 +25,18 @@ Enforced by: `packages/engine/test/purchases-frozen.test.ts`,
 `packages/cli/test/purchases-frozen.test.ts`, `apps/web/src/shell/shell.test.ts`,
 `packages/e2e/test/purchases-frozen.e2e.ts`
 
-## Do no purchase feature work
+## Purchases is coming back, whole
 
-Whether Purchases returns built in or as a plugin is undecided, so nothing should presuppose
-either.
+The owner decided on 2027-01-01 to enable all of it, built in, once it is audited and redesigned
+(epic REE-230). The flag stays off until that work is done.
 
-- Leave purchase behavior, screens, data modeling and feature requests alone.
-- Financial work may maintain the compatibility boundary below and fix regressions the freeze
-  causes.
-- Do not build a plugin registry or extension framework in advance. Move receipt source only to fix
-  a proven boundary problem.
-- Re-enabling is a product change in its own commit (flip the flag, run `pnpm catalog:generate`,
-  run the retained suites), never a switch to set during other work.
+- A receipt is made in the web app, or by an agent through MCP or the CLI, and its photo is
+  uploaded to it. reeve reads nothing from the photo and calls no AI model ([scope](scope.md)).
+  Reading it with what the computer itself has is a later task (REE-231).
+- Apply without asking when the receipt adds up, one match is sure and every line has a category.
+  Mark what was guessed, so a person can check and change it. Ask about the rest.
+- Turning it on is its own commit, the last one: flip the flag, run `pnpm catalog:generate`, run the
+  retained suites. Never switch it on during other work.
 
 ## Legacy data stays intact
 
