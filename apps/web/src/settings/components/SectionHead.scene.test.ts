@@ -14,7 +14,12 @@ const head = (section: "general" | "books", title: string) =>
     Effect.map((scene) =>
       scene
         .shared(OpenBook, household)
-        .shared(Theme, { choice: "system", shown: "light" })
+        .shared(Theme, {
+          choice: "system",
+          shown: "light",
+          revision: 0,
+          pageColor: "#ffffff",
+        })
         .loaded("books", [{ id: "b2", name: "Kept", file: "/tmp/b2.sqlite" }])
         .loaded("banks", {
           configured: true,

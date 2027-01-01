@@ -28,7 +28,7 @@ export const PhotoZoom = Html.component({
     const { name, url } = h.props;
     return BarDialog(h, {
       key: "zoom",
-      class: "h-[90vh] max-w-5xl",
+      class: "h-[calc(var(--window-height)*0.9)] max-w-5xl",
       title: name,
       onClose: PhotoZoomMessage.Closed(),
       actions: Button(h, { variant: "ghost" })
@@ -39,7 +39,9 @@ export const PhotoZoom = Html.component({
           .class(
             cn(
               "mx-auto",
-              full ? "w-[200%] max-w-none" : "max-h-[calc(90vh-3.5rem)] object-contain",
+              full
+                ? "w-[200%] max-w-none"
+                : "max-h-[calc(var(--window-height)*0.9-3.5rem)] object-contain",
             ),
           )
           .attrs({ src: url, alt: name }),

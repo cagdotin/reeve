@@ -64,7 +64,9 @@ const Shown = PhotosDefinition.fragment((h, photo: ReceiptPhoto) => {
             .on("click", PhotosMessage.ClickedPhoto())
             .children(
               h.img
-                .class("max-h-[calc(100svh-11rem)] w-full object-contain @max-5xl:max-h-[45svh]")
+                .class(
+                  "max-h-[calc(var(--window-height)-11rem)] w-full object-contain @max-5xl:max-h-[calc(var(--window-height)*0.45)]",
+                )
                 .attrs({ src: url, alt: photo.fileName }),
             )
         : h.a

@@ -22,6 +22,7 @@ import {
 import { OpenBook } from "#books/components/OpenBook";
 import { Connection } from "#connection/components/Connection";
 import { RefreshBook } from "#connection/services/RefreshBook";
+import { Host } from "#host/services/Host";
 import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { FrameSlots } from "#shell/services/FrameSlots";
@@ -126,6 +127,7 @@ const services = Layer.mergeAll(
   DismissedKeys.layer,
   SaveDismissed.layer,
   FrameSlots.layer,
+  Host.layerNone,
   Router.memory({ routes: AppRoute, url: AppRoute.Schedules.href() }),
 ).pipe(
   Layer.provide(nothingHidden),

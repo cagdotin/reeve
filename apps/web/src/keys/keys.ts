@@ -78,10 +78,14 @@ interface KeyGroup {
 const rowsOf = (...names: readonly KeyName[]) =>
   names.flatMap((name) => KEYS[name].shown.map((key) => ({ key, label: KEYS[name].label })));
 
-export const KEY_GROUPS: readonly KeyGroup[] = [
+export const searchHotkey = (hostHasSearchKey: boolean) => (hostHasSearchKey ? "/" : "⌘K");
+
+const anywhere = rowsOf("launcher", "back", "forward", "sidebar", "shortcuts", "undo", "redo");
+
+export const keyGroups = (hostHasSearchKey: boolean): readonly KeyGroup[] => [
   {
     label: "Anywhere",
-    rows: rowsOf("launcher", "back", "forward", "sidebar", "shortcuts", "undo", "redo"),
+    rows: hostHasSearchKey ? anywhere.filter(({ key }) => key !== "⌘K") : anywhere,
   },
   { label: "Go to", rows: PLACE_KEYS },
   { label: "Budget", rows: rowsOf("previousMonth", "nextMonth", "thisMonth") },

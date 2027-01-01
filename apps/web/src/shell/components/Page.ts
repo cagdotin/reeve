@@ -4,6 +4,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Spinner } from "@reeve/ui/spinner";
 import { describeFailure } from "#api/failure";
+import { TellPage } from "#host/services/TellHost";
 import { InSlot } from "../services/FrameSlots.ts";
 import { QueryFailure } from "./QueryFailure.ts";
 
@@ -52,25 +53,30 @@ interface PageOptions<M, C, R, A> {
   readonly context?: View.Content<M, R>;
   readonly actions?: View.Content<M, A>;
   readonly children: C;
+  readonly search?: string;
+  readonly selected?: readonly string[];
 }
 
 export const Page = <M, C extends View.Children<M>, R = never, A = never>(
   h: Html.H<M>,
   options: PageOptions<M, C, R, A>,
 ) =>
-  h.div
-    .class("contents")
-    .children(
-      InSlot(
-        h,
-        "title",
-        h.h1.class("min-w-0 truncate text-sm font-medium").children(options.title),
-      ),
-      options.context === undefined
-        ? null
-        : InSlot(h, "context", h.div.class("contents").children(options.context)),
-      options.actions === undefined
-        ? null
-        : InSlot(h, "actions", h.div.class("contents").children(options.actions)),
-      h.main.class(MAIN[options.width ?? "column"]).children(options.children),
-    );
+  h.div.class("contents").children(
+    InSlot(h, "title", h.h1.class("min-w-0 truncate text-sm font-medium").children(options.title)),
+    options.context === undefined
+      ? null
+      : InSlot(h, "context", h.div.class("contents").children(options.context)),
+    options.actions === undefined
+      ? null
+      : InSlot(h, "actions", h.div.class("contents").children(options.actions)),
+    h.main
+      .class(MAIN[options.width ?? "column"])
+      .onMount(
+        TellPage({
+          title: options.title,
+          search: options.search === undefined || options.search === "" ? null : options.search,
+          selected: options.selected ?? [],
+        }),
+      )
+      .children(options.children),
+  );

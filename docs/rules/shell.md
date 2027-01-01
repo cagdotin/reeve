@@ -34,7 +34,7 @@ the pane and the target editor), `packages/e2e/test/page-looks.e2e.ts`
 
 - **The sidebar** (`shell/components/Sidebar.ts`) runs down the window's left. It holds the book's
   menu, then the destinations from `nav.ts` that have no `sidebar` flag (Home, Budget, Accounts),
-  then Steward as a disabled button with no route. Purchases shows only while `FEATURES.purchases`
+  then Steward: a disabled button with no route, which a host that has a steward makes live. Purchases shows only while `FEATURES.purchases`
   is on, and it is off (purchases is frozen). Settings opens from the book's menu.
 - **It folds to a rail of icons** from the top bar's toggle or Cmd+B, and remembers that in the
   browser (`reeve:sidebar-collapsed`). A window under 1024px starts folded until a person chooses.
@@ -69,6 +69,30 @@ Enforced by: `packages/e2e/test/apps.e2e.ts` (sidebar order and Steward, folding
 regions, account dropdown, book menu), `packages/e2e/test/footer.e2e.ts`,
 `packages/e2e/test/history-steps.e2e.ts`, `apps/web/src/desktop/swipe.test.ts`,
 `apps/web/src/shell/shell.test.ts` (Purchases is in no navigation while frozen)
+
+## Three starts, one app
+
+`main.ts` starts the app in a browser and in the desktop app; `pi/mount.ts` starts it inside another
+app's page, as Pi does. They differ only in the services they give `App`: the router, `fetch`, preferences,
+the window (`shell/services/Viewport.ts`), the look (`theme/services/Look.ts`), how a book is switched and
+the host (`host/services/Host.ts`). A component asks a service; it never asks where it runs. What a host
+takes over (the theme, the search key, the steward) is `HostFeatures`, read in the few places that show it.
+
+- **Inside a host the window is reeve's box.** reeve lives in a shadow root and lays itself out by its
+  own width, in code through `Screen` and in classes through a container query that the Pi build writes
+  for every `sm:`, `md:` and `lg:`. Size by `--window-height` and cover with `fixed-window`, never by `svh` or
+  `fixed inset-0`. Dialogs cover reeve, not the host, and the host stays usable beside them.
+- **Shortcuts act only while the focus is in reeve**, and Cmd+K is the host's.
+- **The host's history is the history.** reeve says where it went (`onNavigate`), asks the host to step
+  (`onGo`) and hears where the host went (`navigate`). A host's step asks about unsaved edits like any other.
+- Find things from a node (`treeOf`, `focusedElement` in `@reeve/ui/tree`), not with `document.querySelector` or
+  `document.activeElement`, which stop at a shadow root.
+- `apps/web/pi/kit-in-shadow.ts` changes Effect's kit for the Pi build alone, where it looks for its
+  parts in the document. It fails the build when a new version of the kit does not hold what it changes.
+
+`pnpm --filter @reeve/web build:pi` writes the module into `apps/web/dist-pi`, with its types in `reeve.d.ts`.
+
+Enforced by: `packages/e2e/test/pi.e2e.ts`, `apps/web/src/pi/*.test.ts`
 
 ## `shell/nav.ts` is the one registry of pages
 

@@ -1,5 +1,6 @@
 import { Effect, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { focusedElement, isFocusNowhere, treeOf } from "@reeve/ui/tree";
 import { answerKeys } from "#shell/services/listen";
 import { nextFrame } from "#shell/services/next-frame";
 
@@ -12,7 +13,7 @@ const wrapTab = (pane: HTMLElement, event: KeyboardEvent) => {
   const stops = [...pane.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (stop) => stop.offsetParent !== null,
   );
-  const active = document.activeElement;
+  const active = focusedElement();
   const edge = event.shiftKey ? stops[0] : stops.at(-1);
   const across = event.shiftKey ? stops.at(-1) : stops[0];
   const strayed = event.shiftKey && !stops.some((stop) => stop === active);
@@ -36,7 +37,7 @@ const enter = (pane: HTMLElement, framesLeft = FRAMES_UNTIL_FILLED): Effect.Effe
     }
     const first = pane.querySelector<HTMLElement>("[autofocus]") ?? title;
     return Effect.sync(() => {
-      const active = document.activeElement;
+      const active = focusedElement();
       if (!pane.contains(active) && !isResizeHandle(active)) {
         first.focus({ preventScroll: true });
       }
@@ -44,9 +45,8 @@ const enter = (pane: HTMLElement, framesLeft = FRAMES_UNTIL_FILLED): Effect.Effe
   });
 
 const leave = (pane: HTMLElement, openers: readonly HTMLElement[]) => {
-  const active = document.activeElement;
   const opener = openers.findLast((each) => each.isConnected && !pane.contains(each));
-  if (active === null || active === document.body || pane.contains(active)) {
+  if (isFocusNowhere() || pane.contains(focusedElement())) {
     opener?.focus({ preventScroll: true });
   }
 };
@@ -59,7 +59,7 @@ export const TendPane = Mount.makeStream(
       Effect.gen(function* tendPane() {
         const now = { ...first };
         const openers: HTMLElement[] = [];
-        const remembering = Stream.fromEventListener<FocusEvent>(document, "focusin").pipe(
+        const remembering = Stream.fromEventListener<FocusEvent>(treeOf(pane), "focusin").pipe(
           Stream.tap(({ target }) =>
             Effect.sync(() => {
               if (target instanceof HTMLElement && !pane.contains(target)) {

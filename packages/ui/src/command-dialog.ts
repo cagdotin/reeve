@@ -29,20 +29,20 @@ export const CommandDialog = <M, R = never>(h: Html.H<M>, options: CommandDialog
             ?.children(
               dialog.backdrop(
                 h.div.class(
-                  "fixed inset-0 z-50 bg-black/32 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0",
+                  "fixed-window z-50 bg-black/32 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0",
                 ),
               ),
               dialog
                 .viewport(
                   h.div.class(
-                    "fixed inset-0 z-50 flex flex-col items-center px-4 py-[max(--spacing(4),4vh)] sm:py-[10vh]",
+                    "fixed-window z-50 flex flex-col items-center px-4 py-[max(--spacing(4),calc(var(--window-height)*0.04))] sm:py-[calc(var(--window-height)*0.1)]",
                   ),
                 )
                 .children(
                   dialog
                     .popup(
                       h.div.class(
-                        "w-full min-w-0 max-w-xl origin-top overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-lg/5 outline-none transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 motion-reduce:transition-none",
+                        "w-full min-w-0 max-w-xl origin-top overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-popup outline-none transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 motion-reduce:transition-none",
                       ),
                     )
                     .attr("aria-label", options.label)

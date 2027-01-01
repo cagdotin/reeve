@@ -16,7 +16,11 @@ export const MermaidDiagram = Html.component({
   queries: {
     drawing: {
       query: DrawDiagram,
-      args: ({ props, reads }) => ({ chart: props.chart, theme: reads.theme.shown }),
+      args: ({ props, reads }) => ({
+        chart: props.chart,
+        theme: reads.theme.shown,
+        revision: reads.theme.revision,
+      }),
     },
   },
 }).make({

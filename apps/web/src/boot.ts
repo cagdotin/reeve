@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { HostFeaturesSchema } from "#host/components/HostFeatures";
 import { ThemeChoiceSchema } from "#theme/theme";
 
 export const BootSchema = Schema.Struct({
@@ -10,6 +11,7 @@ export const BootSchema = Schema.Struct({
   sidebarFolded: Schema.Boolean,
   paneWidth: Schema.NullOr(Schema.String),
   launcherRecent: Schema.NullOr(Schema.String),
+  host: HostFeaturesSchema,
 });
 
 export type Boot = typeof BootSchema.Type;

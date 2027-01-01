@@ -33,6 +33,8 @@ flowchart LR
   when it crashes, says so when it stops answering, and loads the web app from the server's origin. Quitting stops the child; an
   attached server keeps running
   ([scope rules](rules/scope.md)).
+- Another app's page can hold the web app itself: `apps/web/src/pi/mount.ts`, built by `build:pi`, draws it in a
+  shadow root and sends every server call through the `fetch` the host gives ([shell rules](rules/shell.md)).
 - The web app calls operations by name over HTTP and refreshes a book's queries when the change
   feed names the book ([boundaries rules](rules/boundaries.md)).
 

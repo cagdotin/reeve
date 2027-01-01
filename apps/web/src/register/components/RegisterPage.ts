@@ -30,6 +30,7 @@ import { InspectDeletion } from "../services/InspectDeletion.ts";
 import { PreviewImport } from "../services/PreviewImport.ts";
 import { ReadBankFile } from "../services/ReadBankFile.ts";
 import { DeletionPrompt } from "./DeletionPrompt.ts";
+import { HostMarks } from "./HostMarks.ts";
 import { PendingRules } from "./PendingRules.ts";
 import { RegisterPageDefinition, RegisterPageMessage } from "./register-page.ts";
 import type { RegisterPageModel } from "./register-page.ts";
@@ -262,6 +263,8 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
     return Page(h, {
       title: only === null ? scopeTitle(param, "") : (account?.name ?? "Transactions"),
       width: "window",
+      search: model.query,
+      selected: model.selection.map(({ id }) => id),
       actions: actions(h, accounts, account, canAdd),
       children: [
         SuggestedMerges(h, { props: { scope: scopeAt(route), everyone: payees } }),
@@ -270,14 +273,18 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
           const { query, selection } = model;
           const { rows, total } = page;
           const data = { accounts, groups, payees, query, rows, selection, total };
-          return h.div
-            .class("contents")
-            .children(
-              ...(h.reads.screen.phone
-                ? [phoneList(h, data, canAdd)]
-                : [context(h, accounts), table(h, data, canAdd)]),
-              request === null ? null : paneContent(h, request, data),
-            );
+          return h.div.class("contents").children(
+            ...(h.reads.screen.phone
+              ? [phoneList(h, data, canAdd)]
+              : [context(h, accounts), table(h, data, canAdd)]),
+            request === null ? null : paneContent(h, request, data),
+            HostMarks(h, {
+              props: { rows },
+              onEmit: {
+                Marked: ({ rows: marked }) => RegisterPageMessage.ToggledAll({ rows: marked }),
+              },
+            }),
+          );
         }),
         prompts(h, model),
         RegisterKeys(h, {

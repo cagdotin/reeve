@@ -35,7 +35,7 @@ export const PageBar = Html.component({
     const here = destinationOf(pathOf(h.props.route));
     return h.nav
       .class(
-        "flex w-full shrink-0 flex-row items-center justify-around border-t px-1 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]",
+        "flex w-full shrink-0 flex-row items-center justify-around border-t px-1 py-1 pb-[max(0.25rem,var(--window-safe-bottom))]",
       )
       .attr("aria-label", "Pages")
       .children(

@@ -1,8 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-
-export const PHONE_QUERY = "(max-width: 767px)";
+import { PHONE_QUERY } from "../services/Viewport.ts";
 
 const ScreenMessage = UiSchema.TaggedEnum({ ChangedWidth: { phone: Schema.Boolean } });
 

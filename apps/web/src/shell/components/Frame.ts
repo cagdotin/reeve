@@ -62,7 +62,7 @@ export const Frame = Html.component({
     const page = h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       h.div
         .class(
-          "flex min-h-0 flex-1 flex-col overflow-hidden bg-background md:rounded-2xl md:border md:shadow-xs/5",
+          "flex min-h-0 flex-1 flex-col overflow-hidden bg-background md:rounded-2xl md:border md:shadow-xs",
         )
         .children(
           SlotOutlet(h, "alerts")
@@ -93,7 +93,7 @@ export const Frame = Html.component({
 
     return h.div
       .class(
-        "relative flex h-svh flex-col overflow-hidden bg-sidebar max-md:bg-background max-md:pt-[env(safe-area-inset-top)]",
+        "relative flex h-(--window-height) flex-col overflow-hidden bg-sidebar max-md:bg-background max-md:pt-[var(--window-safe-top)]",
       )
       .children(
         phone ? null : TopBar(h, { props: { route, collapsed, layered }, onEmit }),

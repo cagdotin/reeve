@@ -288,6 +288,8 @@ export const RulesPage = RulesPageDefinition.make({
     return Page(h, {
       title: "Rules",
       width: "window",
+      search: model.query,
+      selected: model.chosen,
       actions: Button(h, { variant: "ghost", disabled: !isLoaded(overview) })
         .on("click", editing(account === null ? {} : draftForAccount(account)))
         .children(Icon(h, Plus), "New rule"),

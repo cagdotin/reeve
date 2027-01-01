@@ -1,5 +1,6 @@
 import { Effect, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { focusedElement, isFocusNowhere, treeOf } from "./tree.ts";
 
 export const POPUP_ROOT = "popup-root";
 
@@ -7,8 +8,7 @@ const openerOf = (focused: Element | null): Element | null =>
   focused?.closest(`[data-slot=${POPUP_ROOT}]`)?.firstElementChild ?? focused;
 
 const giveBack = (dialog: HTMLElement, opener: Element | null) => {
-  const { activeElement: focused } = document;
-  const isLost = focused === null || focused === document.body || dialog.contains(focused);
+  const isLost = isFocusNowhere() || dialog.contains(focusedElement());
   if (isLost && opener instanceof HTMLElement) {
     opener.focus({ preventScroll: true });
   }
@@ -32,7 +32,7 @@ export const ReturnFocus = Mount.makeStream(
   (dialog: HTMLElement, first, changes) =>
     Stream.unwrap(
       Effect.gen(function* returnFocus() {
-        const now = { open: first.open, opener: openerOf(document.activeElement) };
+        const now = { open: first.open, opener: openerOf(focusedElement()) };
         const giveBackLater = Effect.sync(() => {
           const { opener } = now;
           afterFrames(FRAMES_FOR_THE_DIALOG, () => {
@@ -40,7 +40,7 @@ export const ReturnFocus = Mount.makeStream(
           });
         });
         yield* Effect.addFinalizer(() => (now.open ? giveBackLater : Effect.void));
-        const remembering = Stream.fromEventListener<FocusEvent>(document, "focusin").pipe(
+        const remembering = Stream.fromEventListener<FocusEvent>(treeOf(dialog), "focusin").pipe(
           Stream.tap(({ target }) =>
             Effect.sync(() => {
               if (target instanceof Element && !dialog.contains(target)) {

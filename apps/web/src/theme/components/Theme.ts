@@ -1,36 +1,69 @@
-import { Schema } from "effect";
-import { UiSchema } from "effect/ui";
+import { Effect, Schema, Stream } from "effect";
+import { DEFAULT_THEME } from "@reeve/ui/theme";
+import { Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { SavePreference } from "#preferences/services/SavePreference";
-import { shownTheme, ThemeChoiceSchema } from "../theme.ts";
+import { DARK_QUERY } from "#shell/services/Viewport";
+import { Look } from "../services/Look.ts";
+import { pageColors, shownTheme, ThemeChoiceSchema } from "../theme.ts";
+
+const LookSchema = Schema.Struct({
+  revision: Schema.Finite,
+  pageColors: Schema.Struct({ light: Schema.String, dark: Schema.String }),
+});
 
 export const ThemeMessage = UiSchema.TaggedEnum({
   ChoseTheme: { choice: ThemeChoiceSchema },
   ChangedSystemTheme: { dark: Schema.Boolean },
+  ChangedLook: { look: LookSchema },
 });
 
 export const Theme = Html.component({
   name: "Theme",
   props: Schema.Struct({ initial: ThemeChoiceSchema, initialSystemDark: Schema.Boolean }),
-  model: Schema.Struct({ choice: ThemeChoiceSchema, systemDark: Schema.Boolean }),
+  model: Schema.Struct({
+    choice: ThemeChoiceSchema,
+    systemDark: Schema.Boolean,
+    look: LookSchema,
+  }),
   message: ThemeMessage,
   shares: {
-    value: ({ model }) => ({
-      choice: model.choice,
-      shown: shownTheme(model.choice, model.systemDark),
-    }),
+    value: ({ model }) => {
+      const shown = shownTheme(model.choice, model.systemDark);
+      return {
+        choice: model.choice,
+        shown,
+        revision: model.look.revision,
+        pageColor: model.look.pageColors[shown],
+      };
+    },
     receives: ["ChoseTheme"],
   },
 }).make({
-  init: ($) => ({ choice: $.props.initial, systemDark: $.props.initialSystemDark }),
+  init: ($) => ({
+    choice: $.props.initial,
+    systemDark: $.props.initialSystemDark,
+    look: { revision: 0, pageColors: pageColors(DEFAULT_THEME) },
+  }),
   update: {
     ChoseTheme: ($, { choice }) =>
       $.evolve({ choice }).run(SavePreference.make({ name: "theme", value: choice })),
     ChangedSystemTheme: ($, { dark }) => $.evolve({ systemDark: dark }),
+    ChangedLook: ($, { look }) => $.evolve({ look }),
   },
   subscriptions: () => [
-    HtmlSubscription.onMediaQuery("(prefers-color-scheme: dark)", (dark) =>
-      ThemeMessage.ChangedSystemTheme({ dark }),
+    HtmlSubscription.onMediaQuery(DARK_QUERY, (dark) => ThemeMessage.ChangedSystemTheme({ dark })),
+    Subscription.make("look", [], () =>
+      Stream.unwrap(
+        Effect.gen(function* followLook() {
+          const { painted } = yield* Look;
+          return painted.pipe(
+            Stream.map(({ revision, theme }) =>
+              ThemeMessage.ChangedLook({ look: { revision, pageColors: pageColors(theme) } }),
+            ),
+          );
+        }),
+      ),
     ),
   ],
 });

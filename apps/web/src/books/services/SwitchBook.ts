@@ -1,9 +1,11 @@
-import { Effect, Schema } from "effect";
-import { Command } from "effect/ui";
+import { Effect, Schema, Stream } from "effect";
+import { Command, Router } from "effect/ui";
+import { refreshesBook } from "#api/book-data";
 import { Preferences } from "#preferences/services/Preferences";
 
 export class SwitchBook extends Command.Service<SwitchBook>()("books/SwitchBook", {
   args: { book: Schema.String, to: Schema.optional(Schema.String) },
+  invalidates: refreshesBook,
 }) {
   static readonly layerBrowser = this.toLayer(
     Effect.gen(function* switchBook() {
@@ -15,7 +17,30 @@ export class SwitchBook extends Command.Service<SwitchBook>()("books/SwitchBook"
               globalThis.location.assign(to);
             }),
           ),
+          Effect.andThen(Effect.never),
         );
+    }),
+  );
+
+  static readonly layerInPlace = this.toLayer(
+    Effect.gen(function* switchBookInPlace() {
+      const { set } = yield* Preferences;
+      const router = yield* Router.Router;
+      const nextAddress = router.changes.pipe(
+        Stream.drop(1),
+        Stream.runHead,
+        Effect.as(router),
+        Effect.map(({ location }) => location().url),
+      );
+      const landsOn = (to: string) =>
+        Effect.suspend(() => {
+          const answered = router.blocked() ? nextAddress : Effect.succeed(to);
+          return Effect.all([answered, router.navigate(to)], { concurrency: "unbounded" }).pipe(
+            Effect.map(([url]) => url === to),
+          );
+        });
+      return ({ book, to = "/" }) =>
+        landsOn(to).pipe(Effect.flatMap((arrived) => (arrived ? set("book", book) : Effect.void)));
     }),
   );
 }

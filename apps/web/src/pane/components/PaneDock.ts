@@ -22,8 +22,8 @@ import { PanePrompt } from "./PanePrompt.ts";
 const PLACES = {
   docked: "flex shrink-0",
   overlay:
-    "absolute inset-y-2 right-2 z-40 flex w-[min(28rem,calc(100%-1rem))] [&_section]:shadow-lg/10",
-  screen: "fixed inset-0 z-50 flex bg-background pt-[env(safe-area-inset-top)]",
+    "absolute inset-y-2 right-2 z-40 flex w-[min(28rem,calc(100%-1rem))] [&_section[data-mode]]:shadow-lg/10",
+  screen: "fixed-window z-50 flex bg-background pt-[var(--window-safe-top)]",
 };
 
 const PaneDockMessage = UiSchema.TaggedEnum({
@@ -153,7 +153,7 @@ export const PaneDock = Html.component({
               .children(
                 h.section
                   .class(
-                    "relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background md:rounded-2xl md:border md:shadow-xs/5",
+                    "relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background md:rounded-2xl md:border md:shadow-xs",
                   )
                   .attrs({ "aria-label": "Panel", "data-mode": mode })
                   .onMount(TendPane({ opened, open, covering }))
