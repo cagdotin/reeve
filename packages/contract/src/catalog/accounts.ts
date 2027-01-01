@@ -226,7 +226,7 @@ export const accounts = {
   },
   delete_account: {
     description:
-      "Delete an account that has no transaction, open or closed, with its note, its bank link and its memory of bank lines; undo brings them back. An account with a transaction is refused (close_account keeps it), and so is one that a rule, schedule, saved report or dashboard widget names.",
+      "Delete an account that has no transaction, open or closed, with its note, its bank link and its memory of bank lines; undo brings them back, but a bank link may need linking again when the bank's consent changed since. An account with a transaction is refused (close_account keeps it), and so is one that a rule, schedule, saved report or dashboard widget names.",
     readonly: false,
     destructive: true,
     input: Schema.Struct({ book: BookField, id: AccountId }),

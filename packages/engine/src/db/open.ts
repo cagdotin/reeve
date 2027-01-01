@@ -50,7 +50,8 @@ const GOES_WITH_ITS_ACCOUNT = {
   left_out_lines: () => "",
   bank_links: () =>
     ` || ' WHERE EXISTS (SELECT 1 FROM bank_connections WHERE id = ' || quote(old.connection_id)
-      || ') AND NOT EXISTS (SELECT 1 FROM bank_links WHERE provider_account_id = ' || quote(old.provider_account_id) || ')'`,
+      || ') AND NOT EXISTS (SELECT 1 FROM bank_links WHERE provider_account_id = ' || quote(old.provider_account_id)
+      || ' OR identification_hash = ' || quote(old.identification_hash) || ')'`,
 };
 
 const UNDO_DEPTH = 100;
@@ -138,9 +139,10 @@ const literals = (columns: readonly string[]) =>
 const cascadeTriggersOf = (client: DatabaseSync) =>
   Object.entries(GOES_WITH_ITS_ACCOUNT).map(([table, onlyWhere]) => {
     const columns = columnsOf(client, table);
-    const names = columns.map(quoteId).join(", ").replaceAll("'", "''");
+    const names = ["rowid", ...columns.map(quoteId)].join(", ").replaceAll("'", "''");
+    const rowid = `'CASE WHEN EXISTS (SELECT 1 FROM ${quoteId(table)} WHERE rowid = ' || old.rowid || ') THEN NULL ELSE ' || old.rowid || ' END, '`;
     // oxlint-disable-next-line ledger/one-postings-path -- Undo puts back rows that went with their account; none is a posting.
-    const back = `'INSERT INTO ${quoteId(table)} (${names}) SELECT ' || ${literals(columns)}${onlyWhere()}`;
+    const back = `'INSERT INTO ${quoteId(table)} (${names}) SELECT ' || ${rowid} || ${literals(columns)}${onlyWhere()}`;
     return `CREATE TRIGGER undo_${table}_delete BEFORE DELETE ON ${quoteId(table)}
       WHEN (SELECT active FROM undo_state WHERE id = 1)
         AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = old.account_id) BEGIN

@@ -2700,6 +2700,93 @@ describe("deleting a linked account", () => {
     }),
   );
 
+  it.effect("leaves the link away on undo when its bank account was linked anew", () =>
+    Effect.gen(function* linkedUnderANewId() {
+      const [giro] = yield* connect("Erste Bank", [erste, revolut], ["Giro", "Savings"]);
+      const other = (yield* call("create_account", { name: "Other" })).id;
+      yield* call("delete_account", { id: present(giro) });
+      fake.sessionAccounts = [{ ...erste, uid: "erste-2" }];
+      yield* call("begin_bank_link", { bank: "Erste Bank", country: "AT" });
+      yield* call("complete_bank_link", { redirectUrl: "good-code" });
+      const renewed = (yield* call("bank_status")).connections.find(({ accounts }) =>
+        accounts.some(({ id }) => id === "erste-2"),
+      );
+      yield* call("link_bank_account", {
+        connection: present(renewed).id,
+        providerAccount: "erste-2",
+        account: other,
+      });
+      yield* call("undo");
+      expect(yield* call("list_accounts")).toHaveLength(3);
+      expect((yield* links()).map(({ accountName }) => accountName).toSorted()).toEqual([
+        "Other",
+        "Savings",
+      ]);
+    }),
+  );
+
+  it.effect("brings the account back unlinked after a renewed consent, ready to link", () =>
+    Effect.gen(function* renewedSince() {
+      const giro = yield* emptied();
+      yield* call("delete_account", { id: giro });
+      yield* call("begin_bank_link", { bank: "Erste Bank", country: "AT" });
+      const renewed = yield* call("complete_bank_link", { redirectUrl: "good-code" });
+      yield* call("undo");
+      expect((yield* call("list_accounts")).map(({ id }) => id)).toEqual([giro]);
+      expect(yield* links()).toEqual([]);
+      yield* call("link_bank_account", {
+        connection: renewed.id,
+        providerAccount: erste.uid,
+        account: giro,
+        historyStart: day(60),
+      });
+      expect(yield* sync(giro)).toMatchObject({ added: 0, dismissed: 1 });
+    }),
+  );
+
+  const leftOutOnly = Effect.fnUntraced(function* leftOutOnly() {
+    erste.balances = [];
+    const [giro] = yield* connect("Erste Bank", [erste], ["Giro"]);
+    fake.oddLines = Array.from({ length: 60 }, (_, index) => index);
+    yield* sync(giro);
+    fake.oddLines = Array.from({ length: 60 }, (_, index) => 60 + index);
+    yield* sync(giro);
+    return present(giro);
+  });
+
+  it.effect("keeps the order of the lines left out, so the oldest is still dropped first", () =>
+    Effect.gen(function* keepsTheOrder() {
+      const giro = yield* leftOutOnly();
+      yield* call("delete_account", { id: giro });
+      yield* call("undo");
+      fake.oddLines = [120];
+      yield* sync(giro);
+      expect(leftOutLines(giro)).toEqual(Array.from({ length: 100 }, (_, index) => 21 + index));
+    }),
+  );
+
+  it.effect("undoes though another account has taken a left-out line's row since", () =>
+    Effect.gen(function* rowTaken() {
+      const giro = yield* leftOutOnly();
+      const other = (yield* call("create_account", { name: "Again" })).id;
+      yield* call("delete_account", { id: giro });
+      const { connections } = yield* call("bank_status");
+      yield* call("link_bank_account", {
+        connection: present(connections[0]).id,
+        providerAccount: erste.uid,
+        account: other,
+        historyStart: day(60),
+      });
+      fake.oddLines = Array.from({ length: 30 }, (_, index) => 500 + index);
+      yield* sync(other);
+      expect(leftOutLines(other)).toHaveLength(30);
+      yield* call("undo");
+      expect(leftOutLines(giro).toSorted((a, b) => Number(a) - Number(b))).toEqual(
+        Array.from({ length: 100 }, (_, index) => 20 + index),
+      );
+    }),
+  );
+
   it.effect("keeps an unlink unlinked on undo", () =>
     Effect.gen(function* unlinkStays() {
       const giro = yield* emptied();

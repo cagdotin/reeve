@@ -44,7 +44,7 @@ export const DeleteAccountDialog = Html.component({
       class: "max-w-sm",
       title: `Delete ${h.props.account.name}?`,
       description:
-        "It has no transactions. Its note and bank link go with it, and undo brings them back.",
+        "It has no transactions. Its note and bank link go with it, and undo brings them back. If the bank consent changed since, you may need to link the bank again.",
       onClose: DeleteAccountDialogMessage.Closed(),
       footer: [
         Button(h, { variant: "ghost" })

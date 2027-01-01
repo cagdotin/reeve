@@ -245,7 +245,7 @@ reachable bug is missed. Add a new known bug as a patch and an entry in `bugs.ts
 
 ## Write operations
 
-The generator covers 50 of the catalog's 106 write operations. The report of `pnpm test:properties`
+The generator covers 51 of the catalog's 107 write operations. The report of `pnpm test:properties`
 derives both lists from the catalog and the keys of `STEP_KINDS`, with how often each operation ran and
 why it was refused. A run of 500 or more fails if a covered operation never succeeds.
 

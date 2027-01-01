@@ -253,3 +253,23 @@ it.live(
       );
     }),
 );
+
+it.live("a refused delete says why and keeps the dialog open", () =>
+  Effect.gen(function* refused() {
+    const { open, run } = yield* newBook;
+    const { id } = yield* run("create_account", { name: "Spare" });
+    yield* run("create_rule", {
+      conditions: [{ op: "is", field: "account", value: id }],
+      actions: [{ op: "set", field: "notes", value: "seen" }],
+    });
+    const page = yield* open(`/accounts/${id}`);
+    const dialog = HtmlLocator.role("dialog", { name: "Delete Spare?" });
+    yield* page.click(button("Account actions"));
+    yield* page.click(HtmlLocator.role("menuitem", { name: "Delete account…" }));
+    yield* page.expect(Locator.inside(dialog, Locator.text(/link the bank again/u))).toExist();
+    yield* page.click(button("Delete account"));
+    yield* page.expect(Locator.text(/cannot be deleted while it is named by a rule/u)).toExist();
+    yield* page.expect(dialog).toExist();
+    assert.lengthOf(yield* run("list_accounts", {}), 1);
+  }),
+);

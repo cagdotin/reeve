@@ -56,7 +56,7 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `move_account`, no command: Place an account before another one in the list, or last when before is null.
 - `close_account`, `reeve accounts close <id>`: Close an account.
 - `reopen_account`, `reeve accounts reopen <id>`: Reopen a closed account.
-- `delete_account`, `reeve accounts delete <id>`: Delete an account that has no transaction, open or closed, with its note, its bank link and its memory of bank lines; undo brings them back.
+- `delete_account`, `reeve accounts delete <id>`: Delete an account that has no transaction, open or closed, with its note, its bank link and its memory of bank lines; undo brings them back, but a bank link may need linking again when the bank's consent changed since.
 - `reconcile_account`, `reeve accounts reconcile <id>`: Reconcile an account with a bank statement: when its cleared balance differs from balance, a cleared adjustment transaction makes up the difference (when adjust is true); then every cleared posting is locked as reconciled.
 - `list_categories`, `reeve categories list`: List the category groups in budget order, each with its categories; the income group last.
 - `create_category_group`, `reeve categories create-group <name>`: Create a category group.

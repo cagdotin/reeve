@@ -124,8 +124,13 @@ transaction asks first and offers merge, since the balance check then shows the 
 
 `delete_account` takes an empty account's link, `seen_imports` and `left_out_lines` with it, and no
 sync brings it back: only `link_bank_account` makes an account, when a person asks. Undo puts the
-rows back. It leaves the link out when its consent was removed since, or the bank account feeds
-another account by then.
+rows back. It leaves the link out when its consent is gone, or the bank account feeds another
+account by then, told by its uid or its `identification_hash`, which outlasts a renewed consent.
+
+Renewing the bank's consent after a delete drops the old connection once no link uses it, also when
+the new one covers the deleted account's bank account. Undo then brings the account back unlinked,
+with its memory of bank lines, and a person links it again. It is not reattached by hash: an
+unlinked account is recoverable, a wrongly linked one is not.
 
 Departure from Actual: Actual reimports a deleted line by default and updates on a changed amount.
 
