@@ -17,6 +17,14 @@ const julianDay = (table: string) =>
   `julianday(substr(${table}.date, 1, 4) || '-' || substr(${table}.date, 5, 2) || '-' || substr(${table}.date, 7, 2))`;
 
 const PERHAPS_DOUBLE = `
+  WITH filed AS MATERIALIZED (
+    SELECT near.account_id, near.amount, near.transaction_id, other.payee_id, written.date
+    FROM imported_rows written
+    JOIN transactions other ON other.id = written.transaction_id
+    JOIN postings near ON near.transaction_id = other.id AND +near.account_id = written.account_id
+    JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
+    WHERE written.account_id = ? AND written.imported_id IS NULL AND written.date != seen.date
+  )
   SELECT count(*) AS count FROM seen_imports came
   JOIN postings own ON own.account_id = came.account_id AND own.imported_id = came.imported_id
   JOIN transactions line ON line.id = own.transaction_id
@@ -24,16 +32,12 @@ const PERHAPS_DOUBLE = `
     AND abs(line.created_at - came.first_seen_at) < 60000
     AND NOT EXISTS (
       SELECT 1 FROM imported_rows its
-      WHERE its.transaction_id = line.id AND its.account_id = own.account_id AND its.imported_id IS NULL
+      WHERE its.transaction_id = line.id AND +its.account_id = own.account_id AND its.imported_id IS NULL
     )
     AND EXISTS (
-      SELECT 1 FROM postings near
-      JOIN transactions other ON other.id = near.transaction_id
-      JOIN imported_rows filed ON filed.transaction_id = other.id AND filed.account_id = near.account_id
-      JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
-      WHERE near.account_id = own.account_id AND near.amount = own.amount AND other.id != line.id
-        AND other.payee_id IS line.payee_id
-        AND filed.imported_id IS NULL AND filed.date != seen.date
+      SELECT 1 FROM filed
+      WHERE filed.account_id = own.account_id AND filed.amount = own.amount
+        AND filed.transaction_id != line.id AND filed.payee_id IS line.payee_id
         AND abs(${julianDay("filed")} - ${julianDay("line")}) <= 7
     )`;
 
@@ -44,6 +48,17 @@ const Added = rowReader(Schema.Struct({ date: Schema.Finite, amount: Schema.Fini
 type AddedRow = ReturnType<typeof Added.one>;
 
 const BESIDE_A_FILES_ROW = `
+  WITH under_a_files_id AS MATERIALIZED (
+    SELECT near.account_id, near.amount, near.transaction_id, other.date
+    FROM postings near
+    JOIN transactions other ON other.id = near.transaction_id
+    WHERE near.imported_id IS NOT NULL AND near.imported_id NOT IN (${BANK_IDS})
+      AND NOT EXISTS (
+        SELECT 1 FROM imported_rows its
+        WHERE its.transaction_id = other.id AND +its.account_id = near.account_id
+          AND its.imported_id IN (${BANK_IDS})
+      )
+  )
   SELECT line.date, came.amount
   FROM seen_imports came
   JOIN postings own ON own.account_id IN (SELECT id FROM accounts)
@@ -55,16 +70,10 @@ const BESIDE_A_FILES_ROW = `
       WHERE mine.account_id = own.account_id AND mine.imported_id = own.imported_id
     ))
     AND EXISTS (
-      SELECT 1 FROM postings near
-      JOIN transactions other ON other.id = near.transaction_id
-      WHERE near.account_id = own.account_id AND near.amount = own.amount AND other.id != line.id
-        AND near.imported_id IS NOT NULL AND near.imported_id NOT IN (${BANK_IDS})
-        AND NOT EXISTS (
-          SELECT 1 FROM imported_rows its
-          WHERE its.transaction_id = other.id AND its.account_id = near.account_id
-            AND its.imported_id IN (${BANK_IDS})
-        )
-        AND abs(${julianDay("other")} - ${julianDay("line")}) <= 7
+      SELECT 1 FROM under_a_files_id near
+      WHERE near.account_id = own.account_id AND near.amount = own.amount
+        AND near.transaction_id != line.id
+        AND abs(${julianDay("near")} - ${julianDay("line")}) <= 7
     )
   ORDER BY line.date, line.rowid`;
 
@@ -145,7 +154,7 @@ const perhapsLost = (lines: readonly TakenRow[]) => {
 
 export const doubtsOf = (book: Book, account: string, from: number): readonly string[] => {
   const since = nowMillis() - DOUBT_DAYS * DAY_MS;
-  const { count } = Count.one(book.client.prepare(PERHAPS_DOUBLE), account, since);
+  const { count } = Count.one(book.client.prepare(PERHAPS_DOUBLE), account, account, since);
   const taken = takenForEarlier(
     Taken.all(book.client.prepare(TAKEN_FOR_EARLIER), account, since),
     from,
