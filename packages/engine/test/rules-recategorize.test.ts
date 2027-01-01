@@ -375,12 +375,17 @@ describe("A rule's category goes on the existing transactions it matches when th
         const tx = yield* spend({ category: general });
         const { id } = yield* call("create_rule", {
           conditions: payeeIs(lidl),
-          actions: [{ op: "set", field: "notes", value: "applied" }, setCategory(food)],
+          actions: [
+            { op: "set", field: "notes", value: "applied" },
+            { op: "set", field: "payee_name", value: "Discounter" },
+            setCategory(food),
+          ],
           recategorize: false,
         });
         const applied = yield* call("apply_rules", { rule: id });
         expect(applied.updated.map((each) => each.id)).toEqual([tx.id]);
         expect(present(applied.updated[0]).notes).toBe("applied");
+        expect(present(applied.updated[0]).payee).toBe("Discounter");
         expect(yield* categoryOf(tx.id)).toBe(food);
       }),
     );

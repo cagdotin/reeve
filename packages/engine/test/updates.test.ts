@@ -131,4 +131,28 @@ describe("updating a row by the fields given", () => {
       });
     }),
   );
+
+  it.effect("stores every setting of a book", () =>
+    Effect.gen(function* everySetting() {
+      const { call } = yield* filledBook;
+      const settings = {
+        name: "Household",
+        currency: "CHF",
+        budgetType: "tracking",
+        numberFormat: "apostrophe-dot",
+        dateFormat: "dd.MM.yyyy",
+        firstDayOfWeek: 1,
+        hideFraction: true,
+        categoryDepth: 4,
+        autoApplyReceipts: true,
+        bankAutoSync: true,
+      } as const;
+      const before = (yield* call("get_book")).settings;
+      for (const [name, value] of Object.entries(settings)) {
+        expect(before, `${name} starts as something else`).not.toHaveProperty(name, value);
+      }
+      yield* call("update_book", settings);
+      expect((yield* call("get_book")).settings).toMatchObject(settings);
+    }),
+  );
 });
