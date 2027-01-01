@@ -5,12 +5,12 @@ What reeve's tests cover, how property testing works here, and what is left to d
 
 ## Suites today
 
-Counted on 2026-12-31. The machine was shared, so read the times as sizes.
+Counted on 2027-01-01. The machine was shared, so read the times as sizes.
 
 | Suite      | Where                              | Run with                                          | Size                                       |
 | ---------- | ---------------------------------- | ------------------------------------------------- | ------------------------------------------ |
-| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 2,715 tests, 42 s, 136 s of CPU            |
-| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 275 tests, 20 of them skipped, about 3 min |
+| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 3,158 tests, 59 s, 256 s of CPU            |
+| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 240 tests, 18 of them skipped, about 4 min |
 | Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s         |
 | Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 4 files: 1,340 mutants, 84.10%             |
 
@@ -21,7 +21,10 @@ Put a test at the cheapest level that can see the break it is for:
 - A plain function: `*.test.ts` beside it.
 - A component's states, forms, guards and the commands it sends: `*.story.test.ts` or `*.scene.test.ts`
   beside it. They run in milliseconds. They have no layout, focus or scrolling.
-- A component's queries against HTTP: `*.play.test.ts`, with the servers in `apps/web/src/testing/`.
+- A page with the menus, dialogs and panes it opens, its loading and failed states, or its queries against HTTP:
+  `*.play.test.ts`. A scene does not draw child components; a play mounts them all over fake operations, as
+  `apps/web/src/schedules/components/SchedulesPage.play.test.ts` does. `apps/web/src/shell/page-states.play.test.ts` has a
+  row for each main page that loads data: add a new one to it. A refusing server is in `apps/web/src/testing/`.
 - What an operation does to the book: the package's `test/`, through `call(name, input)`.
 - Layout, focus, scrolling, dragging, history, live updates, and one full journey per page: `packages/e2e`.
 
