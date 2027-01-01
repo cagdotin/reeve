@@ -1,23 +1,46 @@
-// @effect-diagnostics asyncFunction:off -- Pi's members and hooks are promises.
+// @effect-diagnostics asyncFunction:off globalDate:off -- Pi's members and hooks are promises, and the plugin holds no Effect runtime.
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { Http, thingServer, workspaceServer } from "@earendil-works/pi-roam/v1/server";
+import type { Caller, SessionId } from "@earendil-works/pi-roam/v1";
+import {
+  Http,
+  serveRequestTypes,
+  thingServer,
+  workspaceServer,
+} from "@earendil-works/pi-roam/v1/server";
+import { AgentCalls } from "./agent-calls.ts";
 import { callAsPerson } from "./call.ts";
-import { Budget, LedgerKind, ReeveApp } from "./contract.ts";
+import { Budget, LedgerKind, ReeveApp, ReeveApproval } from "./contract.ts";
 import { resolver } from "./operations.ts";
 import { forgetPlace, servePlace } from "./place.ts";
+import { OpenPages, servePages } from "./pages.ts";
 import { reevePlugin } from "./plugin.ts";
+import { previewOf } from "./preview.ts";
+import { serveReviewTimer } from "./review-timer.ts";
+import { serveReviews } from "./reviews.ts";
 import { Reeve, serveReeve } from "./reeve.ts";
 import { readCatalog, webFile, WEB_PATH, webScript } from "./release.ts";
+import { stewardsThings } from "./stewards-things.ts";
 import { Transfers } from "./transfers.ts";
 
-export default defineFacet((host) => {
+const agentsOf = (caller: Caller): SessionId => {
+  if (caller.kind !== "agent") {
+    throw new Error("cagin.reeve: only a session's agents work on the budget");
+  }
+  return caller.session;
+};
+
+export default defineFacet((host, facet) => {
   const catalog = readCatalog();
   const resolve = resolver(catalog.operations);
   const script = webScript(catalog);
 
   serveReeve(host);
   servePlace(host);
-  contribute(host, reevePlugin.id("page"), (self) => {
+  servePages(host);
+  serveReviews(host, () => new Date());
+  serveReviewTimer(host);
+  serveRequestTypes(facet, [ReeveApproval]);
+  contribute(host, reevePlugin.id("web-files"), (self) => {
     const file = webFile(catalog);
     self.contribute(Http, {
       scripts: [`${WEB_PATH}/`],
@@ -30,21 +53,40 @@ export default defineFacet((host) => {
     });
   });
   workspaceServer(host, Budget, {
-    making: async () => ({
+    making: async ({ parent }, ctx) => ({
       private: true,
       opensWith: { kind: "app", app: ReeveApp },
-      things: [{ kind: LedgerKind, name: "Money", input: {}, fixed: true }],
+      things: await stewardsThings(parent, ctx),
     }),
     deleted: forgetPlace,
   });
   thingServer(host, LedgerKind, {
-    implement: ({ granted, self }) => {
+    implement: ({ granted, caller, thing, self }) => {
       const reeve = self.get(Reeve, {});
       const transfers = new Transfers();
+      const pages = self.get(OpenPages, {});
+      const calls = new AgentCalls(catalog, reeve);
       return {
         server: () => reeve.status,
         web: () => self.derive([], () => script),
         changed: () => reeve.changed,
+        pages: () => self.derive([pages.byLedger], ([byLedger]) => byLedger[thing] ?? []),
+        operations: async ({ query }) => calls.find(query),
+        describe: async ({ names }) => calls.describe(names),
+        run: async ({ operation, input, tool, approved }, ctx) => ({
+          result: await calls.run(
+            operation,
+            input,
+            { tool, approved, session: agentsOf(caller) },
+            ctx,
+          ),
+        }),
+        preview: async ({ operation, input }, ctx) => ({
+          lines: [...(await previewOf(calls, operation, input, agentsOf(caller), ctx))],
+        }),
+        undo: async ({ book }, ctx) => ({ result: await calls.undo(book, agentsOf(caller), ctx) }),
+        show: async (asked, ctx) =>
+          await pages.show({ ledger: thing, session: agentsOf(caller), ...asked }, ctx),
         wake: async (ctx) => await reeve.wake(ctx),
         call: async (args, ctx) =>
           await callAsPerson(

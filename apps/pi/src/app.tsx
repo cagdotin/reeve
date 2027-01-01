@@ -8,6 +8,7 @@ import {
   ErrorLine,
   NotAvailable,
   Settings,
+  useHost,
   useLinks,
   useMessages,
   useNarrowViewport,
@@ -24,12 +25,14 @@ import { LedgerKind, ReeveApp } from "./contract.ts";
 import type { LedgerId } from "./contract.ts";
 import { Door } from "./door.tsx";
 import { messages } from "./messages.ts";
+import { mountedOn } from "./mounted.ts";
 import { Note } from "./notes.tsx";
-import { ChatShown, LastChat, Opened } from "./own.web.ts";
+import { AskedText, ChatShown, LastChat, Opened } from "./own.web.ts";
 import { ReevePlace } from "./reeve-place.tsx";
-import { reeveRoute, SETTINGS_ROUTE } from "./route.ts";
+import { pageRoute, reeveRoute, SETTINGS_ROUTE } from "./route.ts";
 import type { ReeveRoute } from "./route.ts";
 import { useSidePanel } from "./side-panel.ts";
+import { TellsPi } from "./tells-pi.tsx";
 
 const INFO = ["info"] as const;
 
@@ -84,7 +87,9 @@ const OpenBudget = ({ budget, ledger, focus, route }: OpenBudgetProps) => {
   const { t } = useMessages(messages);
   const narrow = useNarrowViewport();
   const links = useLinks();
+  const reeve = mountedOn(useHost());
   const [, setOpened] = usePageSlot(Opened);
+  const [, setAsked] = usePageSlot(AskedText);
   const [chatChoice, setChat] = usePageSlot(ChatShown);
   const [lastChat, setLastChat] = usePageSlot(LastChat);
   const focused = useFocusedSession(focus, budget);
@@ -131,10 +136,20 @@ const OpenBudget = ({ budget, ledger, focus, route }: OpenBudgetProps) => {
         <ReevePlace
           budget={budget}
           ledger={ledger}
-          onAsk={() => {
+          onAsk={({ text }) => {
             setChat(true);
+            setAsked(text);
           }}
           route={route}
+        />
+        <TellsPi
+          budget={budget}
+          ledger={ledger}
+          onOpen={(href) => {
+            reeve.moved("push");
+            route.go(pageRoute(href));
+          }}
+          session={chatShown ? (focused ?? lastChat) : null}
         />
       </main>
       {chatShown ? (

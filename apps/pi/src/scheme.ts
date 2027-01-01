@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Scheme } from "./reeve-page.ts";
+import type { ThemeScheme } from "./reeve-page.d.ts";
 
 const DARK = "(prefers-color-scheme: dark)";
 
@@ -17,7 +17,7 @@ const watchScheme = (changed: () => void) => {
   };
 };
 
-const schemeNow = (): Scheme => {
+const schemeNow = (): ThemeScheme => {
   const { colorScheme } = document.documentElement.dataset;
   if (colorScheme === "light" || colorScheme === "dark") {
     return colorScheme;

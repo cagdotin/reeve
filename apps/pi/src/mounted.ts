@@ -2,7 +2,7 @@
 import { reportError } from "@earendil-works/pi-roam/v1";
 import type { useHost } from "@earendil-works/pi-roam/v1/web";
 import { PageCalls } from "./page-calls.ts";
-import type { MountReeve, ReeveHost, ReevePage, ReeveView, Scheme } from "./reeve-page.ts";
+import type { mountReeve, ReeveHost, ReeveApp, ReeveView, ThemeScheme } from "./reeve-page.d.ts";
 import { PI_THEME } from "./theme.ts";
 
 declare global {
@@ -11,31 +11,30 @@ declare global {
   }
 }
 
+type MountReeve = typeof mountReeve;
+
 type PageHost = ReturnType<typeof useHost>;
 
-const loadedPage = (script: string) =>
-  window.caginReevePages?.get(new URL(script, location.href).href);
-
 const loadPage = async (script: string): Promise<MountReeve> => {
-  const ready = loadedPage(script);
-  if (ready !== undefined) {
-    return ready;
-  }
+  const { href } = new URL(script, location.href);
+  const loaded = () => window.caginReevePages?.get(href);
   const { promise, resolve, reject } = Promise.withResolvers<Event>();
   const element = document.createElement("script");
-  element.type = "module";
-  element.src = script;
-  element.addEventListener("load", resolve);
-  element.addEventListener("error", () => {
-    reject(new Error(`${script} did not load`));
-  });
-  document.head.append(element);
-  await promise.finally(() => {
-    element.remove();
-  });
-  const mount = loadedPage(script);
+  if (loaded() === undefined) {
+    element.addEventListener("load", resolve);
+    element.type = "module";
+    element.src = href;
+    element.addEventListener("error", () => {
+      reject(new Error(`${href} did not load`));
+    });
+    document.head.append(element);
+    await promise.finally(() => {
+      element.remove();
+    });
+  }
+  const mount = loaded();
   if (mount === undefined) {
-    throw new Error(`${script} brought no page`);
+    throw new Error(`${href} brought no page`);
   }
   return mount;
 };
@@ -51,18 +50,19 @@ const NOBODY_LISTENS: Moves = { onNavigate: ignore, onGo: ignore, onAsk: ignore 
 export class MountedReeve {
   readonly element = document.createElement("div");
   readonly calls = new PageCalls();
-  #page: ReevePage | undefined;
+  #page: ReeveApp | undefined;
   #state: "off" | "starting" | "on" | "failed" = "off";
   #moves = NOBODY_LISTENS;
   #view: ReeveView | null = null;
   #href = "/";
+  #piMoved: "push" | "replace" | undefined;
   readonly #watchers = new Set<() => void>();
 
   constructor() {
     this.element.style.height = "100%";
   }
 
-  async start(script: string, scheme: Scheme) {
+  async start(script: string, scheme: ThemeScheme) {
     if (this.#state === "starting" || this.#state === "on") {
       return;
     }
@@ -118,19 +118,25 @@ export class MountedReeve {
     };
   }
 
-  show(href: string, replace: boolean) {
+  moved(how: "push" | "replace") {
+    this.#piMoved = how;
+  }
+
+  show(href: string) {
+    const how = this.#piMoved;
+    this.#piMoved = undefined;
     if (href === this.#href) {
       return;
     }
     this.#href = href;
-    this.#page?.navigate(href, { replace });
+    this.#page?.navigate(href, how === undefined ? undefined : { replace: how === "replace" });
   }
 
   select(ids: readonly string[]) {
     this.#page?.select(ids);
   }
 
-  paint(scheme: Scheme) {
+  paint(scheme: ThemeScheme) {
     this.#page?.setTheme(PI_THEME, scheme);
   }
 

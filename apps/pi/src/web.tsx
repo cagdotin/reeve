@@ -3,16 +3,20 @@ import {
   appView,
   MonitoringIcon,
   pageHold,
+  requestForm,
   thingPage,
   workspacePage,
 } from "@earendil-works/pi-roam/v1/web";
 import { homePart } from "@earendil-works/pi-roam/v1/web/home";
+import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { ReeveAppView } from "./app.tsx";
-import { Budget, LedgerKind, ReeveApp } from "./contract.ts";
+import { Budget, LedgerKind, ReeveApp, ReeveApproval, ReviewKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { reevePlugin } from "./plugin.ts";
 import { ReeveHold } from "./reeve-hold.tsx";
+import { REVIEW_READ, ReviewSettings } from "./review-settings.tsx";
 import { reeveRoute, SETTINGS_ROUTE } from "./route.ts";
+import { TakesAsked } from "./takes-asked.tsx";
 import { ReeveTile } from "./tile.tsx";
 
 export default defineFacet((_host, self) => {
@@ -32,6 +36,19 @@ export default defineFacet((_host, self) => {
     views: [],
     configuration: true,
   });
+  thingPage(self, ReviewKind, {
+    title: messages.message("reviewer"),
+    icon: MonitoringIcon,
+    views: [],
+    configuration: true,
+    settings: { component: ReviewSettings, read: REVIEW_READ },
+  });
   pageHold(self, ReeveHold);
+  composerPart(self, {
+    slot: "below",
+    part: reevePlugin.id("takes-asked"),
+    component: TakesAsked,
+  });
+  requestForm(self, ReeveApproval);
   self.contribute(Translations, messages.translations);
 });

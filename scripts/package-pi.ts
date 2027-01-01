@@ -60,6 +60,16 @@ const packagePi = Effect.gen(function* packagePi() {
     sources.filter((name) => !name.includes(".test.")),
     (name) => fs.copyFile(path.join(app, "src", name), path.join(release, name)),
   );
+  const pageTypes = yield* Effect.forEach(
+    ["apps/web/src/pi/reeve.d.ts", "apps/pi/src/reeve-page.d.ts"],
+    (file) => fs.readFileString(path.join(root, file)),
+  );
+  if (pageTypes[0] !== pageTypes[1]) {
+    return yield* new PackagePiFailed({
+      step: "comparing the page's types",
+      output: "apps/pi/src/reeve-page.d.ts is not apps/web/src/pi/reeve.d.ts: copy it over.",
+    });
+  }
   const web = path.join(release, "reeve/web");
   yield* fs.copy(
     Option.getOrElse(builtWeb, () => path.join(root, "apps/web/dist-pi")),
@@ -82,7 +92,7 @@ const packagePi = Effect.gen(function* packagePi() {
     path.join(release, "package.json"),
     JSON.stringify({ name: "cagin-reeve", version: "0.1.0", private: true, type: "module" }),
   );
-  yield* Console.log(`apps/pi/release: ${operations.length} operations, page ${build}`);
+  return yield* Console.log(`apps/pi/release: ${operations.length} operations, page ${build}`);
 });
 
 NodeRuntime.runMain(packagePi.pipe(Effect.provide(NodeServices.layer)));

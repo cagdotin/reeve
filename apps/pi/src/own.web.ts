@@ -16,6 +16,8 @@ export const ChatShown = web.pageSlot<boolean | null>("chat-shown", {
   stored: { version: 1, schema: nullable(bool()) },
 });
 
+export const AskedText = web.pageSlot<string | null>("asked-text", { initial: null });
+
 export const ChatWidth = web.pageSlot<number | null>("chat-width", {
   initial: null,
   stored: { version: 1, schema: nullable(num()) },

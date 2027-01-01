@@ -10,7 +10,7 @@ import { messages } from "./messages.ts";
 import { mountedOn } from "./mounted.ts";
 import { Note, Problem } from "./notes.tsx";
 import type { LedgerAccess } from "./page-calls.ts";
-import type { ReeveHost } from "./reeve-page.ts";
+import type { ReeveHost } from "./reeve-page.d.ts";
 import { pageRoute } from "./route.ts";
 import type { ReeveRoute } from "./route.ts";
 
@@ -90,7 +90,7 @@ export const ReevePlace = ({ budget, ledger, route, onAsk }: ReevePlaceProps) =>
   }, [reeve]);
   useLayoutEffect(() => {
     if (href !== null) {
-      reeve.show(href, true);
+      reeve.show(href);
     }
   }, [reeve, href]);
   return (

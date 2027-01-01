@@ -1,4 +1,10 @@
 import {
+  arr,
+  bool,
+  editor,
+  oneOf,
+  PersonId,
+  SessionId,
   bytes,
   int,
   lit,
@@ -14,6 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { IdOf, Static } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
+import { AnyJson, JsonRecord } from "./parsed.ts";
 import { reevePlugin } from "./plugin.ts";
 
 export const ReeveApp = reevePlugin.app("app");
@@ -43,6 +50,67 @@ const ServerStatusSchema = union([
 export type ServerStatus = Static<typeof ServerStatusSchema>;
 
 export { ServerStatusSchema as ServerStatus };
+
+const PageId = str({ min: 1, max: 64 });
+
+const ShortText = str({ max: 2000 });
+
+const Named = nullable(obj({ id: ShortText, name: ShortText }));
+
+const PageShownSchema = obj({
+  session: nullable(SessionId),
+  book: Named,
+  href: ShortText,
+  page: ShortText,
+  title: ShortText,
+  account: Named,
+  selected: arr(ShortText),
+  selectedCount: int(),
+  pane: nullable(obj({ kind: ShortText, id: nullable(ShortText) })),
+  search: nullable(ShortText),
+  unsaved: bool(),
+});
+
+export type PageShown = Static<typeof PageShownSchema>;
+
+const OpenPageSchema = obj({ page: PageId, person: PersonId, name: str(), shown: PageShownSchema });
+
+export type OpenPage = Static<typeof OpenPageSchema>;
+
+const AskSchema = obj({ ask: str(), href: nullable(str()), select: arr(str()) });
+
+export type Ask = Static<typeof AskSchema>;
+
+const AskOutcomeSchema = oneOf("opened", "offered", "failed");
+
+export type AskOutcome = Static<typeof AskOutcomeSchema>;
+
+export { AskSchema as Ask, AskOutcomeSchema as AskOutcome, OpenPageSchema as OpenPage };
+export { PageShownSchema as PageShown };
+
+const OperationRowSchema = obj({
+  name: str(),
+  description: str(),
+  use: oneOf("free", "ask", "refused"),
+  tool: oneOf("read", "write"),
+});
+
+const DescribedOperationSchema = obj({
+  name: str(),
+  description: str(),
+  use: oneOf("free", "ask", "refused"),
+  input: AnyJson,
+});
+
+export { DescribedOperationSchema as DescribedOperation, OperationRowSchema as OperationRow };
+
+const OPERATION_CALL = { operation: str({ max: 100 }), input: JsonRecord };
+
+export const SHOW_FIELDS = {
+  href: nullable(ShortText),
+  select: arr(ShortText),
+  person: nullable(PersonId),
+};
 
 export const PIECE_BYTES = 512 * 1024;
 
@@ -79,9 +147,19 @@ export const LedgerKind = reevePlugin.thing("ledger", {
   state: {
     server: ServerStatusSchema,
     web: str(),
+    pages: arr(OpenPageSchema),
   },
   methods: {
     wake: method(),
+    operations: method(obj({ query: str({ max: 200 }) }), arr(OperationRowSchema)),
+    describe: method(obj({ names: arr(str({ max: 100 })) }), arr(DescribedOperationSchema)),
+    run: method(
+      obj({ ...OPERATION_CALL, tool: oneOf("read", "write"), approved: bool() }),
+      obj({ result: AnyJson }),
+    ),
+    preview: method(obj(OPERATION_CALL), obj({ lines: arr(str()) })),
+    undo: method(obj({ book: str({ max: 200 }) }), obj({ result: AnyJson })),
+    show: method(obj(SHOW_FIELDS), obj({ outcome: AskOutcomeSchema, why: str() })),
     call: method(CallArgsSchema, CallAnswerSchema),
     upload: method(obj({ id: TransferId, piece: Piece })),
     rest: method(obj({ id: TransferId }), obj({ body: Piece, more: nullable(TransferId) })),
@@ -100,6 +178,12 @@ export const LedgerKind = reevePlugin.thing("ledger", {
       gives: ["read"],
       atLeast: participant,
     },
+    work: {
+      label: messages.message("tickWork"),
+      for: "agents",
+      gives: ["pages", "operations", "describe", "run", "preview", "undo", "show"],
+      atLeast: participant,
+    },
     manage: {
       label: messages.message("tickManage"),
       for: "people",
@@ -110,3 +194,65 @@ export const LedgerKind = reevePlugin.thing("ledger", {
 });
 
 export type LedgerId = IdOf<typeof LedgerKind>;
+
+const LedgerIdSchema = str<LedgerId>();
+
+export { LedgerIdSchema as LedgerId };
+
+const EverySchema = oneOf("off", "weekly", "monthly");
+
+export type Every = Static<typeof EverySchema>;
+
+export { EverySchema as Every };
+
+export const ReviewKind = reevePlugin.thing("review", {
+  version: 1,
+  state: { every: EverySchema, ranAt: int() },
+  methods: { setEvery: method(obj({ every: EverySchema })) },
+  ticks: {
+    read: { label: messages.message("tickRead"), gives: ["every", "ranAt"], atLeast: viewer },
+    edit: {
+      label: messages.message("tickReview"),
+      for: "people",
+      gives: ["read", "setEvery"],
+      atLeast: editor,
+    },
+  },
+  input: obj({}),
+});
+
+export type ReviewId = IdOf<typeof ReviewKind>;
+
+const ReviewIdSchema = str<ReviewId>();
+
+export { ReviewIdSchema as ReviewId };
+
+export const ReevePage = reevePlugin.remote("page", {
+  version: 1,
+  params: { budget: WorkspaceId, ledger: LedgerIdSchema, page: PageId },
+  hostAddress: () => Server(),
+  admission: obj({}),
+  state: { asks: arr(AskSchema) },
+  methods: {
+    shows: method(nullable(PageShownSchema)),
+    answer: method(obj({ ask: str(), outcome: AskOutcomeSchema })),
+  },
+});
+
+const ApprovalInput = obj({
+  operation: str({ max: 100 }),
+  lines: arr(str({ max: 2000 })),
+});
+
+export const ReeveApproval = reevePlugin.request("approval", {
+  version: 1,
+  input: ApprovalInput,
+  answer: obj({ allow: bool() }),
+  answeredBy: { atLeast: participant },
+  raisedBy: "agents",
+  workerRaise: true,
+  notice: false,
+  title: messages.message("approvalTitle"),
+  describe: ({ lines }) => lines.join("\n"),
+  waiting: "Waiting for a person to approve this change to the budget",
+});

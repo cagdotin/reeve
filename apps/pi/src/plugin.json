@@ -5,5 +5,14 @@
   "title": "reeve",
   "description": "Your budget in Pi Roam: reeve's own app, and an accountant beside it.",
   "icon": "bar_chart",
-  "requires": ["pi.coding", "pi.prompt", "pi.sessions", "pi.transcript"]
+  "requires": [
+    "pi.agent-to-agent",
+    "pi.coding",
+    "pi.ports",
+    "pi.prompt",
+    "pi.sessions",
+    "pi.terminals",
+    "pi.tools",
+    "pi.transcript"
+  ]
 }
