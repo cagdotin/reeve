@@ -21,6 +21,15 @@ window.caginReevePages ??= new Map();
 window.caginReevePages.set(import.meta.url, mountReeve);
 `;
 
+const RELEASE_MANIFEST = {
+  name: "cagin-reeve",
+  version: "0.1.0",
+  private: true,
+  type: "module",
+  keywords: ["pi-roam-plugin"],
+  peerDependencies: { "@earendil-works/pi-roam": "^1.12.0" },
+};
+
 const pnpm = Effect.fn("PackagePi.pnpm")(function* pnpm(...args: string[]) {
   const { status, stdout, stderr } = yield* runCommand("pnpm", args, { cwd: root });
   return yield* status === 0
@@ -62,6 +71,7 @@ const packagePi = Effect.gen(function* packagePi() {
     sources.filter((name) => !name.includes(".test.")),
     (name) => fs.copyFile(path.join(app, "src", name), path.join(release, name)),
   );
+  yield* fs.copyFile(path.join(app, "README.md"), path.join(release, "README.md"));
   const pageTypes = yield* Effect.forEach(
     ["apps/web/src/pi/reeve.d.ts", "apps/pi/src/reeve-page.d.ts"],
     (file) => fs.readFileString(path.join(root, file)),
@@ -90,10 +100,7 @@ const packagePi = Effect.gen(function* packagePi() {
     path.join(release, "reeve/operations.json"),
     JSON.stringify({ contract: CONTRACT, web: build, operations }),
   );
-  yield* fs.writeFileString(
-    path.join(release, "package.json"),
-    JSON.stringify({ name: "cagin-reeve", version: "0.1.0", private: true, type: "module" }),
-  );
+  yield* fs.writeFileString(path.join(release, "package.json"), JSON.stringify(RELEASE_MANIFEST));
   return yield* Console.log(`apps/pi/release: ${operations.length} operations, page ${build}`);
 });
 

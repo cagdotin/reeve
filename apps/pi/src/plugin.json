@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "title": "reeve",
   "description": "Your budget in Pi Roam: reeve's own app, and an accountant beside it.",
-  "icon": "bar_chart",
+  "icon": "monitoring",
   "requires": [
     "pi.agent-to-agent",
     "pi.coding",
