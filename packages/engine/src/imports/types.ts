@@ -6,6 +6,6 @@ export type ImportDateFormat = NonNullable<OperationInput<"preview_import">["dat
 
 export type ImportMapping = NonNullable<OperationSuccess<"preview_import">["mapping"]>;
 
-export type ImportResult = OperationSuccess<"import_transactions">;
+export type ImportResult = Omit<OperationSuccess<"import_transactions">, "warning">;
 
 export type ImportStatus = ImportResult["rows"][number]["status"];

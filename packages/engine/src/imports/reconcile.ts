@@ -227,23 +227,26 @@ const storedId = (db: Db, account: string, ruled: EntryDraft, importedId: string
   return isThisLine ? reference : importedId;
 };
 
-const matchByIds = (
+const matchByIds = function* matchByIds(
   db: Db,
   account: string,
   steps: readonly Ruled[],
   linked: boolean,
-): readonly Ruled[] => {
+): Slices<Ruled[]> {
   const inBatch = new Map<string, EntryDraft>();
-  return steps.filter((step) => {
+  const unmatched: Ruled[] = [];
+  for (const step of steps) {
+    yield;
     const { ruled } = step;
     const { importedId } = ruled;
     if (importedId === null) {
-      return true;
+      unmatched.push(step);
+      continue;
     }
     const first = inBatch.get(importedId);
     if (first?.amount === ruled.amount && first.date === ruled.date) {
       step.refused = "repeat";
-      return false;
+      continue;
     }
     if (first === undefined) {
       inBatch.set(importedId, ruled);
@@ -251,8 +254,11 @@ const matchByIds = (
     const known = matchById(db, account, ruled, storedId(db, account, ruled, importedId), linked);
     step.match = known?.match ?? null;
     step.refused = known?.refused ?? null;
-    return known === null;
-  });
+    if (known === null) {
+      unmatched.push(step);
+    }
+  }
+  return unmatched;
 };
 
 const pairGroup = (
@@ -287,13 +293,13 @@ const pairGroup = (
   }
 };
 
-const matchClosest = (
+const matchClosest = function* matchClosest(
   db: Db,
   steps: readonly Ruled[],
   taken: ReadonlySet<string>,
   earlier: ImportedRows,
   strict: boolean,
-) => {
+): Slices<void> {
   for (const [account, landing] of Map.groupBy(steps, ({ ruled }) => ruled.account)) {
     const days = landing.map(({ ruled }) => ruled.date).toSorted();
     const from = dayToInt(addDays(defined(days[0]), -FUZZY_DAYS));
@@ -306,6 +312,7 @@ const matchClosest = (
     const candidates = Map.groupBy(open, ({ amount }) => amount);
     for (const [amount, group] of Map.groupBy(landing, ({ ruled }) => ruled.amount)) {
       pairGroup(db, group, candidates.get(amount) ?? [], earlier, strict);
+      yield;
     }
   }
 };
@@ -315,16 +322,18 @@ const recordedMatch = (db: Db, id: string, ruled: EntryDraft): Candidate | null 
     .where(and(eq(t.postings.transactionId, id), eq(t.postings.amount, ruled.amount)))
     .get() ?? null;
 
-const matchRows = (
+const matchRows = function* matchRows(
   db: Db,
   account: string,
   steps: readonly Step[],
   earlier: ImportedRows,
   options: { readonly strict: boolean; readonly linked: boolean },
-) => {
-  const withoutId = matchByIds(db, account, steps.filter(isRuled), options.linked);
+): Slices<void> {
+  const withoutId = yield* matchByIds(db, account, steps.filter(isRuled), options.linked);
   const taken = new Set(steps.flatMap(({ match }) => (match === null ? [] : [match.id])));
-  const unknown = withoutId.filter((step) => {
+  const unknown: Ruled[] = [];
+  for (const step of withoutId) {
+    yield;
     const { row, ruled } = step;
     step.match = earlier.find(ruled.account, row, (id) =>
       ruled.importedId === null && taken.has(id) ? null : recordedMatch(db, id, ruled),
@@ -333,15 +342,17 @@ const matchRows = (
     if (heldId !== null && ruled.importedId === referenceOf(heldId)) {
       step.ruled = { ...ruled, importedId: heldId };
     }
-    return step.match === null;
-  });
+    if (step.match === null) {
+      unknown.push(step);
+    }
+  }
   for (const step of steps) {
     if (step.match !== null) {
       step.isKnown = true;
       taken.add(step.match.id);
     }
   }
-  matchClosest(db, unknown, taken, earlier, options.strict);
+  yield* matchClosest(db, unknown, taken, earlier, options.strict);
 };
 
 interface Merged {
@@ -500,7 +511,7 @@ const importEach = function* importEach(
     });
     yield;
   }
-  matchRows(db, account, steps, earlier, {
+  yield* matchRows(db, account, steps, earlier, {
     strict: options.strictIdChecking ?? true,
     linked: options.linked ?? false,
   });
@@ -549,7 +560,7 @@ const importEach = function* importEach(
     }
     add(row, draft, ruled);
   }
-  if (added.length === 0 && updated.length === 0) {
+  if (write && added.length + updated.length === 0) {
     earlier.leaveOutOfUndo();
   }
   return { added, updated, skipped, rows: outcomes, dryRun: options.dryRun };

@@ -623,8 +623,8 @@ describe("exporting and importing back", () => {
             const files = yield* FileSystem.FileSystem;
             const path = yield* Path.Path;
             const folder = yield* files.makeTempDirectoryScoped({ prefix: "reeve-backup-" });
-            yield* runSequence(drawn, new Map(), (world) =>
-              Effect.gen(function* restoresWhatItBacksUp() {
+            yield* runSequence(drawn, new Map(), {
+              finish: Effect.fnUntraced(function* restoresWhatItBacksUp(world) {
                 const backup = path.join(folder, "backup.sqlite");
                 yield* world.call("export_book", { path: backup });
                 const restored = yield* world.call("restore_book", {
@@ -664,7 +664,7 @@ describe("exporting and importing back", () => {
                 }
                 expect((yield* world.call("undo", { book })).done, "no undo history").toBe(false);
               }),
-            );
+            });
           }).pipe(Effect.provide(platform)),
         restoreSettings,
       ),

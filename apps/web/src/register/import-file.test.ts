@@ -6,6 +6,7 @@ import {
   duplicatesIn,
   errorWords,
   IMPORT_FIELDS,
+  importedToast,
   rowsToImport,
   withColumn,
 } from "./import-file.ts";
@@ -26,6 +27,7 @@ const line = (
   importedId: null,
   cleared: true,
   match: null,
+  mayBeHere: false,
 });
 
 const preview = (fields: Partial<ImportPreview> = {}): ImportPreview => ({
@@ -83,5 +85,16 @@ describe("importing a bank file", () => {
       errorWords(preview({ errors })),
       "4 rows could not be read: row 1: no date; row 2: no date; row 3: no date",
     );
+  });
+});
+
+describe("the word after an import", () => {
+  it("is a warning that names the rows which may already be here", () => {
+    assert.deepStrictEqual(importedToast(2, 0, "2 new rows may already be here"), {
+      type: "warning",
+      title: "Imported 2 new, updated 0",
+      description: "2 new rows may already be here",
+    });
+    assert.strictEqual(importedToast(1, 0, null).type, "success");
   });
 });

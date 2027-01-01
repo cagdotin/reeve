@@ -405,16 +405,23 @@ export const inTransaction = <A>(
   return result;
 };
 
+export type RecordStep = <A>(write: () => Slices<A>) => Slices<A>;
+
 export const inSlicedTransaction = function* inSlicedTransaction<A>(
   client: DatabaseSync,
-  write: () => Slices<A>,
+  write: (record: RecordStep) => Slices<A>,
   onStep: OnStep,
 ): Slices<A> {
+  let step: number | null = null;
+  const record = function* record<B>(recorded: () => Slices<B>): Slices<B> {
+    startUndoStep(client);
+    const result = yield* recorded();
+    endUndoStep(client);
+    step = stepTaken(client);
+    return result;
+  };
   client.exec("BEGIN IMMEDIATE");
-  startUndoStep(client);
-  const result = yield* write();
-  endUndoStep(client);
-  const step = stepTaken(client);
+  const result = yield* write(record);
   client.exec("COMMIT");
   if (step !== null) {
     onStep(step);

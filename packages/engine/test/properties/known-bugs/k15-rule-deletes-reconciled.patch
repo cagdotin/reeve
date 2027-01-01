@@ -1,8 +1,8 @@
 --- a/packages/engine/src/rules/handlers.ts
 +++ b/packages/engine/src/rules/handlers.ts
-@@ -275,9 +275,6 @@ export const applyRules = function* applyRules(
-     const context = contextOf(db, row.transactionId, before, reconciled);
-     const { after, setsCleared } = ruledBy(db, before, context, rules, actions);
+@@ -287,9 +287,6 @@ export const applyRules = function* applyRules(
+     const { after: ruled, setsCleared } = ruledBy(db, before, context, rules, actions);
+     const after = applied.has(row.transactionId) ? keepingCategories(before, ruled) : ruled;
      if (after === null) {
 -      if (reconciledTransactions(db, [row.transactionId]).size > 0) {
 -        continue;

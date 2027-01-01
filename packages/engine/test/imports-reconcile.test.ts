@@ -371,7 +371,14 @@ describe("reconciling imports", () => {
         book,
         account,
         rows: preview.rows.map(
-          ({ index: _index, categoryName: _name, status: _status, match: _match, ...row }) => row,
+          ({
+            index: _index,
+            categoryName: _name,
+            status: _status,
+            match: _match,
+            mayBeHere: _here,
+            ...row
+          }) => row,
         ),
       });
       expect(fromPreview.rows.map((row) => row.status)).toEqual(["duplicate", "duplicate"]);

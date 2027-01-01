@@ -32,6 +32,7 @@ import {
   errorWords,
   hasDateOrder,
   IMPORT_FIELDS,
+  importedToast,
   ImportOptionsSchema,
   NO_COLUMN,
   rowsToImport,
@@ -51,7 +52,11 @@ const ImportDialogMessage = UiSchema.TaggedEnum({
   SucceededPreview: { preview: ImportPreview },
   ToggledRow: { index: Schema.Finite, included: Schema.Boolean },
   ClickedImport: {},
-  SucceededImport: { added: Schema.Finite, updated: Schema.Finite },
+  SucceededImport: {
+    added: Schema.Finite,
+    updated: Schema.Finite,
+    warning: Schema.NullOr(Schema.String),
+  },
   Failed: FailureSchema.fields,
   Closed: {},
 });
@@ -126,6 +131,9 @@ const previewRow = ImportDialogDefinition.fragment(
           .class("p-2")
           .children(
             status === null ? null : Badge(h, { variant: status.variant }).children(status.label),
+            row.mayBeHere
+              ? Badge(h, { variant: "warning", class: "ml-1" }).children("May already be here")
+              : null,
           ),
       );
   },
@@ -236,20 +244,21 @@ export const ImportDialog = ImportDialogDefinition.make({
                 }),
               ).pipe(
                 Command.map(
-                  whenDone(({ added, updated }) =>
+                  whenDone(({ added, updated, warning }) =>
                     ImportDialogMessage.SucceededImport({
                       added: added.length,
                       updated: updated.length,
+                      warning,
                     }),
                   ),
                 ),
               ),
             );
       },
-      SucceededImport: ({ added, updated }) =>
-        $.run(
-          Notify.make({ type: "success", title: `Imported ${added} new, updated ${updated}` }),
-        ).emit(ImportDialogEvents.Closed()),
+      SucceededImport: ({ added, updated, warning }) =>
+        $.run(Notify.make(importedToast(added, updated, warning))).emit(
+          ImportDialogEvents.Closed(),
+        ),
       Failed: (problem) => $.run(notifyFailure(problem)),
       Closed: () => $.emit(ImportDialogEvents.Closed()),
     }),

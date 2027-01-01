@@ -1,4 +1,4 @@
-import { intToDay } from "@reeve/contract/rules";
+import { addDays, dayToInt, intToDay } from "@reeve/contract/rules";
 import { Option, Predicate, Schema } from "effect";
 import type { Book } from "../book.ts";
 import { nowMillis } from "../clock.ts";
@@ -42,6 +42,16 @@ const PERHAPS_DOUBLE = `
     )`;
 
 const BANK_IDS = "SELECT imported_id FROM seen_imports WHERE line IS NOT NULL";
+
+const SENT_BY_THE_BANK = `
+  SELECT own.amount, tx.date FROM postings own
+  JOIN transactions tx ON tx.id = own.transaction_id
+  WHERE own.account_id = ? AND tx.date BETWEEN ? AND ?
+    AND (own.imported_id IN (${BANK_IDS}) OR EXISTS (
+      SELECT 1 FROM imported_rows its
+      WHERE its.transaction_id = tx.id AND +its.account_id = own.account_id
+        AND its.imported_id IN (${BANK_IDS})
+    ))`;
 
 const Added = rowReader(Schema.Struct({ date: Schema.Finite, amount: Schema.Finite }));
 
@@ -150,6 +160,54 @@ const perhapsLost = (lines: readonly TakenRow[]) => {
       `${money(amount)} on ${intToDay(date)} for the one on ${intToDay(filedDate)}`,
   );
   return `${lines.length} line${lines.length === 1 ? " was" : "s were"} taken for a transaction imported from before the first day, with another payee and day: ${listed(named)}. If they are two purchases, add the missing one by hand`;
+};
+
+interface FileRow {
+  readonly index: number;
+  readonly date: string;
+  readonly amount: number;
+}
+
+const daysFrom = (date: string, days: number) => dayToInt(addDays(date, days));
+
+export const besideTheBanks = <Row extends FileRow>(
+  book: Book,
+  account: string,
+  rows: readonly Row[],
+  outcomes: readonly { readonly index: number; readonly status: string }[],
+): readonly Row[] => {
+  const fresh = new Set(outcomes.flatMap(({ index, status }) => (status === "new" ? [index] : [])));
+  const added = rows.filter(({ index }) => fresh.has(index));
+  const days = added.map(({ date }) => date).toSorted();
+  const [first] = days;
+  const last = days.at(-1);
+  if (first === undefined || last === undefined) {
+    return [];
+  }
+  const sent = Added.all(
+    book.client.prepare(SENT_BY_THE_BANK),
+    account,
+    daysFrom(first, -DOUBT_DAYS),
+    daysFrom(last, DOUBT_DAYS),
+  );
+  const daysOfAmount = Map.groupBy(sent, ({ amount }) => amount);
+  return added.filter(({ amount, date }) => {
+    const near = daysOfAmount.get(amount);
+    if (near === undefined) {
+      return false;
+    }
+    const from = daysFrom(date, -DOUBT_DAYS);
+    const to = daysFrom(date, DOUBT_DAYS);
+    return near.some((line) => line.date >= from && line.date <= to);
+  });
+};
+
+export const warningOfBanks = (rows: readonly FileRow[]): string | null => {
+  if (rows.length === 0) {
+    return null;
+  }
+  const named = rows.map(({ amount, date }) => `${money(amount)} on ${date}`);
+  return `${rows.length} new row${rows.length === 1 ? "" : "s"} may already be here from the bank: ${listed(named)}. Look for a double, and merge the two if it is one`;
 };
 
 export const doubtsOf = (book: Book, account: string, from: number): readonly string[] => {

@@ -28,7 +28,7 @@ import {
 import { reportHandlers } from "./reports/handlers.ts";
 import { projectionHandlers } from "./reports/projections.ts";
 import { recordAuthor, refuseStepOfAnother } from "./step-authors.ts";
-import { applyRules, ruleHandlers } from "./rules/handlers.ts";
+import { applyRules, changeRule, createRule, ruleHandlers } from "./rules/handlers.ts";
 import { scheduleHandlers } from "./schedules/handlers.ts";
 import { templateHandlers } from "./templates/handlers.ts";
 import { refuseNoteOnNothing, setNote, writeSettings, readSettings } from "./book.ts";
@@ -275,6 +275,8 @@ const handlerOf = (name: OperationName): AnyHandler =>
 
 const slicedHandlers = {
   apply_rules: applyRules,
+  create_rule: createRule,
+  update_rule: changeRule,
   import_transactions: importTransactions,
 } satisfies { readonly [K in OperationName]?: SlicedHandler<K> };
 

@@ -67,13 +67,14 @@ SQLite file, as in Actual.
   gets none: it opens one around each write so no HTTP call holds the lock. So does one declared
   `opensOwnWrites: true`, whose slow work on this computer (`attach_receipt_photo` converting a
   photo) comes before its write. Two processes on one book take turns through SQLite's lock.
-- An operation that can touch every transaction (`apply_rules`, `import_transactions`) is a
-  generator that yields between rows (`slicedHandlers` in `engine/src/operations.ts`).
-  `runInSlices` runs it as one transaction on a connection of its own and lets the server answer
-  others every 20 ms; they read the book as it was before. Other writes in the process wait in
-  `Books.inTurn`: never write to a book outside it, since waiting for SQLite's lock would stop the
-  server, and the slices with it. A started one finishes, and is announced, even when its caller is
-  gone.
+- An operation that can touch every transaction (`apply_rules`, `import_transactions`,
+  `create_rule`, `update_rule`, and the save of a bank sync) is a generator that yields between
+  rows (`slicedHandlers` in `engine/src/operations.ts`). `runInSlices` runs it as one transaction
+  on a connection of its own and lets the server answer others every 20 ms (`SliceMillis`); they
+  read the book as it was before. Other writes in the process wait in `Books.inTurn`: never write
+  to a book outside it, not even a statement that changes no row from a read or a dry run, since
+  waiting for SQLite's lock would stop the server, and the slices with it. A started one finishes,
+  and is announced, even when its caller is gone.
 - A write opens the book again after its turn comes (`inTurn` in `engine/src/run-in-book.ts`), since
   the book may have been deleted or its file replaced meanwhile. Use the book the callback is given,
   never one opened before the wait. `openWriter` never makes a file.

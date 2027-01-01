@@ -7,6 +7,8 @@ import { conditionsHold } from "./condition.ts";
 import type { Condition } from "./condition.ts";
 import type { RuleTransaction } from "./value.ts";
 import { defined } from "../defined.ts";
+import { atOnce } from "../slices.ts";
+import type { Slices } from "../slices.ts";
 
 export interface RegisterMatch {
   readonly transactionId: string;
@@ -65,10 +67,17 @@ const lineOf = (row: PostingRow) => {
   };
 };
 
-export const registerTransactions = (
-  db: Db,
-  only: { readonly account?: string; readonly transaction?: string } = {},
-): { readonly match: RegisterMatch; readonly rows: RuleTransaction[] }[] => {
+interface RegisterEntry {
+  readonly match: RegisterMatch;
+  readonly rows: RuleTransaction[];
+}
+
+interface Only {
+  readonly account?: string;
+  readonly transaction?: string;
+}
+
+const registerInSlices = function* registerInSlices(db: Db, only: Only): Slices<RegisterEntry[]> {
   const { account, transaction } = only;
   const postings = db.all<PostingRow>(
     sql`SELECT p.transaction_id, p.id AS posting_id, p.account_id, a.type,
@@ -85,8 +94,9 @@ export const registerTransactions = (
        ORDER BY t.date DESC, t.created_at DESC, t.rowid DESC, p.sort_order DESC, p.rowid DESC`,
   );
   const byTransaction = Map.groupBy(postings, (row) => row.transaction_id);
-  const result: { match: RegisterMatch; rows: RuleTransaction[] }[] = [];
+  const result: RegisterEntry[] = [];
   for (const own of postings) {
+    yield;
     if (!isBalance(own) || (account !== undefined && own.account_id !== account)) {
       continue;
     }
@@ -149,22 +159,34 @@ export const registerTransactions = (
   return result;
 };
 
+export const registerTransactions = (db: Db, only: Only = {}): RegisterEntry[] =>
+  atOnce(registerInSlices(db, only));
+
 export const rowMatches = (
   rows: readonly RuleTransaction[],
   conditions: readonly Condition[],
   conditionsOp: "and" | "or",
 ) => rows.some((row) => conditionsHold(conditions, conditionsOp, row));
 
-export const matchingRows = (
+export const matchingInSlices = function* matchingInSlices(
   db: Db,
   conditions: readonly Condition[],
   conditionsOp: "and" | "or",
   account?: string,
-): RegisterMatch[] => {
+): Slices<RegisterMatch[]> {
   if (conditions.length === 0) {
     return [];
   }
-  return registerTransactions(db, account === undefined ? {} : { account })
-    .filter(({ rows }) => rowMatches(rows, conditions, conditionsOp))
-    .map(({ match }) => match);
+  const found: RegisterMatch[] = [];
+  const only = account === undefined ? {} : { account };
+  for (const { match, rows } of yield* registerInSlices(db, only)) {
+    yield;
+    if (rowMatches(rows, conditions, conditionsOp)) {
+      found.push(match);
+    }
+  }
+  return found;
 };
+
+export const matchingRows = (...given: Parameters<typeof matchingInSlices>): RegisterMatch[] =>
+  atOnce(matchingInSlices(...given));
