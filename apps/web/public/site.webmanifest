@@ -2,7 +2,7 @@
   "id": "/",
   "name": "reeve",
   "short_name": "reeve",
-  "description": "Your financial steward. Local-first budgeting on a double-entry ledger.",
+  "description": "Local-first budgeting on a double-entry ledger.",
   "lang": "en",
   "start_url": "/",
   "scope": "/",

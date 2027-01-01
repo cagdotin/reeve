@@ -191,25 +191,21 @@ export const Sidebar = Html.component({
                       ).children(rowBody(h, { ...destination, collapsed })),
                   }),
                 ),
-                Tooltip(h, {
-                  key: "steward",
-                  text: steward ? STEWARD.label : `${STEWARD.label}: coming soon`,
-                  side: "right",
-                  sideOffset: 10,
-                  disabled: !collapsed,
-                  view: (trigger) =>
-                    trigger(
-                      steward
-                        ? Pressable(h, "bare", cn(ROW, QUIET))
+                steward
+                  ? Tooltip(h, {
+                      key: "steward",
+                      text: STEWARD.label,
+                      side: "right",
+                      sideOffset: 10,
+                      disabled: !collapsed,
+                      view: (trigger) =>
+                        trigger(
+                          Pressable(h, "bare", cn(ROW, QUIET))
                             .attrs({ "aria-label": STEWARD.label, "data-slot": "sidebar-row" })
-                            .on("click", SidebarMessage.ClickedSteward())
-                        : Pressable(
-                            h,
-                            "bare",
-                            cn(ROW, "cursor-default text-muted-foreground/40"),
-                          ).attrs({ "aria-label": STEWARD.label, "aria-disabled": "true" }),
-                    ).children(rowBody(h, { ...STEWARD, collapsed })),
-                }),
+                            .on("click", SidebarMessage.ClickedSteward()),
+                        ).children(rowBody(h, { ...STEWARD, collapsed })),
+                    })
+                  : null,
               ),
             ),
           ),

@@ -14,6 +14,9 @@ the data on one machine, so there is no merge, no conflict resolution and no acc
 - reeve starts in a browser, as a desktop app, and as an app in Pi Roam. Other devices, other people and
   agents come in through Pi, which knows who they are ([pi rules](pi.md)). One process still owns the
   data.
+- Never add a cloud AI model, an agent or a key for one. reeve may read text from a photo with what
+  the computer itself has. Everything smarter is an agent outside reeve, which works through MCP,
+  the CLI or reeve's app in Pi Roam.
 - Keep importing bank files (CSV, OFX, QFX, QIF, CAMT), exporting transactions as CSV, and backing
   up and restoring a book (`export_book`, `restore_book`).
 - Bank sync is in, read only, through a provider the person registers themselves. Its rules are in

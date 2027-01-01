@@ -6,7 +6,7 @@ Personal itemized purchases are wanted later. reeve focuses on finance now, so p
 
 The freeze is not a decision to discard existing purchase data. Existing books, ledger splits, and receipt attachments need to remain compatible. The retained implementation is a reference, not the approved design of a future product.
 
-No plugin architecture is decided. A built-in module, a plugin, or another form remains open. The source-controlled `FEATURES.purchases = false` capability belongs to the freeze implementation. It is not a user preference or a commitment to a future extension system.
+On 2027-01-01 the owner decided that all of Purchases returns, built in, after an audit and redesign (epic REE-230). Receipts come from the web app, or from an agent through MCP or the CLI, with the photo uploaded beside them. reeve gets no AI model of its own. Reading a photo on the computer itself is a later task (REE-231). [Purchases rules](../rules/purchases.md) hold the decision. The source-controlled `FEATURES.purchases = false` capability belongs to the freeze implementation. It is not a user preference or a commitment to a future extension system.
 
 [Purchases implementation reference](purchases-reference.md) records what existed at the pre-freeze baseline. Its entities, operations, screens, defaults, and arithmetic describe current choices, not confirmed future requirements.
 
@@ -36,10 +36,9 @@ These are proposed review criteria, not a delivery date or an instruction to re-
 
 ## Deferred decisions
 
-- Whether purchases returns as built-in functionality, a plugin, or another application.
 - Which candidate jobs return first, and which old capabilities are omitted.
 - Whether the receipt, product, alias, and item-category model remains useful.
-- Who extracts receipt contents and what, if any, automation belongs inside reeve.
+- Whether the computer's own text recognition reads receipts well enough to use.
 - How much matching, category assignment, and ledger rewriting can happen without confirmation.
 - How future purchase data is stored, migrated, exported, and removed.
 - Whether older operation names and URLs become supported interfaces again.
