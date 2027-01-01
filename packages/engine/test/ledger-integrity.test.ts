@@ -40,6 +40,17 @@ const transfer = (extra: Partial<BookInput<"create_transaction">> = {}) =>
     ...extra,
   });
 
+const twoLines = (first: string | null, second: string | null) =>
+  s.call("create_transaction", {
+    date: day,
+    account: checking,
+    amount: -600,
+    splits: [
+      { amount: -300, transferAccount: savings, category: first },
+      { amount: -300, transferAccount: savings, category: second },
+    ],
+  });
+
 const postingOn = Effect.fnUntraced(function* postingOn(id: string, account: string) {
   return (yield* s.call("get_transaction", { id })).postings.find((p) => p.accountId === account);
 });
@@ -605,6 +616,34 @@ describe("merging transactions", () => {
       yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
       expect(present(yield* postingOn(a.id, savings)).categoryId).toBe(food);
       expect(present(yield* postingOn(a.id, pension)).categoryId).toBe(general);
+    }),
+  );
+
+  it.effect.each([
+    { other: "none", expected: ["none", "food"] },
+    { other: "bills", expected: ["bills", "food"] },
+  ] as const)(
+    "counts a category once between two lines alike, when the other copy's second line has $other",
+    ({ other, expected }) =>
+      Effect.gen(function* countsACategoryOnce() {
+        const ids = { none: null, food, bills };
+        const [a, b] = [yield* twoLines(null, food), yield* twoLines(food, ids[other])];
+        const merged = yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+        expect(
+          merged.postings.filter((p) => p.accountId === savings).map((p) => p.categoryId),
+        ).toEqual(expected.map((name) => ids[name]));
+      }),
+  );
+
+  it.effect("takes no category from a copy that no longer touches the budget", () =>
+    Effect.gen(function* takesNoStaleCategory() {
+      const cash = (yield* s.call("create_account", { name: "Cash" })).id;
+      const a = yield* transfer();
+      const b = yield* transfer({ account: cash, category: food });
+      yield* s.call("update_account", { id: cash, onBudget: false });
+      yield* s.call("merge_transactions", { keep: a.id, drop: b.id });
+      expect(present(yield* postingOn(a.id, savings)).categoryId).toBe(null);
+      expect(present(yield* categoryIn(food)).spent).toBe(0);
     }),
   );
 

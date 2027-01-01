@@ -529,24 +529,35 @@ const mergedCategory = (
 };
 
 const takeTransferCategories = (db: Db, keep: Transaction, drop: Transaction) => {
-  const rowOf = (posting: { readonly accountId: string }) => accountRow(db, posting.accountId);
-  const touchesBudget = keep.postings.some((posting) => {
-    const row = rowOf(posting);
-    return isBalance(row) && row.onBudget;
-  });
-  if (!touchesBudget) {
+  const touchesBudget = ({ postings }: Transaction) =>
+    postings.some((posting) => {
+      const row = accountRow(db, posting.accountId);
+      return isBalance(row) && row.onBudget;
+    });
+  if (!touchesBudget(keep) || !touchesBudget(drop)) {
     return;
   }
-  const free = [...drop.postings];
-  for (const posting of keep.postings) {
-    const index = free.findIndex(
-      (each) => each.accountId === posting.accountId && each.amount === posting.amount,
+  const spare = drop.postings.filter((posting) => posting.categoryId !== null);
+  const takeSpare = (
+    line: Transaction["postings"][number],
+    suits: (category: string | null) => boolean,
+  ) => {
+    const index = spare.findIndex(
+      (each) =>
+        each.accountId === line.accountId && each.amount === line.amount && suits(each.categoryId),
     );
-    const [twin] = index === -1 ? [] : free.splice(index, 1);
-    const row = rowOf(posting);
-    const lacksCategory = isBalance(row) && !row.onBudget && posting.categoryId === null;
-    if (lacksCategory && twin !== undefined && twin.categoryId !== null) {
-      markPosting(db, posting.id, { categoryId: twin.categoryId });
+    return index === -1 ? undefined : spare.splice(index, 1)[0];
+  };
+  for (const line of keep.postings) {
+    takeSpare(line, (category) => category === line.categoryId);
+  }
+  for (const line of keep.postings) {
+    const row = accountRow(db, line.accountId);
+    if (line.categoryId === null && isBalance(row) && !row.onBudget) {
+      const twin = takeSpare(line, () => true);
+      if (twin !== undefined) {
+        markPosting(db, line.id, { categoryId: twin.categoryId });
+      }
     }
   }
 };
