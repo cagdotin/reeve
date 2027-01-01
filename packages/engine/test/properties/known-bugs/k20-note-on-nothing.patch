@@ -10,9 +10,9 @@
  };
 --- a/packages/engine/src/operations.ts
 +++ b/packages/engine/src/operations.ts
-@@ -102,7 +102,6 @@ export const handlers = {
+@@ -107,7 +107,6 @@ export const handlers = {
    },
-   redo: (book) => ({ done: reverseLatest(book.client, "redo") }),
+   redo: (book) => ({ done: reverseLatest(book.client, "redo", { onStep: recordAuthor(book) }) }),
    set_note: (book, input) => {
 -    refuseNoteOnNothing(book.db, input.id);
      return { id: input.id, note: setNote(book.db, input.id, input.note) };

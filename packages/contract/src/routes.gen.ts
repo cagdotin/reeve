@@ -42,6 +42,7 @@ export const routes = {
   create_journal_entry: ["POST", "/api/books/:book/journal"],
   update_transaction: ["PATCH", "/api/books/:book/transactions/:id"],
   update_transactions: ["POST", "/api/books/:book/transactions/bulk-update"],
+  categorize_transactions: ["POST", "/api/books/:book/transactions/categorize"],
   delete_transactions: ["POST", "/api/books/:book/transactions/delete"],
   duplicate_transactions: ["POST", "/api/books/:book/transactions/duplicate"],
   merge_transactions: ["POST", "/api/books/:book/transactions/merge"],

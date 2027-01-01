@@ -628,7 +628,7 @@ const learnable = (body: string) => {
 };
 
 export const onlyLearningRewritesRules = (before: RuleBodies, after: RuleBodies, op: string) => {
-  if (!LEARNS.has(op)) {
+  if (!LEARNS.has(op) && op !== "categorize_transactions") {
     return;
   }
   const broken = (what: string) =>
@@ -638,13 +638,13 @@ export const onlyLearningRewritesRules = (before: RuleBodies, after: RuleBodies,
     });
 
   for (const [id, body] of before) {
-    if (after.get(id) !== body && !learnable(body)) {
+    if (after.get(id) !== body && !(LEARNS.has(op) && learnable(body))) {
       throw broken(`changed rule ${id}: ${body} to ${after.get(id) ?? "nothing"}`);
     }
   }
 
   for (const [id, body] of after) {
-    if (!before.has(id) && !learnable(body)) {
+    if (!before.has(id) && !(LEARNS.has(op) && learnable(body))) {
       throw broken(`made rule ${id}: ${body}`);
     }
   }

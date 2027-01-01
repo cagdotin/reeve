@@ -12,7 +12,7 @@ import { rulesToRun, runRules } from "../rules/run.ts";
 import type { EntryContext, RulesToRun } from "../rules/run.ts";
 import { payeeIdFor } from "./payees.ts";
 import { defined } from "../defined.ts";
-import type { BookInput } from "../handler.ts";
+import type { BookInput, OperationSuccess } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
 import { accountRow, balanceAccount, isBalance, isCategory } from "./account-row.ts";
 import type { AccountRow } from "./account-row.ts";
@@ -454,6 +454,41 @@ export const updateTransactions = (
       register === undefined ? { ...change, id } : { ...change, id, account: register },
     );
   });
+};
+
+const registerAccountOf = (db: Db, id: string): string =>
+  postingsOf(db, id).find(({ accountId }) => isBalance(accountRow(db, accountId)))?.accountId ??
+  invalid(`Transaction ${id} is on no asset or liability account`);
+
+const plainDraft = (db: Db, id: string): EntryDraft => {
+  getTransaction(db, id);
+  const draft = draftFrom(db, id, registerAccountOf(db, id));
+  if (draft.splits !== null) {
+    invalid(`Transaction ${id} is a split: change its lines with update_transaction`);
+  }
+  if (draft.transferAccount !== null) {
+    invalid(`Transaction ${id} is a transfer, not a transaction with a category`);
+  }
+  return draft;
+};
+
+export const categorizeTransactions = (
+  book: Book,
+  { transactions }: BookInput<"categorize_transactions">,
+): OperationSuccess<"categorize_transactions"> => {
+  const { db } = book;
+  if (new Set(transactions.map(({ id }) => id)).size !== transactions.length) {
+    invalid("Name each transaction once");
+  }
+  const categorized = transactions.map(({ id, category }) => {
+    const { account, amount, date, payee, category: from } = plainDraft(db, id);
+    updateTransaction(book, { id, account, category }, { learn: false });
+    return { id, account, date, payee, amount, from, to: plainDraft(db, id).category };
+  });
+  return {
+    changed: categorized.filter(({ from, to }) => from !== to),
+    unchanged: categorized.flatMap(({ id, from, to }) => (from === to ? [id] : [])),
+  };
 };
 
 export const reconciledTransactions = (db: Db, ids: readonly string[]): ReadonlySet<string> =>

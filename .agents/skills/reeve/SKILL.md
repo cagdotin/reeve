@@ -80,6 +80,7 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `create_journal_entry`, no command: Add a transaction as double-entry postings on any accounts, categories included.
 - `update_transaction`, `reeve transactions update <id>`: Change a transaction.
 - `update_transactions`, no command: Change several transactions at once, as a register's bulk edit: each field given is set on every one, the register fields as account sees them.
+- `categorize_transactions`, no command: Give transactions their categories, a different one for each if need be, in one undo step: all of them or, when one is refused, none.
 - `delete_transactions`, `reeve transactions delete`: Delete transactions; a reconciled one changes a balance already agreed, so ask the person, then pass confirmReconciled.
 - `duplicate_transactions`, no command: Copy transactions, uncleared, on the same days.
 - `merge_transactions`, no command: Merge two transactions that are one, as an imported copy of one entered by hand; they must share an account and amount, and it is refused when it would lose a reconciled posting.

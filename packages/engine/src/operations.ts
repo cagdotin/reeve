@@ -186,6 +186,7 @@ export const handlers = {
   create_journal_entry: transactions.createJournalEntry,
   update_transaction: transactions.updateTransaction,
   update_transactions: transactions.updateTransactions,
+  categorize_transactions: transactions.categorizeTransactions,
   delete_transactions: transactions.deleteConfirmed,
   duplicate_transactions: (book, input) => transactions.duplicateTransactions(book, input.ids),
   merge_transactions: (book, input) => {

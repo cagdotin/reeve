@@ -165,6 +165,43 @@ export const transactions = {
     error: inBook(),
     http: { method: "POST", path: "/books/:book/transactions/bulk-update" },
   },
+  categorize_transactions: {
+    description:
+      "Give transactions their categories, a different one for each if need be, in one undo step: all of them or, when one is refused, none. Only the category changes, and reeve never learns a rule from it. A split or a transfer is refused (update_transaction changes those), and so is naming a transaction twice. A reconciled transaction may change its category, as its amount and account stay.",
+    readonly: false,
+    idempotent: true,
+    input: Schema.Struct({
+      book: BookField,
+      transactions: Schema.Array(
+        Schema.Struct({
+          id: Schema.String.annotate({ description: "Transaction id" }),
+          category: Schema.NullOr(Schema.String).annotate({
+            description: "Category id; null leaves the transaction uncategorized",
+          }),
+        }),
+      ),
+    }),
+    success: Schema.Struct({
+      changed: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          account: Schema.String,
+          date: Day,
+          payee: Schema.NullOr(Schema.String),
+          amount: Amount,
+          from: Schema.NullOr(Schema.String).annotate({
+            description: "The category it had; null when it had none",
+          }),
+          to: Schema.NullOr(Schema.String),
+        }),
+      ),
+      unchanged: Schema.Array(Schema.String).annotate({
+        description: "Transactions that had the category already",
+      }),
+    }),
+    error: inBook(),
+    http: { method: "POST", path: "/books/:book/transactions/categorize" },
+  },
   delete_transactions: {
     description:
       "Delete transactions; a reconciled one changes a balance already agreed, so ask the person, then pass confirmReconciled. A transaction a bank line made leaves the account off the bank's balance by its amount, and the line stays out of later fetches: for a copy of one entered by hand, merge_transactions is usually meant, and restore_dismissed_imports brings a deleted line back.",
