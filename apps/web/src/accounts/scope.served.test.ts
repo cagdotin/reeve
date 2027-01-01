@@ -81,17 +81,17 @@ const seeded = Effect.gen(function* seeded() {
 it.live("under all accounts the pages add no scope note, and the menu names what it chooses", () =>
   Effect.gen(function* unscoped() {
     const { open } = yield* seeded;
-    for (const [address, listed] of [
-      ["/payees", button("Grocer")],
-      ["/rules", shown("grocer anywhere")],
-      ["/schedules", shown("Rent")],
+    const page = yield* open("/payees");
+    for (const [tab, listed] of [
+      ["Payees", button("Grocer")],
+      ["Rules", shown("grocer anywhere")],
+      ["Schedules", shown("Rent")],
     ] as const) {
-      const page = yield* open(address);
+      yield* page.follow(HtmlLocator.role("link", { name: tab }));
       yield* page.expect(listed).toExist();
       yield* page.expect(button("Accounts shown: All accounts")).toExist();
       yield* page.expect(note).toBeAbsent();
     }
-    const page = yield* open("/payees");
     yield* page.click(button(/^Accounts shown: /u));
     yield* page.expect(Locator.text("Accounts shown")).toExist();
   }),
