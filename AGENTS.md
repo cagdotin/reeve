@@ -29,8 +29,9 @@ Vitest run already gets a scratch `REEVE_HOME`.
 
 - Node 26, pnpm 12 (`mise run setup`). Node runs the TypeScript sources directly.
 - `pnpm dev`: Vite on 5620 plus Electron, which attaches to the server `server.json` names or
-  spawns one (127.0.0.1:4620). `pnpm dev:web`: API plus Vite, for the browser. Both use the real
-  home and those ports: to look at a change, start a server on a scratch home and port instead
+  spawns one (127.0.0.1:4620). `pnpm dev:web`: API plus Vite, for the browser. Both use
+  `~/.config/reeve-dev`, at first a copy of the real books (`pnpm dev:refresh` copies again), and those
+  ports: to look at a change, start a server on a scratch home and port instead
   (`REEVE_HOME=<tmp> REEVE_PORT=<port> pnpm --filter @reeve/server dev`, then
   `REEVE_API_PORT=<port> npx vite --port <web-port> --strictPort` in `apps/web`).
 - `pnpm check`: format check, lint, typecheck (tsc, then Effect's diagnostics through
@@ -54,5 +55,5 @@ Vitest run already gets a scratch `REEVE_HOME`.
   `reeve.app/Contents/Resources/bin/reeve`.
 - `pnpm package:pi`: the Pi Roam app, as a plugin folder in `apps/pi/release/` (gitignored). Try it in a
   test server of Pi's: `pnpm test:e2e pi-` ([pi rules](docs/rules/pi.md)). Load it into the owner's
-  running Pi only when they ask.
+  running Pi only when they ask, with `pnpm pi:install`.
 - `pnpm brand:generate` draws the logo and every icon from `scripts/generate-brand.ts`.

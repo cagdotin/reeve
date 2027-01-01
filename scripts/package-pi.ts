@@ -37,6 +37,31 @@ const pnpm = Effect.fn("PackagePi.pnpm")(function* pnpm(...args: string[]) {
     : new PackagePiFailed({ step: `pnpm ${args.join(" ")}`, output: `${stdout}${stderr}` });
 });
 
+const sha256 = Effect.fnUntraced(function* sha256(bytes: Uint8Array) {
+  const digest = yield* Effect.promise(() =>
+    crypto.subtle.digest("SHA-256", new Uint8Array(bytes)),
+  );
+  return Hex.encode(new Uint8Array(digest)).slice(0, 16);
+});
+
+const buildOf = Effect.fn("PackagePi.buildOf")(function* buildOf(folder: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const names = (yield* fs.readDirectory(folder, { recursive: true })).toSorted();
+  const hashes = yield* Effect.all(
+    names.map((name) =>
+      Effect.gen(function* hashOfFile() {
+        const file = path.join(folder, name);
+        const { type } = yield* fs.stat(file);
+        return type === "File" ? `${name} ${yield* sha256(yield* fs.readFile(file))}` : name;
+      }),
+    ),
+  );
+  return yield* sha256(
+    new TextEncoder().encode([...hashes, JSON.stringify(operations)].join("\n")),
+  );
+});
+
 const operations = Object.entries(availableCatalog()).map(([name, operation]) => ({
   name,
   description: operation.description,
@@ -57,12 +82,13 @@ const packagePi = Effect.gen(function* packagePi() {
   );
   const builtWeb = yield* Config.option(Config.String("REEVE_PI_WEB_DIR"));
   const builtSite = yield* Config.option(Config.String("REEVE_PI_SITE_DIR"));
-  if (Option.isNone(builtWeb)) {
-    yield* pnpm("--filter", "@reeve/web", "build:pi");
-  }
-  if (Option.isNone(builtSite)) {
-    yield* pnpm("--filter", "@reeve/web", "build");
-  }
+  yield* Effect.all(
+    [
+      Option.isNone(builtWeb) ? pnpm("--filter", "@reeve/web", "build:pi") : Effect.void,
+      Option.isNone(builtSite) ? pnpm("--filter", "@reeve/web", "build") : Effect.void,
+    ],
+    { concurrency: "unbounded" },
+  );
   yield* fs.remove(release, { recursive: true, force: true });
   yield* pnpm("--filter", "@reeve/pi", "build", "--out-dir", path.join(release, "reeve"));
 
@@ -94,14 +120,18 @@ const packagePi = Effect.gen(function* packagePi() {
   yield* fs.writeFileString(path.join(web, "pi-entry.js"), ENTRY);
 
   const page = yield* fs.readFile(path.join(web, "reeve.js"));
-  const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", new Uint8Array(page)));
-  const build = Hex.encode(new Uint8Array(digest)).slice(0, 16);
+  const shownPage = yield* sha256(page);
+  const build = yield* buildOf(path.join(release, "reeve"));
+  yield* fs.writeFileString(
+    path.join(release, "build.ts"),
+    `export const BUILD = ${JSON.stringify(build)};\n`,
+  );
   yield* fs.writeFileString(
     path.join(release, "reeve/operations.json"),
-    JSON.stringify({ contract: CONTRACT, web: build, operations }),
+    JSON.stringify({ contract: CONTRACT, build, web: shownPage, operations }),
   );
   yield* fs.writeFileString(path.join(release, "package.json"), JSON.stringify(RELEASE_MANIFEST));
-  return yield* Console.log(`apps/pi/release: ${operations.length} operations, page ${build}`);
+  return yield* Console.log(`${release}: ${operations.length} operations, build ${build}`);
 });
 
 NodeRuntime.runMain(packagePi.pipe(Effect.provide(NodeServices.layer)));

@@ -39,9 +39,12 @@ reeve isn't packaged yet, so run it from a checkout:
 
 ```sh
 mise run setup      # Node 26, pnpm 12, gitleaks and the dependencies
-pnpm dev            # the desktop app (Electron + Vite)
+pnpm dev            # the desktop app (Electron + Vite), on a copy of your books
 pnpm dev:web        # or: API + Vite, in your browser
 ```
+
+Both keep their books in `~/.config/reeve-dev`, apart from the real ones in `~/.config/reeve`. To use
+reeve every day, install it in Pi Roam, or build the macOS app with `pnpm package`.
 
 ### In Pi Roam
 
@@ -51,22 +54,23 @@ it. Build it on the computer your Pi runs on. No fork is needed:
 ```sh
 git clone https://github.com/cagdotin/reeve.git && cd reeve
 mise run setup
-pnpm package:pi     # writes the plugin to apps/pi/release
+pnpm pi:install     # writes the plugin to ~/.local/share/reeve/pi-app
 ```
 
-Then open Pi's Plugins page, choose **Add plugin**, give it the full path of `apps/pi/release`, reload
-the page and open the reeve tile. Keep the folder: Pi loads reeve from it.
+Then open Pi's Plugins page, choose **Add plugin**, give it the full path of
+`~/.local/share/reeve/pi-app`, reload the page and open the reeve tile. Keep the folder: Pi loads
+reeve from it.
 
 Or ask an agent in a Pi session that works on that computer:
 
 > Clone https://github.com/cagdotin/reeve, follow "In Pi Roam" in its README, and install
-> `apps/pi/release` as a plugin in this Pi.
+> `~/.local/share/reeve/pi-app` as a plugin in this Pi.
 
 A plugin's code runs with access to everything in your Pi, so read it first if you don't know us.
 
 - **Your data** stays on that computer, in `~/.config/reeve`. The desktop app and the CLI use the same
   books. If Pi says another version of reeve is running, quit the desktop app and press **Try again**.
-- **To update**, run `git pull`, `mise run setup` and `pnpm package:pi`, then apply the change on the
+- **To update**, run `git pull`, `mise run setup` and `pnpm pi:install`, then apply the change on the
   Plugins page.
 - **To remove it**, remove the plugin on the Plugins page. Your books stay.
 

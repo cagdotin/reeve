@@ -321,6 +321,19 @@ contract is still there, so the client reports it instead of writing behind it.
 
 Enforced by: `packages/cli/test/which-server.test.ts`, `packages/cli/test/server-build.test.ts`
 
+## Development has a home of its own
+
+An installed reeve and a checkout that share a home stop each other: one server holds the home, and
+a migration from the checkout locks the installed one out of the books.
+
+- `pnpm dev` and `pnpm dev:web` use `<usual home>-dev` (`~/.config/reeve-dev`), or `REEVE_HOME` when
+  it is set (`scripts/dev.ts`). While it has no books, they start with a copy of the real ones, without
+  bank credentials and receipt photos. `pnpm dev:refresh` replaces them with a new copy.
+- reeve run from its source never migrates a book in the usual home (`engine/src/checkout.ts`). It says
+  to update the installed reeve first. `REEVE_UPDATE_BOOKS=1` lets it. The bundles may always migrate.
+
+Enforced by: `tools/oxlint/test/dev-home.test.ts`, `packages/engine/test/backups.test.ts`
+
 ## One server runs per home
 
 Two servers started together would both pass the `server.json` check, so the claim is a lock.

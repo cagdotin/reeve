@@ -54,6 +54,7 @@ beforeEach(() =>
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("a book an older reeve wrote", () => {
@@ -112,6 +113,39 @@ describe("a book a newer reeve wrote", () => {
       expect(message).toContain("Update this reeve");
       expect(yield* s.files.readFile(bookFile("new"))).toEqual(before);
       expect((yield* s.call("list_books"))[0]?.problem).toContain("a newer reeve wrote this book");
+    }),
+  );
+});
+
+describe("an older book in the usual home, opened from reeve's source", () => {
+  let usual: Scratch;
+
+  let file: string;
+
+  beforeEach(() =>
+    Effect.gen(function* olderBookAtHome() {
+      vi.stubEnv("XDG_CONFIG_HOME", s.home);
+      const home = s.path.join(s.home, "reeve");
+      file = s.path.join(home, "books", "old.sqlite");
+      yield* s.files.makeDirectory(s.path.join(home, "books"), { recursive: true });
+      writeOlderBook(file, APPLIED, "");
+      usual = yield* reopen(home);
+    }),
+  );
+
+  it.effect("is not updated, so an installed reeve still opens it", () =>
+    Effect.gen(function* isNotUpdated() {
+      const { message } = yield* usual.fails("list_accounts", { book: "old" });
+      expect(message).toContain("Update the installed reeve");
+      expect(migrationsIn(file)).toBe(APPLIED);
+    }),
+  );
+
+  it.effect("is updated when REEVE_UPDATE_BOOKS says so", () =>
+    Effect.gen(function* isUpdatedWhenAsked() {
+      vi.stubEnv("REEVE_UPDATE_BOOKS", "1");
+      yield* usual.call("list_accounts", { book: "old" });
+      expect(migrationsIn(file)).toBe(migrations.length);
     }),
   );
 });

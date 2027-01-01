@@ -11,6 +11,12 @@ it, whose agents work on the same book.
   `REEVE_PI_RELEASE_DIR` names another): the sources, the page (`reeve/web`), the web app for a
   browser or a desktop app that attaches to the same server (`reeve/site`), the server and its
   supervisor (`reeve/*.mjs`), and the catalog as data (`reeve/operations.json`).
+- Pi reloads a plugin only when its own sources change, and does not look in `reeve/`. So `package:pi`
+  writes a hash of that folder into `build.ts`, and the plugin refuses a `reeve/` of another build.
+- `pnpm pi:install` is how the owner's Pi gets reeve. It packages the commit checked out, without
+  uncommitted changes, into `~/.local/share/reeve/pi-app` (`REEVE_PI_INSTALL_DIR` names another) and
+  swaps the folder in whole. The one before stays in `pi-app.previous`. Never point the owner's Pi at
+  `apps/pi/release`: any agent's `package:pi` replaces that one.
 - React and `.tsx` are allowed in this folder only. Pi's members and hooks are promises, so the Effect
   diagnostics about them are off per file, and a lint rule per line, each with the reason. React is the
   only exemption `oxlint.config.ts` gives.
@@ -45,8 +51,8 @@ Enforced by: `apps/pi/src/operations.test.ts`, `apps/pi/src/page-calls.test.ts`,
 - A server with another contract is a message in the app with Try again. Only that button tries again:
   opening the app or an agent's call starts reeve, and never restarts a busy attempt.
 - The home is `REEVE_HOME` in Pi's environment, else reeve's default. Tests set it.
-- One home has one server. `pnpm dev` on the real home and Pi compete for it: whichever starts second
-  attaches to the first, or says that another version runs. Give a dev server a scratch home.
+- One home has one server. What starts second attaches to the first, or says that another version runs.
+  `pnpm dev` therefore has a home of its own ([boundaries](boundaries.md#development-has-a-home-of-its-own)).
 
 Enforced by: `apps/pi/test/pi-steward.e2e.ts` ("comes back when it dies"), `apps/desktop/src/backend.test.ts`
 

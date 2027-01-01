@@ -36,6 +36,8 @@ export const contractOf = (packages: string): string => hashOf(packages, ["contr
 
 const checkedOutPackages = () => nodePath.join(import.meta.dirname, "../..");
 
+export const RUNS_FROM_SOURCE = process.env.REEVE_BUILD === undefined;
+
 export const VERSION: string = process.env.REEVE_BUILD ?? buildOf(checkedOutPackages());
 
 export const CONTRACT: string = process.env.REEVE_CONTRACT ?? contractOf(checkedOutPackages());
