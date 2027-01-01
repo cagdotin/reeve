@@ -19,6 +19,8 @@ export const include = [
   "apps/*/src/**/*.test.ts",
 ];
 
+export const serverForPageTests = [`${import.meta.dirname}/packages/e2e/src/page-server.ts`];
+
 const ENGINE = "packages/engine/test/**/*.test.ts";
 
 const PROPERTIES = "packages/engine/test/properties/**";
@@ -73,6 +75,7 @@ export default defineConfig({
         test: {
           name: "unit",
           env,
+          globalSetup: serverForPageTests,
           include: [
             ...include.filter((pattern) => !pattern.startsWith("packages/*")),
             "packages/!(engine)/test/**/*.test.ts",
