@@ -11,6 +11,11 @@ describe("what Pi may do to the budget", () => {
     expect(catalog.map(([name]) => name).filter((name) => !POLICY.has(name))).toStrictEqual([]);
   });
 
+  it("names no operation reeve does not offer", () => {
+    const offered = new Set(catalog.map(([name]) => name));
+    expect([...POLICY.keys()].filter((name) => !offered.has(name))).toStrictEqual([]);
+  });
+
   it("calls nothing a read that reeve says changes the budget", () => {
     const reads = catalog.filter(([name]) => POLICY.get(name) === "read");
     expect(reads.length).toBeGreaterThan(50);

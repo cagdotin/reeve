@@ -106,6 +106,39 @@ describe("Pi's tools on the budget", () => {
     ).toContain("Run it with the write tool");
   });
 
+  it("categorizes, and takes back its own latest change but nobody else's", async () => {
+    const { pi } = world();
+    const run = pi.operations();
+    const [giro] = await run("list_accounts", {});
+    const account = present(giro).id;
+    const { id } = await run("create_transaction", {
+      account,
+      date: "2026-12-02",
+      amount: -700,
+      payee: "Billa",
+    });
+    const groups = await run("list_categories", {});
+    const category = present(groups.find(({ isIncome }) => !isIncome)?.categories[0]);
+    const categoryOf = async () => {
+      const { rows } = await run("list_transactions", { query: "Billa" });
+      return JSON.stringify(rows[0]?.counterpart);
+    };
+
+    await ran(
+      `return ${ledger("write", { operation: "categorize_transactions", input: { book: BOOK, transactions: [{ id, category: category.id }] } })}`,
+    );
+    expect(await categoryOf()).toContain(category.id);
+    expect(await run("list_rules", {})).toStrictEqual([]);
+    await ran(`return ${ledger("undo", { book: BOOK })}`);
+    expect(await categoryOf()).not.toContain(category.id);
+
+    await run("update_account", { id: account, name: "Giro" });
+    await run("create_payee", { name: "Someone's own" });
+    expect(await ran(`return ${ledger("undo", { book: BOOK })}`)).toContain("Script failed");
+    const payees = await run("list_payees", {});
+    expect(payees.map(({ name }) => name)).toContain("Someone's own");
+  });
+
   it("says what a person is told, and that nobody has reeve open", async () => {
     expect(await ran(`return ${ledger("open", { href: "/budget" })}`)).toContain('"failed"');
     const { agent } = world();
