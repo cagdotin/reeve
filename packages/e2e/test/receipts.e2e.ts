@@ -49,7 +49,6 @@ test("a receipt linked to a transaction and applied splits it in the register", 
   await addLine("Dish soap", "20.00");
   await budgetCategory("Bread", "Food");
   await budgetCategory("Dish soap", "General");
-  await page.getByRole("button", { name: "Link", exact: true }).click();
   await expectVisible(page.getByRole("button", { name: "Unlink" }));
   await page.getByRole("button", { name: "Apply to transaction" }).click();
   await expectVisible(page.getByText("The transaction carries this split."));
@@ -333,7 +332,7 @@ test("custom dates narrow the table and the figures over it", async ({ app }) =>
 test("a row's Attach receipt links a receipt near it, or starts one from it", async ({ app }) => {
   const { page, run } = app;
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
-  await run("create_transaction", {
+  const groceries = await run("create_transaction", {
     account: checking.id,
     date: today(),
     amount: -4520,
@@ -345,7 +344,12 @@ test("a row's Attach receipt links a receipt near it, or starts one from it", as
     amount: -820,
     payee: "Bakery",
   });
-  await run("create_receipt", { date: today(), payee: "Corner Grocer", total: 4520 });
+  const { receipt } = await run("create_receipt", {
+    date: today(),
+    payee: "Corner Grocer",
+    total: 4520,
+  });
+  await run("unlink_receipt_payment", { receipt: receipt.id, transaction: groceries.id });
   const actions = page.getByRole("button", { name: "Transaction actions" });
   const dialog = page.getByRole("dialog", { name: "Attach a receipt" });
   await page.goto(`${app.url}/accounts/${checking.id}`);

@@ -76,12 +76,14 @@ ${
   FEATURES.purchases
     ? `- Receipts are itemized purchases that agents add (reeve reads no image and calls no model):
   \`create_receipt\` with its lines and an \`externalId\` (retrying returns the same receipt) → check
-  its \`status\` and \`suggestions\` → \`link_receipt_payment\` (or \`auto_match_receipts\`) → assign
-  products (\`list_unassigned_lines\`, \`suggest_products\`, \`assign_line_product\` with \`remember\`)
-  → \`apply_receipt_to_transaction\` splits the bank transaction by budget category. Attach the
+  its \`status\`; a transaction that surely pays it is linked by itself, now or when it arrives
+  (from the bank, a file or by hand), otherwise pick one of the \`suggestions\` with
+  \`link_receipt_payment\` → assign products (\`list_unassigned_lines\`, \`suggest_products\`,
+  \`assign_line_product\` with \`remember\`) → \`apply_receipt_to_transaction\` splits the bank
+  transaction by budget category. Attach the
   photo with \`attach_receipt_photo\`; \`reeve receipts import <file.json>\` takes the same JSON.
-  With the book setting \`autoApplyReceipts\` on (\`update_book\`), a receipt applies itself as soon
-  as a write leaves it balanced, categorized and paid by one transaction that pays only it
+  With the book setting \`autoApplyReceipts\` on (\`update_book\`; off by default), a receipt
+  applies itself as soon as it is balanced, categorized and paid by one transaction that pays only it
   (\`autoApplied\` says so). One that was already ready and not applied, such as one whose
   transaction was split by hand, is left for \`apply_receipt_to_transaction\`.\n`
     : ""

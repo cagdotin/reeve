@@ -1,17 +1,8 @@
 import type { receipts } from "@reeve/contract/catalog";
+import type { Book } from "../book.ts";
 import type { DomainHandlers } from "../handler.ts";
 import { deleteAlias, listAliases, upsertAlias } from "./aliases.ts";
 import { applyReceipt, splitPreview } from "./apply.ts";
-import {
-  adjustmentReceipt,
-  autoApplying,
-  eachHoldsReceipt,
-  holdsNoReceipt,
-  holdsReceipt,
-  isReceipt,
-  lineReceipt,
-} from "./auto.ts";
-import type { Touched } from "./auto.ts";
 import { assignLineProduct, suggestProducts, unassignedLines } from "./assign.ts";
 import {
   createItemCategory,
@@ -41,69 +32,97 @@ import {
 } from "./products.ts";
 import {
   addAdjustment,
+  addedReceipt,
   addLines,
+  adjustmentRow,
   createReceipt,
   deleteAdjustment,
   deleteLines,
   deleteReceipt,
   importReceipts,
+  lineRow,
   reorderLines,
   updateAdjustment,
   updateLine,
   updateReceipt,
 } from "./receipts.ts";
 import { receiptActivity, receiptPage } from "./receipt-activity.ts";
+import { settle, settling } from "./settle.ts";
+import type { Receipt } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
 
-const all = (): Touched => "all";
+const changing = (book: Book, receipt: string, write: () => void): Receipt => {
+  settling(book, [receipt], write);
+  return getReceipt(book, receipt);
+};
+
+const recategorizing =
+  <I, A>(write: (book: Book, input: I) => A) =>
+  (book: Book, input: I): A =>
+    settling(book, "all", () => write(book, input));
 
 export const receiptHandlers = {
-  create_receipt: autoApplying(
-    () => [],
-    createReceipt,
-    holdsReceipt,
-    (result) => [result.receipt.id],
-  ),
-  import_receipts: autoApplying(
-    () => [],
-    importReceipts,
-    eachHoldsReceipt,
-    (results) => results.map((result) => result.receipt.id),
-  ),
+  create_receipt: (book, input) => {
+    const added = createReceipt(book, input);
+    const created = added.created ? [added.id] : [];
+    settle(book, { receipts: created, paid: created });
+    return addedReceipt(book, added);
+  },
+  import_receipts: (book, input) => {
+    const added = importReceipts(book, input);
+    const created = added.flatMap((each) => (each.created ? [each.id] : []));
+    settle(book, { receipts: created, paid: created });
+    return added.map((each) => addedReceipt(book, each));
+  },
   get_receipt: (book, input) => getReceipt(book, input.id),
   list_receipts: receiptPage,
   receipt_activity: receiptActivity,
-  update_receipt: autoApplying((_, input) => [input.id], updateReceipt, isReceipt),
+  update_receipt: (book, input) =>
+    changing(book, input.id, () => {
+      updateReceipt(book, input);
+      settle(book, { receipts: [input.id] });
+    }),
   delete_receipt: (book, input) => deleteReceipt(book, input.id),
-  add_receipt_lines: autoApplying((_, input) => [input.receipt], addLines, isReceipt),
-  update_receipt_line: autoApplying(
-    (book, input) => lineReceipt(book, input.id),
-    updateLine,
-    isReceipt,
-  ),
-  delete_receipt_lines: autoApplying((_, input) => [input.receipt], deleteLines, isReceipt),
+  add_receipt_lines: (book, input) =>
+    changing(book, input.receipt, () => {
+      addLines(book, input);
+    }),
+  update_receipt_line: (book, input) =>
+    changing(book, lineRow(book.db, input.id).receiptId, () => {
+      updateLine(book, input);
+    }),
+  delete_receipt_lines: (book, input) =>
+    changing(book, input.receipt, () => {
+      deleteLines(book, input);
+    }),
   reorder_receipt_lines: reorderLines,
-  add_receipt_adjustment: autoApplying((_, input) => [input.receipt], addAdjustment, isReceipt),
-  update_receipt_adjustment: autoApplying(
-    (book, input) => adjustmentReceipt(book, input.id),
-    updateAdjustment,
-    isReceipt,
-  ),
-  delete_receipt_adjustment: autoApplying(
-    (book, input) => adjustmentReceipt(book, input.id),
-    (book, input) => deleteAdjustment(book, input.id),
-    isReceipt,
-  ),
+  add_receipt_adjustment: (book, input) =>
+    changing(book, input.receipt, () => {
+      addAdjustment(book, input);
+    }),
+  update_receipt_adjustment: (book, input) =>
+    changing(book, adjustmentRow(book.db, input.id).receiptId, () => {
+      updateAdjustment(book, input);
+    }),
+  delete_receipt_adjustment: (book, input) =>
+    changing(book, adjustmentRow(book.db, input.id).receiptId, () => {
+      deleteAdjustment(book, input.id);
+    }),
 
   suggest_receipt_matches: (book, input) => suggestMatches(book, input.id, input.limit),
-  link_receipt_payment: autoApplying((_, input) => [input.receipt], linkPayment, isReceipt),
-  unlink_receipt_payment: autoApplying((_, input) => [input.receipt], unlinkPayment, isReceipt),
-  auto_match_receipts: autoApplying(
-    () => [],
-    autoMatch,
-    holdsNoReceipt,
-    (result) => result.linked.map((link) => link.receiptId),
-  ),
+  link_receipt_payment: (book, input) =>
+    changing(book, input.receipt, () => {
+      linkPayment(book, input);
+    }),
+  unlink_receipt_payment: (book, input) =>
+    changing(book, input.receipt, () => {
+      unlinkPayment(book, input);
+    }),
+  auto_match_receipts: (book, input) => {
+    const matches = autoMatch(book, input);
+    settle(book, { paid: matches.linked.map((link) => link.receiptId) });
+    return matches;
+  },
   list_transaction_receipts: (book, input) => transactionReceipts(book, input.transaction),
   transactions_with_receipts: transactionsWithReceipts,
 
@@ -120,29 +139,28 @@ export const receiptHandlers = {
 
   list_item_categories: listItemCategories,
   create_item_category: createItemCategory,
-  update_item_category: autoApplying(all, updateItemCategory, holdsNoReceipt),
-  move_item_category: autoApplying(all, moveItemCategory, holdsNoReceipt),
-  delete_item_category: autoApplying(
-    all,
-    (book, input) => deleteItemCategory(book, input.id),
-    holdsNoReceipt,
-  ),
+  update_item_category: recategorizing(updateItemCategory),
+  move_item_category: recategorizing(moveItemCategory),
+  delete_item_category: (book, input) =>
+    settling(book, "all", () => deleteItemCategory(book, input.id)),
 
   list_products: listProducts,
   get_product: (book, input) => getProduct(book, input.id),
   create_product: createProduct,
-  update_product: autoApplying(all, updateProduct, holdsNoReceipt),
-  delete_product: autoApplying(all, (book, input) => deleteProduct(book, input.id), holdsNoReceipt),
-  merge_products: autoApplying(all, mergeProducts, holdsNoReceipt),
+  update_product: recategorizing(updateProduct),
+  delete_product: (book, input) => settling(book, "all", () => deleteProduct(book, input.id)),
+  merge_products: recategorizing(mergeProducts),
   list_aliases: listAliases,
   create_alias: (book, input) => upsertAlias(book, { ...input, rejected: false }),
   delete_alias: (book, input) => deleteAlias(book, input.id),
   reject_alias: (book, input) => upsertAlias(book, { ...input, rejected: true }),
-  assign_line_product: autoApplying(
-    (book, input) => (input.applyToSimilar === true ? "all" : lineReceipt(book, input.line)),
-    assignLineProduct,
-    holdsReceipt,
-  ),
+  assign_line_product: (book, input) => {
+    const { receiptId } = lineRow(book.db, input.line);
+    const assigned = settling(book, input.applyToSimilar === true ? "all" : [receiptId], () =>
+      assignLineProduct(book, input),
+    );
+    return { receipt: getReceipt(book, receiptId), ...assigned };
+  },
   suggest_products: (book, input) => suggestProducts(book.db, input),
   list_unassigned_lines: unassignedLines,
 

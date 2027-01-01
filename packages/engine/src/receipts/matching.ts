@@ -1,6 +1,6 @@
 import { addDays, daysBetween, dayToInt, intToDay } from "@reeve/contract/rules";
 import { isSureMatch, MATCH_WINDOW, scoreMatch } from "@reeve/contract/receipts";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, ne, sql } from "drizzle-orm";
 import { invalid, newId } from "../book.ts";
 import type { Book } from "../book.ts";
 import { getTransaction } from "../ledger/transactions.ts";
@@ -10,7 +10,7 @@ import type { LedgerTransaction } from "./ledger.ts";
 import * as r from "./schema.ts";
 import { isApplied, splitLines } from "./split.ts";
 import type { MatchCandidate } from "./types.ts";
-import { getReceipt, receiptRow, receiptRows, summaries } from "./view.ts";
+import { receiptRow, summaries } from "./view.ts";
 import type { ReceiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
 import { nowMillis } from "../clock.ts";
@@ -38,6 +38,19 @@ const windowTransactions = (book: Book, date: string): LedgerTransaction[] => {
   return [...ledgerTransactions(book, ids).values()].filter((each) => each.side !== null);
 };
 
+const isRefusalOf = (receipt: string, transaction: string) =>
+  and(eq(r.receiptRefusals.receiptId, receipt), eq(r.receiptRefusals.transactionId, transaction));
+
+const refusedBy = (book: Book, receipt: string): ReadonlySet<string> =>
+  new Set(
+    book.db
+      .select({ id: r.receiptRefusals.transactionId })
+      .from(r.receiptRefusals)
+      .where(eq(r.receiptRefusals.receiptId, receipt))
+      .all()
+      .map(({ id }) => id),
+  );
+
 const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[] => {
   const payments = paidByReceipt(book, receipt.id);
   const linked = new Set(payments.map((payment) => payment.transactionId));
@@ -52,6 +65,7 @@ const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[] => {
     book,
     transactions.map((each) => each.id),
   );
+  const refused = refusedBy(book, receipt.id);
   const storeName = payeeName(book, receipt.payeeId);
   return transactions
     .flatMap((transaction): MatchCandidate[] => {
@@ -93,8 +107,10 @@ const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[] => {
           days,
           score: match.score,
           amountMatch: match.amount,
-          sure: isSureMatch(match, days),
-          reasons: match.reasons,
+          sure: isSureMatch(match, days) && !refused.has(transaction.id),
+          reasons: refused.has(transaction.id)
+            ? [...match.reasons, "unlinked by hand"]
+            : match.reasons,
         },
       ];
     })
@@ -109,10 +125,8 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
   const receipt = receiptRow(book, input.receipt);
   getTransaction(db, input.transaction);
   const transaction = defined(ledgerTransactions(book, [input.transaction]).get(input.transaction));
-  if (transaction.side === null) {
-    return invalid("A transfer between two accounts cannot pay a receipt");
-  }
-  const outflow = -transaction.side.amount;
+  const side = transaction.side ?? invalid("A transfer between two accounts cannot pay a receipt");
+  const outflow = -side.amount;
   if (receipt.total !== 0 && Math.sign(outflow) !== Math.sign(receipt.total)) {
     invalid(
       outflow < 0
@@ -166,15 +180,18 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
         createdAt: nowMillis(),
       })
       .run();
+    if (receipt.autoAppliedSplit !== null) {
+      changeRow(db, r.receipts, receipt.id, { autoAppliedSplit: null });
+    }
   } else if (existing.amount !== amount) {
     changeRow(db, r.receiptPayments, existing.id, { amount });
   }
-  return getReceipt(book, receipt.id);
+  db.delete(r.receiptRefusals).where(isRefusalOf(receipt.id, transaction.id)).run();
 };
 
 export const unlinkPayment = (book: Book, input: BookInput<"unlink_receipt_payment">) => {
   receiptRow(book, input.receipt);
-  book.db
+  const unlinked = book.db
     .delete(r.receiptPayments)
     .where(
       and(
@@ -182,49 +199,81 @@ export const unlinkPayment = (book: Book, input: BookInput<"unlink_receipt_payme
         eq(r.receiptPayments.transactionId, input.transaction),
       ),
     )
-    .run();
-  return getReceipt(book, input.receipt);
+    .returning({
+      receiptId: r.receiptPayments.receiptId,
+      transactionId: r.receiptPayments.transactionId,
+    })
+    .all();
+  if (unlinked.length > 0) {
+    book.db.insert(r.receiptRefusals).values(unlinked).onConflictDoNothing().run();
+  }
 };
 
-export const autoMatch = (book: Book, range: { readonly from?: string; readonly to?: string }) => {
-  const unpaid = receiptRows(book, range).filter(
-    (receipt) => paidByReceipt(book, receipt.id).length === 0 && receipt.total !== 0,
-  );
-  const proposals = unpaid.map((receipt) => ({
-    receipt,
-    sure: candidatesFor(book, receipt).filter((candidate) => candidate.sure),
-  }));
-  const wanted = new Map<string, number>();
-  for (const { sure } of proposals) {
-    if (sure.length === 1) {
-      wanted.set(
-        defined(sure[0]).transactionId,
-        (wanted.get(defined(sure[0]).transactionId) ?? 0) + 1,
-      );
+interface DateRange {
+  readonly from?: string;
+  readonly to?: string;
+}
+
+export const waitingReceipts = (book: Book, { from, to }: DateRange = {}): ReceiptRow[] =>
+  book.db
+    .select()
+    .from(r.receipts)
+    .where(
+      and(
+        ne(r.receipts.total, 0),
+        sql`NOT EXISTS (SELECT 1 FROM receipt_payments rp WHERE rp.receipt_id = ${r.receipts.id})`,
+        from === undefined ? undefined : gte(r.receipts.date, dayToInt(from)),
+        to === undefined ? undefined : lte(r.receipts.date, dayToInt(to)),
+      ),
+    )
+    .orderBy(desc(r.receipts.date), desc(r.receipts.createdAt), sql`rowid DESC`)
+    .all();
+
+export const sureMatches = (book: Book, waiting: readonly ReceiptRow[]) => {
+  const found = new Map<string, readonly string[]>();
+  const matchesOf = (receipt: ReceiptRow): readonly string[] => {
+    const known = found.get(receipt.id);
+    if (known !== undefined) {
+      return known;
     }
-  }
+    const sure = candidatesFor(book, receipt).flatMap((candidate) =>
+      candidate.sure ? [candidate.transactionId] : [],
+    );
+    found.set(receipt.id, sure);
+    return sure;
+  };
+  const onlyMatch = (receipt: ReceiptRow): string | null => {
+    const [only, ...others] = matchesOf(receipt);
+    if (only === undefined || others.length > 0) {
+      return null;
+    }
+    const isWantedByAnother = waiting.some(
+      (each) =>
+        each.id !== receipt.id && each.total === receipt.total && matchesOf(each).includes(only),
+    );
+    return isWantedByAnother ? null : only;
+  };
+  return { matchesOf, onlyMatch };
+};
+
+export const autoMatch = (book: Book, range: DateRange) => {
+  const { matchesOf, onlyMatch } = sureMatches(book, waitingReceipts(book));
+  const proposals = waitingReceipts(book, range).map((receipt) => ({
+    receipt,
+    sure: matchesOf(receipt),
+    only: onlyMatch(receipt),
+  }));
   const linked: { receiptId: string; transactionId: string; amount: number }[] = [];
-  const ambiguous: { receiptId: string; transactionIds: string[] }[] = [];
+  const ambiguous: { receiptId: string; transactionIds: readonly string[] }[] = [];
   const unmatched: string[] = [];
-  for (const { receipt, sure } of proposals) {
-    if (sure.length === 0) {
+  for (const { receipt, sure, only } of proposals) {
+    if (only !== null) {
+      linkPayment(book, { receipt: receipt.id, transaction: only, amount: receipt.total });
+      linked.push({ receiptId: receipt.id, transactionId: only, amount: receipt.total });
+    } else if (sure.length === 0) {
       unmatched.push(receipt.id);
-    } else if (sure.length > 1 || defined(wanted.get(defined(sure[0]).transactionId)) > 1) {
-      ambiguous.push({
-        receiptId: receipt.id,
-        transactionIds: sure.map((each) => each.transactionId),
-      });
     } else {
-      linkPayment(book, {
-        receipt: receipt.id,
-        transaction: defined(sure[0]).transactionId,
-        amount: receipt.total,
-      });
-      linked.push({
-        receiptId: receipt.id,
-        transactionId: defined(sure[0]).transactionId,
-        amount: receipt.total,
-      });
+      ambiguous.push({ receiptId: receipt.id, transactionIds: sure });
     }
   }
   return { linked, ambiguous, unmatched };
@@ -309,4 +358,11 @@ export const movePayments = (book: Book, from: string, to: string) => {
       db.delete(r.receiptPayments).where(eq(r.receiptPayments.id, payment.id)).run();
     }
   }
+  db.run(
+    sql`UPDATE OR IGNORE receipt_refusals SET transaction_id = ${to} WHERE transaction_id = ${from}`,
+  );
+  db.run(
+    sql`DELETE FROM receipt_refusals WHERE transaction_id = ${to} AND receipt_id IN
+         (SELECT receipt_id FROM receipt_payments WHERE transaction_id = ${to})`,
+  );
 };

@@ -86,7 +86,7 @@ export const books = {
       autoApplyReceipts: Schema.optionalKey(
         Schema.Boolean.annotate({
           description:
-            "Apply a receipt to its transaction whenever a write leaves it balanced, categorized and paid by exactly one transaction (default off)",
+            "Apply a receipt to its transaction once it adds up, every line has a category and one transaction pays only it, unless that transaction was split by hand (default off: receipts are linked and no transaction changes)",
         }),
       ),
       bankAutoSync: Schema.optionalKey(

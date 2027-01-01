@@ -19,6 +19,7 @@ export interface LedgerTransaction {
   } | null;
   readonly counter: ReadonlyMap<string | null, number>;
   readonly currentCategory: string | null | undefined;
+  readonly split: string;
 }
 
 interface PostingRow {
@@ -29,6 +30,7 @@ interface PostingRow {
   readonly type: string;
   readonly system: string | null;
   readonly amount: number;
+  readonly memo: string | null;
 }
 
 interface HeaderRow {
@@ -68,7 +70,7 @@ export const ledgerTransactions = (
 
   const postings = Map.groupBy(
     book.db.all<PostingRow>(
-      sql`SELECT q.transaction_id, q.id AS posting_id, q.account_id, a.name, a.type, a.system, q.amount
+      sql`SELECT q.transaction_id, q.id AS posting_id, q.account_id, a.name, a.type, a.system, q.amount, q.memo
          FROM postings q JOIN accounts a ON a.id = q.account_id
          WHERE q.transaction_id IN (${inList(unique)}) ORDER BY q.sort_order`,
     ),
@@ -107,6 +109,7 @@ export const ledgerTransactions = (
           counter,
           currentCategory:
             single === undefined || (single !== null && single.includes(":")) ? undefined : single,
+          split: JSON.stringify(others.map((row) => [row.account_id, row.amount, row.memo])),
         },
       ];
     }),

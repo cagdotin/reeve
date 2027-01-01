@@ -1,7 +1,5 @@
-import { Schema } from "effect";
 import { isPlanApplied } from "@reeve/contract/receipts";
 import type { SplitPlan } from "@reeve/contract/receipts";
-import { InvalidRequest } from "@reeve/contract";
 import { eq, inArray, sql } from "drizzle-orm";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -184,7 +182,7 @@ export const applyReceipt = (book: Book, input: BookInput<"apply_receipt_to_tran
   const transactions = linkedTransactions(book, input.id, input.transaction).map((id) =>
     write(book, context, planTransaction(book, context, id, remainderCategory)),
   );
-  changeRow(book.db, r.receipts, input.id, { autoApplied: false });
+  changeRow(book.db, r.receipts, input.id, { autoAppliedSplit: null });
   return { receipt: getReceipt(book, input.id), transactions };
 };
 
@@ -226,18 +224,9 @@ const write = (book: Book, context: Context, { transaction, plan: split, receipt
   );
 };
 
-export const autoApply = (book: Book, id: string, transactionId: string): boolean => {
+export const autoApply = (book: Book, id: string, transactionId: string) => {
   const context = loadContext(book);
-  let planned: Planned;
-  try {
-    planned = planTransaction(book, context, transactionId, null);
-  } catch (error) {
-    if (Schema.is(InvalidRequest)(error)) {
-      return false;
-    }
-    throw error;
-  }
-  write(book, context, planned);
-  changeRow(book.db, r.receipts, id, { autoApplied: true });
-  return true;
+  write(book, context, planTransaction(book, context, transactionId, null));
+  const { split } = defined(ledgerTransactions(book, [transactionId]).get(transactionId));
+  changeRow(book.db, r.receipts, id, { autoAppliedSplit: split });
 };

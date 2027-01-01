@@ -1,6 +1,14 @@
 import { AdjustmentKind } from "@reeve/contract/catalog";
 import { UNITS } from "@reeve/contract/receipts";
-import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { accounts, payees, transactions } from "../db/schema.ts";
 
@@ -75,7 +83,8 @@ export const receipts = sqliteTable(
     total: integer("total").notNull(),
     notes: text("notes"),
     externalId: text("external_id"),
-    autoApplied: flag("auto_applied"),
+    legacyAutoApplied: flag("auto_applied"),
+    autoAppliedSplit: text("auto_applied_split"),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [
@@ -149,6 +158,22 @@ export const receiptPayments = sqliteTable(
   (table) => [
     uniqueIndex("receipt_payments_pair").on(table.receiptId, table.transactionId),
     index("receipt_payments_transaction").on(table.transactionId),
+  ],
+);
+
+export const receiptRefusals = sqliteTable(
+  "receipt_refusals",
+  {
+    receiptId: text("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.receiptId, table.transactionId] }),
+    index("receipt_refusals_transaction").on(table.transactionId),
   ],
 );
 

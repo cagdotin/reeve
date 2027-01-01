@@ -1,3 +1,4 @@
+import { settle } from "../receipts/compatibility.ts";
 import type { ImportResult, ImportStatus } from "./types.ts";
 import { addDays, dayToInt, intToDay } from "@reeve/contract/rules";
 import { and, eq, sql } from "drizzle-orm";
@@ -437,7 +438,7 @@ const rememberLine = (db: Db, account: string, ruled: EntryDraft, was: string | 
     .run();
 };
 
-export const importInSlices = function* importInSlices(
+const importEach = function* importEach(
   book: Book,
   account: string,
   rows: readonly RowToImport[],
@@ -552,6 +553,16 @@ export const importInSlices = function* importInSlices(
     earlier.leaveOutOfUndo();
   }
   return { added, updated, skipped, rows: outcomes, dryRun: options.dryRun };
+};
+
+export const importInSlices = function* importInSlices(
+  ...given: Parameters<typeof importEach>
+): Slices<ImportResult> {
+  const result = yield* importEach(...given);
+  if (!result.dryRun) {
+    settle(given[0], { transactions: [...result.added, ...result.updated] });
+  }
+  return result;
 };
 
 export const importRows = (...given: Parameters<typeof importInSlices>): ImportResult =>

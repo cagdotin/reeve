@@ -6,8 +6,11 @@ import {
   DEFAULT_BOOK,
 } from "@reeve/contract/catalog";
 import type { OperationName } from "@reeve/contract/catalog";
+import { inArray } from "drizzle-orm";
 import { Effect, Predicate } from "effect";
 import { InvalidRequest } from "@reeve/contract";
+import type { Transaction } from "@reeve/contract";
+import * as t from "./db/schema.ts";
 import type { Handler, OperationError, OperationSuccess, SlicedHandler } from "./handler.ts";
 import type { Slices } from "./slices.ts";
 import { importHandlers, importTransactions } from "./imports/handlers.ts";
@@ -20,6 +23,7 @@ import {
   movePayeeReceipts,
   moveTransactionReceipts,
   keepingPhotoFiles,
+  settle,
 } from "./receipts/compatibility.ts";
 import { reportHandlers } from "./reports/handlers.ts";
 import { projectionHandlers } from "./reports/projections.ts";
@@ -82,6 +86,19 @@ import { accountActivity } from "./ledger/account-activity.ts";
 import { payeeActivity } from "./ledger/payee-activity.ts";
 import { listRegister } from "./ledger/register.ts";
 import * as transactions from "./ledger/transactions.ts";
+
+const arrived = (book: Book, { id }: Transaction): Transaction => {
+  settle(book, { transactions: [id] });
+  return transactions.getTransaction(book.db, id);
+};
+
+const transactionsOf = (book: Book, payees: readonly string[]): string[] =>
+  book.db
+    .select({ id: t.transactions.id })
+    .from(t.transactions)
+    .where(inArray(t.transactions.payeeId, [...payees]))
+    .all()
+    .map(({ id }) => id);
 
 export const handlers = {
   list_books: (books) => books.list,
@@ -161,22 +178,23 @@ export const handlers = {
     }
     if (payee.name !== before.name) {
       fillRuleCategories(book, { payee: payee.id });
+      settle(book, { transactions: transactionsOf(book, [payee.id]) });
     }
     return payee;
   },
   merge_payees: (book, { renameImports, name, ...input }) => {
     const before = getPayee(book.db, input.target);
     const formerNames = input.merge.map((id) => getPayee(book.db, id).name);
+    const isRenamed = name !== undefined && name !== before.name;
+    const named = transactionsOf(book, isRenamed ? [...input.merge, input.target] : input.merge);
     movePayeeReceipts(book, input.merge, input.target);
     const merged = mergePayees(book, input);
-    const payee =
-      name === undefined || name === merged.name
-        ? merged
-        : updatePayee(book, { id: input.target, name });
+    const payee = isRenamed ? updatePayee(book, { id: input.target, name }) : merged;
     if (renameImports === true) {
       renameFutureImports(book.db, payee, [...formerNames, before.name]);
     }
     fillRuleCategories(book, { payee: payee.id });
+    settle(book, { transactions: named });
     return payee;
   },
   delete_payees: (book, input) => deletePayees(book, input.ids),
@@ -185,19 +203,28 @@ export const handlers = {
 
   list_transactions: listRegister,
   get_transaction: (book, input) => transactions.getTransaction(book.db, input.id),
-  create_transaction: transactions.createTransaction,
-  create_journal_entry: transactions.createJournalEntry,
-  update_transaction: transactions.updateTransaction,
-  update_transactions: transactions.updateTransactions,
+  create_transaction: (book, input) => arrived(book, transactions.createTransaction(book, input)),
+  create_journal_entry: (book, input) =>
+    arrived(book, transactions.createJournalEntry(book, input)),
+  update_transaction: (book, input) => arrived(book, transactions.updateTransaction(book, input)),
+  update_transactions: (book, input) => {
+    transactions.updateTransactions(book, input);
+    settle(book, { transactions: input.ids });
+    return input.ids.map((id) => transactions.getTransaction(book.db, id));
+  },
   categorize_transactions: transactions.categorizeTransactions,
   delete_transactions: transactions.deleteConfirmed,
-  duplicate_transactions: (book, input) => transactions.duplicateTransactions(book, input.ids),
+  duplicate_transactions: (book, input) => {
+    const copies = transactions.duplicateTransactions(book, input.ids).map(({ id }) => id);
+    settle(book, { transactions: copies });
+    return copies.map((id) => transactions.getTransaction(book.db, id));
+  },
   merge_transactions: (book, input) => {
     if (input.keep !== input.drop) {
       transactions.getTransaction(book.db, input.keep);
       moveTransactionReceipts(book, input.drop, input.keep);
     }
-    return transactions.mergeTransactions(book, input);
+    return arrived(book, transactions.mergeTransactions(book, input));
   },
   make_transfer: (book, input) => {
     if (input.from !== input.to) {

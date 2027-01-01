@@ -43,6 +43,7 @@ const UNDONE_TABLES = [
   "receipt_lines",
   "receipt_adjustments",
   "receipt_payments",
+  "receipt_refusals",
   "receipt_photos",
 ];
 
@@ -78,6 +79,26 @@ export const atomically = <A>(client: DatabaseSync, write: () => A): A => {
       client.exec("ROLLBACK");
     }
     throw error;
+  }
+};
+
+export const attempt = <A>(
+  client: DatabaseSync,
+  write: () => A,
+  onFailure: (cause: unknown) => void,
+): A | undefined => {
+  client.exec("SAVEPOINT attempt");
+  try {
+    const result = write();
+    client.exec("RELEASE attempt");
+    return result;
+  } catch (error) {
+    if (!client.isTransaction) {
+      throw error;
+    }
+    client.exec("ROLLBACK TO attempt; RELEASE attempt");
+    onFailure(error);
+    return undefined;
   }
 };
 

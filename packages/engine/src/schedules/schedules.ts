@@ -14,6 +14,7 @@ import { invalid, newId, notFound, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
+import { settle } from "../receipts/compatibility.ts";
 import { addEntry, entryOf, getTransaction } from "../ledger/transactions.ts";
 import { payeeIdFor } from "../ledger/payees.ts";
 import { blankToNull, givenText } from "../ledger/text.ts";
@@ -543,6 +544,7 @@ export const postScheduleTransaction = (
     return invalid("A rule deleted the transaction");
   }
   advanceRecurring(book.db, schedule, today);
+  settle(book, { transactions: [txId] });
   return getTransaction(book.db, txId);
 };
 
@@ -630,6 +632,7 @@ export const advanceSchedules = (
       settlePaid(context, schedule);
     }
   }
+  settle(book, { transactions: result.posted });
   return result;
 };
 

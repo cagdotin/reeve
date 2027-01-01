@@ -240,7 +240,7 @@ const MatchCandidateSchema = Schema.Struct({
   amountMatch: Schema.Literals(["exact", "tip"]),
   sure: Schema.Boolean.annotate({
     description:
-      "Whether auto_match_receipts would link it: exact, within 3 days, same or similar payee.",
+      "Whether it surely pays the receipt: exact, within 3 days, same or similar payee, and never unlinked from it by hand. Only a sure one is linked by itself.",
   }),
   reasons: Schema.Array(Schema.String),
 });
@@ -796,7 +796,7 @@ const book = BookField;
 export const receipts = {
   create_receipt: {
     description:
-      "Add an itemized receipt in one call: header (store, date, total paid), lines, adjustments (tax, discounts, tips…) and optional payments (transaction ids). A line without productId takes the product of an exact alias for the store and text. A line's total is computed from quantity × unitPrice when left out; a given total that differs by more than a cent is a warning. With externalId, calling again returns the existing receipt (created: false). Returns the receipt with its computed status and transactions that may pay it.",
+      "Add an itemized receipt in one call: header (store, date, total paid), lines, adjustments (tax, discounts, tips…) and optional payments (transaction ids). A line without productId takes the product of an exact alias for the store and text. A line's total is computed from quantity × unitPrice when left out; a given total that differs by more than a cent is a warning. With externalId, calling again returns the existing receipt (created: false). The receipt is linked to its transaction when exactly one is sure, now or when that transaction arrives. Returns the receipt with its computed status and, while nothing pays it, the transactions that may.",
     readonly: false,
     idempotent: true,
     input: Schema.Struct({ book, ...ReceiptInputFields }),
@@ -1059,7 +1059,8 @@ export const receipts = {
     cli: { command: ["receipts", "link"], description: "Link a transaction that pays a receipt" },
   },
   unlink_receipt_payment: {
-    description: "Remove a transaction from a receipt's payments; the transaction is not changed.",
+    description:
+      "Remove a transaction from a receipt's payments; the transaction is not changed. The pair is remembered: nothing links the two by itself again, only link_receipt_payment or apply_receipt_to_transaction.",
     readonly: false,
     idempotent: true,
     input: Schema.Struct({
@@ -1077,7 +1078,7 @@ export const receipts = {
   },
   auto_match_receipts: {
     description:
-      "Link every receipt without payments to its transaction when exactly one candidate is sure (same amount, within 3 days, same or similar payee) and no other receipt wants it. Reports what it linked and what is ambiguous.",
+      "Link every receipt without payments to its transaction when exactly one candidate is sure (same amount, within 3 days, same or similar payee) and no other receipt wants it. This happens by itself when a receipt or a transaction is added or corrected; run it for what was left, such as receipts ambiguous before. A pair that was unlinked by hand is never linked again by this, only by link_receipt_payment. Reports what it linked and what is ambiguous.",
     readonly: false,
     input: Schema.Struct({ book, ...Range }),
     success: Schema.Struct({

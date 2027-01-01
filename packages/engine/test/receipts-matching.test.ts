@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
 import type { BookInput, Scratch } from "./helpers.ts";
+import { withPurchasesOff } from "./purchases.ts";
 
 let s: Scratch;
 
@@ -46,16 +47,21 @@ const receipt = (total: number, input: Partial<BookInput<"create_receipt">> = {}
     ...input,
   });
 
+const spendUnseen = (...given: Parameters<typeof spend>) => withPurchasesOff(spend(...given));
+
+const suggestionsFor = (id: string) => s.call("suggest_receipt_matches", { book, id });
+
 describe("match suggestions", () => {
   it.effect("ranks exact amounts, near days and the same payee, with reasons", () =>
     Effect.gen(function* ranksExactAmountsNearDaysAnd() {
-      const exact = yield* spend(4250, "2026-10-11");
+      const { receipt: waiting } = yield* receipt(4250);
+      const exact = yield* spendUnseen(4250, "2026-10-11");
       const later = yield* spend(4250, "2026-10-18", "Someone");
       const tip = yield* spend(5000, "2026-10-10");
       yield* spend(4250, "2026-10-01");
       yield* spend(4250, "2026-10-21");
       yield* spend(9999, "2026-10-10");
-      const { suggestions } = yield* receipt(4250);
+      const suggestions = yield* suggestionsFor(waiting.id);
       expect(suggestions.map((each) => each.transactionId)).toEqual([exact.id, tip.id, later.id]);
       expect(suggestions[0]).toMatchObject({
         amountMatch: "exact",
@@ -72,8 +78,9 @@ describe("match suggestions", () => {
 
   it.effect("matches a payee by a similar name and on liability accounts", () =>
     Effect.gen(function* matchesAPayeeByASimilar() {
-      const tx = yield* spend(1000, "2026-10-10", "GROCER STORE #12", card);
-      const { suggestions } = yield* receipt(1000);
+      const { receipt: waiting } = yield* receipt(1000);
+      const tx = yield* spendUnseen(1000, "2026-10-10", "GROCER STORE #12", card);
+      const suggestions = yield* suggestionsFor(waiting.id);
       expect(suggestions[0]).toMatchObject({ transactionId: tx.id, sure: true });
       expect(present(suggestions[0]).reasons).toContain("similar payee");
     }),
@@ -191,14 +198,14 @@ describe("payments", () => {
 describe("auto-match", () => {
   it.effect("links unique sure candidates and reports the ambiguous ones", () =>
     Effect.gen(function* linksUniqueSureCandidatesAndReports() {
-      const sure = yield* spend(1234, "2026-10-11");
       const { receipt: one } = yield* receipt(1234);
+      const sure = yield* spendUnseen(1234, "2026-10-11");
       yield* spend(500, "2026-10-10");
       yield* spend(500, "2026-10-12");
       const { receipt: two } = yield* receipt(500);
-      const shared = yield* spend(700, "2026-10-10");
       const { receipt: three } = yield* receipt(700);
       const { receipt: four } = yield* receipt(700, { date: "2026-10-09" });
+      const shared = yield* spend(700, "2026-10-10");
       const { receipt: none } = yield* receipt(42);
       const result = yield* s.call("auto_match_receipts", { book });
       expect(result.linked).toEqual([{ receiptId: one.id, transactionId: sure.id, amount: 1234 }]);

@@ -147,7 +147,7 @@ export const GeneralSettings = GeneralSettingsDefinition.make({
         ? Group(h, "Receipts", [
             Row(h, {
               label: "Apply receipts automatically",
-              hint: "A receipt splits its transaction by category as soon as an edit leaves it balanced, categorized and paid by one transaction. Receipts already ready, and transactions you split by hand, are left for you to apply.",
+              hint: "A receipt splits its transaction by category as soon as it adds up, every line has a category and one transaction pays only it. While this is off, a receipt is only linked to its transaction. Transactions you split by hand, and receipts that were ready before you turned this on, are left for you to apply.",
               control: Switch(h, {
                 label: "Apply receipts automatically",
                 checked: settings.autoApplyReceipts,

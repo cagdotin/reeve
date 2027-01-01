@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
 import type { BookInput, Scratch } from "./helpers.ts";
+import { withPurchasesOff } from "./purchases.ts";
 
 let s: Scratch;
 
@@ -114,9 +115,9 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
 
   it.effect("on link_receipt_payment", () =>
     Effect.gen(function* onLinkReceiptPayment() {
-      const tx = yield* spend(1000);
+      const tx = yield* spend(1000, "2026-10-10", "Someone");
       const { receipt: r } = yield* receipt(1000);
-      expect(r.status.applied).toBe(false);
+      expect(r.status).toMatchObject({ matched: false, applied: false });
       const linked = yield* s.call("link_receipt_payment", {
         book,
         receipt: r.id,
@@ -129,8 +130,8 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
 
   it.effect("on auto_match_receipts", () =>
     Effect.gen(function* onAutoMatchReceipts() {
-      const tx = yield* spend(1000, "2026-10-11");
       const { receipt: r } = yield* receipt(1000);
+      const tx = yield* withPurchasesOff(spend(1000, "2026-10-11"));
       const result = yield* s.call("auto_match_receipts", { book });
       expect(result.linked).toEqual([{ receiptId: r.id, transactionId: tx.id, amount: 1000 }]);
       expect((yield* get(r.id)).status.applied).toBe(true);
@@ -453,8 +454,8 @@ describe("with autoApplyReceipts on, a split made by hand stays", () => {
 
   it.effect("when its receipt is matched or linked, until a person applies it", () =>
     Effect.gen(function* whenItsReceiptIsMatchedOr() {
-      const tx = yield* byHand();
       const { receipt: r } = yield* receipt(1000);
+      const tx = yield* withPurchasesOff(byHand());
       expect((yield* s.call("auto_match_receipts", { book })).linked).toHaveLength(1);
       expect((yield* get(r.id)).status).toMatchObject({ matched: true, applied: false });
       expect(yield* s.call("get_transaction", { book, id: tx.id })).toEqual(tx);

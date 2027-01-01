@@ -9,7 +9,7 @@ import { namedBy } from "./product-activity.ts";
 import { lineRow } from "./receipts.ts";
 import * as r from "./schema.ts";
 import type { ProductSuggestion } from "./types.ts";
-import { getReceipt, lineView, receiptRow } from "./view.ts";
+import { lineView, receiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
@@ -136,7 +136,7 @@ export const assignLineProduct = (book: Book, input: BookInput<"assign_line_prod
         .run();
     }
   }
-  return { receipt: getReceipt(book, receipt.id), alias, updatedLines };
+  return { alias, updatedLines };
 };
 
 interface UnassignedRow {

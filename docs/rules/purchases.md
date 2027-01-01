@@ -46,16 +46,43 @@ The owner decided on 2027-01-01 to enable all of it, built in, once it is audite
 - An applied receipt is settled. Applying keeps each line's budget category on the line
   (`applied_category_id`), so a later change to an item category or a product reaches only receipts
   not applied yet. Giving the line another product, item category or budget category clears it.
-- Automatic application never replaces a split a person made, whether before the receipt was linked
-  or after it was applied. It replaces only a split the receipt itself wrote. A person can still
-  apply by hand.
+- Automatic application never replaces a split a person made. A split is the receipt's own only while
+  it is exactly what automatic application wrote last, part by part: category, amount and memo
+  (`receipts.auto_applied_split`). Once anything else changes it, or when nothing is stored, as on
+  older receipts, only a person can replace it, by applying by hand.
 - `apply_rules` and a saved rule keep the categories of a transaction a receipt was applied to. The
   rest of the rule still runs.
 
 Enforced by: `packages/engine/test/receipts-matching.test.ts`,
 `packages/engine/test/receipts-auto-apply.test.ts`,
+`packages/engine/test/receipts-settle.test.ts`,
 `packages/engine/test/product-activity-truth.test.ts`,
 `packages/engine/test/properties/receipts.test.ts`
+
+## A receipt settles when it or its transaction arrives
+
+Settling links a waiting receipt to its one sure transaction, then applies it if `autoApplyReceipts` is
+on. It runs inside the write that caused it: one undo step, and the answer shows the result.
+
+- What arrives: a receipt created, imported or given a new header; a transaction created, duplicated,
+  edited, imported, fetched, posted by a schedule, kept by a merge or changed by `apply_rules`; the
+  transactions of a payee that was renamed or merged into another. Editing a receipt's lines, and
+  deleting anything, links nothing. A receipt's own store moving in a payee merge is no arrival.
+- Sure means the same amount, within 3 days, the same or a similar payee, one such transaction, and no
+  other waiting receipt that wants it.
+- A pair unlinked by hand is refused (`receipt_refusals`). Nothing automatic links it again,
+  `auto_match_receipts` included. It is still suggested, never as sure. A new total, date or store does
+  not clear it, and payee and transaction merges carry it. Only a person linking the pair clears it, or
+  undoing the unlink. When merged transactions bring both a link and a refusal, the link wins.
+- While `autoApplyReceipts` is off, which is the default, settling may link but never changes a
+  transaction, its postings or its category.
+- A receipt that was ready and did not apply itself is left to the person, also after the setting is
+  turned on. A second receipt on a transaction another one split is linked, and applied by hand.
+- Settling never fails the write that caused it. Each link and each application rolls back alone. A
+  refusal to apply is expected; any other error is logged with its cause.
+- Nothing settles while Purchases is off.
+
+Enforced by: `packages/engine/test/receipts-settle.test.ts`
 
 ## What is remembered of a product
 
@@ -113,10 +140,11 @@ let it be edited. The freeze never unapplies one and deletes no schema or user d
   and category `accounts` by id; a financial deletion cascades or clears those references through
   the foreign keys.
 - Ledger code reaches receipts only through `packages/engine/src/receipts/compatibility.ts`, called
-  from `engine/src/operations.ts` and the book export (`imports/export.ts`, for photo files). It
-  keeps references right when the ledger merges what they point at: payee merges carry receipts
-  and aliases, a category deletion with a replacement carries receipt lines and item categories,
-  and transaction merges and transfer formation carry payment claims.
+  from `operations.ts`, `imports/`, `schedules/`, `rules/` and the book export. It keeps references
+  right when the ledger merges what they point at: payee merges carry receipts and aliases, a category
+  deletion with a replacement carries receipt lines, item categories and the split a receipt wrote, and
+  transaction merges and transfer formation carry payment claims and refusals. It also passes on
+  `settle`, which does nothing while Purchases is off.
 - A rule that recategorizes existing transactions leaves alone those an applied receipt split
   (`receiptAppliedTransactions`). Removing that protection is a behavior change, not cleanup.
 - Keep the migrations, receipt tables, undo triggers, photo storage, trash recovery and backup
@@ -124,8 +152,8 @@ let it be edited. The freeze never unapplies one and deletes no schema or user d
   the automatic backups and `restore_book` keep receipt rows and photos ([boundaries
   rules](boundaries.md)). The backups copy a photo once, by name, so a new photo's name holds part of its
   hash. Give changed bytes a new name.
-- The compatibility code maintains references only. It must not grow into matching, itemization or
-  automatic application.
+- `compatibility.ts` holds no matching, itemization or automatic application itself. It maintains
+  references and passes on `settle`.
 
 Enforced by: `packages/engine/test/purchases-frozen.test.ts` (applied splits, recategorization,
 merges with undo and redo, backup and restore), `packages/engine/test/backup-photos.test.ts`

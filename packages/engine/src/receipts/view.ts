@@ -262,7 +262,12 @@ export const getReceipt = (book: Book, id: string): Receipt => {
       .all()
       .map((photo) => photoView(book, photo)),
     status,
-    autoApplied: row.autoApplied && status.applied,
+    autoApplied:
+      status.applied &&
+      (loaded.payments.get(id) ?? []).some(
+        ({ transactionId }) =>
+          loaded.transactions.get(transactionId)?.split === row.autoAppliedSplit,
+      ),
     warnings: warningsOf(loaded, row, status),
   };
 };

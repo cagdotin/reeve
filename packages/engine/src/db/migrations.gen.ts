@@ -75,5 +75,9 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
   {
     "name": "20270101120006_rare_black_panther",
     "sql": "ALTER TABLE `receipt_photos` ADD `upload_sha256` text DEFAULT '' NOT NULL;--> statement-breakpoint\nUPDATE `receipt_photos` SET `upload_sha256` = `sha256`;--> statement-breakpoint\n-- Undoing a deletion from before this column puts the row back without it, so that step fills it in.\nUPDATE `undo_log` SET `statement` = `statement` || '; UPDATE \"receipt_photos\" SET \"upload_sha256\" = \"sha256\" WHERE \"upload_sha256\" = '''''\nWHERE `statement` LIKE 'INSERT INTO \"receipt_photos\" %';\n"
+  },
+  {
+    "name": "20270101130430_romantic_colossus",
+    "sql": "CREATE TABLE `receipt_refusals` (\n\t`receipt_id` text NOT NULL,\n\t`transaction_id` text NOT NULL,\n\tCONSTRAINT `receipt_refusals_pk` PRIMARY KEY(`receipt_id`, `transaction_id`),\n\tCONSTRAINT `fk_receipt_refusals_receipt_id_receipts_id_fk` FOREIGN KEY (`receipt_id`) REFERENCES `receipts`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT `fk_receipt_refusals_transaction_id_transactions_id_fk` FOREIGN KEY (`transaction_id`) REFERENCES `transactions`(`id`) ON DELETE CASCADE\n);\n--> statement-breakpoint\nALTER TABLE `receipts` ADD `auto_applied_split` text;--> statement-breakpoint\nCREATE INDEX `receipt_refusals_transaction` ON `receipt_refusals` (`transaction_id`);"
   }
 ];

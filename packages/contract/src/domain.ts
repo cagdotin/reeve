@@ -108,7 +108,7 @@ const BookSettingsSchema = Schema.Struct({
   }),
   autoApplyReceipts: Schema.Boolean.annotate({
     description:
-      "Whether a receipt applies itself to its transaction once a write leaves it ready (docs/rules/purchases.md).",
+      "Whether a receipt applies itself once it adds up, every line has a category and one transaction pays only it. Off, a receipt is still linked to its one sure transaction, which stays as it is.",
   }),
   bankAutoSync: Schema.Boolean.annotate({
     description: "The running server fetches linked accounts by itself, up to 4 times a day.",

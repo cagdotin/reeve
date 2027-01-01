@@ -38,7 +38,7 @@ import type { RegisterMatch } from "./query.ts";
 import { namesId, setsOnEntry } from "./rule.ts";
 import { fillInSlices, fillRuleCategories, pendingCategories } from "./pending.ts";
 import { namedInRule } from "../ledger/rule-references.ts";
-import { receiptAppliedTransactions } from "../receipts/compatibility.ts";
+import { receiptAppliedTransactions, settle } from "../receipts/compatibility.ts";
 import { applyActions, contextOf, rulesToRun, runRules } from "./run.ts";
 import type { EntryContext, RulesToRun } from "./run.ts";
 import {
@@ -243,6 +243,26 @@ const keepingCategories = (before: EntryDraft, after: EntryDraft | null): EntryD
         transferAccount: before.transferAccount,
       };
 
+const settledChanges = function* settledChanges(
+  book: Book,
+  was: ReadonlyMap<string, string>,
+): Slices<Transaction[]> {
+  const changed: string[] = [];
+  for (const [id, json] of was) {
+    yield;
+    if (JSON.stringify(getTransaction(book.db, id)) !== json) {
+      changed.push(id);
+    }
+  }
+  settle(book, { transactions: changed });
+  const updated: Transaction[] = [];
+  for (const id of changed) {
+    yield;
+    updated.push(getTransaction(book.db, id));
+  }
+  return updated;
+};
+
 export const applyRules = function* applyRules(
   book: Book,
   input: BookInput<"apply_rules">,
@@ -305,18 +325,10 @@ export const applyRules = function* applyRules(
   if (actions !== undefined) {
     yield* fillInSlices(book, { ids: [...was.keys()].filter((id) => !deleted.has(id)) });
   }
-  const updated: Transaction[] = [];
-  for (const [id, json] of was) {
-    yield;
-    if (deleted.has(id)) {
-      continue;
-    }
-    const transaction = getTransaction(db, id);
-    if (JSON.stringify(transaction) !== json) {
-      updated.push(transaction);
-    }
+  for (const id of deleted) {
+    was.delete(id);
   }
-  return { updated, deleted: [...deleted] };
+  return { updated: yield* settledChanges(book, was), deleted: [...deleted] };
 };
 
 interface Recategorization {

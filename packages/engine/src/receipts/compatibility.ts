@@ -1,8 +1,10 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import * as r from "./schema.ts";
 
 export { movePayments as moveTransactionReceipts } from "./matching.ts";
+
+export { settle } from "./settle.ts";
 
 export { receiptAppliedTransactions } from "./view.ts";
 
@@ -37,6 +39,11 @@ export const moveBudgetCategoryReceipts = (book: Book, from: readonly string[], 
       .update(r.receiptLines)
       .set({ appliedCategoryId: to })
       .where(eq(r.receiptLines.appliedCategoryId, id))
+      .run();
+    book.db
+      .update(r.receipts)
+      .set({ autoAppliedSplit: sql`replace(${r.receipts.autoAppliedSplit}, ${id}, ${to})` })
+      .where(sql`instr(${r.receipts.autoAppliedSplit}, ${id}) > 0`)
       .run();
   }
 };

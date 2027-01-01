@@ -198,7 +198,12 @@ const insertAdjustment = (
     .run();
 };
 
-const createResult = (book: Book, id: string, created: boolean) => {
+interface Added {
+  readonly id: string;
+  readonly created: boolean;
+}
+
+export const addedReceipt = (book: Book, { id, created }: Added) => {
   const receipt = getReceipt(book, id);
   return {
     receipt,
@@ -214,13 +219,13 @@ const receiptNamed = (db: Db, externalId: string) =>
     .where(eq(r.receipts.externalId, externalId))
     .get()?.id;
 
-export const createReceipt = (book: Book, input: ReceiptInput) => {
+export const createReceipt = (book: Book, input: ReceiptInput): Added => {
   const { db } = book;
   const externalId = textOrNull(input.externalId);
   if (externalId !== null) {
     const existing = receiptNamed(db, externalId);
     if (existing !== undefined) {
-      return createResult(book, existing, false);
+      return { id: existing, created: false };
     }
   }
   checkTotal(input.total);
@@ -245,7 +250,7 @@ export const createReceipt = (book: Book, input: ReceiptInput) => {
     const link = { receipt: id, transaction: payment.transactionId };
     linkPayment(book, payment.amount === undefined ? link : { ...link, amount: payment.amount });
   }
-  return createResult(book, id, true);
+  return { id, created: true };
 };
 
 const decodeReceipts = Schema.decodeUnknownSync(
@@ -306,7 +311,6 @@ export const updateReceipt = (book: Book, input: BookInput<"update_receipt">) =>
     notes: givenText(input.notes),
     externalId,
   });
-  return getReceipt(book, input.id);
 };
 
 export const deleteReceipt = (book: Book, id: string) => {
@@ -318,7 +322,6 @@ export const deleteReceipt = (book: Book, id: string) => {
 
 export const addLines = (book: Book, input: BookInput<"add_receipt_lines">) => {
   insertLines(book, input.receipt, input.lines, input.before ?? null);
-  return getReceipt(book, input.receipt);
 };
 
 export const lineRow = (db: Db, id: string): LineRow =>
@@ -373,7 +376,6 @@ export const updateLine = (book: Book, input: BookInput<"update_receipt_line">) 
       packSize: values.packSize,
     });
   }
-  return getReceipt(book, row.receiptId);
 };
 
 export const deleteLines = (book: Book, input: BookInput<"delete_receipt_lines">) => {
@@ -391,7 +393,6 @@ export const deleteLines = (book: Book, input: BookInput<"delete_receipt_lines">
       .run();
   }
   renumberLines(db, lineIds(db, input.receipt));
-  return getReceipt(book, input.receipt);
 };
 
 export const reorderLines = (book: Book, input: BookInput<"reorder_receipt_lines">) => {
@@ -410,10 +411,9 @@ export const reorderLines = (book: Book, input: BookInput<"reorder_receipt_lines
 export const addAdjustment = (book: Book, input: BookInput<"add_receipt_adjustment">) => {
   receiptRow(book, input.receipt);
   insertAdjustment(book.db, input.receipt, input);
-  return getReceipt(book, input.receipt);
 };
 
-const adjustmentRow = (db: Db, id: string) =>
+export const adjustmentRow = (db: Db, id: string) =>
   db.select().from(r.receiptAdjustments).where(eq(r.receiptAdjustments.id, id)).get() ??
   notFound("receipt adjustment", id);
 
@@ -425,11 +425,8 @@ export const updateAdjustment = (book: Book, input: BookInput<"update_receipt_ad
     amount: input.amount,
     description: givenText(input.description),
   });
-  return getReceipt(book, row.receiptId);
 };
 
 export const deleteAdjustment = (book: Book, id: string) => {
-  const row = adjustmentRow(book.db, id);
   book.db.delete(r.receiptAdjustments).where(eq(r.receiptAdjustments.id, id)).run();
-  return getReceipt(book, row.receiptId);
 };
