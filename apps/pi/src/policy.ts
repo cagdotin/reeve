@@ -146,6 +146,7 @@ const DELETES_MERGES_AND_BANKS = [
   "begin_bank_link",
   "complete_bank_link",
   "create_book",
+  "delete_account",
   "delete_category",
   "delete_category_group",
   "delete_custom_report",

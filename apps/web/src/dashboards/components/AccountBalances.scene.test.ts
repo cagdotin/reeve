@@ -21,6 +21,7 @@ const account = (name: string, balance: number, onBudget = true): Account => ({
   cleared: balance,
   uncleared: 0,
   notes: null,
+  empty: false,
 });
 
 const balances = HtmlScene.make(AccountBalances, {}).pipe(

@@ -79,6 +79,7 @@ export const AutoMatch = write("auto_match_receipts");
 export const BeginBankLink = write("begin_bank_link");
 export const CleanupTemplates = write("cleanup_templates");
 export const CloseAccount = write("close_account");
+export const DeleteAccount = write("delete_account");
 export const CompleteBankLink = write("complete_bank_link");
 export const CompleteSchedule = write("complete_schedule");
 export const CopyWidget = write("copy_widget");

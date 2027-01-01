@@ -14,6 +14,7 @@ type Refers = Readonly<Record<string, Kind>>;
 
 const REFERENCES = {
   apply_rules: { rule: "rule", ids: "transaction", account: "account" },
+  delete_account: { id: "account" },
   delete_book: { id: "book" },
   delete_category: { id: "category", transferCategory: "category" },
   delete_category_group: { id: "category", transferCategory: "category" },

@@ -563,6 +563,40 @@ const mergedCategory = (
   return crossesBudget && dropped.categoryId !== null ? dropped.categoryId : kept.categoryId;
 };
 
+const takeTransferCategories = (db: Db, keep: Transaction, drop: Transaction) => {
+  const touchesBudget = ({ postings }: Transaction) =>
+    postings.some((posting) => {
+      const row = accountRow(db, posting.accountId);
+      return isBalance(row) && row.onBudget;
+    });
+  if (!touchesBudget(keep) || !touchesBudget(drop)) {
+    return;
+  }
+  const spare = drop.postings.filter((posting) => posting.categoryId !== null);
+  const takeSpare = (
+    line: Transaction["postings"][number],
+    suits: (category: string | null) => boolean,
+  ) => {
+    const index = spare.findIndex(
+      (each) =>
+        each.accountId === line.accountId && each.amount === line.amount && suits(each.categoryId),
+    );
+    return index === -1 ? undefined : spare.splice(index, 1)[0];
+  };
+  for (const line of keep.postings) {
+    takeSpare(line, (category) => category === line.categoryId);
+  }
+  for (const line of keep.postings) {
+    const row = accountRow(db, line.accountId);
+    if (line.categoryId === null && isBalance(row) && !row.onBudget) {
+      const twin = takeSpare(line, () => true);
+      if (twin !== undefined) {
+        markPosting(db, line.id, { categoryId: twin.categoryId });
+      }
+    }
+  }
+};
+
 export const mergeTransactions = (book: Book, input: BookInput<"merge_transactions">) => {
   const { db } = book;
   if (input.keep === input.drop) {
@@ -618,6 +652,7 @@ export const mergeTransactions = (book: Book, input: BookInput<"merge_transactio
   keepImportedRows(db, drop.id, keep.id);
   absorbTransaction(db, { into: keep.id, from: drop.id, gives, takes });
   markPosting(db, kept.id, { categoryId: mergedCategory(db, kept, dropped, takes) });
+  takeTransferCategories(db, keep, drop);
   const cleared = new Set(
     gives.filter((posting) => posting.cleared).map((posting) => posting.accountId),
   );

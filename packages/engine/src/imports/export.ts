@@ -22,6 +22,7 @@ import { flushToDisk, writeCheckedCopy } from "../db/copy.ts";
 import { atomically, openDatabase, quoteId } from "../db/open.ts";
 import { rowReader } from "../db/rows.ts";
 import { homeOfBook, receiptsDir } from "../home.ts";
+import { missingReferences } from "../integrity.ts";
 import { restoreLegacyPhotos } from "../receipts/compatibility.ts";
 import * as t from "../db/schema.ts";
 import { listRegister } from "../ledger/register.ts";
@@ -323,6 +324,12 @@ export const restoreInto = (book: Book, backupFile: string, name: string | undef
         client.exec(
           // oxlint-disable-next-line ledger/one-postings-path -- A restore copies every table of a backup as it is, and `check_book` names what does not balance.
           `INSERT INTO main.${quoteId(table)} (${columns}) SELECT ${columns} FROM backup.${quoteId(table)} ORDER BY rowid`,
+        );
+      }
+      const broken = missingReferences(client);
+      if (broken.length > 0) {
+        invalid(
+          `This backup cannot be restored, because it is damaged. ${broken.join(". ")}. Nothing was changed: restore another backup, such as one of the automatic ones check_book lists`,
         );
       }
       if (name !== undefined) {

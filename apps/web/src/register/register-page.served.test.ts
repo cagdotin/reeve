@@ -227,3 +227,49 @@ it.live("a bulk category the server refuses keeps the pane open and says why", (
     );
   }),
 );
+
+it.live(
+  "only an empty account offers to be deleted, and deleting it leaves for every account",
+  () =>
+    Effect.gen(function* deletes() {
+      const { open, run } = yield* newBook;
+      const { id: used } = yield* run("create_account", { name: "Checking", balance: 1000 });
+      const { id } = yield* run("create_account", { name: "Spare" });
+      const deletion = HtmlLocator.role("menuitem", { name: "Delete account…" });
+      const kept = yield* open(`/accounts/${used}`);
+      yield* kept.click(button("Account actions"));
+      yield* kept.expect(HtmlLocator.role("menuitem", { name: "Close account…" })).toExist();
+      yield* kept.expect(deletion).toBeAbsent();
+      const page = yield* open(`/accounts/${id}`);
+      yield* page.click(button("Account actions"));
+      yield* page.click(deletion);
+      yield* page.expect(HtmlLocator.role("dialog", { name: "Delete Spare?" })).toExist();
+      yield* page.click(button("Delete account"));
+      yield* page.expect(button("Accounts shown: All accounts")).toExist();
+      const accounts = yield* run("list_accounts", {});
+      assert.deepStrictEqual(
+        accounts.map(({ name }) => name),
+        ["Checking"],
+      );
+    }),
+);
+
+it.live("a refused delete says why and keeps the dialog open", () =>
+  Effect.gen(function* refused() {
+    const { open, run } = yield* newBook;
+    const { id } = yield* run("create_account", { name: "Spare" });
+    yield* run("create_rule", {
+      conditions: [{ op: "is", field: "account", value: id }],
+      actions: [{ op: "set", field: "notes", value: "seen" }],
+    });
+    const page = yield* open(`/accounts/${id}`);
+    const dialog = HtmlLocator.role("dialog", { name: "Delete Spare?" });
+    yield* page.click(button("Account actions"));
+    yield* page.click(HtmlLocator.role("menuitem", { name: "Delete account…" }));
+    yield* page.expect(Locator.inside(dialog, Locator.text(/link the bank again/u))).toExist();
+    yield* page.click(button("Delete account"));
+    yield* page.expect(Locator.text(/cannot be deleted while it is named by a rule/u)).toExist();
+    yield* page.expect(dialog).toExist();
+    assert.lengthOf(yield* run("list_accounts", {}), 1);
+  }),
+);

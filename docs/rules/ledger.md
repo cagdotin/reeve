@@ -30,7 +30,8 @@ Three writers go around it, each named where it stands:
 - Undo and redo replay rows of a state that was checked when it was written. They go through
   unbalanced states on the way, one row at a time.
 - A restore copies a backup as it is, because refusing one could leave a person without a book.
-  `check_book` names what does not balance in it.
+  `check_book` names what does not balance in it. A backup with a row that names a missing row
+  cannot be copied, so `restore_book` refuses it and says which.
 - A migration is SQL. `pnpm check:rules` refuses one that writes postings until it is listed in
   `tools/oxlint/fence/postings-writes.ts`.
 
@@ -117,7 +118,10 @@ Enforced by: `deleteConfirmed` in `packages/engine/src/ledger/transactions.ts`,
 
 `merge_transactions` needs a shared account and amount. An uncategorized kept copy takes the other's
 category, split or transfer. On an off-budget account the shared posting holds a transfer's category,
-so it takes that too, while the transfer crosses the budget. Marks the dropped copy had stay, and so does a cleared mark on the line
+so it takes that too, while the transfer crosses the budget. Between two copies of one transfer, an
+off-budget line of the kept copy without a category takes one from the dropped copy's lines on the
+same account and amount, if both copies touch the budget; the kept copy's own categories stay, and
+a dropped category a kept line already has is not counted again. Marks the dropped copy had stay, and so does a cleared mark on the line
 the kept copy gives up when what it takes posts on that account. A merge refuses to lose a reconciled
 posting: when both copies are reconciled on the shared amount, or when the dropped copy has a
 reconciled posting elsewhere and the kept copy has its own category. The kept copy takes a reconciled
@@ -138,6 +142,11 @@ Postings, transactions, budgets, notes, and rules' conditions and actions name o
 - Closing an account never deletes it, not even an empty one: its rules, note, schedules, bank link and
   memory of seen lines stay, so undo and `reopen_account` bring all of it back. Departure from Actual,
   which deletes an empty account when it is closed.
+- Only `delete_account` deletes an account, and only one with no posting on it (`empty` in
+  `list_accounts`; a balance of 0 is not that). It refuses one that a rule, schedule, saved report or
+  dashboard widget names, and changes none of them: dropping an account from a condition would widen
+  it. Its note, its imported rows (left by a transaction that has since moved), its bank link and its
+  memory of bank lines go with it, and one undo brings them back.
 - `set_note` needs an account, a category, a group or a budget month. Deleting a group takes its note.
 - `delete_schedule` unlinks the transactions it posted. `move_budget` answers `NotFound` for a missing
   category.

@@ -12,6 +12,7 @@ import { ImportDialog } from "#register/components/ImportDialog";
 import { AccountActionSchema, accountMenu } from "../account-menu.ts";
 import { ExportTransactions } from "../services/ExportTransactions.ts";
 import { CloseDialog } from "./CloseDialog.ts";
+import { DeleteAccountDialog } from "./DeleteAccountDialog.ts";
 import { ReconcileDialog } from "./ReconcileDialog.ts";
 import { RenameDialog } from "./RenameDialog.ts";
 
@@ -27,9 +28,10 @@ const DIALOGS = {
   rename: RenameDialog,
   reconcile: ReconcileDialog,
   close: CloseDialog,
+  delete: DeleteAccountDialog,
 };
 
-const DialogSchema = Schema.Literals(["import", "rename", "reconcile", "close"]);
+const DialogSchema = Schema.Literals(["import", "rename", "reconcile", "close", "delete"]);
 
 export const AccountMenu = Html.component({
   name: "AccountMenu",

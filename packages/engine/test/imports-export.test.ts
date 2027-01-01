@@ -18,6 +18,12 @@ let bills: { readonly id: string };
 
 let folder: string;
 
+const inFile = (file: string, sql: string) => {
+  const client = new DatabaseSync(file, { enableForeignKeyConstraints: false });
+  client.exec(sql);
+  client.close();
+};
+
 beforeEach(() =>
   Effect.gen(function* setUp() {
     s = yield* scratch;
@@ -317,6 +323,90 @@ describe("book backup", () => {
       yield* s.files.writeFileString(path, "not a database");
       expect((yield* s.fails("restore_book", { path }))._tag).toBe("InvalidRequest");
       expect((yield* s.call("list_books")).map((b) => b.id)).toEqual(["test"]);
+    }),
+  );
+
+  const backUpWithSchedule = Effect.fnUntraced(function* backUpWithSchedule() {
+    yield* s.call("create_schedule", {
+      book,
+      account,
+      amount: -500,
+      date: "2030-01-01",
+      frequency: "monthly",
+    });
+    const path = s.path.join(folder, "backup.sqlite");
+    yield* s.call("export_book", { book, path });
+    return path;
+  });
+
+  it.effect.each([
+    ["schedules", "rules", "DELETE FROM rules"],
+    ["postings", "accounts", "UPDATE postings SET account_id = 'gone'"],
+  ] as const)("refuses a backup whose %s name a missing row of %s", ([table, parent, damage]) =>
+    Effect.gen(function* refusesABrokenReference() {
+      yield* s.call("create_transaction", { book, account, date: "2026-01-02", amount: -100 });
+      const path = yield* backUpWithSchedule();
+      inFile(path, damage);
+      const read = Effect.gen(function* read() {
+        return {
+          backup: yield* s.files.readFile(path),
+          files: (yield* s.files.readDirectory(s.home, { recursive: true })).toSorted(),
+          listed: yield* s.call("list_books"),
+        };
+      });
+      const before = yield* read;
+      const refused = yield* s.fails("restore_book", { path });
+      expect(refused._tag).toBe("InvalidRequest");
+      expect(refused.message).toContain(`"${table}" that name a missing row of "${parent}"`);
+      expect(yield* read).toEqual(before);
+    }),
+  );
+
+  it.effect.each([
+    [
+      "the index of a table others name is damaged",
+      (file: string) => {
+        damageTable({ file }, "sqlite_autoindex_rules_1");
+      },
+    ],
+    [
+      "a table it does not copy is damaged",
+      (file: string) => {
+        damageTable({ file }, "bank_links");
+      },
+    ],
+    [
+      "broken references are in rows it does not copy",
+      (file: string) => {
+        inFile(
+          file,
+          `INSERT INTO bank_links (account_id, connection_id, provider_account_id, history_start, status)
+             VALUES ('gone', 'gone', 'x', 0, 'new')`,
+        );
+      },
+    ],
+    [
+      "broken references are in a table reeve does not have",
+      (file: string) => {
+        inFile(
+          file,
+          `CREATE TABLE extra (account_id TEXT REFERENCES accounts (id));
+             INSERT INTO extra VALUES ('gone')`,
+        );
+      },
+    ],
+  ] as const)("restores all of a backup when %s", ([, damage]) =>
+    Effect.gen(function* restoresAllOfTheBackup() {
+      yield* s.call("create_transaction", { book, account, date: "2026-01-02", amount: -100 });
+      const path = yield* backUpWithSchedule();
+      damage(path);
+      const { id } = yield* s.call("restore_book", { path });
+      expect(yield* s.call("export_transactions", { book: id })).toEqual(
+        yield* s.call("export_transactions", { book }),
+      );
+      expect(yield* s.call("list_schedules", { book: id })).toEqual(
+        yield* s.call("list_schedules", { book }),
+      );
     }),
   );
 });

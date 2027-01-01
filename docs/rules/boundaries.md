@@ -149,6 +149,9 @@ wrong. So triggers do it, after the SQLite documentation's undo/redo technique.
 - Never hand-write an inverse for an operation.
 - Add a new table to `UNDONE_TABLES`, unless undo must not touch it (`seen_imports`,
   `left_out_lines`, the bank tables).
+- Rows of those tables that cascade away with their account are recorded, as deletes only
+  (`GOES_WITH_ITS_ACCOUNT` in `engine/src/db/open.ts`), so undo puts them back. A new table outside
+  undo that cascades from `accounts` goes there too.
 - Creating a book writes its settings and default categories without recording, so the first step
   cannot undo the book itself.
 - Undo reverses rows, not intent: an operation that changes many rows is one step.

@@ -99,6 +99,11 @@ At launch, and whenever its server is gone, `apps/desktop/src/backend.ts` applie
   it stops the child the app spawned (SIGTERM, then SIGKILL after 5 s). "Keep editing" cancels the
   quit and leaves the server running. An attached server
   keeps running.
+  - On a busy Mac the process can stay about 10 s longer, with no window and its server already
+    stopped: Chromium waits up to 10 s for its network process to write cookies and cache
+    (`kMaxSecondsToWaitForNetworkProcess`), and has no switch for it. To see it on a scratch app, send
+    SIGSTOP to the child with `--utility-sub-type=network.mojom.NetworkService`, then quit. Killing
+    the app sooner would cut that write off.
 - The app ships the `reeve` CLI; installed in an Applications folder, it links `~/.local/bin/reeve`
   to it when no working `reeve` is there (`apps/desktop/src/cli-link.ts`).
 - There is no update channel: `pnpm package` builds the macOS app with `publish` off, ad-hoc signed

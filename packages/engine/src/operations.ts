@@ -46,6 +46,7 @@ import { budgetTransactions } from "./budget/records.ts";
 import {
   closeAccount,
   createAccount,
+  deleteAccount,
   listAccounts,
   listLedgerAccounts,
   moveAccount,
@@ -119,6 +120,7 @@ export const handlers = {
   move_account: moveAccount,
   close_account: closeAccount,
   reopen_account: (book, input) => reopenAccount(book, input.id),
+  delete_account: (book, input) => deleteAccount(book, input.id),
   reconcile_account: reconcileAccount,
 
   list_categories: listCategories,

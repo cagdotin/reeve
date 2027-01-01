@@ -531,6 +531,11 @@ export const STEP_KINDS = {
     draw: ref,
     input: (account, { pools }) => ({ id: pick(pools.accounts, account) }),
   }),
+  delete_account: kind("delete_account", {
+    weight: 2,
+    draw: ref,
+    input: (account, { pools }) => ({ id: pick(pools.accounts, account) }),
+  }),
   reconcile_account: kind("reconcile_account", {
     weight: 5,
     draw: fc.record({
