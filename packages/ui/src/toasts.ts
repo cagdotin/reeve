@@ -73,7 +73,7 @@ export const Toasts = <M>(
   toasts
     .viewport(
       h.div.class(
-        "fixed top-auto left-auto z-60 m-0 mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 overflow-visible border-0 bg-transparent p-0 text-sm right-(--toast-inset) bottom-16 [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)] md:bottom-4",
+        "fixed top-auto left-auto z-60 m-0 mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 overflow-visible border-0 bg-transparent p-0 text-sm right-[calc(var(--window-right)+var(--toast-inset))] bottom-[calc(var(--window-bottom)+--spacing(16))] [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)] md:bottom-[calc(var(--window-bottom)+--spacing(4))]",
       ),
     )
     .attr("data-slot", "toast-viewport")

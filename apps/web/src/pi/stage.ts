@@ -49,11 +49,16 @@ export const stageIn = (element: HTMLElement, scheme: ThemeScheme) => {
     }
     now.width = width;
     now.height = height;
-    box.style.setProperty("--window-height", `${height}px`);
-    box.style.setProperty(
-      "--window-inset",
-      `${top}px ${clientWidth - right}px ${clientHeight - bottom}px ${left}px`,
-    );
+    const edges = {
+      height,
+      top,
+      right: clientWidth - right,
+      bottom: clientHeight - bottom,
+      left,
+    };
+    for (const [edge, pixels] of Object.entries(edges)) {
+      box.style.setProperty(`--window-${edge}`, `${pixels}px`);
+    }
     changes.dispatchEvent(new Event("change"));
   };
 

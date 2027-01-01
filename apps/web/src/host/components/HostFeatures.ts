@@ -7,6 +7,7 @@ export const HostFeaturesSchema = Schema.Struct({
   searchKey: Schema.Boolean,
   watches: Schema.Boolean,
   elsewhere: Schema.Boolean,
+  noInlineStyles: Schema.Boolean,
 });
 
 type Features = typeof HostFeaturesSchema.Type;
@@ -17,6 +18,7 @@ export const ON_ITS_OWN: Features = {
   searchKey: false,
   watches: false,
   elsewhere: false,
+  noInlineStyles: false,
 };
 
 export const HostFeatures = Html.component({

@@ -80,8 +80,12 @@ takes over (the theme, the search key, the steward) is `HostFeatures`, read in t
 
 - **Inside a host the window is reeve's box.** reeve lives in a shadow root and lays itself out by its
   own width, in code through `Screen` and in classes through a container query that the Pi build writes
-  for every `sm:`, `md:` and `lg:`. Size by `--window-height` and cover with `fixed-window`, never by `svh` or
-  `fixed inset-0`. Dialogs cover reeve, not the host, and the host stays usable beside them.
+  for every `sm:`, `md:` and `lg:`. Size by `--window-height`, never by `svh`. What the kit draws in the top layer
+  (a dialog, a sheet, a toast) covers the window with `fixed-window` or keeps clear of `--window-right` and
+  `--window-bottom`; anything else may use `fixed inset-0`, which a host's box holds. Dialogs cover reeve,
+  not the host, and the host stays usable beside them.
+- **A host's page may refuse inline styles**, so set styles through the kit and `h`, never in markup. A
+  diagram in the docs shows its source there, because Mermaid needs them.
 - **Shortcuts act only while the focus is in reeve**, and Cmd+K is the host's.
 - **The host's history is the history.** reeve says where it went (`onNavigate`), asks the host to step
   (`onGo`) and hears where the host went (`navigate`). A host's step asks about unsaved edits like any other.

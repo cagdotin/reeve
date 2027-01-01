@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Vite loads this config in Node before any app code runs, and its types plugin copies one file.
 import { copyFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, mergeConfig } from "vite";
@@ -27,6 +28,7 @@ export default mergeConfig(
   defineConfig({
     base: "./",
     publicDir: false,
+    resolve: { alias: { mermaid: path.join(import.meta.dirname, "pi/no-diagrams.ts") } },
     plugins: [kitInShadow(), inStage(), types()],
     build: {
       outDir: "dist-pi",

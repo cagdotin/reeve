@@ -1,8 +1,7 @@
-import path from "node:path";
 import { Schema } from "effect";
 import type { Plugin } from "vite";
 
-const TREE = path.join(import.meta.dirname, "../src/pi/tree-document.ts");
+const TREE = `${import.meta.dirname}/../src/pi/tree-document.ts`;
 
 interface Change {
   readonly from: string;
@@ -22,6 +21,16 @@ const CHANGES: ReadonlyMap<string, readonly Change[]> = new Map([
   ["internal/presence.js", [inTree(1)]],
   ["internal/viewport.js", [inTree(1)]],
   [
+    "Positioning.js",
+    [
+      {
+        from: "const viewport = viewportOf();",
+        to: "const viewport = intersect(viewportOf(), pageOf(node).getBoundingClientRect());",
+        times: 1,
+      },
+    ],
+  ],
+  [
     "internal/modal.js",
     [
       { from: "inside.ownerDocument.body", to: "pageOf(inside)", times: 1 },
@@ -33,6 +42,21 @@ const CHANGES: ReadonlyMap<string, readonly Change[]> = new Map([
       {
         from: "export const lockScroll = document => {",
         to: "export const lockScroll = document => {\n  if (document !== null) return () => {};",
+        times: 1,
+      },
+    ],
+  ],
+  [
+    "internal/blocker.js",
+    [
+      {
+        from: "position:fixed;inset:0;",
+        to: "position:fixed;inset:var(--window-top) var(--window-right) var(--window-bottom) var(--window-left);",
+        times: 1,
+      },
+      {
+        from: 'x + "px " + y + "px"',
+        to: '"calc(" + x + "px - var(--window-left)) calc(" + y + "px - var(--window-top))"',
         times: 1,
       },
     ],
