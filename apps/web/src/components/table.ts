@@ -10,10 +10,13 @@ import type { MenuGroup } from "@reeve/ui/menu";
 import type { Sort } from "./insights.ts";
 
 export const TableHeader = <M>(h: Html.H<M>) =>
-  h.div.class("flex h-8 items-center gap-2 border-b px-3 text-xs text-muted-foreground");
+  h.div
+    .class("flex h-8 items-center gap-2 border-b px-3 text-xs text-muted-foreground")
+    .attr("data-slot", "table-header");
 
 interface TableRowOptions<M, C> {
   readonly key: string;
+  readonly record?: string;
   readonly class?: string | undefined;
   readonly onOpen?: M;
   readonly children: C;
@@ -21,10 +24,11 @@ interface TableRowOptions<M, C> {
 
 export const TableRow = <M, C extends View.Children<M>>(
   h: Html.H<M>,
-  { children, class: className, key, onOpen }: TableRowOptions<M, C>,
+  { children, class: className, key, onOpen, record }: TableRowOptions<M, C>,
 ) =>
   h.div
     .key(key)
+    .attrs({ "data-slot": "table-row", "data-record": record })
     .class(
       cn(
         "group/row relative isolate flex h-9 items-center gap-2 border-b px-3 text-sm hover:bg-row-hover",

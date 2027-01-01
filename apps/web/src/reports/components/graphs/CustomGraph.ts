@@ -50,7 +50,7 @@ const Totals = <M>(h: Html.H<M>, options: CustomGraphOptions, kind: "bar" | "are
     busy,
     compact,
     slots: { labels: rows.map(({ name }) => name), every: kind === "bar" },
-    values: MONEY_AXIS,
+    values: { ...MONEY_AXIS, spoken: inFull(book) },
     series,
     marks: kind === "bar" ? [{ at: "value", value: 0, color: CHROME.axis }] : [],
     cursor: kind === "bar" ? "band" : "line",
@@ -114,7 +114,7 @@ const OverTime = <M>(h: Html.H<M>, options: CustomGraphOptions) => {
       busy,
       compact,
       slots: { labels },
-      values: MONEY_AXIS,
+      values: { ...MONEY_AXIS, spoken: inFull(book) },
       series,
       cursor: line ? "line" : "band",
       tooltip: (index) =>

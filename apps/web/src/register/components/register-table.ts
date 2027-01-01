@@ -213,6 +213,7 @@ export const RegisterRowView = <M>(h: Html.H<M>, options: RegisterRowOptions<M>)
 
   return TableRow(h, {
     key: row.postingId,
+    record: `transaction ${row.transactionId}`,
     onOpen: onEdit,
     class: cn(
       options.selected && "bg-accent/60 hover:bg-accent",

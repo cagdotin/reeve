@@ -51,7 +51,7 @@ export const MoneyGraph = <M>(h: Html.H<M>, options: MoneyGraphOptions) => {
       busy,
       compact,
       slots: { labels: slots },
-      values: MONEY_AXIS,
+      values: { ...MONEY_AXIS, spoken: inFull(book) },
       series,
       ...(marks !== undefined && { marks }),
       tooltip: (index) =>

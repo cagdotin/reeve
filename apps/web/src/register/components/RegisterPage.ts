@@ -193,6 +193,15 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
       ClickedCheck: ({ narrowing }) => narrow($, (filter) => toggleNarrowing(filter, narrowing)),
       ClickedLoadMore: () => $.evolve({ limit: (limit) => limit + PAGE }),
       RequestedNew: () => $.send(Pane, opening(TransactionRequestSchema.Adding())),
+      RequestedForm: ({ row }) =>
+        $.send(
+          Pane,
+          opening(
+            row === null
+              ? TransactionRequestSchema.Adding()
+              : TransactionRequestSchema.Editing({ row }),
+          ),
+        ),
       ClickedRow: ({ row }) =>
         $.send(
           Pane,
@@ -282,6 +291,7 @@ export const RegisterPageNoDeps = RegisterPageDefinition.make({
               props: { rows },
               onEmit: {
                 Marked: ({ rows: marked }) => RegisterPageMessage.ToggledAll({ rows: marked }),
+                RequestedForm: ({ row }) => RegisterPageMessage.RequestedForm({ row }),
               },
             }),
           );

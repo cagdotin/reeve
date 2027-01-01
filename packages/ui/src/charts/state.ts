@@ -176,6 +176,7 @@ export interface ChartFrameOptions {
   readonly label: string;
   readonly class?: string | undefined;
   readonly busy?: boolean | undefined;
+  readonly figures?: string;
 }
 
 export interface ChartView {
@@ -235,7 +236,7 @@ export const ChartFrame = <M, R, S>(
     view: (chart) =>
       chart
         .frame(h.div)
-        .attr("data-slot", "chart")
+        .attrs({ "data-slot": "chart", "data-figures": options.figures })
         .class(
           cn(
             "relative min-h-0 min-w-0 transition-opacity",

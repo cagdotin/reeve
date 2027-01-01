@@ -1,4 +1,4 @@
-// @effect-diagnostics asyncFunction:off -- Pi's members and hooks are promises.
+// @effect-diagnostics asyncFunction:off globalTimers:off -- Pi's members and hooks are promises.
 import { reportError } from "@earendil-works/pi-roam/v1";
 import type { useHost } from "@earendil-works/pi-roam/v1/web";
 import { PageCalls } from "./page-calls.ts";
@@ -41,6 +41,8 @@ const loadPage = async (script: string): Promise<MountReeve> => {
   }
   return mount;
 };
+
+const ARRIVES_WITHIN_MS = 4000;
 
 export type Moves = Pick<ReeveHost, "onNavigate" | "onGo" | "onAsk">;
 
@@ -138,6 +140,58 @@ export class MountedReeve {
 
   select(ids: readonly string[]) {
     this.#page?.select(ids);
+  }
+
+  arrived(href: string) {
+    if (this.#view?.href === href) {
+      return Promise.resolve(null);
+    }
+    const { promise, resolve } = Promise.withResolvers<null>();
+    const stop = this.watch(() => {
+      if (this.#view?.href === href) {
+        resolve(null);
+      }
+    });
+    setTimeout(() => {
+      resolve(null);
+    }, ARRIVES_WITHIN_MS);
+    return promise.finally(stop);
+  }
+
+  look() {
+    const hidden: Element[] = [];
+    for (
+      let box = this.element.closest("[hidden]");
+      box !== null;
+      box = this.element.closest("[hidden]")
+    ) {
+      hidden.push(box);
+      box.removeAttribute("hidden");
+    }
+    const { style } = this.element;
+    if (hidden.length > 0) {
+      Object.assign(style, { position: "fixed", inset: "0" });
+    }
+    const seen = this.#page?.look() ?? null;
+    Object.assign(style, { position: "", inset: "" });
+    for (const box of hidden) {
+      box.setAttribute("hidden", "");
+    }
+    return seen === null || hidden.length === 0
+      ? seen
+      : `(reeve is behind the chat or Pi's settings on their screen now.)\n${seen}`;
+  }
+
+  get inFront() {
+    return this.element.checkVisibility();
+  }
+
+  point(at: Parameters<ReeveApp["point"]>[0]) {
+    return this.#page?.point(at);
+  }
+
+  async fillIn(fill: Parameters<ReeveApp["fill"]>[0]) {
+    return await this.#page?.fill(fill);
   }
 
   paint(scheme: ThemeScheme) {

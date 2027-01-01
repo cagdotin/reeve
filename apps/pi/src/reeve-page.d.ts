@@ -88,7 +88,23 @@ export interface ReeveHost {
   readonly onAsk: (ask: { readonly text: string | null }) => void;
 }
 
+export interface ReeveDone {
+  readonly done: boolean;
+  readonly why: string;
+}
+
+export interface ReeveFill {
+  readonly form: string | null;
+  readonly fields: readonly { readonly field: string; readonly value: string }[];
+}
+
 export interface ReeveApp {
+  readonly look: () => string;
+  readonly point: (at: {
+    readonly ref: string | null;
+    readonly transaction: string | null;
+  }) => ReeveDone;
+  readonly fill: (fill: ReeveFill) => Promise<ReeveDone>;
   readonly navigate: (href: string, options?: { readonly replace?: boolean }) => void;
   readonly select: (ids: readonly string[]) => void;
   readonly setTheme: (theme: ThemeConfig, scheme: ThemeScheme) => void;

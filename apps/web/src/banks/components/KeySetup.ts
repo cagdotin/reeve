@@ -43,20 +43,22 @@ const KeySetupDefinition = Html.component({
 });
 
 const savedKey = KeySetupDefinition.fragment((h) =>
-  Row(h, {
-    label: "Application",
-    hint: h.props.applicationId,
-    control: h.div
-      .class("flex gap-2")
-      .children(
-        Button(h, { variant: "outline" })
-          .on("click", KeySetupMessage.ClickedReplace())
-          .children("Replace key…"),
-        Button(h, { variant: "ghost" })
-          .on("click", KeySetupMessage.ClickedForget())
-          .children("Forget key"),
-      ),
-  }),
+  h.div.attr("data-secret", "").children(
+    Row(h, {
+      label: "Application",
+      hint: h.props.applicationId,
+      control: h.div
+        .class("flex gap-2")
+        .children(
+          Button(h, { variant: "outline" })
+            .on("click", KeySetupMessage.ClickedReplace())
+            .children("Replace key…"),
+          Button(h, { variant: "ghost" })
+            .on("click", KeySetupMessage.ClickedForget())
+            .children("Forget key"),
+        ),
+    }),
+  ),
 );
 
 export const KeySetup = KeySetupDefinition.make({
@@ -104,6 +106,7 @@ export const KeySetup = KeySetupDefinition.make({
     return Group(h, "Enable Banking", [
       h.form
         .class("flex max-w-xl flex-col gap-4 py-4")
+        .attr("data-secret", "")
         .on("submit", KeySetupMessage.Submitted())
         .children(
           h.p

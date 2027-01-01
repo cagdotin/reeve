@@ -97,7 +97,7 @@ export const MonteCarloGraph = <M>(h: Html.H<M>, options: MonteCarloGraphOptions
     busy,
     compact,
     slots: { labels: bands.map(({ year }) => String(startAge + year)) },
-    values: MONEY_AXIS,
+    values: { ...MONEY_AXIS, spoken: inFull(book) },
     margin: { top: 8, right: 8 },
     series: chosen === null ? fan : [{ kind: "area", key: scenario, color, fill: 0.08, ...chosen }],
     tooltip: (index) => {

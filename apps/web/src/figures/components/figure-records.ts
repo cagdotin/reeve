@@ -32,6 +32,7 @@ const record = <M>(
   h.li
     .key(row.postingId)
     .class("border-b last:border-b-0")
+    .attr("data-record", `transaction ${row.transactionId}`)
     .children(
       Pressable(h, "row", "min-h-11 gap-3 px-4 py-1.5 text-sm")
         .on("click", onOpen(row))

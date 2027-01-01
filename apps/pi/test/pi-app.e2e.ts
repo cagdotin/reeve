@@ -217,6 +217,62 @@ describe("reeve in Pi Roam", () => {
     await page.close();
   });
 
+  it("reads the page in a chat of its own, marks a row, and fills in a form without saving", async () => {
+    const { pi, browser } = world();
+    const budget = await pi.openBudget();
+    const page = await openPage(browser, pi, pi.me);
+    await page.goto(`${pi.origin}/at/w/${budget}`);
+    await expectVisible(page.getByText("Net worth"));
+    const run = pi.operations();
+    const [giro] = await run("list_accounts", {});
+    const bakery = await run("create_transaction", {
+      account: present(giro).id,
+      date: "2026-12-05",
+      amount: -4321,
+      payee: "Bakery",
+    });
+    const fills = (fields: string, form = "") =>
+      `${tool("fill_in")}({ ${form} fields: ${fields} })`;
+    await testModelProvider(
+      pi.server,
+      {
+        workspace: budget,
+        by: pi.me,
+        script: [
+          script(
+            `const { pages } = await ${tool("on_screen")}({}); const home = await ${tool("look")}({}); await ${tool("open")}({ href: "/accounts/all" }); let screen = ""; for (let tries = 0; tries < 100 && !screen.includes("Bakery"); tries += 1) { ({ screen } = await ${tool("look")}({})); } const ref = /\\[(r\\d+)\\] row: [^\\n]*Bakery[^\\n]*43\\.21/u.exec(screen)?.[1]; const pointed = await ${tool("point")}({ ref }); const gone = await ${tool("point")}({ ref: "r999999" }); const notes = JSON.stringify({ pages: pages.length, home: home.screen, screen, pointed, gone }); await ${tool("write")}({ operation: "update_transactions", input: { book: "${BOOK}", ids: ["${bakery.id}"], notes } });`,
+          ),
+          script(
+            `const a = await ${fills('[{ field: "Account", value: "Giro" }, { field: "Payee", value: "Florist" }, { field: "Payment", value: "12.50" }]', 'form: "new",')}; const b = await ${fills('[{ field: "Notes", value: "Roses" }]')}; const c = await ${fills('[{ field: "Search transactions", value: "x" }]')}; await ${tool("write")}({ operation: "update_transactions", input: { book: "${BOOK}", ids: ["${bakery.id}"], notes: JSON.stringify([a, b, c]) } });`,
+          ),
+          "Done.",
+        ],
+      },
+      context,
+    );
+    const noted = async () => {
+      const { rows } = await run("list_transactions", { query: "Bakery" });
+      return rows[0]?.notes ?? "";
+    };
+    await page
+      .getByRole("textbox", { name: /message|want to do/iu })
+      .first()
+      .fill("What is on this page?");
+    await page.keyboard.press("Enter");
+    await expectVisible(page.locator("[data-pointed]", { hasText: "Bakery" }));
+    await expect.poll(noted, poll).toContain("That ref is stale");
+    expect(await noted()).toMatch(/row: Net worth · 2,4\d\d\.\d\d.*chart/su);
+    const payee = page.getByRole("combobox", { name: "Payee" });
+    await expect.poll(async () => await payee.inputValue(), poll).toBe("Florist");
+    await expect.poll(noted, poll).toContain("Roses");
+    await expectVisible(page.getByText("Done."));
+    expect(await page.getByRole("textbox", { name: "Payment" }).inputValue()).toBe("12.50");
+    expect(await noted()).toContain("may save by itself");
+    const saved = await run("list_transactions", { query: "Florist" });
+    expect(saved.rows.filter((row) => row.payee === "Florist")).toStrictEqual([]);
+    await page.close();
+  });
+
   it("offers a page to someone with unsaved edits instead of opening it", async () => {
     const { pi, browser } = world();
     const budget = await pi.openBudget();

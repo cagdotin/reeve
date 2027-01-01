@@ -34,6 +34,7 @@ export const RegisterPageMessage = UiSchema.TaggedEnum({
   ClickedCheck: { narrowing: NarrowingSchema },
   ClickedLoadMore: {},
   RequestedNew: {},
+  RequestedForm: { row: Schema.NullOr(RegisterRow) },
   ClickedRow: { row: RegisterRow },
   ClickedAccount: { account: Schema.String },
   ToggledCleared: { row: RegisterRow },

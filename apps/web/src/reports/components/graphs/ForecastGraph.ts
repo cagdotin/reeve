@@ -79,7 +79,11 @@ export const ForecastGraph = <M>(h: Html.H<M>, options: ForecastGraphOptions) =>
     busy,
     compact,
     slots: { labels: dates.map(tickLabel) },
-    values: { ...MONEY_AXIS, from: yAxisBase === "Zero-Based" ? "zero" : "data" },
+    values: {
+      ...MONEY_AXIS,
+      spoken: inFull(book),
+      from: yAxisBase === "Zero-Based" ? "zero" : "data",
+    },
     margin: { top: compact ? 8 : 22, right: 8 },
     series,
     marks: marksOf(report, compact),

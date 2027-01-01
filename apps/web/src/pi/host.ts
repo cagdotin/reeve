@@ -28,9 +28,12 @@ const viewOf = ({ page, shell }: Told): ReeveView | null =>
 
 export const waitingMarks = SubscriptionRef.make<Marks | null>(null);
 
+export const waitingForm = SubscriptionRef.make<string | null>(null);
+
 export const hostLayer = (
   { onAsk, onView }: Pick<ReeveHost, "onAsk" | "onView">,
   waiting: SubscriptionRef.SubscriptionRef<Marks | null>,
+  forms: SubscriptionRef.SubscriptionRef<string | null>,
 ) =>
   Layer.effect(
     Host,
@@ -60,6 +63,7 @@ export const hostLayer = (
         tellShell: Effect.fn("Host.tellShell")((shell: ShellView) =>
           SubscriptionRef.update(told, (all) => ({ ...all, shell })),
         ),
+        forms: SubscriptionRef.changes(forms),
         marks: SubscriptionRef.changes(waiting).pipe(
           Stream.filter((marks) => marks !== null),
           Stream.tap(() => SubscriptionRef.set(waiting, null)),

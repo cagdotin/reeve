@@ -248,6 +248,7 @@ export const ScheduleRow = <M>(h: Html.H<M>, options: ScheduleRowOptions<M>) => 
   const status = standingLabel(row);
   return TableRow(h, {
     key: row.id,
+    record: `schedule ${row.id}`,
     class: row.completed || row.status === "paid" ? QUIET : undefined,
     onOpen: onEdit,
     children: [

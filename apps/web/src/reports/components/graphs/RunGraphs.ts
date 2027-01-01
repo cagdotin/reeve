@@ -10,7 +10,7 @@ import type { Plan } from "../../monte-carlo/plan.ts";
 import { runCashflow, runPotBalances, yearGroups } from "../../monte-carlo/run-charts.ts";
 import type { FlowGroup, FlowSeries, RunYear } from "../../monte-carlo/run-charts.ts";
 import type { RunRow } from "../../monte-carlo/run-detail.ts";
-import { MONEY_AXIS } from "./look.ts";
+import { inFull, MONEY_AXIS } from "./look.ts";
 
 const MARGIN = { top: 8, right: 8 };
 
@@ -156,7 +156,7 @@ export const CashflowGraph = <M>(h: Html.H<M>, { book, plan, rows }: RunGraphOpt
       label: "Cashflow",
       class: "h-80",
       slots: { labels: years.map(({ age }) => String(age)), gap: LABEL_GAP },
-      values: MONEY_AXIS,
+      values: { ...MONEY_AXIS, spoken: inFull(book) },
       margin: MARGIN,
       series: [...inflow, ...outflow].map((series) => ({
         ...series,
@@ -191,7 +191,7 @@ export const PotBalancesGraph = <M>(h: Html.H<M>, { book, plan, rows }: RunGraph
       label: "Pot balances",
       class: "h-80",
       slots: { labels: years.map(({ age }) => String(age)), gap: LABEL_GAP },
-      values: MONEY_AXIS,
+      values: { ...MONEY_AXIS, spoken: inFull(book) },
       margin: MARGIN,
       series: series.map((pot) => ({
         ...pot,

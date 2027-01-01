@@ -77,13 +77,47 @@ const OpenPageSchema = obj({ page: PageId, person: PersonId, name: str(), shown:
 
 export type OpenPage = Static<typeof OpenPageSchema>;
 
-const AskSchema = obj({ ask: str(), href: nullable(str()), select: arr(str()) });
+const DoSchema = union([
+  obj({ kind: lit("open"), href: nullable(ShortText), select: arr(ShortText) }),
+  obj({ kind: lit("look") }),
+  obj({ kind: lit("point"), ref: nullable(ShortText), transaction: nullable(ShortText) }),
+  obj({
+    kind: lit("fill"),
+    form: nullable(ShortText),
+    fields: arr(obj({ field: ShortText, value: ShortText })),
+  }),
+]);
+
+export type Do = Static<typeof DoSchema>;
+
+const AskSchema = obj({ ask: str(), does: DoSchema });
 
 export type Ask = Static<typeof AskSchema>;
 
-const AskOutcomeSchema = oneOf("opened", "offered", "failed");
+const AskOutcomeSchema = oneOf("done", "offered", "failed");
 
 export type AskOutcome = Static<typeof AskOutcomeSchema>;
+
+const ANSWER = {
+  outcome: AskOutcomeSchema,
+  why: nullable(str({ max: 4000 })),
+  seen: nullable(str({ max: 40_000 })),
+};
+
+const AskAnswerSchema = obj({ ask: str(), ...ANSWER });
+
+export type AskAnswer = Static<typeof AskAnswerSchema>;
+
+const ShownSchema = obj({
+  outcome: AskOutcomeSchema,
+  why: str(),
+  seen: nullable(str()),
+  open: nullable(OpenPageSchema),
+});
+
+export type Shown = Static<typeof ShownSchema>;
+
+export { AskAnswerSchema as AskAnswer, ShownSchema as Shown };
 
 export { AskSchema as Ask, AskOutcomeSchema as AskOutcome, OpenPageSchema as OpenPage };
 export { PageShownSchema as PageShown };
@@ -111,8 +145,7 @@ export type ChangePreview = Static<typeof ChangePreviewSchema>;
 const OPERATION_CALL = { operation: str({ max: 100 }), input: JsonRecord };
 
 export const SHOW_FIELDS = {
-  href: nullable(ShortText),
-  select: arr(ShortText),
+  does: DoSchema,
   person: nullable(PersonId),
 };
 
@@ -164,7 +197,7 @@ export const LedgerKind = reevePlugin.thing("ledger", {
     ),
     preview: method(obj(OPERATION_CALL), ChangePreviewSchema),
     undo: method(obj({ book: str({ max: 200 }) }), obj({ result: AnyJson })),
-    show: method(obj(SHOW_FIELDS), obj({ outcome: AskOutcomeSchema, why: str() })),
+    show: method(obj(SHOW_FIELDS), ShownSchema),
     call: method(CallArgsSchema, CallAnswerSchema),
     upload: method(obj({ id: TransferId, piece: Piece })),
     rest: method(obj({ id: TransferId }), obj({ body: Piece, more: nullable(TransferId) })),
@@ -240,7 +273,7 @@ export const ReevePage = reevePlugin.remote("page", {
   state: { asks: arr(AskSchema) },
   methods: {
     shows: method(nullable(PageShownSchema)),
-    answer: method(obj({ ask: str(), outcome: AskOutcomeSchema })),
+    answer: method(AskAnswerSchema),
   },
 });
 

@@ -22,3 +22,21 @@
   height: 0;
   visibility: hidden;
 }
+
+.reeve [data-pointed] {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: -2px !important;
+  background-color: color-mix(in oklab, var(--ring) 14%, transparent) !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reeve [data-pointed] {
+    animation: pointed 600ms ease-out 2;
+  }
+}
+
+@keyframes pointed {
+  from {
+    outline-color: transparent;
+  }
+}

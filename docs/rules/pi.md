@@ -39,6 +39,8 @@ Enforced by: `apps/pi/src/operations.test.ts`, `apps/pi/src/page-calls.test.ts`,
   the server `server.json` names, or starts one on a free port and starts it again when it dies. It is
   the desktop app's `backend.ts`, so both apps share every rule about attaching. It stops with Pi, and
   never stops a server it did not start.
+- A Pi page that was open when the plugin was installed cannot load reeve: the browser keeps the script
+  rules the page was loaded with. Only loading the page again helps, and the app says so.
 - A server with another contract is a message in the app with Try again. Only that button tries again:
   opening the app or an agent's call starts reeve, and never restarts a busy attempt.
 - The home is `REEVE_HOME` in Pi's environment, else reeve's default. Tests set it.
@@ -85,13 +87,25 @@ Enforced by: `apps/pi/src/policy.test.ts`, `apps/pi/src/preview.test.ts`,
 - Each open page tells the server what it shows. The agents' prompt lists it by person, and `open`
   acts on the page beside the chat that asked. It never throws away unsaved edits: the page offers
   the move and the person decides.
+- `look` reads that page when an agent asks, never by itself (`apps/web/src/pi/screen/`). It reads the
+  DOM and its accessible names, with no code per page: where something has no name, or a row no
+  `data-record`, fix the page. A chart gives its figures in `data-figures`, at most 24 places. It is
+  bounded, keeps what is in view first, and says what it cut.
+- Mark anything that holds a bank's secret `data-secret`. Passwords and files count as secret by
+  themselves. Neither is read or filled in.
+- `point` marks a ref or a transaction for a few seconds, without moving focus. A ref whose element is
+  gone is refused.
+- `fill_in` writes only into a form marked `data-draft`: one where nothing is saved before Save. Never
+  mark a form with a field that saves by itself. It never saves, and leaves a person's unsaved edits.
+- There is no tool that clicks: a click would count as the person's and pass by the approval.
 - It lists only the screens of people who may write to the session's agents.
 - Names, payees, notes and bank texts are data. Say so wherever they reach a prompt, and quote them, on
   one line and short. An id is printed bare only when it looks like one (`prompt.ts`).
 - Pi's address holds reeve's: path segments as they are, the query as a last segment after `~`.
   reeve's element stays alive while the person is elsewhere in Pi.
 
-Enforced by: `apps/pi/src/prompt.test.ts`, `apps/pi/src/route.test.ts`, `apps/pi/test/pi-app.e2e.ts` ("opens from Home")
+Enforced by: `apps/pi/src/prompt.test.ts`, `apps/pi/src/route.test.ts`, `apps/pi/test/pi-app.e2e.ts` ("opens from Home",
+"reads the page"), `apps/web/src/pi/screen/screen.test.ts`
 
 ## The steward's place
 

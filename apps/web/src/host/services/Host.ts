@@ -10,6 +10,7 @@ interface HostService {
   readonly tellPage: (view: PageView) => Effect.Effect<void>;
   readonly tellShell: (view: ShellView) => Effect.Effect<void>;
   readonly marks: Stream.Stream<Marks>;
+  readonly forms: Stream.Stream<string | null>;
 }
 
 const unheard = () => Effect.void;
@@ -20,5 +21,6 @@ export class Host extends Context.Service<Host, HostService>()("@reeve/web/host/
     tellPage: unheard,
     tellShell: unheard,
     marks: Stream.empty,
+    forms: Stream.empty,
   });
 }

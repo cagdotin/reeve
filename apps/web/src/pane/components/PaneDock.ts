@@ -155,7 +155,7 @@ export const PaneDock = Html.component({
                   .class(
                     "relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background md:rounded-2xl md:border md:shadow-xs",
                   )
-                  .attrs({ "aria-label": "Panel", "data-mode": mode })
+                  .attrs({ "aria-label": "Panel", "data-mode": mode, "data-slot": "pane" })
                   .onMount(TendPane({ opened, open, covering }))
                   .children(SlotOutlet(h, "pane").class("flex min-h-0 flex-1 flex-col")),
               ),

@@ -77,6 +77,7 @@ export const TransactionList = <M>(h: Html.H<M>, options: TransactionListOptions
           return h.li
             .key(row.postingId)
             .class("border-b")
+            .attr("data-record", `transaction ${row.transactionId}`)
             .children(
               onOpen === undefined
                 ? h.div.class(ITEM).children(content)

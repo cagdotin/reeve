@@ -365,6 +365,7 @@ export const EntryEditor = EntryEditorDefinition.make({
         body: h.div.class("grid gap-6").children(
           h.form
             .class("grid gap-6")
+            .attr("data-draft", row === null ? "new" : row.transactionId)
             .on("submit", EntryEditorMessage.SubmittedEntry())
             .onMount(SubmitKey().pipe(Mount.map(() => EntryEditorMessage.SubmittedEntry())))
             .children(fields),

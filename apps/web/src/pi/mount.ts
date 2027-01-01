@@ -10,9 +10,10 @@ import { App } from "../App.ts";
 import { startingProps } from "../start.ts";
 import { addressOf } from "./address.ts";
 import { browserOn, viewportOn } from "./browser-in-stage.ts";
-import { hostLayer, waitingMarks } from "./host.ts";
+import { hostLayer, waitingForm, waitingMarks } from "./host.ts";
 import type * as Seam from "./reeve.d.ts";
 import { routerOn } from "./router.ts";
+import { screenOf } from "./screen/screen.ts";
 import { stageIn } from "./stage.ts";
 
 const IN_PI = {
@@ -33,13 +34,25 @@ export const mountReeve: typeof Seam.mountReeve = (element, host) => {
   const stage = stageIn(element, host.scheme);
   const address = addressOf(host.path, host);
   const marks = Effect.runSync(waitingMarks);
+  const forms = Effect.runSync(waitingForm);
+  const now = { unsaved: false };
   const controls = Deferred.makeUnsafe<Controls>();
   const services = Layer.mergeAll(
     routerOn(address.history, stage.shadow),
     FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, host.fetch))),
     Preferences.layerBrowser,
     Desktop.layerNone,
-    hostLayer(host, marks),
+    hostLayer(
+      {
+        onAsk: host.onAsk,
+        onView: (view) => {
+          now.unsaved = view.unsaved;
+          host.onView(view);
+        },
+      },
+      marks,
+      forms,
+    ),
     Look.layerOn({ element: stage.box, root: stage.shadow, selector: ".reeve" }, host.theme),
     viewportOn(stage),
   );
@@ -60,7 +73,15 @@ export const mountReeve: typeof Seam.mountReeve = (element, host) => {
     Deferred.await(controls).pipe(Effect.flatMap(act), Effect.runFork);
   };
 
+  const screen = screenOf(stage.box, {
+    unsaved: () => now.unsaved,
+    openForm: (form) => SubscriptionRef.set(forms, form),
+  });
+
   return {
+    look: screen.look,
+    point: screen.point,
+    fill: (fill) => screen.fill(fill).pipe(Effect.runPromise),
     navigate: (href, { replace } = {}) => {
       control(({ router }) =>
         SubscriptionRef.set(marks, null).pipe(

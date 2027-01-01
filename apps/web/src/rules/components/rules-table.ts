@@ -282,6 +282,7 @@ export const RuleRow = <M>(h: Html.H<M>, options: RuleRowOptions<M>) => {
 
   return TableRow(h, {
     key: rule.id,
+    record: `rule ${rule.id}`,
     class: cn("h-auto min-h-9 @max-[52rem]:py-1", selected && "bg-accent/60"),
     onOpen: options.onEdit,
     children: [

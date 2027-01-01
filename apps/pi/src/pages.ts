@@ -25,11 +25,12 @@ import type {
 import { callerKey, Gives, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import {
   Ask,
-  AskOutcome,
+  AskAnswer,
   LedgerId,
   LedgerKind,
   OpenPage,
   PageShown,
+  Shown,
   ReevePage,
   SHOW_FIELDS,
 } from "./contract.ts";
@@ -48,8 +49,8 @@ export const OpenPages = reevePlugin.local("open-pages", {
     told: method(obj({ ledger: LedgerId, session: SessionId }), arr(OpenPage)),
     asks: map(arr(Ask)),
     said: method(obj({ ...PAGE_OF, shown: nullable(PageShown) })),
-    answered: method(obj({ ...PAGE_OF, ask: str(), outcome: AskOutcome })),
-    show: method(ShowArgs, obj({ outcome: AskOutcome, why: str() })),
+    answered: method(obj({ ...PAGE_OF, answer: AskAnswer })),
+    show: method(ShowArgs, Shown),
   },
 });
 
@@ -62,22 +63,24 @@ interface Said {
 
 interface Waiting {
   readonly person: PersonId;
-  readonly settle: (outcome: AskOutcome) => void;
+  readonly settle: (answer: Omit<AskAnswer, "ask">) => void;
 }
 
 const personOf = (held: Held) =>
   held.principal?.kind === "person" ? held.principal.person : undefined;
 
-const WHY: Readonly<Record<AskOutcome, string>> = {
-  opened: "It is on their screen.",
+const WHY: Readonly<Record<AskAnswer["outcome"], string>> = {
+  done: "It is on their screen.",
   offered:
     "They have unsaved edits, so their page offers it and they choose. Do not ask them again.",
-  failed: "Their page did not take it. Give them the name of the page instead.",
+  failed: "Their page did not take it. Say in words where to find it instead.",
 };
 
 const NO_PAGE = {
   outcome: "failed",
   why: "Nobody has reeve open now. Say where to find it instead.",
+  seen: null,
+  open: null,
 } as const;
 
 const mayWriteTo = async (session: SessionId, key: CallerKey, ctx: Ctx<PiRoamPrincipal>) => {
@@ -131,14 +134,14 @@ export const servePages = (host: FacetHost<PiRoamPrincipal>) => {
         return null;
       },
       // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
-      answered: async ({ person, ask, outcome }) => {
-        const waits = waiting.get(ask);
+      answered: async ({ person, answer }) => {
+        const waits = waiting.get(answer.ask);
         if (waits?.person === person) {
-          waits.settle(outcome);
+          waits.settle(answer);
         }
         return null;
       },
-      show: async ({ ledger, session, person, href, select }, ctx) => {
+      show: async ({ ledger, session, person, does }, ctx) => {
         const told = await toldTo(ledger, session, ctx);
         const pages = told.filter((open) => person === null || open.person === person);
         const target = pages.findLast(({ shown }) => shown.session === session) ?? pages.at(-1);
@@ -146,23 +149,23 @@ export const servePages = (host: FacetHost<PiRoamPrincipal>) => {
           return NO_PAGE;
         }
         const ask = uuidv7();
-        const { promise, resolve } = Promise.withResolvers<AskOutcome>();
+        const { promise, resolve } = Promise.withResolvers<Omit<AskAnswer, "ask">>();
         const giveUp = () => {
-          resolve("failed");
+          resolve({ outcome: "failed", why: null, seen: null });
         };
         const timer = setTimeout(giveUp, ANSWER_WITHIN_MS);
         ctx.abortSignal?.addEventListener("abort", giveUp, { once: true });
         waiting.set(ask, { person: target.person, settle: resolve });
         asks.set({
           ...asks.value,
-          [target.page]: [...(asks.value[target.page] ?? []), { ask, href, select }],
+          [target.page]: [...(asks.value[target.page] ?? []), { ask, does }],
         });
-        const outcome = await promise;
+        const { outcome, why, seen } = await promise;
         clearTimeout(timer);
         ctx.abortSignal?.removeEventListener("abort", giveUp);
         waiting.delete(ask);
         withdraw(target.page, ask);
-        return { outcome, why: WHY[outcome] };
+        return { outcome, why: why ?? WHY[outcome], seen, open: target };
       },
     };
   });
@@ -197,7 +200,7 @@ export const servePages = (host: FacetHost<PiRoamPrincipal>) => {
       return {
         asks: self.derive([pages.asks], ([asks]) => asks[page] ?? []),
         shows: async (shown, ctx) => await pages.said({ ...mine(), shown }, ctx),
-        answer: async (answer, ctx) => await pages.answered({ ...mine(), ...answer }, ctx),
+        answer: async (answer, ctx) => await pages.answered({ ...mine(), answer }, ctx),
       };
     },
     { admit: readers },

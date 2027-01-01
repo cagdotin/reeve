@@ -8,6 +8,7 @@ import type { Point } from "./geometry/path.ts";
 import { areaEdges, barBoxes, linePoints, plotOf } from "./geometry/plot.ts";
 import type { AxisLabel, DrawnBar, Plot, PlotOptions } from "./geometry/plot.ts";
 import { LABEL_SIZE } from "./geometry/text.ts";
+import { figuresOf } from "./figures.ts";
 import type { Tip } from "./parts.ts";
 import type { AreaSeries, BarSeries, LineSeries, Mark, RangeSeries, Series } from "./series.ts";
 import { ChartFrame, remembered } from "./state.ts";
@@ -356,6 +357,7 @@ export const CartesianChart = <M, R>(h: Html.H<M>, options: CartesianOptions<M, 
 
   return ChartFrame(h, {
     ...options,
+    figures: figuresOf(options),
     count: options.slots.labels.length,
     draw: (view) => {
       const scene = sceneAt(view);

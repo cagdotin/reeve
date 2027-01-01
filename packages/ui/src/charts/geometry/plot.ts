@@ -18,6 +18,7 @@ interface SlotAxis {
 
 interface ValueAxis {
   readonly format: (value: number) => string;
+  readonly spoken?: (value: number) => string;
   readonly from?: "zero" | "data";
   readonly ticks?: readonly number[];
   readonly whole?: boolean;

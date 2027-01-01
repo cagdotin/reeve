@@ -157,6 +157,7 @@ export const PayeeRow = <M>(h: Html.H<M>, options: PayeeRowOptions<M>) => {
 
   return TableRow(h, {
     key: payee.id,
+    record: `payee ${payee.id}`,
     class: selected ? "bg-accent/60" : undefined,
     onOpen: options.onEdit,
     children: [
