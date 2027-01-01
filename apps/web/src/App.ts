@@ -12,12 +12,12 @@ import { accountsToRetry } from "#accounts/bank";
 import { FetchFromBank } from "#accounts/services/FetchFromBank";
 import { LastBook } from "#books/queries/LastBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
+import { HostFeatures } from "#host/components/HostFeatures";
 import { DesktopWindow } from "#desktop/components/DesktopWindow";
 import { Screen } from "#shell/components/Screen";
 import { Shell } from "#shell/components/Shell";
 import { arrivalAt, ArrivalSchema } from "#shell/place";
 import { Theme } from "#theme/components/Theme";
-import { PAGE_COLORS } from "#theme/theme";
 import { appLayer } from "./app-layer.ts";
 import { BootSchema } from "./boot.ts";
 import type { Boot } from "./boot.ts";
@@ -38,13 +38,13 @@ const dragArea = <M>(h: Html.H<M>) =>
 const opening = <M>(h: Html.H<M>) =>
   h.div
     .key("opening")
-    .class("flex h-svh items-center justify-center")
+    .class("flex h-(--window-height) items-center justify-center")
     .children(dragArea(h), Spinner(h));
 
 const unreachable = <M>(h: Html.H<M>, reason: string, retry: M) =>
   h.div
     .key("unreachable")
-    .class("flex h-svh flex-col")
+    .class("flex h-(--window-height) flex-col")
     .children(
       dragArea(h),
       Empty(h, {
@@ -93,10 +93,10 @@ const AppInside = Html.component({
     ),
   ],
   head: ({ reads }) => {
-    const { shown } = reads.theme;
+    const { pageColor, shown } = reads.theme;
     return [
       HtmlHead.htmlClass(shown === "dark" ? "dark" : ""),
-      HtmlHead.meta({ name: "theme-color", content: PAGE_COLORS[shown] }),
+      HtmlHead.meta({ name: "theme-color", content: pageColor }),
     ];
   },
   view: (h, model) =>
@@ -108,6 +108,7 @@ const AppInside = Html.component({
           Option.match(AsyncResult.value(h.queries.book), {
             onSome: (book) =>
               Shell(h, {
+                key: book.id,
                 props: {
                   book,
                   route: model.route,
@@ -154,6 +155,7 @@ export const App = AppInside.pipe(
         initialSystemDark: boot.systemDark,
       }),
     },
+    { provider: HostFeatures, props: ({ boot }: AppProps) => ({ given: boot.host }) },
     { provider: Screen, props: ({ boot }: AppProps) => ({ initialPhone: boot.phone }) },
     appLayer,
   ]),

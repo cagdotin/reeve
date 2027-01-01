@@ -5,6 +5,7 @@ import { Locator } from "effect/ui/testing";
 import { OpenBook } from "#books/components/OpenBook";
 import { REPORT_LIBRARY } from "#reports/library";
 import { AppRoute } from "#routes";
+import { TellPage } from "#host/services/TellHost";
 import { FillSlot } from "#shell/services/FrameSlots";
 import { book } from "#testing/fixtures";
 import { ReportsPage } from "./ReportsPage.ts";
@@ -26,7 +27,8 @@ const shown = Effect.fnUntraced(function* shown(saved: readonly (typeof kept)[])
     .shared(OpenBook, book)
     .loaded("saved", saved)
     .expectMount(FillSlot({ slot: "title" }))
-    .expectMount(FillSlot({ slot: "actions" }));
+    .expectMount(FillSlot({ slot: "actions" }))
+    .expectMount(TellPage({ title: "All reports", search: null, selected: [] }));
 });
 
 describe("All reports", () => {

@@ -4,6 +4,10 @@ import { Router } from "effect/ui";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { Desktop } from "#desktop/services/Desktop";
+import { SwitchBook } from "#books/services/SwitchBook";
+import { ON_ITS_OWN } from "#host/components/HostFeatures";
+import { Host } from "#host/services/Host";
+import { Look } from "#theme/services/Look";
 import { Preferences } from "#preferences/services/Preferences";
 import { AppRoute } from "#routes";
 import { refusingHttp } from "#testing/refusing-server";
@@ -18,14 +22,22 @@ const boot = {
   sidebarFolded: false,
   paneWidth: null,
   launcherRecent: null,
+  host: ON_ITS_OWN,
 } as const;
 
-const host = Layer.mergeAll(
+const given = Layer.mergeAll(
+  Host.layerNone,
+  Look.layerNone,
   refusingHttp,
   Desktop.layerNone,
   Preferences.layerMemory(),
   Router.memory({ routes: AppRoute, url: "/reports?page=d1" }),
-).pipe(Layer.provideMerge(TestHost.layer()));
+);
+
+const host = SwitchBook.layerBrowser.pipe(
+  Layer.provideMerge(given),
+  Layer.provideMerge(TestHost.layer()),
+);
 
 layer(host, { buildPerTest: true })("the app", (it) => {
   it.effect("starting on an old dashboard address replaces it with that dashboard", () =>

@@ -202,6 +202,8 @@ export const PayeesPage = PayeesPageDefinition.make({
     return Page(h, {
       title: "Payees",
       width: "window",
+      search: model.query,
+      selected: model.chosen,
       actions: Button(h, { variant: "ghost", disabled: !isLoaded(overview) })
         .on("click", PayeesPageMessage.RequestedPane({ request: PayeeRequestSchema.Creating() }))
         .children(Icon(h, Plus), "New payee"),

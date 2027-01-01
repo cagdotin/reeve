@@ -1,5 +1,6 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount, UiSchema } from "effect/ui";
+import { treeOf } from "@reeve/ui/tree";
 import { scrollStep } from "../autoscroll.ts";
 
 export const RowDragFact = UiSchema.TaggedEnum({
@@ -58,6 +59,11 @@ const rowAt = (table: HTMLElement, y: number) => {
 
 const handleAt = (event: Event): HTMLElement | null =>
   event.target instanceof Element ? event.target.closest<HTMLElement>(HANDLE) : null;
+
+const fixedOrigin = (table: HTMLElement) => {
+  const tree = treeOf(table);
+  return tree instanceof ShadowRoot ? tree.host.getBoundingClientRect() : { left: 0, top: 0 };
+};
 
 interface Tracking {
   drag: Drag | null;
@@ -119,12 +125,13 @@ const trackRows = (table: HTMLElement, tell: (fact: Fact) => void) => {
       return null;
     }
     const box = row.getBoundingClientRect();
+    const origin = fixedOrigin(table);
     now.drag = {
       row: row.dataset.dragRow ?? "",
       by,
       middle: box.top + box.height / 2,
-      left: handle.offsetParent?.getBoundingClientRect().left ?? box.left,
-      top: box.top,
+      left: (handle.offsetParent?.getBoundingClientRect().left ?? box.left) - origin.left,
+      top: box.top - origin.top,
       startX,
       startY,
       x: startX,
@@ -218,7 +225,16 @@ const trackRows = (table: HTMLElement, tell: (fact: Fact) => void) => {
   document.addEventListener("pointerup", onPointerUp, listening);
   document.addEventListener("pointercancel", onCancel, listening);
   document.addEventListener("selectstart", onSelect, listening);
-  document.addEventListener("keydown", onKeyDown, { ...listening, capture: true });
+  const heardIn = treeOf(table);
+  heardIn.addEventListener(
+    "keydown",
+    (event) => {
+      if (event instanceof KeyboardEvent) {
+        onKeyDown(event);
+      }
+    },
+    { ...listening, capture: true },
+  );
   globalThis.addEventListener("resize", onCancel, listening);
   return () => {
     globalThis.cancelAnimationFrame(now.drag?.frame ?? 0);

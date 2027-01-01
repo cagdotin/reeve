@@ -23,6 +23,7 @@ import {
 import { OpenBook } from "#books/components/OpenBook";
 import { SwitchBook } from "#books/services/SwitchBook";
 import { DOCS } from "#docs/doc-list";
+import { HostFeatures } from "#host/components/HostFeatures";
 import { goTo } from "#navigation";
 import { SavePreference } from "#preferences/services/SavePreference";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
@@ -83,10 +84,17 @@ interface LauncherData {
 
 const sourcesOf = (
   { accounts, books, dashboards, savedReports }: LauncherData,
-  { book, trail }: Pick<LauncherSources, "book" | "trail">,
+  {
+    book,
+    host,
+    trail,
+  }: Pick<LauncherSources, "book" | "trail"> & {
+    readonly host: { readonly theme: boolean };
+  },
 ): LauncherSources => ({
   book,
   trail,
+  choosesTheme: !host.theme,
   accounts: AsyncResult.getOrElse(accounts, () => []),
   books: AsyncResult.getOrElse(books, () => []).filter((each) => each.problem === undefined),
   dashboards: AsyncResult.getOrElse(dashboards, () => []),
@@ -111,7 +119,7 @@ export const Launcher = Html.component({
   props: Schema.Struct({ initialRecent: Schema.NullOr(Schema.String) }),
   model: LauncherModel,
   message: LauncherMessage,
-  reads: { book: OpenBook, overlays: Overlays, theme: Theme, trail: Trail },
+  reads: { book: OpenBook, host: HostFeatures, overlays: Overlays, theme: Theme, trail: Trail },
   queries: {
     accounts: { query: ListAccounts, args: allOfBook },
     books: { query: ListBooks, args: () => ({}) },

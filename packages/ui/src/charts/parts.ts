@@ -72,7 +72,7 @@ export interface TooltipRow {
 }
 
 export const TOOLTIP_CARD =
-  "rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg/5";
+  "rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-popup";
 
 export const TooltipCard = <M>(
   h: Html.H<M>,

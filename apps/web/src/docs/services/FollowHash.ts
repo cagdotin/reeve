@@ -2,9 +2,10 @@ import { Effect, Stream } from "effect";
 import { Mount, Router } from "effect/ui";
 import { nextFrame } from "#shell/services/next-frame";
 
-const headingAt = (hash: string) => document.querySelector(`#${CSS.escape(hash.slice(1))}`);
+const headingAt = (page: HTMLElement, hash: string) =>
+  page.querySelector(`#${CSS.escape(hash.slice(1))}`);
 
-export const FollowHash = Mount.makeStream("FollowHash", {}, (_page: HTMLElement) =>
+export const FollowHash = Mount.makeStream("FollowHash", {}, (page: HTMLElement) =>
   Stream.unwrap(
     Effect.gen(function* followHash() {
       const router = yield* Router.Router;
@@ -14,7 +15,7 @@ export const FollowHash = Mount.makeStream("FollowHash", {}, (_page: HTMLElement
           nextFrame.pipe(
             Effect.andThen(
               Effect.sync(() => {
-                headingAt(hash)?.scrollIntoView();
+                headingAt(page, hash)?.scrollIntoView();
               }),
             ),
           ),

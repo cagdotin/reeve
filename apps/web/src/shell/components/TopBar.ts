@@ -7,6 +7,8 @@ import { Icon } from "@reeve/ui/icon";
 import { PanelLeft, Search } from "@reeve/ui/icons";
 import { Tooltip } from "@reeve/ui/tooltip";
 import { ScopeMenu } from "#accounts/components/ScopeMenu";
+import { HostFeatures } from "#host/components/HostFeatures";
+import { searchHotkey } from "#keys/keys";
 import { AppRoute } from "#routes";
 import { destinationOf } from "../nav.ts";
 import { pathOf } from "../place.ts";
@@ -33,6 +35,7 @@ export const TopBar = Html.component({
   model: Schema.Null,
   message: TopBarMessage,
   events: TopBarEvents,
+  reads: { host: HostFeatures },
 }).make({
   init: () => null,
   update: {
@@ -74,7 +77,7 @@ export const TopBar = Html.component({
             Tooltip(h, {
               key: "search",
               text: "Search",
-              hotkey: "⌘K",
+              hotkey: searchHotkey(h.reads.host.searchKey),
               view: (trigger) =>
                 trigger(Button(h, look))
                   .attr("aria-label", "Search and commands")

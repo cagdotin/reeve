@@ -4,6 +4,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { OpenBook } from "#books/components/OpenBook";
 import { AppRoute } from "#routes";
+import { TellPage } from "#host/services/TellHost";
 import { FillSlot } from "#shell/services/FrameSlots";
 import { book } from "#testing/fixtures";
 import { ItemSpendingPage } from "./ItemSpendingPage.ts";
@@ -13,7 +14,8 @@ const page = HtmlScene.make(ItemSpendingPage, { route: AppRoute.ReportItems() })
     scene
       .shared(OpenBook, book)
       .expectMount(FillSlot({ slot: "title" }))
-      .expectMount(FillSlot({ slot: "context" })),
+      .expectMount(FillSlot({ slot: "context" }))
+      .expectMount(TellPage({ title: "Item spending", search: null, selected: [] })),
   ),
 );
 

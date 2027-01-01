@@ -3,8 +3,9 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Dialog } from "@reeve/ui/dialog";
 import { Kbd } from "@reeve/ui/kbd";
+import { HostFeatures } from "#host/components/HostFeatures";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
-import { KEY_GROUPS } from "../keys.ts";
+import { keyGroups } from "../keys.ts";
 
 const ShortcutsDialogMessage = UiSchema.TaggedEnum({ Closed: {} });
 
@@ -12,7 +13,7 @@ export const ShortcutsDialog = Html.component({
   name: "ShortcutsDialog",
   model: Schema.Null,
   message: ShortcutsDialogMessage,
-  reads: { overlays: Overlays },
+  reads: { host: HostFeatures, overlays: Overlays },
 }).make({
   init: () => null,
   update: ($) => $.send(Overlays, OverlaysMessage.ClosedOverlay()),
@@ -36,7 +37,7 @@ export const ShortcutsDialog = Html.component({
         h.div
           .class("grid grid-cols-2 gap-x-8 gap-y-5 max-md:grid-cols-1")
           .children(
-            KEY_GROUPS.map((group) =>
+            keyGroups(h.reads.host.searchKey).map((group) =>
               h.section
                 .key(group.label)
                 .children(

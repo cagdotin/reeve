@@ -10,6 +10,7 @@ import type { LauncherView } from "./launcher.ts";
 
 const sources = {
   book,
+  choosesTheme: true,
   trail: startingTrail({ href: "/", path: "/", index: 0, pushed: true }),
   accounts: [{ id: "a1", name: "Checking" }],
   books: [{ id: "b1", name: "My Budget" }],

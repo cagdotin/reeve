@@ -10,6 +10,8 @@ import { Kbd } from "@reeve/ui/kbd";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { Tooltip } from "@reeve/ui/tooltip";
 import { BookMenu } from "#books/components/BookMenu";
+import { HostFeatures } from "#host/components/HostFeatures";
+import { AskHost } from "#host/services/AskHost";
 import { returnToApp } from "#navigation";
 import { AppRoute } from "#routes";
 import { destinationOf, DESTINATIONS, STEWARD } from "../nav.ts";
@@ -55,7 +57,7 @@ const rowBody = <M>(h: Html.H<M>, { collapsed, hotkey, icon, label }: RowOptions
       ).children(hotkey),
 ];
 
-const SidebarMessage = UiSchema.TaggedEnum({ ClickedBack: {} });
+const SidebarMessage = UiSchema.TaggedEnum({ ClickedBack: {}, ClickedSteward: {} });
 
 export const Sidebar = Html.component({
   name: "Sidebar",
@@ -66,12 +68,16 @@ export const Sidebar = Html.component({
   }),
   model: Schema.Null,
   message: SidebarMessage,
-  reads: { trail: Trail },
+  reads: { host: HostFeatures, trail: Trail },
 }).make({
   init: () => null,
-  update: ($) => $.run(returnToApp($.reads.trail)),
+  update: {
+    ClickedBack: ($) => $.run(returnToApp($.reads.trail)),
+    ClickedSteward: ($) => $.run(AskHost.make({ text: null })),
+  },
   view: (h) => {
     const { collapsed, layered, route } = h.props;
+    const { steward } = h.reads.host;
     const here = destinationOf(pathOf(route));
     const active = PAGES.findIndex(({ id }) => id === here?.id);
     if (layered) {
@@ -138,17 +144,21 @@ export const Sidebar = Html.component({
                 ),
                 Tooltip(h, {
                   key: "steward",
-                  text: `${STEWARD.label}: coming soon`,
+                  text: steward ? STEWARD.label : `${STEWARD.label}: coming soon`,
                   side: "right",
                   sideOffset: 10,
                   disabled: !collapsed,
                   view: (trigger) =>
                     trigger(
-                      Pressable(
-                        h,
-                        "bare",
-                        cn(ROW, "cursor-default text-muted-foreground/40"),
-                      ).attrs({ "aria-label": STEWARD.label, "aria-disabled": "true" }),
+                      steward
+                        ? Pressable(h, "bare", cn(ROW, QUIET))
+                            .attr("aria-label", STEWARD.label)
+                            .on("click", SidebarMessage.ClickedSteward())
+                        : Pressable(
+                            h,
+                            "bare",
+                            cn(ROW, "cursor-default text-muted-foreground/40"),
+                          ).attrs({ "aria-label": STEWARD.label, "aria-disabled": "true" }),
                     ).children(rowBody(h, { ...STEWARD, collapsed })),
                 }),
               ),

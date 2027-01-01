@@ -5,7 +5,7 @@ const LOOKS = {
   inset: "rounded-lg border",
   placeholder: "rounded-lg border border-dashed",
   control:
-    "rounded-lg border border-input bg-popover shadow-xs/5 not-dark:bg-clip-padding dark:bg-input/32",
+    "rounded-lg border border-input bg-popover shadow-xs not-dark:bg-clip-padding dark:bg-input/32",
 };
 
 export const surfaceClass = (look: keyof typeof LOOKS, className?: string) =>

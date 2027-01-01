@@ -1,0 +1,24 @@
+import { Context, Effect, Layer, Stream } from "effect";
+import type { PageView, ShellView } from "../view.ts";
+
+export interface Marks {
+  readonly ids: readonly string[];
+}
+
+interface HostService {
+  readonly ask: (text: string | null) => Effect.Effect<void>;
+  readonly tellPage: (view: PageView) => Effect.Effect<void>;
+  readonly tellShell: (view: ShellView) => Effect.Effect<void>;
+  readonly marks: Stream.Stream<Marks>;
+}
+
+const unheard = () => Effect.void;
+
+export class Host extends Context.Service<Host, HostService>()("@reeve/web/host/services/Host") {
+  static readonly layerNone = Layer.succeed(Host, {
+    ask: unheard,
+    tellPage: unheard,
+    tellShell: unheard,
+    marks: Stream.empty,
+  });
+}

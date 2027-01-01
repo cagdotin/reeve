@@ -27,6 +27,7 @@ import type { LauncherAction, LauncherPageName, LauncherPages } from "./launcher
 export interface LauncherSources {
   readonly book: Book;
   readonly trail: Trail;
+  readonly choosesTheme: boolean;
   readonly accounts: readonly Pick<Account, "id" | "name">[];
   readonly books: readonly Pick<BookInfo, "id" | "name">[];
   readonly dashboards: readonly { readonly id: string; readonly name: string }[];
@@ -43,6 +44,15 @@ const GO_TO = "Go to";
 const BROWSE = "Browse";
 
 const DO = "Actions";
+
+const TOGGLE_THEME: LauncherAction = {
+  id: "do:theme",
+  label: "Toggle dark mode",
+  icon: Moon,
+  group: DO,
+  keywords: "theme",
+  deed: { kind: "theme" },
+};
 
 const toDestination = (trail: Trail, destination: Destination): readonly LauncherAction[] =>
   destination.tabs.length === 0
@@ -99,7 +109,11 @@ const steps = [
   readonly icon: IconData;
 }[];
 
-export const topActions = ({ accounts, trail }: LauncherSources): readonly LauncherAction[] => [
+export const topActions = ({
+  accounts,
+  choosesTheme,
+  trail,
+}: LauncherSources): readonly LauncherAction[] => [
   ...DESTINATIONS.filter(({ id }) => id !== "settings").flatMap((destination) =>
     toDestination(trail, destination),
   ),
@@ -140,14 +154,7 @@ export const topActions = ({ accounts, trail }: LauncherSources): readonly Launc
     shortcut: ["⇧", "⌘", "Z"],
     deed: { kind: "redo" },
   },
-  {
-    id: "do:theme",
-    label: "Toggle dark mode",
-    icon: Moon,
-    group: DO,
-    keywords: "theme",
-    deed: { kind: "theme" },
-  },
+  ...(choosesTheme ? [TOGGLE_THEME] : []),
 ];
 
 const SETTINGS_TABS = DESTINATIONS.find(({ id }) => id === "settings")?.tabs ?? [];

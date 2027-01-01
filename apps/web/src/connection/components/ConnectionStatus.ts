@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Tooltip } from "@reeve/ui/tooltip";
+import { HostFeatures } from "#host/components/HostFeatures";
 import { STATUS_DOTS, STATUS_LABELS } from "../connection.ts";
 import { Connection, ConnectionMessage } from "./Connection.ts";
 
@@ -13,12 +14,13 @@ export const ConnectionStatus = Html.component({
   name: "ConnectionStatus",
   model: Schema.Null,
   message: ConnectionStatusMessage,
-  reads: { connection: Connection },
+  reads: { connection: Connection, host: HostFeatures },
 }).make({
   init: () => null,
   update: ($) => $.send(Connection, ConnectionMessage.RequestedRetry()),
   view: (h) => {
     const { status } = h.reads.connection;
+    const { elsewhere } = h.reads.host;
     return Tooltip(h, {
       key: "status",
       text: STATUS_LABELS[status],
@@ -33,7 +35,7 @@ export const ConnectionStatus = Html.component({
           .on("click", ConnectionStatusMessage.ClickedRetry())
           .children(
             h.span.class(cn("size-1.5 rounded-full", STATUS_DOTS[status])),
-            `On this computer · ${status}`,
+            elsewhere ? status : `On this computer · ${status}`,
           ),
     });
   },

@@ -21,7 +21,7 @@ export const Group = <M, C extends View.Children<M>>(h: Html.H<M>, label: string
 export interface RowOptions<M, R> {
   readonly label: string;
   readonly hint?: string | null;
-  readonly control: View.Content<M, R>;
+  readonly control: View.Content<M, R> | null;
 }
 
 export const Row = <M, R>(h: Html.H<M>, { control, hint, label }: RowOptions<M, R>) =>

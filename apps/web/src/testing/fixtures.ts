@@ -146,6 +146,7 @@ export const pane = {
   request: null,
   opened: 1,
   open: true,
+  unsaved: false,
   saving: false,
   saveAsked: false,
   asking: false,

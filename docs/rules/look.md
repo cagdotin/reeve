@@ -3,6 +3,19 @@
 The app's colors, type and shape, and its logo and icons. The themes live in
 `packages/ui/src/styles.css`.
 
+## A host may bring a theme
+
+`styles.css` holds the default look. A `ThemeConfig` (`packages/ui/src/theme.ts`) lays another over it, at the start and
+while the app runs: colors for each scheme, fonts, the steps of the type scale, radius, spacing, easing and
+shadows, each a CSS value or a host's own `var(--…)`. The browser and the desktop app start with
+`DEFAULT_THEME`, which changes nothing. A host that gives a theme also chooses light or dark, so Settings
+hides that choice and nothing is written to the saved one.
+
+The rules below hold for the default. A host answers for the contrast of its own colors. A new token goes
+into `styles.css` and into `THEME_COLORS`.
+
+Enforced by: `packages/ui/test/theme.test.ts` (every color of `styles.css` can be given, and no other)
+
 ## Day and Night are two themes, each from its own source
 
 Day (`:root`) is a white page: page, cards and popovers white, text and

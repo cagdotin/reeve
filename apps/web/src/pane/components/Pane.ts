@@ -67,6 +67,7 @@ const PaneDefinition = Html.component({
       request: model.request,
       opened: model.opened,
       open: isOpen(model) && !model.inDialog,
+      unsaved: isGuarded(model),
       saving: model.saving,
       saveAsked: model.saveAsked,
       asking: model.asking !== null,

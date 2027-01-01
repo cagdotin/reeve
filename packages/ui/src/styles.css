@@ -18,16 +18,24 @@
   --color-sync-pending: var(--sync-pending);
   --color-sidebar: var(--sidebar);
   --color-mark: var(--mark);
-  --ease-fey: cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  --font-heading: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --text-2xs: 0.6875rem;
-  --text-md: 0.9375rem;
-  --text-sm: 0.8125rem;
-  --text-sm--line-height: 1.25rem;
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1rem;
+  --ease-fey: var(--easing);
+  --font-heading: var(--face-heading);
+  --font-sans: var(--face-sans);
+  --font-mono: var(--face-mono);
+  --shadow-xs: var(--control-shadow);
+  --shadow-popup: var(--popup-shadow);
+  --text-2xs: var(--size-2xs);
+  --text-xs: var(--size-xs);
+  --text-xs--line-height: var(--size-xs-line);
+  --text-sm: var(--size-sm);
+  --text-sm--line-height: var(--size-sm-line);
+  --text-md: var(--size-md);
+  --text-base: var(--size-base);
+  --text-base--line-height: var(--size-base-line);
+  --text-lg: var(--size-lg);
+  --text-lg--line-height: var(--size-lg-line);
+  --text-xl: var(--size-xl);
+  --text-xl--line-height: var(--size-xl-line);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -124,6 +132,28 @@
   --input: rgb(0 0 0 / 10%);
   --ring: #a1a1a1;
   --radius: 0.5rem;
+  --easing: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --face-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --face-heading: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --face-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --size-2xs: 0.6875rem;
+  --size-xs: 0.75rem;
+  --size-xs-line: 1rem;
+  --size-sm: 0.8125rem;
+  --size-sm-line: 1.25rem;
+  --size-md: 0.9375rem;
+  --size-base: 1rem;
+  --size-base-line: 1.5;
+  --size-lg: 1.125rem;
+  --size-lg-line: calc(1.75 / 1.125);
+  --size-xl: 1.25rem;
+  --size-xl-line: calc(1.75 / 1.25);
+  --control-shadow: 0 1px 2px 0 rgb(0 0 0 / 5%);
+  --popup-shadow: 0 10px 15px -3px rgb(0 0 0 / 5%), 0 4px 6px -4px rgb(0 0 0 / 5%);
+  --window-height: 100svh;
+  --window-inset: 0px;
+  --window-safe-top: env(safe-area-inset-top);
+  --window-safe-bottom: env(safe-area-inset-bottom);
   --destructive-foreground: #a82f44;
   --info: #4a5bc0;
   --info-foreground: #3d4dab;
@@ -212,6 +242,11 @@
   body {
     @apply text-sm;
   }
+}
+
+@utility fixed-window {
+  position: fixed;
+  inset: var(--window-inset);
 }
 
 @utility glass {

@@ -290,7 +290,9 @@ export const ImportDialog = ImportDialogDefinition.make({
         unread === null ? null : h.p.class("text-xs text-warning-foreground").children(unread),
         preview === null
           ? null
-          : ScrollArea(h, { class: surfaceClass("inset", "h-[45vh]") }).children(
+          : ScrollArea(h, {
+              class: surfaceClass("inset", "h-[calc(var(--window-height)*0.45)]"),
+            }).children(
               h.table.class("w-full text-sm").children(
                 h.thead
                   .class("sticky top-0 bg-background text-left text-xs text-muted-foreground")

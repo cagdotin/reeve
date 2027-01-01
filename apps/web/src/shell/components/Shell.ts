@@ -6,6 +6,7 @@ import { BankSync } from "#accounts/components/BankSync";
 import { OpenBook } from "#books/components/OpenBook";
 import { BootSchema } from "#boot";
 import { Connection } from "#connection/components/Connection";
+import { HostReporter } from "#host/components/HostReporter";
 import { lazyPart } from "#load-part";
 import { pageAt } from "#pages";
 import { Pane, PaneMessage } from "#pane/components/Pane";
@@ -59,6 +60,7 @@ const ShellInside = Html.component({
         },
         slots: { page: pageAt(h, route) },
       }),
+      boot.host.watches ? HostReporter(h, { props: { route } }) : null,
       Launcher(h, {
         props: { initialRecent: boot.launcherRecent },
         fallback: () => h.div.attr("hidden", ""),

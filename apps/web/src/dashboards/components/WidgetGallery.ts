@@ -132,7 +132,8 @@ export const WidgetGallery = WidgetGalleryDefinition.make({
     return Dialog(h, {
       key: "gallery",
       open: h.props.open,
-      class: "h-[calc(100svh-2rem)] max-h-[64rem] max-w-[76.625rem] max-sm:h-[calc(100svh-3rem)]",
+      class:
+        "h-[calc(var(--window-height)-2rem)] max-h-[64rem] max-w-[76.625rem] max-sm:h-[calc(var(--window-height)-3rem)]",
       title: "Add a widget",
       description: "Shown with your own figures, at the size you get. Click one to add it.",
       onClose: WidgetGalleryMessage.RequestedClose(),

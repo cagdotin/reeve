@@ -45,7 +45,7 @@ const link = <M>(h: Html.H<M>, item: LayerItem) =>
       cn(
         "flex h-8 items-center gap-2.5 rounded-lg px-3 text-sm outline-none transition-colors duration-150 ease-fey focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0",
         item.active
-          ? "bg-background font-medium text-foreground shadow-xs/5 ring-1 ring-border dark:bg-accent dark:ring-0"
+          ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-border dark:bg-accent dark:ring-0"
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
       ),
     )

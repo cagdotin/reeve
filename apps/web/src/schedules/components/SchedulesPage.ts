@@ -331,6 +331,7 @@ export const SchedulesPageNoDeps = SchedulesPageDefinition.make({
     return Page(h, {
       title: "Schedules",
       width: "window",
+      search: model.query,
       actions: Button(h, { variant: "ghost", disabled: !isLoaded(overview) })
         .on(
           "click",

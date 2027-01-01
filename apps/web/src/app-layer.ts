@@ -4,10 +4,10 @@ import { FetchFromBank } from "#accounts/services/FetchFromBank";
 import * as operations from "#api/operations";
 import { ReeveClient } from "#api/services/ReeveClient";
 import { LastBook } from "#books/queries/LastBook";
-import { SwitchBook } from "#books/services/SwitchBook";
 import { RefreshBook } from "#connection/services/RefreshBook";
 import { SavePreference } from "#preferences/services/SavePreference";
 import { FrameSlots } from "#shell/services/FrameSlots";
+import { AskHost } from "#host/services/AskHost";
 import { Notify } from "#toasts/services/Notify";
 
 const operationsLayer = Layer.mergeAll(
@@ -17,11 +17,11 @@ const operationsLayer = Layer.mergeAll(
 
 export const appLayer = Layer.mergeAll(
   operationsLayer,
+  AskHost.layer,
   FetchFromBank.layer,
   FrameSlots.layer,
   LastBook.layer,
   Notify.layer,
   RefreshBook.layer,
   SavePreference.layer,
-  SwitchBook.layerBrowser,
 ).pipe(Layer.provideMerge(Layer.mergeAll(ReeveClient.layer, Toaster.layer)));
