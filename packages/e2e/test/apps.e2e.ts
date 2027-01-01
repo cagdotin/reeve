@@ -694,7 +694,7 @@ test("the tabs' pill slides to the next page's tab instead of jumping", async ({
   const { page } = app;
   await page.goto(`${app.url}/accounts/all`);
   const tabs = page.getByRole("navigation", { name: "Section" });
-  await expectVisible(tabs.locator(".bg-primary").last());
+  await expectVisible(tabs.locator(".bg-selected").last());
   await expectPillSlidesTo(tabs.getByRole("link").last());
 });
 
@@ -704,13 +704,13 @@ test("the pill lands on its tab at once when the page moves to another destinati
   const { page } = app;
   await page.goto(`${app.url}/reports`);
   const tabs = page.getByRole("navigation", { name: "Section" });
-  await expectVisible(tabs.locator(".bg-primary").last());
+  await expectVisible(tabs.locator(".bg-selected").last());
   const positions = await page.evaluate(() => {
     const { promise, resolve } = Promise.withResolvers<readonly number[]>();
     const seen = new Set<number>();
     const started = performance.now();
     const tick = () => {
-      const pill = [...document.querySelectorAll('nav[aria-label="Section"] .bg-primary')].pop();
+      const pill = [...document.querySelectorAll('nav[aria-label="Section"] .bg-selected')].pop();
       if (pill !== undefined) {
         seen.add(Math.round(new DOMMatrix(getComputedStyle(pill).transform).m41));
       }

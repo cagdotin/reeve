@@ -127,7 +127,7 @@ export const expectPillSlidesTo = async (link: Locator) => {
       if (
         propertyName === "transform" &&
         target instanceof Element &&
-        target.matches('nav[aria-label="Section"] .bg-primary')
+        target.matches('nav[aria-label="Section"] .bg-selected')
       ) {
         const { transitionDuration } = getComputedStyle(target);
         const isSeen = Number(transitionDuration.replace("s", "")) >= seconds;

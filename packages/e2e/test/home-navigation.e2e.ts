@@ -123,7 +123,7 @@ test("leaving a report for Dashboards slides the pill, since the tabs stay mount
 }) => {
   const { page } = app;
   await page.goto(`${app.url}/reports/cash-flow`);
-  await expectVisible(tabs(page).locator(".bg-primary").last());
+  await expectVisible(tabs(page).locator(".bg-selected").last());
   await expectPillSlidesTo(tabs(page).getByRole("link").first());
   await expectText(currentTab(page), "Dashboards");
 });
