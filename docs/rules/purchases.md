@@ -66,7 +66,7 @@ Enforced by: `packages/engine/test/receipts-products.test.ts`
 
 ## A photo's file is named after its content
 
-The name ends in part of the file's SHA-256, so two photos called `image.jpg` never share a file,
+The name holds part of the file's SHA-256 before its own name, so two photos called `image.jpg` never share a file,
 also in the trash. Only the types in `receipts/photos.ts` are accepted: an SVG can carry a script,
 and photos are served from the app's own origin.
 

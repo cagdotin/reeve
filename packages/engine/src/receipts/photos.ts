@@ -170,7 +170,7 @@ export const attachPhoto = (book: Book, input: BookInput<"attach_receipt_photo">
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const stem = slug(nodePath.basename(name, nodePath.extname(name)));
   const suffix = MIME_TYPES.has(extension) ? extension : kind;
-  const fileName = `${position}-${stem}-${sha256.slice(0, DIGEST_IN_NAME)}${suffix}`;
+  const fileName = `${position}-${sha256.slice(0, DIGEST_IN_NAME)}-${stem}${suffix}`;
   const id = newId();
   book.db
     .insert(r.receiptPhotos)

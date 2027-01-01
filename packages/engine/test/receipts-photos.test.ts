@@ -40,11 +40,11 @@ describe("receipt photos", () => {
       expect(photo).toMatchObject({
         receiptId: receipt,
         position: 1,
-        fileName: `1-img-0001-${digest}.jpg`,
+        fileName: `1-${digest}-img-0001.jpg`,
         mimeType: "image/jpeg",
         size: JPEG.length,
         sha256: yield* sha256(JPEG),
-        path: s.path.join(receiptFolder(), `1-img-0001-${digest}.jpg`),
+        path: s.path.join(receiptFolder(), `1-${digest}-img-0001.jpg`),
         exists: true,
       });
       expect(Buffer.from(yield* s.files.readFile(photo.path))).toEqual(JPEG);
@@ -56,7 +56,7 @@ describe("receipt photos", () => {
       });
 
       expect(second).toMatchObject({ position: 2, mimeType: "application/pdf" });
-      expect(second.fileName).toMatch(/^2-scan-[0-9a-f]{12}\.pdf$/u);
+      expect(second.fileName).toMatch(/^2-[0-9a-f]{12}-scan\.pdf$/u);
       expect((yield* s.call("list_receipt_photos", { book, receipt })).map((p) => p.id)).toEqual([
         photo.id,
         second.id,
