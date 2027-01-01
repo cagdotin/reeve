@@ -21,6 +21,7 @@ const receipt: Receipt = {
   notes: null,
   externalId: null,
   createdAt: 0,
+  duplicates: [],
   lines: [],
   adjustments: [],
   payments: [],

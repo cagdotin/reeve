@@ -18,6 +18,7 @@ import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import { homeOfBook, photoTrashDir, receiptsDir } from "../home.ts";
 import { nextPlace } from "../ledger/order.ts";
+import { lookalikeWithUpload } from "./duplicates.ts";
 import * as r from "./schema.ts";
 import type { ReceiptPhoto } from "./types.ts";
 import { nowMillis } from "../clock.ts";
@@ -191,6 +192,27 @@ const fileNameOf = (position: number, sha256: string, { name, kind }: Photo) => 
   return `${position}-${sha256.slice(0, DIGEST_IN_NAME)}-${stem}${suffix}`;
 };
 
+const attachedAlready = (book: Book, receiptId: string, uploadSha256: string) =>
+  book.db
+    .select()
+    .from(r.receiptPhotos)
+    .where(
+      and(eq(r.receiptPhotos.receiptId, receiptId), eq(r.receiptPhotos.uploadSha256, uploadSha256)),
+    )
+    .orderBy(asc(r.receiptPhotos.position))
+    .all()
+    .map((row) => photoView(book, row))
+    .find((photo) => photo.exists);
+
+const refuseCopiedReceipt = (book: Book, receiptId: string, { name, uploadSha256 }: Photo) => {
+  const other = lookalikeWithUpload(book, receiptId, uploadSha256);
+  if (other !== undefined) {
+    invalid(
+      `${name} is already on receipt ${other}, which has the same day and total. If they are the same purchase, delete this receipt (${receiptId}). If they are two purchases, link each to its own transaction, then attach the photo`,
+    );
+  }
+};
+
 const insertPhoto = (book: Book, receiptId: string, photo: Photo): PhotoRow => {
   const position = nextPlace(
     book.db,
@@ -276,6 +298,11 @@ const savePhoto = (
   let written: string | undefined;
   const write = () => {
     requireReceipt(book, receiptId);
+    const attached = attachedAlready(book, receiptId, photo.uploadSha256);
+    if (attached !== undefined) {
+      return attached;
+    }
+    refuseCopiedReceipt(book, receiptId, photo);
     const row = insertPhoto(book, receiptId, photo);
     mkdirSync(receiptDir(book, receiptId), { recursive: true });
     written = row.fileName;

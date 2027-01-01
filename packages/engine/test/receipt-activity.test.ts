@@ -210,6 +210,7 @@ describe("receipt_activity", () => {
         uncategorizedLines: 2,
         uncategorizedLineCount: 3,
         unapplied: 2,
+        possibleDuplicates: 2,
         lineMismatch: 1,
         old: 1,
         oldDays: 30,
@@ -221,6 +222,7 @@ describe("receipt_activity", () => {
         ["no_payment", attention.noPayment],
         ["uncategorized_lines", attention.uncategorizedLines],
         ["unapplied", attention.unapplied],
+        ["possible_duplicate", attention.possibleDuplicates],
         ["line_mismatch", attention.lineMismatch],
         ["old", attention.old],
       ] as const;

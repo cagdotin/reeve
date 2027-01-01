@@ -381,6 +381,7 @@ export const receiptOverview = (): ReceiptOverview => ({
     uncategorizedLines: 0,
     uncategorizedLineCount: 0,
     unapplied: 0,
+    possibleDuplicates: 0,
     lineMismatch: 0,
     old: 0,
     oldDays: 30,

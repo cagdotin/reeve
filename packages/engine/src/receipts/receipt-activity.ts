@@ -65,6 +65,7 @@ const FAILS: Readonly<
   no_payment: ({ status }) => !status.matched,
   uncategorized_lines: ({ status }) => status.uncategorizedLines > 0,
   unapplied: ({ status }) => status.matched && !status.applied,
+  possible_duplicate: ({ duplicates }) => duplicates.length > 0,
   line_mismatch: ({ id }, { mismatched }) => mismatched.has(id),
   old: ({ status, date }, { oldBefore }) => receiptStage(status) !== "finished" && date < oldBefore,
 };
@@ -375,6 +376,7 @@ export const receiptActivity = (
       uncategorizedLines: uncategorized.length,
       uncategorizedLineCount: sumBy(uncategorized, (each) => each.status.uncategorizedLines),
       unapplied: failing("unapplied").length,
+      possibleDuplicates: failing("possible_duplicate").length,
       lineMismatch: failing("line_mismatch").length,
       old: failing("old").length,
       oldDays: OLD_DAYS,

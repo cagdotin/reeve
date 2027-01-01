@@ -6,7 +6,7 @@ import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
+import { Button, ButtonLink } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Circle, CircleCheck, CircleDot, Ellipsis, Trash2 } from "@reeve/ui/icons";
@@ -20,6 +20,7 @@ import { day, money } from "#books/format";
 import { goToRoute } from "#navigation";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
+import { PageAlert } from "#shell/components/PageAlert";
 import { receiptTarget } from "../deletion.ts";
 import { liveStatus, nextStep, STEPS } from "../progress.ts";
 import { AttachPhotos } from "../services/AttachPhotos.ts";
@@ -185,6 +186,23 @@ const Summary = ReceiptPageDefinition.fragment((h, { receipt, status }: Standing
     ),
 );
 
+const DuplicateAlerts = ReceiptPageDefinition.fragment((h, { duplicates }: Receipt) =>
+  h.div.class("contents").children(
+    duplicates.map((other) =>
+      PageAlert(h, {
+        key: `duplicate-${other}`,
+        variant: "warning",
+        title: "Another receipt has the same day and total.",
+        description:
+          "Delete one if they are the same purchase, or link each to its own transaction.",
+        action: ButtonLink(h, AppRoute.Receipt.href({ params: { receipt: other } }), {
+          variant: "ghost",
+        }).children("Open the other"),
+      }),
+    ),
+  ),
+);
+
 const FINISHING = [
   { step: "balance", flag: "balanced", title: "Does it add up" },
   { step: "match", flag: "matched", title: "Tied to its payment" },
@@ -334,6 +352,7 @@ export const ReceiptPageNoDeps = ReceiptPageDefinition.make({
                 : "grid gap-3",
             )
             .children(
+              DuplicateAlerts(h, receipt),
               h.div.class("contents @5xl:grid @5xl:min-w-0 @5xl:gap-3").children(
                 h.div.class("order-1 min-w-0").children(Summary(h, standing)),
                 h.div.class("order-3 min-w-0").children(

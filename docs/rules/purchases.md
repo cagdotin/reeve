@@ -68,8 +68,8 @@ on. It runs inside the write that caused it: one undo step, and the answer shows
   edited, imported, fetched, posted by a schedule, kept by a merge or changed by `apply_rules`; the
   transactions of a payee that was renamed or merged into another. Editing a receipt's lines, and
   deleting anything, links nothing. A receipt's own store moving in a payee merge is no arrival.
-- Sure means the same amount, within 3 days, the same or a similar payee, one such transaction, and no
-  other waiting receipt that wants it.
+- Sure means the same amount, within 3 days, the same or a similar payee, one such transaction, no other
+  waiting receipt that wants it, and a receipt that is no possible duplicate.
 - A pair unlinked by hand is refused (`receipt_refusals`). Nothing automatic links it again,
   `auto_match_receipts` included. It is still suggested, never as sure. A new total, date or store does
   not clear it, and payee and transaction merges carry it. Only a person linking the pair clears it, or
@@ -155,6 +155,30 @@ then is logged, and undo still answers `done`.
 
 Enforced by: `packages/engine/test/receipts-photo-conversion.test.ts`,
 `packages/engine/test/receipts-photos.test.ts`
+
+## The same receipt added twice is warned about
+
+A receipt is a possible duplicate of another with the same day, the same total (not zero) and the same store,
+or when one of the two has no store. Stores are the same when their payees are, or when a payee's name or a
+printed name is similar to one of the other's, as matching measures it. It is worked out on every read
+(`duplicates`), never stored.
+
+- It is only a warning: nothing is hidden, deleted or left out of item spending, and adding such a receipt
+  succeeds.
+- Two receipts are two purchases, and the warning ends, when both have payments and share no transaction,
+  or when both are paid in full. Paid in full does not count while a transaction they share is claimed for
+  more than it is, which a merge can cause.
+- No match is sure while a receipt is a possible duplicate, so nothing automatic links it. It is suggested
+  with the reason, and `auto_match_receipts` reports it as ambiguous. It still wants the transaction, so no
+  other receipt is given it instead. Only a link a person or an agent asks for, `payments` of
+  `create_receipt` included, ends the warning.
+- Attaching a file the receipt already has changes nothing and answers with that photo. If that photo's file
+  is gone from the folder, the file is attached again.
+- Attaching a file that is on another receipt of the same day and total is refused, whatever the stores,
+  until the two are known to be two purchases. One photo of two receipts goes on both when their day or
+  total differs.
+
+Enforced by: `packages/engine/test/receipts-duplicates.test.ts`
 
 ## Legacy data stays intact
 

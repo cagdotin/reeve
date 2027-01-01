@@ -19,6 +19,7 @@ describe("attentionItems", () => {
     uncategorizedLines: 2,
     uncategorizedLineCount: 5,
     unapplied: 0,
+    possibleDuplicates: 2,
     lineMismatch: 0,
     old: 4,
     oldDays: 30,
@@ -35,6 +36,7 @@ describe("attentionItems", () => {
       "no_payment",
       "uncategorized_lines",
       "unapplied",
+      "possible_duplicate",
       "line_mismatch",
       "old",
     ]);

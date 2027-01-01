@@ -76,7 +76,8 @@ ${
   FEATURES.purchases
     ? `- Receipts are itemized purchases that agents add (reeve reads no image and calls no model):
   \`create_receipt\` with its lines and an \`externalId\` (retrying returns the same receipt) → check
-  its \`status\`; a transaction that surely pays it is linked by itself, now or when it arrives
+  its \`status\`, and its \`duplicates\`: when they name the same purchase, delete the new one and go on with
+  the one that was there, and when they are two purchases, link each yourself; otherwise a transaction that surely pays it is linked by itself, now or when it arrives
   (from the bank, a file or by hand), otherwise pick one of the \`suggestions\` with
   \`link_receipt_payment\` → assign products (\`list_unassigned_lines\`, \`suggest_products\`,
   \`assign_line_product\` with \`remember\`) → \`apply_receipt_to_transaction\` splits the bank

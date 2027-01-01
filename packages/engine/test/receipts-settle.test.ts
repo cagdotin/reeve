@@ -236,7 +236,7 @@ describe("a receipt that waits for its transaction", () => {
       const original = yield* spend();
       const taken = yield* add();
       expect(yield* paidBy(taken.id)).toEqual([original.id]);
-      const waiting = yield* add();
+      const waiting = yield* add(1000, { date: addDays(TODAY, -1) });
       const [copy] = yield* call("duplicate_transactions", { ids: [original.id] });
       expect(yield* paidBy(waiting.id)).toEqual([present(copy).id]);
     }),
@@ -651,7 +651,7 @@ describe("a receipt unlinked by hand", () => {
       const { tx, receipt } = yield* unlinked();
       const [offered] = yield* call("suggest_receipt_matches", { id: receipt.id });
       expect(present(offered).reasons).toContain("unlinked by hand");
-      const other = yield* add();
+      const other = yield* add(1000, { date: addDays(TODAY, -1) });
       expect(yield* paidBy(other.id)).toEqual([tx.id]);
     }),
   );

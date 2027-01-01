@@ -5,6 +5,7 @@ import { invalid, newId } from "../book.ts";
 import type { Book } from "../book.ts";
 import { getTransaction } from "../ledger/transactions.ts";
 import { loadContext } from "./context.ts";
+import { possibleDuplicates } from "./duplicates.ts";
 import { claimsOn, ledgerTransactions } from "./ledger.ts";
 import type { LedgerTransaction } from "./ledger.ts";
 import * as r from "./schema.ts";
@@ -52,7 +53,12 @@ const refusedBy = (book: Book, receipt: string): ReadonlySet<string> =>
       .map(({ id }) => id),
   );
 
-const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[] => {
+interface Candidate {
+  readonly match: MatchCandidate;
+  readonly isWanted: boolean;
+}
+
+const candidatesFor = (book: Book, receipt: ReceiptRow): Candidate[] => {
   const payments = paidByReceipt(book, receipt.id);
   const linked = new Set(payments.map((payment) => payment.transactionId));
   const needed = receipt.total - payments.reduce((total, payment) => total + payment.amount, 0);
@@ -67,9 +73,10 @@ const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[] => {
     transactions.map((each) => each.id),
   );
   const refused = refusedBy(book, receipt.id);
+  const mayBeDuplicate = possibleDuplicates(book, [receipt.id]).has(receipt.id);
   const storeName = payeeName(book, receipt.payeeId);
   return transactions
-    .flatMap((transaction): MatchCandidate[] => {
+    .flatMap((transaction): Candidate[] => {
       const side = defined(transaction.side);
       const claimed = claims
         .filter((claim) => claim.transactionId === transaction.id)
@@ -95,31 +102,42 @@ const candidatesFor = (book: Book, receipt: ReceiptRow): MatchCandidate[] => {
       if (match === null) {
         return [];
       }
+      const isRefused = refused.has(transaction.id);
+      const isWanted = isSureMatch(match, days) && !isRefused;
       return [
         {
-          transactionId: transaction.id,
-          date: transaction.date,
-          accountId: side.accountId,
-          account: side.account,
-          payeeId: transaction.payeeId,
-          payee: transaction.payee,
-          amount: side.amount,
-          claimed,
-          days,
-          score: match.score,
-          amountMatch: match.amount,
-          sure: isSureMatch(match, days) && !refused.has(transaction.id),
-          reasons: refused.has(transaction.id)
-            ? [...match.reasons, "unlinked by hand"]
-            : match.reasons,
+          isWanted,
+          match: {
+            transactionId: transaction.id,
+            date: transaction.date,
+            accountId: side.accountId,
+            account: side.account,
+            payeeId: transaction.payeeId,
+            payee: transaction.payee,
+            amount: side.amount,
+            claimed,
+            days,
+            score: match.score,
+            amountMatch: match.amount,
+            sure: isWanted && !mayBeDuplicate,
+            reasons: [
+              ...match.reasons,
+              ...(isRefused ? ["unlinked by hand"] : []),
+              ...(isWanted && mayBeDuplicate ? ["the receipt may be a duplicate"] : []),
+            ],
+          },
         },
       ];
     })
-    .toSorted((a, b) => b.score - a.score || Math.abs(a.days) - Math.abs(b.days));
+    .toSorted(
+      ({ match: a }, { match: b }) => b.score - a.score || Math.abs(a.days) - Math.abs(b.days),
+    );
 };
 
 export const suggestMatches = (book: Book, id: string, limit = 10) =>
-  candidatesFor(book, receiptRow(book, id)).slice(0, limit);
+  candidatesFor(book, receiptRow(book, id))
+    .slice(0, limit)
+    .map(({ match }) => match);
 
 export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">) => {
   const { db } = book;
@@ -232,23 +250,26 @@ export const waitingReceipts = (book: Book, { from, to }: DateRange = {}): Recei
     .all();
 
 export const sureMatches = (book: Book, waiting: readonly ReceiptRow[]) => {
-  const found = new Map<string, readonly string[]>();
-  const matchesOf = (receipt: ReceiptRow): readonly string[] => {
+  const found = new Map<string, readonly MatchCandidate[]>();
+  const wantedBy = (receipt: ReceiptRow): readonly MatchCandidate[] => {
     const known = found.get(receipt.id);
     if (known !== undefined) {
       return known;
     }
-    const sure = candidatesFor(book, receipt).flatMap((candidate) =>
-      candidate.sure ? [candidate.transactionId] : [],
+    const wanted = candidatesFor(book, receipt).flatMap(({ isWanted, match }) =>
+      isWanted ? [match] : [],
     );
-    found.set(receipt.id, sure);
-    return sure;
+    found.set(receipt.id, wanted);
+    return wanted;
   };
+  const matchesOf = (receipt: ReceiptRow): readonly string[] =>
+    wantedBy(receipt).map(({ transactionId }) => transactionId);
   const onlyMatch = (receipt: ReceiptRow): string | null => {
-    const [only, ...others] = matchesOf(receipt);
-    if (only === undefined || others.length > 0) {
+    const [match, ...others] = wantedBy(receipt);
+    if (match?.sure !== true || others.length > 0) {
       return null;
     }
+    const only = match.transactionId;
     const isWantedByAnother = waiting.some(
       (each) =>
         each.id !== receipt.id && each.total === receipt.total && matchesOf(each).includes(only),
