@@ -11,7 +11,6 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
-import { getPayee, payeeIdFor } from "../ledger/payees.ts";
 import { nextPlace } from "../ledger/order.ts";
 import { blankToNull } from "../ledger/text.ts";
 import { aliasMatch, rememberPackSize } from "./aliases.ts";
@@ -20,6 +19,7 @@ import { productRow } from "./context.ts";
 import { linkPayment, suggestMatches } from "./matching.ts";
 import { trashReceiptFolder } from "./photos.ts";
 import * as r from "./schema.ts";
+import { storeOf } from "./store.ts";
 import type { ReceiptLineInput } from "./types.ts";
 import { getReceipt, receiptRow } from "./view.ts";
 import { nowMillis } from "../clock.ts";
@@ -38,20 +38,6 @@ const checkTotal = (total: number) => {
   if (total === 0) {
     invalid("A receipt's total can't be zero: enter what was paid");
   }
-};
-
-const storeOf = (
-  db: Db,
-  input: { readonly payee?: string | null; readonly payeeId?: string | null },
-): string | null | undefined => {
-  if (input.payeeId !== undefined && input.payeeId !== null) {
-    getPayee(db, input.payeeId);
-    return input.payeeId;
-  }
-  if (input.payee !== undefined) {
-    return payeeIdFor(db, input.payee);
-  }
-  return input.payeeId === null ? null : undefined;
 };
 
 const lineAmounts = (input: ReceiptLineInput, label: string) => {
@@ -233,7 +219,7 @@ export const createReceipt = (book: Book, input: ReceiptInput): Added => {
   db.insert(r.receipts)
     .values({
       id,
-      payeeId: storeOf(db, input) ?? null,
+      ...storeOf(db, input),
       date: dayToInt(input.date),
       time: textOrNull(input.time),
       total: input.total,
@@ -291,8 +277,7 @@ export const importReceipts = (book: Book, input: BookInput<"import_receipts">) 
 
 export const updateReceipt = (book: Book, input: BookInput<"update_receipt">) => {
   const { db } = book;
-  receiptRow(book, input.id);
-  const payeeId = storeOf(db, input);
+  const store = storeOf(db, input, receiptRow(book, input.id));
   if (input.total !== undefined) {
     checkTotal(input.total);
   }
@@ -304,7 +289,7 @@ export const updateReceipt = (book: Book, input: BookInput<"update_receipt">) =>
     }
   }
   changeRow(db, r.receipts, input.id, {
-    payeeId,
+    ...store,
     date: input.date === undefined ? undefined : dayToInt(input.date),
     time: givenText(input.time),
     total: input.total,

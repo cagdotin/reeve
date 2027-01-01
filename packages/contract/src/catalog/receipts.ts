@@ -181,6 +181,10 @@ const ReceiptHeader = {
   id: Id,
   payeeId: Schema.NullOr(Id),
   payee: Schema.NullOr(Schema.String),
+  printedStore: Schema.NullOr(Schema.String).annotate({
+    description:
+      "The store's name as the receipt prints it, which can differ from the payee; null without a store, or when only a payee id was given.",
+  }),
   date: Day,
   time: Schema.NullOr(Schema.String),
   total: Amount,
@@ -606,8 +610,14 @@ export const ReceiptPaymentInput = Schema.Struct({
 });
 
 const HeaderFields = {
-  payee: nullable(Schema.String, "The store's name; a new name creates the payee"),
-  payeeId: nullable(Id, "The store's payee id, instead of payee"),
+  payee: nullable(
+    Schema.String,
+    "The store's name as printed: the payee of the latest receipt with that printed name, else the payee of that name, which is created if new",
+  ),
+  payeeId: nullable(
+    Id,
+    "The store's payee id. It decides the payee; with it, payee only records the printed name",
+  ),
   time: nullable(Time, "Time of day as printed, HH:MM"),
   notes: nullable(Schema.String, "Notes"),
 };
@@ -910,6 +920,10 @@ export const receipts = {
       book,
       id: ReceiptId,
       ...HeaderFields,
+      payee: nullable(
+        Schema.String,
+        "The right store's name, when the receipt has the wrong one: the payee of that name, else of the latest other receipt printed so, else a new payee. The printed name stays; give payeeId too to correct that",
+      ),
       date: optional(Day, "Day of the purchase"),
       total: optional(Amount, "What was paid; negative for a refund, never zero"),
       externalId: nullable(Schema.String, "Idempotency key"),
@@ -1041,7 +1055,7 @@ export const receipts = {
   },
   link_receipt_payment: {
     description:
-      "Record that a transaction pays a receipt, or change how much. amount defaults to what is left of the receipt, at most what the transaction has unclaimed; with nothing left it is refused rather than made up.",
+      "Record that a transaction pays a receipt, or change how much. amount defaults to what is left of the receipt, at most what the transaction has unclaimed; with nothing left it is refused rather than made up. When the receipt's payee is still just its printed name and the transaction's payee has a similar one, this receipt takes that payee; its old payee goes once nothing uses it.",
     readonly: false,
     idempotent: true,
     input: Schema.Struct({

@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import * as r from "./schema.ts";
 
@@ -10,18 +10,7 @@ export { receiptAppliedTransactions } from "./view.ts";
 
 export { keepingPhotoFiles, restorePhotoFiles as restoreLegacyPhotos } from "./photos.ts";
 
-export const movePayeeReceipts = (book: Book, from: readonly string[], to: string) => {
-  const others = from.filter((id) => id !== to);
-  if (others.length === 0) {
-    return;
-  }
-  book.db.update(r.receipts).set({ payeeId: to }).where(inArray(r.receipts.payeeId, others)).run();
-  book.db
-    .update(r.productAliases)
-    .set({ payeeId: to })
-    .where(inArray(r.productAliases.payeeId, others))
-    .run();
-};
+export { movePayeeReceipts } from "./store.ts";
 
 export const moveBudgetCategoryReceipts = (book: Book, from: readonly string[], to: string) => {
   for (const id of from.filter((each) => each !== to)) {

@@ -84,6 +84,32 @@ on. It runs inside the write that caused it: one undo step, and the answer shows
 
 Enforced by: `packages/engine/test/receipts-settle.test.ts`
 
+## A receipt takes the payee of what paid it
+
+A receipt keeps the store's name as printed (`receipts.printed_store`) beside its payee. Receipts from
+before the column have their payee's name there.
+
+- Linking a payment, by hand or by itself, gives that one receipt the transaction's payee when the
+  receipt's payee is still just its printed name and the two names are similar, as matching measures it.
+  The store's other receipts never move: look-alikes are not merged ([bank rules](bank.md)).
+- A receipt keeps its store when it was picked or corrected to another name, already moved, is already
+  paid by a transaction of its own payee, or has no payee, and when the two payees were kept apart. Only
+  the transaction's payee counts, not the bank's text: a REWE receipt paid through PayPal stays REWE's.
+- The products remembered for the receipt's lines are copied to the new payee. When the old payee has no
+  receipt left and nothing else uses it (`isPayeeUsed`), the rest moves too and the payee is deleted.
+- On create and import, a name finds the payee of the latest receipt printed so, then the payee of that
+  name, else makes one. On update, a name is a correction: the payee of that name, then that of the
+  latest other receipt printed so with another payee, else a new one.
+- A correction, typed or by id, keeps the printed name, so it teaches the next receipt. Giving `payee`
+  and `payeeId` together corrects the printed name. Clearing the store clears it.
+- Whenever aliases move or are copied to another payee, what that payee already remembers of a text or a
+  code wins.
+- It is part of the linking write, so one undo reverses it. Unlinking, or changing how much a payment
+  pays, does not move the store.
+
+Enforced by: `packages/engine/test/receipts-store.test.ts`,
+`apps/web/src/receipts/components/ReceiptHeader.scene.test.ts`
+
 ## What is remembered of a product
 
 Remembering a product for a line replaces the product remembered before for the same store, text and

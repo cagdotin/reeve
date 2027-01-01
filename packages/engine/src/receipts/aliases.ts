@@ -278,6 +278,59 @@ export const moveAliases = (db: Db, from: readonly string[], to: string) => {
   }
 };
 
+type PrintedItem = Pick<AliasRow, "key" | "code">;
+
+const isLookedUpAlike = (a: PrintedItem, b: PrintedItem) =>
+  a.key === b.key || (a.code !== null && a.code === b.code);
+
+const isSettledBy = (known: readonly AliasRow[], alias: AliasRow) =>
+  known.some((each) => {
+    if (!isLookedUpAlike(each, alias)) {
+      return false;
+    }
+    if (each.productId !== alias.productId) {
+      return !each.rejected && !alias.rejected;
+    }
+    return each.rejected !== alias.rejected || (each.key === alias.key && each.code === alias.code);
+  });
+
+const storeAliases = (db: Db, payeeId: string): AliasRow[] =>
+  db.select().from(r.productAliases).where(eq(r.productAliases.payeeId, payeeId)).all();
+
+export const moveStoreAliases = (db: Db, from: readonly string[], to: string) => {
+  for (const payeeId of from) {
+    const known = storeAliases(db, to);
+    for (const alias of storeAliases(db, payeeId)) {
+      if (isSettledBy(known, alias)) {
+        db.delete(r.productAliases).where(eq(r.productAliases.id, alias.id)).run();
+      } else {
+        changeRow(db, r.productAliases, alias.id, { payeeId: to });
+      }
+    }
+  }
+};
+
+export const copyStoreAliases = (
+  db: Db,
+  { receipt, from, to }: { readonly receipt: string; readonly from: string; readonly to: string },
+) => {
+  const lines = db
+    .select({ text: r.receiptLines.text, code: r.receiptLines.code })
+    .from(r.receiptLines)
+    .where(eq(r.receiptLines.receiptId, receipt))
+    .all()
+    .map(({ text, code }) => ({ key: normalizeText(text), code: blankToNull(code) }));
+  const known = storeAliases(db, to);
+  const copies = storeAliases(db, from).flatMap((alias) =>
+    lines.some((line) => isLookedUpAlike(line, alias)) && !isSettledBy(known, alias)
+      ? [{ ...alias, id: newId(), payeeId: to }]
+      : [],
+  );
+  if (copies.length > 0) {
+    db.insert(r.productAliases).values(copies).run();
+  }
+};
+
 export const aliasTexts = (db: Db) =>
   db
     .select({

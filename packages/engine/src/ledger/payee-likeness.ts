@@ -2,6 +2,7 @@ import type { Payee } from "@reeve/contract";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { invalid } from "../book.ts";
 import type { Book } from "../book.ts";
+import type { Db } from "../db/open.ts";
 import * as t from "../db/schema.ts";
 import { accountsInScope, hasScope } from "./account-scope.ts";
 import type { AccountScope } from "./account-scope.ts";
@@ -84,6 +85,13 @@ export const suggestPayeeMerges = (book: Book, scope: AccountScope): Payee[][] =
         a.reduce((sum, payee) => sum + payee.transactionCount, 0),
     );
 };
+
+export const areKeptApart = (db: Db, a: string, b: string): boolean =>
+  db
+    .select()
+    .from(t.payeesApart)
+    .where(and(inArray(t.payeesApart.payeeId, [a, b]), inArray(t.payeesApart.otherId, [a, b])))
+    .get() !== undefined;
 
 export const keepPayeesApart = (book: Book, ids: readonly string[]): number => {
   const unique = [...new Set(ids)].toSorted();

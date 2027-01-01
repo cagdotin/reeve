@@ -219,6 +219,7 @@ const header = (loaded: Loaded, row: ReceiptRow) => ({
   id: row.id,
   payeeId: row.payeeId,
   payee: row.payeeId === null ? null : (loaded.payees.get(row.payeeId) ?? null),
+  printedStore: row.printedStore,
   date: intToDay(row.date),
   time: row.time,
   total: row.total,
@@ -310,7 +311,7 @@ export const receiptRows = (book: Book, query: ReceiptQuery): ReceiptRow[] => {
   }
   if (query.query !== undefined && query.query.trim() !== "") {
     const like = `%${query.query.trim().toLowerCase()}%`;
-    where.push(sql`(lower(coalesce(r.notes, '')) LIKE ${like} OR lower(coalesce(p.name, '')) LIKE ${like} OR EXISTS (
+    where.push(sql`(lower(coalesce(r.notes, '')) LIKE ${like} OR lower(coalesce(p.name, '')) LIKE ${like} OR lower(coalesce(r.printed_store, '')) LIKE ${like} OR EXISTS (
       SELECT 1 FROM receipt_lines l WHERE l.receipt_id = r.id
         AND (lower(l.text) LIKE ${like} OR lower(coalesce(l.code, '')) LIKE ${like} OR lower(coalesce(l.notes, '')) LIKE ${like})))`);
   }

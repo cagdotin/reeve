@@ -15,7 +15,7 @@ import { textOrNull } from "../measures.ts";
 import { StorePicker } from "./StorePicker.ts";
 
 const ReceiptHeaderMessage = UiSchema.TaggedEnum({
-  UpdatedStore: { store: Schema.String, listed: Schema.Boolean },
+  UpdatedStore: { store: Schema.String, payeeId: Schema.NullOr(Schema.String) },
   LeftStore: {},
   PickedDate: { date: Schema.String },
   UpdatedTime: { time: Schema.String },
@@ -49,6 +49,7 @@ export const ReceiptHeader = Html.component({
     const { receipt } = $.props;
     const change = (payload: {
       readonly payee?: string | null;
+      readonly payeeId?: string;
       readonly date?: string;
       readonly time?: string | null;
       readonly total?: number;
@@ -63,8 +64,10 @@ export const ReceiptHeader = Html.component({
     };
 
     return ReceiptHeaderMessage.match(message, {
-      UpdatedStore: ({ listed, store }) =>
-        listed && store !== receipt.payee ? saveStore(store) : $.evolve({ store }),
+      UpdatedStore: ({ payeeId, store }) =>
+        payeeId === null || payeeId === receipt.payeeId
+          ? $.evolve({ store })
+          : $.evolve({ store: null }).run(change({ payeeId })),
       LeftStore: () => ($.model.store === null ? $.model : saveStore($.model.store)),
       PickedDate: ({ date }) => (date === "" ? $.model : $.run(change({ date }))),
       UpdatedTime: ({ time }) => $.evolve({ time }),
@@ -93,8 +96,8 @@ export const ReceiptHeader = Html.component({
               StorePicker(h, {
                 props: { value: model.store ?? receipt.payee ?? "" },
                 onEmit: {
-                  Updated: ({ listed, text }) =>
-                    ReceiptHeaderMessage.UpdatedStore({ store: text, listed }),
+                  Updated: ({ payeeId, text }) =>
+                    ReceiptHeaderMessage.UpdatedStore({ store: text, payeeId }),
                 },
               }),
             ),

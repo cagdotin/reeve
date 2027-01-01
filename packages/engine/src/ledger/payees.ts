@@ -3,6 +3,7 @@ import { asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { invalid, newId, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
 import type { Db } from "../db/open.ts";
+import { defined } from "../defined.ts";
 import * as t from "../db/schema.ts";
 import { dropFromRules, moveInRules, namedInRule } from "./rule-references.ts";
 import { blankToNull, foldedName, givenText } from "./text.ts";
@@ -100,6 +101,24 @@ export const updatePayee = (book: Book, input: BookInput<"update_payee">): Payee
 
 export const payeesNamedBy = (rule: typeof t.rules.$inferSelect): ReadonlySet<string> =>
   namedInRule(rule, "payee");
+
+export const isPayeeUsed = (db: Db, id: string): boolean => {
+  const { description, favorite, learnCategories, transactionCount } = getPayee(db, id);
+  if (transactionCount > 0 || favorite || !learnCategories || blankToNull(description) !== null) {
+    return true;
+  }
+  const { named } = defined(
+    db.get<{ named: number }>(
+      sql`SELECT EXISTS (SELECT 1 FROM payees_apart WHERE ${id} IN (payee_id, other_id))
+         OR EXISTS (SELECT 1 FROM rules WHERE instr(conditions, ${id}) OR instr(actions, ${id}))
+         OR EXISTS (SELECT 1 FROM widgets
+           WHERE instr(meta, ${id}) OR instr(config, ${id}) OR instr(definition, ${id}))
+         OR EXISTS (SELECT 1 FROM custom_reports
+           WHERE instr(definition, ${id}) OR instr(legacy_definition, ${id})) AS named`,
+    ),
+  );
+  return named === 1;
+};
 
 export const mergePayees = (book: Book, input: BookInput<"merge_payees">): Payee => {
   const target = getPayee(book.db, input.target);

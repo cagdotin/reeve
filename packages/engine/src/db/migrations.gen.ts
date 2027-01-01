@@ -79,5 +79,9 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
   {
     "name": "20270101130430_romantic_colossus",
     "sql": "CREATE TABLE `receipt_refusals` (\n\t`receipt_id` text NOT NULL,\n\t`transaction_id` text NOT NULL,\n\tCONSTRAINT `receipt_refusals_pk` PRIMARY KEY(`receipt_id`, `transaction_id`),\n\tCONSTRAINT `fk_receipt_refusals_receipt_id_receipts_id_fk` FOREIGN KEY (`receipt_id`) REFERENCES `receipts`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT `fk_receipt_refusals_transaction_id_transactions_id_fk` FOREIGN KEY (`transaction_id`) REFERENCES `transactions`(`id`) ON DELETE CASCADE\n);\n--> statement-breakpoint\nALTER TABLE `receipts` ADD `auto_applied_split` text;--> statement-breakpoint\nCREATE INDEX `receipt_refusals_transaction` ON `receipt_refusals` (`transaction_id`);"
+  },
+  {
+    "name": "20270101131113_pale_tomas",
+    "sql": "ALTER TABLE `receipts` ADD `printed_store` text;--> statement-breakpoint\nUPDATE `receipts` SET `printed_store` = (SELECT `name` FROM `payees` WHERE `id` = `receipts`.`payee_id`);--> statement-breakpoint\n-- Undoing a step from before this column brings back a store or its name without it, so that step fills it in.\nUPDATE `undo_log` SET `statement` = `statement` || '; UPDATE \"receipts\" SET \"printed_store\" = (SELECT \"name\" FROM \"payees\" WHERE \"id\" = \"receipts\".\"payee_id\") WHERE \"printed_store\" IS NOT (SELECT \"name\" FROM \"payees\" WHERE \"id\" = \"receipts\".\"payee_id\")'\nWHERE `statement` LIKE 'INSERT INTO \"receipts\" %' OR `statement` LIKE 'UPDATE \"receipts\" %' OR `statement` LIKE 'UPDATE \"payees\" %';\n"
   }
 ];

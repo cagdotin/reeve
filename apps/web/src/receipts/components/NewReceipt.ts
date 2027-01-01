@@ -18,7 +18,7 @@ import type { ReceiptSource } from "../source.ts";
 import { StorePicker } from "./StorePicker.ts";
 
 const NewReceiptMessage = UiSchema.TaggedEnum({
-  UpdatedStore: { store: Schema.String },
+  UpdatedStore: { store: Schema.String, payeeId: Schema.NullOr(Schema.String) },
   UpdatedDate: { date: Schema.String },
   UpdatedTotal: { total: Schema.String },
   Submitted: {},
@@ -36,6 +36,7 @@ export const NewReceiptDialog = Html.component({
   props: Schema.Struct({ source: Schema.NullOr(ReceiptSourceSchema) }),
   model: Schema.Struct({
     store: Schema.String,
+    payeeId: Schema.NullOr(Schema.String),
     date: Schema.String,
     typed: Schema.NullOr(Schema.String),
   }),
@@ -47,17 +48,18 @@ export const NewReceiptDialog = Html.component({
     const { source } = $.props;
     return {
       store: source?.payee ?? "",
+      payeeId: source?.payeeId ?? null,
       date: source?.date ?? today(),
       typed: null,
     };
   },
   update: {
-    UpdatedStore: ($, { store }) => $.evolve({ store }),
+    UpdatedStore: ($, { payeeId, store }) => $.evolve({ payeeId, store }),
     UpdatedDate: ($, { date }) => $.evolve({ date }),
     UpdatedTotal: ($, { total }) => $.evolve({ typed: total }),
     Submitted: ($) => {
       const { source } = $.props;
-      const { date } = $.model;
+      const { date, payeeId } = $.model;
       const store = $.model.store.trim();
       const total = parseMoney($.reads.book, totalText($.reads.book, source, $.model.typed));
       return total === null || total === 0
@@ -67,7 +69,7 @@ export const NewReceiptDialog = Html.component({
               writeTo($.reads.book, {
                 date,
                 total,
-                ...(store !== "" && { payee: store }),
+                ...(payeeId === null ? store !== "" && { payee: store } : { payeeId }),
                 ...(source !== null && { payments: [{ transactionId: source.transactionId }] }),
               }),
             ).pipe(
@@ -103,7 +105,10 @@ export const NewReceiptDialog = Html.component({
         LabeledField(h, "Store", () =>
           StorePicker(h, {
             props: { value: model.store, autofocus: true },
-            onEmit: { Updated: (event) => NewReceiptMessage.UpdatedStore({ store: event.text }) },
+            onEmit: {
+              Updated: (event) =>
+                NewReceiptMessage.UpdatedStore({ store: event.text, payeeId: event.payeeId }),
+            },
           }),
         ),
         h.div.class("grid grid-cols-2 gap-3").children(

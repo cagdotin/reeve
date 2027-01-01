@@ -216,6 +216,7 @@ export const table = RegisterPageDefinition.fragment((h, data: RegisterData, can
         source: {
           transactionId: row.transactionId,
           date: row.date,
+          payeeId: row.payeeId,
           payee: row.payee,
           amount: row.amount,
         },

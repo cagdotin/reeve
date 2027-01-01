@@ -10,7 +10,7 @@ import { OpenBook } from "#books/components/OpenBook";
 const StorePickerMessage = UiSchema.TaggedEnum({ UpdatedStore: { text: Schema.String } });
 
 export const StorePickerEvents = UiSchema.TaggedEnum({
-  Updated: { text: Schema.String, listed: Schema.Boolean },
+  Updated: { text: Schema.String, payeeId: Schema.NullOr(Schema.String) },
 });
 
 export const StorePicker = Html.component({
@@ -27,9 +27,8 @@ export const StorePicker = Html.component({
   init: () => null,
   update: ($, { text }) => {
     const payees = AsyncResult.getOrElse($.queries.payees, () => []);
-    return $.emit(
-      StorePickerEvents.Updated({ text, listed: payees.some(({ name }) => name === text) }),
-    );
+    const payeeId = payees.find(({ name }) => name === text)?.id ?? null;
+    return $.emit(StorePickerEvents.Updated({ text, payeeId }));
   },
   view: (h) =>
     Picker(h, {

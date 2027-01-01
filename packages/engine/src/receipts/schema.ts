@@ -78,6 +78,7 @@ export const receipts = sqliteTable(
   {
     id: id(),
     payeeId: text("payee_id").references(() => payees.id, { onDelete: "set null" }),
+    printedStore: text("printed_store"),
     date: integer("date").notNull(),
     time: text("time"),
     total: integer("total").notNull(),

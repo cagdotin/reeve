@@ -10,6 +10,7 @@ import type { LedgerTransaction } from "./ledger.ts";
 import * as r from "./schema.ts";
 import { isApplied, splitLines } from "./split.ts";
 import type { MatchCandidate } from "./types.ts";
+import { takePayeeOf } from "./store.ts";
 import { receiptRow, summaries } from "./view.ts";
 import type { ReceiptRow } from "./view.ts";
 import { defined } from "../defined.ts";
@@ -183,6 +184,7 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
     if (receipt.autoAppliedSplit !== null) {
       changeRow(db, r.receipts, receipt.id, { autoAppliedSplit: null });
     }
+    takePayeeOf(book, receipt, transaction);
   } else if (existing.amount !== amount) {
     changeRow(db, r.receiptPayments, existing.id, { amount });
   }
