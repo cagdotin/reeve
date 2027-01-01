@@ -271,6 +271,25 @@ it.live("a bank sync gives way while it saves, and is all there or not at all", 
   }),
 );
 
+const linesSeen = (client: DatabaseSync) =>
+  client.prepare("SELECT count(*) AS count FROM seen_imports").get()?.count;
+
+it.live("a bank sync holds one write lock from its preview until its lines are in", () =>
+  Effect.gen(function* holdsOneLock() {
+    const { sync, other } = yield* linkedBank;
+    const syncing = yield* Effect.forkChild(everyStepASlice(sync));
+    while (canWrite(other)) {
+      expect(syncing.pollUnsafe()).toBeUndefined();
+      yield* Effect.yieldNow;
+    }
+    while (!canWrite(other)) {
+      yield* Effect.yieldNow;
+    }
+    expect(linesSeen(other)).toBe(FEW);
+    yield* Fiber.join(syncing);
+  }),
+);
+
 it.live("a bank sync that fails halfway saves no line, and the next one takes them all", () =>
   Effect.gen(function* syncFailsWhole() {
     const { sync, held, other } = yield* linkedBank;
