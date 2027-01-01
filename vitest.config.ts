@@ -19,7 +19,11 @@ export const include = [
   "apps/*/src/**/*.test.ts",
 ];
 
+export const serverForPageTests = [`${import.meta.dirname}/packages/e2e/src/page-server.ts`];
+
 const ENGINE = "packages/engine/test/**/*.test.ts";
+
+const SERVED = "apps/web/src/**/*.served.test.ts";
 
 const PROPERTIES = "packages/engine/test/properties/**";
 
@@ -78,6 +82,16 @@ export default defineConfig({
             "packages/!(engine)/test/**/*.test.ts",
             TURNS_PURCHASES_ON_AND_OFF,
           ],
+          exclude: [SERVED],
+        },
+      },
+      {
+        test: {
+          name: "served",
+          env,
+          include: [SERVED],
+          isolate: false,
+          globalSetup: serverForPageTests,
         },
       },
       {

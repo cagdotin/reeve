@@ -2,13 +2,7 @@
 import { today } from "@reeve/contract/rules";
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
-import {
-  expectEventually,
-  expectHidden,
-  expectText,
-  expectVisible,
-  test,
-} from "../src/fixtures.ts";
+import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
 import { countUpTo, inOrder, present } from "../src/steps.ts";
 
@@ -87,19 +81,6 @@ test("an edited payee asks before Escape, the cross, the sidebar or Back can los
   }, true);
 });
 
-test("a clean editor closes and opens another row without asking", async ({ app }) => {
-  const { page, run } = app;
-  await seedPayees(run);
-  await page.goto(`${app.url}/payees`);
-  await page.getByRole("button", { name: "Grocer", exact: true }).click();
-  await expectVisible(panelOf(page).getByRole("heading", { name: "Edit Grocer" }));
-  await page.getByRole("button", { name: "Bakery", exact: true }).click();
-  await expectVisible(panelOf(page).getByRole("heading", { name: "Edit Bakery" }));
-  await page.keyboard.press("Escape");
-  await expectHidden(panelOf(page));
-  await expectHidden(prompt(page));
-});
-
 test("picking another transaction or account asks first, and Save and continue saves", async ({
   app,
 }) => {
@@ -124,25 +105,6 @@ test("picking another transaction or account asks first, and Save and continue s
   await prompt(page).getByRole("button", { name: "Keep editing" }).click();
   assert.match(page.url(), new RegExp(checking.id, "u"), "the scope stays while editing");
   await expectEventually(() => panel.getByRole("textbox", { name: "Notes" }).inputValue(), "Bread");
-});
-
-test("a save that fails keeps the editor open with the error inside the pane", async ({ app }) => {
-  const { page, run } = app;
-  const { checking } = await seedPayees(run);
-  await page.goto(`${app.url}/accounts/${checking.id}`);
-  await page.getByRole("button", { name: "Grocer", exact: true }).click();
-  const panel = panelOf(page);
-  await panel.getByRole("textbox", { name: "Payment" }).fill("lots");
-  await panel.getByRole("button", { name: "Close panel" }).click();
-  await prompt(page).getByRole("button", { name: "Save and continue" }).click();
-  await expectText(panel.getByRole("alert"), "The amount is not a number");
-  await expectHidden(
-    page.locator("[data-slot=page-alerts]").getByText("The amount is not a number"),
-  );
-  await expectEventually(
-    () => panel.getByRole("textbox", { name: "Payment" }).inputValue(),
-    "lots",
-  );
 });
 
 test("Escape closes a popup in the pane before the pane, and focus returns to the row", async ({
@@ -276,41 +238,4 @@ test("a row that leaves the list after a change elsewhere stays open with its ed
     () => panel.getByRole("textbox", { name: "Notes" }).inputValue(),
     "Weekly shop",
   );
-});
-
-test("while a save is in flight the pane says so and nothing closes it", async ({ app }) => {
-  const { page, run } = app;
-  const { checking } = await seedPayees(run);
-  const { promise: held, resolve: release } = Promise.withResolvers<null>();
-  await page.route("**/api/books/*/transactions/*", async (route) => {
-    if (route.request().method() === "PATCH") {
-      await held;
-    }
-    await route.fallback();
-  });
-  await page.goto(`${app.url}/accounts/${checking.id}`);
-  await page.getByRole("button", { name: "Grocer", exact: true }).click();
-  const panel = panelOf(page);
-  await panel.getByRole("textbox", { name: "Notes" }).fill("weekly shop");
-  await panel.getByRole("button", { name: "Save" }).click();
-  await expectVisible(panel.locator("[aria-busy=true]"));
-  assert.equal(
-    await panel.getByRole("button", { name: "Close panel" }).isDisabled(),
-    true,
-    "the cross waits for the save",
-  );
-  assert.equal(
-    await panel.getByRole("textbox", { name: "Notes" }).isDisabled(),
-    true,
-    "the fields take no input while saving",
-  );
-  await page.keyboard.press("Escape");
-  await expectHidden(prompt(page));
-  await expectVisible(panel.getByRole("heading", { name: "Transaction" }));
-  release(null);
-  await expectHidden(panel.getByRole("heading", { name: "Transaction" }));
-  await expectEventually(async () => {
-    const transactions2 = await run("list_transactions", { account: checking.id });
-    return transactions2.rows.some((row) => row.notes === "weekly shop");
-  }, true);
 });

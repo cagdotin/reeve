@@ -82,7 +82,7 @@ any other.
 Enforced by: `packages/engine/test/dashboard-persistence.test.ts`,
 `packages/engine/test/widget-reports-migration.test.ts`,
 `apps/web/src/dashboards/gallery.test.ts`, `packages/e2e/test/dashboards.e2e.ts`, `packages/e2e/test/dashboard-widgets.e2e.ts`,
-`packages/e2e/test/dashboard-persistence.e2e.ts`
+`apps/web/src/dashboards/dashboards.served.test.ts`
 
 ## A report is set up the same for a page and for an agent
 

@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { BaseSequencer } from "vitest/node";
 import type { TestSpecification } from "vitest/node";
-import { env, include } from "./vitest.config.ts";
+import { env, include, serverForPageTests } from "./vitest.config.ts";
 
 const packages = `${import.meta.dirname}/packages`;
 
@@ -29,6 +29,7 @@ export default defineConfig({
   test: {
     env,
     include,
+    globalSetup: serverForPageTests,
     exclude:
       process.env.REEVE_MUTATION_PROPERTIES === "0" ? ["packages/engine/test/properties/**"] : [],
     sequence: { sequencer: SlowPropertySuitesLastSoMutantsFailEarly },

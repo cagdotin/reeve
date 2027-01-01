@@ -1,7 +1,7 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { currentMonth, firstDay } from "@reeve/contract/rules";
 import type { Page } from "playwright-core";
-import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
+import { expectEventually, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
 import { present } from "../src/steps.ts";
 
@@ -63,21 +63,6 @@ test("a custom report is split, saved, renamed and deleted", async ({ app }) => 
   await named(page, "menuitem", "Delete report…").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expectEventually(splits, "");
-});
-
-test("a formula works out a query of its own", async ({ app }) => {
-  const { page, url } = app;
-  await seed(app);
-  await page.goto(`${url}/reports/formula`);
-  await page.getByRole("textbox", { name: "Query name" }).fill("spent");
-  await named(page, "button", "Add query").click();
-  await expectVisible(page.getByText('QUERY("spent")', { exact: true }));
-  const formula = page.getByRole("textbox", { name: "Formula", exact: true });
-  await formula.fill("");
-  await formula.pressSequentially('=QUERY("spent")*2');
-  await expectVisible(page.getByRole("main").getByText("1,900", { exact: true }));
-  await named(page, "button", "Delete query spent").click();
-  await expectHidden(page.getByText('QUERY("spent")', { exact: true }));
 });
 
 test("a Monte Carlo plan takes income and a linked pot, and opens one run", async ({ app }) => {

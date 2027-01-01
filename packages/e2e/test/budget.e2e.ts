@@ -1,6 +1,6 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { expect } from "vitest";
-import { addMonths, currentMonth, today } from "@reeve/contract/rules";
+import { today } from "@reeve/contract/rules";
 import {
   expectEventually,
   expectText,
@@ -76,31 +76,6 @@ test("a cell nobody typed in never overwrites a change made from another window"
   await expectVisible(page.getByRole("button", { name: "To Budget 940.00" }));
 });
 
-test("a category's budget menu changes only that category", async ({ app }) => {
-  const { page, run } = app;
-  await run("create_account", { name: "Checking", balance: 100_000 });
-  const month = today().slice(0, 7);
-  const groups = await run("list_categories", {});
-  const [first, second] = present(groups.find((group) => !group.isIncome)).categories;
-  await run("set_budget", { month, category: present(first).id, amount: 5000 });
-  await run("set_budget", { month, category: present(second).id, amount: 7000 });
-  await page.goto(`${app.url}/budget`);
-  const firstCell = page.getByRole("textbox", {
-    name: `${present(first).name} budgeted in ${month}`,
-  });
-  await expectValues(firstCell, ["50.00"]);
-  await firstCell.hover();
-  await page
-    .getByRole("button", { name: `${present(first).name} budget actions for ${month}` })
-    .click();
-  await page.getByRole("menuitem", { name: "Set budgets to zero" }).click();
-  await expectValues(firstCell, [""]);
-  await expectValues(
-    page.getByRole("textbox", { name: `${present(second).name} budgeted in ${month}` }),
-    ["70.00"],
-  );
-});
-
 for (const theme of ["dark", "light"] as const) {
   test(`in ${theme}, the budget has no background of its own`, async ({ app }) => {
     const { page, run } = app;
@@ -133,23 +108,6 @@ for (const theme of ["dark", "light"] as const) {
     await expectEventually(() => painted("Usual"), "none 0");
   });
 }
-
-test("the budget's months and hidden categories are options in one menu", async ({ app }) => {
-  const { page, run } = app;
-  await run("create_account", { name: "Checking", balance: 100_000 });
-  await page.goto(`${app.url}/budget`);
-  const view = page.getByRole("button", { name: /^Budget view/u });
-  await view.click();
-  const next = addMonths(currentMonth(), 1);
-  await page.getByRole("menuitem", { name: /^Next month/u }).click();
-  await expectEventually(() => new URL(page.url()).searchParams.get("month"), next);
-  await page.getByRole("menuitemradio", { name: "2 months" }).click();
-  await expectVisible(page.getByRole("menuitemradio", { name: "2 months", checked: true }));
-  await expectVisible(page.getByRole("button", { name: /^Budget view.*–/u }));
-  await page.getByRole("menuitem", { name: /^This month/u }).click();
-  await expectEventually(() => new URL(page.url()).searchParams.get("month"), currentMonth());
-  await expectVisible(page.getByRole("menuitemcheckbox", { name: "Show hidden categories" }));
-});
 
 test("scrolling months keeps the page alert and category divider in place", async ({ app }) => {
   const { page, run } = app;
@@ -269,31 +227,4 @@ test("a group's note opens from its card, is saved on leaving, and marks the row
     const after = await run("list_categories", {});
     return after.find((group) => group.id === id)?.notes;
   }, "Keep an eye on this");
-});
-
-test("an overspent category is covered from another", async ({ app }) => {
-  const { page, run } = app;
-  const checking = await run("create_account", { name: "Checking", balance: 100_000 });
-  const month = currentMonth();
-  const groups = await run("list_categories", {});
-  const [first, second] = present(groups.find((group) => !group.isIncome)).categories;
-  await run("set_budget", { month, category: present(second).id, amount: 9000 });
-  await run("create_transaction", {
-    account: checking.id,
-    date: today(),
-    amount: -2500,
-    category: present(first).id,
-  });
-  await page.goto(`${app.url}/budget`);
-  const balance = (name: string) =>
-    page.getByRole("button", { name: `${name} balance`, exact: true });
-  await expectText(balance(present(first).name), "-25.00");
-  await balance(present(first).name).click();
-  await page.getByRole("menuitem", { name: "Cover overspending" }).click();
-  const dialog = page.getByRole("dialog", { name: `Cover ${present(first).name}'s overspending` });
-  await dialog.getByRole("combobox", { name: "From" }).click();
-  await page.getByRole("option", { name: present(second).name, exact: true }).click();
-  await dialog.getByRole("button", { name: "Cover", exact: true }).click();
-  await expectText(balance(present(first).name), "0.00");
-  await expectText(balance(present(second).name), "65.00");
 });

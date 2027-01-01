@@ -249,45 +249,6 @@ test("deleting the dashboard in view, or following a stale link, lands on the de
   await expectVisible(page.getByRole("status").getByText("That dashboard no longer exists"));
 });
 
-test("reset asks first, says what it replaces, and undoes in one step", async ({ app }) => {
-  const { page, run } = app;
-  const dashboards2 = await dashboards(app);
-  const today = present(dashboards2[0]);
-  await run("remove_widget", {
-    id: present(today.widgets.find((each) => each.type === "account-balances")).id,
-  });
-  await page.goto(`${app.url}/`);
-  await expectVisible(card(page, "This month"));
-  await expectHidden(card(page, "Accounts"));
-  await actions(page).click();
-  await menuItem(page, "Reset to Today’s widgets…").click();
-  await expectVisible(page.getByText("Its 5 widgets are replaced"));
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expectHidden(card(page, "Accounts"));
-  await actions(page).click();
-  await menuItem(page, "Reset to Today’s widgets…").click();
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
-  await expectVisible(card(page, "Accounts"));
-  await expectEventually(async () => {
-    const dashboards3 = await dashboards(app);
-    return present(dashboards3[0]).widgets.length;
-  }, 6);
-  await page.keyboard.press("ControlOrMeta+z");
-  await expectHidden(card(page, "Accounts"));
-  await expectEventually(
-    async () => {
-      const dashboards4 = await dashboards(app);
-      return present(dashboards4[0])
-        .widgets.map((each) => each.id)
-        .toSorted();
-    },
-    today.widgets
-      .filter((each) => each.type !== "account-balances")
-      .map((each) => each.id)
-      .toSorted(),
-  );
-});
-
 test("another book shows its own dashboards, never the last book's", async ({ app }) => {
   const { page, run } = app;
   const bills = await run("create_dashboard_page", { name: "Bills" });

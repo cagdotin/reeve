@@ -99,6 +99,12 @@ const dependentsOf = (graph: Graph, changed: Iterable<string>) => {
   return reached;
 };
 
+const servesThePageTests = "packages/server";
+
+const startsTheirServer = "packages/e2e/src/page-server.ts";
+
+const pageTests = ".served.test.ts";
+
 const isTest = (file: string) => file.endsWith(".test.ts");
 
 const prose = /^(?:AGENTS|CLAUDE|README|RULES)\.md$|^LICENSE$|^\.agents\/|^\.github\//u;
@@ -151,6 +157,9 @@ export const planFor = (graph: Graph, files: readonly string[]): Plan => {
   const readsDocs = changed.includes("docs") ? dependentsOf(graph, ["docs"]) : new Set<string>();
   readsDocs.delete("docs");
   const wholeSuites = new Set([...reached, ...readsDocs]);
+  const pageTestsAlone =
+    !wholeSuites.has("apps/web") &&
+    (reached.has(servesThePageTests) || files.includes(startsTheirServer));
   const editedTests = files.filter((file) => isTest(file));
   const loneTests = editedTests.filter((file) => !wholeSuites.has(nodeOf(file) ?? ""));
   return {
@@ -163,7 +172,11 @@ export const planFor = (graph: Graph, files: readonly string[]): Plan => {
       ...new Set([...reached, ...editedTests.flatMap((file) => nodeOf(file) ?? [])]),
     ].toSorted(),
     properties,
-    tests: [...[...wholeSuites].map((node) => `${node}/`), ...loneTests].toSorted(),
+    tests: [
+      ...[...wholeSuites].map((node) => `${node}/`),
+      ...loneTests,
+      ...(pageTestsAlone ? [pageTests] : []),
+    ].toSorted(),
     tools: files.some((file) => toolFile.test(file)),
     why: `${files.length} changed files`,
   };

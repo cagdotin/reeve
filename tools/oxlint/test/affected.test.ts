@@ -63,6 +63,33 @@ layer(NodeServices.layer)("what a change can break", (it) => {
     }),
   );
 
+  it.effect("runs the pages' tests over a real server when what that server runs changed", () =>
+    Effect.gen(function* servedTests() {
+      const graph = yield* repository;
+
+      for (const file of [
+        "packages/engine/src/index.ts",
+        "packages/server/src/index.ts",
+        "packages/mcp/src/index.ts",
+        "packages/e2e/src/page-server.ts",
+      ]) {
+        const { tests } = planFor(graph, [file]);
+
+        expect(tests, file).toContain(".served.test.ts");
+        expect(tests, file).not.toContain("apps/web/");
+      }
+
+      for (const file of [
+        "packages/cli/src/main.ts",
+        "packages/engine/test/rules.test.ts",
+        "packages/e2e/test/pane.e2e.ts",
+        "apps/web/src/main.ts",
+      ]) {
+        expect(planFor(graph, [file]).tests, file).not.toContain(".served.test.ts");
+      }
+    }),
+  );
+
   it.effect("runs only the test file when nothing but a test changed", () =>
     Effect.gen(function* loneTest() {
       const file = "packages/engine/test/rules.test.ts";

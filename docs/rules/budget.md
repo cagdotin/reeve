@@ -93,5 +93,5 @@ templates module: use `set_category_targets`. In the UI, never ask a person for 
 Operation names (`apply_templates`, `apply_category_templates`) keep Actual's word.
 
 Enforced by: `packages/engine/test/templates-targets.test.ts`,
-`packages/contract/test/targets.test.ts`,
+`packages/contract/test/targets.test.ts`, `apps/web/src/budget/budget-page.served.test.ts`,
 `packages/e2e/test/targets.e2e.ts`

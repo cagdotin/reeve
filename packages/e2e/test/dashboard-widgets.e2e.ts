@@ -85,24 +85,6 @@ test("a failed refresh keeps the figures it had and says so", async ({ app }) =>
   await expectHidden(summary.getByText("Could not refresh. Showing earlier figures."));
 });
 
-test("widget settings change one placement without remounting the others", async ({ app }) => {
-  const { page } = app;
-  await seedDashboard(app);
-  const recent = card(page, "Latest transactions");
-  await expectVisible(recent.getByText("Starting Balance"));
-  await recent.evaluate((element) => {
-    element.setAttribute("data-mounted", "before-edit");
-  });
-  await card(page, "All money").hover();
-  await page.getByRole("button", { name: "Actions for All money" }).click();
-  await page.getByRole("menuitem", { name: "Widget settings…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Widget settings" });
-  await dialog.getByRole("textbox", { name: "Title" }).fill("Cash on hand");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expectVisible(card(page, "Cash on hand").getByText("2,500.00"));
-  await expectEventually(() => recent.getAttribute("data-mounted"), "before-edit");
-});
-
 test("a widget opens as its own report, and saving there changes only that widget", async ({
   app,
 }) => {

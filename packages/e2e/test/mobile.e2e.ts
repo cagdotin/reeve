@@ -31,28 +31,13 @@ test("on a phone, a transaction added from an account's list counts in the budge
   await expectVisible(page.getByRole("button", { name: /Corner Grocer/u }));
   await expectVisible(page.getByText("987.66").first());
   await tabs.getByRole("link", { name: "Budget" }).click();
-  await expectVisible(
-    page.getByRole("button", { name: "Food: budgeted 0.00, spent -12.34, balance -12.34" }),
-  );
-});
-
-test("on a phone, a category's sheet budgets it and To Budget follows", async ({ app }) => {
-  const { page, run } = app;
-  await run("create_account", { name: "Checking", balance: 100_000 });
-  await page.setViewportSize(PHONE);
-  await page.goto(`${app.url}/budget`);
-  await expectVisible(page.getByRole("button", { name: "To Budget 1,000.00" }));
-  await page.getByRole("button", { name: /^Food: budgeted/u }).click();
-  const sheet = page.getByRole("dialog", { name: "Food" });
-  await sheet.getByRole("textbox", { name: "Food budgeted" }).fill("250");
-  await sheet.getByRole("textbox", { name: "Food budgeted" }).press("Enter");
-  await expectVisible(sheet.getByText("250.00").first());
+  const food = page.getByRole("button", {
+    name: "Food: budgeted 0.00, spent -12.34, balance -12.34",
+  });
+  await food.click();
+  await expectVisible(page.getByRole("dialog", { name: "Food" }));
   await page.keyboard.press("Escape");
-  await expectHidden(sheet);
-  await expectVisible(
-    page.getByRole("button", { name: "Food: budgeted 250.00, spent 0.00, balance 250.00" }),
-  );
-  await expectVisible(page.getByRole("button", { name: "To Budget 750.00" }));
+  await expectHidden(page.getByRole("dialog", { name: "Food" }));
 });
 
 test("a phone's tabs stay at the top of the screen while the page scrolls", async ({ app }) => {
