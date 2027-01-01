@@ -129,6 +129,14 @@ export const needsProperties = (files: readonly string[]) =>
       /^(?:pnpm-lock\.yaml|vitest\.config\.ts|scripts\/affected\.ts)$/u.test(file),
   );
 
+export const testsAmong = (files: readonly string[]) => {
+  const edited = files.filter((file) => isTest(file)).toSorted();
+  return {
+    fence: edited.filter((file) => toolFile.test(file)),
+    tests: edited.filter((file) => nodeOf(file) !== undefined),
+  };
+};
+
 export const planFor = (graph: Graph, files: readonly string[]): Plan => {
   const unknown = Arr.findFirst(files, (file) => !isKnown(file));
   const properties = needsProperties(files);

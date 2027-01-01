@@ -1,6 +1,7 @@
 # Pre-commit fence. `scripts/precommit.ts` checks out the Git index into a directory of its own, kept between
-# commits with its node_modules, and runs `pnpm check:affected` there: what the staged files can break. Unstaged
-# files cannot fix or break the result and nothing is re-staged. `pnpm check:push` checks everything before a push.
+# commits with its node_modules, and runs `pnpm check:commit` there: format, lint, types and rules of what the staged
+# files can break, and the tests they edit. Unstaged files cannot fix or break the result and nothing is re-staged.
+# `pnpm check:push` checks everything, with every test, before a push.
 # Cheating with --no-verify is blocked by agent hooks (`scripts/vcs-command-policy.js`).
 # Install: pnpm exec lefthook install (also via prepare)
 pre-commit:

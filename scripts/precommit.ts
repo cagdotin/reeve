@@ -231,7 +231,7 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
     }
     process.stdout.write(`pre-commit: check of staged tree ${tree}\n`);
     yield* Effect.gen(function* runGate() {
-      yield* pnpm(["check:affected"], "forward");
+      yield* pnpm(["check:commit"], "forward");
       const currentIndex = yield* fs.readFile(indexPath);
       if (
         currentIndex.length !== sourceIndex.length ||

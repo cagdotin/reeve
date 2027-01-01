@@ -19,6 +19,15 @@ fails, fix the failure: never pass `--no-verify` or bypass a hook another way (t
 block it). Run `pnpm check:push` before calling a change ready. Loosening the fence needs the
 owner's sign-off. [Fence rules](docs/rules/fence.md) has what runs and the standard.
 
+## Do not wait without need
+
+- Do not start a GitHub run (`gh workflow run`, `gh run rerun`) or wait for one (`gh run watch`, a loop
+  over `gh run view`) unless the owner asks. The checks on this machine decide whether a change is ready.
+- Start an agent that needs another's commit after that commit lands. Never have one poll `git log` for
+  it: a refused commit leaves it waiting.
+- Give independent tasks a worktree each instead of a queue in one checkout, and keep to two or three
+  agents writing code at once: more slow each other down until tests time out.
+
 ## Your real budget is not a test fixture
 
 The `reeve` MCP tools, and `bin/reeve` without `REEVE_HOME`, act on the user's money in
@@ -40,8 +49,8 @@ Vitest run already gets a scratch `REEVE_HOME`.
   end-to-end tests, then `pnpm check:desktop`, which builds the web app and `apps/desktop`, fails
   when a bundle loads anything but a Node builtin, `electron` or ws's optional native modules, and
   starts the bundled server and CLI outside the repo.
-- `pnpm check:affected` checks what your uncommitted changes can break. Run it while working; the
-  pre-commit hook runs it on the staged tree.
+- `pnpm check:affected` checks what your uncommitted changes can break. Run it before you
+  commit: the pre-commit hook (`pnpm check:commit`) runs the same checks on the staged tree, but only the tests the commit edits.
 - Heavy commands run one at a time on this machine, direct Vitest and Oxlint runs included. One that
   prints `Waiting, not stuck` starts by itself: let it wait. Put `node scripts/heavy.ts` in front of a
   direct `tsc` or build ([fence rules](docs/rules/fence.md)).

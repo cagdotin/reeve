@@ -27,6 +27,7 @@
     "browser:install": "playwright-core install chromium-headless-shell",
     "check": "pnpm check:push && pnpm test:e2e && pnpm check:desktop",
     "check:affected": "node scripts/heavy.ts node scripts/check-affected.ts",
+    "check:commit": "node scripts/heavy.ts node scripts/check-affected.ts --commit",
     "check:push": "node scripts/heavy.ts node scripts/check-affected.ts --all",
     "check:rules": "node scripts/check-rules.ts",
     "check:desktop": "node scripts/heavy.ts node scripts/check-desktop.ts",

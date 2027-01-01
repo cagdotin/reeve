@@ -2,7 +2,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Clock, Config, Console, Effect, FileSystem, Path, Ref, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { needsProperties, planFor, readGraph } from "./affected.ts";
+import { needsProperties, planFor, readGraph, testsAmong } from "./affected.ts";
 import type { Plan } from "./affected.ts";
 import type { Environment } from "./check-inputs.ts";
 import { openMemory } from "./check-passes.ts";
@@ -137,6 +137,18 @@ const testSteps = (plan: Plan, properties: boolean): readonly Step[] => [
     : []),
 ];
 
+const editedTestSteps = (files: readonly string[]): readonly Step[] => {
+  const { fence, tests } = testsAmong(files);
+  return [
+    ...(tests.length > 0
+      ? [{ name: "edited tests", args: ["test", "--passWithNoTests", ...tests] }]
+      : []),
+    ...(fence.length > 0
+      ? [{ name: "edited fence tests", args: ["test:fence", "--passWithNoTests", ...fence] }]
+      : []),
+  ];
+};
+
 const quiet = (text: string) =>
   text
     .split("\n")
@@ -163,6 +175,7 @@ const main = Effect.gen(function* checkAffected() {
   const path = yield* Path.Path;
   const since = yield* Config.String("REEVE_CHECK_SINCE").pipe(Config.withDefault("origin/master"));
   const all = process.argv.includes("--all");
+  const commit = process.argv.includes("--commit");
   const failed = yield* Ref.make<readonly string[]>([]);
   const runStep = Effect.fnUntraced(function* runStep({ name, args }: Step, env?: Environment) {
     const start = yield* Clock.currentTimeMillis;
@@ -209,8 +222,16 @@ const main = Effect.gen(function* checkAffected() {
   for (const step of ruleSteps(plan, all)) {
     yield* memory.run([step], ONE_AT_A_TIME, runStep);
   }
-  yield* memory.run(testSteps(plan, all && needsProperties(files)), ONE_AT_A_TIME, runStep);
-  if (needsProperties(files) && !all) {
+  const stillThere = new Set(present);
+  const tests = commit
+    ? editedTestSteps(files.filter((file) => stillThere.has(file)))
+    : testSteps(plan, all && needsProperties(files));
+  yield* memory.run(tests, ONE_AT_A_TIME, runStep);
+  if (commit) {
+    yield* Console.log(
+      "A commit runs only the tests it edits. `pnpm check:affected` runs all that it can break, and the push runs every one.",
+    );
+  } else if (needsProperties(files) && !all) {
     yield* Console.log("The property suite waits for `pnpm check:push`: the engine changed.");
   }
   const skipped = yield* memory.skipped;
