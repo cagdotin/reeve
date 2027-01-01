@@ -22,6 +22,7 @@ const boot = {
   sidebarFolded: false,
   paneWidth: null,
   launcherRecent: null,
+  shell: "full",
   host: ON_ITS_OWN,
 } as const;
 

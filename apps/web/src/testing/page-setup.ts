@@ -19,7 +19,7 @@ import { appLayer } from "../app-layer.ts";
 import { book } from "./fixtures.ts";
 import { refusingHttp } from "./refusing-server.ts";
 
-const themed = { initial: "system", initialSystemDark: false } as const;
+const themed = { initial: "system", initialSystemDark: false, initialShell: "full" } as const;
 
 const start = { href: "/", path: "/", index: 0, pushed: true };
 

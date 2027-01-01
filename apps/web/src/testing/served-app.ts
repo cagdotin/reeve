@@ -77,6 +77,7 @@ const openApp = Effect.fnUntraced(function* openApp(
   const play = yield* HtmlPlay.make(App, {
     route: Option.getOrThrow(AppRoute.parse(address)),
     boot: {
+      shell: "full",
       host: ON_ITS_OWN,
       theme: "system",
       systemDark: false,

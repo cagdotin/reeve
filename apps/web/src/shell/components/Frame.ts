@@ -7,6 +7,7 @@ import { AppKeys } from "#keys/components/AppKeys";
 import { PaneDock } from "#pane/components/PaneDock";
 import { SavePreference } from "#preferences/services/SavePreference";
 import { AppRoute } from "#routes";
+import { Theme } from "#theme/components/Theme";
 import { destinationOf } from "../nav.ts";
 import { ArrivalSchema, pathOf, scrollPlace } from "../place.ts";
 import { SlotOutlet } from "../services/FrameSlots.ts";
@@ -32,7 +33,7 @@ export const Frame = Html.component({
   }),
   model: Schema.Struct({ folded: Schema.Boolean }),
   message: FrameMessage,
-  reads: { screen: Screen },
+  reads: { screen: Screen, theme: Theme },
   slots: ["page"],
 }).make({
   init: ($) => ({ folded: $.props.initialFolded }),
@@ -43,6 +44,7 @@ export const Frame = Html.component({
   view: (h, model) => {
     const { arrival, route } = h.props;
     const { phone } = h.reads.screen;
+    const quiet = h.reads.theme.shell === "quiet" && !phone;
     const destination = destinationOf(pathOf(route));
     const layered = destination?.sidebar === true;
     const collapsed = model.folded && !layered;
@@ -64,6 +66,7 @@ export const Frame = Html.component({
         .class(
           "flex min-h-0 flex-1 flex-col overflow-hidden bg-background md:rounded-2xl md:border md:shadow-xs",
         )
+        .attr("data-slot", "page-frame")
         .children(
           SlotOutlet(h, "alerts")
             .class("flex shrink-0 flex-col empty:hidden")
@@ -91,24 +94,29 @@ export const Frame = Html.component({
         ),
     );
 
+    const bar = phone ? null : TopBar(h, { props: { route, collapsed, layered }, onEmit });
+    const dock = PaneDock(h, {
+      props: {
+        initialHostWidth: h.props.initialWindowWidth,
+        initialWidth: h.props.initialPaneWidth,
+      },
+      slots: { page },
+    });
+
     return h.div
       .class(
         "relative flex h-(--window-height) flex-col overflow-hidden bg-sidebar max-md:bg-background max-md:pt-[var(--window-safe-top)]",
       )
       .children(
-        phone ? null : TopBar(h, { props: { route, collapsed, layered }, onEmit }),
-        h.div.class("flex min-h-0 flex-1 max-md:flex-col").children(
-          phone ? null : Sidebar(h, { props: { route, collapsed, layered } }),
-          PaneDock(h, {
-            props: {
-              initialHostWidth: h.props.initialWindowWidth,
-              initialWidth: h.props.initialPaneWidth,
-            },
-            slots: { page },
-          }),
-          phone ? PageBar(h, { props: { route } }) : null,
-        ),
-        phone ? null : FootBar(h, {}),
+        quiet ? null : bar,
+        h.div
+          .class("flex min-h-0 flex-1 max-md:flex-col")
+          .children(
+            phone ? null : Sidebar(h, { props: { route, collapsed, layered }, onEmit }),
+            quiet ? h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(bar, dock) : dock,
+            phone ? PageBar(h, { props: { route } }) : null,
+          ),
+        phone || quiet ? null : FootBar(h, { props: { place: "bar", layered }, onEmit }),
         DesktopSteps(h, {}),
         AppKeys(h, { props: { folds: !phone && !layered }, onEmit }),
       );

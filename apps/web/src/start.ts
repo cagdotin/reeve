@@ -3,6 +3,7 @@ import { Router } from "effect/ui";
 import type { HostFeaturesSchema } from "#host/components/HostFeatures";
 import { Preferences } from "#preferences/services/Preferences";
 import { DARK_QUERY, PHONE_QUERY, Viewport } from "#shell/services/Viewport";
+import { Look } from "#theme/services/Look";
 import { isThemeChoice } from "#theme/theme";
 import type { Boot } from "./boot.ts";
 import { AppRoute } from "./routes.ts";
@@ -38,6 +39,7 @@ export const startingProps = Effect.fn("Start.startingProps")(function* starting
 }: Start) {
   const { get } = yield* Preferences;
   const { matches, width } = yield* Viewport;
+  const { worn } = yield* Look;
   const router = yield* Router.Router;
   yield* drawGoo(container);
   const theme = features.theme ? null : yield* get("theme");
@@ -52,6 +54,7 @@ export const startingProps = Effect.fn("Start.startingProps")(function* starting
     sidebarFolded: folded === null ? windowWidth < FOLDS_BELOW : folded === "1",
     paneWidth: yield* get("paneWidth"),
     launcherRecent: yield* get("launcherRecent"),
+    shell: (yield* worn).style?.shell ?? "full",
     host: features,
   };
   const { route } = yield* Router.props(AppRoute);

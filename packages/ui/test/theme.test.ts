@@ -3,7 +3,8 @@ import { assert, layer } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { THEME_COLORS } from "#theme";
 
-const NOT_COLORS = /^(?:radius|easing|face-|size-|control-shadow|popup-shadow|window-)/u;
+const NOT_COLORS =
+  /^(?:radius|easing|face-|size-|control-shadow|popup-shadow|sidebar-|bar-|window-)/u;
 
 const colorsIn = (styles: string, selector: string) => {
   const block = styles.slice(styles.indexOf(`\n${selector} {`));

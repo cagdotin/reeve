@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Stream, SubscriptionRef } from "effect";
-import { DEFAULT_THEME, themeSheet } from "@reeve/ui/theme";
+import { DEFAULT_THEME, styleAttributes, themeSheet } from "@reeve/ui/theme";
 import type { ThemeConfig } from "@reeve/ui/theme";
 
 export interface Surface {
@@ -19,6 +19,7 @@ interface Worn {
 
 interface LookService {
   readonly paint: (theme: ThemeConfig) => Effect.Effect<void>;
+  readonly worn: Effect.Effect<ThemeConfig>;
   readonly painted: Stream.Stream<Painted>;
   readonly token: (name: string) => Effect.Effect<string>;
 }
@@ -44,6 +45,9 @@ export class Look extends Context.Service<Look, LookService>()("@reeve/web/theme
         const paint = Effect.fn("Look.paint")(function* paint(next: ThemeConfig) {
           yield* Effect.sync(() => {
             wear(themeSheet(next, surface.selector));
+            for (const [name, value] of Object.entries(styleAttributes(next))) {
+              surface.element.setAttribute(name, value);
+            }
           });
           yield* SubscriptionRef.update(state, ({ revision }) => ({
             theme: next,
@@ -57,6 +61,7 @@ export class Look extends Context.Service<Look, LookService>()("@reeve/web/theme
         );
         return {
           paint,
+          worn: SubscriptionRef.get(state).pipe(Effect.map(({ theme: now }) => now)),
           painted: SubscriptionRef.changes(state),
           token: Effect.fn("Look.token")((name: string) =>
             Effect.sync(() => getComputedStyle(surface.element).getPropertyValue(name).trim()),
@@ -67,6 +72,7 @@ export class Look extends Context.Service<Look, LookService>()("@reeve/web/theme
 
   static readonly layerNone = Layer.succeed(Look, {
     paint: unseen,
+    worn: Effect.succeed(DEFAULT_THEME),
     painted: Stream.empty,
     token: unnamed,
   });

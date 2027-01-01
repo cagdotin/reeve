@@ -389,11 +389,28 @@ test("the host's theme applies while reeve runs, and reeve offers and saves none
   await page.evaluate(() => {
     document.documentElement.dataset.colorScheme = "dark";
     globalThis.pi.reeve.setTheme(
-      { dark: { background: "var(--host-canvas)" }, fonts: { sans: "monospace" } },
+      {
+        dark: { background: "var(--host-canvas)" },
+        fonts: { sans: "monospace" },
+        style: { frame: "flat", shell: "quiet" },
+      },
       "dark",
     );
   });
   await expectEventually(look, { backgroundColor: "rgb(26, 23, 20)", fontFamily: "monospace" });
+  await expectCount(app.getByRole("button", { name: "Go back" }), 0);
+  await expectVisible(
+    app
+      .getByRole("complementary", { name: "Sidebar" })
+      .getByRole("navigation", { name: "Utilities" }),
+  );
+  await expectEventually(
+    () =>
+      app
+        .locator('[data-slot="page-frame"]')
+        .evaluate((frame) => getComputedStyle(frame).borderTopWidth),
+    "0px",
+  );
   expect(await page.evaluate(() => localStorage.getItem("reeve:theme"))).toBeNull();
   expect(
     await page.getByRole("button", { name: "Pi button" }).evaluate((button) => {

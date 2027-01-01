@@ -10,6 +10,7 @@ import { ScopeMenu } from "#accounts/components/ScopeMenu";
 import { HostFeatures } from "#host/components/HostFeatures";
 import { searchHotkey } from "#keys/keys";
 import { AppRoute } from "#routes";
+import { Theme } from "#theme/components/Theme";
 import { destinationOf } from "../nav.ts";
 import { pathOf } from "../place.ts";
 import { SlotOutlet } from "../services/FrameSlots.ts";
@@ -35,7 +36,7 @@ export const TopBar = Html.component({
   model: Schema.Null,
   message: TopBarMessage,
   events: TopBarEvents,
-  reads: { host: HostFeatures },
+  reads: { host: HostFeatures, theme: Theme },
 }).make({
   init: () => null,
   update: {
@@ -45,49 +46,53 @@ export const TopBar = Html.component({
   },
   view: (h) => {
     const { collapsed, layered, route } = h.props;
+    const quiet = h.reads.theme.shell === "quiet";
     const toggle = collapsed ? "Expand sidebar" : "Collapse sidebar";
     const look = { variant: "ghost", size: "icon-xs", class: "app-no-drag" } as const;
     return h.header
       .class("flex h-10 shrink-0 items-center select-none app-drag")
       .attr("data-slot", "title-bar")
       .children(
-        h.div
-          .class(
-            cn(
-              "flex items-center gap-1 pl-2 transition-[width] duration-200 ease-fey windowed-mac:pl-21",
-              collapsed ? FOLDED_WIDTH : OPEN_WIDTH,
-            ),
-          )
-          .children(
-            layered
-              ? null
-              : Tooltip(h, {
-                  key: "toggle",
-                  text: toggle,
-                  hotkey: "⌘B",
+        quiet
+          ? null
+          : h.div
+              .class(
+                cn(
+                  "flex items-center gap-1 pl-2 transition-[width] duration-200 ease-fey windowed-mac:pl-21",
+                  collapsed ? FOLDED_WIDTH : OPEN_WIDTH,
+                ),
+              )
+              .children(
+                layered
+                  ? null
+                  : Tooltip(h, {
+                      key: "toggle",
+                      text: toggle,
+                      hotkey: "⌘B",
+                      view: (trigger) =>
+                        trigger(Button(h, look))
+                          .attrs({
+                            "aria-label": toggle,
+                            "aria-expanded": collapsed ? "false" : "true",
+                          })
+                          .on("click", TopBarMessage.ClickedToggle())
+                          .children(Icon(h, PanelLeft)),
+                    }),
+                Tooltip(h, {
+                  key: "search",
+                  text: "Search",
+                  hotkey: searchHotkey(h.reads.host.searchKey),
                   view: (trigger) =>
                     trigger(Button(h, look))
-                      .attrs({
-                        "aria-label": toggle,
-                        "aria-expanded": collapsed ? "false" : "true",
-                      })
-                      .on("click", TopBarMessage.ClickedToggle())
-                      .children(Icon(h, PanelLeft)),
+                      .attr("aria-label", "Search and commands")
+                      .on("click", TopBarMessage.ClickedSearch())
+                      .children(Icon(h, Search)),
                 }),
-            Tooltip(h, {
-              key: "search",
-              text: "Search",
-              hotkey: searchHotkey(h.reads.host.searchKey),
-              view: (trigger) =>
-                trigger(Button(h, look))
-                  .attr("aria-label", "Search and commands")
-                  .on("click", TopBarMessage.ClickedSearch())
-                  .children(Icon(h, Search)),
-            }),
-            HistoryButtons(h, {}),
-          ),
+                HistoryButtons(h, {}),
+              ),
         h.div
           .class("ms-2 flex h-full min-w-0 flex-1 items-center gap-1")
+          .attr("data-slot", "bar-lead")
           .children(
             Lead(h, { props: { route } }),
             SlotOutlet(h, "context")

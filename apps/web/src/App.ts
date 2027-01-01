@@ -153,6 +153,7 @@ export const App = AppInside.pipe(
       props: ({ boot }: AppProps) => ({
         initial: boot.theme,
         initialSystemDark: boot.systemDark,
+        initialShell: boot.shell,
       }),
     },
     { provider: HostFeatures, props: ({ boot }: AppProps) => ({ given: boot.host }) },

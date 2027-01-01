@@ -91,6 +91,7 @@ export const PaneDock = Html.component({
         "group/handle relative flex w-2 shrink-0 cursor-col-resize touch-none items-center justify-center outline-none before:absolute before:inset-y-0 before:-inset-x-1",
       )
       .attrs({
+        "data-slot": "pane-handle",
         role: "separator",
         tabindex: open ? "0" : "-1",
         "aria-label": "Resize panel",
@@ -130,6 +131,7 @@ export const PaneDock = Html.component({
           dragging && "cursor-col-resize select-none",
         ),
       )
+      .attr("data-slot", "pane-dock")
       .onMount(
         HtmlMount.Size().pipe(
           Mount.map(({ width }) => PaneDockMessage.Measured({ width: Math.round(width) })),
@@ -143,6 +145,7 @@ export const PaneDock = Html.component({
           .children(h.slots.page),
         h.div
           .key("dock")
+          .attrs({ "data-slot": "pane-place", "data-mode": mode })
           .class(cn(PLACES[mode], !open && (docked ? "hidden" : "pointer-events-none invisible")))
           .style(docked ? { width: `${shown + HANDLE}px` } : {})
           .children(
@@ -155,7 +158,11 @@ export const PaneDock = Html.component({
                   .class(
                     "relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background md:rounded-2xl md:border md:shadow-xs",
                   )
-                  .attrs({ "aria-label": "Panel", "data-mode": mode, "data-slot": "pane" })
+                  .attrs({
+                    "aria-label": "Panel",
+                    "data-mode": mode,
+                    "data-slot": "pane",
+                  })
                   .onMount(TendPane({ opened, open, covering }))
                   .children(SlotOutlet(h, "pane").class("flex min-h-0 flex-1 flex-col")),
               ),

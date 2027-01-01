@@ -61,6 +61,7 @@ export class MountedReeve {
   #moves = NOBODY_LISTENS;
   #view: ReeveView | null = null;
   #href = "/";
+  #foot: HTMLElement | null = null;
   #piMoved: "push" | "replace" | undefined;
   readonly #watchers = new Set<() => void>();
 
@@ -90,6 +91,10 @@ export class MountedReeve {
         onAsk: (ask) => {
           this.#moves.onAsk(ask);
         },
+        onFoot: (place) => {
+          this.#foot = place;
+          this.#tell();
+        },
         onView: (view) => {
           this.#view = view;
           this.#tell();
@@ -107,6 +112,8 @@ export class MountedReeve {
   }
 
   readonly state = () => this.#state;
+
+  readonly foot = () => this.#foot;
 
   readonly view = () => this.#view;
 

@@ -6,6 +6,8 @@ export interface Marks {
 }
 
 interface HostService {
+  readonly offerFoot: (place: HTMLElement) => Effect.Effect<void>;
+  readonly withdrawFoot: (place: HTMLElement) => Effect.Effect<void>;
   readonly ask: (text: string | null) => Effect.Effect<void>;
   readonly tellPage: (view: PageView) => Effect.Effect<void>;
   readonly tellShell: (view: ShellView) => Effect.Effect<void>;
@@ -17,6 +19,8 @@ const unheard = () => Effect.void;
 
 export class Host extends Context.Service<Host, HostService>()("@reeve/web/host/services/Host") {
   static readonly layerNone = Layer.succeed(Host, {
+    offerFoot: unheard,
+    withdrawFoot: unheard,
     ask: unheard,
     tellPage: unheard,
     tellShell: unheard,

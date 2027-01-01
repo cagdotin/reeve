@@ -8,6 +8,8 @@ export type ThemeColor =
   | "popover-foreground"
   | "primary"
   | "primary-foreground"
+  | "selected"
+  | "selected-foreground"
   | "secondary"
   | "secondary-foreground"
   | "muted"
@@ -61,6 +63,20 @@ export interface ThemeConfig {
   readonly spacing?: string;
   readonly easing?: string;
   readonly shadows?: { readonly popup?: string; readonly control?: string };
+  readonly style?: {
+    readonly frame?: "card" | "flat";
+    readonly tabs?: "pill" | "flat";
+    readonly lists?: "boxes" | "rows";
+    readonly figures?: "tabular" | "plain";
+    readonly shell?: "full" | "quiet";
+  };
+  readonly weights?: { readonly label?: string; readonly title?: string; readonly strong?: string };
+  readonly sidebar?: { readonly width?: string; readonly inset?: string };
+  readonly bar?: { readonly height?: string; readonly end?: string };
+  readonly icons?: {
+    readonly viewBox: string;
+    readonly paths: Readonly<Record<string, string>>;
+  };
 }
 
 export type ThemeScheme = "light" | "dark";
@@ -86,6 +102,7 @@ export interface ReeveHost {
   readonly onGo: (delta: number) => void;
   readonly onView: (view: ReeveView) => void;
   readonly onAsk: (ask: { readonly text: string | null }) => void;
+  readonly onFoot?: (place: HTMLElement | null) => void;
 }
 
 export interface ReeveDone {

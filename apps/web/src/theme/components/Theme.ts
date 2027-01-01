@@ -7,8 +7,11 @@ import { DARK_QUERY } from "#shell/services/Viewport";
 import { Look } from "../services/Look.ts";
 import { pageColors, shownTheme, ThemeChoiceSchema } from "../theme.ts";
 
+export const ShellSchema = Schema.Literals(["full", "quiet"]);
+
 const LookSchema = Schema.Struct({
   revision: Schema.Finite,
+  shell: ShellSchema,
   pageColors: Schema.Struct({ light: Schema.String, dark: Schema.String }),
 });
 
@@ -20,7 +23,11 @@ export const ThemeMessage = UiSchema.TaggedEnum({
 
 export const Theme = Html.component({
   name: "Theme",
-  props: Schema.Struct({ initial: ThemeChoiceSchema, initialSystemDark: Schema.Boolean }),
+  props: Schema.Struct({
+    initial: ThemeChoiceSchema,
+    initialSystemDark: Schema.Boolean,
+    initialShell: ShellSchema,
+  }),
   model: Schema.Struct({
     choice: ThemeChoiceSchema,
     systemDark: Schema.Boolean,
@@ -34,6 +41,7 @@ export const Theme = Html.component({
         choice: model.choice,
         shown,
         revision: model.look.revision,
+        shell: model.look.shell,
         pageColor: model.look.pageColors[shown],
       };
     },
@@ -43,7 +51,7 @@ export const Theme = Html.component({
   init: ($) => ({
     choice: $.props.initial,
     systemDark: $.props.initialSystemDark,
-    look: { revision: 0, pageColors: pageColors(DEFAULT_THEME) },
+    look: { revision: 0, shell: $.props.initialShell, pageColors: pageColors(DEFAULT_THEME) },
   }),
   update: {
     ChoseTheme: ($, { choice }) =>
@@ -59,7 +67,13 @@ export const Theme = Html.component({
           const { painted } = yield* Look;
           return painted.pipe(
             Stream.map(({ revision, theme }) =>
-              ThemeMessage.ChangedLook({ look: { revision, pageColors: pageColors(theme) } }),
+              ThemeMessage.ChangedLook({
+                look: {
+                  revision,
+                  shell: theme.style?.shell ?? "full",
+                  pageColors: pageColors(theme),
+                },
+              }),
             ),
           );
         }),

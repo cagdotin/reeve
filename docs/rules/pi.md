@@ -120,3 +120,14 @@ Enforced by: `apps/pi/src/prompt.test.ts`, `apps/pi/src/route.test.ts`, `apps/pi
   reach reeve's server and files as any program can.
 
 Enforced by: `apps/pi/test/pi-steward.e2e.ts` ("the steward's place")
+
+## It looks like Pi
+
+- `apps/pi/src/theme.ts` holds every choice of look, in Pi's own tokens and the theme's named choices
+  ([look rules](look.md)). Judge a change beside Pi's Coding and Settings, in both schemes.
+- reeve shares the window's top row (`extendIntoTitleBar`), as Coding does. `useRowEnd` keeps reeve's bar and the
+  chat's clear of what Pi draws at the row's end. Pi then draws no Home mark, so reeve's foot holds it
+  (`way-home.tsx`), and on a phone the bar does.
+- Icons come from `pnpm pi:icons`; never edit `icons.gen.ts`.
+
+Enforced by: `apps/pi/test/pi-app.e2e.ts` ("opens from Home")

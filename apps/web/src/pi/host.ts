@@ -4,6 +4,10 @@ import type { Marks } from "#host/services/Host";
 import type { PageView, ShellView } from "#host/view";
 import type { ReeveHost, ReeveView } from "./reeve.d.ts";
 
+interface Foot {
+  place: HTMLElement | null;
+}
+
 interface Told {
   readonly page: PageView | null;
   readonly shell: ShellView | null;
@@ -31,13 +35,14 @@ export const waitingMarks = SubscriptionRef.make<Marks | null>(null);
 export const waitingForm = SubscriptionRef.make<string | null>(null);
 
 export const hostLayer = (
-  { onAsk, onView }: Pick<ReeveHost, "onAsk" | "onView">,
+  { onAsk, onFoot, onView }: Pick<ReeveHost, "onFoot" | "onAsk" | "onView">,
   waiting: SubscriptionRef.SubscriptionRef<Marks | null>,
   forms: SubscriptionRef.SubscriptionRef<string | null>,
 ) =>
   Layer.effect(
     Host,
     Effect.gen(function* listeningHost() {
+      const foot: Foot = { place: null };
       const told = yield* SubscriptionRef.make<Told>({ page: null, shell: null });
       yield* SubscriptionRef.changes(told).pipe(
         Stream.debounce(SETTLES),
@@ -52,6 +57,20 @@ export const hostLayer = (
         Effect.forkScoped,
       );
       return {
+        offerFoot: Effect.fn("Host.offerFoot")((place: HTMLElement) =>
+          Effect.sync(() => {
+            foot.place = place;
+            onFoot?.(place);
+          }),
+        ),
+        withdrawFoot: Effect.fn("Host.withdrawFoot")((place: HTMLElement) =>
+          Effect.sync(() => {
+            if (foot.place === place) {
+              foot.place = null;
+              onFoot?.(null);
+            }
+          }),
+        ),
         ask: Effect.fn("Host.ask")((text: string | null) =>
           Effect.sync(() => {
             onAsk({ text });

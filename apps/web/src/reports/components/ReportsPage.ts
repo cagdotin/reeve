@@ -43,6 +43,7 @@ const section = <M>(h: HtmlTypes.H<M>, label: string, reports: readonly ReportEn
       h.h2.class("text-md text-muted-foreground").children(label),
       h.ul
         .class("grid grid-cols-2 gap-2 max-lg:grid-cols-1")
+        .attr("data-slot", "card-list")
         .children(reports.map((report) => card(h, report))),
     );
 

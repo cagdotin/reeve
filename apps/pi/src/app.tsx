@@ -34,6 +34,7 @@ import { pageRoute, reeveRoute, SETTINGS_ROUTE } from "./route.ts";
 import type { ReeveRoute } from "./route.ts";
 import { useSidePanel } from "./side-panel.ts";
 import { TellsPi } from "./tells-pi.tsx";
+import { WayHome } from "./way-home.tsx";
 
 const INFO = ["info"] as const;
 
@@ -118,6 +119,7 @@ const OpenBudget = ({ budget, ledger, focus, route }: OpenBudgetProps) => {
   };
   return (
     <div className={styles.app} data-narrow={narrow ? "" : undefined}>
+      <WayHome narrow={narrow} />
       <TitleBarItem id="cagin.reeve.chat">
         <IconButton
           aria-label={t("chat")}

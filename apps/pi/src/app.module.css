@@ -34,6 +34,7 @@
 
 .settings {
   flex: 1;
+  margin-block-start: var(--title-row-block-size, 0px);
   overflow: auto;
   padding: var(--semantic-dimension-space-padding-x-large);
 }
@@ -49,6 +50,17 @@
 
 .detail {
   white-space: pre-wrap;
+}
+
+.unseen {
+  display: none;
+}
+
+.home {
+  display: grid;
+  place-items: center;
+  inline-size: var(--semantic-dimension-size-large);
+  block-size: var(--semantic-dimension-size-large);
 }
 
 .splitter {
@@ -92,7 +104,11 @@
   display: flex;
   align-items: center;
   gap: var(--semantic-dimension-space-gap-x-small);
-  padding: var(--semantic-dimension-space-padding-small);
+  box-sizing: border-box;
+  min-block-size: max(2.25rem, var(--title-row-block-size, 0px));
+  padding-inline: var(--semantic-dimension-space-padding-small)
+    calc(var(--semantic-dimension-space-padding-small) + var(--reeve-row-end, 0px));
+  background: var(--semantic-color-background-surface);
   border-block-end: var(--semantic-dimension-border-width-small) solid
     var(--semantic-color-border-secondary);
 }

@@ -84,6 +84,8 @@ takes over (the theme, the search key, the steward) is `HostFeatures`, read in t
   (a dialog, a sheet, a toast) covers the window with `fixed-window` or keeps clear of `--window-right` and
   `--window-bottom`; anything else may use `fixed inset-0`, which a host's box holds. Dialogs cover reeve,
   not the host, and the host stays usable beside them.
+- **A host may place something of its own in the sidebar's foot** (`onFoot` names the element): in Pi it is Pi's
+  mark, the way Home, since reeve fills the window's top row as Coding does.
 - **A host's page may refuse inline styles**, so set styles through the kit and `h`, never in markup. A
   diagram in the docs shows its source there, because Mermaid needs them.
 - **Shortcuts act only while the focus is in reeve**, and Cmd+K is the host's.

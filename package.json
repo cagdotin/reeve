@@ -29,6 +29,7 @@
     "check:desktop": "node scripts/check-desktop.ts",
     "prepare": "effect-tsgo patch && lefthook install",
     "reeve": "node packages/cli/src/main.ts",
+    "pi:icons": "node scripts/pi-icons.ts && oxfmt apps/pi/src/icons.gen.ts",
     "brand:generate": "node scripts/generate-brand.ts",
     "db:generate": "drizzle-kit generate --config packages/engine/drizzle.config.ts && node scripts/bundle-migrations.ts",
     "catalog:generate": "node scripts/routes.ts && node packages/cli/src/main.ts skills export && oxfmt packages/contract/src/routes.gen.ts .agents/skills/reeve/SKILL.md",

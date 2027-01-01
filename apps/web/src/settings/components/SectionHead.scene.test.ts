@@ -18,6 +18,7 @@ const head = (section: "general" | "books", title: string) =>
           choice: "system",
           shown: "light",
           revision: 0,
+          shell: "full",
           pageColor: "#ffffff",
         })
         .loaded("books", [{ id: "b2", name: "Kept", file: "/tmp/b2.sqlite" }])

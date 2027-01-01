@@ -3,6 +3,7 @@ import { reevePlugin } from "./plugin.ts";
 export const messages = reevePlugin.messages({
   en: {
     title: "reeve",
+    home: "Home",
     budget: "Budget",
     ledger: "Money",
     tickRead: "See the budget",

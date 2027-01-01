@@ -10,6 +10,7 @@ import { messages } from "./messages.ts";
 import { mountedOn } from "./mounted.ts";
 import { Note, Problem } from "./notes.tsx";
 import type { ReeveHost } from "./reeve-page.d.ts";
+import { useRowEnd } from "./row-end.ts";
 import { pageRoute } from "./route.ts";
 import type { ReeveRoute } from "./route.ts";
 
@@ -59,6 +60,7 @@ interface ReevePlaceProps {
 export const ReevePlace = ({ budget, ledger, route, onAsk }: ReevePlaceProps) => {
   const reeve = mountedOn(useHost());
   const place = useRef<HTMLDivElement>(null);
+  useRowEnd(place);
   const hold = useThing(LedgerKind, budget, ledger, SERVER);
   const href = route.value.kind === "page" ? route.value.href : null;
 

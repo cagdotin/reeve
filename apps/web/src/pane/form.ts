@@ -22,6 +22,7 @@ export const PaneSection = <M, C extends View.Children<M>, R = never>(
             .children(
               h.h3
                 .class("text-xs font-medium tracking-wide text-muted-foreground uppercase")
+                .attr("data-slot", "caps")
                 .children(options.title),
               options.action ?? null,
             ),

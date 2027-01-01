@@ -2,6 +2,8 @@ import { Schema } from "effect";
 import type { Html } from "effect/ui/html";
 import type { IconNode } from "lucide";
 import { cn } from "./cn.ts";
+import * as ownIcons from "./icons.ts";
+import * as reportIcons from "./report-icons.ts";
 
 export type IconData = IconNode;
 
@@ -17,11 +19,16 @@ const isDrawn = (tag: string): tag is DrawnTag => DRAWN.some((drawn) => drawn ==
 
 const tagOf = (tag: string): DrawnTag => (isDrawn(tag) ? tag : "path");
 
+const NAMES: ReadonlyMap<IconData, string> = new Map(
+  Object.entries({ ...ownIcons, ...reportIcons }).map(([name, icon]) => [icon, name]),
+);
+
 export const Icon = <M>(h: Html.H<M>, icon: IconData, className?: string) =>
   h.svg
     .class(cn("lucide", className))
     .attrs({
       "aria-hidden": "true",
+      "data-icon": NAMES.get(icon),
       width: "24",
       height: "24",
       viewBox: "0 0 24 24",

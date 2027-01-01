@@ -28,6 +28,7 @@ export default defineFacet((_host, self) => {
     component: ReeveAppView,
     route: reeveRoute,
     settingsPiece: SETTINGS_ROUTE,
+    extendIntoTitleBar: true,
   });
   homePart(self, { slot: "tile", part: reevePlugin.id("tile"), component: ReeveTile });
   workspacePage(self, Budget, { title: messages.message("budget"), icon: MonitoringIcon });

@@ -45,6 +45,9 @@ export const mountReeve: typeof Seam.mountReeve = (element, host) => {
     hostLayer(
       {
         onAsk: host.onAsk,
+        onFoot: (place) => {
+          host.onFoot?.(place);
+        },
         onView: (view) => {
           now.unsaved = view.unsaved;
           host.onView(view);

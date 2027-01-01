@@ -5,19 +5,23 @@ import { Button, Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import type { IconData } from "@reeve/ui/icon";
-import { ChevronLeft } from "@reeve/ui/icons";
+import { ChevronLeft, Search } from "@reeve/ui/icons";
 import { Kbd } from "@reeve/ui/kbd";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { Tooltip } from "@reeve/ui/tooltip";
 import { BookMenu } from "#books/components/BookMenu";
 import { HostFeatures } from "#host/components/HostFeatures";
 import { AskHost } from "#host/services/AskHost";
+import { searchHotkey } from "#keys/keys";
 import { returnToApp } from "#navigation";
 import { AppRoute } from "#routes";
+import { Theme } from "#theme/components/Theme";
 import { destinationOf, DESTINATIONS, STEWARD } from "../nav.ts";
 import { pathOf } from "../place.ts";
 import { SlotOutlet } from "../services/FrameSlots.ts";
 import { destinationHref } from "../trail.ts";
+import { FootBar } from "./FootBar.ts";
+import { Overlays, OverlaysMessage } from "./Overlays.ts";
 import { Trail } from "./Trail.ts";
 
 const PAGES = DESTINATIONS.filter(({ sidebar }) => sidebar !== true);
@@ -57,7 +61,14 @@ const rowBody = <M>(h: Html.H<M>, { collapsed, hotkey, icon, label }: RowOptions
       ).children(hotkey),
 ];
 
-const SidebarMessage = UiSchema.TaggedEnum({ ClickedBack: {}, ClickedSteward: {} });
+const SidebarMessage = UiSchema.TaggedEnum({
+  ClickedBack: {},
+  ClickedSteward: {},
+  ClickedSearch: {},
+  ClickedToggle: {},
+});
+
+export const SidebarEvents = UiSchema.TaggedEnum({ ToggledSidebar: {} });
 
 export const Sidebar = Html.component({
   name: "Sidebar",
@@ -68,32 +79,44 @@ export const Sidebar = Html.component({
   }),
   model: Schema.Null,
   message: SidebarMessage,
-  reads: { host: HostFeatures, trail: Trail },
+  events: SidebarEvents,
+  reads: { host: HostFeatures, theme: Theme, trail: Trail },
 }).make({
   init: () => null,
   update: {
     ClickedBack: ($) => $.run(returnToApp($.reads.trail)),
+    ClickedSearch: ($) =>
+      $.send(Overlays, OverlaysMessage.RequestedOverlay({ overlay: "launcher" })),
+    ClickedToggle: ($) => $.emit(SidebarEvents.ToggledSidebar()),
     ClickedSteward: ($) => $.run(AskHost.make({ text: null })),
   },
   view: (h) => {
     const { collapsed, layered, route } = h.props;
     const { steward } = h.reads.host;
+    const quiet = h.reads.theme.shell === "quiet";
+    const foot = quiet
+      ? FootBar(h, {
+          props: { place: collapsed ? "rail" : "sidebar", layered },
+          onEmit: { ToggledSidebar: () => SidebarMessage.ClickedToggle() },
+        })
+      : null;
     const here = destinationOf(pathOf(route));
     const active = PAGES.findIndex(({ id }) => id === here?.id);
     if (layered) {
       return h.aside
         .key("layer")
-        .class("flex w-64 shrink-0 flex-col overflow-hidden")
-        .attr("aria-label", "Sidebar")
+        .class("flex w-(--sidebar-width) shrink-0 flex-col overflow-hidden")
+        .attrs({ "aria-label": "Sidebar", "data-slot": "sidebar" })
         .children(
           h.div
-            .class("px-2 pt-0.5 pb-2")
+            .class("px-(--sidebar-inset) pt-0.5 pb-2")
             .children(
               Button(h, { variant: "ghost", class: "w-full justify-start" })
                 .on("click", SidebarMessage.ClickedBack())
                 .children(Icon(h, ChevronLeft), "Back to app"),
             ),
           SlotOutlet(h, "layer").class("flex min-h-0 flex-1 flex-col"),
+          foot,
         );
     }
 
@@ -102,26 +125,51 @@ export const Sidebar = Html.component({
       .class(
         cn(
           "flex shrink-0 flex-col overflow-hidden whitespace-nowrap transition-[width] duration-200 ease-fey",
-          collapsed ? "w-14" : "w-64",
+          collapsed ? "w-14" : "w-(--sidebar-width)",
         ),
       )
-      .attr("aria-label", "Sidebar")
+      .attrs({
+        "aria-label": "Sidebar",
+        "data-slot": "sidebar",
+        "data-collapsed": collapsed ? "" : undefined,
+      })
       .children(
-        h.div.class("px-2 pt-0.5 pb-2").children(BookMenu(h, { props: { collapsed } })),
+        h.div
+          .class("px-(--sidebar-inset) pt-0.5 pb-2")
+          .children(BookMenu(h, { props: { collapsed } })),
         h.nav
           .class("flex min-h-0 flex-1 flex-col")
           .attr("aria-label", "Pages")
           .children(
             ScrollArea(h, { class: "min-h-0 flex-1", fade: true }).children(
-              h.div.class("relative flex flex-col gap-0.5 px-2").children(
+              h.div.class("relative flex flex-col gap-0.5 px-(--sidebar-inset)").children(
+                quiet
+                  ? Tooltip(h, {
+                      key: "search",
+                      text: "Search",
+                      hotkey: searchHotkey(h.reads.host.searchKey),
+                      side: "right",
+                      sideOffset: 10,
+                      disabled: !collapsed,
+                      view: (trigger) =>
+                        trigger(
+                          Pressable(h, "bare", cn(ROW, QUIET))
+                            .attrs({
+                              "aria-label": "Search and commands",
+                              "data-slot": "sidebar-row",
+                            })
+                            .on("click", SidebarMessage.ClickedSearch()),
+                        ).children(rowBody(h, { icon: Search, label: "Search", collapsed })),
+                    })
+                  : null,
                 active === -1
                   ? null
                   : h.span
                       .key("pill")
                       .class(
-                        "absolute inset-x-2 top-0 h-8 rounded-lg bg-background transition-transform duration-260 ease-[cubic-bezier(0.34,1.2,0.64,1)] motion-reduce:transition-none dark:bg-accent",
+                        "absolute inset-x-(--sidebar-inset) top-0 h-8 rounded-lg bg-background transition-transform duration-260 ease-[cubic-bezier(0.34,1.2,0.64,1)] motion-reduce:transition-none dark:bg-accent",
                       )
-                      .attr("aria-hidden", "true")
+                      .attrs({ "aria-hidden": "true", "data-slot": "sidebar-pill" })
                       .style({ transform: `translateY(${active * ROW_STEP_REM}rem)` }),
                 PAGES.map((destination, index) =>
                   Tooltip(h, {
@@ -134,6 +182,7 @@ export const Sidebar = Html.component({
                     view: (trigger) =>
                       trigger(
                         h.a.class(cn(ROW, index === active ? "text-foreground" : QUIET)).attrs({
+                          "data-slot": "sidebar-row",
                           href: destinationHref(h.reads.trail, destination),
                           "aria-label": destination.label,
                           "aria-current": index === active ? "page" : undefined,
@@ -152,7 +201,7 @@ export const Sidebar = Html.component({
                     trigger(
                       steward
                         ? Pressable(h, "bare", cn(ROW, QUIET))
-                            .attr("aria-label", STEWARD.label)
+                            .attrs({ "aria-label": STEWARD.label, "data-slot": "sidebar-row" })
                             .on("click", SidebarMessage.ClickedSteward())
                         : Pressable(
                             h,
@@ -164,6 +213,7 @@ export const Sidebar = Html.component({
               ),
             ),
           ),
+        foot,
       );
   },
 });

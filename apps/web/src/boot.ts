@@ -11,6 +11,7 @@ export const BootSchema = Schema.Struct({
   sidebarFolded: Schema.Boolean,
   paneWidth: Schema.NullOr(Schema.String),
   launcherRecent: Schema.NullOr(Schema.String),
+  shell: Schema.Literals(["full", "quiet"]),
   host: HostFeaturesSchema,
 });
 

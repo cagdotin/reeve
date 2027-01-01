@@ -25,5 +25,8 @@ export const SectionTitle = <M>(
         ),
       object === undefined
         ? null
-        : h.span.class("absolute inset-y-0 right-0 w-52 max-md:w-24").children(object),
+        : h.span
+            .class("absolute inset-y-0 right-0 w-52 max-md:w-24")
+            .attr("data-slot", "section-object")
+            .children(object),
     );

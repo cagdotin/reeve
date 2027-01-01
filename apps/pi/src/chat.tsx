@@ -13,8 +13,10 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionFrame, StartComposer } from "@earendil-works/pi-roam/v1/web/coding";
 import { markOf, SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useRef } from "react";
 import styles from "./app.module.css";
 import { messages } from "./messages.ts";
+import { useRowEnd } from "./row-end.ts";
 
 const CHILDREN = ["children"] as const;
 
@@ -39,12 +41,14 @@ interface ChatProps {
 
 export const Chat = ({ budget, session, onChoose, onClose, onSettings }: ChatProps) => {
   const { t } = useMessages(messages);
+  const bar = useRef<HTMLDivElement>(null);
+  useRowEnd(bar);
   const hold = useWorkspace(budget, CHILDREN);
   const sessions = hold.kind === "ready" ? sessionsOf(hold.held.data.children.rows) : undefined;
   const shown = sessions?.find(({ workspace }) => workspace === session);
   return (
     <>
-      <div className={styles.chatBar}>
+      <div className={styles.chatBar} ref={bar}>
         <Menu.Root>
           <Menu.Trigger render={<Button hierarchy="tertiary" iconEnd={<ExpandMoreIcon />} />}>
             {t("chats")}

@@ -127,7 +127,7 @@ describe("reeve in Pi Roam", () => {
         row.dataset.kept = "";
       }
     });
-    await page.getByRole("link", { name: "Home" }).first().click();
+    await page.getByTitle("Home", { exact: true }).click();
     await tile.click();
     await expectVisible(page.locator("[data-kept]"));
     await page.close();

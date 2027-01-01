@@ -11,6 +11,21 @@ shadows, each a CSS value or a host's own `var(--…)`. The browser and the desk
 `DEFAULT_THEME`, which changes nothing. A host that gives a theme also chooses light or dark, so Settings
 hides that choice and nothing is written to the saved one.
 
+A theme also says how things are built (`style`), by a few named choices whose first value is the default:
+
+- `frame`: `card`, the rounded inset on the sidebar's color, or `flat`, edge to edge with hairlines between
+  the sidebar, the bar and the page.
+- `tabs`: `pill`, or `flat`, square tabs along the bar.
+- `lists`: `boxes`, or `rows`, where a grid of cards becomes rows with hairlines.
+- `figures`: `tabular`, or `plain` for a font whose tabular figures look like code.
+- `shell`: `full`, or `quiet` for a host with its own Back and Forward: no arrows and no foot bar; search, the
+  toggle, help, docs, settings and the connection stand in the sidebar.
+
+`frame`, `tabs`, `lists` and `figures` are attributes on the root, and the rules that read them stand together at the end
+of `styles.css`, over `data-slot` names; `shell` moves controls, so `Frame`, `TopBar`, `Lead` and `Sidebar` read it from
+`Theme`. A page reads none of them: for a new piece, give it a `data-slot` and a rule there. `icons` replaces the kit's drawings
+by name, as masks over `data-icon`; Pi's are Material Symbols, which `pnpm pi:icons` draws into `apps/pi/src/icons.gen.ts`.
+
 The rules below hold for the default. A host answers for the contrast of its own colors. A new token goes
 into `styles.css` and into `THEME_COLORS`.
 

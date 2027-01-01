@@ -50,6 +50,7 @@ const link = <M>(h: Html.H<M>, item: LayerItem) =>
       ),
     )
     .attrs({
+      "data-slot": "sidebar-row",
       href: item.to,
       title: item.title,
       "aria-current": item.active ? "page" : undefined,

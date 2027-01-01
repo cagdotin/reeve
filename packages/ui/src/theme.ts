@@ -8,6 +8,8 @@ export const THEME_COLORS = [
   "popover-foreground",
   "primary",
   "primary-foreground",
+  "selected",
+  "selected-foreground",
   "secondary",
   "secondary-foreground",
   "muted",
@@ -53,6 +55,20 @@ export type ThemeTextSize = (typeof THEME_TEXT_SIZES)[number];
 
 export type ThemeColors = Readonly<Partial<Record<ThemeColor, string>>>;
 
+const STYLES = {
+  frame: ["card", "flat"],
+  tabs: ["pill", "flat"],
+  lists: ["boxes", "rows"],
+  figures: ["tabular", "plain"],
+  shell: ["full", "quiet"],
+} as const;
+
+type StyleChoice = keyof typeof STYLES;
+
+export type ThemeStyle = {
+  readonly [Choice in StyleChoice]?: (typeof STYLES)[Choice][number];
+};
+
 interface TextSize {
   readonly size?: string;
   readonly line?: string;
@@ -71,6 +87,14 @@ export interface ThemeConfig {
   readonly spacing?: string;
   readonly easing?: string;
   readonly shadows?: { readonly popup?: string; readonly control?: string };
+  readonly style?: ThemeStyle;
+  readonly weights?: { readonly label?: string; readonly title?: string; readonly strong?: string };
+  readonly sidebar?: { readonly width?: string; readonly inset?: string };
+  readonly bar?: { readonly height?: string; readonly end?: string };
+  readonly icons?: {
+    readonly viewBox: string;
+    readonly paths: Readonly<Record<string, string>>;
+  };
 }
 
 export type ThemeScheme = "light" | "dark";
@@ -86,13 +110,30 @@ const shadow = (value: string | undefined) => (value === "none" ? INVISIBLE_SHAD
 const colorsOf = (colors: ThemeColors = {}): Declared =>
   THEME_COLORS.map((name) => [`--${name}`, colors[name]] as const);
 
-const measuresOf = ({ easing, fonts, radius, shadows, spacing, text }: ThemeConfig): Declared => [
+const measuresOf = ({
+  bar,
+  easing,
+  fonts,
+  radius,
+  shadows,
+  sidebar,
+  spacing,
+  text,
+  weights,
+}: ThemeConfig): Declared => [
   ["--face-sans", fonts?.sans],
   ["--face-heading", fonts?.heading ?? fonts?.sans],
   ["--face-mono", fonts?.mono],
   ["--radius", radius],
   ["--spacing", spacing],
   ["--easing", easing],
+  ["--font-weight-medium", weights?.label],
+  ["--font-weight-semibold", weights?.title],
+  ["--font-weight-bold", weights?.strong],
+  ["--sidebar-width", sidebar?.width],
+  ["--sidebar-inset", sidebar?.inset],
+  ["--bar-height", bar?.height],
+  ["--bar-end", bar?.end],
   ["--control-shadow", shadow(shadows?.control)],
   ["--popup-shadow", shadow(shadows?.popup)],
   ...THEME_TEXT_SIZES.flatMap((step) => [
@@ -100,6 +141,41 @@ const measuresOf = ({ easing, fonts, radius, shadows, spacing, text }: ThemeConf
     [`--size-${step}-line`, text?.[step]?.line] as const,
   ]),
 ];
+
+export const styleAttributes = ({ style = {} }: ThemeConfig) => ({
+  "data-frame": style.frame ?? STYLES.frame[0],
+  "data-tabs": style.tabs ?? STYLES.tabs[0],
+  "data-lists": style.lists ?? STYLES.lists[0],
+  "data-figures": style.figures ?? STYLES.figures[0],
+});
+
+const drawing = (viewBox: string, path: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}"><path d="${path}"/></svg>`)}")`;
+
+type Rules = readonly (readonly [string, Declared])[];
+
+const MASKED: Declared = [
+  ["background-color", "currentColor"],
+  ["mask-position", "center"],
+  ["mask-size", "contain"],
+  ["mask-repeat", "no-repeat"],
+];
+
+const HIDDEN: Declared = [["display", "none"]];
+
+const iconsOf = ({ icons }: ThemeConfig, root: string): Rules => {
+  if (icons === undefined) {
+    return [];
+  }
+  const drawn = Object.entries(icons.paths).map(
+    ([name, path]) => [`${root} [data-icon="${name}"]`, drawing(icons.viewBox, path)] as const,
+  );
+  return [
+    [drawn.map(([selector]) => selector).join(","), MASKED],
+    [drawn.map(([selector]) => `${selector} > *`).join(","), HIDDEN],
+    ...drawn.map(([selector, mask]) => [selector, [["mask-image", mask]]] as const),
+  ];
+};
 
 const paintOn = (style: CSSStyleDeclaration, declared: Declared) => {
   for (const [name, value] of declared) {
@@ -116,9 +192,8 @@ export const themeSheet = (theme: ThemeConfig, root: string): CSSStyleSheet => {
     [`${root}:not(.dark)`, colorsOf(theme.light)],
     [`${root}.dark`, colorsOf(theme.dark)],
   ] as const;
-  for (const [index, [selector, declared]] of rules.entries()) {
-    sheet.insertRule(`${selector} {}`, index);
-    const rule = sheet.cssRules[index];
+  for (const [selector, declared] of [...rules, ...iconsOf(theme, root)]) {
+    const rule = sheet.cssRules[sheet.insertRule(`${selector} {}`, sheet.cssRules.length)];
     if (rule instanceof CSSStyleRule) {
       paintOn(rule.style, declared);
     }

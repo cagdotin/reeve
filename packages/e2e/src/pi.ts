@@ -23,6 +23,7 @@ interface View {
 interface HostTheme {
   readonly dark: { readonly background: string };
   readonly fonts: { readonly sans: string };
+  readonly style: { readonly frame: "flat"; readonly shell: "quiet" };
 }
 
 interface HostPage {

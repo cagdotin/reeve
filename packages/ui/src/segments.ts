@@ -105,6 +105,7 @@ export const Segments = <M, R, S extends Segment>(
   return h.div
     .key(options.name)
     .class(cn("relative isolate inline-flex select-none rounded-lg bg-muted p-0.5", options.class))
+    .attr("data-slot", "segments")
     .onMount(TrackSegments({ active: options.active }))
     .children(
       shown
@@ -113,15 +114,17 @@ export const Segments = <M, R, S extends Segment>(
             .attr("aria-hidden", "true")
             .style({ filter: "url(#segments-goo)" })
             .children(
-              h.span.class(
-                cn(
-                  "absolute inset-y-px left-0 w-(--segment-trail-w,0) translate-none transform-[translateX(var(--segment-trail-x,0px))] rounded-md bg-primary duration-420 ease-[cubic-bezier(0.34,1.3,0.64,1)]",
-                  MOVES,
+              h.span
+                .attr("data-slot", "segments-trail")
+                .class(
+                  cn(
+                    "absolute inset-y-px left-0 w-(--segment-trail-w,0) translate-none transform-[translateX(var(--segment-trail-x,0px))] rounded-md bg-selected duration-420 ease-[cubic-bezier(0.34,1.3,0.64,1)]",
+                    MOVES,
+                  ),
                 ),
-              ),
               h.span.class(
                 cn(
-                  "absolute inset-y-0 left-0 w-(--segment-w,0) translate-none transform-[translateX(var(--segment-x,0px))] rounded-md bg-primary duration-260 ease-[cubic-bezier(0.34,1.2,0.64,1)]",
+                  "absolute inset-y-0 left-0 w-(--segment-w,0) translate-none transform-[translateX(var(--segment-x,0px))] rounded-md bg-selected duration-260 ease-[cubic-bezier(0.34,1.2,0.64,1)]",
                   MOVES,
                 ),
               ),
@@ -134,7 +137,7 @@ export const Segments = <M, R, S extends Segment>(
         ? h.span
             .class(
               cn(
-                "pointer-events-none absolute inset-0 flex p-0.5 text-primary-foreground opacity-0 duration-260 ease-[cubic-bezier(0.34,1.2,0.64,1)] in-data-placed:opacity-100 [clip-path:inset(2px_var(--segment-end,0px)_2px_var(--segment-x,0px)_round_calc(var(--radius)*0.8))]",
+                "pointer-events-none absolute inset-0 flex p-0.5 text-selected-foreground opacity-0 duration-260 ease-[cubic-bezier(0.34,1.2,0.64,1)] in-data-placed:opacity-100 [clip-path:inset(2px_var(--segment-end,0px)_2px_var(--segment-x,0px)_round_calc(var(--radius)*0.8))]",
                 MOVES,
               ),
             )
