@@ -1,6 +1,15 @@
 import { defineConfig } from "oxlint";
 import core from "ultracite/oxlint/core";
 
+const runsAsOxlintCommand = /[\\/]oxlint$/u.test(process.argv[1] ?? "");
+
+const servesAnEditor = process.argv.includes("--lsp");
+
+if (runsAsOxlintCommand && !servesAnEditor && (process.env.REEVE_SLOT ?? "") === "") {
+  const { holdSlotWhileOxlintRuns } = await import("./scripts/slot.ts");
+  await holdSlotWhileOxlintRuns();
+}
+
 const outsideTheBrowserBundle = {
   group: ["@reeve/engine", "@reeve/engine/*", "drizzle-orm", "drizzle-orm/*", "node:*"],
   message: "The browser bundle may not hold engine code: talk to the server through ReeveClient.",

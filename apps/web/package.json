@@ -11,7 +11,7 @@
     "build": "vite build",
     "build:pi": "vite build --config vite.pi.ts",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict --severity error,warning"
+    "typecheck": "node ../../scripts/heavy.ts sh -c 'tsc --noEmit -p tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict --severity error,warning'"
   },
   "dependencies": {
     "@reeve/contract": "workspace:*",

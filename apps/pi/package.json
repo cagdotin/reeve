@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc --noEmit -p tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict --severity error,warning"
+    "typecheck": "node ../../scripts/heavy.ts sh -c 'tsc --noEmit -p tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict --severity error,warning'"
   },
   "devDependencies": {
     "@earendil-works/chord": "1.12.0",
