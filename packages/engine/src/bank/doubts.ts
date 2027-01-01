@@ -17,6 +17,14 @@ const julianDay = (table: string) =>
   `julianday(substr(${table}.date, 1, 4) || '-' || substr(${table}.date, 5, 2) || '-' || substr(${table}.date, 7, 2))`;
 
 const PERHAPS_DOUBLE = `
+  WITH filed AS MATERIALIZED (
+    SELECT near.account_id, near.amount, near.transaction_id, other.payee_id, written.date
+    FROM imported_rows written
+    JOIN transactions other ON other.id = written.transaction_id
+    JOIN postings near ON near.transaction_id = other.id AND +near.account_id = written.account_id
+    JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
+    WHERE written.account_id = ? AND written.imported_id IS NULL AND written.date != seen.date
+  )
   SELECT count(*) AS count FROM seen_imports came
   JOIN postings own ON own.account_id = came.account_id AND own.imported_id = came.imported_id
   JOIN transactions line ON line.id = own.transaction_id
@@ -24,18 +32,50 @@ const PERHAPS_DOUBLE = `
     AND abs(line.created_at - came.first_seen_at) < 60000
     AND NOT EXISTS (
       SELECT 1 FROM imported_rows its
-      WHERE its.transaction_id = line.id AND its.account_id = own.account_id AND its.imported_id IS NULL
+      WHERE its.transaction_id = line.id AND +its.account_id = own.account_id AND its.imported_id IS NULL
     )
     AND EXISTS (
-      SELECT 1 FROM postings near
-      JOIN transactions other ON other.id = near.transaction_id
-      JOIN imported_rows filed ON filed.transaction_id = other.id AND filed.account_id = near.account_id
-      JOIN seen_imports seen ON seen.account_id = near.account_id AND seen.imported_id = near.imported_id
-      WHERE near.account_id = own.account_id AND near.amount = own.amount AND other.id != line.id
-        AND other.payee_id IS line.payee_id
-        AND filed.imported_id IS NULL AND filed.date != seen.date
+      SELECT 1 FROM filed
+      WHERE filed.account_id = own.account_id AND filed.amount = own.amount
+        AND filed.transaction_id != line.id AND filed.payee_id IS line.payee_id
         AND abs(${julianDay("filed")} - ${julianDay("line")}) <= 7
     )`;
+
+const BANK_IDS = "SELECT imported_id FROM seen_imports WHERE line IS NOT NULL";
+
+const Added = rowReader(Schema.Struct({ date: Schema.Finite, amount: Schema.Finite }));
+
+type AddedRow = ReturnType<typeof Added.one>;
+
+const BESIDE_A_FILES_ROW = `
+  WITH under_a_files_id AS MATERIALIZED (
+    SELECT near.account_id, near.amount, near.transaction_id, other.date
+    FROM postings near
+    JOIN transactions other ON other.id = near.transaction_id
+    WHERE near.imported_id IS NOT NULL AND near.imported_id NOT IN (${BANK_IDS})
+      AND NOT EXISTS (
+        SELECT 1 FROM imported_rows its
+        WHERE its.transaction_id = other.id AND +its.account_id = near.account_id
+          AND its.imported_id IN (${BANK_IDS})
+      )
+  )
+  SELECT line.date, came.amount
+  FROM seen_imports came
+  JOIN postings own ON own.account_id IN (SELECT id FROM accounts)
+    AND own.imported_id = came.imported_id AND own.amount = came.amount
+  JOIN transactions line ON line.id = own.transaction_id
+  WHERE came.account_id = ? AND came.first_seen_at >= ? AND came.line ->> '$.added'
+    AND (own.account_id = came.account_id OR NOT EXISTS (
+      SELECT 1 FROM seen_imports mine
+      WHERE mine.account_id = own.account_id AND mine.imported_id = own.imported_id
+    ))
+    AND EXISTS (
+      SELECT 1 FROM under_a_files_id near
+      WHERE near.account_id = own.account_id AND near.amount = own.amount
+        AND near.transaction_id != line.id
+        AND abs(${julianDay("near")} - ${julianDay("line")}) <= 7
+    )
+  ORDER BY line.date, line.rowid`;
 
 const Taken = rowReader(
   Schema.Struct({
@@ -91,26 +131,37 @@ const takenForEarlier = (rows: readonly TakenRow[], from: number) =>
 const perhapsDouble = (lines: number) =>
   `${lines} new line${lines === 1 ? "" : "s"} may already be here from a file that gives another day. Look for a double, and merge the two if it is one`;
 
+const money = (cents: number) => (cents / 100).toFixed(2);
+
+const listed = (names: readonly string[]) => {
+  const more = names.length - NAMED_AT_MOST;
+  const all = more > 0 ? [...names.slice(0, NAMED_AT_MOST), `${more} more`] : names;
+  return all.join("; ");
+};
+
+const perhapsFiled = (lines: readonly AddedRow[]) => {
+  const named = lines.map(({ amount, date }) => `${money(amount)} on ${intToDay(date)}`);
+  return `${lines.length} new line${lines.length === 1 ? "" : "s"} may already be here from a file: ${listed(named)}. Look for a double, and merge the two if it is one`;
+};
+
 const perhapsLost = (lines: readonly TakenRow[]) => {
-  const named = lines
-    .slice(0, NAMED_AT_MOST)
-    .map(
-      ({ amount, date, filedDate }) =>
-        `${(amount / 100).toFixed(2)} on ${intToDay(date)} for the one on ${intToDay(filedDate)}`,
-    );
-  const more = lines.length - named.length;
-  const all = more === 0 ? named : [...named, `${more} more`];
-  return `${lines.length} line${lines.length === 1 ? " was" : "s were"} taken for a transaction imported from before the first day, with another payee and day: ${all.join("; ")}. If they are two purchases, add the missing one by hand`;
+  const named = lines.map(
+    ({ amount, date, filedDate }) =>
+      `${money(amount)} on ${intToDay(date)} for the one on ${intToDay(filedDate)}`,
+  );
+  return `${lines.length} line${lines.length === 1 ? " was" : "s were"} taken for a transaction imported from before the first day, with another payee and day: ${listed(named)}. If they are two purchases, add the missing one by hand`;
 };
 
 export const doubtsOf = (book: Book, account: string, from: number): readonly string[] => {
   const since = nowMillis() - DOUBT_DAYS * DAY_MS;
-  const { count } = Count.one(book.client.prepare(PERHAPS_DOUBLE), account, since);
+  const { count } = Count.one(book.client.prepare(PERHAPS_DOUBLE), account, account, since);
   const taken = takenForEarlier(
     Taken.all(book.client.prepare(TAKEN_FOR_EARLIER), account, since),
     from,
   );
+  const filed = Added.all(book.client.prepare(BESIDE_A_FILES_ROW), account, since);
   return [
+    ...(filed.length === 0 ? [] : [perhapsFiled(filed)]),
     ...(count === 0 ? [] : [perhapsDouble(count)]),
     ...(taken.length === 0 ? [] : [perhapsLost(taken)]),
   ];

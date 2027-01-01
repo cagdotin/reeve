@@ -233,7 +233,7 @@ const keepLines = (book: Book, account: string, rows: readonly BankRow[], result
     const row = defined(rows[outcome.index]);
     book.db
       .update(t.seenImports)
-      .set({ line: row.kept })
+      .set({ line: outcome.status === "new" ? { ...row.kept, added: true } : row.kept })
       .where(
         and(
           eq(t.seenImports.accountId, account),

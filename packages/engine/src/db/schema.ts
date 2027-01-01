@@ -127,13 +127,14 @@ export const postings = sqliteTable(
 );
 
 export interface KeptLine {
+  readonly added?: boolean;
   readonly source: "bank";
   readonly bank: { readonly name: string; readonly country: string };
   readonly currency: string | null;
   readonly line: Schema.JsonObject;
 }
 
-export type LeftOutLine = Omit<KeptLine, "line"> & { readonly line: Schema.Json };
+export type LeftOutLine = Omit<KeptLine, "line" | "added"> & { readonly line: Schema.Json };
 
 export const seenImports = sqliteTable(
   "seen_imports",
