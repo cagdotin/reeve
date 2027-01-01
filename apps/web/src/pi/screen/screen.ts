@@ -70,6 +70,15 @@ export const screenOf = (root: Element, host: ScreenHost) => {
   const refs = new Refs();
   const left = new WeakMap<Element, string>();
 
+  const remember = ({ target }: Event) => {
+    const field = target instanceof Element ? target.closest(FIELDS) : null;
+    if (field !== null && !left.has(field) && !isSecret(field)) {
+      left.set(field, valueOf(field));
+    }
+  };
+  root.addEventListener("focusin", remember, { capture: true });
+  root.addEventListener("pointerdown", remember, { capture: true });
+
   const fieldsNow = (): readonly (FieldNow & { readonly element: Element })[] =>
     [...root.querySelectorAll(FIELDS)].flatMap((element) =>
       isDrawn(element)
@@ -183,11 +192,11 @@ export const screenOf = (root: Element, host: ScreenHost) => {
         left.set(element, valueOf(element));
       }
     }
-    const now = fieldsNow().filter(({ draft }) => draft);
     return {
       done: true,
-      why: `Filled in, not saved: the person checks it and saves. The form now: ${now
-        .map(({ label, value }) => `${label} = ${JSON.stringify(value)}`)
+      why: `Filled in, not saved: the person checks it and saves. Use look to read the form. Filled in: ${drafts
+        .filter(({ element }) => filled.has(element))
+        .map(({ label }) => label)
         .join(", ")}`,
     };
   });

@@ -48,7 +48,7 @@ const refusalOf = (field: FieldNow, value: string, unsaved: boolean) => {
       ? `${name} is a list to pick from, which cannot be filled in.`
       : `${name} takes yes or no.`;
   }
-  return unsaved && field.value !== "" && field.value !== field.untouched
+  return unsaved && field.value !== (field.untouched ?? "")
     ? `${name} holds an edit of the person that is not saved. It was left as it is.`
     : null;
 };

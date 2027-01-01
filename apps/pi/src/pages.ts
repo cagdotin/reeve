@@ -76,6 +76,16 @@ const WHY: Readonly<Record<AskAnswer["outcome"], string>> = {
   failed: "Their page did not take it. Say in words where to find it instead.",
 };
 
+const mayBeElsewhere = (person: PersonId | null, does: Ask["does"]) =>
+  person !== null && (does.kind === "open" || does.kind === "point");
+
+const NOT_BESIDE = {
+  outcome: "failed",
+  why: "Nobody has reeve open beside this chat. A page elsewhere is not read or filled in.",
+  seen: null,
+  open: null,
+} as const;
+
 const NO_PAGE = {
   outcome: "failed",
   why: "Nobody has reeve open now. Say where to find it instead.",
@@ -144,9 +154,10 @@ export const servePages = (host: FacetHost<PiRoamPrincipal>) => {
       show: async ({ ledger, session, person, does }, ctx) => {
         const told = await toldTo(ledger, session, ctx);
         const pages = told.filter((open) => person === null || open.person === person);
-        const target = pages.findLast(({ shown }) => shown.session === session) ?? pages.at(-1);
+        const beside = pages.findLast(({ shown }) => shown.session === session);
+        const target = beside ?? (mayBeElsewhere(person, does) ? pages.at(-1) : undefined);
         if (target === undefined) {
-          return NO_PAGE;
+          return pages.length === 0 ? NO_PAGE : NOT_BESIDE;
         }
         const ask = uuidv7();
         const { promise, resolve } = Promise.withResolvers<Omit<AskAnswer, "ask">>();

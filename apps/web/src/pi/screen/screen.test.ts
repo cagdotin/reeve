@@ -31,6 +31,8 @@ describe("filling in a form", () => {
 
   it("leaves a person's unsaved edit, and may change its own value", () => {
     assert.include(whyOf({ value: "Bil" }, true), "not saved");
+    assert.include(whyOf({ value: "", untouched: "Food" }, true), "not saved");
+    assert.deepStrictEqual(whyOf({ value: "" }, true), [{ ref: "r1", value: "Spar" }]);
     assert.deepStrictEqual(whyOf({ value: "Billa", untouched: "Billa" }, true), [
       { ref: "r1", value: "Spar" },
     ]);

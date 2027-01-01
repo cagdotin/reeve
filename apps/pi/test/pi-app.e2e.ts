@@ -264,10 +264,11 @@ describe("reeve in Pi Roam", () => {
     expect(await noted()).toMatch(/row: Net worth · 2,4\d\d\.\d\d.*chart/su);
     const payee = page.getByRole("combobox", { name: "Payee" });
     await expect.poll(async () => await payee.inputValue(), poll).toBe("Florist");
-    await expect.poll(noted, poll).toContain("Roses");
+    await expect.poll(noted, poll).toContain("may save by itself");
+    expect(await noted()).not.toMatch(/Florist|Roses/u);
+    expect(await page.getByRole("textbox", { name: "Notes" }).last().inputValue()).toBe("Roses");
     await expectVisible(page.getByText("Done."));
     expect(await page.getByRole("textbox", { name: "Payment" }).inputValue()).toBe("12.50");
-    expect(await noted()).toContain("may save by itself");
     const saved = await run("list_transactions", { query: "Florist" });
     expect(saved.rows.filter((row) => row.payee === "Florist")).toStrictEqual([]);
     await page.close();

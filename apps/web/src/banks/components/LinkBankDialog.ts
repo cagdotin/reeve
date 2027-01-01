@@ -144,12 +144,14 @@ const approve = LinkBankDialogDefinition.fragment((h, { address, bank, url }: Ap
       ButtonLink(h, url, { variant: "outline" })
         .attrs({ target: "_blank", rel: "noreferrer" })
         .children(`Open ${bank}`),
-      TextField(h, "Address you landed on", {
-        required: true,
-        placeholder: "https://localhost/reeve?code=…",
-        value: address,
-        onUpdate: (next) => LinkBankDialogMessage.UpdatedAddress({ address: next }),
-      }),
+      h.div.attr("data-secret", "").children(
+        TextField(h, "Address you landed on", {
+          required: true,
+          placeholder: "https://localhost/reeve?code=…",
+          value: address,
+          onUpdate: (next) => LinkBankDialogMessage.UpdatedAddress({ address: next }),
+        }),
+      ),
     ],
     footer: [
       Button(h, {
