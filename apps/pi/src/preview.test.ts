@@ -120,6 +120,9 @@ describe("what a person reads before they approve", () => {
     const applied = await words("apply_rules", { book: "home", rule: "r1" });
     expect(applied).toContain("DELETE the transaction");
     expect(applied).toContain("On 1 transaction:\n1. 2026-12-01 · Billa · Giro -5.00");
+    expect(applied).toContain(
+      "Those without a category then get the one this book's rules give them",
+    );
     const narrowed = await words("apply_rules", {
       book: "home",
       actions: [{ op: "append-notes", value: " x" }],

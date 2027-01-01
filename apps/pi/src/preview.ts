@@ -181,7 +181,11 @@ const reachOfRules = async (
         )
       : [];
   const ruleLines =
-    everyRule.length === 0 ? [] : ["It runs every rule of this book:", ...numbered(everyRule)];
+    everyRule.length === 0
+      ? [
+          "Those without a category then get the one this book's rules give them. A transaction that becomes a transfer takes in its copy in the other account.",
+        ]
+      : ["It runs every rule of this book:", ...numbered(everyRule)];
   if (ids !== undefined) {
     return { lines: ruleLines, about: [...rules] };
   }
