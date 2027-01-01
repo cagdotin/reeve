@@ -1,6 +1,6 @@
 ---
 name: reeve
-description: Read and manage the user's personal budget in reeve (accounts, transactions, categories, the monthly budget, rules, schedules, bank-file imports, reports). Use when asked about money, spending, balances, budgeting, bills, subscriptions or transactions.
+description: Read and manage the user's personal budget in reeve (accounts, transactions, categories, the monthly budget, rules, schedules, bank-file imports, reports, itemized receipts and item prices). Use when asked about money, spending, balances, budgeting, bills, subscriptions, transactions, receipts or what things cost.
 ---
 
 # reeve
@@ -32,6 +32,23 @@ in SQLite books under the reeve home; change it only through the `reeve` MCP too
   conditions name, so reeve no longer rewrites it.
 - `transaction_rules` explains one transaction: the rules that made it what it is, replayed from
   how it arrived, and the rules that match it now.
+- Receipts are itemized purchases that agents add (reeve reads no image and calls no model):
+  `create_receipt` with its lines and an `externalId` (retrying returns the same receipt) → check
+  its `status`, and its `duplicates`: when they name the same purchase, delete the new one and go on with
+  the one that was there, and when they are two purchases, link each yourself; otherwise a transaction
+  that surely pays it is linked by itself, now or when it arrives
+  (from the bank, a file or by hand), otherwise pick one of the `suggestions` with
+  `link_receipt_payment` → assign products (`list_unassigned_lines`, `suggest_products`,
+  `assign_line_product` with `remember`) → `apply_receipt_to_transaction` splits the bank
+  transaction by budget category. Attach the
+  photo with `attach_receipt_photo`. Put a receipt right with one `update_receipt`: it takes the header, and
+  lines and adjustments as changes, by id. On the command line, `--lines`, `--adjustments` and `--payments`
+  each name a JSON file with that list.
+  `get_product` says what a thing cost over time and where it is cheapest.
+  With the book setting `autoApplyReceipts` on (`update_book`; off by default), a receipt
+  applies itself as soon as it is balanced, categorized and paid by one transaction that pays only it
+  (`autoApplied` says so). One that was already ready and not applied, such as one whose
+  transaction was split by hand, is left for `apply_receipt_to_transaction`.
 
 ## How to act
 
@@ -202,6 +219,39 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `apply_group_templates`, `reeve templates group`: Apply the templates of a category group's categories to a month, replacing what they have budgeted.
 - `cleanup_templates`, `reeve templates cleanup`: End-of-month cleanup of an envelope budget from #cleanup lines in category notes: `#cleanup source` gives a category's leftover back to To Budget, overspent categories are covered, and `#cleanup sink [weight]` categories share what To Budget then holds; `#cleanup <group> source`, `#cleanup <group> sink [weight]` and `#cleanup <group>` (cover overspending) do the same within a named group first.
 - `check_templates`, `reeve templates check`: Check every category's template lines: report each line that does not parse and each schedule a template names that does not exist.
+- `create_receipt`, `reeve receipts add`: Add an itemized receipt in one call: header (store, date, total paid), lines, adjustments (tax, discounts, tips…) and optional payments (transaction ids).
+- `get_receipt`, `reeve receipts show <id>`: Read a receipt with its lines (each with its effective item and budget category), adjustments, payments, photos, computed status and warnings.
+- `list_receipts`, `reeve receipts list`: List receipts, newest first unless sort says otherwise, with their computed status.
+- `receipt_activity`, `reeve receipts activity`: What receipts say for a range and the period before it: counts and spending (what was paid, tax and tips included, refunds taken off; average over purchases only), twelve months of them, the pipeline (each receipt at the first step it has not done), top stores and item categories, how much of the spending the ledger records has receipts behind it, and open checks across the whole book.
+- `update_receipt`, `reeve receipts update <id>`: Change a receipt in one write and one undo step: its header (payee, printed store, date, time, total, notes, externalId), its lines and its adjustments.
+- `delete_receipt`, `reeve receipts delete <id>`: Delete a receipt with its lines, adjustments, payment links and photos (its folder).
+- `suggest_receipt_matches`, `reeve receipts matches <id>`: Transactions that may pay a receipt, best first: on asset or liability accounts, dated 3 days before to 10 days after it, for what the receipt still needs paid (exactly, or up to 30% more: a tip), not fully claimed by other receipts, scored by amount, date distance and payee similarity, with reasons.
+- `link_receipt_payment`, `reeve receipts link`: Record that a transaction pays a receipt, or change how much.
+- `unlink_receipt_payment`, `reeve receipts unlink`: Remove a transaction from a receipt's payments; the transaction is not changed.
+- `auto_match_receipts`, `reeve receipts auto-match`: Link every receipt without payments to its transaction when exactly one candidate is sure (same amount, within 3 days, same or similar payee) and no other receipt wants it.
+- `transactions_with_receipts`, no command: Which transactions have receipts, for a register to mark: each transaction id with its receipt ids and whether its split is applied.
+- `receipt_split_preview`, `reeve receipts preview <id>`: The split apply_receipt_to_transaction would write on a linked transaction, without writing: one line per budget category, each its line totals plus a proportional share of adjustments, scaled so they add up to the bank's amount.
+- `apply_receipt_to_transaction`, `reeve receipts apply <id>`: Rewrite the category side of the receipt's transactions as one split line per budget category (see receipt_split_preview).
+- `attach_receipt_photo`, `reeve receipts attach [<path>]`: Attach a photo (or PDF) of a receipt: a file on this computer by path, or base64 content, best with a fileName.
+- `get_receipt_photo`, no command: A receipt photo's file path, and with content its bytes as base64 (files up to 5 MB).
+- `delete_receipt_photo`, `reeve receipts delete-photo <id>`: Remove a photo from a receipt and its file from the receipts folder.
+- `list_item_categories`, `reeve items categories`: The item categories (what things are: Dairy, Produce…) in tree order, each with its default budget category and the one it gets from its ancestors.
+- `create_item_category`, `reeve items add-category <name>`: Create an item category, under parentId or at the top, before a sibling or last, with an optional default budget category.
+- `update_item_category`, `reeve items update-category <id>`: Rename, hide or change the default budget category of an item category.
+- `move_item_category`, no command: Move an item category with its subtree under parentId (null: the top), before a sibling or last.
+- `delete_item_category`, `reeve items delete-category <id>`: Delete an item category.
+- `list_products`, `reeve products list`: List products by name with their last price and purchase count.
+- `get_product`, `reeve products show <id>`: Everything about one product: its aliases, the products under it, what it cost and how often it was bought over all time and by month, where it is cheapest, and its latest purchases with their price per one of its unit (pricePerBase: grams and litres converted, pieces times the product's size).
+- `create_product`, `reeve products add <name>`: Create a product: a thing bought, apart from how receipts print it.
+- `update_product`, `reeve products update <id>`: Change a product and its aliases, in one write.
+- `update_products`, `reeve products update-many`: Change several products at once: each field given is set on every one.
+- `delete_products`, `reeve products delete`: Delete products.
+- `merge_products`, `reeve products merge`: Merge products into target: their lines, aliases and child products move to it, and they are deleted.
+- `assign_line_product`, `reeve receipts assign <line>`: Set (or clear) a receipt line's product.
+- `suggest_products`, `reeve products suggest <text>`: Products that receipt text may name, best first: an exact alias (store, then any store, or the code), then names and alias texts sharing words with it.
+- `list_unassigned_lines`, `reeve products unassigned`: Receipt lines without a product, newest first, each with its receipt's day and store and product suggestions: the list an agent works through with assign_line_product.
+- `item_spending`, `reeve items spending`: Money spent on items in a range, grouped by item category, product or store.
+- `product_activity`, `reeve products activity`: What is bought and what it costs: every product's spending, purchases, recent prices per its unit and how its latest price moved in a range, against the same days before.
 
 ```sh
 reeve books create "Household"                                                                                                                          # A new envelope budget
@@ -222,6 +272,7 @@ reeve reports formula '=BALANCE_OF("Checking")'                                 
 reeve reports run --widget <id>                                                                                                                         # What a widget on Home shows
 reeve targets set --category <id> --content '{"targets":[{"type":"by","priority":0,"amount":90000,"month":"2027-02","repeat":null,"spendFrom":null}]}'  # Save 900.00 by February 2027
 reeve templates apply --month 2026-11                                                                                                                   # November
+reeve receipts add --payee Hofer --date 2026-10-10 --total 449 --lines lines.json                                                                       # Add a receipt with its lines from a JSON file
 ```
 
 Every change can be reversed with `undo`.

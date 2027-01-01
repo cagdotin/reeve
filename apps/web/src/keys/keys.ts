@@ -1,4 +1,3 @@
-import { FEATURES } from "@reeve/contract/features";
 import { DESTINATIONS } from "#shell/nav";
 
 interface Press {
@@ -90,7 +89,7 @@ export const keyGroups = (hostHasSearchKey: boolean): readonly KeyGroup[] => [
   { label: "Go to", rows: PLACE_KEYS },
   { label: "Budget", rows: rowsOf("previousMonth", "nextMonth", "thisMonth") },
   {
-    label: FEATURES.purchases ? "Transactions and receipts" : "Transactions",
+    label: "Transactions and receipts",
     rows: rowsOf("addTransaction", "clearSelection"),
   },
 ];

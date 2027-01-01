@@ -98,8 +98,7 @@ SQLite file, as in Actual.
 - The copies of a book share one folder of receipt photos, `<home>/backups/<id>/receipts/<receipt>/<file>`
   (`engine/src/backup-photos.ts`). A photo's file never changes under its name, so it is copied once, by
   name and not by content, through a `.partial` file, flushed and renamed. Each backup copies the photos
-  its copy's rows name and the folder lacks, also when the copy equals the latest and while Purchases is
-  off. A row's file may still lie in the trash, and is copied from there. A photo in the trash that no
+  its copy's rows name and the folder lacks, also when the copy equals the latest. A row's file may still lie in the trash, and is copied from there. A photo in the trash that no
   row names is not copied: a restored book has no undo steps to bring it back.
 - A photo leaves that folder when no `*.sqlite` file beside it names it, whoever named that file, under the
   caution of the rotation: after the new copy passed its check, never while the book is damaged, and not
@@ -195,8 +194,7 @@ but the bookkeeping"), `packages/engine/test/undo-by-caller.test.ts`, `packages/
 Written by hand, HTTP, MCP and the CLI would drift. Each operation is declared once, as data, in a
 `contract/src/catalog/<domain>.ts` file; `contract/src/catalog.ts` merges them into `catalog`.
 
-- `catalog` keeps every definition, frozen ones included. Public surfaces and generators read
-  `availableCatalog()`, which leaves out what `FEATURES` in `@reeve/contract/features` turns off.
+- Public surfaces and generators read `catalog` itself. No flag leaves an operation out.
 - An entry (`Operation` in `contract/src/operation.ts`) has a `description`, `readonly`, a flat
   `input` struct, its `success`, its `error` union, `http: { method, path }` and an optional `cli`.
   Each `:name` in the path is the input field `name`; the other fields are a `GET`'s query or the

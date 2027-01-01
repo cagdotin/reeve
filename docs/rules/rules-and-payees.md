@@ -26,8 +26,7 @@ actions run.
   (rewriting one resets the other leg's marks, and the off-budget side refuses a category), and
   transactions an applied receipt split. The rules module reaches receipts only through
   `receipts/compatibility.ts`: `operations.ts` passes `receiptAppliedTransactions` to `create_rule`,
-  `update_rule` and `preview_rule` (legacy data under the
-  [purchases freeze](../specs/purchases-freeze.md)), and `apply_rules` settles the receipts of the
+  `update_rule` and `preview_rule`, and `apply_rules` settles the receipts of the
   transactions it changed ([purchases rules](purchases.md)). Non-transfer transactions on
   off-budget accounts are recategorized.
 - Saving and recategorizing is one SQLite transaction, one undo step, one feed change, in the

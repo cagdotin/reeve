@@ -1,5 +1,4 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
-import { FEATURES } from "@reeve/contract/features";
 import { today } from "@reeve/contract/rules";
 import type { Page, Route } from "playwright-core";
 import {
@@ -64,38 +63,35 @@ const alert = (page: Page) => page.getByRole("alert");
 
 const newRule = (page: Page) => page.getByRole("button", { name: "New rule" });
 
-test.skipIf(!FEATURES.purchases)(
-  "a receipt's and a product's menus show disabled until they load",
-  async ({ app }) => {
-    const { page, run } = app;
-    const { receipt } = await run("create_receipt", {
-      date: today(),
-      payee: "Corner Grocer",
-      total: 1500,
-      lines: [{ text: "Bread", lineTotal: 1500 }],
-    });
-    const product = await run("create_product", { name: "Bread" });
-    await inOrder(
-      [
-        [`/receipts/${receipt.id}`, `receipts/${receipt.id}`, "Receipt actions"],
-        [`/products/${product.id}`, `products/${product.id}`, "Product actions"],
-      ] as const,
-      async ([address, api, menu]) => {
-        const { promise: held, resolve: release } = Promise.withResolvers<null>();
-        await page.route(`**/api/books/*/${api}`, async (route) => {
-          await held;
-          await route.continue();
-        });
-        await page.goto(`${app.url}${address}`);
-        const button = page.getByRole("button", { name: menu });
-        await expectVisible(button);
-        await expectEventually(() => button.isDisabled(), true);
-        release(null);
-        await expectEventually(() => button.isEnabled(), true);
-      },
-    );
-  },
-);
+test("a receipt's and a product's menus show disabled until they load", async ({ app }) => {
+  const { page, run } = app;
+  const { receipt } = await run("create_receipt", {
+    date: today(),
+    payee: "Corner Grocer",
+    total: 1500,
+    lines: [{ text: "Bread", lineTotal: 1500 }],
+  });
+  const product = await run("create_product", { name: "Bread" });
+  await inOrder(
+    [
+      [`/receipts/${receipt.id}`, `receipts/${receipt.id}`, "Receipt actions"],
+      [`/products/${product.id}`, `products/${product.id}`, "Product actions"],
+    ] as const,
+    async ([address, api, menu]) => {
+      const { promise: held, resolve: release } = Promise.withResolvers<null>();
+      await page.route(`**/api/books/*/${api}`, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(`${app.url}${address}`);
+      const button = page.getByRole("button", { name: menu });
+      await expectVisible(button);
+      await expectEventually(() => button.isDisabled(), true);
+      release(null);
+      await expectEventually(() => button.isEnabled(), true);
+    },
+  );
+});
 
 test("a failed refresh shows the alert over the rows it kept, and leaves when one succeeds", async ({
   app,

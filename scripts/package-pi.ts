@@ -1,7 +1,8 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Config, Console, Effect, FileSystem, Option, Path, Schema } from "effect";
 import { Hex } from "effect/encoding";
-import { availableCatalog, inOneBook, jsonCodecOf } from "../packages/contract/src/catalog.ts";
+import { catalog, inOneBook, jsonCodecOf } from "../packages/contract/src/catalog.ts";
+import type { Operation } from "../packages/contract/src/catalog.ts";
 import { CONTRACT } from "../packages/engine/src/build.ts";
 import { runCommand } from "./run-command.ts";
 
@@ -37,16 +38,18 @@ const pnpm = Effect.fn("PackagePi.pnpm")(function* pnpm(...args: string[]) {
     : new PackagePiFailed({ step: `pnpm ${args.join(" ")}`, output: `${stdout}${stderr}` });
 });
 
-const operations = Object.entries(availableCatalog()).map(([name, operation]) => ({
-  name,
-  description: operation.description,
-  method: operation.http.method,
-  path: operation.http.path,
-  readonly: operation.readonly,
-  destructive: operation.destructive === true,
-  inBook: inOneBook(operation),
-  input: Schema.toJsonSchemaDocument(jsonCodecOf(operation.input)),
-}));
+const operations = Object.entries(catalog).map(
+  ([name, operation]: readonly [string, Operation]) => ({
+    name,
+    description: operation.description,
+    method: operation.http.method,
+    path: operation.http.path,
+    readonly: operation.readonly,
+    destructive: operation.destructive === true,
+    inBook: inOneBook(operation),
+    input: Schema.toJsonSchemaDocument(jsonCodecOf(operation.input)),
+  }),
+);
 
 const packagePi = Effect.gen(function* packagePi() {
   const fs = yield* FileSystem.FileSystem;

@@ -22,7 +22,7 @@ file by name, such as `@reeve/ui/charts/cartesian`.
 | Sankey                                               | `SankeyChart`                                                                            |
 | Calendar                                             | `CalendarMonth`                                                                          |
 | Schedules' charges                                   | `TrendLine`                                                                              |
-| Item spending, products, receipts (hidden Purchases) | `RowsChart`, `Sparkline`, `RankedBars`, `BarTrack`, `MonthBars`, `FlowStrip`, `SplitBar` |
+| Item spending, products, receipts                    | `RowsChart`, `Sparkline`, `RankedBars`, `BarTrack`, `MonthBars`, `FlowStrip`, `SplitBar` |
 
 Tables, headline figures and Monte Carlo's list of runs are HTML, not charts. Build them in the page.
 

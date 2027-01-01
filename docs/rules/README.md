@@ -35,4 +35,3 @@ A rule that a machine can check lives in the check, not here. Its error message 
 | Learn which process and package does what                                                                               | [docs/architecture.md](../architecture.md)                                     |
 | Add a test, or a property of the ledger                                                                                 | [docs/testing.md](../testing.md)                                               |
 | Work deep in bank sync or payee derivation                                                                              | [docs/bank-sync.md](../bank-sync.md), [docs/bank-payees.md](../bank-payees.md) |
-| Bring Purchases back or change its freeze                                                                               | [docs/specs/purchases-freeze.md](../specs/purchases-freeze.md)                 |

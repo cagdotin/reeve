@@ -1,13 +1,14 @@
-import "./purchases-on.ts";
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
+import { beforeSettling } from "./before-settling.ts";
 import { scratch, present } from "./helpers.ts";
 import type { BookInput, Scratch } from "./helpers.ts";
-import { withPurchasesOff } from "./purchases.ts";
 
 let s: Scratch;
 
 let book: string;
+
+let file: string;
 
 let checking: string;
 
@@ -20,7 +21,7 @@ let bills: string;
 beforeEach(() =>
   Effect.gen(function* setUp() {
     s = yield* scratch;
-    book = (yield* s.call("create_book", { name: "Test" })).id;
+    ({ id: book, file } = yield* s.call("create_book", { name: "Test" }));
     checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     const groups = yield* s.call("list_categories", { book });
     const named = (name: string) =>
@@ -113,7 +114,7 @@ describe("with autoApplyReceipts on, a receipt applies itself when a write makes
   it.effect("on auto_match_receipts", () =>
     Effect.gen(function* onAutoMatchReceipts() {
       const { receipt: r } = yield* receipt(1000);
-      const tx = yield* withPurchasesOff(spend(1000, "2026-10-11"));
+      const tx = yield* beforeSettling(file, spend(1000, "2026-10-11"));
       const result = yield* s.call("auto_match_receipts", { book });
       expect(result.linked).toEqual([{ receiptId: r.id, transactionId: tx.id, amount: 1000 }]);
       expect((yield* get(r.id)).status.applied).toBe(true);
@@ -439,7 +440,7 @@ describe("with autoApplyReceipts on, a split made by hand stays", () => {
   it.effect("when its receipt is matched or linked, until a person applies it", () =>
     Effect.gen(function* whenItsReceiptIsMatchedOr() {
       const { receipt: r } = yield* receipt(1000);
-      const tx = yield* withPurchasesOff(byHand());
+      const tx = yield* beforeSettling(file, byHand());
       expect((yield* s.call("auto_match_receipts", { book })).linked).toHaveLength(1);
       expect((yield* get(r.id)).status).toMatchObject({ matched: true, applied: false });
       expect(yield* s.call("get_transaction", { book, id: tx.id })).toEqual(tx);

@@ -7,7 +7,7 @@ you are about to do. Beside the rules:
 - [testing.md](testing.md): what the tests cover, and how to add a property test.
 - [bank-sync.md](bank-sync.md) and [bank-payees.md](bank-payees.md): bank sync and payee derivation
   in depth.
-- [specs/](specs/purchases-freeze.md): Purchases' freeze, its history and its future needs, and the
+- [specs/](specs/purchases-needs.md): Purchases' history and needs, and the
   [bank line provenance](specs/bank-line-provenance.md) plan (`explain_transaction` and
   `rebuild_transactions`, REE-126 and REE-127).
 

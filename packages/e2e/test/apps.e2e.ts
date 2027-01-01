@@ -1,5 +1,4 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
-import { FEATURES } from "@reeve/contract/features";
 import { currentMonth, today } from "@reeve/contract/rules";
 import type { Locator, Page } from "playwright-core";
 import {
@@ -23,7 +22,7 @@ test("the sidebar lists the pages in order, each with the tabs beside it", async
       rail
         .locator("a[aria-label], button[aria-label]")
         .evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))),
-    ["Home", "Budget", "Accounts", ...(FEATURES.purchases ? ["Purchases"] : [])],
+    ["Home", "Budget", "Accounts", "Purchases"],
   );
   const tabs = page.getByRole("navigation", { name: "Section" });
   await rail.getByRole("link", { name: "Budget", exact: true }).click();
@@ -40,8 +39,8 @@ test("the sidebar lists the pages in order, each with the tabs beside it", async
     "page",
   );
   await page.keyboard.press("p");
-  await page.waitForURL(`${app.url}${FEATURES.purchases ? "/receipts" : "/rules"}`);
-  await expectCount(tabs.getByRole("link", { name: "Products" }), FEATURES.purchases ? 1 : 0);
+  await page.waitForURL(`${app.url}/receipts`);
+  await expectVisible(tabs.getByRole("link", { name: "Products" }));
 });
 
 test("a category's spent figure lists its month in the pane, and hands it to the register, which keeps the filter on reload", async ({
@@ -438,12 +437,7 @@ test("settings keeps a book's settings on one page, and the theme on its own", a
   const main = page.getByRole("main");
   await expectVisible(main.getByText("My Budget, envelope budget", { exact: true }));
   await inOrder(
-    [
-      "Currency",
-      "Budget type",
-      "Date format",
-      ...(FEATURES.purchases ? ["Apply receipts automatically"] : []),
-    ],
+    ["Currency", "Budget type", "Date format", "Apply receipts automatically"],
     async (label) => {
       await expectVisible(page.getByText(label, { exact: true }));
     },

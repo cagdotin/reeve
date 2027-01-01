@@ -1,10 +1,10 @@
 import { InvalidRequest, ServerMismatch, ServerUnavailable } from "@reeve/contract";
 import type { ServerInfo, StorageError } from "@reeve/contract";
 import {
-  availableCatalog,
+  catalog,
   DEFAULT_BOOK,
   inOneBook,
-  isOperationEnabled,
+  isOperationName,
   pathParams,
 } from "@reeve/contract/catalog";
 import type { Operation, OperationInput } from "@reeve/contract/catalog";
@@ -141,7 +141,6 @@ export const connect = (
 ): Effect.Effect<Connection["Service"], never, Scope.Scope> =>
   Effect.gen(function* connectToHome() {
     const scope = yield* Effect.scope;
-    const operations = availableCatalog();
 
     // oxlint-disable-next-line rat-stack-patterns/no-shared-pending-cache -- the books open once per connection, and every call made while they open waits on that one open.
     const embedded = yield* Effect.cached(
@@ -168,18 +167,15 @@ export const connect = (
     });
 
     const run = Effect.fnUntraced(function* runOperation(name: string, input: OperationInput) {
-      if (!isOperationEnabled(name)) {
-        return yield* new InvalidRequest({ message: "Purchases is frozen and unavailable." });
-      }
-      const operation = operations[name];
-      if (operation === undefined) {
+      if (!isOperationName(name)) {
         return yield* Effect.die(`No operation ${name}`);
       }
+      const operation: Operation = catalog[name];
       const given =
         inOneBook(operation) && input.book === undefined ? { ...input, book: DEFAULT_BOOK } : input;
       yield* routable(operation, given);
       const backend = yield* route;
       return yield* backend.run(name, operation, given);
     });
-    return Connection.of({ operations, run });
+    return Connection.of({ operations: catalog, run });
   });

@@ -1,19 +1,16 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import type { Input } from "@reeve/contract/operations";
 import { addDays, today } from "@reeve/contract/rules";
-import { FEATURES } from "@reeve/contract/features";
 import {
   expectEventually,
   expectHidden,
   expectText,
   expectVisible,
-  test as featureTest,
+  test,
 } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
 
 type ReceiptLines = NonNullable<Input<"create_receipt">["lines"]>;
-
-const test = featureTest.skipIf(!FEATURES.purchases);
 
 const daysAgo = (days: number) => addDays(today(), -days);
 

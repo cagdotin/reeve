@@ -123,7 +123,7 @@ export const needsProperties = (files: readonly string[]) =>
     (file) =>
       /^packages\/(?:engine|contract)\/src\//u.test(file) ||
       /^packages\/engine\/(?:drizzle\/|package\.json$)/u.test(file) ||
-      /^packages\/engine\/test\/(?:properties\/|(?:fake-enable-banking|helpers|purchases|purchases-on)\.ts$)/u.test(
+      /^packages\/engine\/test\/(?:properties\/|(?:fake-enable-banking|helpers)\.ts$)/u.test(
         file,
       ) ||
       /^(?:pnpm-lock\.yaml|vitest\.config\.ts|scripts\/affected\.ts)$/u.test(file),

@@ -1,5 +1,3 @@
-import { FEATURES, isPageEnabled } from "@reeve/contract/features";
-
 export interface AppPage {
   readonly label: string;
   readonly to: string;
@@ -10,7 +8,7 @@ export interface AppDestination extends AppPage {
   readonly tabs: readonly AppPage[];
 }
 
-const destinations: readonly AppDestination[] = [
+export const DESTINATIONS: readonly AppDestination[] = [
   {
     id: "home",
     label: "Home",
@@ -56,7 +54,7 @@ const destinations: readonly AppDestination[] = [
   },
 ];
 
-const reports: readonly AppPage[] = [
+export const REPORTS: readonly AppPage[] = [
   { label: "Net worth", to: "/reports/net-worth" },
   { label: "Age of money", to: "/reports/age-of-money" },
   { label: "Balance forecast", to: "/reports/balance-forecast" },
@@ -74,15 +72,12 @@ const reports: readonly AppPage[] = [
   { label: "Tags", to: "/reports/tags" },
 ];
 
-export const DESTINATIONS = destinations.filter((destination) => isPageEnabled(destination.to));
-
-export const REPORTS = reports.filter((report) => isPageEnabled(report.to));
-
 export const pagesOf = (destination: AppDestination): readonly AppPage[] =>
   destination.tabs.length > 0 ? destination.tabs : [destination];
 
 export const SEARCH_SHORTCUTS_INTO_A_PAGE = [
   "Categories",
   "Uncategorized transactions",
-  ...(FEATURES.purchases ? ["Unassigned receipt lines", "Price changes"] : []),
+  "Unassigned receipt lines",
+  "Price changes",
 ];

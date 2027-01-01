@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "@effect/vitest";
 import { DatabaseSync } from "node:sqlite";
-import "./purchases-on.ts";
 import { inBook, scratch } from "./helpers.ts";
 
 const filledBook = Effect.gen(function* filledBook() {

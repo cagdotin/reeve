@@ -1,6 +1,5 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { addDays, today } from "@reeve/contract/rules";
-import { FEATURES } from "@reeve/contract/features";
 import {
   expectEventually,
   expectHidden,
@@ -8,11 +7,9 @@ import {
   expectValues,
   expectVisible,
   openAccount,
-  test as featureTest,
+  test,
 } from "../src/fixtures.ts";
 import { present } from "../src/steps.ts";
-
-const test = featureTest.skipIf(!FEATURES.purchases);
 
 test("a receipt linked to a transaction and applied splits it in the register", async ({ app }) => {
   const { page, run } = app;

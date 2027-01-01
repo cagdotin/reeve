@@ -1,5 +1,4 @@
 // @effect-diagnostics asyncFunction:off -- Playwright's browser API is Promise-only.
-import { FEATURES } from "@reeve/contract/features";
 import { addDays, today } from "@reeve/contract/rules";
 import { expectCount, expectEventually, expectVisible } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
@@ -101,9 +100,6 @@ export const seedBook = async (run: App["run"]) => {
 };
 
 export const seedPurchases = async (run: App["run"]): Promise<readonly FilledPage[]> => {
-  if (!FEATURES.purchases) {
-    return [];
-  }
   const product = await run("create_product", { name: "Milk" });
   const { receipt } = await run("create_receipt", {
     date: today(),

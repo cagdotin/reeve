@@ -1,5 +1,4 @@
 import type { SavedReport, SavedReportInfo } from "@reeve/contract/catalog";
-import { isPageEnabled } from "@reeve/contract/features";
 import type { IconData } from "@reeve/ui/icon";
 import {
   BanknoteArrowDown,
@@ -26,7 +25,7 @@ export interface ReportEntry {
   readonly icon: IconData;
 }
 
-const library: readonly {
+export const REPORT_LIBRARY: readonly {
   readonly label: string;
   readonly reports: readonly ReportEntry[];
 }[] = [
@@ -136,11 +135,6 @@ const library: readonly {
     ],
   },
 ];
-
-export const REPORT_LIBRARY = library.map((group) => ({
-  ...group,
-  reports: group.reports.filter(({ to }) => isPageEnabled(to)),
-}));
 
 const reportHref = (type: string, search: Readonly<Record<string, string>>) =>
   `/reports/${type}?${new URLSearchParams(search).toString()}`;

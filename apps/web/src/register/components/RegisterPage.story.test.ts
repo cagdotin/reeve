@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest";
-import { FEATURES } from "@reeve/contract/features";
 import { Effect } from "effect";
 import { Story } from "effect/ui/testing";
 import { OpenBook } from "#books/components/OpenBook";
@@ -20,10 +19,8 @@ const categorizing = { ...pane, request: TransactionRequestSchema.Categorizing()
 const page = Effect.gen(function* page() {
   const story = yield* Story.make(RegisterPageNoDeps, { route: route("all") });
   story.shared(OpenBook, book);
-  if (FEATURES.purchases) {
-    story.keepPending("receipts");
-  }
   return story
+    .keepPending("receipts")
     .keepPending("accounts")
     .keepPending("categories")
     .keepPending("payees")
@@ -103,10 +100,8 @@ describe("what a change of accounts resets", () => {
         .props({ route: route("checking") })
         .keepPending("register")
         .keepPending("activity")
+        .keepPending("receipts")
         .sent(Pane, PaneMessage.LeftPage());
-      if (FEATURES.purchases) {
-        story.keepPending("receipts");
-      }
       assert.deepInclude(story.model, { query: "spar", limit: 200, selection: [] });
     }),
   );

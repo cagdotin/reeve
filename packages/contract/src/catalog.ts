@@ -14,8 +14,6 @@ import { schedules } from "./catalog/schedules.ts";
 import { templates } from "./catalog/templates.ts";
 import { transactions } from "./catalog/transactions.ts";
 import type { Operation } from "./operation.ts";
-import { FEATURES } from "./features.ts";
-import { Schema } from "effect";
 
 export {
   AccountScopeFields,
@@ -239,22 +237,9 @@ export const catalog = {
   ...purchases,
 } satisfies Record<string, Operation>;
 
-const purchasesOperations = new Set(Object.keys(purchases));
-
-export const isOperationEnabled = (name: string): boolean =>
-  FEATURES.purchases || !purchasesOperations.has(name);
-
-export const availableCatalog = (): Record<string, Operation> => {
-  const operations: Record<string, Operation> = Object.fromEntries(
-    Object.entries(catalog).filter(([name]) => isOperationEnabled(name)),
-  );
-  if (!FEATURES.purchases) {
-    const { autoApplyReceipts: _frozen, ...fields } = books.update_book.input.fields;
-    operations.update_book = { ...books.update_book, input: Schema.Struct(fields) };
-  }
-  return operations;
-};
-
 export type Catalog = typeof catalog;
 
 export type OperationName = keyof Catalog;
+
+export const isOperationName = (name: string): name is OperationName =>
+  Object.hasOwn(catalog, name);

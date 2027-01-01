@@ -79,7 +79,7 @@ const olderBook = Effect.fnUntraced(function* olderBook() {
     INSERT INTO accounts (id, name, type, on_budget, created_at) VALUES ('cash', 'Cash', 'asset', 1, 0), ('opening', 'Opening', 'equity', 0, 0);
     INSERT INTO transactions (id, date, created_at) VALUES ('tx', 20260101, 0);
     INSERT INTO postings (id, transaction_id, account_id, amount, sort_order) VALUES ('a', 'tx', 'cash', 12345, 0), ('b', 'tx', 'opening', -12345, 1);
-    INSERT INTO products (id, name, created_at) VALUES ('frozen-product', 'Milk', 0);
+    INSERT INTO products (id, name, created_at) VALUES ('milk', 'Milk', 0);
     INSERT INTO undo_state (id, group_id, stack, active) VALUES (1, 1, 'undo', 0);
     INSERT INTO undo_log (group_id, stack, statement) VALUES (1, 'undo', 'DELETE FROM widgets'), (2, 'redo', 'DELETE FROM postings');
   `);
@@ -94,12 +94,6 @@ const olderBook = Effect.fnUntraced(function* olderBook() {
   insert.run("linked", "custom-report", 4, '{"id":"custom","name":"Short","future":42}');
   insert.run("missing", "custom-report", 6, '{"id":"absent"}');
   insert.run("malformed", "net-worth-card", 8, "not json");
-  insert.run(
-    "frozen",
-    "spending-card",
-    10,
-    '{"reportType":"item-spending","name":"Private purchase widget"}',
-  );
   db.close();
   return file;
 });
@@ -224,9 +218,9 @@ describe("dashboard persistence", () => {
   );
 
   it.effect(
-    "returns unavailable descriptors without exposing frozen reports and protects reserved page hosts",
+    "returns unavailable descriptors for reports it cannot read and protects reserved page hosts",
     () =>
-      Effect.gen(function* returnsUnavailableDescriptorsWithoutExposingFrozen() {
+      Effect.gen(function* returnsUnavailableDescriptors() {
         const file = yield* olderBook();
         const db = new DatabaseSync(file);
         db.prepare(
@@ -235,9 +229,6 @@ describe("dashboard persistence", () => {
         db.prepare(
           "INSERT INTO custom_reports (id, name, definition, created_at) VALUES (?, ?, ?, 0)",
         ).run("broken", "Broken", "not json");
-        db.prepare(
-          "INSERT INTO custom_reports (id, name, definition, created_at) VALUES (?, ?, ?, 0)",
-        ).run("purchase", "Hidden purchase", '{"type":"item-spending"}');
         db.prepare(
           "INSERT INTO widgets (id, page_id, type, x, y, width, height, meta) VALUES ('unknown', 'main', 'future-card', 0, 12, 4, 2, '{}')",
         ).run();
@@ -252,9 +243,6 @@ describe("dashboard persistence", () => {
         expect(yield* s.call("get_saved_report", { book: "old", id: "broken" })).toMatchObject({
           availability: "invalid-config",
         });
-        expect((yield* s.fails("get_saved_report", { book: "old", id: "purchase" }))._tag).toBe(
-          "NotFound",
-        );
         const copied = yield* s.call("copy_widget", {
           book: "old",
           id: "unknown",
@@ -579,7 +567,6 @@ describe("dashboard persistence", () => {
         expect(upgraded.map((p) => p.name)).toEqual(["Main", "Today"]);
         const main = present(upgraded[0]);
         expect(main).toMatchObject({ id: "main", sortOrder: 4 });
-        expect(main.widgets.some((w) => w.id === "frozen")).toBe(false);
         expect(main.widgets.find((w) => w.id === "w1")).toMatchObject({
           x: 0,
           y: 0,
@@ -646,9 +633,7 @@ describe("dashboard persistence", () => {
           { meta: oldMeta },
         ]);
         yield* s.call("reset_dashboard_page", { book: "old", id: "main" });
-        expect(inspect(file, "SELECT meta FROM widgets WHERE id = 'frozen'")).toEqual([
-          { meta: '{"reportType":"item-spending","name":"Private purchase widget"}' },
-        ]);
+        expect(inspect(file, "SELECT id FROM widgets WHERE id = 'w1'")).toEqual([]);
       }),
   );
 

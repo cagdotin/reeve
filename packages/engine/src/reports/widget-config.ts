@@ -9,7 +9,6 @@ import {
   reportSettings,
 } from "@reeve/contract/catalog";
 import type { ReportType, WidgetConfig } from "@reeve/contract/catalog";
-import { FEATURES } from "@reeve/contract/features";
 import { followsScope, SCOPED_REPORTS } from "@reeve/contract/rules";
 import { invalid, notFound } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -80,37 +79,6 @@ const checked = <A>(decode: () => A): A => {
 };
 
 const STRICT = { onExcessProperty: "error" } as const;
-
-const PURCHASE_KEY = /^(?:purchase|receipt|product|itemCategory)(?:Id|Ids|Type)?$/iu;
-
-const PURCHASE_TYPE = /purchase|receipt|product|items|item[-_]/iu;
-
-const NAMING_KEYS = new Set(["type", "reportType", "path", "route"]);
-
-export const frozenContent = (type: string, value: Schema.Json | undefined): boolean => {
-  if (FEATURES.purchases) {
-    return false;
-  }
-  if (/purchase|receipt|product|item[-_ ]?(?:spending|report|price|category)/iu.test(type)) {
-    return true;
-  }
-  if (Predicate.isString(value)) {
-    try {
-      return frozenContent("", parseJson(value));
-    } catch {
-      return false;
-    }
-  }
-  if (isJsonList(value)) {
-    return value.some((entry) => frozenContent("", entry));
-  }
-  return Object.entries(recordOf(value)).some(
-    ([key, entry]) =>
-      PURCHASE_KEY.test(key) ||
-      (NAMING_KEYS.has(key) && Predicate.isString(entry) && PURCHASE_TYPE.test(entry)) ||
-      frozenContent("", entry),
-  );
-};
 
 interface NamedAccounts {
   readonly mode: string;

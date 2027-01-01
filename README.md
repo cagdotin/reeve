@@ -9,9 +9,9 @@ accounts, rules, schedules, reports, budget targets) and runs on one computer on
 to sign in to and no server to deploy, and reads your banks through a provider you register with
 yourself ([bank sync](docs/bank-sync.md)). It also supports categories nested inside categories.
 
-Purchases (itemized receipts, products and item prices) is [frozen and hidden](docs/specs/purchases-freeze.md)
-while work focuses on financial correctness. Its implementation and existing data are retained;
-whether it returns as a built-in module or a plugin is undecided.
+It also keeps itemized receipts: enter what you bought, by hand or through an agent, and attach the photo.
+reeve finds the transaction that paid it, splits it by category and remembers what each product cost and
+where.
 
 Everything the app can do, agents can do too: each operation is defined once and served as an HTTP
 API, MCP tools, a `reeve` CLI and an agent skill.
@@ -26,9 +26,9 @@ API, MCP tools, a `reeve` CLI and an agent skill.
   rolls over to the next month, as in Actual.
 - **Targets** ("save 600 by June", "100 every month") are set in a form from the target icon next
   to each category. They are stored as Actual-style template lines in the category's notes.
-- **Legacy purchases data** stays in existing books and backups, including receipt photos in
-  `~/.config/reeve/receipts/<book>/<receipt>/`. Already-applied transaction splits remain ordinary
-  financial transactions. Purchase operations and screens are unavailable while frozen.
+- **Receipts**, products and their prices live in the book too, and receipt photos in
+  `~/.config/reeve/receipts/<book>/<receipt>/`. A receipt you apply becomes an ordinary split of its
+  transaction. Backups include both.
 - **Import** bank statements as CSV, OFX/QFX, QIF or CAMT. You can **export** transactions as CSV,
   or the whole book as a backup.
 - **Undo** and **redo** work on every change, from the app, the CLI or an agent.

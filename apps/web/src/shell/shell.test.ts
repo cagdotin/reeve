@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest";
-import { FEATURES } from "@reeve/contract/features";
 import { Option } from "effect";
 import { AppRoute } from "#routes";
 import { DESTINATIONS, destinationOf, leadOf } from "./nav.ts";
@@ -44,21 +43,15 @@ describe("the one registry of pages", () => {
     }
   });
 
-  it("holds Purchases, its links and its report only while Purchases is on", () => {
+  it("holds every destination in order, and knows where a purchase page belongs", () => {
     assert.deepStrictEqual(
       DESTINATIONS.map(({ id }) => id),
-      [
-        "home",
-        "budget",
-        "accounts",
-        ...(FEATURES.purchases ? ["purchases"] : []),
-        "docs",
-        "settings",
-      ],
+      ["home", "budget", "accounts", "purchases", "docs", "settings"],
     );
-    for (const path of ["/receipts", "/receipts/old", "/products/old", "/reports/items"]) {
-      assert.strictEqual(destinationOf(path) !== undefined, FEATURES.purchases, path);
+    for (const path of ["/receipts", "/receipts/old", "/products/old"]) {
+      assert.strictEqual(destinationOf(path)?.id, "purchases", path);
     }
+    assert.strictEqual(destinationOf("/reports/items")?.id, "home");
     assert.strictEqual(destinationOf("/reports/spending")?.id, "home");
   });
 

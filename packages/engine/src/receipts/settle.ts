@@ -1,4 +1,3 @@
-import { FEATURES } from "@reeve/contract/features";
 import { InvalidRequest } from "@reeve/contract";
 import { inArray, sql } from "drizzle-orm";
 import { Schema } from "effect";
@@ -27,13 +26,11 @@ interface Unapplied {
 const isRefusal = Schema.is(InvalidRequest);
 
 const attempted = <A>(book: Book, work: string, run: () => A): A | undefined =>
-  FEATURES.purchases
-    ? attempt(book.client, run, (cause) => {
-        if (!isRefusal(cause)) {
-          book.report(`could not ${work}`, cause);
-        }
-      })
-    : undefined;
+  attempt(book.client, run, (cause) => {
+    if (!isRefusal(cause)) {
+      book.report(`could not ${work}`, cause);
+    }
+  });
 
 const unclaimedAmounts = (book: Book, transactions: readonly string[]): ReadonlySet<number> =>
   new Set(

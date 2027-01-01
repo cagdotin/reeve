@@ -1,14 +1,13 @@
-import "./purchases-on.ts";
 import { addDays, today } from "@reeve/contract/rules";
 import { Effect, Logger } from "effect";
 import { DatabaseSync } from "node:sqlite";
 import { inspect } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
+import { beforeSettling } from "./before-settling.ts";
 import { line, startFakeBank, TEST_APP, TEST_KEY } from "./fake-enable-banking.ts";
 import type { FakeBank } from "./fake-enable-banking.ts";
 import { scratch, inBook, present } from "./helpers.ts";
 import type { BookInput, OperationFailure, Scratch } from "./helpers.ts";
-import { setPurchases, withPurchasesOff } from "./purchases.ts";
 
 let s: Scratch;
 
@@ -43,10 +42,6 @@ beforeEach(() =>
     bills = named("Bills").id;
   }),
 );
-
-afterEach(() => {
-  setPurchases(true);
-});
 
 const applyByItself = () => call("update_book", { autoApplyReceipts: true });
 
@@ -409,7 +404,7 @@ describe("a receipt that waits for its transaction", () => {
       expect(dry.rows).toMatchObject([{ status: "new" }]);
       expect(yield* paidBy(id)).toEqual([]);
       expect(yield* register()).toEqual([]);
-      const tx = yield* withPurchasesOff(spend());
+      const tx = yield* beforeSettling(file, spend());
       const again = yield* call("import_transactions", {
         account: checking,
         dryRun: true,
@@ -734,7 +729,7 @@ describe("a receipt unlinked by hand", () => {
   it.effect("stays so when its transaction is merged into the bank's copy", () =>
     Effect.gen(function* staysSoWhenItsTransactionIs() {
       const { tx, receipt } = yield* unlinked();
-      const copy = yield* withPurchasesOff(spend());
+      const copy = yield* beforeSettling(file, spend());
       yield* call("merge_transactions", { keep: copy.id, drop: tx.id });
       expect(yield* paidBy(receipt.id)).toEqual([]);
       expect(yield* sureSuggestions(receipt.id)).toEqual([[copy.id, false]]);
@@ -834,7 +829,7 @@ describe("with autoApplyReceipts off, as it is at first", () => {
   it.effect("auto_match_receipts links and changes no transaction", () =>
     Effect.gen(function* autoMatchReceiptsLinksAndChanges() {
       const { id } = yield* add();
-      yield* withPurchasesOff(spend());
+      yield* beforeSettling(file, spend());
       const before = ledger();
       expect((yield* call("auto_match_receipts")).linked).toMatchObject([{ receiptId: id }]);
       expect(ledger()).toEqual(before);
@@ -870,7 +865,7 @@ describe("receipts and transactions from before settling existed, none linked", 
       remember: true,
     });
     yield* add(4200, { payee: "Someone", lines: [] });
-    const tx = yield* withPurchasesOff(spend());
+    const tx = yield* beforeSettling(file, spend());
     expect(yield* paidBy(id)).toEqual([]);
     return { id, line: present(lines[0]).id, tx };
   });
@@ -1186,19 +1181,6 @@ describe("a write whose receipt cannot be settled", () => {
       yield* changeLine(id, present(lines[0]).id, { lineTotal: 700 });
       expect((yield* get(id)).status.applied).toBe(false);
       expect(reported).toEqual([]);
-    }),
-  );
-});
-
-describe("while Purchases is off", () => {
-  it.effect("an arriving transaction settles nothing", () =>
-    Effect.gen(function* anArrivingTransactionSettlesNothing() {
-      const { id } = yield* add();
-      setPurchases(false);
-      yield* spend();
-      yield* importRow({ amount: -1000, date: addDays(TODAY, -20) });
-      setPurchases(true);
-      expect(yield* paidBy(id)).toEqual([]);
     }),
   );
 });

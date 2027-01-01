@@ -1,4 +1,3 @@
-import "./purchases-on.ts";
 import { Effect } from "effect";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";

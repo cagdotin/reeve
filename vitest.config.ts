@@ -27,26 +27,6 @@ const SERVED = "apps/web/src/**/*.served.test.ts";
 
 const PROPERTIES = "packages/engine/test/properties/**";
 
-const ENGINE_TESTS = `${import.meta.dirname}/packages/engine/test`;
-
-const TURNS_PURCHASES_ON_AND_OFF = "packages/engine/test/purchases-frozen.test.ts";
-
-const findPurchasesFiles = Effect.gen(function* findPurchasesFiles() {
-  const fs = yield* FileSystem.FileSystem;
-  const names = yield* fs.readDirectory(ENGINE_TESTS, { recursive: true });
-  const found: string[] = [];
-  for (const name of names.filter((entry) => entry.endsWith(".test.ts"))) {
-    if ((yield* fs.readFileString(`${ENGINE_TESTS}/${name}`)).includes("/purchases-on.ts")) {
-      found.push(`packages/engine/test/${name}`);
-    }
-  }
-  return found;
-});
-
-const purchasesFiles = await Effect.runPromise(
-  findPurchasesFiles.pipe(Effect.provide(NodeFileSystem.layer)),
-);
-
 const workersThatLeaveRoomForASecondRun = 4;
 
 export default defineConfig({
@@ -58,19 +38,9 @@ export default defineConfig({
           name: "engine",
           env,
           include: [ENGINE],
-          exclude: [PROPERTIES, TURNS_PURCHASES_ON_AND_OFF, ...purchasesFiles],
-          isolate: false,
-          setupFiles: ["packages/engine/test/one-process.ts"],
-        },
-      },
-      {
-        test: {
-          name: "engine-purchases",
-          env,
-          include: purchasesFiles,
           exclude: [PROPERTIES],
           isolate: false,
-          setupFiles: ["packages/engine/test/one-process-purchases.ts"],
+          setupFiles: ["packages/engine/test/one-process.ts"],
         },
       },
       {
@@ -80,7 +50,6 @@ export default defineConfig({
           include: [
             ...include.filter((pattern) => !pattern.startsWith("packages/*")),
             "packages/!(engine)/test/**/*.test.ts",
-            TURNS_PURCHASES_ON_AND_OFF,
           ],
           exclude: [SERVED],
         },

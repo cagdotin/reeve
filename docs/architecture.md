@@ -49,20 +49,12 @@ immediate transaction and one undo step
 ([boundaries rules](rules/boundaries.md), [boundaries rules](rules/boundaries.md)).
 When the CLI embeds the engine next to a running server, SQLite's lock makes them take turns.
 
-## Frozen purchases
+## Purchases
 
-Purchases is retained but disabled by `FEATURES.purchases` in `contract/src/features.ts`
-([purchases rules](rules/purchases.md)). The complete catalog keeps its
-types and historical definitions; `availableCatalog()` supplies the public operations and inputs to
-HTTP, MCP, connections, CLI, the generated browser routes and the skill. Direct engine calls are
-gated too. Purchase pages have route guards, and navigation, register controls, item reports,
-automation settings and the photo endpoint are unavailable.
-
-`engine/src/receipts/compatibility.ts` remains wired into the composition root to maintain old
-references and protect previously applied splits from automatic recategorization. Migrations,
-tables, undo, photo recovery and backup sidecars stay active. The subsystem descriptions below
-include retained source, not a claim that purchase functionality is enabled. See the
-[freeze specification](specs/purchases-freeze.md) for ownership and acceptance gates.
+Receipts, products and item spending are part of the engine and the web app like everything else
+([purchases rules](rules/purchases.md)). The ledger needs none of it to read a transaction:
+`engine/src/receipts/compatibility.ts` is the one way from ledger code to receipts, and keeps their
+references right when payees, categories or transactions are merged.
 
 ## The home
 

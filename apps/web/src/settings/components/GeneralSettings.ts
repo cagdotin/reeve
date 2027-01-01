@@ -1,4 +1,3 @@
-import { FEATURES } from "@reeve/contract/features";
 import { Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -143,19 +142,17 @@ export const GeneralSettings = GeneralSettingsDefinition.make({
           control: choice("First day of the week", WEEKDAYS, String(settings.firstDayOfWeek)),
         }),
       ]),
-      FEATURES.purchases
-        ? Group(h, "Receipts", [
-            Row(h, {
-              label: "Apply receipts automatically",
-              hint: "A receipt splits its transaction by category as soon as it adds up, every line has a category and one transaction pays only it. While this is off, a receipt is only linked to its transaction. Transactions you split by hand, and receipts that were ready before you turned this on, are left for you to apply.",
-              control: Switch(h, {
-                label: "Apply receipts automatically",
-                checked: settings.autoApplyReceipts,
-                onToggle: (autoApplyReceipts) => changed({ autoApplyReceipts }),
-              }),
-            }),
-          ])
-        : null,
+      Group(h, "Receipts", [
+        Row(h, {
+          label: "Apply receipts automatically",
+          hint: "A receipt splits its transaction by category as soon as it adds up, every line has a category and one transaction pays only it. While this is off, a receipt is only linked to its transaction. Transactions you split by hand, and receipts that were ready before you turned this on, are left for you to apply.",
+          control: Switch(h, {
+            label: "Apply receipts automatically",
+            checked: settings.autoApplyReceipts,
+            onToggle: (autoApplyReceipts) => changed({ autoApplyReceipts }),
+          }),
+        }),
+      ]),
     ]);
   },
 });

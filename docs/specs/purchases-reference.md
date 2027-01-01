@@ -4,7 +4,7 @@
 
 This document records the implementation at commit `7d2dcbaa288a8f30f05d438eaa32a9f0914e0767`, obtained with `git rev-parse HEAD` before the freeze changes. Paths and symbols below refer to that commit. The snapshot describes implemented behavior, not an approved design for future work.
 
-Purchases, receipts, products, and item categories are frozen and hidden while reeve focuses on finance. The freeze retains the enabled implementation and tests behind the source-controlled `FEATURES.purchases = false` capability. That capability is a freeze mechanism, not a plugin interface. The eventual built-in or plugin shape is undecided. [Purchases needs](purchases-needs.md) separates confirmed intent from candidate jobs.
+History: Purchases was hidden after this was written and has been back, changed, since 2027-01-01. [Purchases rules](../rules/purchases.md) say what holds now. [Purchases needs](purchases-needs.md) holds the intent and candidate jobs.
 
 All examples here are synthetic. No real book or private purchase data was inspected. Source and test inspection informed this reference. This documentation change does not claim a runtime test run.
 

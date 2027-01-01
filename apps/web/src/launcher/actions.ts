@@ -1,4 +1,3 @@
-import { FEATURES } from "@reeve/contract/features";
 import type { Account, Book, BookInfo } from "@reeve/contract";
 import {
   BookCopy,
@@ -132,7 +131,7 @@ export const topActions = ({
     group: GO_TO,
     deed: { kind: "go", to: "/accounts/uncategorized" },
   },
-  ...(FEATURES.purchases ? PURCHASES : []),
+  ...PURCHASES,
   ...steps.flatMap(({ icon, label, page }): readonly LauncherAction[] =>
     page === "accounts" && accounts.length === 0
       ? []

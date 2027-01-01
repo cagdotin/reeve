@@ -1,6 +1,5 @@
-import { availableCatalog, CLI_ANNOTATION, CliField } from "@reeve/contract/catalog";
+import { catalog, CLI_ANNOTATION, CliField } from "@reeve/contract/catalog";
 import type { Operation } from "@reeve/contract/catalog";
-import { FEATURES } from "@reeve/contract/features";
 import { Option, Schema, SchemaAST } from "effect";
 
 const decodeCliField = Schema.decodeUnknownOption(CliField);
@@ -21,16 +20,16 @@ const usage = (operation: Operation) => {
   return `\`${["reeve", ...operation.cli.command, ...positionals].join(" ")}\``;
 };
 
-const operations = Object.entries(availableCatalog());
-
-const list = operations
+const list = Object.entries(catalog)
   .map(
-    ([name, operation]) =>
+    ([name, operation]: readonly [string, Operation]) =>
       `- \`${name}\`, ${usage(operation)}: ${firstSentence(operation.description)}`,
   )
   .join("\n");
 
-const examples = operations.flatMap(([, operation]) => operation.cli?.examples ?? []);
+const examples = Object.values(catalog).flatMap(
+  (operation: Operation) => operation.cli?.examples ?? [],
+);
 
 const width = Math.max(...examples.map((example) => example.command.length));
 
@@ -40,7 +39,7 @@ const exampleBlock = examples
 
 export const SKILL = `---
 name: reeve
-description: Read and manage the user's personal budget in reeve (accounts, transactions, categories, the monthly budget, rules, schedules, bank-file imports, reports${FEATURES.purchases ? ", itemized receipts and item prices" : ""}). Use when asked about money, spending, balances, budgeting, bills, subscriptions or transactions${FEATURES.purchases ? ", receipts or what things cost" : ""}.
+description: Read and manage the user's personal budget in reeve (accounts, transactions, categories, the monthly budget, rules, schedules, bank-file imports, reports, itemized receipts and item prices). Use when asked about money, spending, balances, budgeting, bills, subscriptions, transactions, receipts or what things cost.
 ---
 
 # reeve
@@ -72,12 +71,11 @@ in SQLite books under the reeve home; change it only through the \`reeve\` MCP t
   conditions name, so reeve no longer rewrites it.
 - \`transaction_rules\` explains one transaction: the rules that made it what it is, replayed from
   how it arrived, and the rules that match it now.
-${
-  FEATURES.purchases
-    ? `- Receipts are itemized purchases that agents add (reeve reads no image and calls no model):
+- Receipts are itemized purchases that agents add (reeve reads no image and calls no model):
   \`create_receipt\` with its lines and an \`externalId\` (retrying returns the same receipt) → check
   its \`status\`, and its \`duplicates\`: when they name the same purchase, delete the new one and go on with
-  the one that was there, and when they are two purchases, link each yourself; otherwise a transaction that surely pays it is linked by itself, now or when it arrives
+  the one that was there, and when they are two purchases, link each yourself; otherwise a transaction
+  that surely pays it is linked by itself, now or when it arrives
   (from the bank, a file or by hand), otherwise pick one of the \`suggestions\` with
   \`link_receipt_payment\` → assign products (\`list_unassigned_lines\`, \`suggest_products\`,
   \`assign_line_product\` with \`remember\`) → \`apply_receipt_to_transaction\` splits the bank
@@ -89,9 +87,7 @@ ${
   With the book setting \`autoApplyReceipts\` on (\`update_book\`; off by default), a receipt
   applies itself as soon as it is balanced, categorized and paid by one transaction that pays only it
   (\`autoApplied\` says so). One that was already ready and not applied, such as one whose
-  transaction was split by hand, is left for \`apply_receipt_to_transaction\`.\n`
-    : ""
-}
+  transaction was split by hand, is left for \`apply_receipt_to_transaction\`.
 
 ## How to act
 

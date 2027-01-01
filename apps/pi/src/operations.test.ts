@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableCatalog, pathParams } from "@reeve/contract/catalog";
+import { catalog, pathParams } from "@reeve/contract/catalog";
 import { requestOf, resolver, UnsafeRequestError } from "./operations.ts";
 import type { ReeveOperation } from "./operations.ts";
 
@@ -77,7 +77,7 @@ const inputFor = (each: ReeveOperation, name: string, value: string) => ({
 });
 
 describe("an id an agent makes up", () => {
-  const offered = Object.entries(availableCatalog()).map(([name, { http }]) =>
+  const offered = Object.entries(catalog).map(([name, { http }]) =>
     operation(name, http.method, http.path),
   );
   const real = resolver(offered);

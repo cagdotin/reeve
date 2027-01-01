@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest";
-import { FEATURES } from "@reeve/contract/features";
 import { book } from "#testing/fixtures";
 import { REPORT_LIBRARY } from "#reports/library";
 import { DESTINATIONS } from "#shell/nav";
@@ -68,9 +67,9 @@ describe("the launcher", () => {
     assert.deepStrictEqual(labels({ page: "accounts", query: "rules" }), []);
   });
 
-  it("offers Purchases only while it is on", () => {
+  it("offers the item spending report and the receipts", () => {
     for (const query of ["item spending", "receipts"]) {
-      assert.strictEqual(labels({ query }).length > 0, FEATURES.purchases, query);
+      assert.isNotEmpty(labels({ query }), query);
     }
   });
 

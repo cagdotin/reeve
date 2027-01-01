@@ -7,14 +7,7 @@ import type { Book } from "../book.ts";
 import { rowReader } from "../db/rows.ts";
 import * as t from "../db/schema.ts";
 import { DEFAULT_DEFINITION } from "./custom.ts";
-import {
-  frozenContent,
-  parseJson,
-  recordOf,
-  reportLabels,
-  same,
-  validateDefinition,
-} from "./widget-config.ts";
+import { parseJson, recordOf, reportLabels, same, validateDefinition } from "./widget-config.ts";
 import type { DraftDefinition, DraftSettings } from "./widget-config.ts";
 import { nowMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
@@ -25,8 +18,7 @@ const decodeDefinition = Schema.decodeUnknownSync(SavedReportDefinition);
 export const readableDefinition = (stored: Schema.Json): SavedReportDefinition | undefined => {
   try {
     const value = Predicate.isString(stored) ? parseJson(stored) : stored;
-    const parsed = decodeDefinition(value, { onExcessProperty: "error" });
-    return frozenContent(parsed.type, value) ? undefined : parsed;
+    return decodeDefinition(value, { onExcessProperty: "error" });
   } catch {
     return undefined;
   }
@@ -55,10 +47,7 @@ const isUnsupported = (definition: string): boolean => {
   }
 };
 
-const descriptor = (row: StoredReport): SavedReportInfo | undefined => {
-  if (frozenContent("", row.definition)) {
-    return undefined;
-  }
+const descriptor = (row: StoredReport): SavedReportInfo => {
   const definition = readableDefinition(row.definition);
   const { definition: raw, ...identity } = row;
   if (definition !== undefined) {
@@ -74,8 +63,7 @@ export const savedReportInfo = (book: Book, id: string): SavedReportInfo => {
     ),
     id,
   );
-  const info = row === undefined ? undefined : descriptor(row);
-  return info ?? notFound("saved report", id);
+  return row === undefined ? notFound("saved report", id) : descriptor(row);
 };
 
 export const savedReportOf = (book: Book, id: string): SavedReport => {
@@ -87,10 +75,7 @@ export const listSavedReports = (book: Book): SavedReportInfo[] =>
   StoredReports.all(
     book.client.prepare("SELECT id, name, created_at AS createdAt, definition FROM custom_reports"),
   )
-    .flatMap((row) => {
-      const info = descriptor(row);
-      return info === undefined ? [] : [info];
-    })
+    .map(descriptor)
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
 const checkedName = (book: Book, value: string, id?: string): string => {

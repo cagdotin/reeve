@@ -136,7 +136,7 @@ describe("a book with receipt photos an older reeve wrote", () => {
     return present(backups.find(({ kind }) => kind === "before-update")).path;
   });
 
-  it.effect("is copied with them before it is migrated, while Purchases is off", () =>
+  it.effect("is copied with them before it is migrated", () =>
     Effect.gen(function* isCopiedWithThem() {
       yield* s.call("list_accounts", { book: "old" });
       expect(migrationsIn(yield* copyBeforeUpdate)).toBe(WITH_RECEIPTS);

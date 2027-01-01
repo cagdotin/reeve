@@ -1,14 +1,13 @@
 import {
-  availableCatalog,
+  catalog,
   checkInput,
   inOneBook,
-  isOperationEnabled,
+  isOperationName,
   DEFAULT_BOOK,
 } from "@reeve/contract/catalog";
-import type { OperationName } from "@reeve/contract/catalog";
+import type { Operation, OperationName } from "@reeve/contract/catalog";
 import { inArray } from "drizzle-orm";
 import { Effect, Predicate } from "effect";
-import { InvalidRequest } from "@reeve/contract";
 import type { Transaction } from "@reeve/contract";
 import * as t from "./db/schema.ts";
 import type { Handler, OperationError, OperationSuccess, SlicedHandler } from "./handler.ts";
@@ -285,8 +284,6 @@ const slicedHandlerOf = (name: OperationName) =>
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TypeScript cannot relate a name chosen at runtime to its own handler's input.
   (slicedHandlers as Partial<Record<OperationName, AnySlicedHandler>>)[name];
 
-const isOperationName = (name: string): name is OperationName => Object.hasOwn(handlers, name);
-
 const answered = (
   answer: ReturnType<AnyHandler>,
 ): Effect.Effect<AnyOperationSuccess, AnyOperationError> =>
@@ -297,14 +294,11 @@ export const runOperation: (
   given: Parameters<typeof checkInput>[1],
 ) => Effect.Effect<AnyOperationSuccess, AnyOperationError | DomainError, Books> = Effect.fnUntraced(
   function* runOperation(name, given) {
-    if (!isOperationEnabled(name)) {
-      return yield* new InvalidRequest({ message: "Purchases is frozen and unavailable." });
-    }
     const books = yield* Books;
-    const operation = availableCatalog()[name];
-    if (operation === undefined || !isOperationName(name)) {
+    if (!isOperationName(name)) {
       return yield* Effect.die(`No operation ${name}`);
     }
+    const operation: Operation = catalog[name];
     const handler = handlerOf(name);
     const input = yield* checkInput(operation, given);
     if (!inOneBook(operation)) {

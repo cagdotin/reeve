@@ -1,6 +1,6 @@
 import { connect, Connection, findServer } from "@reeve/client";
 import { InvalidRequest } from "@reeve/contract";
-import { availableCatalog, inOneBook } from "@reeve/contract/catalog";
+import { catalog, inOneBook, isOperationName } from "@reeve/contract/catalog";
 import type { OperationInput } from "@reeve/contract/catalog";
 import { defaultHome } from "@reeve/engine";
 import { stdioLayer } from "@reeve/mcp";
@@ -24,8 +24,6 @@ import { SKILL } from "./skill.ts";
 
 export const home = defaultHome(process.env, homedir());
 
-const operations = availableCatalog();
-
 const root = Command.make("reeve").pipe(
   Command.withSharedFlags({
     book: Flag.String("book").pipe(
@@ -37,10 +35,7 @@ const root = Command.make("reeve").pipe(
   Command.withDescription("A personal budget on a double-entry ledger, from the terminal"),
 );
 
-const takesBook = (name: string): boolean => {
-  const operation = operations[name];
-  return operation !== undefined && inOneBook(operation);
-};
+const takesBook = (name: string): boolean => isOperationName(name) && inOneBook(catalog[name]);
 
 const runInBook = Effect.fnUntraced(function* runInChosenBook(name: string, input: OperationInput) {
   const connection = yield* Connection;
@@ -52,7 +47,7 @@ const runInBook = Effect.fnUntraced(function* runInChosenBook(name: string, inpu
   );
 });
 
-const generated = operationCommands(operations, runInBook);
+const generated = operationCommands(catalog, runInBook);
 
 const commandsIn = (...group: readonly string[]) =>
   generated

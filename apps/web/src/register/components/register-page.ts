@@ -1,5 +1,4 @@
 import { RegisterRow } from "@reeve/contract";
-import { FEATURES } from "@reeve/contract/features";
 import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -107,9 +106,7 @@ export const RegisterPageDefinition = Html.component({
       query: TransactionsWithReceipts,
       args: ({ props, reads }) => {
         const account = accountAt(props.route.params.account);
-        return FEATURES.purchases
-          ? inBook(reads.book, account === null ? {} : { account })
-          : undefined;
+        return inBook(reads.book, account === null ? {} : { account });
       },
     },
   },

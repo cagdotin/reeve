@@ -1,5 +1,4 @@
 import type { Book, RegisterRow } from "@reeve/contract";
-import { FEATURES } from "@reeve/contract/features";
 import type { Html } from "effect/ui/html";
 import { Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
@@ -103,8 +102,8 @@ export const RegisterHeader = <M>(h: Html.H<M>, options: RegisterHeaderOptions<M
     h.span.class(COLUMN.amount).children(columnHelp(h, "amount")),
     options.showBalance ? h.span.class(COLUMN.balance).children(columnHelp(h, "balance")) : null,
     h.span.class(cn(COLUMN.cleared, "flex justify-center")).children(columnHelp(h, "cleared")),
-    FEATURES.purchases ? h.span.class(COLUMN.receipt) : null,
-    FEATURES.purchases ? h.span.class(COLUMN.menu) : null,
+    h.span.class(COLUMN.receipt),
+    h.span.class(COLUMN.menu),
   );
 
 interface MonthRowOptions<M> {
@@ -263,10 +262,8 @@ export const RegisterRowView = <M>(h: Html.H<M>, options: RegisterRowOptions<M>)
             .children(row.balance === null ? null : Money(h, book, { amount: row.balance }))
         : null,
       clearedButton(h, row, options.onToggleCleared),
-      FEATURES.purchases
-        ? h.span.class(cn(COLUMN.receipt, "flex")).children(ReceiptMark(h, options.receipts))
-        : null,
-      FEATURES.purchases ? ReceiptMenu(h, row, options.receipts, options.onAttach) : null,
+      h.span.class(cn(COLUMN.receipt, "flex")).children(ReceiptMark(h, options.receipts)),
+      ReceiptMenu(h, row, options.receipts, options.onAttach),
     ],
   });
 };

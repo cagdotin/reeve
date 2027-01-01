@@ -1,13 +1,14 @@
-import "./purchases-on.ts";
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
+import { beforeSettling } from "./before-settling.ts";
 import { scratch, present } from "./helpers.ts";
 import type { BookInput, Scratch } from "./helpers.ts";
-import { withPurchasesOff } from "./purchases.ts";
 
 let s: Scratch;
 
 let book: string;
+
+let file: string;
 
 let checking: string;
 
@@ -22,7 +23,7 @@ let bills: string;
 beforeEach(() =>
   Effect.gen(function* setUp() {
     s = yield* scratch;
-    book = (yield* s.call("create_book", { name: "Test" })).id;
+    ({ id: book, file } = yield* s.call("create_book", { name: "Test" }));
     checking = (yield* s.call("create_account", { book, name: "Checking" })).id;
     card = (yield* s.call("create_account", { book, name: "Card", type: "liability" })).id;
     const groups = yield* s.call("list_categories", { book });
@@ -47,7 +48,7 @@ const receipt = (total: number, input: Partial<BookInput<"create_receipt">> = {}
     ...input,
   });
 
-const spendUnseen = (...given: Parameters<typeof spend>) => withPurchasesOff(spend(...given));
+const spendUnseen = (...given: Parameters<typeof spend>) => beforeSettling(file, spend(...given));
 
 const suggestionsFor = (id: string) => s.call("suggest_receipt_matches", { book, id });
 

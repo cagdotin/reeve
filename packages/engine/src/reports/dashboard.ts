@@ -20,7 +20,6 @@ import {
 } from "./saved-reports.ts";
 import {
   defaultConfig,
-  frozenContent,
   parseDefinition,
   reportTypeOf,
   same,
@@ -37,7 +36,7 @@ type WidgetType = BookInput<"add_widget">["type"];
 
 const widgetRow = (book: Book, id: string): WidgetRow => {
   const row = book.db.select().from(t.widgets).where(eq(t.widgets.id, id)).get();
-  if (row === undefined || frozenContent(row.type, row.meta)) {
+  if (row === undefined) {
     return notFound("widget", id);
   }
   return row;
@@ -107,9 +106,7 @@ const rowsOn = (book: Book, pageId: string) =>
 export const widgetOf = (book: Book, id: string): Widget => toWidget(book, widgetRow(book, id));
 
 const widgetsOf = (book: Book, pageId: string) =>
-  rowsOn(book, pageId)
-    .filter((row) => !frozenContent(row.type, row.meta))
-    .map((row) => toWidget(book, row));
+  rowsOn(book, pageId).map((row) => toWidget(book, row));
 
 const normalPages = (book: Book) =>
   book.db
@@ -250,15 +247,7 @@ export const seedTodayWidgets = (book: Book, pageId: string) => {
 
 export const resetDashboardPage = (book: Book, id: string): DashboardPage => {
   pageRow(book, id);
-  const visible = book.db
-    .select()
-    .from(t.widgets)
-    .where(eq(t.widgets.pageId, id))
-    .all()
-    .filter((row) => !frozenContent(row.type, row.meta));
-  for (const row of visible) {
-    book.db.delete(t.widgets).where(eq(t.widgets.id, row.id)).run();
-  }
+  book.db.delete(t.widgets).where(eq(t.widgets.pageId, id)).run();
   seedTodayWidgets(book, id);
   return pageOf(book, id);
 };

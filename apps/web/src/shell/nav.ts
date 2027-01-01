@@ -1,4 +1,3 @@
-import { isPageEnabled } from "@reeve/contract/features";
 import type { IconData } from "@reeve/ui/icon";
 import {
   BookOpen,
@@ -56,7 +55,7 @@ const page = (to: string, label: string, icon: IconData, keywords: string): Tab 
   keywords,
 });
 
-const destinations: readonly Destination[] = [
+export const DESTINATIONS: readonly Destination[] = [
   {
     id: "home",
     label: "Home",
@@ -131,8 +130,6 @@ const destinations: readonly Destination[] = [
   },
 ];
 
-export const DESTINATIONS = destinations.filter(({ to }) => isPageEnabled(to));
-
 export const STEWARD = { label: "Steward", icon: ConciergeBell } as const;
 
 export const isTabAt = (tab: Tab, path: string) =>
@@ -143,7 +140,7 @@ const isHere = (destination: Destination, path: string) =>
   (destination.to !== "/" && isWithin(path, destination.to));
 
 export const destinationOf = (path: string): Destination | undefined =>
-  isPageEnabled(path) ? DESTINATIONS.find((destination) => isHere(destination, path)) : undefined;
+  DESTINATIONS.find((destination) => isHere(destination, path));
 
 type PageLead =
   | { readonly kind: "tabs"; readonly destination: Destination }

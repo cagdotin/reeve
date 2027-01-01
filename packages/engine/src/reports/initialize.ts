@@ -13,7 +13,6 @@ import { createDashboardPage, seedTodayWidgets } from "./dashboard.ts";
 import { completeDefinition, readableDefinition } from "./saved-reports.ts";
 import {
   defaultConfig,
-  frozenContent,
   legacySettings,
   parseJson,
   recordOf,
@@ -58,7 +57,7 @@ const migrateReport = (
   report: { readonly id: string; readonly definition: string },
 ) => {
   const old = parseJson(report.definition);
-  if (frozenContent("", old) || recordOf(old).version !== undefined) {
+  if (recordOf(old).version !== undefined) {
     return;
   }
   const definition = {
@@ -153,7 +152,7 @@ const migratedWidget = (
 
 const migrateWidget = (book: Book, widget: StoredWidget) => {
   const raw = widget.meta === null ? null : parseJson(widget.meta);
-  if (frozenContent(widget.type, raw) || (raw !== null && !Predicate.isObject(raw))) {
+  if (raw !== null && !Predicate.isObject(raw)) {
     return;
   }
   const migrated = migratedWidget(book, widget, recordOf(raw));

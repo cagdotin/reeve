@@ -33,9 +33,8 @@ the pane and the target editor), `packages/e2e/test/page-looks.e2e.ts`
 `shell/components/Frame.ts` draws the window.
 
 - **The sidebar** (`shell/components/Sidebar.ts`) runs down the window's left. It holds the book's
-  menu, then the destinations from `nav.ts` that have no `sidebar` flag (Home, Budget, Accounts),
+  menu, then the destinations from `nav.ts` that have no `sidebar` flag (Home, Budget, Accounts, Purchases),
   and Steward only where a host has one ([pi rules](pi.md)).
-  Purchases shows only while `FEATURES.purchases` is on, and it is off (purchases is frozen).
   Settings opens from the book's menu.
 - **It folds to a rail of icons** from the top bar's toggle or Cmd+B, and remembers that in the
   browser (`reeve:sidebar-collapsed`). A window under 1024px starts folded until a person chooses.
@@ -69,7 +68,7 @@ The `navigation` landmark "Pages" is the sidebar's on a computer and the foot ba
 Enforced by: `packages/e2e/test/apps.e2e.ts` (sidebar order, folding, top bar, drag
 regions, account dropdown, book menu), `packages/e2e/test/footer.e2e.ts`,
 `packages/e2e/test/history-steps.e2e.ts`, `apps/web/src/desktop/swipe.test.ts`,
-`apps/web/src/shell/shell.test.ts` (Purchases is in no navigation while frozen)
+`apps/web/src/shell/shell.test.ts` (the destinations and their order)
 
 ## Three starts, one app
 

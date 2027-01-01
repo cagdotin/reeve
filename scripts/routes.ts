@@ -1,12 +1,12 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, FileSystem, Path } from "effect";
-import { availableCatalog } from "../packages/contract/src/catalog.ts";
+import { catalog } from "../packages/contract/src/catalog.ts";
 
 const writeRoutes = Effect.gen(function* writeRoutes() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const routes = Object.fromEntries(
-    Object.entries(availableCatalog()).map(([name, operation]) => [
+    Object.entries(catalog).map(([name, operation]) => [
       name,
       [operation.http.method, `/api${operation.http.path}`],
     ]),

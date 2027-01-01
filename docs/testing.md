@@ -7,13 +7,13 @@ What reeve's tests cover, how property testing works here, and what is left to d
 
 Counted on 2027-01-01. Times move with what else the machine does, so read them as sizes.
 
-| Suite      | Where                              | Run with                                          | Size                                       |
-| ---------- | ---------------------------------- | ------------------------------------------------- | ------------------------------------------ |
-| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 3,170 tests, 43 s, 205 s of CPU            |
-| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 198 tests, 18 of them skipped, about 3 min |
-| Pi         | `apps/pi/test/*.e2e.ts`            | `pnpm test:e2e pi-`, part of `pnpm test:e2e`      | 11 tests in a real Pi server, about 1 min  |
-| Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s         |
-| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 4 files: 1,340 mutants, 84.10%             |
+| Suite      | Where                              | Run with                                          | Size                                      |
+| ---------- | ---------------------------------- | ------------------------------------------------- | ----------------------------------------- |
+| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 3,170 tests, 43 s, 205 s of CPU           |
+| End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 182 tests, about 3 min                    |
+| Pi         | `apps/pi/test/*.e2e.ts`            | `pnpm test:e2e pi-`, part of `pnpm test:e2e`      | 15 tests in a real Pi server, about 1 min |
+| Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s        |
+| Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 4 files: 1,340 mutants, 84.10%            |
 
 ## Where a test goes
 
@@ -44,21 +44,6 @@ the theme: the `page-looks*.e2e.ts` files read the words on every page, in light
 dark on a phone, and look for what is cut off. They skip `aria-hidden` and disabled text. A new page names,
 in `page-checks.ts`, what it shows once the book is seeded. `expectNothingCutOff` and `expectWordsReadIn` in `packages/e2e/test/looks.ts` do the same for a state
 that no page opens in.
-
-## Frozen purchases
-
-Purchases is disabled in the normal product ([purchases rules](rules/purchases.md)). Existing receipt engine suites and
-the receipt-based input/recategorization suites switch the capability on (`test/purchases-on.ts`) to preserve
-historical behavior. Financial tests otherwise use the normal disabled capability. The receipt
-and product browser suites are conditional on the source capability; source-enable and regenerate
-the catalog before running those workflows. They are not evidence for a working enabled browser
-build while skipped.
-
-`purchases-frozen.test.ts` in the engine and CLI test folders verifies disabled operations, public
-schemas, HTTP/MCP/CLI discovery, old populated books, applied splits, reference maintenance, undo,
-and backup/restore with photos. `apps/web/src/shell/shell.test.ts` and
-`packages/e2e/test/purchases-frozen.e2e.ts` verify hidden entry points and guarded direct links,
-including no purchase queries from the register on desktop or phone.
 
 ## Property coverage
 

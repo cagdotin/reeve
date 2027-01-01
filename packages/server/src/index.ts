@@ -2,8 +2,8 @@
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { InvalidRequest, RouteNotFound, wireError } from "@reeve/contract";
 import { makeApi, Validation } from "@reeve/contract/api";
-import { availableCatalog } from "@reeve/contract/catalog";
-import { FEATURES } from "@reeve/contract/features";
+import { catalog } from "@reeve/contract/catalog";
+import type { Operation } from "@reeve/contract/catalog";
 import { bankAutoSync, Books, removeServerInfo, VERSION, writeServerInfo } from "@reeve/engine";
 import { httpLayer } from "@reeve/mcp";
 import { Cause, Effect, Exit, FileSystem, Layer, Path, Predicate, Schema, Scope } from "effect";
@@ -49,7 +49,7 @@ const ValidationLive = HttpApiMiddleware.layerSchemaErrorTransform(Validation, (
 );
 
 const apiLive = () => {
-  const api = makeApi(availableCatalog());
+  const api = makeApi<Record<string, Operation>>(catalog);
   return HttpApiBuilder.layer(api, { openapiPath: "/api/openapi.json" }).pipe(
     Layer.provide([operationsLive(api), appLive(api)]),
     Layer.provide(ValidationLive),
@@ -134,7 +134,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
   const routes = Layer.mergeAll(
     apiLive(),
     httpLayer({ path: "/mcp" }),
-    FEATURES.purchases ? receiptPhotoRoute : Layer.empty,
+    receiptPhotoRoute,
     UnknownApiRoute,
     UnsupportedMediaTypeAsJson,
     ReadableServerErrors,

@@ -209,8 +209,6 @@ REEVE_HOME=$(mktemp -d) REEVE_PORT=<port> pnpm --filter @reeve/server dev
 REEVE_API_PORT=<port> npx vite --port <web-port> --strictPort   # in apps/web
 ```
 
-Purchases (receipts, products, item spending) is hidden behind `FEATURES.purchases`: its addresses are in `routes.ts` and its destination in `nav.ts`, and `pageAt` shows "not found" while the flag is off. Its browser tests need a build with the flag on.
-
 No library may need React, not even as a peer: `pnpm check:rules` fails on one.
 
 ## 9. Things that cost time

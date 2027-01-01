@@ -1,42 +1,27 @@
 # Purchases
 
-Purchases (itemized receipts, products, item categories, prices and item spending) is frozen. The
-code, tests and data stay in the repo; no surface offers it. Ordinary purchases recorded as
-financial transactions are not part of it and stay fully supported.
+Purchases is itemized receipts, products, item categories, prices and item spending. It is built in and
+always on, like every other part of reeve: there is no flag, and no surface leaves it out.
 
-## Purchases is off, on every surface
+A receipt is made in the web app, or by an agent through MCP or the CLI, and its photo is uploaded to it.
+reeve reads nothing from the photo and calls no AI model ([scope](scope.md)). Reading it with what the
+computer itself has is a later task (REE-231). Apply without asking when the receipt adds up, one match is
+sure and every line has a category. Mark what was guessed, so a person can check and change it. Ask about
+the rest.
 
-`FEATURES.purchases` in `packages/contract/src/features.ts` is `false`. It is a source constant,
-shared by the engine and the browser, with no environment override, book flag or setting that
-turns it on. A stored `autoApplyReceipts` setting cannot enable it.
+## Every surface offers it
 
-- The complete `catalog` keeps the receipt definitions for types and tests. Every public surface
-  and generator reads `availableCatalog()`, which drops every operation of receipts and products and the
-  `update_book.autoApplyReceipts` input: HTTP and OpenAPI, MCP, the CLI, the skill, the browser's
-  route table and `connect()`.
-- The runner rejects a frozen operation before it opens a book, so a stale agent cannot reach it
-  through embedded execution or stdio MCP.
-- The web app offers no purchase entry point (navigation, shortcuts, palette, report library,
-  register controls, Settings). `/receipts`, `/products` and `/reports/items` show Not found before
-  any query mounts (`isPageEnabled`).
-- Automatic receipt application checks the capability itself, not only the stored setting.
+- Its operations are in the one `catalog` ([boundaries rules](boundaries.md)), so HTTP, OpenAPI, MCP, the
+  CLI and the skill have them by themselves. The MCP instructions and the skill also say how to add a receipt.
+  Pi's `POLICY` names each one ([pi rules](pi.md)).
+- The web app has Purchases in its navigation, with Receipts and Products as its tabs, item spending in the report
+  library, both lists in the palette, the receipt mark and menu on each register row, and "Apply receipts
+  automatically" in Settings.
+- `autoApplyReceipts` is off until a person turns it on for a book.
 
-Enforced by: `packages/engine/test/purchases-frozen.test.ts`,
-`packages/cli/test/purchases-frozen.test.ts`, `apps/web/src/shell/shell.test.ts`,
-`packages/e2e/test/purchases-frozen.e2e.ts`
-
-## Purchases is coming back, whole
-
-The owner decided on 2027-01-01 to enable all of it, built in, once it is audited and redesigned
-(epic REE-230). The flag stays off until that work is done.
-
-- A receipt is made in the web app, or by an agent through MCP or the CLI, and its photo is
-  uploaded to it. reeve reads nothing from the photo and calls no AI model ([scope](scope.md)).
-  Reading it with what the computer itself has is a later task (REE-231).
-- Apply without asking when the receipt adds up, one match is sure and every line has a category.
-  Mark what was guessed, so a person can check and change it. Ask about the rest.
-- Turning it on is its own commit, the last one: flip the flag, run `pnpm catalog:generate`, run the
-  retained suites. Never switch it on during other work.
+Enforced by: `packages/cli/test/purchases-surfaces.test.ts`, `apps/pi/src/policy.test.ts`,
+`apps/web/src/shell/shell.test.ts`, `packages/e2e/test/findability.e2e.ts`,
+`packages/engine/test/receipts-auto-apply.test.ts` ("is off by default")
 
 ## One operation changes a whole receipt or product
 
@@ -97,7 +82,6 @@ on. It runs inside the write that caused it: one undo step, and the answer shows
   turned on. A second receipt on a transaction another one split is linked, and applied by hand.
 - Settling never fails the write that caused it. Each link and each application rolls back alone. A
   refusal to apply is expected; any other error is logged with its cause.
-- Nothing settles while Purchases is off.
 
 Enforced by: `packages/engine/test/receipts-settle.test.ts`
 
@@ -206,11 +190,10 @@ printed name is similar to one of the other's, as matching measures it. It is wo
 
 Enforced by: `packages/engine/test/receipts-duplicates.test.ts`
 
-## Legacy data stays intact
+## The ledger needs no receipt
 
-The ledger needs no receipt to read a transaction. An applied receipt split is an ordinary
-balanced transaction: keep its postings, categories, amounts, cleared and reconciled state, and
-let it be edited. The freeze never unapplies one and deletes no schema or user data.
+An applied receipt split is an ordinary balanced transaction: its postings, categories, amounts, cleared
+and reconciled state are the ledger's, and it can be edited like any other. Deleting the receipt leaves it.
 
 - No ledger table or ledger file names a receipt. Receipt tables point at `transactions`, `payees`
   and category `accounts` by id; a financial deletion cascades or clears those references through
@@ -220,32 +203,29 @@ let it be edited. The freeze never unapplies one and deletes no schema or user d
   right when the ledger merges what they point at: payee merges carry receipts and aliases, a category
   deletion with a replacement carries receipt lines, item categories and the split a receipt wrote, and
   transaction merges and transfer formation carry payment claims and refusals. It also passes on
-  `settle`, which does nothing while Purchases is off.
+  `settle`. It holds no matching, itemization or automatic application itself.
 - A rule that recategorizes existing transactions leaves alone those an applied receipt split
-  (`receiptAppliedTransactions`). Removing that protection is a behavior change, not cleanup.
-- Keep the migrations, receipt tables, undo triggers, photo storage, trash recovery and backup
-  sidecars. Undo and redo reverse compatibility changes. `export_book`,
-  the automatic backups and `restore_book` keep receipt rows and photos ([boundaries
-  rules](boundaries.md)). The backups copy a photo once, by name, so a new photo's name holds part of its
-  hash. Give changed bytes a new name.
-- `compatibility.ts` holds no matching, itemization or automatic application itself. It maintains
-  references and passes on `settle`.
+  (`receiptAppliedTransactions`).
+- Undo and redo reverse all of it. `export_book`, the automatic backups and `restore_book` keep receipt
+  rows and photos ([boundaries rules](boundaries.md)). The backups copy a photo once, by name, so a new
+  photo's name holds part of its hash. Give changed bytes a new name.
 
-Enforced by: `packages/engine/test/purchases-frozen.test.ts` (applied splits, recategorization,
-merges with undo and redo, backup and restore), `packages/engine/test/backup-photos.test.ts`
+Enforced by: `packages/engine/test/receipts-ledger-changes.test.ts`,
+`packages/engine/test/backup-photos.test.ts`
 
-## Frozen code still builds and its tests still run
+## Opening an older book changes no transaction
 
-Frozen source typechecks. The receipt engine tests mock the capability on and keep the historical
-behavior; the frozen tests above prove the disabled state on older populated books. The receipt
-browser suites run only with the capability on, so a skipped one is no evidence the enabled
-product works.
+A book from before Purchases returned has receipts, lines, products, aliases, item categories and photos
+named like `1-img-9789.jpg`, and often no payments. Opening it migrates it and links or applies nothing, also
+when `autoApplyReceipts` was left on in it. What it knows still works: its aliases name products on new
+receipts, its photos show under their old names, and its receipts are linked when something arrives or a
+person asks.
+
+Enforced by: `packages/engine/test/receipts-older-book.test.ts`,
+`packages/engine/test/receipts-photo-conversion.test.ts`, `packages/engine/test/receipts-store.test.ts`
 
 ## Where its history lives
 
-- [Purchases freeze](../specs/purchases-freeze.md): the disabled behavior, the compatibility that
-  stays active, and how to return.
-- [Implementation reference](../specs/purchases-reference.md): the pre-freeze behavior and the
-  baseline commit it describes.
-- [Purchases needs](../specs/purchases-needs.md): confirmed intent and candidate jobs. Start here
-  when Purchases comes back, not from the old screens.
+- [Implementation reference](../specs/purchases-reference.md): how it worked before it was hidden for a
+  while, and the commit that describes.
+- [Purchases needs](../specs/purchases-needs.md): confirmed intent and candidate jobs.

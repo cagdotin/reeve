@@ -1,4 +1,3 @@
-import "./purchases-on.ts";
 import { addDays, today } from "@reeve/contract/rules";
 import { Effect, pipe } from "effect";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
