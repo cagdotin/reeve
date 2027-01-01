@@ -1,0 +1,54 @@
+:root {
+  --host-canvas: #fbfaf7;
+  --host-surface: #ffffff;
+  --host-text: #2b2a27;
+  --host-line: #e4e1d8;
+  --host-accent: #7a3cff;
+  --host-font: Georgia, serif;
+}
+
+:root[data-color-scheme="dark"] {
+  --host-canvas: #1a1714;
+  --host-surface: #26221e;
+  --host-text: #efe9e0;
+  --host-line: #3a342e;
+  --host-accent: #b79bff;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--host-canvas);
+  color: var(--host-text);
+  font-family: var(--host-font);
+}
+
+header {
+  box-sizing: border-box;
+  height: 48px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--host-line);
+}
+
+main {
+  display: flex;
+  height: calc(100% - 48px);
+}
+
+#app {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+aside {
+  box-sizing: border-box;
+  width: 380px;
+  padding: 16px;
+  border-left: 1px solid var(--host-line);
+}
+
+aside[hidden] {
+  display: none;
+}

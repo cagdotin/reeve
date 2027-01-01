@@ -21,6 +21,7 @@ const IN_PI = {
   searchKey: true,
   watches: true,
   elsewhere: true,
+  noInlineStyles: true,
 } as const;
 
 interface Controls {

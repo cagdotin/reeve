@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-color-scheme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Pi</title>
+    <link rel="stylesheet" href="/_chord/web/host.css" />
+  </head>
+  <body>
+    <header>Pi</header>
+    <main>
+      <div id="app"></div>
+      <aside aria-label="Chat">
+        <button class="border">Pi button</button>
+        <a href="/elsewhere">Pi link</a>
+        <p><textarea aria-label="Message"></textarea></p>
+      </aside>
+    </main>
+    <script type="module" nonce="pi">
+      import { mountReeve } from "/x/cagin.reeve/web/reeve.js";
+
+      globalThis.mountReeve = mountReeve;
+      await import("/_chord/web/host.js");
+    </script>
+  </body>
+</html>

@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { surfaceClass } from "@reeve/ui/surface";
+import { HostFeatures } from "#host/components/HostFeatures";
 import { Theme } from "#theme/components/Theme";
 import { DrawDiagram } from "../queries/DrawDiagram.ts";
 import { ShowSvg } from "../services/ShowSvg.ts";
@@ -12,15 +13,18 @@ export const MermaidDiagram = Html.component({
   props: Schema.Struct({ chart: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
-  reads: { theme: Theme },
+  reads: { host: HostFeatures, theme: Theme },
   queries: {
     drawing: {
       query: DrawDiagram,
-      args: ({ props, reads }) => ({
-        chart: props.chart,
-        theme: reads.theme.shown,
-        revision: reads.theme.revision,
-      }),
+      args: ({ props, reads }) =>
+        reads.host.noInlineStyles
+          ? undefined
+          : {
+              chart: props.chart,
+              theme: reads.theme.shown,
+              revision: reads.theme.revision,
+            },
     },
   },
 }).make({

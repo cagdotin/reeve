@@ -151,7 +151,10 @@
   --control-shadow: 0 1px 2px 0 rgb(0 0 0 / 5%);
   --popup-shadow: 0 10px 15px -3px rgb(0 0 0 / 5%), 0 4px 6px -4px rgb(0 0 0 / 5%);
   --window-height: 100svh;
-  --window-inset: 0px;
+  --window-top: 0px;
+  --window-right: 0px;
+  --window-bottom: 0px;
+  --window-left: 0px;
   --window-safe-top: env(safe-area-inset-top);
   --window-safe-bottom: env(safe-area-inset-bottom);
   --destructive-foreground: #a82f44;
@@ -246,7 +249,7 @@
 
 @utility fixed-window {
   position: fixed;
-  inset: var(--window-inset);
+  inset: var(--window-top) var(--window-right) var(--window-bottom) var(--window-left);
 }
 
 @utility glass {

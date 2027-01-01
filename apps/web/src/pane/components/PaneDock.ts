@@ -23,7 +23,7 @@ const PLACES = {
   docked: "flex shrink-0",
   overlay:
     "absolute inset-y-2 right-2 z-40 flex w-[min(28rem,calc(100%-1rem))] [&_section[data-mode]]:shadow-lg/10",
-  screen: "fixed-window z-50 flex bg-background pt-[var(--window-safe-top)]",
+  screen: "fixed inset-0 z-50 flex bg-background pt-[var(--window-safe-top)]",
 };
 
 const PaneDockMessage = UiSchema.TaggedEnum({
