@@ -1,7 +1,7 @@
 // @effect-diagnostics asyncFunction:off nodeBuiltinImport:off -- Pi's members and hooks are promises, and Pi runs this facet in Node.
 import type { HttpResponse } from "@earendil-works/pi-roam/v1/server";
 import { pluginFile } from "@earendil-works/chord/plugins";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Catalog } from "./operations.ts";
@@ -33,23 +33,34 @@ const MISSING: HttpResponse = { kind: "error", status: 404 };
 
 const FOREVER = { "Cache-Control": "public, max-age=31536000, immutable" };
 
-export const webFile = (catalog: Catalog) => {
-  const shipped = new Set(readdirSync(pluginFile(WEB), { recursive: true, encoding: "utf-8" }));
-  return async (asked: string): Promise<HttpResponse> => {
+const PLAIN_NAME = /^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*$/u;
+
+const shipped = async (name: string) => {
+  try {
+    return await readFile(path.join(pluginFile(WEB), name));
+  } catch {
+    return null;
+  }
+};
+
+export const webFile =
+  ({ web }: Catalog) =>
+  async (asked: string): Promise<HttpResponse> => {
     const [build, ...rest] = asked.split("/");
     const name = rest.join("/");
     const mime = TYPES.get(path.extname(name));
-    if (build !== catalog.web || mime === undefined || !shipped.has(name)) {
+    if (build !== web || mime === undefined || !PLAIN_NAME.test(name)) {
       return MISSING;
     }
-    const content = await readFile(path.join(pluginFile(WEB), name));
-    return {
-      kind: "bytes",
-      mime,
-      size: content.length,
-      // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
-      read: async (offset, length) => content.subarray(offset, offset + length),
-      headers: FOREVER,
-    };
+    const content = await shipped(name);
+    return content === null
+      ? MISSING
+      : {
+          kind: "bytes",
+          mime,
+          size: content.length,
+          // oxlint-disable-next-line require-await -- a member or hook of Pi answers with a promise, and this one has it at once.
+          read: async (offset, length) => content.subarray(offset, offset + length),
+          headers: FOREVER,
+        };
   };
-};
