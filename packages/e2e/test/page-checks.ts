@@ -33,7 +33,7 @@ const SHOWN_WITH_DATA = new Map([
   ["/schedules", "Rent"],
   ["/receipts", "Corner Grocer"],
   ["/products", "Milk"],
-  ["/docs", "RULES.md"],
+  ["/docs", "Every cent has two sides"],
   ["/settings/general", "my-budget.sqlite"],
   ["/settings/books", "My Budget"],
   ["/settings/banks", "Enable Banking"],

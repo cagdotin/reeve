@@ -10,4 +10,4 @@ changes the same book, and asks before it deletes anything. The book stays on th
   which is off until you switch it on.
 - reeve's desktop app and command line keep working beside it, on the same book.
 
-`pnpm package:pi` in reeve's repository writes this folder. Don't edit it: change `apps/pi/src`.
+`pnpm pi:install` in reeve's repository writes this folder. Don't edit it: change `apps/pi/src`.

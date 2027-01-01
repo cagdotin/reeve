@@ -7,6 +7,7 @@ import { Option, Schema } from "effect";
 import { markdown } from "effect/ui/html/MarkdownVite";
 import { defineConfig } from "vite";
 import type { Plugin, ProxyOptions } from "vite";
+import { BLOCK_ISLANDS, INLINE_ISLANDS } from "./src/docs/islands.ts";
 
 const DEFAULT_SERVER = "http://127.0.0.1:4620";
 
@@ -68,7 +69,7 @@ const docTitles = (): Plugin => ({
 
 const DOCUMENT = "?doc";
 
-const compiler = markdown();
+const compiler = markdown({ islands: BLOCK_ISLANDS, inlineIslands: INLINE_ISLANDS });
 
 const documents = (): Plugin => ({
   name: "reeve-documents",

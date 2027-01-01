@@ -8,7 +8,7 @@ History: Purchases was hidden after this was written and has been back, changed,
 
 All examples here are synthetic. No real book or private purchase data was inspected. Source and test inspection informed this reference. This documentation change does not claim a runtime test run.
 
-The earlier rationale for receipts, auto-apply and the receipts and products pages is in git history (`git log -- docs/decisions`). It explains earlier choices. They do not settle the return architecture.
+The earlier rationale for receipts, auto-apply and the receipts and products pages is in git history (`git log -- docs/decisions`). It explains earlier choices. They do not settle how purchases returns.
 
 ## Source map
 
@@ -149,13 +149,13 @@ Every operation below is declared in `packages/contract/src/catalog/receipts.ts`
 | Prices and spending         | `product_price_history`, `price_changes`, `cheapest_stores`, `item_spending`                                         | `prices.ts`                      |
 | Product overview            | `product_activity`, `product_summary`                                                                                | `product-activity.ts`            |
 
-Book operations use the ordinary runner's validation, transaction, undo, and change-feed behavior. Unknown input keys are invalid. Output objects are not input objects. CLI groups include `receipts`, `products`, and `items`; complex arrays are not all expressible as CLI flags. `import_receipts` accepts JSON content or a file path for atomic creation with nested lines, adjustments, and payments. HTTP, MCP, CLI, and generated agent skill entries derive from the catalog, rather than separate handwritten implementations.
+Book operations use the ordinary runner's validation, transaction, undo, and change-feed behavior. Unknown input keys are invalid. Output objects are not input objects. CLI groups include `receipts`, `products`, and `items`. Not every complex array can be given as CLI flags. `import_receipts` accepts JSON content or a file path for atomic creation with nested lines, adjustments, and payments. HTTP, MCP, CLI, and generated agent skill entries come from the catalog, not from separate handwritten implementations.
 
 ### Creation and editing
 
 `create_receipt` accepts a header with optional nested lines, adjustments, and payment links. A store name finds or creates a payee. An explicit store ID takes precedence. Lines preserve printed text and code separately from product identity. Missing quantity defaults to one. Each line needs a total or unit price. Blank line text, non-finite quantity or price, unsafe integer totals, and invalid references are rejected.
 
-A nonblank `externalId` makes creation idempotent. Repeating it returns the existing receipt with `created: false`; it does not merge or replace contents. Updating an external ID refuses another receipt's ID. Creation returns the receipt and up to five payment suggestions if it is not matched.
+A nonblank `externalId` makes creation safe to repeat. Repeating it returns the existing receipt with `created: false`. It does not merge or replace contents. Updating an external ID refuses another receipt's ID. Creation returns the receipt and up to five payment suggestions if it is not matched.
 
 `import_receipts` reads a single receipt or an array. It accepts exactly one of `path` and `content`, parses JSON, decodes receipt inputs, and calls the same creation function. The operation transaction covers the batch. A rejected line rolls back the write rather than leaving a partial receipt.
 
@@ -163,12 +163,12 @@ Create, import, and header update reject a zero receipt total. Older zero-total 
 
 ## Receipt lifecycle
 
-Status is computed on each read. No persisted stage or historical stage timeline exists.
+Each read computes the status. No stage is stored, and no history of stages exists.
 
 - `balanced` and `matched` follow the arithmetic above.
 - `categorized` requires at least one line and every line to resolve to a budget category.
 - `applied` requires at least one payment and every linked transaction to carry the category plan for all receipts claiming it.
-- `autoApplied` exposes the stored provenance flag only while computed `applied` is true.
+- `autoApplied` shows the stored flag, which says that reeve applied the receipt itself, only while the computed `applied` is true.
 
 The first false flag determines the displayed stage: `balance`, `match`, `categorize`, `apply`, then `finished`. Flags remain independent. An already-applied receipt that stops adding up returns to the balance stage. A transaction whose categories already equal the plan reads as applied without an Apply action. Applied status does not prove that a person approved it or that every other flag is true.
 
@@ -204,7 +204,7 @@ A tested example has category weights Food 633 and Home 300, a receipt claim of 
 
 An outflow of 1,000 with a single receipt claim of 500 leaves 500 beyond the tip allowance. It stays on the current single category or an explicitly chosen category. An unrelated existing split without a destination is rejected.
 
-`applyReceipt` calls ledger `updateTransaction` with `learn: false`. It changes category splits, not the bank amount, and does not teach categorization rules. The operation is one undo step. Manual apply clears the named receipt's auto-apply provenance. Applied comparison aggregates counterpart amounts by category and permits the single remainder difference without requiring that remainder's category identity to match a fixed category.
+`applyReceipt` calls ledger `updateTransaction` with `learn: false`. It changes category splits, not the bank amount, and does not teach categorization rules. The operation is one undo step. Manual apply clears the named receipt's auto-applied flag. Applied comparison aggregates counterpart amounts by category and permits the single remainder difference without requiring that remainder's category identity to match a fixed category.
 
 ### Automatic application
 
@@ -212,7 +212,7 @@ An outflow of 1,000 with a single receipt claim of 500 leaves 500 beyond the tip
 
 `autoApplying` captures touched receipts before and after a receipt-module write. A receipt is eligible only when balanced, matched, and categorized, with exactly one payment transaction that pays no other receipt. It applies only if the after-state is ready and not applied, unless the before-state was already ready and not applied.
 
-This rule preserves a pre-existing divergence from manual ledger editing. A later receipt edit can reapply a previously applied receipt. A ready, unapplied receipt remains untouched until manual apply or a later transition out of readiness and back in. Provenance is not a full audit history, so a readiness cycle can allow another auto-apply after a manual split.
+This rule leaves a difference alone when it came from manual ledger editing. A later receipt edit can reapply a previously applied receipt. A ready, unapplied receipt remains untouched until manual apply or a later transition out of readiness and back in. The flag is not a full audit history, so a receipt that stops being ready and becomes ready again can be auto-applied after a manual split.
 
 The wrappers cover create and import, header updates, line add/update/delete, adjustment add/update/delete, payment link/unlink, auto-match, product assignment, product update/delete/merge, and item-category update/move/delete. Product assignment with similar-line propagation and tree changes can affect receipts beyond the directly named receipt. `handlers.ts` uses the broad touched scope where needed. Reorders, photos, alias edits, and merely enabling the setting do not initiate application.
 
@@ -228,9 +228,9 @@ An omitted product on a new line tries exact aliases in this order: store code, 
 
 `suggest_products` never assigns. It offers an exact alias with score one, an exact normalized product name with score 0.95, product word overlap weighted by 0.9, and alias-text overlap weighted by 0.85. The overlap cutoff is 0.34 before weighting. Rejected product matches remain excluded. Each product keeps its highest score, with name as the tie-breaker.
 
-`assign_line_product` changes the selected line's product. Optional `remember` stores a store-scoped alias. Optional `applyToSimilar` fills currently unassigned lines with the same normalized text at the same store, including no-store lines when appropriate. It does not fuzzy-match or overwrite already-assigned lines. This assignment path changes product IDs; it does not recompute alias package sizes for the propagated lines.
+`assign_line_product` changes the selected line's product. Optional `remember` stores a store-scoped alias. Optional `applyToSimilar` fills currently unassigned lines with the same normalized text at the same store, including no-store lines when appropriate. It does not fuzzy-match or overwrite already-assigned lines. This assignment changes product IDs. It does not recompute alias package sizes for the similar lines it filled.
 
-`list_unassigned_lines` returns paged line views and suggestions. Its `named` option uses exact active product names or applicable aliases, respecting rejection. That attention predicate is broader than the unique-alias automatic assignment rule. A known exact name is not evidence that the system assigned it.
+`list_unassigned_lines` returns paged line views and suggestions. Its `named` option uses exact active product names or applicable aliases, respecting rejection. That test is broader than the rule for automatic assignment, which needs one unique alias. A known exact name is not evidence that the system assigned it.
 
 ### Prices, spending, and summaries
 
@@ -262,9 +262,9 @@ The receipts index combines range figures, twelve monthly totals, store and cate
 
 Coverage compares net expense postings with same-direction linked claims, capped at each transaction's expense amount. An income-category refund covers no expense spending. Unlinked positive receipt amounts are reported separately. Coverage is not a score for receipt diligence because rent and other non-itemized expense postings remain in its denominator.
 
-Stage counts and headline figures follow the range. Unfinished counts and attention checks span the book. Checks cover unbalanced receipts with lines, no lines, unmatched payment totals, unresolved budget categories, matched but unapplied receipts, line-total warnings, and unfinished receipts older than 30 days. The list and count share predicates. Missing photos are not an attention check.
+Stage counts and headline figures follow the range. Unfinished counts and attention checks span the book. Checks cover unbalanced receipts with lines, no lines, unmatched payment totals, unresolved budget categories, matched but unapplied receipts, line-total warnings, and unfinished receipts older than 30 days. The list and the count use the same tests. Missing photos are not an attention check.
 
-`list_receipts` filters stages, checks, stores including no store, item categories, dates, text, and legacy status flags. It sorts by date, store, line count, total, or progress before slicing. Computed filters apply across all matching rows, not just the current browser page. Search in the UI goes across all time; ordinary range filters do not. Load more increases the requested limit.
+`list_receipts` filters stages, checks, stores including no store, item categories, dates, text, and legacy status flags. It sorts by date, store, line count, total, or progress before slicing. Computed filters apply across all matching rows, not just the current browser page. Search in the UI goes across all time. Ordinary range filters do not. Load more increases the requested limit.
 
 ### Maintain product knowledge
 
@@ -280,7 +280,7 @@ Deleting a receipt deletes its lines, adjustments, claims, and evidence metadata
 
 `attach_receipt_photo` accepts a local path or base64 content, not both. Content needs a filename or MIME type. Empty files and files over 50 MiB are rejected. Supported extension inference includes JPEG, PNG, WebP, GIF, HEIC, HEIF, TIFF, and PDF. An explicit MIME type must be an image type or `application/pdf`. This is type validation, not OCR or a guarantee of decoder support.
 
-Files live at `<home>/receipts/<book>/<receipt>/<position>-<slug>.<extension>`. Metadata includes byte length and SHA-256. `get_receipt_photo` can return base64 only up to 5 MiB; larger files use the returned local path or HTTP stream. Missing files appear with `exists: false` in metadata and fail content reads.
+Files live at `<home>/receipts/<book>/<receipt>/<position>-<slug>.<extension>`. Metadata includes byte length and SHA-256. `get_receipt_photo` can return base64 only up to 5 MiB. Larger files use the returned local path or HTTP stream. Missing files appear with `exists: false` in metadata and fail content reads.
 
 Deleting evidence moves files into the book's `.trash/<receipt>/` directory. When undo restores metadata, photo lookup can move the file back. Trash pruning consults `undo_log` before removing folders no history entry can restore. This is filesystem coordination around SQLite, not a filesystem transaction.
 
@@ -299,11 +299,11 @@ Deleting evidence moves files into the book's `.trash/<receipt>/` directory. Whe
 - `autoApplyReceipts` and `auto_applied` remain stored historical data. Their retention does not justify active purchase automation while the global capability is off.
 - `apps/web/src/docs/documents.ts` includes every `docs/**/*.md`. New reference documents can appear in the built app even when purchase navigation is hidden unless documentation discovery also filters them.
 
-These hooks distinguish unavailable functionality from data removal. Removing handlers or menus alone is not a complete freeze. Removing persistence or merge hooks would instead change the meaning of existing books.
+These hooks separate making a feature unavailable from removing its data. Removing only handlers or menus is not a complete freeze. Removing storage or merge hooks would change the meaning of existing books.
 
 ## Tests and acceptance examples
 
-The following suites are reconstruction evidence at the baseline. They remain useful as enabled-feature acceptance tests. Freeze-specific default-disabled tests are a separate responsibility and do not replace them.
+The following suites show how the feature behaved at the baseline commit. They remain useful as acceptance tests of the enabled feature. The tests of the freeze itself, with purchases disabled, are separate and do not replace them.
 
 | Tests                                                                              | Acceptance scenarios                                                                                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -324,7 +324,7 @@ The following suites are reconstruction evidence at the baseline. They remain us
 
 The receipt arithmetic fixture is embedded as `FIXTURE` in `receipts-arithmetic.test.ts`, adapted from mggarofalo/Receipts. It is not a separate checked-in JSON file. Cases include two positive midpoint lines, repeated small lines, four-place operands, fractional payments converted to minor units, tax with signed adjustments, exact balance, and one- or two-cent discrepancies in either direction. E2E suites seed synthetic receipts through operations rather than a private receipt collection.
 
-An enabled reconstruction can be checked in a scratch home through the engine suites and the two purchase E2E suites. Default-disabled verification also needs ordinary finance operations on books that already contain receipt data, including merges, category transfer, undo, backup, and restore. Tests must never use the real home or a running personal server.
+To check a rebuilt, enabled feature, run the engine suites and the two purchase E2E suites in a scratch home. Checking the disabled default also needs ordinary finance operations on books that already contain receipt data, including merges, category transfer, undo, backup, and restore. Tests must never use the real home or a running personal server.
 
 ## Limits and open questions
 
@@ -333,7 +333,7 @@ An enabled reconstruction can be checked in a scratch home through the engine su
 - One currency per book. There is no receipt exchange-rate model.
 - No OCR, receipt parser, model call, inventory, shopping list, or equipment subsystem is implemented here.
 - A receipt can exist without a photo or payment, but an unpaid cash purchase cannot reach finished without a ledger transaction.
-- The schema and manual split planner support many-to-many payments. Automatic application deliberately does not. Historical UI support is narrower than the operation model.
+- The schema and manual split planner support many-to-many payments. Automatic application does not, on purpose. The old UI supports less than the operations do.
 - Matching guesses from amounts, dates, and payees. It does not establish proof of identity. Tip suggestions are not automatically linked.
 - Category and product inheritance use current trees. Editing a tree can change historical computed categorization and applied status.
 - Computed applied status is not an audit trail, ownership marker, or stored consent to overwrite.
@@ -341,7 +341,7 @@ An enabled reconstruction can be checked in a scratch home through the engine su
 - Receipt-based spending is not necessarily ledger spending. It can include unmatched receipts and raw printed totals even when itemization is incomplete.
 - Price history excludes receipt-wide adjustments from unit prices. Spending reports include them through allocation. Store means are arithmetic means of observed line prices, not quantity-weighted quotes.
 - Some read paths load all receipts or lines to compute status before filtering and paging. The implementation assumes a personal book, not a large multi-user receipt service.
-- Database transactions cannot atomically roll back arbitrary filesystem writes. Photo rollback, trash, and missing-file recovery deserve explicit acceptance checks in any rewrite.
+- Database transactions cannot atomically roll back arbitrary filesystem writes. Any rewrite needs explicit acceptance checks for photo rollback, trash, and missing-file recovery.
 
 ### Decisions still deferred
 

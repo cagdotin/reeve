@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
 import { ArrowLeft } from "@reeve/ui/icons";
+import { docTabs } from "#docs/doc-tabs";
 import { goTo } from "#navigation";
 import { AppRoute } from "#routes";
 import { Theme } from "#theme/components/Theme";
@@ -32,9 +33,11 @@ export const Lead = Html.component({
   update: ($, { to }) => $.run(goTo(to)),
   view: (h) => {
     const { route } = h.props;
-    const lead = leadOf(pathOf(route));
+    const path = pathOf(route);
+    const lead = leadOf(path);
     const tabbed =
-      lead.kind === "tabs" && (lead.destination.sidebar !== true || h.reads.screen.phone);
+      docTabs(path) !== undefined ||
+      (lead.kind === "tabs" && (lead.destination.sidebar !== true || h.reads.screen.phone));
     const named =
       !tabbed && !h.reads.screen.phone && lead.kind !== "back" && h.reads.theme.shell === "quiet";
     const titled = named ? "named" : "hidden";

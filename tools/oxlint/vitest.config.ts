@@ -1,6 +1,9 @@
 import { defineConfig } from "vitest/config";
 
+import { oneTestRunAtATime } from "../../scripts/slot.ts";
+
 export default defineConfig({
+  plugins: [oneTestRunAtATime()],
   test: {
     exclude: [
       "anti-slop/effect/rules/no-manual-tagged-type.test.ts",

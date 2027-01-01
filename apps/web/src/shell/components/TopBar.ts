@@ -7,6 +7,7 @@ import { Icon } from "@reeve/ui/icon";
 import { PanelLeft, Search } from "@reeve/ui/icons";
 import { Tooltip } from "@reeve/ui/tooltip";
 import { ScopeMenu } from "#accounts/components/ScopeMenu";
+import { docTabs } from "#docs/doc-tabs";
 import { HostFeatures } from "#host/components/HostFeatures";
 import { searchHotkey } from "#keys/keys";
 import { AppRoute } from "#routes";
@@ -14,15 +15,29 @@ import { Theme } from "#theme/components/Theme";
 import { destinationOf } from "../nav.ts";
 import { pathOf } from "../place.ts";
 import { SlotOutlet } from "../services/FrameSlots.ts";
+import { DocsLead } from "./DocsLead.ts";
 import { HistoryButtons } from "./HistoryButtons.ts";
 import { Lead } from "./Lead.ts";
 import { Overlays, OverlaysMessage } from "./Overlays.ts";
+import { SectionTabs } from "./SectionTabs.ts";
 
 const OPEN_WIDTH = "w-62";
 
 const FOLDED_WIDTH = "w-[114px] windowed-mac:w-[190px]";
 
-const TopBarMessage = UiSchema.TaggedEnum({ ClickedToggle: {}, ClickedSearch: {} });
+const BARE_WIDTH = "w-[86px] windowed-mac:w-[162px]";
+
+const widthOf = (collapsed: boolean, folds: boolean) => {
+  if (!collapsed) {
+    return OPEN_WIDTH;
+  }
+  return folds ? FOLDED_WIDTH : BARE_WIDTH;
+};
+
+const TopBarMessage = UiSchema.TaggedEnum({
+  ClickedToggle: {},
+  ClickedSearch: {},
+});
 
 export const TopBarEvents = UiSchema.TaggedEnum({ ToggledSidebar: {} });
 
@@ -31,7 +46,7 @@ export const TopBar = Html.component({
   props: Schema.Struct({
     route: AppRoute,
     collapsed: Schema.Boolean,
-    layered: Schema.Boolean,
+    folds: Schema.Boolean,
   }),
   model: Schema.Null,
   message: TopBarMessage,
@@ -45,10 +60,12 @@ export const TopBar = Html.component({
       $.send(Overlays, OverlaysMessage.RequestedOverlay({ overlay: "launcher" })),
   },
   view: (h) => {
-    const { collapsed, layered, route } = h.props;
+    const { collapsed, folds, route } = h.props;
     const quiet = h.reads.theme.shell === "quiet";
     const toggle = collapsed ? "Expand sidebar" : "Collapse sidebar";
     const look = { variant: "ghost", size: "icon-xs", class: "app-no-drag" } as const;
+    const path = pathOf(route);
+    const docs = destinationOf(path)?.id === "docs";
     return h.header
       .class("flex h-10 shrink-0 items-center select-none app-drag")
       .attr("data-slot", "title-bar")
@@ -59,13 +76,12 @@ export const TopBar = Html.component({
               .class(
                 cn(
                   "flex items-center gap-1 pl-2 transition-[width] duration-200 ease-fey windowed-mac:pl-21",
-                  collapsed ? FOLDED_WIDTH : OPEN_WIDTH,
+                  widthOf(collapsed, folds),
                 ),
               )
               .children(
-                layered
-                  ? null
-                  : Tooltip(h, {
+                folds
+                  ? Tooltip(h, {
                       key: "toggle",
                       text: toggle,
                       hotkey: "⌘B",
@@ -77,7 +93,8 @@ export const TopBar = Html.component({
                           })
                           .on("click", TopBarMessage.ClickedToggle())
                           .children(Icon(h, PanelLeft)),
-                    }),
+                    })
+                  : null,
                 Tooltip(h, {
                   key: "search",
                   text: "Search",
@@ -94,7 +111,7 @@ export const TopBar = Html.component({
           .class("ms-2 flex h-full min-w-0 flex-1 items-center gap-1")
           .attr("data-slot", "bar-lead")
           .children(
-            Lead(h, { props: { route } }),
+            docs ? DocsLead(h, { props: { path } }) : Lead(h, { props: { route } }),
             SlotOutlet(h, "context")
               .class("ms-1 flex min-w-0 items-center app-no-drag empty:hidden")
               .attr("data-slot", "bar-context"),
@@ -106,9 +123,8 @@ export const TopBar = Html.component({
           .attr("data-slot", "bar-actions")
           .children(
             SlotOutlet(h, "actions").class("contents"),
-            destinationOf(pathOf(route))?.scoped === true
-              ? ScopeMenu(h, { props: { route } })
-              : null,
+            docs && docTabs(path) !== undefined ? SectionTabs(h, { props: { route } }) : null,
+            destinationOf(path)?.scoped === true ? ScopeMenu(h, { props: { route } }) : null,
           ),
       );
   },

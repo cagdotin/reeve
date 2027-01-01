@@ -182,7 +182,7 @@ A `Menu`, `Dialog`, `Checkbox` or `RadioGroup` needs a `key` that is unique in t
 - **Scene** (`PayeeEditor.scene.test.ts`): the view, a person's clicks, and what was run or sent. Give providers with `scene.shared(OpenBook, book).shared(Pane, pane)`, settle a command with `.resolve` or `.fail`, acknowledge a message with `.sent`, and acknowledge a mount with `.expectMount`.
 - **Play** (`Connection.play.test.ts`, `packages/ui/test/controls.play.test.ts`): kit behaviour, real commands, time (`TestClock`). `#testing/refusing-server` is a server that refuses.
 - **Served** (`payees-page.served.test.ts`): the whole app over a real server and a new book, without a
-  browser. For a form that saves, and figures the engine works out. [Testing](../../../docs/testing.md) says what it cannot see.
+  browser. For a form that saves, and figures the engine works out. [Testing](../../../docs/technical/testing.md) says what it cannot see.
 - Find elements by role and name. Test files sit beside the code in the app, and in `test/` in the kit.
 - **The browser suite is the last word:**
 

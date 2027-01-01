@@ -1,3 +1,5 @@
+import { DOCS_HOME, TRACKS } from "./contents.ts";
+import type { DocTrack } from "./contents.ts";
 import { docPath, docSlug } from "./doc-paths.ts";
 
 const ROOT = "../../../../docs/";
@@ -14,41 +16,56 @@ export interface DocEntry {
   readonly title: string;
 }
 
-const isReadme = (file: string) => /(?:^|\/)README\.md$/u.test(file);
-
-const sortKey = ({ file }: { readonly file: string }) => file.replace(/README\.md$/u, "\0");
-
-export const DOCS: readonly DocEntry[] = Object.entries(titles)
-  .map(([key, title]) => {
-    const file = key.slice(ROOT.length);
-    return { file, path: docPath(docSlug(file)), title };
-  })
-  .toSorted((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
-
-interface DocSection {
+interface DocGroup {
   readonly label: string;
   readonly docs: readonly DocEntry[];
 }
 
-const folderOf = ({ file }: DocEntry) => file.split("/").slice(0, -1).join("/");
+interface DocSection extends DocGroup {
+  readonly groups: readonly DocGroup[];
+}
 
-export const docLabel = (doc: DocEntry, inSection: boolean) =>
-  inSection && isReadme(doc.file) ? "Overview" : doc.title;
+export interface Track extends Pick<DocTrack, "id" | "label"> {
+  readonly path: string;
+  readonly sections: readonly DocSection[];
+}
 
-const isSection = ([folder, docs]: readonly [string, readonly DocEntry[]]) =>
-  folder !== "" && docs.length > 1;
+const entryOf = (file: string): DocEntry => ({
+  file,
+  path: docPath(docSlug(file)),
+  title: titles[`${ROOT}${file}`] ?? file,
+});
 
-const folders = [...Map.groupBy(DOCS, folderOf)];
+export const TRACK_LIST: readonly Track[] = TRACKS.map(({ home, id, label, sections }) => ({
+  id,
+  label,
+  path: entryOf(home).path,
+  sections: sections.map((section) => ({
+    label: section.label,
+    docs: section.files.map(entryOf),
+    groups: (section.groups ?? []).map(({ files, label: name }) => ({
+      label: name,
+      docs: files.map(entryOf),
+    })),
+  })),
+}));
 
-const DOC_TREE = {
-  top: folders.filter((folder) => !isSection(folder)).flatMap(([, docs]) => docs),
-  sections: folders.flatMap((folder): readonly DocSection[] => {
-    const [name, docs] = folder;
-    return isSection(folder) ? [{ label: docs[0]?.title ?? name, docs }] : [];
-  }),
+const docsOf = ({ sections }: Track) =>
+  sections.flatMap(({ docs, groups }) => [...docs, ...groups.flatMap((group) => group.docs)]);
+
+export const DOCS: readonly DocEntry[] = [entryOf(DOCS_HOME), ...TRACK_LIST.flatMap(docsOf)];
+
+interface DocPlace {
+  readonly track: Track;
+  readonly previous: DocEntry | undefined;
+  readonly next: DocEntry | undefined;
+}
+
+const placeIn = (track: Track, path: string): DocPlace | undefined => {
+  const docs = docsOf(track);
+  const index = docs.findIndex((doc) => doc.path === path);
+  return index === -1 ? undefined : { track, previous: docs[index - 1], next: docs[index + 1] };
 };
 
-export const DOC_GROUPS = [
-  { id: "top", label: undefined, docs: DOC_TREE.top, inSection: false },
-  ...DOC_TREE.sections.map(({ docs, label }) => ({ id: label, label, docs, inSection: true })),
-];
+export const placeOf = (path: string): DocPlace | undefined =>
+  TRACK_LIST.map((track) => placeIn(track, path)).find((place) => place !== undefined);

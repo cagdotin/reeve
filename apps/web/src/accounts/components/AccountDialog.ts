@@ -1,31 +1,18 @@
-import { today } from "@reeve/contract/rules";
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
-import { Checkbox } from "@reeve/ui/checkbox";
 import { Dialog } from "@reeve/ui/dialog";
-import { Label, LabeledField, TextField } from "@reeve/ui/field";
-import { ChoiceSelect } from "@reeve/ui/select";
 import { writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { CreateAccount } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
-import { parseMoney } from "#books/format";
 import { Navigation } from "#navigation";
-
-const TYPES = [
-  { value: "asset", label: "Asset: checking, savings, cash, investments" },
-  { value: "liability", label: "Liability: credit card, loan, mortgage" },
-] as const;
-
-const AccountTypeSchema = Schema.Literals(["asset", "liability"]);
+import { AccountDraftSchema, BLANK_ACCOUNT, newAccount } from "../account-draft.ts";
+import { accountFields } from "./account-fields.ts";
 
 const AccountDialogMessage = UiSchema.TaggedEnum({
-  UpdatedName: { name: Schema.String },
-  PickedType: { type: AccountTypeSchema },
-  UpdatedBalance: { balance: Schema.String },
-  ToggledOffBudget: { offBudget: Schema.Boolean },
+  ChangedDraft: { draft: AccountDraftSchema },
   Submitted: {},
   Closed: {},
   SucceededCreateAccount: { account: Schema.String },
@@ -33,42 +20,23 @@ const AccountDialogMessage = UiSchema.TaggedEnum({
 
 export const AccountDialogEvents = UiSchema.TaggedEnum({ Closed: {} });
 
-const BLANK = { name: "", type: "asset", offBudget: false, balance: "" } as const;
-
 export const AccountDialog = Html.component({
   name: "AccountDialog",
   props: Schema.Struct({ open: Schema.Boolean }),
-  model: Schema.Struct({
-    name: Schema.String,
-    type: AccountTypeSchema,
-    offBudget: Schema.Boolean,
-    balance: Schema.String,
-  }),
+  model: AccountDraftSchema,
   message: AccountDialogMessage,
   events: AccountDialogEvents,
   reads: { book: OpenBook },
 }).make({
-  init: () => BLANK,
+  init: () => BLANK_ACCOUNT,
   update: {
-    UpdatedName: ($, { name }) => $.evolve({ name }),
-    PickedType: ($, { type }) => $.evolve({ type }),
-    UpdatedBalance: ($, { balance }) => $.evolve({ balance }),
-    ToggledOffBudget: ($, { offBudget }) => $.evolve({ offBudget }),
+    ChangedDraft: ($, { draft }) => $.set(draft),
     Submitted: ($) => {
-      const { balance, name, offBudget, type } = $.model;
-      const amount = balance.trim() === "" ? 0 : parseMoney($.reads.book, balance);
-      return name.trim() === "" || amount === null
+      const account = newAccount($.reads.book, $.model);
+      return account === null
         ? $.model
         : $.run(
-            CreateAccount.make(
-              writeTo($.reads.book, {
-                name: name.trim(),
-                type,
-                onBudget: !offBudget,
-                balance: amount,
-                date: today(),
-              }),
-            ).pipe(
+            CreateAccount.make(writeTo($.reads.book, account)).pipe(
               Command.map(
                 whenDone(({ id }) => AccountDialogMessage.SucceededCreateAccount({ account: id })),
               ),
@@ -77,14 +45,12 @@ export const AccountDialog = Html.component({
     },
     Closed: ($) => $.emit(AccountDialogEvents.Closed()),
     SucceededCreateAccount: ($, { account }) =>
-      $.set(BLANK)
+      $.set(BLANK_ACCOUNT)
         .emit(AccountDialogEvents.Closed())
         .run(Navigation.Register.push({ params: { account } }).pipe(Command.asNoop)),
   },
-  view: (h, model) => {
-    const unreadable =
-      model.balance.trim() !== "" && parseMoney(h.reads.book, model.balance) === null;
-    return Dialog(h, {
+  view: (h, draft) =>
+    Dialog(h, {
       key: "account",
       open: h.props.open,
       title: "Add account",
@@ -94,43 +60,17 @@ export const AccountDialog = Html.component({
       panelClass: "grid gap-4",
       onClose: AccountDialogMessage.Closed(),
       onSubmit: AccountDialogMessage.Submitted(),
-      children: [
-        TextField(h, "Name", {
-          value: model.name,
-          autofocus: true,
-          onUpdate: (name) => AccountDialogMessage.UpdatedName({ name }),
-        }),
-        LabeledField(h, "Type", () =>
-          ChoiceSelect(h, {
-            key: "type",
-            items: TYPES,
-            value: model.type,
-            label: "Type",
-            onPick: (type) => AccountDialogMessage.PickedType({ type }),
-          }),
-        ),
-        TextField(h, "Balance today", {
-          value: model.balance,
-          inputMode: "decimal",
-          placeholder: model.type === "liability" ? "-1,200.00 owed" : "0.00",
-          onUpdate: (balance) => AccountDialogMessage.UpdatedBalance({ balance }),
-        }),
-        Label(h, "font-normal").children(
-          Checkbox(h, {
-            key: "off-budget",
-            checked: model.offBudget,
-            onToggle: (offBudget) => AccountDialogMessage.ToggledOffBudget({ offBudget }),
-          }),
-          "Off budget: track its balance without budgeting it (investments, loans)",
-        ),
-      ],
+      children: accountFields(h, {
+        draft,
+        autofocus: true,
+        onChange: (change) => AccountDialogMessage.ChangedDraft({ draft: { ...draft, ...change } }),
+      }),
       footer: [
         Button(h, {
           type: "submit",
-          disabled: model.name.trim() === "" || unreadable,
+          disabled: newAccount(h.reads.book, draft) === null,
           loading: h.isRunning(CreateAccount),
         }).children("Add account"),
       ],
-    });
-  },
+    }),
 });

@@ -25,6 +25,7 @@ import {
   setAsideWalOfReplacedBook,
   whileLocked,
 } from "./book-files.ts";
+import { refuseUpdateFromACheckout } from "./checkout.ts";
 import { inTransaction, openDatabase } from "./db/open.ts";
 import {
   backedUpIds,
@@ -196,6 +197,7 @@ export class Books extends Context.Service<
           const asides = [isThere ? null : createBookFile(file), setAsideWalOfReplacedBook(file)];
           const identity = fileIdentity(file);
           const { db, client } = openDatabase(file, () => {
+            refuseUpdateFromACheckout(home, process.env);
             backUpBeforeUpdate(file, home, id);
           });
           if (identity !== null) {

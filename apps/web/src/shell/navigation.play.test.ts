@@ -36,7 +36,7 @@ const topBar = (address: string) =>
   HtmlPlay.make(TopBar.pipe(Component.provide(app), onComputer), {
     route: routeAt(address),
     collapsed: false,
-    layered: false,
+    folds: true,
   });
 
 const definition = {

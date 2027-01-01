@@ -7,6 +7,12 @@ import { Collapsible } from "effect/ui/kit";
 import { Icon } from "./icon.ts";
 import { ChevronDown } from "lucide";
 
+const TRIGGERS = {
+  quiet:
+    "flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground [&>svg]:size-3.5",
+  row: "flex w-full cursor-pointer flex-row-reverse items-center justify-between gap-4 rounded-sm py-3.5 text-start text-md font-medium outline-none underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground [&>svg]:transition-transform aria-expanded:[&>svg]:rotate-180",
+};
+
 const DisclosureStateMessage = UiSchema.TaggedEnum({ Toggled: { open: Schema.Boolean } });
 
 const DisclosureState = Html.component({
@@ -29,17 +35,15 @@ const DisclosureState = Html.component({
     }),
 });
 
-interface DisclosureOptions<C> {
+interface DisclosureOptions<M, R> {
   readonly key: string;
   readonly label: string;
   readonly startsOpen?: boolean;
-  readonly children: C;
+  readonly look?: keyof typeof TRIGGERS;
+  readonly children: View.Content<M, R>;
 }
 
-export const Disclosure = <M, C extends View.Children<M>>(
-  h: Html.H<M>,
-  options: DisclosureOptions<C>,
-) =>
+export const Disclosure = <M, R>(h: Html.H<M>, options: DisclosureOptions<M, R>) =>
   DisclosureState(h, {
     key: options.key,
     props: { startsOpen: options.startsOpen === true },
@@ -49,12 +53,8 @@ export const Disclosure = <M, C extends View.Children<M>>(
         .attr("data-slot", "collapsible")
         .children(
           disclosure
-            .trigger(
-              h.button.class(
-                "flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground",
-              ),
-            )
-            .children(Icon(h, ChevronDown, "size-3.5"), options.label),
+            .trigger(h.button.class(TRIGGERS[options.look ?? "quiet"]))
+            .children(Icon(h, ChevronDown), options.label),
           disclosure
             .panel(
               h.div.class(

@@ -4,6 +4,7 @@ import { pluginFile } from "@earendil-works/chord/plugins";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { BUILD } from "./build.ts";
 import { Catalog } from "./operations.ts";
 import { parsed } from "./parsed.ts";
 import { reevePlugin } from "./plugin.ts";
@@ -21,6 +22,9 @@ export const readCatalog = (): Catalog => {
   const catalog = parsed(Catalog, readFileSync(pluginFile("reeve/operations.json"), "utf-8"));
   if (catalog === undefined) {
     throw new Error("cagin.reeve: reeve/operations.json is damaged; run pnpm package:pi again");
+  }
+  if (catalog.build !== BUILD) {
+    throw new Error("cagin.reeve: reeve/ is of another build; run pnpm package:pi again");
   }
   return catalog;
 };

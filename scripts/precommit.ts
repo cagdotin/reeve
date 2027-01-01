@@ -210,14 +210,15 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
     });
     yield* fs.remove(path.join(gitDir, "index.lock"), { force: true });
     yield* git(["read-tree", "--reset", "-u", tree], isolated);
-    yield* git(["clean", "-ffdxq", "--exclude=node_modules"], isolated);
     const manifests = yield* git(
       ["ls-files", "-s", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "*/package.json"],
       isolated,
     );
-    const installed = path.join(gitDir, "installed-manifests");
+    const installed = path.join(gitDir, "installed-packages");
     const isInstalled =
       (yield* fs.exists(installed)) && (yield* fs.readFileString(installed)) === manifests;
+    const packagesToKeep = isInstalled ? "node_modules" : "/node_modules";
+    yield* git(["clean", "-ffdxq", `--exclude=${packagesToKeep}`], isolated);
     if (!isInstalled) {
       yield* fs.remove(installed, { force: true });
       yield* pnpm([
@@ -230,7 +231,7 @@ const validate = Effect.fnUntraced(function* validate(signal: Deferred.Deferred<
     }
     process.stdout.write(`pre-commit: check of staged tree ${tree}\n`);
     yield* Effect.gen(function* runGate() {
-      yield* pnpm(["check:affected"], "forward");
+      yield* pnpm(["check:commit"], "forward");
       const currentIndex = yield* fs.readFile(indexPath);
       if (
         currentIndex.length !== sourceIndex.length ||

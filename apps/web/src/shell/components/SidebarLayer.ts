@@ -7,6 +7,7 @@ import { Search } from "@reeve/ui/icons";
 import { TextInput } from "@reeve/ui/input";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { InSlot } from "../services/FrameSlots.ts";
+import { NavTree, TreeBranchSchema } from "./NavTree.ts";
 import { Screen } from "./Screen.ts";
 
 const LayerItemSchema = Schema.Struct({
@@ -60,6 +61,19 @@ const link = <M>(h: Html.H<M>, item: LayerItem) =>
       h.span.class("min-w-0 truncate").children(item.label),
     );
 
+const groupSection = <M>(h: Html.H<M>, { id, items, label }: LayerGroup) =>
+  h.section
+    .key(id)
+    .class("grid grid-cols-[minmax(0,1fr)] gap-1")
+    .children(
+      label === undefined
+        ? null
+        : h.h3.class("flex h-6 items-center px-3 text-sm font-semibold").children(label),
+      h.ul
+        .class("grid grid-cols-[minmax(0,1fr)] gap-0.5")
+        .children(items.map((item) => h.li.key(item.to).children(link(h, item)))),
+    );
+
 const SidebarLayerMessage = UiSchema.TaggedEnum({ UpdatedFilter: { text: Schema.String } });
 
 export const SidebarLayer = Html.component({
@@ -67,7 +81,11 @@ export const SidebarLayer = Html.component({
   props: Schema.Struct({
     title: Schema.String,
     navLabel: Schema.String,
+    placeholder: Schema.optional(Schema.String),
     groups: Schema.Array(LayerGroupSchema),
+    tree: Schema.optional(
+      Schema.Struct({ at: Schema.String, branches: Schema.Array(TreeBranchSchema) }),
+    ),
   }),
   model: Schema.Struct({ filter: Schema.String }),
   message: SidebarLayerMessage,
@@ -76,8 +94,9 @@ export const SidebarLayer = Html.component({
   init: () => ({ filter: "" }),
   update: { UpdatedFilter: ($, { text }) => $.evolve({ filter: text }) },
   view: (h, model) => {
-    const { groups, navLabel, title } = h.props;
+    const { groups, navLabel, placeholder = "Search", title, tree } = h.props;
     const shown = matching(groups, model.filter);
+    const browsing = tree !== undefined && model.filter.trim() === "";
     if (h.reads.screen.phone) {
       return h.div.attr("hidden", "");
     }
@@ -94,7 +113,7 @@ export const SidebarLayer = Html.component({
           TextInput(h, {
             type: "search",
             label: `Filter ${title}`,
-            placeholder: "Search",
+            placeholder,
             class: "[&_input]:ps-8",
             value: model.filter,
             onUpdate: (text) => SidebarLayerMessage.UpdatedFilter({ text }),
@@ -102,28 +121,16 @@ export const SidebarLayer = Html.component({
         ),
         ScrollArea(h, { class: "min-h-0 flex-1", fade: true }).children(
           h.nav
-            .class("grid grid-cols-[minmax(0,1fr)] gap-4 px-2 pt-2 pb-4")
+            .class(cn("grid grid-cols-[minmax(0,1fr)] gap-5 px-2 pb-4", !browsing && "pt-2"))
             .attr("aria-label", navLabel)
             .children(
-              h.h2.class("flex h-5 items-center px-3 text-sm font-medium").children(title),
-              shown.map((group) =>
-                h.section
-                  .key(group.id)
-                  .class("grid grid-cols-[minmax(0,1fr)] gap-1")
-                  .children(
-                    group.label === undefined
-                      ? null
-                      : h.h3
-                          .class("flex h-5 items-center px-3 text-sm text-muted-foreground")
-                          .children(group.label),
-                    h.ul
-                      .class("grid grid-cols-[minmax(0,1fr)] gap-0.5")
-                      .children(
-                        group.items.map((item) => h.li.key(item.to).children(link(h, item))),
-                      ),
-                  ),
-              ),
-              shown.length === 0
+              tree === undefined
+                ? h.h2.class("flex h-5 items-center px-3 text-sm font-medium").children(title)
+                : null,
+              browsing
+                ? NavTree(h, { key: "tree", props: { ...tree, size: "compact" } })
+                : shown.map((group) => groupSection(h, group)),
+              !browsing && shown.length === 0
                 ? h.p.class("px-3 text-sm text-muted-foreground").children("Nothing matches.")
                 : null,
             ),

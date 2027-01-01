@@ -112,7 +112,7 @@ const prose = /^(?:AGENTS|CLAUDE|README|RULES)\.md$|^LICENSE$|^\.agents\/|^\.git
 const toolFile = /^(?:scripts|tools)\//u;
 
 const settlesEverything =
-  /(?:^|\/)(?:package\.json|tsconfig[^/]*\.json)$|^tools\/oxlint\/(?!test\/)|^scripts\/(?:check-)?affected\.ts$/u;
+  /(?:^|\/)(?:package\.json|tsconfig[^/]*\.json)$|^tools\/oxlint\/(?!test\/)|^scripts\/(?:affected|check-(?:affected|inputs|passes))\.ts$/u;
 
 const isKnown = (file: string) =>
   !settlesEverything.test(file) &&
@@ -128,6 +128,14 @@ export const needsProperties = (files: readonly string[]) =>
       ) ||
       /^(?:pnpm-lock\.yaml|vitest\.config\.ts|scripts\/affected\.ts)$/u.test(file),
   );
+
+export const testsAmong = (files: readonly string[]) => {
+  const edited = files.filter((file) => isTest(file)).toSorted();
+  return {
+    fence: edited.filter((file) => toolFile.test(file)),
+    tests: edited.filter((file) => nodeOf(file) !== undefined),
+  };
+};
 
 export const planFor = (graph: Graph, files: readonly string[]): Plan => {
   const unknown = Arr.findFirst(files, (file) => !isKnown(file));

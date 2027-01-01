@@ -19,6 +19,7 @@ export type ReeveOperation = Static<typeof ReeveOperationSchema>;
 
 const CatalogSchema = obj({
   contract: str(),
+  build: str(),
   web: str(),
   operations: arr(ReeveOperationSchema),
 });

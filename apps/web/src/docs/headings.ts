@@ -1,4 +1,4 @@
-import { Match, Predicate } from "effect";
+import { Array as Arr, Match, Predicate } from "effect";
 import type { Markdown } from "effect/ui/html";
 
 const textOf = (inline: Markdown.Inline): string =>
@@ -18,15 +18,40 @@ export const headingId = (text: string) =>
     .trim()
     .replaceAll(/\s+/gu, "-");
 
-const isHeading = Predicate.isTagged("Heading");
+const isHeading = (block: Markdown.Block): block is Markdown.Heading =>
+  Predicate.isTagged(block, "Heading");
 
 const isParagraph = Predicate.isTagged("Paragraph");
 
-const isTitle = (block: Markdown.Block) =>
-  isHeading(block) && "level" in block && block.level === 1;
+const isTitle = (block: Markdown.Block) => isHeading(block) && block.level === 1;
 
-export const bodyOf = ({ blocks }: Markdown.Document): Markdown.Document => ({
-  blocks: blocks.filter((block) => !isTitle(block)),
-});
+interface DocParts {
+  readonly lede: Markdown.Document;
+  readonly body: Markdown.Document;
+}
+
+export const partsOf = ({ blocks }: Markdown.Document): DocParts => {
+  const [lede, body] = Arr.splitAt(
+    blocks.filter((block) => !isTitle(block)),
+    1,
+  );
+  return lede.every(isParagraph)
+    ? { lede: { blocks: lede }, body: { blocks: body } }
+    : { lede: { blocks: [] }, body: { blocks: [...lede, ...body] } };
+};
+
+interface PageHeading {
+  readonly id: string;
+  readonly text: string;
+}
+
+export const sectionsOf = ({ blocks }: Markdown.Document): readonly PageHeading[] =>
+  blocks.flatMap((block) => {
+    if (!isHeading(block) || block.level !== 2) {
+      return [];
+    }
+    const text = headingText(block.content);
+    return [{ id: headingId(text), text }];
+  });
 
 export const isLoose = ({ blocks }: Markdown.ListItem) => blocks.filter(isParagraph).length > 1;

@@ -1,60 +1,30 @@
 import type { BankStatus as Status } from "@reeve/contract/catalog";
-import { Layer, Schema } from "effect";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "@reeve/ui/button";
 import { Switch } from "@reeve/ui/switch";
 import { ofBook, writeTo } from "#api/book-data";
 import { BankStatus, UpdateBook } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { Group, Groups, Row } from "#settings/components/layout";
 import { QueryBody } from "#shell/components/Page";
-import { choosing, LinkStepSchema } from "../linking.ts";
-import { ListBanks } from "../queries/ListBanks.ts";
-import { LinkAccounts } from "../services/LinkAccounts.ts";
-import { ConsentRow } from "./ConsentRow.ts";
+import { Consents } from "./Consents.ts";
 import { KeySetup } from "./KeySetup.ts";
-import { LinkBankDialog } from "./LinkBankDialog.ts";
 import { LinkRow } from "./LinkRow.ts";
 
 const BankSettingsMessage = UiSchema.TaggedEnum({
-  RequestedStep: { step: LinkStepSchema },
-  ClosedDialog: {},
   ToggledAutoFetch: { bankAutoSync: Schema.Boolean },
 });
 
 const BankSettingsDefinition = Html.component({
   name: "BankSettings",
-  model: Schema.Struct({ open: Schema.Boolean, opened: Schema.Finite, start: LinkStepSchema }),
+  model: Schema.Null,
   message: BankSettingsMessage,
   reads: { book: OpenBook },
   queries: {
     status: { query: BankStatus, args: ofBook },
   },
 });
-
-const consents = BankSettingsDefinition.fragment((h, { connections, links }: Status) =>
-  Group(h, "Consents", [
-    ...connections.map((connection) =>
-      ConsentRow(h, {
-        key: connection.id,
-        props: {
-          connection,
-          linked: links.filter((link) => link.connection === connection.id).length,
-        },
-        onEmit: { RequestedStep: ({ step }) => BankSettingsMessage.RequestedStep({ step }) },
-      }),
-    ),
-    h.div
-      .key("add")
-      .class("py-4")
-      .children(
-        Button(h)
-          .on("click", BankSettingsMessage.RequestedStep({ step: choosing() }))
-          .children("Add a bank…"),
-      ),
-  ]),
-);
 
 const linkedAccounts = BankSettingsDefinition.fragment((h, { links }: Status) =>
   Group(
@@ -84,12 +54,9 @@ const autoFetch = BankSettingsDefinition.fragment((h) =>
   ]),
 );
 
-const BankSettingsNoDeps = BankSettingsDefinition.make({
-  init: () => ({ open: false, opened: 0, start: choosing() }),
+export const BankSettings = BankSettingsDefinition.make({
+  init: () => null,
   update: {
-    RequestedStep: ($, { step }) =>
-      $.evolve({ open: true, opened: (opened) => opened + 1, start: () => step }),
-    ClosedDialog: ($) => $.evolve({ open: false }),
     ToggledAutoFetch: ($, change) =>
       $.run(
         UpdateBook.make(writeTo($.reads.book, { bankAutoSync: change.bankAutoSync })).pipe(
@@ -97,25 +64,22 @@ const BankSettingsNoDeps = BankSettingsDefinition.make({
         ),
       ),
   },
-  view: (h, { open, opened, start }) =>
+  view: (h) =>
     QueryBody(h, h.queries.status, (status) =>
       Groups(h, [
-        KeySetup(h, {
-          key: `key:${status.applicationId ?? "none"}`,
-          props: { applicationId: status.applicationId, redirectUrl: status.redirectUrl },
-        }),
+        Group(h, "Enable Banking", [
+          KeySetup(h, {
+            key: `key:${status.applicationId ?? "none"}`,
+            props: { applicationId: status.applicationId, redirectUrl: status.redirectUrl },
+          }),
+        ]),
         ...(status.configured
-          ? [consents(h, status), linkedAccounts(h, status), autoFetch(h)]
+          ? [
+              Group(h, "Consents", [Consents(h, { key: "consents", props: { status } })]),
+              linkedAccounts(h, status),
+              autoFetch(h),
+            ]
           : []),
-        LinkBankDialog(h, {
-          key: `link:${opened}`,
-          props: { open, start },
-          onEmit: { Closed: () => BankSettingsMessage.ClosedDialog() },
-        }),
       ]),
     ),
 });
-
-const banksLayer = Layer.mergeAll(LinkAccounts.layer, ListBanks.layer);
-
-export const BankSettings = BankSettingsNoDeps.pipe(Component.provide(banksLayer));

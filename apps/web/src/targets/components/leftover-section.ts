@@ -153,19 +153,17 @@ export const LeftoverSection = <M>(h: Helper<M>, options: LeftoverSectionOptions
         key: "pools",
         label: `Shared pools (${form.pools.length})`,
         startsOpen: form.pools.length > 0,
-        children: [
-          h.div.class("grid gap-2 pt-3").children(
-            h.p
-              .class("text-xs text-muted-foreground")
-              .children(
-                "A pool is a name that several categories share: some put their leftovers in, others take from it or have their overspending covered by it.",
-              ),
-            form.pools.map((rule) => poolRule(h, rule, options)),
-            Button(h, { variant: "ghost", class: "justify-self-start" })
-              .on("click", onAddPool)
-              .children(Icon(h, Plus), "Add a pool rule"),
-          ),
-        ],
+        children: h.div.class("grid gap-2 pt-3").children(
+          h.p
+            .class("text-xs text-muted-foreground")
+            .children(
+              "A pool is a name that several categories share: some put their leftovers in, others take from it or have their overspending covered by it.",
+            ),
+          form.pools.map((rule) => poolRule(h, rule, options)),
+          Button(h, { variant: "ghost", class: "justify-self-start" })
+            .on("click", onAddPool)
+            .children(Icon(h, Plus), "Add a pool rule"),
+        ),
       }),
     );
 };

@@ -2,6 +2,8 @@ import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, FileSystem } from "effect";
 import { defineConfig } from "vitest/config";
 
+import { oneTestRunAtATime } from "./scripts/slot.ts";
+
 const scratchHomeInsteadOfTheRealBudget = await Effect.runPromise(
   FileSystem.FileSystem.use((fs) => fs.makeTempDirectory({ prefix: "reeve-vitest-home-" })).pipe(
     Effect.provide(NodeFileSystem.layer),
@@ -27,11 +29,11 @@ const SERVED = "apps/web/src/**/*.served.test.ts";
 
 const PROPERTIES = "packages/engine/test/properties/**";
 
-const workersThatLeaveRoomForASecondRun = 4;
+const workersThatLeaveRoomForTheRestOfTheLaptop = 4;
 
 export default defineConfig({
   test: {
-    maxWorkers: workersThatLeaveRoomForASecondRun,
+    maxWorkers: workersThatLeaveRoomForTheRestOfTheLaptop,
     projects: [
       {
         test: {
@@ -72,6 +74,6 @@ export default defineConfig({
           testTimeout: 600_000,
         },
       },
-    ],
+    ].map((project) => ({ ...project, plugins: [oneTestRunAtATime()] })),
   },
 });

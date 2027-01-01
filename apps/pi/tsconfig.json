@@ -5,6 +5,11 @@
     "jsx": "react-jsx"
   },
   "files": ["node_modules/@earendil-works/pi-roam/src/api/v1/web/css.d.ts"],
-  "include": ["src", "test", "../../packages/e2e/src/global-setup.ts"],
+  "include": [
+    "src",
+    "test",
+    "../../packages/e2e/src/global-setup.ts",
+    "../../packages/e2e/src/playwright-core.d.ts"
+  ],
   "exclude": []
 }

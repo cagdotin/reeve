@@ -1,30 +1,29 @@
 import { Match, Option } from "effect";
-import type { Component, View } from "effect/ui";
+import type { View } from "effect/ui";
 import type { Html, Markdown } from "effect/ui/html";
 import { cn } from "@reeve/ui/cn";
 import { ScrollArea } from "@reeve/ui/scroll-area";
 import { surfaceClass } from "@reeve/ui/surface";
 import { resolveDocLink } from "../doc-paths.ts";
 import { headingId, headingText, isLoose } from "../headings.ts";
+import type { DocNeeds } from "./doc-needs.ts";
 import { MermaidDiagram } from "./MermaidDiagram.ts";
 
-type Needs = Component.Requirements<typeof MermaidDiagram>;
+type Inlines<M> = Markdown.InlineContent<M, DocNeeds>;
 
-type Inlines<M> = Markdown.InlineContent<M, Needs>;
-
-type DocContent<M> = View.Content<M, Needs>;
+type DocContent<M> = View.Content<M, DocNeeds>;
 
 type Blocks<M> = readonly DocContent<M>[];
 
-const LINK =
+export const LINK =
   "font-medium text-(--ink) underline decoration-(--ink)/30 underline-offset-2 hover:decoration-(--ink)";
 
 const ALIGN = { None: undefined, Left: "left", Center: "center", Right: "right" } as const;
 
 const HEADINGS = {
-  2: "mt-9 mb-3 scroll-mt-6 border-b pb-1.5 text-lg font-semibold tracking-tight",
-  3: "mt-6 mb-2 scroll-mt-6 text-md font-semibold",
-  4: "mt-5 mb-1.5 scroll-mt-6 text-sm font-semibold",
+  2: "mt-12 mb-3 scroll-mt-14 text-xl font-semibold tracking-tight text-balance",
+  3: "mt-8 mb-2 scroll-mt-14 text-base font-semibold",
+  4: "mt-6 mb-1.5 scroll-mt-14 text-md font-semibold",
 };
 
 const linkTo = <M>(h: Html.H<M>, file: string, url: string) =>
@@ -39,8 +38,8 @@ const linkTo = <M>(h: Html.H<M>, file: string, url: string) =>
   );
 
 const codeOf = <M>(h: Html.H<M>, value: string) =>
-  ScrollArea(h, { class: surfaceClass("inset", "my-4 h-auto bg-card") }).children(
-    h.pre.class("w-max min-w-full p-3 font-mono text-xs leading-relaxed").children(value),
+  ScrollArea(h, { class: surfaceClass("inset", "my-5 h-auto bg-band") }).children(
+    h.pre.class("w-max min-w-full px-4 py-3 font-mono text-xs leading-relaxed").children(value),
   );
 
 export const docViews = <M>(file: string) => ({
@@ -56,14 +55,14 @@ export const docViews = <M>(file: string) => ({
       : h.h4.id(id).class(HEADINGS[4]).children(content);
   },
   Paragraph: (h: Html.H<M>, _paragraph: Markdown.Paragraph, content: Inlines<M>) =>
-    h.p.class("my-3").children(content),
+    h.p.class("my-4").children(content),
   List: (h: Html.H<M>, { isOrdered, startNumber }: Markdown.List, items: Blocks<M>) =>
     isOrdered
       ? h.ol
-          .class("my-3 list-decimal space-y-1.5 ps-5")
+          .class("my-4 list-decimal space-y-2 ps-5 marker:text-muted-foreground")
           .attr("start", startNumber.pipe(Option.map(String), Option.getOrUndefined))
           .children(items)
-      : h.ul.class("my-3 list-disc space-y-1.5 ps-5").children(items),
+      : h.ul.class("my-4 list-disc space-y-2 ps-5 marker:text-muted-foreground").children(items),
   ListItem: (h: Html.H<M>, item: Markdown.ListItem, blocks: Blocks<M>) =>
     h.li.class(cn("ps-1", isLoose(item) ? "[&>p]:my-1.5" : "[&>p]:contents")).children(blocks),
   Strong: (h: Html.H<M>, _strong: Markdown.Strong, content: Inlines<M>) =>
@@ -86,7 +85,7 @@ export const docViews = <M>(file: string) => ({
       ? MermaidDiagram(h, { key: `diagram-${occurrence}`, props: { chart: value } })
       : codeOf(h, value),
   Table: (h: Html.H<M>, _table: Markdown.Table, headerRow: DocContent<M>, bodyRows: Blocks<M>) =>
-    ScrollArea(h, { class: surfaceClass("inset", "my-4 h-auto") }).children(
+    ScrollArea(h, { class: surfaceClass("inset", "my-5 h-auto") }).children(
       h.table
         .class("w-full min-w-full text-sm max-md:w-xl")
         .children(h.thead.class("bg-band").children(headerRow), h.tbody.children(bodyRows)),
@@ -102,8 +101,11 @@ export const docViews = <M>(file: string) => ({
   ) =>
     isHeader
       ? h.th
-          .class("px-3 py-2 text-start font-medium")
+          .class("px-3.5 py-2.5 text-start font-medium")
           .style({ textAlign: ALIGN[alignment] })
           .children(content)
-      : h.td.class("px-3 py-2 align-top").style({ textAlign: ALIGN[alignment] }).children(content),
+      : h.td
+          .class("px-3.5 py-2.5 align-top")
+          .style({ textAlign: ALIGN[alignment] })
+          .children(content),
 });

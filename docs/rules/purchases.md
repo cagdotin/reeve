@@ -59,7 +59,7 @@ Enforced by: `packages/engine/test/receipts.test.ts`,
 ## What applying a receipt may change
 
 - Applying never invents money. A plan is refused when receipts claim more than the transaction, or
-  go the other way, which an edit or a merge can cause after the link. The receipt warns
+  go the other way. An edit or a merge after the link can cause either. The receipt warns
   (`overclaimed`).
 - An applied receipt is settled. Applying keeps each line's budget category on the line
   (`applied_category_id`), so a later change to an item category or a product reaches only receipts
@@ -212,7 +212,7 @@ An applied receipt split is an ordinary balanced transaction: its postings, cate
 and reconciled state are the ledger's, and it can be edited like any other. Deleting the receipt leaves it.
 
 - No ledger table or ledger file names a receipt. Receipt tables point at `transactions`, `payees`
-  and category `accounts` by id; a financial deletion cascades or clears those references through
+  and category `accounts` by id. A financial deletion cascades or clears those references through
   the foreign keys.
 - Ledger code reaches receipts only through `packages/engine/src/receipts/compatibility.ts`, called
   from `operations.ts`, `imports/`, `schedules/`, `rules/` and the book export. It keeps references
