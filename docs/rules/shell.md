@@ -189,8 +189,8 @@ category list, and the header's New menu adds a category or a group at both widt
 
 Departure from Actual: Actual's budget table shows a context menu and has no descriptions.
 
-Enforced by: `packages/e2e/test/apps.e2e.ts` (categories in the grid, dragging, income card, phone
-card, collapse all)
+Enforced by: `packages/e2e/test/apps.e2e.ts` (categories in the grid, dragging, phone card),
+`apps/web/src/budget/budget-page.served.test.ts` (income card, collapse all)
 
 ## Pick a name from a list with the register's `Picker`
 

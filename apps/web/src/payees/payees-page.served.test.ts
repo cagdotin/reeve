@@ -77,7 +77,7 @@ it.live(
       yield* spend("Lidl");
       const before = yield* open("/payees");
       yield* before.expect(select("Lidl")).toExist();
-      yield* before.expect(Locator.attr("data-slot", "page-alerts")).toHaveText("");
+      yield* before.expect(Locator.attr("data-variant")).toBeAbsent();
       for (const gone of ["Summary", "Top payees", "Changes"]) {
         yield* before.expect(HtmlLocator.role("region", { name: gone })).toBeAbsent();
       }

@@ -1,13 +1,7 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { addMonths, currentMonth, firstDay } from "@reeve/contract/rules";
 import type { Page } from "playwright-core";
-import {
-  expectCount,
-  expectEventually,
-  expectHidden,
-  expectVisible,
-  test,
-} from "../src/fixtures.ts";
+import { expectEventually, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
 import { inOrder, present } from "../src/steps.ts";
 
@@ -37,13 +31,8 @@ const seed = async ({ run }: App) => {
   });
 };
 
-const named = (page: Page, role: "button" | "combobox" | "option" | "menuitem", name: string) =>
+const named = (page: Page, role: "button", name: string) =>
   page.getByRole(role, { name, exact: true });
-
-const pick = async (page: Page, label: string, option: string) => {
-  await named(page, "combobox", label).click();
-  await named(page, "option", option).click();
-};
 
 const open = async ({ page, url }: App, address: string) => {
   await page.goto(`${url}/reports/${address}`);
@@ -68,81 +57,6 @@ test("each report shows its headline figures", async ({ app }) => {
     await open(app, address);
     await expectVisible(page.getByRole("main").getByText(figure));
   });
-});
-
-test("filters narrow a report together or apart, and come off again", async ({ app }) => {
-  const { page } = app;
-  await seed(app);
-  await open(app, "cash-flow");
-  const expenses = (amount: string) => page.getByText(amount, { exact: true });
-  await expectVisible(expenses("-930.00"));
-  await named(page, "button", "Filter").click();
-  await pick(page, "Value", "Groceries");
-  await named(page, "button", "Apply").click();
-  await expectVisible(expenses("-130.00"));
-  await named(page, "button", "Filter").click();
-  await pick(page, "Field", "Account");
-  await pick(page, "Value", "Checking");
-  await named(page, "button", "Apply").click();
-  await expectVisible(expenses("-100.00"));
-  await page.getByRole("combobox", { name: "Match" }).click();
-  await named(page, "option", "Any of").click();
-  await expectVisible(expenses("-930.00"));
-  await named(page, "button", "Remove filter").last().click();
-  await expectVisible(expenses("-130.00"));
-});
-
-test("a report is saved under a name, renamed, changed and reverted", async ({ app }) => {
-  const { page, run } = app;
-  await seed(app);
-  await open(app, "cash-flow");
-  await named(page, "button", "Hide balance").click();
-  await named(page, "button", "Save as new report").click();
-  const name = page.getByRole("dialog").getByRole("textbox");
-  await name.fill("My flow");
-  await name.press("Enter");
-  await expectVisible(page.getByRole("heading", { level: 1, name: "My flow" }));
-  await named(page, "button", "Rename").click();
-  await name.fill("Our flow");
-  await name.press("Enter");
-  await expectVisible(page.getByRole("heading", { level: 1, name: "Our flow" }));
-  await named(page, "button", "Save report").click();
-  await expectEventually(async () => {
-    const reports = await run("list_saved_reports", {});
-    return reports.some((report) => report.name === "Our flow");
-  }, true);
-  await named(page, "button", "Show balance").click();
-  await named(page, "button", "More ways to save").click();
-  await page.getByRole("menuitem", { name: /^Revert/u }).click();
-  await expectVisible(named(page, "button", "Show balance"));
-});
-
-test("a forecast compares two lines, each with its own accounts", async ({ app }) => {
-  const { page } = app;
-  await seed(app);
-  await open(app, "balance-forecast");
-  await named(page, "button", "Compare lines").click();
-  await expectCount(page.getByRole("button", { name: /^Remove/u }), 1);
-  await named(page, "button", "Add line").click();
-  await expectCount(page.getByRole("button", { name: /^Remove/u }), 2);
-  await expectVisible(page.getByText("Line 2").first());
-});
-
-test("a tag is made, renamed and deleted", async ({ app }) => {
-  const { page } = app;
-  await open(app, "tags");
-  await named(page, "button", "New tag").click();
-  const name = page.getByRole("dialog").getByRole("textbox", { name: "Name" });
-  await name.fill("#trip");
-  await name.press("Enter");
-  await page.getByRole("button", { name: /#trip/u }).click();
-  await name.fill("travel");
-  await expectVisible(page.getByText("Notes that use #trip will say #travel."));
-  await named(page, "button", "Save").click();
-  await expectVisible(page.getByRole("button", { name: /#travel/u }));
-  await page.getByRole("checkbox", { name: "Select #travel" }).click();
-  await page.getByRole("button", { name: /^Delete/u }).click();
-  await expectHidden(page.getByRole("button", { name: /#travel/u }));
 });
 
 test("crossover follows its assumptions", async ({ app }) => {

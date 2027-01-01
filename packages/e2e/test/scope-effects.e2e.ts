@@ -2,15 +2,9 @@
 import type { Input } from "@reeve/contract/operations";
 import { today } from "@reeve/contract/rules";
 import type { Page } from "playwright-core";
-import {
-  expectCount,
-  expectEventually,
-  expectHidden,
-  expectVisible,
-  test,
-} from "../src/fixtures.ts";
+import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
-import { present, inOrder } from "../src/steps.ts";
+import { present } from "../src/steps.ts";
 
 const seed = async (run: App["run"]) => {
   const checking = await run("create_account", { name: "Checking", balance: 100_000 });
@@ -68,116 +62,6 @@ const choose = async (page: Page, name: string) => {
 const note = (page: Page) => page.getByTestId("scope-note");
 
 const panel = (page: Page) => page.getByRole("region", { name: "Panel" });
-
-test("under all accounts the pages add no scope note, and the menu names what it chooses", async ({
-  app,
-}) => {
-  const { page, run } = app;
-  await seed(run);
-  await inOrder(
-    Object.entries({ payees: "Grocer", rules: "grocer anywhere", schedules: "Rent" }),
-    async ([path, shown]) => {
-      await page.goto(`${app.url}/${path}`);
-      await expectVisible(page.getByRole("main").getByText(shown).first());
-      await expectVisible(page.getByRole("button", { name: "Accounts shown: All accounts" }));
-      await expectCount(note(page), 0);
-    },
-  );
-  await page.getByRole("button", { name: /^Accounts shown: /u }).click();
-  await expectVisible(page.getByText("Accounts shown", { exact: true }));
-});
-
-test("payees under one account say a payee is shared, and editing counts the whole book", async ({
-  app,
-}) => {
-  const { page, run } = app;
-  const { checking } = await seed(run);
-  await page.goto(`${app.url}/payees?account=${checking.id}`);
-  await expectVisible(note(page).getByText(/^Payees with a transaction on Checking\./u));
-  await expectVisible(note(page).getByText(/changes it everywhere/u));
-  await expectHidden(page.getByRole("button", { name: "Broker", exact: true }));
-  await expectHidden(page.getByRole("button", { name: "Nobody Yet", exact: true }));
-  await page.getByRole("button", { name: "Grocer", exact: true }).click();
-  await expectVisible(
-    panel(page).getByText(
-      "A payee is shared by every account: its name and description change on all 2 transactions that name it.",
-    ),
-  );
-  await panel(page).getByRole("textbox", { name: "Name" }).fill("grocer inc");
-  await expectVisible(
-    panel(page).getByText("Merging moves Grocer's 2 transactions on every account"),
-  );
-  await panel(page).getByRole("button", { name: "Cancel" }).click();
-  await expectHidden(panel(page));
-  await page.getByRole("checkbox", { name: "Select Grocer", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Select Grocer Inc", exact: true }).click();
-  await page.getByRole("button", { name: "Merge…" }).click();
-  const merge = page.getByRole("dialog", { name: "Merge 2 payees" });
-  await expectVisible(merge.getByRole("radio", { name: /Grocer Inc\s*2 transactions/u }));
-  await merge.getByRole("radio", { name: /Grocer Inc/u }).click();
-  await expectVisible(merge.getByText(/^2 transactions on every account, and any rules/u));
-  await merge.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("checkbox", { name: "Select Grocer", exact: true }).click();
-  await page.getByRole("button", { name: "Delete…" }).click();
-  const remove = page.getByRole("dialog", { name: "Delete Grocer?" });
-  await expectVisible(remove.getByText(/^2 transactions on every account will have no payee\./u));
-  await remove.getByRole("button", { name: "Cancel" }).click();
-  await choose(page, "All accounts");
-  await page.getByRole("combobox", { name: "Date range" }).click();
-  await page.getByRole("option", { name: "All time" }).click();
-  await expectVisible(page.getByRole("button", { name: "Nobody Yet", exact: true }));
-  await expectCount(note(page), 0);
-});
-
-test("rules under one account mark every-account rules, an or with an account counts as one, and the editor names its reach apart from the matches shown", async ({
-  app,
-}) => {
-  const { page, run } = app;
-  const { checking } = await seed(run);
-  await page.goto(`${app.url}/rules?account=${checking.id}`);
-  await expectVisible(
-    note(page).getByText(/^Rules that can act on Checking, by their account conditions\./u),
-  );
-  const row = (notes: string) =>
-    page.getByRole("main").locator("[data-quiet]").filter({ hasText: notes });
-  await expectVisible(row("grocer anywhere").getByLabel("Applies to every account"));
-  await expectVisible(page.getByText("2 rules for every account have matched nothing here."));
-  await page.getByRole("button", { name: "Show them" }).click();
-  await expectVisible(row("savings or broker").getByLabel("Applies to every account"));
-  await expectCount(page.getByRole("main").getByText("broker on savings"), 0);
-  await page.getByRole("button", { name: /grocer anywhere/u }).click();
-  await expectVisible(panel(page).getByText("Applies to every account.", { exact: true }));
-  await expectVisible(panel(page).getByText("2 existing transactions match."));
-  await expectVisible(panel(page).getByText("1 of them on Checking."));
-  await panel(page).getByRole("button", { name: "Cancel" }).click();
-  await expectHidden(panel(page));
-  await page.getByRole("button", { name: /savings or broker/u }).click();
-  await expectVisible(
-    panel(page).getByText(
-      "Applies to every account: with Match any, its other conditions can match on any account.",
-    ),
-  );
-  await panel(page).getByRole("button", { name: "Cancel" }).click();
-  await choose(page, "All accounts");
-  await page.getByRole("button", { name: /broker on savings/u }).click();
-  await expectVisible(panel(page).getByText("Applies only where account is Savings."));
-  await expectVisible(panel(page).getByText("1 existing transaction matches."));
-  await expectCount(panel(page).getByText(/of them on|All on/u), 0);
-});
-
-test("schedules under the budget accounts say they are the open ones, and accountless ones stay findable", async ({
-  app,
-}) => {
-  const { page, run } = app;
-  await seed(run);
-  await page.goto(`${app.url}/schedules?account=budgeted`);
-  await expectVisible(note(page).getByText("Schedules that post to open budget accounts."));
-  await expectVisible(page.getByRole("main").getByText("Rent").first());
-  await expectCount(page.getByRole("main").getByText("Fund fee"), 0);
-  await expectVisible(page.getByText("1 schedule has no account, so only All accounts shows it."));
-  await page.getByRole("button", { name: "Show all accounts" }).click();
-  await expectVisible(page.getByRole("main").getByText("Someday").first());
-});
 
 test("changing the accounts shown never rewrites a rule's conditions, and asks first when the editor has changes", async ({
   app,

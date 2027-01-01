@@ -41,7 +41,7 @@ narrows by payee only, `ManagePayees` by nothing). reeve narrows them so that lo
 does not mean filtering each page by hand.
 
 Enforced by: `packages/e2e/test/account-scope.e2e.ts`, `packages/e2e/test/scope-effects.e2e.ts`,
-`packages/engine/test/account-scope.test.ts`, `apps/web/src/accounts/scope.test.ts`
+`apps/web/src/accounts/scope.served.test.ts`, `packages/engine/test/account-scope.test.ts`, `apps/web/src/accounts/scope.test.ts`
 
 ## Details and editors open in the frame's right-hand pane
 
@@ -70,7 +70,7 @@ matches, open there; so does a category's figure on Budget (`BudgetPane`).
   read as editing the selection while it saved one row.
 
 Enforced by: `packages/e2e/test/accounts-tables.e2e.ts`, `packages/e2e/test/pane.e2e.ts`,
-`packages/e2e/test/register.e2e.ts`
+`apps/web/src/register/register-page.served.test.ts`
 
 ## The pane guards unsaved edits
 
@@ -96,7 +96,8 @@ native dialog on `will-prevent-unload`.
 Report exploration is not a pane editor and is not guarded: the address keeps it.
 
 Enforced by: `packages/e2e/test/pane.e2e.ts`, `packages/e2e/test/scope-effects.e2e.ts`,
-`packages/e2e/test/register.e2e.ts`
+`apps/web/src/pane/pane.served.test.ts`, `apps/web/src/pane/components/Pane.story.test.ts`,
+`apps/web/src/payees/payees-page.play.test.ts`
 
 ## A field that saves when left keeps its draft when the window is
 

@@ -4,6 +4,8 @@ import type { Input, Output } from "@reeve/contract/operations";
 import { Context, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Router } from "effect/ui";
+import { HtmlMount } from "effect/ui/html";
+import type { Html } from "effect/ui/html";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import type { Locator, Play } from "effect/ui/testing";
@@ -101,12 +103,14 @@ const openApp = Effect.fnUntraced(function* openApp(
     expect: (on: Locator.Locator) => play.expect(on),
     click: (on: Locator.Locator) => acted(play.click(on)),
     type: (on: Locator.Locator, text: string) => acted(play.type(on, text)),
-    press: (key: string) => acted(play.press(key)),
+    press: (key: string, held: Partial<Html.KeyPayload> = {}) => acted(play.press(key, held)),
     focus: (on: Locator.Locator) => acted(play.focus(on)),
     blur: (on: Locator.Locator) => acted(play.blur(on)),
     submit: (on: Locator.Locator) => acted(play.submit(on)),
     follow: (link: Locator.Locator) =>
       navigate(addressOf(play.root.get(link))).pipe(Effect.andThen(answered)),
+    measure: (on: Locator.Locator, width: number) =>
+      acted(play.mounted(on, HtmlMount.Size, { width, height: 800 })),
     url: () => location().url,
   };
 });

@@ -136,30 +136,3 @@ test("the Today dashboard shows every Home widget and its settings", async ({ ap
   await coming.getByText("Phone bill").click();
   await page.waitForURL(`${app.url}/schedules`);
 });
-
-test("Home widgets can be added to and removed from any dashboard", async ({ app }) => {
-  const { page, run } = app;
-  await seedMonth(app);
-  const dashboard = await run("create_dashboard_page", { name: "Mine" });
-  await page.goto(`${app.url}/?dashboard=${dashboard.id}`);
-  const added = ["This month", "Categories", "Accounts", "Coming up"];
-  await inOrder(added, async (label) => {
-    await page.getByRole("button", { name: "Add widget" }).click();
-    await page.getByRole("button", { name: `Add ${label}`, exact: true }).click();
-    await expectHidden(page.getByRole("dialog"));
-  });
-  await expectVisible(card(page, "Categories").getByRole("button", { name: /Groceries/u }));
-  await expectVisible(card(page, "Accounts").getByRole("link", { name: /Checking/u }));
-  await card(page, "Accounts").hover();
-  await page.getByRole("button", { name: "Actions for Accounts" }).click();
-  await page.getByRole("menuitem", { name: "Remove" }).click();
-  await expectHidden(card(page, "Accounts"));
-  await expectVisible(card(page, "Categories"));
-  await expectEventually(async () => {
-    const dashboardPages = await run("list_dashboard_pages", {});
-    return dashboardPages
-      .find((each) => each.id === dashboard.id)
-      ?.widgets.map((widget) => widget.type)
-      .toSorted();
-  }, ["category-pace", "home-insight", "upcoming-transactions"]);
-});

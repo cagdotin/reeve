@@ -270,7 +270,8 @@ plain for the pickers.
   `WideTable`: a sticky header cannot sit inside a table that scrolls sideways.
 - Look-alike merges and following imports on rename: see [bank](bank.md).
 
-Enforced by: `packages/engine/test/payees.test.ts`, `packages/e2e/test/payees.e2e.ts`
+Enforced by: `packages/engine/test/payees.test.ts`, `apps/web/src/payees/payees-page.served.test.ts`,
+`packages/e2e/test/payees.e2e.ts`
 
 ## The Schedules page
 
@@ -303,4 +304,4 @@ projected balance from `forecast_balances` unchanged.
   modes, date match and notes.
 
 Enforced by: `packages/engine/test/schedule-activity.test.ts`,
-`packages/e2e/test/schedules.e2e.ts`
+`apps/web/src/schedules/schedules-page.served.test.ts`, `packages/e2e/test/schedules.e2e.ts`

@@ -26,6 +26,11 @@ Put a test at the cheapest level that can see the break it is for:
   `apps/web/src/schedules/components/SchedulesPage.play.test.ts` does. `apps/web/src/shell/page-states.play.test.ts` has a
   row for each main page that loads data: add a new one to it. `apps/web/src/testing/page-setup.ts` has the providers, layers
   and host a page needs, over a server that refuses; give it the operations the test answers.
+- A journey through a page that saves, or that the engine answers: `*.served.test.ts` in the slice, as
+  `apps/web/src/payees/payees-page.served.test.ts` does. `newBook` (`apps/web/src/testing/served-app.ts`) makes a book on a
+  real server and opens the whole app on it without a browser, so nothing is faked and `run` reads back what was stored.
+  Seed the book before `open`. Opening again is a reload. It has no layout, no Escape for a dialog, no `localStorage`,
+  and does not put an alert in its place on the page: a play checks that with `expectMount(FillSlot(…))`.
 - What an operation does to the book: the package's `test/`, through `call(name, input)`.
 - Layout, focus, scrolling, dragging, history, live updates, and the main journeys through the app: `packages/e2e`. A form that only
   saves, as in the General and Books settings, needs none.
