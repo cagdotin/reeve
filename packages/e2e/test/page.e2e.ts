@@ -75,7 +75,7 @@ test("a receipt's and a product's menus show disabled until they load", async ({
   await inOrder(
     [
       [`/receipts/${receipt.id}`, `receipts/${receipt.id}`, "Receipt actions"],
-      [`/products/${product.id}`, `products/${product.id}`, "Product actions"],
+      [`/products/${product.id}`, `products/${product.id}?*`, "Product actions"],
     ] as const,
     async ([address, api, menu]) => {
       const { promise: held, resolve: release } = Promise.withResolvers<null>();

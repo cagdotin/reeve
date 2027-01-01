@@ -3,6 +3,7 @@ import type { Page } from "playwright-core";
 import { expect } from "vitest";
 import { addDays, today } from "@reeve/contract/rules";
 import {
+  expectCount,
   expectEventually,
   expectHidden,
   expectValues,
@@ -476,4 +477,32 @@ test("a row's Attach receipt links a receipt near it, or starts one from it", as
     const { receipts } = await run("list_receipts", {});
     return receipts.map(({ status, total }) => `${total} paid ${status.paidAmount}`).toSorted();
   }, ["4520 paid 4520", "820 paid 820"]);
+});
+
+test("each line still without a category gets its own in the receipt's steps", async ({ app }) => {
+  const { page, run } = app;
+  const { receipt } = await run("create_receipt", {
+    date: today(),
+    payee: "Corner Grocer",
+    total: 1000,
+    lines: [
+      { text: "Bread", lineTotal: 600 },
+      { text: "Dish soap", lineTotal: 400 },
+    ],
+  });
+  await page.goto(`${app.url}/receipts/${receipt.id}`);
+  const steps = page.getByLabel("Finishing this receipt");
+  const pickers = steps.getByRole("combobox", { name: "Budget category" });
+  await expectCount(pickers, 2);
+  await pickers.nth(1).click();
+  await page.getByRole("option", { name: "General", exact: true }).click();
+  await expectCount(pickers, 1);
+  await expectVisible(steps.getByText("Bread", { exact: true }));
+  const { lines } = await run("get_receipt", { id: receipt.id });
+  expect(lines.map(({ text, effectiveBudgetCategory }) => [text, effectiveBudgetCategory])).toEqual(
+    [
+      ["Bread", null],
+      ["Dish soap", "General"],
+    ],
+  );
 });

@@ -55,6 +55,7 @@ export const CategoriesStep = Html.component({
                 h.span.class("min-w-0 flex-1 truncate").children(line.text),
                 h.div.class("w-44 shrink-0").children(
                   CategorySelect(h, {
+                    key: line.id,
                     label: "Budget category",
                     placeholder: "Budget category…",
                     groups: h.props.groups,
