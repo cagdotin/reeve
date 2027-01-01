@@ -1430,6 +1430,242 @@ const linkAgain = Effect.fnUntraced(function* linkAgain(account: string, back: n
   });
 });
 
+const coffee = (id: string, back = 3, party = "Cafe", cents = -350) =>
+  line(id, day(back), cents, party);
+
+describe("a purchase a file gave with an id of its own", () => {
+  beforeEach(setUp);
+
+  let giro: string;
+
+  const linked = Effect.gen(function* linked() {
+    giro = present((yield* connect("Erste Bank", [erste], ["Giro"]))[0]);
+  });
+
+  const filed = (...purchases: readonly (readonly [string, number, number, string])[]) =>
+    call("import_transactions", {
+      account: giro,
+      rows: purchases.map(([importedId, back, amount, payee]) => ({
+        importedId,
+        date: day(back),
+        amount,
+        payee,
+      })),
+    });
+
+  const rowOf = Effect.fnUntraced(function* rowOf(back: number, payee: string) {
+    return present(
+      (yield* rows(giro)).find((each) => each.date === day(back) && each.payee === payee),
+    ).transactionId;
+  });
+
+  const drop = Effect.fnUntraced(function* drop(back: number, payee: string) {
+    yield* call("delete_transactions", { ids: [yield* rowOf(back, payee)] });
+  });
+
+  const comesInAndIsNamed = Effect.fnUntraced(function* comesInAndIsNamed(
+    lines: readonly FakeLine[],
+    total: number,
+  ) {
+    erste.lines = [...lines];
+    const result = present(yield* sync(giro));
+    expect(result).toMatchObject({ status: "attention", added: 1, updated: 0 });
+    expect(result.message).toContain("1 new line may already be here from a file:");
+    expect(yield* rows(giro)).toHaveLength(total);
+    return result.message;
+  });
+
+  it.effect("stays beside the bank's line, and the sync names both until they are seen to", () =>
+    Effect.gen(function* namesBoth() {
+      yield* linked;
+      yield* filed(["FIT1", 30, -777, "Bakery"], ["FIT2", 20, -888, "Shop"]);
+      erste.lines = [line("E2", day(30), -777, "Bakery"), line("E3", day(20), -888, "Shop")];
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 2, updated: 0 });
+      expect(result.message).toContain("2 new lines");
+      expect(result.message).toContain(
+        `-7.77 on ${day(30)}; -8.88 on ${day(20)}. Look for a double`,
+      );
+      expect(result.message, "no text from the bank").not.toMatch(/Bakery|Shop/u);
+      expect(yield* sync(giro)).toMatchObject({ added: 0, message: result.message });
+      const again = yield* filed(["FIT1", 30, -777, "Bakery"], ["FIT2", 20, -888, "Shop"]);
+      expect(again.rows.map((row) => row.status)).toEqual(["duplicate", "duplicate"]);
+      ageSeenLines(8);
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", message: null });
+      expect(yield* rows(giro)).toHaveLength(4);
+    }),
+  );
+
+  it.effect("names three lines and counts the rest", () =>
+    Effect.gen(function* namesThree() {
+      yield* linked;
+      yield* filed(["FIT1", 3, -350, "Cafe"]);
+      erste.lines = ["E1", "E2", "E3", "E4"].map((id) => coffee(id));
+      const result = present(yield* sync(giro));
+      expect(result.message).toContain("4 new lines");
+      expect(result.message).toContain("; 1 more.");
+    }),
+  );
+
+  it.effect.each(["bank", "file"] as const)(
+    "is one row once the two are merged, keeping the %s's copy",
+    (kept) =>
+      Effect.gen(function* isOneOnceMerged() {
+        yield* linked;
+        yield* filed(["FIT1", 4, -350, "Cafe"]);
+        erste.lines = [coffee("E1")];
+        yield* sync(giro);
+        const file = yield* rowOf(4, "Cafe");
+        const bank = yield* rowOf(3, "Cafe");
+        yield* call(
+          "merge_transactions",
+          kept === "bank" ? { keep: bank, drop: file } : { keep: file, drop: bank },
+        );
+        expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 0, message: null });
+        expect(yield* rows(giro)).toHaveLength(1);
+      }),
+  );
+
+  it.effect.each([{ back: 3 }, { back: 4 }])(
+    "is no longer named once the row of day -$back is deleted",
+    ({ back }) =>
+      Effect.gen(function* isNoLongerNamed() {
+        yield* linked;
+        yield* filed(["FIT1", 4, -350, "Cafe"]);
+        yield* comesInAndIsNamed([coffee("E1")], 2);
+        yield* drop(back, "Cafe");
+        expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 0, message: null });
+        expect(yield* rows(giro)).toHaveLength(1);
+      }),
+  );
+
+  it.effect("is named a day apart under another payee text", () =>
+    Effect.gen(function* isNamedUnderAnotherText() {
+      yield* linked;
+      yield* filed(["FIT1", 3, -350, "SPAR DANKT 4711"]);
+      yield* comesInAndIsNamed([coffee("E1", 2, "Spar")], 2);
+    }),
+  );
+
+  it.effect.each([
+    { booked: 4, party: "Cafe", cents: -350, next: 3 },
+    { booked: 3, party: "Spar", cents: -350, next: 3 },
+    { booked: 8, party: "Spar", cents: -350, next: 3 },
+    { booked: 3, party: "Cafe", cents: -400, next: 3 },
+  ])("keeps a purchase made after its double was deleted: %j", ({ booked, party, cents, next }) =>
+    Effect.gen(function* keepsAfterADeletedDouble() {
+      yield* linked;
+      yield* filed(["FIT1", 3, -350, "Cafe"]);
+      const first = coffee("EA", booked, party, cents);
+      erste.lines = [first];
+      expect(yield* sync(giro)).toMatchObject({ added: 1, updated: 0 });
+      yield* drop(booked, party);
+      yield* comesInAndIsNamed([first, coffee("EB", next)], 2);
+    }),
+  );
+
+  it.effect("keeps a purchase after a line booked 9 days away was deleted", () =>
+    Effect.gen(function* keepsAfterALineFarAway() {
+      yield* linked;
+      yield* filed(["FIT1", 12, -350, "Cafe"]);
+      erste.lines = [coffee("EA")];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", added: 1, updated: 0 });
+      yield* drop(3, "Cafe");
+      yield* comesInAndIsNamed([coffee("EA"), coffee("EB", 12)], 2);
+    }),
+  );
+
+  it.effect("keeps a purchase after its double was undone and the row's day edited", () =>
+    Effect.gen(function* keepsAfterAnUndoneDouble() {
+      yield* linked;
+      yield* filed(["FIT1", 30, -350, "Cafe"]);
+      erste.lines = [coffee("EA", 30)];
+      yield* sync(giro);
+      yield* call("undo");
+      yield* call("update_transaction", { id: yield* rowOf(30, "Cafe"), date: day(6) });
+      yield* comesInAndIsNamed([coffee("EA", 30), coffee("EB", 6)], 2);
+    }),
+  );
+
+  it.effect("keeps a purchase beside a row entered by hand that the file took", () =>
+    Effect.gen(function* keepsBesideAHandEnteredRow() {
+      yield* linked;
+      yield* call("create_transaction", { account: giro, date: day(5), amount: -350 });
+      yield* filed(["FIT1", 3, -350, "Cafe"]);
+      yield* comesInAndIsNamed([coffee("EA")], 2);
+      yield* drop(3, "Cafe");
+      yield* comesInAndIsNamed([coffee("EA"), coffee("EB", 5)], 2);
+    }),
+  );
+
+  it.effect("keeps a real purchase alike one both the bank and a file gave", () =>
+    Effect.gen(function* keepsARealSecondPurchase() {
+      yield* linked;
+      erste.lines = [coffee("E1")];
+      yield* sync(giro);
+      yield* filed(["FIT1", 3, -350, "Cafe"]);
+      erste.lines = [coffee("E1"), coffee("E2")];
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 1, updated: 0 });
+      expect(result.message, "the first may be the file's purchase too").toContain("2 new lines");
+      expect(yield* rows(giro)).toHaveLength(3);
+    }),
+  );
+
+  it.effect("names a line that is let back beside it", () =>
+    Effect.gen(function* namesALineLetBack() {
+      yield* linked;
+      erste.lines = [coffee("EA"), coffee("EB")];
+      yield* sync(giro);
+      yield* call("delete_transactions", { ids: (yield* rows(giro)).map((r) => r.transactionId) });
+      yield* filed(["FIT1", 3, -350, "Cafe"]);
+      yield* call("restore_dismissed_imports", { account: giro, importedIds: ["EA"] });
+      const result = present(yield* sync(giro));
+      expect(result).toMatchObject({ status: "attention", added: 0 });
+      expect(result.message).toContain("1 new line may already be here from a file:");
+      expect(yield* rows(giro)).toHaveLength(2);
+    }),
+  );
+
+  it.effect("does not count a line that matched a row already there", () =>
+    Effect.gen(function* doesNotCountAMatch() {
+      yield* linked;
+      yield* filed(["FIT1", 9, -350, "Cafe"]);
+      yield* call("create_transaction", { account: giro, date: day(3), amount: -350 });
+      erste.lines = [coffee("E1")];
+      expect(yield* sync(giro)).toMatchObject({ status: "ok", updated: 1, message: null });
+    }),
+  );
+
+  it.effect("names no line of another account that took one with the same id", () =>
+    Effect.gen(function* namesNoOtherAccountsLine() {
+      const [first, second] = yield* connect("Erste Bank", [erste, revolut], ["Giro", "Savings"]);
+      giro = present(second);
+      yield* filed(["FIT1", 3, -350, "Cafe"]);
+      erste.lines = [coffee("E1")];
+      revolut.lines = [coffee("E1")];
+      expect(present(yield* sync(second)).message).toContain("1 new line may already be here");
+      expect(yield* sync(first)).toMatchObject({ status: "ok", message: null, added: 1 });
+    }),
+  );
+
+  it.effect("names a line that a rule moved to another account with the file's row", () =>
+    Effect.gen(function* namesAMovedLine() {
+      yield* linked;
+      const cash = (yield* call("create_account", { name: "Cash" })).id;
+      yield* call("create_rule", {
+        conditions: [{ field: "imported_payee", op: "is", value: "Cafe" }],
+        actions: [{ op: "set", field: "account", value: cash }],
+      });
+      yield* filed(["FIT1", 3, -350, "Cafe"]);
+      erste.lines = [coffee("E1")];
+      const result = present(yield* sync(giro));
+      expect(result.message).toContain("1 new line may already be here from a file:");
+      expect(yield* rows(cash)).toHaveLength(2);
+    }),
+  );
+});
+
 describe("a line beside one from before the fetch's first day", () => {
   beforeEach(setUp);
   const imported = Effect.fnUntraced(function* imported(payee: string) {
@@ -2119,6 +2355,7 @@ describe("the line the bank sent", () => {
           bank: { name: "Erste Bank", country: "AT" },
           currency: "EUR",
           line: asSent(sent),
+          added: true,
         },
       });
       const row = present((yield* rows(present(giro)))[0]);

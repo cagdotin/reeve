@@ -185,6 +185,11 @@ books a purchase a day or more after the day a file gives it. When neither the p
 agrees with that row, the match stays and the sync names it with its days and amount, as it may hide a
 purchase (`bank/doubts.ts`).
 
+A file's own id and the bank's id are never joined, also when day, amount and payee agree: whether they
+are one purchase depends on what was deleted, undone or edited before, and every rule tried for it lost
+a real purchase in random sequences. A fetch adds the line and names it when a row of its amount within
+7 days holds only a file's id (`bank/doubts.ts`): a double can be merged, a lost purchase cannot be seen.
+
 Step 3 leaves out what is another purchase for sure. A row with an id never takes a transaction that
 holds, or once took, a line with another id. A row without one takes a transaction that an earlier row
 without an id took only on that row's day, which may be the same line in another format. Between the two

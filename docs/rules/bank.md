@@ -139,10 +139,10 @@ Enforced by: `packages/engine/test/bank-sync.test.ts` (deleted line left out, un
 ## Every line is kept whole
 
 `seen_imports.line` holds the provider's transaction exactly as it arrived, with the bank's name and
-country and the account's currency. It is written once when the account first takes the line, and
-filled on a later fetch for a line taken before it had one. It never changes afterwards. Counterparty
-account numbers are kept: the book stays on the person's computer, served on loopback, and rules
-match them. A line follows its id through merges and onto each side of a transfer.
+country and the account's currency, and `added` when it came in as a transaction of its own. It is
+written once when the account first takes the line, and filled on a later fetch for a line taken before
+it had one. It never changes afterwards. Counterparty account numbers are kept: the book stays on the
+person's computer, served on loopback, and rules match them. A line follows its id through merges and onto each side of a transfer.
 
 A line reeve cannot take (its fields are not what the provider describes, no real day or amount, another
 currency) never stops the lines beside it. It counts in the sync's `conflicts` and message on every
