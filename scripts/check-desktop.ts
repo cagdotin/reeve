@@ -166,11 +166,29 @@ const Preview = Schema.Struct({
 
 const decodeMessage = Schema.decodeUnknownOption(ChildMessage);
 
+const BUILT = ["apps/desktop/dist", "apps/web/dist", "apps/web/dist-pi"];
+
+const removeWhatThisRunBuilds = Effect.fn("CheckDesktop.removeWhatThisRunBuilds")(
+  function* removeWhatThisRunBuilds(root: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    for (const name of BUILT) {
+      const folder = path.join(root, name);
+      if (!(yield* fs.exists(folder))) {
+        yield* Effect.addFinalizer(() =>
+          fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore),
+        );
+      }
+    }
+  },
+);
+
 const checkDesktop = Effect.gen(function* checkDesktop() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const http = yield* HttpClient.HttpClient;
   const root = path.join(import.meta.dirname, "..");
+  yield* removeWhatThisRunBuilds(root);
   const dist = path.join(root, "apps/desktop/dist");
   const webDir = path.join(root, "apps/web/dist");
   const started = yield* Clock.currentTimeMillis;
