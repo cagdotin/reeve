@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/domain.ts",
     "./api": "./src/api.ts",
+    "./caller": "./src/caller.ts",
     "./catalog": "./src/catalog.ts",
     "./client": "./src/client.ts",
     "./features": "./src/features.ts",

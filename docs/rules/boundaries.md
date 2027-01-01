@@ -152,9 +152,18 @@ wrong. So triggers do it, after the SQLite documentation's undo/redo technique.
 - Creating a book writes its settings and default categories without recording, so the first step
   cannot undo the book itself.
 - Undo reverses rows, not intent: an operation that changes many rows is one step.
+- A request may name who it writes for in an `X-Reeve-Caller` header of 1 to 200 characters
+  (`contract/src/caller.ts`), on `/api` and on `/mcp`. It is a name, not a permission. `undo` with `by`
+  reverses the latest step only when that caller's write took it, and is an `InvalidRequest` that
+  changes nothing otherwise, so an agent never undoes a person's work.
+- `Books` remembers the names in memory only, with each open book (`engine/src/step-authors.ts`), by
+  the last `undo_log.seq` of the step, which SQLite never hands out again. What it does not know it
+  refuses: a write without a name, one of another process, a restart, a step undone and redone by
+  someone else. `redo` takes a step of its own and belongs to who asked for it.
+- The name is checked inside undo's own transaction, so a write that came first in the turn counts.
 
 Enforced by: `packages/engine/test/properties/properties.test.ts` ("records undo for every table
-but the bookkeeping")
+but the bookkeeping"), `packages/engine/test/undo-by-caller.test.ts`, `packages/cli/test/caller.test.ts`
 
 ## One catalog generates every surface
 

@@ -8,10 +8,12 @@ import {
 import type { DomainError } from "@reeve/contract";
 import { availableCatalog, successSchemaOf } from "@reeve/contract/catalog";
 import type { Operation, OperationInput } from "@reeve/contract/catalog";
+import { callerIn } from "@reeve/contract/caller";
 import { FEATURES } from "@reeve/contract/features";
-import { Books, runOperation, VERSION } from "@reeve/engine";
-import { Effect, Layer, Logger, Schema } from "effect";
+import { Books, Caller, runOperation, VERSION } from "@reeve/engine";
+import { Effect, Layer, Logger, Option, Schema } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
+import { HttpServerRequest } from "effect/http";
 
 const INSTRUCTIONS = `reeve is a personal budget on a double-entry ledger, managed like Actual Budget. Use these tools to read and change it.
 - A book is one budget file. Omit book to use the default one; list_books lists them.
@@ -101,6 +103,15 @@ export const stdioLayer = (options: StdioOptions) =>
     Layer.provide(Logger.layer([Logger.withConsoleError(Logger.formatSimple)])),
   );
 
+const callerOfRequest = Effect.serviceOption(HttpServerRequest.HttpServerRequest).pipe(
+  Effect.flatMap(
+    Option.match({
+      onNone: () => Effect.succeed(null),
+      onSome: ({ headers }) => callerIn(headers),
+    }),
+  ),
+);
+
 export interface HttpOptions {
   readonly path: `/${string}`;
 }
@@ -111,6 +122,7 @@ export const httpLayer = (options: HttpOptions) =>
       Effect.succeed(
         tools(availableCatalog(), (name, input) =>
           runOperation(name, input).pipe(
+            Effect.provideServiceEffect(Caller, callerOfRequest),
             Effect.provideService(Books, books),
             Effect.catchIf(isDomainError, Effect.fail, Effect.die),
           ),

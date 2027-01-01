@@ -10,6 +10,7 @@ import {
   NumberFormat,
   StorageError,
 } from "../domain.ts";
+import { CALLER_HEADER, CallerName } from "../caller.ts";
 import { BookField, cli, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
 
@@ -138,9 +139,16 @@ export const books = {
     cli: { command: ["books", "delete"], description: "Delete a book" },
   },
   undo: {
-    description: "Undo the latest change to the book; false when there is nothing to undo.",
+    description:
+      "Undo the latest change to the book, whoever made it; false when there is nothing to undo. With by, only when that caller made it.",
     readonly: false,
-    input: Schema.Struct({ book: BookField }),
+    input: Schema.Struct({
+      book: BookField,
+      by: Schema.optionalKey(CallerName).annotate({
+        description: `Undo only when the write that made the latest change came with this name in its ${CALLER_HEADER} header; else refuse and change nothing. reeve remembers names while it runs, so after a restart it refuses`,
+        ...cli({ omit: true }),
+      }),
+    }),
     success: Schema.Struct({ done: Schema.Boolean }),
     error: inBook(),
     http: { method: "POST", path: "/books/:book/undo" },

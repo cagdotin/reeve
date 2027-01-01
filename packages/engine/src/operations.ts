@@ -23,6 +23,7 @@ import {
 } from "./receipts/compatibility.ts";
 import { reportHandlers } from "./reports/handlers.ts";
 import { projectionHandlers } from "./reports/projections.ts";
+import { recordAuthor, refuseStepOfAnother } from "./step-authors.ts";
 import { applyRules, ruleHandlers } from "./rules/handlers.ts";
 import { scheduleHandlers } from "./schedules/handlers.ts";
 import { templateHandlers } from "./templates/handlers.ts";
@@ -95,14 +96,16 @@ export const handlers = {
   set_default_book: (books, input) => books.setDefault(input.id),
   check_book: (books, input) => books.check(input.id),
   delete_book: (books, input) => Effect.as(books.remove(input.id), { deleted: input.id }),
-  undo: (book) => {
-    const done = reverseLatest(book.client, "undo");
+  undo: (book, { by }) => {
+    const done = reverseLatest(book.client, "undo", {
+      refuse: by === undefined ? undefined : refuseStepOfAnother(book, by),
+    });
     if (done) {
       restoreLegacyPhotos(book);
     }
     return { done };
   },
-  redo: (book) => ({ done: reverseLatest(book.client, "redo") }),
+  redo: (book) => ({ done: reverseLatest(book.client, "redo", { onStep: recordAuthor(book) }) }),
   set_note: (book, input) => {
     refuseNoteOnNothing(book.db, input.id);
     return { id: input.id, note: setNote(book.db, input.id, input.note) };

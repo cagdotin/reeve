@@ -14,6 +14,7 @@ import { postStartingBalance } from "../ledger/accounts.ts";
 import { inTransaction } from "../db/open.ts";
 import { failure, inTurn, runInBook, runQuietly } from "../run-in-book.ts";
 import type { DomainError } from "../run-in-book.ts";
+import { recordAuthor } from "../step-authors.ts";
 import { bankClient, ProviderTransaction } from "./client.ts";
 import type { FetchedLine } from "./client.ts";
 import { readCredentials } from "./credentials.ts";
@@ -472,16 +473,20 @@ const syncOne = Effect.fnUntraced(function* syncOne(
       };
 
       return writes
-        ? inTransaction(current.client, () => {
-            const waiting = waitsStill();
-            const result = importRows(current, account, rows, { ...options, dryRun: false });
-            keepLines(current, account, rows, result);
-            const start = startOf(waiting);
-            if (start === "set" && startingFrom !== null) {
-              addStartingBalance(current, account, rows, startingFrom.amount, leftOut.length);
-            }
-            return { result, ...finish(result, start) };
-          })
+        ? inTransaction(
+            current.client,
+            () => {
+              const waiting = waitsStill();
+              const result = importRows(current, account, rows, { ...options, dryRun: false });
+              keepLines(current, account, rows, result);
+              const start = startOf(waiting);
+              if (start === "set" && startingFrom !== null) {
+                addStartingBalance(current, account, rows, startingFrom.amount, leftOut.length);
+              }
+              return { result, ...finish(result, start) };
+            },
+            { onStep: recordAuthor(current) },
+          )
         : inTransaction(
             current.client,
             () => {

@@ -63,7 +63,7 @@ export const AppKeys = Html.component({
       PressedShortcuts: () =>
         $.send(Overlays, OverlaysMessage.RequestedOverlay({ overlay: "shortcuts" })),
       PressedSidebar: () => $.emit(AppKeysEvents.ToggledSidebar()),
-      PressedUndo: () => $.run(Undo.make({ params }).pipe(stepped("undo"))),
+      PressedUndo: () => $.run(Undo.make({ params, payload: {} }).pipe(stepped("undo"))),
       PressedRedo: () => $.run(Redo.make({ params }).pipe(stepped("redo"))),
       SucceededStep: ({ done, name }) =>
         done ? $.model : $.run(Notify.make({ title: `Nothing to ${name}` })),

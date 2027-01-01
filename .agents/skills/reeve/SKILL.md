@@ -45,7 +45,7 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `set_default_book`, `reeve books use <id>`: Make a book the one the CLI and MCP use when no book is named.
 - `check_book`, `reeve books check <id>`: Check a book for damage: SQLite's integrity check, references to missing rows, and transactions that do not balance.
 - `delete_book`, `reeve books delete <id>`: Delete a book and its file.
-- `undo`, `reeve undo`: Undo the latest change to the book; false when there is nothing to undo.
+- `undo`, `reeve undo`: Undo the latest change to the book, whoever made it; false when there is nothing to undo.
 - `redo`, `reeve redo`: Redo the change undo reversed last; false when there is nothing to redo.
 - `set_note`, no command: Set the note of an account, a category, a category group or a budget month (id `budget-YYYY-MM`); null or empty removes it.
 - `list_accounts`, `reeve accounts list`: List the asset and liability accounts (checking, savings, credit cards, loans) in their order, with balances.

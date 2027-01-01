@@ -94,9 +94,14 @@ export const mcpSession = Effect.gen(function* mcpSession() {
     {},
   );
   let id = 0;
-  const call = (method: string, params: Schema.JsonObject) => {
+  const call = (
+    method: string,
+    params: Schema.JsonObject,
+    headers: Readonly<Record<string, string>> = {},
+  ) => {
     id += 1;
     return rpc(id, method, params, {
+      ...headers,
       "mcp-session-id": session,
       "mcp-protocol-version": PROTOCOL,
     }).pipe(Effect.map(({ answer }) => answer));
