@@ -15,8 +15,9 @@ type MountReeve = typeof mountReeve;
 
 type PageHost = ReturnType<typeof useHost>;
 
-const loadPage = async (script: string): Promise<MountReeve> => {
-  const { href } = new URL(script, location.href);
+const TRY_AGAIN_MS = [500, 1500, 4000] as const;
+
+const loadOnce = async (href: string): Promise<MountReeve> => {
   // oxlint-disable-next-line rat-stack-boundaries/no-browser-globals-on-server -- this file runs in Pi's page.
   const loaded = () => window.caginReevePages?.get(href);
   const { promise, resolve, reject } = Promise.withResolvers<Event>();
@@ -40,6 +41,22 @@ const loadPage = async (script: string): Promise<MountReeve> => {
     throw new Error(`${href} brought no page`);
   }
   return mount;
+};
+
+const loadPage = async (script: string): Promise<MountReeve> => {
+  const { href } = new URL(script, location.href);
+  for (const [tried, pause] of TRY_AGAIN_MS.entries()) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each try waits for the one before it to fail.
+      return await loadOnce(tried === 0 ? href : `${href}?try=${tried}`);
+    } catch {
+      const { promise, resolve } = Promise.withResolvers<unknown>();
+      setTimeout(resolve, pause);
+      // oxlint-disable-next-line no-await-in-loop -- an app that is being updated needs a moment.
+      await promise;
+    }
+  }
+  return await loadOnce(`${href}?try=${TRY_AGAIN_MS.length}`);
 };
 
 const ARRIVES_WITHIN_MS = 4000;

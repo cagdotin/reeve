@@ -40,7 +40,8 @@ Enforced by: `apps/pi/src/operations.test.ts`, `apps/pi/src/page-calls.test.ts`,
   the desktop app's `backend.ts`, so both apps share every rule about attaching. It stops with Pi, and
   never stops a server it did not start.
 - A Pi page that was open when the plugin was installed cannot load reeve: the browser keeps the script
-  rules the page was loaded with. Only loading the page again helps, and the app says so.
+  rules the page was loaded with. Only loading the page again helps, and the app says so. While the app
+  is being updated its page can be missing for a moment, so `mounted.ts` asks four times before that.
 - A server with another contract is a message in the app with Try again. Only that button tries again:
   opening the app or an agent's call starts reeve, and never restarts a busy attempt.
 - The home is `REEVE_HOME` in Pi's environment, else reeve's default. Tests set it.
