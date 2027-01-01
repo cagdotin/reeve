@@ -10,6 +10,7 @@
     "./catalog": "./src/catalog.ts",
     "./client": "./src/client.ts",
     "./features": "./src/features.ts",
+    "./report-inputs": "./src/report-inputs.ts",
     "./rules": "./src/rules.ts",
     "./receipts": "./src/receipts.ts",
     "./targets": "./src/targets.ts",

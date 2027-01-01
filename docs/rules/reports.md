@@ -84,6 +84,20 @@ Enforced by: `packages/engine/test/dashboard-persistence.test.ts`,
 `apps/web/src/dashboards/gallery.test.ts`, `packages/e2e/test/dashboards.e2e.ts`, `packages/e2e/test/dashboard-widgets.e2e.ts`,
 `packages/e2e/test/dashboard-persistence.e2e.ts`
 
+## A report is set up the same for a page and for an agent
+
+`contract/src/report-inputs.ts` turns a report's settings into the input of its operation, defaults
+included, and `scopeShown` (`contract/src/rules.ts`) says which accounts it covers. The pages, the widgets
+and the engine use both, so never fill a report's default anywhere else.
+
+- `run_saved_report` runs a saved report or a widget by its id and answers with its type, name, settings,
+  accounts, the operation and input behind it, and that operation's own result.
+- It fits no screen: a Sankey keeps every node its settings allow, where a page folds what its height has
+  no room for. Monte Carlo is in today's money, as its page opens.
+- A widget on Transactions or Payees runs over its own accounts, since no page says which it shows.
+
+Enforced by: `packages/engine/test/run-saved-report.test.ts`
+
 ## Exploration lives in the address and never writes
 
 A report page's settings live in its address as `explore`, the whole settings object, present only

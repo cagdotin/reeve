@@ -16,8 +16,7 @@ import {
 } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
 import { exploring } from "../explore.ts";
-import { frameOf, liveFrame } from "../frames.ts";
-import { netWorthInput } from "../inputs.ts";
+import { frameOf, liveFrame, netWorthInput } from "@reeve/contract/report-inputs";
 import { intervalLabel, rangeLabel } from "../labels.ts";
 import { reportPage } from "../report-page.ts";
 import { NetWorthSettings } from "../settings.ts";

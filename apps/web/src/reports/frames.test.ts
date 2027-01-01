@@ -2,16 +2,8 @@ import { TimeFrameMode } from "@reeve/contract/catalog";
 import { addMonths, currentMonth } from "@reeve/contract/rules";
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
-import {
-  FRAME_PRESETS,
-  frameOf,
-  heldOrLive,
-  liveFrame,
-  monthChoices,
-  spanOf,
-  withEnd,
-  withStart,
-} from "./frames.ts";
+import { frameOf, liveFrame } from "@reeve/contract/report-inputs";
+import { FRAME_PRESETS, heldOrLive, monthChoices, spanOf, withEnd, withStart } from "./frames.ts";
 
 const Back = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60 }));
 

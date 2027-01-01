@@ -1,4 +1,10 @@
-import type { AccountScope, PlacementScope, ReportType } from "./catalog/reports.ts";
+import type {
+  AccountScope,
+  PlacementScope,
+  ReportType,
+  SavedReportDefinition,
+  WidgetConfig,
+} from "./catalog/reports.ts";
 
 import { DateTime, Predicate } from "effect";
 import type {
@@ -44,6 +50,14 @@ export const effectiveScope = (sources: {
   sources.host ??
   sources.saved ??
   ALL_ACCOUNTS;
+
+export const scopeShown = (
+  definition: Pick<SavedReportDefinition, "type" | "settings" | "scope">,
+  placed: Pick<WidgetConfig, "scope"> | null = null,
+): AccountScope | null =>
+  followsScope(definition)
+    ? effectiveScope({ placement: placed?.scope?.accounts, saved: definition.scope.accounts })
+    : null;
 
 export const sameScope = (a: AccountScope, b: AccountScope): boolean =>
   a.mode === b.mode &&

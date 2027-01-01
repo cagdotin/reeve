@@ -1,28 +1,13 @@
-import type { TimeFrameMode, TimeFrame as TimeFrameSchema } from "@reeve/contract/catalog";
+import type { TimeFrameMode } from "@reeve/contract/catalog";
+import { liveFrame } from "@reeve/contract/report-inputs";
+import type { TimeFrame } from "@reeve/contract/report-inputs";
 import { addMonths, currentMonth, monthOf, monthRange, today } from "@reeve/contract/rules";
 import { shortMonth } from "./labels.ts";
-
-export type HeldFrame = typeof TimeFrameSchema.Type;
-
-export type TimeFrame = Required<HeldFrame>;
 
 export interface MonthSpan {
   readonly start: string;
   readonly end: string;
 }
-
-const SIX_MONTHS = 6;
-
-export const liveFrame = (months = SIX_MONTHS): TimeFrame => ({
-  start: addMonths(currentMonth(), -(months - 1)),
-  end: currentMonth(),
-  mode: "sliding-window",
-});
-
-export const frameOf = (held: HeldFrame | undefined, fallback: TimeFrame): TimeFrame => ({
-  ...fallback,
-  ...held,
-});
 
 const quarterOf = (month: string) => {
   const number = Number(month.slice(5, 7));
@@ -52,12 +37,6 @@ export const spanOf = ({ end, mode, start }: TimeFrame): MonthSpan => {
     previousQuarter: { start: addMonths(quarter, -3), end: addMonths(quarter, -1) },
   }[mode];
 };
-
-export const frameInput = ({ end, mode, start }: TimeFrame) => ({
-  start: monthOf(start),
-  end: monthOf(end),
-  mode,
-});
 
 export const MODE_LABELS: Readonly<Record<TimeFrameMode, string>> = {
   "sliding-window": "Live",

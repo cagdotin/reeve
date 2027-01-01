@@ -9,7 +9,7 @@ import { writeTo } from "#api/book-data";
 import { MonteCarloReport } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { QueryBody } from "#shell/components/Page";
-import { monteCarloInput } from "../../inputs.ts";
+import { monteCarloInput } from "@reeve/contract/report-inputs";
 import { runRows } from "../../monte-carlo/run-detail.ts";
 import { MonteCarloSettings } from "../../settings.ts";
 import { CashflowGraph, PotBalancesGraph } from "../graphs/RunGraphs.ts";

@@ -6,6 +6,7 @@ import { categories } from "./catalog/categories.ts";
 import { imports } from "./catalog/imports.ts";
 import { projections } from "./catalog/projections.ts";
 import { receipts } from "./catalog/receipts.ts";
+import { reportRuns } from "./catalog/report-runs.ts";
 import { reports } from "./catalog/reports.ts";
 import { rules } from "./catalog/rules.ts";
 import { schedules } from "./catalog/schedules.ts";
@@ -70,6 +71,8 @@ export {
   monteCarloPlanFields,
   projections,
 } from "./catalog/projections.ts";
+
+export { ReportRun, reportRuns } from "./catalog/report-runs.ts";
 
 export {
   AdjustmentKind,
@@ -219,6 +222,7 @@ export const catalog = {
   ...bank,
   ...reports,
   ...projections,
+  ...reportRuns,
   ...templates,
   ...receipts,
 } satisfies Record<string, Operation>;

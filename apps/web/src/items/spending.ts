@@ -1,7 +1,7 @@
 import type { Output } from "@reeve/contract/operations";
 import { daysInMonth } from "@reeve/contract/rules";
 import { spanOf } from "#reports/frames";
-import type { TimeFrame } from "#reports/frames";
+import type { TimeFrame } from "@reeve/contract/report-inputs";
 
 export const GROUP_KEYS = ["item_category", "product", "store"] as const;
 

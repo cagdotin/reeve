@@ -20,7 +20,7 @@ import {
 } from "#reports/components/report-parts";
 import { ReportName } from "#reports/components/ReportName";
 import { TimeFramePicker, WholeFrame } from "#reports/components/TimeFramePicker";
-import { liveFrame } from "#reports/frames";
+import { liveFrame } from "@reeve/contract/report-inputs";
 import { compactMoney } from "#reports/labels";
 import { AppRoute } from "#routes";
 import { Page, QueryBody } from "#shell/components/Page";

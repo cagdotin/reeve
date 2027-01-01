@@ -152,6 +152,7 @@ export const routes = {
   delete_tags: ["POST", "/api/books/:book/tags/delete"],
   balance_forecast_report: ["POST", "/api/books/:book/reports/balance-forecast"],
   monte_carlo_report: ["POST", "/api/books/:book/reports/monte-carlo"],
+  run_saved_report: ["GET", "/api/books/:book/reports/run"],
   list_targets: ["GET", "/api/books/:book/targets"],
   get_category_targets: ["GET", "/api/books/:book/targets/:category"],
   set_category_targets: ["PUT", "/api/books/:book/targets/:category"],

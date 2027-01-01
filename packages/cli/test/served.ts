@@ -52,6 +52,9 @@ export const RpcAnswer = Schema.Struct({
         Schema.Array(
           Schema.Struct({
             name: Schema.String,
+            annotations: Schema.optionalKey(
+              Schema.Struct({ readOnlyHint: Schema.optionalKey(Schema.Boolean) }),
+            ),
             inputSchema: Schema.Struct({
               additionalProperties: Schema.optionalKey(Schema.Boolean),
             }),

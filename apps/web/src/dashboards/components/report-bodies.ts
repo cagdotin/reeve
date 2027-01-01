@@ -41,11 +41,12 @@ import {
   calendarInput,
   cashFlowInput,
   crossoverInput,
+  formulaInput,
   monteCarloInput,
   netWorthInput,
   spendingInput,
   summaryInput,
-} from "#reports/inputs";
+} from "@reeve/contract/report-inputs";
 import { rangeLabel, tenths } from "#reports/labels";
 import {
   AgeOfMoneySettings,
@@ -342,8 +343,7 @@ export const FormulaBody = widget({
   name: "FormulaBody",
   props: sizedProps(FormulaSettings),
   query: EvaluateFormula,
-  input: (book, { settings: { formula = "=0", queries = {} } }) =>
-    writeTo(book, { formula, queries }),
+  input: (book, { settings }) => writeTo(book, formulaInput(settings)),
   view: (h, { answer: { error, result }, props: { fontSize } }) => [
     h.div.class("flex flex-1 items-center justify-center").children(
       error === null

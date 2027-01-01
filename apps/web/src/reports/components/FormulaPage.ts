@@ -22,7 +22,7 @@ import {
   withQuery,
 } from "../formula.ts";
 import type { FormulaQueries, FormulaQuery } from "../formula.ts";
-import { frameOf, liveFrame } from "../frames.ts";
+import { formulaInput, frameOf, liveFrame } from "@reeve/contract/report-inputs";
 import { reportPage } from "../report-page.ts";
 import { FormulaSettings } from "../settings.ts";
 import { Filters } from "./filter-controls.ts";
@@ -92,10 +92,8 @@ const FormulaReport = Html.component({
   queries: {
     result: {
       query: EvaluateFormula,
-      args: ({ props, reads }) => {
-        const { formula = "=0", queries = {} } = explorationOf(formulaSpec, props).settings;
-        return writeTo(reads.book, { formula, queries });
-      },
+      args: ({ props, reads }) =>
+        writeTo(reads.book, formulaInput(explorationOf(formulaSpec, props).settings)),
     },
   },
 }).make({

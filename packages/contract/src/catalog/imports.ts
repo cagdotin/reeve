@@ -305,6 +305,7 @@ export const imports = {
     description:
       "Write a consistent copy of the whole book (its SQLite file) to a path on this computer, as a backup that restore_book reads. Receipt photos, if any, are copied into the folder <path>.receipts beside it, which restore_book reads too. The path must be outside reeve's own folder.",
     readonly: true,
+    writesFiles: true,
     input: Schema.Struct({
       book: BookField,
       path: Schema.String.annotate({

@@ -23,7 +23,7 @@ does what today is described in [architecture](../architecture.md).
   inside `engine`. They share one book handle and one transaction per operation, so a package each
   would add build edges without isolating anything.
 - Put a rule both the engine and the browser need once, as plain code in a `@reeve/contract`
-  module (`rules.ts`, `receipts.ts`, `targets.ts`, `monte-carlo.ts`), never copied.
+  module (`rules.ts`, `report-inputs.ts`, `receipts.ts`, `targets.ts`, `monte-carlo.ts`), never copied.
 
 Enforced by: `oxlint.config.ts` `no-restricted-imports` (`packages/contract/src/**`,
 `packages/ui/src/**`, `packages/engine/src/**`)
@@ -194,6 +194,10 @@ whose types differ from its entry, fails)
    - Give a `cli` entry when it makes sense on the command line. Fields with no command-line form,
      such as arrays of structs, are left out of the CLI automatically.
    - Declare `network: true` when the handler calls the network.
+   - `readonly: true` means the operation leaves the book alone: it runs without the book's turn and
+     without a transaction. One that still writes files on this computer (`export_book`, whose
+     `VACUUM INTO` cannot run in a transaction, and which has to work during a large import) is
+     `readonly` with `writesFiles: true`. MCP tells agents that such a tool is not read-only.
 2. Add its handler in that domain's `engine/src/<domain>/handlers.ts`, typed with
    `DomainHandlers` (core domains: `engine/src/operations.ts`).
    - A book handler is a plain synchronous function `(book, input) => result`. The runner opens the
