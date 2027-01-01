@@ -118,7 +118,9 @@ Enforced by: `deleteConfirmed` in `packages/engine/src/ledger/transactions.ts`,
 
 `merge_transactions` needs a shared account and amount. An uncategorized kept copy takes the other's
 category, split or transfer. On an off-budget account the shared posting holds a transfer's category,
-so it takes that too, while the transfer crosses the budget. Marks the dropped copy had stay, and so does a cleared mark on the line
+so it takes that too, while the transfer crosses the budget. Between two copies of one transfer, each
+off-budget line of the kept copy without a category takes the category of the dropped copy's line on
+the same account and amount, if the kept copy touches the budget; its own category stays. Marks the dropped copy had stay, and so does a cleared mark on the line
 the kept copy gives up when what it takes posts on that account. A merge refuses to lose a reconciled
 posting: when both copies are reconciled on the shared amount, or when the dropped copy has a
 reconciled posting elsewhere and the kept copy has its own category. The kept copy takes a reconciled

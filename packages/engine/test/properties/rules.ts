@@ -564,6 +564,8 @@ export const rolloverAsSaid = Effect.fnUntraced(function* rolloverAsSaid(
   }
 });
 
+const isBalanceLine = (each: Posting) => each.type === "asset" || each.type === "liability";
+
 export const mergeKeepsBothCopies = (before: Postings, after: Postings, { input }: Write) => {
   const broken = (detail: string) =>
     new RuleBroken({
@@ -576,7 +578,7 @@ export const mergeKeepsBothCopies = (before: Postings, after: Postings, { input 
   const [keep, drop] = [copy(present(input.keep)), copy(present(input.drop))];
   const shared = keep.find(
     (posting) =>
-      (posting.type === "asset" || posting.type === "liability") &&
+      isBalanceLine(posting) &&
       drop.some((each) => each.account === posting.account && each.amount === posting.amount),
   );
   if (shared === undefined) {
@@ -594,8 +596,21 @@ export const mergeKeepsBothCopies = (before: Postings, after: Postings, { input 
     shared.onBudget === 0 &&
     taken.some((each) => each.onBudget !== 0);
   const joined = takesCategory ? { ...shared, category: twin.category } : shared;
+  const touchesBudget = keep.some((each) => isBalanceLine(each) && each.onBudget !== 0);
+  const free = [...drop];
+  const categorized = keep.map((line) => {
+    const index = free.findIndex(
+      (each) => each.account === line.account && each.amount === line.amount,
+    );
+    const [other] = index === -1 ? [] : free.splice(index, 1);
+    const lacks = isBalanceLine(line) && line.onBudget === 0 && line.category === null;
+    return touchesBudget && lacks ? { ...line, category: other?.category ?? null } : line;
+  });
   const merged = after.filter((posting) => posting.transaction === input.keep);
-  const [expected, found] = [lines([joined, ...taken]), lines(merged)];
+  const [expected, found] = [
+    lines(isUncategorized ? [joined, ...taken] : categorized),
+    lines(merged),
+  ];
   if (expected.join(",") !== found.join(",")) {
     throw broken(`expected ${expected.join(", ")}; found ${found.join(", ")}`);
   }
