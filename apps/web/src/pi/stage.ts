@@ -2,6 +2,8 @@ import { focusedElement, isFocusNowhere } from "@reeve/ui/tree";
 import type { ThemeScheme } from "@reeve/ui/theme";
 import { stageSheets } from "./sheets.ts";
 
+const TAG = "reeve-stage";
+
 const PHONE_BELOW = "48rem";
 
 interface Scrolled {
@@ -16,6 +18,24 @@ const rulerOf = (length: string) => {
   return ruler;
 };
 
+const stageElement = () => {
+  if (customElements.get(TAG) === undefined) {
+    customElements.define(
+      TAG,
+      class extends HTMLElement {
+        connectedCallback() {
+          this.dispatchEvent(new Event("connected"));
+        }
+
+        disconnectedCallback() {
+          this.dispatchEvent(new Event("disconnected"));
+        }
+      },
+    );
+  }
+  return document.createElement(TAG);
+};
+
 const isShown = (popup: Element) => popup.matches(":popover-open");
 
 export const stageIn = (element: HTMLElement, scheme: ThemeScheme) => {
@@ -23,7 +43,7 @@ export const stageIn = (element: HTMLElement, scheme: ThemeScheme) => {
   const listening = { signal: stop.signal };
   const captured = { capture: true, signal: stop.signal };
   const { documentWide, own } = stageSheets();
-  const host = document.createElement("div");
+  const host = stageElement();
   host.style.height = "100%";
   const shadow = host.attachShadow({ mode: "open" });
   const box = document.createElement("div");
@@ -36,7 +56,7 @@ export const stageIn = (element: HTMLElement, scheme: ThemeScheme) => {
   shadow.adoptedStyleSheets = [own];
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, documentWide];
 
-  const now = { width: 0, height: 0, inside: false, scheme, attached: false };
+  const now = { width: 0, height: 0, inside: false, scheme };
   const scrolled = new Map<Element, Scrolled>();
   const popups = new Set<HTMLElement>();
   const changes = new EventTarget();
@@ -83,19 +103,7 @@ export const stageIn = (element: HTMLElement, scheme: ThemeScheme) => {
     changes.dispatchEvent(new Event("change"));
   };
 
-  const sizes = new ResizeObserver(() => {
-    const attached = host.isConnected;
-    const returned = attached && !now.attached;
-    now.attached = attached;
-    if (!attached) {
-      now.inside = false;
-      return;
-    }
-    place();
-    if (returned) {
-      comeBack();
-    }
-  });
+  const sizes = new ResizeObserver(place);
 
   shadow.addEventListener(
     "scroll",
@@ -133,7 +141,21 @@ export const stageIn = (element: HTMLElement, scheme: ThemeScheme) => {
   document.addEventListener("scroll", place, { ...captured, passive: true });
 
   element.append(host);
-  now.attached = host.isConnected;
+  host.addEventListener(
+    "connected",
+    () => {
+      place();
+      comeBack();
+    },
+    listening,
+  );
+  host.addEventListener(
+    "disconnected",
+    () => {
+      now.inside = false;
+    },
+    listening,
+  );
   wear(scheme);
   place();
   sizes.observe(host);

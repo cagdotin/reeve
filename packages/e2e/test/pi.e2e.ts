@@ -73,9 +73,11 @@ for (const [name, width, height, chat, phone] of [
     await seeded(pi);
     await page.setViewportSize({ width, height });
     await pi.mount();
-    await page.locator("aside").evaluate((aside: HTMLElement, shown) => {
-      aside.hidden = !shown;
-    }, chat);
+    await page
+      .getByRole("complementary", { name: "Chat" })
+      .evaluate((aside: HTMLElement, shown) => {
+        aside.hidden = !shown;
+      }, chat);
     const app = appIn(pi);
     await expectVisible(app.getByText("Net worth"));
     const pages = app.getByRole("navigation", { name: "Pages" });
@@ -292,7 +294,20 @@ test("taken out of the page and put back, reeve is as it was left", async ({ pi 
     document.querySelector("main")?.prepend(globalThis.pi.element);
   });
   await expectVisible(question(pi));
+  await page.evaluate(() => {
+    const { element } = globalThis.pi;
+    const home = element.parentElement;
+    element.remove();
+    home?.prepend(element);
+  });
+  await expectVisible(question(pi));
   await appIn(pi).getByRole("button", { name: "Keep editing" }).click();
+  await page.evaluate(() => {
+    const { element } = globalThis.pi;
+    const home = element.parentElement;
+    element.remove();
+    home?.prepend(element);
+  });
   await expectValues(notesIn(pi), ["half written"]);
   await expectEventually(() => scroller.evaluate((element) => element.scrollTop), 120);
   await expectPage(pi, "Register");
