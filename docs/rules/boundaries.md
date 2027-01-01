@@ -34,7 +34,7 @@ The browser bundle (`apps/web`, the desktop preload) never imports `@reeve/engin
 Drizzle or Node modules: it reads and writes through the server. It may import any entry of
 `@reeve/contract`, whose own lint keeps out Node and the engine, and Effect.
 
-The web app is Effect UI, so React has no place in the repo: no dependency, no import and no `.tsx` file. A library that needs React, even as a peer, would bring it back.
+The web app is Effect UI, so React has no place in the repo: no dependency, no import and no `.tsx` file. A library that needs React, even as a peer, would bring it back. The one exception is `apps/pi`, whose page is a part of Pi Roam's own React page ([pi rules](pi.md)): its folder, its manifest, and what only it needs in the lockfile.
 
 Enforced by: `oxlint.config.ts` (`apps/web/src/**` and `apps/desktop/src/preload.ts`), `scripts/check-rules.ts` ("React stays out")
 

@@ -102,12 +102,13 @@
       }
     ]
   },
-  "exclude": ["apps/web", "packages/ui", "tools/oxlint/.canary"],
+  "exclude": ["apps/web", "apps/pi/src", "packages/ui", "tools/oxlint/.canary"],
   "include": [
     "packages/*/src",
     "packages/*/test",
     "apps/*/src",
     "apps/*/*.config.ts",
+    "apps/pi/bundle",
     "vitest.config.ts",
     "packages/e2e/vitest.config.ts",
     "scripts/*.ts",

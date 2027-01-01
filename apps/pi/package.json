@@ -1,0 +1,24 @@
+{
+  "name": "@reeve/pi",
+  "version": "0.0.0",
+  "private": true,
+  "description": "reeve as an app in Pi Roam: a plugin with the web app, the server and the agents' tools.",
+  "type": "module",
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict --severity error,warning"
+  },
+  "devDependencies": {
+    "@earendil-works/chord": "1.12.0",
+    "@earendil-works/elanor-react": "0.3.3",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@reeve/client": "workspace:*",
+    "@reeve/contract": "workspace:*",
+    "@reeve/engine": "workspace:*",
+    "@reeve/server": "workspace:*",
+    "@types/react": "19.2.14",
+    "effect": "4.2.2",
+    "react": "19.3.0",
+    "tsdown": "0.23.2"
+  }
+}

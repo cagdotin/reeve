@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "cagin.reeve",
+  "version": "0.1.0",
+  "title": "reeve",
+  "description": "Your budget in Pi Roam: reeve's own app, and an accountant beside it.",
+  "icon": "bar_chart",
+  "requires": ["pi.coding", "pi.prompt", "pi.sessions", "pi.transcript"]
+}

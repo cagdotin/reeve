@@ -7,5 +7,6 @@ allowBuilds:
   electron-winstaller: false
   esbuild: true
   lefthook: true
+  protobufjs: false
 
 savePrefix: ""

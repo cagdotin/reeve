@@ -1,0 +1,88 @@
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { Config, Console, Effect, FileSystem, Option, Path, Schema } from "effect";
+import { Hex } from "effect/encoding";
+import { availableCatalog, inOneBook, jsonCodecOf } from "../packages/contract/src/catalog.ts";
+import { CONTRACT } from "../packages/engine/src/build.ts";
+import { runCommand } from "./run-command.ts";
+
+class PackagePiFailed extends Schema.TaggedError<PackagePiFailed>()("PackagePiFailed", {
+  step: Schema.String,
+  output: Schema.String,
+}) {
+  override get message(): string {
+    return `package:pi: ${this.step} failed:\n${this.output}`;
+  }
+}
+
+const root = `${import.meta.dirname}/..`;
+
+const ENTRY = `import { mountReeve } from "./reeve.js";
+window.caginReevePages ??= new Map();
+window.caginReevePages.set(import.meta.url, mountReeve);
+`;
+
+const pnpm = Effect.fn("PackagePi.pnpm")(function* pnpm(...args: string[]) {
+  const { status, stdout, stderr } = yield* runCommand("pnpm", args, { cwd: root });
+  return yield* status === 0
+    ? Effect.void
+    : new PackagePiFailed({ step: `pnpm ${args.join(" ")}`, output: `${stdout}${stderr}` });
+});
+
+const operations = Object.entries(availableCatalog()).map(([name, operation]) => ({
+  name,
+  description: operation.description,
+  method: operation.http.method,
+  path: operation.http.path,
+  readonly: operation.readonly,
+  destructive: operation.destructive === true,
+  inBook: inOneBook(operation),
+  input: Schema.toJsonSchemaDocument(jsonCodecOf(operation.input)),
+}));
+
+const packagePi = Effect.gen(function* packagePi() {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const app = path.join(root, "apps/pi");
+  const release = path.join(app, "release");
+  const builtWeb = yield* Config.option(Config.String("REEVE_PI_WEB_DIR"));
+  const builtSite = yield* Config.option(Config.String("REEVE_PI_SITE_DIR"));
+  if (Option.isNone(builtWeb)) {
+    yield* pnpm("--filter", "@reeve/web", "build:pi");
+  }
+  if (Option.isNone(builtSite)) {
+    yield* pnpm("--filter", "@reeve/web", "build");
+  }
+  yield* fs.remove(release, { recursive: true, force: true });
+  yield* pnpm("--filter", "@reeve/pi", "build");
+
+  const sources = yield* fs.readDirectory(path.join(app, "src"));
+  yield* Effect.forEach(
+    sources.filter((name) => !name.includes(".test.")),
+    (name) => fs.copyFile(path.join(app, "src", name), path.join(release, name)),
+  );
+  const web = path.join(release, "reeve/web");
+  yield* fs.copy(
+    Option.getOrElse(builtWeb, () => path.join(root, "apps/web/dist-pi")),
+    web,
+  );
+  yield* fs.copy(
+    Option.getOrElse(builtSite, () => path.join(root, "apps/web/dist")),
+    path.join(release, "reeve/site"),
+  );
+  yield* fs.writeFileString(path.join(web, "pi-entry.js"), ENTRY);
+
+  const page = yield* fs.readFile(path.join(web, "reeve.js"));
+  const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", new Uint8Array(page)));
+  const build = Hex.encode(new Uint8Array(digest)).slice(0, 16);
+  yield* fs.writeFileString(
+    path.join(release, "reeve/operations.json"),
+    JSON.stringify({ contract: CONTRACT, web: build, operations }),
+  );
+  yield* fs.writeFileString(
+    path.join(release, "package.json"),
+    JSON.stringify({ name: "cagin-reeve", version: "0.1.0", private: true, type: "module" }),
+  );
+  yield* Console.log(`apps/pi/release: ${operations.length} operations, page ${build}`);
+});
+
+NodeRuntime.runMain(packagePi.pipe(Effect.provide(NodeServices.layer)));

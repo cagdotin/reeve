@@ -31,6 +31,7 @@ A rule that a machine can check lives in the check, not here. Its error message 
 | Run the gate, add or loosen a lint rule, an override or a hook, or wonder why a check fails                             | [docs/rules/fence.md](fence.md)                                                |
 | Write code in any package: comments, TypeScript syntax, UI kit components                                               | [docs/rules/code.md](code.md)                                                  |
 | Pick a color, a font or a radius, or change the logo or an icon                                                         | [docs/rules/look.md](look.md)                                                  |
+| Touch the app in Pi Roam: `apps/pi`, its server facet, its agents' tools and policy, `pnpm package:pi`                  | [docs/rules/pi.md](pi.md)                                                      |
 | Learn which process and package does what                                                                               | [docs/architecture.md](../architecture.md)                                     |
 | Add a test, or a property of the ledger                                                                                 | [docs/testing.md](../testing.md)                                               |
 | Work deep in bank sync or payee derivation                                                                              | [docs/bank-sync.md](../bank-sync.md), [docs/bank-payees.md](../bank-payees.md) |

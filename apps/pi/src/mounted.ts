@@ -1,0 +1,169 @@
+// @effect-diagnostics asyncFunction:off -- Pi's members and hooks are promises.
+import { reportError } from "@earendil-works/pi-roam/v1";
+import type { useHost } from "@earendil-works/pi-roam/v1/web";
+import { PageCalls } from "./page-calls.ts";
+import type { MountReeve, ReeveHost, ReevePage, ReeveView, Scheme } from "./reeve-page.ts";
+import { PI_THEME } from "./theme.ts";
+
+declare global {
+  interface Window {
+    caginReevePages?: Map<string, MountReeve>;
+  }
+}
+
+type PageHost = ReturnType<typeof useHost>;
+
+const loadedPage = (script: string) =>
+  window.caginReevePages?.get(new URL(script, location.href).href);
+
+const loadPage = async (script: string): Promise<MountReeve> => {
+  const ready = loadedPage(script);
+  if (ready !== undefined) {
+    return ready;
+  }
+  const { promise, resolve, reject } = Promise.withResolvers<Event>();
+  const element = document.createElement("script");
+  element.type = "module";
+  element.src = script;
+  element.addEventListener("load", resolve);
+  element.addEventListener("error", () => {
+    reject(new Error(`${script} did not load`));
+  });
+  document.head.append(element);
+  await promise.finally(() => {
+    element.remove();
+  });
+  const mount = loadedPage(script);
+  if (mount === undefined) {
+    throw new Error(`${script} brought no page`);
+  }
+  return mount;
+};
+
+export type Moves = Pick<ReeveHost, "onNavigate" | "onGo" | "onAsk">;
+
+const ignore = () => {
+  void 0;
+};
+
+const NOBODY_LISTENS: Moves = { onNavigate: ignore, onGo: ignore, onAsk: ignore };
+
+export class MountedReeve {
+  readonly element = document.createElement("div");
+  readonly calls = new PageCalls();
+  #page: ReevePage | undefined;
+  #state: "off" | "starting" | "on" | "failed" = "off";
+  #moves = NOBODY_LISTENS;
+  #view: ReeveView | null = null;
+  #href = "/";
+  readonly #watchers = new Set<() => void>();
+
+  constructor() {
+    this.element.style.height = "100%";
+  }
+
+  async start(script: string, scheme: Scheme) {
+    if (this.#state === "starting" || this.#state === "on") {
+      return;
+    }
+    this.#is("starting");
+    try {
+      const mount = await loadPage(script);
+      this.#page = mount(this.element, {
+        path: this.#href,
+        fetch: this.calls.fetch,
+        theme: PI_THEME,
+        scheme,
+        onNavigate: (at) => {
+          this.#href = at.href;
+          this.#moves.onNavigate(at);
+        },
+        onGo: (delta) => {
+          this.#moves.onGo(delta);
+        },
+        onAsk: (ask) => {
+          this.#moves.onAsk(ask);
+        },
+        onView: (view) => {
+          this.#view = view;
+          this.#tell();
+        },
+      });
+      this.#is("on");
+    } catch (error) {
+      reportError("cagin.reeve: reeve's page did not start", error);
+      this.#is("failed");
+    }
+  }
+
+  get href() {
+    return this.#href;
+  }
+
+  readonly state = () => this.#state;
+
+  readonly view = () => this.#view;
+
+  readonly watch = (changed: () => void) => {
+    this.#watchers.add(changed);
+    return () => {
+      this.#watchers.delete(changed);
+    };
+  };
+
+  hear(moves: Moves) {
+    this.#moves = moves;
+    return () => {
+      this.#moves = NOBODY_LISTENS;
+    };
+  }
+
+  show(href: string, replace: boolean) {
+    if (href === this.#href) {
+      return;
+    }
+    this.#href = href;
+    this.#page?.navigate(href, { replace });
+  }
+
+  select(ids: readonly string[]) {
+    this.#page?.select(ids);
+  }
+
+  paint(scheme: Scheme) {
+    this.#page?.setTheme(PI_THEME, scheme);
+  }
+
+  async close() {
+    await this.#page?.close();
+  }
+
+  #is(state: "off" | "starting" | "on" | "failed") {
+    this.#state = state;
+    this.#tell();
+  }
+
+  #tell() {
+    for (const changed of this.#watchers) {
+      changed();
+    }
+  }
+}
+
+const mounted = new WeakMap<PageHost, MountedReeve>();
+
+export const mountedOn = (host: PageHost) => {
+  const existing = mounted.get(host);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const reeve = new MountedReeve();
+  mounted.set(host, reeve);
+  return reeve;
+};
+
+export const unmountFrom = async (host: PageHost) => {
+  const reeve = mounted.get(host);
+  mounted.delete(host);
+  await reeve?.close();
+};

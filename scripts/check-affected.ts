@@ -19,7 +19,9 @@ interface Step {
   readonly args: readonly string[];
 }
 
-const OWN_PROJECT = new Set(["apps/web", "packages/ui"]);
+const OWN_PROJECT = new Set(["apps/pi", "apps/web", "packages/ui"]);
+
+const ALSO_IN_ROOT_PROJECT = "apps/pi";
 
 const STATIC_STEPS_AT_ONCE = 3;
 
@@ -75,7 +77,9 @@ const staticSteps = (plan: Plan): readonly Step[] => {
   const tools = plan.tools ? ["scripts", "tools"] : [];
   const own = plan.packages.filter((name) => OWN_PROJECT.has(name));
   const linted = [...plan.packages, ...tools];
-  const inRootProject = plan.tools || plan.packages.some((name) => !own.includes(name));
+  const inRootProject =
+    plan.tools ||
+    plan.packages.some((name) => name === ALSO_IN_ROOT_PROJECT || !own.includes(name));
   return [
     { name: "format", args: ["format:check"] },
     ...(linted.length === 0
