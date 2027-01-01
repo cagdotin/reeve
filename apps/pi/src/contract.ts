@@ -104,6 +104,10 @@ const DescribedOperationSchema = obj({
 
 export { DescribedOperationSchema as DescribedOperation, OperationRowSchema as OperationRow };
 
+const ChangePreviewSchema = obj({ title: str(), details: arr(str()) });
+
+export type ChangePreview = Static<typeof ChangePreviewSchema>;
+
 const OPERATION_CALL = { operation: str({ max: 100 }), input: JsonRecord };
 
 export const SHOW_FIELDS = {
@@ -157,7 +161,7 @@ export const LedgerKind = reevePlugin.thing("ledger", {
       obj({ ...OPERATION_CALL, tool: oneOf("read", "write"), approved: bool() }),
       obj({ result: AnyJson }),
     ),
-    preview: method(obj(OPERATION_CALL), obj({ lines: arr(str()) })),
+    preview: method(obj(OPERATION_CALL), ChangePreviewSchema),
     undo: method(obj({ book: str({ max: 200 }) }), obj({ result: AnyJson })),
     show: method(obj(SHOW_FIELDS), obj({ outcome: AskOutcomeSchema, why: str() })),
     call: method(CallArgsSchema, CallAnswerSchema),
@@ -239,20 +243,15 @@ export const ReevePage = reevePlugin.remote("page", {
   },
 });
 
-const ApprovalInput = obj({
-  operation: str({ max: 100 }),
-  lines: arr(str({ max: 2000 })),
-});
-
 export const ReeveApproval = reevePlugin.request("approval", {
   version: 1,
-  input: ApprovalInput,
+  input: ChangePreviewSchema,
   answer: obj({ allow: bool() }),
   answeredBy: { atLeast: participant },
   raisedBy: "agents",
   workerRaise: true,
   notice: false,
   title: messages.message("approvalTitle"),
-  describe: ({ lines }) => lines.join("\n"),
+  describe: ({ title }) => title,
   waiting: "Waiting for a person to approve this change to the budget",
 });

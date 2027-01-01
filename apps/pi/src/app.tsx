@@ -1,9 +1,10 @@
-import { IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { idOf, sessionOf } from "@earendil-works/pi-roam/v1";
 import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   AppCannotShow,
+  ArrowBackIcon,
   ChatBubbleIcon,
   ErrorLine,
   NotAvailable,
@@ -130,6 +131,15 @@ const OpenBudget = ({ budget, ledger, focus, route }: OpenBudgetProps) => {
       <main className={styles.page} hidden={narrow && chatShown}>
         {route.value.kind === "settings" ? (
           <div className={styles.settings}>
+            <Button
+              hierarchy="tertiary"
+              iconStart={<ArrowBackIcon />}
+              onClick={() => {
+                route.go(pageRoute(reeve.href));
+              }}
+            >
+              {t("backToReeve")}
+            </Button>
             <Settings target={settingsOf(focus, budget)} />
           </div>
         ) : null}

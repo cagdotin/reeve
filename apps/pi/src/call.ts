@@ -1,8 +1,7 @@
 // @effect-diagnostics asyncFunction:off globalFetch:off -- Pi's members and hooks are promises, and the plugin holds no Effect runtime.
-import { forbidden, until } from "@earendil-works/pi-roam/v1";
+import { until } from "@earendil-works/pi-roam/v1";
 import type { Context, Reference } from "@earendil-works/pi-roam/v1";
 import type { CallAnswer, CallArgs } from "./contract.ts";
-import { messages } from "./messages.ts";
 import type { resolver } from "./operations.ts";
 import { JsonRecord, parsed } from "./parsed.ts";
 import { rightFor } from "./policy.ts";
@@ -17,8 +16,12 @@ const JSON_TYPE = "application/json";
 const inputOf = (body: Uint8Array | null): OperationInput =>
   (body === null ? undefined : parsed(JsonRecord, new TextDecoder().decode(body))) ?? {};
 
-const refusal = (key: "readOnly" | "notOffered") =>
-  forbidden(`cagin.reeve: ${key}`, { message: messages.message(key) });
+const NEEDS: Readonly<Record<Right, string>> = {
+  read: "You may not see this budget.",
+  write: "You may look at this budget, not change it. Ask its owner for more.",
+  manage:
+    "Only an admin of this budget may use files, whole books and bank credentials on this computer.",
+};
 
 const askedOf = (path: string) => {
   const { pathname, search } = new URL(path, "http://reeve");
@@ -38,13 +41,23 @@ export const reachable = async (reeve: Reference<typeof Reeve>, ctx: Context) =>
     : { problem: status.kind === "problem" ? status.title : "reeve is starting", url: null };
 };
 
-const unavailable = (message: string) => ({
-  status: 503,
+const wireError = (status: number, tag: string, message: string) => ({
+  status,
   type: JSON_TYPE,
   disposition: null,
-  // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- plugin sources import no reeve package, and the page decodes reeve's own wire error.
-  body: new TextEncoder().encode(JSON.stringify({ _tag: "StorageError", message })),
+  body: new TextEncoder().encode(
+    JSON.stringify(
+      Object.fromEntries([
+        ["_tag", tag],
+        ["message", message],
+      ]),
+    ),
+  ),
 });
+
+const refusal = (why: string) => wireError(400, "InvalidRequest", why);
+
+const unavailable = (why: string) => wireError(500, "StorageError", why);
 
 export const ask = async (
   reeve: Reference<typeof Reeve>,
@@ -98,10 +111,10 @@ export const callAsPerson = async (
   const right = route === undefined ? undefined : rightFor(route.operation.name, inputOf(body));
   const plain = WITHOUT_A_BOOK.has(`${args.method} ${asked.path}`);
   if (!plain && right === undefined) {
-    throw refusal("notOffered");
+    return { ...refusal("reeve in Pi does not offer this."), rest: null };
   }
   if (right !== undefined && !holder.holds(right)) {
-    throw refusal("readOnly");
+    return { ...refusal(NEEDS[right]), rest: null };
   }
   const answer = await ask(
     holder.reeve,

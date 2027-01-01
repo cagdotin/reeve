@@ -97,13 +97,6 @@
     var(--semantic-color-border-secondary);
 }
 
-.chatName {
-  overflow: hidden;
-  max-inline-size: 14rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .grow {
   flex: 1;
 }
@@ -133,4 +126,25 @@
   border-radius: var(--semantic-dimension-radius-medium);
   background: var(--semantic-color-background-surface);
   box-shadow: var(--semantic-shadow-popup);
+}
+
+.change {
+  display: grid;
+  gap: var(--semantic-dimension-space-gap-small);
+}
+
+.change ul {
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: pre-wrap;
+  font-size: 0.875rem;
+  line-height: 1.43;
+}
+
+.answers {
+  display: flex;
+  justify-content: end;
+  gap: var(--semantic-dimension-space-gap-small);
 }

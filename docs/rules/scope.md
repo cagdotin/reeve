@@ -11,6 +11,9 @@ tracking), payees, rules, schedules, budget targets, tags, reports and dashboard
 the data on one machine, so there is no merge, no conflict resolution and no account to sign in to.
 
 - Never add a sync server, CRDT sync, authentication, the YNAB or Actual importers, or self-update.
+- reeve starts in a browser, as a desktop app, and as an app in Pi Roam. Other devices, other people and
+  agents come in through Pi, which knows who they are ([pi rules](pi.md)). One process still owns the
+  data.
 - Keep importing bank files (CSV, OFX, QFX, QIF, CAMT), exporting transactions as CSV, and backing
   up and restoring a book (`export_book`, `restore_book`).
 - Bank sync is in, read only, through a provider the person registers themselves. Its rules are in

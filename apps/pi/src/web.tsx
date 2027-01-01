@@ -10,6 +10,7 @@ import {
 import { homePart } from "@earendil-works/pi-roam/v1/web/home";
 import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { ReeveAppView } from "./app.tsx";
+import { ApprovalForm } from "./approval-form.tsx";
 import { Budget, LedgerKind, ReeveApp, ReeveApproval, ReviewKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { reevePlugin } from "./plugin.ts";
@@ -49,6 +50,6 @@ export default defineFacet((_host, self) => {
     part: reevePlugin.id("takes-asked"),
     component: TakesAsked,
   });
-  requestForm(self, ReeveApproval);
+  requestForm(self, ReeveApproval, ApprovalForm, { icon: MonitoringIcon });
   self.contribute(Translations, messages.translations);
 });

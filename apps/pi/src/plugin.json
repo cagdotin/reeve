@@ -8,6 +8,7 @@
   "requires": [
     "pi.agent-to-agent",
     "pi.coding",
+    "pi.mcp",
     "pi.ports",
     "pi.prompt",
     "pi.sessions",

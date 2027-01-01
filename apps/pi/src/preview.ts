@@ -1,6 +1,7 @@
 // @effect-diagnostics asyncFunction:off -- Pi's members and hooks are promises.
 import type { Context, JsonValue, SessionId } from "@earendil-works/pi-roam/v1";
 import type { AgentCalls } from "./agent-calls.ts";
+import type { ChangePreview } from "./contract.ts";
 import type { OperationInput } from "./policy.ts";
 
 const NAMED_IN = [
@@ -68,10 +69,10 @@ export const previewOf = async (
   input: OperationInput,
   session: SessionId,
   ctx: Context,
-): Promise<readonly string[]> => {
+): Promise<ChangePreview> => {
   const operation = calls.operation(name);
   if (operation === undefined) {
-    return [titleOf(name)];
+    return { title: titleOf(name), details: [] };
   }
   const names = new Map<string, string>();
   const read = async (reader: string, asked: OperationInput) => {
@@ -106,11 +107,12 @@ export const previewOf = async (
   }
   const labelled = fields.flatMap(([field, value]) => {
     const texts = textsIn(value).map((text) => names.get(text) ?? text);
-    const shown = texts.slice(0, MOST_LISTED).map(short);
     const more = texts.length > MOST_LISTED ? [`and ${texts.length - MOST_LISTED} more`] : [];
-    return Array.isArray(value) && texts.length > 1
-      ? [`${field} (${texts.length}):`, ...[...shown, ...more].map((text) => `  ${text}`)]
-      : [`${field}: ${value === null || texts.length === 0 ? String(value) : shown.join(", ")}`];
+    const shown = [...texts.slice(0, MOST_LISTED).map(short), ...more];
+    if (field === "ids") {
+      return shown;
+    }
+    return [`${field}: ${shown.length === 0 ? String(value) : shown.join(", ")}`];
   });
-  return [titleOf(name), ...labelled];
+  return { title: titleOf(name), details: labelled };
 };

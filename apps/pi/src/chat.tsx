@@ -47,7 +47,7 @@ export const Chat = ({ budget, session, onChoose, onClose, onSettings }: ChatPro
       <div className={styles.chatBar}>
         <Menu.Root>
           <Menu.Trigger render={<Button hierarchy="tertiary" iconEnd={<ExpandMoreIcon />} />}>
-            <span className={styles.chatName}>{shown?.name ?? t("newChat")}</span>
+            {t("chats")}
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Positioner align="start" sideOffset={4}>

@@ -251,7 +251,9 @@ reeve runs for one person on one computer, so there is no token, session or pair
 - A proxy in front of the server keeps the browser's `Host`, as the Vite dev server does.
 - Add no CORS header and no allowed origin.
 - `server.json` holds no secret.
-- Reaching reeve from another device would have to be designed as one piece first.
+- Another device reaches reeve only through Pi Roam, which signs people in and decides who may do what
+  ([pi rules](pi.md)). The server itself stays local and without accounts: Pi's server calls it on
+  loopback like any other program of this computer.
 
 Enforced by: `packages/cli/test/server-host.test.ts`, `packages/cli/test/own-pages-only.test.ts`,
 `packages/e2e/test/other-websites.e2e.ts`

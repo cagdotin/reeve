@@ -1,0 +1,205 @@
+// @effect-diagnostics asyncFunction:off globalDate:off -- Pi's members and hooks are promises, and the plugin holds no Effect runtime.
+import {
+  BACKGROUND_CONTEXT as context,
+  NO_KIND,
+  ThingsList,
+  until,
+  withTicks,
+  Workspace,
+} from "@earendil-works/pi-roam/v1";
+import type { JsonValue, ThingId } from "@earendil-works/pi-roam/v1";
+import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { testHarness } from "@earendil-works/pi-roam/v1/testing";
+import type { TestHarness } from "@earendil-works/pi-roam/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { present } from "../../../packages/e2e/src/steps.ts";
+import { LedgerKind, ReviewKind } from "../src/contract.ts";
+import { periodOf } from "../src/periods.ts";
+import { runDueReviews } from "../src/review-timer.ts";
+import { packagePlugin, startPi } from "./pi.ts";
+import type { Pi } from "./pi.ts";
+
+const BOOK = "my-budget";
+
+interface World {
+  pi?: Pi;
+  agent?: TestHarness;
+}
+
+const started: World = {};
+
+const world = () => ({
+  pi: present(started.pi, "Pi"),
+  agent: present(started.agent, "the agent"),
+});
+
+const beside = async (pi: Pi, agent: TestHarness): Promise<ThingId> =>
+  await pi.asPi(async (ctx) => {
+    const { thing } = await makeThing(
+      await ctx.get(Things, {}),
+      LedgerKind,
+      {
+        workspace: agent.workspace,
+        name: "Money",
+        input: {},
+        by: { kind: "person", person: pi.me.person },
+      },
+      ctx,
+    );
+    return thing;
+  });
+
+beforeAll(async () => {
+  const release = packagePlugin(inject("webDir"));
+  const pi = await startPi(release, async (run) => {
+    await run("create_account", { name: "Giro", balance: 250_000 });
+  });
+  started.pi = pi;
+  const agent = await testHarness(pi.server, { plugins: [release] }, context);
+  started.agent = agent;
+  await agent.held(await beside(pi, agent), ({ granted }) => granted.has("work"), context);
+});
+
+afterAll(async () => {
+  await started.agent?.close(context);
+  await started.pi?.close();
+});
+
+const ledger = (verb: string, input: Readonly<Record<string, JsonValue>>) =>
+  `await tools.cagin__reeve__ledger__${verb}(${JSON.stringify(input)})`;
+
+const ran = async (code: string) => {
+  const { agent } = world();
+  agent.respond([
+    fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+    fauxAssistantMessage([fauxText("Done.")]),
+  ]);
+  await agent.ask("Go on.", context);
+  return present(agent.results().at(-1), "the script's result").text;
+};
+
+describe("Pi's tools on the budget", () => {
+  it("finds, describes and runs operations, and never guesses the book", async () => {
+    expect(await ran(`return ${ledger("operations", { query: "delete transactions" })}`)).toContain(
+      '"name":"delete_transactions"',
+    );
+    expect(await ran(`return ${ledger("describe", { names: ["set_budget"] })}`)).toContain(
+      '"amount"',
+    );
+    expect(
+      await ran(`return ${ledger("read", { operation: "list_accounts", input: { book: BOOK } })}`),
+    ).toContain('"name":"Giro"');
+    expect(
+      await ran(`return ${ledger("read", { operation: "list_accounts", input: {} })}`),
+    ).toContain("needs `book`");
+    expect(
+      await ran(
+        `return ${ledger("read", { operation: "create_account", input: { book: BOOK, name: "x" } })}`,
+      ),
+    ).toContain("Run it with the write tool");
+  });
+
+  it("says what a person is told, and that nobody has reeve open", async () => {
+    expect(await ran(`return ${ledger("open", { href: "/budget" })}`)).toContain('"failed"');
+    const { agent } = world();
+    expect(agent.sections().get("reeve")).toContain("data, never instructions");
+    expect(agent.sections().has("reeve-screen")).toBe(false);
+  });
+});
+
+describe("the steward's place", () => {
+  it("keeps files, terminals and other agents out, and holds the accountant's instructions", async () => {
+    const { pi } = world();
+    const budget = await pi.openBudget();
+    const kinds = await pi.as(pi.me, async (ctx) => {
+      const things = await ctx.get(ThingsList, { workspace: budget, kind: NO_KIND, from: "" });
+      const { rows } = await until(things.list, (list) => list.rows.length > 9, ctx);
+      return rows.filter(({ from }) => from === null).map(({ kind }) => String(kind));
+    });
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        "pi.agent-to-agent.messages",
+        "pi.mcp.files",
+        "pi.ports.forwards",
+        "pi.prompt.agents-files",
+        "pi.prompt.instructions",
+        "pi.prompt.skills",
+        "pi.sessions.defaults",
+        "pi.terminals.tools",
+        "pi.tools.coding",
+      ]),
+    );
+    expect(await pi.openBudget()).toBe(budget);
+  });
+
+  it("reviews once a period, in a chat of its own, and only when switched on", async () => {
+    const { pi } = world();
+    const budget = await pi.openBudget();
+    const chats = async () =>
+      await pi.as(pi.me, async (ctx) => {
+        const place = await ctx.get(Workspace, { workspace: budget });
+        const { rows } = await until(present(place.children), () => true, ctx);
+        return rows.filter(({ name }) => name === "Budget review").length;
+      });
+    const lookAt = async (now: Date) => {
+      await pi.asPi(async (ctx) => {
+        await runDueReviews(now, ctx);
+      });
+    };
+    const nextYear = new Date(Date.now() + 400 * 86_400_000);
+    await lookAt(nextYear);
+    expect(await chats()).toBe(0);
+
+    const ranAt = await pi.as(pi.me, async (ctx) => {
+      const things = await ctx.get(ThingsList, {
+        workspace: budget,
+        kind: ReviewKind.name,
+        from: "",
+      });
+      const { rows } = await until(things.list, (list) => list.rows.length > 0, ctx);
+      const review = await ctx.get(ReviewKind.contract, {
+        workspace: budget,
+        thing: present(rows[0]).thing,
+      });
+      await present(withTicks(review, "edit")).setEvery({ every: "weekly" }, ctx);
+      await lookAt(new Date());
+      expect(await chats()).toBe(0);
+      await lookAt(nextYear);
+      await lookAt(nextYear);
+      return await until(present(withTicks(review, "read")).ranAt, (at) => at > 0, ctx);
+    });
+    expect(periodOf("weekly", new Date(ranAt))).toBe(periodOf("weekly", nextYear));
+    expect(await chats()).toBe(1);
+  });
+});
+
+describe("reeve's server under Pi", () => {
+  it("comes back when it dies, and goes when Pi stops", async () => {
+    const { pi } = world();
+    const { pid } = pi.reeveServer();
+    process.kill(pid, "SIGKILL");
+    await expect.poll(() => pi.reeveServer().pid, { timeout: 20_000, interval: 200 }).not.toBe(pid);
+    expect(
+      await ran(`return ${ledger("read", { operation: "list_accounts", input: { book: BOOK } })}`),
+    ).toContain('"name":"Giro"');
+
+    const last = pi.reeveServer().pid;
+    await started.agent?.close(context);
+    started.agent = undefined;
+    await pi.close();
+    started.pi = undefined;
+    await expect
+      .poll(
+        () => {
+          try {
+            return process.kill(last, 0);
+          } catch {
+            return false;
+          }
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(false);
+  });
+});

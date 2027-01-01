@@ -66,13 +66,13 @@ export const approvalGate = (tool: string, ledger: Ledger) =>
       if (settled?.kind === "value") {
         return settledAs(settled.value);
       }
-      const { lines } = await chord(
+      const preview = await chord(
         async (ctx) => await ledger.preview({ operation, input }, ctx),
         context,
       );
       const receipt = await raiseAsAgents(
         ReeveApproval,
-        { input: { operation, lines }, why: WHY },
+        { input: preview, why: WHY },
         withRequestInvocation(
           { conversationId: api.conversationId, callId: call.id, taskId: api.taskId },
           context,

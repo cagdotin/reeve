@@ -81,9 +81,8 @@ export default defineFacet((host, facet) => {
             ctx,
           ),
         }),
-        preview: async ({ operation, input }, ctx) => ({
-          lines: [...(await previewOf(calls, operation, input, agentsOf(caller), ctx))],
-        }),
+        preview: async ({ operation, input }, ctx) =>
+          await previewOf(calls, operation, input, agentsOf(caller), ctx),
         undo: async ({ book }, ctx) => ({ result: await calls.undo(book, agentsOf(caller), ctx) }),
         show: async (asked, ctx) =>
           await pages.show({ ledger: thing, session: agentsOf(caller), ...asked }, ctx),

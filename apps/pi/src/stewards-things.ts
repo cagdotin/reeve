@@ -1,4 +1,5 @@
 // @effect-diagnostics asyncFunction:off -- Pi's members and hooks are promises.
+import { kindNameOf } from "@earendil-works/pi-roam/v1";
 import type { Ctx, PiRoamPrincipal, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { PORTS_SWITCHES, PortsKind } from "@earendil-works/pi-roam/v1/ports";
@@ -12,6 +13,14 @@ import { LedgerKind, ReviewKind } from "./contract.ts";
 import { STEWARD_INSTRUCTIONS } from "./steward.ts";
 
 const A_NEW_SCRATCH_FOLDER = null;
+
+const mcpJson = (): WorkspaceThing["kind"] => {
+  const name = kindNameOf("pi.mcp.files");
+  if (name === undefined) {
+    throw new Error("cagin.reeve: pi.mcp.files is no kind's name");
+  }
+  return { kind: "thing", name };
+};
 
 const NO_MESSAGING = ["list", "send", "answer", "stop"] as const;
 
@@ -59,6 +68,12 @@ export const stewardsThings = async (
       kind: AgentsFilesKind,
       name: "AGENTS.md files",
       input: { serverGlobal: false, machineGlobal: false, workingFolder: false },
+      fixed: false,
+    },
+    {
+      kind: mcpJson(),
+      name: "mcp.json",
+      input: { machineFile: false, projectFile: false },
       fixed: false,
     },
     { kind: SkillsKind, name: "Skills", input: { user: false, project: false }, fixed: false },

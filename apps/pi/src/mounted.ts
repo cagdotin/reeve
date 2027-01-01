@@ -49,7 +49,7 @@ const NOBODY_LISTENS: Moves = { onNavigate: ignore, onGo: ignore, onAsk: ignore 
 
 export class MountedReeve {
   readonly element = document.createElement("div");
-  readonly calls = new PageCalls();
+  readonly calls = new PageCalls(location.origin);
   #page: ReeveApp | undefined;
   #state: "off" | "starting" | "on" | "failed" = "off";
   #moves = NOBODY_LISTENS;

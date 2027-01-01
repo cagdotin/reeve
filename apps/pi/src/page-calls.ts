@@ -6,6 +6,8 @@ import type { LedgerKind } from "./contract.ts";
 
 export type LedgerAccess = Access<typeof LedgerKind.contract, "read">;
 
+export type LedgerCalls = Pick<LedgerAccess, "call" | "upload" | "rest">;
+
 const WITHOUT_BODY = new Set([204, 205, 304]);
 
 const SSE = { headers: { "content-type": "text/event-stream" } };
@@ -16,13 +18,18 @@ const piecesOf = (body: Uint8Array) =>
   );
 
 export class PageCalls {
-  #access = Promise.withResolvers<LedgerAccess>();
+  #access = Promise.withResolvers<LedgerCalls>();
   #reached = false;
   readonly #feeds = new Set<ReadableStreamDefaultController<Uint8Array>>();
   #live = false;
   readonly #text = new TextEncoder();
+  readonly #origin: string;
 
-  reached(access: LedgerAccess | undefined) {
+  constructor(origin: string) {
+    this.#origin = origin;
+  }
+
+  reached(access?: LedgerCalls) {
     if (this.#reached) {
       this.#access = Promise.withResolvers();
     }
@@ -47,7 +54,10 @@ export class PageCalls {
   }
 
   readonly fetch: typeof globalThis.fetch = async (input, init) => {
-    const request = new Request(input, init);
+    const request = new Request(
+      input instanceof Request ? input : new URL(input, this.#origin),
+      init,
+    );
     const { pathname, search } = new URL(request.url);
     if (pathname === "/api/events") {
       return this.#events(request.signal);

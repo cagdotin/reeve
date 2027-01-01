@@ -43,7 +43,9 @@ const packagePi = Effect.gen(function* packagePi() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const app = path.join(root, "apps/pi");
-  const release = path.join(app, "release");
+  const release = yield* Config.String("REEVE_PI_RELEASE_DIR").pipe(
+    Config.withDefault(path.join(app, "release")),
+  );
   const builtWeb = yield* Config.option(Config.String("REEVE_PI_WEB_DIR"));
   const builtSite = yield* Config.option(Config.String("REEVE_PI_SITE_DIR"));
   if (Option.isNone(builtWeb)) {
@@ -53,7 +55,7 @@ const packagePi = Effect.gen(function* packagePi() {
     yield* pnpm("--filter", "@reeve/web", "build");
   }
   yield* fs.remove(release, { recursive: true, force: true });
-  yield* pnpm("--filter", "@reeve/pi", "build");
+  yield* pnpm("--filter", "@reeve/pi", "build", "--out-dir", path.join(release, "reeve"));
 
   const sources = yield* fs.readDirectory(path.join(app, "src"));
   yield* Effect.forEach(
