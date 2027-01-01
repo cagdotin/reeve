@@ -9,7 +9,7 @@ Counted on 2027-01-01. The machine was shared, so read the times as sizes.
 
 | Suite      | Where                              | Run with                                          | Size                                       |
 | ---------- | ---------------------------------- | ------------------------------------------------- | ------------------------------------------ |
-| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 3,158 tests, 59 s, 256 s of CPU            |
+| Unit       | `packages/*/test`, `apps/*/src`    | `pnpm test`                                       | 3,128 tests, 59 s, 256 s of CPU            |
 | End-to-end | `packages/e2e/test/*.e2e.ts`       | `pnpm test:e2e`, 4 files at a time                | 240 tests, 18 of them skipped, about 4 min |
 | Property   | `packages/engine/test/properties/` | `pnpm check:push`, longer: `pnpm test:properties` | 75 runs, up to 40 steps each, 15 s         |
 | Mutation   | `stryker.config.json`              | `pnpm test:mutation`, by hand                     | 4 files: 1,340 mutants, 84.10%             |
