@@ -50,7 +50,7 @@ const SHOWN_WITH_DATA = new Map([
   ["/reports/budget-analysis", "45.00"],
   ["/reports/sankey", "Groceries"],
   ["/reports/calendar", "55.00"],
-  ["/reports/items", "Bread"],
+  ["/reports/items", "No item category"],
   ["/reports/custom", "Groceries"],
   ["/reports/summary", "945.00"],
   ["/reports/formula", "Queries"],
@@ -109,10 +109,13 @@ export const seedPurchases = async (run: App["run"]): Promise<readonly FilledPag
     date: today(),
     payee: "Corner Grocer",
     total: 1000,
-    lines: [{ text: "Bread", lineTotal: 1000 }],
+    lines: [
+      { text: "Bread", lineTotal: 600 },
+      { text: "Milk 1L", lineTotal: 400, productId: product.id },
+    ],
   });
   return [
-    { to: `/products/${product.id}`, shows: "Milk" },
+    { to: `/products/${product.id}`, shows: "Corner Grocer" },
     { to: `/receipts/${receipt.id}`, shows: "Bread" },
   ];
 };
