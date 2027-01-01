@@ -33,12 +33,52 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
   manifest, a tsconfig or a lint rule checks everything.
 - `pnpm check:push`, the pre-push hook, checks everything. It adds the property suite when the
   engine, the contract or the suite differs from `origin/master`.
+- `pnpm check:affected` and `pnpm check:push` do not repeat a step that passed on the same inputs
+  ([below](#what-is-not-run-twice)).
 - `scripts/heavy.ts` lets two heavy commands run at once on the machine, across worktrees. The rest
   wait. A command that dies frees its slot.
 - `scripts/vcs-command-policy.js` blocks every hook bypass (`--no-verify`, `git commit -n`,
   `LEFTHOOK=0`, `core.hooksPath`, writes under `.git/hooks`, ...). Claude Code
   (`.claude/settings.json`) and Cursor (`.cursor/hooks.json`) call it through
   `scripts/hooks/block-git-no-verify.mjs`.
+
+## What is not run twice
+
+Format, lint, types, `check:rules` and `check:landmines` keep a record of each pass, never of a
+failure, in `~/.cache/reeve/checks` (`scripts/check-passes.ts`). Every worktree and pre-commit
+folder on the machine shares it. A step with a record prints `same` instead of `ok`, and the last
+line names every step that was not run. `REEVE_CHECK_FORCE=1` runs them all, as in
+`REEVE_CHECK_FORCE=1 pnpm check:push`; a step that then fails loses its record. CI neither reads nor
+writes records.
+
+A record counts only for the same (`scripts/check-inputs.ts`):
+
+- step and arguments: a full pass does not stand in for a narrower one;
+- content of every file git does not ignore, tracked or not, with its executable bit;
+- content of the installed packages that an import can reach, so the `effect-tsgo` patch and a
+  `node_modules` that differs from the lockfile count. The first check after an install reads them
+  all, about 12 s of CPU. Later ones read a package again only when a file's size, times or inode changed;
+- Node, operating system, time zone and locale, and the environment variables that are passed on.
+  A remembered step gets only the variables listed in `check-inputs.ts`, so no other can matter;
+- for `check:rules`, the migrations in `HEAD`, in the merge base with `origin/master` and in the index.
+
+A pass is not kept when any of these, or a file's times, changed while the step ran. Two
+exceptions compare content only: the files `check:rules` generates, and `effect-tsgo`'s own package, whose
+permissions it sets at every start. No record is
+read or kept, and the output says why, when something a step could read is outside that list: an
+ignored file such as `dist/`, a link out of the checkout, a file hidden by this machine's own git
+excludes, or a configuration file or `node_modules` in a parent folder. A record lasts a week.
+Deleting the folder is always safe.
+
+These always run, because their result depends on more than that:
+
+- `pnpm test`: tests read today's date, and many draw random cases with `it.prop`;
+- `pnpm test:fence`: some of its tests draw random cases too;
+- the property suite, the browser tests and `check:desktop`;
+- `lockfile:check`: it reads pnpm's store and the user's pnpm settings.
+
+Before giving another step a record (`remember` in `scripts/check-affected.ts`), show that it reads
+nothing else: no clock, random seed, network, git state or file outside the checkout.
 
 ## The standard
 

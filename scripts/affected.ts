@@ -112,7 +112,7 @@ const prose = /^(?:AGENTS|CLAUDE|README|RULES)\.md$|^LICENSE$|^\.agents\/|^\.git
 const toolFile = /^(?:scripts|tools)\//u;
 
 const settlesEverything =
-  /(?:^|\/)(?:package\.json|tsconfig[^/]*\.json)$|^tools\/oxlint\/(?!test\/)|^scripts\/(?:check-)?affected\.ts$/u;
+  /(?:^|\/)(?:package\.json|tsconfig[^/]*\.json)$|^tools\/oxlint\/(?!test\/)|^scripts\/(?:affected|check-(?:affected|inputs|passes))\.ts$/u;
 
 const isKnown = (file: string) =>
   !settlesEverything.test(file) &&
