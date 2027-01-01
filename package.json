@@ -22,6 +22,7 @@
     "benchmark:properties": "node scripts/heavy.ts node scripts/property-benchmark.ts",
     "test:mutation": "node scripts/heavy.ts stryker run",
     "test:e2e": "node scripts/heavy.ts vitest run --config packages/e2e/vitest.config.ts",
+    "browser:install": "playwright-core install chromium-headless-shell",
     "check": "pnpm check:push && pnpm test:e2e && pnpm check:desktop",
     "check:affected": "node scripts/heavy.ts node scripts/check-affected.ts",
     "check:push": "node scripts/heavy.ts node scripts/check-affected.ts --all",

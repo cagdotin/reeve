@@ -7,5 +7,5 @@ pnpm = "12.9.1"
 gitleaks = "8.30.1"
 
 [tasks.setup]
-description = "Install pinned tools and locked dependencies"
-run = ["mise install", "pnpm install --frozen-lockfile"]
+description = "Install pinned tools, locked dependencies and the browser the tests run in"
+run = ["mise install", "pnpm install --frozen-lockfile", "pnpm browser:install"]
