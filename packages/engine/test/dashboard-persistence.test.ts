@@ -372,6 +372,7 @@ describe("dashboard persistence", () => {
       expect(yield* pages(book)).toEqual(before);
       yield* s.call("undo", { book });
       expect(yield* s.call("get_saved_report", { book, id: saved.id })).toEqual(saved);
+      expect(yield* pages(book)).toEqual(before);
     }),
   );
 

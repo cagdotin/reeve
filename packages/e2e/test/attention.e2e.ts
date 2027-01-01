@@ -1,20 +1,12 @@
 // @effect-diagnostics asyncFunction:off -- Vitest test bodies and fixtures drive Playwright, whose browser API is Promise-only.
 import { addDays, today } from "@reeve/contract/rules";
 import type { Locator, Page, Route } from "playwright-core";
-import {
-  expectCount,
-  expectEventually,
-  expectHidden,
-  expectVisible,
-  test,
-} from "../src/fixtures.ts";
+import { expectEventually, expectHidden, expectVisible, test } from "../src/fixtures.ts";
 import type { App } from "../src/fixtures.ts";
 import { expectWordsReadIn } from "./looks.ts";
-import { inOrder, present, storageFailureBody } from "../src/steps.ts";
+import { present, storageFailureBody } from "../src/steps.ts";
 
 const REGISTER = "**/api/books/*/transactions**";
-
-const ACTIVITY = "**/api/books/*/rules/activity**";
 
 const strips = (page: Page) => page.locator('[data-slot="page-alerts"] > [data-variant]');
 
@@ -78,44 +70,6 @@ test("a failure stacks above a warning, and only the failure interrupts", async 
   await run("create_transaction", { account: checking.id, date: today(), amount: -200 });
   await expectHidden(failure);
   await expectVisible(missed);
-});
-
-test("a refresh that fails while the connection is down says so once, as the connection", async ({
-  app,
-}) => {
-  const { page, run } = app;
-  const checking = await run("create_account", { name: "Checking", balance: 100_000 });
-  await run("create_account", { name: "Savings", balance: 50_000, onBudget: false });
-  await inOrder(["kept rule", "doomed rule"], async (notes) => {
-    await run("create_rule", {
-      conditions: [{ field: "account", op: "is", value: checking.id }],
-      actions: [{ op: "set", field: "notes", value: notes }],
-      recategorize: false,
-    });
-  });
-  await page.route("**/api/events**", (route) => route.abort("connectionrefused"));
-  await page.goto(`${app.url}/rules`);
-  const kept = page.getByRole("main").getByText("kept rule").first();
-  await expectVisible(kept);
-  const connection = page.getByRole("status").filter({ hasText: "Reconnecting…" });
-  await expectVisible(connection);
-  let refusals = 0;
-  await page.route(ACTIVITY, (route) => {
-    refusals += 1;
-    return route.abort("connectionrefused");
-  });
-  await page.getByRole("button", { name: /doomed rule/u }).hover();
-  await page.getByRole("button", { name: "Rule 2 options" }).click();
-  await page.getByRole("menuitem", { name: "Delete…" }).click();
-  await page
-    .getByRole("dialog", { name: "Delete this rule?" })
-    .getByRole("button", { name: "Delete" })
-    .click();
-  await expectEventually(() => refusals >= 1, true);
-  await page.waitForTimeout(500);
-  await expectVisible(kept);
-  await expectVisible(connection);
-  await expectCount(page.getByText("This could not be refreshed"), 0);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

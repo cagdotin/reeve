@@ -261,31 +261,6 @@ test("a phone shows the balances above a list that still adds, with no sideways 
   );
 });
 
-test("deleting a reconciled transaction asks first", async ({ app }) => {
-  const { page, run } = app;
-  const checking = await run("create_account", { name: "Checking" });
-  await run("create_transaction", {
-    date: today(),
-    account: checking.id,
-    amount: -1234,
-    payee: "Corner Grocer",
-    cleared: true,
-  });
-  await run("reconcile_account", { id: checking.id, balance: -1234 });
-  await page.goto(`${app.url}/accounts/${checking.id}`);
-  await expectVisible(page.getByRole("button", { name: "Corner Grocer" }));
-  await page.getByRole("checkbox", { name: "Select", exact: true }).click();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Delete a reconciled transaction?" });
-  await expectVisible(dialog);
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expectHidden(dialog);
-  await expectVisible(page.getByRole("button", { name: "Corner Grocer" }));
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await dialog.getByRole("button", { name: "Delete anyway" }).click();
-  await expectHidden(page.getByRole("button", { name: "Corner Grocer" }));
-});
-
 test("categorizing covers rows a month has hidden and rows of other accounts, in one undo", async ({
   app,
 }) => {

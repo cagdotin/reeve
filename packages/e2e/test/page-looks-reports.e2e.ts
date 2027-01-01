@@ -16,9 +16,22 @@ for (const [name, viewport] of VIEWPORTS) {
     await seedPurchases(app.run);
     const dashboard = await app.run("create_dashboard_page", { name: "Mine" });
     const widget = await app.run("add_widget", { pageId: dashboard.id, type: "net-worth-card" });
+    const report = await app.run("create_custom_report", { name: "Shared spending" });
+    const custom = await app.run("add_widget", {
+      pageId: dashboard.id,
+      type: "custom-report",
+      reportId: report.id,
+      config: {
+        version: 1,
+        title: "Spending card",
+        presentation: {},
+        scope: { accounts: { mode: "inherit" } },
+      },
+    });
     await expectPagesLookRight(app, viewport, [
       ...withData(REPORTS),
       { to: `/reports/net-worth?widget=${widget.id}`, shows: "945.00" },
+      { to: `/reports/custom?widget=${custom.id}`, shows: "Groceries" },
     ]);
   });
 }

@@ -33,7 +33,31 @@ describe("the books on this computer", () => {
         .toExist()
         .click(button("Delete book"))
         .expectExact(DeleteBook.make({ params: { id: "b2" } }))
-        .resolve(DeleteBook, { deleted: "b2" });
+        .resolve(DeleteBook, { deleted: "b2" })
+        .expect(confirm)
+        .toBeAbsent();
+    }),
+  );
+
+  it.effect("deletes nothing when the confirmation is cancelled", () =>
+    Effect.gen(function* cancels() {
+      const scene = yield* second;
+      scene
+        .click(button("Delete"))
+        .click(button("Cancel"))
+        .expectNone()
+        .expect(confirm)
+        .toBeAbsent();
+    }),
+  );
+
+  it.effect("does not offer to delete the book that is open", () =>
+    Effect.gen(function* open() {
+      const scene = yield* second;
+      scene
+        .loaded("books", [{ id: "b9", name: "Current", file: "/tmp/b9.sqlite" }])
+        .expect(button("Delete"))
+        .toBeDisabled();
     }),
   );
 
