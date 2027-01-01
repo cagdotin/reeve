@@ -53,6 +53,6 @@ Vitest run already gets a scratch `REEVE_HOME`.
   release/mac-arm64/reeve.app/Contents/MacOS/reeve --user-data-dir=<scratch>`. Its CLI is
   `reeve.app/Contents/Resources/bin/reeve`.
 - `pnpm package:pi`: the Pi Roam app, as a plugin folder in `apps/pi/release/` (gitignored). Try it in a
-  test server of Pi's: `pnpm test:e2e pi-` ([pi rules](docs/rules/pi.md)). Never load it into the owner's
-  running Pi yourself.
+  test server of Pi's: `pnpm test:e2e pi-` ([pi rules](docs/rules/pi.md)). Load it into the owner's
+  running Pi only when they ask.
 - `pnpm brand:generate` draws the logo and every icon from `scripts/generate-brand.ts`.
