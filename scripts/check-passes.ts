@@ -52,6 +52,8 @@ const Installed = Schema.fromJsonString(
   }),
 );
 
+let draftsWritten = 0;
+
 const openStore = Effect.fn("CheckPasses.openStore")(function* openStore(folder: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -60,7 +62,8 @@ const openStore = Effect.fn("CheckPasses.openStore")(function* openStore(folder:
 
   const write = Effect.fnUntraced(
     function* write(file: string, text: string) {
-      const draft = `${file}.${process.pid}.draft`;
+      draftsWritten += 1;
+      const draft = `${file}.${process.pid}-${draftsWritten}.draft`;
       yield* fs.makeDirectory(path.dirname(file), { recursive: true });
       yield* fs.writeFileString(draft, text);
       yield* fs.rename(draft, file);
