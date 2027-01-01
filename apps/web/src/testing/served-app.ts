@@ -1,13 +1,13 @@
 import type { OperationName } from "@reeve/contract/catalog";
 import { createOperations } from "@reeve/contract/operations";
 import type { Input, Output } from "@reeve/contract/operations";
-import { Context, Effect, Layer, Option, Ref, Schedule } from "effect";
+import { Context, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Router } from "effect/ui";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import type { Locator, Play } from "effect/ui/testing";
-import { inject } from "vitest";
+import { assert, inject } from "vitest";
 import { Desktop } from "#desktop/services/Desktop";
 import { Preferences } from "#preferences/services/Preferences";
 import { AppRoute } from "#routes";
@@ -45,8 +45,13 @@ const countingHttp = (waiting: Ref.Ref<number>) =>
     }),
   ).pipe(Layer.provide(FetchHttpClient.layer));
 
+const addressOf = (link: TestHost.TestNode) =>
+  Predicate.isTagged(link, "Element") && link.attrs.href !== undefined
+    ? link.attrs.href
+    : assert.fail("the link has no address");
+
 const openApp = Effect.fnUntraced(function* openApp(
-  book: string,
+  saved: Context.Context<Preferences>,
   address: string,
   { phone = false }: { readonly phone?: boolean } = {},
 ) {
@@ -54,7 +59,7 @@ const openApp = Effect.fnUntraced(function* openApp(
   const services = yield* Layer.build(
     Layer.mergeAll(
       countingHttp(waiting),
-      Preferences.layerMemory({ book }),
+      Layer.succeedContext(saved),
       Desktop.layerNone,
       Router.memory({ routes: AppRoute, url: address }),
     ).pipe(Layer.provideMerge(TestHost.layer())),
@@ -88,7 +93,7 @@ const openApp = Effect.fnUntraced(function* openApp(
     ),
     Effect.asVoid,
   );
-  const { location } = Context.get(services, Router.Router);
+  const { location, navigate } = Context.get(services, Router.Router);
   const acted = (act: Effect.Effect<void, Play.StepError>) => act.pipe(Effect.andThen(answered));
   yield* answered;
   return {
@@ -99,6 +104,9 @@ const openApp = Effect.fnUntraced(function* openApp(
     press: (key: string) => acted(play.press(key)),
     focus: (on: Locator.Locator) => acted(play.focus(on)),
     blur: (on: Locator.Locator) => acted(play.blur(on)),
+    submit: (on: Locator.Locator) => acted(play.submit(on)),
+    follow: (link: Locator.Locator) =>
+      navigate(addressOf(play.root.get(link))).pipe(Effect.andThen(answered)),
     url: () => location().url,
   };
 });
@@ -108,10 +116,11 @@ export const newBook = Effect.gen(function* newBook() {
     createOperations(url).run("create_book", { name: "My Budget" }),
   );
   const operations = createOperations(url, id);
+  const saved = yield* Layer.build(Preferences.layerMemory({ book: id }));
   return {
     run: <K extends OperationName>(name: K, input: Input<K>): Effect.Effect<Output<K>> =>
       Effect.promise(() => operations.run(name, input)),
-    open: (address: string, on?: { readonly phone?: boolean }) => openApp(id, address, on),
+    open: (address: string, on?: { readonly phone?: boolean }) => openApp(saved, address, on),
   };
 });
 

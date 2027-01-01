@@ -136,6 +136,7 @@ test("categories are added, described, hidden and shown in the budget grid", asy
   await expectVisible(card.getByText("1 rule"));
   await expectVisible(card.getByRole("button", { name: "Set a target…" }));
   await page.keyboard.press("Escape");
+  await expectHidden(card);
   await page.getByText(group.name, { exact: true }).first().hover();
   await row(page, group.name).click();
   await page.getByRole("button", { name: "Edit…" }).click();
@@ -333,53 +334,6 @@ test("a nested drop's line starts where that level's names do", async ({ app }) 
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expectEventually(() => Math.abs(start - present(kid).x) < 1, true);
-});
-
-test("income categories and groups can be edited in the grid, with what income can do", async ({
-  app,
-}) => {
-  const { page, run } = app;
-  const groups = await run("list_categories", {});
-  const income = present(groups.find((each) => each.isIncome));
-  const [salary] = income.categories;
-  await page.goto(`${app.url}/budget`);
-  await page.getByText(income.name, { exact: true }).nth(1).hover();
-  await row(page, income.name).first().click();
-  const groupCard = page.getByRole("dialog", { name: income.name });
-  await expectVisible(groupCard.getByRole("button", { name: "Add category" }));
-  await expectHidden(groupCard.getByRole("button", { name: "Delete" }));
-  await expectHidden(groupCard.getByRole("button", { name: "Hide" }));
-  await page.keyboard.press("Escape");
-  await expectHidden(groupCard);
-  await page.getByText(present(salary).name, { exact: true }).last().hover();
-  await row(page, present(salary).name).last().click();
-  const card = page.getByRole("dialog", { name: present(salary).name });
-  await expectVisible(card.getByRole("button", { name: "Edit…" }));
-  await expectVisible(card.getByRole("button", { name: "Delete" }));
-  await expectHidden(card.getByRole("button", { name: "Set a target…" }));
-});
-
-test("collapse all folds the budget and is remembered", async ({ app }) => {
-  const { page, run } = app;
-  await run("create_account", { name: "Checking", balance: 100_000 });
-  const groups = await run("list_categories", {});
-  const group = present(groups.find((each) => !each.isIncome));
-  const [first] = group.categories;
-  const shown = page.getByText(present(first).name, { exact: true });
-  const options = page.getByRole("button", { name: /^Budget view/u });
-  await page.goto(`${app.url}/budget`);
-  await expectVisible(shown);
-  await options.click();
-  await page.getByRole("menuitem", { name: "Collapse all" }).click();
-  await expectHidden(shown);
-  await expectVisible(page.getByRole("menuitem", { name: "Expand all" }));
-  await page.keyboard.press("Escape");
-  await page.reload();
-  await expectVisible(page.getByText(group.name, { exact: true }));
-  await expectHidden(shown);
-  await options.click();
-  await page.getByRole("menuitem", { name: "Expand all" }).click();
-  await expectVisible(shown);
 });
 
 test("on a phone the same card edits a category, and rows do not drag", async ({ app }) => {
