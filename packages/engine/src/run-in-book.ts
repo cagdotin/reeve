@@ -1,9 +1,10 @@
 import { BankError, BookNotFound, InvalidRequest, NotFound, StorageError } from "@reeve/contract";
-import { Effect, Schema } from "effect";
+import { Context, Effect, Schema } from "effect";
 import type { Book } from "./book.ts";
 import type { Books } from "./books.ts";
 import { nowMillis } from "./clock.ts";
 import { inSlicedTransaction, inTransaction, openWriter } from "./db/open.ts";
+import type { RecordStep } from "./db/open.ts";
 import type { Slices } from "./slices.ts";
 import { Caller, recordAuthor } from "./step-authors.ts";
 
@@ -59,10 +60,12 @@ export const runQuietly = <A>(
     }),
   );
 
-const SLICE_MS = 20;
+export const SliceMillis = Context.Reference<number>("@reeve/engine/slice-millis", {
+  defaultValue: () => 20,
+});
 
-const nextSlice = <A>(slices: Slices<A>): IteratorResult<undefined, A> => {
-  const end = nowMillis() + SLICE_MS;
+const nextSlice = <A>(slices: Slices<A>, millis: number): IteratorResult<undefined, A> => {
+  const end = nowMillis() + millis;
   for (;;) {
     const step = slices.next();
     if (step.done === true || nowMillis() >= end) {
@@ -71,10 +74,10 @@ const nextSlice = <A>(slices: Slices<A>): IteratorResult<undefined, A> => {
   }
 };
 
-export const runInSlices = <A>(
+export const runQuietlyInSlices = <A>(
   books: Books["Service"],
   { id }: Pick<Book, "id">,
-  run: (writer: Book) => Slices<A>,
+  run: (writer: Book, record: RecordStep) => Slices<A>,
 ): Effect.Effect<A, DomainError> =>
   inTurn(books, id, (book) =>
     Effect.acquireUseRelease(
@@ -83,11 +86,15 @@ export const runInSlices = <A>(
         Effect.gen(function* runSlices() {
           const slices = inSlicedTransaction(
             client,
-            () => run({ ...book, db, client }),
+            (record) => run({ ...book, db, client }, record),
             recordAuthor(book),
           );
+          const millis = yield* SliceMillis;
           for (;;) {
-            const step = yield* Effect.try({ try: () => nextSlice(slices), catch: failure });
+            const step = yield* Effect.try({
+              try: () => nextSlice(slices, millis),
+              catch: failure,
+            });
             if (step.done === true) {
               return step.value;
             }
@@ -97,3 +104,10 @@ export const runInSlices = <A>(
       ({ close }) => Effect.sync(close),
     ),
   );
+
+export const runInSlices = <A>(
+  books: Books["Service"],
+  book: Pick<Book, "id">,
+  run: (writer: Book) => Slices<A>,
+): Effect.Effect<A, DomainError> =>
+  runQuietlyInSlices(books, book, (writer, record) => record(() => run(writer)));

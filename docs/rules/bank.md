@@ -40,7 +40,9 @@ Enforced by: `packages/engine/test/bank-sync.test.ts` (key mode, "never returns 
 An operation that calls the network declares `network: true`. The runner gives its handler no
 enclosing transaction, and the handler opens one around each write, so no HTTP call runs inside
 `BEGIN IMMEDIATE`. A fetch that adds or changes something is one undo step; a write that changes
-nothing undoable does not erase redo, for any operation (`inTransaction`). Bank tables are not
+nothing undoable does not erase redo, for any operation (`inTransaction`). A sync previews and
+writes an account's lines in one sliced transaction (`runQuietlyInSlices`), so the two agree and
+no other write comes between them ([boundaries rules](boundaries.md)). Bank tables are not
 undone, so linking, unlinking and letting a line back are no undo steps. One account's failure
 lands on its link and its result, not on the whole call.
 

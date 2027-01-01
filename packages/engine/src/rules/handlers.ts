@@ -33,7 +33,7 @@ import { ruleActivity } from "./activity.ts";
 import { stopLearning, updatePayeeRenameRule } from "./learn.ts";
 import { transactionRules } from "./explain.ts";
 import { joinOtherLeg } from "../imports/reconcile.ts";
-import { matchingRows } from "./query.ts";
+import { matchingInSlices, matchingRows } from "./query.ts";
 import type { RegisterMatch } from "./query.ts";
 import { namesId, setsOnEntry } from "./rule.ts";
 import { fillInSlices, fillRuleCategories, pendingCategories } from "./pending.ts";
@@ -91,7 +91,7 @@ interface Selection {
   readonly conditionsOp?: "and" | "or";
 }
 
-const selectRows = (book: Book, selection: Selection): RegisterMatch[] => {
+const selectRows = function* selectRows(book: Book, selection: Selection): Slices<RegisterMatch[]> {
   if (selection.ids !== undefined) {
     const ids = new Set(selection.ids);
     for (const id of ids) {
@@ -117,7 +117,7 @@ const selectRows = (book: Book, selection: Selection): RegisterMatch[] => {
   if (selection.conditions === undefined) {
     return invalid("Name the transactions: ids or conditions");
   }
-  return matchingRows(
+  return yield* matchingInSlices(
     book.db,
     conditionsOf({ conditions: selection.conditions }),
     selection.conditionsOp ?? "and",
@@ -263,7 +263,7 @@ export const applyRules = function* applyRules(
   } else if (input.actions !== undefined) {
     actions = actionsOf({ actions: input.actions });
   }
-  const rows = selectRows(book, selection);
+  const rows = yield* selectRows(book, selection);
   const rules = rulesToRun(db);
   const was = new Map<string, string>();
   for (const { transactionId } of rows) {
@@ -325,11 +325,11 @@ interface Recategorization {
   readonly after: EntryDraft;
 }
 
-const recategorizations = (
+const recategorizations = function* recategorizations(
   book: Book,
   rows: readonly RegisterMatch[],
   category: string,
-): Recategorization[] => {
+): Slices<Recategorization[]> {
   const { db } = book;
   const first = new Map<string, RegisterMatch>();
   for (const row of rows) {
@@ -339,54 +339,71 @@ const recategorizations = (
   }
   const skip = receiptAppliedTransactions(book, [...first.keys()]);
   const actions = actionsOf({ actions: [{ op: "set", field: "category", value: category }] });
-  return [...first].flatMap(([id, row]) => {
+  const found: Recategorization[] = [];
+  for (const [id, row] of first) {
+    yield;
     if (skip.has(id)) {
-      return [];
+      continue;
     }
     const before = draftFrom(db, id, row.accountId);
     if (before.splits !== null || before.transferAccount !== null) {
-      return [];
+      continue;
     }
     const after = applyActions(db, before, actions, { id });
-    return after === null || after.category === before.category ? [] : [{ id, before, after }];
-  });
+    if (after !== null && after.category !== before.category) {
+      found.push({ id, before, after });
+    }
+  }
+  return found;
 };
 
 const ruleRows = (book: Book, rule: StoredRule) =>
-  matchingRows(book.db, conditionsOf(rule), rule.conditionsOp);
+  matchingInSlices(book.db, conditionsOf(rule), rule.conditionsOp);
 
-const recategorize = (book: Book, rule: StoredRule, category: string) =>
-  recategorizations(book, ruleRows(book, rule), category)
-    .filter(({ id, before, after }) => writeBack(book, id, before, after))
-    .map(({ id }) => id);
+const recategorize = function* recategorize(
+  book: Book,
+  rule: StoredRule,
+  category: string,
+): Slices<string[]> {
+  const planned = yield* recategorizations(book, yield* ruleRows(book, rule), category);
+  const written: string[] = [];
+  for (const { id, before, after } of planned) {
+    yield;
+    if (writeBack(book, id, before, after)) {
+      written.push(id);
+    }
+  }
+  return written;
+};
 
 const setsPayee = (rule: StoredRule) =>
   rule.actions.some((action) => action.op === "set" && action.field === "payee");
 
-const categorizeRenamed = (book: Book, rule: StoredRule) =>
-  setsPayee(rule)
-    ? fillRuleCategories(book, {
-        ids: [...new Set(ruleRows(book, rule).map((row) => row.transactionId))],
-      })
-    : [];
+const categorizeRenamed = function* categorizeRenamed(
+  book: Book,
+  rule: StoredRule,
+): Slices<string[]> {
+  if (!setsPayee(rule)) {
+    return [];
+  }
+  const rows = yield* ruleRows(book, rule);
+  return yield* fillInSlices(book, { ids: [...new Set(rows.map((row) => row.transactionId))] });
+};
 
-const carryOut = (
+const carryOut = function* carryOut(
   book: Book,
   saved: RuleEntity,
   recategorizes: boolean,
   was: string | null = null,
-) => {
+) {
   const rule = storedRule(book.db, saved.id);
   stopLearning(book.db, rule);
   const category = categorySetBy(rule.actions);
-  return {
-    ...saved,
-    recategorized:
-      recategorizes && category !== null && category !== was
-        ? recategorize(book, rule, category)
-        : [],
-    categorized: categorizeRenamed(book, rule),
-  };
+  const recategorized =
+    recategorizes && category !== null && category !== was
+      ? yield* recategorize(book, rule, category)
+      : [];
+  return { ...saved, recategorized, categorized: yield* categorizeRenamed(book, rule) };
 };
 
 const refuseScheduleChange = (book: Book, before: StoredRule, after: Partial<StoredRule>) => {
@@ -417,27 +434,38 @@ const refuseScheduleChange = (book: Book, before: StoredRule, after: Partial<Sto
   }
 };
 
+export const createRule = function* createRule(
+  book: Book,
+  input: BookInput<"create_rule">,
+): Slices<OperationSuccess<"create_rule">> {
+  const { recategorize: wanted = true, ...definition } = input;
+  refuseMissingNames(book.db, definition);
+  const rule = insertRule(book.db, {
+    ...definition,
+    stage: definition.stage ?? "default",
+    conditionsOp: definition.conditionsOp ?? "and",
+  });
+  return yield* carryOut(book, rule, wanted);
+};
+
+export const changeRule = function* changeRule(
+  book: Book,
+  input: BookInput<"update_rule">,
+): Slices<OperationSuccess<"update_rule">> {
+  const { id, recategorize: wanted = true, ...change } = input;
+  const before = storedRule(book.db, id);
+  refuseScheduleChange(book, before, change);
+  refuseMissingNames(book.db, { ...before, ...change }, before);
+  const saved = updateRule(book.db, id, change);
+  return yield* carryOut(book, saved, wanted, categorySetBy(before.actions));
+};
+
 export const ruleHandlers = {
   list_rules: (book, input) => listRules(book, input.payee),
   rule_activity: ruleActivity,
   get_rule: (book, input) => shownRule(getRuleRow(book.db, input.id)),
-  create_rule: (book, input) => {
-    const { recategorize: wanted = true, ...definition } = input;
-    refuseMissingNames(book.db, definition);
-    const rule = insertRule(book.db, {
-      ...definition,
-      stage: definition.stage ?? "default",
-      conditionsOp: definition.conditionsOp ?? "and",
-    });
-    return carryOut(book, rule, wanted);
-  },
-  update_rule: (book, input) => {
-    const { id, recategorize: wanted = true, ...change } = input;
-    const before = storedRule(book.db, id);
-    refuseScheduleChange(book, before, change);
-    refuseMissingNames(book.db, { ...before, ...change }, before);
-    return carryOut(book, updateRule(book.db, id, change), wanted, categorySetBy(before.actions));
-  },
+  create_rule: (book, input) => atOnce(createRule(book, input)),
+  update_rule: (book, input) => atOnce(changeRule(book, input)),
   delete_rules: (book, input) => deleteRules(book.db, input.ids),
   apply_rules: (book, input) => atOnce(applyRules(book, input)),
   preview_rule: (book, input) => {
@@ -473,7 +501,7 @@ export const ruleHandlers = {
       rows,
       total: matches.length,
       transactions,
-      recategorizes: recategorizations(book, everywhere, input.category).length,
+      recategorizes: atOnce(recategorizations(book, everywhere, input.category)).length,
     };
   },
   transaction_rules: transactionRules,
@@ -493,7 +521,8 @@ export const ruleHandlers = {
       actions: [{ op: "set", field: "payee", value: input.to }],
     });
     const rule = updatePayeeRenameRule(book.db, input.fromNames, input.to);
-    return { ...rule, categorized: categorizeRenamed(book, storedRule(book.db, rule.id)) };
+    const categorized = atOnce(categorizeRenamed(book, storedRule(book.db, rule.id)));
+    return { ...rule, categorized };
   },
   pending_rule_categories: (book, input) => ({ transactions: pendingCategories(book, input) }),
   apply_rule_categories: (book, input) => ({ categorized: fillRuleCategories(book, input) }),

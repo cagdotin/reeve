@@ -7,14 +7,13 @@ import type { Book } from "../book.ts";
 import type { Books } from "../books.ts";
 import * as t from "../db/schema.ts";
 import { homeOfBook } from "../home.ts";
-import { importRows } from "../imports/reconcile.ts";
+import { importInSlices, importRows } from "../imports/reconcile.ts";
 import type { RowToImport } from "../imports/reconcile.ts";
 import type { ImportResult } from "../imports/types.ts";
 import { postStartingBalance } from "../ledger/accounts.ts";
-import { inTransaction } from "../db/open.ts";
-import { failure, inTurn, runInBook, runQuietly } from "../run-in-book.ts";
+import type { RecordStep } from "../db/open.ts";
+import { runInBook, runQuietly, runQuietlyInSlices } from "../run-in-book.ts";
 import type { DomainError } from "../run-in-book.ts";
-import { recordAuthor } from "../step-authors.ts";
 import { bankClient, ProviderTransaction } from "./client.ts";
 import type { FetchedLine } from "./client.ts";
 import { readCredentials } from "./credentials.ts";
@@ -32,6 +31,7 @@ import {
 import type { LineContext } from "./rows.ts";
 import { bankConnections, bankLinks } from "./schema.ts";
 import { defined } from "../defined.ts";
+import type { Slices } from "../slices.ts";
 import { nowMillis, isoOfMillis } from "../clock.ts";
 import type { BookInput } from "../handler.ts";
 import { changeRow } from "../db/change.ts";
@@ -225,8 +225,14 @@ const planLines = (
   return { rows, leftOut };
 };
 
-const keepLines = (book: Book, account: string, rows: readonly BankRow[], result: ImportResult) => {
+const keepLines = function* keepLines(
+  book: Book,
+  account: string,
+  rows: readonly BankRow[],
+  result: ImportResult,
+): Slices<void> {
   for (const outcome of result.rows) {
+    yield;
     if (outcome.status === "conflict") {
       continue;
     }
@@ -406,8 +412,8 @@ const syncOne = Effect.fnUntraced(function* syncOne(
     const missed = missedAfter(reach, link, rows.map(lineDay));
     const balance = pickBalance(balances ?? [], link.currency);
     const options = { reconcile: true, titleCase: true, linked: true };
-    const save = (current: Book) => {
-      const preview = importRows(current, account, rows, { ...options, dryRun: true });
+    const save = function* save(current: Book, record: RecordStep) {
+      const preview = yield* importInSlices(current, account, rows, { ...options, dryRun: true });
       const previewOf = (status: string) => countOf(preview.rows, status);
       const waits = first || link.awaitsStart;
       const isWhole = missed.missedFrom === null;
@@ -472,34 +478,26 @@ const syncOne = Effect.fnUntraced(function* syncOne(
         return { status, message, conflicts };
       };
 
-      return writes
-        ? inTransaction(
-            current.client,
-            () => {
-              const waiting = waitsStill();
-              const result = importRows(current, account, rows, { ...options, dryRun: false });
-              keepLines(current, account, rows, result);
-              const start = startOf(waiting);
-              if (start === "set" && startingFrom !== null) {
-                addStartingBalance(current, account, rows, startingFrom.amount, leftOut.length);
-              }
-              return { result, ...finish(result, start) };
-            },
-            { onStep: recordAuthor(current) },
-          )
-        : inTransaction(
-            current.client,
-            () => {
-              const waiting = waitsStill();
-              keepLines(current, account, rows, preview);
-              return { result: preview, ...finish(preview, startOf(waiting)) };
-            },
-            { record: false },
-          );
+      if (!writes) {
+        const waiting = waitsStill();
+        yield* keepLines(current, account, rows, preview);
+        return { result: preview, ...finish(preview, startOf(waiting)) };
+      }
+      return yield* record(function* written() {
+        const waiting = waitsStill();
+        const result = yield* importInSlices(current, account, rows, {
+          ...options,
+          dryRun: false,
+        });
+        yield* keepLines(current, account, rows, result);
+        const start = startOf(waiting);
+        if (start === "set" && startingFrom !== null) {
+          addStartingBalance(current, account, rows, startingFrom.amount, leftOut.length);
+        }
+        return { result, ...finish(result, start) };
+      });
     };
-    const applied = yield* inTurn(books, book.id, (current) =>
-      Effect.try({ try: () => save(current), catch: failure }),
-    );
+    const applied = yield* runQuietlyInSlices(books, book, save);
     const { result, status, message, conflicts } = applied;
     return {
       account,
