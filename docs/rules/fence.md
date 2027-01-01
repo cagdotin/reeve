@@ -27,7 +27,8 @@ discipline. When a check and a paragraph disagree, follow the check and fix the 
 - `lefthook.yml` pre-commit: `scripts/precommit.ts` checks out the Git index into a directory of its
   own under `~/.cache/reeve/precommit` and runs `pnpm check:affected` there, so unstaged files
   cannot fix or break the result. The directory is kept with its `node_modules`, and is installed
-  again when a manifest or the lockfile changes. Deleting it is always safe.
+  again when a manifest or the lockfile changes, without what another branch left in a package's
+  `node_modules`. Deleting it is always safe.
 - `pnpm check:affected` (`scripts/check-affected.ts`): format, then lint, types and tests of the changed packages and of every package that uses them. `scripts/affected.ts` reads
   that from the manifests and from relative paths into another package. A file it does not know, a
   manifest, a tsconfig or a lint rule checks everything.
