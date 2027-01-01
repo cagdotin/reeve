@@ -6,6 +6,8 @@ export { CONTRACT, VERSION } from "./build.ts";
 
 export { handlers, runOperation } from "./operations.ts";
 
+export { Caller } from "./step-authors.ts";
+
 export type {
   DomainHandlers,
   Handler,

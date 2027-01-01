@@ -1,7 +1,11 @@
 import type { SankeyLayer, SankeyReport } from "@reeve/contract/catalog";
 import { CHROME, MAX_SERIES, seriesColor } from "@reeve/ui/charts/theme";
-import { ALL_NODES } from "./inputs.ts";
+import { ALL_NODES } from "@reeve/contract/report-inputs";
 import type { SankeyMeta } from "./settings.ts";
+
+const NODE_HEIGHT = 35;
+
+export const nodesThatFit = (height: number) => Math.max(2, Math.floor(height / NODE_HEIGHT));
 
 export type Layer = typeof SankeyLayer.Type;
 

@@ -27,7 +27,7 @@ import {
 import type { ReportSpec } from "../exploration.ts";
 import { exploring } from "../explore.ts";
 import { monthChoices } from "../frames.ts";
-import { spendingInput } from "../inputs.ts";
+import { spendingInput } from "@reeve/contract/report-inputs";
 import { shortMonth } from "../labels.ts";
 import { reportPage } from "../report-page.ts";
 import { SpendingFigureSchema, spendingPane, SpendingRequestSchema } from "../request.ts";

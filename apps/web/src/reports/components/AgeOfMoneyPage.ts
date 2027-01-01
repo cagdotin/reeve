@@ -18,8 +18,7 @@ import {
 } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
 import { exploring } from "../explore.ts";
-import { frameOf, liveFrame } from "../frames.ts";
-import { ageOfMoneyInput } from "../inputs.ts";
+import { ageOfMoneyInput, frameOf, liveFrame } from "@reeve/contract/report-inputs";
 import { rangeLabel } from "../labels.ts";
 import { reportPage } from "../report-page.ts";
 import { AgeOfMoneySettings } from "../settings.ts";

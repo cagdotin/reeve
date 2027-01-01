@@ -148,6 +148,21 @@ A test that needs a rule naming something missing writes it to the file with `wr
 Enforced by: `packages/engine/test/properties/properties.test.ts` (rule 4),
 `packages/engine/test/ledger-integrity.test.ts`, `packages/engine/test/found-by-properties/`
 
+## Many categories go on in one write, which never learns
+
+`categorize_transactions` takes pairs of a transaction and its category and writes all of them or none,
+through the same edit as the register (`updateTransaction`). A bulk edit by a person puts one category on
+a selection and learns from it; this one is how an agent categorizes, so it makes and changes no rule.
+
+- It refuses a split and a transfer instead of flattening the lines or losing the category, and a
+  transaction named twice.
+- A reconciled transaction takes a category as in every other edit: what is locked is the reconciled
+  posting's amount and account, and a category stands on another posting.
+- A category given here counts as evidence when a person's later edit learns for the same payee.
+
+Enforced by: `packages/engine/test/categorize-transactions.test.ts`,
+`packages/engine/test/properties/categorize.test.ts`
+
 ## Learning only touches rules for "payee is X"
 
 Departure from Actual: its learning also rewrites "payee is not X" rules, which would turn a rule for

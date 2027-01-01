@@ -5,6 +5,7 @@ import type { Books } from "./books.ts";
 import { nowMillis } from "./clock.ts";
 import { inSlicedTransaction, inTransaction, openWriter } from "./db/open.ts";
 import type { Slices } from "./slices.ts";
+import { Caller, recordAuthor } from "./step-authors.ts";
 
 export type DomainError = InvalidRequest | NotFound | BookNotFound | BankError | StorageError;
 
@@ -22,7 +23,7 @@ export const inTurn = <A>(
   write: (book: Book) => Effect.Effect<A, DomainError>,
 ): Effect.Effect<A, DomainError> =>
   books.inTurn(id)(
-    books.open(id).pipe(
+    Effect.zipWith(books.open(id), Caller, (book, caller) => ({ ...book, caller })).pipe(
       Effect.flatMap(write),
       Effect.tap(() => books.changed(id)),
       Effect.uninterruptible,
@@ -40,7 +41,10 @@ export const runInBook = <A>(
         .open(id)
         .pipe(Effect.flatMap((book) => Effect.try({ try: () => run(book), catch: failure })))
     : inTurn(books, id, (book) =>
-        Effect.try({ try: () => inTransaction(book.client, () => run(book)), catch: failure }),
+        Effect.try({
+          try: () => inTransaction(book.client, () => run(book), { onStep: recordAuthor(book) }),
+          catch: failure,
+        }),
       );
 
 export const runQuietly = <A>(
@@ -77,7 +81,11 @@ export const runInSlices = <A>(
       Effect.try({ try: () => openWriter(book.file), catch: failure }),
       ({ db, client }) =>
         Effect.gen(function* runSlices() {
-          const slices = inSlicedTransaction(client, () => run({ ...book, db, client }));
+          const slices = inSlicedTransaction(
+            client,
+            () => run({ ...book, db, client }),
+            recordAuthor(book),
+          );
           for (;;) {
             const step = yield* Effect.try({ try: () => nextSlice(slices), catch: failure });
             if (step.done === true) {

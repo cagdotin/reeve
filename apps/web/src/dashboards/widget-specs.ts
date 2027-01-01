@@ -6,7 +6,7 @@ import type {
   WidgetConfig,
   WidgetType as WidgetTypeSchema,
 } from "@reeve/contract/catalog";
-import { effectiveScope, followsScope } from "@reeve/contract/rules";
+import { scopeShown } from "@reeve/contract/rules";
 import { widgetReportHref } from "#reports/library";
 import { AppRoute } from "#routes";
 import type { Size } from "./grid-layout.ts";
@@ -227,10 +227,10 @@ export const widgetScopes = (
   config: WidgetConfig | null,
   definition: SavedReportDefinition | null,
 ): WidgetScopes => {
-  if (definition === null || !followsScope(definition)) {
+  const shown = definition === null ? null : scopeShown(definition, config);
+  if (shown === null) {
     return {};
   }
-  const placement = config !== null && "scope" in config ? config.scope?.accounts : undefined;
-  const shown = effectiveScope({ placement, saved: definition.scope.accounts });
+  const placement = config?.scope?.accounts;
   return { shown, fixed: placement?.mode === "fixed" ? shown : undefined };
 };

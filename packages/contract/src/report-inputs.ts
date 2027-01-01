@@ -1,22 +1,39 @@
-import type { OperationName, ReportCondition } from "@reeve/contract/catalog";
-import type { Input } from "@reeve/contract/operations";
-import { frameInput, frameOf, liveFrame } from "./frames.ts";
-import type { HeldFrame } from "./frames.ts";
+import type { OperationName } from "./catalog.ts";
 import type {
-  AgeOfMoneyMeta,
-  BalanceForecastMeta,
-  BudgetAnalysisMeta,
-  CalendarMeta,
-  CashFlowMeta,
-  CrossoverMeta,
-  MonteCarloMeta,
-  NetWorthMeta,
-  SankeyMeta,
-  SpendingMeta,
-  SummaryMeta,
-} from "./settings.ts";
+  ReportCondition,
+  reportSettings,
+  ReportType,
+  TimeFrame as TimeFrameSchema,
+} from "./catalog/reports.ts";
+import type { Input } from "./operations.ts";
+import { addMonths, currentMonth, monthOf } from "./rules.ts";
+
+export type HeldFrame = typeof TimeFrameSchema.Type;
+
+export type TimeFrame = Required<HeldFrame>;
+
+const SIX_MONTHS = 6;
+
+export const liveFrame = (months = SIX_MONTHS): TimeFrame => ({
+  start: addMonths(currentMonth(), -(months - 1)),
+  end: currentMonth(),
+  mode: "sliding-window",
+});
+
+export const frameOf = (held: HeldFrame | undefined, fallback: TimeFrame): TimeFrame => ({
+  ...fallback,
+  ...held,
+});
+
+const frameInput = ({ end, mode, start }: TimeFrame) => ({
+  start: monthOf(start),
+  end: monthOf(end),
+  mode,
+});
 
 type ReportInput<K extends OperationName> = Omit<Input<K>, "book">;
+
+type Settings<T extends ReportType> = (typeof reportSettings)[T]["Type"];
 
 export type ConditionsOp = "and" | "or";
 
@@ -45,27 +62,27 @@ export const calendarFrame = () => liveFrame(CALENDAR_MONTHS);
 
 export const crossoverFrame = () => liveFrame(CROSSOVER_MONTHS);
 
-export const netWorthInput = (meta: NetWorthMeta): ReportInput<"net_worth_report"> => ({
+export const netWorthInput = (meta: Settings<"net-worth">): ReportInput<"net_worth_report"> => ({
   ...frameFor(meta),
   interval: meta.interval ?? (meta.timeFrame?.mode === "lastMonth" ? "Weekly" : "Monthly"),
   ...filtersOf(meta),
 });
 
-export const cashFlowInput = (meta: CashFlowMeta): ReportInput<"cash_flow_report"> => ({
+export const cashFlowInput = (meta: Settings<"cash-flow">): ReportInput<"cash_flow_report"> => ({
   ...frameFor(meta),
   ...filtersOf(meta),
 });
 
 const LAST_MONTHS = { 3: "last-3-months", 6: "last-6-months", 12: "last-12-months" } as const;
 
-const averaged = (range: SpendingMeta["averageRange"]) => {
+const averaged = (range: Settings<"spending">["averageRange"]) => {
   if (range === undefined) {
     return LAST_MONTHS[3];
   }
   return range.mode === "last-n-months" ? LAST_MONTHS[range.months] : range.mode;
 };
 
-export const spendingInput = (meta: SpendingMeta): ReportInput<"spending_report"> => {
+export const spendingInput = (meta: Settings<"spending">): ReportInput<"spending_report"> => {
   const { compare, compareTo } = meta.isLive === false ? meta : {};
   return {
     ...(compare !== undefined && { compare }),
@@ -75,7 +92,7 @@ export const spendingInput = (meta: SpendingMeta): ReportInput<"spending_report"
   };
 };
 
-export const summaryInput = (meta: SummaryMeta): ReportInput<"summary_report"> => {
+export const summaryInput = (meta: Settings<"summary">): ReportInput<"summary_report"> => {
   const { type, ...divisor } = meta.content ?? { type: "sum" };
   const input = { ...frameFor(meta), content: type, ...filtersOf(meta) };
   return type === "percentage"
@@ -88,7 +105,7 @@ export const summaryInput = (meta: SummaryMeta): ReportInput<"summary_report"> =
     : input;
 };
 
-export const calendarInput = (meta: CalendarMeta): ReportInput<"calendar_report"> => ({
+export const calendarInput = (meta: Settings<"calendar">): ReportInput<"calendar_report"> => ({
   ...frameFor(meta, CALENDAR_MONTHS),
   ...filtersOf(meta),
 });
@@ -96,7 +113,7 @@ export const calendarInput = (meta: CalendarMeta): ReportInput<"calendar_report"
 const chosen = (ids: readonly string[] | undefined) =>
   ids === undefined || ids.length === 0 ? undefined : ids;
 
-export const crossoverInput = (meta: CrossoverMeta): ReportInput<"crossover_report"> => {
+export const crossoverInput = (meta: Settings<"crossover">): ReportInput<"crossover_report"> => {
   const {
     estimatedReturn,
     expectedContribution,
@@ -119,7 +136,7 @@ export const crossoverInput = (meta: CrossoverMeta): ReportInput<"crossover_repo
 };
 
 export const budgetAnalysisInput = (
-  meta: BudgetAnalysisMeta,
+  meta: Settings<"budget-analysis">,
 ): ReportInput<"budget_analysis_report"> => ({
   ...frameFor(meta),
   showHiddenCategories: meta.showHiddenCategories ?? false,
@@ -128,11 +145,10 @@ export const budgetAnalysisInput = (
 
 export const ALL_NODES = 100_000;
 
-const NODE_HEIGHT = 35;
-
-export const nodesThatFit = (height: number) => Math.max(2, Math.floor(height / NODE_HEIGHT));
-
-export const sankeyInput = (meta: SankeyMeta, fits = ALL_NODES): ReportInput<"sankey_report"> => {
+export const sankeyInput = (
+  meta: Settings<"sankey">,
+  fits = ALL_NODES,
+): ReportInput<"sankey_report"> => {
   const { layerFrom, layerTo } = meta;
   return {
     ...frameFor(meta),
@@ -146,14 +162,16 @@ export const sankeyInput = (meta: SankeyMeta, fits = ALL_NODES): ReportInput<"sa
   };
 };
 
-export const ageOfMoneyInput = (meta: AgeOfMoneyMeta): ReportInput<"age_of_money_report"> => ({
+export const ageOfMoneyInput = (
+  meta: Settings<"age-of-money">,
+): ReportInput<"age_of_money_report"> => ({
   ...frameFor(meta),
   granularity: meta.granularity ?? "monthly",
   ...filtersOf(meta),
 });
 
 export const balanceForecastInput = (
-  meta: BalanceForecastMeta,
+  meta: Settings<"balance-forecast">,
   tracking: boolean,
 ): ReportInput<"balance_forecast_report"> => {
   const start = meta.timeFrame?.start ?? meta.startDate;
@@ -177,6 +195,11 @@ interface MonteCarloView {
 }
 
 export const monteCarloInput = (
-  plan: MonteCarloMeta,
+  plan: Settings<"monte-carlo">,
   view: MonteCarloView,
 ): ReportInput<"monte_carlo_report"> => ({ ...plan, ...view });
+
+export const formulaInput = ({
+  formula = "=0",
+  queries = {},
+}: Settings<"formula">): ReportInput<"evaluate_formula"> => ({ formula, queries });

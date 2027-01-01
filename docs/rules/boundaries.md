@@ -23,7 +23,7 @@ does what today is described in [architecture](../architecture.md).
   inside `engine`. They share one book handle and one transaction per operation, so a package each
   would add build edges without isolating anything.
 - Put a rule both the engine and the browser need once, as plain code in a `@reeve/contract`
-  module (`rules.ts`, `receipts.ts`, `targets.ts`, `monte-carlo.ts`), never copied.
+  module (`rules.ts`, `report-inputs.ts`, `receipts.ts`, `targets.ts`, `monte-carlo.ts`), never copied.
 
 Enforced by: `oxlint.config.ts` `no-restricted-imports` (`packages/contract/src/**`,
 `packages/ui/src/**`, `packages/engine/src/**`)
@@ -152,9 +152,18 @@ wrong. So triggers do it, after the SQLite documentation's undo/redo technique.
 - Creating a book writes its settings and default categories without recording, so the first step
   cannot undo the book itself.
 - Undo reverses rows, not intent: an operation that changes many rows is one step.
+- A request may name who it writes for in an `X-Reeve-Caller` header of 1 to 200 characters
+  (`contract/src/caller.ts`), on `/api` and on `/mcp`. It is a name, not a permission. `undo` with `by`
+  reverses the latest step only when that caller's write took it, and is an `InvalidRequest` that
+  changes nothing otherwise, so an agent never undoes a person's work.
+- `Books` remembers the names in memory only, with each open book (`engine/src/step-authors.ts`), by
+  the last `undo_log.seq` of the step, which SQLite never hands out again. What it does not know it
+  refuses: a write without a name, one of another process, a restart, a step undone and redone by
+  someone else. `redo` takes a step of its own and belongs to who asked for it.
+- The name is checked inside undo's own transaction, so a write that came first in the turn counts.
 
 Enforced by: `packages/engine/test/properties/properties.test.ts` ("records undo for every table
-but the bookkeeping")
+but the bookkeeping"), `packages/engine/test/undo-by-caller.test.ts`, `packages/cli/test/caller.test.ts`
 
 ## One catalog generates every surface
 
@@ -185,6 +194,10 @@ whose types differ from its entry, fails)
    - Give a `cli` entry when it makes sense on the command line. Fields with no command-line form,
      such as arrays of structs, are left out of the CLI automatically.
    - Declare `network: true` when the handler calls the network.
+   - `readonly: true` means the operation leaves the book alone: it runs without the book's turn and
+     without a transaction. One that still writes files on this computer (`export_book`, whose
+     `VACUUM INTO` cannot run in a transaction, and which has to work during a large import) is
+     `readonly` with `writesFiles: true`. MCP tells agents that such a tool is not read-only.
 2. Add its handler in that domain's `engine/src/<domain>/handlers.ts`, typed with
    `DomainHandlers` (core domains: `engine/src/operations.ts`).
    - A book handler is a plain synchronous function `(book, input) => result`. The runner opens the

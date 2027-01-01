@@ -52,6 +52,9 @@ export const RpcAnswer = Schema.Struct({
         Schema.Array(
           Schema.Struct({
             name: Schema.String,
+            annotations: Schema.optionalKey(
+              Schema.Struct({ readOnlyHint: Schema.optionalKey(Schema.Boolean) }),
+            ),
             inputSchema: Schema.Struct({
               additionalProperties: Schema.optionalKey(Schema.Boolean),
             }),
@@ -94,9 +97,14 @@ export const mcpSession = Effect.gen(function* mcpSession() {
     {},
   );
   let id = 0;
-  const call = (method: string, params: Schema.JsonObject) => {
+  const call = (
+    method: string,
+    params: Schema.JsonObject,
+    headers: Readonly<Record<string, string>> = {},
+  ) => {
     id += 1;
     return rpc(id, method, params, {
+      ...headers,
       "mcp-session-id": session,
       "mcp-protocol-version": PROTOCOL,
     }).pipe(Effect.map(({ answer }) => answer));

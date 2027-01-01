@@ -16,8 +16,7 @@ import {
 } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
 import { exploring } from "../explore.ts";
-import { frameOf } from "../frames.ts";
-import { calendarFrame, calendarInput } from "../inputs.ts";
+import { calendarFrame, calendarInput, frameOf } from "@reeve/contract/report-inputs";
 import { reportPage } from "../report-page.ts";
 import { CalendarSettings } from "../settings.ts";
 import type { CalendarMeta } from "../settings.ts";

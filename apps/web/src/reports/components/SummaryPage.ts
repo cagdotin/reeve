@@ -18,8 +18,7 @@ import {
 } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
 import { exploring } from "../explore.ts";
-import { frameOf, liveFrame } from "../frames.ts";
-import { summaryInput } from "../inputs.ts";
+import { frameOf, liveFrame, summaryInput } from "@reeve/contract/report-inputs";
 import { hundredths, rangeLabel } from "../labels.ts";
 import { reportPage } from "../report-page.ts";
 import { SummarySettings } from "../settings.ts";

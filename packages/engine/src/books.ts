@@ -42,6 +42,7 @@ import { problemsOf } from "./integrity.ts";
 import { createDefaultCategories } from "./ledger/categories.ts";
 import { initializeDashboards } from "./reports/initialize.ts";
 import { advanceSchedules } from "./schedules/schedules.ts";
+import { noStepAuthors } from "./step-authors.ts";
 
 const slugify = (name: string) =>
   name
@@ -200,7 +201,8 @@ export class Books extends Context.Service<
           if (identity !== null) {
             rememberWal(file, identity);
           }
-          return { book: { id, file, db, client, identity }, asides };
+          const book = { id, file, db, client, identity, authors: noStepAuthors(), caller: null };
+          return { book, asides };
         };
 
         const handle = (id: string, purpose: "existing" | "new" = "existing"): Book => {

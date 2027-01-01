@@ -4,9 +4,9 @@ import { FailureBody, Served } from "./served.ts";
 
 const HOST = "127.0.0.1:4620";
 
-const undo = Effect.fnUntraced(function* undo(headers: Readonly<Record<string, string>>) {
+const redo = Effect.fnUntraced(function* redo(headers: Readonly<Record<string, string>>) {
   const { send } = yield* Served;
-  return yield* send("POST", "/api/books/~/undo", { headers });
+  return yield* send("POST", "/api/books/~/redo", { headers });
 });
 
 const open = Effect.fnUntraced(function* open(
@@ -40,7 +40,7 @@ describe("a request another website makes", () => {
       "null",
     ])("cannot run an operation that takes no body, from %s", (origin) =>
       Effect.gen(function* refusesOrigin() {
-        const response = yield* undo({ host: HOST, origin });
+        const response = yield* redo({ host: HOST, origin });
         expect(response.status).toBe(403);
         const failure = yield* Schema.decodeUnknownEffect(FailureBody)(yield* response.json);
         expect(failure._tag).toBe("InvalidRequest");
@@ -89,7 +89,7 @@ describe("a request one of reeve's own clients makes", () => {
       ["a program that sends no Origin", {}],
     ] as const)("runs for %s", ([, headers]) =>
       Effect.gen(function* answersClient() {
-        const response = yield* undo(headers);
+        const response = yield* redo(headers);
         expect(response.status).toBe(200);
       }),
     );

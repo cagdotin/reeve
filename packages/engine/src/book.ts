@@ -6,12 +6,15 @@ import { Schema } from "effect";
 import type { Db } from "./db/open.ts";
 import * as t from "./db/schema.ts";
 import { nowMillis } from "./clock.ts";
+import type { StepAuthors } from "./step-authors.ts";
 
 export interface Book {
   readonly id: string;
   readonly file: string;
   readonly db: Db;
   readonly client: DatabaseSync;
+  readonly authors: StepAuthors;
+  readonly caller: string | null;
 }
 
 // @effect-diagnostics-next-line cryptoRandomUUID:off -- Ids and temp names are drawn synchronously inside a node:sqlite transaction, outside any Effect.

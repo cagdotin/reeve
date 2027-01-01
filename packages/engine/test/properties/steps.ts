@@ -975,6 +975,20 @@ export const STEP_KINDS = {
   redo: kind("redo", { weight: 3, draw: fc.constant({}), input: () => ({}) }),
 } satisfies { readonly [Op in OperationName]?: { readonly op: Op } };
 
+export const CATEGORIZE = kind("categorize_transactions", {
+  weight: 2,
+  draw: fc.array(
+    fc.record({ transaction: ref, category: fc.option(ref, { nil: null, freq: 4 }) }),
+    { minLength: 1, maxLength: 3 },
+  ),
+  input: (pairs, { pools }) => ({
+    transactions: pairs.map(({ transaction, category }) => ({
+      id: pick(pools.transactions, transaction),
+      category: category === null ? null : categoryOrNowAndThenASystemAccount(pools, category),
+    })),
+  }),
+});
+
 export const refreshTransactionsAfter: ReadonlySet<string> = new Set([
   "reconcile_account",
   "close_account",

@@ -164,7 +164,7 @@ export const Launcher = Html.component({
         Match.discriminatorsExhaustive("kind")({
           go: ({ to }) => done.run(goTo(to)),
           book: ({ book }) => done.run(SwitchBook.make({ book })),
-          undo: () => done.run(Undo.make({ params }).pipe(Command.asNoop)),
+          undo: () => done.run(Undo.make({ params, payload: {} }).pipe(Command.asNoop)),
           redo: () => done.run(Redo.make({ params }).pipe(Command.asNoop)),
           theme: () =>
             done.send(

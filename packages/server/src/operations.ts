@@ -1,13 +1,16 @@
 import { isDomainError } from "@reeve/contract";
 import type { DomainError } from "@reeve/contract";
 import type { ServedApi } from "@reeve/contract/api";
-import { Books, runOperation } from "@reeve/engine";
+import { callerIn } from "@reeve/contract/caller";
+import { Books, Caller, runOperation } from "@reeve/engine";
 import { Effect } from "effect";
 import type { Layer } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import type { HttpApiGroup } from "effect/http-api";
+import type { HttpServerRequest } from "effect/http";
 
 interface Request {
+  readonly request: Pick<HttpServerRequest.HttpServerRequest, "headers">;
   readonly params?: Record<string, string>;
   readonly query?: object;
   readonly payload?: object;
@@ -26,8 +29,9 @@ const build = (api: ServedApi) =>
     let group = handlers;
     for (const endpoint of Object.values(api.groups.operations.endpoints)) {
       const name = endpoint.identifier;
-      group = group.handle(name, ({ params, query, payload }) =>
+      group = group.handle(name, ({ request, params, query, payload }) =>
         runOperation(name, { ...query, ...payload, ...params }).pipe(
+          Effect.provideServiceEffect(Caller, callerIn(request.headers)),
           Effect.provideService(Books, books),
           Effect.catchIf(isDomainError, Effect.fail, Effect.die),
         ),

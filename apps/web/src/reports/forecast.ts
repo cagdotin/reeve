@@ -3,8 +3,9 @@ import { addMonths, currentMonth, firstDay, lastDay, monthOf, today } from "@ree
 import { format, parseISO } from "date-fns";
 import { Predicate } from "effect";
 import { seriesColor } from "@reeve/ui/charts/theme";
-import { frameOf } from "./frames.ts";
-import type { MonthSpan, TimeFrame } from "./frames.ts";
+import { frameOf } from "@reeve/contract/report-inputs";
+import type { TimeFrame } from "@reeve/contract/report-inputs";
+import type { MonthSpan } from "./frames.ts";
 import { longMonth } from "./labels.ts";
 import type { BalanceForecastMeta, ForecastLine } from "./settings.ts";
 

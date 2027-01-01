@@ -104,6 +104,8 @@ const rowsOn = (book: Book, pageId: string) =>
     .orderBy(asc(t.widgets.y), asc(t.widgets.x), asc(t.widgets.id))
     .all();
 
+export const widgetOf = (book: Book, id: string): Widget => toWidget(book, widgetRow(book, id));
+
 const widgetsOf = (book: Book, pageId: string) =>
   rowsOn(book, pageId)
     .filter((row) => !frozenContent(row.type, row.meta))

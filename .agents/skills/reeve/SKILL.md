@@ -45,7 +45,7 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `set_default_book`, `reeve books use <id>`: Make a book the one the CLI and MCP use when no book is named.
 - `check_book`, `reeve books check <id>`: Check a book for damage: SQLite's integrity check, references to missing rows, and transactions that do not balance.
 - `delete_book`, `reeve books delete <id>`: Delete a book and its file.
-- `undo`, `reeve undo`: Undo the latest change to the book; false when there is nothing to undo.
+- `undo`, `reeve undo`: Undo the latest change to the book, whoever made it; false when there is nothing to undo.
 - `redo`, `reeve redo`: Redo the change undo reversed last; false when there is nothing to redo.
 - `set_note`, no command: Set the note of an account, a category, a category group or a budget month (id `budget-YYYY-MM`); null or empty removes it.
 - `list_accounts`, `reeve accounts list`: List the asset and liability accounts (checking, savings, credit cards, loans) in their order, with balances.
@@ -80,6 +80,7 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `create_journal_entry`, no command: Add a transaction as double-entry postings on any accounts, categories included.
 - `update_transaction`, `reeve transactions update <id>`: Change a transaction.
 - `update_transactions`, no command: Change several transactions at once, as a register's bulk edit: each field given is set on every one, the register fields as account sees them.
+- `categorize_transactions`, no command: Give transactions their categories, a different one for each if need be, in one undo step: all of them or, when one is refused, none.
 - `delete_transactions`, `reeve transactions delete`: Delete transactions; a reconciled one changes a balance already agreed, so ask the person, then pass confirmReconciled.
 - `duplicate_transactions`, no command: Copy transactions, uncleared, on the same days.
 - `merge_transactions`, no command: Merge two transactions that are one, as an imported copy of one entered by hand; they must share an account and amount, and it is refused when it would lose a reconciled posting.
@@ -189,6 +190,7 @@ where it has one, a `reeve` command with the same inputs as flags (`reeve <comma
 - `delete_tags`, `reeve tags delete`: Delete tags.
 - `balance_forecast_report`, `reeve reports balance-forecast`: Actual's balance forecast widget: the running balance of the chosen accounts (or the running total of the transactions the conditions match) from recorded transactions plus the schedules' coming ones, by day or month, for one line or a comparison of up to four, with the schedules that drive it.
 - `monte_carlo_report`, `reeve reports monte-carlo`: Actual's Monte Carlo retirement simulation: thousands of seeded runs of pots drawn down from currentAge to targetAge under random or historical returns, with spending phases, contributions, income streams, withdrawal rules, fees and tax.
+- `run_saved_report`, `reeve reports run`: Run a saved report or a dashboard's report widget as it is set up, and read the figures its page shows: give report or widget, not both.
 - `list_targets`, `reeve targets list`: Every category that has budget targets (goal templates or end-of-month leftover rules), each with its structured targets, leftover rules and plain sentences.
 - `get_category_targets`, `reeve targets show`: A category's budget targets as structured data: what its #template, #goal and #cleanup note lines say, with a plain sentence for each, the lines themselves and any line that does not parse.
 - `set_category_targets`, `reeve targets set`: Replace a category's budget targets, validated as the target editor does.
@@ -216,6 +218,7 @@ reeve import run ~/Downloads/bank.ofx --account <id>                            
 reeve reports net-worth --start 2026-01 --end 2026-10                                                                                                   # This year by month
 reeve reports custom --group-by Payee --date-range 'Last 3 months'                                                                                      # Spending per payee
 reeve reports formula '=BALANCE_OF("Checking")'                                                                                                         #
+reeve reports run --widget <id>                                                                                                                         # What a widget on Home shows
 reeve targets set --category <id> --content '{"targets":[{"type":"by","priority":0,"amount":90000,"month":"2027-02","repeat":null,"spendFrom":null}]}'  # Save 900.00 by February 2027
 reeve templates apply --month 2026-11                                                                                                                   # November
 ```

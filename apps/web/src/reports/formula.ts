@@ -1,6 +1,6 @@
 import { Predicate } from "effect";
 import type { FormulaMeta } from "./settings.ts";
-import { liveFrame } from "./frames.ts";
+import { liveFrame } from "@reeve/contract/report-inputs";
 
 export const FORMULA_FUNCTIONS = [
   'QUERY("name")',

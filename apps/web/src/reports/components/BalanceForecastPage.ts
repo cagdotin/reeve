@@ -38,8 +38,8 @@ import {
 } from "../forecast.ts";
 import type { ForecastWords } from "../forecast.ts";
 import { earlier, later, monthChoices, withEnd, withStart } from "../frames.ts";
-import type { TimeFrame } from "../frames.ts";
-import { balanceForecastInput } from "../inputs.ts";
+import type { TimeFrame } from "@reeve/contract/report-inputs";
+import { balanceForecastInput } from "@reeve/contract/report-inputs";
 import { reportPage } from "../report-page.ts";
 import { forecastPane, ForecastRequestSchema } from "../request.ts";
 import { BalanceForecastSettings } from "../settings.ts";

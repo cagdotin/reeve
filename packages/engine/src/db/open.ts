@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { migrations } from "./migrations.gen.ts";
 import { nowMillis } from "../clock.ts";
+import { defined } from "../defined.ts";
 import { rowReader } from "./rows.ts";
 import type { Slices } from "../slices.ts";
 
@@ -45,7 +46,7 @@ const UNDONE_TABLES = [
   "receipt_photos",
 ];
 
-const UNDO_DEPTH = 100;
+export const UNDO_DEPTH = 100;
 
 const Named = rowReader(Schema.Struct({ name: Schema.String }));
 
@@ -53,7 +54,9 @@ const Trigger = rowReader(Schema.Struct({ name: Schema.String, sql: Schema.Strin
 
 const LatestUndo = rowReader(Schema.Struct({ id: Schema.NullOr(Schema.Finite) }));
 
-const UndoStatement = rowReader(Schema.Struct({ statement: Schema.String }));
+const StepTaken = rowReader(Schema.Struct({ step: Schema.NullOr(Schema.Finite) }));
+
+const UndoStatement = rowReader(Schema.Struct({ seq: Schema.Finite, statement: Schema.String }));
 
 export const atomically = <A>(client: DatabaseSync, write: () => A): A => {
   client.exec("BEGIN IMMEDIATE");
@@ -319,35 +322,61 @@ const endUndoStep = (client: DatabaseSync, stack?: UndoStack) => {
     .run(UNDO_DEPTH);
 };
 
+type OnStep = (step: number) => void;
+
+const stepTaken = (client: DatabaseSync): number | null =>
+  StepTaken.one(
+    client.prepare(
+      "SELECT max(seq) AS step FROM undo_log WHERE group_id = (SELECT group_id FROM undo_state WHERE id = 1)",
+    ),
+  ).step;
+
 export const inTransaction = <A>(
   client: DatabaseSync,
   write: () => A,
-  options: { readonly record?: boolean; readonly stack?: UndoStack } = {},
+  options: {
+    readonly record?: boolean;
+    readonly stack?: UndoStack;
+    readonly onStep?: OnStep;
+  } = {},
 ): A => {
   if (options.record === false) {
     return atomically(client, write);
   }
-  return atomically(client, () => {
+  const { result, step } = atomically(client, () => {
     startUndoStep(client, options.stack);
-    const result = write();
+    const written = write();
     endUndoStep(client, options.stack);
-    return result;
+    return { result: written, step: stepTaken(client) };
   });
+  if (step !== null) {
+    options.onStep?.(step);
+  }
+  return result;
 };
 
 export const inSlicedTransaction = function* inSlicedTransaction<A>(
   client: DatabaseSync,
   write: () => Slices<A>,
+  onStep: OnStep,
 ): Slices<A> {
   client.exec("BEGIN IMMEDIATE");
   startUndoStep(client);
   const result = yield* write();
   endUndoStep(client);
+  const step = stepTaken(client);
   client.exec("COMMIT");
+  if (step !== null) {
+    onStep(step);
+  }
   return result;
 };
 
-export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): boolean =>
+export const reverseLatest = (
+  client: DatabaseSync,
+  from: UndoStack,
+  { refuse, ...options }: { readonly refuse?: OnStep | undefined; readonly onStep?: OnStep } = {},
+): boolean =>
   inTransaction(
     client,
     () => {
@@ -362,6 +391,7 @@ export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): bool
         client.prepare("SELECT seq, statement FROM undo_log WHERE group_id = ? ORDER BY seq DESC"),
         latest.id,
       );
+      refuse?.(defined(statements[0]).seq);
       client.prepare("DELETE FROM undo_log WHERE group_id = ?").run(latest.id);
       client.exec("PRAGMA defer_foreign_keys = ON");
       for (const { statement } of statements) {
@@ -369,5 +399,5 @@ export const reverseLatest = (client: DatabaseSync, from: "undo" | "redo"): bool
       }
       return true;
     },
-    { stack: from === "undo" ? "redo" : "undo" },
+    { ...options, stack: from === "undo" ? "redo" : "undo" },
   );

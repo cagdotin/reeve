@@ -13,7 +13,7 @@ import {
   withOp,
   withValue,
 } from "./conditions.ts";
-import { summaryInput } from "./inputs.ts";
+import { summaryInput } from "@reeve/contract/report-inputs";
 import { savedEntries } from "./library.ts";
 import { layerRange, layersOf } from "./sankey.ts";
 import { newReportName } from "./saving.ts";

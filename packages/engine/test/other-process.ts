@@ -106,6 +106,17 @@ const addPayeesToEveryBook = () =>
     }).pipe(Effect.provide(Books.layer({ home: file }).pipe(Layer.provideMerge(Logger.layer([]))))),
   );
 
+const inTheBook = (...operations: readonly (readonly [string, object])[]) =>
+  Effect.runSync(
+    Effect.forEach(operations, ([name, input]) => runOperation(name, input), {
+      discard: true,
+    }).pipe(Effect.as(0), Effect.provide(Books.layer({ home: file }))),
+  );
+
+const ADD_PAYEE = ["create_payee", { name: "Elsewhere" }] as const;
+
+const UNDO = ["undo", {}] as const;
+
 const countWhileLocked = () => {
   waitForTheOthers(file, TOGETHER);
   for (let n = 0; n < COUNTED; n += 1) {
@@ -136,6 +147,9 @@ const roles = new Map([
   ["open-new", openNewBooks],
   ["undo", undoAll],
   ["add-payees", addPayeesToEveryBook],
+  ["add-payee", () => inTheBook(ADD_PAYEE)],
+  ["undo-and-add-payee", () => inTheBook(UNDO, ADD_PAYEE)],
+  ["undo-and-redo", () => inTheBook(UNDO, ["redo", {}])],
   ["count", countWhileLocked],
 ]);
 

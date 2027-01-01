@@ -10,11 +10,17 @@ import { QueryBody } from "#shell/components/Page";
 import { ReportProps, definitionOf, explorationOf, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
 import { exploring } from "../explore.ts";
-import { frameOf, liveFrame } from "../frames.ts";
-import { nodesThatFit, sankeyInput } from "../inputs.ts";
+import { frameOf, liveFrame, sankeyInput } from "@reeve/contract/report-inputs";
 import { rangeLabel } from "../labels.ts";
 import { reportPage } from "../report-page.ts";
-import { fromChoices, layerRange, LIMIT_CHOICES, limitShown, toChoices } from "../sankey.ts";
+import {
+  fromChoices,
+  layerRange,
+  LIMIT_CHOICES,
+  limitShown,
+  nodesThatFit,
+  toChoices,
+} from "../sankey.ts";
 import type { LayerRange } from "../sankey.ts";
 import { SankeySettings } from "../settings.ts";
 import type { SankeyMeta } from "../settings.ts";

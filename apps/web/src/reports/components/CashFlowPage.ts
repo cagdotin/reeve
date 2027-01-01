@@ -15,8 +15,7 @@ import {
 } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
 import { exploring } from "../explore.ts";
-import { frameOf, liveFrame } from "../frames.ts";
-import { cashFlowInput } from "../inputs.ts";
+import { cashFlowInput, frameOf, liveFrame } from "@reeve/contract/report-inputs";
 import { intervalLabel, rangeLabel } from "../labels.ts";
 import { reportPage } from "../report-page.ts";
 import { CashFlowSettings } from "../settings.ts";

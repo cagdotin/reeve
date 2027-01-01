@@ -116,6 +116,7 @@ fresh scratch book. [Ledger rules](rules/ledger.md) say what they changed.
 | `compute-budget.test.ts` | 300     | Envelope: every cent has a place; assigning, moving, spending, income, rollover, an overspent rollover and a hold each move what they should and nothing else; a group is the sum of its categories. Tracking: saved is income plus spending; without rollover a month stands alone; with it a balance is all that was given and spent; a hold means nothing.                                             |
 | `tracking.test.ts`       | 15      | In a tracking book, through operations, saved in a month plus Uncategorized is what the budget accounts gained.                                                                                                                                                                                                                                                                                           |
 | `apply-rules.test.ts`    | 20      | Twice is once for rules that set fixed values on fields no condition reads, splitting rules included. When reeve learned a rule that reads the payee one of them sets, the third run is the second. A rule never makes it refuse, whatever it does to the money.                                                                                                                                          |
+| `categorize.test.ts`     | 75      | `categorize_transactions` between entries, edits, reconciling, deleted categories, undo and redo keeps rules 1 to 13, and makes or changes no learned rule either.                                                                                                                                                                                                                                        |
 
 `allocate` promises its total only where every exact share fits a safe integer: lines that nearly cancel, such as
 -19,999,999.82 and 19,999,999.83, can make a share no number holds to the cent.
@@ -239,12 +240,14 @@ reachable bug is missed. Add a new known bug as a patch and an entry in `bugs.ts
 
 ## Write operations
 
-The generator covers 50 of the catalog's 106 write operations. The report of `pnpm test:properties`
+The generator covers 50 of the catalog's 107 write operations. The report of `pnpm test:properties`
 derives both lists from the catalog and the keys of `STEP_KINDS`, with how often each operation ran and
 why it was refused. A run of 500 or more fails if a covered operation never succeeds.
 
-Not covered (56):
+Not covered (57):
 
+- `categorize_transactions`, which has a sequence of its own in `categorize.test.ts`: one more step in the
+  generator changes what every seed draws, and K3 was then caught only after 135 runs.
 - Receipts, products, aliases and item categories (29).
 - Templates and targets (6).
 - Dashboards, widgets and custom reports (12).

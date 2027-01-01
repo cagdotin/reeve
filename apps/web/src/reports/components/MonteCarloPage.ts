@@ -12,7 +12,7 @@ import { openAccountChoices } from "../assumptions.ts";
 import { explorationOf, ReportProps, shellProps } from "../exploration.ts";
 import type { ReportSpec } from "../exploration.ts";
 import { explore, exploring } from "../explore.ts";
-import { monteCarloInput } from "../inputs.ts";
+import { monteCarloInput } from "@reeve/contract/report-inputs";
 import { editPlan, PlanEdit, withBalances } from "../monte-carlo/plan.ts";
 import { reportPage } from "../report-page.ts";
 import { MonteCarloSettings } from "../settings.ts";
