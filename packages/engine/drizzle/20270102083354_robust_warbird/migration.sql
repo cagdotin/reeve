@@ -1,0 +1,1 @@
+ALTER TABLE `receipts` ADD `paid_outside` text;

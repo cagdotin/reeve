@@ -7,7 +7,7 @@ import { sum } from "./number.ts";
 import { areaPath, linePath } from "./path.ts";
 import { ringSlices, sliceAt, sliceMiddle, slicePath } from "./ring.ts";
 import { niceTicks } from "./scale.ts";
-import { sparkPoints, trendHeights } from "./spark.ts";
+import { trendHeights } from "./spark.ts";
 import { stackedBySign, stackedInOrder } from "./stack.ts";
 import { shorten, textWidth, wrapped } from "./text.ts";
 
@@ -197,9 +197,6 @@ describe("text", () => {
 
 describe("small lines", () => {
   it.prop("stay in their box", [Amounts], ([values]) => {
-    for (const { x, y } of sparkPoints(values, 56, 18)) {
-      assert.isTrue(x >= 0 && x <= 56 && y >= 0 && y <= 18);
-    }
     for (const y of trendHeights(values.map(Math.abs), 1200).heights) {
       assert.isTrue(y >= 10 - 1e-9 && y <= 90 + 1e-9);
     }

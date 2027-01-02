@@ -11,6 +11,7 @@ export interface LedgerTransaction {
   readonly payeeId: string | null;
   readonly payee: string | null;
   readonly importedPayee: string | null;
+  readonly notes: string | null;
   readonly side: {
     readonly postingId: string;
     readonly accountId: string;
@@ -39,6 +40,7 @@ interface HeaderRow {
   readonly payee_id: string | null;
   readonly payee: string | null;
   readonly imported_payee: string | null;
+  readonly notes: string | null;
 }
 
 const counterKey = (posting: PostingRow): string | null => {
@@ -63,7 +65,7 @@ export const ledgerTransactions = (
     return new Map();
   }
   const headers = book.db.all<HeaderRow>(
-    sql`SELECT t.id, t.date, t.payee_id, p.name AS payee, t.imported_payee
+    sql`SELECT t.id, t.date, t.payee_id, p.name AS payee, t.imported_payee, t.notes
        FROM transactions t LEFT JOIN payees p ON p.id = t.payee_id
        WHERE t.id IN (${inList(unique)})`,
   );
@@ -97,6 +99,7 @@ export const ledgerTransactions = (
           payeeId: header.payee_id,
           payee: header.payee,
           importedPayee: header.imported_payee,
+          notes: header.notes,
           side:
             own === null
               ? null

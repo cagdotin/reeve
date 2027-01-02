@@ -42,7 +42,7 @@ export const Kinds = Html.component({
             .children(
               "Nothing is a kind of it. Oat drink can be a kind of Milk: the prices and spending here take it in.",
             )
-        : h.ul.class("grid gap-px").children(
+        : h.ul.class("-mx-1.5 grid gap-px").children(
             kinds.map(({ archived, id, name, purchases, spent }) =>
               h.li
                 .key(id)

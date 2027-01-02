@@ -21,7 +21,7 @@ const payment = {
   transactionAmount: -1500,
 };
 
-const props = { receipt: "r1", payment, several: false, automatic: false, ready: true };
+const props = { receipt: "r1", payment, automatic: false, lineCount: 2, uncategorized: 0 };
 
 const preview = {
   transactionId: "t1",
@@ -46,11 +46,7 @@ describe("SplitPreview", () => {
       scene
         .shared(OpenBook, book)
         .loaded("preview", preview)
-        .expect(Locator.text("12.00"))
-        .toExist()
-        .expect(Locator.text("3.00"))
-        .toExist()
-        .expect(Locator.text("3.00 is on no receipt and stays on its current category."))
+        .expect(Locator.text("Food 12.00 · Household 3.00"))
         .toExist()
         .click(apply)
         .expectExact(
@@ -75,8 +71,20 @@ describe("SplitPreview", () => {
         .loaded("preview", { ...preview, applied: true })
         .expect(apply)
         .toBeAbsent()
-        .expect(Locator.text("The transaction carries this split."))
+        .expect(Locator.text("Applied to the transaction"))
         .toExist();
+    }),
+  );
+
+  it.effect("says what is missing before it can be applied", () =>
+    Effect.gen(function* waits() {
+      const scene = yield* HtmlScene.make(SplitPreview, { ...props, uncategorized: 1 });
+      scene
+        .shared(OpenBook, book)
+        .expect(Locator.text("Categorize 1 more line to split the transaction."))
+        .toExist()
+        .expect(apply)
+        .toBeDisabled();
     }),
   );
 });

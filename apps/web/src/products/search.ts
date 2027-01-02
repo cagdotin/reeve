@@ -1,9 +1,9 @@
-import { chosen, withFacet } from "#components/facet-values";
+import { chosen, sameFilters, withFacet } from "#components/facet-values";
 import type { FacetValue } from "#components/facet-values";
 import { monthsIn, rangeOf } from "#components/insights";
 import { AppRoute } from "#routes";
-import { DEFAULT_MONTHS } from "./products.ts";
-import type { ProductView } from "./products.ts";
+import { DEFAULT_MONTHS, listsLines } from "./products.ts";
+import type { ProductCheck, ProductView } from "./products.ts";
 
 export type ProductsSearch = ReturnType<typeof AppRoute.Products>["search"];
 
@@ -33,3 +33,17 @@ export const productsAt = ({ filters, months, view }: ProductsFilter) =>
       status: chosen(filters, "status"),
     },
   });
+
+export const isActiveCheck = ({ filters, view }: ProductCheck, shown: ProductsFilter) =>
+  listsLines(view)
+    ? listsLines(shown.view)
+    : !listsLines(shown.view) && sameFilters(shown.filters, filters);
+
+export const checkHref = (check: ProductCheck, shown: ProductsFilter) =>
+  AppRoute.print(
+    productsAt(
+      isActiveCheck(check, shown)
+        ? { ...shown, view: null, filters: {} }
+        : { ...shown, view: check.view, filters: check.filters },
+    ),
+  );

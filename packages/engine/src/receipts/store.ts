@@ -1,4 +1,4 @@
-import { nameSimilarity, normalizeText, SIMILAR_PAYEE } from "@reeve/contract/receipts";
+import { normalizeText, SIMILAR_PAYEE, storeSimilarity } from "@reeve/contract/receipts";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import { changeRow } from "../db/change.ts";
@@ -112,7 +112,7 @@ export const takePayeeOf = (
   if (
     own === payeeId ||
     !isStillAsPrinted ||
-    nameSimilarity(printedStore, payee) < SIMILAR_PAYEE ||
+    storeSimilarity(printedStore, payee) < SIMILAR_PAYEE ||
     areKeptApart(db, own, payeeId) ||
     isPaidAt(db, id, own)
   ) {

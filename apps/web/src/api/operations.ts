@@ -166,6 +166,7 @@ export const TryCreateSchedule = attempt("create_schedule");
 export const TryCreateTransaction = attempt("create_transaction");
 export const TryMergePayees = attempt("merge_payees");
 export const TryUpdatePayee = attempt("update_payee");
+export const TryUpdateReceipt = attempt("update_receipt");
 export const TryUpdateProduct = attempt("update_product");
 export const TryUpdateRule = attempt("update_rule");
 export const TryUpdateSchedule = attempt("update_schedule");

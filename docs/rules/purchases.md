@@ -39,6 +39,43 @@ Enforced by: `apps/web/src/receipts/search.test.ts`, `apps/web/src/products/sear
 `apps/web/src/receipts/components/NewReceipt.story.test.ts`, `apps/web/src/receipts/photos.test.ts`,
 `packages/e2e/test/receipts.e2e.ts`
 
+## A receipt reads as a document beside its photo
+
+- On the left: total and day, notes, the checks in one row, what paid it, the lines. On the right, staying in view while
+  the lines scroll: the photo, and under it the sums with the adjustments. A long receipt never pushes a check, a sum or
+  a note out of sight. When narrow, the right side goes between what paid it and the lines.
+- The photo gives up height so the sums under it fit the window.
+- Lines are text. Only the category is picked in place, and "Categorize all as…" gives every line without one the
+  same. Clicking a line opens the rest in the pane, as "Edit" does for the store, day, time, total and notes.
+- What is wrong is a strip at the top with what fixes it ([pane and alert rules](panes-and-alerts.md)). The
+  checks only say what passed and what is open. An empty receipt has neither checks nor sums.
+- The list and the page draw no chart. The list says one status per receipt: the next thing to do, or Finished.
+- A transaction's pane has a Receipt section: its photo, first lines and state, a link to the page, and "Attach…".
+
+Enforced by: `apps/web/src/receipts/progress.test.ts`, `apps/web/src/receipts/overview.test.ts`,
+`apps/web/src/receipts/components/ReceiptsPage.story.test.ts`, `packages/e2e/test/receipts.e2e.ts`
+
+## Products are a list, and one product reads like a receipt
+
+- The list has no chart and no totals: open problems as strips, then rows, the latest bought first, over all time.
+  Another way to look at products is a filter or a column of this list, not a card above it.
+- A price change compares only with the same store: another store's price is not the same price moving. The list
+  compares with the purchase before, and `product_activity` can also take the average.
+- On one product's page, on the left: the latest price, where it was cheapest lately, the price over time, the purchases. On
+  the right: stores, details, names on receipts. When narrow, the right side goes before the purchases.
+- A store has one color on the page, in the chart, the stores and the purchases, whatever the range shows.
+- A product bought on one day has a sentence instead of a chart. Details name only what is filled in.
+
+Enforced by: `apps/web/src/products/products.test.ts`, `apps/web/src/products/prices.test.ts`,
+`packages/engine/test/product-activity.test.ts`, `packages/e2e/test/products.e2e.ts`
+
+## A receipt can be paid outside the book
+
+`paidOutside` (`cash` or `elsewhere`) says no transaction here will pay it. Such a receipt is finished once it adds up
+and its lines have categories. Nothing matches it, and it wants no transaction. Linking a payment clears it.
+
+Enforced by: `packages/engine/test/receipts-matching.test.ts`, `packages/engine/test/receipts-settle.test.ts`
+
 ## One operation changes a whole receipt or product
 
 - `create_receipt` and `update_receipt` take the whole receipt: header, lines, adjustments. An update
@@ -86,9 +123,16 @@ on. It runs inside the write that caused it: one undo step, and the answer shows
   edited, imported, fetched, posted by a schedule, kept by a merge or changed by `apply_rules`; the
   transactions of a payee that was renamed or merged into another. Editing a receipt's lines, and
   deleting anything, links nothing. A receipt's own store moving in a payee merge is no arrival.
-- Sure means the same amount, within 3 days, the same or a similar payee, one such transaction, no other
-  waiting receipt that wants it, and a receipt that is no possible duplicate.
-- A pair unlinked by hand is refused (`receipt_refusals`). Nothing automatic links it again,
+- Every import and bank sync also tries every waiting receipt again, old ones included.
+- Sure means all of these (`scoreMatch`):
+  - exactly the same amount;
+  - booked from 1 day before to 3 days after the receipt, or 5 after when the bank's text holds the purchase's day;
+  - a similar payee or printed name, a payee that paid this store before, or a time in the bank's text within 15 minutes
+    of the receipt's;
+  - no other such transaction, unless this one's time is closer by 5 minutes or more;
+  - no other waiting receipt that wants it, and a receipt that is no possible duplicate.
+- A day in the bank's text that is not the receipt's rules the pair out as sure. The suggestion stays.
+- A pair unlinked by hand, or a suggestion answered with "Not this one", is refused (`receipt_refusals`). Nothing automatic links it again,
   `auto_match_receipts` included. It is still suggested, never as sure. A new total, date or store does
   not clear it, and payee and transaction merges carry it. Only a person linking the pair clears it, or
   undoing the unlink. When merged transactions bring both a link and a refusal, the link wins.
@@ -129,8 +173,7 @@ before the column have their payee's name there.
 - It is part of the linking write, so one undo reverses it. Unlinking, or changing how much a payment
   pays, does not move the store.
 
-Enforced by: `packages/engine/test/receipts-store.test.ts`,
-`apps/web/src/receipts/components/ReceiptHeader.scene.test.ts`
+Enforced by: `packages/engine/test/receipts-store.test.ts`, `apps/web/src/receipts/receipt-draft.test.ts`
 
 ## What is remembered of a product
 
@@ -234,7 +277,7 @@ Enforced by: `packages/engine/test/receipts-ledger-changes.test.ts`,
 A book from before Purchases returned has receipts, lines, products, aliases, item categories and photos
 named like `1-img-9789.jpg`, and often no payments. Opening it migrates it and links or applies nothing, also
 when `autoApplyReceipts` was left on in it. What it knows still works: its aliases name products on new
-receipts, its photos show under their old names, and its receipts are linked when something arrives or a
+receipts, its photos show under their old names, and its receipts are linked at the next import or sync, or when a
 person asks.
 
 Enforced by: `packages/engine/test/receipts-older-book.test.ts`,

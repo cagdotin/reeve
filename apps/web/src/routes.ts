@@ -1,5 +1,4 @@
 import { AccountScope, RECEIPT_CHECKS } from "@reeve/contract/catalog";
-import { RECEIPT_STAGES } from "@reeve/contract/receipts";
 import { Schema } from "effect";
 import { Route } from "effect/ui";
 import {
@@ -16,8 +15,6 @@ export const SETTINGS_IDS = ["general", "books", "banks", "appearance", "agents"
 export type SettingsId = (typeof SETTINGS_IDS)[number];
 
 export const PRODUCT_TABS = ["unassigned", "named", "changes"] as const;
-
-export const RECEIPT_STAGE_FILTERS = [...RECEIPT_STAGES, "unfinished"] as const;
 
 const Opening = Schema.optional(Schema.Literal("yes"));
 
@@ -79,11 +76,8 @@ export const AppRoute = Route.union(
         range: RangeParam,
         from: DayParam,
         to: DayParam,
-        month: MonthParam,
         store: IdsParam,
         status: IdsParam,
-        category: TextParam,
-        stage: Schema.optional(Schema.Literals(RECEIPT_STAGE_FILTERS)),
         check: Schema.optional(Schema.Literals(RECEIPT_CHECKS)),
         new: Opening,
       },

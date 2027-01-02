@@ -10,7 +10,7 @@ import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { book, pane } from "#testing/fixtures";
 import { Notify } from "#toasts/services/Notify";
-import { OPENING, toggleStage } from "../list.ts";
+import { OPENING, toggleStore } from "../list.ts";
 import { receiptPane, ReceiptRequestSchema } from "../request.ts";
 import { receiptsAt } from "../search.ts";
 import type { ReceiptsSearch } from "../search.ts";
@@ -31,18 +31,17 @@ const openedAt = (search: ReceiptsSearch) =>
 const opened = openedAt({});
 
 describe("ReceiptsPage", () => {
-  it.effect("says how many receipts auto-match linked and why others stayed", () =>
+  it.effect("says how many payments were linked and what is left to choose", () =>
     Effect.gen(function* matches() {
       const story = yield* opened;
       story
-        .send(ReceiptsPageMessage.ClickedAutoMatch())
+        .send(ReceiptsPageMessage.ClickedFindPayments())
         .expectExact(AutoMatch.make(writeTo(book, {})))
         .resolve(AutoMatch, { linked: [], ambiguous: [], unmatched: [] })
         .expectExact(
           Notify.make({
             type: "info",
-            title: "Linked 0 receipts",
-            description: "0 ambiguous, 0 without a sure match",
+            title: "No new payment to link",
           }),
         )
         .resolve(Notify, Component.noop);
@@ -63,11 +62,11 @@ describe("ReceiptsPage", () => {
   it.effect("keeps its filters in the address, and the search as it was", () =>
     Effect.gen(function* narrows() {
       const story = yield* opened;
-      const narrowed = receiptsAt(toggleStage(OPENING, "match"));
+      const narrowed = receiptsAt(toggleStore(OPENING, "p1"));
       story
         .send(ReceiptsPageMessage.UpdatedQuery({ query: "milk" }))
         .keepPending("receipts")
-        .send(ReceiptsPageMessage.ClickedStage({ stage: "match" }))
+        .send(ReceiptsPageMessage.ClickedStore({ store: "p1" }))
         .expectExact(replaceWith(narrowed))
         .resolve(Router.Replace, "navigated")
         .send(ReceiptsPageMessage.ChangedAddress());
@@ -89,11 +88,11 @@ describe("ReceiptsPage", () => {
 
   it.effect("opens a new receipt from its address, once", () =>
     Effect.gen(function* opens() {
-      const story = yield* openedAt({ new: "yes", stage: "match" });
+      const story = yield* openedAt({ new: "yes", check: "off" });
       story
         .subscription("asked:", ReceiptsPageMessage.AskedNew())
         .sent(Pane, receiptPane.open(ReceiptRequestSchema.Creating()))
-        .expectExact(replaceWith(AppRoute.Receipts({ search: { stage: "match" } })))
+        .expectExact(replaceWith(AppRoute.Receipts({ search: { check: "off" } })))
         .resolve(Router.Replace, "navigated");
     }),
   );

@@ -1,61 +1,37 @@
-import type { CategoryGroup } from "@reeve/contract";
-import type { Receipt, ReceiptStatus } from "@reeve/contract/catalog";
-import { receiptStage } from "@reeve/contract/receipts";
-import type { ReceiptStage } from "@reeve/contract/receipts";
+import type { Receipt } from "@reeve/contract/catalog";
 import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Component, UiSchema } from "effect/ui";
-import { Html, HtmlCommand } from "effect/ui/html";
-import { Button, ButtonLink } from "@reeve/ui/button";
-import { cn } from "@reeve/ui/cn";
+import { Html } from "effect/ui/html";
+import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
-import { Circle, CircleCheck, CircleDot, Ellipsis, Trash2 } from "@reeve/ui/icons";
+import { Ellipsis, Pencil, Trash2 } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
-import { surfaceClass } from "@reeve/ui/surface";
 import { ofBook } from "#api/book-data";
 import { GetReceipt, ListCategories, ListItemCategories } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
-import { day, money } from "#books/format";
+import { day } from "#books/format";
+import { plural } from "#components/plural";
 import { goToRoute } from "#navigation";
+import { Pane } from "#pane/components/Pane";
 import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
-import { PageAlert } from "#shell/components/PageAlert";
 import { receiptTarget } from "../deletion.ts";
-import { liveStatus, nextStep, STEPS } from "../progress.ts";
+import { receiptPane, ReceiptRequestSchema } from "../request.ts";
 import { AttachPhotos } from "../services/AttachPhotos.ts";
-import { CategoriesStep } from "./CategoriesStep.ts";
+import { Checks } from "./Checks.ts";
 import { DeleteReceiptDialog } from "./DeleteReceipt.ts";
+import { LineEditor } from "./LineEditor.ts";
 import { Lines } from "./Lines.ts";
 import { Payments } from "./Payments.ts";
 import { Photos } from "./Photos.ts";
-import { ReceiptHeader } from "./ReceiptHeader.ts";
-import { Reckoning } from "./Reckoning.ts";
-import { SplitPreview } from "./SplitPreview.ts";
-
-const StepSchema = Schema.Literals(["lines", "balance", "match", "categorize", "apply"]);
-
-type Step = typeof StepSchema.Type;
-
-const LINES_CARD = Html.ref("LinesCard", "div");
-
-const STEP_ITEMS = {
-  balance: Html.ref("BalanceStep", "li"),
-  match: Html.ref("MatchStep", "li"),
-  categorize: Html.ref("CategorizeStep", "li"),
-  apply: Html.ref("ApplyStep", "li"),
-};
-
-const IN_VIEW = { behavior: "smooth", block: "center" } as const;
-
-const scrolledTo = (step: Step) =>
-  step === "lines"
-    ? HtmlCommand.scrollIntoView(LINES_CARD, () => Component.noop, IN_VIEW)
-    : HtmlCommand.scrollIntoView(STEP_ITEMS[step], () => Component.noop, IN_VIEW);
+import { ReceiptAlerts } from "./ReceiptAlerts.ts";
+import { ReceiptEditor } from "./ReceiptEditor.ts";
+import { hasSums, roomForSums, Sums } from "./Sums.ts";
 
 const ReceiptPageMessage = UiSchema.TaggedEnum({
-  Retotaled: { line: Schema.String, total: Schema.NullOr(Schema.Finite) },
-  ClickedStep: { step: StepSchema },
+  ClickedEdit: {},
   ClickedDelete: {},
   ClosedDelete: {},
   DeletedReceipt: {},
@@ -64,12 +40,9 @@ const ReceiptPageMessage = UiSchema.TaggedEnum({
 const ReceiptPageDefinition = Html.component({
   name: "ReceiptPage",
   props: Schema.Struct({ route: AppRoute.subset(["Receipt"]) }),
-  model: Schema.Struct({
-    live: Schema.Record(Schema.String, Schema.Finite),
-    deleting: Schema.Boolean,
-  }),
+  model: Schema.Struct({ deleting: Schema.Boolean }),
   message: ReceiptPageMessage,
-  reads: { book: OpenBook },
+  reads: { book: OpenBook, pane: Pane },
   queries: {
     receipt: {
       query: GetReceipt,
@@ -82,321 +55,151 @@ const ReceiptPageDefinition = Html.component({
   },
 });
 
-interface StepAction {
-  readonly step: Step;
-  readonly label: string;
-}
-
-const ADD_LINES: StepAction = { step: "lines", label: "Add the lines" };
-
-const ACTIONS: Record<ReceiptStage, StepAction | null> = {
-  balance: { step: "balance", label: "See what's off" },
-  match: { step: "match", label: "Find the payment" },
-  categorize: { step: "categorize", label: "See the lines" },
-  apply: { step: "apply", label: "Review the split" },
-  finished: null,
-};
-
-const actionOf = (stage: ReceiptStage, empty: boolean, unpriced: boolean) => {
-  if (unpriced) {
-    return null;
-  }
-  return empty && stage !== "match" ? ADD_LINES : ACTIONS[stage];
-};
-
-interface Standing {
-  readonly receipt: Receipt;
-  readonly status: ReceiptStatus;
-}
-
-const Headline = ReceiptPageDefinition.fragment((h, { receipt, status }: Standing) => {
+const Facts = ReceiptPageDefinition.fragment((h, receipt: Receipt) => {
   const { book } = h.reads;
-  const next = nextStep(status, receipt.total, (amount) => money(book, amount));
-  const action = actionOf(next.stage, status.lineCount === 0, receipt.total === 0);
-  const step = STEPS.findIndex(({ stage }) => stage === next.stage) + 1;
-  return h.div.class("flex flex-wrap items-start justify-between gap-x-6 gap-y-2").children(
-    h.div
-      .class("grid min-w-0 gap-0.5")
-      .children(
-        next.stage === "finished"
-          ? null
-          : h.span
-              .class("text-xs text-muted-foreground")
-              .children(`Next: step ${step} of ${STEPS.length}`),
-        h.h2
-          .class(
-            cn(
-              "flex items-center gap-1.5 text-xl leading-7 font-medium tabular-nums",
-              next.stage === "balance" && status.lineCount > 0 && "text-warning-foreground",
-            ),
-          )
-          .children(
-            next.stage === "finished" ? Icon(h, CircleCheck, "size-5 shrink-0 text-success") : null,
-            next.label,
-          ),
-        h.p.class("text-sm text-muted-foreground").children(next.detail),
-      ),
-    h.div
-      .class(
-        "flex items-start gap-4 @max-md:w-full @max-md:flex-row-reverse @max-md:justify-between",
-      )
-      .children(
-        action === null
-          ? null
-          : Button(h, { variant: "outline" })
-              .on("click", ReceiptPageMessage.ClickedStep({ step: action.step }))
-              .children(action.label),
-        h.div.class("grid gap-0.5 @md:justify-items-end").children(
-          Money(h, book, {
-            amount: receipt.total,
-            tone: "none",
-            class: "text-xl leading-7 font-medium",
-          }),
-          h.span
-            .class("truncate text-xs text-muted-foreground")
-            .children(`${receipt.payee ?? "No store"} · ${day(book, receipt.date)}`),
-        ),
-      ),
-  );
-});
-
-const stepMark = (done: boolean, current: boolean) => {
-  if (done) {
-    return CircleCheck;
-  }
-  return current ? CircleDot : Circle;
-};
-
-const Steps = ReceiptPageDefinition.fragment((h, status: ReceiptStatus) => {
-  const stage = receiptStage(status);
-  return h.ol
-    .class("grid grid-cols-2 gap-1 @2xl:grid-cols-4")
-    .attr("aria-label", "Steps")
+  const { lines, payee, printedStore, time } = receipt;
+  const facts = [
+    time === null ? day(book, receipt.date) : `${day(book, receipt.date)}, ${time}`,
+    ...(lines.length === 0 ? [] : [plural(lines.length, "line")]),
+    ...(payee === null || printedStore === null || printedStore === payee
+      ? []
+      : [`Printed as ${printedStore}`]),
+  ];
+  return h.section
+    .class("flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b px-3 py-3")
+    .attr("aria-label", "Summary")
     .children(
-      STEPS.map((step) => {
-        const done = status[step.flag];
-        const current = stage === step.stage;
-        return h.li.key(step.stage).children(
-          Button(h, {
-            variant: "outline",
-            class: cn(
-              "w-full justify-start gap-1.5 font-normal",
-              !done && !current && "text-muted-foreground",
-              current && "border-ring",
-            ),
-          })
-            .on("click", ReceiptPageMessage.ClickedStep({ step: step.stage }))
-            .children(
-              Icon(
-                h,
-                stepMark(done, current),
-                cn(
-                  "size-3.5 shrink-0 opacity-100",
-                  done ? "text-success" : "text-muted-foreground",
-                ),
-              ),
-              h.span.class("truncate").children(done ? step.done : step.open),
-            ),
-        );
+      Money(h, book, {
+        amount: receipt.total,
+        tone: "none",
+        class: "text-xl leading-7 font-medium",
       }),
+      h.span.class("text-sm text-muted-foreground").children(facts.join(" · ")),
     );
 });
 
-const Summary = ReceiptPageDefinition.fragment((h, { receipt, status }: Standing) =>
-  h.section
-    .class(surfaceClass("card", "grid gap-3 p-3"))
-    .attr("aria-label", "Summary")
-    .children(
-      Headline(h, { receipt, status }),
-      Steps(h, status),
-      ReceiptHeader(h, { props: { receipt } }),
-      receipt.photos.length === 0 ? Photos(h, { props: { receipt } }) : null,
-    ),
-);
-
-const DuplicateAlerts = ReceiptPageDefinition.fragment((h, { duplicates }: Receipt) =>
-  h.div.class("contents").children(
-    duplicates.map((other) =>
-      PageAlert(h, {
-        key: `duplicate-${other}`,
-        variant: "warning",
-        title: "Another receipt has the same day and total.",
-        description:
-          "Delete one if they are the same purchase, or link each to its own transaction.",
-        action: ButtonLink(h, AppRoute.Receipt.href({ params: { receipt: other } }), {
-          variant: "ghost",
-        }).children("Open the other"),
-      }),
-    ),
-  ),
-);
-
-const FINISHING = [
-  { step: "balance", flag: "balanced", title: "Does it add up" },
-  { step: "match", flag: "matched", title: "Tied to its payment" },
-  { step: "categorize", flag: "categorized", title: "Every line categorized" },
-  { step: "apply", flag: "applied", title: "Applied to the transaction" },
-] as const;
-
-const ApplyStep = ReceiptPageDefinition.fragment((h, receipt: Receipt) => {
-  const { lines, payments, total } = receipt;
-  const ready =
-    lines.length > 0 &&
-    lines.every(({ effectiveBudgetCategoryId }) => effectiveBudgetCategoryId !== null);
-  return h.div.class("grid gap-2").children(
-    payments.length === 0
-      ? h.p
-          .class("text-xs text-muted-foreground")
-          .children(
-            total === 0
-              ? "No transaction to split."
-              : "Link the transaction that paid it, then apply the receipt to split it by budget category.",
-          )
-      : null,
-    payments.map((payment) =>
-      SplitPreview(h, {
-        key: payment.transactionId,
-        props: {
-          receipt: receipt.id,
-          payment,
-          several: payments.length > 1,
-          automatic: receipt.autoApplied,
-          ready,
+const Actions = ReceiptPageDefinition.fragment((h) => {
+  const disabled = !isLoaded(h.queries.receipt);
+  return h.div.class("contents").children(
+    Button(h, { variant: "ghost", disabled })
+      .attrs({ "aria-label": "Edit receipt", title: "Edit receipt" })
+      .on("click", ReceiptPageMessage.ClickedEdit())
+      .children(Icon(h, Pencil), h.span.class("max-md:hidden").children("Edit")),
+    Menu(h, {
+      key: "receipt-actions",
+      align: "end",
+      disabled,
+      groups: [
+        {
+          id: "delete",
+          items: [{ value: "delete", label: "Delete receipt…", icon: Trash2, danger: true }],
         },
-      }),
-    ),
+      ],
+      onPick: () => ReceiptPageMessage.ClickedDelete(),
+      trigger: (trigger) =>
+        trigger({
+          element: Button(h, { size: "icon", variant: "ghost" })
+            .attr("aria-label", "Receipt actions")
+            .children(Icon(h, Ellipsis)),
+        }),
+    }),
   );
 });
 
-const Finishing = ReceiptPageDefinition.fragment(
-  (h, { receipt, status }: Standing, groups: readonly CategoryGroup[]) => {
-    const stage = receiptStage(status);
-    const contents = {
-      balance: () => Reckoning(h, { props: { receipt, status } }),
-      match: () => Payments(h, { props: { receipt } }),
-      categorize: () => CategoriesStep(h, { props: { receipt, groups } }),
-      apply: () => ApplyStep(h, receipt),
-    };
+const PaneContent = ReceiptPageDefinition.fragment((h, receipt: Receipt) => {
+  const { book, pane } = h.reads;
+  const request = receiptPane.shown(pane);
+  const groups = AsyncResult.getOrElse(h.queries.groups, () => []);
+  const itemCategories = AsyncResult.getOrElse(h.queries.itemCategories, () => []);
+  return request === null
+    ? null
+    : ReceiptRequestSchema.match(request, {
+        Creating: () => null,
+        Editing: () =>
+          ReceiptEditor(h, { key: `receipt:${pane.opened}`, props: { book, receipt } }),
+        EditingLine: ({ line }) =>
+          LineEditor(h, {
+            key: `line:${pane.opened}`,
+            props: {
+              book,
+              line: receipt.lines.find(({ id }) => id === line.id) ?? line,
+              payeeId: receipt.payeeId,
+              order: receipt.lines.map(({ id }) => id),
+              groups,
+              itemCategories,
+            },
+          }),
+      });
+});
 
-    return h.ol
-      .class(surfaceClass("card", "p-3"))
-      .attr("aria-label", "Finishing this receipt")
-      .children(
-        FINISHING.map(({ flag, step, title }, index) => {
-          const last = step === "apply";
-          return h.li
-            .key(step)
-            .ref(STEP_ITEMS[step])
-            .class("grid scroll-mt-3 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3")
+const Notes = ReceiptPageDefinition.fragment((h, notes: string) =>
+  h.section
+    .class("border-b px-3 py-2 text-sm whitespace-pre-wrap text-muted-foreground")
+    .attr("aria-label", "Notes")
+    .children(notes),
+);
+
+const Document = ReceiptPageDefinition.fragment((h, receipt: Receipt) => {
+  const { book } = h.reads;
+  const { notes } = receipt;
+  const groups = AsyncResult.getOrElse(h.queries.groups, () => []);
+  return h.div
+    .class("flex flex-1 flex-col @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]")
+    .children(
+      ReceiptAlerts(h, { props: { receipt, groups } }),
+      h.div
+        .class("contents @4xl:block @4xl:min-w-0")
+        .children(
+          h.div
+            .class("order-1")
             .children(
-              h.div
-                .class("flex flex-col items-center")
-                .children(
-                  status[flag]
-                    ? h.span
-                        .attrs({ role: "img", "aria-label": "Done" })
-                        .children(Icon(h, CircleCheck, "size-5 shrink-0 text-success"))
-                    : h.span
-                        .class(
-                          "flex size-5 shrink-0 items-center justify-center rounded-full border text-2xs tabular-nums",
-                          stage === step ? "border-ring font-medium" : "text-muted-foreground",
-                        )
-                        .children(String(index + 1)),
-                  last
-                    ? null
-                    : h.span.class("mt-1 w-px flex-1 bg-border").attr("aria-hidden", "true"),
-                ),
-              h.section
-                .class(cn("grid min-w-0 gap-2", !last && "pb-5"))
-                .attr("aria-label", title)
-                .children(
-                  h.h3.class("flex h-5 items-center text-sm font-medium").children(title),
-                  contents[step](),
-                ),
-            );
-        }),
-      );
-  },
-);
-
-const ReceiptMenu = ReceiptPageDefinition.fragment((h) =>
-  Menu(h, {
-    key: "receipt-actions",
-    align: "end",
-    disabled: !isLoaded(h.queries.receipt),
-    groups: [
-      {
-        id: "delete",
-        items: [{ value: "delete", label: "Delete receipt…", icon: Trash2, danger: true }],
-      },
-    ],
-    onPick: () => ReceiptPageMessage.ClickedDelete(),
-    trigger: (trigger) =>
-      trigger({
-        element: Button(h, { size: "icon", variant: "ghost" })
-          .attr("aria-label", "Receipt actions")
-          .children(Icon(h, Ellipsis)),
-      }),
-  }),
-);
+              Facts(h, receipt),
+              notes === null ? null : Notes(h, notes),
+              Checks(h, receipt),
+              Payments(h, { props: { receipt } }),
+            ),
+          h.div.class("order-3 min-w-0").children(Lines(h, { props: { receipt, groups } })),
+        ),
+      h.div.class("order-2 min-w-0 border-b @4xl:border-s @4xl:border-b-0").children(
+        h.div
+          .class("@4xl:sticky @4xl:top-(--sticky-top)")
+          .style({ "--under-photo": roomForSums(receipt) })
+          .children(
+            Photos(h, { props: { receipt } }),
+            hasSums(receipt) ? Sums(h, book, receipt) : null,
+          ),
+      ),
+    );
+});
 
 export const ReceiptPageNoDeps = ReceiptPageDefinition.make({
-  init: () => ({ live: {}, deleting: false }),
+  init: () => ({ deleting: false }),
   update: {
-    Retotaled: ($, { line, total }) => {
-      const { [line]: _settled, ...live } = $.model.live;
-      return $.evolve({ live: () => (total === null ? live : { ...live, [line]: total }) });
-    },
-    ClickedStep: ($, { step }) => $.run(scrolledTo(step)),
+    ClickedEdit: ($) =>
+      Option.match(AsyncResult.value($.queries.receipt), {
+        onNone: () => $.model,
+        onSome: (receipt) =>
+          $.send(Pane, receiptPane.open(ReceiptRequestSchema.Editing({ receipt }))),
+      }),
     ClickedDelete: ($) => $.evolve({ deleting: true }),
     ClosedDelete: ($) => $.evolve({ deleting: false }),
     DeletedReceipt: ($) => $.run(goToRoute(AppRoute.Receipts())),
   },
-  view: (h, { deleting, live }) => {
+  view: (h, { deleting }) => {
     const { receipt: result } = h.queries;
     const loaded = AsyncResult.value(result);
-    const groups = AsyncResult.getOrElse(h.queries.groups, () => []);
-    const itemCategories = AsyncResult.getOrElse(h.queries.itemCategories, () => []);
     return Page(h, {
       title: Option.match(loaded, {
         onNone: () => "",
         onSome: ({ payee }) => payee ?? "No store",
       }),
-      actions: ReceiptMenu(h),
+      width: "window",
+      actions: Actions(h),
       children: [
-        QueryBody(h, result, (receipt) => {
-          const standing = { receipt, status: liveStatus(receipt, live) };
-          const photographed = receipt.photos.length > 0;
-          return h.div
-            .class(
-              photographed
-                ? "grid items-start gap-3 @5xl:grid-cols-[minmax(0,1fr)_20rem]"
-                : "grid gap-3",
-            )
-            .children(
-              DuplicateAlerts(h, receipt),
-              h.div.class("contents @5xl:grid @5xl:min-w-0 @5xl:gap-3").children(
-                h.div.class("order-1 min-w-0").children(Summary(h, standing)),
-                h.div
-                  .ref(LINES_CARD)
-                  .class("order-3 min-w-0")
-                  .children(
-                    Lines(h, {
-                      props: { receipt, groups, itemCategories },
-                      onEmit: {
-                        Retotaled: ({ line, total }) =>
-                          ReceiptPageMessage.Retotaled({ line, total }),
-                      },
-                    }),
-                  ),
-                h.div.class("order-4 min-w-0").children(Finishing(h, standing, groups)),
-              ),
-              photographed
-                ? h.div
-                    .class("order-2 min-w-0 @5xl:sticky @5xl:top-[calc(var(--sticky-top)+0.75rem)]")
-                    .children(Photos(h, { props: { receipt } }))
-                : null,
-            );
+        QueryBody(h, result, (receipt) => Document(h, receipt)),
+        Option.match(loaded, {
+          onNone: () => null,
+          onSome: (receipt) => PaneContent(h, receipt),
         }),
         deleting && Option.isSome(loaded)
           ? DeleteReceiptDialog(h, {

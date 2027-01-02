@@ -6,12 +6,13 @@ import type {
 } from "@reeve/contract/catalog";
 import { allocate, lineMismatch, RECEIPT_STAGES, receiptStage } from "@reeve/contract/receipts";
 import type { ReceiptStage } from "@reeve/contract/receipts";
-import { dayToInt, monthOf } from "@reeve/contract/rules";
+import { dayToInt, intToDay, monthOf } from "@reeve/contract/rules";
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import { currentDay, subDays } from "../rules/dates.ts";
 import { effectiveItemCategory, itemSubtree, loadContext } from "./context.ts";
 import type { Context } from "./context.ts";
+import { likelyPaid } from "./matching.ts";
 import * as r from "./schema.ts";
 import { listReceipts, summaries } from "./view.ts";
 import { defined } from "../defined.ts";
@@ -54,6 +55,7 @@ const mismatchedReceipts = (lines: readonly Line[]) =>
 
 interface CheckFacts {
   readonly mismatched: ReadonlySet<string>;
+  readonly paymentFound: ReadonlySet<string>;
   readonly oldBefore: string;
 }
 
@@ -63,11 +65,22 @@ const FAILS: Readonly<
   off: ({ status }) => !status.balanced && status.lineCount > 0,
   no_lines: ({ status }) => status.lineCount === 0,
   no_payment: ({ status }) => !status.matched,
+  payment_found: ({ id }, { paymentFound }) => paymentFound.has(id),
   uncategorized_lines: ({ status }) => status.uncategorizedLines > 0,
-  unapplied: ({ status }) => status.matched && !status.applied,
+  unapplied: ({ status }) => status.matched && status.categorized && !status.applied,
   possible_duplicate: ({ duplicates }) => duplicates.length > 0,
   line_mismatch: ({ id }, { mismatched }) => mismatched.has(id),
   old: ({ status, date }, { oldBefore }) => receiptStage(status) !== "finished" && date < oldBefore,
+};
+
+const unpaidIds = (receipts: readonly ReceiptSummary[]) =>
+  receipts.flatMap(({ id, status }) => (status.matched ? [] : [id]));
+
+const firstTransaction = (book: Book) => {
+  const { day } = book.db.get<{ day: number | null }>(
+    sql`SELECT min(date) AS day FROM transactions`,
+  ) ?? { day: null };
+  return day === null ? null : intToDay(day);
 };
 
 const compareBy: Record<ReceiptSort, (a: ReceiptSummary, b: ReceiptSummary) => number> = {
@@ -128,7 +141,9 @@ export const receiptPage = (book: Book, input: BookInput<"list_receipts">) => {
     const mismatched =
       check === "line_mismatch" ? mismatchedReceipts(allLines(book)) : new Set<string>();
     const oldBefore = subDays(currentDay(), OLD_DAYS);
-    list = list.filter((each) => FAILS[check](each, { mismatched, oldBefore }));
+    const paymentFound =
+      check === "payment_found" ? likelyPaid(book, unpaidIds(list)) : new Set<string>();
+    list = list.filter((each) => FAILS[check](each, { mismatched, oldBefore, paymentFound }));
   }
 
   if (itemCategoryId !== undefined) {
@@ -142,7 +157,12 @@ export const receiptPage = (book: Book, input: BookInput<"list_receipts">) => {
   }
   const compare = compareBy[sort];
   const sorted = list.toSorted((a, b) => (descending ? compare(b, a) : compare(a, b)));
-  return { receipts: sorted.slice(offset, offset + limit), total: sorted.length };
+  const page = sorted.slice(offset, offset + limit);
+  const found = likelyPaid(book, unpaidIds(page));
+  return {
+    receipts: page.map((each) => ({ ...each, paymentFound: found.has(each.id) })),
+    total: sorted.length,
+  };
 };
 
 const periodOf = (receipts: readonly ReceiptSummary[]) => {
@@ -327,8 +347,9 @@ export const receiptActivity = (
   });
   const mismatched = mismatchedReceipts(lines);
   const oldBefore = subDays(today, OLD_DAYS);
+  const paymentFound = likelyPaid(book, unpaidIds(all));
   const failing = (check: ReceiptCheck) =>
-    all.filter((each) => FAILS[check](each, { mismatched, oldBefore }));
+    all.filter((each) => FAILS[check](each, { mismatched, oldBefore, paymentFound }));
   const uncategorized = failing("uncategorized_lines");
   const named = new Map(
     all.flatMap((each) =>
@@ -339,6 +360,7 @@ export const receiptActivity = (
   return {
     total: all.length,
     earliest: all[0]?.date ?? null,
+    firstTransaction: firstTransaction(book),
     summary: {
       ...periodOf(inRangeReceipts),
       previous: since === undefined ? null : periodOf(previousReceipts),
@@ -373,6 +395,7 @@ export const receiptActivity = (
       offAmount: sumBy(failing("off"), (each) => Math.abs(each.status.difference)),
       noLines: failing("no_lines").length,
       noPayment: failing("no_payment").length,
+      paymentFound: paymentFound.size,
       uncategorizedLines: uncategorized.length,
       uncategorizedLineCount: sumBy(uncategorized, (each) => each.status.uncategorizedLines),
       unapplied: failing("unapplied").length,

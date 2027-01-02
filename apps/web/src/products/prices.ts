@@ -3,19 +3,17 @@ import { dimensionOf } from "@reeve/contract/receipts";
 import type { Unit } from "@reeve/contract/receipts";
 import { daysBetween } from "@reeve/contract/rules";
 import type { Sort } from "#components/insights";
-import { mentions, sortRows } from "#components/rows";
+import { sortRows } from "#components/rows";
 import { displayUnit, UNIT_LABELS } from "#receipts/measures";
 
 export const FRESH_DAYS = 180;
 
 const CHART_STORES = 7;
 
-const OTHER_STORES = "other";
-
 const NO_STORE = "none";
 
 export const signedPercent = (percent: number) =>
-  `${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(Math.abs(percent) < 10 ? 1 : 0)}%`;
+  `${percent > 0 ? "+" : "−"}${(Math.round(Math.abs(percent) * 10) / 10).toFixed(Math.abs(percent) < 10 ? 1 : 0)}%`;
 
 export const priceText = (
   price: number,
@@ -26,16 +24,18 @@ export const priceText = (
   return `${format(Math.round(price * shown.factor))} / ${shown.label}`;
 };
 
+type PricedPoint = PricePoint & { readonly pricePerBase: number };
+
 interface PriceMove {
-  readonly latest: PricePoint & { readonly pricePerBase: number };
-  readonly previous: number | null;
-  readonly average: number | null;
+  readonly latest: PricedPoint;
+  readonly before: PricedPoint | null;
 }
 
 const priced = (points: readonly PricePoint[]) =>
-  points.filter(
-    (point): point is PricePoint & { pricePerBase: number } => (point.pricePerBase ?? 0) > 0,
-  );
+  points.filter((point): point is PricedPoint => (point.pricePerBase ?? 0) > 0);
+
+export const pricedDays = (points: readonly PricePoint[]) =>
+  new Set(priced(points).map(({ date }) => date)).size;
 
 export const priceMove = (points: readonly PricePoint[]): PriceMove | null => {
   const all = priced(points);
@@ -43,15 +43,13 @@ export const priceMove = (points: readonly PricePoint[]): PriceMove | null => {
   if (latest === undefined) {
     return null;
   }
-  const earlier = all.slice(0, -1).filter((point) => point.productId === latest.productId);
-  return {
-    latest,
-    previous: earlier.at(-1)?.pricePerBase ?? null,
-    average:
-      earlier.length === 0
-        ? null
-        : earlier.reduce((sum, point) => sum + point.pricePerBase, 0) / earlier.length,
-  };
+  const before = all
+    .slice(0, -1)
+    .findLast(
+      ({ date, payeeId, productId }) =>
+        date < latest.date && payeeId === latest.payeeId && productId === latest.productId,
+    );
+  return { latest, before: before ?? null };
 };
 
 export const latestAt = (points: readonly PricePoint[], payeeId: string | null) =>
@@ -97,8 +95,19 @@ export const buyAdvice = <Store extends StoreLike>(
   };
 };
 
+export const storeKey = (payeeId: string | null) => payeeId ?? NO_STORE;
+
+export type StoreSlots = ReadonlyMap<string, number>;
+
+export const storeSlots = (points: readonly PricePoint[]): StoreSlots => {
+  const ranked = [...Map.groupBy(priced(points), ({ payeeId }) => storeKey(payeeId))].toSorted(
+    ([, a], [, b]) => b.length - a.length || (a[0]?.payee ?? "").localeCompare(b[0]?.payee ?? ""),
+  );
+  return new Map(ranked.map(([key], rank) => [key, Math.min(rank, CHART_STORES)]));
+};
+
 interface StoreSeries {
-  readonly key: string;
+  readonly slot: number;
   readonly name: string;
   readonly prices: readonly (number | null)[];
 }
@@ -108,31 +117,30 @@ interface PriceSeries {
   readonly stores: readonly StoreSeries[];
 }
 
-export const priceSeries = (points: readonly PricePoint[], unit: Unit): PriceSeries => {
+export const priceSeries = (
+  points: readonly PricePoint[],
+  unit: Unit,
+  slots: StoreSlots,
+): PriceSeries => {
   const { factor } = displayUnit(unit);
-  const all = priced(points);
-  const uses = Map.groupBy(all, (point) => point.payeeId ?? NO_STORE);
-  const ranked = [...uses]
-    .map(([key, bought]) => ({ key, name: bought[0]?.payee ?? "No store", count: bought.length }))
-    .toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  const drawn = ranked.slice(0, CHART_STORES).map(({ key, name }) => ({ key, name }));
-  const named = new Set(drawn.map(({ key }) => key));
-  const days = new Map<string, Map<string, number>>();
-  for (const { date, payeeId, pricePerBase } of all) {
-    const own = payeeId ?? NO_STORE;
-    const prices = days.get(date) ?? new Map<string, number>();
-    prices.set(named.has(own) ? own : OTHER_STORES, Math.round(pricePerBase * factor));
+  const names = new Map<number, string>();
+  const days = new Map<string, Map<number, number>>();
+  for (const { date, payee, payeeId, pricePerBase } of priced(points)) {
+    const slot = slots.get(storeKey(payeeId)) ?? CHART_STORES;
+    names.set(slot, slot === CHART_STORES ? "Other stores" : (payee ?? "No store"));
+    const prices = days.get(date) ?? new Map<number, number>();
+    prices.set(slot, Math.round(pricePerBase * factor));
     days.set(date, prices);
   }
-  const stores =
-    ranked.length > CHART_STORES ? [...drawn, { key: OTHER_STORES, name: "Other stores" }] : drawn;
   return {
     dates: [...days.keys()],
-    stores: stores.map(({ key, name }) => ({
-      key,
-      name,
-      prices: [...days.values()].map((prices) => prices.get(key) ?? null),
-    })),
+    stores: [...names]
+      .toSorted(([a], [b]) => a - b)
+      .map(([slot, name]) => ({
+        slot,
+        name,
+        prices: [...days.values()].map((prices) => prices.get(slot) ?? null),
+      })),
   };
 };
 
@@ -161,9 +169,6 @@ const PURCHASE_VALUES: Record<PurchaseSortKey, (point: PricePoint) => string | n
 
 export const sortPurchases = (points: readonly PricePoint[], sort: PurchaseSort) =>
   sortRows(points.toReversed(), sort, PURCHASE_VALUES, () => 0);
-
-export const matchesPurchase = ({ payee }: PricePoint, query: string) =>
-  mentions([payee ?? "No store"], query);
 
 export const quantityText = (quantity: number, unit: Unit) => {
   const shown = displayUnit(unit);

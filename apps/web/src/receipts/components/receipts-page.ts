@@ -1,11 +1,10 @@
 import { today } from "@reeve/contract/rules";
 import { ReceiptSummary } from "@reeve/contract/catalog";
-import { RECEIPT_STAGES } from "@reeve/contract/receipts";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { inBook, ofBook } from "#api/book-data";
-import { ListItemCategories, ListReceipts, ReceiptActivity } from "#api/operations";
+import { inBook } from "#api/book-data";
+import { ListReceipts, ReceiptActivity } from "#api/operations";
 import { OpenBook } from "#books/components/OpenBook";
 import { FacetValueSchema } from "#components/facet-values";
 import { Pane } from "#pane/components/Pane";
@@ -25,23 +24,12 @@ export const ReceiptsPageMessage = UiSchema.TaggedEnum({
   PickedRange: { value: Schema.String },
   ChangedDates: { from: Schema.String, to: Schema.String },
   ClickedSort: { key: ReceiptSortKeySchema },
-  ClickedStage: { stage: Schema.Literals(RECEIPT_STAGES) },
-  ClickedUnfinished: {},
   ClickedStore: { store: Schema.NullOr(Schema.String) },
-  ClickedCategory: { category: Schema.NullOr(Schema.String) },
-  ClickedMonth: { month: Schema.String },
-  ClearedFocus: {},
-  ClearedCategory: {},
-  ClearedMonth: {},
+  ClearedCheck: {},
   ClickedAllTime: {},
   ClickedMore: {},
-  ToggledMonths: { byMonth: Schema.Boolean },
-  ClickedAutoMatch: {},
-  SucceededAutoMatch: {
-    linked: Schema.Finite,
-    ambiguous: Schema.Finite,
-    unmatched: Schema.Finite,
-  },
+  ClickedFindPayments: {},
+  SucceededFindPayments: { linked: Schema.Finite, unsure: Schema.Finite },
 });
 
 export const ReceiptsPageDefinition = Html.component({
@@ -52,7 +40,6 @@ export const ReceiptsPageDefinition = Html.component({
     sort: ReceiptListSchema.fields.sort,
     limit: Schema.Finite,
     steering: Schema.Boolean,
-    byMonth: Schema.Boolean,
     deleting: Schema.NullOr(DeleteTargetSchema),
   }),
   message: ReceiptsPageMessage,
@@ -72,11 +59,6 @@ export const ReceiptsPageDefinition = Html.component({
       query: ListReceipts,
       args: ({ model, props, reads }) =>
         inBook(reads.book, listInput(listFrom(props.route.search, model), today())),
-    },
-    categories: {
-      query: ListItemCategories,
-      args: ({ props, reads }) =>
-        props.route.search.category === undefined ? undefined : ofBook({ reads }),
     },
   },
 });

@@ -83,5 +83,9 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
   {
     "name": "20270101131113_pale_tomas",
     "sql": "ALTER TABLE `receipts` ADD `printed_store` text;--> statement-breakpoint\nUPDATE `receipts` SET `printed_store` = (SELECT `name` FROM `payees` WHERE `id` = `receipts`.`payee_id`);--> statement-breakpoint\n-- Undoing a step from before this column brings back a store or its name without it, so that step fills it in.\nUPDATE `undo_log` SET `statement` = `statement` || '; UPDATE \"receipts\" SET \"printed_store\" = (SELECT \"name\" FROM \"payees\" WHERE \"id\" = \"receipts\".\"payee_id\") WHERE \"printed_store\" IS NOT (SELECT \"name\" FROM \"payees\" WHERE \"id\" = \"receipts\".\"payee_id\")'\nWHERE `statement` LIKE 'INSERT INTO \"receipts\" %' OR `statement` LIKE 'UPDATE \"receipts\" %' OR `statement` LIKE 'UPDATE \"payees\" %';\n"
+  },
+  {
+    "name": "20270102083354_robust_warbird",
+    "sql": "ALTER TABLE `receipts` ADD `paid_outside` text;"
   }
 ];

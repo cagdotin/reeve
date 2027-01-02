@@ -140,10 +140,10 @@ export const Aliases = AliasesDefinition.make({
         ? h.p
             .class("px-1.5 py-1 text-xs text-muted-foreground")
             .children(
-              "No aliases yet. Assigning the product to a line with “Remember for this store” adds one.",
+              "No names yet. Assigning the product to a line with “Remember for this store” adds one.",
             )
         : h.ul.class("grid gap-px").children(aliases.map((alias) => AliasRow(h, alias))),
-      h.div.class("flex justify-end").children(
+      h.div.class("flex").children(
         ControlledPopover(h, {
           key: "add-alias",
           align: "end",
@@ -153,7 +153,10 @@ export const Aliases = AliasesDefinition.make({
           onClose: AliasesMessage.ClosedForm(),
           trigger: (trigger) =>
             trigger({
-              element: Button(h, { variant: "ghost" }).children(Icon(h, Plus), "Add alias"),
+              element: Button(h, { variant: "ghost", class: "text-muted-foreground" }).children(
+                Icon(h, Plus),
+                "Add name",
+              ),
             }),
           children: () => [
             h.form

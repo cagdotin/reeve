@@ -7,18 +7,12 @@ import {
   rangeItems,
   rangeLabel,
   rangeStart,
-  signedChange,
   toggled,
 } from "./insights.ts";
 
 const offered = (months: number | null) => rangeItems([3, 6], months).map(({ value }) => value);
 
 describe("changes", () => {
-  it("signs a change, and has nothing for none", () => {
-    expect(signedChange(8)).toBe("+8");
-    expect(signedChange(-3, (value) => `${value}.00`)).toBe("\u22123.00");
-    expect(signedChange(0)).toBeNull();
-  });
   it("counts a month in range when any of it is", () => {
     expect(monthInRange("2026-10", "2026-10-02")).toBe(true);
     expect(monthInRange("2026-09", "2026-10-02")).toBe(false);

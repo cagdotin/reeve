@@ -14,8 +14,6 @@ const ALL_PURCHASES = 1_000_000;
 
 const SortKeySchema = Schema.Literals(PURCHASE_SORTS);
 
-const NamesSchema = Schema.Literals(["aliases", "kinds"]);
-
 const DialogSchema = Schema.NullOr(Schema.Literals(["merging", "deleting"]));
 
 const PickedStoreSchema = Schema.Struct({ payeeId: Schema.NullOr(Schema.String) });
@@ -27,9 +25,7 @@ export const ProductPageMessage = UiSchema.TaggedEnum({
   DeletedProduct: {},
   ToggledStore: { store: PickedStoreSchema },
   ClearedStore: {},
-  PickedNames: { names: NamesSchema },
   PickedRange: { months: Schema.NullOr(Schema.Finite) },
-  UpdatedQuery: { query: Schema.String },
   ClickedSort: { key: SortKeySchema },
   ClickedUnassign: { line: Schema.String },
 });
@@ -37,9 +33,7 @@ export const ProductPageMessage = UiSchema.TaggedEnum({
 const ProductPageModel = Schema.Struct({
   dialog: DialogSchema,
   store: Schema.NullOr(PickedStoreSchema),
-  names: Schema.NullOr(NamesSchema),
   months: Schema.NullOr(Schema.Finite),
-  query: Schema.String,
   sort: Schema.Struct({ key: SortKeySchema, descending: Schema.Boolean }),
 });
 

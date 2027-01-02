@@ -94,7 +94,9 @@ export { ReceiptUnit } from "./catalog/purchase-fields.ts";
 
 export {
   AdjustmentKind,
+  ListedReceipt,
   MatchCandidate,
+  PaidOutside,
   RECEIPT_CHECKS,
   RECEIPT_SORTS,
   Receipt,

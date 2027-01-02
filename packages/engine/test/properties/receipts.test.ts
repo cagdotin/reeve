@@ -222,6 +222,7 @@ describe("receipt arithmetic", () => {
             lines: lines.map((lineTotal) => ({ lineTotal })),
             adjustments: adjustments.map((amount) => ({ amount })),
             payments: [],
+            paidOutside: null,
             total,
           };
           const { expectedTotal, difference } = receiptTotals(input);

@@ -149,7 +149,7 @@ export const priceChanges = (book: Book, { from, to, compareTo }: ChangeRange) =
       if (latest === undefined || (from !== undefined && latest.date < from)) {
         return [];
       }
-      const earlier = points.slice(0, -1);
+      const earlier = points.slice(0, -1).filter((each) => each.payeeId === latest.payeeId);
       let before: number | undefined;
       if (compareTo === "average") {
         const windowStart =

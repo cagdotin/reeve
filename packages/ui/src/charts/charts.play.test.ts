@@ -10,7 +10,7 @@ import { seriesRows, TooltipCard } from "./parts.ts";
 import { SankeyChart } from "./sankey.ts";
 import type { Series } from "./series.ts";
 import { ChartReport, WatchChart } from "./state.ts";
-import { CalendarMonth, RankedBars } from "./strips.ts";
+import { CalendarMonth } from "./strips.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar"];
 
@@ -101,16 +101,6 @@ const StripBench = Html.component({
   view: (h, { what }) =>
     h.div(
       h.output.children(what),
-      RankedBars(h, [
-        {
-          key: "s1",
-          label: "Spar",
-          value: 9,
-          shown: "9.00",
-          active: what === "s1",
-          onPick: picked("s1"),
-        },
-      ]),
       CalendarMonth(h, {
         title: "July 2026",
         income: "1.00",
@@ -224,13 +214,9 @@ layer(TestHost.layer(), { buildPerTest: true })("the charts", (it) => {
     }),
   );
 
-  it.effect("ranked bars and calendar days are buttons that report the pick", () =>
+  it.effect("calendar days are buttons that report the pick", () =>
     Effect.gen(function* strips() {
       const play = yield* HtmlPlay.make(StripBench, {});
-      const bar = role("button", { name: "Spar, 9.00" });
-      yield* play.expect(bar).toHaveAttribute("aria-pressed", "false");
-      yield* play.click(bar);
-      yield* play.expect(bar).toHaveAttribute("aria-pressed", "true");
       yield* play.click(role("button", { name: "1" }));
       yield* play.expect(role("status")).toHaveText("2026-07-01");
       yield* play.expect(role("button", { name: "30" })).toBeAbsent();

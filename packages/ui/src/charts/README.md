@@ -5,24 +5,24 @@ file by name, such as `@reeve/ui/charts/cartesian`.
 
 ## Which piece for which report
 
-| Report or page                                       | Piece                                                                                    |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Net worth, trend                                     | `CartesianChart` with one `area`                                                         |
-| Net worth, stacked; Monte Carlo pot balances         | `CartesianChart` with `area` series that share a `stack`                                 |
-| Cash flow                                            | `CartesianChart`: two `bar` in one `stack`, one `line`                                   |
-| Budget analysis                                      | `CartesianChart`: `bar` or `line` series, and a balance `line`                           |
-| Age of money                                         | `CartesianChart`: an `area` with `fill: "fade"`, fixed `ticks`                           |
-| Custom report: bar, area, stacked bar, line          | `CartesianChart`                                                                         |
-| Custom report: donut                                 | `DonutChart`                                                                             |
-| Spending                                             | `CartesianChart`: two `line` series, one `dotted`                                        |
-| Balance forecast                                     | `CartesianChart` with `belowZero`, or dashed lines; `LineKey`                            |
-| Crossover                                            | `CartesianChart`: solid and dashed `line` series, a slot mark                            |
-| Monte Carlo fan                                      | `CartesianChart`: two `range` series and a `line`                                        |
-| Monte Carlo depletion histogram; one run's cash flow | `CartesianChart` with `bar` series                                                       |
-| Sankey                                               | `SankeyChart`                                                                            |
-| Calendar                                             | `CalendarMonth`                                                                          |
-| Schedules' charges                                   | `TrendLine`                                                                              |
-| Item spending, products, receipts                    | `RowsChart`, `Sparkline`, `RankedBars`, `BarTrack`, `MonthBars`, `FlowStrip`, `SplitBar` |
+| Report or page                                       | Piece                                                          |
+| ---------------------------------------------------- | -------------------------------------------------------------- |
+| Net worth, trend                                     | `CartesianChart` with one `area`                               |
+| Net worth, stacked; Monte Carlo pot balances         | `CartesianChart` with `area` series that share a `stack`       |
+| Cash flow                                            | `CartesianChart`: two `bar` in one `stack`, one `line`         |
+| Budget analysis                                      | `CartesianChart`: `bar` or `line` series, and a balance `line` |
+| Age of money                                         | `CartesianChart`: an `area` with `fill: "fade"`, fixed `ticks` |
+| Custom report: bar, area, stacked bar, line          | `CartesianChart`                                               |
+| Custom report: donut                                 | `DonutChart`                                                   |
+| Spending                                             | `CartesianChart`: two `line` series, one `dotted`              |
+| Balance forecast                                     | `CartesianChart` with `belowZero`, or dashed lines; `LineKey`  |
+| Crossover                                            | `CartesianChart`: solid and dashed `line` series, a slot mark  |
+| Monte Carlo fan                                      | `CartesianChart`: two `range` series and a `line`              |
+| Monte Carlo depletion histogram; one run's cash flow | `CartesianChart` with `bar` series                             |
+| Sankey                                               | `SankeyChart`                                                  |
+| Calendar                                             | `CalendarMonth`                                                |
+| Schedules' charges                                   | `TrendLine`                                                    |
+| Item spending, products, receipts                    | `RowsChart`, `BarTrack`, `CartesianChart` with `places`        |
 
 Tables, headline figures and Monte Carlo's list of runs are HTML, not charts. Build them in the page.
 
@@ -211,20 +211,7 @@ CalendarMonth(h, {
 
 ```ts
 TrendLine(h, { values: amounts, expected, color: CHROME.out, title });
-Sparkline(h, prices);
 LineKey(h, { color: seriesColor(1), dash: "8 4" });
-
-RankedBars(h, [
-  {
-    key: "s1",
-    label: "Spar",
-    value: 8420,
-    previous: 6100,
-    shown: "84.20",
-    active: false,
-    onPick: Message.PickedStore({ id: "s1" }),
-  },
-]);
 
 h.div.style({ height: `${rowsHeight(rows.length)}px` }).children(
   RowsChart(h, {
@@ -239,8 +226,8 @@ h.div.style({ height: `${rowsHeight(rows.length)}px` }).children(
 );
 ```
 
-`TrendLine` and `Sparkline` are in `sparkline`, `LineKey` in `parts`, `RowsChart` in `rows`, and
-`RankedBars`, `BarTrack`, `MonthBars`, `SplitBar` and `FlowStrip` in `strips`.
+`TrendLine` is in `sparkline`, `LineKey` in `parts`, `RowsChart` in `rows`, and
+`BarTrack` in `strips`.
 
 ## Tests
 

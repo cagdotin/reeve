@@ -1,5 +1,5 @@
 import { AdjustmentKind } from "@reeve/contract/catalog";
-import { UNITS } from "@reeve/contract/receipts";
+import { PAID_OUTSIDE, UNITS } from "@reeve/contract/receipts";
 import {
   index,
   integer,
@@ -82,6 +82,7 @@ export const receipts = sqliteTable(
     date: integer("date").notNull(),
     time: text("time"),
     total: integer("total").notNull(),
+    paidOutside: text("paid_outside", { enum: PAID_OUTSIDE }),
     notes: text("notes"),
     externalId: text("external_id"),
     legacyAutoApplied: flag("auto_applied"),

@@ -1,39 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { px } from "./geometry/number.ts";
-import { sparkPoints, trendHeights } from "./geometry/spark.ts";
+import { trendHeights } from "./geometry/spark.ts";
 import { CHROME } from "./theme.ts";
-
-const WIDTH = 56;
-
-const HEIGHT = 18;
-
-export const Sparkline = <M>(h: Html.H<M>, values: readonly number[]) => {
-  const points = sparkPoints(values, WIDTH, HEIGHT);
-  const last = points.at(-1);
-  return last === undefined
-    ? null
-    : h.svg
-        .class("shrink-0")
-        .attrs({
-          "aria-hidden": "true",
-          viewBox: `0 0 ${WIDTH} ${HEIGHT}`,
-          width: String(WIDTH),
-          height: String(HEIGHT),
-        })
-        .children(
-          points.length > 1
-            ? h.polyline.attrs({
-                points: points.map(({ x, y }) => `${px(x)},${px(y)}`).join(" "),
-                fill: "none",
-                stroke: CHROME.tick,
-                "stroke-width": "1.25",
-                "stroke-linejoin": "round",
-                "stroke-linecap": "round",
-              })
-            : null,
-          h.circle.attrs({ cx: px(last.x), cy: px(last.y), r: "1.75", fill: CHROME.tick }),
-        );
-};
 
 interface TrendLineOptions {
   readonly values: readonly number[];

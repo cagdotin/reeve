@@ -179,6 +179,7 @@ export const createReceipt = (book: Book, input: ReceiptInput): Added => {
       date: dayToInt(input.date),
       time: textOrNull(input.time),
       total: input.total,
+      paidOutside: input.paidOutside ?? null,
       notes: textOrNull(input.notes),
       externalId,
       createdAt: nowMillis(),
@@ -308,11 +309,23 @@ const changeAdjustments = (
   });
 };
 
+const isPaidHere = (db: Db, receiptId: string): boolean =>
+  db
+    .select({ id: r.receiptPayments.id })
+    .from(r.receiptPayments)
+    .where(eq(r.receiptPayments.receiptId, receiptId))
+    .get() !== undefined;
+
 const changeHeader = (book: Book, id: string, input: ReceiptChange) => {
   const { db } = book;
   const store = correctedStoreOf(db, input, receiptRow(book, id));
   if (input.total !== undefined) {
     checkTotal(input.total);
+  }
+  if ((input.paidOutside ?? null) !== null && isPaidHere(db, id)) {
+    invalid(
+      "A transaction pays this receipt: unlink it before saying it was paid outside the book",
+    );
   }
   const externalId = givenText(input.externalId);
   if (externalId !== undefined && externalId !== null) {
@@ -326,6 +339,7 @@ const changeHeader = (book: Book, id: string, input: ReceiptChange) => {
     date: input.date === undefined ? undefined : dayToInt(input.date),
     time: givenText(input.time),
     total: input.total,
+    paidOutside: input.paidOutside,
     notes: givenText(input.notes),
     externalId,
   });

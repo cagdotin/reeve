@@ -364,6 +364,7 @@ const receiptPeriod = { receipts: 0, spent: 0, refunds: 0, purchases: 0, average
 export const receiptOverview = (): ReceiptOverview => ({
   total: 0,
   earliest: null,
+  firstTransaction: null,
   summary: { ...receiptPeriod, previous: null },
   months: [],
   pipeline: { balance: 0, match: 0, categorize: 0, apply: 0, finished: 0 },
@@ -378,6 +379,7 @@ export const receiptOverview = (): ReceiptOverview => ({
     offAmount: 0,
     noLines: 0,
     noPayment: 0,
+    paymentFound: 0,
     uncategorizedLines: 0,
     uncategorizedLineCount: 0,
     unapplied: 0,

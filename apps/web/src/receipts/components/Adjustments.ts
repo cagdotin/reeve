@@ -10,21 +10,13 @@ import { Plus, Trash2 } from "@reeve/ui/icons";
 import { writeAt } from "#api/book-data";
 import { UpdateReceipt } from "#api/operations";
 import { AmountInput } from "#books/components/AmountInput";
+import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { CellInput } from "#components/CellInput";
-import { textOrNull } from "../measures.ts";
+import { ADJUSTMENT_LABELS, textOrNull } from "../measures.ts";
 import { KindSelect } from "./line-selects.ts";
 
-const KINDS: readonly { readonly value: AdjustmentKind; readonly label: string }[] = [
-  { value: "tax", label: "Tax" },
-  { value: "discount", label: "Discount" },
-  { value: "coupon", label: "Coupon" },
-  { value: "tip", label: "Tip" },
-  { value: "deposit", label: "Deposit" },
-  { value: "fee", label: "Fee" },
-  { value: "rounding", label: "Rounding" },
-  { value: "other", label: "Other" },
-];
+const KINDS = AdjustmentKind.literals.map((value) => ({ value, label: ADJUSTMENT_LABELS[value] }));
 
 const AdjustmentsMessage = UiSchema.TaggedEnum({
   ClickedAdd: {},
@@ -103,24 +95,22 @@ export const Adjustments = AdjustmentsDefinition.make({
     });
   },
   view: (h) => {
-    const { adjustments } = h.props.receipt;
+    const { adjustments, status } = h.props.receipt;
     return h.div.class("min-w-0").children(
-      h.div
-        .class("flex h-7 items-center gap-2 text-xs text-muted-foreground")
-        .children(
-          h.span.class("flex-1").children("Adjustments"),
-          Button(h, { variant: "ghost" })
-            .on("click", AdjustmentsMessage.ClickedAdd())
-            .children(Icon(h, Plus), "Add"),
-        ),
+      h.div.class("flex min-h-7 items-center gap-1 text-muted-foreground").children(
+        "Adjustments",
+        Button(h, { variant: "ghost" })
+          .attrs({
+            "aria-label": "Add an adjustment",
+            title: "Tax, a discount, a coupon, a tip, a deposit or a fee. A discount is negative.",
+          })
+          .on("click", AdjustmentsMessage.ClickedAdd())
+          .children(Icon(h, Plus), "Add"),
+        h.span
+          .class("ms-auto")
+          .children(Money(h, h.reads.book, { amount: status.adjustmentsTotal, tone: "none" })),
+      ),
       adjustments.map((adjustment) => Row(h, adjustment)),
-      adjustments.length === 0
-        ? h.p
-            .class("py-1 text-xs text-muted-foreground")
-            .children(
-              "Tax, discounts, coupons, tips, deposits and fees: signed, so a discount is negative.",
-            )
-        : null,
     );
   },
 });

@@ -159,7 +159,7 @@ const ProductActivitySchema = Schema.Struct({
     }),
   ).annotate({
     description:
-      "Its own latest price up to the end of the range against compareTo; null when it moved less than 1%, was not bought in the range, or has nothing before to compare with.",
+      "Its own latest price up to the end of the range against compareTo at the same store; null when it moved less than 1%, was not bought in the range, or was not bought at that store before.",
   }),
   unmeasured: Schema.Int.annotate({
     description: "Its own lines that cannot be measured in its unit, so have no price.",
@@ -658,7 +658,7 @@ export const products = {
       until: optional(Day, "Last day of the range; open-ended when left out"),
       compareTo: optional(
         Schema.Literals(["previous", "average"]),
-        "What a latest price is held against: its average in the same days before the range (default) or the purchase before it",
+        "What a latest price is held against, at the same store: its average in the same days before the range (default) or the purchase before it",
       ),
     }),
     success: ProductOverviewSchema,

@@ -1,12 +1,22 @@
 import type { ItemCategory, ProductOverview } from "@reeve/contract/catalog";
 import { AsyncResult } from "effect/reactivity";
 import { Command } from "effect/ui";
-import { Button, buttonClass } from "@reeve/ui/button";
+import { Button } from "@reeve/ui/button";
 import { Icon } from "@reeve/ui/icon";
-import { Archive, ArchiveRestore, ChartColumn, FolderTree, Merge, Plus } from "@reeve/ui/icons";
+import {
+  Archive,
+  ArchiveRestore,
+  ChartColumn,
+  Ellipsis,
+  FolderTree,
+  Merge,
+  Plus,
+} from "@reeve/ui/icons";
+import { Menu } from "@reeve/ui/menu";
 import { writeTo } from "#api/book-data";
 import { whenDone } from "#api/operation";
 import { UpdateProducts } from "#api/operations";
+import { AttentionAlerts } from "#components/attention";
 import { facetCount } from "#components/facet-values";
 import { Facets } from "#components/Facets";
 import { nextSort, toggled } from "#components/insights";
@@ -19,6 +29,7 @@ import { AppRoute } from "#routes";
 import { isLoaded, Page, QueryBody } from "#shell/components/Page";
 import {
   archiveTargets,
+  attentionItems,
   boughtEarlier,
   DESCENDING_FIRST,
   listsLines,
@@ -28,11 +39,10 @@ import {
 } from "../products.ts";
 import type { ProductTable } from "../products.ts";
 import { ProductEditSchema, productPane, ProductRequestSchema, refOf } from "../request.ts";
-import { filterFrom, productsAt } from "../search.ts";
+import { checkHref, filterFrom, isActiveCheck, productsAt } from "../search.ts";
 import type { ProductsFilter } from "../search.ts";
 import { ProductDialogs } from "./ProductDialogs.ts";
 import { ProductEditor } from "./ProductEditor.ts";
-import { ProductInsights } from "./product-insights.ts";
 import { ProductsPageDefinition, ProductsPageMessage } from "./products-page.ts";
 import type { ProductsModel } from "./products-page.ts";
 import { ProductRow, ProductsHeader } from "./products-table.ts";
@@ -41,25 +51,39 @@ import { UnassignedLines } from "./UnassignedLines.ts";
 const Actions = ProductsPageDefinition.fragment((h) => {
   const disabled = !isLoaded(h.queries.overview);
   return h.div.class("contents").children(
-    h.a
-      .class(buttonClass({ variant: "ghost" }))
-      .attrs({
-        href: AppRoute.ReportItems.href(),
-        "aria-label": "Item spending",
-        title: "Item spending",
-      })
-      .children(Icon(h, ChartColumn), h.span.class("max-md:hidden").children("Item spending")),
-    Button(h, { variant: "ghost", disabled })
-      .attrs({ "aria-label": "Item categories", title: "Item categories" })
-      .on(
-        "click",
-        ProductsPageMessage.Requested({ request: ProductRequestSchema.ManagingCategories() }),
-      )
-      .children(Icon(h, FolderTree), h.span.class("max-md:hidden").children("Item categories")),
     Button(h, { variant: "ghost", disabled })
       .attrs({ "aria-label": "New product", title: "New product" })
       .on("click", ProductsPageMessage.RequestedNew())
       .children(Icon(h, Plus), h.span.class("max-md:hidden").children("New product")),
+    Menu(h, {
+      key: "products-actions",
+      align: "end",
+      disabled,
+      groups: [
+        {
+          id: "products",
+          items: [
+            { value: "categories", label: "Item categories…", icon: FolderTree },
+            {
+              value: "spending",
+              label: "Item spending",
+              icon: ChartColumn,
+              href: AppRoute.ReportItems.href(),
+            },
+          ],
+        },
+      ],
+      onPick: (value) =>
+        value === "categories"
+          ? ProductsPageMessage.Requested({ request: ProductRequestSchema.ManagingCategories() })
+          : undefined,
+      trigger: (trigger) =>
+        trigger({
+          element: Button(h, { size: "icon", variant: "ghost" })
+            .attr("aria-label", "More for products")
+            .children(Icon(h, Ellipsis)),
+        }),
+    }),
   );
 });
 
@@ -223,7 +247,6 @@ const OPENED = {
   steering: false,
   chosen: [],
   unfolded: [],
-  compareTo: "average" as const,
   request: null,
 };
 
@@ -260,13 +283,9 @@ export const ProductsPage = ProductsPageDefinition.make({
         view === "changes"
           ? show($, { ...filter, view, filters: {} }, "")
           : show($, { ...filter, view }),
-      ClickedProduct: ({ name }) =>
-        show($, { ...filter, view: null }, $.model.query === name ? "" : name),
-      PickedFilters: ({ filters }) => show($, { ...filter, view: null, filters }),
       ChangedFilters: ({ filters }) => show($, { ...filter, filters }),
       UpdatedQuery: ({ query }) => $.evolve({ query }),
       PickedRange: ({ months }) => show($, { ...filter, months }),
-      PickedCompare: ({ compareTo }) => $.evolve({ compareTo }),
       ClickedSort: ({ key }) => {
         const sort = nextSort(sortOf($.model, filter.view), key, DESCENDING_FIRST);
         return $.evolve({ sort: () => sort });
@@ -294,6 +313,7 @@ export const ProductsPage = ProductsPageDefinition.make({
     const creating = productPane.shown(h.reads.pane)?._tag === "Creating";
     return Page(h, {
       title: "Products",
+      width: "window",
       actions: Actions(h),
       children: [
         QueryBody(h, h.queries.overview, (overview) => {
@@ -308,13 +328,16 @@ export const ProductsPage = ProductsPageDefinition.make({
           });
 
           return h.div.class("contents").children(
-            overview.products.length > 0 || overview.attention.unassigned > 0
-              ? ProductInsights(h, { model, overview, filter })
-              : null,
+            AttentionAlerts(h, {
+              items: attentionItems(overview.attention),
+              isActive: (check) => isActiveCheck(check, filter),
+              hrefOf: (check) => checkHref(check, filter),
+            }),
             listsLines(view)
               ? UnassignedLines(h, {
-                  props: { namedOnly: view === "named" },
+                  props: { namedOnly: view === "named", named: overview.attention.named },
                   onEmit: {
+                    PickedNamed: () => ProductsPageMessage.SelectedView({ view: "named" }),
                     ClearedNamed: () => ProductsPageMessage.SelectedView({ view: "unassigned" }),
                     Left: () => ProductsPageMessage.SelectedView({ view: null }),
                   },

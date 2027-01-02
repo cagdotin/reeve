@@ -1,4 +1,4 @@
-import { nameSimilarity, SIMILAR_PAYEE } from "@reeve/contract/receipts";
+import { SIMILAR_PAYEE, storeSimilarity } from "@reeve/contract/receipts";
 import { sql } from "drizzle-orm";
 import type { Book } from "../book.ts";
 import { inList } from "../ledger/sql.ts";
@@ -40,7 +40,7 @@ const mayBeOneStore = (pair: Pair): boolean =>
   pair.mayShareStore === 1 ||
   [pair.payee, pair.printed].some((name) =>
     [pair.otherPayee, pair.otherPrinted].some(
-      (other) => nameSimilarity(name ?? "", other ?? "") >= SIMILAR_PAYEE,
+      (other) => storeSimilarity(name ?? "", other ?? "") >= SIMILAR_PAYEE,
     ),
   );
 

@@ -38,7 +38,7 @@ export const FileDrop = <M, C extends View.Children<M>>(
         .root(
           h.div.class(
             cn(
-              "rounded-lg outline-offset-2 outline-ring data-drag-over:outline-2 data-drag-over:outline-dashed",
+              "outline-offset-2 outline-ring data-drag-over:rounded-lg data-drag-over:outline-2 data-drag-over:outline-dashed",
               className,
             ),
           ),

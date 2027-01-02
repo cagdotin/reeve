@@ -21,6 +21,7 @@ import { money } from "#books/format";
 import { Pane, PaneMessage } from "#pane/components/Pane";
 import { PaneFrame } from "#pane/components/PaneFrame";
 import { PaneActions, PaneField, PaneSection } from "#pane/form";
+import { TransactionReceipts } from "#receipts/components/TransactionReceipts";
 import { TransactionRules } from "#rules/components/TransactionRules";
 import { draftForPayee, RuleDraftSchema } from "#rules/draft";
 import type { RuleDraft } from "#rules/draft";
@@ -65,6 +66,7 @@ export const EntryEditorMessage = UiSchema.TaggedEnum({
   ClickedBack: {},
   RequestedRule: { rule: RuleDraftSchema },
   RequestedNewRule: {},
+  RequestedReceipt: {},
   SucceededSave: {},
   FailedSave: { message: Schema.String },
 });
@@ -91,6 +93,14 @@ const choicesFor = (props: EntrySources, draft: EntryDraft) =>
 
 const typedPayee = ({ payees, row }: EntrySources, { payee }: EntryDraft): string | null =>
   exactMatch(payeeChoices(payees), payee)?.value ?? row?.payeeId ?? null;
+
+const sourceOf = (row: RegisterRow) => ({
+  transactionId: row.transactionId,
+  date: row.date,
+  payeeId: row.payeeId,
+  payee: row.payee,
+  amount: row.amount,
+});
 
 const writingRule = (rule: RuleDraft, row: RegisterRow) =>
   transactionPane.open(
@@ -258,6 +268,16 @@ export const EntryEditor = EntryEditorDefinition.make({
           ? $.model
           : $.send(Pane, writingRule(payee === null ? {} : draftForPayee(payee, category), row));
       },
+      RequestedReceipt: () =>
+        row === null
+          ? $.model
+          : $.send(
+              Pane,
+              transactionPane.open(
+                TransactionRequestSchema.AddingReceipt({ source: sourceOf(row) }),
+                TransactionRequestSchema.Editing({ row }),
+              ),
+            ),
       SucceededSave: () => $.send(Pane, PaneMessage.SucceededSave()),
       FailedSave: (problem) => $.send(Pane, PaneMessage.FailedSave(problem)),
     });
@@ -369,6 +389,12 @@ export const EntryEditor = EntryEditorDefinition.make({
             .on("submit", EntryEditorMessage.SubmittedEntry())
             .onMount(SubmitKey().pipe(Mount.map(() => EntryEditorMessage.SubmittedEntry())))
             .children(fields),
+          row === null
+            ? null
+            : TransactionReceipts(h, {
+                props: { source: sourceOf(row), canAttach: figure === undefined },
+                onEmit: { RequestedNew: () => EntryEditorMessage.RequestedReceipt() },
+              }),
           row === null || figure !== undefined
             ? null
             : TransactionRules(h, {

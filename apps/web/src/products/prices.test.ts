@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   buyAdvice,
   latestAt,
+  pricedDays,
   priceMove,
   priceSeries,
   quantityText,
   signedPercent,
   sortPurchases,
+  storeSlots,
 } from "./prices.ts";
 
 describe("signedPercent", () => {
@@ -39,14 +41,15 @@ const point = (
 });
 
 describe("priceMove", () => {
-  it("holds the latest price against the one before and all before", () => {
+  it("holds the latest price against the one before at the same store", () => {
     const move = priceMove([
       point("2026-01-01", 100),
       point("2026-02-01", 200),
       point("2026-03-01", null),
+      point("2026-03-15", 250, "other"),
       point("2026-04-01", 300),
     ]);
-    expect(move).toMatchObject({ previous: 200, average: 150 });
+    expect(move?.before).toMatchObject({ date: "2026-02-01", pricePerBase: 200 });
     expect(move?.latest.pricePerBase).toBe(300);
   });
   it("compares a kind only with itself", () => {
@@ -56,11 +59,26 @@ describe("priceMove", () => {
       point("2026-02-01", 200),
       point("2026-03-01", 150, "h", oat),
     ]);
-    expect(move).toMatchObject({ previous: 100, average: 100 });
+    expect(move?.before?.pricePerBase).toBe(100);
   });
   it("has nothing to say without a price, and no comparison with one", () => {
     expect(priceMove([point("2026-01-01", null)])).toBeNull();
-    expect(priceMove([point("2026-01-01", 100)])).toMatchObject({ previous: null, average: null });
+    expect(priceMove([point("2026-01-01", 100)])?.before).toBeNull();
+    expect(priceMove([point("2026-01-01", 90), point("2026-01-01", 100)])?.before).toBeNull();
+    expect(
+      priceMove([point("2026-01-01", 100, "a"), point("2026-02-01", 90, "b")])?.before,
+    ).toBeNull();
+  });
+});
+
+describe("pricedDays", () => {
+  it("counts the days with a price once", () => {
+    const rows = [
+      point("2026-01-01", 5, "a"),
+      point("2026-01-01", 6, "b"),
+      point("2026-02-01", null),
+    ];
+    expect(pricedDays(rows)).toBe(1);
   });
 });
 
@@ -108,30 +126,32 @@ describe("buyAdvice", () => {
 });
 
 describe("priceSeries", () => {
-  it("gives a row a day in the shown unit, stores by use", () => {
-    const { dates, stores } = priceSeries(
-      [
-        point("2026-01-01", 2, "a"),
-        point("2026-01-01", 3, "b"),
-        point("2026-01-05", 2.5, "b"),
-        point("2026-01-06", null, "c"),
-      ],
-      "g",
-    );
+  it("gives a row a day in the shown unit, and a store its slot by use", () => {
+    const points = [
+      point("2026-01-01", 2, "a"),
+      point("2026-01-01", 3, "b"),
+      point("2026-01-05", 2.5, "b"),
+      point("2026-01-06", null, "c"),
+    ];
+    const slots = storeSlots(points);
+    const { dates, stores } = priceSeries(points, "g", slots);
     expect(dates).toEqual(["2026-01-01", "2026-01-05"]);
     expect(stores).toEqual([
-      { key: "b", name: "b", prices: [3000, 2500] },
-      { key: "a", name: "a", prices: [2000, null] },
+      { slot: 0, name: "b", prices: [3000, 2500] },
+      { slot: 1, name: "a", prices: [2000, null] },
+    ]);
+    expect(priceSeries(points.slice(0, 1), "g", slots).stores).toEqual([
+      { slot: 1, name: "a", prices: [2000] },
     ]);
   });
   it("draws stores past the slots as one line", () => {
     const points = Array.from({ length: 9 }, (_, index) =>
       point(`2026-01-0${index + 1}`, 100, `s${index}`),
     );
-    const { stores } = priceSeries(points, "piece");
+    const { stores } = priceSeries(points, "piece", storeSlots(points));
     expect(stores).toHaveLength(8);
     expect(stores.at(-1)).toMatchObject({
-      key: "other",
+      slot: 7,
       name: "Other stores",
       prices: [...Array.from({ length: 7 }, () => null), 100, 100],
     });

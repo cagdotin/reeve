@@ -29,6 +29,7 @@ const receipt: Receipt = {
   date: "2026-10-10",
   time: null,
   total: 820,
+  paidOutside: null,
   notes: null,
   externalId: null,
   createdAt: 0,

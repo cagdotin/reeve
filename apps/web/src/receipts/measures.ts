@@ -1,4 +1,4 @@
-import type { ItemCategory } from "@reeve/contract/catalog";
+import type { AdjustmentKind, ItemCategory, ReceiptLine } from "@reeve/contract/catalog";
 import type { Unit } from "@reeve/contract/receipts";
 import { parseAmount } from "@reeve/contract/rules";
 import type { MoneyFormat } from "@reeve/contract/rules";
@@ -72,4 +72,33 @@ export const itemCategoryItems = (categories: readonly ItemCategory[]): Choice[]
 export const textOrNull = (text: string) => {
   const trimmed = text.trim();
   return trimmed === "" ? null : trimmed;
+};
+
+export const ADJUSTMENT_LABELS: Record<AdjustmentKind, string> = {
+  tax: "Tax",
+  discount: "Discount",
+  coupon: "Coupon",
+  tip: "Tip",
+  deposit: "Deposit",
+  fee: "Fee",
+  rounding: "Rounding",
+  other: "Other",
+};
+
+export const lineName = ({ product, text }: Pick<ReceiptLine, "product" | "text">) => {
+  const name = product ?? text;
+  return name === "" ? "No text" : name;
+};
+
+export const quantityText = (
+  { quantity, unit, unitPrice }: Pick<ReceiptLine, "quantity" | "unit" | "unitPrice">,
+  formatMoney: (amount: number) => string,
+): string => {
+  const isOne = quantity === 1 && (unit === null || unit === "piece");
+  if (isOne) {
+    return "";
+  }
+  const amount =
+    unit === null || unit === "piece" ? String(quantity) : `${quantity} ${UNIT_LABELS[unit]}`;
+  return unitPrice === null ? amount : `${amount} × ${formatPrice(unitPrice, formatMoney)}`;
 };

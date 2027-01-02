@@ -55,6 +55,7 @@ export {
   History,
   House,
   Image,
+  ImageOff,
   ImagePlus,
   IndentDecrease,
   IndentIncrease,

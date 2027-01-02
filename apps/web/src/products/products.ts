@@ -9,19 +9,9 @@ import type { PRODUCT_TABS } from "#routes";
 
 export const ALL_PRODUCTS = 500;
 
-export const DEFAULT_MONTHS = 3;
+export const DEFAULT_MONTHS = null;
 
-const RANKED = 5;
-
-export const PRODUCT_SORTS = [
-  "name",
-  "category",
-  "price",
-  "change",
-  "purchases",
-  "spent",
-  "last",
-] as const;
+export const PRODUCT_SORTS = ["name", "category", "last", "price", "change"] as const;
 
 export type ProductSortKey = (typeof PRODUCT_SORTS)[number];
 
@@ -31,7 +21,7 @@ export const listsLines = (view: ProductView) => view === "unassigned" || view =
 
 export type ProductSort = Sort<ProductSortKey>;
 
-const DEFAULT_SORT: ProductSort = { key: "spent", descending: true };
+const DEFAULT_SORT: ProductSort = { key: "last", descending: true };
 
 const CHANGE_SORT: ProductSort = { key: "change", descending: true };
 
@@ -40,13 +30,7 @@ export const sortOf = (
   view: ProductView,
 ): ProductSort => sort ?? (view === "changes" ? CHANGE_SORT : DEFAULT_SORT);
 
-export const DESCENDING_FIRST: ReadonlySet<ProductSortKey> = new Set([
-  "price",
-  "change",
-  "purchases",
-  "spent",
-  "last",
-]);
+export const DESCENDING_FIRST: ReadonlySet<ProductSortKey> = new Set(["price", "change", "last"]);
 
 export const latestPrice = (row: ProductActivity) => row.prices.at(-1)?.price ?? null;
 
@@ -55,8 +39,6 @@ const cellsWith = (names: ReadonlyMap<string, string>) => ({
   category: ({ itemCategoryId }: ProductActivity) => names.get(itemCategoryId ?? "") ?? null,
   price: latestPrice,
   change: ({ change }: ProductActivity) => change?.changePct ?? null,
-  purchases: ({ rollup }: ProductActivity) => rollup.purchases,
-  spent: ({ rollup }: ProductActivity) => rollup.spent,
   last: ({ rollup }: ProductActivity) => rollup.lastBought,
 });
 
@@ -240,29 +222,6 @@ export const productTable = (
   return { rows, matched };
 };
 
-export const topProducts = (rows: readonly ProductActivity[]) => {
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const hasActiveAbove = (row: ProductActivity) => {
-    const seen = new Set([row.id]);
-    for (
-      let at = row.parentId === null ? undefined : byId.get(row.parentId);
-      at !== undefined && !seen.has(at.id);
-      at = at.parentId === null ? undefined : byId.get(at.parentId)
-    ) {
-      if (!at.archived) {
-        return true;
-      }
-      seen.add(at.id);
-    }
-    return false;
-  };
-
-  return rows
-    .filter((row) => !row.archived && row.rollup.spent > 0 && !hasActiveAbove(row))
-    .toSorted((a, b) => b.rollup.spent - a.rollup.spent || byName(a, b))
-    .slice(0, RANKED);
-};
-
 export const boughtEarlier = (rows: readonly ProductActivity[]) =>
   rows.filter((row) => !row.archived && row.rollup.totalPurchases > 0 && row.rollup.purchases === 0)
     .length;
@@ -271,13 +230,6 @@ export const archiveTargets = <Row extends { readonly archived: boolean }>(
   rows: readonly Row[],
   archive: boolean,
 ) => rows.filter((row) => row.archived !== archive);
-
-export const topCategories = (categories: ProductOverview["categories"]) =>
-  categories.filter((each) => each.spent > 0).slice(0, RANKED);
-
-export const CATEGORY_FILTER = (id: string | null): FacetValue => ({
-  category: [id ?? NO_CATEGORY],
-});
 
 export interface ProductCheck {
   readonly id: string;
@@ -288,30 +240,27 @@ export interface ProductCheck {
   readonly filters: FacetValue;
 }
 
+const unassignedText = ({ named, unassigned }: ProductOverview["attention"]) => {
+  const lines = `${unassigned === 1 ? "line" : "lines"} without a product`;
+  return named === 0
+    ? lines
+    : `${lines}, ${named} ${named === 1 ? "matches" : "match"} a known name`;
+};
+
 export const attentionItems = (attention: ProductOverview["attention"]): ProductCheck[] => [
   {
     id: "unassigned",
-    open: attention.unassigned === 1 ? "line without a product" : "lines without a product",
+    open: unassignedText(attention),
     count: attention.unassigned,
     view: "unassigned",
-    filters: {},
-  },
-  {
-    id: "named",
-    open:
-      attention.named === 1 ? "of them matches a name or alias" : "of them match a name or alias",
-    title:
-      "The line's text is exactly a product's name or alias for its store: one click assigns it.",
-    count: attention.named,
-    view: "named",
     filters: {},
   },
   {
     id: "uncategorized",
     open:
       attention.uncategorized === 1
-        ? "bought with no item category"
-        : "bought with no item category",
+        ? "product without an item category"
+        : "products without an item category",
     title: "Their spending lands in “No item category”.",
     count: attention.uncategorized,
     view: null,
@@ -330,8 +279,8 @@ export const attentionItems = (attention: ProductOverview["attention"]): Product
     id: "unmeasured",
     open:
       attention.unmeasured === 1
-        ? "with lines that have no unit price"
-        : "with lines that have no unit price",
+        ? "product with lines that have no unit price"
+        : "products with lines that have no unit price",
     title:
       "A line counted in pieces needs the product's size, and a line in another kind of unit cannot be compared.",
     count: attention.unmeasured,

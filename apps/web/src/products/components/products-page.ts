@@ -13,8 +13,6 @@ import { PRODUCT_SORTS } from "../products.ts";
 import { ProductRequestSchema } from "../request.ts";
 import { filterFrom } from "../search.ts";
 
-const CompareSchema = Schema.Literals(["average", "previous"]);
-
 const SortKeySchema = Schema.Literals(PRODUCT_SORTS);
 
 export const ViewSchema = Schema.NullOr(Schema.Literals(PRODUCT_TABS));
@@ -27,7 +25,6 @@ const ProductsPageModel = Schema.Struct({
   steering: Schema.Boolean,
   chosen: Ids,
   unfolded: Ids,
-  compareTo: CompareSchema,
   request: Schema.NullOr(ProductRequestSchema),
 });
 
@@ -41,12 +38,9 @@ export const ProductsPageMessage = UiSchema.TaggedEnum({
   RequestedNew: {},
   AskedNew: {},
   ChangedAddress: { tab: Schema.Boolean },
-  ClickedProduct: { name: Schema.String },
-  PickedFilters: { filters: FacetValueSchema },
   ChangedFilters: { filters: FacetValueSchema },
   UpdatedQuery: { query: Schema.String },
   PickedRange: { months: Schema.NullOr(Schema.Finite) },
-  PickedCompare: { compareTo: CompareSchema },
   ClickedSort: { key: SortKeySchema },
   ToggledProduct: { id: Schema.String },
   ToggledKinds: { id: Schema.String },
@@ -67,9 +61,9 @@ export const ProductsPageDefinition = Html.component({
   queries: {
     overview: {
       query: ProductActivity,
-      args: ({ model, props, reads }) => {
-        const { compareTo } = model;
+      args: ({ props, reads }) => {
         const since = sinceOf(filterFrom(props.route.search).months);
+        const compareTo = "previous" as const;
         return inBook(reads.book, since === undefined ? { compareTo } : { since, compareTo });
       },
     },

@@ -1,15 +1,5 @@
 import { addMonths, daysInMonth, monthOf } from "@reeve/contract/rules";
 
-export const signedChange = (
-  change: number,
-  format: (value: number) => string = String,
-): string | null => {
-  if (change === 0) {
-    return null;
-  }
-  return `${change > 0 ? "+" : "−"}${format(Math.abs(change))}`;
-};
-
 export const monthInRange = (month: string, since?: string, until?: string) =>
   (since === undefined || `${month}-31` >= since) &&
   (until === undefined || `${month}-01` <= until);
@@ -79,16 +69,14 @@ export const nextSort = <Key extends string>(
 export const toggled = (ids: readonly string[], id: string): readonly string[] =>
   ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id];
 
-export const monthsIn = (range: string | undefined, usual: number) => {
+export const monthsIn = (range: string | undefined, usual: number | null) => {
   if (range === ALL_TIME) {
     return null;
   }
   return range === undefined || range === CUSTOM_RANGE ? usual : Number(range);
 };
 
-export const rangeOf = (months: number | null, usual: number) => {
-  if (months === null) {
-    return ALL_TIME;
-  }
-  return months === usual ? undefined : String(months);
+export const rangeOf = (months: number | null, usual: number | null) => {
+  const range = months === null ? ALL_TIME : String(months);
+  return months === usual ? undefined : range;
 };

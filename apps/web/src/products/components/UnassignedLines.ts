@@ -47,15 +47,20 @@ const UnassignedMessage = UiSchema.TaggedEnum({
   UpdatedQuery: { query: Schema.String },
   ClickedMore: {},
   ClickedAssign: { line: Schema.String, product: Schema.String, remember: Schema.Boolean },
+  ClickedNamed: {},
   ClearedNamed: {},
   ClickedLeave: {},
 });
 
-export const UnassignedLinesEvents = UiSchema.TaggedEnum({ ClearedNamed: {}, Left: {} });
+export const UnassignedLinesEvents = UiSchema.TaggedEnum({
+  PickedNamed: {},
+  ClearedNamed: {},
+  Left: {},
+});
 
 const UnassignedDefinition = Html.component({
   name: "UnassignedLines",
-  props: Schema.Struct({ namedOnly: Schema.Boolean }),
+  props: Schema.Struct({ namedOnly: Schema.Boolean, named: Schema.Finite }),
   model: Schema.Struct({ limit: Schema.Finite, query: Schema.String }),
   message: UnassignedMessage,
   events: UnassignedLinesEvents,
@@ -167,11 +172,13 @@ export const UnassignedLines = UnassignedDefinition.make({
           payload: { productId: product, remember, applyToSimilar: true },
         }).pipe(Command.asNoop),
       ),
+    ClickedNamed: ($) => $.emit(UnassignedLinesEvents.PickedNamed()),
     ClearedNamed: ($) => $.emit(UnassignedLinesEvents.ClearedNamed()),
     ClickedLeave: ($) => $.emit(UnassignedLinesEvents.Left()),
   },
   view: (h, { query }) => {
     const { lines: result } = h.queries;
+    const { named, namedOnly } = h.props;
     const { lines, total } = AsyncResult.getOrElse(result, () => ({ lines: [], total: 0 }));
     const shown = lines.filter((line) => matchesLine(line, query));
     const groups = groupLines(shown);
@@ -187,16 +194,22 @@ export const UnassignedLines = UnassignedDefinition.make({
         head: Header(h),
         filters: [
           FilterChip(h, {
-            label: "Unassigned lines",
+            label: "Lines without a product",
             clearLabel: "Back to all products",
             onClear: UnassignedMessage.ClickedLeave(),
           }),
-          h.props.namedOnly
+          namedOnly
             ? FilterChip(h, {
-                label: "Matches a name or alias",
-                clearLabel: "Show every unassigned line",
+                label: "Matches a known name",
+                clearLabel: "Show every line without a product",
                 onClear: UnassignedMessage.ClearedNamed(),
               })
+            : null,
+          !namedOnly && named > 0
+            ? Button(h, { variant: "ghost" })
+                .attr("title", "Only lines printed exactly like a product's name or alias")
+                .on("click", UnassignedMessage.ClickedNamed())
+                .children(`${named} with a known name`)
             : null,
         ],
       }),

@@ -29,11 +29,11 @@ const products = [{ id: "p1", name: "Milk", unit: "l" as const }];
 describe("ProductsPage", () => {
   it.effect("moved prices drop the search and the filters", () =>
     Effect.gen(function* clears() {
-      const story = yield* opened({ range: "all", status: ["archived"] });
+      const story = yield* opened({ range: "6", status: ["archived"] });
       story
         .send(ProductsPageMessage.UpdatedQuery({ query: "milk" }))
         .send(ProductsPageMessage.SelectedView({ view: "changes" }))
-        .expectExact(replaceWith(productsAt({ months: null, filters: {}, view: "changes" })))
+        .expectExact(replaceWith(productsAt({ months: 6, filters: {}, view: "changes" })))
         .resolve(Router.Replace, "navigated");
       assert.strictEqual(story.model.query, "");
     }),
@@ -46,7 +46,7 @@ describe("ProductsPage", () => {
       story
         .send(ProductsPageMessage.UpdatedQuery({ query: "milk" }))
         .send(ProductsPageMessage.ChangedFilters({ filters }))
-        .expectExact(replaceWith(productsAt({ months: 3, filters, view: null })))
+        .expectExact(replaceWith(productsAt({ months: null, filters, view: null })))
         .resolve(Router.Replace, "navigated")
         .send(ProductsPageMessage.ChangedAddress({ tab: false }));
       assert.strictEqual(story.model.query, "milk");

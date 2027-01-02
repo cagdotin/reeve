@@ -43,7 +43,7 @@ const Shown = PhotosDefinition.fragment((h, photo: ReceiptPhoto) => {
             .children(
               h.img
                 .class(
-                  "max-h-[calc(var(--window-height)-11rem)] w-full object-contain @max-5xl:max-h-[calc(var(--window-height)*0.45)]",
+                  "max-h-[calc(var(--window-height)-10.5rem-var(--under-photo))] min-h-40 w-full object-contain @max-4xl:max-h-[calc(var(--window-height)*0.24)]",
                 )
                 .attrs({ src: url, alt: photo.fileName }),
             )
@@ -119,10 +119,7 @@ export const Photos = PhotosDefinition.make({
     if (photo === undefined) {
       return FileDrop(h, {
         ...dropping,
-        class: surfaceClass(
-          "placeholder",
-          "flex items-center gap-2 p-3 text-sm text-muted-foreground",
-        ),
+        class: "flex items-center gap-2 border-b px-3 py-1.5 text-sm text-muted-foreground",
         children: (choose) => [
           h.span.class("flex-1").children("No photo yet. Drop one here."),
           choose.children(...words),
@@ -136,7 +133,7 @@ export const Photos = PhotosDefinition.make({
       .children(
         FileDrop(h, {
           ...dropping,
-          class: surfaceClass("card", "grid gap-2 p-3"),
+          class: "grid gap-2 p-3",
           children: (choose) => [
             h.div
               .class("flex items-center gap-2")

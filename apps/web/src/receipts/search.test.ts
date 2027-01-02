@@ -2,18 +2,7 @@ import * as fc from "fast-check";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { AppRoute } from "#routes";
-import {
-  inCustomRange,
-  inRange,
-  narrowBy,
-  OPENING,
-  toggleCategory,
-  toggleCheck,
-  toggleMonth,
-  toggleStage,
-  toggleStore,
-  toggleUnfinished,
-} from "./list.ts";
+import { inCustomRange, inRange, narrowBy, OPENING, toggleCheck, toggleStore } from "./list.ts";
 import type { ReceiptList } from "./list.ts";
 import { listFrom, receiptsAt } from "./search.ts";
 
@@ -32,14 +21,9 @@ const steps: readonly ((list: ReceiptList) => ReceiptList)[] = [
   (list) => inRange(list, null),
   (list) => inCustomRange(list, { from: "2026-02-01", to: "2026-02-28" }),
   (list) => inCustomRange(list, { from: "", to: "" }),
-  (list) => toggleStage(list, "match"),
-  (list) => toggleUnfinished(list),
   (list) => toggleCheck(list, "old"),
   (list) => toggleStore(list, "p1"),
   (list) => toggleStore(list, null),
-  (list) => toggleCategory(list, null),
-  (list) => toggleCategory(list, "42"),
-  (list) => toggleMonth(list, "2026-02"),
   (list) => narrowBy(list, { filters: { missing: ["unmatched"] } }),
 ];
 
@@ -55,7 +39,7 @@ describe("the receipts' address", () => {
   });
   it("names a check across the book", () => {
     expect(printed(toggleCheck(OPENING, "possible_duplicate"))).toBe(
-      "/receipts?range=all&check=possible_duplicate",
+      "/receipts?check=possible_duplicate",
     );
   });
   it("keeps what is typed or sorted out", () => {
@@ -74,7 +58,7 @@ describe("the receipts' address", () => {
   });
   it("drops what does not read", () => {
     expect(
-      Option.map(AppRoute.parse("/receipts?check=nonsense&range=soon&from=x&month=7"), (route) =>
+      Option.map(AppRoute.parse("/receipts?check=nonsense&range=soon&from=x"), (route) =>
         isReceipts(route) ? receiptsAt(listFrom(route.search, OPENING)) : null,
       ),
     ).toEqual(Option.some(receiptsAt(OPENING)));

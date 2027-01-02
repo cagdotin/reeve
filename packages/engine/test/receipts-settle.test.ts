@@ -511,11 +511,11 @@ describe("a match that is not sure", () => {
   it.effect("is left when another waiting receipt wants it, also one with a second choice", () =>
     Effect.gen(function* isLeftWhenAnotherWaitingReceipt() {
       const early = yield* add(1000, { date: addDays(TODAY, -3) });
-      const middle = yield* add(1000);
+      const middle = yield* add(1000, { date: addDays(TODAY, -2) });
       yield* importRow({ date: addDays(TODAY, -3) });
       expect(yield* paidBy(early.id)).toEqual([]);
       expect(yield* paidBy(middle.id)).toEqual([]);
-      yield* importRow({ date: addDays(TODAY, 2) });
+      yield* importRow({ date: addDays(TODAY, 1) });
       expect(yield* paidBy(early.id)).toEqual([]);
       expect(yield* paidBy(middle.id)).toEqual([]);
       const asked = yield* call("auto_match_receipts");
@@ -658,7 +658,7 @@ describe("a receipt unlinked by hand", () => {
     Effect.gen(function* saysWhyItsTransactionIsNot() {
       const { tx, receipt } = yield* unlinked();
       const [offered] = yield* call("suggest_receipt_matches", { id: receipt.id });
-      expect(present(offered).reasons).toContain("unlinked by hand");
+      expect(present(offered).reasons).toContain("ruled out by hand");
       const other = yield* add(1000, { date: addDays(TODAY, -1) });
       expect(yield* paidBy(other.id)).toEqual([tx.id]);
     }),
@@ -690,12 +690,15 @@ describe("a receipt unlinked by hand", () => {
       }),
   );
 
-  it.effect("refuses nothing when it was not linked", () =>
-    Effect.gen(function* refusesNothingWhenItWasNot() {
+  it.effect("is refused a suggestion that was never linked, and keeps it refused", () =>
+    Effect.gen(function* isRefusedASuggestionThatWas() {
       const tx = yield* spend(1000, { payee: "XQ 77" });
       const { id } = yield* add();
       yield* unlink(id, tx.id);
-      expect(refusals()).toEqual([]);
+      const [offered] = yield* call("suggest_receipt_matches", { id });
+      expect(offered).toMatchObject({ transactionId: tx.id, refused: true, sure: false });
+      yield* call("update_payee", { id: present(tx.payeeId), name: "Grocer North" });
+      expect(yield* paidBy(id)).toEqual([]);
     }),
   );
 
@@ -870,12 +873,11 @@ describe("receipts and transactions from before settling existed, none linked", 
     return { id, line: present(lines[0]).id, tx };
   });
 
-  it.effect("stay as they are when other transactions arrive or a line is edited", () =>
+  it.effect("stay as they are when a transaction is typed in or a line is edited", () =>
     Effect.gen(function* stayAsTheyAreWhenOther() {
       const old = yield* older();
       const before = yield* get(old.id);
       const products = tablesOf("products", "product_aliases");
-      yield* importRow({ amount: -3100, payee: "Someone" });
       yield* spend(5300, { payee: "Someone" });
       expect(yield* get(old.id)).toEqual(before);
       yield* call("update_receipt", {
@@ -884,6 +886,26 @@ describe("receipts and transactions from before settling existed, none linked", 
       });
       expect(yield* paidBy(old.id)).toEqual([]);
       expect(tablesOf("products", "product_aliases")).toEqual(products);
+    }),
+  );
+
+  it.effect("are linked by the next import, and no transaction they had changes", () =>
+    Effect.gen(function* areLinkedByTheNextImport() {
+      const old = yield* older();
+      const before = yield* call("get_transaction", { id: old.tx.id });
+      yield* importRow({ amount: -3100, payee: "Someone" });
+      expect(yield* paidBy(old.id)).toEqual([old.tx.id]);
+      expect(yield* call("get_transaction", { id: old.tx.id })).toEqual(before);
+    }),
+  );
+
+  it.effect("are linked by an import that brings nothing new", () =>
+    Effect.gen(function* areLinkedByAnImportThatBrings() {
+      yield* importRow({ amount: -3100, payee: "Someone" });
+      const old = yield* older();
+      const { added } = yield* importRow({ amount: -3100, payee: "Someone" });
+      expect(added).toEqual([]);
+      expect(yield* paidBy(old.id)).toEqual([old.tx.id]);
     }),
   );
 

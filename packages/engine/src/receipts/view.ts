@@ -151,6 +151,7 @@ const statusOf = (loaded: Loaded, row: ReceiptRow): ReceiptStatus => {
     adjustments: loaded.adjustments.get(row.id) ?? [],
     payments,
     total: row.total,
+    paidOutside: row.paidOutside,
   });
   const uncategorizedLines = lines.filter(
     (line) => effectiveBudgetCategory(loaded.context, line) === null,
@@ -159,8 +160,9 @@ const statusOf = (loaded: Loaded, row: ReceiptRow): ReceiptStatus => {
     ...totals,
     categorized: lines.length > 0 && uncategorizedLines === 0,
     applied:
-      payments.length > 0 &&
-      payments.every((payment) => paymentApplied(loaded, payment.transactionId)),
+      row.paidOutside !== null ||
+      (payments.length > 0 &&
+        payments.every((payment) => paymentApplied(loaded, payment.transactionId))),
     lineCount: lines.length,
     unassignedLines: lines.filter((line) => line.productId === null).length,
     uncategorizedLines,
@@ -230,6 +232,7 @@ const header = (loaded: Loaded, row: ReceiptRow) => ({
   date: intToDay(row.date),
   time: row.time,
   total: row.total,
+  paidOutside: row.paidOutside,
   notes: row.notes,
   externalId: row.externalId,
   createdAt: row.createdAt,

@@ -16,8 +16,8 @@ import { LinkPayment, ListReceipts } from "#api/operations";
 import { Money } from "#books/components/Money";
 import { OpenBook } from "#books/components/OpenBook";
 import { day, money } from "#books/format";
+import { plural } from "#components/plural";
 import { ReceiptSourceSchema } from "../source.ts";
-import { StatusBadges } from "./status-badges.ts";
 
 const CANDIDATES = 50;
 
@@ -101,17 +101,14 @@ export const AttachReceipt = Html.component({
               .class(surfaceClass("inset", "flex items-center gap-3 px-3 py-2 text-sm"))
               .children(
                 h.div
-                  .class("grid min-w-0 flex-1 gap-1")
+                  .class("grid min-w-0 flex-1")
                   .children(
+                    h.span.class("truncate").children(receipt.payee ?? "No store"),
                     h.span
-                      .class("truncate")
+                      .class("truncate text-xs text-muted-foreground")
                       .children(
-                        `${receipt.payee ?? "No store"} `,
-                        h.span
-                          .class("text-muted-foreground")
-                          .children(`· ${day(book, receipt.date)}`),
+                        `${day(book, receipt.date)} · ${receipt.status.lineCount === 0 ? "No lines yet" : plural(receipt.status.lineCount, "line")}`,
                       ),
-                    StatusBadges(h, receipt.status),
                   ),
                 Money(h, book, { amount: receipt.total, tone: "none" }),
                 Button(h, {

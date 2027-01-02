@@ -1,10 +1,12 @@
 import type { Book } from "@reeve/contract";
 import type { Unit } from "@reeve/contract/receipts";
 import type { Html } from "effect/ui/html";
+import { CHROME, seriesColor } from "@reeve/ui/charts/theme";
 import { cn } from "@reeve/ui/cn";
 import { money } from "#books/format";
 import { displayUnit } from "#receipts/measures";
-import { signedPercent } from "../prices.ts";
+import { signedPercent, storeKey } from "../prices.ts";
+import type { StoreSlots } from "../prices.ts";
 
 export const perUnit = (book: Book, price: number, unit: Unit) =>
   money(book, Math.round(price * displayUnit(unit).factor));
@@ -29,3 +31,11 @@ export const PriceChange = <M>(h: Html.H<M>, percent: number, className?: string
       ),
     )
     .children(signedPercent(percent));
+
+export const StoreDot = <M>(h: Html.H<M>, slots: StoreSlots, payeeId: string | null) => {
+  const slot = slots.get(storeKey(payeeId));
+  return h.span
+    .class("size-2 shrink-0 rounded-full")
+    .attr("aria-hidden", "true")
+    .style({ backgroundColor: slot === undefined ? CHROME.tick : seriesColor(slot) });
+};

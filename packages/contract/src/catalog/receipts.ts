@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { Amount, Day, Id, Transaction } from "../domain.ts";
 import { BookField, IdField, cli, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
-import { RECEIPT_STAGES } from "../receipts.ts";
+import { PAID_OUTSIDE, RECEIPT_STAGES } from "../receipts.ts";
 import {
   Ids,
   Paging,
@@ -33,6 +33,10 @@ const Time = Schema.String.pipe(
     Schema.isPattern(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, { message: "Use a time such as 14:05" }),
   ),
 );
+
+const PaidOutsideSchema = Schema.Literals(PAID_OUTSIDE);
+
+export { PaidOutsideSchema as PaidOutside };
 
 const ReceiptLineSchema = Schema.Struct({
   id: Id,
@@ -130,12 +134,15 @@ const ReceiptStatusSchema = Schema.Struct({
   difference: Amount.annotate({ description: "total − expectedTotal. In minor units." }),
   balanced: Schema.Boolean.annotate({ description: "|difference| ≤ 1 cent." }),
   paidAmount: Amount,
-  matched: Schema.Boolean.annotate({ description: "Linked payments add up to the total." }),
+  matched: Schema.Boolean.annotate({
+    description: "Linked payments add up to the total, or it was paid outside the book.",
+  }),
   categorized: Schema.Boolean.annotate({
     description: "Every line resolves to a budget category (and there is a line).",
   }),
   applied: Schema.Boolean.annotate({
-    description: "Every linked transaction carries the receipt's split.",
+    description:
+      "Every linked transaction carries the receipt's split. True when it was paid outside the book: nothing is left to split.",
   }),
   lineCount: Schema.Int,
   unassignedLines: Schema.Int,
@@ -150,6 +157,7 @@ export const RECEIPT_CHECKS = [
   "off",
   "no_lines",
   "no_payment",
+  "payment_found",
   "uncategorized_lines",
   "unapplied",
   "possible_duplicate",
@@ -191,6 +199,10 @@ const ReceiptHeader = {
   date: Day,
   time: Schema.NullOr(Schema.String),
   total: Amount,
+  paidOutside: Schema.NullOr(PaidOutsideSchema).annotate({
+    description:
+      "How it was paid when no transaction in this book pays it: cash, or elsewhere (another card or book). null otherwise.",
+  }),
   notes: Schema.NullOr(Schema.String),
   externalId: Schema.NullOr(Schema.String),
   createdAt: Schema.Int,
@@ -231,6 +243,18 @@ export type ReceiptSummary = typeof ReceiptSummarySchema.Type;
 
 export { ReceiptSummarySchema as ReceiptSummary };
 
+const ListedReceiptSchema = Schema.Struct({
+  ...ReceiptSummarySchema.fields,
+  paymentFound: Schema.Boolean.annotate({
+    description:
+      "Nothing pays it yet and a transaction likely does, by its amount, day and store: read suggest_receipt_matches and link one.",
+  }),
+});
+
+export type ListedReceipt = typeof ListedReceiptSchema.Type;
+
+export { ListedReceiptSchema as ListedReceipt };
+
 const MatchCandidateSchema = Schema.Struct({
   transactionId: Id,
   date: Day,
@@ -251,9 +275,12 @@ const MatchCandidateSchema = Schema.Struct({
     description: "0 to 1; amount weighs half, date and payee a quarter each.",
   }),
   amountMatch: Schema.Literals(["exact", "tip"]),
+  refused: Schema.Boolean.annotate({
+    description: "A person said it does not pay this receipt: unlinked it, or ruled it out.",
+  }),
   sure: Schema.Boolean.annotate({
     description:
-      "Whether it surely pays the receipt: exact, within 3 days, same or similar payee, never unlinked from it by hand, and the receipt is no possible duplicate. Only a sure one is linked by itself.",
+      "Whether it surely pays the receipt: the exact amount, booked 1 day before to 3 days after (5 when the bank says when the card was used), at the same or a similar store or within 15 minutes of the receipt's time, never ruled out by hand, and the receipt is no possible duplicate. Only a sure one is linked by itself.",
   }),
   reasons: Schema.Array(Schema.String),
 });
@@ -367,7 +394,14 @@ const HeaderFields = {
     Schema.String,
     "The store's name as the receipt prints it, which never decides the payee; left out, it is the payee name given",
   ),
-  time: nullable(Time, "Time of day as printed, HH:MM"),
+  time: nullable(
+    Time,
+    "Time of day as printed, HH:MM. Give it whenever it is printed: some banks say when a card was used, and the two times find the right transaction",
+  ),
+  paidOutside: nullable(
+    PaidOutsideSchema,
+    "Say cash or elsewhere (another card or book) when no transaction in this book will ever pay it: it then waits for none. Linking a payment clears it",
+  ),
   notes: nullable(Schema.String, "Notes"),
 };
 
@@ -428,6 +462,10 @@ const ReceiptPeriod = Schema.Struct({
 const ReceiptOverviewSchema = Schema.Struct({
   total: Schema.Int.annotate({ description: "Every receipt in the book, whatever the range." }),
   earliest: Schema.NullOr(Day),
+  firstTransaction: Schema.NullOr(Day).annotate({
+    description:
+      "The book's first transaction: nothing here can pay a receipt from long before it.",
+  }),
   summary: Schema.Struct({ ...ReceiptPeriod.fields, previous: Schema.NullOr(ReceiptPeriod) }),
   months: Schema.Array(
     Schema.Struct({
@@ -510,11 +548,17 @@ const ReceiptOverviewSchema = Schema.Struct({
     }),
     noLines: Schema.Int,
     noPayment: Schema.Int,
+    paymentFound: Schema.Int.annotate({
+      description: "Receipts nothing pays yet that a transaction likely does.",
+    }),
     uncategorizedLines: Schema.Int,
     uncategorizedLineCount: Schema.Int.annotate({
       description: "How many lines those receipts have without a budget category.",
     }),
-    unapplied: Schema.Int,
+    unapplied: Schema.Int.annotate({
+      description:
+        "Paid receipts with every line categorized whose split is not on the transaction.",
+    }),
     possibleDuplicates: Schema.Int.annotate({
       description: "Receipts that may be another one added twice; each of the pair counts.",
     }),
@@ -606,7 +650,7 @@ export const receipts = {
       descending: optional(Schema.Boolean, "Sort from high to low; the default for date"),
       ...Paging,
     }),
-    success: Schema.Struct({ receipts: Schema.Array(ReceiptSummarySchema), total: Schema.Int }),
+    success: Schema.Struct({ receipts: Schema.Array(ListedReceiptSchema), total: Schema.Int }),
     error: inBook(),
     http: { method: "GET", path: "/books/:book/receipts" },
     cli: { command: ["receipts", "list"], aliases: ["ls"], description: "List receipts" },
@@ -627,7 +671,7 @@ export const receipts = {
   },
   update_receipt: {
     description:
-      "Change a receipt in one write and one undo step: its header (payee, printed store, date, time, total, notes, externalId), its lines and its adjustments. What is left out stays. In lines and adjustments an entry with an id changes only the fields it names, one without an id is new, taken as create_receipt takes it, and before places it. Only removeLines and removeAdjustments delete one. Changing the quantity or unitPrice of a line that has a unit price computes its total again, unless lineTotal is given; without a unit price the total stays. Sending back the header get_receipt answered changes nothing. An id that is not on this receipt is refused, and a refusal changes nothing.",
+      "Change a receipt in one write and one undo step: its header (payee, printed store, date, time, total, paidOutside, notes, externalId), its lines and its adjustments. What is left out stays. In lines and adjustments an entry with an id changes only the fields it names, one without an id is new, taken as create_receipt takes it, and before places it. Only removeLines and removeAdjustments delete one. Changing the quantity or unitPrice of a line that has a unit price computes its total again, unless lineTotal is given; without a unit price the total stays. Sending back the header get_receipt answered changes nothing. An id that is not on this receipt is refused, and a refusal changes nothing.",
     readonly: false,
     input: Schema.Struct({
       book,
@@ -674,7 +718,7 @@ export const receipts = {
 
   suggest_receipt_matches: {
     description:
-      "Transactions that may pay a receipt, best first: on asset or liability accounts, dated 3 days before to 10 days after it, for what the receipt still needs paid (exactly, or up to 30% more: a tip), not fully claimed by other receipts, scored by amount, date distance and payee similarity, with reasons.",
+      "Transactions that may pay a receipt, best first: on asset or liability accounts, dated 3 days before to 10 days after it, for what the receipt still needs paid (exactly, or up to 30% more: a tip), not fully claimed by other receipts, scored by amount, date distance, the time the bank says the card was used and payee similarity, with reasons.",
     readonly: true,
     input: Schema.Struct({
       book,
@@ -710,7 +754,7 @@ export const receipts = {
   },
   unlink_receipt_payment: {
     description:
-      "Remove a transaction from a receipt's payments; the transaction is not changed. The pair is remembered: nothing links the two by itself again, only link_receipt_payment or apply_receipt_to_transaction.",
+      "Say that a transaction does not pay a receipt: unlink it, or rule out one that was only suggested. The transaction is not changed. The pair is remembered: nothing links the two by itself again, only link_receipt_payment or apply_receipt_to_transaction.",
     readonly: false,
     idempotent: true,
     input: Schema.Struct({
@@ -728,7 +772,7 @@ export const receipts = {
   },
   auto_match_receipts: {
     description:
-      "Link every receipt without payments to its transaction when exactly one candidate is sure (same amount, within 3 days, same or similar payee) and no other receipt wants it. This happens by itself when a receipt or a transaction is added or corrected; run it for what was left, such as receipts ambiguous before. A pair that was unlinked by hand is never linked again by this, only by link_receipt_payment. Neither is a receipt that may be a duplicate (see its duplicates): it is reported as ambiguous. Reports what it linked and what is ambiguous.",
+      "Link every receipt without payments to its transaction when exactly one candidate is sure (see sure of suggest_receipt_matches) and no other receipt wants it. This happens by itself when a receipt or a transaction is added or corrected, and for every waiting receipt after each bank sync or import; run it to look again now. A pair that was ruled out by hand is never linked by this, only by link_receipt_payment. Neither is a receipt that may be a duplicate (see its duplicates): it is reported as ambiguous. Reports what it linked and what is ambiguous.",
     readonly: false,
     input: Schema.Struct({ book, ...Range }),
     success: Schema.Struct({

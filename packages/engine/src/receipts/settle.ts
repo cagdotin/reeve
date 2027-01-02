@@ -16,6 +16,7 @@ interface Arrived {
   readonly receipts?: readonly string[];
   readonly transactions?: readonly string[];
   readonly paid?: readonly string[];
+  readonly retryWaiting?: boolean;
 }
 
 interface Unapplied {
@@ -45,8 +46,11 @@ const unclaimedAmounts = (book: Book, transactions: readonly string[]): Readonly
       .map((row) => row.amount),
   );
 
-const linkSure = (book: Book, { receipts = [], transactions = [] }: Arrived): string[] => {
-  if (receipts.length === 0 && transactions.length === 0) {
+const linkSure = (
+  book: Book,
+  { receipts = [], retryWaiting = false, transactions = [] }: Arrived,
+): string[] => {
+  if (!retryWaiting && receipts.length === 0 && transactions.length === 0) {
     return [];
   }
   const waiting = waitingReceipts(book);
@@ -57,10 +61,11 @@ const linkSure = (book: Book, { receipts = [], transactions = [] }: Arrived): st
   const isArrived = new Set([...receipts, ...transactions]);
   const { onlyMatch } = sureMatches(book, waiting);
   const links = waiting
-    .filter((receipt) => isArrived.has(receipt.id) || amounts.has(receipt.total))
+    .filter((receipt) => retryWaiting || isArrived.has(receipt.id) || amounts.has(receipt.total))
     .flatMap((receipt) => {
       const transaction = onlyMatch(receipt);
-      return transaction !== null && (isArrived.has(receipt.id) || isArrived.has(transaction))
+      return transaction !== null &&
+        (retryWaiting || isArrived.has(receipt.id) || isArrived.has(transaction))
         ? [{ receipt: receipt.id, transaction, amount: receipt.total }]
         : [];
     });

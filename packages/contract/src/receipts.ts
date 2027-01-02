@@ -1,4 +1,4 @@
-import { formatAmount } from "./rules.ts";
+import { addDays, daysBetween, formatAmount } from "./rules.ts";
 
 export const RECEIPT_TOLERANCE = 1;
 
@@ -44,11 +44,16 @@ export const lineMismatch = (line: LineAmounts): number | null => {
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
+export const PAID_OUTSIDE = ["cash", "elsewhere"] as const;
+
+export type PaidOutside = (typeof PAID_OUTSIDE)[number];
+
 export interface ReceiptTotalsInput {
   readonly lines: readonly { readonly lineTotal: number }[];
   readonly adjustments: readonly { readonly amount: number }[];
   readonly payments: readonly { readonly amount: number }[];
   readonly total: number;
+  readonly paidOutside: PaidOutside | null;
 }
 
 export interface ReceiptTotals {
@@ -74,7 +79,8 @@ export const receiptTotals = (input: ReceiptTotalsInput): ReceiptTotals => {
     difference,
     balanced: Math.abs(difference) <= RECEIPT_TOLERANCE,
     paidAmount,
-    matched: input.payments.length > 0 && paidAmount === input.total,
+    matched:
+      input.paidOutside !== null || (input.payments.length > 0 && paidAmount === input.total),
   };
 };
 
@@ -246,35 +252,221 @@ export const nameSimilarity = (a: string, b: string): number => {
   return Math.round(((2 * shared) / (x.size + y.size)) * 1000) / 1000;
 };
 
+const STORE_NOISE: ReadonlySet<string> = new Set(
+  "dankt sagt danke fil filiale gmbh gesmbh kg ag og eu srl sl ltd sti at nfg sumup sq".split(" "),
+);
+
+const COMMON_STORE_WORDS: ReadonlySet<string> = new Set(
+  "tabak trafik cafe restaurant bar market markt supermarkt supermarket baeckerei backerei apotheke hotel shop store wien vienna bahnhof pizza kebap burger the der die das la el il".split(
+    " ",
+  ),
+);
+
+const foldedStore = (name: string, umlauts: "spelled" | "dropped"): string => {
+  const lower = normalizeText(name)
+    .replaceAll("ß", "ss")
+    .replaceAll("ı", "i")
+    .replaceAll(/['’`´]/gu, "");
+  const spelled =
+    umlauts === "spelled"
+      ? lower.replaceAll("ö", "oe").replaceAll("ä", "ae").replaceAll("ü", "ue")
+      : lower;
+  return spelled
+    .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "" && !/^\d+$/u.test(word) && !STORE_NOISE.has(word))
+    .join(" ");
+};
+
+const shareTellingWord = (a: string, b: string): boolean => {
+  const left = a.split(" ");
+  const right = b.split(" ");
+  return left.some(
+    (word, at) =>
+      right.includes(word) &&
+      !COMMON_STORE_WORDS.has(word) &&
+      (word.length >= 4 || (word.length >= 2 && at === 0 && right[0] === word)),
+  );
+};
+
+const SHARED_WORD = 0.7;
+
+const UMLAUTS = ["spelled", "dropped"] as const;
+
+export const storeSimilarity = (a: string, b: string): number =>
+  Math.max(
+    nameSimilarity(a, b),
+    ...UMLAUTS.flatMap((ofA) =>
+      UMLAUTS.map((ofB) => {
+        const left = foldedStore(a, ofA);
+        const right = foldedStore(b, ofB);
+        return Math.max(
+          nameSimilarity(left, right),
+          shareTellingWord(left, right) ? SHARED_WORD : 0,
+        );
+      }),
+    ),
+  );
+
 export const MATCH_WINDOW = { before: 3, after: 10 } as const;
 
-export const AUTO_MATCH_DAYS = 3;
+const SURE_DAYS = { before: 1, after: 3, afterStamped: 5 } as const;
+
+const SAME_MOMENT_MINUTES = 15;
+
+const MIDNIGHT_MINUTES = 60;
+
+const CLEARLY_CLOSER_MINUTES = 5;
+
+const DAY_MINUTES = 1440;
 
 export const TIP_RATIO = 0.3;
 
 export const SIMILAR_PAYEE = 0.5;
 
+export interface PurchaseStamp {
+  readonly date: string;
+  readonly time: string;
+}
+
+const CARD_STAMP =
+  /\bK\d\s+(?:S\d+\s+)?(?<day>\d\d)\.(?<month>\d\d)[./]\s*(?<time>(?:[01]\d|2[0-3]):[0-5]\d)/u;
+
+export const purchaseStamp = (notes: string | null, booked: string): PurchaseStamp | null => {
+  const { day, month, time } = CARD_STAMP.exec(notes ?? "")?.groups ?? {};
+  if (day === undefined || month === undefined || time === undefined) {
+    return null;
+  }
+  const year = Number(booked.slice(0, 4));
+  const date = [`${year}-${month}-${day}`, `${year - 1}-${month}-${day}`].find(
+    (each) => addDays(each, 0) === each && daysBetween(booked, each) <= 1,
+  );
+  return date === undefined ? null : { date, time };
+};
+
+const minutesOf = (time: string): number =>
+  Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+const minutesApart = (receipt: MatchInput, stamp: PurchaseStamp | null): number | null =>
+  stamp === null || receipt.time === null
+    ? null
+    : Math.abs(
+        daysBetween(receipt.date, stamp.date) * DAY_MINUTES +
+          minutesOf(stamp.time) -
+          minutesOf(receipt.time),
+      );
+
 export interface MatchInput {
   readonly amount: number;
   readonly date: string;
+  readonly time: string | null;
   readonly payeeId: string | null;
-  readonly payeeName: string | null;
+  readonly payeeNames: readonly string[];
 }
 
 export interface MatchCandidateInput {
   readonly amount: number;
   readonly claimed: number;
   readonly days: number;
+  readonly stamp: PurchaseStamp | null;
   readonly payeeId: string | null;
   readonly payeeNames: readonly string[];
+  readonly paidStoreBefore: boolean;
 }
 
 export interface MatchScore {
   readonly score: number;
   readonly amount: "exact" | "tip";
   readonly payee: number;
+  readonly minutes: number | null;
+  readonly dayPossible: boolean;
+  readonly sure: boolean;
   readonly reasons: string[];
 }
+
+interface AmountScore {
+  readonly amount: MatchScore["amount"];
+  readonly score: number;
+  readonly reason: string;
+}
+
+const scoreAmount = (needed: number, free: number, claimed: number): AmountScore | null => {
+  if (needed === 0 || Math.sign(free) !== Math.sign(needed)) {
+    return null;
+  }
+  if (free === needed) {
+    return {
+      amount: "exact",
+      score: 1,
+      reason: claimed === 0 ? "same amount" : "same amount as what other receipts leave",
+    };
+  }
+  const over = (free - needed) / needed;
+  return over <= 0 || over > TIP_RATIO
+    ? null
+    : {
+        amount: "tip",
+        score: 0.6 - over,
+        reason: `${Math.round(over * 100)}% more than the receipt: a tip?`,
+      };
+};
+
+interface PayeeScore {
+  readonly score: number;
+  readonly reason: string | null;
+}
+
+const scorePayee = (receipt: MatchInput, candidate: MatchCandidateInput): PayeeScore => {
+  if (receipt.payeeId !== null && candidate.payeeId === receipt.payeeId) {
+    return { score: 1, reason: "same payee" };
+  }
+  if (candidate.paidStoreBefore) {
+    return { score: 1, reason: "paid this store before" };
+  }
+  const score = Math.max(
+    0,
+    ...receipt.payeeNames.flatMap((own) =>
+      candidate.payeeNames.map((name) => storeSimilarity(own, name)),
+    ),
+  );
+  return { score, reason: score >= SIMILAR_PAYEE ? "similar payee" : null };
+};
+
+interface DayScore {
+  readonly score: number;
+  readonly possible: boolean;
+  readonly fits: boolean;
+  readonly reason: string;
+}
+
+const scoreDay = (
+  { date }: MatchInput,
+  { days, stamp }: MatchCandidateInput,
+  minutes: number | null,
+): DayScore => {
+  const isOtherDay =
+    stamp !== null && stamp.date !== date && (minutes === null || minutes > MIDNIGHT_MINUTES);
+  if (isOtherDay) {
+    return { score: 0, possible: false, fits: false, reason: `paid on another day, ${stamp.date}` };
+  }
+  const last = stamp === null ? SURE_DAYS.after : SURE_DAYS.afterStamped;
+  const fits = days >= -SURE_DAYS.before && days <= last;
+  if (stamp !== null) {
+    return { score: 1, possible: true, fits, reason: `paid that day at ${stamp.time}` };
+  }
+  const distance = Math.abs(days);
+  const reach = days < 0 ? MATCH_WINDOW.before : MATCH_WINDOW.after;
+  return {
+    score: 1 - distance / (reach + 1),
+    possible: true,
+    fits,
+    reason:
+      distance === 0
+        ? "same day"
+        : `${distance} day${distance === 1 ? "" : "s"} ${days < 0 ? "before" : "after"}`,
+  };
+};
 
 export const scoreMatch = (
   receipt: MatchInput,
@@ -283,56 +475,45 @@ export const scoreMatch = (
   if (candidate.days < -MATCH_WINDOW.before || candidate.days > MATCH_WINDOW.after) {
     return null;
   }
-  const free = candidate.amount - candidate.claimed;
-  if (receipt.amount === 0 || Math.sign(free) !== Math.sign(receipt.amount)) {
+  const amount = scoreAmount(
+    receipt.amount,
+    candidate.amount - candidate.claimed,
+    candidate.claimed,
+  );
+  if (amount === null) {
     return null;
   }
-  const reasons: string[] = [];
-  let amountScore: number;
-  let amount: MatchScore["amount"];
-  if (free === receipt.amount) {
-    amount = "exact";
-    amountScore = 1;
-    reasons.push(
-      candidate.claimed === 0 ? "same amount" : "same amount as what other receipts leave",
-    );
-  } else {
-    const over = (free - receipt.amount) / receipt.amount;
-    if (over <= 0 || over > TIP_RATIO) {
-      return null;
-    }
-    amount = "tip";
-    amountScore = 0.6 - over;
-    reasons.push(`${Math.round(over * 100)}% more than the receipt: a tip?`);
-  }
-  const distance = Math.abs(candidate.days);
-  const dateScore =
-    candidate.days < 0
-      ? 1 - distance / (MATCH_WINDOW.before + 1)
-      : 1 - distance / (MATCH_WINDOW.after + 1);
-
-  reasons.push(
-    distance === 0
-      ? "same day"
-      : `${distance} day${distance === 1 ? "" : "s"} ${candidate.days < 0 ? "before" : "after"}`,
-  );
-  let payee = 0;
-  if (receipt.payeeId !== null && candidate.payeeId === receipt.payeeId) {
-    payee = 1;
-    reasons.push("same payee");
-  } else if (receipt.payeeName !== null) {
-    const { payeeName } = receipt;
-    payee = Math.max(0, ...candidate.payeeNames.map((name) => nameSimilarity(payeeName, name)));
-    if (payee >= SIMILAR_PAYEE) {
-      reasons.push("similar payee");
-    }
-  }
-  const score = Math.round((0.5 * amountScore + 0.25 * dateScore + 0.25 * payee) * 1000) / 1000;
-  return { score, amount, payee, reasons };
+  const minutes = minutesApart(receipt, candidate.stamp);
+  const isSameMoment = minutes !== null && minutes <= SAME_MOMENT_MINUTES;
+  const day = scoreDay(receipt, candidate, minutes);
+  const payee = scorePayee(receipt, candidate);
+  const isRecognized = isSameMoment || payee.score >= SIMILAR_PAYEE;
+  return {
+    score:
+      Math.round(
+        (0.5 * amount.score + 0.25 * day.score + 0.25 * (isSameMoment ? 1 : payee.score)) * 1000,
+      ) / 1000,
+    amount: amount.amount,
+    payee: payee.score,
+    minutes,
+    dayPossible: day.possible,
+    sure: amount.amount === "exact" && day.fits && isRecognized,
+    reasons: [amount.reason, day.reason, ...(payee.reason === null ? [] : [payee.reason])],
+  };
 };
 
-export const isSureMatch = (match: MatchScore, days: number): boolean =>
-  match.amount === "exact" && Math.abs(days) <= AUTO_MATCH_DAYS && match.payee >= SIMILAR_PAYEE;
+export const closestInTime = <A extends { readonly minutes: number | null }>(
+  matches: readonly A[],
+): readonly A[] => {
+  const [first, second] = matches
+    .flatMap((match) => (match.minutes === null ? [] : [{ match, minutes: match.minutes }]))
+    .filter(({ minutes }) => minutes <= SAME_MOMENT_MINUTES)
+    .toSorted((a, b) => a.minutes - b.minutes);
+  const isClearlyCloser =
+    first !== undefined &&
+    (second === undefined || second.minutes - first.minutes >= CLEARLY_CLOSER_MINUTES);
+  return matches.length > 1 && isClearlyCloser ? [first.match] : matches;
+};
 
 export interface SplitReceipt {
   readonly id: string;

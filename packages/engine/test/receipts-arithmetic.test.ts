@@ -2,17 +2,20 @@ import { Effect } from "effect";
 import {
   allocate,
   baseQuantity,
+  closestInTime,
   convertQuantity,
   lineAmount,
   nameSimilarity,
   normalizeText,
   planSplit,
   pricePerBase,
+  purchaseStamp,
   receiptTotals,
   scoreMatch,
+  storeSimilarity,
   wordOverlap,
 } from "@reeve/contract/receipts";
-import type { PricedLine } from "@reeve/contract/receipts";
+import type { MatchCandidateInput, MatchInput, PricedLine } from "@reeve/contract/receipts";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { scratch, present } from "./helpers.ts";
 import type { Scratch } from "./helpers.ts";
@@ -163,7 +166,13 @@ describe("the receipt arithmetic fixture", () => {
       amount === 0 ? [] : [{ amount: cents(amount) }],
     );
     const total = fixture.payments.map(cents).reduce((a, b) => a + b, 0);
-    const totals = receiptTotals({ lines, adjustments, payments: [{ amount: total }], total });
+    const totals = receiptTotals({
+      lines,
+      adjustments,
+      payments: [{ amount: total }],
+      paidOutside: null,
+      total,
+    });
     expect(totals.itemsTotal).toBe(cents(fixture.subtotal));
     expect(totals.adjustmentsTotal).toBe(cents(fixture.tax) + cents(fixture.adjustmentTotal));
     expect(totals.expectedTotal).toBe(cents(fixture.expectedTotal));
@@ -294,9 +303,31 @@ describe("text", () => {
   });
 });
 
+const isSure = (own: MatchInput, other: MatchCandidateInput) =>
+  present(scoreMatch(own, other)).sure;
+
+const minutesAway = (minutes: number | null) => ({ minutes });
+
+const stampAt = (time: string, date = "2026-10-10") => ({ stamp: { date, time } });
+
 describe("match scores", () => {
-  const receipt = { amount: 5000, date: "2026-10-10", payeeId: "p1", payeeName: "Grocer" };
-  const candidate = { amount: 5000, claimed: 0, days: 0, payeeId: "p1", payeeNames: ["Grocer"] };
+  const receipt: MatchInput = {
+    amount: 5000,
+    date: "2026-10-10",
+    time: null,
+    payeeId: "p1",
+    payeeNames: ["Grocer"],
+  };
+  const candidate = {
+    amount: 5000,
+    claimed: 0,
+    days: 0,
+    stamp: null,
+    payeeId: "p1",
+    payeeNames: ["Grocer"],
+    paidStoreBefore: false,
+  };
+  const stranger = { ...candidate, payeeId: "p2", payeeNames: ["Someone"] };
   it("prefers exact amounts, near days and the same payee", () => {
     expect(scoreMatch(receipt, candidate)).toMatchObject({ score: 1, amount: "exact", payee: 1 });
     expect(present(scoreMatch(receipt, { ...candidate, days: 5 })).score).toBeLessThan(1);
@@ -318,6 +349,71 @@ describe("match scores", () => {
     expect(scoreMatch(receipt, { ...candidate, amount: 8000, claimed: 3000 })).toMatchObject({
       amount: "exact",
     });
+  });
+
+  it("is sure of an exact amount from a known payee, one day early to three days late", () => {
+    const days = [-3, -2, -1, 0, 1, 2, 3, 4, 10];
+    expect(days.filter((day) => isSure(receipt, { ...candidate, days: day }))).toEqual([
+      -1, 0, 1, 2, 3,
+    ]);
+    expect(isSure(receipt, { ...candidate, amount: 5500 })).toBe(false);
+    expect(isSure(receipt, stranger)).toBe(false);
+    expect(isSure(receipt, { ...stranger, paidStoreBefore: true })).toBe(true);
+  });
+
+  it("is sure of a stranger when the bank names the same minutes, also five days late", () => {
+    const timed = { ...receipt, time: "21:50" };
+    expect(isSure(timed, { ...stranger, ...stampAt("21:53") })).toBe(true);
+    expect(isSure(timed, { ...stranger, ...stampAt("21:53"), days: 5 })).toBe(true);
+    expect(isSure(timed, { ...stranger, ...stampAt("21:53"), days: 6 })).toBe(false);
+    expect(isSure(timed, { ...stranger, ...stampAt("22:30") })).toBe(false);
+    expect(
+      isSure({ ...timed, time: "23:58" }, { ...stranger, ...stampAt("00:03", "2026-10-11") }),
+    ).toBe(true);
+  });
+
+  it("rules out a purchase the bank puts on another day", () => {
+    const other = { ...candidate, days: 1, stamp: { date: "2026-10-11", time: "09:00" } };
+    expect(scoreMatch(receipt, other)).toMatchObject({ sure: false, dayPossible: false });
+  });
+
+  it("keeps the closest of several in time, and all of them when it is a close call", () => {
+    expect(closestInTime([minutesAway(8), minutesAway(1), minutesAway(null)])).toEqual([
+      minutesAway(1),
+    ]);
+    expect(closestInTime([minutesAway(4), minutesAway(1)])).toHaveLength(2);
+    expect(closestInTime([minutesAway(null), minutesAway(40)])).toHaveLength(2);
+  });
+});
+
+describe("the purchase a bank's note names", () => {
+  it("reads the day and time, in the year before the booking", () => {
+    expect(purchaseStamp("POS 42 K2 27.10. 21:53", "2026-10-29")).toEqual({
+      date: "2026-10-27",
+      time: "21:53",
+    });
+    expect(purchaseStamp("K1 31.12. 18:05", "2027-01-02")?.date).toBe("2026-12-31");
+  });
+  it("reads nothing from other notes or impossible days", () => {
+    expect(purchaseStamp(null, "2026-10-29")).toBeNull();
+    expect(purchaseStamp("weekly shop 27.10. 21:53", "2026-10-29")).toBeNull();
+    expect(purchaseStamp("K2 31.02. 21:53", "2026-10-29")).toBeNull();
+  });
+});
+
+describe("store names", () => {
+  it("are alike when they share the word that names the store", () => {
+    expect(storeSimilarity("Café Müller GmbH", "CAFE MUELLER WIEN")).toBeGreaterThanOrEqual(0.5);
+    expect(storeSimilarity("INTERSPAR Filiale 12", "Interspar dankt")).toBeGreaterThanOrEqual(0.5);
+    expect(storeSimilarity("Shell GmbH", "Aldi GmbH")).toBeLessThan(0.5);
+  });
+});
+
+describe("a receipt paid in cash or elsewhere", () => {
+  it("counts as paid in full", () => {
+    const input = { lines: [{ lineTotal: 500 }], adjustments: [], payments: [], total: 500 };
+    expect(receiptTotals({ ...input, paidOutside: null }).matched).toBe(false);
+    expect(receiptTotals({ ...input, paidOutside: "cash" }).matched).toBe(true);
   });
 });
 

@@ -571,7 +571,10 @@ export const importInSlices = function* importInSlices(
 ): Slices<ImportResult> {
   const result = yield* importEach(...given);
   if (!result.dryRun) {
-    settle(given[0], { transactions: [...result.added, ...result.updated] });
+    settle(given[0], {
+      transactions: [...result.added, ...result.updated],
+      retryWaiting: true,
+    });
   }
   return result;
 };

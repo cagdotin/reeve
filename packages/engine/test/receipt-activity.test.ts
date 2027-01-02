@@ -88,6 +88,22 @@ describe("receipt_activity", () => {
     }),
   );
 
+  it.effect("marks an unpaid receipt whose payment is there but needs a person to say so", () =>
+    Effect.gen(function* marksAnUnpaidReceiptWhosePayment() {
+      yield* paying(700);
+      yield* paying(700);
+      const { id } = yield* receipt({ total: 700 });
+      yield* receipt({ total: 900 });
+      yield* receipt({ total: 800, paidOutside: "cash" });
+      const rows = (yield* s.call("list_receipts", { book })).receipts;
+      expect(rows.filter((each) => each.paymentFound).map((each) => each.id)).toEqual([id]);
+      const found = yield* s.call("list_receipts", { book, check: "payment_found" });
+      expect(found.receipts.map((each) => each.id)).toEqual([id]);
+      const { attention } = yield* s.call("receipt_activity", { book });
+      expect(attention).toMatchObject({ paymentFound: 1 });
+    }),
+  );
+
   it.effect("nets refunds out of spent and leaves them out of the average basket", () =>
     Effect.gen(function* netsRefundsOutOfSpentAnd() {
       yield* receipt({ total: 1000 });
@@ -206,9 +222,10 @@ describe("receipt_activity", () => {
         offAmount: 120 + 10,
         noLines: 1,
         noPayment: 4,
+        paymentFound: 0,
         uncategorizedLines: 2,
         uncategorizedLineCount: 3,
-        unapplied: 2,
+        unapplied: 1,
         possibleDuplicates: 2,
         lineMismatch: 1,
         old: 1,

@@ -3,11 +3,9 @@ import type { ProductActivity } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
 import { Pressable } from "@reeve/ui/button";
 import { Checkbox } from "@reeve/ui/checkbox";
-import { Sparkline } from "@reeve/ui/charts/sparkline";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
 import { Archive, ChevronRight, FolderTree, Merge, PackageOpen, Trash2 } from "@reeve/ui/icons";
-import { HelpCard } from "@reeve/ui/preview-card";
 import { day, money } from "#books/format";
 import { RowMenu, SortHeader, TableHeader, TableRow } from "#components/table";
 import { UNIT_LABELS } from "#receipts/measures";
@@ -19,25 +17,17 @@ import { ProductRequestSchema, refOf } from "../request.ts";
 import type { ProductRequest } from "../request.ts";
 import { PriceChange, UnitPrice } from "./price-text.ts";
 
-const SELECT = "flex w-4 shrink-0";
+const SELECT = "relative z-10 flex w-4 shrink-0";
 
 const NAME = "flex min-w-0 flex-1 items-center gap-1";
 
-const CATEGORY = "w-28 shrink-0 truncate @max-3xl:hidden";
+const CATEGORY = "w-40 shrink-0 truncate @max-3xl:hidden";
 
-const SPARK = "flex w-14 shrink-0 justify-end @max-xl:hidden";
+const LAST = "w-22 shrink-0 tabular-nums @max-2xl:hidden";
 
-const PRICE = "flex w-24 shrink-0 justify-end truncate";
+const PRICE = "flex w-40 shrink-0 items-baseline justify-end gap-2 @max-2xl:w-32";
 
-const CHANGE = "flex w-12 shrink-0 justify-end";
-
-const COUNT = "flex w-10 shrink-0 justify-end tabular-nums @max-3xl:hidden";
-
-const SPENT = "flex w-20 shrink-0 justify-end tabular-nums @max-lg:hidden";
-
-const LAST = "flex w-22 shrink-0 justify-end tabular-nums @max-3xl:hidden";
-
-const OPTIONS = "flex w-6 shrink-0 justify-center";
+const OPTIONS = "relative z-10 flex w-6 shrink-0 justify-center";
 
 const QUIET = "text-muted-foreground";
 
@@ -46,9 +36,8 @@ interface ProductsHeaderOptions<M> {
   readonly onSort: (key: ProductSortKey) => M;
 }
 
-export const ProductsHeader = <M>(h: Html.H<M>, shared: ProductsHeaderOptions<M>) => {
-  const last = { ...shared, end: true };
-  return TableHeader(h).children(
+export const ProductsHeader = <M>(h: Html.H<M>, shared: ProductsHeaderOptions<M>) =>
+  TableHeader(h).children(
     h.span.class(SELECT),
     h.span
       .class(cn(NAME, "ps-6"))
@@ -61,59 +50,25 @@ export const ProductsHeader = <M>(h: Html.H<M>, shared: ProductsHeaderOptions<M>
         title: "Item category",
       }),
     ),
-    h.span.class(SPARK),
+    h.span.class(LAST).children(SortHeader(h, { ...shared, column: "last", label: "Last bought" })),
     h.span.class(PRICE).children(
       SortHeader(h, {
-        ...last,
+        ...shared,
+        end: true,
         column: "price",
-        label: "Latest",
+        label: "Latest price",
         title: "Latest price per unit",
       }),
     ),
-    h.span.class(CHANGE).children(
-      SortHeader(h, {
-        ...last,
-        column: "change",
-        label: "Move",
-        title: "How the latest price moved",
-      }),
-    ),
-    h.span.class(COUNT).children(
-      SortHeader(h, {
-        ...last,
-        column: "purchases",
-        label: "Lines",
-        title: "Purchases in the range",
-      }),
-    ),
-    h.span.class(cn(SPENT, "items-center gap-1")).children(
-      HelpCard(h, {
-        key: "spent",
-        label: "Spent: what this counts",
-        title: "Spent",
-        body: [
-          "What these lines took of what their receipts paid, with each receipt's tax and discounts spread over its lines, as the Item spending report does.",
-          "A product with kinds counts them too. Its kinds' rows show their part, so nothing counts twice.",
-        ],
-      }),
-      SortHeader(h, { ...last, column: "spent", label: "Spent", title: "Spent in the range" }),
-    ),
-    h.span
-      .class(LAST)
-      .children(SortHeader(h, { ...last, column: "last", label: "Last", title: "Last bought" })),
     h.span.class(OPTIONS),
   );
-};
 
-const changeTitle = (book: Book, { change, kinds, unit }: ProductActivity) => {
-  if (change !== null) {
-    const price = (amount: number) => priceText(amount, unit, (each) => money(book, each));
-    return `${price(change.before)} before, ${price(change.latest)} at ${change.payee ?? "no store"} on ${day(book, change.date)}`;
-  }
-  return kinds > 0
-    ? "A product with kinds shows only its own purchases moving: a mix of kinds is not a price change"
-    : undefined;
-};
+const changeTitle = (
+  book: Book,
+  unit: ProductActivity["unit"],
+  { before, payee }: NonNullable<ProductActivity["change"]>,
+) =>
+  `${priceText(before, unit, (each) => money(book, each))} the time before at ${payee ?? "no store"}`;
 
 interface ProductRowOptions<M> {
   readonly book: Book;
@@ -132,46 +87,55 @@ const productHref = (product: string) => AppRoute.Product.href({ params: { produ
 
 const RowName = <M>(
   h: Html.H<M>,
-  { entry: { depth, folds, open, row }, onFold }: ProductRowOptions<M>,
-) =>
-  h.span
+  { book, entry: { depth, folds, open, row }, onFold }: ProductRowOptions<M>,
+) => {
+  const { archived, name, rollup, size, sizeUnit } = row;
+  const note = "shrink-0 text-xs text-muted-foreground";
+  return h.span
     .class(NAME)
     .style({ paddingInlineStart: depth > 0 && `${depth * STEP_REM}rem` })
     .children(
       folds
-        ? Pressable(h, "icon")
+        ? Pressable(h, "icon", "relative z-10")
             .attrs({
               "aria-expanded": `${open}`,
-              "aria-label": `${open ? "Hide" : "Show"} the kinds of ${row.name}`,
+              "aria-label": `${open ? "Hide" : "Show"} the kinds of ${name}`,
             })
             .on("click", onFold)
             .children(
               Icon(h, ChevronRight, cn("size-3.5 transition-transform", open && "rotate-90")),
             )
         : h.span.class("w-5 shrink-0"),
-      h.a
-        .class(
-          cn(
-            "min-w-0 truncate outline-none hover:underline focus-visible:underline",
-            row.archived && QUIET,
-          ),
-        )
-        .attrs({ href: productHref(row.id), title: row.name })
-        .children(row.name),
-      row.size !== null && row.sizeUnit !== null
-        ? h.span
-            .class("shrink-0 text-xs text-muted-foreground @max-xl:hidden")
-            .children(`${row.size} ${UNIT_LABELS[row.sizeUnit]}`)
-        : null,
-      row.archived
-        ? h.span.class("shrink-0 text-xs text-muted-foreground").children("Archived")
-        : null,
+      h.span.class("grid min-w-0").children(
+        h.span.class("flex min-w-0 items-baseline gap-2").children(
+          h.a
+            .class(
+              cn(
+                "min-w-0 truncate outline-none after:absolute after:inset-0 hover:underline focus-visible:underline",
+                archived && QUIET,
+              ),
+            )
+            .attrs({ href: productHref(row.id), title: name })
+            .children(name),
+          size === null || sizeUnit === null
+            ? null
+            : h.span.class(note, "@max-xl:hidden").children(`${size} ${UNIT_LABELS[sizeUnit]}`),
+          rollup.purchases > 1 ? h.span.class(note).children(`${rollup.purchases}×`) : null,
+          archived ? h.span.class(note).children("Archived") : null,
+        ),
+        rollup.lastBought === null
+          ? null
+          : h.span
+              .class("truncate text-xs text-muted-foreground tabular-nums @2xl:hidden")
+              .children(day(book, rollup.lastBought)),
+      ),
     );
+};
 
 export const ProductRow = <M>(h: Html.H<M>, options: ProductRowOptions<M>) => {
   const { book, category, entry, onRequest, selected } = options;
   const { context, row } = entry;
-  const { change, name, rollup, unit, unmeasured } = row;
+  const { change, name, rollup, unit } = row;
   const price = latestPrice(row);
   const products = [refOf(row)];
   const picks = new Map([
@@ -183,7 +147,7 @@ export const ProductRow = <M>(h: Html.H<M>, options: ProductRowOptions<M>) => {
 
   return TableRow(h, {
     key: row.id,
-    class: cn(selected && "bg-accent/60", context && QUIET),
+    class: cn("@max-2xl:h-12", selected && "bg-accent/60", context && QUIET),
     children: [
       h.span.class(SELECT).children(
         Checkbox(h, {
@@ -198,40 +162,22 @@ export const ProductRow = <M>(h: Html.H<M>, options: ProductRowOptions<M>) => {
         .class(cn(CATEGORY, QUIET))
         .attr("title", category)
         .children(category ?? ""),
-      h.span.class(SPARK).children(
-        Sparkline(
-          h,
-          row.prices.map((each) => each.price),
-        ),
-      ),
-      h.span
-        .class(PRICE)
-        .attr(
-          "title",
-          unmeasured > 0
-            ? `${unmeasured} of its lines cannot be measured per its unit, so they are left out`
-            : undefined,
-        )
-        .children(price === null ? null : UnitPrice(h, book, price, unit)),
-      h.span
-        .class(CHANGE, "text-xs")
-        .attr("title", changeTitle(book, row))
-        .children(change === null ? null : PriceChange(h, change.changePct)),
-      h.span
-        .class(cn(COUNT, QUIET))
-        .children(rollup.purchases === 0 ? "" : String(rollup.purchases)),
-      h.span
-        .class(SPENT)
-        .attr(
-          "title",
-          row.kinds === 0
-            ? undefined
-            : `${money(book, row.spent)} itself, ${money(book, rollup.spent - row.spent)} in its kinds`,
-        )
-        .children(rollup.spent === 0 ? "" : money(book, rollup.spent)),
       h.span
         .class(cn(LAST, QUIET))
         .children(rollup.lastBought === null ? "" : day(book, rollup.lastBought)),
+      h.span.class(PRICE).children(
+        change === null
+          ? null
+          : h.a
+              .class("relative z-10 text-xs")
+              .attrs({
+                href: productHref(row.id),
+                tabindex: "-1",
+                title: changeTitle(book, unit, change),
+              })
+              .children(PriceChange(h, change.changePct)),
+        price === null ? null : UnitPrice(h, book, price, unit),
+      ),
       h.span.class(OPTIONS).children(
         RowMenu(h, {
           key: `menu-${row.id}`,

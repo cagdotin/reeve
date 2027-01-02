@@ -234,6 +234,78 @@ describe("auto-match", () => {
   );
 });
 
+const stamped = (time: string) =>
+  s.call("create_transaction", {
+    book,
+    account: checking,
+    date: "2026-10-12",
+    amount: -900,
+    payee: "Terminal 7",
+    notes: `POS 1 K2 10.10. ${time}`,
+  });
+
+describe("what tells two payments of the same amount apart", () => {
+  it.effect("is the time at the till, whatever the bank calls the store", () =>
+    Effect.gen(function* isTheTimeAtTheTill() {
+      const lunch = yield* stamped("12:31");
+      yield* stamped("19:02");
+      const { receipt: r } = yield* receipt(900, { time: "12:30" });
+      expect(r.payments.map((p) => p.transactionId)).toEqual([lunch.id]);
+    }),
+  );
+
+  it.effect("is a payee that paid for this store before", () =>
+    Effect.gen(function* isAPayeeThatPaidForThis() {
+      const first = yield* spend(700, "2026-10-01", "Zettle 4471");
+      yield* receipt(700, { date: "2026-10-01", payments: [{ transactionId: first.id }] });
+      yield* spend(900, "2026-10-10", "Someone");
+      const again = yield* spend(900, "2026-10-10", "Zettle 4471");
+      const { receipt: r } = yield* receipt(900);
+      expect(r.payments.map((p) => p.transactionId)).toEqual([again.id]);
+    }),
+  );
+});
+
+describe("a receipt paid in cash or elsewhere", () => {
+  it.effect("is finished without a payment, and is no longer matched", () =>
+    Effect.gen(function* isFinishedWithoutAPaymentAnd() {
+      const { receipt: r } = yield* receipt(1000, { paidOutside: "cash" });
+      expect(r).toMatchObject({ paidOutside: "cash", status: { matched: true, applied: true } });
+      expect(r.warnings).toEqual([]);
+      yield* spend(1000, "2026-10-10");
+      const asked = yield* s.call("auto_match_receipts", { book });
+      expect(asked).toMatchObject({ linked: [], ambiguous: [], unmatched: [] });
+    }),
+  );
+
+  it.effect("waits for a payment again when that is taken back, also by undo", () =>
+    Effect.gen(function* waitsForAPaymentAgainWhen() {
+      const { receipt: r } = yield* receipt(1000);
+      yield* s.call("update_receipt", { book, id: r.id, paidOutside: "elsewhere" });
+      yield* s.call("undo", { book });
+      expect((yield* s.call("get_receipt", { book, id: r.id })).status.matched).toBe(false);
+      yield* s.call("redo", { book });
+      const back = yield* s.call("update_receipt", { book, id: r.id, paidOutside: null });
+      expect(back).toMatchObject({ paidOutside: null, status: { matched: false } });
+    }),
+  );
+
+  it.effect("is paid here after all once a transaction is linked to it", () =>
+    Effect.gen(function* isPaidHereAfterAllOnce() {
+      const { receipt: r } = yield* receipt(1000, { paidOutside: "cash" });
+      const tx = yield* spend(1000, "2026-10-10");
+      const linked = yield* s.call("link_receipt_payment", {
+        book,
+        receipt: r.id,
+        transaction: tx.id,
+      });
+      expect(linked.paidOutside).toBeNull();
+      const refused = yield* s.fails("update_receipt", { book, id: r.id, paidOutside: "cash" });
+      expect(refused._tag).toBe("InvalidRequest");
+    }),
+  );
+});
+
 describe("applying a receipt", () => {
   const budgetSpent = Effect.fnUntraced(function* budgetSpent(category: string) {
     const view = yield* s.call("get_budget", { book, month: "2026-10" });

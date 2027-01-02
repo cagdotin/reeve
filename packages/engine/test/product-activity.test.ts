@@ -174,6 +174,24 @@ describe("product_activity", () => {
     }),
   );
 
+  it.effect("compares a price only with the same store's", () =>
+    Effect.gen(function* comparesWithinOneStore() {
+      const milk = yield* product("Milk");
+      yield* buy(dayBefore(40), "Billa", [{ text: "Milk", productId: milk.id, lineTotal: 200 }]);
+      yield* buy(dayBefore(20), "Hofer", [{ text: "Milk", productId: milk.id, lineTotal: 100 }]);
+      for (const compareTo of ["previous", "average"] as const) {
+        const apart = yield* activity({ since: dayBefore(30), compareTo });
+        expect(rowOf(apart, milk.id).change).toBeNull();
+        expect(apart.movers.cheaperCount).toBe(0);
+      }
+      yield* buy(dayBefore(5), "Billa", [{ text: "Milk", productId: milk.id, lineTotal: 220 }]);
+      for (const compareTo of ["previous", "average"] as const) {
+        const { change } = rowOf(yield* activity({ since: dayBefore(30), compareTo }), milk.id);
+        expect(change).toMatchObject({ before: 200, latest: 220, changePct: 10 });
+      }
+    }),
+  );
+
   it.effect(
     "never prices across units: a line that cannot be measured has no price and is counted",
     () =>

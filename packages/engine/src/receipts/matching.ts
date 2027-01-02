@@ -1,6 +1,13 @@
 import { addDays, daysBetween, dayToInt, intToDay } from "@reeve/contract/rules";
-import { isSureMatch, MATCH_WINDOW, scoreMatch } from "@reeve/contract/receipts";
-import { and, desc, eq, gte, lte, ne, sql } from "drizzle-orm";
+import {
+  closestInTime,
+  MATCH_WINDOW,
+  normalizeText,
+  purchaseStamp,
+  scoreMatch,
+  SIMILAR_PAYEE,
+} from "@reeve/contract/receipts";
+import { and, desc, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
 import { invalid, newId } from "../book.ts";
 import type { Book } from "../book.ts";
 import { getTransaction } from "../ledger/transactions.ts";
@@ -53,10 +60,36 @@ const refusedBy = (book: Book, receipt: string): ReadonlySet<string> =>
       .map(({ id }) => id),
   );
 
+const payeesThatPaid = (
+  book: Book,
+  { id, payeeId, printedStore }: ReceiptRow,
+): ReadonlySet<string> =>
+  new Set(
+    book.db
+      .all<{ payee: string; store: string | null; printed: string | null }>(
+        sql`SELECT DISTINCT t.payee_id AS payee, r.payee_id AS store, r.printed_store AS printed
+           FROM receipt_payments rp JOIN receipts r ON r.id = rp.receipt_id
+           JOIN transactions t ON t.id = rp.transaction_id
+           WHERE r.id <> ${id} AND t.payee_id IS NOT NULL`,
+      )
+      .filter(
+        ({ printed, store }) =>
+          (store !== null && store === payeeId) ||
+          (printed !== null &&
+            printedStore !== null &&
+            normalizeText(printed) === normalizeText(printedStore)),
+      )
+      .map(({ payee }) => payee),
+  );
+
 interface Candidate {
   readonly match: MatchCandidate;
+  readonly minutes: number | null;
+  readonly isLikely: boolean;
   readonly isWanted: boolean;
 }
+
+const given = (names: readonly (string | null)[]) => names.filter((name) => name !== null);
 
 const candidatesFor = (book: Book, receipt: ReceiptRow): Candidate[] => {
   const payments = paidByReceipt(book, receipt.id);
@@ -74,38 +107,40 @@ const candidatesFor = (book: Book, receipt: ReceiptRow): Candidate[] => {
   );
   const refused = refusedBy(book, receipt.id);
   const mayBeDuplicate = possibleDuplicates(book, [receipt.id]).has(receipt.id);
-  const storeName = payeeName(book, receipt.payeeId);
-  return transactions
+  const receiptSide = {
+    amount: needed,
+    date: intToDay(receipt.date),
+    time: receipt.time,
+    payeeId: receipt.payeeId,
+    payeeNames: given([payeeName(book, receipt.payeeId), receipt.printedStore]),
+  };
+  const paidBefore = payeesThatPaid(book, receipt);
+  const scored = transactions
     .flatMap((transaction): Candidate[] => {
       const side = defined(transaction.side);
       const claimed = claims
         .filter((claim) => claim.transactionId === transaction.id)
         .reduce((total, claim) => total + claim.amount, 0);
       const days = daysBetween(intToDay(receipt.date), transaction.date);
-      const match = scoreMatch(
-        {
-          amount: needed,
-          date: intToDay(receipt.date),
-          payeeId: receipt.payeeId,
-          payeeName: storeName,
-        },
-        {
-          amount: -side.amount,
-          claimed,
-          days,
-          payeeId: transaction.payeeId,
-          payeeNames: [transaction.payee, transaction.importedPayee].filter(
-            (name): name is string => name !== null,
-          ),
-        },
-      );
+      const match = scoreMatch(receiptSide, {
+        amount: -side.amount,
+        claimed,
+        days,
+        stamp: purchaseStamp(transaction.notes, transaction.date),
+        payeeId: transaction.payeeId,
+        payeeNames: given([transaction.payee, transaction.importedPayee]),
+        paidStoreBefore: transaction.payeeId !== null && paidBefore.has(transaction.payeeId),
+      });
       if (match === null) {
         return [];
       }
       const isRefused = refused.has(transaction.id);
-      const isWanted = isSureMatch(match, days) && !isRefused;
+      const isWanted = match.sure && !isRefused;
       return [
         {
+          minutes: match.minutes,
+          isLikely:
+            !isRefused && (match.sure || (match.dayPossible && match.payee >= SIMILAR_PAYEE)),
           isWanted,
           match: {
             transactionId: transaction.id,
@@ -120,9 +155,10 @@ const candidatesFor = (book: Book, receipt: ReceiptRow): Candidate[] => {
             score: match.score,
             amountMatch: match.amount,
             sure: isWanted && !mayBeDuplicate,
+            refused: isRefused,
             reasons: [
               ...match.reasons,
-              ...(isRefused ? ["unlinked by hand"] : []),
+              ...(isRefused ? ["ruled out by hand"] : []),
               ...(isWanted && mayBeDuplicate ? ["the receipt may be a duplicate"] : []),
             ],
           },
@@ -132,7 +168,20 @@ const candidatesFor = (book: Book, receipt: ReceiptRow): Candidate[] => {
     .toSorted(
       ({ match: a }, { match: b }) => b.score - a.score || Math.abs(a.days) - Math.abs(b.days),
     );
+  const closest = new Set(closestInTime(scored.filter(({ isWanted }) => isWanted)));
+  return scored.map((candidate) =>
+    !candidate.isWanted || closest.has(candidate)
+      ? candidate
+      : { ...candidate, isWanted: false, match: { ...candidate.match, sure: false } },
+  );
 };
+
+export const likelyPaid = (book: Book, receipts: readonly string[]): ReadonlySet<string> =>
+  new Set(
+    receipts.filter((id) =>
+      candidatesFor(book, receiptRow(book, id)).some(({ isLikely }) => isLikely),
+    ),
+  );
 
 export const suggestMatches = (book: Book, id: string, limit = 10) =>
   candidatesFor(book, receiptRow(book, id))
@@ -199,8 +248,8 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
         createdAt: nowMillis(),
       })
       .run();
-    if (receipt.autoAppliedSplit !== null) {
-      changeRow(db, r.receipts, receipt.id, { autoAppliedSplit: null });
+    if (receipt.autoAppliedSplit !== null || receipt.paidOutside !== null) {
+      changeRow(db, r.receipts, receipt.id, { autoAppliedSplit: null, paidOutside: null });
     }
     takePayeeOf(book, receipt, transaction);
   } else if (existing.amount !== amount) {
@@ -211,22 +260,21 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
 
 export const unlinkPayment = (book: Book, input: BookInput<"unlink_receipt_payment">) => {
   receiptRow(book, input.receipt);
-  const unlinked = book.db
+  const transaction = getTransaction(book.db, input.transaction);
+  book.db
     .delete(r.receiptPayments)
     .where(
       and(
         eq(r.receiptPayments.receiptId, input.receipt),
-        eq(r.receiptPayments.transactionId, input.transaction),
+        eq(r.receiptPayments.transactionId, transaction.id),
       ),
     )
-    .returning({
-      receiptId: r.receiptPayments.receiptId,
-      transactionId: r.receiptPayments.transactionId,
-    })
-    .all();
-  if (unlinked.length > 0) {
-    book.db.insert(r.receiptRefusals).values(unlinked).onConflictDoNothing().run();
-  }
+    .run();
+  book.db
+    .insert(r.receiptRefusals)
+    .values({ receiptId: input.receipt, transactionId: transaction.id })
+    .onConflictDoNothing()
+    .run();
 };
 
 interface DateRange {
@@ -241,6 +289,7 @@ export const waitingReceipts = (book: Book, { from, to }: DateRange = {}): Recei
     .where(
       and(
         ne(r.receipts.total, 0),
+        isNull(r.receipts.paidOutside),
         sql`NOT EXISTS (SELECT 1 FROM receipt_payments rp WHERE rp.receipt_id = ${r.receipts.id})`,
         from === undefined ? undefined : gte(r.receipts.date, dayToInt(from)),
         to === undefined ? undefined : lte(r.receipts.date, dayToInt(to)),

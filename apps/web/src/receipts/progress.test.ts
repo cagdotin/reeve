@@ -1,11 +1,10 @@
-import { flowPaths } from "@reeve/ui/charts/geometry/spark";
 import { describe, expect, it } from "vitest";
-import { liveStatus, nextStep, pipelineFlow, statusWords } from "./progress.ts";
+import { checksOf, standingOf } from "./progress.ts";
 
 const format = (amount: number) => (amount / 100).toFixed(2);
 
 const status = {
-  itemsTotal: 0,
+  itemsTotal: 1000,
   adjustmentsTotal: 0,
   expectedTotal: 1000,
   difference: 0,
@@ -19,100 +18,106 @@ const status = {
   uncategorizedLines: 0,
 };
 
-describe("nextStep", () => {
-  it("says how far a receipt is off", () => {
-    const step = nextStep({ ...status, balanced: false, difference: -120 }, 1000, format);
-    expect(step).toMatchObject({ stage: "balance", label: "1.20 off" });
+interface Given {
+  readonly status?: Partial<typeof status>;
+  readonly date?: string;
+  readonly total?: number;
+  readonly paymentFound?: boolean;
+  readonly paidOutside?: "cash" | "elsewhere";
+}
+
+const standing = ({ status: changed, ...receipt }: Given = {}) =>
+  standingOf({
+    receipt: {
+      date: "2026-10-10",
+      total: 1000,
+      paidOutside: null,
+      paymentFound: false,
+      ...receipt,
+      status: { ...status, ...changed },
+    },
+    firstTransaction: "2026-08-01",
+    format,
   });
-  it("tells no lines from lines that miss", () => {
-    const step = nextStep({ ...status, balanced: false, lineCount: 0 }, 1000, format);
-    expect(step.label).toBe("No lines yet");
+
+const unpaid = { matched: false, applied: false, paidAmount: 0 };
+
+describe("standingOf", () => {
+  it("says a receipt is done, and how it was paid outside the book", () => {
+    expect(standing()).toEqual({ label: "Finished", tone: "done" });
+    expect(standing({ paidOutside: "cash" }).label).toBe("Paid in cash");
   });
-  it("asks for a payment, or says what is left of one", () => {
-    const off = { ...status, matched: false };
-    expect(nextStep({ ...off, paidAmount: 0 }, 1000, format).label).toBe("Link a payment");
-    expect(nextStep({ ...off, paidAmount: 400 }, 1000, format).label).toBe("6.00 left to link");
-    expect(nextStep({ ...off, paidAmount: 1100 }, 1000, format).label).toBe("1.00 overpaid");
+  it("puts a wrong sum before everything a person could do next", () => {
+    const off = { ...unpaid, balanced: false, difference: -120, uncategorizedLines: 1 };
+    expect(standing({ status: off, paymentFound: true })).toEqual({
+      label: "1.20 off",
+      tone: "warning",
+    });
+    expect(standing({ status: off, total: 0 }).label).toBe("Total is zero");
   });
-  it("reads a refund by size: what is left of it, and what went over", () => {
-    const off = { ...status, matched: false };
-    expect(nextStep({ ...off, paidAmount: -200 }, -500, format).label).toBe("3.00 left to link");
-    expect(nextStep({ ...off, paidAmount: -700 }, -500, format).label).toBe("2.00 overpaid");
+  it("asks to confirm a payment that was found", () => {
+    expect(standing({ status: unpaid, paymentFound: true }).label).toBe("Confirm payment");
   });
-  it("calls a zero total an error to fix, whatever else is open", () => {
-    for (const open of [{ balanced: false }, { matched: false }, { lineCount: 0 }]) {
-      const step = nextStep({ ...status, ...open, paidAmount: 0 }, 0, format);
-      expect(step.label).toBe("Total is zero");
-      expect(step.detail).toContain("can't be zero");
-    }
-  });
-  it("counts the lines to categorize", () => {
-    const off = { ...status, categorized: false };
-    expect(nextStep({ ...off, uncategorizedLines: 1 }, 1000, format).label).toBe(
-      "Categorize 1 line",
+  it("offers what can be done before a payment nobody can find", () => {
+    expect(standing({ status: { ...unpaid, uncategorizedLines: 2 } }).label).toBe(
+      "Categorize 2 lines",
     );
-    expect(nextStep({ ...off, uncategorizedLines: 3 }, 1000, format).label).toBe(
-      "Categorize 3 lines",
+    expect(standing({ status: { ...unpaid, lineCount: 0, balanced: false } }).label).toBe(
+      "Add lines",
+    );
+    expect(standing({ status: unpaid })).toEqual({ label: "No payment found", tone: "quiet" });
+  });
+  it("says when no transaction could be there", () => {
+    expect(standing({ status: unpaid, date: "2026-07-31" }).label).toBe("Before this book starts");
+  });
+  it("reads a part paid by size, a refund included", () => {
+    expect(standing({ status: { ...unpaid, paidAmount: 400 } }).label).toBe("6.00 left to pay");
+    expect(standing({ total: -500, status: { ...unpaid, paidAmount: -700 } }).label).toBe(
+      "2.00 overpaid",
     );
   });
-  it("goes on to applying, then finished", () => {
-    expect(nextStep({ ...status, applied: false }, 1000, format).stage).toBe("apply");
-    expect(nextStep(status, 1000, format).label).toBe("Finished");
-  });
-  it("stops at the first step left, whatever the later flags say", () => {
-    const step = nextStep({ ...status, balanced: false, difference: 5 }, 1000, format);
-    expect(step.stage).toBe("balance");
+  it("ends with applying", () => {
+    expect(standing({ status: { applied: false } }).label).toBe("Not applied");
   });
 });
 
-describe("statusWords", () => {
-  it("keeps the words of the four flags", () => {
-    expect(statusWords({ ...status, matched: false, applied: false })).toEqual([
-      "Balanced",
-      "Unmatched",
+const openChecks = (receipt: Parameters<typeof checksOf>[0]) =>
+  checksOf(receipt).flatMap(({ id, passed }) => (passed ? [] : [id]));
+
+describe("checksOf", () => {
+  it("passes all of a finished receipt", () => {
+    const checks = checksOf({ paidOutside: null, status, warnings: [] });
+    expect(checks.every(({ passed }) => passed)).toBe(true);
+    expect(checks.map(({ label }) => label)).toEqual([
+      "Adds up",
+      "Prices match",
       "Categorized",
+      "Paid",
+      "Applied",
+    ]);
+  });
+  it("names each one that is open", () => {
+    const receipt = {
+      paidOutside: null,
+      status: { ...status, ...unpaid, balanced: false, uncategorizedLines: 1 },
+      warnings: [{ code: "line_total_mismatch" as const, message: "", lineId: "l" }],
+    };
+    expect(openChecks(receipt)).toEqual(["balanced", "priced", "categorized", "paid", "applied"]);
+    expect(checksOf(receipt).map(({ label }) => label)).toEqual([
+      "Doesn't add up",
+      "A price differs",
+      "1 to categorize",
+      "Not paid",
       "Not applied",
     ]);
   });
-});
-
-describe("liveStatus", () => {
-  const receipt = {
-    total: 1000,
-    lines: [{ id: "a", lineTotal: 1000 }],
-    adjustments: [],
-    payments: [],
-    status,
-  };
-
-  it("follows what is being typed", () => {
-    const live = liveStatus(receipt, { a: 880 });
-    expect(live).toMatchObject({ balanced: false, difference: 120, expectedTotal: 880 });
+  it("asks nothing of a transaction when it was paid in cash", () => {
+    expect(
+      checksOf({ paidOutside: "cash", status, warnings: [] }).map(({ label }) => label),
+    ).toEqual(["Adds up", "Prices match", "Categorized", "Paid in cash"]);
   });
-  it("reads as saved with nothing typed", () => {
-    expect(liveStatus(receipt, {})).toMatchObject({ balanced: true, difference: 0 });
-  });
-});
-
-describe("pipelineFlow", () => {
-  const flow = pipelineFlow({ balance: 2, match: 3, categorize: 0, apply: 1, finished: 4 });
-  it("passes on what each step does not keep", () => {
-    expect(flow.map((each) => [each.stage, each.arriving, each.passing])).toEqual([
-      ["balance", 10, 8],
-      ["match", 8, 5],
-      ["categorize", 5, 5],
-      ["apply", 5, 4],
-      ["finished", 4, 4],
-    ]);
-  });
-  it("draws no waiting block where nothing waits", () => {
-    const paths = flowPaths(flow);
-    expect(paths.width).toBe(500);
-    expect(paths.waiting).toHaveLength(3);
-    expect(paths.passing.startsWith("M0,100")).toBe(true);
-  });
-  it("draws an empty flow without dividing by zero", () => {
-    const empty = pipelineFlow({ balance: 0, match: 0, categorize: 0, apply: 0, finished: 0 });
-    expect(flowPaths(empty).passing).not.toContain("NaN");
+  it("checks nothing of an empty receipt", () => {
+    const empty = { ...status, lineCount: 0 };
+    expect(checksOf({ paidOutside: null, status: empty, warnings: [] })).toEqual([]);
   });
 });
