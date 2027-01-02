@@ -88,12 +88,7 @@ const Hero = <M>(h: Html.H<M>) =>
   h.div
     .class("hero")
     .children(
-      h.h1(
-        h.span.class("by-hand").children("Your"),
-        " budget on ",
-        h.span.class("by-agent").children("your"),
-        " computer",
-      ),
+      h.h1("Your budget on your computer"),
       h.p(
         "reeve is budgeting for the agentic era. You get dashboards, budgets, and receipts to work in. Your agents get tools for the same book. It is free and open source, with no account to sign in to.",
       ),

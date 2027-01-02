@@ -14,7 +14,6 @@
   --code-command: light-dark(#4a7530, #80a665);
   --code-argument: light-dark(#9c5244, #c98a7d);
   --code-flag: light-dark(#8f4f22, #d4a373);
-  --marker: light-dark(#dbe6a8, #4b6b2c);
   --over: light-dark(#b8374d, #e78a97);
   --radius: 0.5rem;
   --shadow:
@@ -182,33 +181,6 @@ dt {
   color: var(--quiet);
   font-size: 1.125rem;
   text-wrap: balance;
-}
-.by-hand,
-.by-agent {
-  padding-inline: 0.12em;
-  border-radius: 0.12em;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-.by-hand {
-  background: linear-gradient(transparent 12%, var(--marker) 12% 92%, transparent 92%);
-}
-.by-agent {
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--code-command);
-  font-family: "Geist Mono Variable", ui-monospace, Menlo, monospace;
-  font-size: 0.86em;
-  font-weight: 500;
-}
-.by-agent::after {
-  display: inline-block;
-  width: 0.5em;
-  height: 0.85em;
-  margin-left: 0.12em;
-  background: currentColor;
-  content: "";
-  vertical-align: -0.12em;
 }
 .actions {
   display: flex;
@@ -513,9 +485,6 @@ footer nav {
   }
 }
 @media (max-width: 40rem) {
-  h1 {
-    line-height: 1.3;
-  }
   .same code {
     font-size: 0.75rem;
   }
