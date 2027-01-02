@@ -157,6 +157,7 @@ export const RECEIPT_CHECKS = [
   "no_payment",
   "uncategorized_lines",
   "unapplied",
+  "possible_duplicate",
   "line_mismatch",
   "old",
 ] as const;
@@ -168,7 +169,14 @@ export const RECEIPT_SORTS = ["date", "store", "lines", "total", "progress"] as 
 export type ReceiptSort = (typeof RECEIPT_SORTS)[number];
 
 const ReceiptWarningSchema = Schema.Struct({
-  code: Schema.Literals(["line_total_mismatch", "unbalanced", "unpaid", "overpaid", "overclaimed"]),
+  code: Schema.Literals([
+    "line_total_mismatch",
+    "unbalanced",
+    "unpaid",
+    "overpaid",
+    "overclaimed",
+    "possible_duplicate",
+  ]),
   message: Schema.String,
   lineId: Schema.NullOr(Id),
 });
@@ -187,6 +195,10 @@ const ReceiptHeader = {
   notes: Schema.NullOr(Schema.String),
   externalId: Schema.NullOr(Schema.String),
   createdAt: Schema.Int,
+  duplicates: Schema.Array(Id).annotate({
+    description:
+      "Other receipts that may be this one added twice: the same day, total and store (or one without a store). Two receipts that are both paid in full, or paid by different transactions, never are.",
+  }),
 };
 
 const ReceiptSchema = Schema.Struct({
@@ -240,7 +252,7 @@ const MatchCandidateSchema = Schema.Struct({
   amountMatch: Schema.Literals(["exact", "tip"]),
   sure: Schema.Boolean.annotate({
     description:
-      "Whether it surely pays the receipt: exact, within 3 days, same or similar payee, and never unlinked from it by hand. Only a sure one is linked by itself.",
+      "Whether it surely pays the receipt: exact, within 3 days, same or similar payee, never unlinked from it by hand, and the receipt is no possible duplicate. Only a sure one is linked by itself.",
   }),
   reasons: Schema.Array(Schema.String),
 });
@@ -777,6 +789,9 @@ const ReceiptOverviewSchema = Schema.Struct({
       description: "How many lines those receipts have without a budget category.",
     }),
     unapplied: Schema.Int,
+    possibleDuplicates: Schema.Int.annotate({
+      description: "Receipts that may be another one added twice; each of the pair counts.",
+    }),
     lineMismatch: Schema.Int,
     old: Schema.Int,
     oldDays: Schema.Int.annotate({
@@ -796,7 +811,7 @@ const book = BookField;
 export const receipts = {
   create_receipt: {
     description:
-      "Add an itemized receipt in one call: header (store, date, total paid), lines, adjustments (tax, discounts, tips…) and optional payments (transaction ids). A line without productId takes the product of an exact alias for the store and text. A line's total is computed from quantity × unitPrice when left out; a given total that differs by more than a cent is a warning. With externalId, calling again returns the existing receipt (created: false). The receipt is linked to its transaction when exactly one is sure, now or when that transaction arrives. Returns the receipt with its computed status and, while nothing pays it, the transactions that may.",
+      "Add an itemized receipt in one call: header (store, date, total paid), lines, adjustments (tax, discounts, tips…) and optional payments (transaction ids). A line without productId takes the product of an exact alias for the store and text. A line's total is computed from quantity × unitPrice when left out; a given total that differs by more than a cent is a warning. With externalId, calling again returns the existing receipt (created: false). The receipt is linked to its transaction when exactly one is sure, now or when that transaction arrives, but never by itself while it may be a duplicate. A receipt that may already be in the book is still added: its duplicates then name the others, so read them before going on, and delete this one if it is the same purchase, since both count in item_spending. Returns the receipt with its computed status and, while nothing pays it, the transactions that may.",
     readonly: false,
     idempotent: true,
     input: Schema.Struct({ book, ...ReceiptInputFields }),
@@ -1078,7 +1093,7 @@ export const receipts = {
   },
   auto_match_receipts: {
     description:
-      "Link every receipt without payments to its transaction when exactly one candidate is sure (same amount, within 3 days, same or similar payee) and no other receipt wants it. This happens by itself when a receipt or a transaction is added or corrected; run it for what was left, such as receipts ambiguous before. A pair that was unlinked by hand is never linked again by this, only by link_receipt_payment. Reports what it linked and what is ambiguous.",
+      "Link every receipt without payments to its transaction when exactly one candidate is sure (same amount, within 3 days, same or similar payee) and no other receipt wants it. This happens by itself when a receipt or a transaction is added or corrected; run it for what was left, such as receipts ambiguous before. A pair that was unlinked by hand is never linked again by this, only by link_receipt_payment. Neither is a receipt that may be a duplicate (see its duplicates): it is reported as ambiguous. Reports what it linked and what is ambiguous.",
     readonly: false,
     input: Schema.Struct({ book, ...Range }),
     success: Schema.Struct({
@@ -1156,7 +1171,7 @@ export const receipts = {
 
   attach_receipt_photo: {
     description:
-      "Attach a photo (or PDF) of a receipt: a file on this computer by path, or base64 content, best with a fileName. Its bytes say what kind it is, whatever its name. It is copied into the receipts folder; a HEIC or TIFF becomes a JPEG there, which needs macOS.",
+      "Attach a photo (or PDF) of a receipt: a file on this computer by path, or base64 content, best with a fileName. Its bytes say what kind it is, whatever its name. It is copied into the receipts folder; a HEIC or TIFF becomes a JPEG there, which needs macOS. A file the receipt already has changes nothing and returns that photo. A file on another receipt of the same day and total is refused, as most likely the same receipt added twice, until each is linked to its own transaction.",
     readonly: false,
     opensOwnWrites: true,
     input: Schema.Struct({

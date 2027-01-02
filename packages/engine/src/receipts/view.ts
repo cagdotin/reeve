@@ -13,6 +13,7 @@ import * as t from "../db/schema.ts";
 import { inList } from "../ledger/sql.ts";
 import { effectiveBudgetCategory, effectiveItemCategory, loadContext } from "./context.ts";
 import type { Context, LineRow } from "./context.ts";
+import { possibleDuplicates } from "./duplicates.ts";
 import { claimsOn, ledgerTransactions } from "./ledger.ts";
 import type { Claim, LedgerTransaction } from "./ledger.ts";
 import { photoView } from "./photos.ts";
@@ -215,6 +216,12 @@ const warningsOf = (loaded: Loaded, row: ReceiptRow, status: ReceiptStatus): Rec
   return warnings;
 };
 
+const duplicateWarning = (other: string): ReceiptWarning => ({
+  code: "possible_duplicate",
+  message: `Receipt ${other} has the same day and total: delete one of them if they are the same purchase`,
+  lineId: null,
+});
+
 const header = (loaded: Loaded, row: ReceiptRow) => ({
   id: row.id,
   payeeId: row.payeeId,
@@ -231,8 +238,10 @@ export const getReceipt = (book: Book, id: string): Receipt => {
   const row = receiptRow(book, id);
   const loaded = load(book, [row]);
   const status = statusOf(loaded, row);
+  const duplicates = possibleDuplicates(book, [id]).get(id) ?? [];
   return {
     ...header(loaded, row),
+    duplicates,
     lines: (loaded.lines.get(id) ?? []).map((line) => lineView(loaded.context, line)),
     adjustments: (loaded.adjustments.get(id) ?? []).map((adjustment) => ({
       id: adjustment.id,
@@ -268,12 +277,16 @@ export const getReceipt = (book: Book, id: string): Receipt => {
         ({ transactionId }) =>
           loaded.transactions.get(transactionId)?.split === row.autoAppliedSplit,
       ),
-    warnings: warningsOf(loaded, row, status),
+    warnings: [...warningsOf(loaded, row, status), ...duplicates.map(duplicateWarning)],
   };
 };
 
 export const summaries = (book: Book, rows: readonly ReceiptRow[]): ReceiptSummary[] => {
   const loaded = load(book, rows);
+  const duplicates = possibleDuplicates(
+    book,
+    rows.map((row) => row.id),
+  );
   const photoCounts = new Map(
     rows.length === 0
       ? []
@@ -286,6 +299,7 @@ export const summaries = (book: Book, rows: readonly ReceiptRow[]): ReceiptSumma
 
   return rows.map((row) => ({
     ...header(loaded, row),
+    duplicates: duplicates.get(row.id) ?? [],
     photoCount: photoCounts.get(row.id) ?? 0,
     transactionIds: (loaded.payments.get(row.id) ?? []).map((payment) => payment.transactionId),
     status: statusOf(loaded, row),

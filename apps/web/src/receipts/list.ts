@@ -145,6 +145,7 @@ const CHECK_NAMES: Record<ReceiptCheck, string> = {
   no_payment: "No payment",
   uncategorized_lines: "Lines to categorize",
   unapplied: "Not applied",
+  possible_duplicate: "Possible duplicates",
   line_mismatch: "Line differs from price",
   old: "Old and unfinished",
 };

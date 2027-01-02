@@ -1,6 +1,7 @@
 import type { Book } from "@reeve/contract";
 import type { ReceiptSort, ReceiptStatus, ReceiptSummary } from "@reeve/contract/catalog";
 import type { Html } from "effect/ui/html";
+import { Badge } from "@reeve/ui/badge";
 import { Pressable } from "@reeve/ui/button";
 import { seriesColor } from "@reeve/ui/charts/theme";
 import { cn } from "@reeve/ui/cn";
@@ -81,6 +82,20 @@ const Progress = <M>(h: Html.H<M>, key: string, status: ReceiptStatus) => {
   });
 };
 
+const DuplicateLink = <M>(h: Html.H<M>, [other]: ReceiptSummary["duplicates"]) =>
+  other === undefined
+    ? null
+    : h.a
+        .class(
+          "relative z-10 shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        )
+        .attrs({
+          href: AppRoute.Receipt.href({ params: { receipt: other } }),
+          title: "Another receipt has the same day and total. Open it.",
+          "aria-label": "Possible duplicate: open the other receipt",
+        })
+        .children(Badge(h, { variant: "warning" }).children("Duplicate?"));
+
 interface ReceiptRowOptions<M> {
   readonly book: Book;
   readonly receipt: ReceiptSummary;
@@ -90,7 +105,7 @@ interface ReceiptRowOptions<M> {
 
 export const ReceiptRow = <M>(h: Html.H<M>, options: ReceiptRowOptions<M>) => {
   const { book, receipt } = options;
-  const { id, notes, payee, payeeId, photoCount, status, total } = receipt;
+  const { duplicates, id, notes, payee, payeeId, photoCount, status, total } = receipt;
   const href = AppRoute.Receipt.href({ params: { receipt: id } });
   const next = nextStep(status, total, (amount) => money(book, amount));
   const date = day(book, receipt.date);
@@ -106,12 +121,15 @@ export const ReceiptRow = <M>(h: Html.H<M>, options: ReceiptRowOptions<M>) => {
     children: [
       h.span.class(DATE).children(date),
       h.span.class(STORE, "flex items-baseline gap-2 @max-md:grid @max-md:gap-0").children(
-        h.a
-          .class(
-            "truncate outline-none after:absolute after:inset-0 hover:underline focus-visible:underline",
-          )
-          .attr("href", href)
-          .children(payee ?? h.span.class("text-muted-foreground").children("No store")),
+        h.span.class("flex min-w-0 items-baseline gap-2").children(
+          h.a
+            .class(
+              "truncate outline-none after:absolute after:inset-0 hover:underline focus-visible:underline",
+            )
+            .attr("href", href)
+            .children(payee ?? h.span.class("text-muted-foreground").children("No store")),
+          DuplicateLink(h, duplicates),
+        ),
         h.span.class("text-xs text-muted-foreground tabular-nums @md:hidden").children(date),
         notes === null
           ? null

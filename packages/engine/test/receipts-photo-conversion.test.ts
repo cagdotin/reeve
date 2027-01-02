@@ -114,7 +114,12 @@ describe("a photo no browser shows", () => {
   it.effect("is kept as the JPEG made of it, whatever it was called", (context) =>
     Effect.gen(function* isKeptAsTheJpeg() {
       context.skip(!hasConverter, "needs macOS's sips");
-      for (const given of [upload(heic, "IMG 0001.HEIC"), upload(heic, "IMG 0001.jpg")]) {
+      const other = (yield* s.call("create_receipt", { book, date: "2026-10-11", total: 100 }))
+        .receipt.id;
+      for (const given of [
+        upload(heic, "IMG 0001.HEIC"),
+        { ...upload(heic, "IMG 0001.jpg"), receipt: other },
+      ]) {
         const photo = yield* s.call("attach_receipt_photo", given);
         const stored = Buffer.from(yield* s.files.readFile(photo.path));
         expect(photo).toMatchObject({
@@ -334,7 +339,9 @@ describe("the files of photos", () => {
       const nextName = photo.fileName.replace("1-", "2-");
       const path = s.path.join(s.path.dirname(photo.path), nextName);
       yield* s.files.rename(photo.path, path);
-      changeBook(`UPDATE receipt_photos SET file_name = '${nextName}'; ${REFUSE_PHOTOS}`);
+      changeBook(
+        `UPDATE receipt_photos SET file_name = '${nextName}', upload_sha256 = 'a HEIC'; ${REFUSE_PHOTOS}`,
+      );
       yield* s.fails("attach_receipt_photo", upload(JPEG, "a.jpg"));
       expect(yield* s.files.exists(path)).toBe(true);
     }),

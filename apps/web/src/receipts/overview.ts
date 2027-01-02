@@ -48,6 +48,14 @@ export const attentionItems = (
       "Paid, but the transaction does not carry the receipt's split. One you split by hand on purpose also reads this way: applying rewrites it.",
   },
   {
+    id: "duplicate",
+    check: "possible_duplicate",
+    count: attention.possibleDuplicates,
+    open: "may be the same receipt added twice",
+    title:
+      "The same day and total as another receipt, and the same store or none. Both count in item spending: delete the copy, or link each to its own transaction.",
+  },
+  {
     id: "mismatch",
     check: "line_mismatch",
     count: attention.lineMismatch,
