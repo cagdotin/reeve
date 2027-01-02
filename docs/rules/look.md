@@ -127,23 +127,22 @@ Geist")
 
 ## The logo's colors stay out of the app
 
-The icons and the logo are Forest (`#0B3A2E`) and Parchment (`#F6F4EB`). Inside the app the mark
-(`AppMark` in `apps/web/src/shell/components/AppMark.ts`) takes the theme's text color, and no token
-carries either color. A whole window in that green tired the eye and left positive amounts
-nothing to stand out against.
+No logo stands inside the app, and no token carries the logo's colors. The icons and the logo are Forest
+(`#0B3A2E`) and Parchment (`#F6F4EB`). The sidebar starts with the book's name. A whole window in that
+green tired the eye and left positive amounts nothing to stand out against.
 
 Enforced by: `packages/ui/test/tokens.test.ts` (surfaces neutral)
 
 ## Every logo and icon comes from one set of vectors
 
-`pnpm brand:generate` (`scripts/generate-brand.ts`) draws the README's logo (`docs/logo-*.svg`), the
-app's mark (`mark.svg` beside `AppMark.ts`), the web icons in `apps/web/public/` and the desktop icons in
-`apps/desktop/build/`. Never edit those files by hand; change the generator.
+`pnpm brand:generate` (`scripts/generate-brand.ts`) draws every logo and icon: the README's logo
+(`docs/logo-*.svg`), the web icons in `apps/web/public/` and the desktop icons in `apps/desktop/build/`.
+Never edit those files by hand. Change the generator.
 
-- There is one mark at every size, with no heavier version for small sizes: its light lines are
-  the logo, so they stay light down to 16px.
-- The name is Nunito Bold, and only there. It is an outline in `scripts/brand-outlines.json`, so the
-  logo needs no font installed and the app ships none for it.
-- The same browser always draws the same bytes: each icon is drawn whole on a canvas. A screenshot of a
-  page is not repeatable, because the browser paints it in tiles whose edges differ by a few pixels from
-  run to run. A newer browser may still change an edge.
+- The logo is the word reeve, with no symbol beside it. An icon under 128px, and the favicon, has room
+  only for the word's first letter.
+- The word is Nunito Bold, and nothing else in reeve uses that font. The word is an outline in
+  `scripts/brand-outlines.json`, so the logo needs no font installed and the app ships none for it.
+- The same browser always draws the same bytes, because each icon is drawn whole on a canvas. A
+  screenshot of a page is not repeatable: the browser paints it in tiles whose edges differ by a few
+  pixels from run to run. A newer browser may still change an edge.

@@ -18,83 +18,75 @@ const FOREST = "#0B3A2E";
 
 const PARCHMENT = "#F6F4EB";
 
-const MARK_WIDTH = 632;
+interface Lettering {
+  readonly d: string;
+  readonly left: number;
+  readonly right: number;
+}
 
-const MARK_HEIGHT = 584;
+const TOP = -50.1;
 
-const markStrokes = (
-  color: string,
-  stem = 224.5,
-) => `<g fill="none" stroke="${color}" stroke-linejoin="miter">
-<path stroke-width="26" d="M${stem} 13H13V571H${stem}ZM${stem} 13H406.5A167.5 167.5 0 0 1 406.5 348H${stem}M305 348L465.6 571H606L445 348"/>
-<path stroke-width="18" stroke-linecap="butt" d="M13 124.6H${stem}M13 236.2H${stem}M13 348H${stem}M13 459.4H${stem}"/>
-<path stroke-width="18" stroke-linecap="round" d="M${stem} 124.6H456M${stem} 236.2H456"/>
-</g>`;
+const BOTTOM = 1;
 
-const ROW = 111.6;
+const WORD: Lettering = { d: outlines.word.d, left: 6.5, right: 248.5 };
 
-const placedMark = (
-  color: string,
-  at: { x: number; y: number; scale: number },
-  pixels?: number,
-) => {
-  const pixel = (pixels ?? 1024) / 1024;
-  const placed = (x: number, y: number, scale: number, stem?: number) =>
-    `<g transform="translate(${x} ${y}) scale(${scale})">${markStrokes(color, stem)}</g>`;
-  if (pixels === undefined || at.scale * ROW * pixel >= 8) {
-    return placed(at.x, at.y, at.scale);
-  }
-  const scale = Math.ceil(at.scale * ROW * pixel) / (ROW * pixel);
-  const onPixel = (value: number) => (Math.floor(value * pixel) + 0.5) / pixel;
-  const origin = (start: number, length: number) =>
-    onPixel(start + (length / 2) * (at.scale - scale) + 13 * scale) - 13 * scale;
-  return placed(
-    origin(at.x, MARK_WIDTH),
-    origin(at.y, MARK_HEIGHT),
-    scale,
-    13 + Math.round(211.5 * scale * pixel) / (scale * pixel),
-  );
+const INITIAL: Lettering = {
+  d: outlines.word.d.slice(0, outlines.word.d.indexOf("Z") + 1),
+  left: 6.5,
+  right: 39.1,
 };
+
+const SMALLEST_WORD = 128;
 
 const svg = (width: number, height: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n${body}\n</svg>\n`;
 
-const mark = (color: string) => svg(MARK_WIDTH, MARK_HEIGHT, markStrokes(color));
+const lettered = (
+  color: string,
+  { d, left, right }: Lettering,
+  at: { readonly x: number; readonly y: number; readonly scale: number },
+) =>
+  `<path fill="${color}" transform="translate(${at.x} ${at.y}) scale(${at.scale}) translate(${-(left + right) / 2} ${-(TOP + BOTTOM) / 2})" d="${d}"/>`;
 
-const icon = (pixels?: number) =>
+const centered = (pixels: number, share: number) =>
+  pixels < SMALLEST_WORD
+    ? lettered(FOREST, INITIAL, { x: 512, y: 512, scale: 12 * share })
+    : lettered(FOREST, WORD, { x: 512, y: 512, scale: 3.2 * share });
+
+const icon = (pixels: number) =>
   svg(
     1024,
     1024,
     `<rect width="1024" height="1024" rx="229" fill="${PARCHMENT}"/>
-${placedMark(FOREST, { x: 208, y: 220, scale: 1 }, pixels)}`,
+${centered(pixels, 1)}`,
   );
 
-const macIcon = (pixels?: number) =>
+const macIcon = (pixels: number) =>
   svg(
     1024,
     1024,
     `<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/></filter></defs>
 <rect x="100" y="100" width="824" height="824" rx="185" fill="${PARCHMENT}" filter="url(#shadow)"/>
-${placedMark(FOREST, { x: 256.5, y: 277, scale: 0.81 }, pixels)}`,
+${centered(pixels, 0.81)}`,
   );
 
-const maskable = svg(
-  1024,
-  1024,
-  `<rect width="1024" height="1024" fill="${PARCHMENT}"/><g transform="translate(275 293) scale(0.75)">${markStrokes(FOREST)}</g>`,
-);
+const maskable = (pixels: number) =>
+  svg(
+    1024,
+    1024,
+    `<rect width="1024" height="1024" fill="${PARCHMENT}"/>
+${centered(pixels, 0.85)}`,
+  );
 
-const X_HEIGHT = 49.7;
+const LOGO_SCALE = 5;
 
-const lockup = (color: string) => {
-  const scale = 5.05;
-  const gap = 110;
-  const baseline = (MARK_HEIGHT + X_HEIGHT * scale) / 2;
+const logo = (color: string) => {
+  const width = Math.ceil((WORD.right - WORD.left) * LOGO_SCALE);
+  const height = Math.ceil((BOTTOM - TOP) * LOGO_SCALE);
   return svg(
-    Math.ceil(MARK_WIDTH + gap + outlines.word.width * scale),
-    MARK_HEIGHT,
-    `${markStrokes(color)}
-<path fill="${color}" transform="translate(${MARK_WIDTH + gap} ${baseline}) scale(${scale})" d="${outlines.word.d}"/>`,
+    width,
+    height,
+    lettered(color, WORD, { x: width / 2, y: height / 2, scale: LOGO_SCALE }),
   );
 };
 
@@ -173,10 +165,9 @@ const generateBrand = Effect.gen(function* generateBrand() {
       );
 
   const svgs = new Map([
-    ["docs/logo-light.svg", lockup(FOREST)],
-    ["docs/logo-dark.svg", lockup(PARCHMENT)],
-    ["apps/web/src/shell/components/mark.svg", mark(FOREST)],
-    ["apps/web/public/favicon.svg", icon()],
+    ["docs/logo-light.svg", logo(FOREST)],
+    ["docs/logo-dark.svg", logo(PARCHMENT)],
+    ["apps/web/public/favicon.svg", icon(32)],
   ]);
 
   for (const [file, source] of svgs) {
@@ -206,11 +197,11 @@ const generateBrand = Effect.gen(function* generateBrand() {
   yield* fs.writeFile(path.join(web, "favicon.ico"), ico(small));
   yield* writePng(path.join(web, "favicon-16.png"), icon(16), 16);
   yield* writePng(path.join(web, "favicon-32.png"), icon(32), 32);
-  yield* writePng(path.join(web, "apple-touch-icon.png"), maskable, 180);
-  yield* writePng(path.join(web, "icon-192.png"), icon(), 192);
-  yield* writePng(path.join(web, "icon-512.png"), icon(), 512);
-  yield* writePng(path.join(web, "icon-maskable-512.png"), maskable, 512);
-  yield* writePng(path.join(desktop, "icon.png"), macIcon(), 1024);
+  yield* writePng(path.join(web, "apple-touch-icon.png"), maskable(180), 180);
+  yield* writePng(path.join(web, "icon-192.png"), icon(192), 192);
+  yield* writePng(path.join(web, "icon-512.png"), icon(512), 512);
+  yield* writePng(path.join(web, "icon-maskable-512.png"), maskable(512), 512);
+  yield* writePng(path.join(desktop, "icon.png"), macIcon(1024), 1024);
   const iconset = path.join(
     yield* fs.makeTempDirectoryScoped({ prefix: "reeve-iconset-" }),
     "icon.iconset",

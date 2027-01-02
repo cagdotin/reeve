@@ -8,7 +8,6 @@ import { Icon } from "@reeve/ui/icon";
 import { ChevronsUpDown, Info, Plus, RotateCcw, Settings } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { ListBooks } from "#api/operations";
-import { AppMark } from "#shell/components/AppMark";
 import { HostFeatures } from "#host/components/HostFeatures";
 import { StartOver } from "#host/services/StartOver";
 import { inApp } from "#routes";
@@ -102,15 +101,13 @@ export const BookMenu = Html.component({
             element: Pressable(
               h,
               "bare",
-              "flex h-8 w-full items-center gap-1.5 overflow-hidden rounded-lg ps-2 pe-3 text-left text-sm transition-colors hover:bg-accent data-popup-open:bg-accent",
+              cn(
+                "flex h-8 w-full items-center overflow-hidden rounded-lg px-3 text-left text-sm transition-colors hover:bg-accent data-popup-open:bg-accent",
+                !collapsed && "gap-1.5",
+              ),
             )
               .attrs({ "aria-label": `Book: ${settings.name}` })
               .children(
-                h.span
-                  .class(
-                    "flex size-6 shrink-0 items-center justify-center rounded-md bg-background ring-1 ring-border dark:bg-accent dark:ring-0",
-                  )
-                  .children(AppMark(h)),
                 h.span
                   .class(
                     cn(
@@ -119,11 +116,7 @@ export const BookMenu = Html.component({
                     ),
                   )
                   .children(settings.name),
-                Icon(
-                  h,
-                  ChevronsUpDown,
-                  cn("size-3.5 shrink-0 text-muted-foreground", collapsed && "opacity-0"),
-                ),
+                Icon(h, ChevronsUpDown, "size-3.5 shrink-0 text-muted-foreground"),
               ),
           }),
       }),
