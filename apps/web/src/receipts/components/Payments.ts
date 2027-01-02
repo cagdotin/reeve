@@ -8,7 +8,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "@reeve/ui/button";
 import { Disclosure } from "@reeve/ui/disclosure";
 import { Icon } from "@reeve/ui/icon";
-import { Ellipsis, Link, List, Unlink } from "@reeve/ui/icons";
+import { CircleCheck, Ellipsis, Link, List, Unlink } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { Spinner } from "@reeve/ui/spinner";
 import { writeAt } from "#api/book-data";
@@ -24,6 +24,7 @@ const MATCHES = 6;
 
 const PaymentsMessage = UiSchema.TaggedEnum({
   ClickedLink: { transaction: Schema.String },
+  ClickedConfirm: { transaction: Schema.String, amount: Schema.Int },
   ClickedRuleOut: { transaction: Schema.String },
   ClickedUnlink: { transaction: Schema.String },
   ClickedPaid: { how: Schema.NullOr(PaidOutside) },
@@ -91,14 +92,20 @@ const PaymentMenu = PaymentsDefinition.fragment((h, payment: ReceiptPayment) =>
                   href: AppRoute.Register.href({ params: { account: payment.accountId } }),
                 },
               ]),
+          ...(payment.linkedBy === "reeve"
+            ? [{ value: "confirm", label: "Confirm link", icon: CircleCheck }]
+            : []),
           { value: "unlink", label: "Unlink", icon: Unlink },
         ],
       },
     ],
-    onPick: (value) =>
-      value === "unlink"
-        ? PaymentsMessage.ClickedUnlink({ transaction: payment.transactionId })
-        : undefined,
+    onPick: (value) => {
+      const { amount, transactionId: transaction } = payment;
+      if (value === "confirm") {
+        return PaymentsMessage.ClickedConfirm({ transaction, amount });
+      }
+      return value === "unlink" ? PaymentsMessage.ClickedUnlink({ transaction }) : undefined;
+    },
     trigger: (trigger) =>
       trigger({
         element: Button(h, { size: "icon", variant: "ghost" })
@@ -125,7 +132,19 @@ const Payment = PaymentsDefinition.fragment((h, payment: ReceiptPayment) => {
               h.span
                 .class("truncate font-medium")
                 .children(`Paid by ${payment.payee ?? "no payee"}`),
-              h.span.class("truncate", HINT).children(where(h, payment)),
+              h.span
+                .class(HINT)
+                .children(
+                  where(h, payment),
+                  payment.linkedBy === "reeve"
+                    ? h.span
+                        .attr(
+                          "title",
+                          "reeve found this payment. Unlink it if it is another purchase.",
+                        )
+                        .children(" · Linked by itself")
+                    : null,
+                ),
             ),
           h.span
             .class("text-right")
@@ -270,6 +289,8 @@ export const Payments = PaymentsDefinition.make({
         $.evolve({ linking: transaction }).run(
           LinkPayment.make({ params, payload: { transaction } }).pipe(Command.asNoop),
         ),
+      ClickedConfirm: ({ amount, transaction }) =>
+        $.run(LinkPayment.make({ params, payload: { amount, transaction } }).pipe(Command.asNoop)),
       ClickedRuleOut: ({ transaction }) => ruleOut(transaction),
       ClickedUnlink: ({ transaction }) => ruleOut(transaction),
       ClickedPaid: ({ how }) =>

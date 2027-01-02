@@ -7,6 +7,7 @@ import {
   scoreMatch,
   SIMILAR_PAYEE,
 } from "@reeve/contract/receipts";
+import type { LinkedBy } from "@reeve/contract/receipts";
 import { and, desc, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
 import { invalid, newId } from "../book.ts";
 import type { Book } from "../book.ts";
@@ -188,10 +189,28 @@ export const suggestMatches = (book: Book, id: string, limit = 10) =>
     .slice(0, limit)
     .map(({ match }) => match);
 
-export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">) => {
+export const linkPayment = (
+  book: Book,
+  input: BookInput<"link_receipt_payment">,
+  linkedBy: LinkedBy,
+) => {
   const { db } = book;
   const receipt = receiptRow(book, input.receipt);
   getTransaction(db, input.transaction);
+  const existing = db
+    .select()
+    .from(r.receiptPayments)
+    .where(
+      and(
+        eq(r.receiptPayments.receiptId, receipt.id),
+        eq(r.receiptPayments.transactionId, input.transaction),
+      ),
+    )
+    .get();
+  if (existing !== undefined && existing.amount === input.amount) {
+    changeRow(db, r.receiptPayments, existing.id, { linkedBy });
+    return;
+  }
   const transaction = defined(ledgerTransactions(book, [input.transaction]).get(input.transaction));
   const side = transaction.side ?? invalid("A transfer between two accounts cannot pay a receipt");
   const outflow = -side.amount;
@@ -227,17 +246,6 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
   if (Math.abs(amount) > Math.abs(free)) {
     invalid(`The transaction has only ${free} left that no other receipt claims`);
   }
-  const existing = db
-    .select()
-    .from(r.receiptPayments)
-    .where(
-      and(
-        eq(r.receiptPayments.receiptId, receipt.id),
-        eq(r.receiptPayments.transactionId, transaction.id),
-      ),
-    )
-    .get();
-
   if (existing === undefined) {
     db.insert(r.receiptPayments)
       .values({
@@ -245,6 +253,7 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
         receiptId: receipt.id,
         transactionId: transaction.id,
         amount,
+        linkedBy,
         createdAt: nowMillis(),
       })
       .run();
@@ -252,8 +261,8 @@ export const linkPayment = (book: Book, input: BookInput<"link_receipt_payment">
       changeRow(db, r.receipts, receipt.id, { autoAppliedSplit: null, paidOutside: null });
     }
     takePayeeOf(book, receipt, transaction);
-  } else if (existing.amount !== amount) {
-    changeRow(db, r.receiptPayments, existing.id, { amount });
+  } else {
+    changeRow(db, r.receiptPayments, existing.id, { amount, linkedBy });
   }
   db.delete(r.receiptRefusals).where(isRefusalOf(receipt.id, transaction.id)).run();
 };
@@ -340,7 +349,7 @@ export const autoMatch = (book: Book, range: DateRange) => {
   const unmatched: string[] = [];
   for (const { receipt, sure, only } of proposals) {
     if (only !== null) {
-      linkPayment(book, { receipt: receipt.id, transaction: only, amount: receipt.total });
+      linkPayment(book, { receipt: receipt.id, transaction: only, amount: receipt.total }, "reeve");
       linked.push({ receiptId: receipt.id, transactionId: only, amount: receipt.total });
     } else if (sure.length === 0) {
       unmatched.push(receipt.id);
@@ -391,6 +400,13 @@ export const transactionsWithReceipts = (
   });
 };
 
+const linkedByEither = (one: LinkedBy | null, other: LinkedBy | null): LinkedBy | null => {
+  if (one === "person" || other === "person") {
+    return "person";
+  }
+  return one === other ? one : null;
+};
+
 export const movePayments = (book: Book, from: string, to: string) => {
   const { db } = book;
   for (const payment of db
@@ -412,7 +428,10 @@ export const movePayments = (book: Book, from: string, to: string) => {
     if (existing === undefined) {
       changeRow(db, r.receiptPayments, payment.id, { transactionId: to });
     } else {
-      changeRow(db, r.receiptPayments, existing.id, { amount: existing.amount + payment.amount });
+      changeRow(db, r.receiptPayments, existing.id, {
+        amount: existing.amount + payment.amount,
+        linkedBy: linkedByEither(existing.linkedBy, payment.linkedBy),
+      });
       db.delete(r.receiptPayments).where(eq(r.receiptPayments.id, payment.id)).run();
     }
   }

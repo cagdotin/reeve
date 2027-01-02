@@ -19,6 +19,7 @@ const payment = {
   account: "Checking",
   accountId: "a1",
   transactionAmount: -1500,
+  linkedBy: null,
 };
 
 const props = { receipt: "r1", payment, automatic: false, lineCount: 2, uncategorized: 0 };

@@ -50,6 +50,11 @@ const receipt = (total: number, input: Partial<BookInput<"create_receipt">> = {}
 
 const spendUnseen = (...given: Parameters<typeof spend>) => beforeSettling(file, spend(...given));
 
+const linkersOf = (id: string) =>
+  s
+    .call("get_receipt", { book, id })
+    .pipe(Effect.map(({ payments }) => payments.map(({ linkedBy }) => linkedBy)));
+
 const suggestionsFor = (id: string) => s.call("suggest_receipt_matches", { book, id });
 
 describe("match suggestions", () => {
@@ -533,6 +538,112 @@ describe("apply_rules over an applied receipt", () => {
       expect(after.postings.map(({ accountId }) => accountId)).toContain(food);
       expect(after.notes).toBe("weekly shop");
       expect((yield* s.call("get_receipt", { book, id: r.id })).status.applied).toBe(true);
+    }),
+  );
+});
+
+describe("who linked a payment", () => {
+  const DAY = "2026-10-10";
+
+  it.effect("is reeve for a sure match, whichever of the two came first", () =>
+    Effect.gen(function* isReeve() {
+      const { receipt: waiting } = yield* receipt(1000);
+      yield* spend(1000, DAY);
+      expect(yield* linkersOf(waiting.id)).toEqual(["reeve"]);
+      yield* spend(2000, DAY);
+      const { receipt: late } = yield* receipt(2000);
+      expect(late.payments).toMatchObject([{ linkedBy: "reeve" }]);
+    }),
+  );
+
+  it.effect("is reeve for what a person asked it to match, since reeve picked the pair", () =>
+    Effect.gen(function* isReeveWhenAsked() {
+      const { receipt: waiting } = yield* receipt(1000);
+      yield* spendUnseen(1000, DAY);
+      expect(yield* linkersOf(waiting.id)).toEqual([]);
+      expect((yield* s.call("auto_match_receipts", { book })).linked).toHaveLength(1);
+      expect(yield* linkersOf(waiting.id)).toEqual(["reeve"]);
+      yield* s.call("undo", { book });
+      expect(yield* linkersOf(waiting.id)).toEqual([]);
+      yield* s.call("redo", { book });
+      expect(yield* linkersOf(waiting.id)).toEqual(["reeve"]);
+    }),
+  );
+
+  it.effect("is the person who links it, names it on a new receipt, or applies it", () =>
+    Effect.gen(function* isThePerson() {
+      const tx = yield* spend(6000, DAY);
+      const transaction = tx.id;
+      const { receipt: linked } = yield* receipt(1000);
+      yield* s.call("link_receipt_payment", { book, receipt: linked.id, transaction });
+      const { receipt: named } = yield* receipt(1500, {
+        payments: [{ transactionId: transaction }],
+      });
+      const { receipt: applied } = yield* receipt(2500);
+      yield* s.call("apply_receipt_to_transaction", { book, id: applied.id, transaction });
+      for (const { id } of [linked, named, applied]) {
+        expect(yield* linkersOf(id)).toEqual(["person"]);
+      }
+    }),
+  );
+
+  it.effect("becomes the person who confirms it, and undo gives it back to reeve", () =>
+    Effect.gen(function* becomesThePerson() {
+      const { receipt: waiting } = yield* receipt(1000);
+      const { id: transaction } = yield* spend(1000, DAY);
+      const confirm = { book, receipt: waiting.id, transaction, amount: 1000 };
+      const confirmed = yield* s.call("link_receipt_payment", confirm);
+      expect(confirmed.payments).toMatchObject([{ amount: 1000, linkedBy: "person" }]);
+      yield* s.call("undo", { book });
+      expect(yield* linkersOf(waiting.id)).toEqual(["reeve"]);
+      yield* s.call("redo", { book });
+      expect(yield* linkersOf(waiting.id)).toEqual(["person"]);
+    }),
+  );
+
+  it.effect("can be confirmed when the transaction no longer covers the payment", () =>
+    Effect.gen(function* confirmsWhatNoLongerFits() {
+      const { receipt: waiting } = yield* receipt(1000);
+      const { id: transaction } = yield* spend(1000, DAY);
+      yield* s.call("update_transaction", {
+        book,
+        id: transaction,
+        account: checking,
+        amount: -950,
+      });
+      const pair = { book, receipt: waiting.id, transaction };
+      const confirmed = yield* s.call("link_receipt_payment", { ...pair, amount: 1000 });
+      expect(confirmed.payments).toMatchObject([{ amount: 1000, linkedBy: "person" }]);
+      const problem = yield* s.fails("link_receipt_payment", { ...pair, amount: 990 });
+      expect(problem.message).toContain("no other receipt claims");
+    }),
+  );
+
+  it.effect("comes back with an unlink that is undone", () =>
+    Effect.gen(function* comesBack() {
+      const { receipt: waiting } = yield* receipt(1000);
+      const { id: transaction } = yield* spend(1000, DAY);
+      yield* s.call("unlink_receipt_payment", { book, receipt: waiting.id, transaction });
+      yield* s.call("undo", { book });
+      expect(yield* linkersOf(waiting.id)).toEqual(["reeve"]);
+    }),
+  );
+
+  it.effect("stays when the transaction is merged, and is the person when one of two was", () =>
+    Effect.gen(function* staysThroughAMerge() {
+      const { receipt: waiting } = yield* receipt(1000);
+      const { id: first } = yield* spend(1000, DAY);
+      const { id: second } = yield* spend(1000, DAY, "Somebody else");
+      yield* s.call("merge_transactions", { book, keep: second, drop: first });
+      expect((yield* s.call("get_receipt", { book, id: waiting.id })).payments).toMatchObject([
+        { transactionId: second, linkedBy: "reeve" },
+      ]);
+      const { id: third } = yield* spend(1000, DAY, "Somebody else");
+      yield* s.call("update_receipt", { book, id: waiting.id, total: 2000 });
+      yield* s.call("link_receipt_payment", { book, receipt: waiting.id, transaction: third });
+      expect(yield* linkersOf(waiting.id)).toEqual(["reeve", "person"]);
+      yield* s.call("merge_transactions", { book, keep: second, drop: third });
+      expect(yield* linkersOf(waiting.id)).toEqual(["person"]);
     }),
   );
 });

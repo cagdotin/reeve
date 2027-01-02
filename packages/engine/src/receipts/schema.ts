@@ -1,5 +1,5 @@
 import { AdjustmentKind } from "@reeve/contract/catalog";
-import { PAID_OUTSIDE, UNITS } from "@reeve/contract/receipts";
+import { LINKED_BY, PAID_OUTSIDE, UNITS } from "@reeve/contract/receipts";
 import {
   index,
   integer,
@@ -155,6 +155,7 @@ export const receiptPayments = sqliteTable(
       .notNull()
       .references(() => transactions.id, { onDelete: "cascade" }),
     amount: integer("amount").notNull(),
+    linkedBy: text("linked_by", { enum: LINKED_BY }),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [

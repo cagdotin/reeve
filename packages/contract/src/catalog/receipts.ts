@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { Amount, Day, Id, Transaction } from "../domain.ts";
 import { BookField, IdField, cli, inBook } from "../operation.ts";
 import type { Operation } from "../operation.ts";
-import { PAID_OUTSIDE, RECEIPT_STAGES } from "../receipts.ts";
+import { LINKED_BY, PAID_OUTSIDE, RECEIPT_STAGES } from "../receipts.ts";
 import {
   Ids,
   Paging,
@@ -102,6 +102,10 @@ const ReceiptPaymentSchema = Schema.Struct({
   }),
   applied: Schema.Boolean.annotate({
     description: "The transaction's postings carry this receipt's split.",
+  }),
+  linkedBy: Schema.NullOr(Schema.Literals(LINKED_BY)).annotate({
+    description:
+      "Who linked it: person (or an agent asked to), or reeve, which picked a sure match itself, auto_match_receipts included. null when it was linked before reeve kept this. Check one by reeve: link_receipt_payment with the same transaction and amount confirms it, unlink_receipt_payment takes it away.",
   }),
 });
 
@@ -208,7 +212,7 @@ const ReceiptHeader = {
   createdAt: Schema.Int,
   duplicates: Schema.Array(Id).annotate({
     description:
-      "Other receipts that may be this one added twice: the same day and total, and the same or a similar store (or one without a store). Two receipts that are both paid in full, or paid by different transactions, never are.",
+      "Other receipts that may be this one added twice: the same day and total, and the same or a similar store (or one without a store). Two receipts that are both paid in full, or paid by different transactions, are not, unless reeve made every one of those links itself: then link_receipt_payment on either one says they are two purchases.",
   }),
 };
 
@@ -735,7 +739,7 @@ export const receipts = {
   },
   link_receipt_payment: {
     description:
-      "Record that a transaction pays a receipt, or change how much. amount defaults to what is left of the receipt, at most what the transaction has unclaimed; with nothing left it is refused rather than made up. When the receipt's payee is still just its printed name and the transaction's payee has a similar one, this receipt takes that payee; its old payee goes once nothing uses it.",
+      "Record that a transaction pays a receipt, or change how much. On a pair reeve linked itself, it confirms the link (linkedBy becomes person). amount defaults to what is left of the receipt, at most what the transaction has unclaimed; with nothing left it is refused rather than made up. When the receipt's payee is still just its printed name and the transaction's payee has a similar one, this receipt takes that payee; its old payee goes once nothing uses it.",
     readonly: false,
     idempotent: true,
     input: Schema.Struct({

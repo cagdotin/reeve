@@ -211,6 +211,48 @@ describe("two receipts with payments", () => {
   );
 });
 
+describe("a copy added with a wrong day, linked by reeve and then corrected", () => {
+  const WRONG_DAY = "2026-10-20";
+
+  const correctedCopy = Effect.fnUntraced(function* correctedCopy() {
+    const first = yield* add();
+    const own = yield* paying(1200, "Grocer");
+    const copy = yield* add({ date: WRONG_DAY });
+    const other = yield* paying(1200, "Grocer", WRONG_DAY);
+    expect(yield* paidBy(first.id)).toEqual([own]);
+    expect(yield* paidBy(copy.id)).toEqual([other]);
+    expect(yield* duplicatesOf(copy.id)).toEqual([]);
+    yield* s.call("update_receipt", { book, id: copy.id, date: DAY });
+    return { first: first.id, own, copy: copy.id, other };
+  });
+
+  it.effect("may be the first one, and both keep their payments", () =>
+    Effect.gen(function* mayBeTheFirst() {
+      const { copy, first, other, own } = yield* correctedCopy();
+      expect(yield* duplicatesOf(copy)).toEqual([first]);
+      expect(yield* duplicatesOf(first)).toEqual([copy]);
+      expect(yield* paidBy(first)).toEqual([own]);
+      expect(yield* paidBy(copy)).toEqual([other]);
+      yield* s.call("undo", { book });
+      expect(yield* duplicatesOf(copy)).toEqual([]);
+      yield* s.call("redo", { book });
+      expect(yield* duplicatesOf(copy)).toEqual([first]);
+    }),
+  );
+
+  it.effect("is another purchase once a person confirms the payment of either", () =>
+    Effect.gen(function* isAnotherPurchase() {
+      const { copy, first, other, own } = yield* correctedCopy();
+      expect((yield* link(copy, other)).duplicates).toEqual([]);
+      expect(yield* duplicatesOf(first)).toEqual([]);
+      yield* s.call("undo", { book });
+      expect(yield* duplicatesOf(first)).toEqual([copy]);
+      expect((yield* link(first, own)).duplicates).toEqual([]);
+      expect(yield* duplicatesOf(copy)).toEqual([]);
+    }),
+  );
+});
+
 describe("a transaction that would surely pay a possible duplicate", () => {
   const NEXT_DAY = "2026-10-11";
 

@@ -175,7 +175,7 @@ export const applyReceipt = (book: Book, input: BookInput<"apply_receipt_to_tran
       (claim) => claim.receiptId === input.id,
     );
     if (!linked) {
-      linkPayment(book, { receipt: input.id, transaction: input.transaction });
+      linkPayment(book, { receipt: input.id, transaction: input.transaction }, "person");
     }
   }
   const context = loadContext(book);

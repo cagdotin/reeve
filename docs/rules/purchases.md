@@ -49,6 +49,8 @@ Enforced by: `apps/web/src/receipts/search.test.ts`, `apps/web/src/products/sear
   same. Clicking a line opens the rest in the pane, as "Edit" does for the store, day, time, total and notes.
 - What is wrong is a strip at the top with what fixes it ([pane and alert rules](panes-and-alerts.md)). The
   checks only say what passed and what is open. An empty receipt has neither checks nor sums.
+- A payment reeve linked says "Linked by itself" after its day and account, and its menu adds "Confirm link"
+  to "Unlink". Confirming takes the words away. A payment linked by a person, or before reeve kept who, says nothing.
 - The list and the page draw no chart. The list says one status per receipt: the next thing to do, or Finished.
 - A transaction's pane has a Receipt section: its photo, first lines and state, a link to the page, and "Attach…".
 
@@ -136,6 +138,13 @@ on. It runs inside the write that caused it: one undo step, and the answer shows
   `auto_match_receipts` included. It is still suggested, never as sure. A new total, date or store does
   not clear it, and payee and transaction merges carry it. Only a person linking the pair clears it, or
   undoing the unlink. When merged transactions bring both a link and a refusal, the link wins.
+- Each link keeps who made it (`receipt_payments.linked_by`, `linkedBy` of a receipt's payments): `person`, or an
+  agent, when the pair was named (`link_receipt_payment`, `payments` of `create_receipt`,
+  `apply_receipt_to_transaction`), and `reeve` when reeve picked it. `auto_match_receipts` is `reeve` also when a person
+  presses the button: nobody looked at the pairs. Null is a link from before the column: unknown, never taken for
+  reeve's.
+- `link_receipt_payment` on a pair that is linked already confirms it: it becomes `person`. Applying does not. A transaction merge keeps the record. When it
+  joins two links of one receipt, `person` wins, then unknown.
 - While `autoApplyReceipts` is off, which is the default, settling may link but never changes a
   transaction, its postings or its category.
 - A receipt that was ready and did not apply itself is left to the person, also after the setting is
@@ -143,7 +152,8 @@ on. It runs inside the write that caused it: one undo step, and the answer shows
 - Settling never fails the write that caused it. Each link and each application rolls back alone. A
   refusal to apply is expected; any other error is logged with its cause.
 
-Enforced by: `packages/engine/test/receipts-settle.test.ts`
+Enforced by: `packages/engine/test/receipts-settle.test.ts`, `packages/engine/test/receipts-matching.test.ts`,
+`packages/engine/test/receipts-older-book.test.ts`
 
 ## A receipt takes the payee of what paid it
 
@@ -237,6 +247,9 @@ printed name is similar to one of the other's, as matching measures it. It is wo
 - Two receipts are two purchases, and the warning ends, when both have payments and share no transaction,
   or when both are paid in full. Paid in full does not count while a transaction they share is claimed for
   more than it is, which a merge can cause.
+- Payments settle it only when reeve did not make every one of them. So a copy added with a wrong day, linked by
+  itself and corrected later, is warned about. Confirming the payment of either receipt ends that warning. A link by a
+  person, or from before reeve kept who linked, on either receipt is enough.
 - No match is sure while a receipt is a possible duplicate, so nothing automatic links it. It is suggested
   with the reason, and `auto_match_receipts` reports it as ambiguous. It still wants the transaction, so no
   other receipt is given it instead. Only a link a person or an agent asks for, `payments` of

@@ -87,5 +87,9 @@ export const migrations: ReadonlyArray<{ readonly name: string; readonly sql: st
   {
     "name": "20270102083354_robust_warbird",
     "sql": "ALTER TABLE `receipts` ADD `paid_outside` text;"
+  },
+  {
+    "name": "20270102112144_premium_mother_askani",
+    "sql": "ALTER TABLE `receipt_payments` ADD `linked_by` text;"
   }
 ];

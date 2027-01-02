@@ -1,0 +1,1 @@
+ALTER TABLE `receipt_payments` ADD `linked_by` text;

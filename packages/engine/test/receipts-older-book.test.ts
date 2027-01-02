@@ -8,6 +8,8 @@ import { writeOlderBook } from "./older-book.ts";
 
 const BEFORE_THE_RETURN = migrations.findIndex(({ sql }) => sql.includes("applied_category_id"));
 
+const BEFORE_LINKED_BY = migrations.findIndex(({ sql }) => sql.includes("linked_by"));
+
 const JPEG = Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9", "hex");
 
 const seedWith = (sha: string) => `
@@ -186,5 +188,53 @@ describe("a book with receipts from before Purchases returned, none of them paid
         yield* call("undo");
         expect((yield* call("get_receipt", { id: "paper" })).lines).toHaveLength(2);
       }),
+  );
+});
+
+describe("a book with payments linked before reeve kept who linked them", () => {
+  const PAID = `
+    INSERT INTO receipts (id, payee_id, date, total, created_at) VALUES ('copy', 'hofer', 20260105, 449, 1);
+    INSERT INTO transactions (id, date, payee_id, created_at) VALUES ('again', 20260106, 'hofer', 1);
+    INSERT INTO postings (id, transaction_id, account_id, amount, cleared, sort_order) VALUES
+      ('p6', 'again', 'cash', -449, 1, 0), ('p7', 'again', 'food', 449, 0, 1);
+    INSERT INTO receipt_payments (id, receipt_id, transaction_id, amount, created_at) VALUES
+      ('y1', 'paper', 'shop', 449, 0), ('y2', 'copy', 'again', 449, 1);
+  `;
+
+  beforeEach(() =>
+    Effect.gen(function* setUpPaid() {
+      file = s.path.join(s.home, "books", "paid.sqlite");
+      writeOlderBook(file, BEFORE_LINKED_BY, seedWith(yield* sha256(JPEG)) + PAID);
+    }),
+  );
+
+  const paidCall = inBook(
+    () => s,
+    () => "paid",
+  );
+
+  it.effect("reads them as unknown, and two paid receipts as two purchases", () =>
+    Effect.gen(function* readsAsUnknown() {
+      for (const id of ["paper", "copy"]) {
+        expect(yield* paidCall("get_receipt", { id })).toMatchObject({
+          payments: [{ amount: 449, linkedBy: null }],
+          duplicates: [],
+        });
+      }
+    }),
+  );
+
+  it.effect("keeps a person's confirmation, and undo makes it unknown again", () =>
+    Effect.gen(function* keepsAConfirmation() {
+      const linker = paidCall("get_receipt", { id: "paper" }).pipe(
+        Effect.map(({ payments }) => present(payments[0]).linkedBy),
+      );
+      yield* paidCall("link_receipt_payment", { receipt: "paper", transaction: "shop" });
+      expect(yield* linker).toBe("person");
+      yield* paidCall("undo");
+      expect(yield* linker).toBeNull();
+      yield* paidCall("redo");
+      expect(yield* linker).toBe("person");
+    }),
   );
 });

@@ -48,6 +48,10 @@ export const PAID_OUTSIDE = ["cash", "elsewhere"] as const;
 
 export type PaidOutside = (typeof PAID_OUTSIDE)[number];
 
+export const LINKED_BY = ["person", "reeve"] as const;
+
+export type LinkedBy = (typeof LINKED_BY)[number];
+
 export interface ReceiptTotalsInput {
   readonly lines: readonly { readonly lineTotal: number }[];
   readonly adjustments: readonly { readonly amount: number }[];

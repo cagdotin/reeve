@@ -21,8 +21,12 @@ const areBothPaidInFull = sql`(
   AND (SELECT sum(amount) FROM receipt_payments WHERE receipt_id = other.id) = other.total
   AND NOT EXISTS (${overclaimedPayments}))`;
 
+const isLinkedByMoreThanReeve = sql`EXISTS (SELECT 1 FROM receipt_payments
+  WHERE receipt_id IN (own.id, other.id) AND linked_by IS NOT 'reeve')`;
+
 const arePaidApart = sql`(
-  EXISTS (SELECT 1 FROM receipt_payments WHERE receipt_id = own.id)
+  ${isLinkedByMoreThanReeve}
+  AND EXISTS (SELECT 1 FROM receipt_payments WHERE receipt_id = own.id)
   AND EXISTS (SELECT 1 FROM receipt_payments WHERE receipt_id = other.id)
   AND (NOT EXISTS (${sharedPayments}) OR ${areBothPaidInFull}))`;
 

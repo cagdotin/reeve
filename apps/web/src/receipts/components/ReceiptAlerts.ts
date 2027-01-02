@@ -117,8 +117,9 @@ export const ReceiptAlerts = ReceiptAlertsDefinition.make({
               duplicates.length === 1
                 ? "Another receipt has the same day and total."
                 : `${duplicates.length} other receipts have the same day and total.`,
-            description:
-              "Delete one if they are the same purchase, or link each to its own transaction.",
+            description: payments.some(({ linkedBy }) => linkedBy === "reeve")
+              ? "Delete one if they are the same purchase. If not, link each to its own transaction, or confirm this link if both have one."
+              : "Delete one if they are the same purchase, or link each to its own transaction.",
             action: ButtonLink(h, AppRoute.Receipt.href({ params: { receipt: other } }), {
               variant: "ghost",
             }).children("Open the other"),

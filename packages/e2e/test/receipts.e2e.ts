@@ -237,6 +237,32 @@ test("a receipt's payment is confirmed, ruled out, or was not in this book", asy
   await expectVisible(payment.getByText("No payment found"));
 });
 
+test("a payment reeve linked says so until a person confirms it", async ({ app }) => {
+  const { page, run } = app;
+  const checking = await run("create_account", { name: "Checking", balance: 100_000 });
+  await run("create_transaction", {
+    account: checking.id,
+    date: today(),
+    amount: -1000,
+    payee: "Corner Grocer",
+  });
+  const { receipt } = await run("create_receipt", {
+    date: today(),
+    payee: "Corner Grocer",
+    total: 1000,
+  });
+  await page.goto(`${app.url}/receipts/${receipt.id}`);
+  const payment = page.getByRole("region", { name: "Payment" });
+  await expectVisible(payment.getByText("Linked by itself"));
+  await payment.getByRole("button", { name: "Payment actions" }).click();
+  await page.getByRole("menuitem", { name: "Confirm link" }).click();
+  await expectHidden(payment.getByText("Linked by itself"));
+  await expectVisible(payment.getByText("Paid by Corner Grocer", { exact: true }));
+  await payment.getByRole("button", { name: "Payment actions" }).click();
+  await expectVisible(page.getByRole("menuitem", { name: "Unlink" }));
+  await expectCount(page.getByRole("menuitem", { name: "Confirm link" }), 0);
+});
+
 test("a photo can be added, opened and removed", async ({ app }) => {
   const { page, run } = app;
   const { receipt } = await run("create_receipt", { date: today(), total: 100 });

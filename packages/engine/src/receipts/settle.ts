@@ -72,7 +72,7 @@ const linkSure = (
   return links.flatMap(
     (link) =>
       attempted(book, `link the receipt ${link.receipt}`, () => {
-        linkPayment(book, link);
+        linkPayment(book, link, "reeve");
         return link.receipt;
       }) ?? [],
   );

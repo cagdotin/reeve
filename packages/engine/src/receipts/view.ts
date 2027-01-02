@@ -265,6 +265,7 @@ export const getReceipt = (book: Book, id: string): Receipt => {
         payee: transaction?.payee ?? null,
         transactionAmount: transaction?.side?.amount ?? 0,
         applied: paymentApplied(loaded, payment.transactionId),
+        linkedBy: payment.linkedBy,
       };
     }),
     photos: book.db

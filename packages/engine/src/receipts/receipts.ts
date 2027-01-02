@@ -194,7 +194,11 @@ export const createReceipt = (book: Book, input: ReceiptInput): Added => {
   }
   for (const payment of input.payments ?? []) {
     const link = { receipt: id, transaction: payment.transactionId };
-    linkPayment(book, payment.amount === undefined ? link : { ...link, amount: payment.amount });
+    linkPayment(
+      book,
+      payment.amount === undefined ? link : { ...link, amount: payment.amount },
+      "person",
+    );
   }
   return { id, created: true };
 };

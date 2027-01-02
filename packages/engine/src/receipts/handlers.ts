@@ -67,7 +67,7 @@ export const receiptHandlers = {
   suggest_receipt_matches: (book, input) => suggestMatches(book, input.id, input.limit),
   link_receipt_payment: (book, input) =>
     changing(book, input.receipt, () => {
-      linkPayment(book, input);
+      linkPayment(book, input, "person");
     }),
   unlink_receipt_payment: (book, input) =>
     changing(book, input.receipt, () => {
