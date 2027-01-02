@@ -5,6 +5,7 @@ import { Dialog } from "@reeve/ui/dialog";
 import { Kbd } from "@reeve/ui/kbd";
 import { HostFeatures } from "#host/components/HostFeatures";
 import { Overlays, OverlaysMessage } from "#shell/components/Overlays";
+import { DOCS_ADDRESS } from "#docs/doc-tabs";
 import { keyGroups } from "../keys.ts";
 
 const ShortcutsDialogMessage = UiSchema.TaggedEnum({ Closed: {} });
@@ -27,7 +28,7 @@ export const ShortcutsDialog = Html.component({
         "Single keys work whenever you aren't typing. More in the ",
         h.a
           .class("underline")
-          .attr("href", "/docs")
+          .attr("href", DOCS_ADDRESS)
           .on("click", ShortcutsDialogMessage.Closed(), { preventDefault: false })
           .children("docs"),
         ".",

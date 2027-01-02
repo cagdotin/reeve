@@ -7,6 +7,7 @@ import { ArrowUpRight, Info, TriangleAlert } from "@reeve/ui/icons";
 import { Kbd, KbdGroup } from "@reeve/ui/kbd";
 import { surfaceClass } from "@reeve/ui/surface";
 import { KEYS } from "#keys/keys";
+import { inApp } from "#routes";
 import { APP_PAGES } from "../islands.ts";
 import type { INLINE_ISLANDS } from "../islands.ts";
 import type { DocNeeds } from "./doc-needs.ts";
@@ -87,7 +88,7 @@ export const path = (h: H, track: "guides" | "technical", content: Content) =>
 export const go = (h: H, page: typeof INLINE_ISLANDS.Go.Type.page, content: Content) =>
   h.a
     .class(LINK)
-    .attr("href", APP_PAGES[page])
+    .attr("href", inApp(APP_PAGES[page]))
     .children(content, Icon(h, ArrowUpRight, "ms-0.5 inline size-3.5 opacity-60"));
 
 export const key = (h: H, name: typeof INLINE_ISLANDS.Key.Type.name) =>

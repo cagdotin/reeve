@@ -23,6 +23,7 @@ const IN_PI = {
   watches: true,
   elsewhere: true,
   noInlineStyles: true,
+  demo: false,
 } as const;
 
 interface Controls {

@@ -8,6 +8,7 @@ export const HostFeaturesSchema = Schema.Struct({
   watches: Schema.Boolean,
   elsewhere: Schema.Boolean,
   noInlineStyles: Schema.Boolean,
+  demo: Schema.Boolean,
 });
 
 type Features = typeof HostFeaturesSchema.Type;
@@ -19,7 +20,10 @@ export const ON_ITS_OWN: Features = {
   watches: false,
   elsewhere: false,
   noInlineStyles: false,
+  demo: false,
 };
+
+export const IN_THE_DEMO: Features = { ...ON_ITS_OWN, demo: true };
 
 export const HostFeatures = Html.component({
   name: "HostFeatures",

@@ -8,6 +8,7 @@ import { RefreshBook } from "#connection/services/RefreshBook";
 import { SavePreference } from "#preferences/services/SavePreference";
 import { FrameSlots } from "#shell/services/FrameSlots";
 import { AskHost } from "#host/services/AskHost";
+import { StartOver } from "#host/services/StartOver";
 import { Notify } from "#toasts/services/Notify";
 
 const operationsLayer = Layer.mergeAll(
@@ -24,4 +25,5 @@ export const appLayer = Layer.mergeAll(
   Notify.layer,
   RefreshBook.layer,
   SavePreference.layer,
+  StartOver.layer,
 ).pipe(Layer.provideMerge(Layer.mergeAll(ReeveClient.layer, Toaster.layer)));

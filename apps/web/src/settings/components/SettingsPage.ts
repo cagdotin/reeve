@@ -3,6 +3,7 @@ import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { BankSettings } from "#banks/components/BankSettings";
 import { CopyText } from "#components/services/CopyText";
+import { HostFeatures } from "#host/components/HostFeatures";
 import { AppRoute } from "#routes";
 import { Page } from "#shell/components/Page";
 import { SidebarLayer } from "#shell/components/SidebarLayer";
@@ -13,6 +14,7 @@ import { AgentsSettings } from "./AgentsSettings.ts";
 import { AppearanceSettings } from "./AppearanceSettings.ts";
 import { BooksSettings } from "./BooksSettings.ts";
 import { GeneralSettings } from "./GeneralSettings.ts";
+import { needsAComputer, NotInTheDemo } from "./not-in-the-demo.ts";
 import { SectionHead } from "./SectionHead.ts";
 
 const TABS = DESTINATIONS.find(({ id }) => id === "settings")?.tabs ?? [];
@@ -24,6 +26,7 @@ const SettingsPageNoDeps = Html.component({
   props: Schema.Struct({ route: AppRoute.subset(["Settings"]) }),
   model: Schema.Null,
   message: Schema.Never,
+  reads: { host: HostFeatures },
 }).make({
   init: () => null,
   update: ($) => $.model,
@@ -63,7 +66,9 @@ const SettingsPageNoDeps = Html.component({
           },
         }),
         SectionHead(h, { props: { section, title } }),
-        sections[section](),
+        h.reads.host.demo && needsAComputer(section)
+          ? NotInTheDemo(h, section)
+          : sections[section](),
       ],
     });
   },

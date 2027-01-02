@@ -3,6 +3,7 @@ import type { BankLink } from "@reeve/contract/catalog";
 import { Landmark, Plus } from "@reeve/ui/icons";
 import type { MenuEntry, MenuGroup } from "@reeve/ui/menu";
 import { money } from "#books/format";
+import { inApp } from "#routes";
 import { bankProblem } from "./bank-problem.ts";
 import { UNCATEGORIZED, VIEWS } from "./scope.ts";
 
@@ -85,7 +86,7 @@ export const scopeMenu = ({ accounts, book, links, shown }: ScopeMenuInput): Men
           value: BANK_CONNECTIONS,
           label: "Bank connections",
           icon: Landmark,
-          href: "/settings/banks",
+          href: inApp("/settings/banks"),
         },
       ],
     },

@@ -75,10 +75,10 @@ regions, account dropdown, book menu), `packages/e2e/test/footer.e2e.ts`,
 `packages/e2e/test/history-steps.e2e.ts`, `apps/web/src/desktop/swipe.test.ts`,
 `apps/web/src/shell/shell.test.ts` (the destinations and their order)
 
-## Three starts, one app
+## Four starts, one app
 
 A component asks a service, and never asks where it runs. `main.ts` starts the app in a browser and in
-the desktop app. `pi/mount.ts` starts it inside another app's page, as Pi does. The starts differ only in
+the desktop app. `pi/mount.ts` starts it inside another app's page, as Pi does, and `demo.ts` in the website's demo. The starts differ only in
 the services they give `App`: the router, `fetch`, preferences, the window
 (`shell/services/Viewport.ts`), the look (`theme/services/Look.ts`), how a book is switched and the host
 (`host/services/Host.ts`). What a host takes over (the theme, the search key, the steward) is

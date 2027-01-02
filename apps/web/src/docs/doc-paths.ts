@@ -1,6 +1,8 @@
+import { inApp } from "#routes";
+
 export const docSlug = (file: string) => file.replace(/\.md$/u, "").replace(/(?:^|\/)README$/u, "");
 
-export const docPath = (slug: string) => (slug === "" ? "/docs" : `/docs/${slug}`);
+export const docPath = (slug: string) => inApp(slug === "" ? "/docs" : `/docs/${slug}`);
 
 type DocLink =
   | { readonly kind: "external"; readonly href: string }

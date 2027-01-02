@@ -1,9 +1,6 @@
 // @effect-diagnostics asyncFunction:off -- startServer is the Promise API the desktop app, the CLI and the e2e fixtures start a server with.
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
-import { InvalidRequest, RouteNotFound, wireError } from "@reeve/contract";
-import { makeApi, Validation } from "@reeve/contract/api";
-import { catalog } from "@reeve/contract/catalog";
-import type { Operation } from "@reeve/contract/catalog";
+import { RouteNotFound, wireError } from "@reeve/contract";
 import { bankAutoSync, Books, removeServerInfo, VERSION, writeServerInfo } from "@reeve/engine";
 import { httpLayer } from "@reeve/mcp";
 import { Cause, Effect, Exit, FileSystem, Layer, Path, Predicate, Schema, Scope } from "effect";
@@ -14,13 +11,11 @@ import {
   HttpServerResponse,
   HttpStaticServer,
 } from "effect/http";
-import { HttpApiBuilder, HttpApiMiddleware } from "effect/http-api";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- stopping closes every open connection on the Node server itself, since event streams never end on their own.
 import { createServer } from "node:http";
-import { appLive } from "./app.ts";
+import { apiLive } from "./api.ts";
 import { invalidRequest, ReadableServerErrors } from "./failures.ts";
 import { claimHome } from "./home-claim.ts";
-import { operationsLive } from "./operations.ts";
 import { OwnPagesOnly } from "./own-pages-only.ts";
 import { receiptPhotoRoute } from "./receipt-photos.ts";
 
@@ -41,20 +36,6 @@ export interface RunningServer {
 export const DEFAULT_PORT = 4620;
 
 const LOOPBACK = "127.0.0.1";
-
-const ValidationLive = HttpApiMiddleware.layerSchemaErrorTransform(Validation, (issue) =>
-  issue.kind === "Body" || issue.kind === "ResponseHeaders"
-    ? Effect.fail(issue)
-    : Effect.fail(new InvalidRequest({ message: issue.cause.message })),
-);
-
-const apiLive = () => {
-  const api = makeApi<Record<string, Operation>>(catalog);
-  return HttpApiBuilder.layer(api, { openapiPath: "/api/openapi.json" }).pipe(
-    Layer.provide([operationsLive(api), appLive(api)]),
-    Layer.provide(ValidationLive),
-  );
-};
 
 const encodeRouteNotFound = Schema.encodeSync(wireError(RouteNotFound));
 

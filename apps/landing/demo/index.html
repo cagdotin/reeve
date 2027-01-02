@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>reeve demo</title>
+    <meta
+      name="description"
+      content="Try reeve in your browser, with a year of made-up money. Nothing leaves this page."
+    />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="../src/demo/styles.css" />
+    <script>
+      if (!location.pathname.startsWith("%BASE_URL%")) {
+        location.replace(new URL("..", new URL("%BASE_URL%", location.origin)));
+      }
+    </script>
+    <script src="/theme.js"></script>
+  </head>
+  <body>
+    <div id="opening" class="group fixed inset-0 grid place-content-center gap-3 text-center">
+      <p class="text-sm text-muted-foreground group-data-failed:hidden">Setting up the demo…</p>
+      <div class="hidden max-w-sm gap-2 group-data-failed:grid">
+        <p class="text-sm font-medium">The demo did not open</p>
+        <p class="text-sm text-muted-foreground">
+          It needs a recent browser with WebAssembly. Reload the page to try again.
+        </p>
+      </div>
+      <noscript class="text-sm">The demo needs JavaScript.</noscript>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="../src/demo/main.ts"></script>
+  </body>
+</html>

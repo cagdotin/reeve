@@ -74,6 +74,7 @@ The tests get a scratch home by themselves.
 | `apps/web`        | The web app                                                         |
 | `apps/desktop`    | The desktop app                                                     |
 | `apps/pi`         | reeve as an app in Pi Roam                                          |
+| `apps/landing`    | The website: the landing page and the demo                          |
 | `docs/`           | These pages and the rules                                           |
 | `scripts/`        | Code generators and checks                                          |
 | `tools/oxlint/`   | reeve's own lint rules and their tests                              |

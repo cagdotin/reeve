@@ -290,6 +290,10 @@ tester.run(
         filename: at("apps/web/src/main.ts"),
       },
       {
+        code: "const title = document.title;",
+        filename: at("apps/landing/src/page/main.ts"),
+      },
+      {
         code: "const title = window.document.title;",
         filename: at("apps/desktop/src/preload.ts"),
       },

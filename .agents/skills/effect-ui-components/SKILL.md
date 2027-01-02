@@ -218,7 +218,7 @@ No library may need React, not even as a peer: `pnpm check:rules` fails on one.
 - `$.send` and `$.run` chain: `$.send(Pane, …).run(command).emit(event)`. Return the last one.
 - `Router.blocked` holds a navigation and `Router.Retry` lets it go on. Only `Pane` uses them.
 - A Scene test fails when anything it started is left unsettled. Read the list in its message: it names the step to add.
-- The app may run in a shadow root: reach elements through the node a mount gets, `treeOf(node)` and `focusedElement()` (`@reeve/ui/tree`), not through `document`. Shell rules, "Three starts, one app".
+- The app may run in a shadow root: reach elements through the node a mount gets, `treeOf(node)` and `focusedElement()` (`@reeve/ui/tree`), not through `document`. Shell rules, "Four starts, one app".
 - `h` has no SVG filter elements. The one filter, `#segments-goo`, is `shell/segments-goo.svg`, which `start.ts` puts beside the app.
 - `AsyncResult.all(h.queries)` is an empty success, because `h.queries` has no keys of its own: name each query, `AsyncResult.all({ page: h.queries.page, … })`.
 - `init` has no `reads`: pass the book as a prop, or keep `null` in the Model and fall back in `view`.

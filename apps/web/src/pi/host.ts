@@ -71,6 +71,7 @@ export const hostLayer = (
             }
           }),
         ),
+        startOver: Effect.void,
         ask: Effect.fn("Host.ask")((text: string | null) =>
           Effect.sync(() => {
             onAsk({ text });

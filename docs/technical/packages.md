@@ -30,6 +30,7 @@ Every process opens a book the same way. A book is one SQLite file in WAL mode. 
 - **The desktop app** attaches to the server that `server.json` names, or spawns one as a child. It restarts the child when it crashes, says so when the server stops answering, and loads the web app from the server's origin. Quitting stops the child. An attached server keeps running ([scope rules](../rules/scope.md)).
 - **The Pi app** runs in Pi Roam's server. It attaches to the server that `server.json` names, or has one supervised by `apps/pi/bundle/supervisor.ts`, which runs the desktop app's `backend.ts` in a process of its own. The page and the agents reach reeve only through it ([pi rules](../rules/pi.md)).
 - **Another app's page** can hold the web app itself. `apps/web/src/pi/mount.ts`, built by `build:pi`, draws the app in a shadow root and sends every server call through the `fetch` that the host gives ([shell rules](../rules/shell.md)).
+- **The demo** on the website is the web app with the server and the engine in the same page. `apps/landing` answers the app's requests with the server's API over SQLite compiled to WebAssembly. Nothing leaves the browser.
 - **The web app** calls operations by name over HTTP. It refreshes a book's queries when the change feed names the book.
 
 :::
@@ -198,6 +199,22 @@ It is the Electron shell: a window, and a server child when no server runs.
 - `problem.ts`: the page that says why there is no server.
 - `preload.ts`: gives the web app `window.reeve`.
 - `cli-link.ts`: puts the shipped `reeve` on the PATH.
+
+:::
+
+### apps/landing
+
+It is the website: the landing page, and a demo of the app that runs in the browser with no server. `pnpm build:landing` builds both into `apps/landing/dist`. Each push to `master` publishes them to GitHub Pages (`.github/workflows/landing.yml`).
+
+:::More{title="Files in apps/landing"}
+
+- `src/page/`: the landing page, one Effect UI component that the build renders to plain HTML.
+- `src/demo/node/`: what stands in for Node's modules in the page. `sqlite.ts` is `node:sqlite` over SQLite's WebAssembly build. What a page cannot do, such as writing a file, says so.
+- `src/demo/books.ts`: the engine's `Books` service with one book, in memory.
+- `src/demo/serve.ts`: the server's API as the `fetch` that the web app calls.
+- `src/demo/saved-demo.ts`: keeps the book in IndexedDB. An edited demo lasts until the month changes, and an untouched one until the next day.
+- `src/demo/data/`: the made-up year of money, always up to today.
+- `vite.demo.ts`: builds the web app for `/reeve/demo/` and puts the stand-ins in place.
 
 :::
 

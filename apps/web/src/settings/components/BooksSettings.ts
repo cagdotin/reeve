@@ -13,9 +13,10 @@ import { DeleteBook, ListBooks, SetDefaultBook } from "#api/operations";
 import { BookDialog } from "#books/components/BookDialog";
 import { OpenBook } from "#books/components/OpenBook";
 import { SwitchBook } from "#books/services/SwitchBook";
+import { inApp } from "#routes";
 import { Group, Groups } from "./layout.ts";
 
-const LANDS_ON = "/budget";
+const LANDS_ON = inApp("/budget");
 
 const BooksSettingsMessage = UiSchema.TaggedEnum({
   ClickedOpen: { book: Schema.String },

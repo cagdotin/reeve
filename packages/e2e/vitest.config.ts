@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [oneTestRunAtATime()],
   test: {
     root: import.meta.dirname,
-    include: ["test/**/*.e2e.ts", "../../apps/pi/test/**/*.e2e.ts"],
+    include: ["test/**/*.e2e.ts", "../../apps/{landing,pi}/test/**/*.e2e.ts"],
     globalSetup: ["src/global-setup.ts"],
     // oxlint-disable-next-line landmines/no-flake-masking-timeout -- Every test starts its own reeve server and Chromium context, which outlasts the 5 s default on a cold machine.
     testTimeout: 60_000,

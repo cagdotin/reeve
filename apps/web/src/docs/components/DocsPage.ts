@@ -7,6 +7,7 @@ import { Page } from "#shell/components/Page";
 import { Screen } from "#shell/components/Screen";
 import { SidebarLayer } from "#shell/components/SidebarLayer";
 import { pathOf } from "#shell/place";
+import { DOCS_ADDRESS } from "../doc-tabs.ts";
 import { DOCS, placeOf } from "../doc-list.ts";
 import type { DocEntry } from "../doc-list.ts";
 import { documentOf } from "../documents.ts";
@@ -89,7 +90,7 @@ const DocsPageNoDeps = DocsPageDefinition.make({
         shown === undefined
           ? Empty(h, {
               title: MISSING,
-              description: h.a.attr("href", "/docs").children("Back to the docs"),
+              description: h.a.attr("href", DOCS_ADDRESS).children("Back to the docs"),
               class: "min-h-96 flex-none",
             })
           : shownDocument(h, shown),

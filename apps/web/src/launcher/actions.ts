@@ -17,7 +17,7 @@ import {
 } from "@reeve/ui/icons";
 import type { IconData } from "@reeve/ui/icon";
 import { REPORT_LIBRARY, savedReportHref } from "#reports/library";
-import { AppRoute } from "#routes";
+import { AppRoute, inApp } from "#routes";
 import { DESTINATIONS } from "#shell/nav";
 import type { Destination } from "#shell/nav";
 import { tabHref } from "#shell/trail";
@@ -142,14 +142,14 @@ export const topActions = ({
     icon: FolderTree,
     group: GO_TO,
     keywords: "budget groups hide nest",
-    deed: { kind: "go", to: "/budget" },
+    deed: { kind: "go", to: inApp("/budget") },
   },
   {
     id: "go:uncategorized",
     label: "Uncategorized transactions",
     icon: BookOpen,
     group: GO_TO,
-    deed: { kind: "go", to: "/accounts/uncategorized" },
+    deed: { kind: "go", to: inApp("/accounts/uncategorized") },
   },
   ...PURCHASES,
   ...steps.flatMap(({ icon, label, page }): readonly LauncherAction[] =>

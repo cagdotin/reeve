@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { inApp } from "#routes";
 import { destinationOf, isTabAt } from "./nav.ts";
 import type { Destination, Tab } from "./nav.ts";
 
@@ -40,7 +41,7 @@ const returnAfter = (before: Return, { href, index, path, pushed }: Visit): Retu
 export const startingTrail = (visit: Visit): Trail => ({
   index: visit.index,
   furthest: visit.index,
-  ...returnAfter({ returnTo: "/", returnIndex: null }, visit),
+  ...returnAfter({ returnTo: inApp("/"), returnIndex: null }, visit),
   places: placesAfter({}, visit),
 });
 

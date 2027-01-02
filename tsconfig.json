@@ -102,7 +102,7 @@
       }
     ]
   },
-  "exclude": ["apps/web", "apps/pi/src", "packages/ui", "tools/oxlint/.canary"],
+  "exclude": ["apps/landing", "apps/web", "apps/pi/src", "packages/ui", "tools/oxlint/.canary"],
   "include": [
     "packages/*/src",
     "packages/*/test",

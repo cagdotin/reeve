@@ -20,8 +20,11 @@ import {
   Users,
   WandSparkles,
 } from "@reeve/ui/icons";
+import { inApp } from "#routes";
 
-export const REGISTER_ALL = "/accounts/all";
+export const REGISTER_ALL = inApp("/accounts/all");
+
+const HOME = inApp("/");
 
 const isWithin = (path: string, to: string) => path === to || path.startsWith(`${to}/`);
 
@@ -59,19 +62,19 @@ export const DESTINATIONS: readonly Destination[] = [
   {
     id: "home",
     label: "Home",
-    to: "/",
+    to: HOME,
     icon: House,
     hotkey: "h",
     tabs: [
-      { ...page("/", "Dashboards", LayoutGrid, "home today widgets"), resumes: true },
+      { ...page(HOME, "Dashboards", LayoutGrid, "home today widgets"), resumes: true },
       {
-        ...page("/reports", "Reports", ChartColumn, "all reports library charts"),
+        ...page(inApp("/reports"), "Reports", ChartColumn, "all reports library charts"),
         nested: true,
         hotkey: "r",
       },
     ],
   },
-  { id: "budget", label: "Budget", to: "/budget", icon: PiggyBank, hotkey: "b", tabs: [] },
+  { id: "budget", label: "Budget", to: inApp("/budget"), icon: PiggyBank, hotkey: "b", tabs: [] },
   {
     id: "accounts",
     label: "Accounts",
@@ -82,32 +85,32 @@ export const DESTINATIONS: readonly Destination[] = [
     tabs: [
       {
         to: REGISTER_ALL,
-        root: "/accounts",
+        root: inApp("/accounts"),
         label: "Transactions",
         icon: BookOpen,
         keywords: "register all accounts ledger search balances banks",
         nested: true,
       },
-      page("/payees", "Payees", Users, "merchants merge"),
-      page("/rules", "Rules", WandSparkles, "automate categorize rename"),
-      page("/schedules", "Schedules", CalendarClock, "bills recurring upcoming"),
+      page(inApp("/payees"), "Payees", Users, "merchants merge"),
+      page(inApp("/rules"), "Rules", WandSparkles, "automate categorize rename"),
+      page(inApp("/schedules"), "Schedules", CalendarClock, "bills recurring upcoming"),
     ],
   },
   {
     id: "purchases",
     label: "Purchases",
-    to: "/receipts",
+    to: inApp("/receipts"),
     icon: ShoppingBasket,
     hotkey: "p",
     tabs: [
-      page("/receipts", "Receipts", Receipt, "itemized photos"),
-      page("/products", "Products", Package, "prices stores"),
+      page(inApp("/receipts"), "Receipts", Receipt, "itemized photos"),
+      page(inApp("/products"), "Products", Package, "prices stores"),
     ],
   },
   {
     id: "docs",
     label: "Docs",
-    to: "/docs",
+    to: inApp("/docs"),
     icon: FileText,
     hotkey: "d",
     sidebar: true,
@@ -116,16 +119,16 @@ export const DESTINATIONS: readonly Destination[] = [
   {
     id: "settings",
     label: "Settings",
-    to: "/settings/general",
+    to: inApp("/settings/general"),
     icon: Settings,
     hotkey: "s",
     sidebar: true,
     tabs: [
-      page("/settings/general", "General", SlidersHorizontal, "settings preferences"),
-      page("/settings/books", "Books", Library, "settings"),
-      page("/settings/banks", "Banks", Landmark, "settings"),
-      page("/settings/appearance", "Appearance", Palette, "settings theme"),
-      page("/settings/agents", "Agents", Bot, "settings mcp"),
+      page(inApp("/settings/general"), "General", SlidersHorizontal, "settings preferences"),
+      page(inApp("/settings/books"), "Books", Library, "settings"),
+      page(inApp("/settings/banks"), "Banks", Landmark, "settings"),
+      page(inApp("/settings/appearance"), "Appearance", Palette, "settings theme"),
+      page(inApp("/settings/agents"), "Agents", Bot, "settings mcp"),
     ],
   },
 ];
@@ -133,11 +136,11 @@ export const DESTINATIONS: readonly Destination[] = [
 export const STEWARD = { label: "Steward", icon: ConciergeBell } as const;
 
 export const isTabAt = (tab: Tab, path: string) =>
-  tab.root === "/" ? path === "/" : isWithin(path, tab.root);
+  tab.root === HOME ? path === HOME : isWithin(path, tab.root);
 
 const isHere = (destination: Destination, path: string) =>
   destination.tabs.some((tab) => isTabAt(tab, path)) ||
-  (destination.to !== "/" && isWithin(path, destination.to));
+  (destination.to !== HOME && isWithin(path, destination.to));
 
 export const destinationOf = (path: string): Destination | undefined =>
   DESTINATIONS.find((destination) => isHere(destination, path));

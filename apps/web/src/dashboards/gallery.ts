@@ -2,6 +2,7 @@ import { SavedReportDefinition, WidgetType as WidgetTypeSchema } from "@reeve/co
 import type { SavedReportInfo } from "@reeve/contract/catalog";
 import { Schema } from "effect";
 import { REPORT_LIBRARY, savedEntries } from "#reports/library";
+import { inApp } from "#routes";
 import { COLUMNS } from "./grid-layout.ts";
 import { additionOf, cardOf, isWidgetType, WIDGETS } from "./widget-specs.ts";
 import type { WidgetSpec, WidgetType } from "./widget-specs.ts";
@@ -28,7 +29,7 @@ export const MAKE_YOUR_OWN = "Make your own";
 
 const SAVED = "Saved reports";
 
-const reportPath = ({ report }: WidgetSpec) => `/reports/${report}`;
+const reportPath = ({ report }: WidgetSpec) => inApp(`/reports/${report}`);
 
 const decodeDefinition = Schema.decodeUnknownSync(SavedReportDefinition);
 

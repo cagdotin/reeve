@@ -110,6 +110,12 @@ export const AppRoute = Route.union(
   Route.redirect("/settings/:other", () => landings.Settings({ params: { section: "general" } })),
 );
 
+AppRoute.setBase(import.meta.env.BASE_URL);
+
+const PREFIX = AppRoute.base().replace(/\/$/u, "");
+
+export const inApp = (path: string) => `${PREFIX}${path}`;
+
 export type AppRouteValue = typeof AppRoute.Type;
 
 const isReports = AppRoute.isAnyOf(["Reports"]);

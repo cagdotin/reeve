@@ -1252,7 +1252,9 @@ const browserGlobals = new Set([
 ]);
 
 const isServerSource = (filename: string) =>
-  /^(?:apps|packages)\/[^/]+\/src\/.+/u.test(filename) && !isBrowserZone(filename);
+  /^(?:apps|packages)\/[^/]+\/src\/.+/u.test(filename) &&
+  !isBrowserZone(filename) &&
+  !isWithin(filename, "apps/landing/src");
 
 const noBrowserGlobalsOnServer = defineRule({
   create(context) {
@@ -1344,7 +1346,7 @@ const noBrowserGlobalsOnServer = defineRule({
   meta: {
     docs: {
       description:
-        "Keep browser-only globals in the browser bundle: apps/web, @reeve/ui and the desktop preload.",
+        "Keep browser-only globals in the browser bundle: apps/web, apps/landing, @reeve/ui and the desktop preload.",
     },
     messages: {
       browserGlobal:

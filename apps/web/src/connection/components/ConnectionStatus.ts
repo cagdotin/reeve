@@ -20,7 +20,8 @@ export const ConnectionStatus = Html.component({
   update: ($) => $.send(Connection, ConnectionMessage.RequestedRetry()),
   view: (h) => {
     const { status } = h.reads.connection;
-    const { elsewhere } = h.reads.host;
+    const { demo, elsewhere } = h.reads.host;
+    const place = demo ? "Demo · kept in this browser" : `On this computer · ${status}`;
     return Tooltip(h, {
       key: "status",
       text: STATUS_LABELS[status],
@@ -35,7 +36,7 @@ export const ConnectionStatus = Html.component({
           .on("click", ConnectionStatusMessage.ClickedRetry())
           .children(
             h.span.class(cn("size-1.5 rounded-full", STATUS_DOTS[status])),
-            elsewhere ? status : `On this computer · ${status}`,
+            elsewhere ? status : place,
           ),
     });
   },

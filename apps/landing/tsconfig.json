@@ -1,0 +1,33 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node", "effect/ui/html/HtmlServerViteDocument"],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedExperimentalApis": ["effect/ui"],
+        "allowedUnstableApis": [
+          "@effect/platform-node",
+          "@effect/vitest",
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/process/ChildProcess",
+          "effect/process/ChildProcessSpawner",
+          "effect/http",
+          "effect/http-api",
+          "effect/net/NetAddress",
+          "effect/reactivity/AsyncResult"
+        ]
+      }
+    ]
+  },
+  "include": [
+    "src",
+    "test",
+    "*.ts",
+    "../../packages/engine/src/*.d.ts",
+    "../../packages/e2e/src/global-setup.ts",
+    "../../packages/e2e/src/playwright-core.d.ts"
+  ],
+  "exclude": []
+}

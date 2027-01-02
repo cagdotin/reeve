@@ -17,7 +17,7 @@ class CheckFailed extends Schema.TaggedError<CheckFailed, { readonly brand: uniq
   }
 }
 
-const OWN_PROJECT = new Set(["apps/pi", "apps/web", "packages/ui"]);
+const OWN_PROJECT = new Set(["apps/landing", "apps/pi", "apps/web", "packages/ui"]);
 
 const ALSO_IN_ROOT_PROJECT = "apps/pi";
 

@@ -32,7 +32,9 @@ Enforced by: `oxlint.config.ts` `no-restricted-imports` (`packages/contract/src/
 ## The browser bundle never holds the engine
 
 The browser bundle (`apps/web`, the desktop preload) never imports `@reeve/engine`, Drizzle or Node
-modules. It reads and writes through the server. It may import Effect and any entry of `@reeve/contract`,
+modules. It reads and writes through the server. The one page that holds the engine is the website's demo
+(`apps/landing`), which has no server: it bundles the web app, the server's API and the engine as they are, and
+replaces Node's modules. Do not change the engine for it. It may import Effect and any entry of `@reeve/contract`,
 whose own lint keeps out Node and the engine.
 
 The web app is Effect UI, so React has no place in the repo: no dependency, no import and no `.tsx` file.
@@ -283,6 +285,10 @@ Declare the operation in the catalog, write its handler, then generate.
      operation's failures. Anything else becomes a `StorageError`.
 3. Run `pnpm catalog:generate`. It rewrites `contract/src/routes.gen.ts` and
    `.agents/skills/reeve/SKILL.md`. Without it the browser calls a stale path.
+4. Show it in the website's demo, which offers every operation by itself. For a feature with data of its own, add some
+   in `apps/landing/src/demo/data/fill.ts`. `fill.test.ts` beside it fails on a `list_` operation that is empty in the demo,
+   unless `NOT_IN_THE_DEMO` gives the reason. An operation that needs this computer's files or programs answers that the
+   demo cannot do that, and a new Node module or function needs a stand-in in `src/demo/node/`, or the demo's build fails.
 
 ## Errors go on the wire with their tag and fields
 

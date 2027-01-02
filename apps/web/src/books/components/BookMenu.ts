@@ -5,17 +5,26 @@ import { Html } from "effect/ui/html";
 import { Pressable } from "@reeve/ui/button";
 import { cn } from "@reeve/ui/cn";
 import { Icon } from "@reeve/ui/icon";
-import { ChevronsUpDown, Plus, Settings } from "@reeve/ui/icons";
+import { ChevronsUpDown, Info, Plus, RotateCcw, Settings } from "@reeve/ui/icons";
 import { Menu } from "@reeve/ui/menu";
 import { ListBooks } from "#api/operations";
 import { AppMark } from "#shell/components/AppMark";
+import { HostFeatures } from "#host/components/HostFeatures";
+import { StartOver } from "#host/services/StartOver";
+import { inApp } from "#routes";
 import { SwitchBook } from "../services/SwitchBook.ts";
 import { BookDialog } from "./BookDialog.ts";
 import { OpenBook } from "./OpenBook.ts";
 
 const NEW_BOOK = "menu:new-book";
 
+const START_OVER = "menu:start-over";
+
+const ABOUT = "menu:about";
+
 const SETTINGS = "menu:settings";
+
+const ABOUT_PAGE = "https://cagdotin.github.io/reeve/";
 
 const BookMenuMessage = UiSchema.TaggedEnum({
   PickedItem: { value: Schema.String },
@@ -27,7 +36,7 @@ export const BookMenu = Html.component({
   props: Schema.Struct({ collapsed: Schema.Boolean }),
   model: Schema.Struct({ creating: Schema.Boolean }),
   message: BookMenuMessage,
-  reads: { book: OpenBook },
+  reads: { book: OpenBook, host: HostFeatures },
   queries: { books: { query: ListBooks, args: () => ({}) } },
 }).make({
   init: () => ({ creating: false }),
@@ -36,7 +45,12 @@ export const BookMenu = Html.component({
       if (value === NEW_BOOK) {
         return $.evolve({ creating: true });
       }
-      return value === SETTINGS ? $.model : $.run(SwitchBook.make({ book: value }));
+      if (value === START_OVER) {
+        return $.run(StartOver.make());
+      }
+      return value === SETTINGS || value === ABOUT
+        ? $.model
+        : $.run(SwitchBook.make({ book: value }));
     },
     ClosedDialog: ($) => $.evolve({ creating: false }),
   },
@@ -65,14 +79,19 @@ export const BookMenu = Html.component({
             id: "actions",
             separated: true,
             items: [
-              { value: NEW_BOOK, label: "New book…", icon: Plus },
+              ...(h.reads.host.demo
+                ? [
+                    { value: START_OVER, label: "Reset the demo", icon: RotateCcw },
+                    { value: ABOUT, label: "About reeve", icon: Info, href: ABOUT_PAGE },
+                  ]
+                : [{ value: NEW_BOOK, label: "New book…", icon: Plus }]),
               {
                 value: SETTINGS,
                 label: "Settings",
                 icon: Settings,
                 hint: "S",
                 hintTone: "shortcut",
-                href: "/settings/general",
+                href: inApp("/settings/general"),
               },
             ],
           },

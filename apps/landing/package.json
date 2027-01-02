@@ -1,0 +1,31 @@
+{
+  "name": "@reeve/landing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:demo": "vite --config vite.demo.ts",
+    "build": "vite build && vite build --config vite.demo.ts && cp dist/demo/index.html dist/404.html",
+    "typecheck": "node ../../scripts/heavy.ts sh -c 'tsc --noEmit -p tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict --severity error,warning'"
+  },
+  "dependencies": {
+    "@reeve/contract": "workspace:*",
+    "@reeve/engine": "workspace:*",
+    "@reeve/server": "workspace:*",
+    "@reeve/ui": "workspace:*",
+    "@reeve/web": "workspace:*",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "buffer": "6.0.3",
+    "effect": "4.2.2",
+    "events": "3.3.0",
+    "pathe": "2.0.3"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
+    "@tailwindcss/vite": "4.3.3",
+    "tailwindcss": "4.3.3",
+    "vite": "8.3.5"
+  }
+}

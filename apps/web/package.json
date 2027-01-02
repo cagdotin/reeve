@@ -6,6 +6,10 @@
   "imports": {
     "#*": "./src/*.ts"
   },
+  "exports": {
+    "./copy-text": "./src/components/services/CopyText.ts",
+    "./demo": "./src/demo.ts"
+  },
   "scripts": {
     "dev": "vite --port 5620 --strictPort",
     "build": "vite build",

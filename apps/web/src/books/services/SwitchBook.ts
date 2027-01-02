@@ -2,6 +2,7 @@ import { Effect, Schema, Stream } from "effect";
 import { Command, Router } from "effect/ui";
 import { refreshesBook } from "#api/book-data";
 import { Preferences } from "#preferences/services/Preferences";
+import { inApp } from "#routes";
 
 export class SwitchBook extends Command.Service<SwitchBook>()("books/SwitchBook", {
   args: { book: Schema.String, to: Schema.optional(Schema.String) },
@@ -10,7 +11,7 @@ export class SwitchBook extends Command.Service<SwitchBook>()("books/SwitchBook"
   static readonly layerBrowser = this.toLayer(
     Effect.gen(function* switchBook() {
       const { set } = yield* Preferences;
-      return ({ book, to = "/" }) =>
+      return ({ book, to = inApp("/") }) =>
         set("book", book).pipe(
           Effect.andThen(
             Effect.sync(() => {
@@ -39,7 +40,7 @@ export class SwitchBook extends Command.Service<SwitchBook>()("books/SwitchBook"
             Effect.map(([url]) => url === to),
           );
         });
-      return ({ book, to = "/" }) =>
+      return ({ book, to = inApp("/") }) =>
         landsOn(to).pipe(Effect.flatMap((arrived) => (arrived ? set("book", book) : Effect.void)));
     }),
   );
