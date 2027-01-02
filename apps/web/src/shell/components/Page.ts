@@ -62,7 +62,14 @@ export const Page = <M, C extends View.Children<M>, R = never, A = never>(
   options: PageOptions<M, C, R, A>,
 ) =>
   h.div.class("contents").children(
-    InSlot(h, "title", h.h1.class("min-w-0 truncate text-sm font-medium").children(options.title)),
+    InSlot(
+      h,
+      "title",
+      h.h1
+        .class("min-w-0 truncate text-sm font-medium")
+        .attr("title", options.title)
+        .children(options.title),
+    ),
     options.context === undefined
       ? null
       : InSlot(h, "context", h.div.class("contents").children(options.context)),

@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import type { Router } from "effect/ui";
 import { AppRoute } from "#routes";
 import type { AppRouteValue } from "#routes";
+import { leadOf } from "./nav.ts";
 import { VisitSchema } from "./trail.ts";
 import type { Visit } from "./trail.ts";
 
@@ -13,6 +14,12 @@ export const ArrivalSchema = Schema.Struct({
 export type Arrival = typeof ArrivalSchema.Type;
 
 export const pathOf = (route: AppRouteValue) => AppRoute.printPath(route);
+
+export const widgetOf = ({ search }: AppRouteValue) =>
+  "widget" in search ? search.widget : undefined;
+
+export const leadAt = (route: AppRouteValue) =>
+  leadOf(pathOf(route), widgetOf(route) !== undefined);
 
 export const arrivalAt = (
   route: AppRouteValue,

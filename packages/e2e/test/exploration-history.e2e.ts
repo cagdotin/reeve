@@ -77,7 +77,7 @@ const openSpendingFromToday = async (app: App) => {
   const before = await scrollTop(page);
   await widget.getByRole("link", { name: "Groceries pace" }).click();
   await page.waitForURL(/\/reports\/spending\?widget=/u);
-  await expectText(currentTab(page), "Reports");
+  await expectText(currentTab(page), "Dashboards");
   return before;
 };
 

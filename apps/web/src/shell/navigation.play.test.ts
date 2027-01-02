@@ -5,9 +5,6 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import * as operations from "#api/operations";
 import { HomePage } from "#dashboards/components/HomePage";
-import { NetWorthPage } from "#reports/components/NetWorthPage";
-import { ReportsPage } from "#reports/components/ReportsPage";
-import { TagsPage } from "#reports/components/TagsPage";
 import { AppRoute } from "#routes";
 import { Screen } from "./components/Screen.ts";
 import type { AppRouteValue } from "#routes";
@@ -38,13 +35,6 @@ const topBar = (address: string) =>
     collapsed: false,
     folds: true,
   });
-
-const definition = {
-  version: 1,
-  type: "net-worth",
-  settings: {},
-  scope: { accounts: { mode: "all" } },
-} as const;
 
 layer(hostAt("/"), { buildPerTest: true })("moving between pages", (it) => {
   it.effect(
@@ -95,77 +85,36 @@ layer(hostAt("/"), { buildPerTest: true })("moving between pages", (it) => {
     }),
   );
 
-  it.effect("a report links back to All reports", () =>
-    Effect.gen(function* wayBack() {
-      const play = yield* HtmlPlay.make(
-        TagsPage.pipe(
-          Component.provide(
-            Layer.merge(
-              app,
-              operations.ListTags.toLayer(() => Effect.succeed([])),
-            ),
-          ),
-          onComputer,
-        ),
-        { route: AppRoute.ReportTags() },
-      );
-      yield* play.expect(link("All reports")).toHaveAttribute("href", "/reports");
-      yield* play.expect(HtmlLocator.role("heading", { level: 1, name: "Tags" })).toExist();
+  it.effect("a widget's report belongs to Dashboards, the tab that leads back to it", () =>
+    Effect.gen(function* widgetReport() {
+      const play = yield* HtmlPlay.make(SectionTabs.pipe(Component.provide(app), onComputer), {
+        route: AppRoute.ReportNetWorth({ search: { widget: "w1" } }),
+      });
+      yield* play.expect(link("Dashboards")).toHaveAttribute("aria-current", "page");
+      yield* play.expect(link("Dashboards")).toHaveAttribute("title", "Back to Dashboards");
+      yield* play.expect(link("Reports")).toHaveAttribute("aria-current", false);
     }),
   );
 
-  it.effect("the window's header has no Back button on a report", () =>
-    Effect.gen(function* noBack() {
-      const play = yield* topBar("/reports/tags");
-      yield* play.expect(button("Back")).toBeAbsent();
-      yield* play.expect(section).toExist();
-    }),
-  );
+  for (const address of ["/reports/tags", "/receipts/r1", "/products/p1"]) {
+    it.effect(`${address} keeps its tabs and says its name after them`, () =>
+      Effect.gen(function* opened() {
+        const play = yield* topBar(address);
+        yield* play.expect(sectionLinks).toHaveCount(2);
+        yield* play.expect(Locator.attr("data-slot", "open-name")).toExist();
+        yield* play.expect(button("Back")).toBeAbsent();
+      }),
+    );
+  }
 
-  it.effect("All reports itself has no link back to All reports", () =>
-    Effect.gen(function* noWayBack() {
-      const play = yield* HtmlPlay.make(
-        ReportsPage.pipe(
-          Component.provide(
-            Layer.merge(
-              app,
-              operations.ListSavedReports.toLayer(() => Effect.succeed([])),
-            ),
-          ),
-          onComputer,
-        ),
-        { route: AppRoute.Reports() },
-      );
-      yield* play.expect(HtmlLocator.role("main")).toHaveText(/Net worth/u);
-      yield* play.expect(link("All reports")).toBeAbsent();
-    }),
-  );
-
-  it.effect("a saved report names itself beside the way back to All reports", () =>
-    Effect.gen(function* named() {
-      const play = yield* HtmlPlay.make(
-        NetWorthPage.pipe(
-          Component.provide(
-            Layer.merge(
-              app,
-              operations.GetSavedReport.toLayer(({ params }) =>
-                Effect.succeed({
-                  id: params.id,
-                  name: "Family net worth",
-                  createdAt: 0,
-                  definition,
-                }),
-              ),
-            ),
-          ),
-          onComputer,
-        ),
-        { route: AppRoute.ReportNetWorth({ search: { report: "r1" } }) },
-      );
-      yield* play.expect(link("All reports")).toHaveAttribute("href", "/reports");
-      yield* play.expect(Locator.attr("title", "Family net worth")).toHaveText("Family net worth");
-    }),
-  );
+  for (const address of ["/reports", "/receipts", "/payees", "/accounts/a1", "/settings/banks"]) {
+    it.effect(`${address} shows no name after its tabs`, () =>
+      Effect.gen(function* listed() {
+        const play = yield* topBar(address);
+        yield* play.expect(Locator.attr("data-slot", "open-name")).toBeAbsent();
+      }),
+    );
+  }
 
   for (const [route, named, opens] of [
     [AppRoute.Home(), "Today", "the default dashboard"],

@@ -10,12 +10,12 @@ import { AppRoute } from "#routes";
 import { Theme } from "#theme/components/Theme";
 import { bodyClass, foldOf, layoutOf } from "../layout.ts";
 import { destinationOf } from "../nav.ts";
-import { ArrivalSchema, pathOf, scrollPlace } from "../place.ts";
+import { ArrivalSchema, leadAt, pathOf, scrollPlace } from "../place.ts";
 import { SlotOutlet } from "../services/FrameSlots.ts";
 import { RememberScroll } from "../services/RememberScroll.ts";
 import { DesktopSteps } from "./DesktopSteps.ts";
 import { FootBar } from "./FootBar.ts";
-import { Lead } from "./Lead.ts";
+import { Lead, OpenName } from "./Lead.ts";
 import { PageBar } from "./PageBar.ts";
 import { Screen } from "./Screen.ts";
 import { Sidebar } from "./Sidebar.ts";
@@ -52,12 +52,14 @@ export const Frame = Html.component({
     const { bare, layered } = layoutOf(pathOf(route));
     const { collapsed, folds } = foldOf(pathOf(route), { ...model, quiet });
     const onEmit = { ToggledSidebar: () => FrameMessage.ToggledSidebar() };
+    const lead = leadAt(route);
     const phoneHeader = [
       Lead(h, { props: { route } }),
       h.div
         .key("phone-header")
         .class("flex flex-wrap items-center gap-1.5 px-(--page-gutter) has-[>:not(:empty)]:pt-3")
         .children(
+          lead.kind === "tabs" && lead.open ? OpenName(h) : null,
           SlotOutlet(h, "context").class("contents"),
           SlotOutlet(h, "actions").class("contents"),
           destination?.scoped === true ? ScopeMenu(h, { props: { route } }) : null,

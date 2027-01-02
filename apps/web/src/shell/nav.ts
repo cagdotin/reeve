@@ -34,7 +34,6 @@ export interface Tab {
   readonly label: string;
   readonly icon: IconData;
   readonly keywords: string;
-  readonly nested?: true;
   readonly resumes?: true;
   readonly hotkey?: string;
 }
@@ -69,7 +68,6 @@ export const DESTINATIONS: readonly Destination[] = [
       { ...page(HOME, "Dashboards", LayoutGrid, "home today widgets"), resumes: true },
       {
         ...page(inApp("/reports"), "Reports", ChartColumn, "all reports library charts"),
-        nested: true,
         hotkey: "r",
       },
     ],
@@ -89,7 +87,6 @@ export const DESTINATIONS: readonly Destination[] = [
         label: "Transactions",
         icon: BookOpen,
         keywords: "register all accounts ledger search balances banks",
-        nested: true,
       },
       page(inApp("/payees"), "Payees", Users, "merchants merge"),
       page(inApp("/rules"), "Rules", WandSparkles, "automate categorize rename"),
@@ -146,17 +143,21 @@ export const destinationOf = (path: string): Destination | undefined =>
   DESTINATIONS.find((destination) => isHere(destination, path));
 
 type PageLead =
-  | { readonly kind: "tabs"; readonly destination: Destination }
-  | { readonly kind: "back"; readonly to: string }
+  | {
+      readonly kind: "tabs";
+      readonly destination: Destination;
+      readonly tab: Tab | undefined;
+      readonly open: boolean;
+    }
   | { readonly kind: "none" };
 
-export const leadOf = (path: string): PageLead => {
+export const leadOf = (path: string, ofWidget = false): PageLead => {
   const destination = destinationOf(path);
   if (destination === undefined || destination.tabs.length === 0) {
     return { kind: "none" };
   }
-  const tab = destination.tabs.find((candidate) => isTabAt(candidate, path));
-  return tab?.to === path || tab?.nested === true
-    ? { kind: "tabs", destination }
-    : { kind: "back", to: tab?.to ?? destination.to };
+  const shown = ofWidget ? HOME : path;
+  const tab = destination.tabs.find((candidate) => isTabAt(candidate, shown));
+  const open = destination.scoped !== true && tab !== undefined && tab.to !== path;
+  return { kind: "tabs", destination, tab, open };
 };

@@ -15,7 +15,6 @@ import type { Loaded } from "#shell/components/Page";
 import { ReportRoute } from "../exploration.ts";
 import { changeSearch } from "../explore.ts";
 import { isWidget, ReportSource } from "../source.ts";
-import { ReportName } from "./ReportName.ts";
 import { ScopeAlert } from "./scope-alert.ts";
 import { SaveReportActions } from "./SaveReportActions.ts";
 
@@ -65,7 +64,6 @@ export const ReportShell = Html.component({
     const { bare = false, definition, dirty, explored, missing, name, route, saved } = h.props;
     return Page(h, {
       title: name,
-      context: ReportName(h, name, saved),
       actions: h.div.class("contents").children(
         h.slots.actions,
         saved === null
@@ -123,7 +121,6 @@ export const ReportLoading = <M, R = never>(
 ) =>
   Page(h, {
     title: name,
-    context: ReportName(h, name),
     actions: h.div
       .class("contents")
       .children(

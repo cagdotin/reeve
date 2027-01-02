@@ -227,6 +227,22 @@ test("a product's page says where to buy, and its fields, aliases and kinds are 
   await expectHidden(kinds.getByRole("link", { name: "Oat drink" }));
 });
 
+test("an open product keeps the tabs, and its own leads back to the list as it was", async ({
+  app,
+}) => {
+  const { page } = app;
+  const { rice } = await seed(app);
+  await page.goto(`${app.url}/products?range=6`);
+  await page.getByRole("link", { name: "Rice", exact: true }).click();
+  await page.waitForURL(`${app.url}/products/${rice.id}`);
+  const tabs = page.getByRole("navigation", { name: "Section" });
+  await expectVisible(page.getByRole("heading", { level: 1, name: "Rice" }));
+  await tabs.getByRole("link", { name: "Products" }).click();
+  await page.waitForURL(`${app.url}/products?range=6`);
+  await tabs.getByRole("link", { name: "Products" }).click();
+  await page.waitForURL(`${app.url}/products`);
+});
+
 test("a product bought on one day has no chart, and Edit opens its fields", async ({ app }) => {
   const { page } = app;
   const { bare } = await seed(app);

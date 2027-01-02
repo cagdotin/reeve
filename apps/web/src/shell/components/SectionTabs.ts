@@ -1,12 +1,17 @@
+import type { DashboardPage } from "@reeve/contract/catalog";
 import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { Segments } from "@reeve/ui/segments";
 import { scopeAt, scopeSearch } from "#accounts/scope";
+import { ofBook } from "#api/book-data";
+import { ListDashboards } from "#api/operations";
+import { OpenBook } from "#books/components/OpenBook";
 import { docTabs } from "#docs/doc-tabs";
 import { AppRoute } from "#routes";
-import { destinationOf, isTabAt, REGISTER_ALL } from "../nav.ts";
-import { pathOf } from "../place.ts";
-import { tabHref } from "../trail.ts";
+import { REGISTER_ALL } from "../nav.ts";
+import { leadAt, pathOf, widgetOf } from "../place.ts";
+import { listHref, tabHref } from "../trail.ts";
 import { Trail } from "./Trail.ts";
 
 const withScope = (to: string, scope: string) => {
@@ -22,6 +27,7 @@ interface BarTab {
   readonly label: string;
   readonly href: string;
   readonly active: boolean;
+  readonly title?: string;
 }
 
 const tabBar = <M>(h: Html.H<M>, name: string, tabs: readonly BarTab[]) =>
@@ -35,12 +41,13 @@ const tabBar = <M>(h: Html.H<M>, name: string, tabs: readonly BarTab[]) =>
         name,
         items: tabs,
         active: tabs.findIndex(({ active }) => active),
-        item: ({ active, href, key }, look) =>
+        item: ({ active, href, key, title }, look) =>
           h.a
             .key(key)
             .class(look.class)
             .attrs({
               href,
+              title,
               "aria-current": active ? "page" : undefined,
               draggable: "false",
               "data-segment": "",
@@ -49,32 +56,60 @@ const tabBar = <M>(h: Html.H<M>, name: string, tabs: readonly BarTab[]) =>
       }),
     );
 
+const dashboardHref = (dashboards: readonly DashboardPage[], widget: string | undefined) => {
+  const dashboard = dashboards.find(({ widgets }) => widgets.some(({ id }) => id === widget));
+  return dashboard === undefined
+    ? undefined
+    : AppRoute.Home.href({ search: { dashboard: dashboard.id } });
+};
+
 export const SectionTabs = Html.component({
   name: "SectionTabs",
   props: Schema.Struct({ route: AppRoute }),
   model: Schema.Null,
   message: Schema.Never,
-  reads: { trail: Trail },
+  reads: { book: OpenBook, trail: Trail },
+  queries: {
+    dashboards: {
+      query: ListDashboards,
+      args: ({ props, reads }) =>
+        widgetOf(props.route) === undefined ? undefined : ofBook({ reads }),
+    },
+  },
 }).make({
   init: () => null,
   update: ($) => $.model,
   view: (h) => {
-    const path = pathOf(h.props.route);
-    const docs = docTabs(path);
+    const { route } = h.props;
+    const { trail } = h.reads;
+    const docs = docTabs(pathOf(route));
     if (docs !== undefined) {
       return tabBar(h, "docs", docs);
     }
-    const destination = destinationOf(path);
-    const scope = scopeAt(h.props.route);
+    const lead = leadAt(route);
+    if (lead.kind === "none") {
+      return tabBar(h, "none", []);
+    }
+    const { destination, open, tab: shown } = lead;
+    const scope = scopeAt(route);
+    const dashboards = AsyncResult.getOrElse(h.queries.dashboards, () => []);
     return tabBar(
       h,
-      destination?.id ?? "none",
-      (destination?.tabs ?? []).map((tab) => ({
-        key: tab.to,
-        label: tab.label,
-        href: destination?.scoped === true ? withScope(tab.to, scope) : tabHref(h.reads.trail, tab),
-        active: isTabAt(tab, path),
-      })),
+      destination.id,
+      destination.tabs.map((tab) => {
+        const active = tab === shown;
+        const back = active && open;
+        const href = back
+          ? listHref(trail, tab, dashboardHref(dashboards, widgetOf(route)))
+          : tabHref(trail, tab);
+        return {
+          key: tab.to,
+          label: tab.label,
+          href: destination.scoped === true ? withScope(tab.to, scope) : href,
+          active,
+          ...(back && { title: `Back to ${tab.label}` }),
+        };
+      }),
     );
   },
 });

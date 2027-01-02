@@ -35,14 +35,6 @@ describe("a page", () => {
     assert.match(source("../reports/components/ReportShell.ts"), /(?<!\w)Page\(h,/u);
   });
 
-  it("names its report beside the way back to All reports, on every page under Reports", () => {
-    const reports = pages.filter(
-      (file) =>
-        /^\.\.\/(?:reports|items)\//u.test(file) && file !== "../reports/components/ReportsPage.ts",
-    );
-    assert.isAbove(reports.length, 10);
-    assert.deepStrictEqual(without(reports, /(?:ReportShell|ReportName)\(h,/u), []);
-  });
   it("leaves main and its width to Page", () => {
     assert.deepStrictEqual(holding(/\bh\.main\b/u), ["./components/Page.ts"]);
   });

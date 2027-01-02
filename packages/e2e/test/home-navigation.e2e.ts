@@ -19,7 +19,7 @@ const currentTab = (page: Page) => tabs(page).locator('[aria-current="page"]');
 
 const dashboardSelector = (page: Page) => page.getByRole("button", { name: /^Dashboard: /u });
 
-const allReports = (page: Page) => page.getByRole("link", { name: "All reports" });
+const openName = (page: Page) => page.locator('[data-slot="open-name"]').getByRole("heading");
 
 const openReport = async (page: Page, path: string) => {
   await page.getByRole("main").locator(`a[href="${path}"]`).click();
@@ -67,7 +67,7 @@ test("a direct link to a report opens it with Reports current and nothing to go 
 }) => {
   const { page } = app;
   await page.goto(`${app.url}/reports/cash-flow`);
-  await expectVisible(allReports(page));
+  await expectVisible(openName(page));
   await expectText(currentTab(page), "Reports");
   await expectText(page.getByRole("heading", { level: 1 }), "Cash Flow");
   await expectEventually(() => page.getByRole("button", { name: "Go back" }).isDisabled(), true);
@@ -78,10 +78,10 @@ test("a direct link to a report opens it with Reports current and nothing to go 
   await page.waitForURL(`${app.url}/reports/cash-flow`);
   await page.reload();
   await expectText(currentTab(page), "Reports");
-  await expectVisible(allReports(page));
+  await expectVisible(openName(page));
 });
 
-test("opening a widget's report makes Reports the current tab, and Back returns to the dashboard", async ({
+test("a widget's report stays under Dashboards, and its tab and Back return to the dashboard", async ({
   app,
 }) => {
   const { page, run } = app;
@@ -95,20 +95,25 @@ test("opening a widget's report makes Reports the current tab, and Back returns 
     .getByRole("link", { name: "Net Worth", exact: true })
     .click();
   await page.waitForURL(`${app.url}/reports/net-worth?widget=${widget.id}`);
-  await expectText(currentTab(page), "Reports");
+  await expectText(currentTab(page), "Dashboards");
+  await expectText(openName(page), "Net Worth");
+  await currentTab(page).click();
+  await page.waitForURL(`${app.url}/`);
+  await page.getByRole("button", { name: "Go back" }).click();
+  await page.waitForURL(`${app.url}/reports/net-worth?widget=${widget.id}`);
   await page.getByRole("button", { name: "Go back" }).click();
   await page.waitForURL(`${app.url}/`);
   await expectText(currentTab(page), "Dashboards");
 });
 
-test("on a phone, a report keeps Home's tabs and its way back, and the shortcuts list Reports", async ({
+test("on a phone, a report keeps Home's tabs and says its name, and the shortcuts list Reports", async ({
   app,
 }) => {
   const { page } = app;
   await page.setViewportSize(PHONE);
   await page.goto(`${app.url}/reports/spending`);
   await expectText(currentTab(page), "Reports");
-  await expectVisible(allReports(page));
+  await expectVisible(openName(page));
   await expectNothingCutOff(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Shortcuts" }).click();

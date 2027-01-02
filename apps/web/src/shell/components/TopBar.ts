@@ -112,6 +112,7 @@ export const TopBar = Html.component({
           .attr("data-slot", "bar-lead")
           .children(
             docs ? DocsLead(h, { props: { path } }) : Lead(h, { props: { route } }),
+            docs && docTabs(path) !== undefined ? SectionTabs(h, { props: { route } }) : null,
             SlotOutlet(h, "context")
               .class("ms-1 flex min-w-0 items-center app-no-drag empty:hidden")
               .attr("data-slot", "bar-context"),
@@ -123,7 +124,6 @@ export const TopBar = Html.component({
           .attr("data-slot", "bar-actions")
           .children(
             SlotOutlet(h, "actions").class("contents"),
-            docs && docTabs(path) !== undefined ? SectionTabs(h, { props: { route } }) : null,
             destinationOf(path)?.scoped === true ? ScopeMenu(h, { props: { route } }) : null,
           ),
       );

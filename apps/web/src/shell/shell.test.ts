@@ -9,6 +9,7 @@ import {
   canGoBack,
   canGoForward,
   destinationHref,
+  listHref,
   startingTrail,
   tabHref,
   visited,
@@ -77,6 +78,22 @@ describe("the one registry of pages", () => {
       const lead = leadOf(path);
       assert.strictEqual(lead.kind === "tabs" ? lead.destination.id : lead.kind, id, path);
     }
+    for (const [path, open] of [
+      ["/receipts", false],
+      ["/receipts/r1", true],
+      ["/products/p1", true],
+      ["/reports/cash-flow", true],
+      ["/accounts/abc", false],
+      ["/settings/banks", false],
+    ] as const) {
+      const lead = leadOf(path);
+      assert.strictEqual(lead.kind === "tabs" && lead.open, open, path);
+    }
+    const widgetReport = leadOf("/reports/cash-flow", true);
+    assert.strictEqual(
+      widgetReport.kind === "tabs" ? widgetReport.tab?.label : undefined,
+      "Dashboards",
+    );
     for (const path of ["/budget", "/docs/rules/shell", "/nowhere"]) {
       assert.strictEqual(leadOf(path).kind, "none", path);
     }
@@ -141,6 +158,16 @@ describe("the trail of visits", () => {
       assert.strictEqual(destinationHref(trail, home), "/?dashboard=d2");
       assert.strictEqual(tabHref(trail, dashboards), "/?dashboard=d2");
       assert.strictEqual(tabHref(trail, reports), "/reports");
+    }
+  });
+
+  it("leads back to a list as it was left, while its tab opens it plain", () => {
+    const trail = walk("/receipts?range=6", "/receipts/r1");
+    const receipts = DESTINATIONS.flatMap(({ tabs }) => tabs).find(({ to }) => to === "/receipts");
+    assert.isDefined(receipts);
+    if (receipts !== undefined) {
+      assert.strictEqual(listHref(trail, receipts), "/receipts?range=6");
+      assert.strictEqual(tabHref(trail, receipts), "/receipts");
     }
   });
 

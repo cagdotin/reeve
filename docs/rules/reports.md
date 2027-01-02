@@ -15,9 +15,8 @@ Home's tabs are Dashboards (`/`, `/?dashboard=<id>`) and Reports (`/reports` and
 `/reports/<type>` under it). Budget and Accounts are peers of Home. Reports is not a destination of
 its own.
 
-An individual report keeps the tabs, followed by a link out and the report's name. The link always
-leads to All reports, or on a widget's report to the widget's dashboard, by its name. Back leads to
-wherever the report was opened from.
+An individual report keeps the tabs, followed by its name ([shell rules](shell.md)). Its lit tab is Reports, or
+Dashboards for a widget's report, and leads back there. Back leads to wherever the report was opened from.
 
 - `/` is always the book's default dashboard, and `/?dashboard=<id>` is any other, so a history entry
   keeps the dashboard it showed. An unknown id shows the default under an info alert.
@@ -27,11 +26,8 @@ wherever the report was opened from.
 - A tab that returns to its last place says `resumes` in `shell/nav.ts`. `shell/trail.ts` remembers the
   place per window and book, in memory, so a launch or a reload starts on the default dashboard. Never
   make it a persisted preference.
-- A report page goes through `ReportShell`, which is `Page` with the report's controls and the
-  link out. A page under Reports that is not a `ReportShell` passes `ReportName` as its
-  `context`.
-- The bar's `context` slot holds the dashboard menu, or on a report the link and the report's name. A
-  report has no menu of the other reports, because that menu hid the way out and repeated the list. The
+- A report page goes through `ReportShell`, which is `Page` with the report's controls.
+- The bar's `context` slot holds the dashboard menu. A report has no menu of the other reports, because that menu hid the way out and repeated the list. The
   launcher jumps to another report.
 - All reports lists the saved reports by name with their type, then the built-in reports in the
   library's groups. Opening one carries no filters.
@@ -41,8 +37,7 @@ wherever the report was opened from.
   redirects to that dashboard, and custom-report links still open. A direct link opens its report with
   nothing to go back to.
 
-Enforced by: `apps/web/src/shell/pages.test.ts` (`ReportShell` or `ReportName` on every
-page under Reports), `apps/web/src/shell/shell.test.ts`, `packages/e2e/test/home-navigation.e2e.ts`,
+Enforced by: `apps/web/src/shell/shell.test.ts`, `apps/web/src/shell/navigation.play.test.ts`, `packages/e2e/test/home-navigation.e2e.ts`,
 `packages/e2e/test/dashboards.e2e.ts`
 
 ## A widget owns what it shows

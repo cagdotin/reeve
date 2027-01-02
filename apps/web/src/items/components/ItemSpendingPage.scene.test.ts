@@ -14,7 +14,6 @@ const page = HtmlScene.make(ItemSpendingPage, { route: AppRoute.ReportItems() })
     scene
       .shared(OpenBook, book)
       .expectMount(FillSlot({ slot: "title" }))
-      .expectMount(FillSlot({ slot: "context" }))
       .expectMount(TellPage({ title: "Item spending", search: null, selected: [] })),
   ),
 );

@@ -18,7 +18,6 @@ import {
   MoneyFigure,
   Stack,
 } from "#reports/components/report-parts";
-import { ReportName } from "#reports/components/ReportName";
 import { TimeFramePicker, WholeFrame } from "#reports/components/TimeFramePicker";
 import { liveFrame } from "@reeve/contract/report-inputs";
 import { compactMoney } from "#reports/labels";
@@ -112,7 +111,6 @@ export const ItemSpendingPage = ItemSpendingDefinition.make({
     const words = groupWords(groupBy);
     return Page(h, {
       title: NAME,
-      context: ReportName(h, NAME),
       children: [
         h.div.class("grid gap-2 pt-1 pb-4").children(
           h.div.class("flex flex-wrap items-center gap-2").children(

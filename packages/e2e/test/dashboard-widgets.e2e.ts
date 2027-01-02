@@ -127,7 +127,8 @@ test("a widget opens as its own report, and saving there changes only that widge
     const kept = await run("get_saved_report", { id: saved.id });
     return "definition" in kept && kept.definition;
   }, saved.definition);
-  await page.getByRole("link", { name: "Pace", exact: true }).click();
+  await page.reload();
+  await page.getByRole("link", { name: "Dashboards", exact: true }).click();
   await page.waitForURL(`${app.url}/?dashboard=${dashboard.id}`);
   await expectVisible(card(page, "My pace"));
   await expectVisible(card(page, "Food pace"));

@@ -56,7 +56,7 @@ const openCashFlow = async (app: App) => {
   await page.goto(`${app.url}/reports`);
   await page.getByRole("main").locator('a[href="/reports/cash-flow"]').click();
   await at(app, "/reports/cash-flow");
-  await expectVisible(page.getByRole("link", { name: "All reports" }));
+  await expectVisible(page.getByRole("heading", { level: 1, name: "Cash Flow" }));
 };
 
 test("in the Mac app, two fingers and the History menu go back and forward", async ({ app }) => {

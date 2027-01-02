@@ -65,6 +65,7 @@ test("a receipt linked to a transaction and applied splits it in the register", 
     await select.click();
     await page.getByRole("option", { name: category, exact: true }).click();
     await expectValues(select, [category]);
+    await expectCount(page.getByRole("option"), 0);
   };
   await addLine("Bread", "10.00");
   await addLine("Dish soap", "20.00");

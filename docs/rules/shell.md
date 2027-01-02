@@ -44,7 +44,7 @@ the pane and the target editor), `packages/e2e/test/page-looks.e2e.ts`
   of its own.
 - **The top bar** holds, from the left:
   1. the sidebar's toggle, search and the history buttons (this part keeps to the sidebar's width)
-  2. the page's tabs, or its back arrow and title
+  2. the page's tabs and, for one open item, a chevron and its name
   3. the page's `context`
   4. at its end, the page's actions and, last, the account scope
 
@@ -61,7 +61,10 @@ the pane and the target editor), `packages/e2e/test/page-looks.e2e.ts`
   - Every way obeys `shell/stepping.ts`, so none leaves the app's own history.
 - **What is one place is one history entry.** Stepping through Budget's months and changing a
   report's controls replace the entry, so one Back leaves the page.
-- **No breadcrumbs.** Addresses are flat, so a trail would repeat what the sidebar marks.
+- **The tabs stay when an item of a list opens** (a receipt, a product, a report), with its name after them. Its
+  tab stays lit and leads back to the list as it was left, filters included; on the list itself the tab opens it plain.
+- **No other breadcrumbs.** No trail of sections, which would repeat the sidebar, and no "All receipts" link, which
+  would repeat the tab. An account has no name there: the account menu at the bar's end says it.
 - **Drag regions turn off while a popup is open**, because Electron hands a drag region the
   clicks of whatever is drawn over it (`packages/ui/src/styles.css`).
 - **A phone has neither bar nor sidebar.** A bar of Back, the pages and search runs along its foot
@@ -112,7 +115,7 @@ Enforced by: `packages/e2e/test/pi.e2e.ts`, `apps/web/src/pi/*.test.ts`
 
 Declare every destination and tab once, in `apps/web/src/shell/nav.ts`. The sidebar, the phone's
 page bar, the foot bar, each page's tabs, the launcher and the findability test all read it.
-`leadOf` tells the frame whether a path shows its destination's tabs, a back arrow or nothing.
+`leadOf` tells the frame whether a path has tabs, which one is lit, and whether an item is open under it.
 
 - A new page goes into `nav.ts` first.
 - Never write a second list of pages in a component.
@@ -137,7 +140,7 @@ Every page renders through `Page` (`shell/components/Page.ts`). It gives the fra
 `actions` and `context`, and renders the one `<main>`. `ReportShell` is `Page` plus a report's controls.
 
 - **No title block.** A page opens on its data. The title is the page's only `h1`. It shows beside
-  the back arrow, and under tabs it is there for screen readers only.
+  the tabs when an item is open, and is there for screen readers only otherwise.
 - **`width` is `column` or `window`, nothing else.** A page adds no padding around its content.
   - `column` holds the max width, the gutters and `@container`, so cards query the page without a wrapper.
   - `window` holds none of them. Budget, the Accounts tabs (Transactions, Payees, Rules, Schedules),
@@ -189,7 +192,7 @@ Settings' list cannot fold, so the toggle goes and Cmd+B does nothing. The list 
   (`shell/layout.ts`). A click anywhere on a path's card opens it.
 - Docs has the app's own top bar. The sidebar toggle, search, and back and forward are over the sidebar, where every
   page has them. "Back to app" and "Docs home" (`shell/components/DocsLead.ts`) start at the page's edge, and the tabs of
-  the two paths are on the right (`docs/doc-tabs.ts`). Never give a section a top bar of its own.
+  the two paths follow them (`docs/doc-tabs.ts`). Never give a section a top bar of its own.
 - The tabs of Docs come from `docs/contents.ts`, not `nav.ts`, because the rules and plans belong to Technical whatever
   their address says.
 - The toggle and Cmd+B fold the list in Docs until the window reloads, apart from the app's own sidebar: a person who keeps that one

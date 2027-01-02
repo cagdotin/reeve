@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { inApp } from "#routes";
-import { destinationOf, isTabAt } from "./nav.ts";
+import { destinationOf } from "./nav.ts";
 import type { Destination, Tab } from "./nav.ts";
 
 export const VisitSchema = Schema.Struct({
@@ -23,8 +23,8 @@ export const TrailSchema = Schema.Struct({
 export type Trail = typeof TrailSchema.Type;
 
 const placesAfter = (places: Trail["places"], { href, path }: Visit): Trail["places"] => {
-  const tab = destinationOf(path)?.tabs.find((each) => isTabAt(each, path));
-  return tab?.resumes === true ? { ...places, [tab.to]: href } : places;
+  const tab = destinationOf(path)?.tabs.find(({ to }) => to === path);
+  return tab === undefined ? places : { ...places, [tab.to]: href };
 };
 
 type Return = Pick<Trail, "returnTo" | "returnIndex">;
@@ -52,7 +52,11 @@ export const visited = (trail: Trail, visit: Visit): Trail => ({
   places: placesAfter(trail.places, visit),
 });
 
-export const tabHref = ({ places }: Trail, tab: Tab): string => places[tab.to] ?? tab.to;
+export const listHref = ({ places }: Trail, { to }: Tab, otherwise = to): string =>
+  places[to] ?? otherwise;
+
+export const tabHref = (trail: Trail, tab: Tab): string =>
+  tab.resumes === true ? listHref(trail, tab) : tab.to;
 
 export const destinationHref = (trail: Trail, destination: Destination): string => {
   const [first] = destination.tabs;

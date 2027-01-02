@@ -268,7 +268,7 @@ Below a 720px container the grid is one column in reading order: row, column, id
 
 :::More{title="Which addresses do reports have?"}
 
-Home holds Dashboards and Reports as two tabs. `/reports` is All reports, and every report keeps the tabs. After them, the bar's `context` slot has a link to All reports, or to the dashboard for a widget's report, and the report's name (`reports/components/ReportName.ts`). `/reports/library` redirects to `/reports`, and `/reports?page=` to `/?dashboard=`.
+Home holds Dashboards and Reports as two tabs. `/reports` is All reports, and every report keeps the tabs. After them, the bar shows the report's name (`shell/components/Lead.ts`). A widget's report lights Dashboards. `/reports/library` redirects to `/reports`, and `/reports?page=` to `/?dashboard=`.
 
 A tab marked `resumes` in `shell/nav.ts` links to the page of it that this window showed last in the book (`shell/trail.ts`, memory only). The sidebar's Home, the phone bar, and `h` do the same. Reports always opens the list.
 
