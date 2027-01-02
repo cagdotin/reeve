@@ -365,9 +365,40 @@ describe("attaching a file again", () => {
       expect(problem.message).toContain(`already on receipt ${first.id}`);
       expect(problem.message).toContain(`delete this receipt (${second.id})`);
       expect(problem.message).toContain("link each to its own transaction, then attach the photo");
+      expect(problem).toHaveProperty(
+        "userMessage",
+        "a.jpg is already on another receipt with the same day and total: Grocer, 10/10/2026, 12.00. If they are the same purchase, delete this receipt. If they are two purchases, link each to its own transaction, or confirm the link reeve made, then attach the photo",
+      );
       expect(yield* photosOn(second.id)).toEqual([]);
       expect((yield* attach(second.id, OTHER_JPEG)).receiptId, "another photo is fine").toBe(
         second.id,
+      );
+    }),
+  );
+
+  it.effect("is named to a person without a store it does not have, in the book's formats", () =>
+    Effect.gen(function* namesWithout() {
+      yield* s.call("update_book", { book, dateFormat: "dd.MM.yyyy" });
+      const first = yield* add({ payee: null });
+      const second = yield* add();
+      yield* attach(first.id);
+      const problem = yield* s.fails("attach_receipt_photo", photoOf(second.id));
+      expect(problem).toHaveProperty(
+        "userMessage",
+        expect.stringContaining("the same day and total: 10.10.2026, 12.00. If"),
+      );
+    }),
+  );
+
+  it.effect("is named to a person by its printed store when it has no payee", () =>
+    Effect.gen(function* namesPrinted() {
+      const first = yield* add({ payee: null, printedStore: "GROCER GMBH" });
+      const second = yield* add();
+      yield* attach(first.id);
+      const problem = yield* s.fails("attach_receipt_photo", photoOf(second.id));
+      expect(problem).toHaveProperty(
+        "userMessage",
+        expect.stringContaining("the same day and total: GROCER GMBH, 10/10/2026, 12.00. If"),
       );
     }),
   );

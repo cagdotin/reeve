@@ -12,13 +12,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import nodePath from "node:path";
+import { InvalidRequest } from "@reeve/contract";
+import { formatAmount, intToDay } from "@reeve/contract/rules";
 import { and, asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { invalid, newId, notFound } from "../book.ts";
+import { invalid, newId, notFound, readSettings } from "../book.ts";
 import type { Book } from "../book.ts";
 import { homeOfBook, photoTrashDir, receiptsDir } from "../home.ts";
 import { nextPlace } from "../ledger/order.ts";
 import { lookalikeWithUpload } from "./duplicates.ts";
+import type { Lookalike } from "./duplicates.ts";
+import { formatDate } from "../rules/dates.ts";
 import * as r from "./schema.ts";
 import type { ReceiptPhoto } from "./types.ts";
 import { nowMillis } from "../clock.ts";
@@ -195,12 +199,19 @@ const attachedAlready = (book: Book, receiptId: string, uploadSha256: string) =>
     .map((row) => photoView(book, row))
     .find((photo) => photo.exists);
 
+const describeReceipt = (book: Book, { store, date, total }: Lookalike) => {
+  const settings = readSettings(book.db);
+  const day = formatDate(intToDay(date), settings.dateFormat);
+  return [store, day, formatAmount(total, settings)].filter(Boolean).join(", ");
+};
+
 const refuseCopiedReceipt = (book: Book, receiptId: string, { name, uploadSha256 }: Photo) => {
   const other = lookalikeWithUpload(book, receiptId, uploadSha256);
   if (other !== undefined) {
-    invalid(
-      `${name} is already on receipt ${other}, which has the same day and total. If they are the same purchase, delete this receipt (${receiptId}). If they are two purchases, link each to its own transaction, then attach the photo`,
-    );
+    throw new InvalidRequest({
+      message: `${name} is already on receipt ${other.id}, which has the same day and total. If they are the same purchase, delete this receipt (${receiptId}). If they are two purchases, link each to its own transaction, then attach the photo`,
+      userMessage: `${name} is already on another receipt with the same day and total: ${describeReceipt(book, other)}. If they are the same purchase, delete this receipt. If they are two purchases, link each to its own transaction, or confirm the link reeve made, then attach the photo`,
+    });
   }
 };
 

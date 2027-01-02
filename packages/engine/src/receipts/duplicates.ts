@@ -75,16 +75,26 @@ export const possibleDuplicates = (book: Book, receiptIds: readonly string[]): D
   );
 };
 
+export interface Lookalike {
+  readonly id: string;
+  readonly store: string | null;
+  readonly date: number;
+  readonly total: number;
+}
+
 export const lookalikeWithUpload = (
   book: Book,
   receiptId: string,
   uploadSha256: string,
-): string | undefined =>
-  book.db.get<{ id: string }>(
-    sql`SELECT other.id FROM receipts own
+): Lookalike | undefined =>
+  book.db.get<Lookalike>(
+    sql`SELECT other.id, coalesce(other_payee.name, other.printed_store) AS store,
+         other.date, other.total
+       FROM receipts own
        JOIN receipts other ON ${isSameDayAndTotal}
        JOIN receipt_photos photo ON photo.receipt_id = other.id
+       LEFT JOIN payees other_payee ON other_payee.id = other.payee_id
        WHERE own.id = ${receiptId} AND photo.upload_sha256 = ${uploadSha256}
          AND NOT ${arePaidApart}
        ORDER BY other.created_at, other.rowid LIMIT 1`,
-  )?.id;
+  );

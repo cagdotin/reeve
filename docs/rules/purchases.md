@@ -259,6 +259,9 @@ printed name is similar to one of the other's, as matching measures it. It is wo
 - Attaching a file that is on another receipt of the same day and total is refused, whatever the stores,
   until the two are known to be two purchases. One photo of two receipts goes on both when their day or
   total differs.
+- That refusal has two texts. `message` names receipts by id, for agents and the CLI to act on.
+  `userMessage`, which the web app shows instead, names the other by store, day and total in the book's
+  formats, and has no id.
 
 Enforced by: `packages/engine/test/receipts-duplicates.test.ts`
 
