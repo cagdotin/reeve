@@ -40,7 +40,7 @@ export const Questions = <M>(h: Html.H<M>) => {
     {
       question: "Does it track investments?",
       answer:
-        "You can keep an investment account off the budget and update its balance, and it counts toward your net worth. reeve does not track holdings or market prices.",
+        "You can keep an investment account off the budget and update its balance, and it counts toward your net worth. reeve does not track holdings or market prices yet. Portfolio tracking is planned.",
     },
   ];
   return h.section

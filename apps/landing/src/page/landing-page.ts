@@ -10,6 +10,7 @@ import { Accounts } from "./sections/accounts.ts";
 import { Agents } from "./sections/agents.ts";
 import { Budget } from "./sections/budget.ts";
 import { Data } from "./sections/data.ts";
+import { Purchases } from "./sections/purchases.ts";
 import { Questions } from "./sections/questions.ts";
 import { Reports } from "./sections/reports.ts";
 import { Run, SETUP } from "./sections/run.ts";
@@ -55,10 +56,11 @@ const ThemeIcons = <M>(h: Html.H<M>) => [
 ];
 
 const SECTIONS = {
+  agents: "Agents",
   budget: "Budget",
   accounts: "Accounts",
+  purchases: "Purchases",
   reports: "Reports",
-  agents: "Agents",
   data: "Your data",
 };
 
@@ -86,9 +88,14 @@ const Hero = <M>(h: Html.H<M>) =>
   h.div
     .class("hero")
     .children(
-      h.h1("A personal budget that stays on your computer."),
+      h.h1(
+        h.span.class("by-hand").children("Your"),
+        " budget on ",
+        h.span.class("by-agent").children("your"),
+        " computer",
+      ),
       h.p(
-        "Plan each month by category, match your accounts to your bank, and see where the money went. reeve is free and open source, and there is no account to sign in to.",
+        "reeve is budgeting for the agentic era. You get dashboards, budgets, and receipts to work in. Your agents get tools for the same book. It is free and open source, with no account to sign in to.",
       ),
       h.div
         .class("actions")
@@ -154,10 +161,11 @@ export const LandingPage = Html.component({
             alt: "The budget for October to December 2026. November is overbudgeted by 85.00, and the categories that ran over are red.",
             height: 1480,
           }),
+          Agents(h),
           Budget(h),
           Accounts(h),
+          Purchases(h),
           Reports(h),
-          Agents(h),
           Data(h),
           Run(
             h,

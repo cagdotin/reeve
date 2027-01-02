@@ -1,3 +1,4 @@
+import type { OperationName } from "@reeve/contract/catalog";
 import { Predicate } from "effect";
 import type { Html } from "effect/ui/html";
 import { CommandLine, CommandWords, Facts, Head, Link, TerminalBar } from "../pieces.ts";
@@ -38,13 +39,40 @@ const Output = <M>(h: Html.H<M>) =>
     }),
   ]);
 
+const SAME_WORK = {
+  "Cover Shopping from Groceries": "cover_overspending",
+  "Import a file from your bank": "import_transactions",
+  "Sort the payments without a category": "categorize_transactions",
+  "Enter what a receipt lists": "create_receipt",
+  "Compare this month's spending with the last": "spending_report",
+  "Undo the latest change": "undo",
+} satisfies Readonly<Record<string, OperationName>>;
+
+const SameWork = <M>(h: Html.H<M>) =>
+  h.table
+    .class("same")
+    .children(
+      h.thead(
+        h.tr(
+          h.th.attr("scope", "col").children("You, in the app"),
+          h.th.attr("scope", "col").children("Your agent, with a tool"),
+        ),
+      ),
+      h.tbody(
+        Object.entries(SAME_WORK).map(([job, tool]) =>
+          h.tr.key(tool).children(h.td(job), h.td(h.code(tool))),
+        ),
+      ),
+    );
+
 export const Agents = <M>(h: Html.H<M>) =>
   h.section.attr("id", "agents").children(
     Head(
       h,
-      "Let an agent do the bookkeeping",
-      "There is no AI inside reeve. What the app can do, it also offers as commands, MCP tools, and an HTTP API, so your own agent or script can work on the same budget. The app shows each change as it happens.",
+      "Made for you and your agents",
+      "Agents are first-class users of reeve. Nearly everything you can do on a page, they can do with a tool, in the same book and under the same rules. There is no AI inside reeve, so you choose the agent, and the app shows each change as it happens.",
     ),
+    SameWork(h),
     h.div.class("split").children(
       h.div
         .class("term")

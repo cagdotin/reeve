@@ -11,7 +11,7 @@ export const Accounts = <M>(h: Html.H<M>) =>
     ),
     AppWindow(h, {
       name: "register",
-      alt: "Transactions in the Checking account. A payment to Farm Shop is open beside the list, with the rule that set its category.",
+      alt: "Transactions in the Checking account. A payment to Farm Shop is open beside the list, with its category and a place for its receipt.",
       height: 1480,
     }),
     Details(h, [
