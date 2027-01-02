@@ -27,6 +27,7 @@ Do these in order. The first takes about five minutes, and you can do all of it 
 | Stop sorting the same transactions by hand | [Write a rule](rules.md)                         |
 | See bills before they arrive               | [Plan bills and income](schedules.md)            |
 | Find out where the money went              | [Read a report](reports.md)                      |
+| See what you bought and what it costs      | [Add a receipt](receipts.md)                     |
 | Take back a mistake, or keep a copy        | [Undo, back up and restore](undo-and-backups.md) |
 
 :::More{title="Five words that reeve uses everywhere"}

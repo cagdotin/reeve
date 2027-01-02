@@ -32,7 +32,7 @@ export const TRACKS: readonly DocTrack[] = [
       },
       {
         label: "Day to day",
-        files: ["guides/transactions.md", "guides/reconcile.md"],
+        files: ["guides/transactions.md", "guides/receipts.md", "guides/reconcile.md"],
       },
       {
         label: "Plan your month",
